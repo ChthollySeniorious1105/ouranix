@@ -50,7 +50,7 @@ d=-1          d=0          d=+1                 d=+2
 (禁裸灯齐平墙) 腰线半砖      活板门百叶窗+花箱     雨棚/侧门廊/飞扶壁/挂灯
 ```
 
-- **普通民居/商铺强制厚墙 checklist（缺一不可）**：
+- **普通民居/商铺厚墙层次参考（按体量与风格弹性调整）**：
   1. **框架必须比白墙外凸 `1` 格**（外围木柱 `dark_oak_log`/`spruce_log` 或石柱 `stone_brick_wall` 突出在 `d=+1`，灰泥墙 `calcite`/`white_terracotta` 缩在 `d=0`，窗玻璃 `glass_pane`/`stained_glass` 缩在 `d=-1` —— 仅这一步即可产生真实立体阴影！）；
   2. **屋顶必须用真实 `*_stairs` + `*_slab` 铺出顺滑尖坡/折坡**，山墙两侧挑出 `1–2` 格并在檐底贴**倒置楼梯（`half=top`）**收口，禁止用生硬的实心整块堆梯形顶；
   3. **每面开窗必配立体构件**：窗下倒梯/活板门窗台或绿叶花箱、窗侧 `spruce_trapdoor[open=true]` 实木百叶窗扇、门前栏杆配真实悬挂 `lantern[hanging=true]`（禁止把裸 `ochre_froglight` 块齐平塞在平墙上！）；

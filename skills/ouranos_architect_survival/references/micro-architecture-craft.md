@@ -141,8 +141,8 @@ d=-1（内壁/窗槽）     d=0（结构墙芯）       d=+1（亚体素外雕�
 ### 1. 用 `ouranos_set_blocks` 的 `legend` + `layers` 写微型建筑（杜绝数错格！）
 建 `5×5`～`25×25` 微型建筑时，**强烈优先使用 `ouranos_set_blocks(origin=[ox,oy,oz], legend={...}, layers=[...])`**！字符间可自由加空格对齐（空格会被自动忽略），`.` 跳过原方块，`_` 显式挖空气——开间对称、门窗对齐、室内过道宽度肉眼直视零误差！
 
-### 2. 用 `ouranos_replace_blocks(y_gradient=true)` 做大师级定向肌理渐变（告别随机杂色墙！）
-在近景微建筑里，全墙乱撒杂色块显得很脏；正确做法是按**物理湿度/阴影高度**做定向渐变：
+### 2. 用 `ouranos_replace_blocks(y_gradient=true)` 做定向肌理渐变（可与可控随机风化斑块自然结合）
+在近景微建筑里，相比单调纯色墙或纯高反差花斑，按**物理湿度/阴影高度**做定向渐变（并适度叠加可控随机风化斑块与材质微差）更显真实生动：
 - **石基潮湿长苔渐变（由下往上）**：`from="stone_bricks"`, `to_palette=["mossy_cobblestone","cobblestone","andesite","stone_bricks"]`, `y_gradient=true`, `y_range=[floor_y, floor_y+4]`, `gradient_jitter=0.22`, `only_exposed=true`, `preserve_properties=true`；
 - **灰泥墙檐下阴影渐变（由上往下略暗）**：`from="calcite"`, `to_palette=["diorite","calcite","white_concrete"]`, `y_gradient=true`, `gradient_invert=true`, `y_range=[wall_lo, wall_hi]`, `gradient_jitter=0.18`, `only_exposed=true`。
 

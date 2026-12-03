@@ -1,35 +1,30 @@
 ---
 name: ouranos_architect_survival
 description: >-
-  Ouranos v1.0.10 Pro Survival-Faithful Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7, default 1.21.11)
+  Ouranos v1.1.0 Pro Survival-Faithful Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7, default 1.21.11)
   architectural & world-building skill (Windows & macOS) focused on grounded structural integrity, survival buildability,
   deep 3D spatial layering, sculptural relief, organic non-uniform composition, Airtightness & Enclosure Leak Auditor
-  (audit_enclosure / audit_leaks + auto_seal_roof / auto_seal_seams + Watertight East-Asian Curved Roof east_asian_roof / cruciform_xieshan with 0.18-block trapdoor_wadang & coffered_ceiling + Podium-Aware audit_macro + 5M-voxel audit_floating),
-  L0.5 Terrain Constraint & 18-Technique Hillside Grounding Solver
-  (site_constraints + site_grounding plinth/terrace/drop_floor/stilts/cantilever), Macro/Meso Large-Building Compilers
-  (Greybox-to-Detailed macro_massing, Base-Shaft-Crown 4..8-block deep-relief cga_facade, analytical multi_wing_roof valley-gutter solver,
-  curved-road party-wall urban_parcel_fabric, macro_painting broad CIELAB brushstrokes, audit_macro & 4-scale multiscale camera sheet),
-  Perceptual CIELAB Hex Gradient Solver & Baked-AO Weathering
-  (with exclude_gravity=true survival safety), 2x/4x subvoxel compiler (auto-compiling 40 stair states, slabs, trapdoors, walls, fences, chains),
-  3-tier visual affordance tree (1,100+ buildable blocks, 118 curated affordances) + 306-recipe multi-civilization micro-detail tree (15 branches / 71 leaves, mount-aware contact sheet, copper oxidation remap) + 368-dim (96-concept) bilingual vector search + Level-3 persistent asset tree_path,
-  Axiom-grade brush masking & 3D smooth/melt sculpting (with 90-degree sharp edge preservation),
-  Region Design Variants (A/B/C branches + Viewport Split-Screen Wipe Compare), Authentic Vanilla MC Shader verification (quality="vanilla"),
-  unified building text_audit compiler, 1.62-block First-Person walk-through & 0.6x1.8 interior walkability auditing, general-purpose parametric curved roofs/vaults/trusses/staircases
-  and watertight oblique-angle builds, 3D Debug Stick + Path Loft + Laser Measure Ruler, Custom MC Resource Pack (.zip 16x/32x/64x HD) hot-swap,
-  Real-Time WebGL2 3D Clipping Plane (X/Y/Z cutaway), Lego-style single-file offline Layer-by-Layer Build Blueprint Manual (.html),
-  Cinematic & Vanilla GPU Render Studio Pro Ultimate (async 60fps MP4 + transparent PNG cutouts), single-file offline 3D Showcase .html + .glb 3D mesh + Survival BOM (Shulker Box calculator),
-  2D Plan Sketch & DEM Heightmap PNG terrain import, in-game auto-build animation datapacks (.mcfunction .zip),
-  disciplined moderate reuse of the persistent 3D Asset Library, NeoForge/Fabric/Forge modded .jar + vanilla mixed building (with render_block_states visual pre-check),
-  strictly opt-in Display Entities, strictly opt-in zero-preset 3D-Layered AI-Paintable Custom Decorative Player Heads (self-contained inside .ouranos & zero-cache WebGL2), & strictly opt-in AI-Paintable Resource Pack Block Textures (ouranos_import_mod action="paint_resource_pack", ONLY when explicitly authorized by the user), non-destructive in-place Anvil world patching,
-  full-state atomic Undo/Redo, pragmatic hybrid crafting (49 built-in GPU/Rust MCP tools + Python OVOX scripting),
-  and progressive build-and-inspect camera verification. Use whenever the user asks for survival-ready, grounded, structurally authentic
-  Minecraft Java architecture, cities, interiors, survival BOMs, Lego layer-by-layer build manuals, or schematics via Ouranos MCP
-  (生存向建筑、可手撸建造、生存材料表、逐层建造说明书、写实结构建筑、零漏风气密审计、水密东亚飞檐歇山、按需自绘材质包方块、大建筑白模到中观CGA、坡地18手法接地、曲线街区共享山墙、CIELAB自然风化渐变、方案分支对比、原版着色器验色、1.62第一人称验收、树状视觉词典、306全文明微结构库、我的世界城池、Litematica v7投影、原存档写回).
+  (audit_enclosure / audit_leaks + auto_seal_roof / auto_seal_seams + scale-proportional East-Asian Curved Roof east_asian_roof / cruciform_xieshan + Podium-Aware audit_macro + 5M-voxel audit_floating),
+  L0.5 Terrain Constraint & full 18-Technique Hillside Grounding Solver (cut/fill <=30%, BFS drainage, mountain microclimate),
+  Morphogen Interdisciplinary Spec & Perception Audit (morphogen_spec + audit_perception + Kevin Lynch 5-elements survey_map),
+  Macro/Meso Large-Building Compilers (Greybox-to-Detailed macro_massing, cga_facade, multi_wing_roof, urban_parcel_fabric, macro_painting, 4-scale multiscale sheet),
+  Perceptual CIELAB Hex Gradient Solver & Baked-AO Weathering (with exclude_gravity=true survival safety), 2x/4x subvoxel compiler,
+  3-tier visual affordance tree (1,100+ buildable blocks, 246 curated affordances across 7 orthogonal dimensions) + 357-recipe multi-civilization micro-detail tree (18 branches / 0 empty leaves / pragmatic_cues, flexible Gestalt + organic/random combos allowed) + 368-dim bilingual vector search + Level-3 persistent asset library (with 6 modular starter seeds),
+  Axiom-grade brush masking & 3D smooth/melt sculpting, Region Design Variants (A/B/C + Wipe Compare), Authentic Vanilla MC Shader verification (quality="vanilla"),
+  unified text_audit compiler, 1.62 First-Person walk-through & 0.6x1.8 interior walkability auditing, parametric curved roofs/vaults/trusses/staircases,
+  watertight oblique-angle builds, Custom MC Resource Pack (.zip 16x/32x/64x HD) hot-swap, Real-Time WebGL2 3D Clipping Plane,
+  Lego-style single-file offline Layer-by-Layer Build Blueprint Manual (.html), Render Studio Pro (async 60fps MP4 + transparent cutouts),
+  offline 3D Showcase .html + .glb + Survival BOM, NeoForge/Fabric/Forge modded .jar + vanilla mixed building,
+  strictly opt-in Display Entities, strictly opt-in zero-preset 3D-Layered Custom Player Heads, & strictly opt-in AI-Paintable Resource Pack Block Textures,
+  non-destructive in-place Anvil patching, atomic Undo/Redo, pragmatic hybrid crafting (49 MCP tools + Python OVOX),
+  and progressive build-and-inspect verification. Use whenever the user asks for survival-ready, grounded, structurally authentic
+  Minecraft Java architecture, cities, interiors, survival BOMs, Lego build manuals, or schematics via Ouranos MCP
+  (生存向建筑、可手撸建造、生存材料表、逐层建造说明书、写实结构建筑、零漏风气密审计、按比例东亚飞檐、按需自绘材质包方块、大建筑白模到中观CGA、坡地18手法接地、曲线街区共享山墙、CIELAB自然风化渐变、原版着色器验色、1.62第一人称验收、7维246词条视觉词典、357全文明微结构库、Morphogen感知审计、我的世界城池、Litematica v7投影、原存档写回).
 ---
 
-# Ouranos Architect · Survival Edition — 生存可造 · 真实结构 · 边建边看体素建筑指南 (v1.0.10 Pro)
+# Ouranos Architect · Survival Edition — 生存可造 · 真实结构 · 边建边看体素建筑指南 (v1.1.0 Pro)
 
-面向 **Ouranos v1.0.10 Pro MCP**（支持 **Minecraft Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，未指定时默认 `1.21.11`**，Windows & macOS 双端，49 个原生 MCP 工具）的**生存写实向建筑与造景工作流**。
+面向 **Ouranos v1.1.0 Pro MCP**（支持 **Minecraft Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，未指定时默认 `1.21.11`**，Windows & macOS 双端，49 个原生 MCP 工具）的**生存写实向建筑与造景工作流**。
 
 > 如用户追求**纯色彩油画混色渐变、反重力浮空植被、神秘微雕按钮与主动使用展示实体/隐形展示框/盔甲架的创意艺术建筑**，请切换到姐妹技能 **`ouranos_architect_color`**。本技能（`ouranos_architect_survival`）专注**真实重力落地、生存模式可按图手撸（配生存 BOM 潜影盒总账 + 乐高式逐层建造说明书 `.html` + Litematica v7 投影）、真实 `0.6×1.8` 史蒂夫室内动线与严格按需启用展示实体**。
 
@@ -48,8 +43,8 @@ description: >-
      - 3D 样条曲线 & **自定义手雕截面沿 3D 曲线放样** → **`ouranos_sculpt_curve`**（传入 `loft_bounds: [x0,y0,z0,x1,y1,z1]`）
      - 任意角度无破洞斜向构筑（`22.5° / 30° / 45°` 超采样 + 对角针孔封闭）与已有选区斜转 → **`ouranos_build_rotated`**（`pitched_hall` / `rotate_bounds`）
      - **CIELAB 色号自然风化渐变、大尺幅宏观绘画与精确遮罩替换（v1.0.9）** → **`ouranos_replace_blocks`**（支持 `solve_palette_only=true` + `exclude_gravity=true` 杜绝落沙/混凝土粉塌方、`gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite"`、`macro_painting=true` 大笔触与 `mask` 精准限定表皮/朝向/坡度）
-     - **一级多维树状视觉可供性词典 + 368 维（96 语义概念轴）双语向量检索（v1.0.8）** → **`ouranos_list_mod_blocks`**（同时覆盖全部 1,100+ 可建造原版方块（已自动剔除 56 种技术/虫蚀/传送门方块）与已导入 Mod，内置 **118 条**精选 `block_affordances.json` 建筑隐喻！传 `tree_path=""` 一键浏览 `by_role/`（新增 `wall_cladding` / `roof_tile` / `floor_paving` / `window_glazing` 四大主材分支 + `shutter_louver`）、`by_shape/`、`by_face/`、`by_color/`（`accent_vivid` 细分为蓝/紫/红粉/黄橙 4 子色系）、`by_scale/` 5 棵正交树，或用 `exposed_face="top|bottom|side|back|front"` 查“单面露出”神砖如 `loom` 空书架/`barrel` 底面木板/`blast_furnace` 铆钉铁板/`*_shelf` 原生三格置物架，支持 `exclude_gravity=true`、`emissive_only=true`、`transparent_only=true` 与自然语言 `semantic_query` 368 维向量检索；内置模糊纠偏 `resolved_path`、约束渐进松弛 `relaxed_filters`、防误爆中英同义词桥、铜/釉陶/彩玻/12木系家族继承与 MC 1.20.1~26.3 版本兼容过滤 `version_fallbacks`！）
-     - **二级全文明 1~4 级微结构树（306 套）+ 逆向槽位装配 + 挂载感知标本拼图（v1.0.8）** → **`ouranos_template`**（`action="search_details"` 按 `tree_path=""` 浏览 **15 大主干 / 71 个叶节点 / 306 套零浮空、零重力塌方、树叶全锁 `persistent=true` 的可换材组件**，覆盖 5 基础分支 + **`east_asian_arch/{chinese,japanese}`（中式斗拱/牌坊/月洞门/太湖石、日式鸟居/枯山水/町屋暖帘）**、**`roof_spires`（老虎窗/脊兽/L型飞檐转角）**、**`desert_byzantine`（马蹄拱/花砖窗/洋葱穹顶/巴扎）**、**`modern_civic`（幕墙/公交站/红绿灯/空调外机/光伏/冷却塔/扶梯）**、**`cyber_scifi`（霓虹灯牌/涡轮排风/机柜/气闸/反应堆/机械臂）**、**`fantasy_magic`（精灵拱/占星仪/符文法阵/晶簇）**、**`agriculture_craft`（风车/水车/养蜂/酒窖/床弩/投石机/高炉/龙门吊）**、**`terrain_transitions`（悬崖支护/挡土排水/踏步石/吊桥）**、**`transport_vehicles`（马车/汽车/蒸汽机车/帆船/飞艇/穿梭机）**、**`monuments_ruins`（断柱/残拱/维京龙首/方尖碑）** 及 `interior/{royal_sacred,shop_display,lab_workshop,bedroom_living,stairs_circulation}`！支持 `scale` / `style`（中英双语）/ `mount="floor"|"wall"|"ceiling"` / `offset` 分页 / `preview=true` 挂载感知（贴墙自动配背墙正拍、吊装自动配天花板）标号拼图、`palette_remap`（含 `copper:copper->oxidized` 氧化铜家族映射）、`place_detail` 自动贴地/贴墙/吸顶与三级持久化资产库 `tree_path` 多级目录树！）
+     - **一级 7 维树状视觉可供性词典（246 精标）+ 368 维双语向量检索（v1.1.0）** → **`ouranos_list_mod_blocks`**（覆盖全部 1,100+ 原版与已导入 Mod 方块，内置 **246 条**精选 `block_affordances.json` 建筑隐喻！传 `tree_path=""` 一键浏览 `by_role/`、`by_shape/`、`by_face/`、`by_color/`、`by_scale/`、**`by_terrain/`（坡地接地选材）** 与 **`by_culture/`（文化色彩所指）** **7 棵正交树**，支持 `exposed_face` 单面露出检索、`exclude_gravity=true`、`semantic_query` 368 维向量检索与跨版本兼容过滤！）
+     - **二级全文明微结构原子树（357 套 / 18 大主干 / 零空节点）+ 弹性组合（v1.1.0）** → **`ouranos_template`**（`action="search_details"` 按 `tree_path=""` 浏览 **18 大主干 / 357 套零浮空、树叶全锁 `persistent=true` 的可换材组件**，垂直新增江南木构、地中海拱廊、北欧高山、古典巴洛克与 **`pragmatic_cues/` 语用学暗示技法库**，附带 `rc`/`joints`/`support_need`/`gestalt_strategy` 元数据；**组合策略灵活开放**：格式塔四律（相似/接近/连续/闭合）为高辨识度参考启发，同时**完全允许在自然生态、市井杂陈、风化做旧或创意探索场景中进行可控随机组合与自由混搭**！另含三级持久化资产库 `action="seed_starter_library"` 6 套模块化入门种子。）
      - 实时雕刻/局部精修/群系/方块实体 → **`ouranos_eval_sculpt`（Rhai，400万块/次）+ `ouranos_fill_box` + `ouranos_set_blocks` + `ouranos_scatter_forest` + `ouranos_set_biome` + `ouranos_set_block_entity`**；需要精细拱券、阶梯山花、线脚倒角、弧形池沿或雕花小品时，直接给 `ouranos_eval_sculpt` 或 `ouranos_set_blocks` 传 **`subvoxel_scale: 2`（`2×2×2` 八分体素，全自动精确编译 40 种楼梯内外转角 + 上下半砖）或 `subvoxel_scale: 4`（`4×4×4` 微体素，额外编译活板门/石墙/栅栏/玻璃板/铁链）**，配合 `merge_existing: true` 可直接在现有实心墙上用 `"air"` 凿出倒角拱窗，无需手算楼梯/半砖 `facing/half/shape`！
    - **复杂参数化群落或高吞吐体块**可放心搭配 [scripts/ovox_studio.py](./scripts/ovox_studio.py)（`OvoxCanvas(world_id=...)`），按阶段分步 `flush` 并边建边看。
 

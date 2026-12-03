@@ -50361,5 +50361,5503 @@
         "block": "gray_concrete"
       }
     ]
+  },
+  {
+    "id": "song_bracket_set_micro",
+    "name_zh": "宋式单抄斗拱托架",
+    "name_en": "Song Single-Tier Dougong Bracket",
+    "tree_path": "east_asian_arch/chinese/dougong",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "chinese",
+      "east_asian",
+      "song",
+      "jiangnan"
+    ],
+    "description_zh": "3x3x2 精炼宋式华拱斗拱，用于檐下柱头承托挑檐，自带立体暗影层次。",
+    "size": [
+      3,
+      3,
+      2
+    ],
+    "anchor": [
+      1,
+      1,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [
+      "wood:dark_oak -> spruce"
+    ],
+    "voxels": [
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "stripped_dark_oak_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "dark_oak_stairs[facing=east,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "dark_oak_planks"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "dark_oak_stairs[facing=west,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "dark_oak_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "dark_oak_planks"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 1,
+        "block": "dark_oak_planks"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 1,
+        "block": "dark_oak_planks"
+      }
+    ],
+    "rc": 0.92,
+    "support_need": "lateral",
+    "joints": {
+      "back": "column_capital",
+      "top": "eave_purlin"
+    },
+    "semantic_tags": [
+      "load_bearing",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "ming_queti_eave_bracket",
+    "name_zh": "明清雀替挑檐托木",
+    "name_en": "Ming-Qing Queti Eave Corbel",
+    "tree_path": "east_asian_arch/chinese/dougong",
+    "scale": "standard",
+    "mount": "wall",
+    "styles": [
+      "chinese",
+      "east_asian",
+      "palace"
+    ],
+    "description_zh": "朱红柱头配雕花雀替与双层挑檐枋，显著拉深檐口投影阴影。",
+    "size": [
+      3,
+      3,
+      2
+    ],
+    "anchor": [
+      1,
+      1,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [
+      "wood:mangrove -> dark_oak"
+    ],
+    "voxels": [
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "stripped_mangrove_log[axis=y]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "stripped_mangrove_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "mangrove_stairs[facing=east,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "mangrove_stairs[facing=west,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "mangrove_fence_gate[facing=south]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "warped_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "gold_block"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "warped_slab[type=top]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "warped_planks"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 1,
+        "block": "warped_planks"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 1,
+        "block": "warped_planks"
+      }
+    ],
+    "rc": 0.9,
+    "support_need": "lateral",
+    "joints": {
+      "back": "column_capital",
+      "top": "eave_purlin"
+    },
+    "semantic_tags": [
+      "load_bearing",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "jiangnan_guoluo_bracket",
+    "name_zh": "江南水乡素木牛腿挑檐",
+    "name_en": "Jiangnan Timber Corbel Eave",
+    "tree_path": "east_asian_arch/chinese/dougong",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "chinese",
+      "jiangnan",
+      "east_asian"
+    ],
+    "description_zh": "徽派/苏式马头墙檐下素木雀替与深灰瓦檐压条，简洁克制。",
+    "size": [
+      3,
+      3,
+      2
+    ],
+    "anchor": [
+      1,
+      1,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "dark_oak_fence"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "dark_oak_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=top]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=top]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "dark_oak_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 1,
+        "block": "dark_oak_planks"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 1,
+        "block": "dark_oak_slab[type=top]"
+      }
+    ],
+    "rc": 0.86,
+    "support_need": "lateral",
+    "joints": {
+      "back": "wall_anchor",
+      "top": "eave_purlin"
+    },
+    "semantic_tags": [
+      "load_bearing",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "blacksmith_anvil_forge_hearth",
+    "name_zh": "铁匠锻造炉与铁砧组",
+    "name_en": "Blacksmith Forge Hearth & Anvil",
+    "tree_path": "interior/workshop_forge",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "nordic",
+      "steampunk",
+      "industrial"
+    ],
+    "description_zh": "高炉风箱+炽热锻铁炭床+铁砧淬火水槽四件套，1:1 真实工坊尺度锚点。",
+    "size": [
+      3,
+      4,
+      3
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "deepslate_bricks"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "blast_furnace[facing=south,lit=true]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "deepslate_bricks"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "deepslate_brick_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "iron_bars"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "deepslate_brick_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_brick_wall"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "deepslate_brick_wall"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 2,
+        "block": "anvil[facing=east]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 2,
+        "block": "cauldron"
+      }
+    ],
+    "rc": 0.78,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_pad",
+      "top": "chimney_flue"
+    },
+    "semantic_tags": [
+      "ornament",
+      "circulation"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "carpenter_workbench_rack",
+    "name_zh": "木匠刨台与木料架",
+    "name_en": "Carpenter Workbench & Lumber Rack",
+    "tree_path": "interior/workshop_forge",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "jiangnan",
+      "nordic",
+      "cottage"
+    ],
+    "description_zh": "长条刨木工作台配切石机圆锯、工具墙与干木架。",
+    "size": [
+      3,
+      2,
+      2
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "barrel[facing=up]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "crafting_table"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_stairs[facing=west,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "stonecutter[facing=south]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "lantern"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.7,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_pad"
+    },
+    "semantic_tags": [
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "alchemist_brass_distillery",
+    "name_zh": "黄铜蒸馏工坊台",
+    "name_en": "Brass Alchemy Distillery Bench",
+    "tree_path": "interior/workshop_forge",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "steampunk",
+      "medieval",
+      "fantasy",
+      "victorian"
+    ],
+    "description_zh": "铜管冷凝装置+酿造台+温控锅炉台面，适合工坊与炼金阁楼。",
+    "size": [
+      3,
+      3,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "smithing_table"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "chiseled_copper"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "barrel[facing=up]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "brewing_stand"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "lightning_rod"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "copper_bulb[lit=true]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "flower_pot"
+      }
+    ],
+    "rc": 0.74,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_pad"
+    },
+    "semantic_tags": [
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "harbor_timber_jib_crane",
+    "name_zh": "港口木构悬臂吊机",
+    "name_en": "Harbor Timber Jib Crane",
+    "tree_path": "street_industry/crane_waterwheel",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "steampunk",
+      "victorian",
+      "nordic",
+      "jiangnan"
+    ],
+    "description_zh": "石墩基座+斜撑旋转木臂+铁链吊钩货箱，极具港湾叙事识别度。",
+    "size": [
+      2,
+      5,
+      5
+    ],
+    "anchor": [
+      1,
+      0,
+      2
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 3,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 3,
+        "block": "spruce_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 3,
+        "block": "spruce_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 3,
+        "block": "spruce_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 3,
+        "block": "spruce_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 2,
+        "block": "spruce_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 2,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 1,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "iron_chain[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "iron_chain[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "barrel[facing=up]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 3,
+        "block": "grindstone[facing=east]"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 4,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      }
+    ],
+    "rc": 0.88,
+    "support_need": "below",
+    "joints": {
+      "bottom": "pier_socket"
+    },
+    "semantic_tags": [
+      "load_bearing",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "mill_undershot_waterwheel",
+    "name_zh": "磨坊木制水车轮",
+    "name_en": "Mill Wooden Waterwheel",
+    "tree_path": "street_industry/crane_waterwheel",
+    "scale": "standard",
+    "mount": "wall",
+    "styles": [
+      "medieval",
+      "jiangnan",
+      "cottage",
+      "nordic"
+    ],
+    "description_zh": "5x5 实木辐条水车，可挂载在水乡磨坊或溪畔石墙侧。",
+    "size": [
+      5,
+      5,
+      1
+    ],
+    "anchor": [
+      2,
+      2,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "stripped_dark_oak_log[axis=z]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 4,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 2,
+        "y": 4,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_stairs[facing=east,half=top]"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_stairs[facing=west,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_stairs[facing=west,half=bottom]"
+      }
+    ],
+    "rc": 0.9,
+    "support_need": "lateral",
+    "joints": {
+      "back": "mill_axle"
+    },
+    "semantic_tags": [
+      "water",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "cliff_pulley_hoist_winch",
+    "name_zh": "崖坡绞盘吊运架",
+    "name_en": "Cliff Pulley Hoist Winch",
+    "tree_path": "street_industry/crane_waterwheel",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "nordic",
+      "alpine",
+      "steampunk"
+    ],
+    "description_zh": "山地聚落专用的轻型双柱绞盘与垂链吊篮。",
+    "size": [
+      3,
+      3,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "grindstone[facing=north]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "iron_chain[axis=y]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "composter"
+      }
+    ],
+    "rc": 0.8,
+    "support_need": "below",
+    "joints": {
+      "bottom": "cliff_edge"
+    },
+    "semantic_tags": [
+      "circulation",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "market_wooden_handcart",
+    "name_zh": "集市双轮手推货车",
+    "name_en": "Market Wooden Handcart",
+    "tree_path": "street_industry/wheel_carriage",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "jiangnan",
+      "mediterranean",
+      "cottage"
+    ],
+    "description_zh": "砂轮车轮+木框货斗+瓜果箱，瞬间激活街巷烟火气。",
+    "size": [
+      3,
+      2,
+      3
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "grindstone[facing=west]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "grindstone[facing=east]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_trapdoor[facing=west,open=true]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_trapdoor[facing=east,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "hay_block"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "barrel[facing=up]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 2,
+        "block": "spruce_fence_gate[facing=south]"
+      }
+    ],
+    "rc": 0.76,
+    "support_need": "below",
+    "joints": {
+      "bottom": "street_paving"
+    },
+    "semantic_tags": [
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "baroque_covered_carriage",
+    "name_zh": "欧式蓬顶马车",
+    "name_en": "European Covered Coach Carriage",
+    "tree_path": "street_industry/wheel_carriage",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "baroque",
+      "victorian",
+      "medieval",
+      "classical"
+    ],
+    "description_zh": "双轴四轮+深红天鹅绒车厢+车夫座与黄铜车灯，适配歌剧院广场。",
+    "size": [
+      3,
+      3,
+      3
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "grindstone[facing=west]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "grindstone[facing=east]"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 2,
+        "block": "grindstone[facing=west]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 2,
+        "block": "grindstone[facing=east]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "dark_oak_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "dark_oak_planks"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 2,
+        "block": "dark_oak_slab[type=top]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "dark_oak_trapdoor[facing=west,open=true]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "dark_oak_trapdoor[facing=east,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "red_wool"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 1,
+        "block": "dark_oak_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "dark_oak_stairs[facing=south,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "lantern"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "lantern"
+      }
+    ],
+    "rc": 0.84,
+    "support_need": "below",
+    "joints": {
+      "bottom": "street_paving"
+    },
+    "semantic_tags": [
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "hay_harvest_wagon",
+    "name_zh": "乡村双轴运草车",
+    "name_en": "Rustic Harvest Hay Wagon",
+    "tree_path": "street_industry/wheel_carriage",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "nordic",
+      "cottage",
+      "mediterranean"
+    ],
+    "description_zh": "宽体农庄货车配干草堆与缰绳木杆。",
+    "size": [
+      3,
+      3,
+      4
+    ],
+    "anchor": [
+      1,
+      0,
+      2
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "grindstone[facing=west]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "grindstone[facing=east]"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 3,
+        "block": "grindstone[facing=west]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 3,
+        "block": "grindstone[facing=east]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "oak_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 2,
+        "block": "oak_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 3,
+        "block": "oak_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "hay_block"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 2,
+        "block": "hay_block"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 3,
+        "block": "hay_block"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 2,
+        "block": "hay_block"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "oak_fence"
+      }
+    ],
+    "rc": 0.78,
+    "support_need": "below",
+    "joints": {
+      "bottom": "street_paving"
+    },
+    "semantic_tags": [
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "shishi_odoshi_bamboo_spout",
+    "name_zh": "日式鹿威惊鹿竹筒泉",
+    "name_en": "Japanese Shishi-Odoshi Bamboo Fountain",
+    "tree_path": "garden_nature/bamboo_water",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "japanese",
+      "zen",
+      "jiangnan",
+      "garden"
+    ],
+    "description_zh": "苔石水钵+斜架青竹引水管+鹅卵石渗水坑，禅意庭院核心水景。",
+    "size": [
+      4,
+      3,
+      2
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "mossy_cobblestone"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "water[level=0]"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "mossy_stone_brick_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "bamboo_fence"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "bamboo_fence"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "bamboo_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "moss_block"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "mossy_cobblestone_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.84,
+    "support_need": "below",
+    "joints": {
+      "bottom": "garden_ground"
+    },
+    "semantic_tags": [
+      "water",
+      "vegetation"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "jiangnan_bamboo_rockery_stream",
+    "name_zh": "江南竹影太湖石溪泉",
+    "name_en": "Jiangnan Bamboo & Taihu Rock Stream",
+    "tree_path": "garden_nature/bamboo_water",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "jiangnan",
+      "chinese",
+      "garden",
+      "zen"
+    ],
+    "description_zh": "玲珑石灰太湖石+翠竹簇+叠水浅池，极佳前景半遮蔽园林小品。",
+    "size": [
+      4,
+      4,
+      2
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "andesite"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "andesite_wall"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "cobblestone_wall"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "stone_brick_stairs[facing=west,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "water[level=0]"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 1,
+        "block": "water[level=0]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "moss_block"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "bamboo_block"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "bamboo_fence"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "bamboo_fence"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "azalea_leaves[persistent=true]"
+      }
+    ],
+    "rc": 0.86,
+    "support_need": "below",
+    "joints": {
+      "bottom": "garden_ground"
+    },
+    "semantic_tags": [
+      "water",
+      "vegetation"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "lotus_stone_water_basin",
+    "name_zh": "荷花青石水缸",
+    "name_en": "Lotus Carved Stone Water Basin",
+    "tree_path": "garden_nature/bamboo_water",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "jiangnan",
+      "chinese",
+      "japanese",
+      "garden"
+    ],
+    "description_zh": "庭院青石大水缸配睡莲叶与粉红花簇，一格即可点活古建入口。",
+    "size": [
+      3,
+      2,
+      2
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "cauldron"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "lily_pad"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "andesite_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "moss_carpet"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "pink_petals"
+      }
+    ],
+    "rc": 0.72,
+    "support_need": "below",
+    "joints": {
+      "bottom": "courtyard_paving"
+    },
+    "semantic_tags": [
+      "water",
+      "vegetation"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "jiangnan_matouqiang_step",
+    "name_zh": "江南徽派三叠马头墙",
+    "name_en": "Jiangnan Three-Tier Horse-Head Gable",
+    "tree_path": "east_asian_arch/jiangnan/matouqiang",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "jiangnan",
+      "chinese",
+      "east_asian"
+    ],
+    "description_zh": "粉墙黛瓦核心能指：三层跌落白灰墙体+深板岩瓦挑檐压顶+翘角脊饰。",
+    "size": [
+      3,
+      6,
+      3
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 5,
+        "z": 1,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 5,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 5,
+        "z": 2,
+        "block": "deepslate_tile_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 1,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 2,
+        "block": "deepslate_tile_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 1,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 2,
+        "block": "deepslate_tile_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 4,
+        "z": 1,
+        "block": "deepslate_tile_wall"
+      }
+    ],
+    "rc": 0.97,
+    "support_need": "below",
+    "joints": {
+      "bottom": "gable_wall",
+      "left": "ridge_join"
+    },
+    "semantic_tags": [
+      "enclosure",
+      "ornament"
+    ],
+    "gestalt_strategy": "continuity"
+  },
+  {
+    "id": "jiangnan_matouqiang_corner",
+    "name_zh": "江南马头墙翘角砖雕端头",
+    "name_en": "Jiangnan Horse-Head Eave Finial",
+    "tree_path": "east_asian_arch/jiangnan/matouqiang",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "jiangnan",
+      "chinese",
+      "east_asian"
+    ],
+    "description_zh": "墙端翘角压瓦与青砖勒脚收头，适合密集水乡街巷转角。",
+    "size": [
+      2,
+      5,
+      2
+    ],
+    "anchor": [
+      1,
+      2,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 1,
+        "block": "deepslate_tile_stairs[facing=west,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 1,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 1,
+        "block": "deepslate_tile_wall"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "andesite_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.92,
+    "support_need": "below",
+    "joints": {
+      "bottom": "gable_wall"
+    },
+    "semantic_tags": [
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "jiangnan_matouqiang_ridge_cap",
+    "name_zh": "江南五岳朝天马头墙顶",
+    "name_en": "Jiangnan Five-Peak Gable Crown",
+    "tree_path": "east_asian_arch/jiangnan/matouqiang",
+    "scale": "grand",
+    "mount": "floor",
+    "styles": [
+      "jiangnan",
+      "chinese",
+      "east_asian"
+    ],
+    "description_zh": "宽跨度对称阶梯跌落粉墙山尖，远距剪影识别度拉满。",
+    "size": [
+      5,
+      5,
+      1
+    ],
+    "anchor": [
+      2,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 4,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=south,half=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 4,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 4,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.96,
+    "support_need": "below",
+    "joints": {
+      "bottom": "gable_wall"
+    },
+    "semantic_tags": [
+      "enclosure",
+      "ornament"
+    ],
+    "gestalt_strategy": "continuity"
+  },
+  {
+    "id": "jiangnan_meirenkao_corridor",
+    "name_zh": "江南临水美人靠长廊节",
+    "name_en": "Jiangnan Waterfront Meirenkao Corridor",
+    "tree_path": "east_asian_arch/jiangnan/corridor_windows",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "jiangnan",
+      "chinese",
+      "garden"
+    ],
+    "description_zh": "青石压岸+暗木鹅颈椅美人靠+素木挂落眉子，半开敞庇护视野极佳！",
+    "size": [
+      4,
+      5,
+      2
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "andesite"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "andesite"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "andesite"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 1,
+        "block": "andesite"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "dark_oak_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "dark_oak_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 1,
+        "block": "dark_oak_log[axis=y]"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 1,
+        "block": "dark_oak_log[axis=y]"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 1,
+        "block": "dark_oak_log[axis=y]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 1,
+        "block": "dark_oak_log[axis=y]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "dark_oak_trapdoor[facing=south,open=true]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "dark_oak_trapdoor[facing=south,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 1,
+        "block": "oak_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 1,
+        "block": "oak_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 1,
+        "block": "deepslate_tile_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 1,
+        "block": "deepslate_tile_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 4,
+        "z": 1,
+        "block": "deepslate_tile_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 4,
+        "z": 1,
+        "block": "deepslate_tile_stairs[facing=north,half=bottom]"
+      }
+    ],
+    "rc": 0.93,
+    "support_need": "below",
+    "joints": {
+      "left": "corridor_bay",
+      "right": "corridor_bay",
+      "bottom": "waterfront_plinth"
+    },
+    "semantic_tags": [
+      "circulation",
+      "enclosure"
+    ],
+    "gestalt_strategy": "continuity"
+  },
+  {
+    "id": "jiangnan_lattice_leak_window",
+    "name_zh": "苏州园林粉墙冰裂花漏窗",
+    "name_en": "Suzhou White-Wall Lattice Leak Window",
+    "tree_path": "east_asian_arch/jiangnan/corridor_windows",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "jiangnan",
+      "chinese",
+      "garden"
+    ],
+    "description_zh": "框景隔而不绝：白粉墙嵌深木方框与镂空花格，完美契合“有视野的半遮蔽”。",
+    "size": [
+      3,
+      4,
+      1
+    ],
+    "anchor": [
+      1,
+      2,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "bamboo_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "oak_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.91,
+    "support_need": "lateral",
+    "joints": {
+      "left": "garden_wall",
+      "right": "garden_wall"
+    },
+    "semantic_tags": [
+      "enclosure",
+      "ornament"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "jiangnan_water_dock_steps",
+    "name_zh": "江南青石临水埠头与系船桩",
+    "name_en": "Jiangnan Bluestone Canal Dock & Bollard",
+    "tree_path": "east_asian_arch/jiangnan/corridor_windows",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "jiangnan",
+      "chinese",
+      "waterfront"
+    ],
+    "description_zh": "踏步深入水面+苔石护岸+乌篷系船木桩+檐下红灯，水乡临水接地标配。",
+    "size": [
+      4,
+      3,
+      2
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "mossy_stone_bricks"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "andesite_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "andesite_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "mossy_stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "dark_oak_fence"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "lantern"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "andesite_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "andesite_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "stone_brick_wall"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 1,
+        "block": "stone_brick_wall"
+      }
+    ],
+    "rc": 0.87,
+    "support_need": "below",
+    "joints": {
+      "back": "canal_quay"
+    },
+    "semantic_tags": [
+      "circulation",
+      "water"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "med_limestone_loggia_arch",
+    "name_zh": "地中海白灰石柱拱廊节",
+    "name_en": "Mediterranean Lime-Plaster Loggia Arch",
+    "tree_path": "mediterranean_arch/arches_loggia",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "mediterranean",
+      "greek",
+      "italian",
+      "classical"
+    ],
+    "description_zh": "暖砂岩柱础+白灰半圆拱券+赤陶坡檐，低饱和暖阳半开敞庇护廊。",
+    "size": [
+      5,
+      6,
+      2
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "cut_sandstone"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 1,
+        "block": "cut_sandstone"
+      },
+      {
+        "x": 4,
+        "y": 1,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 4,
+        "y": 2,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 4,
+        "y": 3,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 1,
+        "block": "smooth_sandstone_stairs[facing=west,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 1,
+        "block": "smooth_sandstone_slab[type=top]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 1,
+        "block": "smooth_sandstone_stairs[facing=east,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 4,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 3,
+        "y": 4,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 4,
+        "y": 4,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 5,
+        "z": 0,
+        "block": "brick_stairs[facing=south,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 5,
+        "z": 0,
+        "block": "brick_stairs[facing=south,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 5,
+        "z": 0,
+        "block": "brick_stairs[facing=south,half=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 5,
+        "z": 0,
+        "block": "brick_stairs[facing=south,half=bottom]"
+      },
+      {
+        "x": 4,
+        "y": 5,
+        "z": 0,
+        "block": "brick_stairs[facing=south,half=bottom]"
+      }
+    ],
+    "rc": 0.94,
+    "support_need": "below",
+    "joints": {
+      "left": "loggia_bay",
+      "right": "loggia_bay",
+      "top": "terracotta_eave"
+    },
+    "semantic_tags": [
+      "load_bearing",
+      "enclosure"
+    ],
+    "gestalt_strategy": "continuity"
+  },
+  {
+    "id": "med_blue_shutter_window",
+    "name_zh": "圣托里尼/托斯卡纳拱窗百叶",
+    "name_en": "Mediterranean Arched Shuttered Window",
+    "tree_path": "mediterranean_arch/arches_loggia",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "mediterranean",
+      "greek",
+      "italian"
+    ],
+    "description_zh": "厚白灰泥深凹拱窗+暖陶窗台盆栽+蓝色/木色百叶窗扇。",
+    "size": [
+      3,
+      4,
+      2
+    ],
+    "anchor": [
+      1,
+      2,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "smooth_sandstone_slab[type=top]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "warped_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "light_blue_stained_glass_pane"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "warped_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "warped_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 1,
+        "block": "light_blue_stained_glass_pane"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 1,
+        "block": "warped_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 1,
+        "block": "smooth_sandstone_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 1,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "flower_pot"
+      }
+    ],
+    "rc": 0.9,
+    "support_need": "lateral",
+    "joints": {
+      "back": "stucco_wall"
+    },
+    "semantic_tags": [
+      "enclosure",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "med_arched_street_passage",
+    "name_zh": "地中海跨街拱廊通道",
+    "name_en": "Mediterranean Vaulted Street Archway",
+    "tree_path": "mediterranean_arch/arches_loggia",
+    "scale": "grand",
+    "mount": "floor",
+    "styles": [
+      "mediterranean",
+      "italian",
+      "medieval"
+    ],
+    "description_zh": "跨山城石阶巷道的半圆白灰石拱桥，天然形成框架透视与遮阴庇护。",
+    "size": [
+      5,
+      5,
+      1
+    ],
+    "anchor": [
+      2,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 4,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 4,
+        "y": 2,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 4,
+        "y": 3,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "sandstone_stairs[facing=west,half=top]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 0,
+        "block": "sandstone_stairs[facing=east,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 4,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 3,
+        "y": 4,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 4,
+        "y": 4,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "lantern[hanging=true]"
+      }
+    ],
+    "rc": 0.92,
+    "support_need": "below",
+    "joints": {
+      "bottom": "alley_walls"
+    },
+    "semantic_tags": [
+      "load_bearing",
+      "circulation"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "med_terracotta_pergola",
+    "name_zh": "地中海葡萄藤花架露台",
+    "name_en": "Mediterranean Vine Pergola Terrace",
+    "tree_path": "mediterranean_arch/terracotta_courtyard",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "mediterranean",
+      "italian",
+      "garden"
+    ],
+    "description_zh": "暖砂岩矮柱+熄灭营火木凉棚+三角梅花叶遮阴顶，典范级瞭望-庇护半开敞空间。",
+    "size": [
+      4,
+      5,
+      1
+    ],
+    "anchor": [
+      2,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "cut_sandstone"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "sandstone_wall"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "sandstone_wall"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "cut_sandstone"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "sandstone_wall"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 0,
+        "block": "sandstone_wall"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "campfire[lit=false]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "campfire[lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "campfire[lit=false]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 0,
+        "block": "campfire[lit=false]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 0,
+        "block": "flowering_azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 0,
+        "block": "azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 2,
+        "y": 4,
+        "z": 0,
+        "block": "flowering_azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 3,
+        "y": 4,
+        "z": 0,
+        "block": "azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "terracotta"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone"
+      }
+    ],
+    "rc": 0.89,
+    "support_need": "below",
+    "joints": {
+      "bottom": "terrace_deck"
+    },
+    "semantic_tags": [
+      "vegetation",
+      "enclosure"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "med_terracotta_urn_fountain",
+    "name_zh": "地中海赤陶庭院壁泉",
+    "name_en": "Mediterranean Terracotta Wall Fountain",
+    "tree_path": "mediterranean_arch/terracotta_courtyard",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "mediterranean",
+      "desert",
+      "garden"
+    ],
+    "description_zh": "暖石凹龛+赤陶罐出水口+浅蓝砖水池，为晒阳庭院提供清凉视觉焦点。",
+    "size": [
+      3,
+      4,
+      2
+    ],
+    "anchor": [
+      1,
+      2,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "water[level=0]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "light_blue_glazed_terracotta"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 1,
+        "block": "chiseled_sandstone"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "lever[facing=north,face=wall]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "sandstone_wall"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 1,
+        "block": "sandstone_wall"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 1,
+        "block": "brick_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.85,
+    "support_need": "lateral",
+    "joints": {
+      "back": "courtyard_wall"
+    },
+    "semantic_tags": [
+      "water",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "med_amphora_olive_planter",
+    "name_zh": "地中海陶罐橄榄树花台",
+    "name_en": "Mediterranean Amphora & Olive Planter",
+    "tree_path": "mediterranean_arch/terracotta_courtyard",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "mediterranean",
+      "greek",
+      "italian",
+      "garden"
+    ],
+    "description_zh": "装饰陶罐+浅叶小橄榄树+暖石矮台，天然尺度锚点与前景半遮蔽。",
+    "size": [
+      3,
+      4,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "decorated_pot"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "mud_bricks"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "oak_fence"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "flowering_azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "azalea_leaves[persistent=true]"
+      }
+    ],
+    "rc": 0.8,
+    "support_need": "below",
+    "joints": {
+      "bottom": "courtyard_paving"
+    },
+    "semantic_tags": [
+      "vegetation",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "med_wrought_juliet_balcony",
+    "name_zh": "托斯卡纳铁艺花箱阳台",
+    "name_en": "Tuscan Wrought-Iron Juliet Balcony",
+    "tree_path": "mediterranean_arch/coastal_balcony",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "mediterranean",
+      "italian",
+      "baroque"
+    ],
+    "description_zh": "暖砂岩牛腿+黑铁艺护栏+盛开杜鹃花箱，立面中观凹凸利器。",
+    "size": [
+      3,
+      3,
+      2
+    ],
+    "anchor": [
+      1,
+      1,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "smooth_sandstone_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "smooth_sandstone_slab[type=top]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "smooth_sandstone_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "iron_bars"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "iron_bars"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "iron_bars"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "flowering_azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "lantern"
+      }
+    ],
+    "rc": 0.84,
+    "support_need": "lateral",
+    "joints": {
+      "back": "window_sill"
+    },
+    "semantic_tags": [
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "med_stepped_terrace_parapet",
+    "name_zh": "地中海山城跌落矮墙与陶罐",
+    "name_en": "Mediterranean Terraced Parapet & Urns",
+    "tree_path": "mediterranean_arch/coastal_balcony",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "mediterranean",
+      "greek",
+      "italian"
+    ],
+    "description_zh": "顺应中坡地的白灰阶梯矮墙+暖陶压顶，清晰定义坡地边缘与观海视野。",
+    "size": [
+      4,
+      4,
+      1
+    ],
+    "anchor": [
+      2,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "brick_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "decorated_pot"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "brick_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "brick_slab[type=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 0,
+        "block": "brick_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.83,
+    "support_need": "below",
+    "joints": {
+      "left": "terrace_wall",
+      "right": "terrace_wall"
+    },
+    "semantic_tags": [
+      "enclosure"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "med_coastal_terracotta_chimney",
+    "name_zh": "地中海白灰陶瓦小烟囱",
+    "name_en": "Mediterranean Lime & Terracotta Chimney",
+    "tree_path": "mediterranean_arch/coastal_balcony",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "mediterranean",
+      "italian",
+      "cottage"
+    ],
+    "description_zh": "细白灰烟道+双坡赤陶防雨帽，为第五立面增添轮廓转折。",
+    "size": [
+      3,
+      4,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "calcite"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "diorite_wall"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "brick_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "acacia_trapdoor[facing=west,open=true]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "acacia_trapdoor[facing=east,open=true]"
+      }
+    ],
+    "rc": 0.81,
+    "support_need": "below",
+    "joints": {
+      "bottom": "roof_slope"
+    },
+    "semantic_tags": [
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "nordic_dragon_gable_finial",
+    "name_zh": "北欧木板教堂双龙交叉屋脊",
+    "name_en": "Nordic Stave Crossed-Dragon Gable Finial",
+    "tree_path": "nordic_alpine/steep_gables",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "nordic",
+      "scandinavian",
+      "alpine",
+      "medieval"
+    ],
+    "description_zh": "60°陡坡抗雪山花+云杉交叉木脊兽，北欧建筑最高识别贡献度能指！",
+    "size": [
+      5,
+      5,
+      1
+    ],
+    "anchor": [
+      2,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_log[axis=z]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 4,
+        "y": 4,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_fence"
+      }
+    ],
+    "rc": 0.97,
+    "support_need": "below",
+    "joints": {
+      "bottom": "gable_wall",
+      "back": "roof_ridge"
+    },
+    "semantic_tags": [
+      "ornament",
+      "enclosure"
+    ],
+    "gestalt_strategy": "continuity"
+  },
+  {
+    "id": "alpine_carved_chalet_gable",
+    "name_zh": "阿尔卑斯高山木屋雕花深挑山花",
+    "name_en": "Alpine Chalet Carved Deep-Eave Gable",
+    "tree_path": "nordic_alpine/steep_gables",
+    "scale": "standard",
+    "mount": "wall",
+    "styles": [
+      "alpine",
+      "nordic",
+      "cottage"
+    ],
+    "description_zh": "深挑檐木桁条+花格阳台+雪松防风山花，兼顾抗雪坡度与庇护阴影。",
+    "size": [
+      5,
+      4,
+      2
+    ],
+    "anchor": [
+      2,
+      2,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_log[axis=z]"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_log[axis=z]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 4,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "stripped_spruce_log[axis=z]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "lantern[hanging=true]"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_trapdoor[facing=north,open=true]"
+      }
+    ],
+    "rc": 0.93,
+    "support_need": "lateral",
+    "joints": {
+      "back": "gable_wall"
+    },
+    "semantic_tags": [
+      "load_bearing",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "nordic_steep_snow_dormer",
+    "name_zh": "北欧陡坡抗雪老虎窗",
+    "name_en": "Nordic Steep Snow-Shedding Dormer",
+    "tree_path": "nordic_alpine/steep_gables",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "nordic",
+      "alpine",
+      "medieval"
+    ],
+    "description_zh": "嵌入陡坡板岩屋面的尖顶老虎窗，打破屋面单调并引入室内尺度感。",
+    "size": [
+      3,
+      4,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_log[axis=y]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_log[axis=y]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "yellow_stained_glass_pane"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.88,
+    "support_need": "below",
+    "joints": {
+      "back": "roof_slope"
+    },
+    "semantic_tags": [
+      "enclosure",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "nordic_stone_chimney_hearth",
+    "name_zh": "北欧原石大壁炉与粗石烟囱",
+    "name_en": "Nordic Fieldstone Hearth & Heavy Chimney",
+    "tree_path": "nordic_alpine/timber_stone_hearth",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "nordic",
+      "alpine",
+      "medieval",
+      "cottage"
+    ],
+    "description_zh": "深板岩+毛石重型取暖壁炉芯与高耸烟囱，寒带居所的精神与热力中心。",
+    "size": [
+      3,
+      6,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "cobbled_deepslate"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "campfire[lit=true]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "cobbled_deepslate"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "deepslate_bricks"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "iron_bars"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "deepslate_bricks"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_brick_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_bricks"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "deepslate_brick_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "cobblestone"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 0,
+        "block": "deepslate_brick_wall"
+      },
+      {
+        "x": 1,
+        "y": 5,
+        "z": 0,
+        "block": "deepslate_brick_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.9,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_pad",
+      "top": "roof_penetration"
+    },
+    "semantic_tags": [
+      "load_bearing",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "nordic_firewood_shelter_lean",
+    "name_zh": "寒带檐下柴火棚",
+    "name_en": "Nordic Under-Eave Firewood Lean-To",
+    "tree_path": "nordic_alpine/timber_stone_hearth",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "nordic",
+      "alpine",
+      "cottage"
+    ],
+    "description_zh": "去皮云杉柴垛+矮石台+斜坡防雪小檐，极佳生活叙事与墙角过渡细节。",
+    "size": [
+      3,
+      3,
+      1
+    ],
+    "anchor": [
+      1,
+      1,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "cobblestone_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "cobblestone_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "cobblestone_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_log[axis=z]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "stripped_spruce_log[axis=z]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_log[axis=z]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_stairs[facing=south,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_stairs[facing=south,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_stairs[facing=south,half=bottom]"
+      }
+    ],
+    "rc": 0.78,
+    "support_need": "both",
+    "joints": {
+      "back": "exterior_wall",
+      "bottom": "ground_pad"
+    },
+    "semantic_tags": [
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "nordic_timber_foundation_pier",
+    "name_zh": "北欧陡坡防雪架空石墩木柱",
+    "name_en": "Nordic Steep-Slope Stone-Footed Stilt Pier",
+    "tree_path": "nordic_alpine/timber_stone_hearth",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "nordic",
+      "alpine",
+      "medieval"
+    ],
+    "description_zh": "顺应 L0.5 陡坡的毛石底墩+云杉承重柱+45°双斜撑，彻底告别实心石墩。",
+    "size": [
+      3,
+      5,
+      3
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "cobbled_deepslate"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "deepslate_brick_wall"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 1,
+        "block": "spruce_log[axis=y]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 1,
+        "block": "spruce_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 1,
+        "block": "spruce_stairs[facing=east,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 1,
+        "block": "spruce_stairs[facing=west,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 2,
+        "block": "spruce_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 1,
+        "block": "spruce_planks"
+      }
+    ],
+    "rc": 0.86,
+    "support_need": "below",
+    "joints": {
+      "bottom": "terrain_footing",
+      "top": "floor_joist"
+    },
+    "semantic_tags": [
+      "load_bearing"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "nordic_snow_entry_porch",
+    "name_zh": "北欧防雪双坡入口门廊",
+    "name_en": "Nordic Sheltered Snow-Shedding Entry Porch",
+    "tree_path": "nordic_alpine/snow_porches",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "nordic",
+      "alpine",
+      "cottage"
+    ],
+    "description_zh": "带明确 1x2 尺度门洞+高坡遮雪檐+暖光提灯的庇护门廊。",
+    "size": [
+      3,
+      5,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_stairs[facing=south,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "lantern[hanging=true]"
+      }
+    ],
+    "rc": 0.92,
+    "support_need": "below",
+    "joints": {
+      "back": "entry_door",
+      "bottom": "ground_pad"
+    },
+    "semantic_tags": [
+      "circulation",
+      "enclosure"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "alpine_flower_balcony_bay",
+    "name_zh": "阿尔卑斯天竺葵木雕阳台",
+    "name_en": "Alpine Geranium Timber Balcony Bay",
+    "tree_path": "nordic_alpine/snow_porches",
+    "scale": "standard",
+    "mount": "wall",
+    "styles": [
+      "alpine",
+      "nordic",
+      "cottage"
+    ],
+    "description_zh": "云杉悬挑托木+镂空木栏+艳红盛开花箱，极具高山小镇识别特征。",
+    "size": [
+      3,
+      2,
+      2
+    ],
+    "anchor": [
+      1,
+      1,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_trapdoor[facing=north,open=true]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "flowering_azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "flowering_azalea_leaves[persistent=true]"
+      }
+    ],
+    "rc": 0.87,
+    "support_need": "lateral",
+    "joints": {
+      "back": "upper_facade"
+    },
+    "semantic_tags": [
+      "ornament",
+      "vegetation"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "nordic_covered_stair_flight",
+    "name_zh": "北欧遮雪坡地木梯段",
+    "name_en": "Nordic Covered Hillside Stair Flight",
+    "tree_path": "nordic_alpine/snow_porches",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "nordic",
+      "alpine",
+      "medieval"
+    ],
+    "description_zh": "4 级防滑木石台阶配单侧护栏与遮雪坡棚，服务中坡/陡坡垂直交通。",
+    "size": [
+      2,
+      5,
+      3
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 2,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 2,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 2,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 0,
+        "block": "lantern"
+      }
+    ],
+    "rc": 0.84,
+    "support_need": "below",
+    "joints": {
+      "bottom": "lower_terrace",
+      "top": "upper_terrace"
+    },
+    "semantic_tags": [
+      "circulation"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "baroque_paired_column_bay",
+    "name_zh": "巴洛克双联科林斯列柱间",
+    "name_en": "Baroque Paired Corinthian Column Bay",
+    "tree_path": "classical_baroque/colonnade_pediment",
+    "scale": "grand",
+    "mount": "floor",
+    "styles": [
+      "baroque",
+      "classical",
+      "neoclassical",
+      "palace"
+    ],
+    "description_zh": "巴黎歌剧院同源语法：厚重石柱础+双联凹槽石英柱+鎏金柱头+雕花额枋。",
+    "size": [
+      2,
+      6,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "polished_tuff"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "polished_tuff"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 0,
+        "block": "chiseled_resin_bricks"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 0,
+        "block": "chiseled_resin_bricks"
+      },
+      {
+        "x": 0,
+        "y": 5,
+        "z": 0,
+        "block": "smooth_sandstone_stairs[facing=south,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 5,
+        "z": 0,
+        "block": "smooth_sandstone_stairs[facing=south,half=top]"
+      }
+    ],
+    "rc": 0.95,
+    "support_need": "below",
+    "joints": {
+      "bottom": "podium_ledge",
+      "top": "entablature"
+    },
+    "semantic_tags": [
+      "load_bearing",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "classical_triangular_pediment",
+    "name_zh": "古典三角山花窗楣",
+    "name_en": "Classical Triangular Window Pediment",
+    "tree_path": "classical_baroque/colonnade_pediment",
+    "scale": "standard",
+    "mount": "wall",
+    "styles": [
+      "classical",
+      "baroque",
+      "neoclassical",
+      "greek",
+      "roman"
+    ],
+    "description_zh": "对称三角石灰石山花配中央鎏金饰牌，显著提升古典建筑主立面辨识度。",
+    "size": [
+      5,
+      3,
+      1
+    ],
+    "anchor": [
+      2,
+      1,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=top]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "chiseled_resin_bricks"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=top]"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "smooth_sandstone_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "smooth_sandstone_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.93,
+    "support_need": "lateral",
+    "joints": {
+      "back": "window_head"
+    },
+    "semantic_tags": [
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "baroque_balustrade_gilded_urn",
+    "name_zh": "巴洛克石雕栏板与鎏金宝瓶",
+    "name_en": "Baroque Stone Balustrade & Gilded Urn",
+    "tree_path": "classical_baroque/colonnade_pediment",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "baroque",
+      "classical",
+      "neoclassical",
+      "palace"
+    ],
+    "description_zh": "露台/屋顶女儿墙专用栏板序列+柱顶鎏金花瓶，丰富天际线轮廓转折。",
+    "size": [
+      4,
+      3,
+      1
+    ],
+    "anchor": [
+      2,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "sandstone_wall"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "sandstone_wall"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "decorated_pot"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 0,
+        "block": "raw_gold_block"
+      }
+    ],
+    "rc": 0.88,
+    "support_need": "below",
+    "joints": {
+      "left": "parapet_run",
+      "right": "parapet_run"
+    },
+    "semantic_tags": [
+      "enclosure",
+      "ornament"
+    ],
+    "gestalt_strategy": "continuity"
+  },
+  {
+    "id": "prag_prospect_refuge_gate",
+    "name_zh": "瞭望-庇护框景门洞",
+    "name_en": "Prospect-Refuge Framed Portal",
+    "tree_path": "pragmatic_cues/foreground_framing",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "jiangnan",
+      "mediterranean",
+      "japanese",
+      "garden",
+      "medieval"
+    ],
+    "description_zh": "Morphogen C3 典范：两侧矮墙+顶部轻檐形成庇护遮蔽，中央 100% 透空引向远景标志物。",
+    "size": [
+      7,
+      4,
+      1
+    ],
+    "anchor": [
+      3,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "stone_brick_wall"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "stone_brick_wall"
+      },
+      {
+        "x": 5,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 5,
+        "y": 1,
+        "z": 0,
+        "block": "stone_brick_wall"
+      },
+      {
+        "x": 5,
+        "y": 2,
+        "z": 0,
+        "block": "stone_brick_wall"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 4,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 5,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "flowering_azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 6,
+        "y": 0,
+        "z": 0,
+        "block": "azalea_leaves[persistent=true]"
+      }
+    ],
+    "rc": 0.91,
+    "support_need": "below",
+    "joints": {
+      "bottom": "path_axis"
+    },
+    "semantic_tags": [
+      "enclosure",
+      "circulation"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "prag_foreground_screen_tree",
+    "name_zh": "前景半遮蔽造型小树（视线可达）",
+    "name_en": "Semi-Occluding Foreground Specimen Tree",
+    "tree_path": "pragmatic_cues/foreground_framing",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "jiangnan",
+      "mediterranean",
+      "nordic",
+      "garden",
+      "modern"
+    ],
+    "description_zh": "树干偏置+高枝轻盈树冠，提供 25%–35% 柔和前景遮挡而不堵死 1.62 格人眼主视线。",
+    "size": [
+      3,
+      5,
+      3
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "moss_block"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "oak_fence"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "oak_fence"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 1,
+        "block": "oak_log[axis=y]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 1,
+        "block": "azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 1,
+        "block": "azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 2,
+        "block": "flowering_azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 1,
+        "block": "azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 1,
+        "block": "azalea_leaves[persistent=true]"
+      }
+    ],
+    "rc": 0.82,
+    "support_need": "below",
+    "joints": {
+      "bottom": "foreground_zone"
+    },
+    "semantic_tags": [
+      "vegetation"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "prag_low_garden_framing_wall",
+    "name_zh": "前景矮墙与石柱转折遮蔽",
+    "name_en": "Foreground Low Framing Wall & Pier",
+    "tree_path": "pragmatic_cues/foreground_framing",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "mediterranean",
+      "jiangnan",
+      "gothic",
+      "classical"
+    ],
+    "description_zh": "低于 1.5 格的石砌前景矮墙，制造建筑前后景深分层而不阻断主立面识别。",
+    "size": [
+      4,
+      2,
+      2
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "stone_brick_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "stone_brick_wall"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "stone_brick_wall"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 1,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 1,
+        "block": "lantern"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "moss_carpet"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "pink_petals"
+      }
+    ],
+    "rc": 0.8,
+    "support_need": "below",
+    "joints": {
+      "left": "edge_boundary",
+      "right": "edge_boundary"
+    },
+    "semantic_tags": [
+      "enclosure"
+    ],
+    "gestalt_strategy": "continuity"
+  },
+  {
+    "id": "prag_sheltered_lookout_canopy",
+    "name_zh": "半开敞悬崖观景庇护亭",
+    "name_en": "Sheltered Prospect Lookout Canopy",
+    "tree_path": "pragmatic_cues/canopy_shelter",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "nordic",
+      "jiangnan",
+      "japanese",
+      "modern",
+      "alpine"
+    ],
+    "description_zh": "头顶挑棚+背后实墙庇护+三面无遮挡瞭望，严格满足 Appleton 瞭望-庇护偏好模型。",
+    "size": [
+      3,
+      4,
+      2
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_planks"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 1,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 1,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 1,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 1,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 1,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=top]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      }
+    ],
+    "rc": 0.9,
+    "support_need": "below",
+    "joints": {
+      "bottom": "lookout_ledge"
+    },
+    "semantic_tags": [
+      "enclosure",
+      "circulation"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "prag_shaded_arcade_awning",
+    "name_zh": "街角半庇护遮阳檐廊",
+    "name_en": "Shaded Street-Corner Shelter Awning",
+    "tree_path": "pragmatic_cues/canopy_shelter",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "mediterranean",
+      "victorian",
+      "baroque",
+      "jiangnan"
+    ],
+    "description_zh": "为底层商铺提供明确人体尺度遮蔽与深阴影腰线。",
+    "size": [
+      3,
+      2,
+      2
+    ],
+    "anchor": [
+      1,
+      1,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "red_wool"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "white_wool"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "red_wool"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "red_carpet"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "white_carpet"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "red_carpet"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_fence"
+      }
+    ],
+    "rc": 0.83,
+    "support_need": "lateral",
+    "joints": {
+      "back": "shopfront_lintel"
+    },
+    "semantic_tags": [
+      "enclosure",
+      "ornament"
+    ],
+    "gestalt_strategy": "similarity"
+  },
+  {
+    "id": "prag_arbor_tunnel_bay",
+    "name_zh": "攀藤花拱半遮蔽通道节",
+    "name_en": "Vine-Draped Semi-Sheltered Arbor Bay",
+    "tree_path": "pragmatic_cues/canopy_shelter",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "garden",
+      "mediterranean",
+      "jiangnan",
+      "fantasy"
+    ],
+    "description_zh": "重复节律形成强烈认知路径引导（Lynch Path），兼有透空光影。",
+    "size": [
+      4,
+      5,
+      1
+    ],
+    "anchor": [
+      2,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "campfire[lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "campfire[lit=false]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 0,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 0,
+        "block": "flowering_azalea_leaves[persistent=true]"
+      },
+      {
+        "x": 2,
+        "y": 4,
+        "z": 0,
+        "block": "azalea_leaves[persistent=true]"
+      }
+    ],
+    "rc": 0.85,
+    "support_need": "below",
+    "joints": {
+      "front": "path_bay",
+      "back": "path_bay"
+    },
+    "semantic_tags": [
+      "circulation",
+      "vegetation"
+    ],
+    "gestalt_strategy": "continuity"
+  },
+  {
+    "id": "prag_rossi_fragment_colonnade",
+    "name_zh": "罗西式片段纪念残柱拱",
+    "name_en": "Rossi Monumental Fragment Colonnade",
+    "tree_path": "pragmatic_cues/rossi_fragments",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "classical",
+      "mediterranean",
+      "baroque",
+      "fantasy"
+    ],
+    "description_zh": "Morphogen §5.4 典范：只呈现三根立柱+半跨残檐的有意义片段，触发观看者大脑自动补全整座神庙/广场。",
+    "size": [
+      5,
+      6,
+      1
+    ],
+    "anchor": [
+      2,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 0,
+        "block": "chiseled_quartz_block"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 2,
+        "y": 4,
+        "z": 0,
+        "block": "chiseled_quartz_block"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 4,
+        "y": 1,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 4,
+        "y": 2,
+        "z": 0,
+        "block": "quartz_pillar"
+      },
+      {
+        "x": 0,
+        "y": 5,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 5,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 5,
+        "z": 0,
+        "block": "smooth_sandstone_slab[type=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 5,
+        "z": 0,
+        "block": "smooth_sandstone_stairs[facing=west,half=bottom]"
+      }
+    ],
+    "rc": 0.94,
+    "support_need": "below",
+    "joints": {
+      "bottom": "plaza_datum"
+    },
+    "semantic_tags": [
+      "ornament",
+      "load_bearing"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "prag_rossi_key_arch_fragment",
+    "name_zh": "罗西式独立标志拱门片段",
+    "name_en": "Rossi Standalone Axis Arch Fragment",
+    "tree_path": "pragmatic_cues/rossi_fragments",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "classical",
+      "medieval",
+      "mediterranean",
+      "gothic"
+    ],
+    "description_zh": "高可读性独立轴线石拱（Lynch Landmark + Node 锚点），不造整墙即可暗示历史院落边界。",
+    "size": [
+      4,
+      5,
+      1
+    ],
+    "anchor": [
+      2,
+      0,
+      0
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "stone_brick_stairs[facing=west,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "stone_brick_stairs[facing=east,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 0,
+        "block": "stone_brick_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "z": 0,
+        "block": "chiseled_stone_bricks"
+      },
+      {
+        "x": 2,
+        "y": 4,
+        "z": 0,
+        "block": "chiseled_stone_bricks"
+      },
+      {
+        "x": 3,
+        "y": 4,
+        "z": 0,
+        "block": "stone_brick_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.93,
+    "support_need": "below",
+    "joints": {
+      "bottom": "axis_node"
+    },
+    "semantic_tags": [
+      "load_bearing",
+      "circulation"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "prag_ruin_weathered_corner",
+    "name_zh": "受控风化闭合缺口墙角（ruin_mode）",
+    "name_en": "Controlled Ruin Closure Wall Corner",
+    "tree_path": "pragmatic_cues/rossi_fragments",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "gothic",
+      "mediterranean",
+      "nordic"
+    ],
+    "description_zh": "严格受好图形原则约束的 20% 次要立面缺口：苔石+裂纹砖阶梯收口，观者一眼补出完整古塔。",
+    "size": [
+      3,
+      4,
+      2
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "north",
+    "remap_hints": [],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "mossy_stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "cracked_stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "stone_brick_wall"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "cracked_stone_bricks"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "stone_brick_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "mossy_stone_bricks"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "stone_brick_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "stone_brick_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "moss_carpet"
+      }
+    ],
+    "rc": 0.87,
+    "support_need": "below",
+    "joints": {
+      "bottom": "ruin_plinth"
+    },
+    "semantic_tags": [
+      "enclosure",
+      "ornament"
+    ],
+    "gestalt_strategy": "closure"
   }
 ]

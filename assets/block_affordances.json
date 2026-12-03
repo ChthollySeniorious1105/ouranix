@@ -1,5 +1,5 @@
 {
-  "version": "1.0.8",
+  "version": "1.1.0",
   "entries": [
     {
       "id": "minecraft:loom",
@@ -4273,6 +4273,3132 @@
         "industrial",
         "train",
         "探测铁轨"
+      ]
+    },
+    {
+      "id": "minecraft:white_terracotta",
+      "name_zh": "白色陶瓦（江南暖灰粉墙）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/jiangnan_scholar",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "白色陶瓦（江南暖灰粉墙）",
+          "label_en": "white_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "white_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "jiangnan",
+        "plaster",
+        "粉墙",
+        "暖白墙"
+      ]
+    },
+    {
+      "id": "minecraft:light_gray_terracotta",
+      "name_zh": "淡灰色陶瓦（风化灰泥/北欧暖灰）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/nordic_alpine",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "淡灰色陶瓦（风化灰泥/北欧暖灰）",
+          "label_en": "light_gray_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "light_gray_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "plaster",
+        "stucco",
+        "灰泥",
+        "风化"
+      ]
+    },
+    {
+      "id": "minecraft:gray_terracotta",
+      "name_zh": "灰色陶瓦（青灰黛瓦/古城垣）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/jiangnan_scholar",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "灰色陶瓦（青灰黛瓦/古城垣）",
+          "label_en": "gray_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "gray_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "slate",
+        "tile",
+        "黛瓦",
+        "青砖"
+      ]
+    },
+    {
+      "id": "minecraft:brown_terracotta",
+      "name_zh": "棕色陶瓦（夯土/深褐木影）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/desert_byzantine",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "棕色陶瓦（夯土/深褐木影）",
+          "label_en": "brown_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "brown_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "rammed_earth",
+        "adobe",
+        "夯土",
+        "陶土"
+      ]
+    },
+    {
+      "id": "minecraft:red_terracotta",
+      "name_zh": "红色陶瓦（宫墙朱红/红砖屋瓦）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/east_asian_imperial",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "红色陶瓦（宫墙朱红/红砖屋瓦）",
+          "label_en": "red_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "red_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "imperial_red",
+        "宫墙",
+        "朱墙",
+        "红瓦"
+      ]
+    },
+    {
+      "id": "minecraft:orange_terracotta",
+      "name_zh": "橙色陶瓦（地中海赤陶坡瓦）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/mediterranean_lime",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "橙色陶瓦（地中海赤陶坡瓦）",
+          "label_en": "orange_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "orange_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "mediterranean",
+        "terracotta_roof",
+        "地中海",
+        "赤陶"
+      ]
+    },
+    {
+      "id": "minecraft:yellow_terracotta",
+      "name_zh": "黄色陶瓦（赭黄土墙/暖砂泥）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/mediterranean_lime",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "黄色陶瓦（赭黄土墙/暖砂泥）",
+          "label_en": "yellow_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "yellow_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "ochre",
+        "mediterranean",
+        "赭黄",
+        "土墙"
+      ]
+    },
+    {
+      "id": "minecraft:cyan_terracotta",
+      "name_zh": "青色陶瓦（青石板/冷灰幕墙）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/industrial_cyber",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "青色陶瓦（青石板/冷灰幕墙）",
+          "label_en": "cyan_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "cyan_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "slate",
+        "curtain_wall",
+        "青石",
+        "冷灰"
+      ]
+    },
+    {
+      "id": "minecraft:blue_terracotta",
+      "name_zh": "蓝色陶瓦（深蓝釉面/冷影基调）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/desert_byzantine",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "蓝色陶瓦（深蓝釉面/冷影基调）",
+          "label_en": "blue_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "blue_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "indigo",
+        "shadow",
+        "深蓝",
+        "冷影"
+      ]
+    },
+    {
+      "id": "minecraft:black_terracotta",
+      "name_zh": "黑色陶瓦（焦黑瓦脊/暗炭墙裙）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/nordic_alpine",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "黑色陶瓦（焦黑瓦脊/暗炭墙裙）",
+          "label_en": "black_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "black_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "charcoal",
+        "dark_roof",
+        "焦炭",
+        "暗瓦"
+      ]
+    },
+    {
+      "id": "minecraft:green_terracotta",
+      "name_zh": "绿色陶瓦（暗绿琉璃/苔藓石墙）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/east_asian_imperial",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "绿色陶瓦（暗绿琉璃/苔藓石墙）",
+          "label_en": "green_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "green_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "jade_tile",
+        "moss_wall",
+        "绿琉璃"
+      ]
+    },
+    {
+      "id": "minecraft:pink_terracotta",
+      "name_zh": "粉红色陶瓦（暖粉灰泥/地中海夕照墙）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/mediterranean_lime",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "粉红色陶瓦（暖粉灰泥/地中海夕照墙）",
+          "label_en": "pink_terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "pink_terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "warm_stucco",
+        "mediterranean",
+        "暖粉灰泥"
+      ]
+    },
+    {
+      "id": "minecraft:terracotta",
+      "name_zh": "原色陶瓦（地中海/中式砖红素陶）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_culture/mediterranean_lime",
+        "by_terrain/flat_plinth"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "原色陶瓦（地中海/中式砖红素陶）",
+          "label_en": "terracotta_architectural_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x16"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "terracotta",
+        "terracotta",
+        "wall",
+        "plaster",
+        "terracotta",
+        "brick_red",
+        "素陶",
+        "赤砖"
+      ]
+    },
+    {
+      "id": "minecraft:white_glazed_terracotta",
+      "name_zh": "白色带釉陶瓦（巴洛克金白雕花砖）",
+      "tree_paths": [
+        "by_role/surface_face/parquet_tile",
+        "by_role/surface_face/carved_relief",
+        "by_face/parquet_tile",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "parquet_tile",
+          "label_zh": "白色带釉陶瓦（巴洛克金白雕花砖）",
+          "label_en": "white_glazed_terracotta_ornamental_tile",
+          "scale": "micro|standard|grand",
+          "fits_span": "2x2..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "white_glazed_terracotta",
+        "glazed",
+        "mosaic",
+        "frieze",
+        "花砖",
+        "釉面",
+        "拼花"
+      ]
+    },
+    {
+      "id": "minecraft:yellow_glazed_terracotta",
+      "name_zh": "黄色带釉陶瓦（宫廷琉璃金纹砖）",
+      "tree_paths": [
+        "by_role/surface_face/parquet_tile",
+        "by_role/surface_face/carved_relief",
+        "by_face/parquet_tile",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "parquet_tile",
+          "label_zh": "黄色带釉陶瓦（宫廷琉璃金纹砖）",
+          "label_en": "yellow_glazed_terracotta_ornamental_tile",
+          "scale": "micro|standard|grand",
+          "fits_span": "2x2..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "yellow_glazed_terracotta",
+        "glazed",
+        "mosaic",
+        "frieze",
+        "花砖",
+        "釉面",
+        "拼花"
+      ]
+    },
+    {
+      "id": "minecraft:cyan_glazed_terracotta",
+      "name_zh": "青色带釉陶瓦（拜占庭青釉拼花）",
+      "tree_paths": [
+        "by_role/surface_face/parquet_tile",
+        "by_role/surface_face/carved_relief",
+        "by_face/parquet_tile",
+        "by_culture/desert_byzantine"
+      ],
+      "metaphors": [
+        {
+          "role": "parquet_tile",
+          "label_zh": "青色带釉陶瓦（拜占庭青釉拼花）",
+          "label_en": "cyan_glazed_terracotta_ornamental_tile",
+          "scale": "micro|standard|grand",
+          "fits_span": "2x2..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "cyan_glazed_terracotta",
+        "glazed",
+        "mosaic",
+        "frieze",
+        "花砖",
+        "釉面",
+        "拼花"
+      ]
+    },
+    {
+      "id": "minecraft:blue_glazed_terracotta",
+      "name_zh": "蓝色带釉陶瓦（伊斯兰拱门星纹釉砖）",
+      "tree_paths": [
+        "by_role/surface_face/parquet_tile",
+        "by_role/surface_face/carved_relief",
+        "by_face/parquet_tile",
+        "by_culture/desert_byzantine"
+      ],
+      "metaphors": [
+        {
+          "role": "parquet_tile",
+          "label_zh": "蓝色带釉陶瓦（伊斯兰拱门星纹釉砖）",
+          "label_en": "blue_glazed_terracotta_ornamental_tile",
+          "scale": "micro|standard|grand",
+          "fits_span": "2x2..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "blue_glazed_terracotta",
+        "glazed",
+        "mosaic",
+        "frieze",
+        "花砖",
+        "釉面",
+        "拼花"
+      ]
+    },
+    {
+      "id": "minecraft:light_blue_glazed_terracotta",
+      "name_zh": "淡蓝带釉陶瓦（地中海蓝白彩瓷）",
+      "tree_paths": [
+        "by_role/surface_face/parquet_tile",
+        "by_role/surface_face/carved_relief",
+        "by_face/parquet_tile",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "parquet_tile",
+          "label_zh": "淡蓝带釉陶瓦（地中海蓝白彩瓷）",
+          "label_en": "light_blue_glazed_terracotta_ornamental_tile",
+          "scale": "micro|standard|grand",
+          "fits_span": "2x2..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "light_blue_glazed_terracotta",
+        "glazed",
+        "mosaic",
+        "frieze",
+        "花砖",
+        "釉面",
+        "拼花"
+      ]
+    },
+    {
+      "id": "minecraft:red_glazed_terracotta",
+      "name_zh": "红色带釉陶瓦（东方漆器回纹砖）",
+      "tree_paths": [
+        "by_role/surface_face/parquet_tile",
+        "by_role/surface_face/carved_relief",
+        "by_face/parquet_tile",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "parquet_tile",
+          "label_zh": "红色带釉陶瓦（东方漆器回纹砖）",
+          "label_en": "red_glazed_terracotta_ornamental_tile",
+          "scale": "micro|standard|grand",
+          "fits_span": "2x2..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "red_glazed_terracotta",
+        "glazed",
+        "mosaic",
+        "frieze",
+        "花砖",
+        "釉面",
+        "拼花"
+      ]
+    },
+    {
+      "id": "minecraft:orange_glazed_terracotta",
+      "name_zh": "橙色带釉陶瓦（地中海暖陶花砖）",
+      "tree_paths": [
+        "by_role/surface_face/parquet_tile",
+        "by_role/surface_face/carved_relief",
+        "by_face/parquet_tile",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "parquet_tile",
+          "label_zh": "橙色带釉陶瓦（地中海暖陶花砖）",
+          "label_en": "orange_glazed_terracotta_ornamental_tile",
+          "scale": "micro|standard|grand",
+          "fits_span": "2x2..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "orange_glazed_terracotta",
+        "glazed",
+        "mosaic",
+        "frieze",
+        "花砖",
+        "釉面",
+        "拼花"
+      ]
+    },
+    {
+      "id": "minecraft:black_glazed_terracotta",
+      "name_zh": "黑色带釉陶瓦（哥特红黑祭坛花砖）",
+      "tree_paths": [
+        "by_role/surface_face/parquet_tile",
+        "by_role/surface_face/carved_relief",
+        "by_face/parquet_tile",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "parquet_tile",
+          "label_zh": "黑色带釉陶瓦（哥特红黑祭坛花砖）",
+          "label_en": "black_glazed_terracotta_ornamental_tile",
+          "scale": "micro|standard|grand",
+          "fits_span": "2x2..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "black_glazed_terracotta",
+        "glazed",
+        "mosaic",
+        "frieze",
+        "花砖",
+        "釉面",
+        "拼花"
+      ]
+    },
+    {
+      "id": "minecraft:polished_tuff",
+      "name_zh": "磨制凝灰岩（精细线脚/古典腰线）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/floor_paving",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "平整线脚石板/广场嵌边",
+          "label_en": "polished_tuff_trim",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "tuff",
+        "trim",
+        "腰线",
+        "石板"
+      ]
+    },
+    {
+      "id": "minecraft:chiseled_tuff",
+      "name_zh": "雕纹凝灰岩（古典柱头/檐口浮雕）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_face/carved_relief",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "浮雕檐口饰带/柱头石雕",
+          "label_en": "chiseled_tuff_frieze",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "chiseled",
+        "relief",
+        "浮雕",
+        "柱头"
+      ]
+    },
+    {
+      "id": "minecraft:tuff_brick_stairs",
+      "name_zh": "凝灰岩砖楼梯（古典檐口/拱券收边）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "线脚收边与拱券倒角",
+          "label_en": "tuff_brick_arch_trim",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "stairs",
+        "arch",
+        "檐口",
+        "线脚"
+      ]
+    },
+    {
+      "id": "minecraft:tuff_brick_slab",
+      "name_zh": "凝灰岩砖台阶（古典窗台/细腰线）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "半格窗台挑板与多层线脚",
+          "label_en": "tuff_brick_cornice_slab",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "slab",
+        "sill",
+        "窗台"
+      ]
+    },
+    {
+      "id": "minecraft:tuff_brick_wall",
+      "name_zh": "凝灰岩砖墙（古典细壁柱/栏板立柱）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_role/structural/railing_grille",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "细壁柱与石质栏杆",
+          "label_en": "tuff_pilaster_baluster",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "wall",
+        "pilaster",
+        "壁柱",
+        "栏杆"
+      ]
+    },
+    {
+      "id": "minecraft:mud_brick_stairs",
+      "name_zh": "泥砖楼梯（暖褐瓦檐/风化石阶）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_role/structural/arch_trim",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "地中海暖色坡瓦与土阶",
+          "label_en": "mud_brick_eave_step",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "stairs",
+        "roof",
+        "土阶"
+      ]
+    },
+    {
+      "id": "minecraft:mud_brick_slab",
+      "name_zh": "泥砖台阶（温和错层压顶）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "土砖压顶与低台踏步",
+          "label_en": "mud_brick_coping",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "slab",
+        "coping",
+        "压顶"
+      ]
+    },
+    {
+      "id": "minecraft:mud_brick_wall",
+      "name_zh": "泥砖墙（庭院矮墙/土堡女儿墙）",
+      "tree_paths": [
+        "by_role/structural/railing_grille",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "railing_grille",
+          "label_zh": "庭院前景矮墙与护栏",
+          "label_en": "mud_brick_parapet",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "wall",
+        "parapet",
+        "矮墙"
+      ]
+    },
+    {
+      "id": "minecraft:resin_brick_stairs",
+      "name_zh": "树脂砖楼梯（鎏金屋脊与暖橙挑檐）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "赤橙暖光瓦垄与鎏金线脚",
+          "label_en": "resin_tile_trim",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "resin",
+        "stairs",
+        "屋瓦"
+      ]
+    },
+    {
+      "id": "minecraft:resin_brick_slab",
+      "name_zh": "树脂砖台阶（精细鎏金压条）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "暖金压条与装饰线脚",
+          "label_en": "resin_gilded_trim",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "resin",
+        "slab",
+        "鎏金"
+      ]
+    },
+    {
+      "id": "minecraft:resin_brick_wall",
+      "name_zh": "树脂砖墙（暖红雕花柱身）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "朱橙色细柱与装饰栏板",
+          "label_en": "resin_column",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "resin",
+        "wall",
+        "柱"
+      ]
+    },
+    {
+      "id": "minecraft:pale_oak_planks",
+      "name_zh": "苍白橡木木板（北欧极简白木/浅灰饰面）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/floor_paving",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "北欧浅冷白木墙板与地板",
+          "label_en": "nordic_pale_timber",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "pale_oak",
+        "nordic",
+        "苍白橡木",
+        "白木"
+      ]
+    },
+    {
+      "id": "minecraft:pale_oak_log",
+      "name_zh": "苍白橡木原木（银灰古木柱/奇幻精灵树干）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_terrain/elevated_stilt",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "银灰冷调木柱与架空撑杆",
+          "label_en": "silver_timber_post",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "pale_oak",
+        "log",
+        "木柱"
+      ]
+    },
+    {
+      "id": "minecraft:stripped_pale_oak_log",
+      "name_zh": "去皮苍白橡木（极简浅木梁柱）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "洁净浅木柱梁与室内护墙",
+          "label_en": "clean_pale_beam",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "pale_oak",
+        "stripped",
+        "木梁"
+      ]
+    },
+    {
+      "id": "minecraft:pale_oak_stairs",
+      "name_zh": "苍白橡木楼梯（浅灰雕花檐口/室内扶梯）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "浅色精雕收边与楼梯",
+          "label_en": "pale_oak_molding",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "pale_oak",
+        "stairs"
+      ]
+    },
+    {
+      "id": "minecraft:pale_oak_slab",
+      "name_zh": "苍白橡木台阶（轻盈吊顶与挑檐）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "浅木吊顶板与薄挑檐",
+          "label_en": "pale_oak_soffit",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "pale_oak",
+        "slab"
+      ]
+    },
+    {
+      "id": "minecraft:pale_oak_trapdoor",
+      "name_zh": "苍白橡木活板门（浅木窗扇/江南素木格扇）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "素雅浅木格扇窗与薄隔断",
+          "label_en": "pale_louver_shutter",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "pale_oak",
+        "trapdoor",
+        "窗扇",
+        "格扇"
+      ]
+    },
+    {
+      "id": "minecraft:pale_oak_fence",
+      "name_zh": "苍白橡木栅栏（精灵/北欧白色细栏杆）",
+      "tree_paths": [
+        "by_role/structural/railing_grille",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "railing_grille",
+          "label_zh": "轻盈白木栏杆与细柱",
+          "label_en": "pale_railing",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "pale_oak",
+        "fence",
+        "栏杆"
+      ]
+    },
+    {
+      "id": "minecraft:pale_oak_door",
+      "name_zh": "苍白橡木门（现代/古典浅色木门）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "1x2 尺度锚点浅色木门",
+          "label_en": "pale_scale_door",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "pale_oak",
+        "door",
+        "门"
+      ]
+    },
+    {
+      "id": "minecraft:bamboo_block",
+      "name_zh": "竹块（江南竹篱/东方生态支柱）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_terrain/elevated_stilt",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "青绿竹柱与水乡栈桥立柱",
+          "label_en": "bamboo_pillar",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "bamboo",
+        "jiangnan",
+        "竹柱"
+      ]
+    },
+    {
+      "id": "minecraft:stripped_bamboo_block",
+      "name_zh": "去皮竹块（干竹木梁/暖黄草席柱）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "暖黄干竹柱与日式茶室框架",
+          "label_en": "dried_bamboo_post",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "bamboo",
+        "zen",
+        "干竹"
+      ]
+    },
+    {
+      "id": "minecraft:bamboo_planks",
+      "name_zh": "竹板（暖黄轻木墙面与茶室地板）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_role/wall_cladding",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "浅暖黄木地板与茶室饰面",
+          "label_en": "bamboo_flooring",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "bamboo",
+        "floor",
+        "木地板"
+      ]
+    },
+    {
+      "id": "minecraft:bamboo_trapdoor",
+      "name_zh": "竹活板门（精细镂空花窗/东方格栅）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_role/structural/railing_grille",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "中式/日式镂空花窗与竹百叶",
+          "label_en": "bamboo_lattice_window",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "bamboo",
+        "trapdoor",
+        "花窗",
+        "格栅"
+      ]
+    },
+    {
+      "id": "minecraft:cherry_planks",
+      "name_zh": "樱花木板（柔和淡粉和风室内墙面）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "温柔樱粉木饰面与茶室隔板",
+          "label_en": "cherry_interior_wood",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "cherry",
+        "japanese",
+        "樱花木"
+      ]
+    },
+    {
+      "id": "minecraft:cherry_log",
+      "name_zh": "樱花原木（深紫黑漆木柱/中式深柱）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "深紫黑外皮大木柱与檐梁",
+          "label_en": "dark_bark_pillar",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "cherry",
+        "log",
+        "深柱"
+      ]
+    },
+    {
+      "id": "minecraft:cherry_trapdoor",
+      "name_zh": "樱花木活板门（和风细框花格扇）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "精细淡粉格窗扇",
+          "label_en": "cherry_shoji_shutter",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "cherry",
+        "trapdoor",
+        "格扇"
+      ]
+    },
+    {
+      "id": "minecraft:mangrove_planks",
+      "name_zh": "红树木板（宫殿朱红大木作/歌剧院绒红）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "深沉朱红大木梁柱与绒红墙裙",
+          "label_en": "vermilion_timber",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "mangrove",
+        "imperial",
+        "baroque",
+        "朱红木"
+      ]
+    },
+    {
+      "id": "minecraft:stripped_mangrove_log",
+      "name_zh": "去皮红树原木（朱漆殿堂立柱与额枋）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "宫殿朱漆主柱与大梁",
+          "label_en": "vermilion_palace_column",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "mangrove",
+        "column",
+        "朱漆柱"
+      ]
+    },
+    {
+      "id": "minecraft:mangrove_trapdoor",
+      "name_zh": "红木活板门（中式朱红雕花隔扇/窗棂）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "朱红镂空冰裂纹窗扇与隔扇",
+          "label_en": "vermilion_lattice_shutter",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "mangrove",
+        "trapdoor",
+        "朱红窗棂"
+      ]
+    },
+    {
+      "id": "minecraft:muddy_mangrove_roots",
+      "name_zh": "沾泥红树根（临水防潮基座/湿地护坡）",
+      "tree_paths": [
+        "by_terrain/waterfront_damp",
+        "by_terrain/slope_retaining"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "临水湿润石土护岸基底",
+          "label_en": "damp_bank_retaining",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "muddy",
+        "waterfront",
+        "护坡"
+      ]
+    },
+    {
+      "id": "minecraft:spruce_planks",
+      "name_zh": "云杉木板（北欧/中世纪核心深木主材）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/floor_paving",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "经典深棕木构墙面与实木地板",
+          "label_en": "nordic_spruce_timber",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "spruce",
+        "medieval",
+        "nordic",
+        "云杉"
+      ]
+    },
+    {
+      "id": "minecraft:spruce_log",
+      "name_zh": "云杉原木（北欧木屋主柱与架空吊脚柱）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_terrain/elevated_stilt",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "粗犷原木承重柱与吊脚支撑",
+          "label_en": "spruce_stilt_column",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "spruce",
+        "log",
+        "stilt",
+        "原木柱"
+      ]
+    },
+    {
+      "id": "minecraft:stripped_spruce_log",
+      "name_zh": "去皮云杉原木（温暖实木大梁与椽子）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "平整木梁/檐椽/半木骨架",
+          "label_en": "spruce_beam_rafter",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "spruce",
+        "beam",
+        "木梁",
+        "椽子"
+      ]
+    },
+    {
+      "id": "minecraft:spruce_trapdoor",
+      "name_zh": "云杉活板门（实木百叶窗/柜门/薄护墙板）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_role/surface_face/wood_panel",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "高密度实木百叶窗扇/瓦当/封檐板",
+          "label_en": "solid_spruce_shutter",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "spruce",
+        "trapdoor",
+        "百叶窗",
+        "瓦当"
+      ]
+    },
+    {
+      "id": "minecraft:dark_oak_planks",
+      "name_zh": "深色橡木木板（厚重暗木地板/古建望板）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_role/roof_tile",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "深棕望板/大殿木地板/江南木梁",
+          "label_en": "dark_timber_deck",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "dark_oak",
+        "jiangnan",
+        "望板"
+      ]
+    },
+    {
+      "id": "minecraft:dark_oak_log",
+      "name_zh": "深色橡木原木（古建暗柱/重型悬挑斜撑）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_terrain/elevated_stilt",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "暗棕承重立柱与悬挑梁架",
+          "label_en": "dark_timber_column",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "dark_oak",
+        "log",
+        "暗木柱"
+      ]
+    },
+    {
+      "id": "minecraft:dark_oak_trapdoor",
+      "name_zh": "深色橡木活板门（巧用巧克力格栅/中式瓦当）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "古典巧克力格窗扇与暗色瓦当",
+          "label_en": "dark_chocolate_shutter",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "dark_oak",
+        "trapdoor",
+        "瓦当",
+        "窗扇"
+      ]
+    },
+    {
+      "id": "minecraft:oak_planks",
+      "name_zh": "橡木木板（通用暖黄室内木地板）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_role/wall_cladding",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "温馨橡木实木地板与梁架",
+          "label_en": "warm_oak_floor",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "oak",
+        "floor",
+        "橡木地板"
+      ]
+    },
+    {
+      "id": "minecraft:oak_trapdoor",
+      "name_zh": "橡木活板门（田字窗格/中式障子格栅）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "透明四格窗棂/日式障子框架",
+          "label_en": "oak_window_mullion",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "oak",
+        "trapdoor",
+        "窗棂"
+      ]
+    },
+    {
+      "id": "minecraft:birch_planks",
+      "name_zh": "白桦木板（明快现代地板/人字拼木）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "明亮古典人字拼花地板基色",
+          "label_en": "bright_parquet_wood",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "birch",
+        "parquet",
+        "白桦"
+      ]
+    },
+    {
+      "id": "minecraft:birch_trapdoor",
+      "name_zh": "白桦活板门（白色障子纸门/现代百叶）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "日式障子拉门与洁净白框百叶",
+          "label_en": "shoji_paper_shutter",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "birch",
+        "trapdoor",
+        "障子",
+        "和风"
+      ]
+    },
+    {
+      "id": "minecraft:acacia_planks",
+      "name_zh": "金合欢木板（地中海暖橙木瓦与家具）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "地中海暖橙色坡屋顶与百叶",
+          "label_en": "warm_terracotta_wood",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "acacia",
+        "mediterranean",
+        "金合欢"
+      ]
+    },
+    {
+      "id": "minecraft:acacia_trapdoor",
+      "name_zh": "金合欢活板门（雕花通风栏板/地中海窗格）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "暖橙镂空窗花与阳台栏板",
+          "label_en": "mediterranean_shutter",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "acacia",
+        "trapdoor",
+        "窗花"
+      ]
+    },
+    {
+      "id": "minecraft:jungle_planks",
+      "name_zh": "丛林木板（暖褐南洋木饰面与藤编家具）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "暖灰褐实木家具与露台甲板",
+          "label_en": "warm_decking_wood",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "jungle",
+        "deck",
+        "甲板"
+      ]
+    },
+    {
+      "id": "minecraft:jungle_trapdoor",
+      "name_zh": "丛林活板门（暖褐通风百叶门）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "双孔古典木质百叶窗",
+          "label_en": "rustic_wood_louver",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "jungle",
+        "trapdoor"
+      ]
+    },
+    {
+      "id": "minecraft:crimson_planks",
+      "name_zh": "绯红木板（紫红漆木/歌剧院丝绒包厢）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "酒红丝绒墙面与深紫檀木",
+          "label_en": "velvet_crimson_wood",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "crimson",
+        "velvet",
+        "丝绒"
+      ]
+    },
+    {
+      "id": "minecraft:warped_planks",
+      "name_zh": "诡异木板（青绿琉璃木/氧化青铜配木）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "孔雀青绿古建彩画枋木",
+          "label_en": "teal_painted_beam",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "warped",
+        "teal",
+        "彩画"
+      ]
+    },
+    {
+      "id": "minecraft:diorite",
+      "name_zh": "闪长岩（风化白灰墙脚混搭石）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_terrain/slope_retaining",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "斑驳风化白墙过渡石材",
+          "label_en": "weathered_lime_stone",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "diorite",
+        "weathering",
+        "风化白墙"
+      ]
+    },
+    {
+      "id": "minecraft:polished_diorite",
+      "name_zh": "磨制闪长岩（汉白玉台基砖与广场棋盘格）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_terrain/flat_plinth",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "规整灰白大理石地砖",
+          "label_en": "marble_plaza_tile",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "diorite",
+        "marble",
+        "大理石"
+      ]
+    },
+    {
+      "id": "minecraft:andesite",
+      "name_zh": "安山岩（古城石基/江南青石铺装）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_terrain/slope_retaining",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "自然青灰石板街面与挡土基脚",
+          "label_en": "bluestone_paving",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "andesite",
+        "paving",
+        "青石板"
+      ]
+    },
+    {
+      "id": "minecraft:polished_andesite",
+      "name_zh": "磨制安山岩（精细青石镶边与现代清水混凝土）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_role/structural/arch_trim",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "清水混凝土与石材收边压顶",
+          "label_en": "fair_faced_concrete",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "andesite",
+        "concrete",
+        "清水混凝土"
+      ]
+    },
+    {
+      "id": "minecraft:granite",
+      "name_zh": "花岗岩（红砖风化混搭/暖红岩崖）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_terrain/slope_retaining",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "与红砖/赤陶无缝过渡的暖岩风化层",
+          "label_en": "granite_brick_blend",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "granite",
+        "brick_blend",
+        "花岗岩"
+      ]
+    },
+    {
+      "id": "minecraft:polished_granite",
+      "name_zh": "磨制花岗岩（古典暖红大理石地砖）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "华丽暖红大理石厅堂地砖",
+          "label_en": "polished_red_marble",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "granite",
+        "marble",
+        "红大理石"
+      ]
+    },
+    {
+      "id": "minecraft:brick_stairs",
+      "name_zh": "红砖楼梯（红砖窗拱与暖红坡瓦）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_role/structural/arch_trim",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "地中海红瓦屋檐与砖拱",
+          "label_en": "brick_roof_arch",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "bricks",
+        "stairs",
+        "红瓦"
+      ]
+    },
+    {
+      "id": "minecraft:brick_wall",
+      "name_zh": "红砖墙（红砖烟囱/庭院矮墙）",
+      "tree_paths": [
+        "by_role/structural/chimney_cap",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "chimney_cap",
+          "label_zh": "细长红砖烟囱与矮墙",
+          "label_en": "brick_chimney_wall",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "bricks",
+        "wall",
+        "烟囱"
+      ]
+    },
+    {
+      "id": "minecraft:stone_bricks",
+      "name_zh": "石砖（中世纪/北欧/古典万能承重砌石）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_terrain/slope_retaining",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "规整灰石砌筑外墙与挡土墙",
+          "label_en": "ashlar_stone_masonry",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "stone_bricks",
+        "ashlar",
+        "石砖"
+      ]
+    },
+    {
+      "id": "minecraft:mossy_stone_bricks",
+      "name_zh": "苔石砖（返潮勒脚/水乡石埠/古建风化）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_terrain/waterfront_damp",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "临水返潮苔藓墙脚与古桥石墩",
+          "label_en": "damp_mossy_ashlar",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "mossy",
+        "waterfront",
+        "苔石"
+      ]
+    },
+    {
+      "id": "minecraft:cracked_stone_bricks",
+      "name_zh": "裂纹石砖（历史沧桑感与废墟叙事）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_terrain/slope_retaining",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "岁月开裂石砌风化肌理",
+          "label_en": "aged_cracked_ashlar",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "cracked",
+        "ruin",
+        "风化"
+      ]
+    },
+    {
+      "id": "minecraft:deepslate_bricks",
+      "name_zh": "深板岩砖（北欧/哥特重型暗石墙基与城墙）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_terrain/slope_retaining",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "厚重深灰岩石勒脚与堡垒墙体",
+          "label_en": "heavy_slate_masonry",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "deepslate",
+        "nordic",
+        "gothic",
+        "深板岩砖"
+      ]
+    },
+    {
+      "id": "minecraft:deepslate_tile_stairs",
+      "name_zh": "深板岩瓦楼梯（江南/欧式精密瓦垄坡顶）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "3D 真瓦垄坡面与飞檐转角",
+          "label_en": "slate_tile_slope",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "deepslate_tiles",
+        "stairs",
+        "瓦垄"
+      ]
+    },
+    {
+      "id": "minecraft:deepslate_tile_slab",
+      "name_zh": "深板岩瓦台阶（平缓屋脊与飞檐起翘过渡）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "顺滑半格举折曲线屋面",
+          "label_en": "slate_tile_curve",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "deepslate_tiles",
+        "slab",
+        "举折"
+      ]
+    },
+    {
+      "id": "minecraft:deepslate_tile_wall",
+      "name_zh": "深板岩瓦墙（江南马头墙压顶/细屋脊）",
+      "tree_paths": [
+        "by_role/structural/roof_finial",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_finial",
+          "label_zh": "江南马头墙叠落瓦脊与翘角脊饰",
+          "label_en": "jiangnan_ridge_wall",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "deepslate_tiles",
+        "wall",
+        "马头墙",
+        "屋脊"
+      ]
+    },
+    {
+      "id": "minecraft:polished_deepslate",
+      "name_zh": "磨制深板岩（现代/暗黑精砌线条与收边）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_culture/industrial_cyber"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "暗灰石质勒脚压顶与金属感线脚",
+          "label_en": "sleek_dark_trim",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "deepslate",
+        "trim"
+      ]
+    },
+    {
+      "id": "minecraft:cobbled_deepslate",
+      "name_zh": "深板岩圆石（陡坡干砌毛石挡土墙）",
+      "tree_paths": [
+        "by_terrain/slope_retaining",
+        "by_role/wall_cladding",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "粗犷山地毛石护坡与台基",
+          "label_en": "dry_stone_retaining",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "deepslate",
+        "retaining",
+        "毛石"
+      ]
+    },
+    {
+      "id": "minecraft:blackstone",
+      "name_zh": "黑石（深暗熔岩基座与北欧暗石）",
+      "tree_paths": [
+        "by_terrain/slope_retaining",
+        "by_culture/industrial_cyber"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "近炭黑深邃暗影基底",
+          "label_en": "dark_basalt_base",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "blackstone",
+        "dark"
+      ]
+    },
+    {
+      "id": "minecraft:polished_blackstone_bricks",
+      "name_zh": "磨制黑石砖（暗黑宫殿/蒸汽工业底座）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_culture/industrial_cyber"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "精砌玄黑石砖墙裙与暗黑城垣",
+          "label_en": "obsidian_ashlar",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "blackstone",
+        "industrial"
+      ]
+    },
+    {
+      "id": "minecraft:smooth_sandstone",
+      "name_zh": "平滑砂岩（巴黎奥斯曼/地中海/古典石灰石神材）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_culture/mediterranean_lime",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "奶油暖色卢泰西亚石灰石与地中海暖墙",
+          "label_en": "limestone_ashlar",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "sandstone",
+        "haussmann",
+        "mediterranean",
+        "石灰石"
+      ]
+    },
+    {
+      "id": "minecraft:cut_sandstone",
+      "name_zh": "切制砂岩（古典方石线脚与腰线带）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_culture/desert_byzantine"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "带横向分缝的古典方石墙身",
+          "label_en": "cut_limestone_course",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "sandstone",
+        "cut",
+        "方石"
+      ]
+    },
+    {
+      "id": "minecraft:smooth_red_sandstone",
+      "name_zh": "平滑红砂岩（暖赤陶立面/荒漠红岩）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "暖橙红砂岩建筑外墙",
+          "label_en": "warm_red_limestone",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "red_sandstone",
+        "mediterranean"
+      ]
+    },
+    {
+      "id": "minecraft:cut_copper",
+      "name_zh": "切制铜块（新铜穹顶/蒸汽管道外壳）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/industrial_cyber"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "锃亮黄铜/红铜工业罩壳与新铜顶",
+          "label_en": "bright_copper_roof",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper",
+        "steampunk",
+        "铜顶"
+      ]
+    },
+    {
+      "id": "minecraft:exposed_cut_copper",
+      "name_zh": "斑驳切制铜块（初氧化复古铜皮渐变）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/industrial_cyber"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "过渡色氧化铜顶与蒸汽设备",
+          "label_en": "exposed_copper_patina",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper",
+        "patina"
+      ]
+    },
+    {
+      "id": "minecraft:weathered_cut_copper",
+      "name_zh": "锈蚀切制铜块（半氧化青绿穹顶渐变）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "经典欧式半绿铜穹顶",
+          "label_en": "weathered_copper_dome",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper",
+        "dome",
+        "铜绿"
+      ]
+    },
+    {
+      "id": "minecraft:oxidized_cut_copper",
+      "name_zh": "氧化切制铜块（巴黎歌剧院经典青绿铜穹顶！）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "经典法式/巴洛克氧化铜绿穹顶与尖塔",
+          "label_en": "verdigris_copper_dome",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper",
+        "verdigris",
+        "baroque",
+        "铜绿穹顶"
+      ]
+    },
+    {
+      "id": "minecraft:oxidized_cut_copper_stairs",
+      "name_zh": "氧化切制铜楼梯（青绿曲面穹顶斜坡）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "青绿铜顶斜坡与飞檐收边",
+          "label_en": "verdigris_dome_slope",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper",
+        "stairs"
+      ]
+    },
+    {
+      "id": "minecraft:oxidized_cut_copper_slab",
+      "name_zh": "氧化切制铜台阶（青绿穹顶平滑曲率过渡）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "半格细腻铜绿穹顶收顶",
+          "label_en": "verdigris_dome_curve",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper",
+        "slab"
+      ]
+    },
+    {
+      "id": "minecraft:oxidized_copper_trapdoor",
+      "name_zh": "氧化铜活板门（青绿铜瓦当/巴洛克绿窗框）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "青绿氧化铜瓦当与欧式绿百叶",
+          "label_en": "verdigris_shutter",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper",
+        "trapdoor",
+        "青绿百叶"
+      ]
+    },
+    {
+      "id": "minecraft:oxidized_copper_bulb",
+      "name_zh": "氧化铜灯（青铜防爆灯笼/复古街灯头）",
+      "tree_paths": [
+        "by_role/lighting_heat/standing_lamp",
+        "by_culture/industrial_cyber"
+      ],
+      "metaphors": [
+        {
+          "role": "standing_lamp",
+          "label_zh": "复古青铜网格街灯与港口信号灯",
+          "label_en": "verdigris_caged_lamp",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper_bulb",
+        "lamp"
+      ]
+    },
+    {
+      "id": "minecraft:prismarine",
+      "name_zh": "海晶石（动态蓝绿变色瓦面/水乡湿润石）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_terrain/waterfront_damp",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "青碧琉璃瓦基色与水池底石",
+          "label_en": "jade_prismarine_tile",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "prismarine",
+        "waterfront",
+        "琉璃瓦"
+      ]
+    },
+    {
+      "id": "minecraft:smooth_quartz",
+      "name_zh": "平滑石英块（极简纯白现代墙面/汉白玉栏板）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_culture/east_asian_imperial",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "洁白汉白玉须弥座与现代极简白墙",
+          "label_en": "pure_marble_plaster",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "quartz",
+        "modern",
+        "汉白玉"
+      ]
+    },
+    {
+      "id": "minecraft:quartz_stairs",
+      "name_zh": "石英楼梯（白玉台阶/巴洛克洁白线脚）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "宫殿汉白玉阶梯与古典檐口",
+          "label_en": "marble_grand_stair",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "quartz",
+        "stairs",
+        "白玉阶"
+      ]
+    },
+    {
+      "id": "minecraft:quartz_slab",
+      "name_zh": "石英台阶（白玉压顶与现代超薄挑板）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "现代极简挑檐与白玉栏板压顶",
+          "label_en": "marble_cantilever_slab",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "quartz",
+        "slab"
+      ]
+    },
+    {
+      "id": "minecraft:smooth_stone",
+      "name_zh": "平滑石头（精致灰石腰线与广场镶边）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_role/structural/arch_trim",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "带细边框的广场石板与现代建筑外墙",
+          "label_en": "bordered_plaza_flagstone",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "smooth_stone",
+        "plaza",
+        "石板"
+      ]
+    },
+    {
+      "id": "minecraft:smooth_stone_slab",
+      "name_zh": "平滑石台阶（工业双缝石块/精准半格线脚）",
+      "tree_paths": [
+        "by_role/structural/arch_trim",
+        "by_role/floor_paving",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "双叠现中缝经典柱础与广场路缘石",
+          "label_en": "classic_curb_plinth",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "smooth_stone_slab",
+        "curb",
+        "路缘石"
+      ]
+    },
+    {
+      "id": "minecraft:azalea_leaves",
+      "name_zh": "杜鹃树叶（前景半遮蔽常绿灌木与盆景）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "庭院常绿灌木与前景遮挡树冠",
+          "label_en": "evergreen_foreground_foliage",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "azalea",
+        "foliage",
+        "灌木"
+      ]
+    },
+    {
+      "id": "minecraft:flowering_azalea_leaves",
+      "name_zh": "盛开的杜鹃树叶（花墙前景遮挡与法式花坛）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "地中海三角梅花墙与庭院花簇",
+          "label_en": "bougainvillea_bloom_foliage",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "azalea",
+        "flowers",
+        "花墙"
+      ]
+    },
+    {
+      "id": "minecraft:oak_leaves",
+      "name_zh": "橡树树叶（经典前景树冠与绿篱）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "街区行道树与庭院绿篱",
+          "label_en": "classic_hedge_canopy",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "leaves",
+        "hedge",
+        "绿篱"
+      ]
+    },
+    {
+      "id": "minecraft:spruce_leaves",
+      "name_zh": "云杉树叶（北欧寒带深绿针叶树冠）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "深绿冷调寒带松林背景",
+          "label_en": "nordic_pine_foliage",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "spruce_leaves",
+        "nordic",
+        "松林"
+      ]
+    },
+    {
+      "id": "minecraft:cherry_leaves",
+      "name_zh": "樱花树叶（东方园林樱花前景遮蔽与花瓣雨）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "东方园林粉色花树与框景树冠",
+          "label_en": "oriental_blossom_canopy",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "cherry_leaves",
+        "garden",
+        "樱花"
+      ]
+    },
+    {
+      "id": "minecraft:white_stained_glass_pane",
+      "name_zh": "白色染色玻璃板（江南/日式素雅朦胧花窗）",
+      "tree_paths": [
+        "by_role/window_glazing",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "window_glazing",
+          "label_zh": "障子纸与磨砂明瓦采光窗",
+          "label_en": "frosted_shoji_pane",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "glass_pane",
+        "shoji",
+        "明瓦"
+      ]
+    },
+    {
+      "id": "minecraft:gray_stained_glass_pane",
+      "name_zh": "灰色染色玻璃板（古典/现代高透深邃幕墙）",
+      "tree_paths": [
+        "by_role/window_glazing",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "window_glazing",
+          "label_zh": "巴黎奥斯曼/现代沉稳玻璃窗",
+          "label_en": "tinted_architectural_glass",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "glass_pane",
+        "modern",
+        "灰玻"
+      ]
+    },
+    {
+      "id": "minecraft:light_gray_stained_glass_pane",
+      "name_zh": "淡灰染色玻璃板（最写实的原版无条纹窗玻）",
+      "tree_paths": [
+        "by_role/window_glazing",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "window_glazing",
+          "label_zh": "低反光写实建筑玻璃窗",
+          "label_en": "realistic_clear_glass",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "glass_pane",
+        "window",
+        "写实窗玻"
+      ]
+    },
+    {
+      "id": "minecraft:yellow_stained_glass_pane",
+      "name_zh": "黄色染色玻璃板（夜晚暖光透窗效果）",
+      "tree_paths": [
+        "by_role/window_glazing",
+        "by_role/lighting_heat/standing_lamp",
+        "by_culture/east_asian_imperial"
+      ],
+      "metaphors": [
+        {
+          "role": "window_glazing",
+          "label_zh": "暖黄室内透光窗与教堂彩玻",
+          "label_en": "warm_lit_window_pane",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "glass_pane",
+        "warm",
+        "暖光窗"
+      ]
+    },
+    {
+      "id": "minecraft:blue_stained_glass_pane",
+      "name_zh": "蓝色染色玻璃板（哥特玫瑰窗/拜占庭彩窗）",
+      "tree_paths": [
+        "by_role/window_glazing",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "window_glazing",
+          "label_zh": "哥特教堂彩绘花窗",
+          "label_en": "gothic_stained_glass",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "glass_pane",
+        "gothic",
+        "彩玻"
+      ]
+    },
+    {
+      "id": "minecraft:red_wool",
+      "name_zh": "红色羊毛（歌剧院红毯/皇家垂幔/酒馆地毯）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "丝绒红毯与舞台大幕布",
+          "label_en": "velvet_carpet_curtain",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "wool",
+        "carpet",
+        "curtain",
+        "红毯",
+        "幕布"
+      ]
+    },
+    {
+      "id": "minecraft:red_carpet",
+      "name_zh": "红色地毯（楼梯红毯铺装/丝绒座椅垫）",
+      "tree_paths": [
+        "by_role/floor_paving",
+        "by_role/furniture_prop/seat_surface",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "floor_paving",
+          "label_zh": "宫殿阶梯红毯与包厢绒垫",
+          "label_en": "stair_runner_carpet",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "carpet",
+        "velvet",
+        "红毯"
+      ]
+    },
+    {
+      "id": "minecraft:gold_block",
+      "name_zh": "金块（巴洛克鎏金雕像/宫殿宝顶）",
+      "tree_paths": [
+        "by_role/structural/roof_finial",
+        "by_culture/east_asian_imperial",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_finial",
+          "label_zh": "建筑冠顶鎏金雕塑与屋脊宝顶",
+          "label_en": "gilded_crown_finial",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "gold",
+        "baroque",
+        "imperial",
+        "鎏金",
+        "宝顶"
+      ]
+    },
+    {
+      "id": "minecraft:raw_gold_block",
+      "name_zh": "粗金块（浮雕质感鎏金饰面与巴洛克金饰）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "颗粒浮雕感巴洛克鎏金腰线与金色大厅装饰",
+          "label_en": "textured_baroque_gilding",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "raw_gold",
+        "baroque",
+        "鎏金浮雕"
+      ]
+    },
+    {
+      "id": "minecraft:packed_ice",
+      "name_zh": "浮冰（寒带冰雕/赛博发光玻璃幕墙）",
+      "tree_paths": [
+        "by_role/window_glazing",
+        "by_culture/nordic_alpine"
+      ],
+      "metaphors": [
+        {
+          "role": "window_glazing",
+          "label_zh": "半透明冰蓝现代光幕",
+          "label_en": "glacial_translucent_wall",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "ice",
+        "nordic",
+        "冰蓝"
+      ]
+    },
+    {
+      "id": "minecraft:basalt",
+      "name_zh": "玄武岩（深灰竖纹石柱/工业排烟管）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_terrain/slope_retaining",
+        "by_culture/industrial_cyber"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "竖向肌理火山岩石柱与工业烟囱",
+          "label_en": "fluted_basalt_pillar",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "basalt",
+        "pillar",
+        "玄武岩柱"
+      ]
+    },
+    {
+      "id": "minecraft:smooth_basalt",
+      "name_zh": "平滑玄武岩（低调哑光暗石瓦与护岸）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_terrain/waterfront_damp",
+        "by_culture/jiangnan_scholar"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "哑光深蓝灰屋面瓦与深水石岸",
+          "label_en": "matte_dark_slate",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "basalt",
+        "slate",
+        "哑光暗石"
+      ]
+    },
+    {
+      "id": "minecraft:white_concrete",
+      "name_zh": "白色混凝土（现代极简/地中海纯白外墙）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_culture/mediterranean_lime"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "纯粹无噪现代建筑白墙",
+          "label_en": "minimalist_white_wall",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "concrete",
+        "modern",
+        "白墙"
+      ]
+    },
+    {
+      "id": "minecraft:light_gray_concrete",
+      "name_zh": "淡灰混凝土（现代清水墙/石膏线基色）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "清爽现代淡灰墙体",
+          "label_en": "light_architectural_concrete",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "concrete",
+        "modern"
+      ]
+    },
+    {
+      "id": "minecraft:gray_concrete",
+      "name_zh": "灰色混凝土（工业厂房/赛博巨构底色）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_culture/industrial_cyber"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "冷峻赛博混凝土主体结构",
+          "label_en": "brutalist_concrete_core",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "concrete",
+        "cyberpunk",
+        "brutalist"
+      ]
+    },
+    {
+      "id": "minecraft:iron_trapdoor",
+      "name_zh": "铁活板门（工业排水篦子/现代百叶/白金属托板）",
+      "tree_paths": [
+        "by_role/structural/shutter_louver",
+        "by_terrain/waterfront_damp",
+        "by_culture/industrial_cyber"
+      ],
+      "metaphors": [
+        {
+          "role": "shutter_louver",
+          "label_zh": "街道铸铁排水篦子与现代金属薄檐",
+          "label_en": "drain_grate_metal_eave",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "iron_trapdoor",
+        "drain",
+        "排水篦子"
+      ]
+    },
+    {
+      "id": "minecraft:copper_bars",
+      "name_zh": "铜栏杆（1.21.11 黄铜护栏/巴洛克金栏杆）",
+      "tree_paths": [
+        "by_role/structural/railing_grille",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "railing_grille",
+          "label_zh": "巴洛克黄铜护栏与工业细铜管",
+          "label_en": "brass_balustrade_bars",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper_bars",
+        "1.21.11",
+        "铜栏杆"
+      ]
+    },
+    {
+      "id": "minecraft:oxidized_copper_bars",
+      "name_zh": "氧化铜栏杆（1.21.11 欧式青铜铁艺护栏）",
+      "tree_paths": [
+        "by_role/structural/railing_grille",
+        "by_culture/gothic_classical"
+      ],
+      "metaphors": [
+        {
+          "role": "railing_grille",
+          "label_zh": "法式青铜雕花护栏与绿铁窗格",
+          "label_en": "verdigris_wrought_bars",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper_bars",
+        "baroque"
+      ]
+    },
+    {
+      "id": "minecraft:copper_chain",
+      "name_zh": "铜锁链（1.21.11 黄铜吊灯链/航海锚链）",
+      "tree_paths": [
+        "by_role/mechanical_industrial/pipe_rod",
+        "by_culture/industrial_cyber"
+      ],
+      "metaphors": [
+        {
+          "role": "pipe_rod",
+          "label_zh": "复古黄铜吊链与蒸汽牵引索",
+          "label_en": "brass_chandelier_chain",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [],
+      "tags": [
+        "copper_chain",
+        "1.21.11",
+        "铜锁链"
       ]
     }
   ]

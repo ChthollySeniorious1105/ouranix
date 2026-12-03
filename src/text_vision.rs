@@ -891,6 +891,24 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
         _ => "D",
     };
 
+    let perception_summary = crate::morphogen::run_perception_audit(
+        world,
+        &json!({ "bounds": occ, "auto_fix": false }),
+    )
+    .ok()
+    .map(|p| {
+        json!({
+            "perception_score": p["perception_score"],
+            "perception_grade": p["perception_grade"],
+            "closure_ratio": p["gestalt_metrics"]["closure_ratio"],
+            "occlusion_ratio": p["gestalt_metrics"]["occlusion_ratio"],
+            "sightline_open_pct": p["gestalt_metrics"]["sightline_open_pct"],
+            "silhouette_iou": p["silhouette"]["silhouette_iou"],
+            "matched_prototype": p["silhouette"]["matched_prototype"],
+            "scale_anchors_ok": p["scale_anchors"]["passed"]
+        })
+    });
+
     Ok(json!({
         "ok": true,
         "mode": "text_audit",
@@ -933,6 +951,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
         "interior_summary": interior_summary,
         "enclosure_audit": enclosure_audit_opt,
         "macro_audit": macro_audit_opt,
+        "perception_summary": perception_summary,
         "fixes": fixes
     }))
 }

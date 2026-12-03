@@ -2006,6 +2006,335 @@ impl AssetLibrary {
         }
         Ok(imported)
     }
+
+    /// Install the built-in v1.1.0 6-style Morphogen starter seed assets into Level-3 `<root>/library/`
+    /// with 3-level `tree_path`s, complementary `sockets`, and rendered thumbnails (eliminating empty-library cold starts!).
+    pub fn install_starter_seeds(
+        &mut self,
+        mods: Option<&ModRegistry>,
+        overwrite: bool,
+    ) -> Result<Vec<AssetMeta>, String> {
+        let mut installed = Vec::new();
+        let assets_dir_owned = self.assets_dir.clone();
+        let make_staging = |mods_opt: Option<&ModRegistry>| -> World {
+            let mut w = World::new(&assets_dir_owned);
+            if let Some(m) = mods_opt {
+                w.palette.sync_from_mods(m);
+            }
+            w
+        };
+        let put_b = |w: &mut World, x: i32, y: i32, z: i32, spec: &str| {
+            let (canon, _) = w.palette.normalize_spec(spec);
+            let id = w.palette.get_or_insert(&canon);
+            w.set_id(x, y, z, id);
+        };
+
+        // 1. Jiangnan Waterfront Pavilion (`buildings/jiangnan/waterfront_pavilion`)
+        if overwrite || !self.index.contains_key("starter_jiangnan_pavilion") {
+            let mut w = make_staging(mods);
+            for z in 0..=6 {
+                for x in 0..=6 {
+                    let edge = x == 0 || x == 6 || z == 0 || z == 6;
+                    put_b(&mut w, x, 0, z, if edge { "mossy_stone_bricks" } else { "andesite" });
+                    if edge && !((x == 3 && (z == 0 || z == 6)) || (z == 3 && (x == 0 || x == 6))) {
+                        put_b(&mut w, x, 1, z, "spruce_stairs[facing=north,half=bottom]");
+                    }
+                }
+            }
+            for &(cx, cz) in &[(0, 0), (6, 0), (0, 6), (6, 6)] {
+                for y in 1..=4 {
+                    put_b(&mut w, cx, y, cz, "dark_oak_log[axis=y]");
+                }
+            }
+            for x in 1..=5 {
+                put_b(&mut w, x, 4, 0, "oak_trapdoor[facing=north,open=true]");
+                put_b(&mut w, x, 4, 6, "oak_trapdoor[facing=south,open=true]");
+            }
+            for z in 1..=5 {
+                put_b(&mut w, 0, 4, z, "oak_trapdoor[facing=west,open=true]");
+                put_b(&mut w, 6, 4, z, "oak_trapdoor[facing=east,open=true]");
+            }
+            // Layered slate-tile hipped pavilion roof with subtle upturned eaves
+            for layer in 0..=3i32 {
+                let lo = -1 + layer;
+                let hi = 7 - layer;
+                for z in lo..=hi {
+                    for x in lo..=hi {
+                        if x == lo || x == hi || z == lo || z == hi || layer == 3 {
+                            let corner = (x == lo || x == hi) && (z == lo || z == hi);
+                            put_b(
+                                &mut w,
+                                x,
+                                5 + layer + i32::from(corner && layer == 0),
+                                z,
+                                if layer == 3 { "deepslate_tile_slab[type=bottom]" } else { "deepslate_tiles" },
+                            );
+                        }
+                    }
+                }
+            }
+            put_b(&mut w, 3, 9, 3, "deepslate_tile_wall");
+            put_b(&mut w, 3, 4, 3, "lantern[hanging=true]");
+            let params = SaveAssetParams {
+                id: Some("starter_jiangnan_pavilion".into()),
+                name: "江南临水四角亭".into(),
+                category: "buildings".into(),
+                tree_path: Some("buildings/jiangnan/waterfront_pavilion".into()),
+                tags: vec!["starter".into(), "jiangnan".into(), "chinese".into(), "pavilion".into(), "waterfront".into()],
+                description: "Morphogen 江南粉墙黛瓦临水四角亭原型，带四向廊道接口与美人靠坐凳。".into(),
+                anchor: Some([4, 0, 4]),
+                facing: Some("south".into()),
+                sockets: vec![
+                    AssetSocket { name: "north_corridor".into(), pos: [4, 1, 0], dir: "north".into(), kind: "corridor".into() },
+                    AssetSocket { name: "south_corridor".into(), pos: [4, 1, 8], dir: "south".into(), kind: "corridor".into() },
+                ],
+                trim_air: true,
+            };
+            if let Ok(m) = self.save_from_world(&w, [-1, 0, -1, 7, 9, 7], params, mods) {
+                installed.push(m);
+            }
+        }
+
+        // 2. Mediterranean Courtyard Loggia (`buildings/mediterranean/courtyard_loggia`)
+        if overwrite || !self.index.contains_key("starter_med_loggia_bay") {
+            let mut w = make_staging(mods);
+            for z in 0..=4 {
+                for x in 0..=6 {
+                    put_b(&mut w, x, 0, z, if (x + z) % 2 == 0 { "smooth_sandstone" } else { "terracotta" });
+                }
+            }
+            for &px in &[0, 6] {
+                put_b(&mut w, px, 1, 0, "cut_sandstone");
+                put_b(&mut w, px, 2, 0, "smooth_sandstone");
+                put_b(&mut w, px, 3, 0, "smooth_sandstone");
+                put_b(&mut w, px, 4, 0, "chiseled_sandstone");
+            }
+            put_b(&mut w, 1, 4, 0, "smooth_sandstone_stairs[facing=west,half=top]");
+            put_b(&mut w, 5, 4, 0, "smooth_sandstone_stairs[facing=east,half=top]");
+            for x in 0..=6 {
+                put_b(&mut w, x, 5, 0, "calcite");
+                for z in 0..=4 {
+                    put_b(&mut w, x, 5, z, if z == 0 { "calcite" } else { "spruce_slab[type=top]" });
+                    let ry = 6 + (z / 2);
+                    put_b(&mut w, x, ry, z, "brick_stairs[facing=south,half=bottom]");
+                }
+                for y in 1..=5 {
+                    put_b(&mut w, x, y, 4, "calcite");
+                }
+            }
+            put_b(&mut w, 3, 2, 4, "light_blue_stained_glass_pane");
+            put_b(&mut w, 3, 3, 4, "light_blue_stained_glass_pane");
+            put_b(&mut w, 3, 4, 1, "lantern[hanging=true]");
+            let params = SaveAssetParams {
+                id: Some("starter_med_loggia_bay".into()),
+                name: "地中海白灰拱廊单间".into(),
+                category: "buildings".into(),
+                tree_path: Some("buildings/mediterranean/courtyard_loggia".into()),
+                tags: vec!["starter".into(), "mediterranean".into(), "loggia".into(), "arch".into()],
+                description: "地中海暖砂岩半圆拱廊模块化标准间，支持左右无缝拼接（loggia_bay 接口）。".into(),
+                anchor: Some([3, 0, 2]),
+                facing: Some("north".into()),
+                sockets: vec![
+                    AssetSocket { name: "west_bay".into(), pos: [0, 1, 2], dir: "west".into(), kind: "loggia_bay".into() },
+                    AssetSocket { name: "east_bay".into(), pos: [6, 1, 2], dir: "east".into(), kind: "loggia_bay".into() },
+                ],
+                trim_air: true,
+            };
+            if let Ok(m) = self.save_from_world(&w, [0, 0, 0, 6, 8, 4], params, mods) {
+                installed.push(m);
+            }
+        }
+
+        // 3. Nordic Steep-Gable Snow Porch (`buildings/nordic/steep_gable_porch`)
+        if overwrite || !self.index.contains_key("starter_nordic_porch") {
+            let mut w = make_staging(mods);
+            for z in 0..=4 {
+                for x in 0..=4 {
+                    put_b(&mut w, x, 0, z, "cobbled_deepslate");
+                }
+            }
+            for &(cx, cz) in &[(0, 0), (4, 0), (0, 4), (4, 4)] {
+                for y in 1..=3 {
+                    put_b(&mut w, cx, y, cz, "spruce_log[axis=y]");
+                }
+            }
+            for z in 0..=4 {
+                put_b(&mut w, 0, 4, z, "deepslate_tile_stairs[facing=east,half=bottom]");
+                put_b(&mut w, 4, 4, z, "deepslate_tile_stairs[facing=west,half=bottom]");
+                put_b(&mut w, 1, 5, z, "deepslate_tile_stairs[facing=east,half=bottom]");
+                put_b(&mut w, 3, 5, z, "deepslate_tile_stairs[facing=west,half=bottom]");
+                put_b(&mut w, 2, 6, z, "deepslate_tile_slab[type=bottom]");
+            }
+            put_b(&mut w, 2, 7, 0, "spruce_fence");
+            put_b(&mut w, 2, 3, 1, "lantern[hanging=true]");
+            put_b(&mut w, 1, 1, 0, "spruce_fence");
+            put_b(&mut w, 3, 1, 0, "spruce_fence");
+            let params = SaveAssetParams {
+                id: Some("starter_nordic_porch".into()),
+                name: "北欧陡坡防雪木门廊".into(),
+                category: "buildings".into(),
+                tree_path: Some("buildings/nordic/steep_gable_porch".into()),
+                tags: vec!["starter".into(), "nordic".into(), "alpine".into(), "porch".into()],
+                description: "寒带 55° 陡坡抗雪板岩门廊，含尺度锚点入口与深木框架。".into(),
+                anchor: Some([2, 0, 2]),
+                facing: Some("north".into()),
+                sockets: vec![
+                    AssetSocket { name: "rear_facade".into(), pos: [2, 1, 4], dir: "south".into(), kind: "facade_entry".into() },
+                ],
+                trim_air: true,
+            };
+            if let Ok(m) = self.save_from_world(&w, [0, 0, 0, 4, 7, 4], params, mods) {
+                installed.push(m);
+            }
+        }
+
+        // 4. Classical Baroque Arch Bay (`buildings/classical/baroque_arch_bay`)
+        if overwrite || !self.index.contains_key("starter_baroque_bay") {
+            let mut w = make_staging(mods);
+            for x in 0..=6 {
+                for z in 0..=2 {
+                    put_b(&mut w, x, 0, z, "polished_tuff");
+                }
+            }
+            for &px in &[0, 1, 5, 6] {
+                for y in 1..=5 {
+                    put_b(&mut w, px, y, 0, "quartz_pillar");
+                }
+                put_b(&mut w, px, 6, 0, "chiseled_resin_bricks");
+            }
+            for x in 0..=6 {
+                put_b(&mut w, x, 7, 0, "smooth_sandstone");
+                put_b(&mut w, x, 8, 0, "smooth_sandstone_slab[type=bottom]");
+                for y in 1..=7 {
+                    put_b(&mut w, x, y, 2, "smooth_sandstone");
+                }
+            }
+            for y in 1..=4 {
+                for x in 2..=4 {
+                    put_b(&mut w, x, y, 2, "gray_stained_glass_pane");
+                }
+            }
+            put_b(&mut w, 2, 5, 1, "smooth_sandstone_stairs[facing=west,half=top]");
+            put_b(&mut w, 4, 5, 1, "smooth_sandstone_stairs[facing=east,half=top]");
+            put_b(&mut w, 3, 5, 1, "chiseled_resin_bricks");
+            let params = SaveAssetParams {
+                id: Some("starter_baroque_bay".into()),
+                name: "巴洛克双联柱拱券标准间".into(),
+                category: "buildings".into(),
+                tree_path: Some("buildings/classical/baroque_arch_bay".into()),
+                tags: vec!["starter".into(), "baroque".into(), "classical".into(), "facade".into()],
+                description: "3 格深景深巴洛克双联柱与鎏金拱心石标准立面单元，支持横向拼接。".into(),
+                anchor: Some([3, 0, 1]),
+                facing: Some("north".into()),
+                sockets: vec![
+                    AssetSocket { name: "west_bay".into(), pos: [0, 1, 1], dir: "west".into(), kind: "facade_bay".into() },
+                    AssetSocket { name: "east_bay".into(), pos: [6, 1, 1], dir: "east".into(), kind: "facade_bay".into() },
+                ],
+                trim_air: true,
+            };
+            if let Ok(m) = self.save_from_world(&w, [0, 0, 0, 6, 8, 2], params, mods) {
+                installed.push(m);
+            }
+        }
+
+        // 5. Prospect-Refuge Framed Garden Gate (`landscape/pragmatic/framed_prospect_gate`)
+        if overwrite || !self.index.contains_key("starter_prospect_gate") {
+            let mut w = make_staging(mods);
+            for x in 0..=6 {
+                put_b(&mut w, x, 0, 1, "stone_bricks");
+            }
+            for y in 1..=3 {
+                put_b(&mut w, 0, y, 1, "stone_bricks");
+                put_b(&mut w, 1, y, 1, "stone_brick_wall");
+                put_b(&mut w, 5, y, 1, "stone_brick_wall");
+                put_b(&mut w, 6, y, 1, "stone_bricks");
+            }
+            for x in 0..=6 {
+                put_b(&mut w, x, 4, 0, "spruce_slab[type=top]");
+                put_b(&mut w, x, 4, 1, "spruce_planks");
+                put_b(&mut w, x, 4, 2, "spruce_slab[type=top]");
+            }
+            put_b(&mut w, 3, 3, 1, "lantern[hanging=true]");
+            put_b(&mut w, 0, 1, 0, "azalea_leaves[persistent=true]");
+            put_b(&mut w, 0, 2, 0, "flowering_azalea_leaves[persistent=true]");
+            put_b(&mut w, 6, 1, 0, "azalea_leaves[persistent=true]");
+            let params = SaveAssetParams {
+                id: Some("starter_prospect_gate".into()),
+                name: "瞭望-庇护前景框景门".into(),
+                category: "landscape".into(),
+                tree_path: Some("landscape/pragmatic/framed_prospect_gate".into()),
+                tags: vec!["starter".into(), "pragmatic".into(), "prospect_refuge".into(), "gate".into(), "garden".into()],
+                description: "Morphogen 语用学前景半遮蔽框景门：顶棚庇护+两侧花篱+中央通透视线引导至地标。".into(),
+                anchor: Some([3, 0, 1]),
+                facing: Some("north".into()),
+                sockets: vec![
+                    AssetSocket { name: "entry_path".into(), pos: [3, 0, 0], dir: "north".into(), kind: "path".into() },
+                    AssetSocket { name: "exit_path".into(), pos: [3, 0, 2], dir: "south".into(), kind: "path".into() },
+                ],
+                trim_air: true,
+            };
+            if let Ok(m) = self.save_from_world(&w, [0, 0, 0, 6, 4, 2], params, mods) {
+                installed.push(m);
+            }
+        }
+
+        // 6. Rossi Monumental Landmark Obelisk & Node Plaza (`landscape/lynch/landmark_node_plaza`)
+        if overwrite || !self.index.contains_key("starter_lynch_node_landmark") {
+            let mut w = make_staging(mods);
+            for z in 0i32..=6 {
+                for x in 0i32..=6 {
+                    let ring = (x - 3).abs().max((z - 3).abs());
+                    put_b(
+                        &mut w,
+                        x,
+                        0,
+                        z,
+                        match ring {
+                            0 | 1 => "polished_andesite",
+                            2 => "smooth_sandstone",
+                            _ => "stone_bricks",
+                        },
+                    );
+                }
+            }
+            for z in 2..=4 {
+                for x in 2..=4 {
+                    put_b(&mut w, x, 1, z, "polished_tuff");
+                }
+            }
+            for y in 2..=7 {
+                put_b(&mut w, 3, y, 3, if y <= 4 { "smooth_sandstone" } else { "sandstone_wall" });
+            }
+            put_b(&mut w, 3, 8, 3, "gold_block");
+            put_b(&mut w, 3, 9, 3, "lightning_rod");
+            for &(lx, lz) in &[(0, 0), (6, 0), (0, 6), (6, 6)] {
+                put_b(&mut w, lx, 1, lz, "stone_brick_wall");
+                put_b(&mut w, lx, 2, lz, "lantern");
+            }
+            let params = SaveAssetParams {
+                id: Some("starter_lynch_node_landmark".into()),
+                name: "林奇节点广场与地标方尖碑".into(),
+                category: "landscape".into(),
+                tree_path: Some("landscape/lynch/landmark_node_plaza".into()),
+                tags: vec!["starter".into(), "lynch".into(), "landmark".into(), "node".into(), "plaza".into()],
+                description: "Lynch 认知地图节点+标志物锚点：用于街道交汇处重建空间可读性。".into(),
+                anchor: Some([3, 0, 3]),
+                facing: Some("north".into()),
+                sockets: vec![
+                    AssetSocket { name: "north_path".into(), pos: [3, 0, 0], dir: "north".into(), kind: "path".into() },
+                    AssetSocket { name: "south_path".into(), pos: [3, 0, 6], dir: "south".into(), kind: "path".into() },
+                    AssetSocket { name: "east_path".into(), pos: [6, 0, 3], dir: "east".into(), kind: "path".into() },
+                    AssetSocket { name: "west_path".into(), pos: [0, 0, 3], dir: "west".into(), kind: "path".into() },
+                ],
+                trim_air: true,
+            };
+            if let Ok(m) = self.save_from_world(&w, [0, 0, 0, 6, 9, 6], params, mods) {
+                installed.push(m);
+            }
+        }
+
+        Ok(installed)
+    }
 }
 
 /// Extract BlockEntityData snapshot helper (used by tests/callers).

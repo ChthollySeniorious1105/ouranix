@@ -79,6 +79,21 @@ pub struct MicroDetailRecipe {
     #[serde(default)]
     pub remap_hints: Vec<String>,
     pub voxels: Vec<DetailVoxel>,
+    /// Morphogen §10.3 `Atom.rc`: Recognition Contribution (`0.0..=1.0`, higher = prioritized silhouette/signifier).
+    #[serde(default)]
+    pub rc: f32,
+    /// Morphogen §10.3 `Atom.support_need`: `"none" | "below" | "lateral" | "both"`.
+    #[serde(default)]
+    pub support_need: String,
+    /// Morphogen §10.3 `Atom.joints`: complementary topological connection ports (`top`/`bottom`/`left`/`right`/`back`).
+    #[serde(default)]
+    pub joints: BTreeMap<String, String>,
+    /// Morphogen §10.3 `Atom.semantic_tags`: `load_bearing | enclosure | ornament | cladding | water | vegetation | circulation`.
+    #[serde(default)]
+    pub semantic_tags: Vec<String>,
+    /// Morphogen §5.3 Gestalt constrained strategy: `similarity | proximity | continuity | closure`.
+    #[serde(default)]
+    pub gestalt_strategy: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -180,6 +195,9 @@ pub fn detail_taxonomy_label(path: &str) -> (&'static str, &'static str) {
         "east_asian_arch/chinese/dougong" => ("中式斗拱 / 飞檐翘角 / 雀替梁架", "Chinese Dougong, Flying Eaves & Brackets"),
         "east_asian_arch/chinese/paifang_gates" => ("牌坊 / 垂花门 / 影壁照壁 / 石狮", "Paifang, Festoon Gates, Screen Walls & Lions"),
         "east_asian_arch/chinese/garden_pavilions" => ("月洞门 / 花漏窗 / 美人靠 / 假山茶席", "Moon Gates, Lattice Windows, Rockery & Tea Pavilions"),
+        "east_asian_arch/jiangnan" => ("江南水乡与徽派文人木构（Morphogen 精耕族）", "Jiangnan Canal & Huizhou Scholar Timber"),
+        "east_asian_arch/jiangnan/matouqiang" => ("马头墙叠落 / 翘角砖雕 / 粉墙黛瓦脊", "Horse-Head Gable Walls & Slate Ridges"),
+        "east_asian_arch/jiangnan/corridor_windows" => ("临水美人靠 / 冰裂花漏窗 / 青石埠头", "Meirenkao Corridors, Lattice Windows & Canal Docks"),
         "east_asian_arch/japanese" => ("日式和风与禅意庭院", "Japanese Zen, Shrine & Edo Machiya"),
         "east_asian_arch/japanese/torii_shrine" => ("鸟居 / 手水舍 / 神社灯笼", "Torii Gates, Chozuya & Shrine Lanterns"),
         "east_asian_arch/japanese/zen_garden" => ("枯山水石组 / 缘侧廊檐 / 温泉池边", "Karesansui Zen Stones, Engawa & Onsen"),
@@ -237,6 +255,25 @@ pub fn detail_taxonomy_label(path: &str) -> (&'static str, &'static str) {
 
         "monuments_ruins" => ("古典神庙遗迹 / 维京雕饰与纪念碑", "Classical Ruins, Viking Carvings & Monuments"),
         "monuments_ruins/classical_ruins" => ("古希腊断柱 / 哥特残拱 / 维京龙首 / 纪念方尖碑", "Broken Columns, Shattered Arches, Viking Gables & Obelisks"),
+
+        // Morphogen v1.1 Priority Regional Families + 3rd Semiotic Library (Pragmatic Cues)
+        "mediterranean_arch" => ("地中海暖石拱廊与赤陶庭院（Morphogen 精耕族）", "Mediterranean Lime Plaster, Loggias & Terracotta"),
+        "mediterranean_arch/arches_loggia" => ("白灰拱廊 / 蓝白百叶拱窗 / 跨街石拱", "Loggia Arches, Shuttered Windows & Vaulted Passages"),
+        "mediterranean_arch/terracotta_courtyard" => ("葡萄藤凉棚 / 庭院壁泉 / 陶罐橄榄台", "Vine Pergolas, Wall Fountains & Olive Planters"),
+        "mediterranean_arch/coastal_balcony" => ("铁艺花箱阳台 / 山城跌落矮墙 / 陶瓦烟囱", "Juliet Balconies, Stepped Parapets & Chimneys"),
+
+        "nordic_alpine" => ("北欧与高山木石陡坡建筑（Morphogen 精耕族）", "Nordic & Alpine Timber-Stone Steep-Roof Architecture"),
+        "nordic_alpine/steep_gables" => ("维京龙首山花 / 阿尔卑斯深挑檐 / 抗雪老虎窗", "Dragon Gables, Alpine Deep Eaves & Snow Dormers"),
+        "nordic_alpine/timber_stone_hearth" => ("原石大壁炉 / 檐下柴火棚 / 陡坡石墩木柱", "Fieldstone Hearths, Firewood Shelters & Stilt Piers"),
+        "nordic_alpine/snow_porches" => ("防雪门廊 / 天竺葵木雕阳台 / 遮雪坡梯", "Snow Entry Porches, Alpine Balconies & Covered Stairs"),
+
+        "classical_baroque" => ("古典主义与巴洛克列柱雕饰", "Classical & Baroque Colonnades & Pediments"),
+        "classical_baroque/colonnade_pediment" => ("双联科林斯列柱 / 三角山花 / 鎏金宝瓶栏板", "Paired Columns, Triangular Pediments & Gilded Balustrades"),
+
+        "pragmatic_cues" => ("语用学暗示技法库（Morphogen 第三库：瞭望庇护/闭合留白/片段纪念）", "Pragmatic Architectural Cues (Prospect-Refuge, Closure & Rossi Fragments)"),
+        "pragmatic_cues/foreground_framing" => ("前景半遮蔽框景门洞 / 造型小树 / 低矮分景墙", "Foreground Framing Portals, Specimen Trees & Low Screen Walls"),
+        "pragmatic_cues/canopy_shelter" => ("半开敞观景庇护亭 / 遮阳檐廊 / 攀藤路径拱", "Prospect-Refuge Canopies, Shaded Awnings & Arbor Paths"),
+        "pragmatic_cues/rossi_fragments" => ("罗西式片段纪念残柱 / 独立标志拱 / 受控风化缺口", "Rossi Monumental Fragments & Controlled Ruin Closure"),
         _ => ("微结构分类", "Micro-Detail Category"),
     }
 }
@@ -340,7 +377,7 @@ fn make_recipe(
         .collect();
     let mount = infer_recipe_mount(id, tree_path);
     let anchor = default_anchor_for_mount(&mount, w, h, d);
-    MicroDetailRecipe {
+    let mut rec = MicroDetailRecipe {
         id: id.to_string(),
         name_zh: name_zh.to_string(),
         name_en: name_en.to_string(),
@@ -354,6 +391,112 @@ fn make_recipe(
         mount,
         remap_hints: remap_hints.iter().map(|s| s.to_string()).collect(),
         voxels,
+        rc: 0.0,
+        support_need: String::new(),
+        joints: BTreeMap::new(),
+        semantic_tags: Vec::new(),
+        gestalt_strategy: String::new(),
+    };
+    enrich_atom_metadata(&mut rec);
+    rec
+}
+
+/// Auto-populate Morphogen §10.3 `Atom` metadata (`rc`, `support_need`, `joints`, `semantic_tags`, `gestalt_strategy`)
+/// whenever a recipe does not explicitly specify them (100% backward compatible!).
+fn enrich_atom_metadata(r: &mut MicroDetailRecipe) {
+    let tp = r.tree_path.to_lowercase();
+    let id = r.id.to_lowercase();
+
+    if r.rc <= 0.001 {
+        let base_rc: f32 = if tp.starts_with("roof_spires")
+            || tp.starts_with("east_asian_arch")
+            || tp.starts_with("mediterranean_arch")
+            || tp.starts_with("nordic_alpine")
+            || tp.starts_with("classical_baroque")
+            || tp.starts_with("pragmatic_cues")
+            || tp.contains("archways")
+            || tp.contains("buttress")
+            || tp.contains("windows_large")
+            || tp.contains("monuments")
+        {
+            0.90
+        } else if tp.starts_with("facade_arch") || tp.starts_with("desert_byzantine") || tp.starts_with("terrain_transitions") {
+            0.84
+        } else if tp.starts_with("lighting") || tp.starts_with("garden_nature") || tp.starts_with("cyber_scifi") {
+            0.78
+        } else {
+            0.72
+        };
+        let scale_adj = match r.scale.as_str() {
+            "grand" => 0.05,
+            "micro" => -0.04,
+            _ => 0.0,
+        };
+        r.rc = ((base_rc + scale_adj).clamp(0.45, 0.99) * 100.0).round() / 100.0;
+    }
+
+    if r.support_need.is_empty() {
+        r.support_need = match r.mount.as_str() {
+            "wall" => "lateral".to_string(),
+            "ceiling" => "none".to_string(),
+            _ => "below".to_string(),
+        };
+    }
+
+    if r.joints.is_empty() {
+        match r.mount.as_str() {
+            "wall" => {
+                r.joints.insert("back".into(), "wall_anchor".into());
+                if tp.contains("dougong") || tp.contains("corbel") || tp.contains("eave") {
+                    r.joints.insert("top".into(), "eave_purlin".into());
+                }
+            }
+            "ceiling" => {
+                r.joints.insert("top".into(), "ceiling_hook".into());
+            }
+            _ => {
+                r.joints.insert("bottom".into(), "floor_datum".into());
+                if tp.contains("column") || tp.contains("pillar") || tp.contains("stilt") {
+                    r.joints.insert("top".into(), "beam_socket".into());
+                } else if tp.contains("corridor") || tp.contains("loggia") || tp.contains("parapet") {
+                    r.joints.insert("left".into(), "bay_socket".into());
+                    r.joints.insert("right".into(), "bay_socket".into());
+                }
+            }
+        }
+    }
+
+    if r.semantic_tags.is_empty() {
+        if tp.contains("column") || tp.contains("dougong") || tp.contains("corbel") || tp.contains("buttress") || tp.contains("cliff_supports") || tp.contains("arches") {
+            r.semantic_tags.push("load_bearing".into());
+        }
+        if tp.contains("window") || tp.contains("roof") || tp.contains("wall") || tp.contains("parapet") || tp.contains("gable") || tp.contains("canopy") {
+            r.semantic_tags.push("enclosure".into());
+        }
+        if tp.contains("stairs") || tp.contains("door") || tp.contains("gate") || tp.contains("bridge") || tp.contains("porch") || tp.contains("corridor") {
+            r.semantic_tags.push("circulation".into());
+        }
+        if tp.contains("water") || tp.contains("fountain") || id.contains("fountain") || id.contains("pond") {
+            r.semantic_tags.push("water".into());
+        }
+        if tp.contains("garden") || tp.contains("flower") || tp.contains("tree") || tp.contains("pergola") || id.contains("bonsai") {
+            r.semantic_tags.push("vegetation".into());
+        }
+        if r.semantic_tags.is_empty() {
+            r.semantic_tags.push("ornament".into());
+        }
+    }
+
+    if r.gestalt_strategy.is_empty() {
+        r.gestalt_strategy = if tp.starts_with("pragmatic_cues") || tp.contains("ruin") || tp.contains("arch") || tp.contains("window") {
+            "closure".into()
+        } else if tp.contains("corridor") || tp.contains("balustrade") || tp.contains("parapet") || tp.contains("gutter") || tp.contains("gable") {
+            "continuity".into()
+        } else if tp.starts_with("lighting") || tp.starts_with("street_industry") || tp.contains("seating") {
+            "proximity".into()
+        } else {
+            "similarity".into()
+        };
     }
 }
 
@@ -2480,6 +2623,9 @@ pub fn all_detail_recipes_with_assets(assets_dir: Option<&Path>, library_dir: &P
         load_details_json_tolerant(pp, &mut out, &mut id_to_idx);
     }
     load_details_json_tolerant(&custom_p, &mut out, &mut id_to_idx);
+    for rec in &mut out {
+        enrich_atom_metadata(rec);
+    }
 
     if let Ok(mut w) = cell.write() {
         *w = Some(CachedDetailsPack {
@@ -2524,6 +2670,11 @@ fn recipe_summary_json(r: &MicroDetailRecipe, mc_ver: Option<McVersion>) -> Valu
         "size": r.size,
         "anchor": r.anchor,
         "block_count": r.voxels.len(),
+        "rc": r.rc,
+        "support_need": r.support_need,
+        "joints": r.joints,
+        "semantic_tags": r.semantic_tags,
+        "gestalt_strategy": r.gestalt_strategy,
         "description_zh": r.description_zh,
         "remap_hints": r.remap_hints,
     });
@@ -2544,13 +2695,9 @@ pub fn resolve_detail_tree_path(all: &[MicroDetailRecipe], raw: &str) -> (String
     if norm.is_empty() {
         return (norm, false);
     }
-    // Backward-compatible legacy alias redirection for consolidated v1.0.8 leaves
+    // Backward-compatible legacy alias redirection ONLY for consolidated leaves (keep `facade_arch/eave_dougong` unified with `east_asian_arch/chinese/dougong`)
     let aliased = match norm.as_str() {
         "facade_arch/eave_dougong" => Some("east_asian_arch/chinese/dougong"),
-        "garden_nature/bamboo_water" => Some("east_asian_arch/japanese/zen_garden"),
-        "street_industry/wheel_carriage" => Some("transport_vehicles/carriages_wagons"),
-        "street_industry/crane_waterwheel" => Some("agriculture_craft/heavy_industry"),
-        "interior/workshop_forge" => Some("interior/lab_workshop"),
         _ => None,
     };
     if let Some(target) = aliased {

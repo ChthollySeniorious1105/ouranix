@@ -28,7 +28,7 @@ pub fn tools_manifest() -> Value {
         },
         {
             "name": "ouranos_world_info",
-            "description": "Inspect live Ouranos unlimited-size MC 1.20.1 / 1.21.1 / 1.21.11 world stats (bounds, chunk count, non-air blocks, unique biomes, custom block entities, display entities, user 3D spatial annotations count, undo RAM MB, active region locks, GPU status, license status, Artismix URL).",
+            "description": "Inspect live Ouranos unlimited-size MC 1.20.1 / 1.21.1 / 1.21.11 world stats (bounds, chunk count, non-air blocks, unique biomes, custom block entities, display entities, user 3D spatial annotations count, undo RAM MB, active region locks, GPU status, Artismix URL).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -227,14 +227,14 @@ pub fn tools_manifest() -> Value {
         },
         {
             "name": "ouranos_template",
-            "description": "In-session Voxel Template Studio, Persistent 3D Structure Asset Library (`<root>/library/` with multi-level `tree_path` TOC!), AND Level-2 Scale-Aware Micro-Detail Taxonomy Tree (306+ curated multi-civilization recipes across 15 branches & 71 leaves!) & Reverse Slot-Assembly Studio! Library actions: `copy` | `paste` | `list` | `delete` | `save` | `import_file` | `search` | `inspect` | `preview` | `snap` | `scatter` | `export_pack` | `import_pack` | `delete_asset`. Level-2 Micro-Detail actions: `search_details` (browse 1..4-level Faceted Tree `tree_path=''` across `lighting/`, `facade_arch/`, `interior/`, `street_industry/`, `garden_nature/`, `east_asian_arch/{chinese,japanese}/`, `roof_spires/`, `desert_byzantine/`, `modern_civic/`, `cyber_scifi/`, `fantasy_magic/`, `agriculture_craft/`, `terrain_transitions/`, `transport_vehicles/`, `monuments_ruins/` filtered by `scale`, `style`, `mount`, `max_size`, `query`, `offset`, `preview=true`!) | `preview_details` (render up to 9 matching micro-details onto a numbered 2x2/3x3 GPU Vanilla Contact Sheet PNG with mount-aware floor/wall/ceiling stage & live `palette_remap`!) | `place_detail` (place built-in `id` or custom `voxels` with full `palette_remap`, rotate/mirror, `auto_ground`, atomic Undo!) | `assemble_detail` | `discover_combos`.",
+            "description": "In-session Voxel Template Studio, Persistent 3D Structure Asset Library (`<root>/library/` with multi-level `tree_path` TOC + `seed_starter_library` 6-style modular seed pack!), AND Level-2 Scale-Aware Micro-Detail & Morphogen Structural Atom Tree (357+ curated multi-civilization recipes across 18 branches including `east_asian_arch/jiangnan/*`, `mediterranean_arch/*`, `nordic_alpine/*`, `classical_baroque/*`, and the 3rd Semiotic Library `pragmatic_cues/*` with `rc`, `joints`, `support_need`, `semantic_tags`, `gestalt_strategy`!) & Reverse Slot-Assembly Studio! Library actions: `copy` | `paste` | `list` | `delete` | `save` | `import_file` | `search` | `inspect` | `preview` | `snap` | `scatter` | `export_pack` | `import_pack` | `delete_asset` | `seed_starter_library`. Level-2 actions: `search_details` | `preview_details` | `place_detail` | `assemble_detail` | `discover_combos`.",
             "inputSchema": {
                 "type": "object",
                 "required": ["action"],
                 "properties": {
                     "world_id": { "type": "string" },
                     "agent_id": { "type": "string" },
-                    "action": { "type": "string", "description": "copy | paste | list | delete | save | import_file | search | inspect | preview | snap | scatter | export_pack | import_pack | delete_asset | search_details | preview_details | place_detail | assemble_detail | discover_combos" },
+                    "action": { "type": "string", "description": "copy | paste | list | delete | save | import_file | search | inspect | preview | snap | scatter | export_pack | import_pack | delete_asset | seed_starter_library | search_details | preview_details | place_detail | assemble_detail | discover_combos" },
                     "id": { "type": "string", "description": "Persistent library asset ID or built-in micro-detail ID" },
                     "name": { "type": "string", "description": "Template or asset display name" },
                     "library": { "type": "boolean", "description": "Force lookup/delete in persistent library" },
@@ -450,14 +450,14 @@ pub fn tools_manifest() -> Value {
         },
         {
             "name": "ouranos_build_structure",
-            "description": "General-purpose architectural geometry, v1.0.10 Cross-Dynasty Chinese Timber & Watertight Curved Roof Compilers (`east_asian_roof`, `chinese_column_grid`), v1.0.9 Macro/Meso Large-Building Compilers & L0.5 Hillside Grounding Solvers with fully customizable palettes: `east_asian_roof` (cross-dynasty `era_profile`: tang_liao | song_jin [营造法式] | yuan | ming_qing_official [工程做法] | jiangnan_southern [发戗] | vernacular_shanxi | huizhou_minju + custom `purlin_ratios`; C² smooth `生起/冲出/翼角起翘`; unified-material 3D geometric `筒瓦/板瓦` tile ribs [`tile_mode='geometric_rib'`] + clean `剪边`; rigorous 5-layer timber carpentry `檩/撩檐枋 → 檐椽 → 飞椽/老仔角梁 → 望板 → 瓦作`; xieshan/cruciform_xieshan/wudian/cuanjian/yingshan/xuanshan), `chinese_column_grid` (canonical odd-bay deduplicated timber column grid with `clear_stale_columns=true`, `jianzhu_omit`, `baosha_wings`, `生起`, `柱础` & `额枋`), `site_grounding`, `cga_facade`, `multi_wing_roof`, `macro_massing`, `urban_parcel_fabric`, `parametric_roof`, `parametric_vault`, `interior_structure`, `interior_staircase`, `roof_truss`, plus basic blocks (plinth, hall_box, cyl_tower, roof_gable, roof_hip, roof_pagoda, roof_dome, roof_spire, arch_bridge, colonnade, staircase, courtyard_wall, tree, waterfall).",
+            "description": "General-purpose architectural geometry, v1.1.0 Morphogen Declarative Spec Compiler (`morphogen_spec` with `mode='catalog'|'dry_run'|'preview'|'build'`, strict JSON Schema draft 2020-12 validation, 16-prototype pure-geometry signifier dictionary, 10D StyleVector, L0.5 hard gates, Chapter 8 A–E checks + `on_fail` auto-fallbacks, deterministic seed hash, and opt-in `optical_refinement`), v1.1.0 Full 18-Technique Hillside Grounding Solver (`site_grounding`: tai|tiao|diao|po|tuo|suo|kao|kua|jia|cuo|fen|lian|zhuan|zuan|tui|rang|diao_layer|pa + cut/fill ≤30% hard gate & BFS drainage!), v1.0.10 Cross-Dynasty Chinese Timber & Watertight Curved Roof Compilers (`east_asian_roof`, `chinese_column_grid`), v1.0.9 Macro/Meso Compilers (`cga_facade`, `multi_wing_roof`, `macro_massing`, `urban_parcel_fabric` with `settlement_layout=true` Lynch Plaza+Landmark!), `parametric_roof`, `parametric_vault`, `interior_structure`, `interior_staircase`, `roof_truss`, plus basic blocks.",
             "inputSchema": {
                 "type": "object",
                 "required": ["kind"],
                 "properties": {
                     "world_id": { "type": "string" },
                     "agent_id": { "type": "string" },
-                    "kind": { "type": "string", "description": "east_asian_roof | chinese_column_grid | site_grounding | cga_facade | multi_wing_roof | macro_massing | urban_parcel_fabric | parametric_roof | parametric_vault | interior_structure | interior_staircase | roof_truss | plinth | hall_box | cyl_tower | roof_gable | roof_hip | roof_pagoda | roof_dome | roof_spire | arch_bridge | colonnade | staircase | courtyard_wall | tree | waterfall" },
+                    "kind": { "type": "string", "description": "morphogen_spec | east_asian_roof | chinese_column_grid | site_grounding | cga_facade | multi_wing_roof | macro_massing | urban_parcel_fabric | parametric_roof | parametric_vault | interior_structure | interior_staircase | roof_truss | plinth | hall_box | cyl_tower | roof_gable | roof_hip | roof_pagoda | roof_dome | roof_spire | arch_bridge | colonnade | staircase | courtyard_wall | tree | waterfall" },
                     "cx": { "type": "integer" }, "y": {}, "cz": { "type": "integer" }
                 },
                 "additionalProperties": true
@@ -751,12 +751,12 @@ pub fn tools_manifest() -> Value {
         },
         {
             "name": "ouranos_inspect_region",
-            "description": "3D spatial reader & structural integrity auditor for surgical edits and QA. Modes: `palette_stats`, `blocks`, `slice_2d`, `audit_floating` (up to 5M solid voxels), `audit_micro`, `audit_interior`, `audit_enclosure` (v1.0.10 Airtightness & Leak Auditor: catches ROOF_PINHOLE_LEAK diagonal roof gaps, EAVE_OVERHANG_GAP flat-eave vs lifted-roof cavities, WALL_CEILING_SEAM setback slits & PARTIAL_BLOCK_SHELL_GAP!), `audit_chinese` (v1.0.10 Chinese Architecture Tectonic Auditor: catches ROOF_COLOR_NOISE_ZEBRA fake dark/light roof-field mixing, MISSING_WANGBAN_SHEATHING & MISSING_EAVE_RAFTERS carpentry omissions, UNNATURAL_FEIYAN_CURVE cross-dynasty curve/kink errors & MESSY_COLUMN_GRID crowded/stray/uncleaned columns!), `audit_macro` (v1.0.10 Podium-Aware Large-Building Macro/Meso QA + auto-embedded `enclosure_audit`!), and `text_audit` (1-call unified QA compiler auto-embedding `enclosure_audit` + `macro_audit`).",
+            "description": "3D spatial reader & structural/perceptual integrity auditor for surgical edits and QA. Modes: `palette_stats`, `blocks`, `slice_2d`, `audit_floating` (up to 5M solid voxels), `audit_micro`, `audit_interior`, `audit_enclosure` (Airtightness & Leak Auditor), `audit_chinese` (Chinese Architecture Tectonic Auditor), `audit_macro` (Podium-Aware Macro/Meso QA + embedded `enclosure_audit`), `audit_perception` (v1.1.0 Morphogen Gestalt & Perception Auditor: strictly separates `closure_ratio` 15%–25% vs foreground/canopy `occlusion_ratio` 20%–50% with open sightline check, Scale Anchor Integrity, Prototype Silhouette IoU ≥0.60, CIELAB Figure-Ground ΔE, G0/G1/G2/G3 Arbitration, and optional `auto_fix=true`!), and `text_audit` (1-call unified QA compiler embedding `enclosure_audit`, `macro_audit` & `perception_summary`).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "world_id": { "type": "string" },
-                    "mode": { "type": "string", "enum": ["palette_stats", "blocks", "slice_2d", "audit_floating", "audit_micro", "audit_interior", "audit_enclosure", "audit_chinese", "text_audit", "audit_macro", "material_list"], "default": "palette_stats" },
+                    "mode": { "type": "string", "enum": ["palette_stats", "blocks", "slice_2d", "audit_floating", "audit_micro", "audit_interior", "audit_enclosure", "audit_chinese", "audit_perception", "text_audit", "audit_macro", "material_list"], "default": "palette_stats" },
                     "bounds": { "type": "array", "items": { "type": "integer" }, "description": "Optional [x0,y0,z0,x1,y1,z1]" },
                     "x0": { "type": "integer" }, "y0": { "type": "integer" }, "z0": { "type": "integer" },
                     "x1": { "type": "integer" }, "y1": { "type": "integer" }, "z1": { "type": "integer" },
@@ -1368,11 +1368,13 @@ pub async fn handle_mcp_jsonrpc(
 
     let resp = match result {
         Ok(res) => json!({ "jsonrpc": "2.0", "id": id.unwrap_or(Value::Null), "result": res }),
-        Err(msg) => json!({
-            "jsonrpc": "2.0",
-            "id": id.unwrap_or(Value::Null),
-            "error": { "code": -32601, "message": msg }
-        }),
+        Err(msg) => {
+            json!({
+                "jsonrpc": "2.0",
+                "id": id.unwrap_or(Value::Null),
+                "error": { "code": -32601, "message": msg }
+            })
+        }
     };
     Some(resp)
 }
@@ -1680,6 +1682,23 @@ pub async fn execute_tool(
             };
 
             match act.as_str() {
+                "seed_starter_library" | "install_starter_pack" => {
+                    let overwrite = args.get("overwrite").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let installed = {
+                        let m = state.mods.read().unwrap();
+                        let mut lib = state.library.write().unwrap();
+                        lib.install_starter_seeds(Some(&m), overwrite)?
+                    };
+                    let ids: Vec<String> = installed.iter().map(|a| a.id.clone()).collect();
+                    let paths: Vec<String> = installed.iter().map(|a| a.tree_path.clone()).collect();
+                    Ok(text_ok(json!({
+                        "ok": true,
+                        "action": "seed_starter_library",
+                        "installed_count": installed.len(),
+                        "installed_ids": ids,
+                        "tree_paths": paths
+                    })))
+                }
                 "save" => {
                     let bounds = if let Some(ba) = args.get("bounds").and_then(|v| v.as_array()) {
                         if ba.len() == 6 {

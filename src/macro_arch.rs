@@ -164,6 +164,72 @@ struct ArchPalette {
 impl ArchPalette {
     fn for_style(style: &str) -> Self {
         match style.to_lowercase().as_str() {
+            "jiangnan" | "huizhou" | "suzhou" => Self {
+                base_stone: "andesite".into(),
+                dark_stone: "mossy_stone_bricks".into(),
+                wall: "calcite".into(),
+                wall_accent: "white_terracotta".into(),
+                trim: "dark_oak_planks".into(),
+                pillar: "dark_oak_log".into(),
+                arch: "spruce_planks".into(),
+                glass: "white_stained_glass_pane".into(),
+                window_frame: "bamboo_trapdoor".into(),
+                cornice: "deepslate_tiles".into(),
+                roof: "deepslate_tiles".into(),
+                ridge: "deepslate_tile_wall".into(),
+                soffit: "dark_oak_planks".into(),
+                floor: "andesite".into(),
+                wood: "stripped_dark_oak_log".into(),
+                fence: "dark_oak_fence".into(),
+                door: "dark_oak_door".into(),
+                light: "lantern".into(),
+                awning_a: "white_wool".into(),
+                awning_b: "light_gray_wool".into(),
+            },
+            "mediterranean" | "italian" | "greek" | "tuscan" => Self {
+                base_stone: "smooth_sandstone".into(),
+                dark_stone: "mud_bricks".into(),
+                wall: "calcite".into(),
+                wall_accent: "white_terracotta".into(),
+                trim: "cut_sandstone".into(),
+                pillar: "smooth_sandstone".into(),
+                arch: "smooth_sandstone".into(),
+                glass: "light_blue_stained_glass_pane".into(),
+                window_frame: "warped_trapdoor".into(),
+                cornice: "terracotta".into(),
+                roof: "bricks".into(),
+                ridge: "orange_terracotta".into(),
+                soffit: "spruce_planks".into(),
+                floor: "smooth_sandstone".into(),
+                wood: "stripped_oak_log".into(),
+                fence: "iron_bars".into(),
+                door: "oak_door".into(),
+                light: "lantern".into(),
+                awning_a: "white_wool".into(),
+                awning_b: "light_blue_wool".into(),
+            },
+            "nordic" | "scandinavian" | "alpine" => Self {
+                base_stone: "cobbled_deepslate".into(),
+                dark_stone: "deepslate_bricks".into(),
+                wall: "spruce_planks".into(),
+                wall_accent: "stripped_spruce_log".into(),
+                trim: "dark_oak_planks".into(),
+                pillar: "spruce_log".into(),
+                arch: "spruce_planks".into(),
+                glass: "yellow_stained_glass_pane".into(),
+                window_frame: "spruce_trapdoor".into(),
+                cornice: "deepslate_tiles".into(),
+                roof: "deepslate_tiles".into(),
+                ridge: "spruce_log".into(),
+                soffit: "spruce_planks".into(),
+                floor: "spruce_planks".into(),
+                wood: "spruce_log".into(),
+                fence: "spruce_fence".into(),
+                door: "spruce_door".into(),
+                light: "lantern".into(),
+                awning_a: "red_wool".into(),
+                awning_b: "white_wool".into(),
+            },
             "chinese" | "tang_song" | "tang" | "song" | "east_asian" => Self {
                 base_stone: "smooth_quartz".into(),
                 dark_stone: "polished_andesite".into(),
@@ -713,30 +779,238 @@ pub fn analyze_site_constraints(world: &World, x0: i32, z0: i32, x1: i32, z1: i3
         slope_hist.insert(k.to_string(), json!(((c as f64 / total_land) * 1000.0).round() / 10.0));
     }
 
+    // Morphogen §3.4 Mountain Microclimate Siting Assessment (半山结穴 vs 谷底冷空气湖 vs 山巅强风剪切)
+    let center_hy = hy[(grid / 2) * grid + (grid / 2)];
+    let relief = (max_y - min_y).max(0);
+    let rel_elev = if relief >= 6 && center_hy > i32::MIN {
+        ((center_hy - min_y) as f32 / relief as f32).clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let (micro_zone, micro_score, micro_note) = if relief < 6 {
+        ("flat_basin_neutral", 85, "平缓地形，无显著冷空气湖或山巅强风风险，注意基础排水")
+    } else if rel_elev < 0.22 && slope_shape == "concave" {
+        ("valley_cold_air_lake", 55, "谷底凹地易在晴夜汇聚冷空气湖（霜冻/湿雾），建议抬高台基或移至半山向阳台地")
+    } else if rel_elev > 0.82 && slope_shape == "convex" {
+        ("exposed_summit_wind", 62, "山巅凸脊暴露于强风剪切，建议做背风退台或降高庇护")
+    } else {
+        let bonus = if drain_dir == "S" || drain_dir == "SE" || drain_dir == "SW" { 96 } else { 90 };
+        ("mid_slope_sunny_terrace", bonus, "半山腰台地（半山结穴）：避开谷底冷空气湖与山顶强风，冬夜气温高于谷底 3–5℃，为最优宅址")
+    };
+
     json!({
         "ok": true,
         "bounds_xz": [xa, za, xb, zb],
         "elevation_range": [min_y, max_y],
-        "relief_blocks": max_y - min_y,
+        "relief_blocks": relief,
         "slope_pct_mean": (mean_slope * 10.0).round() / 10.0,
         "slope_pct_p50": (p50_slope * 10.0).round() / 10.0,
         "slope_pct_p85": (p85_slope * 10.0).round() / 10.0,
         "slope_zone_histogram_pct": slope_hist,
+        "microclimate": {
+            "siting_zone": micro_zone,
+            "siting_score": micro_score,
+            "relative_elevation_pct": (rel_elev * 100.0).round() as i32,
+            "winter_wind_shadow": matches!(drain_dir, "S" | "SE" | "SW"),
+            "note": micro_note
+        },
         "constraint_set": {
             "slope_zone": dominant_zone,
             "slope_shape": slope_shape,
             "grounding": grounding,
             "techniques": techniques,
+            "all_18_techniques": [
+                "tai", "tiao", "diao", "po", "tuo", "suo",
+                "kao", "kua", "jia", "cuo", "fen", "lian",
+                "zhuan", "zuan", "tui", "rang", "diao_layer", "pa"
+            ],
             "max_cut_blocks": max_cut,
+            "max_cut_fill_ratio_pct": 30.0,
             "max_cantilever_blocks": 3,
             "max_road_grade_pct": { "full_blocks": 10.0, "slabs_stairs": 16.0 },
             "drain_direction": drain_dir,
             "contour_angle_deg": contour_deg,
             "recommended_orientation": if p50_slope >= 10.0 { "parallel_contour" } else { "free" },
-            "anti_flat_pedestal_rule": "NEVER fill solid stone cubes on slopes >= 10%; use ouranos_build_structure(kind='site_grounding', technique='auto'|'terrace'|'drop_floor'|'stilts'|'cantilever')"
+            "anti_flat_pedestal_rule": "NEVER fill solid stone cubes on slopes >= 10%; use ouranos_build_structure(kind='site_grounding', technique='auto'|'tai'|'tiao'|'diao'|'po'|'tuo'|'suo'|'kao'|'kua'|'jia'|'cuo'|'fen'|'lian'|'zhuan'|'zuan'|'tui'|'rang'|'diao_layer'|'pa')"
         },
         "usable_terraces": terraces
     })
+}
+
+/// Morphogen §8 A Automatic Water Drainage Reachability BFS!
+/// Traces downhill / non-ascending surface flow from perimeter low points outside `[x0..x1, z0..z1]`
+/// up to `max_radius` blocks looking for natural water bodies or free boundary outflow.
+pub fn check_drainage_bfs(
+    world: &World,
+    x0: i32,
+    z0: i32,
+    x1: i32,
+    z1: i32,
+    floor_y: i32,
+    max_radius: i32,
+) -> Value {
+    let rad = max_radius.clamp(6, 40);
+    let sx0 = x0 - rad;
+    let sz0 = z0 - rad;
+    let sx1 = x1 + rad;
+    let sz1 = z1 + rad;
+    let mut visited: HashSet<(i32, i32)> = HashSet::new();
+    let mut queue: std::collections::VecDeque<(i32, i32, i32, usize)> = std::collections::VecDeque::new();
+
+    // Seed ring directly around footprint perimeter (1 block outside)
+    for x in (x0 - 1)..=(x1 + 1) {
+        for &z in &[z0 - 1, z1 + 1] {
+            if let Some((gy, wat)) = terrain_ground_y(world, x, z, Some(floor_y + 4)) {
+                if wat {
+                    return json!({
+                        "passed": true,
+                        "reaches_water": true,
+                        "reaches_boundary": false,
+                        "distance_blocks": 1,
+                        "outlet": [x, gy, z]
+                    });
+                }
+                if gy <= floor_y + 1 && visited.insert((x, z)) {
+                    queue.push_back((x, z, gy, 0));
+                }
+            }
+        }
+    }
+    for z in z0..=z1 {
+        for &x in &[x0 - 1, x1 + 1] {
+            if let Some((gy, wat)) = terrain_ground_y(world, x, z, Some(floor_y + 4)) {
+                if wat {
+                    return json!({
+                        "passed": true,
+                        "reaches_water": true,
+                        "reaches_boundary": false,
+                        "distance_blocks": 1,
+                        "outlet": [x, gy, z]
+                    });
+                }
+                if gy <= floor_y + 1 && visited.insert((x, z)) {
+                    queue.push_back((x, z, gy, 0));
+                }
+            }
+        }
+    }
+
+    let mut visited_count = 0usize;
+    let mut lowest_pt = (x0, floor_y, z0);
+    let mut reached_boundary = false;
+    let mut boundary_dist = 0usize;
+    let mut boundary_pt = [x0, floor_y, z0];
+
+    while let Some((cx, cz, cy, dist)) = queue.pop_front() {
+        visited_count += 1;
+        if visited_count > 1600 {
+            break;
+        }
+        if cy < lowest_pt.1 {
+            lowest_pt = (cx, cy, cz);
+        }
+        if cx <= sx0 + 1 || cx >= sx1 - 1 || cz <= sz0 + 1 || cz >= sz1 - 1 {
+            reached_boundary = true;
+            boundary_dist = dist;
+            boundary_pt = [cx, cy, cz];
+            break;
+        }
+        for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+            let nx = cx + dx;
+            let nz = cz + dz;
+            if nx < sx0 || nx > sx1 || nz < sz0 || nz > sz1 {
+                continue;
+            }
+            // Don't flow back inside the building footprint
+            if nx >= x0 && nx <= x1 && nz >= z0 && nz <= z1 {
+                continue;
+            }
+            if !visited.insert((nx, nz)) {
+                continue;
+            }
+            if let Some((ny, wat)) = terrain_ground_y(world, nx, nz, Some(cy + 2)) {
+                if wat && ny <= cy + 1 {
+                    return json!({
+                        "passed": true,
+                        "reaches_water": true,
+                        "reaches_boundary": false,
+                        "distance_blocks": dist + 1,
+                        "outlet": [nx, ny, nz]
+                    });
+                }
+                if ny <= cy {
+                    queue.push_back((nx, nz, ny, dist + 1));
+                }
+            }
+        }
+    }
+
+    let has_clear_drop = lowest_pt.1 < floor_y;
+    let passed = reached_boundary || has_clear_drop;
+    json!({
+        "passed": passed,
+        "reaches_water": false,
+        "reaches_boundary": reached_boundary,
+        "distance_blocks": boundary_dist,
+        "outlet": if reached_boundary { json!(boundary_pt) } else { json!([lowest_pt.0, lowest_pt.1, lowest_pt.2]) },
+        "fallback_action": if passed { json!(null) } else { json!("open_drain") }
+    })
+}
+
+/// Morphogen §8 `on_fail: "open_drain"` deterministic repair: carves a lined stone perimeter gutter
+/// with downhill outlet trench so surface runoff never pools against the foundation!
+pub fn carve_perimeter_drain(
+    world: &mut World,
+    x0: i32,
+    z0: i32,
+    x1: i32,
+    z1: i32,
+    floor_y: i32,
+    drain_dir: &str,
+) -> usize {
+    let mut placed = 0usize;
+    let gutter_y = floor_y - 1;
+    // Lined perimeter stone-slab drip gutter 1 block outside footprint
+    for x in (x0 - 1)..=(x1 + 1) {
+        for &z in &[z0 - 1, z1 + 1] {
+            put(world, x, gutter_y, z, "cobblestone_slab[type=bottom]");
+            put(world, x, gutter_y + 1, z, "air");
+            placed += 2;
+        }
+    }
+    for z in z0..=z1 {
+        for &x in &[x0 - 1, x1 + 1] {
+            put(world, x, gutter_y, z, "cobblestone_slab[type=bottom]");
+            put(world, x, gutter_y + 1, z, "air");
+            placed += 2;
+        }
+    }
+    // Downhill swale channel extending 10 blocks in drain direction
+    let (dx, dz) = match drain_dir {
+        "N" => (0, -1),
+        "S" => (0, 1),
+        "E" => (1, 0),
+        "W" => (-1, 0),
+        "NE" => (1, -1),
+        "NW" => (-1, -1),
+        "SE" => (1, 1),
+        "SW" => (-1, 1),
+        _ => (0, 1),
+    };
+    let start_x = if dx > 0 { x1 + 1 } else if dx < 0 { x0 - 1 } else { (x0 + x1) / 2 };
+    let start_z = if dz > 0 { z1 + 1 } else if dz < 0 { z0 - 1 } else { (z0 + z1) / 2 };
+    for step in 1..=10i32 {
+        let tx = start_x + dx * step;
+        let tz = start_z + dz * step;
+        let ty = gutter_y - (step / 3);
+        put(world, tx, ty - 1, tz, "mossy_cobblestone");
+        put(world, tx, ty, tz, if step <= 3 { "iron_trapdoor[half=bottom,open=false]" } else { "cobblestone_slab[type=bottom]" });
+        for cy in (ty + 1)..=(ty + 3) {
+            put(world, tx, cy, tz, "air");
+        }
+        placed += 3;
+    }
+    placed
 }
 
 /// Build authentic architectural hillside grounding under a footprint (zero ugly solid cubes!).
@@ -796,12 +1070,28 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
     let slope_zone = slope_zone_for_pct(slope_pct);
 
     let req_tech = j_str(args, "technique", "auto").to_lowercase();
-    let tech = match req_tech.as_str() {
+    let enforce_hard_gate = j_bool(args, "enforce_hard_gate", false);
+    let max_cut_fill_pct = j_f32(args, "max_cut_fill_ratio_pct", 30.0).clamp(5.0, 95.0);
+    let mut tech = match req_tech.as_str() {
         "plinth" | "tai" => "plinth",
         "terrace" | "cuo" | "stepped" => "terrace",
         "drop_floor" | "diao_layer" | "undercroft" | "arcade" => "drop_floor",
-        "stilts" | "jia" | "diao" | "elevated" => "stilts",
+        "stilts" | "jia" | "elevated" => "stilts",
         "cantilever" | "tiao" => "cantilever",
+        // All 13 additional Morphogen §7.2 traditional hillside grounding techniques!
+        "diao" => "diao",
+        "po" => "po",
+        "tuo" => "tuo",
+        "suo" => "suo",
+        "kao" => "kao",
+        "kua" => "kua",
+        "fen" => "fen",
+        "lian" => "lian",
+        "zhuan" => "zhuan",
+        "zuan" => "zuan",
+        "tui" => "tui",
+        "rang" => "rang",
+        "pa" => "pa",
         _ => {
             if water_cnt * 3 > (w * d) as usize || drop >= 16 || slope_pct >= 50.0 {
                 "stilts"
@@ -815,19 +1105,38 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
         }
     };
 
+    // Estimate original terrain volume under footprint (above min_gy - 4 datum) for §8 A cut/fill hard gate!
+    let base_ref_y = (min_gy - 4).max(world.min_y_limit);
+    let orig_terrain_vol: usize = gmap
+        .iter()
+        .map(|&gy| (gy - base_ref_y).max(1) as usize)
+        .sum::<usize>()
+        .max(1);
+    let mut gate_switched_from: Option<&'static str> = None;
+
+    // L0.5 Hard Gate pre-check: if a heavy earthwork technique would exceed max_cut_fill_pct on steep terrain,
+    // automatically switch to low-impact elevated stilts ("借天不借地，天平地不平")!
+    if enforce_hard_gate && matches!(tech, "plinth" | "terrace" | "zuan") && slope_pct >= 25.0 && drop >= 8 {
+        gate_switched_from = Some(tech);
+        tech = "stilts";
+    }
+
     let mut cut_blocks = 0usize;
     let mut fill_blocks = 0usize;
     let mut max_cut_height = 0i32;
 
-    // Clear uphill protrusions strictly above floor_y inside footprint (tracking earthwork cut!)
-    for dz in 0..d {
-        for dx in 0..w {
-            let gy = gmap[(dz * w + dx) as usize];
-            if gy > floor_y {
-                max_cut_height = max_cut_height.max(gy - floor_y);
-                for y in (floor_y + 1)..=gy {
-                    put(world, x0 + dx, y, z0 + dz, "air");
-                    cut_blocks += 1;
+    // Clear uphill protrusions strictly above floor_y inside footprint (skip for yielding/stepped techniques that hug natural rock!)
+    let preserve_natural_uphill = matches!(tech, "rang" | "po" | "pa" | "fen" | "tui" | "zuan");
+    if !preserve_natural_uphill {
+        for dz in 0..d {
+            for dx in 0..w {
+                let gy = gmap[(dz * w + dx) as usize];
+                if gy > floor_y {
+                    max_cut_height = max_cut_height.max(gy - floor_y);
+                    for y in (floor_y + 1)..=gy {
+                        put(world, x0 + dx, y, z0 + dz, "air");
+                        cut_blocks += 1;
+                    }
                 }
             }
         }
@@ -1094,6 +1403,335 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                 }
             }
         }
+        "diao" => {
+            // 吊 (Diaojiaolou): uphill solid timber-stone anchor + downhill overhanging stilt veranda with angled timber struts!
+            let mid_y = (min_gy + max_gy) / 2;
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                    let on_edge = x == x0 || x == x1 || z == z0 || z == z1;
+                    if gy >= mid_y {
+                        for y in gy..=floor_y {
+                            if on_edge || y == floor_y {
+                                put(world, x, y, z, if y == floor_y { &pal.floor } else { &pal.base_stone });
+                                fill_blocks += 1;
+                            }
+                        }
+                    } else {
+                        let is_stilt = ((x - x0) % 4 == 0 || x == x1) && ((z - z0) % 4 == 0 || z == z1);
+                        if is_stilt {
+                            put(world, x, gy, z, &pal.dark_stone);
+                            for y in (gy + 1)..floor_y {
+                                put(world, x, y, z, &pal.wood);
+                                fill_blocks += 1;
+                            }
+                            if floor_y - 2 > gy && x + 1 <= x1 {
+                                put(world, x + 1, floor_y - 2, z, &pal.fence);
+                                fill_blocks += 1;
+                            }
+                        }
+                        put(world, x, floor_y - 1, z, &pal.soffit);
+                        put(world, x, floor_y, z, if on_edge { &pal.trim } else { &pal.floor });
+                        if on_edge {
+                            put(world, x, floor_y + 1, z, &pal.fence);
+                        }
+                        fill_blocks += 2;
+                    }
+                }
+            }
+        }
+        "po" => {
+            // 坡 (Slope-hugging): floor steps smoothly along local ground contour (0 excavation!)
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                    let on_edge = x == x0 || x == x1 || z == z0 || z == z1;
+                    let deck_y = gy + 1;
+                    put(world, x, gy, z, &pal.base_stone);
+                    put(world, x, deck_y, z, if on_edge { &pal.trim } else { &pal.floor });
+                    fill_blocks += 2;
+                }
+            }
+        }
+        "tuo" => {
+            // 拖 (Trailing downhill service plinth): main platform + narrower stepped downhill service apron
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                    let is_tail = (z - z0) > (d * 2) / 3;
+                    let target_y = if is_tail { (floor_y - 2).max(gy + 1) } else { floor_y };
+                    let on_edge = x == x0 || x == x1 || z == z0 || z == z1;
+                    if is_tail && (x < x0 + w / 6 || x > x1 - w / 6) {
+                        continue;
+                    }
+                    for y in gy..=target_y {
+                        if on_edge || y == target_y {
+                            put(world, x, y, z, if y == target_y { &pal.floor } else { &pal.base_stone });
+                            fill_blocks += 1;
+                        }
+                    }
+                }
+            }
+        }
+        "suo" => {
+            // 梭 (Streamlined ridge-hugging shuttle footprint tapering at both ends)
+            let cx = (x0 + x1) as f32 * 0.5;
+            let cz = (z0 + z1) as f32 * 0.5;
+            let rx = (w as f32 * 0.5).max(2.0);
+            let rz = (d as f32 * 0.5).max(2.0);
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let nx = (x as f32 - cx).abs() / rx;
+                    let nz = (z as f32 - cz).abs() / rz;
+                    if nx + nz * 0.85 > 1.15 {
+                        continue;
+                    }
+                    let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                    let rim = nx + nz * 0.85 > 0.92;
+                    for y in gy..=floor_y {
+                        if rim || y == floor_y {
+                            put(world, x, y, z, if y == floor_y && !rim { &pal.floor } else { &pal.base_stone });
+                            fill_blocks += 1;
+                        }
+                    }
+                }
+            }
+        }
+        "kao" => {
+            // 靠 (Cliff-backed lean-to): rear solid retaining wall anchored into slope + open front stone arcade
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                    let is_back = z <= z0 + 1;
+                    let is_front = z >= z1 - 1;
+                    if is_back {
+                        for y in gy..=(floor_y + 3) {
+                            put(world, x, y, z, &pal.dark_stone);
+                            fill_blocks += 1;
+                        }
+                    } else if is_front && ((x - x0) % 4 == 0 || x == x1) {
+                        for y in gy..=floor_y {
+                            put(world, x, y, z, &pal.pillar);
+                            fill_blocks += 1;
+                        }
+                    }
+                    put(world, x, floor_y, z, if is_front { &pal.trim } else { &pal.floor });
+                    fill_blocks += 1;
+                }
+            }
+        }
+        "kua" => {
+            // 跨 (Spanning bridge/arch across gully or stream): solid stone abutments at opposite banks + parabolic vaulted arch!
+            let span_x = w >= d;
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                    let (u, total_u) = if span_x { (x - x0, w) } else { (z - z0, d) };
+                    let t = ((u as f32 / (total_u.max(1) as f32)) * 2.0 - 1.0).abs(); // 0 center, 1 abutments
+                    let edge = if span_x { z == z0 || z == z1 } else { x == x0 || x == x1 };
+                    if t >= 0.72 {
+                        // Grounded masonry bank abutments
+                        for y in gy..=floor_y {
+                            put(world, x, y, z, if edge { &pal.dark_stone } else { &pal.base_stone });
+                            fill_blocks += 1;
+                        }
+                    } else {
+                        // Parabolic arch underside clear above stream/gully!
+                        let arch_thick = (1.0 + t * t * 4.5).round() as i32;
+                        for dy in 1..=arch_thick {
+                            if floor_y - dy > gy {
+                                put(world, x, floor_y - dy, z, if edge { &pal.dark_stone } else { &pal.base_stone });
+                                fill_blocks += 1;
+                            }
+                        }
+                    }
+                    put(world, x, floor_y, z, if edge { &pal.trim } else { &pal.floor });
+                    if edge {
+                        put(world, x, floor_y + 1, z, &wall_for(&pal.trim));
+                    }
+                    fill_blocks += 1;
+                }
+            }
+        }
+        "fen" => {
+            // 分 (Split twin terraces): preserves a central natural rock/water corridor untouched between two pavilions!
+            let mid_x = (x0 + x1) / 2;
+            let gap_half = (w / 8).clamp(1, 3);
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    if (x - mid_x).abs() <= gap_half {
+                        continue; // Leave central natural drainage/boulder corridor intact!
+                    }
+                    let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                    let side_y = if x < mid_x { floor_y } else { (floor_y - 2).max(gy + 1) };
+                    let edge = x == x0 || x == x1 || z == z0 || z == z1 || (x - mid_x).abs() == gap_half + 1;
+                    for y in gy..=side_y {
+                        if edge || y == side_y {
+                            put(world, x, y, z, if y == side_y { &pal.floor } else { &pal.base_stone });
+                            fill_blocks += 1;
+                        }
+                    }
+                }
+            }
+        }
+        "lian" => {
+            // 联 (Linked multi-level platforms joined by a stepped stone bridge gallery)
+            let mid_x = (x0 + x1) / 2;
+            let mid_z = (z0 + z1) / 2;
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                    let in_link = (x - mid_x).abs() <= 2 && (z - mid_z).abs() <= 2;
+                    let is_west = x < mid_x - 2;
+                    let is_east = x > mid_x + 2;
+                    if !in_link && !is_west && !is_east {
+                        continue;
+                    }
+                    let ty = if is_west {
+                        floor_y
+                    } else if is_east {
+                        (floor_y - 2).max(min_gy + 1)
+                    } else {
+                        floor_y - 1
+                    };
+                    let edge = x == x0 || x == x1 || z == z0 || z == z1 || in_link;
+                    for y in gy..=ty {
+                        if edge || y == ty {
+                            put(world, x, y, z, if y == ty { &pal.floor } else { &pal.base_stone });
+                            fill_blocks += 1;
+                        }
+                    }
+                }
+            }
+        }
+        "zhuan" => {
+            // 转 (L-shaped contour-turning foundation wrapping around a slope corner)
+            let cut_x = x0 + (w * 55) / 100;
+            let cut_z = z0 + (d * 55) / 100;
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    if x > cut_x && z > cut_z {
+                        continue; // Open corner terrace / contour wrap
+                    }
+                    let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                    let edge = x == x0 || x == x1 || z == z0 || z == z1 || x == cut_x || z == cut_z;
+                    for y in gy..=floor_y {
+                        if edge || y == floor_y {
+                            put(world, x, y, z, if y == floor_y { &pal.floor } else { &pal.base_stone });
+                            fill_blocks += 1;
+                        }
+                    }
+                }
+            }
+        }
+        "zuan" => {
+            // 钻 (Earth-sheltered semi-subterranean cave/vault embedded into hillside with arched retaining facade)
+            let vault_h = 5;
+            let cave_y = (min_gy + 1).min(floor_y - 2);
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let edge = x == x0 || x == x1 || z == z0 || z == z1;
+                    put(world, x, cave_y, z, &pal.floor);
+                    fill_blocks += 1;
+                    for y in (cave_y + 1)..=(cave_y + vault_h) {
+                        let is_arch_open = z == z1 && (x - (x0 + x1) / 2).abs() <= 2 && y <= cave_y + 3;
+                        if is_arch_open {
+                            put(world, x, y, z, "air");
+                        } else if edge || y == cave_y + vault_h {
+                            put(world, x, y, z, &pal.base_stone);
+                            fill_blocks += 1;
+                        } else {
+                            put(world, x, y, z, "air");
+                            cut_blocks += 1;
+                        }
+                    }
+                }
+            }
+        }
+        "tui" => {
+            // 退 (Receding setback terraces stepping gracefully along the hillside with planted roof ledges)
+            let tiers = 3i32;
+            for t in 0..tiers {
+                let tz0 = z0 + (t * d) / tiers;
+                let tz1 = if t == tiers - 1 { z1 } else { z0 + ((t + 1) * d) / tiers - 1 };
+                let mut tier_max_g = i32::MIN;
+                for z in tz0..=tz1 {
+                    for x in x0..=x1 {
+                        tier_max_g = tier_max_g.max(gmap[((z - z0) * w + (x - x0)) as usize]);
+                    }
+                }
+                let ty = (floor_y - t * 2).max(tier_max_g + 1);
+                for z in tz0..=tz1 {
+                    for x in x0..=x1 {
+                        let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                        let edge = x == x0 || x == x1 || z == tz0 || z == tz1;
+                        for y in gy.min(ty)..=ty {
+                            if edge || y == ty {
+                                put(world, x, y, z, if y == ty && !edge { &pal.floor } else { &pal.base_stone });
+                                fill_blocks += 1;
+                            }
+                        }
+                        if z == tz1 && (x - x0) % 3 == 1 {
+                            put(world, x, ty + 1, z, "azalea_leaves[persistent=true]");
+                        }
+                    }
+                }
+            }
+        }
+        "rang" => {
+            // 让 (Yielding cutaway deck): preserves any natural rock/tree/boulder protruding above `floor_y - 1` untouched!
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                    if gy >= floor_y {
+                        // Yield to existing landform! Frame politely with low stone border
+                        put(world, x, gy, z, &pal.base_stone);
+                        continue;
+                    }
+                    let edge = x == x0 || x == x1 || z == z0 || z == z1;
+                    if edge && ((x - x0) % 4 == 0 || (z - z0) % 4 == 0) {
+                        for y in gy..floor_y {
+                            put(world, x, y, z, &pal.wood);
+                            fill_blocks += 1;
+                        }
+                    }
+                    put(world, x, floor_y, z, if edge { &pal.trim } else { &pal.floor });
+                    fill_blocks += 1;
+                }
+            }
+        }
+        "pa" => {
+            // 爬 (Hillside climbing cascade): stepped modular platforms climbing directly up the slope!
+            let steps = ((drop / 3).clamp(2, 5)) as i32;
+            for s in 0..steps {
+                let sz0 = z0 + (s * d) / steps;
+                let sz1 = if s == steps - 1 { z1 } else { z0 + ((s + 1) * d) / steps - 1 };
+                let avg_g: i32 = {
+                    let mut sum = 0i32;
+                    let mut cnt = 0i32;
+                    for z in sz0..=sz1 {
+                        for x in x0..=x1 {
+                            sum += gmap[((z - z0) * w + (x - x0)) as usize];
+                            cnt += 1;
+                        }
+                    }
+                    sum / cnt.max(1)
+                };
+                let sy = avg_g + 2;
+                for z in sz0..=sz1 {
+                    for x in x0..=x1 {
+                        let gy = gmap[((z - z0) * w + (x - x0)) as usize];
+                        let edge = x == x0 || x == x1 || z == sz0 || z == sz1;
+                        for y in gy..=sy {
+                            if edge || y == sy {
+                                put(world, x, y, z, if y == sy { &pal.floor } else { &pal.base_stone });
+                                fill_blocks += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
         _ => {
             // "plinth" (tai): battered masonry podium with stepped water-table & corner quoins
             for z in (z0 - 1)..=(z1 + 1) {
@@ -1135,9 +1773,19 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
         }
     }
 
+    let cut_fill_ratio_pct = (((cut_blocks + fill_blocks) as f64 / orig_terrain_vol as f64) * 1000.0).round() / 10.0;
+    let excessive_alteration = cut_fill_ratio_pct > max_cut_fill_pct as f64;
+    let drainage = check_drainage_bfs(world, x0, z0, x1, z1, floor_y, 20);
+    let auto_drain = j_bool(args, "auto_drain", false);
+    let mut drain_carved_blocks = 0usize;
+    if auto_drain && !drainage["passed"].as_bool().unwrap_or(true) {
+        drain_carved_blocks = carve_perimeter_drain(world, x0, z0, x1, z1, floor_y, "S");
+    }
+
     json!({
         "kind": "site_grounding",
         "technique": tech,
+        "gate_switched_from": gate_switched_from,
         "slope_zone": slope_zone,
         "slope_pct": (slope_pct * 10.0).round() / 10.0,
         "footprint_xz": [x0, z0, x1, z1],
@@ -1148,8 +1796,13 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
             "cut_blocks": cut_blocks,
             "fill_blocks": fill_blocks,
             "max_cut_height": max_cut_height,
+            "cut_fill_ratio_pct": cut_fill_ratio_pct,
+            "max_allowed_ratio_pct": max_cut_fill_pct,
+            "excessive_terrain_alteration": excessive_alteration,
             "zero_flat_cement_pedestal": true
-        }
+        },
+        "drainage": drainage,
+        "drain_carved_blocks": drain_carved_blocks
     })
 }
 
@@ -2890,6 +3543,54 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
         }
     }
 
+    // Optional Lynch 5-Elements Urban Settlement Sequence (`settlement_layout=true`):
+    // Carves a formal Node Plaza & Focal Landmark Tower/Obelisk at the climax end of the curved street!
+    let settlement_layout = j_bool(args, "settlement_layout", false);
+    let mut lynch_node_landmark: Option<Value> = None;
+    if settlement_layout && !samples.is_empty() {
+        let (ex, ez, tx, tz) = *samples.last().unwrap();
+        let node_cx = (ex + tx * 8.0).round() as i32;
+        let node_cz = (ez + tz * 8.0).round() as i32;
+        let node_y = terrain_ground_y(world, node_cx, node_cz, None).map(|t| t.0).unwrap_or(64);
+        let pr = 7i32;
+        for dz in -pr..=pr {
+            for dx in -pr..=pr {
+                let d2 = dx * dx + dz * dz;
+                if d2 <= pr * pr {
+                    let px = node_cx + dx;
+                    let pz = node_cz + dz;
+                    put(world, px, node_y, pz, if d2 <= 9 { &base_pal.trim } else { &base_pal.floor });
+                    for cy in 1..=14 {
+                        put(world, px, node_y + cy, pz, "air");
+                    }
+                    if d2 >= (pr - 1) * (pr - 1) && ((dx.abs() + dz.abs()) % 4 == 0) {
+                        put(world, px, node_y + 1, pz, &wall_for(&base_pal.base_stone));
+                        put(world, px, node_y + 2, pz, &base_pal.light);
+                    }
+                }
+            }
+        }
+        // Focal Landmark Obelisk / Clock-Pillar anchoring the Node Plaza
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                put(world, node_cx + dx, node_y + 1, node_cz + dz, &base_pal.dark_stone);
+                put(world, node_cx + dx, node_y + 2, node_cz + dz, &base_pal.base_stone);
+            }
+        }
+        let trim_wall = wall_for(&base_pal.trim);
+        for ly in 3..=15 {
+            put(world, node_cx, node_y + ly, node_cz, if ly <= 9 { &base_pal.pillar } else { &trim_wall });
+        }
+        put(world, node_cx, node_y + 16, node_cz, &base_pal.ridge);
+        put(world, node_cx, node_y + 17, node_cz, "lightning_rod");
+        lynch_node_landmark = Some(json!({
+            "node_plaza_center": [node_cx, node_y, node_cz],
+            "node_radius": pr,
+            "landmark_top_y": node_y + 17,
+            "sequence": "narrow_street_path -> curved_edge -> node_plaza -> focal_landmark"
+        }));
+    }
+
     json!({
         "kind": "urban_parcel_fabric",
         "style": style,
@@ -2898,6 +3599,8 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
         "parcels_built": parcels_built,
         "alleys_carved": alleys_carved,
         "party_wall_shared": true,
+        "settlement_layout": settlement_layout,
+        "lynch_node_landmark": lynch_node_landmark,
         "sample_parcels": parcel_records.into_iter().take(12).collect::<Vec<_>>()
     })
 }

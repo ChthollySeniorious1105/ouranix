@@ -1723,7 +1723,7 @@ impl MapArtQuery {
 }
 
 async fn api_mapart_preview(
-    State(st): State<Arc<AppState>>,
+    State(_st): State<Arc<AppState>>,
     Query(q): Query<MapArtQuery>,
     body: Bytes,
 ) -> Response {
@@ -1900,7 +1900,7 @@ async fn api_import_schematic(
 }
 
 async fn api_inspect_schematic_header(
-    State(st): State<Arc<AppState>>,
+    State(_st): State<Arc<AppState>>,
     Query(q): Query<ImportSchematicQuery>,
     body: Bytes,
 ) -> Response {
@@ -1950,7 +1950,7 @@ struct DownloadQuery {
     inline: Option<u8>,
 }
 
-async fn api_studio_capabilities(State(st): State<Arc<AppState>>) -> Response {
+async fn api_studio_capabilities(State(_st): State<Arc<AppState>>) -> Response {
     let caps = crate::studio_render::studio_capabilities();
     Json(json!({ "ok": true, "capabilities": caps })).into_response()
 }

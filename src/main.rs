@@ -23,6 +23,7 @@ mod mesher;
 mod micro_details;
 mod mod_models;
 mod mods;
+mod morphogen;
 mod ops;
 mod ops_geom;
 mod ops_gothic;

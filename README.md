@@ -1,6 +1,10 @@
-# Ouranos
+# Ouranos v1.1.0
 
 一款纯原生 Rust + 硬件 GPU 加速（DX12 / Vulkan / Metal）的无限尺寸 Minecraft Java（`1.20.1` / `1.21.1` / `1.21.11` / `26.3`）实时建筑引擎、49 工具多 Agent MCP 服务端与 Artismix 实时 3D 协同视口。
+
+> **v1.1.0 新特性（Morphogen 跨学科认知建筑引擎 + 三级树状分类体系全面完备）**：
+> - **三级树状分类完备**：一级方块词典扩至 **246 精标 + 7 维正交树**（新增 `by_terrain/` 地形接地与 `by_culture/` 色彩文化所指 + `morph_family` 形态族）；二级微结构原子库扩至 **357 配方 / 18 分支 / 零空节点**（垂直深耕江南木构、地中海拱廊、北欧高山、古典巴洛克与第三库 `pragmatic_cues/` 语用学暗示技法，全量补齐 `rc` / `joints` / `support_need` / `gestalt_strategy`）；三级持久化资产库内置 **`seed_starter_library` 6 大风格 3 级目录种子资产包**。
+> - **Morphogen 契约编译与感知审计**：新增 `ouranos_build_structure(kind="morphogen_spec")`（16 原型纯几何能指字典 + JSON Schema draft 2020-12 校验 + 完整 18 种山地接地手法 & 挖填 ≤ 30% 硬门禁 & BFS 排水 + 第 8 章 `on_fail` 自动回退 + 同 `seed` 哈希复现 + 可选实验项 `optical_refinement`），以及 `ouranos_inspect_region(mode="audit_perception")`（分离留白度 `closure_ratio` 与有视野遮蔽 `occlusion_ratio` + 尺度锚点 + 原型剪影 IoU + G0–G3 仲裁）与 `ouranos_survey_map` **Kevin Lynch 五要素**城市可读性分析。
 
 ## 获取方式
 

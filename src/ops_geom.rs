@@ -3663,7 +3663,11 @@ pub fn op_inspect_region(
             let rep = crate::enclosure::run_chinese_audit(world, args)?;
             Ok((rep, HashSet::new()))
         }
-        _ => Err(format!("Unknown inspect mode '{}'; use palette_stats|blocks|slice_2d|audit_floating|audit_micro|audit_interior|text_audit|audit_macro|audit_enclosure|audit_chinese|material_list", mode)),
+        "audit_perception" | "perception_audit" | "audit_gestalt" => {
+            let rep = crate::morphogen::run_perception_audit(world, args)?;
+            Ok((rep, HashSet::new()))
+        }
+        _ => Err(format!("Unknown inspect mode '{}'; use palette_stats|blocks|slice_2d|audit_floating|audit_micro|audit_interior|text_audit|audit_macro|audit_enclosure|audit_chinese|audit_perception|material_list", mode)),
     }
 }
 
@@ -4326,6 +4330,12 @@ pub fn op_survey_map(world: &World, args: &Value) -> Result<Value, String> {
     } else {
         None
     };
+    let include_lynch = j_bool(args, "include_lynch", true);
+    let lynch_five_elements = if include_lynch {
+        Some(crate::morphogen::analyze_lynch_five_elements(world, x0, z0, x1, z1))
+    } else {
+        None
+    };
 
     Ok(serde_json::json!({
         "ok": true,
@@ -4351,6 +4361,7 @@ pub fn op_survey_map(world: &World, args: &Value) -> Result<Value, String> {
         "dominant_open_zones": zones,
         "highest_peaks": peaks,
         "site_constraints": site_constraints,
+        "lynch_five_elements": lynch_five_elements,
         "radar_rows": radar_rows,
         "elevation_rows": elev_rows,
         "elapsed_ms": t0.elapsed().as_millis() as u64

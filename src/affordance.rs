@@ -79,6 +79,15 @@ pub struct AffordanceEntry {
     pub metaphors: Vec<ScaledMetaphor>,
     pub tree_paths: Vec<String>,
     pub tags: Vec<String>,
+    /// Morphogen L0 cross-material collapsed blockstate morphology family (形态族).
+    #[serde(default)]
+    pub morph_family: String,
+    /// Morphogen L0.5 terrain grounding affinity tags (`flat_plinth`, `slope_retaining`, `elevated_stilt`, `waterfront_damp`).
+    #[serde(default)]
+    pub terrain_tags: Vec<String>,
+    /// Morphogen §7.4 cultural/regional color-material signifiers (文化所指).
+    #[serde(default)]
+    pub cultural_signifiers: Vec<String>,
 }
 
 /// External JSON schema for optional VLM-generated enrichments (`block_affordances.json` / `custom_affordances.json`).
@@ -317,6 +326,21 @@ pub fn taxonomy_label(path: &str) -> (&'static str, &'static str) {
         "by_scale/micro" => ("微型尺度（1:1 室内/凉亭，1~2 格巧用）", "Micro Scale (1:1, 1–2 blocks)"),
         "by_scale/standard" => ("标准尺度（1.5:1 宅院街区，2~4 格构件）", "Standard Scale (1.5:1, 2–4 blocks)"),
         "by_scale/grand" => ("宏大尺度（3:1+ 宫殿大教堂，大面肌理）", "Grand Scale (3:1+, monumental)"),
+
+        "by_terrain" => ("按地形接地适配（L0.5 坡地/架空/临水）", "By Terrain Grounding Affinity (L0.5)"),
+        "by_terrain/flat_plinth" => ("平地台基与勒脚型（<10% 平缓地）", "Flat Plinth & Podium (<10% slope)"),
+        "by_terrain/slope_retaining" => ("坡地挡土/错层/筑台型（10%–35% 坡地）", "Slope Retaining & Terrace (10%–35%)"),
+        "by_terrain/elevated_stilt" => ("陡坡架空/吊脚/悬挑型（>25% 陡崖）", "Elevated Stilt & Cantilever (>25%)"),
+        "by_terrain/waterfront_damp" => ("临水防潮/石埠/排水沟型", "Waterfront, Damp-Proof & Drainage"),
+
+        "by_culture" => ("按地域文化与色彩所指（§7.4 语义）", "By Regional Culture & Color Signifier"),
+        "by_culture/east_asian_imperial" => ("东亚官式宫殿（朱墙/黄琉璃/汉白玉台基）", "East Asian Imperial (Vermilion, Gold, Marble)"),
+        "by_culture/jiangnan_scholar" => ("江南文人水乡（粉墙黛瓦/青石板/素木）", "Jiangnan Scholar (White Plaster, Slate Tile, Timber)"),
+        "by_culture/mediterranean_lime" => ("地中海暖石拱廊（白灰泥/赤陶瓦/暖砂岩）", "Mediterranean Lime, Terracotta & Warm Stone"),
+        "by_culture/nordic_alpine" => ("北欧与高山木石（深云杉/暗板岩/原石暖炉）", "Nordic & Alpine (Dark Timber, Slate, Cobble)"),
+        "by_culture/desert_byzantine" => ("荒漠与拜占庭（暖砂岩/夯土砖/青金青铜釉）", "Desert & Byzantine (Sandstone, Mudbrick, Azure/Gold)"),
+        "by_culture/gothic_classical" => ("欧式哥特与古典巴洛克（凝灰石灰石/氧化铜顶）", "Gothic & Classical Baroque (Limestone, Tuff, Patina)"),
+        "by_culture/industrial_cyber" => ("蒸汽工业与赛博科幻（黑石铆铁/铜管/霓虹光效）", "Industrial Steampunk & Cyberpunk (Dark Iron, Copper, Neon)"),
         _ => ("分类节点", "Category Node"),
     }
 }
@@ -453,6 +477,167 @@ fn analyze_tile_rgba(tile: Option<&[u8; 1024]>, fallback_rgb: [u8; 3]) -> (Strin
     };
 
     (hex, luma, roughness.to_string(), pattern.to_string(), opaque_frac)
+}
+
+/// Morphogen L0 cross-material collapsed blockstate morphology family (形态族).
+fn classify_morph_family(name: &str, arch: &str) -> String {
+    let n = name.to_lowercase();
+    let mat_class = if n.contains("wood")
+        || n.contains("plank")
+        || n.contains("log")
+        || n.contains("oak")
+        || n.contains("spruce")
+        || n.contains("birch")
+        || n.contains("jungle")
+        || n.contains("acacia")
+        || n.contains("cherry")
+        || n.contains("mangrove")
+        || n.contains("bamboo")
+        || n.contains("crimson")
+        || n.contains("warped")
+        || n.contains("poplar")
+    {
+        "timber"
+    } else if n.contains("copper") || n.contains("iron") || n.contains("gold") || n.contains("chain") || n.contains("anvil") || n.contains("cauldron") || n.contains("bell") {
+        "metal"
+    } else if n.contains("glass") || n.contains("ice") {
+        "glazing"
+    } else if n.contains("terracotta") || n.contains("brick") || n.contains("mud") || n.contains("clay") || n.contains("resin") {
+        "ceramic_masonry"
+    } else if n.contains("leaves") || n.contains("moss") || n.contains("vine") || n.contains("azalea") || n.contains("flower") || n.contains("fern") || n.contains("grass") {
+        "botanical"
+    } else if n.contains("wool") || n.contains("carpet") || n.contains("banner") || n.contains("bed") {
+        "textile"
+    } else if n.contains("stone") || n.contains("deepslate") || n.contains("tuff") || n.contains("andesite") || n.contains("diorite") || n.contains("granite") || n.contains("quartz") || n.contains("calcite") || n.contains("blackstone") || n.contains("prismarine") || n.contains("basalt") {
+        "stone_masonry"
+    } else {
+        "composite"
+    };
+    format!("{}_{}", mat_class, arch)
+}
+
+/// Morphogen L0.5 terrain grounding affinity classification (`by_terrain/*`).
+fn classify_terrain_paths(name: &str, arch: &str, transparent: bool, has_gravity: bool) -> (Vec<&'static str>, Vec<String>) {
+    let n = name.to_lowercase();
+    let mut paths: Vec<&'static str> = Vec::new();
+    let mut tags: Vec<String> = Vec::new();
+
+    if has_gravity {
+        paths.push("by_terrain/flat_plinth");
+        tags.push("flat_plinth".into());
+        return (paths, tags);
+    }
+
+    let is_heavy_stone = n.contains("stone")
+        || n.contains("deepslate")
+        || n.contains("tuff")
+        || n.contains("andesite")
+        || n.contains("diorite")
+        || n.contains("granite")
+        || n.contains("blackstone")
+        || n.contains("basalt")
+        || n.contains("brick")
+        || n.contains("cobble")
+        || n.contains("quartz")
+        || n.contains("calcite")
+        || n.contains("prismarine");
+    let is_timber_frame = n.contains("log")
+        || n.contains("wood")
+        || n.contains("plank")
+        || n.contains("fence")
+        || n.contains("spruce")
+        || n.contains("dark_oak")
+        || n.contains("oak")
+        || n.contains("bamboo")
+        || n.contains("mangrove");
+    let is_damp_safe = n.contains("mossy")
+        || n.contains("prismarine")
+        || n.contains("deepslate")
+        || n.contains("cobblestone")
+        || n.contains("tuff")
+        || n.contains("stone_brick")
+        || n.contains("mud_brick")
+        || n.contains("mangrove")
+        || n.contains("copper")
+        || n.contains("grate")
+        || n.contains("iron_bars")
+        || n.contains("lantern")
+        || n.contains("oxidized")
+        || n.contains("weathered");
+
+    if is_heavy_stone && !transparent {
+        paths.push("by_terrain/flat_plinth");
+        tags.push("flat_plinth".into());
+        paths.push("by_terrain/slope_retaining");
+        tags.push("slope_retaining".into());
+    }
+    if is_timber_frame || matches!(arch, "pillar_axis" | "wall_post" | "thin_rod" | "stair_step" | "half_slab") {
+        paths.push("by_terrain/elevated_stilt");
+        tags.push("elevated_stilt".into());
+    }
+    if is_damp_safe {
+        paths.push("by_terrain/waterfront_damp");
+        tags.push("waterfront_damp".into());
+    }
+    if paths.is_empty() {
+        paths.push("by_terrain/flat_plinth");
+        tags.push("flat_plinth".into());
+    }
+    (paths, tags)
+}
+
+/// Morphogen §7.4 cultural & regional color-material signifier classification (`by_culture/*`).
+fn classify_culture_paths(name: &str, rgb: [u8; 3], luma: u8) -> (Vec<&'static str>, Vec<String>) {
+    let n = name.to_lowercase();
+    let mut paths: Vec<&'static str> = Vec::new();
+    let mut sigs: Vec<String> = Vec::new();
+
+    if n.contains("red_terracotta") || n.contains("red_nether") || n.contains("crimson") || n.contains("gold") || n.contains("yellow_glazed") || n.contains("cinnabar") || n.contains("mangrove") || n.contains("quartz") || n.contains("lantern") || n.contains("dark_prismarine") {
+        paths.push("by_culture/east_asian_imperial");
+        sigs.push("east_asian_imperial:礼制朱红/琉璃金/白玉台基".into());
+    }
+    if n.contains("calcite") || n.contains("white_concrete") || n.contains("diorite") || n.contains("deepslate_tile") || n.contains("gray_terracotta") || n.contains("dark_oak") || n.contains("bamboo") || n.contains("moss") || n.contains("andesite") || n.contains("spruce_trapdoor") || n.contains("cherry") {
+        paths.push("by_culture/jiangnan_scholar");
+        sigs.push("jiangnan_scholar:粉墙黛瓦/青石水乡/文人素木".into());
+    }
+    if n.contains("terracotta") || n.contains("brick") || n.contains("sandstone") || n.contains("calcite") || n.contains("white_terracotta") || n.contains("orange") || n.contains("acacia") || n.contains("jungle") || n.contains("flower_pot") || n.contains("azalea") || n.contains("copper") {
+        paths.push("by_culture/mediterranean_lime");
+        sigs.push("mediterranean_lime:暖阳白灰泥/赤陶坡瓦/庭院暖石".into());
+    }
+    if n.contains("spruce") || n.contains("dark_oak") || n.contains("pale_oak") || n.contains("deepslate") || n.contains("cobble") || n.contains("stone_brick") || n.contains("snow") || n.contains("campfire") || n.contains("tuff") || n.contains("basalt") || n.contains("birch") {
+        paths.push("by_culture/nordic_alpine");
+        sigs.push("nordic_alpine:寒带深木/冷灰石砌/陡坡抗雪".into());
+    }
+    if n.contains("sandstone") || n.contains("mud_brick") || n.contains("terracotta") || n.contains("lapis") || n.contains("blue_glazed") || n.contains("cyan_glazed") || n.contains("gold") || n.contains("oxidized_cut_copper") || n.contains("prismarine") {
+        paths.push("by_culture/desert_byzantine");
+        sigs.push("desert_byzantine:大漠夯土砂岩/拜占庭金蓝釉顶".into());
+    }
+    if n.contains("stone_brick") || n.contains("tuff") || n.contains("andesite") || n.contains("quartz") || n.contains("smooth_sandstone") || n.contains("weathered_cut_copper") || n.contains("oxidized_cut_copper") || n.contains("stained_glass") || n.contains("deepslate_brick") || n.contains("calcite") {
+        paths.push("by_culture/gothic_classical");
+        sigs.push("gothic_classical:雕砌石灰石/铜绿穹顶/古典柱廊".into());
+    }
+    if n.contains("iron") || n.contains("copper") || n.contains("blackstone") || n.contains("deepslate") || n.contains("blast_furnace") || n.contains("piston") || n.contains("observer") || n.contains("sea_lantern") || n.contains("froglight") || n.contains("cyan_concrete") || n.contains("magenta") || n.contains("chain") || n.contains("rod") {
+        paths.push("by_culture/industrial_cyber");
+        sigs.push("industrial_cyber:铆铁黑石/工业铜管/赛博霓虹".into());
+    }
+    if paths.is_empty() {
+        // Fallback by perceptual lightness/warmth so every block has a cultural color signifier!
+        let warm = rgb[0] as i32 - rgb[2] as i32;
+        if luma >= 72 {
+            paths.push("by_culture/mediterranean_lime");
+            sigs.push("mediterranean_lime:高明度浅色墙面/反射暖光".into());
+        } else if warm > 24 {
+            paths.push("by_culture/desert_byzantine");
+            sigs.push("desert_byzantine:暖色土石基调".into());
+        } else if luma <= 35 {
+            paths.push("by_culture/nordic_alpine");
+            sigs.push("nordic_alpine:深沉冷色调稳重压顶".into());
+        } else {
+            paths.push("by_culture/gothic_classical");
+            sigs.push("gothic_classical:中性建筑石木过渡色".into());
+        }
+    }
+    (paths, sigs)
 }
 
 fn classify_color_tree_path(rgb: [u8; 3], luma: u8, name: &str) -> String {
@@ -2581,6 +2766,21 @@ pub fn get_or_build_index(
             tags.push("gravity".to_string());
         }
 
+        // Morphogen L0 MorphFamily + L0.5 Terrain Affinity + §7.4 Cultural Signifiers
+        let morph_family = classify_morph_family(raw_name, &final_arch);
+        let (t_paths, terrain_tags) = classify_terrain_paths(raw_name, &final_arch, transparent, has_gravity);
+        for tp in t_paths {
+            path_set.insert(tp.to_string());
+        }
+        let (c_paths, cultural_signifiers) = classify_culture_paths(raw_name, rgb, luma.max(side_luma));
+        for cp in c_paths {
+            path_set.insert(cp.to_string());
+        }
+        tags.push(morph_family.clone());
+        for tt in &terrain_tags {
+            tags.push(tt.clone());
+        }
+
         let mut uniq_tags: BTreeSet<String> = BTreeSet::new();
         for t in tags {
             uniq_tags.insert(t.to_lowercase());
@@ -2621,6 +2821,9 @@ pub fn get_or_build_index(
             metaphors,
             tree_paths: path_set.into_iter().collect(),
             tags: uniq_tags.into_iter().collect(),
+            morph_family,
+            terrain_tags,
+            cultural_signifiers,
         });
     }
 
@@ -2808,6 +3011,18 @@ pub fn get_or_build_index(
             }
         }
 
+        let mod_gravity = block_has_gravity(&mb.id);
+        let morph_family = classify_morph_family(&mb.id, arch);
+        let (t_paths, terrain_tags) = classify_terrain_paths(&mb.id, arch, mb.transparent, mod_gravity);
+        for tp in t_paths {
+            path_set.insert(tp.to_string());
+        }
+        let (c_paths, cultural_signifiers) = classify_culture_paths(&mb.id, mb.rgb, luma);
+        for cp in c_paths {
+            path_set.insert(cp.to_string());
+        }
+        tags.insert(morph_family.clone());
+
         let idx = entries.len();
         by_id.insert(mb.id.clone(), idx);
         entries.push(AffordanceEntry {
@@ -2828,7 +3043,7 @@ pub fn get_or_build_index(
             emissive: mb.emissive,
             transparent: mb.transparent,
             is_non_full_detail,
-            has_gravity: block_has_gravity(&mb.id),
+            has_gravity: mod_gravity,
             faces: FaceProfile {
                 distinct_faces,
                 top_hex,
@@ -2842,6 +3057,9 @@ pub fn get_or_build_index(
             metaphors,
             tree_paths: path_set.into_iter().collect(),
             tags: tags.into_iter().collect(),
+            morph_family,
+            terrain_tags,
+            cultural_signifiers,
         });
     }
 
@@ -3205,6 +3423,9 @@ fn entry_to_compact_json(e: &AffordanceEntry, mc_ver: Option<McVersion>) -> Valu
         "vanilla": e.is_vanilla,
         "shape": e.shape_hint,
         "shape_archetype": e.shape_archetype,
+        "morph_family": e.morph_family,
+        "terrain_tags": e.terrain_tags,
+        "cultural_signifiers": e.cultural_signifiers,
         "hex": e.hex,
         "luma": e.luma,
         "roughness": e.roughness,

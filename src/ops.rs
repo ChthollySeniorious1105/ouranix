@@ -757,6 +757,7 @@ pub fn op_build_structure_with_report(world: &mut World, args: &Value) -> (HashS
         | "macro_massing" | "urban_parcel_fabric" | "multi_wing_roof"
         | "east_asian_roof" | "feiyan_roof" | "cruciform_xieshan"
         | "chinese_column_grid" | "timber_column_grid" | "zhuwang"
+        | "morphogen_spec" | "morphogen"
     );
     world.begin_tx(&format!("build_{}", kind), massive);
     let report = execute_structure_inner(world, &kind, args);
@@ -789,6 +790,7 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Optio
         "chinese_column_grid" | "timber_column_grid" | "zhuwang" => return Some(crate::enclosure::build_chinese_column_grid(world, args)),
         "macro_massing" | "greybox_massing" => return Some(crate::macro_arch::build_macro_massing(world, args)),
         "urban_parcel_fabric" | "parcel_fabric" => return Some(crate::macro_arch::build_urban_parcel_fabric(world, args)),
+        "morphogen_spec" | "morphogen" => return Some(crate::morphogen::run_morphogen_spec(world, args)),
         _ => {}
     }
     match kind {

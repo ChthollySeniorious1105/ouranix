@@ -2335,6 +2335,177 @@ impl AssetLibrary {
 
         Ok(installed)
     }
+
+    /// v1.1.1 Level-3 One-to-Many Reference Cluster Study (`action="study_library_cluster"`).
+    /// Returns a maximally diverse set of 2..=8 saved assets' ABSTRACT metadata with induced
+    /// `shared_invariants` and `variation_axes`, omitting raw voxel data so the agent learns
+    /// family grammar & variation freedom instead of copy-pasting whole library structures!
+    pub fn study_library_cluster(&self, query: &AssetSearchQuery, target_count: usize) -> (Vec<String>, Value) {
+        let mut q = query.clone();
+        q.limit = 64;
+        q.offset = 0;
+        let matches = self.search(&q);
+        let total = matches.len();
+        if matches.is_empty() {
+            return (
+                Vec::new(),
+                json!({
+                    "mode": "study_library_cluster",
+                    "paradigm": "one_to_many_invariant_induction",
+                    "pool_matched": 0,
+                    "cluster_size": 0,
+                    "specimens": [],
+                    "tip": "No saved library assets matched; run `action='seed_starter_library'` or broaden `tree_path`/`query`."
+                }),
+            );
+        }
+
+        let k = target_count.clamp(2, 8).min(matches.len());
+        let asset_dist = |a: &AssetMeta, b: &AssetMeta| -> f32 {
+            let mut s = 0.0f32;
+            if a.tree_path != b.tree_path {
+                s += 0.30;
+            }
+            let ar_a = (a.size[1].max(1) as f32) / (a.size[0].max(a.size[2]).max(1) as f32);
+            let ar_b = (b.size[1].max(1) as f32) / (b.size[0].max(b.size[2]).max(1) as f32);
+            s += 0.25 * ((ar_a - ar_b).abs() / (ar_a.max(ar_b) + 0.5)).min(1.0);
+
+            let pa: HashSet<&str> = a.palette_summary.iter().map(|x| x.as_str()).collect();
+            let pb: HashSet<&str> = b.palette_summary.iter().map(|x| x.as_str()).collect();
+            let p_dist = if pa.is_empty() && pb.is_empty() {
+                0.0
+            } else {
+                1.0 - (pa.intersection(&pb).count() as f32 / pa.union(&pb).count().max(1) as f32)
+            };
+            s += 0.25 * p_dist;
+
+            let ta: HashSet<&str> = a.tags.iter().map(|x| x.as_str()).collect();
+            let tb: HashSet<&str> = b.tags.iter().map(|x| x.as_str()).collect();
+            let t_dist = if ta.is_empty() && tb.is_empty() {
+                0.0
+            } else {
+                1.0 - (ta.intersection(&tb).count() as f32 / ta.union(&tb).count().max(1) as f32)
+            };
+            s += 0.20 * t_dist;
+            s.clamp(0.0, 1.0)
+        };
+
+        let mut selected: Vec<AssetMeta> = Vec::with_capacity(k);
+        let mut used = vec![false; matches.len()];
+        selected.push(matches[0].clone());
+        used[0] = true;
+        while selected.len() < k {
+            let mut best_i = None;
+            let mut best_d = -1.0f32;
+            for i in 0..matches.len() {
+                if used[i] {
+                    continue;
+                }
+                let md = selected
+                    .iter()
+                    .map(|s| asset_dist(s, &matches[i]))
+                    .fold(1.0f32, f32::min);
+                if md > best_d {
+                    best_d = md;
+                    best_i = Some(i);
+                }
+            }
+            if let Some(bi) = best_i {
+                used[bi] = true;
+                selected.push(matches[bi].clone());
+            } else {
+                break;
+            }
+        }
+
+        let n = selected.len() as f32;
+        let mut pal_freq: HashMap<String, usize> = HashMap::new();
+        let mut tag_freq: HashMap<String, usize> = HashMap::new();
+        let mut sock_freq: HashMap<String, usize> = HashMap::new();
+        let mut tp_set: BTreeSet<String> = BTreeSet::new();
+        let (mut w_min, mut w_max) = (i32::MAX, i32::MIN);
+        let (mut h_min, mut h_max) = (i32::MAX, i32::MIN);
+        let (mut d_min, mut d_max) = (i32::MAX, i32::MIN);
+
+        let mut ids = Vec::with_capacity(selected.len());
+        let mut specs = Vec::with_capacity(selected.len());
+        for m in &selected {
+            ids.push(m.id.clone());
+            tp_set.insert(m.tree_path.clone());
+            for p in &m.palette_summary {
+                *pal_freq.entry(p.clone()).or_insert(0) += 1;
+            }
+            for t in &m.tags {
+                *tag_freq.entry(t.clone()).or_insert(0) += 1;
+            }
+            for sk in &m.sockets {
+                *sock_freq.entry(format!("{}:{}", sk.kind, sk.dir)).or_insert(0) += 1;
+            }
+            w_min = w_min.min(m.size[0]);
+            w_max = w_max.max(m.size[0]);
+            h_min = h_min.min(m.size[1]);
+            h_max = h_max.max(m.size[1]);
+            d_min = d_min.min(m.size[2]);
+            d_max = d_max.max(m.size[2]);
+
+            specs.push(json!({
+                "id": m.id,
+                "name": m.name,
+                "tree_path": m.tree_path,
+                "category": m.category,
+                "size": m.size,
+                "block_count": m.block_count,
+                "tags": m.tags,
+                "palette_summary": m.palette_summary,
+                "sockets": m.sockets.iter().map(|s| json!({"name": s.name, "dir": s.dir, "kind": s.kind})).collect::<Vec<_>>(),
+                "description": m.description
+            }));
+        }
+
+        let split_freq = |map: &HashMap<String, usize>, thresh: f32| -> (Vec<String>, Vec<String>) {
+            let mut common = Vec::new();
+            let mut var = Vec::new();
+            let mut pairs: Vec<(&String, &usize)> = map.iter().collect();
+            pairs.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+            for (k_s, &c) in pairs {
+                if (c as f32) / n >= thresh {
+                    common.push(k_s.clone());
+                } else {
+                    var.push(k_s.clone());
+                }
+            }
+            (common, var)
+        };
+        let (shared_pal, accent_pal) = split_freq(&pal_freq, 0.5);
+        let (shared_tags, variant_tags) = split_freq(&tag_freq, 0.5);
+        let (shared_socks, variant_socks) = split_freq(&sock_freq, 0.5);
+
+        let rep = json!({
+            "mode": "study_library_cluster",
+            "paradigm": "one_to_many_invariant_induction",
+            "pool_matched": total,
+            "cluster_size": selected.len(),
+            "do_not_copy_protocol": "Read-only comparative study! Do NOT clone any single library asset as a hero building — synthesize a fresh design sharing the induced invariants while exploring the variation axes.",
+            "shared_invariants": {
+                "shared_palette_blocks": shared_pal,
+                "shared_tags": shared_tags,
+                "shared_sockets": shared_socks,
+                "size_envelope": {
+                    "width_range": [w_min, w_max],
+                    "height_range": [h_min, h_max],
+                    "depth_range": [d_min, d_max]
+                }
+            },
+            "variation_axes": {
+                "distinct_tree_paths": tp_set.into_iter().collect::<Vec<_>>(),
+                "accent_palette_variants": accent_pal,
+                "optional_tags": variant_tags,
+                "socket_topology_variants": variant_socks
+            },
+            "specimens": specs
+        });
+        (ids, rep)
+    }
 }
 
 /// Extract BlockEntityData snapshot helper (used by tests/callers).
@@ -2526,6 +2697,25 @@ mod tests {
         assert_eq!(reimp[0].id, "wall_seg");
         assert_eq!(reimp[0].sockets.len(), 2);
         assert!(reimp[0].has_thumbnail);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_v111_l3_study_library_cluster_induces_invariants() {
+        let tmp = std::env::temp_dir().join(format!("ouranos_v111_study_lib_{}", now_unix()));
+        let lib_dir = tmp.join("library");
+        let assets_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut lib = AssetLibrary::init(lib_dir, assets_dir, None);
+        let seeded = lib.install_starter_seeds(None, true).unwrap();
+        assert!(seeded.len() >= 6);
+
+        let (ids, rep) = lib.study_library_cluster(&AssetSearchQuery::default(), 4);
+        assert_eq!(ids.len(), 4);
+        assert_eq!(rep["paradigm"], "one_to_many_invariant_induction");
+        assert!(rep["do_not_copy_protocol"].as_str().unwrap_or("").contains("Do NOT clone"));
+        assert!(rep["variation_axes"]["distinct_tree_paths"].as_array().unwrap().len() >= 3);
+        assert_eq!(rep["specimens"].as_array().unwrap().len(), 4);
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -227,14 +227,14 @@ pub fn tools_manifest() -> Value {
         },
         {
             "name": "ouranos_template",
-            "description": "In-session Voxel Template Studio, Persistent 3D Structure Asset Library (`<root>/library/` with multi-level `tree_path` TOC + `seed_starter_library` 6-style modular seed pack!), AND Level-2 Scale-Aware Micro-Detail & Morphogen Structural Atom Tree (357+ curated multi-civilization recipes across 18 branches including `east_asian_arch/jiangnan/*`, `mediterranean_arch/*`, `nordic_alpine/*`, `classical_baroque/*`, and the 3rd Semiotic Library `pragmatic_cues/*` with `rc`, `joints`, `support_need`, `semantic_tags`, `gestalt_strategy`!) & Reverse Slot-Assembly Studio! Library actions: `copy` | `paste` | `list` | `delete` | `save` | `import_file` | `search` | `inspect` | `preview` | `snap` | `scatter` | `export_pack` | `import_pack` | `delete_asset` | `seed_starter_library`. Level-2 actions: `search_details` | `preview_details` | `place_detail` | `assemble_detail` | `discover_combos`.",
+            "description": "In-session Voxel Template Studio, Persistent 3D Structure Asset Library (`<root>/library/` with multi-level `tree_path` TOC, `seed_starter_library` 6-style modular seed pack, & v1.1.1 `study_library_cluster` One-to-Many Invariant Study!), AND Level-2 Scale-Aware Micro-Detail & Structural Atom Tree (357+ curated multi-civilization recipes across 18 branches + v1.1.1 `study_cluster` One-to-Many Invariant Induction: retrieves 2..8 maximally diverse same-family specimens WITHOUT raw voxels and induces `shared_invariants` + `variation_axes` so AI learns family grammar instead of verbatim copy-paste!). Library actions: `copy` | `paste` | `list` | `delete` | `save` | `import_file` | `search` | `inspect` | `preview` | `snap` | `scatter` | `export_pack` | `import_pack` | `delete_asset` | `seed_starter_library` | `study_library_cluster`. Level-2 actions: `study_cluster` | `search_details` | `preview_details` | `place_detail` | `assemble_detail` | `discover_combos`.",
             "inputSchema": {
                 "type": "object",
                 "required": ["action"],
                 "properties": {
                     "world_id": { "type": "string" },
                     "agent_id": { "type": "string" },
-                    "action": { "type": "string", "description": "copy | paste | list | delete | save | import_file | search | inspect | preview | snap | scatter | export_pack | import_pack | delete_asset | seed_starter_library | search_details | preview_details | place_detail | assemble_detail | discover_combos" },
+                    "action": { "type": "string", "description": "copy | paste | list | delete | save | import_file | search | inspect | preview | snap | scatter | export_pack | import_pack | delete_asset | seed_starter_library | study_library_cluster | study_cluster | search_details | preview_details | place_detail | assemble_detail | discover_combos" },
                     "id": { "type": "string", "description": "Persistent library asset ID or built-in micro-detail ID" },
                     "name": { "type": "string", "description": "Template or asset display name" },
                     "library": { "type": "boolean", "description": "Force lookup/delete in persistent library" },
@@ -247,7 +247,8 @@ pub fn tools_manifest() -> Value {
                     "color": { "type": "string", "description": "Optional color/material hint for assemble_detail or discover_combos (e.g. copper, stone, dark_oak, quartz, gold)" },
                     "slots": { "type": "array", "items": { "type": "string" }, "description": "Optional explicit vertical slots for assemble_detail, e.g. ['base:by_role/structural/column_base', 'shaft:by_shape/slender_linear/thin_rod', 'top:by_role/lighting_heat/hanging_lamp']" },
                     "mode": { "type": "string", "description": "For discover_combos: 'vertical_stack' | 'wall_bracket' | 'hanging_pendant'" },
-                    "preview": { "type": "boolean", "default": false, "description": "For search_details / assemble_detail / discover_combos: render numbered Contact Sheet PNG alongside JSON candidates" },
+                    "preview": { "type": "boolean", "default": false, "description": "For study_cluster / study_library_cluster / search_details / assemble_detail / discover_combos: render numbered Contact Sheet PNG alongside JSON analysis" },
+                    "induce_invariants": { "type": "boolean", "default": false, "description": "For search_details: attach One-to-Many `cluster_study` (`shared_invariants` + `variation_axes`) across matched specimens" },
                     "voxels": { "type": "array", "description": "For place_detail: optional custom voxel array [{x,y,z,block}] from assemble_detail or discover_combos" },
                     "auto_resolve": { "type": "boolean", "default": false, "description": "For place_detail: auto-resolve wall/fence/pane connections after placing" },
                     "semantic_query": { "type": "string", "description": "Natural-language bilingual (ZH/EN) semantic vector embedding search query (e.g. '哥特尖拱彩绘大窗', '中式重檐斗拱', '赛博霓虹广告塔') — runs 368-dim (96 bilingual concept axes) hybrid architectural vector similarity over 306+ micro-details OR persistent library assets!" },
@@ -450,7 +451,7 @@ pub fn tools_manifest() -> Value {
         },
         {
             "name": "ouranos_build_structure",
-            "description": "General-purpose architectural geometry, v1.1.0 Morphogen Declarative Spec Compiler (`morphogen_spec` with `mode='catalog'|'dry_run'|'preview'|'build'`, strict JSON Schema draft 2020-12 validation, 16-prototype pure-geometry signifier dictionary, 10D StyleVector, L0.5 hard gates, Chapter 8 A–E checks + `on_fail` auto-fallbacks, deterministic seed hash, and opt-in `optical_refinement`), v1.1.0 Full 18-Technique Hillside Grounding Solver (`site_grounding`: tai|tiao|diao|po|tuo|suo|kao|kua|jia|cuo|fen|lian|zhuan|zuan|tui|rang|diao_layer|pa + cut/fill ≤30% hard gate & BFS drainage!), v1.0.10 Cross-Dynasty Chinese Timber & Watertight Curved Roof Compilers (`east_asian_roof`, `chinese_column_grid`), v1.0.9 Macro/Meso Compilers (`cga_facade`, `multi_wing_roof`, `macro_massing`, `urban_parcel_fabric` with `settlement_layout=true` Lynch Plaza+Landmark!), `parametric_roof`, `parametric_vault`, `interior_structure`, `interior_staircase`, `roof_truss`, plus basic blocks.",
+            "description": "General-purpose architectural geometry, v1.1.1 Morphogen Declarative Spec Compiler (`morphogen_spec` with `mode='catalog'|'dry_run'|'preview'|'build'`, strict JSON Schema draft 2020-12 validation, 16-prototype pure-geometry signifier dictionary, 10D StyleVector, L0.5 hard gates, Chapter 8 A–E checks + `on_fail` auto-fallbacks, deterministic seed hash, and opt-in `optical_refinement`), Full 18-Technique Hillside Grounding Solver (`site_grounding`: tai|tiao|diao|po|tuo|suo|kao|kua|jia|cuo|fen|lian|zhuan|zuan|tui|rang|diao_layer|pa + cut/fill ≤30% hard gate & BFS drainage!), v1.1.1 Scale-Proportional Cross-Dynasty Chinese Timber & Watertight Curved Roof Compilers (`east_asian_roof` auto-adapting thin nimble eaves for small pavilions vs single-rafter medium halls vs 5-layer monumental halls; `chinese_column_grid`), Macro/Meso Compilers (`cga_facade`, `multi_wing_roof`, `macro_massing`, `urban_parcel_fabric` with `settlement_layout=true` Lynch Plaza+Landmark!), `parametric_roof`, `parametric_vault`, `interior_structure`, `interior_staircase`, `roof_truss`, plus basic blocks.",
             "inputSchema": {
                 "type": "object",
                 "required": ["kind"],
@@ -1699,6 +1700,156 @@ pub async fn execute_tool(
                         "tree_paths": paths
                     })))
                 }
+                "study_library_cluster" => {
+                    let target_k = args
+                        .get("count")
+                        .or_else(|| args.get("limit"))
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(5) as usize;
+                    let want_preview = args.get("preview").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let sq = crate::library::AssetSearchQuery {
+                        query: args.get("query").or_else(|| args.get("semantic_query")).and_then(|v| v.as_str()).map(|s| s.to_string()),
+                        category: args.get("category").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                        tree_path: args.get("tree_path").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                        tags: args
+                            .get("tags")
+                            .and_then(|v| v.as_array())
+                            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                            .unwrap_or_default(),
+                        max_size: None,
+                        min_size: None,
+                        vanilla_only: args.get("vanilla_only").and_then(|v| v.as_bool()).unwrap_or(false),
+                        has_sockets: args.get("has_sockets").and_then(|v| v.as_bool()).unwrap_or(false),
+                        socket_kind: args.get("socket_kind").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                        limit: 64,
+                        offset: 0,
+                    };
+                    let (ids, rep) = {
+                        let lib = state.library.read().unwrap();
+                        lib.study_library_cluster(&sq, target_k)
+                    };
+                    if want_preview && !ids.is_empty() {
+                        let lib = state.library.read().unwrap();
+                        let (png_bytes, legend) = lib.render_contact_sheet(&ids)?;
+                        let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+                        return Ok(json!({
+                            "content": [
+                                { "type": "image", "data": b64, "mimeType": "image/png" },
+                                { "type": "text", "text": serde_json::to_string_pretty(&json!({ "legend": legend, "study": rep })).unwrap_or_default() }
+                            ]
+                        }));
+                    }
+                    Ok(text_ok(rep))
+                }
+                "study_cluster" | "induce_invariants" => {
+                    let lib_dir = state.library.read().unwrap().library_dir.clone();
+                    let all_recipes = crate::micro_details::all_detail_recipes_with_assets(
+                        Some(&state.assets_dir),
+                        &lib_dir,
+                    );
+                    let target_k = args
+                        .get("count")
+                        .or_else(|| args.get("limit"))
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(5) as usize;
+                    let want_preview = args.get("preview").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let sem_q = args.get("semantic_query").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
+                    let raw_q = args.get("query").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
+                    let tp = args.get("tree_path").and_then(|v| v.as_str());
+                    let sc = args.get("scale").and_then(|v| v.as_str());
+                    let st = args.get("style").and_then(|v| v.as_str());
+                    let mt = args.get("mount").and_then(|v| v.as_str());
+                    let eff_mc_ver = match args.get("mc_version").and_then(|v| v.as_str()) {
+                        Some(raw) => McVersion::parse(raw).ok(),
+                        None => Some(wf.world.read().unwrap().mc_version),
+                    };
+
+                    let mut pool: Vec<crate::micro_details::MicroDetailRecipe> = if let Some(q_str) = sem_q {
+                        crate::vector_search::semantic_search_details(
+                            &all_recipes,
+                            q_str,
+                            tp,
+                            sc,
+                            st,
+                            mt,
+                            None,
+                            eff_mc_ver,
+                            48,
+                            Some(&state.assets_dir),
+                            Some(&lib_dir),
+                        )
+                        .0
+                    } else {
+                        let params = crate::micro_details::DetailSearchParams {
+                            tree_path: tp.map(|s| s.to_string()),
+                            depth: 3,
+                            scale: sc.map(|s| s.to_string()),
+                            style: st.map(|s| s.to_string()),
+                            mount: mt.map(|s| s.to_string()),
+                            query: raw_q.map(|s| s.to_string()),
+                            max_size: None,
+                            mc_version: eff_mc_ver,
+                            limit: 48,
+                            offset: 0,
+                        };
+                        let res = crate::micro_details::search_detail_tree_over(&all_recipes, &params);
+                        let matched_ids: Vec<String> = res["details"]
+                            .as_array()
+                            .map(|a| a.iter().filter_map(|d| d["id"].as_str().map(|s| s.to_string())).collect())
+                            .unwrap_or_default();
+                        let mut recs: Vec<crate::micro_details::MicroDetailRecipe> = matched_ids
+                            .into_iter()
+                            .filter_map(|rid| all_recipes.iter().find(|r| r.id == rid).cloned())
+                            .collect();
+                        if recs.len() < 2 {
+                            if let Some(q_str) = raw_q.or(st).or(tp).filter(|s| !s.is_empty()) {
+                                recs = crate::vector_search::semantic_search_details(
+                                    &all_recipes,
+                                    q_str,
+                                    None,
+                                    sc,
+                                    None,
+                                    mt,
+                                    None,
+                                    eff_mc_ver,
+                                    48,
+                                    Some(&state.assets_dir),
+                                    Some(&lib_dir),
+                                )
+                                .0;
+                            }
+                        }
+                        recs
+                    };
+                    if pool.is_empty() {
+                        pool = all_recipes.iter().take(48).cloned().collect();
+                    }
+
+                    let ctx_label = sem_q
+                        .or(raw_q)
+                        .or(tp)
+                        .or(st)
+                        .unwrap_or("general_architecture");
+                    let (chosen_recs, study_rep) = crate::micro_details::study_detail_cluster(&pool, target_k, ctx_label);
+                    if want_preview && !chosen_recs.is_empty() {
+                        let remap = parse_remap(args);
+                        let mods_g = state.mods.read().unwrap();
+                        let (png_bytes, legend) = crate::micro_details::render_details_contact_sheet(
+                            &chosen_recs,
+                            &state.assets_dir,
+                            Some(&*mods_g),
+                            &remap,
+                        )?;
+                        let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+                        return Ok(json!({
+                            "content": [
+                                { "type": "image", "data": b64, "mimeType": "image/png" },
+                                { "type": "text", "text": serde_json::to_string_pretty(&json!({ "legend": legend, "study": study_rep })).unwrap_or_default() }
+                            ]
+                        }));
+                    }
+                    Ok(text_ok(study_rep))
+                }
                 "save" => {
                     let bounds = if let Some(ba) = args.get("bounds").and_then(|v| v.as_array()) {
                         if ba.len() == 6 {
@@ -2178,7 +2329,7 @@ pub async fn execute_tool(
                     };
 
                     if let Some(emb_q) = sem_q.or_else(|| if use_emb { raw_q } else { None }) {
-                        let (top_recs, rep) = crate::vector_search::semantic_search_details(
+                        let (top_recs, mut rep) = crate::vector_search::semantic_search_details(
                             &all_recipes,
                             emb_q,
                             tp,
@@ -2191,6 +2342,10 @@ pub async fn execute_tool(
                             Some(&state.assets_dir),
                             Some(&lib_dir),
                         );
+                        if args.get("induce_invariants").and_then(|v| v.as_bool()).unwrap_or(false) && top_recs.len() >= 2 {
+                            let (_, study_rep) = crate::micro_details::study_detail_cluster(&top_recs, 5, emb_q);
+                            rep["cluster_study"] = study_rep;
+                        }
                         if want_preview && !top_recs.is_empty() {
                             let remap = parse_remap(args);
                             let mods_g = state.mods.read().unwrap();
@@ -2243,6 +2398,22 @@ pub async fn execute_tool(
                             if vrep["total_matched"].as_u64().unwrap_or(0) > 0 {
                                 res = vrep;
                             }
+                        }
+                    }
+                    let want_induce = args.get("induce_invariants").and_then(|v| v.as_bool()).unwrap_or(false);
+                    if want_induce {
+                        let matched_ids: Vec<String> = res["details"]
+                            .as_array()
+                            .map(|a| a.iter().filter_map(|d| d["id"].as_str().map(|s| s.to_string())).collect())
+                            .unwrap_or_default();
+                        let pool_recs: Vec<crate::micro_details::MicroDetailRecipe> = matched_ids
+                            .into_iter()
+                            .filter_map(|rid| all_recipes.iter().find(|r| r.id == rid).cloned())
+                            .collect();
+                        if pool_recs.len() >= 2 {
+                            let ctx = raw_q.or(tp).or(st).unwrap_or("search_details");
+                            let (_, study_rep) = crate::micro_details::study_detail_cluster(&pool_recs, 5, ctx);
+                            res["cluster_study"] = study_rep;
                         }
                     }
                     if want_preview {
@@ -5364,7 +5535,7 @@ pub async fn execute_tool(
                         }
                     });
                 if let Some(emb_q) = sem_q.or_else(|| if use_emb { q } else { None }) {
-                    let res = crate::vector_search::semantic_search_affordances(
+                    let mut res = crate::vector_search::semantic_search_affordances(
                         &aff,
                         emb_q,
                         &eff_scope,
@@ -5380,6 +5551,16 @@ pub async fn execute_tool(
                         &lib_dir,
                         eff_mc_ver,
                     );
+                    if let Some(arr) = res["blocks"].as_array() {
+                        let sample_refs: Vec<&crate::affordance::AffordanceEntry> = arr
+                            .iter()
+                            .filter_map(|b| b["id"].as_str())
+                            .filter_map(|bid| aff.entries.iter().find(|e| e.id == bid))
+                            .collect();
+                        if sample_refs.len() >= 2 {
+                            res["family_cluster_summary"] = crate::affordance::build_family_cluster_summary(&sample_refs);
+                        }
+                    }
                     return Ok(text_ok(res));
                 }
                 let aq = crate::affordance::AffordanceQuery {

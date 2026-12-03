@@ -1135,6 +1135,18 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
     }
 
     let min_half = rx.min(rz) as f32;
+    let min_span = rx.min(rz) * 2;
+    // v1.1.1 Scale-Proportional Eave Thickness Law (`材份缩放`):
+    // Small pavilions/teahouses/corridors (min_span <= 16) default to light sleek eaves instead of heavy 5-layer hall carpentry;
+    // Medium halls (17..=28) default to clean single-tier rafters; Large monumental halls (>= 29) engage full 5-layer double rafters!
+    // Explicit caller parameters ALWAYS override these scale-aware defaults.
+    let (scale_tier, def_rib_relief, def_trim_cap, def_rafter_struct, def_double_rafter) = if min_span <= 16 {
+        ("small_thin_eave", 0.25f32, 1.0f32, false, false)
+    } else if min_span <= 28 {
+        ("medium_single_rafter", 0.35f32, 1.5f32, true, false)
+    } else {
+        ("large_five_layer", 0.45f32, 5.0f32, true, era.double_rafter)
+    };
     let default_h = ((min_half * 2.0) * era.height_to_span).round() as i32;
     let height = j_i32(args, "height", default_h).clamp(4, 64);
 
@@ -1148,21 +1160,21 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
     let palette_preset = j_str(args, "palette_preset", j_str(args, "palette", default_pal));
     let tile_mode = j_str(args, "tile_mode", "geometric_rib").to_lowercase();
     let rib_pitch = j_i32(args, "rib_pitch", 2).clamp(2, 4);
-    let rib_relief = j_f32(args, "rib_relief", 0.45).clamp(0.0, 0.75);
-    let trim_border = j_f32(args, "trim_border_width", era.default_trim_border).clamp(0.0, 5.0);
+    let rib_relief = j_f32(args, "rib_relief", def_rib_relief).clamp(0.0, 0.75);
+    let trim_border = j_f32(args, "trim_border_width", era.default_trim_border.min(def_trim_cap)).clamp(0.0, 5.0);
 
     let shengqi = j_f32(args, "shengqi", (min_half * era.shengqi_frac).clamp(0.5, 3.2)).clamp(0.0, 4.5);
     let wing_lift = j_f32(args, "wing_lift", (min_half * era.wing_lift_frac).clamp(0.8, 7.5)).clamp(0.0, 10.0);
     let wing_flare = j_f32(args, "wing_flare", (min_half * era.wing_flare_frac).clamp(0.6, 7.0)).clamp(0.0, 9.0);
     let corner_zone = j_f32(args, "corner_zone", era.corner_zone).clamp(0.20, 0.55);
-    let eave_depth = j_f32(args, "eave_depth", (min_half * era.eave_overhang_frac).clamp(2.5, 7.5)).clamp(2.0, 10.0);
-    let double_rafter = j_bool(args, "double_rafter", era.double_rafter);
+    let eave_depth = j_f32(args, "eave_depth", (min_half * era.eave_overhang_frac).clamp(2.0, 7.5)).clamp(1.5, 10.0);
+    let double_rafter = j_bool(args, "double_rafter", def_double_rafter);
     let fly_depth = if double_rafter {
         j_f32(args, "fly_rafter_depth", era.fly_rafter_depth).clamp(1.5, 4.0)
     } else {
         0.0
     };
-    let rafter_structure = j_bool(args, "rafter_structure", true);
+    let rafter_structure = j_bool(args, "rafter_structure", def_rafter_struct);
 
     let shoushan = j_i32(args, "shoushan", ((rx as f32) * 0.28).round() as i32).clamp(2, (rx - 3).max(2));
     let watertight = j_bool(args, "watertight", true);
@@ -1600,6 +1612,7 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
     json!({
         "ok": true,
         "kind": "east_asian_roof",
+        "scale_tier": scale_tier,
         "era_profile": era.name,
         "era_label": era.label,
         "roof_style": roof_style,
@@ -2446,27 +2459,42 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
         }));
     }
 
-    if field_cells >= 20 && wangban_pct < 92.0 {
-        score -= (14 + ((92.0 - wangban_pct) * 0.4) as i32).min(26);
+    // v1.1.1 Scale-Aware Carpentry Check: `roof_span` is measured eave-tip-to-eave-tip (including ~4-6 blocks of corner wing flare!),
+    // so core small pavilions/minju (`rx <= 8`, tip-to-tip `<= 21`) are praised for thin sleek eaves rather than bullied into heavy rafters!
+    let scale_tier = if roof_span <= 21.0 {
+        "small_thin_eave"
+    } else if roof_span <= 34.0 {
+        "medium_single_rafter"
+    } else {
+        "large_five_layer"
+    };
+    let wangban_min_pct = if scale_tier == "small_thin_eave" { 60.0 } else { 92.0 };
+
+    if field_cells >= 20 && wangban_pct < wangban_min_pct {
+        score -= (14 + ((wangban_min_pct - wangban_pct) * 0.4) as i32).min(26);
         fixes.push(json!({
             "severity": "error",
             "code": "MISSING_WANGBAN_SHEATHING",
             "wangban_coverage_pct": (wangban_pct * 10.0).round() / 10.0,
-            "detail": format!("Only {:.1}% of roof tiles have continuous opaque `望板` sheathing directly underneath — build full `望板` deck above rafters to eliminate leaks and underside see-through.", wangban_pct),
+            "detail": format!("Only {:.1}% of roof tiles have continuous opaque `望板` sheathing directly underneath (min {:.0}% for `{}`) — seal interior roof underside to prevent leaks/see-through without thickening outer eave tips.", wangban_pct, wangban_min_pct, scale_tier),
             "sample_coords": missing_wangban_samples,
-            "suggested_tool": "ouranos_build_structure(kind='east_asian_roof', rafter_structure=true, watertight=true) or ouranos_resolve_world(auto_seal_roof=true)"
+            "suggested_tool": "ouranos_resolve_world(auto_seal_roof=true)"
         }));
     }
 
-    if eave_cells >= 16 && !rafter_rhythm_ok {
+    if scale_tier != "small_thin_eave" && eave_cells >= 16 && !rafter_rhythm_ok {
         score -= 14;
         fixes.push(json!({
             "severity": "warn",
             "code": "MISSING_EAVE_RAFTERS",
             "rafter_coverage_pct": (rafter_coverage_pct * 10.0).round() / 10.0,
-            "detail": format!("Eave underside lacks rhythmic timber `檐椽/飞椽` rafter structure beneath `望板` ({:.1}% timber articulation, {} rafter gaps) — layer horizontal `撩檐枋` → spaced `檐椽` → stepped `飞椽` → continuous `望板`!", rafter_coverage_pct, eave_rafter_gaps),
+            "detail": format!("Eave underside lacks rhythmic timber `檐椽` rafter articulation beneath `望板` ({:.1}% timber articulation, {} rafter gaps) for `{}` scale — consider single rafters for medium halls or double rafters for monumental halls.", rafter_coverage_pct, eave_rafter_gaps, scale_tier),
             "sample_coords": missing_rafter_samples,
-            "suggested_tool": "ouranos_build_structure(kind='east_asian_roof', rafter_structure=true, double_rafter=true)"
+            "suggested_tool": if scale_tier == "large_five_layer" {
+                "ouranos_build_structure(kind='east_asian_roof', rafter_structure=true, double_rafter=true)"
+            } else {
+                "ouranos_build_structure(kind='east_asian_roof', rafter_structure=true, double_rafter=false)"
+            }
         }));
     }
 
@@ -2535,10 +2563,12 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
             "geometric_rib_pairs": geom_rib_pairs
         },
         "roof_carpentry": {
+            "scale_tier": scale_tier,
+            "roof_span": roof_span,
             "wangban_coverage_pct": (wangban_pct * 10.0).round() / 10.0,
             "eave_rafter_coverage_pct": (rafter_coverage_pct * 10.0).round() / 10.0,
             "eave_rafter_shadow_gaps": eave_rafter_gaps,
-            "rafter_rhythm_ok": rafter_rhythm_ok
+            "rafter_rhythm_ok": if scale_tier == "small_thin_eave" { true } else { rafter_rhythm_ok }
         },
         "feiyan_curve": {
             "rise_to_span_ratio": (rise_to_span * 1000.0).round() / 1000.0,
@@ -2796,5 +2826,45 @@ mod tests {
         assert!(codes.contains(&"ROOF_COLOR_NOISE_ZEBRA"), "Must catch flat zebra color noise! Got: {:?}", codes);
         assert!(codes.contains(&"MISSING_WANGBAN_SHEATHING"), "Must catch missing wangban! Got: {:?}", codes);
         assert!(codes.contains(&"MESSY_COLUMN_GRID"), "Must catch crowded duplicate columns! Got: {:?}", codes);
+    }
+
+    #[test]
+    fn test_v111_scale_proportional_chinese_roof_defaults_and_thin_eave_audit() {
+        // 1. Small pavilion (rx=7, rz=7 => min_span=14 <= 16) defaults to sleek thin eaves!
+        let mut w_small = test_world();
+        let res_small = build_east_asian_roof(&mut w_small, &json!({
+            "era_profile": "jiangnan_southern",
+            "roof_style": "cuanjian",
+            "cx": 0, "y": 14, "cz": 0, "rx": 7, "rz": 7
+        }));
+        assert_eq!(res_small["scale_tier"], "small_thin_eave");
+        assert_eq!(res_small["double_rafter"], false);
+        assert_eq!(res_small["rafter_structure"], false);
+        assert!(res_small["trim_border_width"].as_f64().unwrap_or(9.0) <= 1.0);
+
+        let audit_small = run_chinese_audit(&w_small, &json!({ "bounds": [-12, 8, -12, 12, 28, 12] })).unwrap();
+        assert_eq!(audit_small["roof_carpentry"]["scale_tier"], "small_thin_eave");
+        let small_codes: Vec<&str> = audit_small["fixes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|f| f["code"].as_str())
+            .collect();
+        assert!(
+            !small_codes.contains(&"MISSING_EAVE_RAFTERS"),
+            "Small thin-eave pavilion must NOT be penalized for omitting heavy hall rafters! Got: {:?}",
+            small_codes
+        );
+
+        // 2. Large monumental hall (rx=18, rz=16 => min_span=32 >= 29) engages full 5-layer double rafters!
+        let mut w_big = test_world();
+        let res_big = build_east_asian_roof(&mut w_big, &json!({
+            "era_profile": "song_jin",
+            "roof_style": "xieshan",
+            "cx": 0, "y": 18, "cz": 0, "rx": 18, "rz": 16
+        }));
+        assert_eq!(res_big["scale_tier"], "large_five_layer");
+        assert_eq!(res_big["double_rafter"], true);
+        assert_eq!(res_big["rafter_structure"], true);
     }
 }

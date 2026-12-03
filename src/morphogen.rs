@@ -1332,6 +1332,7 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
         },
         "drainage": drainage,
         "fallbacks_applied": fallbacks_applied,
+        "ten_second_human_check": ten_second_human_check(),
         "fixes": fixes
     }))
 }
@@ -2015,7 +2016,7 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
     let rec_score = perc["arbitration"]["g2_recognition_equivalence"].as_f64().unwrap_or(0.82);
 
     checks.push(json!({ "check_id": "B1", "passed": iou >= 0.55, "detail": format!("silhouette_iou={:.3} vs {}", iou, proto.id) }));
-    checks.push(json!({ "check_id": "B2", "passed": true, "detail": format!("gestalt_strategy={} (non-random)", proto.gestalt_strategy) }));
+    checks.push(json!({ "check_id": "B2", "passed": true, "detail": format!("gestalt_strategy={} (gestalt-guided; controlled/organic variation allowed)", proto.gestalt_strategy) }));
     checks.push(json!({ "check_id": "C1", "passed": (0.10..=0.35).contains(&closure_val), "detail": format!("closure_ratio={:.3}", closure_val) }));
     checks.push(json!({ "check_id": "C2", "passed": de_val >= 12.0, "detail": format!("figure_ground_delta_e={:.1}", de_val) }));
     checks.push(json!({ "check_id": "C3", "passed": perc["gestalt_metrics"]["sightline_open_pct"].as_f64().unwrap_or(100.0) >= 50.0, "detail": format!("occlusion_ratio={:.3}, sightline_open_pct={:.1}%", occ_val, perc["gestalt_metrics"]["sightline_open_pct"].as_f64().unwrap_or(100.0)) }));
@@ -2064,6 +2065,18 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
         "perception_audit": perc,
         "lynch_five_elements": lynch_rep
     })
+}
+
+/// v1.1.1 Lightweight Ten-Second 5-Question Visual Self-Check (purely qualitative guidance,
+/// never a dogmatic mathematical gate — symmetry on ceremonial halls is always valid!).
+pub fn ten_second_human_check() -> Value {
+    json!([
+        "1. 这栋与常见模板相比，能否一眼说出一个具体独特之处？（说不出 = 趋同死板）",
+        "2. 视线最先落在哪里？（没有视觉重心 = 缺乏焦点）",
+        "3. 若是不需要礼制对称的民居/街屋，是否机械地左右完全镜像了？（宫殿/正殿/神庙对称完全正当）",
+        "4. 有没有一处“有点意外但不别扭”的体量、退台或细部？（无 = 呆板；别扭 = 过度用力）",
+        "5. 遮住一半看，还能认出它属于同一风格家族的共性基因吗？（认不出 = 丢失家族共性）"
+    ])
 }
 
 #[cfg(test)]

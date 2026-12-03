@@ -1,9 +1,11 @@
 ---
 name: ouranos_architect_survival
 description: >-
-  Ouranos v1.1.0 Pro Survival-Faithful Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7, default 1.21.11)
+  Ouranos v1.1.1 Pro Survival-Faithful Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7, default 1.21.11)
   architectural & world-building skill (Windows & macOS) focused on grounded structural integrity, survival buildability,
-  deep 3D spatial layering, sculptural relief, organic non-uniform composition, Airtightness & Enclosure Leak Auditor
+  deep 3D spatial layering, sculptural relief, organic non-uniform composition, One-to-Many Invariant Induction across 3-tier trees
+  (`study_cluster` / `study_library_cluster` / `family_cluster_summary` — learn shared family invariants + variation axes instead of 1-to-1 copy-paste!),
+  Airtightness & Enclosure Leak Auditor
   (audit_enclosure / audit_leaks + auto_seal_roof / auto_seal_seams + scale-proportional East-Asian Curved Roof east_asian_roof / cruciform_xieshan + Podium-Aware audit_macro + 5M-voxel audit_floating),
   L0.5 Terrain Constraint & full 18-Technique Hillside Grounding Solver (cut/fill <=30%, BFS drainage, mountain microclimate),
   Morphogen Interdisciplinary Spec & Perception Audit (morphogen_spec + audit_perception + Kevin Lynch 5-elements survey_map),
@@ -22,9 +24,9 @@ description: >-
   (生存向建筑、可手撸建造、生存材料表、逐层建造说明书、写实结构建筑、零漏风气密审计、按比例东亚飞檐、按需自绘材质包方块、大建筑白模到中观CGA、坡地18手法接地、曲线街区共享山墙、CIELAB自然风化渐变、原版着色器验色、1.62第一人称验收、7维246词条视觉词典、357全文明微结构库、Morphogen感知审计、我的世界城池、Litematica v7投影、原存档写回).
 ---
 
-# Ouranos Architect · Survival Edition — 生存可造 · 真实结构 · 边建边看体素建筑指南 (v1.1.0 Pro)
+# Ouranos Architect · Survival Edition — 生存可造 · 真实结构 · 边建边看体素建筑指南 (v1.1.1 Pro)
 
-面向 **Ouranos v1.1.0 Pro MCP**（支持 **Minecraft Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，未指定时默认 `1.21.11`**，Windows & macOS 双端，49 个原生 MCP 工具）的**生存写实向建筑与造景工作流**。
+面向 **Ouranos v1.1.1 Pro MCP**（支持 **Minecraft Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，未指定时默认 `1.21.11`**，Windows & macOS 双端，49 个原生 MCP 工具）的**生存写实向建筑与造景工作流**。
 
 > 如用户追求**纯色彩油画混色渐变、反重力浮空植被、神秘微雕按钮与主动使用展示实体/隐形展示框/盔甲架的创意艺术建筑**，请切换到姐妹技能 **`ouranos_architect_color`**。本技能（`ouranos_architect_survival`）专注**真实重力落地、生存模式可按图手撸（配生存 BOM 潜影盒总账 + 乐高式逐层建造说明书 `.html` + Litematica v7 投影）、真实 `0.6×1.8` 史蒂夫室内动线与严格按需启用展示实体**。
 
@@ -43,8 +45,10 @@ description: >-
      - 3D 样条曲线 & **自定义手雕截面沿 3D 曲线放样** → **`ouranos_sculpt_curve`**（传入 `loft_bounds: [x0,y0,z0,x1,y1,z1]`）
      - 任意角度无破洞斜向构筑（`22.5° / 30° / 45°` 超采样 + 对角针孔封闭）与已有选区斜转 → **`ouranos_build_rotated`**（`pitched_hall` / `rotate_bounds`）
      - **CIELAB 色号自然风化渐变、大尺幅宏观绘画与精确遮罩替换（v1.0.9）** → **`ouranos_replace_blocks`**（支持 `solve_palette_only=true` + `exclude_gravity=true` 杜绝落沙/混凝土粉塌方、`gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite"`、`macro_painting=true` 大笔触与 `mask` 精准限定表皮/朝向/坡度）
-     - **一级 7 维树状视觉可供性词典（246 精标）+ 368 维双语向量检索（v1.1.0）** → **`ouranos_list_mod_blocks`**（覆盖全部 1,100+ 原版与已导入 Mod 方块，内置 **246 条**精选 `block_affordances.json` 建筑隐喻！传 `tree_path=""` 一键浏览 `by_role/`、`by_shape/`、`by_face/`、`by_color/`、`by_scale/`、**`by_terrain/`（坡地接地选材）** 与 **`by_culture/`（文化色彩所指）** **7 棵正交树**，支持 `exposed_face` 单面露出检索、`exclude_gravity=true`、`semantic_query` 368 维向量检索与跨版本兼容过滤！）
-     - **二级全文明微结构原子树（357 套 / 18 大主干 / 零空节点）+ 弹性组合（v1.1.0）** → **`ouranos_template`**（`action="search_details"` 按 `tree_path=""` 浏览 **18 大主干 / 357 套零浮空、树叶全锁 `persistent=true` 的可换材组件**，垂直新增江南木构、地中海拱廊、北欧高山、古典巴洛克与 **`pragmatic_cues/` 语用学暗示技法库**，附带 `rc`/`joints`/`support_need`/`gestalt_strategy` 元数据；**组合策略灵活开放**：格式塔四律（相似/接近/连续/闭合）为高辨识度参考启发，同时**完全允许在自然生态、市井杂陈、风化做旧或创意探索场景中进行可控随机组合与自由混搭**！另含三级持久化资产库 `action="seed_starter_library"` 6 套模块化入门种子。）
+     - **三级树「一对多共性学习」反僵化内核（v1.1.1 · 破一对一树映射！）** → **树只作“一对多召回索引”，绝不当“唯一答案查表器”！**
+       - **一级材质家族（246 精标 / 7 维）**：`ouranos_list_mod_blocks` 多方块命中自动返回 **`family_cluster_summary`**（共享明度/形态族/文化共性与变化轴），把选材视为家族分布而非写死单一方块；
+       - **二级微结构共性归纳（357 套 / 18 主干）**：开工前优先调 **`ouranos_template(action="study_cluster", tree_path|style|semantic_query, count=5, preview=true)`**（或在 `search_details` 传 `induce_invariants=true`），引擎用最大多样性（MMR）抽选 2~8 个同族差异范例且**故意省略原始体素 `voxels`**，输出 **`shared_invariants`（家族共性基因）+ `variation_axes`（变化自由轴）**——**禁止直接照搬其中任一范例，必须学习共性后结合当前地形与尺度从头综合原创第 `N+1` 个设计**；格式塔四律仅作启发，充分允许可控随机与有机混搭！
+       - **三级资产库只读对比学习（6 套入门种子）**：`ouranos_template(action="study_library_cluster", preview=true)` 对比已有 `.litematic` 资产抽共性而不整栋照抄，`action="seed_starter_library"` 安装 6 套模块化种子。
      - 实时雕刻/局部精修/群系/方块实体 → **`ouranos_eval_sculpt`（Rhai，400万块/次）+ `ouranos_fill_box` + `ouranos_set_blocks` + `ouranos_scatter_forest` + `ouranos_set_biome` + `ouranos_set_block_entity`**；需要精细拱券、阶梯山花、线脚倒角、弧形池沿或雕花小品时，直接给 `ouranos_eval_sculpt` 或 `ouranos_set_blocks` 传 **`subvoxel_scale: 2`（`2×2×2` 八分体素，全自动精确编译 40 种楼梯内外转角 + 上下半砖）或 `subvoxel_scale: 4`（`4×4×4` 微体素，额外编译活板门/石墙/栅栏/玻璃板/铁链）**，配合 `merge_existing: true` 可直接在现有实心墙上用 `"air"` 凿出倒角拱窗，无需手算楼梯/半砖 `facing/half/shape`！
    - **复杂参数化群落或高吞吐体块**可放心搭配 [scripts/ovox_studio.py](./scripts/ovox_studio.py)（`OvoxCanvas(world_id=...)`），按阶段分步 `flush` 并边建边看。
 

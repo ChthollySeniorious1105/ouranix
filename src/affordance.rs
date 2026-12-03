@@ -3765,11 +3765,97 @@ pub fn query_affordance_tree(idx: &AffordanceIndex, q: &AffordanceQuery) -> Valu
     }
     if !return_blocks.is_empty() {
         resp["blocks"] = json!(return_blocks);
+        let sample_entries: Vec<&AffordanceEntry> = matched
+            .iter()
+            .skip(q.offset)
+            .take(lim.max(12))
+            .map(|&i| &idx.entries[i])
+            .collect();
+        if sample_entries.len() >= 2 {
+            resp["family_cluster_summary"] = build_family_cluster_summary(&sample_entries);
+        }
     }
     resp["tip"] = json!(
-        "Drill down via `tree_path` (e.g. 'by_role/surface_face/empty_shelf', 'by_role/structural/corbel_bracket', 'by_shape/sculpted_object/wheel_bracket', 'by_color/copper_metal/oxidized_teal') + optional `scale='micro'|'standard'|'grand'`, `color`, `exposed_face='top'|'bottom'|'side'|'back'|'front'`. Visually inspect picks with `ouranos_capture_camera(preset='render_block_states', states=[...])`!"
+        "v1.1.1 One-to-Many Material Family Guidance: treat matched blocks as a visual family distribution (`family_cluster_summary`) rather than 1 rigid hardcoded block — keep shared visual invariants while freely varying tone/grain/weathering! Visually inspect picks with `ouranos_capture_camera(preset='render_block_states', states=[...])`."
     );
     resp
+}
+
+/// v1.1.1 Level-1 One-to-Many Material Family Invariant & Variation Summary.
+/// Extracts shared visual invariants (shape/luma/roughness/morph_family/terrain/culture consensus)
+/// and variation axes across multiple matched candidate blocks so agents learn material-family syntax
+/// instead of locking onto a single rigid lookup result.
+pub fn build_family_cluster_summary(entries: &[&AffordanceEntry]) -> Value {
+    let n = entries.len().max(1);
+    let mut shape_cnt: HashMap<&str, usize> = HashMap::new();
+    let mut rough_cnt: HashMap<&str, usize> = HashMap::new();
+    let mut morph_cnt: HashMap<&str, usize> = HashMap::new();
+    let mut terrain_cnt: HashMap<&str, usize> = HashMap::new();
+    let mut culture_cnt: HashMap<&str, usize> = HashMap::new();
+    let mut luma_min = u8::MAX;
+    let mut luma_max = u8::MIN;
+    let mut hex_set: Vec<String> = Vec::new();
+    let mut gravity_count = 0usize;
+
+    for e in entries {
+        *shape_cnt.entry(e.shape_archetype.as_str()).or_insert(0) += 1;
+        *rough_cnt.entry(e.roughness.as_str()).or_insert(0) += 1;
+        if !e.morph_family.is_empty() {
+            *morph_cnt.entry(e.morph_family.as_str()).or_insert(0) += 1;
+        }
+        for t in &e.terrain_tags {
+            *terrain_cnt.entry(t.as_str()).or_insert(0) += 1;
+        }
+        for c in &e.cultural_signifiers {
+            *culture_cnt.entry(c.as_str()).or_insert(0) += 1;
+        }
+        luma_min = luma_min.min(e.luma);
+        luma_max = luma_max.max(e.luma);
+        if !hex_set.contains(&e.hex) && hex_set.len() < 8 {
+            hex_set.push(e.hex.clone());
+        }
+        if e.has_gravity {
+            gravity_count += 1;
+        }
+    }
+
+    let top_keys = |map: &HashMap<&str, usize>, min_ratio: f32, max_take: usize| -> Vec<String> {
+        let mut pairs: Vec<(&str, usize)> = map.iter().map(|(&k, &v)| (k, v)).collect();
+        pairs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        pairs
+            .into_iter()
+            .filter(|(_, c)| (*c as f32) / (n as f32) >= min_ratio)
+            .take(max_take)
+            .map(|(k, _)| k.to_string())
+            .collect()
+    };
+
+    let all_keys = |map: &HashMap<&str, usize>, max_take: usize| -> Vec<String> {
+        let mut pairs: Vec<(&str, usize)> = map.iter().map(|(&k, &v)| (k, v)).collect();
+        pairs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        pairs.into_iter().take(max_take).map(|(k, _)| k.to_string()).collect()
+    };
+
+    json!({
+        "paradigm": "one_to_many_material_family",
+        "sample_count": entries.len(),
+        "shared_visual_invariants": {
+            "dominant_shape_archetypes": top_keys(&shape_cnt, 0.4, 3),
+            "luma_range": [luma_min, luma_max],
+            "dominant_roughness": top_keys(&rough_cnt, 0.4, 2),
+            "shared_morph_families": top_keys(&morph_cnt, 0.35, 3),
+            "shared_terrain_tags": top_keys(&terrain_cnt, 0.35, 3),
+            "shared_cultural_signifiers": top_keys(&culture_cnt, 0.35, 3),
+            "gravity_safe_ratio": (((n - gravity_count) as f32 / n as f32) * 100.0).round() / 100.0
+        },
+        "variation_axes": {
+            "distinct_hex_tones": hex_set,
+            "roughness_variants": all_keys(&rough_cnt, 4),
+            "morph_family_variants": all_keys(&morph_cnt, 6),
+            "shape_variants": all_keys(&shape_cnt, 5)
+        },
+        "guidance": "Treat these matched blocks as a cohesive material family rather than 1 rigid hardcoded block — preserve the shared value/shape/cultural invariants while freely blending tones, weathering, or grain."
+    })
 }
 
 #[cfg(test)]
@@ -4154,6 +4240,34 @@ mod tests {
         // 7. English short stopword guard in expand_token_synonyms ("in" must NOT match railing/window!)
         assert!(expand_token_synonyms("in").is_empty());
         assert!(!expand_token_synonyms("window").is_empty());
+
+        let _ = fs::remove_dir_all(&tmp_mods);
+        let _ = fs::remove_dir_all(&tmp_lib);
+    }
+
+    #[test]
+    fn test_v111_l1_family_cluster_summary_returned_on_multi_block_query() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let tmp_mods = std::env::temp_dir().join("ouranos_test_v111_aff_mods");
+        let tmp_lib = std::env::temp_dir().join("ouranos_test_v111_aff_lib");
+        let _ = fs::create_dir_all(&tmp_mods);
+        let _ = fs::create_dir_all(&tmp_lib);
+        let mods = ModRegistry::init(assets.clone(), tmp_mods.clone());
+        let idx = get_or_build_index(&mods, &assets, &tmp_lib);
+
+        let q = query_affordance_tree(&idx, &AffordanceQuery {
+            scope: "vanilla".into(),
+            tree_path: Some("by_role/roof_tile".into()),
+            limit: 12,
+            ..Default::default()
+        });
+        assert!(q["returned"].as_u64().unwrap_or(0) >= 3);
+        let fcs = &q["family_cluster_summary"];
+        assert_eq!(fcs["paradigm"], "one_to_many_material_family");
+        assert!(fcs["sample_count"].as_u64().unwrap_or(0) >= 3);
+        assert!(fcs["shared_visual_invariants"]["luma_range"].as_array().unwrap().len() == 2);
+        assert!(!fcs["variation_axes"]["distinct_hex_tones"].as_array().unwrap().is_empty());
 
         let _ = fs::remove_dir_all(&tmp_mods);
         let _ = fs::remove_dir_all(&tmp_lib);

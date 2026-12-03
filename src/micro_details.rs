@@ -4276,6 +4276,352 @@ pub fn render_details_contact_sheet(
     Ok((out.into_inner(), legend))
 }
 
+// ============================================================================
+// v1.1.1 One-to-Many Reference Cluster & Shared-Invariant / Variation-Axis Induction
+// ("树状映射易僵化 -> 一对多召回 -> 禁直接照搬 -> 学多的共性再生成")
+// ============================================================================
+
+/// Classify a block spec into a broad architectural material role family for cross-specimen commonality learning.
+fn classify_detail_material_role(block_spec: &str) -> &'static str {
+    let b = block_spec
+        .split('[')
+        .next()
+        .unwrap_or(block_spec)
+        .trim_start_matches("minecraft:")
+        .to_lowercase();
+    if b.contains("lantern") || b.contains("torch") || b.contains("froglight") || b.contains("glowstone")
+        || b.contains("sea_lantern") || b.contains("candle") || b.contains("shroomlight") || b.contains("campfire")
+        || b.contains("end_rod") || b.contains("redstone_lamp")
+    {
+        "warm_or_accent_lighting"
+    } else if b.contains("leaves") || b.contains("bamboo") || b.contains("moss") || b.contains("vine")
+        || b.contains("azalea") || b.contains("lily") || b.contains("flower") || b.contains("fern")
+        || b.contains("sapling") || b.contains("petals")
+    {
+        "foliage_nature"
+    } else if b.contains("glass") || b.contains("pane") {
+        "glazing_screen"
+    } else if b.contains("copper") || b.contains("prismarine") {
+        "copper_or_glazed_trim"
+    } else if b.contains("iron") || b.contains("chain") || b.contains("anvil") || b.contains("cauldron")
+        || b.contains("bell") || b.contains("hopper") || b.contains("lightning_rod") || b.contains("gold")
+    {
+        "metal_hardware"
+    } else if b.contains("calcite") || b.contains("quartz") || b.contains("diorite")
+        || b.contains("white_concrete") || b.contains("white_terracotta") || b.contains("snow")
+    {
+        "light_plaster_or_marble"
+    } else if b.contains("deepslate") || b.contains("blackstone") || b.contains("basalt") || b.contains("obsidian") {
+        "dark_slate_or_roof_tile"
+    } else if b.contains("sandstone") || b.contains("terracotta") || b.contains("brick") || b.contains("mud") {
+        "warm_masonry_or_terracotta"
+    } else if b.contains("stone") || b.contains("andesite") || b.contains("tuff") || b.contains("cobble") || b.contains("granite") {
+        "structural_stone_masonry"
+    } else if b.contains("log") || b.contains("wood") || b.contains("plank") || b.contains("stair")
+        || b.contains("slab") || b.contains("fence") || b.contains("trapdoor") || b.contains("door")
+        || b.contains("sign") || b.contains("bookshelf") || b.contains("barrel") || b.contains("loom")
+        || b.contains("lectern") || b.contains("bamboo") || b.contains("crimson") || b.contains("warped")
+    {
+        "timber_carpentry"
+    } else if b.contains("water") {
+        "water_feature"
+    } else if b.contains("wool") || b.contains("carpet") || b.contains("banner") || b.contains("bed") {
+        "textile_canopy_or_accent"
+    } else {
+        "other_prop"
+    }
+}
+
+fn recipe_material_roles(r: &MicroDetailRecipe) -> BTreeSet<String> {
+    r.voxels
+        .iter()
+        .map(|v| classify_detail_material_role(&v.block).to_string())
+        .collect()
+}
+
+/// Pairwise structural dissimilarity in `0.0..=1.0` between two L2 recipes (higher = more diverse).
+fn recipe_structural_dissimilarity(a: &MicroDetailRecipe, b: &MicroDetailRecipe) -> f32 {
+    let mut score = 0.0f32;
+    // 1. Sub-branch / leaf difference (0.28)
+    if a.tree_path != b.tree_path {
+        score += 0.28;
+    }
+    // 2. Bounding-box aspect & scale difference (0.22)
+    let aw = a.size[0].max(1) as f32;
+    let ah = a.size[1].max(1) as f32;
+    let ad = a.size[2].max(1) as f32;
+    let bw = b.size[0].max(1) as f32;
+    let bh = b.size[1].max(1) as f32;
+    let bd = b.size[2].max(1) as f32;
+    let ar_a = ah / aw.max(ad);
+    let ar_b = bh / bw.max(bd);
+    let vol_a = (aw * ah * ad).ln();
+    let vol_b = (bw * bh * bd).ln();
+    let geom_diff = ((ar_a - ar_b).abs() / (ar_a.max(ar_b) + 0.5)).min(1.0) * 0.6
+        + ((vol_a - vol_b).abs() / 3.0).min(1.0) * 0.4;
+    score += 0.22 * geom_diff;
+
+    // 3. Material role Jaccard distance (0.20)
+    let ra = recipe_material_roles(a);
+    let rb = recipe_material_roles(b);
+    let inter_r = ra.intersection(&rb).count() as f32;
+    let union_r = ra.union(&rb).count().max(1) as f32;
+    score += 0.20 * (1.0 - inter_r / union_r);
+
+    // 4. Joints & mount & gestalt difference (0.18)
+    let ja: HashSet<String> = a.joints.iter().map(|(k, v)| format!("{}:{}", k, v)).collect();
+    let jb: HashSet<String> = b.joints.iter().map(|(k, v)| format!("{}:{}", k, v)).collect();
+    let j_dist = if ja.is_empty() && jb.is_empty() {
+        0.0
+    } else {
+        1.0 - (ja.intersection(&jb).count() as f32 / ja.union(&jb).count().max(1) as f32)
+    };
+    let mg_diff = (if a.mount != b.mount { 0.5 } else { 0.0 })
+        + (if a.gestalt_strategy != b.gestalt_strategy { 0.5 } else { 0.0 });
+    score += 0.18 * (j_dist * 0.6 + mg_diff * 0.4);
+
+    // 5. Semantic tags Jaccard distance (0.12)
+    let ta: HashSet<&str> = a.semantic_tags.iter().map(|s| s.as_str()).collect();
+    let tb: HashSet<&str> = b.semantic_tags.iter().map(|s| s.as_str()).collect();
+    let t_dist = if ta.is_empty() && tb.is_empty() {
+        0.0
+    } else {
+        1.0 - (ta.intersection(&tb).count() as f32 / ta.union(&tb).count().max(1) as f32)
+    };
+    score += 0.12 * t_dist;
+    score.clamp(0.0, 1.0)
+}
+
+/// Select a maximally diverse One-to-Many reference cluster (`K = 2..=8`) from matched recipes
+/// and automatically induce their `shared_invariants` (family grammar) and `variation_axes`
+/// (freedom space), intentionally omitting raw voxel coordinates to prevent verbatim copy-paste!
+pub fn study_detail_cluster(
+    candidates: &[MicroDetailRecipe],
+    target_count: usize,
+    context_label: &str,
+) -> (Vec<MicroDetailRecipe>, Value) {
+    let k = target_count.clamp(2, 8).min(candidates.len());
+    if candidates.is_empty() {
+        return (
+            Vec::new(),
+            json!({
+                "mode": "study_cluster",
+                "paradigm": "one_to_many_invariant_induction",
+                "context": context_label,
+                "cluster_size": 0,
+                "specimens": [],
+                "tip": "No matching L2 recipes found; broaden `tree_path`, `style`, or `semantic_query` to retrieve a 3..6 specimen family cluster."
+            }),
+        );
+    }
+
+    // Greedy Max-Min Diversity (MMR) selection: seed with top-ranked candidate, then iteratively pick
+    // the candidate that maximizes minimum dissimilarity to all already-selected specimens!
+    let mut selected: Vec<MicroDetailRecipe> = Vec::with_capacity(k);
+    let mut used: Vec<bool> = vec![false; candidates.len()];
+    selected.push(candidates[0].clone());
+    used[0] = true;
+
+    // Limit candidate scan pool to top 64 relevant matches so relevance stays high while diversity is maximized
+    let scan_pool = candidates.len().min(64);
+    while selected.len() < k {
+        let mut best_idx: Option<usize> = None;
+        let mut best_score = -1.0f32;
+        for i in 0..scan_pool {
+            if used[i] {
+                continue;
+            }
+            let min_dist = selected
+                .iter()
+                .map(|s| recipe_structural_dissimilarity(s, &candidates[i]))
+                .fold(1.0f32, f32::min);
+            // Slight relevance tie-breaker favoring earlier ranked items when dissimilarity ties
+            let rel_bonus = 0.08 * (1.0 - (i as f32 / scan_pool.max(1) as f32));
+            let combined = min_dist + rel_bonus;
+            if combined > best_score {
+                best_score = combined;
+                best_idx = Some(i);
+            }
+        }
+        if let Some(bi) = best_idx {
+            used[bi] = true;
+            selected.push(candidates[bi].clone());
+        } else {
+            break;
+        }
+    }
+
+    // Compute mean pairwise structural diversity across chosen cluster
+    let mut pair_sum = 0.0f32;
+    let mut pair_cnt = 0usize;
+    for i in 0..selected.len() {
+        for j in (i + 1)..selected.len() {
+            pair_sum += recipe_structural_dissimilarity(&selected[i], &selected[j]);
+            pair_cnt += 1;
+        }
+    }
+    let cluster_diversity = if pair_cnt > 0 {
+        (pair_sum / pair_cnt as f32 * 1000.0).round() / 1000.0
+    } else {
+        0.0
+    };
+
+    // Induce Shared Invariants vs Variation Axes across the K specimens
+    let n = selected.len() as f32;
+    let mut role_freq: HashMap<String, usize> = HashMap::new();
+    let mut joint_freq: HashMap<String, usize> = HashMap::new();
+    let mut tag_freq: HashMap<String, usize> = HashMap::new();
+    let mut style_freq: HashMap<String, usize> = HashMap::new();
+    let mut mount_freq: HashMap<String, usize> = HashMap::new();
+    let mut support_freq: HashMap<String, usize> = HashMap::new();
+    let mut gestalt_set: BTreeSet<String> = BTreeSet::new();
+    let mut sub_branches: BTreeSet<String> = BTreeSet::new();
+    let mut high_rc_anchors: Vec<String> = Vec::new();
+
+    let (mut w_min, mut w_max) = (i32::MAX, i32::MIN);
+    let (mut h_min, mut h_max) = (i32::MAX, i32::MIN);
+    let (mut d_min, mut d_max) = (i32::MAX, i32::MIN);
+    let (mut hw_min, mut hw_max) = (f32::MAX, f32::MIN);
+
+    // Common branch prefix
+    let mut prefix_parts: Vec<String> = selected[0]
+        .tree_path
+        .split('/')
+        .map(|s| s.to_string())
+        .collect();
+    for rec in &selected[1..] {
+        let parts: Vec<&str> = rec.tree_path.split('/').collect();
+        let mut keep = 0usize;
+        while keep < prefix_parts.len() && keep < parts.len() && prefix_parts[keep] == parts[keep] {
+            keep += 1;
+        }
+        prefix_parts.truncate(keep);
+    }
+    let common_branch_prefix = prefix_parts.join("/");
+
+    let mut specimens_json: Vec<Value> = Vec::with_capacity(selected.len());
+    for rec in &selected {
+        let roles = recipe_material_roles(rec);
+        for r in &roles {
+            *role_freq.entry(r.clone()).or_insert(0) += 1;
+        }
+        for (k_j, v_j) in &rec.joints {
+            *joint_freq.entry(format!("{}:{}", k_j, v_j)).or_insert(0) += 1;
+        }
+        for t in &rec.semantic_tags {
+            *tag_freq.entry(t.clone()).or_insert(0) += 1;
+        }
+        for st in &rec.styles {
+            *style_freq.entry(st.clone()).or_insert(0) += 1;
+        }
+        *mount_freq.entry(rec.mount.clone()).or_insert(0) += 1;
+        if !rec.support_need.is_empty() {
+            *support_freq.entry(rec.support_need.clone()).or_insert(0) += 1;
+        }
+        if !rec.gestalt_strategy.is_empty() {
+            gestalt_set.insert(rec.gestalt_strategy.clone());
+        }
+        sub_branches.insert(rec.tree_path.clone());
+        if rec.rc >= 0.70 {
+            let anchor_desc = format!("{} (rc={:.2}, {})", rec.name_en, rec.rc, rec.tree_path);
+            if high_rc_anchors.len() < 6 {
+                high_rc_anchors.push(anchor_desc);
+            }
+        }
+        w_min = w_min.min(rec.size[0]);
+        w_max = w_max.max(rec.size[0]);
+        h_min = h_min.min(rec.size[1]);
+        h_max = h_max.max(rec.size[1]);
+        d_min = d_min.min(rec.size[2]);
+        d_max = d_max.max(rec.size[2]);
+        let hw = (rec.size[1].max(1) as f32) / (rec.size[0].max(rec.size[2]).max(1) as f32);
+        hw_min = hw_min.min(hw);
+        hw_max = hw_max.max(hw);
+
+        // Intentionally abstract summary — NO raw voxel array so agent learns principles instead of pasting!
+        specimens_json.push(json!({
+            "id": rec.id,
+            "name_en": rec.name_en,
+            "name_zh": rec.name_zh,
+            "tree_path": rec.tree_path,
+            "scale": rec.scale,
+            "size": rec.size,
+            "mount": rec.mount,
+            "rc": (rec.rc * 100.0).round() / 100.0,
+            "support_need": rec.support_need,
+            "joints": rec.joints,
+            "semantic_tags": rec.semantic_tags,
+            "gestalt_strategy": rec.gestalt_strategy,
+            "material_roles": roles.into_iter().collect::<Vec<_>>(),
+            "description_zh": rec.description_zh
+        }));
+    }
+
+    let split_common_vs_variant = |freq: &HashMap<String, usize>, thresh: f32| -> (Vec<String>, Vec<String>) {
+        let mut common = Vec::new();
+        let mut variant = Vec::new();
+        let mut pairs: Vec<(&String, &usize)> = freq.iter().collect();
+        pairs.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+        for (k_str, &cnt) in pairs {
+            if (cnt as f32) / n >= thresh {
+                common.push(k_str.clone());
+            } else {
+                variant.push(k_str.clone());
+            }
+        }
+        (common, variant)
+    };
+
+    let (shared_roles, variant_roles) = split_common_vs_variant(&role_freq, 0.50);
+    let (shared_joints, variant_joints) = split_common_vs_variant(&joint_freq, 0.50);
+    let (shared_tags, variant_tags) = split_common_vs_variant(&tag_freq, 0.50);
+    let (shared_styles, _) = split_common_vs_variant(&style_freq, 0.50);
+    let (shared_mounts, variant_mounts) = split_common_vs_variant(&mount_freq, 0.50);
+    let (shared_supports, _) = split_common_vs_variant(&support_freq, 0.50);
+
+    let report = json!({
+        "mode": "study_cluster",
+        "paradigm": "one_to_many_invariant_induction",
+        "context": context_label,
+        "pool_matched": candidates.len(),
+        "cluster_size": selected.len(),
+        "cluster_diversity_score": cluster_diversity,
+        "raw_voxels_omitted": true,
+        "do_not_copy_protocol": "DO NOT paste or copy any single specimen verbatim! Learn the `shared_invariants` (family grammar: proportions, material roles, structural logic, identity anchors) and explore `variation_axes` (silhouettes, sub-forms, topology, accent materials) to synthesize a BRAND-NEW N+1th build tailored to the current site, scale, and neighboring buildings.",
+        "shared_invariants": {
+            "common_branch_prefix": common_branch_prefix,
+            "shared_material_roles": shared_roles,
+            "shared_structural_joints": shared_joints,
+            "shared_semantic_tags": shared_tags,
+            "consensus_styles": shared_styles,
+            "consensus_mount": shared_mounts,
+            "consensus_support_need": shared_supports,
+            "high_rc_identity_anchors": high_rc_anchors,
+            "proportion_envelope": {
+                "width_range": [w_min, w_max],
+                "height_range": [h_min, h_max],
+                "depth_range": [d_min, d_max],
+                "height_to_width_ratio_range": [
+                    (hw_min * 100.0).round() / 100.0,
+                    (hw_max * 100.0).round() / 100.0
+                ]
+            }
+        },
+        "variation_axes": {
+            "distinct_sub_branches": sub_branches.into_iter().collect::<Vec<_>>(),
+            "interchangeable_material_accents": variant_roles,
+            "optional_joint_variants": variant_joints,
+            "optional_semantic_roles": variant_tags,
+            "mount_variants": variant_mounts,
+            "composition_strategies_observed": gestalt_set.into_iter().collect::<Vec<_>>(),
+            "composition_freedom_note": "Gestalt strategies (similarity/proximity/continuity/closure) are heuristics, NOT rigid bans — controlled random variation, asymmetric massing, and organic cross-combination are explicitly encouraged when serving site narrative."
+        },
+        "specimens": specimens_json
+    });
+
+    (selected, report)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4610,6 +4956,38 @@ mod tests {
         assert!(png.len() > 2000 && &png[0..4] == b"\x89PNG");
         assert_eq!(legend.len(), 3);
 
+        let _ = std::fs::remove_dir_all(&tmp_lib);
+    }
+
+    #[test]
+    fn test_v111_l2_study_cluster_one_to_many_omits_voxels_and_induces_invariants() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let tmp_lib = std::env::temp_dir().join("ouranos_test_study_cluster_lib");
+        let _ = std::fs::create_dir_all(&tmp_lib);
+        let all = all_detail_recipes_with_assets(Some(&assets), &tmp_lib);
+        let ea_pool: Vec<MicroDetailRecipe> = all
+            .iter()
+            .filter(|r| r.tree_path.starts_with("east_asian_arch/"))
+            .cloned()
+            .collect();
+        assert!(ea_pool.len() >= 10, "Need rich East Asian pool for 1-to-many cluster study");
+
+        let (chosen, rep) = study_detail_cluster(&ea_pool, 5, "east_asian_arch");
+        assert_eq!(chosen.len(), 5);
+        assert_eq!(rep["paradigm"], "one_to_many_invariant_induction");
+        assert_eq!(rep["raw_voxels_omitted"], true);
+        assert!(rep["cluster_diversity_score"].as_f64().unwrap_or(0.0) > 0.20);
+        assert!(rep["do_not_copy_protocol"].as_str().unwrap_or("").contains("DO NOT"));
+        assert!(rep["shared_invariants"]["common_branch_prefix"].as_str().unwrap_or("").starts_with("east_asian_arch"));
+        assert!(!rep["variation_axes"]["distinct_sub_branches"].as_array().unwrap().is_empty());
+
+        let specs = rep["specimens"].as_array().unwrap();
+        assert_eq!(specs.len(), 5);
+        for s in specs {
+            assert!(s.get("voxels").is_none(), "study_cluster must NOT leak raw voxels for copy-paste!");
+            assert!(s.get("material_roles").is_some());
+        }
         let _ = std::fs::remove_dir_all(&tmp_lib);
     }
 }

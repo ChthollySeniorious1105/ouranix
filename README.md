@@ -1,6 +1,11 @@
-# Ouranos v1.1.0
+# Ouranos v1.1.1
 
 一款纯原生 Rust + 硬件 GPU 加速（DX12 / Vulkan / Metal）的无限尺寸 Minecraft Java（`1.20.1` / `1.21.1` / `1.21.11` / `26.3`）实时建筑引擎、49 工具多 Agent MCP 服务端与 Artismix 实时 3D 协同视口。
+
+> **v1.1.1 新特性（三级树「一对多共性归纳」反僵化引擎 + 中式飞檐引擎级尺度自适应）**：
+> - **破除“一对一树映射”僵化（`study_cluster` / `study_library_cluster` / `family_cluster_summary`）**：二级微结构库新增 `ouranos_template(action="study_cluster", preview=true)` 用 MMR 最大多样性抽选 `2..8` 个同族差异范例且**刻意省略原始体素 `voxels`**，自动提炼 **`shared_invariants`（家族共性基因）+ `variation_axes`（自由变化轴）**，让 AI 学多的共性再原创第 `N+1` 个设计而非照搬模板；三级资产库同步新增只读对比 `study_library_cluster`；一级 `ouranos_list_mod_blocks` 多方块命中自动返回 `family_cluster_summary` 材质家族分布。
+> - **中式飞檐厚度引擎级按比例自适应**：`east_asian_roof` 与 `audit_chinese` 按短跨自动分层 `small_thin_eave`（小亭/茶阁/民居默认轻盈薄檐，`double_rafter=false, rafter_structure=false` 且体检不误罚）/ `medium_single_rafter` / `large_five_layer`（大殿五层重椽）。
+> - **非教条化感知审计**：移除 B2 `"non-random"` 硬锁并在 `audit_perception` 嵌入五句「十秒视觉自检」（`ten_second_human_check`，尊重礼制对称）。
 
 > **v1.1.0 新特性（Morphogen 跨学科认知建筑引擎 + 三级树状分类体系全面完备）**：
 > - **三级树状分类完备**：一级方块词典扩至 **246 精标 + 7 维正交树**（新增 `by_terrain/` 地形接地与 `by_culture/` 色彩文化所指 + `morph_family` 形态族）；二级微结构原子库扩至 **357 配方 / 18 分支 / 零空节点**（垂直深耕江南木构、地中海拱廊、北欧高山、古典巴洛克与第三库 `pragmatic_cues/` 语用学暗示技法，全量补齐 `rc` / `joints` / `support_need` / `gestalt_strategy`）；三级持久化资产库内置 **`seed_starter_library` 6 大风格 3 级目录种子资产包**。

@@ -1,17 +1,17 @@
 ---
 name: ouranos_style_chinese
 description: >-
-  Standalone Ouranos v1.1.0 Pro Chinese traditional architecture & Oriental garden specialization for Minecraft Java
-  (1.20.1/1.21.1/1.21.11/26.3): scale-proportional eave thickness & flexible timber-frame grammar across dynasties and
-  regions (Tang-Liao, Song-Jin, Yuan, Ming-Qing, Jiangnan, Shanxi, Huizhou), thin nimble eaves for small pavilions/minju
-  vs layered multi-rafter carpentry for monumental halls, unified-material roof tiling (zero flat zebra noise), smooth
-  concave curvature & corner lift, clean logical column grids, and pragmatic visual/structural auditing (中式古建专精、
-  飞檐厚度按比例分级、小建筑轻盈薄檐与大殿五层重椽自适应、跨朝代灵活法式、真凹凸瓦垄、规范柱网、务实审图).
+  Standalone Ouranos v1.1.1 Pro Chinese traditional architecture & Oriental garden specialization for Minecraft Java
+  (1.20.1/1.21.1/1.21.11/26.3): engine-native scale-proportional eave thickness (`small_thin_eave` / `medium_single_rafter` /
+  `large_five_layer`), One-to-Many Invariant Induction (`study_cluster` across Jiangnan/Song/Tang/Shanxi specimens without verbatim
+  copy-paste), flexible timber-frame grammar across dynasties and regions, unified-material roof tiling (zero flat zebra noise),
+  smooth concave curvature & corner lift, clean logical column grids, and pragmatic visual/structural auditing (中式古建专精、
+  飞檐厚度引擎级按比例自适应、一对多共性学习防僵化、小建筑轻盈薄檐与大殿五层重椽自适应、跨朝代灵活法式、真凹凸瓦垄、规范柱网、务实审图).
 ---
 
-# Ouranos Style · Chinese Architecture — 中式古建与东方园林专精 (v1.1.0 弹性比例版)
+# Ouranos Style · Chinese Architecture — 中式古建与东方园林专精 (v1.1.1 弹性比例·共性归纳版)
 
-面向 **Ouranos v1.1.0 Pro MCP（49 工具）** 的中式古建与东方园林专精技能。本技能强调**设计原则与比例意识，而非死板教条**：所有构造手法（飞檐厚度、椽望层数、斗拱体量、瓦垄起伏、工具选型）都应**随建筑体量、朝代与地域气质弹性缩放**，一切以**实图视觉美感、结构逻辑与尺度协调**为最高标准。
+面向 **Ouranos v1.1.1 Pro MCP（49 工具）** 的中式古建与东方园林专精技能。本技能强调**一对多共性学习与比例意识，而非死板查表教条**：开工前可用 `ouranos_template(action="study_cluster", tree_path="east_asian_arch", count=5, preview=true)` 一次观摩多个同族样本并提炼共性基因与变化轴（**绝不直接照搬单一模板**）；所有构造手法（飞檐厚度、椽望层数、斗拱体量、瓦垄起伏、工具选型）都应**随建筑体量、朝代与地域气质弹性缩放**（v1.1.1 `east_asian_roof` 与 `audit_chinese` 已在引擎层原生实现 `small_thin_eave` / `medium_single_rafter` / `large_five_layer` 三档默认尺度自适应！），一切以**实图视觉美感、结构逻辑与尺度协调**为最高标准。
 
 ---
 

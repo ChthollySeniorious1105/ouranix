@@ -1,0 +1,481 @@
+#![recursion_limit = "512"]
+
+mod affordance;
+mod anim_tex;
+mod arch_geom;
+mod color_gradient;
+mod custom_heads;
+mod enclosure;
+mod export_blueprint_html;
+mod export_datapack;
+mod export_glb;
+mod export_html;
+mod export_mca;
+mod gpu;
+mod import_world;
+mod interior;
+mod library;
+mod macro_arch;
+mod mapart;
+mod mc_version;
+mod mcp;
+mod mesher;
+mod micro_details;
+mod mod_models;
+mod mods;
+mod ops;
+mod ops_geom;
+mod ops_gothic;
+mod palette;
+mod plan_terrain;
+mod projects;
+mod raycast;
+mod resolve;
+mod resource_pack;
+mod sculpt_tools;
+mod server;
+mod studio_render;
+mod subvoxel;
+mod text_vision;
+mod variants;
+mod vector_search;
+mod vision;
+mod vision_v2;
+mod world;
+
+use clap::{Parser, Subcommand};
+use projects::WorkflowManager;
+use server::{build_router, AppState};
+use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+#[derive(Parser)]
+#[command(
+    name = "ouranos",
+    version,
+    about = concat!("Ouranos v", env!("CARGO_PKG_VERSION"), " Pro — Cinematic GPU Render Studio Pro Max + MC 1.20.1/1.21.1/1.21.11/26.3 & Litematica v7 + GLB 3D Mesh + Survival BOM + 3D Voxel Brush + Auto-Build Datapack + 49-Tool MCP + Artismix (Windows & macOS)")
+)]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Option<Commands>,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Run live Ouranos multi-workflow Rust engine + Hardware GPU Offload + Artismix 3D viewport + MCP HTTP (/mcp)
+    Serve {
+        #[arg(long, default_value_t = 7860)]
+        port: u16,
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        /// Disable automatic hardware GPU compute offload and force pure CPU Rayon fallback
+        #[arg(long, default_value_t = false)]
+        no_gpu: bool,
+    },
+    /// Run MCP Stdio transport bridge (supports newline-JSON & Content-Length framing for any Stdio MCP harness)
+    McpStdio {
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value_t = 7860)]
+        port: u16,
+        /// Optional dedicated workflow/world ID so multiple agents build in parallel!
+        #[arg(long)]
+        world: Option<String>,
+    },
+    /// Print ready-to-use MCP configuration snippets (all | claude | codex | cursor | windsurf | gemini | opencode | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio)
+    Setup {
+        #[arg(default_value = "all")]
+        client: String,
+        #[arg(long, default_value_t = 7860)]
+        port: u16,
+        #[arg(long)]
+        world: Option<String>,
+    },
+}
+
+/// Resolve runtime root directory cleanly:
+/// ALWAYS prefer `exe.parent()` first so portable release bundles stay 100% self-contained!
+fn resolve_root_dir() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(p0) = exe.parent() {
+            if p0.join("assets").is_dir() {
+                return p0.to_path_buf();
+            }
+        }
+        if let Some(p2) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
+            if p2.join("assets").is_dir() {
+                return p2.to_path_buf();
+            }
+        }
+    }
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+fn print_setup(client: &str, port: u16, world: Option<&str>) {
+    let default_exe = if cfg!(windows) { "ouranos.exe" } else { "./ouranos" };
+    let exe_s = std::env::current_exe()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| default_exe.to_string());
+    let exe_esc = exe_s.replace('\\', "\\\\");
+    let qs = world.map(|w| format!("?world={}", w)).unwrap_or_default();
+    let http_url = format!("http://127.0.0.1:{}/mcp{}", port, qs);
+    let sse_url = format!("http://127.0.0.1:{}/sse{}", port, qs);
+    let w_arg = world
+        .map(|w| format!(", \"--world\", \"{}\"", w))
+        .unwrap_or_default();
+    let c = client.trim().to_lowercase();
+    let show_all = c.is_empty() || c == "all";
+    let mut matched = false;
+
+    if show_all || c == "http" || c == "sse" || c == "stdio" {
+        matched = true;
+        println!("\n=== 通用 MCP 接入端点（支持任意兼容 MCP 协议的 CLI / IDE / Agent Harness） ===");
+        println!("  Streamable HTTP (2025-03-26 / 2025-06-18 / 2025-11-25): {}", http_url);
+        println!("  Legacy SSE      (2024-11-05):                           {}", sse_url);
+        println!(
+            "  Stdio Bridge    (任意 Stdio 客户端):                     {} mcp-stdio --port {}{}",
+            exe_s,
+            port,
+            world.map(|w| format!(" --world {}", w)).unwrap_or_default()
+        );
+    }
+    if show_all || c == "claude" || c == "claudecode" || c == "claude-code" {
+        matched = true;
+        println!("\n=== Claude Code (CLI / .mcp.json) ===");
+        println!("HTTP 一键挂载: claude mcp add --transport http ouranos {}", http_url);
+        println!(
+            "或项目 .mcp.json (Stdio):\n{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"command\": \"{}\",\n      \"args\": [\"mcp-stdio\", \"--port\", \"{}\"{}]\n    }}\n  }}\n}}",
+            exe_esc, port, w_arg
+        );
+    }
+    if show_all || c == "codex" || c == "openai-codex" {
+        matched = true;
+        println!("\n=== OpenAI Codex CLI (~/.codex/config.toml) ===");
+        println!("[mcp_servers.ouranos]\nurl = \"{}\"", http_url);
+        println!(
+            "\n# 或 Stdio 方式:\n[mcp_servers.ouranos]\ncommand = \"{}\"\nargs = [\"mcp-stdio\", \"--port\", \"{}\"{}]",
+            exe_esc, port, w_arg
+        );
+    }
+    if show_all || c == "cursor" || c == "windsurf" || c == "trae" {
+        matched = true;
+        println!("\n=== Cursor (~/.cursor/mcp.json) / Windsurf / Trae ===");
+        println!(
+            "{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            http_url
+        );
+        println!("# 若旧版本仅支持 SSE，将 url 改为: {}", sse_url);
+    }
+    if show_all || c == "gemini" || c == "gemini-cli" {
+        matched = true;
+        println!("\n=== Gemini CLI (~/.gemini/settings.json) ===");
+        println!(
+            "{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"httpUrl\": \"{}\"\n    }}\n  }}\n}}",
+            http_url
+        );
+    }
+    if show_all || c == "opencode" {
+        matched = true;
+        println!("\n=== OpenCode (opencode.json) ===");
+        println!(
+            "{{\n  \"mcp\": {{\n    \"ouranos\": {{\n      \"type\": \"remote\",\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            http_url
+        );
+    }
+    if show_all || c == "vscode" || c == "copilot" {
+        matched = true;
+        println!("\n=== VS Code / GitHub Copilot (.vscode/mcp.json) ===");
+        println!(
+            "{{\n  \"servers\": {{\n    \"ouranos\": {{\n      \"type\": \"http\",\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            http_url
+        );
+    }
+    if show_all || c == "cline" || c == "roo" || c == "roo-code" || c == "kilo" || c == "kilo-code" {
+        matched = true;
+        println!("\n=== Cline / Roo Code / Kilo Code ===");
+        println!(
+            "{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"type\": \"streamableHttp\",\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            http_url
+        );
+        println!("# 若选择 SSE 类型，使用 url: {}", sse_url);
+    }
+    if show_all || c == "claude-desktop" || c == "desktop" || c == "zed" || c == "continue" {
+        matched = true;
+        println!("\n=== Claude Desktop / Zed / Continue (Stdio Bridge) ===");
+        println!(
+            "{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"command\": \"{}\",\n      \"args\": [\"mcp-stdio\", \"--port\", \"{}\"{}]\n    }}\n  }}\n}}",
+            exe_esc, port, w_arg
+        );
+    }
+    if show_all || c == "cherry" || c == "cherry-studio" {
+        matched = true;
+        println!("\n=== Cherry Studio ===");
+        println!("类型选择 Streamable HTTP，URL 填写: {}", http_url);
+        println!("或类型选择 SSE，URL 填写:          {}", sse_url);
+    }
+    if show_all || c == "antigravity" || c == "agy" {
+        matched = true;
+        println!("\n=== Antigravity (~/.gemini/config/mcp_config.json) ===");
+        println!(
+            "{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            http_url
+        );
+    }
+    if !matched {
+        println!(
+            "未识别的客户端名称 `{}`。可选: all | claude | codex | cursor | windsurf | gemini | opencode | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio",
+            client
+        );
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    let cli = Cli::parse();
+    let root = resolve_root_dir();
+
+    match cli.cmd.unwrap_or(Commands::Serve {
+        port: 7860,
+        host: "127.0.0.1".to_string(),
+        no_gpu: false,
+    }) {
+        Commands::Serve { port, host, no_gpu } => {
+            let assets_dir = root.join("assets");
+            let exports_dir = root.join("exports");
+            let projects_dir = root.join("projects");
+            let mods_dir = root.join("mods");
+            let library_dir = root.join("library");
+            let web_dir = root.join("web");
+            std::fs::create_dir_all(&exports_dir).ok();
+            std::fs::create_dir_all(&projects_dir).ok();
+            std::fs::create_dir_all(&mods_dir).ok();
+            std::fs::create_dir_all(&library_dir).ok();
+
+            let gpu_st = gpu::init_gpu(&assets_dir, !no_gpu);
+            let mod_reg = mods::ModRegistry::init(assets_dir.clone(), mods_dir);
+            let boot_mod_count = mod_reg.mods.len();
+            let boot_mod_blocks = mod_reg.blocks.len();
+            let boot_custom_heads = mod_reg.custom_heads.len();
+            if boot_mod_count > 0 || boot_custom_heads > 0 || mod_reg.active_resource_pack.is_some() {
+                gpu::reload_gpu_atlas(&mod_reg.atlas_rgba, mod_reg.grid_cols, mod_reg.tile_px, mod_reg.atlas_px);
+            }
+            let lib_mgr = library::AssetLibrary::init(library_dir, assets_dir.clone(), Some(&mod_reg));
+            let boot_lib_count = lib_mgr.index.len();
+            let mods = Arc::new(RwLock::new(mod_reg));
+            let library = Arc::new(RwLock::new(lib_mgr));
+            let workflows = WorkflowManager::init(assets_dir.clone(), projects_dir, mods.clone());
+            let state = Arc::new(AppState {
+                workflows,
+                mods,
+                library,
+                sse_sessions: Arc::new(RwLock::new(std::collections::HashMap::new())),
+                studio_jobs: Arc::new(RwLock::new(std::collections::HashMap::new())),
+                assets_dir,
+                exports_dir,
+                web_dir,
+                port,
+            });
+
+            // Background idle crash-recovery autosave (runs every 30s; snapshots modified worlds idle >= 15s)
+            let state_auto = state.clone();
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+                tick.tick().await;
+                loop {
+                    tick.tick().await;
+                    let st = state_auto.clone();
+                    let _ = tokio::task::spawn_blocking(move || st.workflows.run_idle_autosave_pass(15)).await;
+                }
+            });
+
+            let app = build_router(state);
+            let addr = format!("{}:{}", host, port);
+            let listener = tokio::net::TcpListener::bind(&addr)
+                .await
+                .unwrap_or_else(|e| panic!("Failed to bind {}: {}", addr, e));
+            let gpu_label = if gpu_st.enabled {
+                format!("ENABLED ({} via {} · {})", gpu_st.adapter_name, gpu_st.backend, gpu_st.device_type)
+            } else {
+                "CPU Rayon Fallback".to_string()
+            };
+            println!(
+                "Ouranos v{} Open Source + Artismix running at http://{}/ (MCP HTTP: http://{}/mcp | MCP SSE: http://{}/sse | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
+                env!("CARGO_PKG_VERSION"),
+                addr,
+                addr,
+                addr,
+                gpu_label,
+                boot_mod_count,
+                boot_mod_blocks,
+                boot_lib_count
+            );
+            axum::serve(listener, app).await.unwrap();
+        }
+        Commands::McpStdio { host, port, world } => {
+            use tokio::io::AsyncReadExt;
+            let mut reader = BufReader::new(tokio::io::stdin());
+            let mut stdout = tokio::io::stdout();
+            let path = match world {
+                Some(ref w) if !w.trim().is_empty() => format!("/mcp?world={}", w.trim()),
+                _ => "/mcp".to_string(),
+            };
+            let mut line_buf = String::new();
+            loop {
+                line_buf.clear();
+                let n = match reader.read_line(&mut line_buf).await {
+                    Ok(0) => break,
+                    Ok(n) => n,
+                    Err(_) => break,
+                };
+                if n == 0 {
+                    break;
+                }
+                let trimmed = line_buf.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+
+                // Auto-detect LSP Content-Length framing vs MCP newline-delimited JSON-RPC!
+                let (payload, use_content_length) = if let Some(cl_str) = trimmed
+                    .strip_prefix("Content-Length:")
+                    .or_else(|| trimmed.strip_prefix("content-length:"))
+                {
+                    let len: usize = match cl_str.trim().parse() {
+                        Ok(v) if v <= 64 * 1024 * 1024 => v,
+                        _ => continue,
+                    };
+                    // Drain remaining HTTP/LSP headers until blank line
+                    loop {
+                        let mut hdr = String::new();
+                        match reader.read_line(&mut hdr).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) if hdr.trim().is_empty() => break,
+                            Ok(_) => {}
+                        }
+                    }
+                    let mut body_bytes = vec![0u8; len];
+                    if reader.read_exact(&mut body_bytes).await.is_err() {
+                        break;
+                    }
+                    (String::from_utf8_lossy(&body_bytes).into_owned(), true)
+                } else {
+                    (trimmed.to_string(), false)
+                };
+
+                let resp_str = match post_local_mcp(&host, port, &path, &payload).await {
+                    Ok(body) => body,
+                    Err(e) => {
+                        // Never silently hang on connection refused: return JSON-RPC error if request has an `id`!
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&payload) {
+                            if let Some(id) = v.get("id") {
+                                serde_json::json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "error": {
+                                        "code": -32002,
+                                        "message": format!(
+                                            "Cannot reach Ouranos engine at {}:{}{}: {}. Please start Ouranos first (start_artismix.bat / start_artismix.command / ouranos serve --port {}).",
+                                            host, port, path, e, port
+                                        )
+                                    }
+                                })
+                                .to_string()
+                            } else {
+                                String::new()
+                            }
+                        } else {
+                            String::new()
+                        }
+                    }
+                };
+
+                let out = resp_str.trim();
+                if !out.is_empty() {
+                    if use_content_length {
+                        let frame = format!("Content-Length: {}\r\n\r\n{}", out.len(), out);
+                        let _ = stdout.write_all(frame.as_bytes()).await;
+                    } else {
+                        let _ = stdout.write_all(out.as_bytes()).await;
+                        let _ = stdout.write_all(b"\n").await;
+                    }
+                    let _ = stdout.flush().await;
+                }
+            }
+        }
+        Commands::Setup { client, port, world } => {
+            print_setup(&client, port, world.as_deref());
+        }
+    }
+}
+
+fn decode_http_chunked(raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while pos < raw.len() {
+        let Some(rel_end) = raw[pos..].windows(2).position(|w| w == b"\r\n") else {
+            break;
+        };
+        let size_line = String::from_utf8_lossy(&raw[pos..pos + rel_end]);
+        let hex_part = size_line.split(';').next().unwrap_or("").trim();
+        let Ok(chunk_len) = usize::from_str_radix(hex_part, 16) else {
+            break;
+        };
+        pos += rel_end + 2;
+        if chunk_len == 0 {
+            break;
+        }
+        let end = (pos + chunk_len).min(raw.len());
+        out.extend_from_slice(&raw[pos..end]);
+        pos = end;
+        if pos + 2 <= raw.len() && &raw[pos..pos + 2] == b"\r\n" {
+            pos += 2;
+        }
+    }
+    out
+}
+
+async fn post_local_mcp(host: &str, port: u16, path: &str, body: &str) -> std::io::Result<String> {
+    use tokio::io::AsyncReadExt;
+    let mut stream = tokio::net::TcpStream::connect((host, port)).await?;
+    let req = format!(
+        "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        path,
+        host,
+        port,
+        body.len(),
+        body
+    );
+    stream.write_all(req.as_bytes()).await?;
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).await?;
+    let Some(hdr_end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return Ok(String::new());
+    };
+    let headers_str = String::from_utf8_lossy(&raw[..hdr_end]);
+    let status_line = headers_str.lines().next().unwrap_or("");
+    if status_line.contains(" 202 ") || status_line.contains(" 204 ") {
+        return Ok(String::new());
+    }
+    let is_chunked = headers_str
+        .lines()
+        .any(|l| l.to_ascii_lowercase().starts_with("transfer-encoding:") && l.to_ascii_lowercase().contains("chunked"));
+    let body_bytes = &raw[hdr_end + 4..];
+    if is_chunked {
+        Ok(String::from_utf8_lossy(&decode_http_chunked(body_bytes)).into_owned())
+    } else {
+        Ok(String::from_utf8_lossy(body_bytes).into_owned())
+    }
+}
+
+#[cfg(test)]
+mod main_tests {
+    use super::decode_http_chunked;
+
+    #[test]
+    fn test_decode_http_chunked_for_mcp_stdio() {
+        let raw = b"7\r\n{\"ok\":t\r\n5\r\nrue}\n\r\n0\r\n\r\n";
+        let decoded = decode_http_chunked(raw);
+        assert_eq!(String::from_utf8(decoded).unwrap(), "{\"ok\":true}\n");
+    }
+}

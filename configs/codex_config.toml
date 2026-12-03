@@ -1,0 +1,9 @@
+# OpenAI Codex CLI (~/.codex/config.toml)
+# 方式 1：Streamable HTTP 直连（推荐，可同时指向不同 ?world=<id> 并行施工！）
+[mcp_servers.ouranos]
+url = "http://127.0.0.1:7860/mcp"
+
+# 方式 2：Stdio 桥接（若环境仅支持 stdio MCP）
+# [mcp_servers.ouranos]
+# command = "C:\\Path\\To\\ouranos\\ouranos.exe"
+# args = ["mcp-stdio", "--port", "7860"]

@@ -1,0 +1,44 @@
+Ouranos Source-Available License
+
+Copyright (c) 2026 ChthollySeniorious1105. All rights reserved.
+
+1. Grant of License (Personal & Educational Use)
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this source code and associated documentation files (the "Software"), to:
+  (a) View, study, and modify the source code;
+  (b) Compile and build the Software from source code solely for your own
+      personal, non-commercial, or educational use;
+  (c) Submit bug reports, patches, and pull requests to the official repository.
+
+2. Restrictions
+Unless you have obtained a separate written commercial license or purchased an
+official distribution license from the copyright holder, you may NOT:
+  (a) Redistribute, sell, rent, lease, sublicense, or otherwise make available
+      any pre-compiled binaries, installers, or executable packages built from
+      this Software (whether built by you or by a third party) to others;
+  (b) Use the Software, or any derivative work based on it, to build or offer
+      a competing commercial product or paid service;
+  (c) Remove, alter, or obscure any copyright, trademark, or license notices
+      included in the Software.
+
+3. Official Pre-Built Releases
+Official pre-compiled binaries, installers, signed packages, and related
+services are distributed exclusively by the copyright holder through official
+channels under separate purchase terms. Purchasing an official release grants
+you a license to use the pre-built binary in accordance with the purchase terms
+and supports the ongoing development of the Software.
+
+4. Contributions
+By submitting a pull request or other contribution to this repository, you
+agree that your contribution is licensed to the copyright holder under the
+terms of this License and may be included in both the source repository and
+official paid releases.
+
+5. Disclaimer of Warranty & Limitation of Liability
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

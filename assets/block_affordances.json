@@ -1,0 +1,4279 @@
+{
+  "version": "1.0.8",
+  "entries": [
+    {
+      "id": "minecraft:loom",
+      "name_zh": "织布机（空书架/木格柜）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk",
+        "by_face/empty_shelf"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "空书架格 / 药柜格 / 展品壁龛（背面朝外）",
+          "label_en": "empty_bookshelf_cubby",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x3"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "back",
+          "state": "loom[facing=south]",
+          "metaphor_zh": "背面朝外露出两格空木书架，与 bookshelf 混拼出真实虚实书柜！",
+          "metaphor_en": "exposed_back_empty_shelf",
+          "fits_scale": "micro|standard"
+        },
+        {
+          "face": "side",
+          "state": "loom[facing=east]",
+          "metaphor_zh": "侧面深木竖条纹可作百叶柜门或中式博古架侧板",
+          "metaphor_en": "louvered_cabinet_side",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "loom",
+        "bookshelf",
+        "empty_shelf",
+        "cabinet",
+        "空书架",
+        "壁龛",
+        "木格"
+      ]
+    },
+    {
+      "id": "minecraft:barrel",
+      "name_zh": "木桶（护墙板/梁头/酒窖桶）",
+      "tree_paths": [
+        "by_role/surface_face/wood_panel",
+        "by_role/furniture_prop/container_basin",
+        "by_face/wood_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "wood_panel",
+          "label_zh": "无铁箍深云杉护墙板 / 吊顶藻井板（底面朝外）",
+          "label_en": "clean_wood_wainscot_ceiling",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..6x4"
+        },
+        {
+          "role": "container_basin",
+          "label_zh": "酒馆橡木桶 / 港口货桶 / 阁楼储物桶",
+          "label_en": "tavern_wine_barrel",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "bottom",
+          "state": "barrel[facing=north]",
+          "metaphor_zh": "底面朝外是无铁箍拼接云杉木板，极佳的室内护墙板与厨房柜门！",
+          "metaphor_en": "clean_spruce_cabinet_bottom",
+          "fits_scale": "micro|standard"
+        },
+        {
+          "face": "top",
+          "state": "barrel[facing=up]",
+          "metaphor_zh": "顶面带拉手圆孔可作地板地窖暗门或货箱盖",
+          "metaphor_en": "cellar_hatch_lid",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "barrel",
+        "wainscot",
+        "cabinet",
+        "wine",
+        "tavern",
+        "木桶",
+        "护墙板",
+        "柜门",
+        "酒窖"
+      ]
+    },
+    {
+      "id": "minecraft:blast_furnace",
+      "name_zh": "高炉（工业铆钉铁板/配电柜）",
+      "tree_paths": [
+        "by_role/surface_face/metal_plate_vent",
+        "by_role/mechanical_industrial/gauge_panel",
+        "by_face/metal_vent"
+      ],
+      "metaphors": [
+        {
+          "role": "metal_plate_vent",
+          "label_zh": "铆钉工业铁板 / 蒸汽机壳 / 装甲墙面（背面或侧面朝外）",
+          "label_en": "riveted_industrial_steel_plate",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..4x3"
+        },
+        {
+          "role": "gauge_panel",
+          "label_zh": "壁炉炉口 / 铁匠铺鼓风灶 / 蒸汽机进风口",
+          "label_en": "forge_firebox_grille",
+          "scale": "micro|standard",
+          "fits_span": "1x1..2x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "blast_furnace[facing=north]",
+          "metaphor_zh": "侧面四格对称铆钉灰铁板，赛博/蒸汽/工业配电墙神砖！",
+          "metaphor_en": "riveted_four_panel_steel",
+          "fits_scale": "micro|standard"
+        },
+        {
+          "face": "top",
+          "state": "blast_furnace[facing=north]",
+          "metaphor_zh": "顶面光滑石铁镶边可作工业控制台台面",
+          "metaphor_en": "industrial_countertop",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "blast_furnace",
+        "steel",
+        "rivet",
+        "industrial",
+        "steampunk",
+        "cyberpunk",
+        "铆钉铁板",
+        "配电柜",
+        "高炉"
+      ]
+    },
+    {
+      "id": "minecraft:smoker",
+      "name_zh": "烟熏炉（石砌烤炉/木石地砖）",
+      "tree_paths": [
+        "by_role/surface_face/parquet_tile",
+        "by_role/furniture_prop/table_top",
+        "by_face/parquet_tile"
+      ],
+      "metaphors": [
+        {
+          "role": "parquet_tile",
+          "label_zh": "十字嵌木石砖 / 阁楼木框地砖（顶面朝上）",
+          "label_en": "wood_framed_stone_floor_tile",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x4"
+        },
+        {
+          "role": "table_top",
+          "label_zh": "乡村面包烤炉 / 灶台壁炉芯",
+          "label_en": "rustic_bread_oven",
+          "scale": "micro|standard",
+          "fits_span": "1x1..2x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "smoker[facing=north]",
+          "metaphor_zh": "顶面圆孔石砖可作地漏、茶炉炭口或工业排风井！",
+          "metaphor_en": "floor_drain_or_vent_hole",
+          "fits_scale": "micro|standard"
+        },
+        {
+          "face": "bottom",
+          "state": "smoker[facing=north]",
+          "metaphor_zh": "底面为素净平滑石框地砖",
+          "metaphor_en": "clean_stone_border_tile",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "smoker",
+        "oven",
+        "drain",
+        "kitchen",
+        "cottage",
+        "烟熏炉",
+        "烤炉",
+        "地漏"
+      ]
+    },
+    {
+      "id": "minecraft:furnace",
+      "name_zh": "熔炉（工业通风口/石砌壁炉）",
+      "tree_paths": [
+        "by_role/surface_face/parquet_tile",
+        "by_role/lighting_heat/hearth_glow",
+        "by_face/parquet_tile"
+      ],
+      "metaphors": [
+        {
+          "role": "parquet_tile",
+          "label_zh": "平滑石框井盖 / 灰石地砖（顶面露出）",
+          "label_en": "smooth_framed_stone_tile",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x4"
+        },
+        {
+          "role": "hearth_glow",
+          "label_zh": "中世纪厨灶 / 炼铁炉口",
+          "label_en": "medieval_hearth_oven",
+          "scale": "micro|standard",
+          "fits_span": "1x1..2x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "furnace[facing=north]",
+          "metaphor_zh": "顶面十字切缝石板作现代灰石地砖或人行道铺装",
+          "metaphor_en": "crisp_stone_paving_top",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "furnace",
+        "oven",
+        "hearth",
+        "paving",
+        "熔炉",
+        "灶台",
+        "石板"
+      ]
+    },
+    {
+      "id": "minecraft:smithing_table",
+      "name_zh": "锻造台（黑铁台面/铁匠案板）",
+      "tree_paths": [
+        "by_role/surface_face/metal_plate_vent",
+        "by_role/furniture_prop/table_top",
+        "by_face/metal_vent"
+      ],
+      "metaphors": [
+        {
+          "role": "table_top",
+          "label_zh": "黑铁工业台面 / 现代深灰厨房中岛台（顶面露出）",
+          "label_en": "matte_dark_iron_countertop",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x1"
+        },
+        {
+          "role": "metal_plate_vent",
+          "label_zh": "重工业黑铁壁板 / 工具墙",
+          "label_en": "dark_workshop_panel",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "smithing_table",
+          "metaphor_zh": "顶面磨砂黑铁板，现代极简厨房中岛台与赛博控制台绝配！",
+          "metaphor_en": "matte_black_metal_counter",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "smithing_table",
+        "counter",
+        "black_metal",
+        "kitchen",
+        "modern",
+        "cyberpunk",
+        "黑铁台面",
+        "中岛台"
+      ]
+    },
+    {
+      "id": "minecraft:cartography_table",
+      "name_zh": "制图台（深木护墙/航海书案）",
+      "tree_paths": [
+        "by_role/surface_face/wood_panel",
+        "by_role/furniture_prop/reading_desk",
+        "by_face/wood_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "reading_desk",
+          "label_zh": "航海图桌 / 建筑师制图案 / 军情沙盘",
+          "label_en": "nautical_map_drafting_desk",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x2"
+        },
+        {
+          "role": "wood_panel",
+          "label_zh": "深色橡木嵌框护墙板（背面/无图侧朝外）",
+          "label_en": "dark_oak_framed_wainscot",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "cartography_table",
+          "metaphor_zh": "顶面天然展开世界地图，作书房地图桌、港口调度台或领主战术桌！",
+          "metaphor_en": "map_table_top",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "cartography_table",
+        "map",
+        "study",
+        "nautical",
+        "制图台",
+        "地图桌",
+        "护墙"
+      ]
+    },
+    {
+      "id": "minecraft:fletching_table",
+      "name_zh": "制箭台（白桦木框墙/工作案）",
+      "tree_paths": [
+        "by_role/surface_face/wood_panel",
+        "by_role/furniture_prop/table_top",
+        "by_face/wood_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "wood_panel",
+          "label_zh": "明亮白桦木护墙板 / 日式清漆木格（顶面露出）",
+          "label_en": "bright_birch_wood_panel",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x3"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "fletching_table",
+          "metaphor_zh": "顶面浅黄干净白桦木拼板，极简日式桌面与天花板暗饰！",
+          "metaphor_en": "clean_birch_tabletop",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "fletching_table",
+        "birch",
+        "japanese",
+        "minimalist",
+        "制箭台",
+        "白桦木面"
+      ]
+    },
+    {
+      "id": "minecraft:crafter",
+      "name_zh": "合成器（赛博机械面板/排风百叶）",
+      "tree_paths": [
+        "by_role/surface_face/metal_plate_vent",
+        "by_role/mechanical_industrial/gauge_panel",
+        "by_face/metal_vent"
+      ],
+      "metaphors": [
+        {
+          "role": "gauge_panel",
+          "label_zh": "3×3 网格工业控制台 / 服务器机柜正面 / 赛博终端",
+          "label_en": "cyber_server_grid_console",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x3"
+        },
+        {
+          "role": "metal_plate_vent",
+          "label_zh": "红石精密机械盒 / 蒸汽机齿轮箱",
+          "label_en": "precision_machine_housing",
+          "scale": "micro|standard",
+          "fits_span": "1x1..2x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "crafter[orientation=north_up]",
+          "metaphor_zh": "顶面 3×3 机械格栅作实验室仪器台、服务器机箱或工业通风口！",
+          "metaphor_en": "grid_vent_or_server_top",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "crafter",
+        "server",
+        "cyberpunk",
+        "scifi",
+        "console",
+        "合成器",
+        "服务器",
+        "控制台"
+      ]
+    },
+    {
+      "id": "minecraft:observer",
+      "name_zh": "侦测器（摄像头/工业仪表/红石指示灯）",
+      "tree_paths": [
+        "by_role/mechanical_industrial/gauge_panel",
+        "by_role/surface_face/metal_plate_vent",
+        "by_face/metal_vent"
+      ],
+      "metaphors": [
+        {
+          "role": "gauge_panel",
+          "label_zh": "监控探头 / 赛博扫描眼 / 蒸汽压力表 / 音响单元",
+          "label_en": "camera_lens_or_speaker_unit",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        },
+        {
+          "role": "metal_plate_vent",
+          "label_zh": "配电箱红灯指示面（背面朝外）",
+          "label_en": "red_indicator_breaker_back",
+          "scale": "micro|standard",
+          "fits_span": "1x1..2x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "back",
+          "state": "observer[facing=south]",
+          "metaphor_zh": "背面带红色 LED 信号点，作服务器机柜指示灯或开关面板！",
+          "metaphor_en": "red_led_status_panel",
+          "fits_scale": "micro|standard"
+        },
+        {
+          "face": "side",
+          "state": "observer[facing=north]",
+          "metaphor_zh": "侧面箭头灰石纹作精密金属管道接驳面",
+          "metaphor_en": "arrow_tech_conduit_side",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "observer",
+        "camera",
+        "sensor",
+        "led",
+        "cyberpunk",
+        "侦测器",
+        "摄像头",
+        "指示灯"
+      ]
+    },
+    {
+      "id": "minecraft:dispenser",
+      "name_zh": "发射器（炮口/管道喷口/通风孔）",
+      "tree_paths": [
+        "by_role/mechanical_industrial/gauge_panel",
+        "by_role/surface_face/metal_plate_vent"
+      ],
+      "metaphors": [
+        {
+          "role": "gauge_panel",
+          "label_zh": "船炮炮口 / 城墙排水口 / 蒸汽排气管口 / 饮水机出水口",
+          "label_en": "cannon_muzzle_or_drain_spout",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "dispenser[facing=north]",
+          "metaphor_zh": "圆形黑孔朝外作古堡炮眼、挡土墙泄水孔或工业排风管口！",
+          "metaphor_en": "round_muzzle_or_weep_hole",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "dispenser",
+        "cannon",
+        "drain",
+        "weep_hole",
+        "pipe",
+        "发射器",
+        "炮口",
+        "排水孔"
+      ]
+    },
+    {
+      "id": "minecraft:dropper",
+      "name_zh": "投掷器（排水口/信箱投口/排气口）",
+      "tree_paths": [
+        "by_role/mechanical_industrial/gauge_panel",
+        "by_role/surface_face/metal_plate_vent"
+      ],
+      "metaphors": [
+        {
+          "role": "gauge_panel",
+          "label_zh": "微笑投递口 / 邮筒槽 / 现代排气扇口",
+          "label_en": "mail_slot_or_vent_port",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "dropper[facing=north]",
+          "metaphor_zh": "宽口石孔朝外作石砌壁炉通风口或工业排气口！",
+          "metaphor_en": "stone_vent_opening",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "dropper",
+        "vent",
+        "mail",
+        "投掷器",
+        "排气口"
+      ]
+    },
+    {
+      "id": "minecraft:piston",
+      "name_zh": "活塞（木石桌腿/机械液压缸）",
+      "tree_paths": [
+        "by_role/furniture_prop/table_top",
+        "by_role/mechanical_industrial/gauge_panel",
+        "by_face/wood_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "table_top",
+          "label_zh": "带金属包边精致木桌面（顶面朝上）",
+          "label_en": "metal_trimmed_wood_tabletop",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x2"
+        },
+        {
+          "role": "gauge_panel",
+          "label_zh": "蒸汽液压柱 / 工业冲压缸",
+          "label_en": "hydraulic_piston_cylinder",
+          "scale": "micro|standard",
+          "fits_span": "1x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "piston[facing=up]",
+          "metaphor_zh": "顶面整洁浅木方框，单格即可当高级咖啡小圆桌或木质底座！",
+          "metaphor_en": "clean_framed_wood_table",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "piston",
+        "table",
+        "hydraulic",
+        "steampunk",
+        "活塞",
+        "液压",
+        "桌面"
+      ]
+    },
+    {
+      "id": "minecraft:sticky_piston",
+      "name_zh": "粘性活塞（苔藓桌面/生化管道）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_role/mechanical_industrial/gauge_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "gauge_panel",
+          "label_zh": "奇幻炼金液槽 / 赛博生化反应筒",
+          "label_en": "alchemy_bio_vat_cylinder",
+          "scale": "micro|standard",
+          "fits_span": "1x1..2x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "sticky_piston[facing=up]",
+          "metaphor_zh": "顶面绿渍木框可作长满青苔的古旧栈桥木板或炼金实验台！",
+          "metaphor_en": "mossy_timber_or_bio_top",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "sticky_piston",
+        "alchemy",
+        "moss",
+        "cyberpunk",
+        "粘性活塞",
+        "生化"
+      ]
+    },
+    {
+      "id": "minecraft:daylight_detector",
+      "name_zh": "阳光探测器（太阳能板/薄玻璃天窗/咖啡桌）",
+      "tree_paths": [
+        "by_role/furniture_prop/table_top",
+        "by_role/surface_face/parquet_tile",
+        "by_role/window_glazing"
+      ],
+      "metaphors": [
+        {
+          "role": "table_top",
+          "label_zh": "屋顶光伏太阳能板 / 超薄现代茶几 / 玻璃展柜顶（高 0.375 格）",
+          "label_en": "rooftop_solar_panel_or_low_table",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..6x4"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "daylight_detector[inverted=true]",
+          "metaphor_zh": "反转成蓝灰色即逼真屋顶太阳能电池板！默认暖白色可作日式薄塌桌或百叶格栅顶！",
+          "metaphor_en": "blue_solar_panel_or_thin_grille",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "daylight_detector",
+        "solar",
+        "modern",
+        "skylight",
+        "table",
+        "太阳能板",
+        "阳光探测器",
+        "天窗"
+      ]
+    },
+    {
+      "id": "minecraft:beehive",
+      "name_zh": "蜂箱（百叶木箱/日式格栅柜）",
+      "tree_paths": [
+        "by_role/surface_face/wood_panel",
+        "by_role/furniture_prop/container_basin",
+        "by_face/wood_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "wood_panel",
+          "label_zh": "横条木百叶箱 / 农庄养蜂箱 / 复古收音机格栅",
+          "label_en": "slatted_wood_crate_or_apiary",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "beehive[facing=north]",
+          "metaphor_zh": "正面三条细横缝极像现代木百叶柜门、复古音箱或乡村蜂箱！",
+          "metaphor_en": "slatted_louver_front",
+          "fits_scale": "micro|standard"
+        },
+        {
+          "face": "top",
+          "state": "beehive[facing=north]",
+          "metaphor_zh": "顶面平整温暖橡木拼板，极佳的木地板与柜顶材！",
+          "metaphor_en": "smooth_oak_board_top",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "beehive",
+        "apiary",
+        "louver",
+        "cabinet",
+        "wood_panel",
+        "蜂箱",
+        "百叶",
+        "木箱"
+      ]
+    },
+    {
+      "id": "minecraft:composter",
+      "name_zh": "堆肥桶（木条花槽/农庄水桶）",
+      "tree_paths": [
+        "by_role/furniture_prop/container_basin",
+        "by_role/nature_organic/foliage_moss"
+      ],
+      "metaphors": [
+        {
+          "role": "container_basin",
+          "label_zh": "空心橡木大花盆 / 农庄饲料槽 / 酒庄发酵桶",
+          "label_en": "hollow_oak_planter_tub",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "composter[level=6]",
+          "metaphor_zh": "装满 6 级腐殖土即真实深色盆栽花泥，顶上直接插树叶/花卉成大花盆！",
+          "metaphor_en": "filled_soil_planter_tub",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "composter",
+        "planter",
+        "farm",
+        "garden",
+        "堆肥桶",
+        "花槽",
+        "花盆"
+      ]
+    },
+    {
+      "id": "minecraft:jukebox",
+      "name_zh": "唱片机（黑胡桃音响/古典柜）",
+      "tree_paths": [
+        "by_role/furniture_prop/reading_desk",
+        "by_role/surface_face/wood_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "reading_desk",
+          "label_zh": "复古 Hi-Fi 落地音响 / 投币点唱机 / 深红木礼台",
+          "label_en": "vintage_hifi_speaker_or_jukebox",
+          "scale": "micro|standard",
+          "fits_span": "1x1..1x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "jukebox",
+          "metaphor_zh": "顶面唱片投槽 + 侧面红木菱纹，现代客厅音箱与酒馆点唱机绝配！",
+          "metaphor_en": "vinyl_slot_speaker_cabinet",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "jukebox",
+        "speaker",
+        "music",
+        "interior",
+        "modern",
+        "唱片机",
+        "音响"
+      ]
+    },
+    {
+      "id": "minecraft:note_block",
+      "name_zh": "音符盒（木雕格子/音响箱体）",
+      "tree_paths": [
+        "by_role/surface_face/wood_panel",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "wood_panel",
+          "label_zh": "声学木格栅墙 / 复古编织音箱 / 中式雕花木格",
+          "label_en": "acoustic_wood_speaker_grid",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x3"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "note_block",
+          "metaphor_zh": "细腻暗红木质编织格纹，适合影院吸音墙、音响与中式隔断！",
+          "metaphor_en": "woven_mahogany_acoustic_panel",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "note_block",
+        "acoustic",
+        "speaker",
+        "wood_panel",
+        "音符盒",
+        "吸音板"
+      ]
+    },
+    {
+      "id": "minecraft:target",
+      "name_zh": "标靶（练箭靶/红白警示标/屋顶彩饰）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "中世纪射箭场箭靶 / 集市救生圈 / 游乐场靶牌",
+          "label_en": "archery_target_or_lifebuoy",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "target",
+          "metaphor_zh": "红白同心圆靶面，军营演武场、港口救生圈或节庆彩饰绝佳道具！",
+          "metaphor_en": "bullseye_archery_target",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "target",
+        "archery",
+        "medieval",
+        "military",
+        "标靶",
+        "箭靶"
+      ]
+    },
+    {
+      "id": "minecraft:scaffolding",
+      "name_zh": "脚手架（竹制茶几/施工塔架/凉棚顶）",
+      "tree_paths": [
+        "by_role/furniture_prop/table_top",
+        "by_role/structural/railing_grille",
+        "by_face/woven_mat"
+      ],
+      "metaphors": [
+        {
+          "role": "table_top",
+          "label_zh": "日式竹编茶几 / 极简镂空边桌 / 工地塔架",
+          "label_en": "bamboo_tea_table_or_scaffold",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x4"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "scaffolding",
+          "metaphor_zh": "顶面金黄竹篾编织 + 四根纤细竹腿，秒变日式茶席矮桌或中式窗花格！",
+          "metaphor_en": "woven_bamboo_tea_table",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "scaffolding",
+        "bamboo",
+        "tea_table",
+        "japanese",
+        "chinese",
+        "脚手架",
+        "茶几",
+        "竹编"
+      ]
+    },
+    {
+      "id": "minecraft:chiseled_bookshelf",
+      "name_zh": "雕纹书架（真实虚实插书柜）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk",
+        "by_face/empty_shelf"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "可定制 6 格插书状态的精装书柜 / 药水架 / 货架",
+          "label_en": "custom_6slot_bookshelf_rack",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..6x4"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "chiseled_bookshelf[facing=north,slot_0_occupied=true,slot_2_occupied=true,slot_4_occupied=true]",
+          "metaphor_zh": "错落开启 0/2/4 槽位制造自然读后感，搭配 ouranos_set_block_entity 可存真书！",
+          "metaphor_en": "varied_occupied_bookshelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "chiseled_bookshelf",
+        "bookshelf",
+        "library",
+        "study",
+        "雕纹书架",
+        "书柜"
+      ]
+    },
+    {
+      "id": "minecraft:bookshelf",
+      "name_zh": "书架（藏书墙/书店货架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "满格彩色典籍书墙 / 法师塔藏书架",
+          "label_en": "full_library_book_wall",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x5"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "bookshelf",
+          "metaphor_zh": "与 loom 背面、chiseled_bookshelf 混搭避免整面死板重复！",
+          "metaphor_en": "mixed_library_wall",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "bookshelf",
+        "library",
+        "study",
+        "wizard",
+        "书架",
+        "图书馆"
+      ]
+    },
+    {
+      "id": "minecraft:lectern",
+      "name_zh": "讲台（乐谱架/展品说明牌/收腰木柱）",
+      "tree_paths": [
+        "by_role/furniture_prop/reading_desk",
+        "by_role/structural/column_base"
+      ],
+      "metaphors": [
+        {
+          "role": "reading_desk",
+          "label_zh": "教堂布道台 / 博物馆展签台 / 钢琴谱架 / 餐馆迎宾台",
+          "label_en": "pulpit_music_stand_display",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "lectern[facing=north]",
+          "metaphor_zh": "倾斜木质书托，可作餐馆菜单架、展馆说明牌或连排楼梯栏杆扶手！",
+          "metaphor_en": "sloped_reading_stand",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "lectern",
+        "pulpit",
+        "desk",
+        "museum",
+        "讲台",
+        "谱架",
+        "展台"
+      ]
+    },
+    {
+      "id": "minecraft:grindstone",
+      "name_zh": "砂轮（中世纪牛腿/马车轮/吊钩滑轮）",
+      "tree_paths": [
+        "by_role/structural/corbel_bracket",
+        "by_role/mechanical_industrial/wheel_pulley"
+      ],
+      "metaphors": [
+        {
+          "role": "corbel_bracket",
+          "label_zh": "屋檐贴墙牛腿托架 / 梁底雕花托座",
+          "label_en": "wall_corbel_bracket",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        },
+        {
+          "role": "wheel_pulley",
+          "label_zh": "马车石木车轮 / 吊机定滑轮 / 水井绞盘滚筒",
+          "label_en": "wagon_wheel_crane_pulley",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "grindstone[face=wall,facing=north]",
+          "metaphor_zh": "face=wall/ceiling/floor 三态切换：贴墙当牛腿、吊顶当滑轮、落地当车轮与绞盘！",
+          "metaphor_en": "3way_corbel_pulley_wheel",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "grindstone",
+        "corbel",
+        "wheel",
+        "pulley",
+        "winch",
+        "crane",
+        "砂轮",
+        "牛腿",
+        "车轮",
+        "滑轮"
+      ]
+    },
+    {
+      "id": "minecraft:anvil",
+      "name_zh": "铁砧（哥特收腰柱础/铁匠锻台/路灯基座）",
+      "tree_paths": [
+        "by_role/structural/column_base",
+        "by_role/furniture_prop/table_top"
+      ],
+      "metaphors": [
+        {
+          "role": "column_base",
+          "label_zh": "收腰铸铁柱础 / 路灯重基座 / 护柱铁桩",
+          "label_en": "waisted_iron_pedestal_base",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "anvil[facing=north]",
+          "metaphor_zh": "优雅收腰铸铁造型，必须落地实心承托（防重力下落），极佳的柱脚与护栏桩！",
+          "metaphor_en": "waisted_cast_iron_base",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "anvil",
+        "pedestal",
+        "column_base",
+        "blacksmith",
+        "铁砧",
+        "柱础",
+        "基座"
+      ]
+    },
+    {
+      "id": "minecraft:hopper",
+      "name_zh": "漏斗（收口烟囱帽/吊灯灯罩/柱头斗）",
+      "tree_paths": [
+        "by_role/structural/chimney_cap",
+        "by_role/structural/column_base",
+        "by_role/lighting_heat/hanging_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "chimney_cap",
+          "label_zh": "工业排烟漏斗 / 吊灯倒锥灯罩 / 排水集水斗 / 矿车装料斗",
+          "label_en": "funnel_chimney_lamp_shade",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "hopper[facing=down]",
+          "metaphor_zh": "上宽下窄深铁倒锥，可作屋檐落水斗、哥特铁灯罩或火车加水漏斗！",
+          "metaphor_en": "tapered_iron_funnel",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "hopper",
+        "chimney",
+        "funnel",
+        "gutter",
+        "industrial",
+        "漏斗",
+        "落水斗",
+        "烟囱帽"
+      ]
+    },
+    {
+      "id": "minecraft:cauldron",
+      "name_zh": "炼药锅（铁艺水钵/壁炉炭盆/洗手池）",
+      "tree_paths": [
+        "by_role/furniture_prop/container_basin",
+        "by_role/lighting_heat/hearth_glow"
+      ],
+      "metaphors": [
+        {
+          "role": "container_basin",
+          "label_zh": "铁艺洗手台 / 喷泉承水盆 / 街头铸铁花盆 / 炼金铁釜",
+          "label_en": "cast_iron_basin_sink_pot",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "cauldron",
+          "metaphor_zh": "厚重铸铁凹槽，上方配拉杆作水龙头，或插灌木叶作工业风街头大花槽！",
+          "metaphor_en": "iron_sink_or_street_planter",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "cauldron",
+        "sink",
+        "basin",
+        "alchemy",
+        "planter",
+        "炼药锅",
+        "洗手台",
+        "水钵"
+      ]
+    },
+    {
+      "id": "minecraft:bell",
+      "name_zh": "钟（黄铜吊灯/塔楼大钟/港口号钟）",
+      "tree_paths": [
+        "by_role/lighting_heat/hanging_lamp",
+        "by_role/structural/corbel_bracket"
+      ],
+      "metaphors": [
+        {
+          "role": "hanging_lamp",
+          "label_zh": "黄铜穹形吊灯 / 教堂钟楼铜钟 / 寺庙古钟 / 商铺门铃",
+          "label_en": "brass_bell_lamp_or_belfry",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "bell[attachment=ceiling]",
+          "metaphor_zh": "ceiling/single_wall/double_wall 四态悬挂，真黄铜质感配挂链绝美！",
+          "metaphor_en": "4way_brass_hanging_bell",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "bell",
+        "brass",
+        "belfry",
+        "temple",
+        "clocktower",
+        "钟",
+        "铜钟",
+        "钟楼"
+      ]
+    },
+    {
+      "id": "minecraft:brewing_stand",
+      "name_zh": "酿造台（咖啡机/炼金烧瓶/科学仪器）",
+      "tree_paths": [
+        "by_role/furniture_prop/reading_desk",
+        "by_role/mechanical_industrial/gauge_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "reading_desk",
+          "label_zh": "意式咖啡机 / 炼金蒸馏器 / 实验室玻璃烧瓶架",
+          "label_en": "espresso_machine_alchemy_rig",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "brewing_stand[has_bottle_0=true,has_bottle_1=true,has_bottle_2=true]",
+          "metaphor_zh": "三瓶全挂态在吧台当咖啡机、在实验室当化学蒸馏架！",
+          "metaphor_en": "3bottle_coffee_or_lab_stand",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "brewing_stand",
+        "coffee",
+        "alchemy",
+        "lab",
+        "酿造台",
+        "咖啡机",
+        "炼金"
+      ]
+    },
+    {
+      "id": "minecraft:decorated_pot",
+      "name_zh": "饰纹陶罐（古典花瓶/烟囱陶管/庭院缸）",
+      "tree_paths": [
+        "by_role/furniture_prop/container_basin",
+        "by_role/structural/chimney_cap"
+      ],
+      "metaphors": [
+        {
+          "role": "container_basin",
+          "label_zh": "古希腊/中式陶瓶 / 维多利亚红陶烟囱管 / 丝路香料缸",
+          "label_en": "terracotta_amphora_chimney_pot",
+          "scale": "micro|standard",
+          "fits_span": "1x1..1x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "decorated_pot",
+          "metaphor_zh": "叠放 1~2 格在烟囱顶部作英式红陶烟囱管，或放庭院墙角作储水大陶缸！",
+          "metaphor_en": "chimney_pot_or_courtyard_urn",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "decorated_pot",
+        "vase",
+        "urn",
+        "chimney",
+        "terracotta",
+        "byzantine",
+        "陶罐",
+        "花瓶",
+        "烟囱管"
+      ]
+    },
+    {
+      "id": "minecraft:heavy_core",
+      "name_zh": "沉重核心（雕花柱顶球/黑铁球饰/炮弹）",
+      "tree_paths": [
+        "by_role/structural/roof_finial",
+        "by_role/structural/column_base"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_finial",
+          "label_zh": "精雕石球柱顶饰 / 城垛护栏顶球 / 港口黑铁炮弹",
+          "label_en": "carved_stone_ball_finial",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "heavy_core",
+          "metaphor_zh": "0.5×0.5×0.5 精致雕纹小石球，置于石墙或栏杆顶端瞬间提升欧式庄园雕饰感！",
+          "metaphor_en": "half_block_carved_finial_orb",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "heavy_core",
+        "finial",
+        "orb",
+        "cannonball",
+        "沉重核心",
+        "柱顶球",
+        "炮弹"
+      ]
+    },
+    {
+      "id": "minecraft:conduit",
+      "name_zh": "潮涌核心（悬浮魔法球/水晶吊灯芯）",
+      "tree_paths": [
+        "by_role/lighting_heat/hanging_lamp",
+        "by_role/structural/roof_finial"
+      ],
+      "metaphors": [
+        {
+          "role": "hanging_lamp",
+          "label_zh": "悬浮奥术魔晶球 / 发光珍珠吊灯芯 / 航海罗盘核心",
+          "label_en": "floating_arcane_orb_lamp",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "conduit",
+          "metaphor_zh": "6×6×6 悬空发光晶体核心，奇幻魔法台与海神祭坛点睛神器！",
+          "metaphor_en": "suspended_glowing_crystal_core",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "conduit",
+        "orb",
+        "magic",
+        "fantasy",
+        "nautical",
+        "潮涌核心",
+        "魔法球"
+      ]
+    },
+    {
+      "id": "minecraft:lightning_rod",
+      "name_zh": "避雷针（细铜柱/天线/塔尖/水龙头）",
+      "tree_paths": [
+        "by_role/structural/roof_finial",
+        "by_role/mechanical_industrial/pipe_rod"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_finial",
+          "label_zh": "哥特/中式金属塔尖 / 屋顶避雷天线 / 精致铜细柱",
+          "label_en": "copper_spire_antenna_rod",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..1x4"
+        },
+        {
+          "role": "pipe_rod",
+          "label_zh": "蒸汽铜管道细弯头 / 船桅横杆 / 街灯挑臂",
+          "label_en": "thin_copper_pipe_arm",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "lightning_rod[facing=up]",
+          "metaphor_zh": "6 方向任意朝向细铜杆，横插墙面作悬臂挂钩，竖立屋顶作纤细金属宝顶！",
+          "metaphor_en": "6way_slender_copper_rod",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "lightning_rod",
+        "spire",
+        "finial",
+        "pipe",
+        "antenna",
+        "steampunk",
+        "避雷针",
+        "塔尖",
+        "天线",
+        "铜管"
+      ]
+    },
+    {
+      "id": "minecraft:end_rod",
+      "name_zh": "末地烛（现代霓虹灯管/白玉细栏杆/赛博光柱）",
+      "tree_paths": [
+        "by_role/lighting_heat/standing_lamp",
+        "by_role/structural/column_shaft"
+      ],
+      "metaphors": [
+        {
+          "role": "standing_lamp",
+          "label_zh": "现代 LED 线性灯管 / 赛博白色霓虹光条 / 水晶吊灯烛芯",
+          "label_en": "modern_led_tube_neon_bar",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..4x1"
+        },
+        {
+          "role": "column_shaft",
+          "label_zh": "欧式白玉细栏杆 / 巴洛克象牙柱芯 / 细长塔刹",
+          "label_en": "ivory_baluster_or_spire",
+          "scale": "micro|standard",
+          "fits_span": "1x1..1x3"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "end_rod[facing=up]",
+          "metaphor_zh": "6 方向发光白玉细杆，现代/赛博照明灯管与宫廷白玉细柱双栖神砖！",
+          "metaphor_en": "6way_glowing_ivory_rod",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "end_rod",
+        "neon",
+        "led",
+        "modern",
+        "cyberpunk",
+        "baluster",
+        "末地烛",
+        "灯管",
+        "细栏杆"
+      ]
+    },
+    {
+      "id": "minecraft:iron_chain",
+      "name_zh": "铁链（吊灯挂链/吊桥铁索/工业细杆）",
+      "tree_paths": [
+        "by_role/mechanical_industrial/pipe_rod",
+        "by_role/structural/railing_grille"
+      ],
+      "metaphors": [
+        {
+          "role": "pipe_rod",
+          "label_zh": "吊灯垂链 / 港口锚链 / 吊桥拉索 / 悬挑横梁拉杆（支持 X/Y/Z 三轴）",
+          "label_en": "3axis_iron_chain_cable",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..1x8"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "iron_chain[axis=y]",
+          "metaphor_zh": "axis=x/y/z 三轴通用，竖吊灯笼、横拉船索与吊桥锁链！",
+          "metaphor_en": "3axis_hanging_or_horizontal_chain",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "iron_chain",
+        "chain",
+        "cable",
+        "anchor",
+        "suspension",
+        "铁链",
+        "拉索",
+        "锚链"
+      ]
+    },
+    {
+      "id": "minecraft:copper_grate",
+      "name_zh": "铜格栅（工业防滑走道/通风花窗/蒸汽栏板）",
+      "tree_paths": [
+        "by_role/structural/railing_grille",
+        "by_role/window_glazing",
+        "by_role/surface_face/metal_plate_vent"
+      ],
+      "metaphors": [
+        {
+          "role": "railing_grille",
+          "label_zh": "蒸汽工业镂空走道板 / 拜占庭铜花窗 / 空调排风网",
+          "label_en": "industrial_catwalk_or_copper_grille",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..6x4"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "copper_grate",
+          "metaphor_zh": "全格镂空铜网格（含氧化四色），蒸汽朋克走道、拜占庭花窗与赛博散热网神砖！",
+          "metaphor_en": "open_copper_mesh_grate",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "copper_grate",
+        "grate",
+        "vent",
+        "steampunk",
+        "cyberpunk",
+        "byzantine",
+        "铜格栅",
+        "网格",
+        "走道"
+      ]
+    },
+    {
+      "id": "minecraft:copper_bulb",
+      "name_zh": "铜灯（复古工业壁灯/蒸汽信号灯/红绿灯）",
+      "tree_paths": [
+        "by_role/lighting_heat/standing_lamp",
+        "by_role/mechanical_industrial/gauge_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "standing_lamp",
+          "label_zh": "带金属格框的工业壁灯 / 蒸汽机舱指示灯 / 现代建筑嵌灯",
+          "label_en": "caged_industrial_bulkhead_lamp",
+          "scale": "micro|standard",
+          "fits_span": "1x1..2x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "copper_bulb[lit=true]",
+          "metaphor_zh": "lit=true 亮暖琥珀格框灯，lit=false 暗铜铆钉灯壳，配四阶段氧化色！",
+          "metaphor_en": "caged_copper_bulkhead_light",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "copper_bulb",
+        "lamp",
+        "industrial",
+        "steampunk",
+        "traffic",
+        "铜灯",
+        "壁灯",
+        "信号灯"
+      ]
+    },
+    {
+      "id": "minecraft:redstone_lamp",
+      "name_zh": "红石灯（暖黄格栅灯箱/复古街灯芯）",
+      "tree_paths": [
+        "by_role/lighting_heat/standing_lamp",
+        "by_role/lighting_heat/hanging_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "standing_lamp",
+          "label_zh": "大尺度路灯灯芯 / 中式宫灯芯 / 商铺暖光橱窗灯箱",
+          "label_en": "warm_grid_lantern_core",
+          "scale": "standard|grand",
+          "fits_span": "1x1..2x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "redstone_lamp[lit=true]",
+          "metaphor_zh": "暗棕金属边框配暖黄柔光（lit=true），四面围活板门即经典宫灯/路灯！",
+          "metaphor_en": "framed_warm_lantern_cube",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "redstone_lamp",
+        "lantern",
+        "lamp",
+        "warm_glow",
+        "红石灯",
+        "灯箱"
+      ]
+    },
+    {
+      "id": "minecraft:sea_lantern",
+      "name_zh": "海晶灯（现代冷白吸顶灯/赛博光带/水下照明）",
+      "tree_paths": [
+        "by_role/lighting_heat/standing_lamp",
+        "by_role/lighting_heat/hanging_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "standing_lamp",
+          "label_zh": "现代建筑嵌顶面板灯 / 赛博青白光带 / 泳池水底射灯",
+          "label_en": "modern_cool_panel_or_pool_light",
+          "scale": "standard|grand",
+          "fits_span": "1x1..6x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "sea_lantern",
+          "metaphor_zh": "清透青白微光，现代极简天窗吊顶、赛博霓虹芯与泳池水下灯首选！",
+          "metaphor_en": "cool_cyan_white_panel_light",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "sea_lantern",
+        "modern",
+        "cyberpunk",
+        "pool",
+        "cool_glow",
+        "海晶灯",
+        "吸顶灯"
+      ]
+    },
+    {
+      "id": "minecraft:ochre_froglight",
+      "name_zh": "赭黄蛙明灯（柔和暖玉灯罩/和风纸灯芯）",
+      "tree_paths": [
+        "by_role/lighting_heat/standing_lamp",
+        "by_role/lighting_heat/hanging_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "standing_lamp",
+          "label_zh": "日式和纸宫灯芯 / 暖黄磨砂琉璃灯球 / 高级酒店暖光壁灯",
+          "label_en": "warm_washi_frosted_lamp_core",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "ochre_froglight",
+          "metaphor_zh": "比萤石细腻十倍的奶油暖黄柔光，和风/新中式/现代豪宅首选暖光源！",
+          "metaphor_en": "creamy_warm_frosted_light",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "ochre_froglight",
+        "warm_glow",
+        "japanese",
+        "chinese",
+        "modern",
+        "赭黄蛙明灯",
+        "暖光灯"
+      ]
+    },
+    {
+      "id": "minecraft:pearlescent_froglight",
+      "name_zh": "珠光蛙明灯（赛博粉紫霓虹/奇幻月光）",
+      "tree_paths": [
+        "by_role/lighting_heat/standing_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "standing_lamp",
+          "label_zh": "赛博粉紫霓虹灯箱 / 樱花夜樱柔光 / 奇幻仙灵水晶灯",
+          "label_en": "cyber_magenta_or_fairy_glow",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..4x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "pearlescent_froglight",
+          "metaphor_zh": "粉紫珍珠柔光，赛博霓虹招牌、樱花庭院与精灵奇幻光核！",
+          "metaphor_en": "pastel_magenta_neon_core",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "pearlescent_froglight",
+        "neon",
+        "cyberpunk",
+        "fantasy",
+        "cherry",
+        "珠光蛙明灯",
+        "霓虹"
+      ]
+    },
+    {
+      "id": "minecraft:verdant_froglight",
+      "name_zh": "青翠蛙明灯（秘境翠绿光源/毒液生态光）",
+      "tree_paths": [
+        "by_role/lighting_heat/standing_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "standing_lamp",
+          "label_zh": "奇幻翡翠能源核心 / 赛博荧光绿屏 / 森林秘境苔光",
+          "label_en": "emerald_arcane_or_cyber_green",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..3x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "verdant_froglight",
+          "metaphor_zh": "清透翡翠绿柔光，魔法能量核心与赛博全息绿灯首选！",
+          "metaphor_en": "emerald_glow_core",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "verdant_froglight",
+        "magic",
+        "cyberpunk",
+        "emerald",
+        "青翠蛙明灯",
+        "翡翠光"
+      ]
+    },
+    {
+      "id": "minecraft:shroomlight",
+      "name_zh": "菌光体（暖橙有机灯笼/秋叶藏灯）",
+      "tree_paths": [
+        "by_role/lighting_heat/hearth_glow",
+        "by_role/lighting_heat/standing_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "hearth_glow",
+          "label_zh": "树冠暗藏暖光 / 奇幻发光菌伞 / 暖橙灯笼芯",
+          "label_en": "canopy_hidden_warm_amber_glow",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "shroomlight",
+          "metaphor_zh": "藏在红/橙树叶或奇幻巨菇伞下散发自然暖橙光！",
+          "metaphor_en": "organic_amber_glow",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "shroomlight",
+        "mushroom",
+        "warm_glow",
+        "fantasy",
+        "菌光体",
+        "暖橙光"
+      ]
+    },
+    {
+      "id": "minecraft:campfire",
+      "name_zh": "营火（木质凉棚格栅/熄灭木柴堆/炊烟源）",
+      "tree_paths": [
+        "by_role/lighting_heat/hearth_glow",
+        "by_role/structural/arch_trim"
+      ],
+      "metaphors": [
+        {
+          "role": "arch_trim",
+          "label_zh": "熄灭态作架空木凉棚 / 屋檐木椽 / 悬空木栈桥板（lit=false）",
+          "label_en": "unlit_timber_pergola_bridge_slats",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x4"
+        },
+        {
+          "role": "hearth_glow",
+          "label_zh": "燃火态作真实冒烟烟囱芯 / 壁炉柴火",
+          "label_en": "smoking_chimney_or_hearth_fire",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "campfire[lit=false]",
+          "metaphor_zh": "lit=false 熄灭态是最强半透交叉原木格栅，搭葡萄架/凉棚/木桥绝佳！",
+          "metaphor_en": "unlit_crossed_timber_pergola",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "campfire",
+        "pergola",
+        "bridge",
+        "hearth",
+        "chimney",
+        "smoke",
+        "营火",
+        "凉棚",
+        "柴火"
+      ]
+    },
+    {
+      "id": "minecraft:soul_campfire",
+      "name_zh": "灵魂营火（幽蓝魔法火盆/炼金蓝焰）",
+      "tree_paths": [
+        "by_role/lighting_heat/hearth_glow"
+      ],
+      "metaphors": [
+        {
+          "role": "hearth_glow",
+          "label_zh": "法师塔幽蓝魔法火盆 / 暗黑哥特蓝焰祭坛",
+          "label_en": "arcane_blue_flame_brazier",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "soul_campfire[lit=true]",
+          "metaphor_zh": "幽蓝冷焰配黑石/深板岩底座，奇幻秘术与哥特地牢绝配！",
+          "metaphor_en": "blue_arcane_fire",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "soul_campfire",
+        "fantasy",
+        "gothic",
+        "magic",
+        "brazier",
+        "灵魂营火",
+        "蓝焰"
+      ]
+    },
+    {
+      "id": "minecraft:lodestone",
+      "name_zh": "磁石（精致雕纹方砖/古建柱础/地砖核心）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_role/surface_face/parquet_tile",
+        "by_role/structural/column_base"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "十字回纹精雕石柱础 / 广场拼花中心砖 / 高级门墩",
+          "label_en": "ornate_framed_stone_plinth",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..2x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "lodestone",
+          "metaphor_zh": "顶面双圈镶边十字纹，是欧式/中式广场石砖与柱脚的顶级雕饰砖！",
+          "metaphor_en": "double_framed_plaza_center",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "lodestone",
+        "carved",
+        "plinth",
+        "parquet",
+        "磁石",
+        "柱础",
+        "雕纹砖"
+      ]
+    },
+    {
+      "id": "minecraft:chiseled_tuff_bricks",
+      "name_zh": "雕纹凝灰岩砖（细腻青灰浮雕腰线）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_role/wall_cladding"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "青灰石墙雕纹腰线 / 古建须弥座束腰 / 城堡檐口浮雕",
+          "label_en": "grey_carved_frieze_band",
+          "scale": "standard|grand",
+          "fits_span": "1x1..16x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "chiseled_tuff_bricks",
+          "metaphor_zh": "精致浅浮雕纹样且色阶柔和，极适合做中世纪/中式石台基腰线！",
+          "metaphor_en": "refined_tuff_frieze",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "chiseled_tuff_bricks",
+        "tuff",
+        "carved",
+        "frieze",
+        "雕纹凝灰岩砖",
+        "腰线"
+      ]
+    },
+    {
+      "id": "minecraft:chiseled_stone_bricks",
+      "name_zh": "雕纹石砖（回纹柱头/拱心石）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_role/structural/column_base"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "回字纹拱心石 / 罗马柱柱头 / 石墙徽章",
+          "label_en": "concentric_stone_keystone",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "chiseled_stone_bricks",
+          "metaphor_zh": "经典同心回纹，镶嵌在拱顶正中作拱心石或柱顶柱头！",
+          "metaphor_en": "concentric_keystone_block",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "chiseled_stone_bricks",
+        "keystone",
+        "carved",
+        "medieval",
+        "雕纹石砖",
+        "拱心石"
+      ]
+    },
+    {
+      "id": "minecraft:chiseled_deepslate",
+      "name_zh": "雕纹深板岩（暗黑哥特雕纹/现代深灰浮雕）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_role/wall_cladding"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "哥特暗石腰线 / 工业暗色浮雕墙砖",
+          "label_en": "dark_gothic_carved_frieze",
+          "scale": "standard|grand",
+          "fits_span": "1x1..12x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "chiseled_deepslate",
+          "metaphor_zh": "深炭灰同心几何浮雕，哥特教堂基座与深色现代大厅首选！",
+          "metaphor_en": "charcoal_geometric_relief",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "chiseled_deepslate",
+        "gothic",
+        "deepslate",
+        "carved",
+        "雕纹深板岩"
+      ]
+    },
+    {
+      "id": "minecraft:chiseled_quartz_block",
+      "name_zh": "雕纹石英块（巴洛克白玉腰线/新古典回纹）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_role/wall_cladding"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "新古典纯白大理石檐口线脚 / 宫廷回纹腰线",
+          "label_en": "neoclassical_marble_frieze",
+          "scale": "standard|grand",
+          "fits_span": "1x1..16x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "chiseled_quartz_block",
+          "metaphor_zh": "洁白回纹浮雕，新古典/巴洛克/拜占庭神殿柱头与檐壁标配！",
+          "metaphor_en": "white_marble_frieze",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "chiseled_quartz_block",
+        "baroque",
+        "neoclassical",
+        "marble",
+        "雕纹石英块"
+      ]
+    },
+    {
+      "id": "minecraft:chiseled_sandstone",
+      "name_zh": "雕纹砂岩（沙漠浮雕/丝路神殿墙饰）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_role/wall_cladding"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "沙漠神殿象形浮雕带 / 丝路暖黄腰线",
+          "label_en": "desert_hieroglyph_frieze",
+          "scale": "standard|grand",
+          "fits_span": "1x1..12x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "chiseled_sandstone",
+          "metaphor_zh": "自带精致浮雕带，荒漠拜占庭宫殿门楣与城墙腰线点睛！",
+          "metaphor_en": "sandstone_carved_band",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "chiseled_sandstone",
+        "desert",
+        "byzantine",
+        "carved",
+        "雕纹砂岩"
+      ]
+    },
+    {
+      "id": "minecraft:quartz_pillar",
+      "name_zh": "石英柱（新古典凹槽罗马柱）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_role/wall_cladding"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "古典凹槽白玉罗马柱 / 现代竖向百叶立面（axis=y）",
+          "label_en": "fluted_classical_marble_column",
+          "scale": "standard|grand",
+          "fits_span": "1x3..3x16"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "quartz_pillar[axis=y]",
+          "metaphor_zh": "竖向凹槽线极具古典柱式节奏感，横向放置还可作古典屋檐线脚！",
+          "metaphor_en": "fluted_roman_column",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "quartz_pillar",
+        "column",
+        "neoclassical",
+        "baroque",
+        "roman",
+        "石英柱",
+        "罗马柱"
+      ]
+    },
+    {
+      "id": "minecraft:polished_basalt",
+      "name_zh": "磨制玄武岩（深灰凹槽柱/现代百叶外墙）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_role/wall_cladding",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "深炭灰凹槽工业立柱 / 现代极简竖向金属格栅墙",
+          "label_en": "fluted_dark_steel_column",
+          "scale": "standard|grand",
+          "fits_span": "1x3..4x12"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "polished_basalt[axis=y]",
+          "metaphor_zh": "细腻竖直条纹可冒充深灰铝合金百叶幕墙，顶面作精细暗灰地砖！",
+          "metaphor_en": "dark_fluted_louver_or_tile",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "polished_basalt",
+        "column",
+        "modern",
+        "cyberpunk",
+        "gothic",
+        "磨制玄武岩",
+        "深灰柱"
+      ]
+    },
+    {
+      "id": "minecraft:hay_block",
+      "name_zh": "干草块（茅草屋顶/榻榻米草席/农庄草垛）",
+      "tree_paths": [
+        "by_role/surface_face/woven_mat",
+        "by_role/roof_tile",
+        "by_face/woven_mat"
+      ],
+      "metaphors": [
+        {
+          "role": "woven_mat",
+          "label_zh": "乡村茅草屋面 / 农庄草垛 / 绳捆编织包裹",
+          "label_en": "rustic_thatch_roof_and_bale",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..12x6"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "hay_block[axis=y]",
+          "metaphor_zh": "红绳捆扎草束感极强，既能堆砌茅草坡顶也能做马厩草垛！",
+          "metaphor_en": "rope_tied_thatch_bale",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "hay_block",
+        "thatch",
+        "farm",
+        "cottage",
+        "roof_tile",
+        "干草块",
+        "茅草",
+        "草垛"
+      ]
+    },
+    {
+      "id": "minecraft:dried_kelp_block",
+      "name_zh": "干海带块（深绿绳捆货箱/日式榻榻米）",
+      "tree_paths": [
+        "by_role/surface_face/woven_mat",
+        "by_role/floor_paving",
+        "by_face/woven_mat"
+      ],
+      "metaphors": [
+        {
+          "role": "woven_mat",
+          "label_zh": "港口绳捆货运包 / 暗绿日式草席地垫",
+          "label_en": "rope_bound_cargo_or_dark_tatami",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x4"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "dried_kelp_block",
+          "metaphor_zh": "自带十字麻绳捆扎纹理，港口货堆与商队马车货物零成本写实道具！",
+          "metaphor_en": "rope_tied_cargo_bundle",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "dried_kelp_block",
+        "cargo",
+        "harbor",
+        "tatami",
+        "干海带块",
+        "货包",
+        "草席"
+      ]
+    },
+    {
+      "id": "minecraft:bamboo_mosaic",
+      "name_zh": "竹马赛克（日式榻榻米/编织天花/藤编地毯）",
+      "tree_paths": [
+        "by_role/surface_face/woven_mat",
+        "by_role/floor_paving",
+        "by_role/roof_tile",
+        "by_face/woven_mat"
+      ],
+      "metaphors": [
+        {
+          "role": "woven_mat",
+          "label_zh": "日式金黄榻榻米地板 / 编织藤椅 / 东南亚竹屋墙面",
+          "label_en": "japanese_tatami_rattan_parquet",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..8x8"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "bamboo_mosaic",
+          "metaphor_zh": "天然十字藤编纹理，日式和室榻榻米与编织藻井吊顶绝对神砖！",
+          "metaphor_en": "authentic_tatami_weave",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "bamboo_mosaic",
+        "tatami",
+        "japanese",
+        "chinese",
+        "woven",
+        "floor_paving",
+        "竹马赛克",
+        "榻榻米"
+      ]
+    },
+    {
+      "id": "minecraft:mud_bricks",
+      "name_zh": "泥砖（温润复古夯土砖/乡村外墙与铺装）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/floor_paving",
+        "by_role/roof_tile"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "丝路夯土砖墙 / 中世纪暖褐砌墙 / 复古庭院地砖",
+          "label_en": "warm_adobe_masonry_wall",
+          "scale": "standard|grand",
+          "fits_span": "2x2..20x10"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "mud_bricks",
+          "metaphor_zh": "低饱和暖褐土砖，衔接砂岩与深色橡木的绝佳过渡砖！",
+          "metaphor_en": "warm_earth_brick",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "mud_bricks",
+        "desert",
+        "medieval",
+        "cottage",
+        "wall_cladding",
+        "泥砖",
+        "土砖"
+      ]
+    },
+    {
+      "id": "minecraft:packed_mud",
+      "name_zh": "泥坯（夯土墙面/暖米灰抹灰）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "中世纪都铎暖黄泥墙 / 荒漠夯土墙",
+          "label_en": "warm_adobe_plaster_wall",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x8"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "packed_mud",
+          "metaphor_zh": "与 mud_bricks、stripped_jungle_wood 混色做自然风化夯土墙！",
+          "metaphor_en": "adobe_plaster_gradient",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "packed_mud",
+        "plaster",
+        "desert",
+        "cottage",
+        "wall_cladding",
+        "泥坯",
+        "夯土"
+      ]
+    },
+    {
+      "id": "minecraft:calcite",
+      "name_zh": "方解石（粉墙黛瓦白灰墙/柔和石灰抹面）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "徽派苏式粉墙 / 都铎白灰抹面 / 地中海白墙",
+          "label_en": "soft_lime_stucco_plaster",
+          "scale": "standard|grand",
+          "fits_span": "2x2..24x12"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "calcite",
+          "metaphor_zh": "比纯白混凝土更有真实灰浆肌理，混搭 smooth_quartz 与 diorite 做顶级白墙渐变！",
+          "metaphor_en": "textured_white_plaster",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "calcite",
+        "plaster",
+        "stucco",
+        "chinese",
+        "medieval",
+        "wall_cladding",
+        "方解石",
+        "白墙",
+        "粉墙"
+      ]
+    },
+    {
+      "id": "minecraft:deepslate_tiles",
+      "name_zh": "深板岩瓦（苏式小青瓦/中世纪石板瓦）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_role/wall_cladding",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "江南黛瓦 / 欧式石板坡顶瓦 / 暗灰细腻瓦片",
+          "label_en": "slate_shingle_roof_tile",
+          "scale": "standard|grand",
+          "fits_span": "2x2..24x12"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "deepslate_tiles",
+          "metaphor_zh": "紧致深炭灰瓦片肌理，中式黛瓦、日式瓦顶与哥特尖顶的第一主瓦材！",
+          "metaphor_en": "classic_dark_roof_shingle",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "deepslate_tiles",
+        "roof_tile",
+        "chinese",
+        "japanese",
+        "gothic",
+        "medieval",
+        "深板岩瓦",
+        "黛瓦",
+        "石板瓦"
+      ]
+    },
+    {
+      "id": "minecraft:tuff_bricks",
+      "name_zh": "凝灰岩砖（青石古砖/园林石台基）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/floor_paving",
+        "by_role/roof_tile"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "中式青石砌墙 / 欧式老石台基 / 湿地古桥砖",
+          "label_en": "bluegrey_ancient_stone_brick",
+          "scale": "standard|grand",
+          "fits_span": "2x2..20x10"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "tuff_bricks",
+          "metaphor_zh": "偏冷绿灰的高级老石色调，与 stone_bricks、mossy_stone_bricks 过渡极其自然！",
+          "metaphor_en": "cool_aged_stone_masonry",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "tuff_bricks",
+        "wall_cladding",
+        "floor_paving",
+        "chinese",
+        "medieval",
+        "凝灰岩砖",
+        "青石砖"
+      ]
+    },
+    {
+      "id": "minecraft:prismarine_bricks",
+      "name_zh": "海晶石砖（青绿琉璃瓦/拜占庭碧穹）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_role/wall_cladding",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "青绿琉璃宫瓦 / 拜占庭碧玉穹顶 / 现代泳池马赛克池壁",
+          "label_en": "teal_glazed_roof_or_pool_tile",
+          "scale": "standard|grand",
+          "fits_span": "2x2..20x12"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "prismarine_bricks",
+          "metaphor_zh": "清亮孔雀青细砖，与 oxidized_cut_copper 渐变混搭做青绿琉璃顶或泳池壁！",
+          "metaphor_en": "turquoise_glazed_tile",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "prismarine_bricks",
+        "roof_tile",
+        "chinese",
+        "byzantine",
+        "modern",
+        "pool",
+        "海晶石砖",
+        "琉璃瓦"
+      ]
+    },
+    {
+      "id": "minecraft:dark_prismarine",
+      "name_zh": "暗海晶石（深翠琉璃瓦/绿松石格纹）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_role/wall_cladding",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "深绿琉璃瓦顶 / 维多利亚深绿铸铁屋面",
+          "label_en": "deep_emerald_glazed_roof",
+          "scale": "standard|grand",
+          "fits_span": "2x2..20x12"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "dark_prismarine",
+          "metaphor_zh": "自带细腻网格的深翠绿色，唐宋官式绿琉璃屋顶与奇幻精灵建筑首选！",
+          "metaphor_en": "deep_teal_grid_tile",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "dark_prismarine",
+        "roof_tile",
+        "chinese",
+        "fantasy",
+        "victorian",
+        "暗海晶石",
+        "绿琉璃"
+      ]
+    },
+    {
+      "id": "minecraft:bricks",
+      "name_zh": "红砖（维多利亚红砖墙/欧式壁炉烟囱）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/roof_tile",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "维多利亚工业红砖外墙 / 暖色壁炉烟囱 / 陶瓦屋面",
+          "label_en": "victorian_red_brick_masonry",
+          "scale": "standard|grand",
+          "fits_span": "2x2..24x12"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "bricks",
+          "metaphor_zh": "与 terracotta、granite、polished_granite 混色消除纯红砖网格呆板感！",
+          "metaphor_en": "red_brick_masonry_mix",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "bricks",
+        "wall_cladding",
+        "roof_tile",
+        "victorian",
+        "steampunk",
+        "industrial",
+        "红砖"
+      ]
+    },
+    {
+      "id": "minecraft:resin_bricks",
+      "name_zh": "树脂砖（暖橙琉璃瓦/赤红古墙砖）",
+      "tree_paths": [
+        "by_role/roof_tile",
+        "by_role/wall_cladding"
+      ],
+      "metaphors": [
+        {
+          "role": "roof_tile",
+          "label_zh": "暖橙陶瓦坡顶 / 丝路赤褐砖墙",
+          "label_en": "warm_amber_terracotta_tile",
+          "scale": "standard|grand",
+          "fits_span": "2x2..16x8"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "resin_bricks",
+          "metaphor_zh": "MC 1.21.4+ 暖橙赤褐细砖，地中海橘红瓦顶与秋色古建极品（低版本自动降级红砖）！",
+          "metaphor_en": "warm_orange_roof_brick",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "resin_bricks",
+        "roof_tile",
+        "wall_cladding",
+        "mediterranean",
+        "树脂砖",
+        "橙瓦"
+      ]
+    },
+    {
+      "id": "minecraft:tinted_glass",
+      "name_zh": "遮光玻璃（现代暗幕墙/黑曜采光窗/单向玻璃）",
+      "tree_paths": [
+        "by_role/window_glazing",
+        "by_role/structural/railing_grille"
+      ],
+      "metaphors": [
+        {
+          "role": "window_glazing",
+          "label_zh": "现代摩天楼深色玻璃幕墙 / 赛博暗色落地窗 / 实验室观察窗",
+          "label_en": "modern_tinted_curtain_wall",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..16x16"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "tinted_glass",
+          "metaphor_zh": "高级深熏黑半透玻璃，现代写字楼玻璃幕墙与赛博科技舱绝配！",
+          "metaphor_en": "smoked_architectural_glass",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "tinted_glass",
+        "window_glazing",
+        "modern",
+        "cyberpunk",
+        "scifi",
+        "遮光玻璃",
+        "幕墙"
+      ]
+    },
+    {
+      "id": "minecraft:moss_block",
+      "name_zh": "苔藓块（屋顶青苔/园林草坪/崖壁覆绿）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "日式枯山水苔丘 / 废墟屋顶青苔 / 生态建筑绿墙",
+          "label_en": "zen_moss_mound_green_wall",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..12x12"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "moss_block",
+          "metaphor_zh": "高饱和柔绿且不受干燥群系发黄影响，绿屋顶与日式庭院苔藓首选！",
+          "metaphor_en": "lush_biome_independent_moss",
+          "fits_scale": "micro|standard|grand"
+        }
+      ],
+      "tags": [
+        "moss_block",
+        "moss",
+        "japanese",
+        "garden",
+        "fantasy",
+        "green_wall",
+        "苔藓块",
+        "青苔"
+      ]
+    },
+    {
+      "id": "minecraft:moss_carpet",
+      "name_zh": "苔藓地毯（檐角薄苔/踏步石镶绿/屋顶覆绿）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "1/16 厚石阶青苔 / 遮盖藏灯草皮 / 悬崖薄绿衣",
+          "label_en": "thin_moss_layer_light_cover",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..6x6"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "moss_carpet",
+          "metaphor_zh": "铺在隐藏光源上方透光且自然融入草地，或点缀在石墙顶做自然风化青苔！",
+          "metaphor_en": "light_permeable_moss_cap",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "moss_carpet",
+        "moss",
+        "garden",
+        "lighting_cover",
+        "苔藓地毯"
+      ]
+    },
+    {
+      "id": "minecraft:spore_blossom",
+      "name_zh": "孢子花（奇幻吊顶花灯/温室垂花）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_role/lighting_heat/hanging_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "吊顶发光垂花 / 温室浪漫飘浮花粉特效",
+          "label_en": "ceiling_blossom_particle_accent",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "bottom",
+          "state": "spore_blossom",
+          "metaphor_zh": "贴顶倒挂持续飘洒梦幻翠绿孢子粒子，温室花房与精灵拱廊神级氛围件！",
+          "metaphor_en": "ceiling_hanging_flower",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "spore_blossom",
+        "fantasy",
+        "garden",
+        "greenhouse",
+        "elven",
+        "孢子花",
+        "温室"
+      ]
+    },
+    {
+      "id": "minecraft:pink_petals",
+      "name_zh": "粉红色花簇（樱花落英/庭院铺花）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "1~4 瓣可调樱花落瓣 / 庭院碎花地衣",
+          "label_en": "cherry_blossom_ground_petals",
+          "scale": "micro|standard",
+          "fits_span": "1x1..6x6"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "pink_petals[flower_amount=4]",
+          "metaphor_zh": "flower_amount=1..4 控制疏密，撒在樱花树与日式庭院踏步石旁氛围拉满！",
+          "metaphor_en": "density_tunable_sakura_petals",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "pink_petals",
+        "cherry",
+        "sakura",
+        "japanese",
+        "garden",
+        "樱花瓣",
+        "落英"
+      ]
+    },
+    {
+      "id": "minecraft:glow_lichen",
+      "name_zh": "发光地衣（崖壁微光青苔/潮湿砖缝）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_role/lighting_heat/hearth_glow"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "贴墙微光石衣 / 地下城防刷怪微光苔",
+          "label_en": "wall_clinging_faint_glow_moss",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x4"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "glow_lichen[north=true]",
+          "metaphor_zh": "6 面任意附着墙/地/顶，微弱冷白光增添潮湿古石与洞穴层次！",
+          "metaphor_en": "6face_subtle_glow_moss",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "glow_lichen",
+        "moss",
+        "cave",
+        "fantasy",
+        "gothic",
+        "发光地衣"
+      ]
+    },
+    {
+      "id": "minecraft:mangrove_roots",
+      "name_zh": "红树根（镂空藤架/木格栅窗/工业铁丝笼）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_role/structural/railing_grille"
+      ],
+      "metaphors": [
+        {
+          "role": "railing_grille",
+          "label_zh": "自然藤蔓花架 / 枯枝树根 / 镂空原木护栏",
+          "label_en": "open_root_trellis_or_burl",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x3"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "mangrove_roots",
+          "metaphor_zh": "全格 3D 镂空交错木根，作树根底座、乡村柴棚或爬藤花架极具立体感！",
+          "metaphor_en": "3d_hollow_wood_root_lattice",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "mangrove_roots",
+        "roots",
+        "trellis",
+        "nature",
+        "cottage",
+        "红树根",
+        "藤架"
+      ]
+    },
+    {
+      "id": "minecraft:amethyst_cluster",
+      "name_zh": "紫水晶簇（奇幻水晶矿脉/魔法尖晶）",
+      "tree_paths": [
+        "by_role/nature_organic/crystal_spike",
+        "by_role/lighting_heat/standing_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "crystal_spike",
+          "label_zh": "6 向发光魔法水晶簇 / 宝石矿脉 / 赛博能量晶针",
+          "label_en": "6way_glowing_amethyst_crystal",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "amethyst_cluster[facing=up]",
+          "metaphor_zh": "6 方向附着且自带微光，法师塔法阵、洞穴晶脉与奇幻武器台点睛！",
+          "metaphor_en": "6way_arcane_crystal_cluster",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "amethyst_cluster",
+        "crystal",
+        "magic",
+        "fantasy",
+        "紫水晶簇",
+        "水晶"
+      ]
+    },
+    {
+      "id": "minecraft:pointed_dripstone",
+      "name_zh": "滴水石锥（哥特石尖刺/溶洞钟乳/倒挂冰锥）",
+      "tree_paths": [
+        "by_role/nature_organic/crystal_spike",
+        "by_role/structural/roof_finial"
+      ],
+      "metaphors": [
+        {
+          "role": "crystal_spike",
+          "label_zh": "哥特尖塔石刺 / 城墙防攀尖刺 / 洞穴钟乳石笋",
+          "label_en": "gothic_stone_spike_stalactite",
+          "scale": "micro|standard",
+          "fits_span": "1x1..1x3"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "pointed_dripstone[vertical_direction=up,thickness=tip]",
+          "metaphor_zh": "vertical_direction=up/down 任意朝向，哥特飞扶壁细石尖与地下洞穴绝佳！",
+          "metaphor_en": "up_or_down_tapered_stone_spike",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "pointed_dripstone",
+        "spike",
+        "gothic",
+        "cave",
+        "finial",
+        "滴水石锥",
+        "尖刺"
+      ]
+    },
+    {
+      "id": "minecraft:sculk_sensor",
+      "name_zh": "幽匿感测体（赛博全息雷达/科幻珊瑚触须）",
+      "tree_paths": [
+        "by_role/mechanical_industrial/gauge_panel",
+        "by_role/nature_organic/crystal_spike"
+      ],
+      "metaphors": [
+        {
+          "role": "gauge_panel",
+          "label_zh": "赛博声波雷达 / 科幻脉冲接收器 / 异星发光触须",
+          "label_en": "cyber_radar_or_alien_sensor",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "sculk_sensor",
+          "metaphor_zh": "深青蓝底座配发光感应触须，赛博屋顶雷达与科幻飞船传感器绝配！",
+          "metaphor_en": "cyan_sci_fi_radar_dish",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "sculk_sensor",
+        "radar",
+        "cyberpunk",
+        "scifi",
+        "幽匿感测体",
+        "雷达"
+      ]
+    },
+    {
+      "id": "minecraft:respawn_anchor",
+      "name_zh": "重生锚（奇幻紫光祭坛/能源反应堆核心）",
+      "tree_paths": [
+        "by_role/lighting_heat/hearth_glow",
+        "by_role/mechanical_industrial/gauge_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "hearth_glow",
+          "label_zh": "魔法紫晶能源炉 / 赛博核反应堆芯 / 暗黑祭坛台",
+          "label_en": "arcane_purple_reactor_altar",
+          "scale": "micro|standard",
+          "fits_span": "1x1..2x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "respawn_anchor[charges=4]",
+          "metaphor_zh": "charges=4 顶面璀璨紫金旋涡，反应堆核心与法师祭坛顶级主件！",
+          "metaphor_en": "charged_purple_vortex_core",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "respawn_anchor",
+        "reactor",
+        "altar",
+        "magic",
+        "cyberpunk",
+        "fantasy",
+        "重生锚",
+        "反应堆",
+        "祭坛"
+      ]
+    },
+    {
+      "id": "minecraft:crying_obsidian",
+      "name_zh": "哭泣的黑曜石（裂纹魔法黑石/深渊符文柱）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/lighting_heat/hearth_glow"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "紫纹暗黑魔石 / 反应堆辐射壁 / 暗黑哥特符文柱",
+          "label_en": "purple_veined_arcane_obsidian",
+          "scale": "standard|grand",
+          "fits_span": "1x1..6x6"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "crying_obsidian",
+          "metaphor_zh": "自带柔和紫光裂纹与紫滴粒子，奇幻传送门、暗黑神殿与赛博能量柱绝配！",
+          "metaphor_en": "glowing_purple_vein_stone",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "crying_obsidian",
+        "obsidian",
+        "fantasy",
+        "cyberpunk",
+        "gothic",
+        "哭泣的黑曜石"
+      ]
+    },
+    {
+      "id": "minecraft:enchanting_table",
+      "name_zh": "附魔台（矮脚魔法书案/典籍展示台）",
+      "tree_paths": [
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "reading_desk",
+          "label_zh": "铺红绒布的黑曜魔法书案 / 宫廷典籍展示矮台（高 0.75 格）",
+          "label_en": "velvet_draped_grimoire_pedestal",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "enchanting_table",
+          "metaphor_zh": "自带红布嵌钻底座，置于法师塔/图书馆中央瞬间确立视觉焦点！",
+          "metaphor_en": "ornate_magic_lectern_table",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "enchanting_table",
+        "magic",
+        "library",
+        "wizard",
+        "附魔台"
+      ]
+    },
+    {
+      "id": "minecraft:stonecutter",
+      "name_zh": "切石机（工业圆锯/机械齿轮刀盘）",
+      "tree_paths": [
+        "by_role/mechanical_industrial/wheel_pulley",
+        "by_role/furniture_prop/table_top"
+      ],
+      "metaphors": [
+        {
+          "role": "wheel_pulley",
+          "label_zh": "木工坊锯台 / 蒸汽朋克旋转锯齿 / 工业切割机",
+          "label_en": "sawblade_workshop_machinery",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "stonecutter[facing=north]",
+          "metaphor_zh": "自带真实半圆金属锯片，伐木厂、铁匠铺与蒸汽齿轮车间不可替代！",
+          "metaphor_en": "spinning_metal_sawblade",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "stonecutter",
+        "saw",
+        "workshop",
+        "steampunk",
+        "industrial",
+        "切石机",
+        "圆锯"
+      ]
+    },
+    {
+      "id": "minecraft:bamboo_fence",
+      "name_zh": "竹栅栏（纤细日式竹篱/鸟居细梁）",
+      "tree_paths": [
+        "by_role/structural/railing_grille",
+        "by_role/structural/column_shaft"
+      ],
+      "metaphors": [
+        {
+          "role": "railing_grille",
+          "label_zh": "日式竹篱笆 / 东方茶室细栏杆 / 竹棚竖杆",
+          "label_en": "japanese_bamboo_fence_post",
+          "scale": "micro|standard",
+          "fits_span": "1x1..8x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "bamboo_fence",
+          "metaphor_zh": "天然暖黄竹节细柱，日式庭院竹篱与东南亚廊架标配！",
+          "metaphor_en": "warm_bamboo_rail_post",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "bamboo_fence",
+        "japanese",
+        "chinese",
+        "garden",
+        "bamboo",
+        "竹栅栏",
+        "竹篱笆"
+      ]
+    },
+    {
+      "id": "minecraft:pale_hanging_moss",
+      "name_zh": "苍白垂须苔（古树垂帘/奇幻银丝垂藤）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "苍白垂帘藤蔓 / 精灵秘境银丝帷幔 / 幽暗古林垂苔",
+          "label_en": "silvery_hanging_moss_curtain",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..1x5"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "pale_hanging_moss",
+          "metaphor_zh": "MC 1.21.4+ 银灰垂帘苔藓，悬吊于古树枝或精灵拱洞下极有空灵古意（低版本自动降级藤蔓）！",
+          "metaphor_en": "ethereal_hanging_moss",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "pale_hanging_moss",
+        "fantasy",
+        "elven",
+        "garden",
+        "nature",
+        "苍白垂须苔"
+      ]
+    },
+    {
+      "id": "minecraft:oak_shelf",
+      "name_zh": "橡木置物架（1.21.9+ 实景展示木架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "MC 1.21.11 原生三格展示架 / 商铺货架 / 厨房调料壁架",
+          "label_en": "native_3slot_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "oak_shelf[facing=north]",
+          "metaphor_zh": "原生半深镂空三格壁架，商铺展示柜与厨房调料架新神器（低版本自动降级雕纹书架）！",
+          "metaphor_en": "recessed_3slot_wall_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "oak_shelf",
+        "shelf",
+        "shop",
+        "kitchen",
+        "interior",
+        "置物架",
+        "货架"
+      ]
+    },
+    {
+      "id": "minecraft:spruce_shelf",
+      "name_zh": "云杉木置物架（复古酒馆/铁匠铺壁架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "深色木质酒馆酒架 / 药水壁架 / 中世纪商铺货架",
+          "label_en": "dark_spruce_tavern_wall_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "spruce_shelf[facing=north]",
+          "metaphor_zh": "深云杉色调与酒馆、书房、铁匠铺无缝融合！",
+          "metaphor_en": "spruce_recessed_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "spruce_shelf",
+        "shelf",
+        "tavern",
+        "shop",
+        "medieval",
+        "云杉木置物架"
+      ]
+    },
+    {
+      "id": "minecraft:dark_oak_shelf",
+      "name_zh": "深色橡木置物架（豪华书房/珠宝展柜）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "黑胡桃木豪宅展柜 / 图书馆珍本壁龛",
+          "label_en": "luxury_walnut_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "dark_oak_shelf[facing=north]",
+          "metaphor_zh": "沉稳深胡桃木三格壁架，巴洛克/中式/维多利亚豪宅室内展柜首选！",
+          "metaphor_en": "dark_walnut_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "dark_oak_shelf",
+        "shelf",
+        "luxury",
+        "baroque",
+        "chinese",
+        "深色橡木置物架"
+      ]
+    },
+    {
+      "id": "minecraft:birch_shelf",
+      "name_zh": "白桦木置物架（1.21.9+ 原生三格展示架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "白桦木三格展示架 / 商铺陈列壁架 / 书房展架",
+          "label_en": "birch_3slot_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "birch_shelf[facing=north]",
+          "metaphor_zh": "白桦木原生半深镂空三格架（低版本自动安全降级雕纹书架）",
+          "metaphor_en": "birch_recessed_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "birch_shelf",
+        "shelf",
+        "shop",
+        "interior",
+        "置物架",
+        "白桦木"
+      ]
+    },
+    {
+      "id": "minecraft:jungle_shelf",
+      "name_zh": "丛林木置物架（1.21.9+ 原生三格展示架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "丛林木三格展示架 / 商铺陈列壁架 / 书房展架",
+          "label_en": "jungle_3slot_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "jungle_shelf[facing=north]",
+          "metaphor_zh": "丛林木原生半深镂空三格架（低版本自动安全降级雕纹书架）",
+          "metaphor_en": "jungle_recessed_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "jungle_shelf",
+        "shelf",
+        "shop",
+        "interior",
+        "置物架",
+        "丛林木"
+      ]
+    },
+    {
+      "id": "minecraft:acacia_shelf",
+      "name_zh": "金合欢木置物架（1.21.9+ 原生三格展示架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "金合欢木三格展示架 / 商铺陈列壁架 / 书房展架",
+          "label_en": "acacia_3slot_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "acacia_shelf[facing=north]",
+          "metaphor_zh": "金合欢木原生半深镂空三格架（低版本自动安全降级雕纹书架）",
+          "metaphor_en": "acacia_recessed_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "acacia_shelf",
+        "shelf",
+        "shop",
+        "interior",
+        "置物架",
+        "金合欢木"
+      ]
+    },
+    {
+      "id": "minecraft:mangrove_shelf",
+      "name_zh": "红树木置物架（1.21.9+ 原生三格展示架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "红树木三格展示架 / 商铺陈列壁架 / 书房展架",
+          "label_en": "mangrove_3slot_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "mangrove_shelf[facing=north]",
+          "metaphor_zh": "红树木原生半深镂空三格架（低版本自动安全降级雕纹书架）",
+          "metaphor_en": "mangrove_recessed_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "mangrove_shelf",
+        "shelf",
+        "shop",
+        "interior",
+        "置物架",
+        "红树木"
+      ]
+    },
+    {
+      "id": "minecraft:cherry_shelf",
+      "name_zh": "樱花木置物架（1.21.9+ 原生三格展示架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "樱花木三格展示架 / 商铺陈列壁架 / 书房展架",
+          "label_en": "cherry_3slot_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "cherry_shelf[facing=north]",
+          "metaphor_zh": "樱花木原生半深镂空三格架（低版本自动安全降级雕纹书架）",
+          "metaphor_en": "cherry_recessed_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "cherry_shelf",
+        "shelf",
+        "shop",
+        "interior",
+        "置物架",
+        "樱花木"
+      ]
+    },
+    {
+      "id": "minecraft:bamboo_shelf",
+      "name_zh": "竹置物架（1.21.9+ 原生三格展示架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "竹三格展示架 / 商铺陈列壁架 / 书房展架",
+          "label_en": "bamboo_3slot_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "bamboo_shelf[facing=north]",
+          "metaphor_zh": "竹原生半深镂空三格架（低版本自动安全降级雕纹书架）",
+          "metaphor_en": "bamboo_recessed_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "bamboo_shelf",
+        "shelf",
+        "shop",
+        "interior",
+        "置物架",
+        "竹"
+      ]
+    },
+    {
+      "id": "minecraft:crimson_shelf",
+      "name_zh": "绯红木置物架（1.21.9+ 原生三格展示架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "绯红木三格展示架 / 商铺陈列壁架 / 书房展架",
+          "label_en": "crimson_3slot_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "crimson_shelf[facing=north]",
+          "metaphor_zh": "绯红木原生半深镂空三格架（低版本自动安全降级雕纹书架）",
+          "metaphor_en": "crimson_recessed_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "crimson_shelf",
+        "shelf",
+        "shop",
+        "interior",
+        "置物架",
+        "绯红木"
+      ]
+    },
+    {
+      "id": "minecraft:warped_shelf",
+      "name_zh": "诡异木置物架（1.21.9+ 原生三格展示架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "诡异木三格展示架 / 商铺陈列壁架 / 书房展架",
+          "label_en": "warped_3slot_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "warped_shelf[facing=north]",
+          "metaphor_zh": "诡异木原生半深镂空三格架（低版本自动安全降级雕纹书架）",
+          "metaphor_en": "warped_recessed_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "warped_shelf",
+        "shelf",
+        "shop",
+        "interior",
+        "置物架",
+        "诡异木"
+      ]
+    },
+    {
+      "id": "minecraft:pale_oak_shelf",
+      "name_zh": "苍白橡木置物架（1.21.9+ 原生三格展示架）",
+      "tree_paths": [
+        "by_role/surface_face/empty_shelf",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "empty_shelf",
+          "label_zh": "苍白橡木三格展示架 / 商铺陈列壁架 / 书房展架",
+          "label_en": "pale_oak_3slot_display_shelf",
+          "scale": "micro|standard",
+          "fits_span": "1x1..4x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "pale_oak_shelf[facing=north]",
+          "metaphor_zh": "苍白橡木原生半深镂空三格架（低版本自动安全降级雕纹书架）",
+          "metaphor_en": "pale_oak_recessed_shelf",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "pale_oak_shelf",
+        "shelf",
+        "shop",
+        "interior",
+        "置物架",
+        "苍白橡木"
+      ]
+    },
+    {
+      "id": "minecraft:copper_lantern",
+      "name_zh": "铜灯笼（1.21.11 蒸汽黄铜手提灯/复古壁灯）",
+      "tree_paths": [
+        "by_role/lighting_heat/hanging_lamp",
+        "by_role/lighting_heat/standing_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "hanging_lamp",
+          "label_zh": "蒸汽朋克纯铜吊灯 / 维多利亚古董铜灯笼（带氧化色系）",
+          "label_en": "copper_steampunk_hanging_lantern",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "copper_lantern[hanging=true]",
+          "metaphor_zh": "MC 1.21.11 铜时代原生黄铜灯笼，蒸汽朋克与东方铜亭绝配！",
+          "metaphor_en": "warm_copper_hanging_lantern",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "copper_lantern",
+        "lantern",
+        "steampunk",
+        "copper",
+        "lamp",
+        "铜灯笼"
+      ]
+    },
+    {
+      "id": "minecraft:oxidized_copper_lantern",
+      "name_zh": "氧化铜灯笼（青绿古铜庭院灯/海底灯笼）",
+      "tree_paths": [
+        "by_role/lighting_heat/hanging_lamp",
+        "by_role/lighting_heat/standing_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "hanging_lamp",
+          "label_zh": "古铜氧化青绿庭院灯 / 维多利亚古堡铜绿壁灯 / 奇幻幽绿挂灯",
+          "label_en": "verdigris_patina_copper_lantern",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "oxidized_copper_lantern[hanging=true]",
+          "metaphor_zh": "自带高雅青绿铜锈光泽，搭配氧化铜顶、和风庭院与蒸汽工厂极具质感！",
+          "metaphor_en": "patina_copper_lantern",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "oxidized_copper_lantern",
+        "lantern",
+        "oxidized",
+        "copper",
+        "patina",
+        "氧化铜灯笼"
+      ]
+    },
+    {
+      "id": "minecraft:copper_golem_statue",
+      "name_zh": "铜傀儡雕像（1.21.11 复古雕塑/蒸汽机偶摆件）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_role/furniture_prop/reading_desk"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "蒸汽工坊迷你黄铜机偶 / 古堡壁龛铜雕像 / 桌面黄铜奖杯",
+          "label_en": "brass_automaton_statuette",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "copper_golem_statue[facing=north]",
+          "metaphor_zh": "MC 1.21.11 原生铜雕塑，适合放在壁龛、书桌与蒸汽工坊陈列台！",
+          "metaphor_en": "copper_automaton_figurine",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "copper_golem_statue",
+        "statue",
+        "steampunk",
+        "copper",
+        "figurine",
+        "铜傀儡雕像",
+        "雕像"
+      ]
+    },
+    {
+      "id": "minecraft:copper_chest",
+      "name_zh": "铜箱子（蒸汽保险箱/港口铜铆钉货箱）",
+      "tree_paths": [
+        "by_role/furniture_prop/container_basin",
+        "by_role/mechanical_industrial/gauge_panel"
+      ],
+      "metaphors": [
+        {
+          "role": "container_basin",
+          "label_zh": "蒸汽黄铜铆钉保险箱 / 船舱铜锁储物箱",
+          "label_en": "riveted_copper_strongbox_chest",
+          "scale": "micro|standard",
+          "fits_span": "1x1..2x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "copper_chest[facing=north]",
+          "metaphor_zh": "MC 1.21.11 铜时代原生铜箱，替代木箱营造蒸汽/奇幻/工业质感！",
+          "metaphor_en": "steampunk_copper_chest",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "copper_chest",
+        "chest",
+        "steampunk",
+        "copper",
+        "crate",
+        "铜箱子"
+      ]
+    },
+    {
+      "id": "minecraft:copper_door",
+      "name_zh": "铜门（工业气闸窗门/蒸汽舱门）",
+      "tree_paths": [
+        "by_role/structural/railing_grille",
+        "by_role/wall_cladding"
+      ],
+      "metaphors": [
+        {
+          "role": "railing_grille",
+          "label_zh": "带工业矩形舷窗的蒸汽金属门 / 实验室气闸门",
+          "label_en": "porthole_industrial_copper_door",
+          "scale": "standard",
+          "fits_span": "1x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "copper_door[facing=north,half=lower]",
+          "metaphor_zh": "带精致方框观察窗的金属门，工业/赛博/蒸汽建筑首选门扇！",
+          "metaphor_en": "copper_industrial_door",
+          "fits_scale": "standard"
+        }
+      ],
+      "tags": [
+        "copper_door",
+        "door",
+        "steampunk",
+        "industrial",
+        "scifi",
+        "铜门"
+      ]
+    },
+    {
+      "id": "minecraft:copper_trapdoor",
+      "name_zh": "铜活板门（机械检修盖板/工业通风栅）",
+      "tree_paths": [
+        "by_role/surface_face/metal_plate_vent",
+        "by_role/structural/shutter_louver"
+      ],
+      "metaphors": [
+        {
+          "role": "metal_plate_vent",
+          "label_zh": "蒸汽机舱检修口 / 铜铆钉百叶窗 / 工业管道盖板",
+          "label_en": "riveted_copper_hatch_shutter",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "copper_trapdoor[facing=north,half=top,open=false]",
+          "metaphor_zh": "自带圆角工业方框视窗，贴墙作机房百叶或蒸汽装甲板！",
+          "metaphor_en": "copper_hatch_plate",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "copper_trapdoor",
+        "trapdoor",
+        "hatch",
+        "steampunk",
+        "industrial",
+        "铜活板门"
+      ]
+    },
+    {
+      "id": "minecraft:chiseled_copper",
+      "name_zh": "雕纹铜块（工业铆钉装甲/蒸汽纹饰腰线）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/surface_face/carved_relief"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "工业铆钉方框壁板 / 拜占庭鎏铜腰线 / 蒸汽管道枢纽块",
+          "label_en": "riveted_copper_ornamental_panel",
+          "scale": "standard|grand",
+          "fits_span": "1x1..6x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "chiseled_copper",
+          "metaphor_zh": "四方对称凹槽铆钉花纹（含四段氧化色），工业墙面腰线与天花板藻井绝配！",
+          "metaphor_en": "chiseled_copper_coffer",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "chiseled_copper",
+        "copper",
+        "steampunk",
+        "industrial",
+        "trim",
+        "雕纹铜块"
+      ]
+    },
+    {
+      "id": "minecraft:creaking_heart",
+      "name_zh": "嘎枝之心（暗黑发光裂木柱/奇幻古树魔核）",
+      "tree_paths": [
+        "by_role/lighting_heat/hearth_glow",
+        "by_role/wall_cladding"
+      ],
+      "metaphors": [
+        {
+          "role": "hearth_glow",
+          "label_zh": "奇幻古树燃烧魔核 / 哥特暗黑裂纹壁炉柱",
+          "label_en": "glowing_ancient_tree_heart_core",
+          "scale": "micro|standard",
+          "fits_span": "1x1..1x3"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "creaking_heart[creaking_heart_state=awake]",
+          "metaphor_zh": "苍白灰木纹间透出灼热橙红裂隙，奇幻魔树、暗黑祭坛与熔岩工坊点睛块！",
+          "metaphor_en": "glowing_orange_bark_fissure",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "creaking_heart",
+        "fantasy",
+        "magic",
+        "pale_garden",
+        "glow",
+        "嘎枝之心"
+      ]
+    },
+    {
+      "id": "minecraft:chiseled_resin_bricks",
+      "name_zh": "雕纹树脂砖（暖橙琥珀雕花腰线/中式花砖）",
+      "tree_paths": [
+        "by_role/surface_face/carved_relief",
+        "by_role/wall_cladding"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "琥珀暖橙浮雕腰线 / 丝路赤陶雕花砖 / 东方门楣兽面砖",
+          "label_en": "amber_resin_carved_relief_brick",
+          "scale": "standard|grand",
+          "fits_span": "1x1..6x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "chiseled_resin_bricks",
+          "metaphor_zh": "浓郁暖橙红雕花纹样，与红砖、赤陶、红木搭配出惊艳浮雕腰线！",
+          "metaphor_en": "warm_amber_carved_brick",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "chiseled_resin_bricks",
+        "resin",
+        "brick",
+        "relief",
+        "chinese",
+        "desert",
+        "雕纹树脂砖"
+      ]
+    },
+    {
+      "id": "minecraft:resin_clump",
+      "name_zh": "树脂团（橙金苔斑/魔法琥珀附着物）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "墙面橙红铁锈斑 / 奇幻琥珀分泌纹 / 古树金色树胶",
+          "label_en": "rust_amber_surface_decal",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x3"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "resin_clump[north=true]",
+          "metaphor_zh": "可六面贴附任意墙面的超薄暖橙斑点，做蒸汽生锈铁斑与奇幻琥珀墙极佳！",
+          "metaphor_en": "thin_amber_rust_clump",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "resin_clump",
+        "resin",
+        "rust",
+        "amber",
+        "decal",
+        "树脂团"
+      ]
+    },
+    {
+      "id": "minecraft:open_eyeblossom",
+      "name_zh": "张开的眼眸花（夜光橙瞳秘境灵花）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_role/lighting_heat/hearth_glow"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "奇幻幽林发光野花 / 秘境庭院橙光花丛",
+          "label_en": "glowing_mystic_orange_blossom",
+          "scale": "micro",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "open_eyeblossom",
+          "metaphor_zh": "苍白花园特有发光橙色花蕊，夜间魔法森林与奇幻花箱绝佳点缀！",
+          "metaphor_en": "mystic_glowing_blossom",
+          "fits_scale": "micro"
+        }
+      ],
+      "tags": [
+        "open_eyeblossom",
+        "flower",
+        "fantasy",
+        "garden",
+        "glow",
+        "眼眸花"
+      ]
+    },
+    {
+      "id": "minecraft:firefly_bush",
+      "name_zh": "萤火虫灌木（庭院夜光微粒灌丛）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_role/lighting_heat/hearth_glow"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "河岸/庭院飘散流萤的发光灌木丛",
+          "label_en": "ambient_firefly_garden_bush",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x2"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "firefly_bush",
+          "metaphor_zh": "MC 1.21.5+ 自带夜间萤火虫飘飞粒子，日式/中式水景与奇幻林地氛围神砖！",
+          "metaphor_en": "glowing_firefly_shrub",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "firefly_bush",
+        "garden",
+        "fantasy",
+        "japanese",
+        "chinese",
+        "bush",
+        "萤火虫灌木"
+      ]
+    },
+    {
+      "id": "minecraft:leaf_litter",
+      "name_zh": "落叶（林间秋叶地被/古径枯叶铺面）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "石板路边散落枯黄秋叶 / 庭院自然落叶层",
+          "label_en": "autumn_fallen_leaf_ground_cover",
+          "scale": "micro|standard",
+          "fits_span": "1x1..6x6"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "leaf_litter[segment_amount=3]",
+          "metaphor_zh": "1~4 簇自然散落枯叶贴地层，消除建筑基座生硬感、打造秋日禅意小径！",
+          "metaphor_en": "scattered_autumn_leaves",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "leaf_litter",
+        "autumn",
+        "garden",
+        "ground",
+        "nature",
+        "落叶"
+      ]
+    },
+    {
+      "id": "minecraft:wildflowers",
+      "name_zh": "野花簇（草坪碎花地被/田园花境）",
+      "tree_paths": [
+        "by_role/nature_organic/foliage_moss",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "foliage_moss",
+          "label_zh": "欧式田园草地黄白碎花 / 庭院路径边花境",
+          "label_en": "meadow_wildflower_ground_cover",
+          "scale": "micro|standard",
+          "fits_span": "1x1..6x6"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "wildflowers[flower_amount=3]",
+          "metaphor_zh": "低矮自然野花簇贴地，乡村小屋与古典庄园草坪边缘绝佳过渡！",
+          "metaphor_en": "scattered_meadow_wildflowers",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "wildflowers",
+        "flower",
+        "garden",
+        "cottage",
+        "nature",
+        "野花"
+      ]
+    },
+    {
+      "id": "minecraft:bone_block",
+      "name_zh": "骨块（象牙白凹槽古典柱/精细天花木梁）",
+      "tree_paths": [
+        "by_role/structural/column_shaft",
+        "by_role/wall_cladding"
+      ],
+      "metaphors": [
+        {
+          "role": "column_shaft",
+          "label_zh": "古希腊/古罗马象牙白凹槽石柱 / 温暖米白廊柱（支持三轴）",
+          "label_en": "ivory_fluted_classical_column",
+          "scale": "standard|grand",
+          "fits_span": "1x1..1x12"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "bone_block[axis=y]",
+          "metaphor_zh": "比石英柱更暖更有做旧石灰岩质感的竖向凹槽，古典神庙与荒漠宫殿柱身神器！",
+          "metaphor_en": "warm_ivory_fluted_pillar",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "bone_block",
+        "column",
+        "pillar",
+        "classical",
+        "desert",
+        "ivory",
+        "骨块",
+        "石柱"
+      ]
+    },
+    {
+      "id": "minecraft:gilded_blackstone",
+      "name_zh": "镶金黑石（黑金王室柱础/宫廷镶金铺地）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "wall_cladding",
+          "label_zh": "暗黑宫殿鎏金装饰石 / 哥特藏宝室镶金地砖",
+          "label_en": "royal_gold_inlaid_blackstone",
+          "scale": "standard|grand",
+          "fits_span": "1x1..6x6"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "gilded_blackstone",
+          "metaphor_zh": "深黑底色嵌自然金斑，穿插于黑石墙基与地坪间尽显低调奢华！",
+          "metaphor_en": "black_and_gold_inlay_stone",
+          "fits_scale": "standard|grand"
+        }
+      ],
+      "tags": [
+        "gilded_blackstone",
+        "gold",
+        "blackstone",
+        "royal",
+        "gothic",
+        "palace",
+        "镶金黑石"
+      ]
+    },
+    {
+      "id": "minecraft:honeycomb_block",
+      "name_zh": "蜜脾块（六角蜂巢黄铜雕板/奇幻暖金墙饰）",
+      "tree_paths": [
+        "by_role/wall_cladding",
+        "by_role/surface_face/carved_relief"
+      ],
+      "metaphors": [
+        {
+          "role": "carved_relief",
+          "label_zh": "复古六边形几何金砖 / 巴洛克暖金壁纸 / 养蜂场蜂巢壁",
+          "label_en": "hexagonal_golden_relief_tile",
+          "scale": "standard",
+          "fits_span": "1x1..4x4"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "honeycomb_block",
+          "metaphor_zh": "清晰六边形暖金网格纹，用于宫殿天花藻井、酒馆蜂房与艺术装饰风格！",
+          "metaphor_en": "hex_gold_artdeco_panel",
+          "fits_scale": "standard"
+        }
+      ],
+      "tags": [
+        "honeycomb_block",
+        "gold",
+        "artdeco",
+        "farm",
+        "hexagon",
+        "蜜脾块"
+      ]
+    },
+    {
+      "id": "minecraft:sea_pickle",
+      "name_zh": "海泡菜（桌面酒杯/烛杯/庭院小玻璃瓶）",
+      "tree_paths": [
+        "by_role/furniture_prop/container_basin",
+        "by_role/lighting_heat/standing_lamp"
+      ],
+      "metaphors": [
+        {
+          "role": "container_basin",
+          "label_zh": "酒馆餐桌绿玻璃酒杯 / 炼金实验小烧瓶 / 迷你桌面多肉（1~4 簇）",
+          "label_en": "tabletop_glass_mug_or_vial",
+          "scale": "micro",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "sea_pickle[pickles=2,waterlogged=false]",
+          "metaphor_zh": "陆地非含水态是极佳的迷你绿玻璃杯、桌边茶盏与炼金药瓶，1~4 只随意调密度！",
+          "metaphor_en": "mini_glass_cups_cluster",
+          "fits_scale": "micro"
+        }
+      ],
+      "tags": [
+        "sea_pickle",
+        "cup",
+        "mug",
+        "bottle",
+        "tavern",
+        "tabletop",
+        "海泡菜",
+        "酒杯"
+      ]
+    },
+    {
+      "id": "minecraft:turtle_egg",
+      "name_zh": "海龟蛋（迷你白瓷茶碗/桌上鸡蛋/花园鹅卵石）",
+      "tree_paths": [
+        "by_role/furniture_prop/container_basin",
+        "by_role/nature_organic/foliage_moss"
+      ],
+      "metaphors": [
+        {
+          "role": "container_basin",
+          "label_zh": "桌面迷你白瓷茶杯 / 市场蛋篮 / 庭院溪边小鹅卵石（1~4 颗）",
+          "label_en": "mini_porcelain_teacups_or_pebbles",
+          "scale": "micro",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "side",
+          "state": "turtle_egg[eggs=3]",
+          "metaphor_zh": "1~4 颗精致白润椭圆体，放茶桌当瓷杯、放枯山水当微缩白卵石！",
+          "metaphor_en": "mini_white_cups_or_pebbles",
+          "fits_scale": "micro"
+        }
+      ],
+      "tags": [
+        "turtle_egg",
+        "cup",
+        "teacup",
+        "pebble",
+        "zen",
+        "tabletop",
+        "海龟蛋",
+        "茶杯",
+        "鹅卵石"
+      ]
+    },
+    {
+      "id": "minecraft:tripwire_hook",
+      "name_zh": "绊线钩（洗手池水龙头/酒桶龙头/衣帽挂钩）",
+      "tree_paths": [
+        "by_role/mechanical_industrial/pipe_rod",
+        "by_role/furniture_prop/container_basin"
+      ],
+      "metaphors": [
+        {
+          "role": "pipe_rod",
+          "label_zh": "厨房浴室铁水龙头 / 酒窖木桶放酒龙头 / 门厅衣帽挂钩 / 铁链拉环",
+          "label_en": "sink_faucet_keg_tap_wall_hook",
+          "scale": "micro",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "front",
+          "state": "tripwire_hook[facing=north]",
+          "metaphor_zh": "贴木桶前变酿酒龙头，贴炼药锅上变水龙头，贴门厅墙变复古挂钩！",
+          "metaphor_en": "wall_faucet_or_barrel_tap",
+          "fits_scale": "micro"
+        }
+      ],
+      "tags": [
+        "tripwire_hook",
+        "faucet",
+        "tap",
+        "hook",
+        "kitchen",
+        "tavern",
+        "绊线钩",
+        "水龙头"
+      ]
+    },
+    {
+      "id": "minecraft:crafting_table",
+      "name_zh": "工作台（木工网格台面/拼接实木地砖）",
+      "tree_paths": [
+        "by_role/furniture_prop/table_top",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "table_top",
+          "label_zh": "工坊实木网格操作台 / 厨房切菜砧板台 / 拼花木地板砖",
+          "label_en": "grid_timber_workbench_or_parquet",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x3"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "crafting_table",
+          "metaphor_zh": "顶面 3×3 深色木格纹极具手工细节，嵌入式铺地作拼花地板或厨房备菜台！",
+          "metaphor_en": "grid_parquet_or_butcher_block",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "crafting_table",
+        "workbench",
+        "kitchen",
+        "parquet",
+        "workshop",
+        "工作台"
+      ]
+    },
+    {
+      "id": "minecraft:sculk_catalyst",
+      "name_zh": "幽匿催发体（秘术星夜祭坛/暗黑深渊地砖）",
+      "tree_paths": [
+        "by_role/furniture_prop/reading_desk",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "reading_desk",
+          "label_zh": "星空深渊秘术祭坛 / 赛博暗青科技底座",
+          "label_en": "arcane_starlight_sculk_altar",
+          "scale": "micro|standard",
+          "fits_span": "1x1..3x3"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "sculk_catalyst",
+          "metaphor_zh": "骨白边缘嵌星夜深青纹理，法师塔秘术核心与暗黑地宫祭坛绝配！",
+          "metaphor_en": "starry_arcane_pedestal",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "sculk_catalyst",
+        "magic",
+        "arcane",
+        "scifi",
+        "fantasy",
+        "幽匿催发体"
+      ]
+    },
+    {
+      "id": "minecraft:rail",
+      "name_zh": "铁轨（屋顶钢架/木桥铁箍/工业楼梯扶手线）",
+      "tree_paths": [
+        "by_role/mechanical_industrial/pipe_rod",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "pipe_rod",
+          "label_zh": "码头装卸轨道 / 矿井轨道 / 货车木箱加固铁带 / 屋顶工业细格栅",
+          "label_en": "industrial_rail_track_or_iron_straps",
+          "scale": "micro|standard|grand",
+          "fits_span": "1x1..12x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "rail[shape=north_south]",
+          "metaphor_zh": "不仅可铺矿轨，贴在木箱或桥梁顶面还能呈现精细铁箍与枕木肌理！",
+          "metaphor_en": "iron_strap_or_mine_track",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "rail",
+        "track",
+        "train",
+        "industrial",
+        "mine",
+        "铁轨"
+      ]
+    },
+    {
+      "id": "minecraft:detector_rail",
+      "name_zh": "探测铁轨（工业压力踏板/铁轨信号开关）",
+      "tree_paths": [
+        "by_role/mechanical_industrial/gauge_panel",
+        "by_role/floor_paving"
+      ],
+      "metaphors": [
+        {
+          "role": "gauge_panel",
+          "label_zh": "车站道岔感应轨 / 工业传送带红点感应板",
+          "label_en": "industrial_sensor_track_plate",
+          "scale": "micro|standard",
+          "fits_span": "1x1"
+        }
+      ],
+      "exposed_face_tips": [
+        {
+          "face": "top",
+          "state": "detector_rail[shape=north_south]",
+          "metaphor_zh": "带中央红石金属压板的精致铁轨，车站与自动化流水线细节神砖！",
+          "metaphor_en": "sensor_industrial_rail",
+          "fits_scale": "micro|standard"
+        }
+      ],
+      "tags": [
+        "detector_rail",
+        "rail",
+        "sensor",
+        "industrial",
+        "train",
+        "探测铁轨"
+      ]
+    }
+  ]
+}

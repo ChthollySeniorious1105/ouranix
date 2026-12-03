@@ -1,0 +1,28 @@
+# Build artifacts & prebuilt binaries (prebuilt releases are NOT tracked in this source repo)
+/target/
+/release/
+*.exe
+*.dll
+*.dylib
+*.so
+*.zip
+*.tar.gz
+
+# User runtime data & workspaces
+/projects/
+/exports/
+/mods/
+/library/
+/resourcepacks/
+
+# Local secrets (never commit)
+/keys/
+*.key
+
+# Python / OS / IDE noise
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

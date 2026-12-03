@@ -1,0 +1,60 @@
+# Ouranos
+
+一款纯原生 Rust + 硬件 GPU 加速（DX12 / Vulkan / Metal）的无限尺寸 Minecraft Java（`1.20.1` / `1.21.1` / `1.21.11` / `26.3`）实时建筑引擎、49 工具多 Agent MCP 服务端与 Artismix 实时 3D 协同视口。
+
+## 获取方式
+
+本项目完整公开源代码（不含任何混淆器与授权密钥），你可以通过以下任意一种方式使用：
+
+### 方式一：购买官方预编译成品（推荐）
+
+不想折腾编译环境？直接获取开箱即用的官方安装包：
+
+- **购买链接**：待补充（官网 / 商店链接）
+- **包含内容**：
+  - Windows x64（静态 CRT 零运行库依赖）/ macOS Universal（Apple Silicon + Intel）官方预编译便携包
+  - 完整配套的官方建筑 Skill 套装、中文使用手册与免配置启动脚本
+  - 开箱即用的离线体验与便捷升级支持
+  - 优先 Bug 响应与后续版本维护支持
+
+你的每一次购买，都直接用于覆盖签名证书、构建服务器成本，并支持项目的长期迭代。
+
+### 方式二：从源码自行构建（免费）
+
+如果你具备基础开发环境，欢迎直接拉取源码在本地自行编译供个人使用（本仓库不提供提前构建好的成品二进制文件）。
+
+**环境要求：**
+- Git
+- Rust 1.85+（需支持 `edition = "2024"`，推荐最新 stable：`rustup update stable`）
+- Windows：Visual Studio C++ Build Tools（MSVC）；macOS：Xcode Command Line Tools
+- 选配：`ffmpeg`（仅用于 Render Studio 直出 60fps `.mp4` 视频；未安装时自动导出 PNG 帧序列 `.zip`）
+
+**构建步骤：**
+
+```bash
+git clone https://github.com/ChthollySeniorious1105/ouranos.git
+cd ouranos
+# 拉取依赖并运行单元测试（可选）
+cargo test
+# 执行正式版构建（启用 Fat LTO）
+cargo build --release
+```
+
+**启动与接入 MCP：**
+
+```bash
+# Windows
+.\target\release\ouranos.exe serve --port 7860
+
+# macOS / Linux
+./target/release/ouranos serve --port 7860
+
+# 查看各主流 AI 客户端（Claude Code / Codex / Cursor / Gemini CLI / Antigravity 等）MCP 配置
+./target/release/ouranos setup all
+```
+
+启动后浏览器访问 `http://127.0.0.1:7860/` 打开 Artismix 实时 3D 视口，MCP 端点位于 `http://127.0.0.1:7860/mcp`（同时支持 `/sse` 与 `mcp-stdio`）。无独显或需要纯 CPU 多核回退时，可附加 `--no-gpu` 启动。
+
+## 许可协议
+
+本项目采用 [Ouranos Source-Available License](./LICENSE)：源码可免费用于个人学习、修改与自行编译，禁止未经授权重新分发预编译二进制成品或用于竞争性商业服务。

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ouranos": {
+      "command": "C:\\Path\\To\\ouranos\\ouranos.exe",
+      "args": ["mcp-stdio", "--port", "7860"]
+    }
+  }
+}

@@ -1,0 +1,1547 @@
+use crate::palette::Palette;
+use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
+use flate2::Compression;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::{Read, Write};
+use std::path::Path;
+
+pub const SECTION_LEN: usize = 4096; // 16 * 16 * 16
+
+#[inline]
+pub fn sec_idx(lx: usize, ly: usize, lz: usize) -> usize {
+    (ly << 8) | (lz << 4) | lx
+}
+
+#[derive(Clone)]
+pub struct Section16 {
+    pub blocks: Box<[u16; SECTION_LEN]>,
+    pub non_air: u16,
+}
+
+impl Section16 {
+    pub fn new_empty() -> Self {
+        Self {
+            blocks: vec![0u16; SECTION_LEN].into_boxed_slice().try_into().unwrap(),
+            non_air: 0,
+        }
+    }
+
+    #[inline]
+    pub fn get(&self, lx: usize, ly: usize, lz: usize) -> u16 {
+        self.blocks[sec_idx(lx, ly, lz)]
+    }
+
+    #[inline]
+    pub fn set(&mut self, lx: usize, ly: usize, lz: usize, val: u16) -> u16 {
+        let i = sec_idx(lx, ly, lz);
+        let old = self.blocks[i];
+        if old == val {
+            return old;
+        }
+        if old == 0 && val != 0 {
+            self.non_air += 1;
+        } else if old != 0 && val == 0 {
+            self.non_air -= 1;
+        }
+        self.blocks[i] = val;
+        old
+    }
+}
+
+#[derive(Clone)]
+pub struct ChunkCol {
+    pub sections: BTreeMap<i32, Section16>,
+    pub non_air: usize,
+    /// Exact MC 1.18+ 4x4 biome grid per 16x16 chunk (index = (lz/4)*4 + (lx/4))
+    pub biomes: [u8; 16],
+}
+
+impl ChunkCol {
+    pub fn new() -> Self {
+        Self {
+            sections: BTreeMap::new(),
+            non_air: 0,
+            biomes: [0u8; 16],
+        }
+    }
+
+    #[inline]
+    pub fn get(&self, lx: usize, y: i32, lz: usize) -> u16 {
+        let sy = y.div_euclid(16);
+        let ly = y.rem_euclid(16) as usize;
+        match self.sections.get(&sy) {
+            Some(sec) => sec.get(lx, ly, lz),
+            None => 0,
+        }
+    }
+
+    pub fn set(&mut self, lx: usize, y: i32, lz: usize, val: u16) -> u16 {
+        let sy = y.div_euclid(16);
+        let ly = y.rem_euclid(16) as usize;
+        if val == 0 {
+            if let Some(sec) = self.sections.get_mut(&sy) {
+                let old = sec.set(lx, ly, lz, 0);
+                if old != 0 {
+                    self.non_air -= 1;
+                    if sec.non_air == 0 {
+                        self.sections.remove(&sy);
+                    }
+                }
+                return old;
+            }
+            return 0;
+        }
+        let sec = self.sections.entry(sy).or_insert_with(Section16::new_empty);
+        let old = sec.set(lx, ly, lz, val);
+        if old == 0 && val != 0 {
+            self.non_air += 1;
+        }
+        old
+    }
+
+    #[allow(dead_code)]
+    #[inline]
+    pub fn set_biome_local(&mut self, lx: usize, lz: usize, biome_id: u8) {
+        let idx = ((lz >> 2) << 2) | (lx >> 2);
+        self.biomes[idx] = biome_id;
+    }
+
+    #[allow(dead_code)]
+    #[inline]
+    pub fn get_biome_local(&self, lx: usize, lz: usize) -> u8 {
+        self.biomes[((lz >> 2) << 2) | (lx >> 2)]
+    }
+
+    pub fn top_solid_y(&self, lx: usize, lz: usize, max_y: i32) -> Option<i32> {
+        let max_sy = max_y.div_euclid(16);
+        for (&sy, sec) in self.sections.range(..=max_sy).rev() {
+            let y_hi = if sy == max_sy {
+                max_y.rem_euclid(16) as usize
+            } else {
+                15
+            };
+            for ly in (0..=y_hi).rev() {
+                if sec.get(lx, ly, lz) != 0 {
+                    return Some(sy * 16 + ly as i32);
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Compact Zlib compression for chunk snapshots so Undo RAM stays 15x-40x leaner on 2048x2048 worlds!
+fn compress_chunk_map(map: &HashMap<(i32, i32), Option<ChunkCol>>) -> Vec<u8> {
+    let mut raw = Vec::with_capacity(map.len() * 256);
+    raw.extend_from_slice(&(map.len() as u32).to_le_bytes());
+    for (&(cx, cz), col_opt) in map {
+        raw.extend_from_slice(&cx.to_le_bytes());
+        raw.extend_from_slice(&cz.to_le_bytes());
+        match col_opt {
+            None => raw.push(0),
+            Some(col) => {
+                raw.push(1);
+                raw.extend_from_slice(&col.biomes);
+                raw.extend_from_slice(&(col.sections.len() as u32).to_le_bytes());
+                for (&sy, sec) in &col.sections {
+                    raw.extend_from_slice(&sy.to_le_bytes());
+                    raw.extend_from_slice(&sec.non_air.to_le_bytes());
+                    for &id in sec.blocks.iter() {
+                        raw.extend_from_slice(&id.to_le_bytes());
+                    }
+                }
+            }
+        }
+    }
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
+    let _ = enc.write_all(&raw);
+    enc.finish().unwrap_or(raw)
+}
+
+fn decompress_chunk_map(data: &[u8]) -> HashMap<(i32, i32), Option<ChunkCol>> {
+    let mut dec = ZlibDecoder::new(data);
+    let mut raw = Vec::new();
+    if dec.read_to_end(&mut raw).is_err() || raw.len() < 4 {
+        return HashMap::new();
+    }
+    let mut off = 0usize;
+    let ru32 = |b: &[u8], o: &mut usize| -> u32 {
+        let v = u32::from_le_bytes([b[*o], b[*o + 1], b[*o + 2], b[*o + 3]]);
+        *o += 4;
+        v
+    };
+    let count = ru32(&raw, &mut off) as usize;
+    let mut out = HashMap::with_capacity(count);
+    for _ in 0..count {
+        if off + 9 > raw.len() {
+            break;
+        }
+        let cx = ru32(&raw, &mut off) as i32;
+        let cz = ru32(&raw, &mut off) as i32;
+        let present = raw[off];
+        off += 1;
+        if present == 0 {
+            out.insert((cx, cz), None);
+        } else {
+            if off + 20 > raw.len() {
+                break;
+            }
+            let mut col = ChunkCol::new();
+            col.biomes.copy_from_slice(&raw[off..off + 16]);
+            off += 16;
+            let nsec = ru32(&raw, &mut off) as usize;
+            for _ in 0..nsec {
+                if off + 6 + SECTION_LEN * 2 > raw.len() {
+                    break;
+                }
+                let sy = ru32(&raw, &mut off) as i32;
+                let na = u16::from_le_bytes([raw[off], raw[off + 1]]);
+                off += 2;
+                let mut sec = Section16::new_empty();
+                sec.non_air = na;
+                col.non_air += na as usize;
+                for i in 0..SECTION_LEN {
+                    sec.blocks[i] = u16::from_le_bytes([raw[off], raw[off + 1]]);
+                    off += 2;
+                }
+                col.sections.insert(sy, sec);
+            }
+            out.insert((cx, cz), Some(col));
+        }
+    }
+    out
+}
+
+/// Atomic Undo/Redo Transaction with Zlib-compressed massive snapshots, block-entity, biome & Display Entity tracking!
+#[derive(Clone)]
+pub enum TxRecord {
+    BlockDeltas {
+        label: String,
+        deltas: Vec<(i32, i32, i32, u16, u16)>,
+        be_deltas: Vec<((i32, i32, i32), Option<BlockEntityData>, Option<BlockEntityData>)>,
+        biome_deltas: Vec<((i32, i32), usize, u8, u8)>,
+        de_snapshot: Option<(Vec<DisplayEntity>, Vec<DisplayEntity>)>,
+    },
+    CompressedSnapshots {
+        label: String,
+        before_z: Vec<u8>,
+        after_z: Vec<u8>,
+        be_deltas: Vec<((i32, i32, i32), Option<BlockEntityData>, Option<BlockEntityData>)>,
+        biome_deltas: Vec<((i32, i32), usize, u8, u8)>,
+        de_snapshot: Option<(Vec<DisplayEntity>, Vec<DisplayEntity>)>,
+    },
+}
+
+impl TxRecord {
+    pub fn label(&self) -> &str {
+        match self {
+            TxRecord::BlockDeltas { label, .. } => label.as_str(),
+            TxRecord::CompressedSnapshots { label, .. } => label.as_str(),
+        }
+    }
+
+    pub fn byte_size(&self) -> usize {
+        match self {
+            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot } => {
+                let de_b = de_snapshot.as_ref().map(|(a, b)| (a.len() + b.len()) * 256).unwrap_or(0);
+                label.len() + deltas.len() * 20 + be_deltas.len() * 256 + biome_deltas.len() * 16 + de_b
+            }
+            TxRecord::CompressedSnapshots { label, before_z, after_z, be_deltas, biome_deltas, de_snapshot } => {
+                let de_b = de_snapshot.as_ref().map(|(a, b)| (a.len() + b.len()) * 256).unwrap_or(0);
+                label.len() + before_z.len() + after_z.len() + be_deltas.len() * 256 + biome_deltas.len() * 16 + de_b
+            }
+        }
+    }
+}
+
+/// Reusable in-session voxel template (Copy / Paste / Rotate / Mirror / Ground-Snap!)
+#[derive(Clone)]
+pub struct VoxelTemplate {
+    pub name: String,
+    pub w: i32,
+    pub h: i32,
+    pub d: i32,
+    pub voxels: Vec<(i32, i32, i32, u16)>,
+}
+
+/// Same-world multi-Agent collaborative Region Lock (visualized live as 3D prism in Artismix!)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegionLock {
+    pub id: String,
+    pub agent_id: String,
+    pub label: String,
+    pub color: String,
+    pub min_x: i32,
+    pub max_x: i32,
+    pub min_z: i32,
+    pub max_z: i32,
+    pub created_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BannerPattern {
+    pub pattern: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SlotItem {
+    pub slot: i8,
+    pub id: String,
+    pub count: i32,
+}
+
+/// Custom MC 1.21.11 Block Entity payload (signs, heraldry banners, chests, barrels, chiseled bookshelves, shelves, beacons!)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlockEntityData {
+    pub kind: String,
+    #[serde(default)]
+    pub front_lines: Vec<String>,
+    #[serde(default)]
+    pub back_lines: Vec<String>,
+    #[serde(default)]
+    pub text_color: String,
+    #[serde(default)]
+    pub glowing: bool,
+    #[serde(default)]
+    pub patterns: Vec<BannerPattern>,
+    #[serde(default)]
+    pub items: Vec<SlotItem>,
+    #[serde(default)]
+    pub custom_name: Option<String>,
+    #[serde(default)]
+    pub skull: Option<crate::custom_heads::SkullProfileData>,
+}
+
+/// User-placed 3D spatial pin or box annotation from Artismix viewport -> directly readable by AI via MCP!
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpatialAnnotation {
+    pub id: String,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    #[serde(default)]
+    pub x1: Option<i32>,
+    #[serde(default)]
+    pub y1: Option<i32>,
+    #[serde(default)]
+    pub z1: Option<i32>,
+    pub note: String,
+    #[serde(default)]
+    pub camera_pos: Option<[f32; 3]>,
+    pub created_at: u64,
+    #[serde(default)]
+    pub resolved: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WorldBounds {
+    pub min_x: i32,
+    pub max_x: i32,
+    pub min_y: i32,
+    pub max_y: i32,
+    pub min_z: i32,
+    pub max_z: i32,
+}
+
+/// Authentic MC 1.21.11 Display Entity (`block_display` | `text_display` | `item_display`),
+/// strictly opt-in when explicitly authorized by the user for micro-scale, arbitrary-angle, or holographic accents!
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DisplayEntity {
+    pub id: String,
+    pub kind: String, // "block_display" | "text_display" | "item_display"
+    pub pos: [f64; 3],
+    #[serde(default = "default_display_scale")]
+    pub scale: [f32; 3],
+    #[serde(default)]
+    pub yaw: f32,   // degrees around Y
+    #[serde(default)]
+    pub pitch: f32, // degrees around X
+    #[serde(default)]
+    pub roll: f32,  // degrees around Z
+    #[serde(default)]
+    pub translation: [f32; 3],
+    #[serde(default)]
+    pub block_spec: String, // for block_display (supports BOTH vanilla & modded blocks!)
+    #[serde(default)]
+    pub item_id: String, // for item_display (e.g. "minecraft:nether_star" or modded item)
+    #[serde(default)]
+    pub text: String, // for text_display
+    #[serde(default = "default_text_color")]
+    pub text_color: String, // e.g. "gold", "white", "#38bdf8"
+    #[serde(default)]
+    pub bold: bool,
+    #[serde(default = "default_display_bg")]
+    pub background: i32, // ARGB int (0x40000000 default; 0 = transparent)
+    #[serde(default = "default_billboard")]
+    pub billboard: String, // "fixed" | "vertical" | "horizontal" | "center"
+    #[serde(default = "default_true")]
+    pub bright: bool, // brightness { block: 15, sky: 15 }
+    #[serde(default = "default_view_range")]
+    pub view_range: f32,
+    #[serde(default)]
+    pub glow_color: Option<i32>,
+    #[serde(default)]
+    pub tag: String, // optional grouping tag for easy batch removal
+}
+
+fn default_display_scale() -> [f32; 3] { [1.0, 1.0, 1.0] }
+fn default_text_color() -> String { "white".to_string() }
+fn default_display_bg() -> i32 { 0x40000000 }
+fn default_billboard() -> String { "fixed".to_string() }
+fn default_true() -> bool { true }
+fn default_view_range() -> f32 { 2.5 }
+
+/// Convert intuitive Euler angles `(yaw_deg, pitch_deg, roll_deg)` -> unit quaternion `[qx, qy, qz, qw]` for MC Display `left_rotation`!
+pub fn euler_to_quat_mc(yaw_deg: f32, pitch_deg: f32, roll_deg: f32) -> [f32; 4] {
+    let (sy, cy) = (yaw_deg.to_radians() * 0.5).sin_cos();
+    let (sp, cp) = (pitch_deg.to_radians() * 0.5).sin_cos();
+    let (sr, cr) = (roll_deg.to_radians() * 0.5).sin_cos();
+    // Intrinsic Y -> X -> Z rotation quaternion (qx, qy, qz, qw)
+    let qx = cy * sp * cr + sy * cp * sr;
+    let qy = sy * cp * cr - cy * sp * sr;
+    let qz = cy * cp * sr - sy * sp * cr;
+    let qw = cy * cp * cr + sy * sp * sr;
+    let len = (qx * qx + qy * qy + qz * qz + qw * qw).sqrt().max(1e-6);
+    [qx / len, qy / len, qz / len, qw / len]
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WorldInfo {
+    pub name: String,
+    pub mc_version: String,
+    pub mod_loader: String,
+    pub min_y_limit: i32,
+    pub max_y_limit: i32,
+    pub chunk_count: usize,
+    pub non_air_blocks: usize,
+    pub unique_states: usize,
+    pub unique_biomes: usize,
+    pub bounds: Option<WorldBounds>,
+    pub spawn: [i32; 3],
+    pub undo_depth: usize,
+    pub redo_depth: usize,
+    pub undo_ram_mb: f64,
+    pub custom_block_entities: usize,
+    pub display_entities_count: usize,
+    pub annotations_count: usize,
+    pub region_locks: Vec<RegionLock>,
+}
+
+const MAX_BLOCK_DELTAS: usize = 160_000;
+const MAX_UNDO_HISTORY: usize = 48;
+/// Hard 512 MB memory cap for Undo+Redo history (prevents OOM even across 2048x2048+ mega-edits!)
+const MAX_UNDO_BYTES: usize = 512 * 1024 * 1024;
+
+static NEXT_WORLD_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+pub struct World {
+    pub uid: u64,
+    pub name: String,
+    pub mc_version: crate::mc_version::McVersion,
+    pub mod_loader: String,
+    pub revision: u64,
+    pub min_y_limit: i32,
+    pub max_y_limit: i32,
+    pub spawn: [i32; 3],
+    pub chunks: HashMap<(i32, i32), ChunkCol>,
+    pub palette: Palette,
+    pub biome_palette: Vec<String>,
+    pub biome_to_id: HashMap<String, u8>,
+    pub templates: HashMap<String, VoxelTemplate>,
+    pub region_locks: HashMap<String, RegionLock>,
+    pub block_entities: HashMap<(i32, i32, i32), BlockEntityData>,
+    pub embedded_custom_heads: std::collections::BTreeMap<String, crate::custom_heads::CustomHeadDef>,
+    pub display_entities: Vec<DisplayEntity>,
+    pub annotations: Vec<SpatialAnnotation>,
+    pub variants: Vec<crate::variants::DesignVariant>,
+    pub active_variant_id: Option<String>,
+    pub undo_stack: Vec<TxRecord>,
+    pub redo_stack: Vec<TxRecord>,
+    // Active transaction staging
+    tx_active: bool,
+    tx_label: String,
+    tx_deltas: Vec<(i32, i32, i32, u16, u16)>,
+    tx_be_deltas: Vec<((i32, i32, i32), Option<BlockEntityData>, Option<BlockEntityData>)>,
+    tx_biome_deltas: Vec<((i32, i32), usize, u8, u8)>,
+    tx_de_before: Option<Vec<DisplayEntity>>,
+    tx_use_snapshots: bool,
+    tx_before_chunks: HashMap<(i32, i32), Option<ChunkCol>>,
+    tx_dirty: HashSet<(i32, i32)>,
+}
+
+impl World {
+    pub fn new(assets_dir: &Path) -> Self {
+        let mut w = Self {
+            uid: NEXT_WORLD_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            name: "Ouranos_Realm".to_string(),
+            mc_version: crate::mc_version::McVersion::V1_21_11,
+            mod_loader: "vanilla".to_string(),
+            revision: 1,
+            min_y_limit: -64,
+            max_y_limit: 1023,
+            spawn: [0, 72, 64],
+            chunks: HashMap::new(),
+            palette: Palette::load(assets_dir),
+            biome_palette: Vec::new(),
+            biome_to_id: HashMap::new(),
+            templates: HashMap::new(),
+            region_locks: HashMap::new(),
+            block_entities: HashMap::new(),
+            embedded_custom_heads: std::collections::BTreeMap::new(),
+            display_entities: Vec::new(),
+            annotations: Vec::new(),
+            variants: Vec::new(),
+            active_variant_id: None,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            tx_active: false,
+            tx_label: String::new(),
+            tx_deltas: Vec::new(),
+            tx_be_deltas: Vec::new(),
+            tx_biome_deltas: Vec::new(),
+            tx_de_before: None,
+            tx_use_snapshots: false,
+            tx_before_chunks: HashMap::new(),
+            tx_dirty: HashSet::new(),
+        };
+        // Pre-register canonical MC 1.21.11 biomes (ID 0 is ALWAYS minecraft:plains!)
+        for b in [
+            "minecraft:plains",
+            "minecraft:meadow",
+            "minecraft:cherry_grove",
+            "minecraft:snowy_peaks",
+            "minecraft:jagged_peaks",
+            "minecraft:river",
+            "minecraft:ocean",
+            "minecraft:warm_ocean",
+            "minecraft:taiga",
+            "minecraft:forest",
+            "minecraft:birch_forest",
+            "minecraft:basalt_deltas",
+            "minecraft:desert",
+            "minecraft:badlands",
+            "minecraft:swamp",
+            "minecraft:grove",
+            "minecraft:windswept_hills",
+            "minecraft:stony_peaks",
+        ] {
+            w.get_or_insert_biome(b);
+        }
+        w
+    }
+
+    /// Non-destructive snapshot clone of this World for offline Render Studio (4K posters, 60fps orbit & build-growth timelapse).
+    /// Shares the texture atlas via O(1) `Arc::clone` so live editing is never blocked!
+    pub fn clone_for_studio(&self, include_history: bool) -> Self {
+        Self {
+            uid: NEXT_WORLD_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            name: self.name.clone(),
+            mc_version: self.mc_version,
+            mod_loader: self.mod_loader.clone(),
+            revision: self.revision,
+            min_y_limit: self.min_y_limit,
+            max_y_limit: self.max_y_limit,
+            spawn: self.spawn,
+            chunks: self.chunks.clone(),
+            palette: self.palette.clone(),
+            biome_palette: self.biome_palette.clone(),
+            biome_to_id: self.biome_to_id.clone(),
+            templates: HashMap::new(),
+            region_locks: HashMap::new(),
+            block_entities: self.block_entities.clone(),
+            embedded_custom_heads: self.embedded_custom_heads.clone(),
+            display_entities: self.display_entities.clone(),
+            annotations: Vec::new(),
+            variants: Vec::new(),
+            active_variant_id: None,
+            undo_stack: if include_history { self.undo_stack.clone() } else { Vec::new() },
+            redo_stack: Vec::new(),
+            tx_active: false,
+            tx_label: String::new(),
+            tx_deltas: Vec::new(),
+            tx_be_deltas: Vec::new(),
+            tx_biome_deltas: Vec::new(),
+            tx_de_before: None,
+            tx_use_snapshots: false,
+            tx_before_chunks: HashMap::new(),
+            tx_dirty: HashSet::new(),
+        }
+    }
+
+    /// Lightweight empty World sharing this world's active Palette (including all imported Mod JARs,
+    /// custom 3D `BakedBlockModel` definitions, and HD Resource Pack atlas via O(1) `Arc::clone`).
+    pub fn empty_with_palette(&self) -> Self {
+        Self {
+            uid: NEXT_WORLD_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            name: format!("{}_preview", self.name),
+            mc_version: self.mc_version,
+            mod_loader: self.mod_loader.clone(),
+            revision: 1,
+            min_y_limit: self.min_y_limit,
+            max_y_limit: self.max_y_limit,
+            spawn: [0, 0, 0],
+            chunks: HashMap::new(),
+            palette: self.palette.clone(),
+            biome_palette: self.biome_palette.clone(),
+            biome_to_id: self.biome_to_id.clone(),
+            templates: HashMap::new(),
+            region_locks: HashMap::new(),
+            block_entities: HashMap::new(),
+            embedded_custom_heads: std::collections::BTreeMap::new(),
+            display_entities: Vec::new(),
+            annotations: Vec::new(),
+            variants: Vec::new(),
+            active_variant_id: None,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            tx_active: false,
+            tx_label: String::new(),
+            tx_deltas: Vec::new(),
+            tx_be_deltas: Vec::new(),
+            tx_biome_deltas: Vec::new(),
+            tx_de_before: None,
+            tx_use_snapshots: false,
+            tx_before_chunks: HashMap::new(),
+            tx_dirty: HashSet::new(),
+        }
+    }
+
+    pub fn get_or_insert_biome(&mut self, raw: &str) -> u8 {
+        let trimmed = raw.trim().to_lowercase();
+        let norm = if trimmed.is_empty() {
+            "minecraft:plains".to_string()
+        } else if trimmed.contains(':') {
+            trimmed
+        } else {
+            format!("minecraft:{}", trimmed)
+        };
+        if let Some(&id) = self.biome_to_id.get(&norm) {
+            return id;
+        }
+        if self.biome_palette.len() >= 255 {
+            return 0;
+        }
+        let id = self.biome_palette.len() as u8;
+        self.biome_palette.push(norm.clone());
+        self.biome_to_id.insert(norm, id);
+        id
+    }
+
+    #[inline]
+    pub fn biome_name(&self, id: u8) -> &str {
+        self.biome_palette
+            .get(id as usize)
+            .map(|s| s.as_str())
+            .unwrap_or("minecraft:plains")
+    }
+
+    #[inline]
+    pub fn set_biome(&mut self, x: i32, z: i32, biome_id: u8) {
+        let cx = x.div_euclid(16);
+        let cz = z.div_euclid(16);
+        let lx = x.rem_euclid(16) as usize;
+        let lz = z.rem_euclid(16) as usize;
+        if let Some(col) = self.chunks.get_mut(&(cx, cz)) {
+            let idx = ((lz >> 2) << 2) | (lx >> 2);
+            let old = col.biomes[idx];
+            if old != biome_id {
+                col.biomes[idx] = biome_id;
+                if self.tx_active {
+                    self.tx_biome_deltas.push(((cx, cz), idx, old, biome_id));
+                    self.tx_dirty.insert((cx, cz));
+                } else {
+                    self.revision = self.revision.wrapping_add(1);
+                }
+            }
+        }
+    }
+
+    pub fn check_region_conflict(
+        &self,
+        caller_agent: Option<&str>,
+        min_x: i32,
+        max_x: i32,
+        min_z: i32,
+        max_z: i32,
+    ) -> Option<String> {
+        let (xa, xb) = (min_x.min(max_x), min_x.max(max_x));
+        let (za, zb) = (min_z.min(max_z), min_z.max(max_z));
+        for lock in self.region_locks.values() {
+            if let Some(a) = caller_agent {
+                if !a.is_empty() && a == lock.agent_id {
+                    continue;
+                }
+            } else {
+                // Unspecified agent is treated as coordinator/user override unless explicitly multi-agent
+                continue;
+            }
+            let overlap = xa <= lock.max_x && xb >= lock.min_x && za <= lock.max_z && zb >= lock.min_z;
+            if overlap {
+                return Some(format!(
+                    "Region conflict with lock '{}' owned by agent '{}' ([{}..{}, {}..{}])",
+                    lock.label, lock.agent_id, lock.min_x, lock.max_x, lock.min_z, lock.max_z
+                ));
+            }
+        }
+        None
+    }
+
+    pub fn reset(&mut self, name: String, min_y: i32, max_y: i32) -> Vec<(i32, i32)> {
+        let old_keys: Vec<(i32, i32)> = self.chunks.keys().copied().collect();
+        self.name = name;
+        self.min_y_limit = (min_y.div_euclid(16)) * 16;
+        let span = ((max_y - self.min_y_limit + 1).max(384) + 15) / 16 * 16;
+        self.max_y_limit = self.min_y_limit + span - 1;
+        self.spawn = [0, 72, 64];
+        self.chunks.clear();
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.region_locks.clear();
+        self.block_entities.clear();
+        self.embedded_custom_heads.clear();
+        self.display_entities.clear();
+        self.annotations.clear();
+        self.variants.clear();
+        self.active_variant_id = None;
+        self.revision = self.revision.wrapping_add(1);
+        old_keys
+    }
+
+    pub fn begin_tx(&mut self, label: &str, expect_massive: bool) {
+        self.tx_active = true;
+        self.tx_label = label.to_string();
+        self.tx_deltas.clear();
+        self.tx_be_deltas.clear();
+        self.tx_biome_deltas.clear();
+        self.tx_de_before = None;
+        self.tx_use_snapshots = expect_massive;
+        self.tx_before_chunks.clear();
+        self.tx_dirty.clear();
+    }
+
+    /// Losslessly promote an active delta transaction to chunk snapshots by reconstructing
+    /// the exact pre-transaction chunk states from `tx_deltas` in reverse before clearing deltas.
+    fn escalate_tx_to_snapshots(&mut self) {
+        for &ck in &self.tx_dirty {
+            self.tx_before_chunks
+                .entry(ck)
+                .or_insert_with(|| self.chunks.get(&ck).cloned());
+        }
+        for &(x, y, z, old, _) in self.tx_deltas.iter().rev() {
+            let cx = x.div_euclid(16);
+            let cz = z.div_euclid(16);
+            let lx = x.rem_euclid(16) as usize;
+            let lz = z.rem_euclid(16) as usize;
+            let entry = self.tx_before_chunks.entry((cx, cz)).or_insert(None);
+            if old == 0 {
+                if let Some(col) = entry.as_mut() {
+                    col.set(lx, y, lz, 0);
+                    if col.non_air == 0 {
+                        *entry = None;
+                    }
+                }
+            } else {
+                let col = entry.get_or_insert_with(ChunkCol::new);
+                col.set(lx, y, lz, old);
+            }
+        }
+        self.tx_deltas.clear();
+        self.tx_use_snapshots = true;
+    }
+
+    /// Transaction-aware helper for inserting/updating a block entity so Undo/Redo restores it losslessly.
+    pub fn set_block_entity(&mut self, x: i32, y: i32, z: i32, data: BlockEntityData) {
+        let old = self.block_entities.insert((x, y, z), data.clone());
+        if self.tx_active {
+            self.tx_be_deltas.push(((x, y, z), old, Some(data)));
+        } else {
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
+    /// Transaction-aware helper for removing a block entity so Undo/Redo restores it losslessly.
+    pub fn remove_block_entity(&mut self, x: i32, y: i32, z: i32) {
+        if let Some(old) = self.block_entities.remove(&(x, y, z)) {
+            if self.tx_active {
+                self.tx_be_deltas.push(((x, y, z), Some(old), None));
+            } else {
+                self.revision = self.revision.wrapping_add(1);
+            }
+        }
+    }
+
+    /// Transaction-aware Display Entity in-place update so scale/rotation/block edits undo cleanly!
+    pub fn replace_display_entity_at(&mut self, idx: usize, de: DisplayEntity) {
+        if idx < self.display_entities.len() {
+            self.tx_touch_display_entities();
+            self.display_entities[idx] = de;
+            if !self.tx_active {
+                self.revision = self.revision.wrapping_add(1);
+            }
+        }
+    }
+
+    /// Lazily snapshot `display_entities` before the first Display Entity mutation inside an active transaction.
+    #[inline]
+    fn tx_touch_display_entities(&mut self) {
+        if self.tx_active && self.tx_de_before.is_none() {
+            self.tx_de_before = Some(self.display_entities.clone());
+        }
+    }
+
+    /// Transaction-aware Display Entity push so Undo/Redo removes/restores it atomically.
+    pub fn push_display_entity(&mut self, de: DisplayEntity) {
+        self.tx_touch_display_entities();
+        self.display_entities.push(de);
+        if !self.tx_active {
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
+    /// Transaction-aware Display Entity filter-retain; returns how many entities were removed.
+    pub fn retain_display_entities<F: FnMut(&DisplayEntity) -> bool>(&mut self, f: F) -> usize {
+        self.tx_touch_display_entities();
+        let before = self.display_entities.len();
+        self.display_entities.retain(f);
+        let removed = before.saturating_sub(self.display_entities.len());
+        if removed > 0 && !self.tx_active {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        removed
+    }
+
+    /// Transaction-aware clear of all Display Entities; returns how many entities were removed.
+    pub fn clear_display_entities(&mut self) -> usize {
+        self.tx_touch_display_entities();
+        let removed = self.display_entities.len();
+        self.display_entities.clear();
+        if removed > 0 && !self.tx_active {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        removed
+    }
+
+    fn enforce_undo_budget(&mut self) {
+        while self.undo_stack.len() > MAX_UNDO_HISTORY {
+            self.undo_stack.remove(0);
+        }
+        loop {
+            let total: usize = self.undo_stack.iter().map(|r| r.byte_size()).sum::<usize>()
+                + self.redo_stack.iter().map(|r| r.byte_size()).sum::<usize>();
+            if total <= MAX_UNDO_BYTES {
+                break;
+            }
+            if !self.redo_stack.is_empty() {
+                self.redo_stack.remove(0);
+            } else if self.undo_stack.len() > 1 {
+                self.undo_stack.remove(0);
+            } else {
+                break;
+            }
+        }
+    }
+
+    pub fn commit_tx(&mut self) -> HashSet<(i32, i32)> {
+        if !self.tx_active {
+            return HashSet::new();
+        }
+        self.tx_active = false;
+        let dirty = std::mem::take(&mut self.tx_dirty);
+        let be_deltas = std::mem::take(&mut self.tx_be_deltas);
+        let biome_deltas = std::mem::take(&mut self.tx_biome_deltas);
+        let de_snapshot = self.tx_de_before.take().and_then(|before| {
+            // Only store snapshot if display_entities actually changed (or len/ids differ)
+            let changed = before.len() != self.display_entities.len()
+                || before.iter().zip(self.display_entities.iter()).any(|(a, b)| {
+                    a.id != b.id
+                        || a.pos != b.pos
+                        || a.scale != b.scale
+                        || a.yaw != b.yaw
+                        || a.pitch != b.pitch
+                        || a.roll != b.roll
+                        || a.translation != b.translation
+                        || a.block_spec != b.block_spec
+                        || a.item_id != b.item_id
+                        || a.text != b.text
+                        || a.text_color != b.text_color
+                        || a.bold != b.bold
+                        || a.background != b.background
+                        || a.billboard != b.billboard
+                        || a.bright != b.bright
+                        || a.tag != b.tag
+                });
+            if changed {
+                Some((before, self.display_entities.clone()))
+            } else {
+                None
+            }
+        });
+        if !dirty.is_empty() || !be_deltas.is_empty() || !biome_deltas.is_empty() || de_snapshot.is_some() {
+            if self.tx_use_snapshots {
+                let mut after = HashMap::with_capacity(dirty.len());
+                for &ck in &dirty {
+                    after.insert(ck, self.chunks.get(&ck).cloned());
+                }
+                let before = std::mem::take(&mut self.tx_before_chunks);
+                let before_z = compress_chunk_map(&before);
+                let after_z = compress_chunk_map(&after);
+                self.undo_stack.push(TxRecord::CompressedSnapshots {
+                    label: std::mem::take(&mut self.tx_label),
+                    before_z,
+                    after_z,
+                    be_deltas,
+                    biome_deltas,
+                    de_snapshot,
+                });
+            } else if !self.tx_deltas.is_empty() || !be_deltas.is_empty() || !biome_deltas.is_empty() || de_snapshot.is_some() {
+                self.undo_stack.push(TxRecord::BlockDeltas {
+                    label: std::mem::take(&mut self.tx_label),
+                    deltas: std::mem::take(&mut self.tx_deltas),
+                    be_deltas,
+                    biome_deltas,
+                    de_snapshot,
+                });
+            }
+            self.redo_stack.clear();
+            self.enforce_undo_budget();
+            self.revision = self.revision.wrapping_add(1);
+        }
+        self.expand_dirty(dirty)
+    }
+
+    #[inline]
+    pub fn get_id(&self, x: i32, y: i32, z: i32) -> u16 {
+        if y < self.min_y_limit || y > self.max_y_limit {
+            return 0;
+        }
+        let cx = x.div_euclid(16);
+        let cz = z.div_euclid(16);
+        match self.chunks.get(&(cx, cz)) {
+            Some(col) => col.get(x.rem_euclid(16) as usize, y, z.rem_euclid(16) as usize),
+            None => 0,
+        }
+    }
+
+    #[inline]
+    pub fn set_id(&mut self, x: i32, y: i32, z: i32, val: u16) {
+        if y < self.min_y_limit || y > self.max_y_limit {
+            return;
+        }
+        let cx = x.div_euclid(16);
+        let cz = z.div_euclid(16);
+        let lx = x.rem_euclid(16) as usize;
+        let lz = z.rem_euclid(16) as usize;
+
+        if self.tx_active && !self.tx_use_snapshots && self.tx_deltas.len() >= MAX_BLOCK_DELTAS {
+            self.escalate_tx_to_snapshots();
+        }
+        if self.tx_active && self.tx_use_snapshots {
+            self.tx_before_chunks
+                .entry((cx, cz))
+                .or_insert_with(|| self.chunks.get(&(cx, cz)).cloned());
+        }
+
+        let old = if val == 0 {
+            if !self.block_entities.is_empty() {
+                if let Some(old_be) = self.block_entities.remove(&(x, y, z)) {
+                    if self.tx_active {
+                        self.tx_be_deltas.push(((x, y, z), Some(old_be), None));
+                    }
+                }
+            }
+            if let Some(col) = self.chunks.get_mut(&(cx, cz)) {
+                let o = col.set(lx, y, lz, 0);
+                if col.non_air == 0 {
+                    self.chunks.remove(&(cx, cz));
+                }
+                o
+            } else {
+                0
+            }
+        } else {
+            let col = self.chunks.entry((cx, cz)).or_insert_with(ChunkCol::new);
+            col.set(lx, y, lz, val)
+        };
+
+        if old != val {
+            if self.tx_active {
+                self.tx_dirty.insert((cx, cz));
+                if !self.tx_use_snapshots {
+                    self.tx_deltas.push((x, y, z, old, val));
+                }
+            } else {
+                self.revision = self.revision.wrapping_add(1);
+            }
+        }
+    }
+
+    pub fn set_id_if_air(&mut self, x: i32, y: i32, z: i32, val: u16) {
+        if self.get_id(x, y, z) == 0 {
+            self.set_id(x, y, z, val);
+        }
+    }
+
+    pub fn surface_y(&self, x: i32, z: i32, max_y: Option<i32>) -> i32 {
+        let cx = x.div_euclid(16);
+        let cz = z.div_euclid(16);
+        let hi = max_y.unwrap_or(self.max_y_limit);
+        if let Some(col) = self.chunks.get(&(cx, cz)) {
+            if let Some(ty) = col.top_solid_y(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize, hi) {
+                return ty;
+            }
+        }
+        0
+    }
+
+    pub fn ground_down(&mut self, x: i32, y_start: i32, z: i32, bid: u16, max_drop: i32) {
+        let water_id = self.palette.get_or_insert("water");
+        let y_min = (y_start - max_drop).max(self.min_y_limit);
+        for py in (y_min..y_start).rev() {
+            let cur = self.get_id(x, py, z);
+            if cur != 0 && cur != water_id {
+                break;
+            }
+            self.set_id(x, py, z, bid);
+        }
+    }
+
+    pub fn undo(&mut self) -> Option<(String, HashSet<(i32, i32)>)> {
+        let rec = self.undo_stack.pop()?;
+        let mut dirty = HashSet::new();
+        let label = match &rec {
+            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot } => {
+                for &(x, y, z, old, _) in deltas.iter().rev() {
+                    self.set_id_raw_no_tx(x, y, z, old);
+                    dirty.insert((x.div_euclid(16), z.div_euclid(16)));
+                }
+                for &(ck, idx, old_b, _) in biome_deltas.iter().rev() {
+                    if let Some(col) = self.chunks.get_mut(&ck) {
+                        if idx < 16 {
+                            col.biomes[idx] = old_b;
+                            dirty.insert(ck);
+                        }
+                    }
+                }
+                for (pos, old_be, _) in be_deltas.iter().rev() {
+                    match old_be {
+                        Some(d) => { self.block_entities.insert(*pos, d.clone()); }
+                        None => { self.block_entities.remove(pos); }
+                    }
+                }
+                if let Some((before_de, _)) = de_snapshot {
+                    self.display_entities = before_de.clone();
+                }
+                label.clone()
+            }
+            TxRecord::CompressedSnapshots { label, before_z, be_deltas, biome_deltas, de_snapshot, .. } => {
+                let before = decompress_chunk_map(before_z);
+                for (ck, col_opt) in before {
+                    match col_opt {
+                        Some(col) => {
+                            self.chunks.insert(ck, col);
+                        }
+                        None => {
+                            self.chunks.remove(&ck);
+                        }
+                    }
+                    dirty.insert(ck);
+                }
+                for &(ck, idx, old_b, _) in biome_deltas.iter().rev() {
+                    if let Some(col) = self.chunks.get_mut(&ck) {
+                        if idx < 16 {
+                            col.biomes[idx] = old_b;
+                            dirty.insert(ck);
+                        }
+                    }
+                }
+                for (pos, old_be, _) in be_deltas.iter().rev() {
+                    match old_be {
+                        Some(d) => { self.block_entities.insert(*pos, d.clone()); }
+                        None => { self.block_entities.remove(pos); }
+                    }
+                }
+                if let Some((before_de, _)) = de_snapshot {
+                    self.display_entities = before_de.clone();
+                }
+                label.clone()
+            }
+        };
+        self.redo_stack.push(rec);
+        self.revision = self.revision.wrapping_add(1);
+        Some((label, self.expand_dirty(dirty)))
+    }
+
+    pub fn redo(&mut self) -> Option<(String, HashSet<(i32, i32)>)> {
+        let rec = self.redo_stack.pop()?;
+        let mut dirty = HashSet::new();
+        let label = match &rec {
+            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot } => {
+                for &(x, y, z, _, new_v) in deltas.iter() {
+                    self.set_id_raw_no_tx(x, y, z, new_v);
+                    dirty.insert((x.div_euclid(16), z.div_euclid(16)));
+                }
+                for &(ck, idx, _, new_b) in biome_deltas.iter() {
+                    if let Some(col) = self.chunks.get_mut(&ck) {
+                        if idx < 16 {
+                            col.biomes[idx] = new_b;
+                            dirty.insert(ck);
+                        }
+                    }
+                }
+                for (pos, _, new_be) in be_deltas.iter() {
+                    match new_be {
+                        Some(d) => { self.block_entities.insert(*pos, d.clone()); }
+                        None => { self.block_entities.remove(pos); }
+                    }
+                }
+                if let Some((_, after_de)) = de_snapshot {
+                    self.display_entities = after_de.clone();
+                }
+                label.clone()
+            }
+            TxRecord::CompressedSnapshots { label, after_z, be_deltas, biome_deltas, de_snapshot, .. } => {
+                let after = decompress_chunk_map(after_z);
+                for (ck, col_opt) in after {
+                    match col_opt {
+                        Some(col) => {
+                            self.chunks.insert(ck, col);
+                        }
+                        None => {
+                            self.chunks.remove(&ck);
+                        }
+                    }
+                    dirty.insert(ck);
+                }
+                for &(ck, idx, _, new_b) in biome_deltas.iter() {
+                    if let Some(col) = self.chunks.get_mut(&ck) {
+                        if idx < 16 {
+                            col.biomes[idx] = new_b;
+                            dirty.insert(ck);
+                        }
+                    }
+                }
+                for (pos, _, new_be) in be_deltas.iter() {
+                    match new_be {
+                        Some(d) => { self.block_entities.insert(*pos, d.clone()); }
+                        None => { self.block_entities.remove(pos); }
+                    }
+                }
+                if let Some((_, after_de)) = de_snapshot {
+                    self.display_entities = after_de.clone();
+                }
+                label.clone()
+            }
+        };
+        self.undo_stack.push(rec);
+        self.revision = self.revision.wrapping_add(1);
+        Some((label, self.expand_dirty(dirty)))
+    }
+
+    fn set_id_raw_no_tx(&mut self, x: i32, y: i32, z: i32, val: u16) {
+        let cx = x.div_euclid(16);
+        let cz = z.div_euclid(16);
+        let lx = x.rem_euclid(16) as usize;
+        let lz = z.rem_euclid(16) as usize;
+        if val == 0 {
+            if let Some(col) = self.chunks.get_mut(&(cx, cz)) {
+                col.set(lx, y, lz, 0);
+                if col.non_air == 0 {
+                    self.chunks.remove(&(cx, cz));
+                }
+            }
+        } else {
+            self.chunks
+                .entry((cx, cz))
+                .or_insert_with(ChunkCol::new)
+                .set(lx, y, lz, val);
+        }
+    }
+
+    fn expand_dirty(&self, dirty: HashSet<(i32, i32)>) -> HashSet<(i32, i32)> {
+        let mut out = HashSet::with_capacity(dirty.len() * 2);
+        for (cx, cz) in dirty {
+            out.insert((cx, cz));
+            for (nx, nz) in [(cx - 1, cz), (cx + 1, cz), (cx, cz - 1), (cx, cz + 1)] {
+                if self.chunks.contains_key(&(nx, nz)) {
+                    out.insert((nx, nz));
+                }
+            }
+        }
+        out
+    }
+
+    /// Switch this world's target Minecraft version (`1.20.1` | `1.21.1` | `1.21.11`, default `1.21.11`),
+    /// optionally converting all existing incompatible vanilla blocks & biomes to the closest authentic substitutes!
+    pub fn set_mc_version(
+        &mut self,
+        ver: crate::mc_version::McVersion,
+        convert_existing: bool,
+    ) -> (usize, BTreeMap<String, String>, HashSet<(i32, i32)>) {
+        self.mc_version = ver;
+        self.palette.target_version = ver;
+        let mut substitutions: BTreeMap<String, String> = BTreeMap::new();
+        let mut converted_blocks = 0usize;
+        let mut dirty: HashSet<(i32, i32)> = HashSet::new();
+
+        if !convert_existing {
+            self.revision = self.revision.wrapping_add(1);
+            return (0, substitutions, dirty);
+        }
+
+        // Adapt biome palette entries (e.g. pale_garden -> dark_forest for 1.20.1 / 1.21.1)
+        for b in &mut self.biome_palette {
+            let adapted = ver.adapt_biome(b).to_string();
+            if adapted != *b {
+                *b = adapted;
+            }
+        }
+        self.biome_to_id.clear();
+        for (i, b) in self.biome_palette.iter().enumerate() {
+            self.biome_to_id.entry(b.clone()).or_insert(i as u8);
+        }
+
+        // Build palette ID remap for any vanilla blocks that do not exist in `ver`!
+        let old_len = self.palette.id_to_vis.len();
+        let mut id_remap: HashMap<u16, u16> = HashMap::new();
+        let old_specs: Vec<(u16, String)> = (1..old_len)
+            .map(|i| (i as u16, self.palette.id_to_vis[i].full_spec.clone()))
+            .collect();
+        for (old_id, old_spec) in old_specs {
+            let (new_spec, _) = self.palette.normalize_spec_for(&old_spec, ver);
+            if new_spec != old_spec {
+                let new_id = self.palette.get_or_insert(&new_spec);
+                id_remap.insert(old_id, new_id);
+                let old_base = old_spec.split('[').next().unwrap_or(&old_spec).to_string();
+                let new_base = new_spec.split('[').next().unwrap_or(&new_spec).to_string();
+                substitutions.entry(old_base).or_insert(new_base);
+            }
+        }
+
+        if !id_remap.is_empty() {
+            for (&(cx, cz), col) in &mut self.chunks {
+                let mut col_changed = false;
+                for sec in col.sections.values_mut() {
+                    if sec.non_air == 0 {
+                        continue;
+                    }
+                    for slot in sec.blocks.iter_mut() {
+                        if let Some(&nid) = id_remap.get(slot) {
+                            *slot = nid;
+                            converted_blocks += 1;
+                            col_changed = true;
+                        }
+                    }
+                }
+                if col_changed {
+                    dirty.insert((cx, cz));
+                }
+            }
+        }
+
+        // Also adapt any `block_display` display entities to the new target MC version!
+        for de in &mut self.display_entities {
+            if de.kind == "block_display" && !de.block_spec.is_empty() {
+                let (ns, _) = self.palette.normalize_spec_for(&de.block_spec, ver);
+                if ns != de.block_spec {
+                    let old_b = de.block_spec.split('[').next().unwrap_or(&de.block_spec).to_string();
+                    let new_b = ns.split('[').next().unwrap_or(&ns).to_string();
+                    substitutions.entry(old_b).or_insert(new_b);
+                    let _ = self.palette.get_or_insert(&ns);
+                    de.block_spec = ns;
+                }
+            }
+        }
+
+        self.revision = self.revision.wrapping_add(1);
+        (converted_blocks, substitutions, dirty)
+    }
+
+    pub fn info(&self) -> WorldInfo {
+        let mut non_air = 0usize;
+        let mut min_cx = i32::MAX;
+        let mut max_cx = i32::MIN;
+        let mut min_cz = i32::MAX;
+        let mut max_cz = i32::MIN;
+        let mut min_sy = i32::MAX;
+        let mut max_sy = i32::MIN;
+
+        for (&(cx, cz), col) in &self.chunks {
+            if col.non_air == 0 {
+                continue;
+            }
+            non_air += col.non_air;
+            min_cx = min_cx.min(cx);
+            max_cx = max_cx.max(cx);
+            min_cz = min_cz.min(cz);
+            max_cz = max_cz.max(cz);
+            if let Some(&sy0) = col.sections.keys().next() {
+                min_sy = min_sy.min(sy0);
+            }
+            if let Some(&sy1) = col.sections.keys().next_back() {
+                max_sy = max_sy.max(sy1);
+            }
+        }
+
+        let bounds = if non_air > 0 {
+            Some(WorldBounds {
+                min_x: min_cx * 16,
+                max_x: max_cx * 16 + 15,
+                min_y: min_sy * 16,
+                max_y: max_sy * 16 + 15,
+                min_z: min_cz * 16,
+                max_z: max_cz * 16 + 15,
+            })
+        } else {
+            None
+        };
+
+        let undo_bytes: usize = self.undo_stack.iter().map(|r| r.byte_size()).sum::<usize>()
+            + self.redo_stack.iter().map(|r| r.byte_size()).sum::<usize>();
+
+        WorldInfo {
+            name: self.name.clone(),
+            mc_version: self.mc_version.as_str().to_string(),
+            mod_loader: self.mod_loader.clone(),
+            min_y_limit: self.min_y_limit,
+            max_y_limit: self.max_y_limit,
+            chunk_count: self.chunks.len(),
+            non_air_blocks: non_air,
+            unique_states: self.palette.id_to_vis.len(),
+            unique_biomes: self.biome_palette.len(),
+            bounds,
+            spawn: self.spawn,
+            undo_depth: self.undo_stack.len(),
+            redo_depth: self.redo_stack.len(),
+            undo_ram_mb: ((undo_bytes as f64 / (1024.0 * 1024.0)) * 100.0).round() / 100.0,
+            custom_block_entities: self.block_entities.len(),
+            display_entities_count: self.display_entities.len(),
+            annotations_count: self.annotations.iter().filter(|a| !a.resolved).count(),
+            region_locks: self.region_locks.values().cloned().collect(),
+        }
+    }
+
+    /// Exact pixel-tight occupied bounding box `[min_x, min_y, min_z, max_x, max_y, max_z]`
+    /// computed in sub-millisecond time by scanning only outer boundary chunks & sections!
+    pub fn occupied_bounds(&self) -> Option<[i32; 6]> {
+        let mut min_cx = i32::MAX;
+        let mut max_cx = i32::MIN;
+        let mut min_cz = i32::MAX;
+        let mut max_cz = i32::MIN;
+        let mut min_sy = i32::MAX;
+        let mut max_sy = i32::MIN;
+
+        for (&(cx, cz), col) in &self.chunks {
+            if col.non_air == 0 {
+                continue;
+            }
+            let mut has_any = false;
+            for (&sy, sec) in &col.sections {
+                if sec.non_air > 0 {
+                    has_any = true;
+                    min_sy = min_sy.min(sy);
+                    max_sy = max_sy.max(sy);
+                }
+            }
+            if has_any {
+                min_cx = min_cx.min(cx);
+                max_cx = max_cx.max(cx);
+                min_cz = min_cz.min(cz);
+                max_cz = max_cz.max(cz);
+            }
+        }
+        if min_cx > max_cx || min_sy > max_sy {
+            return None;
+        }
+
+        let mut min_x = i32::MAX;
+        let mut max_x = i32::MIN;
+        let mut min_y = i32::MAX;
+        let mut max_y = i32::MIN;
+        let mut min_z = i32::MAX;
+        let mut max_z = i32::MIN;
+
+        for (&(cx, cz), col) in &self.chunks {
+            if col.non_air == 0 {
+                continue;
+            }
+            let on_xz_edge = cx == min_cx || cx == max_cx || cz == min_cz || cz == max_cz;
+            let bx0 = cx * 16;
+            let bz0 = cz * 16;
+            for (&sy, sec) in &col.sections {
+                if sec.non_air == 0 {
+                    continue;
+                }
+                let on_y_edge = sy == min_sy || sy == max_sy;
+                if !on_xz_edge && !on_y_edge {
+                    continue;
+                }
+                let by0 = sy * 16;
+                for ly in 0..16usize {
+                    let wy = by0 + ly as i32;
+                    for lz in 0..16usize {
+                        let wz = bz0 + lz as i32;
+                        for lx in 0..16usize {
+                            if sec.get(lx, ly, lz) != 0 {
+                                let wx = bx0 + lx as i32;
+                                if wx < min_x { min_x = wx; }
+                                if wx > max_x { max_x = wx; }
+                                if wy < min_y { min_y = wy; }
+                                if wy > max_y { max_y = wy; }
+                                if wz < min_z { min_z = wz; }
+                                if wz > max_z { max_z = wz; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if min_x <= max_x {
+            Some([min_x, min_y, min_z, max_x, max_y, max_z])
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn test_tx_escalation_and_block_entity_undo_redo() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        let stone = w.palette.get_or_insert("stone");
+        let gold = w.palette.get_or_insert("gold_block");
+        let sign = w.palette.get_or_insert("oak_sign");
+
+        // Pre-existing blocks and block entity BEFORE the escalating transaction
+        w.set_id(0, 64, 0, stone);
+        w.set_id(1, 64, 0, sign);
+        let orig_be = BlockEntityData {
+            kind: "sign".into(),
+            front_lines: vec!["Before".into(), "Line2".into(), String::new(), String::new()],
+            back_lines: vec![String::new(); 4],
+            text_color: "black".into(),
+            glowing: false,
+            patterns: Vec::new(),
+            items: Vec::new(),
+            custom_name: Some("OldSign".into()),
+            skull: None,
+        };
+        w.set_block_entity(1, 64, 0, orig_be.clone());
+
+        // Start a non-massive transaction (expect_massive = false) that crosses MAX_BLOCK_DELTAS (160_000)
+        w.begin_tx("massive_escalate", false);
+        // Modify pre-existing block + erase pre-existing block entity + place a new block entity
+        w.set_id(0, 64, 0, gold);
+        w.set_id(1, 64, 0, 0); // removes orig_be
+        w.set_id(2, 64, 0, sign);
+        let new_be = BlockEntityData {
+            kind: "sign".into(),
+            front_lines: vec!["After".into(), String::new(), String::new(), String::new()],
+            back_lines: vec![String::new(); 4],
+            text_color: "gold".into(),
+            glowing: true,
+            patterns: Vec::new(),
+            items: Vec::new(),
+            custom_name: Some("NewSign".into()),
+            skull: None,
+        };
+        w.set_block_entity(2, 64, 0, new_be.clone());
+
+        // Write 160_200 blocks across multiple chunks (45 * 45 * 80 = 162_000 > MAX_BLOCK_DELTAS)
+        for dy in 0..80 {
+            for dz in 0..45 {
+                for dx in 0..45 {
+                    w.set_id(dx + 10, 10 + dy, dz + 10, gold);
+                }
+            }
+        }
+        assert!(w.tx_use_snapshots, "Expected transaction to escalate to snapshots");
+        w.commit_tx();
+
+        assert_eq!(w.get_id(0, 64, 0), gold);
+        assert_eq!(w.get_id(1, 64, 0), 0);
+        assert!(w.block_entities.get(&(1, 64, 0)).is_none());
+        assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().custom_name.as_deref(), Some("NewSign"));
+        assert_eq!(w.get_id(10, 10, 10), gold);
+        assert_eq!(w.get_id(54, 89, 54), gold);
+
+        // Undo MUST restore exact pre-tx state (including blocks touched BEFORE escalation + block entities!)
+        let undone = w.undo();
+        assert!(undone.is_some());
+        assert_eq!(w.get_id(0, 64, 0), stone, "Pre-escalation overwrite must undo cleanly");
+        assert_eq!(w.get_id(1, 64, 0), sign, "Pre-escalation erase must undo cleanly");
+        assert_eq!(w.get_id(2, 64, 0), 0);
+        assert_eq!(w.get_id(10, 10, 10), 0);
+        assert_eq!(w.get_id(54, 89, 54), 0);
+        assert_eq!(w.block_entities.get(&(1, 64, 0)).unwrap().front_lines[0], "Before");
+        assert!(w.block_entities.get(&(2, 64, 0)).is_none());
+
+        // Redo MUST restore exact post-tx state
+        let redone = w.redo();
+        assert!(redone.is_some());
+        assert_eq!(w.get_id(0, 64, 0), gold);
+        assert_eq!(w.get_id(1, 64, 0), 0);
+        assert_eq!(w.get_id(54, 89, 54), gold);
+        assert!(w.block_entities.get(&(1, 64, 0)).is_none());
+        assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0], "After");
+
+        // Block-entity-only delta transaction (no block ID change) must also Undo/Redo cleanly
+        w.begin_tx("be_only", false);
+        let edited_be = BlockEntityData {
+            front_lines: vec!["Edited".into(), String::new(), String::new(), String::new()],
+            ..new_be
+        };
+        w.set_block_entity(2, 64, 0, edited_be);
+        w.commit_tx();
+        assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0], "Edited");
+        assert!(w.undo().is_some());
+        assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0], "After");
+        assert!(w.redo().is_some());
+        assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0], "Edited");
+
+        // Full-state Undo/Redo for Display Entities & Biomes!
+        let cherry = w.get_or_insert_biome("minecraft:cherry_grove");
+        let plains = w.get_or_insert_biome("minecraft:plains");
+        w.begin_tx("de_and_biome", false);
+        w.set_biome(0, 0, cherry);
+        w.push_display_entity(DisplayEntity {
+            id: "de-undo-1".into(),
+            kind: "text_display".into(),
+            pos: [0.5, 66.0, 0.5],
+            scale: [1.0, 1.0, 1.0],
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            translation: [0.0, 0.0, 0.0],
+            block_spec: String::new(),
+            item_id: String::new(),
+            text: "UndoMe".into(),
+            text_color: "gold".into(),
+            bold: true,
+            background: 0x40000000,
+            billboard: "center".into(),
+            bright: true,
+            view_range: 2.0,
+            glow_color: None,
+            tag: "undo".into(),
+        });
+        w.commit_tx();
+        assert_eq!(w.display_entities.len(), 1);
+        assert_eq!(w.chunks.get(&(0, 0)).unwrap().get_biome_local(0, 0), cherry);
+
+        assert!(w.undo().is_some());
+        assert!(w.display_entities.is_empty(), "Display Entity must undo cleanly");
+        assert_eq!(w.chunks.get(&(0, 0)).unwrap().get_biome_local(0, 0), plains, "Biome must undo cleanly");
+
+        assert!(w.redo().is_some());
+        assert_eq!(w.display_entities.len(), 1, "Display Entity must redo cleanly");
+        assert_eq!(w.chunks.get(&(0, 0)).unwrap().get_biome_local(0, 0), cherry, "Biome must redo cleanly");
+    }
+}

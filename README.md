@@ -55,6 +55,13 @@ cargo build --release
 
 启动后浏览器访问 `http://127.0.0.1:7860/` 打开 Artismix 实时 3D 视口，MCP 端点位于 `http://127.0.0.1:7860/mcp`（同时支持 `/sse` 与 `mcp-stdio`）。无独显或需要纯 CPU 多核回退时，可附加 `--no-gpu` 启动。
 
+## 配套 Skill（位于 `skills/` 目录）
+
+仓库内置全部 **10 套官方建筑 Skill**（2 套通用核心模式 + 8 套独立风格专精），按需复制到你的 AI 客户端技能目录（如 `~/.claude/skills/`、`~/.codex/skills/`、`~/.gemini/config/skills/` 或工作区根目录）即可使用：
+
+- **通用核心模式（v1.0.10）**：`skills/ouranos_architect_survival`（生存写实流）、`skills/ouranos_architect_color`（色彩艺术流）
+- **八大风格专精**：`skills/ouranos_style_chinese`（v1.0.10 中式古建跨朝代专精）、`skills/ouranos_style_japanese`、`skills/ouranos_style_gothic_medieval`、`skills/ouranos_style_fantasy_organic`、`skills/ouranos_style_cyberpunk_scifi`、`skills/ouranos_style_modern_brutalist`、`skills/ouranos_style_steampunk_victorian`、`skills/ouranos_style_desert_byzantine`
+
 ## 许可协议
 
 本项目采用 [Ouranos Source-Available License](./LICENSE)：源码可免费用于个人学习、修改与自行编译，禁止未经授权重新分发预编译二进制成品或用于竞争性商业服务。

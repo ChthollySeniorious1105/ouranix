@@ -3077,14 +3077,14 @@ struct ClientView {
 }
 
 /// Generous full-detail OCH2 streaming radius:
-/// - Worlds <= 2500 chunks (~800x800): stream full crisp OCH2 up to ±48 chunks (±768 blocks)!
-/// - Mega-worlds > 2500 chunks (1024x1024 - 4096x4096+): crisp OCH2 up to `base_near_r` (default 20 = ±320 blocks) + seamless OLOD1/OLOD2!
+/// - Worlds <= 8000 chunks (up to ~1430x1430 blocks): stream 100% crisp 1:1 OCH2 up to ±64 chunks (±1024 blocks) with ZERO coarse/blurry OLOD!
+/// - Colossal mega-worlds > 8000 chunks (2048x2048+): crisp OCH2 up to `base_near_r` (default 36 = ±576 blocks around camera) + watertight OLOD1/OLOD2!
 #[inline]
 fn effective_near_r(total_chunks: usize, base_near_r: i32) -> i32 {
-    if total_chunks <= 2500 {
-        base_near_r.max(48)
+    if total_chunks <= 8000 {
+        base_near_r.max(64)
     } else {
-        base_near_r.clamp(12, 48)
+        base_near_r.clamp(24, 64)
     }
 }
 
@@ -3329,7 +3329,7 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
     let mut view = ClientView {
         cam_cx: init_cx,
         cam_cz: init_cz,
-        near_r: 20,
+        near_r: 36,
         last_eff_r: 0,
         sent_near: HashSet::new(),
         sent_lod1: HashSet::new(),
@@ -3349,7 +3349,7 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
                     if v.get("type").and_then(|t| t.as_str()) == Some("cam_pos") {
                         let x = v.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0) as i32;
                         let z = v.get("z").and_then(|n| n.as_f64()).unwrap_or(0.0) as i32;
-                        let r = v.get("near_r").and_then(|n| n.as_i64()).unwrap_or(20).clamp(8, 48) as i32;
+                        let r = v.get("near_r").and_then(|n| n.as_i64()).unwrap_or(36).clamp(12, 64) as i32;
                         let _ = tx_cam.try_send((x.div_euclid(16), z.div_euclid(16), r));
                     }
                 }

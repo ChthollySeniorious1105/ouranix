@@ -1881,12 +1881,16 @@ fn compute_voxel_ao(ix: i32, iy: i32, iz: i32, axis: u32, sgn: f32, fu: vec3<f32
 fn apply_camera_tint(rgb: vec3<f32>, flags: u32, axis: u32, sgn: f32) -> vec3<f32> {
     let tc = (flags >> 4u) & 7u;
     if (tc == 0u) { return rgb; }
+    // Grayscale-aware tinting: if atlas tile is already pre-tinted green, preserve its crisp authentic MC color
+    // without double-darkening; if a grayscale Mojang texture is sampled, apply full biome green tint!
+    let chroma = max(abs(rgb.r - rgb.g), max(abs(rgb.g - rgb.b), abs(rgb.r - rgb.b)));
+    if (chroma > 0.06) { return rgb; }
     if (tc == 1u) {
-        if (axis == 1u && sgn > 0.0) { return rgb * vec3<f32>(0.48, 0.78, 0.34); }
+        if (axis == 1u && sgn > 0.0) { return rgb * vec3<f32>(0.55, 0.84, 0.41); }
         return rgb;
     }
-    if (tc == 2u) { return rgb * vec3<f32>(0.48, 0.78, 0.34); }
-    if (tc == 3u) { return rgb * vec3<f32>(0.40, 0.69, 0.27); }
+    if (tc == 2u) { return rgb * vec3<f32>(0.55, 0.84, 0.41); }
+    if (tc == 3u) { return rgb * vec3<f32>(0.48, 0.78, 0.34); }
     if (tc == 4u) { return rgb * vec3<f32>(0.38, 0.60, 0.38); }
     if (tc == 5u) { return rgb * vec3<f32>(0.50, 0.66, 0.33); }
     return rgb;

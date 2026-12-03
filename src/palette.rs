@@ -266,7 +266,13 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
         || base == "copper_wall_torch"
     {
         BlockShape::WallTorch { facing: parse_facing(full_spec) }
-    } else if base.ends_with("_carpet") || base == "snow" || base == "lily_pad" || base == "leaf_litter" {
+    } else if base.ends_with("_carpet")
+        || base == "snow"
+        || base == "lily_pad"
+        || base == "leaf_litter"
+        || base == "pink_petals"
+        || base == "wildflowers"
+    {
         BlockShape::Carpet
     } else if base == "torch"
         || base == "soul_torch"
@@ -279,16 +285,17 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
     } else if matches!(
         base,
         "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "poppy" | "dandelion" | "blue_orchid"
-        | "allium" | "cornflower" | "oxeye_daisy" | "lily_of_the_valley" | "pink_petals"
-        | "rose_bush" | "peony" | "lilac" | "sunflower" | "wither_rose" | "torchflower"
+        | "allium" | "cornflower" | "oxeye_daisy" | "lily_of_the_valley"
+        | "rose_bush" | "peony" | "lilac" | "sunflower" | "wither_rose" | "torchflower" | "pitcher_plant"
         | "dead_bush" | "sweet_berry_bush" | "sugar_cane" | "cobweb"
         | "cave_vines" | "cave_vines_plant" | "weeping_vines" | "weeping_vines_plant"
         | "twisting_vines" | "twisting_vines_plant"
-        | "bush" | "firefly_bush" | "cactus_flower" | "wildflowers"
+        | "bush" | "firefly_bush" | "cactus_flower" | "short_dry_grass" | "tall_dry_grass"
         | "open_eyeblossom" | "closed_eyeblossom"
         | "hanging_roots" | "crimson_roots" | "warped_roots"
         | "crimson_fungus" | "warped_fungus" | "nether_sprouts"
         | "mangrove_propagule" | "spore_blossom" | "sea_pickle"
+        | "seagrass" | "tall_seagrass" | "kelp" | "kelp_plant" | "wheat" | "carrots" | "potatoes" | "beetroots"
     ) || base.ends_with("_tulip")
         || base.ends_with("_sapling")
         || base.ends_with("_cluster")
@@ -649,7 +656,11 @@ fn build_vanilla_baked_model(
 #[inline]
 pub fn block_tint_kind(base: &str, face_slot: u8) -> u8 {
     if (base == "grass_block" && face_slot == 0)
-        || matches!(base, "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "sugar_cane" | "vine")
+        || matches!(
+            base,
+            "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern"
+            | "bush" | "sugar_cane" | "vine" | "lily_pad" | "potted_fern"
+        )
     {
         1
     } else if matches!(
@@ -669,13 +680,13 @@ pub fn block_tint_kind(base: &str, face_slot: u8) -> u8 {
 }
 
 /// Compact grass/foliage tint class for GPU & CPU raycast camera rendering:
-/// 0=none, 1=grass_block (+Y top only), 2=grass/fern/vine (all faces),
+/// 0=none, 1=grass_block (+Y top only), 2=grass/fern/bush/vine (all faces),
 /// 3=oak/jungle/acacia/dark_oak/mangrove leaves, 4=spruce leaves, 5=birch leaves.
 #[inline]
 pub fn camera_tint_code(base: &str) -> u8 {
     match base {
         "grass_block" => 1,
-        "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "sugar_cane" | "vine" | "lily_pad" | "potted_fern" => 2,
+        "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "bush" | "sugar_cane" | "vine" | "lily_pad" | "potted_fern" => 2,
         "oak_leaves" | "jungle_leaves" | "acacia_leaves" | "dark_oak_leaves" | "mangrove_leaves" => 3,
         "spruce_leaves" => 4,
         "birch_leaves" => 5,
@@ -1942,20 +1953,67 @@ impl Palette {
             .or_else(|| base.strip_prefix("waxed_").and_then(|u| self.meta_blocks.get(u)))
             .or_else(|| match base.as_str() {
                 "chain" => self.meta_blocks.get("iron_chain"),
-                "grass" => self.meta_blocks.get("short_grass"),
+                "grass" | "tall_grass" | "seagrass" | "tall_seagrass" => self.meta_blocks.get("short_grass"),
+                "large_fern" => self.meta_blocks.get("fern"),
+                "leaf_litter" => self.meta_blocks.get("dead_bush").or_else(|| self.meta_blocks.get("podzol")),
+                "moss_carpet" => self.meta_blocks.get("moss_block"),
+                "rose_bush" => self.meta_blocks.get("poppy"),
+                "peony" => self.meta_blocks.get("pink_petals").or_else(|| self.meta_blocks.get("pink_tulip")),
+                "lilac" => self.meta_blocks.get("allium"),
+                "sunflower" => self.meta_blocks.get("dandelion"),
+                "torchflower" | "torchflower_crop" => self.meta_blocks.get("orange_tulip").or_else(|| self.meta_blocks.get("poppy")),
+                "pitcher_plant" | "pitcher_crop" => self.meta_blocks.get("blue_orchid").or_else(|| self.meta_blocks.get("cornflower")),
+                "sweet_berry_bush" | "azalea" => self.meta_blocks.get("azalea_leaves").or_else(|| self.meta_blocks.get("bush")),
+                "flowering_azalea" => self.meta_blocks.get("flowering_azalea_leaves").or_else(|| self.meta_blocks.get("azalea_leaves")),
+                "bamboo" | "bamboo_sapling" | "kelp" | "kelp_plant" | "big_dripleaf" | "big_dripleaf_stem" | "small_dripleaf" => self.meta_blocks.get("sugar_cane"),
+                "cactus" | "dried_kelp_block" => self.meta_blocks.get("moss_block"),
+                "melon" => self.meta_blocks.get("lime_terracotta"),
+                "pumpkin" => self.meta_blocks.get("carved_pumpkin").or_else(|| self.meta_blocks.get("orange_terracotta")),
+                "mushroom_stem" => self.meta_blocks.get("bone_block").or_else(|| self.meta_blocks.get("calcite")),
+                "dirt_path" => self.meta_blocks.get("packed_mud").or_else(|| self.meta_blocks.get("coarse_dirt")),
+                "glass_pane" => self.meta_blocks.get("glass"),
+                "wheat" => self.meta_blocks.get("hay_block"),
+                "carrots" | "potatoes" | "beetroots" => self.meta_blocks.get("short_grass"),
+                "nether_wart" => self.meta_blocks.get("nether_wart_block"),
+                "mangrove_roots" => self.meta_blocks.get("mangrove_log").or_else(|| self.meta_blocks.get("dark_oak_log")),
+                "muddy_mangrove_roots" => self.meta_blocks.get("mud").or_else(|| self.meta_blocks.get("mud_bricks")),
+                "wall_torch" => self.meta_blocks.get("torch"),
+                "soul_wall_torch" => self.meta_blocks.get("soul_torch"),
+                "redstone_wall_torch" => self.meta_blocks.get("redstone_torch"),
+                "copper_wall_torch" => self.meta_blocks.get("copper_torch").or_else(|| self.meta_blocks.get("torch")),
+                "campfire" => self.meta_blocks.get("oak_log"),
+                "soul_campfire" => self.meta_blocks.get("soul_soil").or_else(|| self.meta_blocks.get("oak_log")),
+                "honey_block" => self.meta_blocks.get("honeycomb_block"),
+                "pointed_dripstone" => self.meta_blocks.get("dripstone_block"),
+                "chest" | "trapped_chest" | "crafting_table" => self.meta_blocks.get("oak_planks"),
+                "ender_chest" => self.meta_blocks.get("obsidian"),
+                "copper_chest" | "copper_door" => self.meta_blocks.get("copper_block"),
+                "exposed_copper_chest" | "exposed_copper_door" => self.meta_blocks.get("exposed_copper"),
+                "weathered_copper_chest" | "weathered_copper_door" => self.meta_blocks.get("weathered_copper"),
+                "oxidized_copper_chest" | "oxidized_copper_door" => self.meta_blocks.get("oxidized_copper"),
+                "iron_door" | "heavy_weighted_pressure_plate" => self.meta_blocks.get("iron_block"),
+                "light_weighted_pressure_plate" => self.meta_blocks.get("gold_block"),
+                "scaffolding" => self.meta_blocks.get("bamboo_planks").or_else(|| self.meta_blocks.get("oak_planks")),
+                "cake" => self.meta_blocks.get("white_wool"),
                 // Authentic material-matched fallback tiles for utility/detail vanilla blocks not directly keyed in atlas_meta["blocks"]!
                 "loom" | "lectern" | "beehive" | "bee_nest" => self.meta_blocks.get("oak_planks"),
                 "chiseled_bookshelf" => self.meta_blocks.get("oak_planks").or_else(|| self.meta_blocks.get("bookshelf")),
                 "barrel" | "composter" => self.meta_blocks.get("spruce_planks"),
                 "cartography_table" | "jukebox" | "note_block" => self.meta_blocks.get("dark_oak_planks"),
                 "fletching_table" => self.meta_blocks.get("birch_planks"),
-                "smithing_table" | "cauldron" | "hopper" => self.meta_blocks.get("deepslate_tiles").or_else(|| self.meta_blocks.get("polished_deepslate")),
+                "smithing_table" | "cauldron" | "water_cauldron" | "lava_cauldron" | "powder_snow_cauldron" | "hopper" => self.meta_blocks.get("deepslate_tiles").or_else(|| self.meta_blocks.get("polished_deepslate")),
                 "blast_furnace" | "smoker" => self.meta_blocks.get("polished_deepslate").or_else(|| self.meta_blocks.get("polished_andesite")),
                 "crafter" => self.meta_blocks.get("tuff_bricks").or_else(|| self.meta_blocks.get("polished_andesite")),
                 "grindstone" | "stonecutter" | "daylight_detector" => self.meta_blocks.get("polished_andesite").or_else(|| self.meta_blocks.get("smooth_stone")),
                 "bell" => self.meta_blocks.get("gold_block"),
                 "decorated_pot" => self.meta_blocks.get("terracotta").or_else(|| self.meta_blocks.get("bricks")),
                 other => {
+                    if other.starts_with("potted_") {
+                        return self.meta_blocks.get("flower_pot");
+                    }
+                    if other.ends_with("_candle_cake") {
+                        return self.meta_blocks.get("white_wool");
+                    }
                     // MC 26.3 wool/concrete stairs & slabs: pull exact colored wool/concrete texture from atlas!
                     if let Some(stem) = other.strip_suffix("_stairs").or_else(|| other.strip_suffix("_slab")) {
                         if let Some(found) = self.meta_blocks.get(stem) {
@@ -1974,6 +2032,7 @@ impl Palette {
                 || matches!(
                     shape,
                     BlockShape::CrossPlant
+                        | BlockShape::Carpet
                         | BlockShape::Lantern { .. }
                         | BlockShape::ChainRod { .. }
                         | BlockShape::EndRod { .. }

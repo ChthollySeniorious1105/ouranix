@@ -475,6 +475,21 @@ fn should_tint_leaves(block: &str) -> bool {
     )
 }
 
+fn should_tint_grass_plant(block: &str) -> bool {
+    matches!(
+        block,
+        "short_grass"
+            | "tall_grass"
+            | "fern"
+            | "large_fern"
+            | "bush"
+            | "vine"
+            | "lily_pad"
+            | "sugar_cane"
+            | "potted_fern"
+    )
+}
+
 /// Parse ANY standard Minecraft Java Resource Pack `.zip` (Faithful 32x/64x, Mizuno's 16 Craft,
 /// Conquest, Patrix, Vanilla Tweaks, 国风古建材质包, etc.) into an HD hot-swap tile overlay!
 pub fn parse_resource_pack_zip(
@@ -742,7 +757,7 @@ pub fn parse_resource_pack_zip(
 
         if let Some((mut rgba, anim_opt)) = find_tex(&top_c) {
             let mut applied_tint = None;
-            if block == "grass_block" && is_nearly_grayscale(&rgba) {
+            if (block == "grass_block" || should_tint_grass_plant(block)) && is_nearly_grayscale(&rgba) {
                 apply_tint_rgba(&mut rgba, grass_tint);
                 applied_tint = Some(grass_tint);
             } else if should_tint_leaves(block) && is_nearly_grayscale(&rgba) {
@@ -765,6 +780,9 @@ pub fn parse_resource_pack_zip(
                 if let Some(ref ov) = grass_side_overlay {
                     composite_overlay_rgba(&mut rgba, ov, Some(grass_tint));
                 }
+            } else if should_tint_grass_plant(block) && is_nearly_grayscale(&rgba) {
+                apply_tint_rgba(&mut rgba, grass_tint);
+                applied_tint = Some(grass_tint);
             } else if should_tint_leaves(block) && is_nearly_grayscale(&rgba) {
                 apply_tint_rgba(&mut rgba, foliage_tint);
                 applied_tint = Some(foliage_tint);
@@ -781,7 +799,10 @@ pub fn parse_resource_pack_zip(
         }
         if let Some((mut rgba, anim_opt)) = find_tex(&bot_c) {
             let mut applied_tint = None;
-            if should_tint_leaves(block) && is_nearly_grayscale(&rgba) {
+            if should_tint_grass_plant(block) && is_nearly_grayscale(&rgba) {
+                apply_tint_rgba(&mut rgba, grass_tint);
+                applied_tint = Some(grass_tint);
+            } else if should_tint_leaves(block) && is_nearly_grayscale(&rgba) {
                 apply_tint_rgba(&mut rgba, foliage_tint);
                 applied_tint = Some(foliage_tint);
             } else if block == "water" && is_nearly_grayscale(&rgba) {

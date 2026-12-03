@@ -2468,10 +2468,78 @@ const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerH
 camera.position.set(110, 145, 190);
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.maxDistance = 12000;
+controls.enabled = false; // In-place Free-Look camera: turning view NEVER changes camera.position!
 controls.target.set(0, 96, 0);
+
+// In-Place Free-Look Camera Controller (camera.position stays 100% fixed when rotating view!)
+let camYaw = 0;
+let camPitch = 0;
+let camLookDist = 64;
+let camDragMode = null; // 'look' (left-drag in-place rotation) | 'pan' (right/middle-drag lateral translate)
+let camDragPrev = [0, 0];
+const _freeLookDir = new THREE.Vector3();
+const _freeRight = new THREE.Vector3();
+const _freeUp = new THREE.Vector3();
+
+function applyFreeLookRotation() {
+  _freeLookDir.set(
+    -Math.sin(camYaw) * Math.cos(camPitch),
+    Math.sin(camPitch),
+    -Math.cos(camYaw) * Math.cos(camPitch)
+  ).normalize();
+  controls.target.copy(camera.position).addScaledVector(_freeLookDir, camLookDist);
+  camera.lookAt(controls.target);
+}
+
+function syncFreeLookFromCamera() {
+  _freeLookDir.subVectors(controls.target, camera.position);
+  const len = _freeLookDir.length();
+  camLookDist = Math.max(8, Math.min(800, len > 1e-3 ? len : 64));
+  if (len > 1e-3) {
+    _freeLookDir.divideScalar(len);
+    camYaw = Math.atan2(-_freeLookDir.x, -_freeLookDir.z);
+    camPitch = Math.max(-1.50, Math.min(1.50, Math.asin(Math.max(-0.999, Math.min(0.999, _freeLookDir.y)))));
+  }
+  camera.lookAt(controls.target);
+}
+
+controls.update = () => {
+  if (!fpWalkActive) syncFreeLookFromCamera();
+};
+syncFreeLookFromCamera();
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => {
+  if (fpWalkActive) return;
+  e.preventDefault();
+  applyFreeLookRotation();
+  const step = -Math.sign(e.deltaY) * (e.shiftKey ? 24 : 9);
+  camera.position.addScaledVector(_freeLookDir, step);
+  controls.target.addScaledVector(_freeLookDir, step);
+}, { passive: false });
+window.addEventListener('pointermove', (e) => {
+  if (fpWalkActive || !camDragMode) return;
+  const dx = e.clientX - camDragPrev[0];
+  const dy = e.clientY - camDragPrev[1];
+  camDragPrev = [e.clientX, e.clientY];
+  if (camDragMode === 'look') {
+    // Rotate view IN PLACE — camera.position stays strictly unchanged!
+    camYaw -= dx * 0.0042;
+    camPitch = Math.max(-1.50, Math.min(1.50, camPitch - dy * 0.0042));
+    applyFreeLookRotation();
+  } else if (camDragMode === 'pan') {
+    camera.getWorldDirection(_freeLookDir);
+    _freeRight.crossVectors(_freeLookDir, camera.up).normalize();
+    _freeUp.crossVectors(_freeRight, _freeLookDir).normalize();
+    const panScale = Math.max(0.08, Math.min(1.6, camLookDist * 0.0022));
+    camera.position.addScaledVector(_freeRight, -dx * panScale);
+    camera.position.addScaledVector(_freeUp, dy * panScale);
+    controls.target.addScaledVector(_freeRight, -dx * panScale);
+    controls.target.addScaledVector(_freeUp, dy * panScale);
+    camera.lookAt(controls.target);
+  }
+});
+window.addEventListener('pointercancel', () => { camDragMode = null; });
 
 // Official MC 1.21.11 + Dynamic Mod & Custom Head Composite Atlas (zero-cache atomic hot-reload!)
 let atlasGridCols = 32.0;
@@ -2985,7 +3053,14 @@ function makeChunkMaterial(transparent, lodLevel) {
         vec3 nrm = decodeNormal(vMeta.y);
         float isWater = vMeta.z;
         float isEmissive = vMeta.w;
-        vec3 baseCol = tex.rgb * biomeTintRGB(tintId);
+        vec3 texRgb = tex.rgb;
+        if (tintId > 0.5) {
+          float chroma = max(abs(texRgb.r - texRgb.g), max(abs(texRgb.g - texRgb.b), abs(texRgb.r - texRgb.b)));
+          if (chroma < 0.06) {
+            texRgb *= vec3(0.55, 0.84, 0.41);
+          }
+        }
+        vec3 baseCol = texRgb * biomeTintRGB(tintId);
         vec3 lit;
         if (uVanillaMode > 0.5) {
           // Authentic Minecraft Java Edition Vanilla Directional Face Shading:
@@ -3636,9 +3711,15 @@ canvas.addEventListener('pointerdown', (e) => {
     if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
       try { canvas.requestPointerLock(); } catch (_) {}
     }
+    return;
+  }
+  if (!fpWalkActive) {
+    camDragPrev = [e.clientX, e.clientY];
+    if (e.button === 0) camDragMode = 'look';
+    else if (e.button === 1 || e.button === 2) camDragMode = 'pan';
   }
 });
-window.addEventListener('pointerup', () => { fpDraggingLook = false; });
+window.addEventListener('pointerup', () => { fpDraggingLook = false; camDragMode = null; });
 canvas.addEventListener('pointerup', async (e) => {
   if (fpWalkActive) return;
   if (e.button !== 0) return;
@@ -6410,11 +6491,11 @@ window.applyHeightmapImport = async () => {
 
 function sendCamPos(force = false) {
   if (!ws || ws.readyState !== 1) return;
-  const cx = controls.target.x;
-  const cz = controls.target.z;
+  const cx = camera.position.x;
+  const cz = camera.position.z;
   if (!force && Math.hypot(cx - lastSentCam.x, cz - lastSentCam.z) < 28) return;
   lastSentCam = { x: cx, z: cz };
-  ws.send(JSON.stringify({ type: 'cam_pos', x: cx, z: cz, near_r: 20 }));
+  ws.send(JSON.stringify({ type: 'cam_pos', x: cx, z: cz, near_r: 36 }));
 }
 
 function connectWs(worldId = null) {
@@ -6757,10 +6838,11 @@ window.toggleWalkMode = (force) => {
       try { document.exitPointerLock(); } catch (_) {}
     }
     fpDraggingLook = false;
-    controls.enabled = true;
+    controls.enabled = false;
     const lookDir = new THREE.Vector3();
     camera.getWorldDirection(lookDir);
-    controls.target.copy(camera.position).addScaledVector(lookDir, 12);
+    controls.target.copy(camera.position).addScaledVector(lookDir, 24);
+    syncFreeLookFromCamera();
     document.getElementById('fpWalkHud')?.classList.remove('open');
     document.getElementById('fpCrosshair')?.classList.remove('open');
     document.getElementById('btnWalkMode')?.classList.remove('active');
@@ -7296,6 +7378,7 @@ const clock = new THREE.Clock();
 let camTickAccum = 0;
 
 function resize() {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
   camera.updateProjectionMatrix();
@@ -7328,7 +7411,7 @@ function animate() {
       camera.position.add(delta);
       controls.target.add(delta);
     }
-    controls.update();
+    applyFreeLookRotation();
   }
 
   if (camTickAccum >= 0.25) {
@@ -7339,9 +7422,13 @@ function animate() {
 
   // Real-Time 2048x2048 Sun Shadow Depth Pass (skipped cleanly in Vanilla MC Shader mode!)
   if (shadowsEnabled && !vanillaMode && opaqueGroup.children.length > 0) {
-    const sx = Math.round(controls.target.x / 4) * 4;
-    const sy = Math.round(controls.target.y / 4) * 4;
-    const sz = Math.round(controls.target.z / 4) * 4;
+    camera.getWorldDirection(_freeLookDir);
+    const shAnchorX = camera.position.x + _freeLookDir.x * 48;
+    const shAnchorY = camera.position.y + _freeLookDir.y * 48;
+    const shAnchorZ = camera.position.z + _freeLookDir.z * 48;
+    const sx = Math.round(shAnchorX / 4) * 4;
+    const sy = Math.round(shAnchorY / 4) * 4;
+    const sz = Math.round(shAnchorZ / 4) * 4;
     const sd = sharedUniforms.uSunDir.value;
     shadowCam.position.set(sx + sd.x * 360, sy + sd.y * 360, sz + sd.z * 360);
     shadowCam.lookAt(sx, sy, sz);

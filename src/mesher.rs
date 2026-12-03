@@ -585,6 +585,87 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                             continue;
                         }
 
+                        // Authentic Mojang ±45° crossed diagonal 2D planes for flowers, grass, ferns, bushes, saplings, crops!
+                        // Uses full [0..1, 0..1] UV (never cropped thick boxes), double-sided for 360° visibility, crisp alpha-cutout!
+                        if vis.shape == BlockShape::CrossPlant {
+                            let tile = vis.side_tile;
+                            let tk = block_tint_kind(&vis.base_name, 1);
+                            let tint_id = if tk != 0 {
+                                biome_tint_code(world.biome_name(col.get_biome_local(lx, lz)), tk)
+                            } else {
+                                0
+                            };
+                            let v_flag = 1u16 | (((tint_id & 7) as u16) << 1);
+                            let shade = if vis.emissive { 1.18 } else { 0.94 };
+                            let meta = pack_meta(shade, 0, false, vis.emissive);
+                            let mut push_cv = |c: [f32; 3], uv: [f32; 2]| {
+                                let xq = ((lx as f32 + c[0] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                let yq = ((y_blk_off + c[1]) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                let zq = ((lz as f32 + c[2] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                let uq = (uv[0] * 16.0).round() as u16;
+                                let vq = (uv[1] * 16.0).round() as u16;
+                                push_vert16(dst, xq, yq, zq, uq, vq, tile, meta, v_flag);
+                            };
+                            const A: f32 = 0.1464;
+                            const B: f32 = 0.8536;
+                            let planes: [[[f32; 3]; 4]; 2] = [
+                                [[A, 0.0, A], [B, 0.0, B], [B, 1.0, B], [A, 1.0, A]],
+                                [[A, 0.0, B], [B, 0.0, A], [B, 1.0, A], [A, 1.0, B]],
+                            ];
+                            let uvs: [[f32; 2]; 4] = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
+                            for p in &planes {
+                                for &ci in &[0usize, 1, 2, 0, 2, 3] {
+                                    push_cv(p[ci], uvs[ci]);
+                                }
+                                for &ci in &[0usize, 2, 1, 0, 3, 2] {
+                                    push_cv(p[ci], uvs[ci]);
+                                }
+                            }
+                            continue;
+                        }
+
+                        // Flat cutout ground flora (pink_petals, wildflowers, lily_pad, leaf_litter): crisp full-UV horizontal plane!
+                        if vis.shape == BlockShape::Carpet
+                            && matches!(
+                                vis.base_name.as_str(),
+                                "pink_petals" | "wildflowers" | "lily_pad" | "leaf_litter"
+                            )
+                        {
+                            let tile = vis.top_tile;
+                            let tk = block_tint_kind(&vis.base_name, 0);
+                            let tint_id = if tk != 0 {
+                                biome_tint_code(world.biome_name(col.get_biome_local(lx, lz)), tk)
+                            } else {
+                                0
+                            };
+                            let v_flag = 1u16 | (((tint_id & 7) as u16) << 1);
+                            let meta_top = pack_meta(if vis.emissive { 1.18 } else { 0.98 }, 0, false, vis.emissive);
+                            let meta_bot = pack_meta(0.76, 1, false, vis.emissive);
+                            let mut push_gv = |c: [f32; 3], uv: [f32; 2], m: u16| {
+                                let xq = ((lx as f32 + c[0] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                let yq = ((y_blk_off + c[1]) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                let zq = ((lz as f32 + c[2] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                let uq = (uv[0] * 16.0).round() as u16;
+                                let vq = (uv[1] * 16.0).round() as u16;
+                                push_vert16(dst, xq, yq, zq, uq, vq, tile, m, v_flag);
+                            };
+                            let y_plane = 0.0625;
+                            let corners = [
+                                [0.0, y_plane, 1.0],
+                                [1.0, y_plane, 1.0],
+                                [1.0, y_plane, 0.0],
+                                [0.0, y_plane, 0.0],
+                            ];
+                            let uvs = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
+                            for &ci in &[0usize, 1, 2, 0, 2, 3] {
+                                push_gv(corners[ci], uvs[ci], meta_top);
+                            }
+                            for &ci in &[0usize, 2, 1, 0, 3, 2] {
+                                push_gv(corners[ci], uvs[ci], meta_bot);
+                            }
+                            continue;
+                        }
+
                         let (cxn, cxp, czn, czp) = match vis.shape {
                             BlockShape::WallPost | BlockShape::FencePost | BlockShape::PaneThin => (
                                 shape_connects(vis.shape, world.palette.vis(get_local(lxi - 1, wy, lzi))),
@@ -689,6 +770,7 @@ pub fn mesh_lod_superchunk_binary(world: &World, sx: i32, sz: i32, level: u8) ->
     // Sample highest visible block in each (step x step) cell!
     let mut heights = [i32::MIN; 256];
     let mut ids = [0u16; 256];
+    let mut wall_ids = [0u16; 256];
     let mut min_y = i32::MAX;
     let mut any = false;
 
@@ -697,9 +779,10 @@ pub fn mesh_lod_superchunk_binary(world: &World, sx: i32, sz: i32, level: u8) ->
         for gx in 0..16usize {
             let wx0 = base_x + gx as i32 * step;
             let wz0 = base_z + gz as i32 * step;
-            // Dense max-height sampling guarantees narrow spires, bridges, towers & trees NEVER vanish in far LOD!
+            // Sample highest SOLID surface block in each (step x step) cell (skip cutout flowers/grass/torches so OLOD never punches sky holes!)
             let mut best_y = i32::MIN;
             let mut best_id = 0u16;
+            let mut best_wall_id = 0u16;
             let mut oz = 0;
             while oz < step {
                 let wz = wz0 + oz;
@@ -711,10 +794,39 @@ pub fn mesh_lod_superchunk_binary(world: &World, sx: i32, sz: i32, level: u8) ->
                     let cx = wx.div_euclid(16);
                     if let Some(col) = world.chunks.get(&(cx, cz)) {
                         let lx = wx.rem_euclid(16) as usize;
-                        if let Some(ty) = col.top_solid_y(lx, lz, world.max_y_limit) {
-                            if ty > best_y {
+                        if let Some(mut ty) = col.top_solid_y(lx, lz, world.max_y_limit) {
+                            // Walk down past non-solid cutout clutter (flowers, grass, carpets, torches, bars) to find true ground/roof surface!
+                            let mut picked_id = 0u16;
+                            for _ in 0..8 {
+                                let cand = col.get(lx, ty, lz);
+                                if cand != 0 {
+                                    let cv = world.palette.vis(cand);
+                                    if cv.is_full_cube
+                                        || cv.is_water
+                                        || matches!(
+                                            cv.shape,
+                                            BlockShape::SlabBottom
+                                                | BlockShape::SlabTop
+                                                | BlockShape::Stair { .. }
+                                                | BlockShape::Fluid { .. }
+                                        )
+                                    {
+                                        picked_id = cand;
+                                        break;
+                                    }
+                                }
+                                ty -= 1;
+                                if ty < world.min_y_limit {
+                                    break;
+                                }
+                            }
+                            if picked_id != 0 && ty > best_y {
                                 best_y = ty;
-                                best_id = col.get(lx, ty, lz);
+                                best_id = picked_id;
+                                // Sample a wall block 6 blocks down if solid, preventing dark roofs from smearing black down pale facades!
+                                let wall_y = (ty - 6).max(world.min_y_limit);
+                                let wid = col.get(lx, wall_y, lz);
+                                best_wall_id = if wid != 0 && world.palette.vis(wid).is_full_cube { wid } else { picked_id };
                             }
                         }
                     }
@@ -725,6 +837,7 @@ pub fn mesh_lod_superchunk_binary(world: &World, sx: i32, sz: i32, level: u8) ->
             if best_id != 0 {
                 heights[gz * 16 + gx] = best_y;
                 ids[gz * 16 + gx] = best_id;
+                wall_ids[gz * 16 + gx] = best_wall_id;
                 min_y = min_y.min(best_y - 16);
                 any = true;
             }
@@ -803,12 +916,18 @@ pub fn mesh_lod_superchunk_binary(world: &World, sx: i32, sz: i32, level: u8) ->
                         4 => [(x0, y0, z1, 0, vh), (x1, y0, z1, uv_st, vh), (x1, y1, z1, uv_st, 0), (x0, y1, z1, 0, 0)],
                         _ => [(x1, y0, z0, 0, vh), (x0, y0, z0, uv_st, vh), (x0, y1, z0, uv_st, 0), (x1, y1, z0, 0, 0)],
                     };
-                    push_vert16(dst, q[0].0, q[0].1, q[0].2, q[0].3, q[0].4, vis.side_tile, meta_s, 0);
-                    push_vert16(dst, q[1].0, q[1].1, q[1].2, q[1].3, q[1].4, vis.side_tile, meta_s, 0);
-                    push_vert16(dst, q[2].0, q[2].1, q[2].2, q[2].3, q[2].4, vis.side_tile, meta_s, 0);
-                    push_vert16(dst, q[0].0, q[0].1, q[0].2, q[0].3, q[0].4, vis.side_tile, meta_s, 0);
-                    push_vert16(dst, q[2].0, q[2].1, q[2].2, q[2].3, q[2].4, vis.side_tile, meta_s, 0);
-                    push_vert16(dst, q[3].0, q[3].1, q[3].2, q[3].3, q[3].4, vis.side_tile, meta_s, 0);
+                    let skirt_vis = if drop >= 4 && wall_ids[gz * 16 + gx] != 0 {
+                        world.palette.vis(wall_ids[gz * 16 + gx])
+                    } else {
+                        vis
+                    };
+                    let skirt_tile = skirt_vis.side_tile;
+                    push_vert16(dst, q[0].0, q[0].1, q[0].2, q[0].3, q[0].4, skirt_tile, meta_s, 0);
+                    push_vert16(dst, q[1].0, q[1].1, q[1].2, q[1].3, q[1].4, skirt_tile, meta_s, 0);
+                    push_vert16(dst, q[2].0, q[2].1, q[2].2, q[2].3, q[2].4, skirt_tile, meta_s, 0);
+                    push_vert16(dst, q[0].0, q[0].1, q[0].2, q[0].3, q[0].4, skirt_tile, meta_s, 0);
+                    push_vert16(dst, q[2].0, q[2].1, q[2].2, q[2].3, q[2].4, skirt_tile, meta_s, 0);
+                    push_vert16(dst, q[3].0, q[3].1, q[3].2, q[3].3, q[3].4, skirt_tile, meta_s, 0);
                 }
             }
         }

@@ -90,10 +90,18 @@ pub fn collect_emissive_lights(
 
 #[inline]
 fn apply_camera_tint_cpu(rgb: [f32; 3], tint_c: u8, hit_axis: u8, hit_sign: i8) -> [f32; 3] {
+    if tint_c == 0 {
+        return rgb;
+    }
+    // Grayscale-aware tinting: avoid double-darkening already pre-tinted green atlas tiles!
+    let chroma = (rgb[0] - rgb[1]).abs().max((rgb[1] - rgb[2]).abs()).max((rgb[0] - rgb[2]).abs());
+    if chroma > 0.06 {
+        return rgb;
+    }
     match tint_c {
-        1 if hit_axis == 1 && hit_sign > 0 => [rgb[0] * 0.48, rgb[1] * 0.78, rgb[2] * 0.34],
-        2 => [rgb[0] * 0.48, rgb[1] * 0.78, rgb[2] * 0.34],
-        3 => [rgb[0] * 0.40, rgb[1] * 0.69, rgb[2] * 0.27],
+        1 if hit_axis == 1 && hit_sign > 0 => [rgb[0] * 0.55, rgb[1] * 0.84, rgb[2] * 0.41],
+        2 => [rgb[0] * 0.55, rgb[1] * 0.84, rgb[2] * 0.41],
+        3 => [rgb[0] * 0.48, rgb[1] * 0.78, rgb[2] * 0.34],
         4 => [rgb[0] * 0.38, rgb[1] * 0.60, rgb[2] * 0.38],
         5 => [rgb[0] * 0.50, rgb[1] * 0.66, rgb[2] * 0.33],
         _ => rgb,

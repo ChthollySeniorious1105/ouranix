@@ -79,7 +79,7 @@ fn is_intentional_opening_decor(world: &World, id: u16) -> bool {
 }
 
 #[inline]
-fn is_terrain_or_foliage(world: &World, id: u16) -> bool {
+fn is_foliage_block(world: &World, id: u16) -> bool {
     if id == 0 {
         return false;
     }
@@ -90,19 +90,121 @@ fn is_terrain_or_foliage(world: &World, id: u16) -> bool {
     bn.ends_with("_leaves")
         || matches!(
             bn,
-            "grass_block"
-                | "dirt"
-                | "coarse_dirt"
-                | "podzol"
-                | "sand"
-                | "red_sand"
-                | "gravel"
-                | "bedrock"
-                | "short_grass"
-                | "tall_grass"
-                | "water"
-                | "lava"
+            "vine"
+                | "moss_block"
+                | "moss_carpet"
+                | "azalea"
+                | "flowering_azalea"
+                | "pink_petals"
+                | "fern"
+                | "large_fern"
+                | "bamboo"
+                | "hanging_roots"
+                | "spore_blossom"
+                | "lily_pad"
+                | "sugar_cane"
+                | "dead_bush"
+                | "sweet_berry_bush"
         )
+}
+
+#[inline]
+fn is_bark_wood(world: &World, id: u16) -> bool {
+    if id == 0 {
+        return false;
+    }
+    let bn = match world.palette.id_to_vis.get(id as usize) {
+        Some(v) => v.base_name.as_str(),
+        None => return false,
+    };
+    (bn.ends_with("_wood") && !bn.starts_with("stripped_"))
+        || matches!(bn, "crimson_hyphae" | "warped_hyphae")
+}
+
+#[inline]
+fn is_autumn_canopy_block(world: &World, id: u16) -> bool {
+    if id == 0 {
+        return false;
+    }
+    let bn = match world.palette.id_to_vis.get(id as usize) {
+        Some(v) => v.base_name.as_str(),
+        None => return false,
+    };
+    bn.ends_with("_stained_glass")
+        || matches!(bn, "nether_wart_block" | "yellow_terracotta" | "orange_terracotta")
+}
+
+/// Detect whether `(x, y, z)` sits inside a botanical tree trunk/branch/canopy (unstripped `*_wood`
+/// trunks/branches + branch-tip slabs surrounded by or beneath leaves/autumn canopy), so enclosure
+/// leak audits and auto-sealers never mistake trees for roofs or wall-ceiling slits.
+fn is_tree_canopy_context(world: &World, x: i32, y: i32, z: i32) -> bool {
+    let cid = world.get_id(x, y, z);
+    let b1 = world.get_id(x, y - 1, z);
+    let a1 = world.get_id(x, y + 1, z);
+    let self_or_vert_bark = is_bark_wood(world, cid) || is_bark_wood(world, b1) || is_bark_wood(world, a1);
+    let mut nearby_bark = self_or_vert_bark;
+    let mut foliage_hits = 0usize;
+    let mut autumn_hits = 0usize;
+    let y_hi = if self_or_vert_bark { 6 } else { 2 };
+    for dy in -2..=y_hi {
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                let nid = world.get_id(x + dx, y + dy, z + dz);
+                if nid == 0 {
+                    continue;
+                }
+                if dy <= 2 && !nearby_bark && is_bark_wood(world, nid) {
+                    nearby_bark = true;
+                }
+                if is_foliage_block(world, nid) {
+                    foliage_hits += 1;
+                } else if is_autumn_canopy_block(world, nid) {
+                    autumn_hits += 1;
+                }
+            }
+        }
+    }
+    if self_or_vert_bark && (foliage_hits >= 1 || autumn_hits >= 2) {
+        return true;
+    }
+    if nearby_bark && (foliage_hits >= 2 || autumn_hits >= 3) {
+        return true;
+    }
+    // Outer autumn maple/ginkgo canopy pads (`nether_wart_block` / `yellow_terracotta` + stained_glass)
+    let near_autumn_core = is_autumn_canopy_block(world, cid)
+        || is_autumn_canopy_block(world, b1)
+        || is_autumn_canopy_block(world, a1);
+    near_autumn_core && (autumn_hits >= 3 || foliage_hits >= 1)
+}
+
+#[inline]
+fn is_terrain_or_foliage(world: &World, id: u16) -> bool {
+    if id == 0 {
+        return false;
+    }
+    if is_foliage_block(world, id) {
+        return true;
+    }
+    let bn = match world.palette.id_to_vis.get(id as usize) {
+        Some(v) => v.base_name.as_str(),
+        None => return false,
+    };
+    matches!(
+        bn,
+        "grass_block"
+            | "dirt"
+            | "coarse_dirt"
+            | "podzol"
+            | "sand"
+            | "red_sand"
+            | "gravel"
+            | "bedrock"
+            | "short_grass"
+            | "tall_grass"
+            | "water"
+            | "lava"
+            | "snow"
+    )
 }
 
 /// Fast 3D Airtightness & Enclosure Leak Auditor (`mode = "audit_enclosure"` / `"audit_leaks"`).
@@ -140,7 +242,10 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             let mut to = i32::MIN;
             for y in qy0..=qy1 {
                 let id = world.get_id(x, y, z);
-                if id == 0 || is_terrain_or_foliage(world, id) {
+                if id == 0
+                    || is_terrain_or_foliage(world, id)
+                    || (is_bark_wood(world, id) && is_tree_canopy_context(world, x, y, z))
+                {
                     continue;
                 }
                 non_air += 1;
@@ -264,7 +369,11 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             continue;
         }
         let top_id = world.get_id(x, ty, z);
-        if top_id == 0 || is_intentional_opening_decor(world, top_id) || is_terrain_or_foliage(world, top_id) {
+        if top_id == 0
+            || is_intentional_opening_decor(world, top_id)
+            || is_terrain_or_foliage(world, top_id)
+            || is_tree_canopy_context(world, x, ty, z)
+        {
             continue;
         }
         let top_is_partial = is_partial_roof_or_shell(world, top_id);
@@ -405,7 +514,9 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                                     || is_opaque_cube(world, world.get_id(xs - dx, y + 2, zs - dz));
                                 if up_pos ^ up_neg {
                                     // Verify one side is enclosed (has floor below & roof above) and other escapes!
-                                    if escapes_horizontally(xs, y, zs).is_some() {
+                                    if !is_tree_canopy_context(world, xs, y, zs)
+                                        && escapes_horizontally(xs, y, zs).is_some()
+                                    {
                                         wall_ceiling_seam_count += 1;
                                         if wall_ceiling_seams.len() < 12 {
                                             wall_ceiling_seams.push([xs, y, zs]);
@@ -416,7 +527,9 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                             }
                         }
                     }
-                } else if is_partial_roof_or_shell(world, id) {
+                } else if is_partial_roof_or_shell(world, id)
+                    && !is_tree_canopy_context(world, xs, y, zs)
+                {
                     // Single-layer non-opaque stair/slab separating sky-exposed outside air from roofed interior!
                     for &(dx, dz) in &[(1, 0), (0, 1)] {
                         let id_p = world.get_id(xs + dx, y, zs + dz);
@@ -557,7 +670,10 @@ pub fn seal_world_enclosure(
             let mut ty = i32::MIN;
             for y in ya..=yb {
                 let id = world.get_id(x, y, z);
-                if id != 0 && !is_terrain_or_foliage(world, id) {
+                if id != 0
+                    && !is_terrain_or_foliage(world, id)
+                    && !(is_bark_wood(world, id) && is_tree_canopy_context(world, x, y, z))
+                {
                     if y > ty {
                         ty = y;
                     }
@@ -582,7 +698,11 @@ pub fn seal_world_enclosure(
                 continue;
             }
             let tid = world.get_id(x, ty, z);
-            if tid == 0 || is_intentional_opening_decor(world, tid) || is_terrain_or_foliage(world, tid) {
+            if tid == 0
+                || is_intentional_opening_decor(world, tid)
+                || is_terrain_or_foliage(world, tid)
+                || is_tree_canopy_context(world, x, ty, z)
+            {
                 continue;
             }
             // Only seal interior-backed roof tiles (not floating 1-block spires or outer 1-block hanging wing-tips)
@@ -633,7 +753,7 @@ pub fn seal_world_enclosure(
                     let b1 = is_opaque_cube(world, world.get_id(x, y - 1, z));
                     let b2 = is_opaque_cube(world, world.get_id(x, y - 2, z));
                     let a1 = is_opaque_cube(world, world.get_id(x, y + 1, z));
-                    if b1 && b2 && a1 {
+                    if b1 && b2 && a1 && !is_tree_canopy_context(world, x, y, z) {
                         // Single-block vertical slit directly between a lower opaque wall and upper opaque slab!
                         for &(dx, dz) in &[(1, 0), (0, 1)] {
                             if world.get_id(x + dx, y, z + dz) == 0 && world.get_id(x - dx, y, z - dz) == 0 {
@@ -2015,7 +2135,10 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
             let mut best_id = 0u16;
             for y in qy0..=qy1 {
                 let id = world.get_id(x, y, z);
-                if id == 0 || is_terrain_or_foliage(world, id) {
+                if id == 0
+                    || is_terrain_or_foliage(world, id)
+                    || (is_bark_wood(world, id) && is_tree_canopy_context(world, x, y, z))
+                {
                     continue;
                 }
                 ox0 = ox0.min(x);
@@ -2866,5 +2989,68 @@ mod tests {
         assert_eq!(res_big["scale_tier"], "large_five_layer");
         assert_eq!(res_big["double_rafter"], true);
         assert_eq!(res_big["rafter_structure"], true);
+    }
+
+    #[test]
+    fn test_v114_botanical_trees_never_trigger_false_enclosure_leaks_or_sealing() {
+        let mut w = test_world();
+        let grass = w.palette.get_or_insert("grass_block");
+        let wall = w.palette.get_or_insert("white_concrete");
+        for x in -28..=28 {
+            for z in -28..=28 {
+                w.set_id(x, 63, z, grass);
+            }
+        }
+        // Build a compact watertight pavilion + curved East-Asian roof
+        for x in -6..=6 {
+            for z in -5..=5 {
+                w.set_id(x, 64, z, wall);
+                if x.abs() == 6 || z.abs() == 5 {
+                    for y in 65..=70 {
+                        w.set_id(x, y, z, wall);
+                    }
+                }
+            }
+        }
+        let _ = build_east_asian_roof(&mut w, &json!({
+            "era_profile": "jiangnan_southern",
+            "roof_style": "xieshan",
+            "cx": 0, "y": 71, "cz": 0, "rx": 8, "rz": 7, "watertight": true
+        }));
+        // Plant willow, cherry, and autumn maple trees right next to the pavilion!
+        let _ = crate::botanical::build_custom_tree_with_report(
+            &mut w,
+            &json!({ "x": 14, "y": 64, "z": 0, "species": "willow", "height": 11, "seed": 101 }),
+        );
+        let _ = crate::botanical::build_custom_tree_with_report(
+            &mut w,
+            &json!({ "x": -13, "y": 64, "z": -8, "species": "cherry", "height": 10, "seed": 303 }),
+        );
+        let _ = crate::botanical::build_custom_tree_with_report(
+            &mut w,
+            &json!({ "x": -13, "y": 64, "z": 9, "species": "maple", "height": 10, "seed": 404 }),
+        );
+
+        let (_, _, _) = seal_world_enclosure(&mut w, Some([-26, 63, -26, 26, 92, 26]), true, true, "spruce_planks");
+        let rep = run_enclosure_audit(&w, &json!({ "bounds": [-26, 63, -26, 26, 92, 26] })).unwrap();
+        assert_eq!(rep["roof_pinhole_leaks"], 0, "Botanical trees must not trigger roof pinholes: {}", rep);
+        assert_eq!(rep["wall_ceiling_seams"], 0, "Botanical trees must not trigger wall-ceiling seams: {}", rep);
+
+        // Verify auto_seal placed ZERO spruce_planks anywhere inside the willow, cherry, or maple trees!
+        let seal_id = w.palette.get_or_insert("spruce_planks");
+        let mut tree_vandalized = 0usize;
+        for x in -26i32..=26 {
+            for z in -26i32..=26 {
+                if x.abs() <= 9 && z.abs() <= 8 {
+                    continue; // pavilion footprint (real roof/corner sealing allowed here)
+                }
+                for y in 64..=92 {
+                    if w.get_id(x, y, z) == seal_id {
+                        tree_vandalized += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(tree_vandalized, 0, "auto_seal must place 0 spruce_planks inside botanical tree crowns!");
     }
 }

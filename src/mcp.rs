@@ -670,7 +670,8 @@ pub fn tools_manifest() -> Value {
                     "colorize_hull": { "type": "boolean", "default": false, "description": "For preset='visual_hull': back-project Albedo-normalized reference colors onto the 3D hull surface as pure-Vanilla blocks!" },
                     "place_guide": { "type": "boolean", "default": false, "description": "For preset='visual_hull': optionally place an undoable translucent glass (or colorized Vanilla when colorize_hull=true) massing hull at `origin`" },
                     "origin": { "type": "array", "items": { "type": "integer" }, "description": "Optional [ox, oy, oz] when place_guide=true in preset='visual_hull'" },
-                    "label": { "type": "string", "default": "capture" }
+                    "label": { "type": "string", "default": "capture" },
+                    "force_render": { "type": "boolean", "default": false, "description": "Bypass automatic identical-capture deduplication when the world has not changed since the last identical view" }
                 }
             }
         },
@@ -1388,7 +1389,440 @@ pub async fn handle_mcp_jsonrpc(
     Some(resp)
 }
 
+#[derive(Clone)]
+struct CaptureDedupState {
+    world_uid: u64,
+    revision: u64,
+    atlas_ptr: usize,
+    atlas_px: u32,
+    entries: Vec<(String, Option<String>)>,
+}
+
+static CAPTURE_DEDUP_CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, CaptureDedupState>>> =
+    std::sync::OnceLock::new();
+
+fn is_dedup_eligible_preset(preset: &str) -> bool {
+    matches!(
+        preset.trim().to_ascii_lowercase().as_str(),
+        "" | "auto"
+            | "auto_opposite"
+            | "top"
+            | "turnaround"
+            | "closeups"
+            | "ortho_elevations"
+            | "multiscale"
+            | "interior_rooms"
+            | "underside"
+            | "multiview_diff"
+    )
+}
+
+fn canonicalize_json(v: &Value) -> Value {
+    match v {
+        Value::Object(map) => {
+            let mut sorted = std::collections::BTreeMap::new();
+            for (k, val) in map {
+                sorted.insert(k.clone(), canonicalize_json(val));
+            }
+            let mut out = serde_json::Map::new();
+            for (k, val) in sorted {
+                out.insert(k, val);
+            }
+            Value::Object(out)
+        }
+        Value::Array(arr) => Value::Array(arr.iter().map(canonicalize_json).collect()),
+        _ => v.clone(),
+    }
+}
+
+fn capture_args_signature(args: &Value) -> String {
+    let mut cleaned = match args {
+        Value::Object(m) => {
+            let mut m2 = m.clone();
+            m2.remove("label");
+            m2.remove("force_render");
+            Value::Object(m2)
+        }
+        _ => args.clone(),
+    };
+    if let Some(cmp) = args.get("compare_image").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+        if let Ok(md) = fs::metadata(cmp) {
+            if let Ok(mt) = md.modified() {
+                if let Ok(dur) = mt.duration_since(UNIX_EPOCH) {
+                    if let Some(obj) = cleaned.as_object_mut() {
+                        obj.insert("__compare_mtime_ns".to_string(), json!(dur.as_nanos().to_string()));
+                    }
+                }
+            }
+        }
+    }
+    serde_json::to_string(&canonicalize_json(&cleaned)).unwrap_or_default()
+}
+
+fn check_capture_dedup(
+    state: &AppState,
+    arg_world: Option<&str>,
+    args: &Value,
+) -> Option<(String, u64, Option<String>)> {
+    if args.get("force_render").and_then(|v| v.as_bool()).unwrap_or(false) {
+        return None;
+    }
+    let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or("");
+    if !is_dedup_eligible_preset(preset) {
+        return None;
+    }
+    let wf = state.workflows.get_or_create(arg_world, None);
+    let (uid, rev, atlas_ptr, atlas_px) = {
+        let w = wf.world.read().unwrap();
+        (w.uid, w.revision, Arc::as_ptr(&w.palette.atlas_rgba) as usize, w.palette.atlas_px)
+    };
+    let sig = capture_args_signature(args);
+    let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let guard = cache.lock().ok()?;
+    let st = guard.get(&wf.id)?;
+    if st.world_uid == uid && st.revision == rev && st.atlas_ptr == atlas_ptr && st.atlas_px == atlas_px {
+        if let Some((_, saved)) = st.entries.iter().find(|(k, _)| k == &sig) {
+            return Some((wf.id.clone(), rev, saved.clone()));
+        }
+    }
+    None
+}
+
+fn record_capture_dedup(state: &AppState, arg_world: Option<&str>, args: &Value, res: &Value) {
+    let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or("");
+    if !is_dedup_eligible_preset(preset) {
+        return;
+    }
+    let has_image = res
+        .get("content")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().any(|item| item.get("type").and_then(|t| t.as_str()) == Some("image")))
+        .unwrap_or(false);
+    if !has_image {
+        return;
+    }
+    let saved_path = res
+        .get("content")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| {
+            arr.iter().find_map(|item| {
+                if item.get("type").and_then(|t| t.as_str()) == Some("text") {
+                    item.get("text")
+                        .and_then(|t| t.as_str())
+                        .and_then(|txt| serde_json::from_str::<Value>(txt).ok())
+                        .and_then(|j| j.get("saved_path").and_then(|p| p.as_str()).map(|s| s.to_string()))
+                } else {
+                    None
+                }
+            })
+        });
+    let wf = state.workflows.get_or_create(arg_world, None);
+    let (uid, rev, atlas_ptr, atlas_px) = {
+        let w = wf.world.read().unwrap();
+        (w.uid, w.revision, Arc::as_ptr(&w.palette.atlas_rgba) as usize, w.palette.atlas_px)
+    };
+    let sig = capture_args_signature(args);
+    let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(mut guard) = cache.lock() {
+        let entry = guard.entry(wf.id.clone()).or_insert_with(|| CaptureDedupState {
+            world_uid: uid,
+            revision: rev,
+            atlas_ptr,
+            atlas_px,
+            entries: Vec::new(),
+        });
+        if entry.world_uid != uid
+            || entry.revision != rev
+            || entry.atlas_ptr != atlas_ptr
+            || entry.atlas_px != atlas_px
+        {
+            entry.world_uid = uid;
+            entry.revision = rev;
+            entry.atlas_ptr = atlas_ptr;
+            entry.atlas_px = atlas_px;
+            entry.entries.clear();
+        }
+        entry.entries.retain(|(k, _)| k != &sig);
+        if entry.entries.len() >= 8 {
+            entry.entries.remove(0);
+        }
+        entry.entries.push((sig, saved_path));
+    }
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let ab: Vec<char> = a.chars().collect();
+    let bb: Vec<char> = b.chars().collect();
+    let (m, n) = (ab.len(), bb.len());
+    let mut prev: Vec<usize> = (0..=n).collect();
+    let mut curr = vec![0usize; n + 1];
+    for i in 1..=m {
+        curr[0] = i;
+        for j in 1..=n {
+            let cost = if ab[i - 1] == bb[j - 1] { 0 } else { 1 };
+            curr[j] = (prev[j] + 1).min(curr[j - 1] + 1).min(prev[j - 1] + cost);
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[n]
+}
+
+fn suggest_similar_tools(raw_tool: &str) -> String {
+    let q = raw_tool.trim().to_ascii_lowercase();
+    let alias_hint: Option<&str> = match q.as_str() {
+        "fill_box" | "box" | "edit_box" | "ouranos_edit_box" => Some("`ouranos_fill_box`"),
+        "set_blocks" | "place_blocks" | "set_block" => Some("`ouranos_set_blocks`"),
+        "replace_blocks" | "replace" | "weather" => Some("`ouranos_replace_blocks`"),
+        "build_tree" | "tree" | "custom_tree" | "ouranos_build_tree" | "ouranos_tree" => {
+            Some("`ouranos_build_structure` with `kind='tree'` (and `species='bonsai_pine'|'willow'|'cherry'|'maple'|'ginkgo'|...`)")
+        }
+        "waterfall" | "garden_rock" | "garden_path" | "garden_bridge" | "interior_structure" | "east_asian_roof" => {
+            Some("`ouranos_build_structure` (pass that name in `kind`)")
+        }
+        "capture_camera" | "render" | "render_view" | "screenshot" | "camera" | "ouranos_render_view" => {
+            Some("`ouranos_capture_camera`")
+        }
+        "audit" | "audit_enclosure" | "audit_floating" | "audit_interior" | "inspect" | "inspect_region" => {
+            Some("`ouranos_inspect_region`")
+        }
+        "export" | "export_world" | "export_litematic" | "litematic" => Some("`ouranos_export_world`"),
+        "undo" => Some("`ouranos_undo`"),
+        "redo" => Some("`ouranos_redo`"),
+        "terrain" | "sculpt_terrain" => Some("`ouranos_sculpt_terrain`"),
+        "resolve" | "resolve_world" | "auto_seal" => Some("`ouranos_resolve_world`"),
+        _ => None,
+    };
+    if let Some(h) = alias_hint {
+        return format!("Unknown Ouranos tool '{}'. Did you mean {}? Call `tools/list` for all 49 tools.", raw_tool, h);
+    }
+    let manifest = tools_manifest();
+    let mut scored: Vec<(f64, String)> = manifest
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|t| t.get("name").and_then(|v| v.as_str()))
+                .map(|name| {
+                    let nl = name.to_ascii_lowercase();
+                    let stripped = nl.strip_prefix("ouranos_").unwrap_or(&nl);
+                    let q_stripped = q.strip_prefix("ouranos_").unwrap_or(&q);
+                    let d = edit_distance(q_stripped, stripped).min(edit_distance(&q, &nl)) as f64;
+                    let max_len = q_stripped.len().max(stripped.len()).max(1) as f64;
+                    let mut score = 1.0 - (d / max_len);
+                    if stripped.contains(q_stripped) || q_stripped.contains(stripped) {
+                        score += 0.35;
+                    }
+                    (score, name.to_string())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    let top: Vec<String> = scored.into_iter().take(3).filter(|(s, _)| *s > 0.25).map(|(_, n)| format!("`{}`", n)).collect();
+    if top.is_empty() {
+        format!("Unknown Ouranos tool '{}'. Call `tools/list` to inspect all 49 valid tool names.", raw_tool)
+    } else {
+        format!(
+            "Unknown Ouranos tool '{}'. Did you mean: {}? Call `tools/list` for all 49 tools.",
+            raw_tool,
+            top.join(", ")
+        )
+    }
+}
+
+/// Catch unambiguous silent parameter hallucinations BEFORE mutating or no-op'ing,
+/// returning crisp, copy-pasteable `Example: {...}` self-healing hints!
+fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> {
+    let Some(obj) = args.as_object() else {
+        return Err(format!(
+            "Invalid arguments for '{}': expected a JSON object. Fix Hint: pass a JSON object matching the tool schema.",
+            tool
+        ));
+    };
+    match tool {
+        "ouranos_fill_box" => {
+            let missing_corners: Vec<&str> = ["x0", "y0", "z0", "x1", "y1", "z1"]
+                .into_iter()
+                .filter(|k| !obj.contains_key(*k))
+                .collect();
+            if !missing_corners.is_empty() {
+                let bad_keys: Vec<&str> = ["min", "max", "from", "to", "start", "end", "pos1", "pos2", "bounds"]
+                    .into_iter()
+                    .filter(|k| obj.contains_key(*k))
+                    .collect();
+                let extra = if bad_keys.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (unsupported coordinate keys: {:?})", bad_keys)
+                };
+                return Err(format!(
+                    "Invalid args for 'ouranos_fill_box': missing required corner keys {:?}{}. Example: {{\"x0\": -6, \"y0\": 64, \"z0\": -6, \"x1\": 6, \"y1\": 70, \"z1\": 6, \"block\": \"stone_bricks\"}}",
+                    missing_corners, extra
+                ));
+            }
+            if !obj.contains_key("block") {
+                let bad_blk: Vec<&str> = ["material", "block_id", "block_type", "id", "name"]
+                    .into_iter()
+                    .filter(|k| obj.contains_key(*k))
+                    .collect();
+                let extra = if bad_blk.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (use 'block' instead of {:?})", bad_blk)
+                };
+                return Err(format!(
+                    "Invalid args for 'ouranos_fill_box': missing required 'block'{}. Example: {{\"x0\": 0, \"y0\": 64, \"z0\": 0, \"x1\": 4, \"y1\": 68, \"z1\": 4, \"block\": \"oak_planks\"}}",
+                    extra
+                ));
+            }
+        }
+        "ouranos_set_blocks" => {
+            if !obj.contains_key("blocks") && !obj.contains_key("layers") {
+                let bad: Vec<&str> = ["voxels", "placements", "edits", "cells", "block"]
+                    .into_iter()
+                    .filter(|k| obj.contains_key(*k))
+                    .collect();
+                let extra = if bad.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (found unsupported keys {:?})", bad)
+                };
+                return Err(format!(
+                    "Invalid args for 'ouranos_set_blocks': provide either 'blocks' or ASCII 'layers'{}. Example: {{\"blocks\": [{{\"x\": 0, \"y\": 64, \"z\": 0, \"block\": \"lantern\"}}]}}",
+                    extra
+                ));
+            }
+        }
+        "ouranos_build_structure" => {
+            if obj.get("kind").and_then(|v| v.as_str()).map(|s| s.trim().is_empty()).unwrap_or(true) {
+                let bad: Vec<&str> = ["type", "structure", "structure_type", "preset", "mode"]
+                    .into_iter()
+                    .filter(|k| obj.contains_key(*k))
+                    .collect();
+                let extra = if bad.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (use 'kind' instead of {:?})", bad)
+                };
+                return Err(format!(
+                    "Invalid args for 'ouranos_build_structure': missing required 'kind'{}. Popular kinds: east_asian_roof, parametric_roof, interior_structure, tree, garden_rock, waterfall, garden_path, garden_bridge, morphogen_spec, site_grounding, cga_facade. Example: {{\"kind\": \"tree\", \"species\": \"bonsai_pine\", \"x\": 0, \"y\": 64, \"z\": 0}}",
+                    extra
+                ));
+            }
+        }
+        "ouranos_build_blueprint" => {
+            if !obj.contains_key("ops") {
+                return Err(
+                    "Invalid args for 'ouranos_build_blueprint': missing required 'ops' array. Example: {\"ops\": [{\"kind\": \"plinth\", \"cx\": 0, \"y\": 64, \"cz\": 0, \"rx\": 8, \"rz\": 8, \"h\": 2}]}"
+                        .to_string(),
+                );
+            }
+        }
+        "ouranos_replace_blocks" => {
+            let solve_only = obj.get("solve_palette_only").and_then(|v| v.as_bool()).unwrap_or(false);
+            let has_grad_mode = obj.contains_key("gradient_mode") || obj.contains_key("gradient_stops");
+            let has_to = obj.contains_key("to") || obj.contains_key("to_palette");
+            let has_bad = ["old", "new", "source", "target", "find", "replace"]
+                .into_iter()
+                .any(|k| obj.contains_key(k));
+            if !solve_only && !has_grad_mode && !has_to && has_bad {
+                return Err(
+                    "Invalid args for 'ouranos_replace_blocks': use 'from' and 'to' (or 'to_palette') instead of old/new/source/target. Example: {\"bounds\": [-10, 64, -10, 10, 80, 10], \"from\": \"stone_bricks\", \"to_palette\": [\"stone_bricks\", \"mossy_stone_bricks\", \"cracked_stone_bricks\"]}"
+                        .to_string(),
+                );
+            }
+        }
+        "ouranos_inspect_region" => {
+            if !obj.contains_key("mode") {
+                let bad: Vec<&str> = ["action", "type", "audit", "kind"]
+                    .into_iter()
+                    .filter(|k| obj.contains_key(*k))
+                    .collect();
+                if !bad.is_empty() {
+                    return Err(format!(
+                        "Invalid args for 'ouranos_inspect_region': use 'mode' instead of {:?}. Valid modes: palette_stats, blocks, slice_2d, audit_floating, audit_micro, audit_interior, audit_enclosure, audit_chinese, audit_macro, audit_perception, text_audit, material_list. Example: {{\"mode\": \"audit_enclosure\"}}",
+                        bad
+                    ));
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn enrich_tool_error(tool: &str, err: String) -> String {
+    if err.contains("Example:") || err.contains("Fix Hint:") || err.contains("Did you mean") {
+        return err;
+    }
+    let manifest = tools_manifest();
+    if let Some(arr) = manifest.as_array() {
+        if let Some(tdef) = arr.iter().find(|t| t.get("name").and_then(|v| v.as_str()) == Some(tool)) {
+            let schema = tdef.get("inputSchema");
+            let req: Vec<&str> = schema
+                .and_then(|s| s.get("required"))
+                .and_then(|r| r.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+                .unwrap_or_default();
+            let props: Vec<&str> = schema
+                .and_then(|s| s.get("properties"))
+                .and_then(|p| p.as_object())
+                .map(|m| m.keys().take(10).map(|s| s.as_str()).collect())
+                .unwrap_or_default();
+            if !req.is_empty() || !props.is_empty() {
+                return format!(
+                    "{} | Fix Hint for '{}': required={:?}, key_params={:?}",
+                    err, tool, req, props
+                );
+            }
+        }
+    }
+    err
+}
+
 pub async fn execute_tool(
+    state: Arc<AppState>,
+    tool: &str,
+    args: &Value,
+    query_world: Option<&str>,
+) -> Result<Value, String> {
+    if let Err(pitfall_err) = validate_common_arg_pitfalls(tool, args) {
+        return Err(pitfall_err);
+    }
+
+    let arg_world = args.get("world_id").and_then(|v| v.as_str()).or(query_world);
+    if tool == "ouranos_capture_camera" {
+        if let Some((wid, rev, saved_path)) = check_capture_dedup(&state, arg_world, args) {
+            return Ok(json!({
+                "content": [{
+                    "type": "text",
+                    "text": serde_json::to_string_pretty(&json!({
+                        "ok": true,
+                        "world_id": wid,
+                        "deduplicated": true,
+                        "world_revision": rev,
+                        "saved_path": saved_path,
+                        "message": format!(
+                            "World unchanged (revision {}) since an identical capture was already returned. Skipping redundant PNG to save vision tokens — edit the world first, change camera/preset, or pass `force_render: true` to force a fresh image.",
+                            rev
+                        )
+                    })).unwrap_or_default()
+                }]
+            }));
+        }
+    }
+
+    match execute_tool_inner(state.clone(), tool, args, query_world).await {
+        Ok(res) => {
+            if tool == "ouranos_capture_camera" {
+                record_capture_dedup(&state, arg_world, args, &res);
+            }
+            Ok(res)
+        }
+        Err(err) => Err(enrich_tool_error(tool, err)),
+    }
+}
+
+async fn execute_tool_inner(
     state: Arc<AppState>,
     tool: &str,
     args: &Value,
@@ -5973,7 +6407,7 @@ pub async fn execute_tool(
                 "remaining": remaining.len(),
             })))
         }
-        _ => Err(format!("Unknown Ouranos tool: {}", tool)),
+        _ => Err(suggest_similar_tools(tool)),
     }
 }
 
@@ -6138,6 +6572,122 @@ mod tests {
             }
 
             srv.abort();
+            let _ = std::fs::remove_dir_all(&tmp);
+        });
+    }
+
+    #[test]
+    fn test_v114_self_healing_error_hints_and_capture_dedup() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+            let tmp = std::env::temp_dir().join("ouranos_test_v114_dx_upgrades");
+            let _ = std::fs::remove_dir_all(&tmp);
+            let mods = Arc::new(std::sync::RwLock::new(crate::mods::ModRegistry::init(
+                assets.clone(),
+                tmp.join("mods"),
+            )));
+            let lib = Arc::new(std::sync::RwLock::new(crate::library::AssetLibrary::init(
+                tmp.join("library"),
+                assets.clone(),
+                None,
+            )));
+            let wf = crate::projects::WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+            let st = Arc::new(AppState {
+                workflows: wf,
+                mods,
+                library: lib,
+                prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+                user_config: Arc::new(std::sync::RwLock::new(crate::server::OuranosUserConfig::default())),
+                config_path: tmp.join("ouranos_config.json"),
+                sse_sessions: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
+                studio_jobs: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
+                assets_dir: assets,
+                exports_dir: tmp.join("exports"),
+                web_dir: tmp.join("web"),
+                port: 7860,
+            });
+
+            // 1. Unknown tool -> actionable suggestion
+            let e_unk = execute_tool(st.clone(), "fill_box", &json!({}), None).await.unwrap_err();
+            assert!(e_unk.contains("ouranos_fill_box"), "Should suggest ouranos_fill_box: {}", e_unk);
+            let e_tree = execute_tool(st.clone(), "build_tree", &json!({}), None).await.unwrap_err();
+            assert!(e_tree.contains("ouranos_build_structure") && e_tree.contains("tree"), "Got: {}", e_tree);
+
+            // 2. Hallucinated fill_box min/max -> caught with copy-pasteable Example (instead of silent 1x1 at origin!)
+            let e_box = execute_tool(
+                st.clone(),
+                "ouranos_fill_box",
+                &json!({ "world_id": "dx_test", "min": [0, 64, 0], "max": [4, 68, 4], "material": "oak_planks" }),
+                None,
+            )
+            .await
+            .unwrap_err();
+            assert!(e_box.contains("x0") && e_box.contains("Example:"), "Got: {}", e_box);
+
+            // 3. Valid fill_box succeeds normally
+            let ok_box = execute_tool(
+                st.clone(),
+                "ouranos_fill_box",
+                &json!({ "world_id": "dx_test", "x0": -3, "y0": 64, "z0": -3, "x1": 3, "y1": 68, "z1": 3, "block": "stone_bricks" }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert!(ok_box["content"][0]["text"].as_str().unwrap().contains("\"ok\": true"));
+
+            // 4. First capture returns real PNG; immediate identical repeat returns deduplicated JSON!
+            let c1 = execute_tool(
+                st.clone(),
+                "ouranos_capture_camera",
+                &json!({ "world_id": "dx_test", "preset": "auto", "width": 160, "height": 120 }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert_eq!(c1["content"][0]["type"], "image", "First capture must render real PNG");
+
+            let c2 = execute_tool(
+                st.clone(),
+                "ouranos_capture_camera",
+                &json!({ "world_id": "dx_test", "width": 120 + 40, "height": 120, "preset": "auto", "label": "second_try" }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert_eq!(c2["content"][0]["type"], "text", "Unchanged identical capture must deduplicate");
+            assert!(c2["content"][0]["text"].as_str().unwrap().contains("\"deduplicated\": true"));
+
+            // 5. force_render=true bypasses deduplication
+            let c3 = execute_tool(
+                st.clone(),
+                "ouranos_capture_camera",
+                &json!({ "world_id": "dx_test", "preset": "auto", "width": 160, "height": 120, "force_render": true }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert_eq!(c3["content"][0]["type"], "image", "force_render=true must return fresh PNG");
+
+            // 6. Editing 1 block bumps world.revision -> automatically invalidates dedup cache!
+            let _ = execute_tool(
+                st.clone(),
+                "ouranos_set_blocks",
+                &json!({ "world_id": "dx_test", "blocks": [{ "x": 0, "y": 69, "z": 0, "block": "lantern" }] }),
+                None,
+            )
+            .await
+            .unwrap();
+            let c4 = execute_tool(
+                st.clone(),
+                "ouranos_capture_camera",
+                &json!({ "world_id": "dx_test", "preset": "auto", "width": 160, "height": 120 }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert_eq!(c4["content"][0]["type"], "image", "World edit must auto-invalidate render dedup cache");
+
             let _ = std::fs::remove_dir_all(&tmp);
         });
     }

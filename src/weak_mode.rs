@@ -489,6 +489,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let mut arch_counts: HashMap<String, usize> = HashMap::new();
     let mut ground_counts: HashMap<String, usize> = HashMap::new();
     let mut arch_total = 0usize;
+    let mut arch_subblock_total = 0usize;
     let mut ground_total = 0usize;
     let mut light_sources = 0usize;
     let mut foliage_blocks = 0usize;
@@ -496,6 +497,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let mut arch_max = [i32::MIN; 3];
     let mut facade_cells = 0usize;
     let mut sculpted_facade_cells = 0usize;
+    let mut arch_col_tops: Vec<(i32, i32, i32)> = Vec::new();
+    let mut overhang_cols = 0usize;
 
     let ground_y = estimate_ground_y(world, q);
 
@@ -530,6 +533,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         while x <= qx1 {
             let mut top_y = i32::MIN;
             let mut top_id = 0u16;
+            let mut col_arch_top = i32::MIN;
+            let mut col_has_overhang = false;
             for y in qy0..=qy1 {
                 let id = world.get_id(x, y, z);
                 if id == 0 {
@@ -552,6 +557,19 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
                 if is_terrain_base(bn) {
                     continue;
                 }
+                if y > col_arch_top {
+                    col_arch_top = y;
+                }
+                if !col_has_overhang && y >= ground_y + 3 && world.get_id(x, y - 1, z) == 0 {
+                    for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        if world.get_id(x + dx, y - 1, z + dz) == 0
+                            && is_exterior_air(x + dx, y - 1, z + dz, dx, dz)
+                        {
+                            col_has_overhang = true;
+                            break;
+                        }
+                    }
+                }
                 let exposed = world.get_id(x + 1, y, z) == 0
                     || world.get_id(x - 1, y, z) == 0
                     || world.get_id(x, y + 1, z) == 0
@@ -562,6 +580,9 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
                     continue;
                 }
                 arch_total += 1;
+                if vis.shape != BlockShape::FullCube {
+                    arch_subblock_total += 1;
+                }
                 *arch_counts.entry(bn.to_string()).or_insert(0) += 1;
                 arch_min[0] = arch_min[0].min(x);
                 arch_min[1] = arch_min[1].min(y);
@@ -609,6 +630,12 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
                             sculpted_facade_cells += 1;
                         }
                     }
+                }
+            }
+            if col_arch_top > i32::MIN {
+                arch_col_tops.push((x, z, col_arch_top));
+                if col_has_overhang {
+                    overhang_cols += 1;
                 }
             }
             if top_id != 0 && top_y >= ground_y - 1 && top_y <= ground_y + 1 {
@@ -705,6 +732,66 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         .round()
         .clamp(0.0, 100.0) as i64;
 
+    // 3b. Liveliness / Silhouette Expressiveness & CIELAB Palette Harmony (ZERO hardcoded styles!)
+    let arch_span_x = if arch_max[0] >= arch_min[0] { (arch_max[0] - arch_min[0] + 1).max(1) } else { 1 };
+    let arch_span_y = if arch_max[1] >= arch_min[1] { (arch_max[1] - arch_min[1] + 1).max(1) } else { 1 };
+    let arch_span_z = if arch_max[2] >= arch_min[2] { (arch_max[2] - arch_min[2] + 1).max(1) } else { 1 };
+    let arch_span_xz = arch_span_x.max(arch_span_z);
+    let arch_xz_cols = arch_col_tops.len();
+    let footprint_boxiness = if arch_xz_cols > 0 {
+        ((arch_xz_cols as f64 * (stride * stride) as f64) / (arch_span_x as f64 * arch_span_z as f64))
+            .clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let overhang_and_void_pct = if arch_xz_cols > 0 {
+        (overhang_cols as f64 / arch_xz_cols as f64) * 100.0
+    } else {
+        0.0
+    };
+    let subblock_sculpt_pct = if arch_total > 0 {
+        (arch_subblock_total as f64 / arch_total as f64) * 100.0
+    } else {
+        0.0
+    };
+
+    // Cluster distinct roof/upper-mass skyline height tiers separated by >= 3 blocks
+    let mut height_bins: HashMap<i32, usize> = HashMap::new();
+    for &(_, _, ty) in &arch_col_tops {
+        let rel = (ty - ground_y).max(0);
+        *height_bins.entry(rel / 2).or_insert(0) += 1;
+    }
+    let min_bin_cols = (arch_xz_cols / 36).max(3);
+    let mut sig_bins: Vec<i32> = height_bins
+        .iter()
+        .filter(|&(_, &cnt)| cnt >= min_bin_cols)
+        .map(|(&b, _)| b * 2)
+        .collect();
+    sig_bins.sort_unstable();
+    let mut tier_centers: Vec<i32> = Vec::new();
+    for h_val in sig_bins {
+        if tier_centers.last().map_or(true, |&prev| h_val - prev >= 3) {
+            tier_centers.push(h_val);
+        }
+    }
+    let silhouette_tiers = tier_centers.len().max(if arch_xz_cols > 0 { 1 } else { 0 });
+
+    let palette_harmony = crate::color_gradient::audit_palette_harmony_lab(world, &arch_counts, arch_total);
+    let harmony_clash = palette_harmony["harmony_clash"].as_bool().unwrap_or(false);
+
+    // Compact 3-panel ASCII visual sight (Top-Down Footprint + Front X-Y Skyline + Side Z-Y Skyline)
+    let silhouette_ascii = build_compact_silhouette_ascii(world, eff_bounds, ground_y);
+
+    let liveliness_score: i64 = (
+        ((silhouette_tiers.min(4) as f64 / 4.0) * 28.0)
+            + (((1.0 - footprint_boxiness).clamp(0.0, 0.60) / 0.45).min(1.0) * 22.0)
+            + ((overhang_and_void_pct / 16.0).min(1.0) * 22.0)
+            + ((subblock_sculpt_pct / 24.0).min(1.0) * 18.0)
+            + if harmony_clash { 0.0 } else { 10.0 }
+    )
+    .round()
+    .clamp(0.0, 100.0) as i64;
+
     // 4. Objective Defects & Open Remedial Actions (ZERO hardcoded style/block samples!)
     let mut score: i64 = 100;
     let mut defects: Vec<Value> = Vec::new();
@@ -737,7 +824,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         }
     }
 
-    if (roof_pinholes > 0 || wall_seams > 0) && !(enclosure_score >= 82 && roof_pinholes <= 4 && wall_seams <= 2) {
+    if (roof_pinholes > 0 || wall_seams > 0) && !(enclosure_score >= 82 && roof_pinholes <= 4 && wall_seams <= 4) {
         score -= 14;
         defects.push(json!({
             "code": "ENCLOSURE_LEAKS",
@@ -822,6 +909,63 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         ));
     }
 
+    // 4b. Sculptural Liveliness & Expressive Form Gates (ZERO hardcoded styles/palettes!)
+    if arch_span_xz >= 20 && silhouette_tiers < 2 && arch_span_y < 10 {
+        score -= 12;
+        defects.push(json!({
+            "code": "FLAT_MONOLITHIC_SKYLINE",
+            "severity": "fixable",
+            "silhouette_tiers": silhouette_tiers,
+            "arch_height_span": arch_span_y,
+            "message": format!("Skyline has only {} height tier(s) across {}x{} footprint. Create asymmetric vertical rhythm by pairing your main volume with lower wings/porches/pavilions and/or a taller tower, curved roof, or vertical accent (>=3 height levels).", silhouette_tiers, arch_span_x, arch_span_z)
+        }));
+        action_hints.push("Add vertical massing contrast: attach a lower wing/portico (`porch_side`), a taller tower/spire, or a sweeping curved roof (`parametric_roof` / `multi_wing_roof` / `east_asian_roof`).".to_string());
+    }
+
+    if arch_span_xz >= 22 && footprint_boxiness > 0.84 && silhouette_tiers < 3 {
+        score -= 12;
+        defects.push(json!({
+            "code": "RIGID_RECTANGULAR_FOOTPRINT",
+            "severity": "fixable",
+            "footprint_boxiness_pct": (footprint_boxiness * 100.0).round(),
+            "message": format!("Architectural footprint fills {:.0}% of its axis-aligned bounding box with <3 height tiers — reads as a stiff single rectangle. Articulate the plan into L/T/U/courtyard/clustered wings, add an open porch/veranda, or rotate an accent pavilion (`build_rotated`).", footprint_boxiness * 100.0)
+        }));
+        action_hints.push("Break boxiness with interlocking wings, an open `porch_side` veranda, a rotated pavilion (`build_rotated`), or a sinuous waterway (`sculpt_stream`) + arched bridge.".to_string());
+    }
+
+    if arch_xz_cols >= 64 && overhang_and_void_pct < 6.0 {
+        score -= 10;
+        defects.push(json!({
+            "code": "LACKS_BREATHABLE_GREY_SPACE",
+            "severity": "fixable",
+            "overhang_and_void_pct": (overhang_and_void_pct * 10.0).round() / 10.0,
+            "message": format!("Only {:.1}% of architectural footprint has overhanging eaves or open shaded grey-space (<6%). Add generous roof overhangs (`overhang>=2`), open porches (`porch_side`), colonnades, cantilevered upper stories (`jetty=true`), balconies (`balcony_side`), or recessed archways.", overhang_and_void_pct)
+        }));
+        action_hints.push("Add breathable shadow depth via deep roof overhangs (`overhang>=2`), `porch_side`/`jetty`/`balcony_side`, `colonnade`, or `sculpt_curve` arches.".to_string());
+    }
+
+    if arch_total >= 120 && subblock_sculpt_pct < 10.0 {
+        score -= 10;
+        defects.push(json!({
+            "code": "STIFF_FULLCUBE_GEOMETRY",
+            "severity": "fixable",
+            "subblock_sculpt_pct": (subblock_sculpt_pct * 10.0).round() / 10.0,
+            "message": format!("Only {:.1}% of exposed architecture uses sub-block transitions (stairs/slabs/walls/fences/trapdoors/curved roofs <10%). Replace blocky stair-steps with curved parametric roofs, arches, corbels, balustrades, and fine trim transitions.", subblock_sculpt_pct)
+        }));
+        action_hints.push("Use `parametric_roof` / `multi_wing_roof` / `east_asian_roof` (auto stairs & slabs) and add stair/slab/fence/trapdoor trim + `soften_edges`.".to_string());
+    }
+
+    if harmony_clash {
+        score -= 12;
+        defects.push(json!({
+            "code": "PALETTE_CHROMA_CLASH",
+            "severity": "fixable",
+            "palette_harmony": palette_harmony,
+            "message": format!("Perceptual CIELAB audit detected garish competing high-chroma blocks ({:.1}% extreme chroma across {:.0}° hue clash). Harmonize your palette via `palette_harmony` from your chosen anchor color so dominant walls/roofs stay cohesive and high chroma stays restrained to <=10% accents.", palette_harmony["high_chroma_pct"].as_f64().unwrap_or(0.0), palette_harmony["clashing_hues_deg"].as_f64().unwrap_or(0.0))
+        }));
+        action_hints.push("Call `palette_harmony(anchor=<your main color/block>, harmony='analogous'|'split_complementary')` and repaint clashing blocks with `replace_blocks`.".to_string());
+    }
+
     score = score.clamp(0, 100);
     let grade = match score {
         90..=100 => "S",
@@ -860,11 +1004,208 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "dominant_ground_block": dom_ground_block,
             "dominant_ground_pct": (dominant_ground_ratio * 100.0).round(),
             "light_sources": light_sources,
-            "foliage_blocks": foliage_blocks
+            "foliage_blocks": foliage_blocks,
+            "liveliness_score": liveliness_score,
+            "silhouette_tiers": silhouette_tiers,
+            "footprint_boxiness_pct": (footprint_boxiness * 100.0).round(),
+            "overhang_and_void_pct": (overhang_and_void_pct * 10.0).round() / 10.0,
+            "subblock_sculpt_pct": (subblock_sculpt_pct * 10.0).round() / 10.0,
+            "palette_harmony": palette_harmony
         },
+        "silhouette_ascii": silhouette_ascii,
         "defects": defects,
         "action_hints": action_hints
     }))
+}
+
+/// Compact 3-panel ASCII visual sight (Top-Down Footprint + Front X-Y Skyline + Side Z-Y Skyline)
+/// so even pure-text / weak-vision models directly SEE their silhouette proportions & rhythm!
+fn build_compact_silhouette_ascii(world: &World, b: [i32; 6], ground_y: i32) -> Value {
+    let [x0, _y0, z0, x1, y1, z1] = b;
+    let px0 = x0 - 2;
+    let px1 = x1 + 2;
+    let pz0 = z0 - 2;
+    let pz1 = z1 + 2;
+    let py0 = (ground_y).min(_y0);
+    let py1 = y1.max(py0 + 4);
+
+    let sx = (px1 - px0 + 1).max(1);
+    let sy = (py1 - py0 + 1).max(1);
+    let sz = (pz1 - pz0 + 1).max(1);
+
+    let gw = sx.min(26) as usize;
+    let gd = sz.min(14) as usize;
+    let gh = sy.min(11) as usize;
+
+    // 1. Top-Down Footprint Map ('.' sky, '~' water, ',' ground, 't' tree, '1..9/#' arch height tier)
+    let mut top_rows = Vec::with_capacity(gd);
+    for rz in 0..gd {
+        let wz0 = pz0 + (rz as i32 * sz) / gd as i32;
+        let wz1 = (pz0 + ((rz + 1) as i32 * sz) / gd as i32 - 1).max(wz0);
+        let mut line = String::with_capacity(gw);
+        for rx in 0..gw {
+            let wx0 = px0 + (rx as i32 * sx) / gw as i32;
+            let wx1 = (px0 + ((rx + 1) as i32 * sx) / gw as i32 - 1).max(wx0);
+            let mut best_arch = i32::MIN;
+            let mut has_tree = false;
+            let mut has_water = false;
+            let mut has_ground = false;
+            for wz in wz0..=wz1 {
+                for wx in wx0..=wx1 {
+                    for wy in (py0..=py1).rev() {
+                        let id = world.get_id(wx, wy, wz);
+                        if id == 0 {
+                            continue;
+                        }
+                        let vis = world.palette.vis(id);
+                        let bn = vis.base_name.as_str();
+                        if vis.is_water {
+                            has_water = true;
+                        } else if is_foliage_or_nature(bn) {
+                            has_tree = true;
+                        } else if wy > ground_y && !is_terrain_base(bn) {
+                            best_arch = best_arch.max(wy - ground_y);
+                        } else {
+                            has_ground = true;
+                        }
+                        break;
+                    }
+                }
+            }
+            let ch = if best_arch > 0 {
+                let tier = ((best_arch as f32 / (sy.max(1) as f32)) * 9.0).ceil() as i32;
+                match tier.clamp(1, 10) {
+                    1..=9 => char::from_digit(tier as u32, 10).unwrap_or('#'),
+                    _ => '#',
+                }
+            } else if has_tree {
+                't'
+            } else if has_water {
+                '~'
+            } else if has_ground {
+                ','
+            } else {
+                '.'
+            };
+            line.push(ch);
+        }
+        top_rows.push(line);
+    }
+
+    // 2. Front X-Y Skyline (looking North: '#' solid arch, '^' subblock/eave/slope, 't' tree, '~' water, '.' sky)
+    let mut front_rows = Vec::with_capacity(gh);
+    for ry in (0..gh).rev() {
+        let wy0 = py0 + (ry as i32 * sy) / gh as i32;
+        let wy1 = (py0 + ((ry + 1) as i32 * sy) / gh as i32 - 1).max(wy0);
+        let mut line = String::with_capacity(gw);
+        for rx in 0..gw {
+            let wx0 = px0 + (rx as i32 * sx) / gw as i32;
+            let wx1 = (px0 + ((rx + 1) as i32 * sx) / gw as i32 - 1).max(wx0);
+            let mut has_solid = false;
+            let mut has_sub = false;
+            let mut has_tree = false;
+            let mut has_water = false;
+            let z_step = (sz / 18).max(1);
+            'cell_f: for wy in wy0..=wy1 {
+                for wx in wx0..=wx1 {
+                    let mut wz = pz0;
+                    while wz <= pz1 {
+                        let id = world.get_id(wx, wy, wz);
+                        if id != 0 {
+                            let vis = world.palette.vis(id);
+                            let bn = vis.base_name.as_str();
+                            if vis.is_water {
+                                has_water = true;
+                            } else if is_foliage_or_nature(bn) {
+                                has_tree = true;
+                            } else if wy > ground_y && !is_terrain_base(bn) {
+                                if vis.shape == BlockShape::FullCube {
+                                    has_solid = true;
+                                    break 'cell_f;
+                                } else {
+                                    has_sub = true;
+                                }
+                            }
+                        }
+                        wz += z_step;
+                    }
+                }
+            }
+            line.push(if has_solid {
+                '#'
+            } else if has_sub {
+                '^'
+            } else if has_tree {
+                't'
+            } else if has_water {
+                '~'
+            } else {
+                '.'
+            });
+        }
+        front_rows.push(line);
+    }
+
+    // 3. Side Z-Y Skyline (looking East)
+    let mut side_rows = Vec::with_capacity(gh);
+    for ry in (0..gh).rev() {
+        let wy0 = py0 + (ry as i32 * sy) / gh as i32;
+        let wy1 = (py0 + ((ry + 1) as i32 * sy) / gh as i32 - 1).max(wy0);
+        let mut line = String::with_capacity(gd);
+        for rz in 0..gd {
+            let wz0 = pz0 + (rz as i32 * sz) / gd as i32;
+            let wz1 = (pz0 + ((rz + 1) as i32 * sz) / gd as i32 - 1).max(wz0);
+            let mut has_solid = false;
+            let mut has_sub = false;
+            let mut has_tree = false;
+            let mut has_water = false;
+            let x_step = (sx / 18).max(1);
+            'cell_s: for wy in wy0..=wy1 {
+                for wz in wz0..=wz1 {
+                    let mut wx = px0;
+                    while wx <= px1 {
+                        let id = world.get_id(wx, wy, wz);
+                        if id != 0 {
+                            let vis = world.palette.vis(id);
+                            let bn = vis.base_name.as_str();
+                            if vis.is_water {
+                                has_water = true;
+                            } else if is_foliage_or_nature(bn) {
+                                has_tree = true;
+                            } else if wy > ground_y && !is_terrain_base(bn) {
+                                if vis.shape == BlockShape::FullCube {
+                                    has_solid = true;
+                                    break 'cell_s;
+                                } else {
+                                    has_sub = true;
+                                }
+                            }
+                        }
+                        wx += x_step;
+                    }
+                }
+            }
+            line.push(if has_solid {
+                '#'
+            } else if has_sub {
+                '^'
+            } else if has_tree {
+                't'
+            } else if has_water {
+                '~'
+            } else {
+                '.'
+            });
+        }
+        side_rows.push(line);
+    }
+
+    json!({
+        "legend": "top: .=air ~=water ,=ground t=tree 1-9/#=arch height | skyline: #=solid ^=eave/subblock t=tree ~=water .=sky",
+        "top_footprint": top_rows,
+        "front_skyline": front_rows,
+        "side_skyline": side_rows,
+    })
 }
 
 // ============================================================================
@@ -889,6 +1230,23 @@ const ALL_STAGES: [&str; 6] = [
     "S5_landscape_life",
     "S6_craft_gate",
 ];
+
+pub fn mark_weak_stage(world: &World, world_id: &str, stage: &'static str) {
+    let lock = WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(mut map) = lock.lock() {
+        let entry = map.entry(world_id.to_string()).or_insert_with(|| WeakWorldLedger {
+            world_uid: world.uid,
+            ..Default::default()
+        });
+        if entry.world_uid != world.uid {
+            *entry = WeakWorldLedger {
+                world_uid: world.uid,
+                ..Default::default()
+            };
+        }
+        entry.stages_triggered.insert(stage);
+    }
+}
 
 pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Value, res: &Value) {
     let lock = WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new()));

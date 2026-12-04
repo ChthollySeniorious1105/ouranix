@@ -680,6 +680,364 @@ pub fn paint_gradient_region(
     ))
 }
 
+/// Convert CIELAB `[L*, a*, b*]` to cylindrical LCH `[L*, C*, h_deg in 0..360)`.
+#[inline]
+pub fn lab_to_lch(lab: [f32; 3]) -> [f32; 3] {
+    let c = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+    let mut h = lab[2].atan2(lab[1]).to_degrees();
+    if h < 0.0 {
+        h += 360.0;
+    }
+    [lab[0], c, h]
+}
+
+/// Convert cylindrical LCH `[L*, C*, h_deg]` back to CIELAB `[L*, a*, b*]`.
+#[inline]
+pub fn lch_to_lab(lch: [f32; 3]) -> [f32; 3] {
+    let rad = lch[2].to_radians();
+    [lch[0], lch[1] * rad.cos(), lch[1] * rad.sin()]
+}
+
+/// Minimal angular hue difference in degrees `[0..180]`.
+#[inline]
+fn hue_diff_deg(a: f32, b: f32) -> f32 {
+    let d = (a - b).abs() % 360.0;
+    if d > 180.0 { 360.0 - d } else { d }
+}
+
+/// Check if a candidate block has a real matching stairs/slab family in MC (not just generic stone/stone_brick fallback).
+fn has_native_stair_slab(world: &World, block: &str) -> bool {
+    let short = block.split(':').last().unwrap_or(block);
+    if matches!(short, "stone" | "cobblestone" | "stone_bricks" | "mossy_stone_bricks" | "mossy_cobblestone" | "smooth_stone") {
+        return true;
+    }
+    let (st, _sl) = world.palette.stair_slab_pair(short);
+    st != "stone_stairs" && st != "cobblestone_stairs" && st != "stone_brick_stairs"
+}
+
+/// Filter out non-architectural raw-ore/cave/organic-food/fabric blocks from automated palette harmony selection
+/// (keeps 100% of real masonry, bricks, stone, wood planks/logs, terracotta, concrete, copper, quartz, slate, sandstone!).
+fn is_refined_palette_block(block: &str, role: &str) -> bool {
+    let short = block.split(':').last().unwrap_or(block);
+    const EXCLUDE_ANY: &[&str] = &[
+        "raw_iron", "raw_gold", "raw_copper", "dripstone_block", "coal_block", "diamond_block",
+        "emerald_block", "lapis_block", "iron_block", "gold_block", "netherite_block",
+        "hay_block", "bone_block", "dried_kelp", "magma_block", "soul_soil", "soul_sand",
+        "netherrack", "sponge", "tnt", "melon", "pumpkin", "note_block", "jukebox",
+        "bookshelf", "sculk", "mushroom_block", "mushroom_stem", "shroomlight", "coral_block",
+        "wart_block", "ochre_froglight", "verdant_froglight", "pearlescent_froglight",
+        "glowstone", "sea_lantern", "end_stone", "purpur_pillar", "obsidian", "crying_obsidian",
+        "clay", "gravel", "dirt", "mud", "moss_block", "rooted_dirt", "coarse_dirt",
+        "snow_block", "powder_snow", "packed_ice", "blue_ice", "ice", "bedrock",
+    ];
+    for ex in EXCLUDE_ANY {
+        if short == *ex || short.contains(ex) {
+            if *ex == "mud" && (short == "mud_bricks" || short == "packed_mud") {
+                continue;
+            }
+            if *ex == "end_stone" && short == "end_stone_bricks" {
+                continue;
+            }
+            return false;
+        }
+    }
+    if short.ends_with("_wool") || short.ends_with("_concrete_powder") || short.contains("_glazed_") {
+        return false;
+    }
+    match role {
+        "foundation" | "road" => !short.ends_with("_log") && !short.ends_with("_wood") && !short.ends_with("_planks"),
+        "roof" => !short.ends_with("_log") && !short.ends_with("_wood") && !short.ends_with("_concrete") && !short.ends_with("_terracotta"),
+        "wall" => !short.ends_with("_log") && !short.ends_with("_wood"),
+        _ => true,
+    }
+}
+
+/// Pure CIELAB Color-Theory Architectural Palette Harmony Solver (ZERO hardcoded styles or presets!).
+/// Takes ANY user/model anchor (Hex color OR real Minecraft block ID) + color-wheel harmony rule
+/// (`analogous` | `complementary_muted` | `split_complementary` | `earth_tonal`) and solves
+/// perceptually balanced `foundation`, `wall_ramp`, `trim`, `roof_ramp`, `accent`, and `road_ramp`
+/// blocks directly from the live active texture atlas.
+pub fn solve_palette_harmony(world: &World, args: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let anchor = args
+        .get("anchor")
+        .or_else(|| args.get("seed_block"))
+        .or_else(|| args.get("color"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("stone_bricks");
+    let harmony = args
+        .get("harmony")
+        .and_then(|v| v.as_str())
+        .unwrap_or("analogous")
+        .trim()
+        .to_ascii_lowercase();
+    let contrast = args
+        .get("contrast")
+        .and_then(|v| v.as_str())
+        .unwrap_or("balanced")
+        .trim()
+        .to_ascii_lowercase();
+    let roof_tone = args
+        .get("roof_tone")
+        .and_then(|v| v.as_str())
+        .unwrap_or("darker")
+        .trim()
+        .to_ascii_lowercase();
+    let exclude_gravity = args.get("exclude_gravity").and_then(|v| v.as_bool()).unwrap_or(true);
+    let include_mods = args.get("include_mods").and_then(|v| v.as_bool()).unwrap_or(true);
+
+    let (anchor_rgb, anchor_lab) = resolve_stop_lab(world, anchor, false)?;
+    let [la, ca, ha] = lab_to_lch(anchor_lab);
+    // For near-neutral anchors (C* < 4), give a subtle natural warm/cool reference hue based on lightness
+    let base_h = if ca < 4.0 { if la > 60.0 { 68.0 } else { 225.0 } } else { ha };
+
+    let cands = build_gradient_candidates(
+        world,
+        &SolveGradientReq {
+            world_id: None,
+            stops: vec![],
+            steps: 6,
+            full_cubes_only: true,
+            exclude_gravity,
+            exclude_emissive: true,
+            exclude_transparent: true,
+            include_mods,
+            allow_duplicates: false,
+            max_roughness: 0.25,
+            face: "side".to_string(),
+        },
+    );
+    if cands.is_empty() {
+        return Err("No candidate architectural blocks available in active atlas.".to_string());
+    }
+
+    let (roof_dh, accent_dh, chroma_scale) = match harmony.as_str() {
+        "complementary" | "complementary_muted" => (175.0f32, 185.0f32, 0.85f32),
+        "split_complementary" | "split" => (150.0, -150.0, 0.90),
+        "earth_tonal" | "tonal" | "monochrome" => (-12.0, 16.0, 0.65),
+        _ => (26.0, -28.0, 0.85), // analogous
+    };
+    let contrast_span: f32 = match contrast.as_str() {
+        "soft" => 16.0,
+        "dramatic" => 36.0,
+        _ => 26.0,
+    };
+
+    let mut used: HashSet<usize> = HashSet::new();
+    let pick_closest = |target_lch: [f32; 3],
+                        role: &str,
+                        require_stairs: bool,
+                        max_chroma: f32,
+                        used_set: &mut HashSet<usize>|
+     -> (String, [f32; 3], String) {
+        let target_lab = lch_to_lab(target_lch);
+        let mut best_i = 0usize;
+        let mut best_cost = f32::MAX;
+        for (i, c) in cands.iter().enumerate() {
+            if used_set.contains(&i) {
+                continue;
+            }
+            if !c.is_mod && !is_refined_palette_block(&c.name, role) {
+                continue;
+            }
+            if require_stairs && !has_native_stair_slab(world, &c.name) {
+                continue;
+            }
+            let c_lch = lab_to_lch(c.lab);
+            let mut cost = lab_distance(target_lab, c.lab);
+            if c_lch[1] > max_chroma {
+                cost += (c_lch[1] - max_chroma) * 2.5;
+            }
+            cost += c.roughness * 16.0;
+            if cost < best_cost {
+                best_cost = cost;
+                best_i = i;
+            }
+        }
+        // Fallback if strict filter was empty
+        if best_cost == f32::MAX {
+            for (i, c) in cands.iter().enumerate() {
+                if used_set.contains(&i) {
+                    continue;
+                }
+                let cost = lab_distance(target_lab, c.lab);
+                if cost < best_cost {
+                    best_cost = cost;
+                    best_i = i;
+                }
+            }
+        }
+        used_set.insert(best_i);
+        let ch = &cands[best_i];
+        (ch.name.clone(), lab_to_lch(ch.lab), rgb_to_hex(ch.rgb))
+    };
+
+    // 1. Wall ramp (3 cohesive blocks centered near anchor lightness, restrained architectural chroma <= 24)
+    let wall_mid_l = la.clamp(46.0, 82.0);
+    let wall_c = (ca * chroma_scale).clamp(2.0, 22.0);
+    let mut wall_ramp = Vec::with_capacity(3);
+    for &dl in &[-10.0f32, 0.0, 9.0] {
+        let (bn, _, _) = pick_closest([(wall_mid_l + dl).clamp(26.0, 94.0), wall_c, base_h], "wall", false, 26.0, &mut used);
+        wall_ramp.push(bn);
+    }
+    let wall_primary = wall_ramp[1].clone();
+
+    // 2. Foundation (grounded masonry/stone with native stair/slab, low chroma)
+    let fnd_l = (wall_mid_l - contrast_span - 8.0).clamp(18.0, 44.0);
+    let (foundation, _, _) = pick_closest([fnd_l, (wall_c * 0.45).clamp(1.0, 12.0), base_h], "foundation", true, 15.0, &mut used);
+
+    // 3. Structural trim / pillar (clear tonal separation >= contrast_span from wall, native stair/slab)
+    let trim_l = if wall_mid_l >= 56.0 {
+        (wall_mid_l - contrast_span).clamp(20.0, 48.0)
+    } else {
+        (wall_mid_l + contrast_span).clamp(64.0, 88.0)
+    };
+    let (trim, _, _) = pick_closest([trim_l, (wall_c * 0.75).clamp(2.0, 18.0), (base_h + 8.0) % 360.0], "trim", true, 22.0, &mut used);
+
+    // 4. Roof ramp (3 cohesive blocks with harmony hue shift, HARD-REQUIRING native stair/slab on primary!)
+    let roof_h = (base_h + roof_dh).rem_euclid(360.0);
+    let (roof_mid_l, roof_c) = match roof_tone.as_str() {
+        "lighter" => (70.0f32, (ca * 0.65).clamp(4.0, 22.0)),
+        "accent_hue" | "accent" => (44.0f32, (ca * 0.95).clamp(12.0, 30.0)),
+        _ => (30.0f32, (ca * 0.70).clamp(3.0, 22.0)), // darker grounded roof
+    };
+    let mut roof_ramp = Vec::with_capacity(3);
+    for &dl in &[-8.0f32, 0.0, 8.0] {
+        let (bn, _, _) = pick_closest(
+            [(roof_mid_l + dl).clamp(16.0, 86.0), roof_c, roof_h],
+            "roof",
+            true,
+            32.0,
+            &mut used,
+        );
+        roof_ramp.push(bn);
+    }
+    let roof_primary = roof_ramp[1].clone();
+
+    // 5. Accent (10% focal character block, controlled saturation <= 38)
+    let accent_h = (base_h + accent_dh).rem_euclid(360.0);
+    let accent_l = if wall_mid_l >= 58.0 { 48.0 } else { 66.0 };
+    let (accent, _, _) = pick_closest([accent_l, (ca * 1.1).clamp(16.0, 34.0), accent_h], "accent", false, 38.0, &mut used);
+
+    // 6. Grounded neutral road/plaza ramp (3 masonry blocks, low chroma <= 10)
+    let mut road_ramp = Vec::with_capacity(3);
+    for &rl in &[36.0f32, 48.0, 60.0] {
+        let (bn, _, _) = pick_closest([rl, 4.0, base_h], "road", false, 12.0, &mut used);
+        road_ramp.push(bn);
+    }
+
+    let (trim_stairs, trim_slab) = world.palette.stair_slab_pair(&trim);
+    let (roof_stairs, roof_slab) = world.palette.stair_slab_pair(&roof_primary);
+    let (foundation_stairs, foundation_slab) = world.palette.stair_slab_pair(&foundation);
+
+    Ok(serde_json::json!({
+        "anchor": anchor,
+        "anchor_hex": rgb_to_hex(anchor_rgb),
+        "anchor_lch": [la.round(), ca.round(), ha.round()],
+        "harmony": harmony,
+        "contrast": contrast,
+        "roof_tone": roof_tone,
+        "foundation": foundation,
+        "foundation_stairs": foundation_stairs,
+        "foundation_slab": foundation_slab,
+        "wall": wall_primary,
+        "wall_ramp": wall_ramp,
+        "trim": trim,
+        "trim_stairs": trim_stairs,
+        "trim_slab": trim_slab,
+        "roof": roof_primary,
+        "roof_ramp": roof_ramp,
+        "roof_stairs": roof_stairs,
+        "roof_slab": roof_slab,
+        "accent": accent,
+        "road_ramp": road_ramp,
+    }))
+}
+
+/// Perceptual CIELAB palette harmony audit over exposed architectural blocks (ZERO hardcoded palettes!).
+/// Measures extreme chroma overload (`C* > 42`), competing saturated hue clash (`> 55°`), and tonal flatness.
+pub fn audit_palette_harmony_lab(
+    world: &World,
+    arch_counts: &HashMap<String, usize>,
+    arch_total: usize,
+) -> serde_json::Value {
+    if arch_total == 0 || arch_counts.is_empty() {
+        return serde_json::json!({
+            "harmony_clash": false,
+            "flat_tonal_range": false,
+            "high_chroma_pct": 0.0,
+            "clashing_hues_deg": 0.0,
+            "lightness_range": 0.0,
+            "loud_blocks": [],
+        });
+    }
+
+    let mut high_chroma_voxels = 0usize;
+    let mut min_l = 100.0f32;
+    let mut max_l = 0.0f32;
+    let mut sat_hues: Vec<(f32, String, usize)> = Vec::new();
+    let mut loud_blocks: Vec<(String, f32, f32, usize)> = Vec::new();
+
+    for (bname, &cnt) in arch_counts {
+        if cnt == 0 {
+            continue;
+        }
+        let share = cnt as f32 / arch_total as f32;
+        let lab = match resolve_stop_lab(world, bname, false) {
+            Ok((_, l)) => l,
+            Err(_) => continue,
+        };
+        let [l, c, h] = lab_to_lch(lab);
+        if share >= 0.03 {
+            min_l = min_l.min(l);
+            max_l = max_l.max(l);
+        }
+        if c > 42.0 {
+            high_chroma_voxels += cnt;
+            loud_blocks.push((bname.clone(), c, h, cnt));
+        }
+        if c > 34.0 && share >= 0.05 {
+            sat_hues.push((h, bname.clone(), cnt));
+        }
+    }
+
+    let high_chroma_pct = (high_chroma_voxels as f32 / arch_total as f32) * 100.0;
+    let lightness_range = if max_l >= min_l { max_l - min_l } else { 0.0 };
+    let mut max_hue_spread = 0.0f32;
+    for i in 0..sat_hues.len() {
+        for j in (i + 1)..sat_hues.len() {
+            max_hue_spread = max_hue_spread.max(hue_diff_deg(sat_hues[i].0, sat_hues[j].0));
+        }
+    }
+
+    loud_blocks.sort_by(|a, b| b.3.cmp(&a.3));
+    let loud_json: Vec<serde_json::Value> = loud_blocks
+        .iter()
+        .take(4)
+        .map(|(n, c, h, cnt)| {
+            serde_json::json!({
+                "block": n,
+                "chroma": c.round(),
+                "hue_deg": h.round(),
+                "pct": ((*cnt as f32 / arch_total as f32) * 1000.0).round() / 10.0,
+            })
+        })
+        .collect();
+
+    let harmony_clash = high_chroma_pct > 28.0 && max_hue_spread > 55.0;
+    let flat_tonal_range = arch_total >= 120 && lightness_range < 14.0 && arch_counts.len() <= 4;
+
+    serde_json::json!({
+        "harmony_clash": harmony_clash,
+        "flat_tonal_range": flat_tonal_range,
+        "high_chroma_pct": (high_chroma_pct * 10.0).round() / 10.0,
+        "clashing_hues_deg": max_hue_spread.round(),
+        "lightness_range": lightness_range.round(),
+        "loud_blocks": loud_json,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -758,5 +1116,35 @@ mod tests {
         // Interior core (3, 67, 3) MUST remain untouched stone when `only_exposed = true`!
         assert_eq!(w.get_id(3, 67, 3), st, "only_exposed=true must leave interior core untouched!");
         assert!(w.undo().is_some(), "Gradient paint must be atomically undoable!");
+
+        // 3) Pure CIELAB palette harmony solver (zero hardcoded styles!) + clash auditor
+        let harm = solve_palette_harmony(
+            &w,
+            &serde_json::json!({
+                "anchor": "#9C6B4E",
+                "harmony": "analogous",
+                "contrast": "balanced",
+                "roof_tone": "darker"
+            }),
+        )
+        .unwrap();
+        assert_eq!(harm["wall_ramp"].as_array().unwrap().len(), 3);
+        assert_eq!(harm["roof_ramp"].as_array().unwrap().len(), 3);
+        assert!(harm["trim"].as_str().unwrap().len() > 2);
+        assert!(harm["roof_stairs"].as_str().unwrap().ends_with("_stairs"));
+
+        let mut clash_map = HashMap::new();
+        clash_map.insert("yellow_concrete".to_string(), 120);
+        clash_map.insert("magenta_concrete".to_string(), 120);
+        clash_map.insert("lime_concrete".to_string(), 120);
+        let clash_rep = audit_palette_harmony_lab(&w, &clash_map, 360);
+        assert_eq!(clash_rep["harmony_clash"], true, "Expected neon clash flagged: {}", clash_rep);
+
+        let mut calm_map = HashMap::new();
+        calm_map.insert("calcite".to_string(), 180);
+        calm_map.insert("deepslate_tiles".to_string(), 120);
+        calm_map.insert("spruce_planks".to_string(), 60);
+        let calm_rep = audit_palette_harmony_lab(&w, &calm_map, 360);
+        assert_eq!(calm_rep["harmony_clash"], false, "Calm palette must not flag clash: {}", calm_rep);
     }
 }

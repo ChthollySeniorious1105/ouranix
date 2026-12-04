@@ -1,58 +1,88 @@
 ---
 name: ouranos_weak
-description: Ouranos v1.2.2 Universal Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes — lets fast/lightweight models write clean parametric Python over a raw TCP socket with exact spatial part anchors, step-by-step low-res visual previews (`see=True` / `parts_color`), pairwise contact/clash scanning, deterministic `auto_repair`, and compact `receipt.v2` verdicts so the model thinks independently and delivers zero-defect builds in ANY style.
+description: Ouranos v1.2.3 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes — combines Pure-TCP parametric Python, CIELAB `palette_harmony`, sweeping curved roofs, breathable porches/jetties/balconies, sinuous `sculpt_stream`, organic `soften_edges`, and 5 numerical Liveliness Gates + 3-panel ASCII Skyline sight so even fast/weak models create sculpted, poetic, alive ("灵动") architecture in ANY style.
 ---
 
-# Ouranos v1.2.2 Weak-Model Guided Protocol (Pure-TCP First · Zero Hardcoded Samples)
+# Ouranos v1.2.3 Alive-Silhouette Protocol (Pure-TCP First · Zero Hardcoded Samples)
 
-## Transport Choice (Prefer Pure TCP when you have Shell/Python!)
-1. **Pure-TCP Code-First Mode (RECOMMENDED — zero MCP schema overhead, real-time 3D sync with Artismix `http://127.0.0.1:7860/`)**:
-   - Connect directly to `127.0.0.1:7861` (NDJSON over raw TCP) using the bundled zero-dependency Python SDK `ouranos_tcp.py` (stdlib `socket` + `json` only) OR the CLI `ouranos tcp '{"op":"status"}'`.
-   - Write **one clean parametric Python script per phase** using variables, symmetry math, loops, and returned spatial anchors (`part["roof_y"]`, `part["east_x"]`, `part["north_z"]`) instead of guessing coordinates across isolated tool calls.
-2. **HTTP MCP Fallback (for non-shell clients without Python/terminal access)**:
-   - Connect MCP to `http://127.0.0.1:7860/mcp?profile=weak` (or launch `start_artismix_weak.bat` / `start_artismix_weak.command`). All 6-stage craft checks & export gates apply identically.
+## 0. Transport Choice (Always Prefer Pure-TCP Code-First when you have Python/Shell!)
+1. **Pure-TCP Mode (RECOMMENDED)**: connect directly to `127.0.0.1:7861` via the bundled stdlib-only `ouranos_tcp.py` (`OuranosTCP`) or `ouranos tcp`. Every write streams live to Artismix (`http://127.0.0.1:7860/`) with zero MCP overhead.
+2. **HTTP MCP Fallback** (for non-shell clients): `http://127.0.0.1:7860/mcp?profile=weak` (`start_artismix_weak.bat` / `.command`).
 
-## Core Principle: Design Everything Yourself
-- **Invent your own cohesive concept before placing blocks**: define a `SPEC` dict in Python (or a short plan) with YOUR chosen culture/era, spatial hierarchy (primary volume + wings/pavilions/courtyards), roof silhouette, wall/trim/pillar/roof block palette, and matching climate flora.
-- **Verify real Minecraft block IDs dynamically**: call `c.blocks(query=..., color=...)` (or `ouranos_list_mod_blocks`) whenever unsure — never guess fake IDs or reuse cliché palettes.
-- **Lazy 49-Tool Discovery**: call `c.catalog()` to list all 13 tool families, or `c.catalog("structure")` / `c.catalog("sculpt")` / `c.catalog("palette")` to inspect exact parameters on demand. Any typo returns `did_you_mean`.
-- **Keep perimeter walls clean**: set `crenellated=true` ONLY for fortified castles/fortresses; leave `crenellated=false` (default) for civilian, garden, palace, or modern walls.
+---
 
-## Pure-TCP Code-First Workflow (6 Stages + Continuous Visual Proof)
+## 1. The 5 Universal Laws of Alive Architecture (灵动五律 — Zero Preset Styles!)
+**NEVER stop at a single rectangular box with a flat triangle roof!** Master builds look *alive* because of 5 measurable geometric & perceptual laws (valid across EVERY culture, era, and genre — you invent the theme, palette anchor, and layout yourself):
+
+1. **Law 1 · Color Science First (`c.palette_harmony`)**:
+   - Pick **YOUR OWN** thematic anchor color (Hex or real MC block) + harmony mode (`analogous` | `complementary_muted` | `split_complementary` | `earth_tonal`) + `roof_tone` (`darker` | `lighter` | `accent_hue`).
+   - Call `pal = c.palette_harmony(anchor=..., harmony=..., contrast="balanced")` so CIELAB computes non-clashing `foundation`, `wall`, `wall_ramp`, `trim`, `roof`, `roof_ramp`, `accent`, and `road_ramp` from the live atlas!
+2. **Law 2 · Asymmetric Multi-Tier Massing (Never One Rectangle!)**:
+   - Compose **at least 3 interlocking or clustered masses at >= 3 distinct height tiers** (e.g., tall primary volume + lower offset side wing + slender tower/pavilion/gatehouse + connecting colonnade or angled `c.rotated(..., yaw=30)` belvedere).
+   - Target `audit_craft` metrics: **`silhouette_tiers >= 3`** and **`footprint_boxiness <= 78%`**.
+3. **Law 3 · Sweeping Curves & Diagonal Tension**:
+   - **Avoid flat boxy `roof_gable` as your only roof!** Use expressive curved roofs:
+     - `c.roof_curved(..., profile="concave"|"ogee"|"convex"|"mansard"|"onion", roof_type="hip_and_gable"|"hip"|"gable"|"pyramid", footprint="rect"|"polygon"|"cross"|"ellipse", overhang=2.5, corner_lift=1.5)`
+     - `c.roof_multi_wing(...)` for L/T/U/cruciform intersecting roofs with real roof valleys
+     - `c.roof_east_asian(...)` for sweeping multi-rafter curved eaves (pass YOUR OWN blocks!)
+   - Break 100% axis-alignment with at least one curved/angled feature: `c.curve(...)` (Bézier/catenary arch or bridge), `c.rotated(...)` (15°–45° pavilion/tower), sinuous `c.stream(...)`, or winding `c.path(...)`.
+4. **Law 4 · Breathable Grey-Space (虚实对比 / 灰空间)**:
+   - Carve deep shadow pockets so buildings breathe: enable **`porch_side="south"`** (open pillared veranda + entry steps), **`jetty=True`** (cantilevered upper story on corbels), **`balcony_side="east"`**, **`c.colonnade(...)`**, and generous roof overhangs (`overhang >= 2`).
+   - Target `audit_craft` metrics: **`overhang_and_void_pct >= 10%`** and **`subblock_sculpt_pct >= 16%`**.
+5. **Law 5 · Living Ground, Edge-Softening & Honest Silhouette Sight**:
+   - Sculpt natural ground height variation (`hill` + `center_plaza_r`), weave a sinuous `c.stream(points=[...])` + arched `c.bridge(...)` or winding `c.path(...)`, layer tall + mid-height custom `c.tree(...)` + `c.rock(...)`, and finish with **`c.soften_edges(foliage=[...], accents=[...], vines=...)`** to dissolve every hard 90° wall-ground joint!
+   - Paint natural weathering (`c.replace(..., to_palette=pal["wall_ramp"], gradient_mode="baked_ao", only_exposed=True, exclude_gravity=True)`).
+   - Run **`c.auto_repair()` → `c.audit("audit_craft")`** and **READ `silhouette_ascii` (`top_footprint`, `front_skyline`, `side_skyline`) + `liveliness_score`**! Even without image vision, the ASCII skyline proves immediately whether your silhouette is sculpted and alive.
+
+---
+
+## 2. Clean Pure-TCP Execution Skeleton (Fill With YOUR Own Theme & Math)
 ```python
 from ouranos_tcp import OuranosTCP
 
-with OuranosTCP("127.0.0.1", 7861, world="my_project") as c:
-    c.new_world("my_project")
-    # Define YOUR OWN dimensions & palette variables here (zero copy-paste!)
-    # S1: Ground / site -> read returned anchor: site["part"]["top_y"]
-    site = c.terrain(part_id="site", see=True, ...)
-    base_y = site["part"]["top_y"]
-    # S2 & S3: Build multi-height volumes + roofs using EXACT anchors (`part["roof_y"]`)
-    # Or chain dependent ops in one roundtrip via `c.pipe([...])` using "@hall.roof_y"
-    hall = c.build("hall_box", part_id="hall", y=base_y, see=True, ...)
-    roof = c.build(..., part_id="roof", y=hall["part"]["roof_y"], see=True)
-    # Diagnostic part separation view (non-destructive, per-part color highlight)
-    c.see(mode="parts_color")
-    c.measure_parts()  # arithmetically checks contact / clash / isolated parts
-    # S4: Weathering / tonal shading (3-5 harmonious blocks YOU choose, only_exposed=True, exclude_gravity=True)
-    c.replace(gradient_mode="baked_ao", only_exposed=True, exclude_gravity=True, ...)
-    # S5: Climate-matching custom botanical trees, paths, water, interior furnishing, >= 4 light sources
-    # S6: Deterministic cleanup + craft gate + visual verify + export
-    c.auto_repair(dry_run=False, max_float_size=4, see=True)
-    c.audit("audit_craft")
+with OuranosTCP("127.0.0.1", 7861, world="my_build") as c:
+    c.new_world("my_build")
+    # 1. Compute YOUR harmonious palette in CIELAB (zero hardcoded styles!)
+    pal = c.palette_harmony(anchor="<YOUR_HEX_OR_BLOCK>", harmony="analogous")["data"]
+
+    # 2. Ground + undulating terrain + sinuous water spine
+    site = c.terrain(part_id="site", profile="hill", cx=0, cz=0, rx=44, rz=44, base_y=64, center_plaza_r=22, center_plaza_y=64)
+    y0 = 64
+
+    # 3. Asymmetric multi-tier volumes with breathable grey-space (porch + jetty + wing + tower/rotated pavilion)
+    main = c.hall(part_id="main", cx=0, y=y0, cz=-4, w=15, h=11, d=11,
+                  wall=pal["wall"], trim=pal["trim"], foundation=pal["foundation"],
+                  porch_side="south", jetty=True, balcony_side="east", see=True)
+    wing = c.hall(part_id="wing", cx=-11, y=y0, cz=2, w=9, h=7, d=9,
+                  wall=pal["wall"], trim=pal["trim"], foundation=pal["foundation"])
+    tower = c.tower(part_id="tower", cx=10, y=y0, cz=-8, r_bottom=4.2, r_top=3.6, h=16,
+                    wall=pal["wall"], trim=pal["trim"], foundation=pal["foundation"])
+
+    # 4. Sweeping curved roofs anchored to EXACT `part["roof_y"]` (zero floating / poke-through!)
+    c.roof_curved(part_id="main_roof", cx=0, y=main["part"]["roof_y"], cz=-4, w=17, d=13, h=8,
+                  roof=pal["roof"], trim=pal["trim"], profile="concave", overhang=2.5, corner_lift=1.5)
+    c.roof_curved(part_id="wing_roof", cx=-11, y=wing["part"]["roof_y"], cz=2, w=11, d=11, h=5,
+                  roof=pal["roof"], trim=pal["trim"], profile="concave", overhang=2.0)
+    c.roof_curved(part_id="tower_roof", cx=10, y=tower["part"]["roof_y"], cz=-8, w=9, d=9, h=8,
+                  roof=pal["roof"], trim=pal["trim"], profile="ogee", footprint="polygon", sides=8, overhang=1.8)
+
+    # 5. Weathering + living stream/bridge + layered trees/rocks + edge-softening
+    c.replace(from_block=pal["wall"], to_palette=pal["wall_ramp"], gradient_mode="baked_ao", only_exposed=True, exclude_gravity=True)
+    c.stream(points=[[-24, 14], [-8, 18], [8, 12], [24, 17]], width=3.8, depth=2)
+    c.bridge(x0=-1, z0=10, x1=3, z1=20, y=y0)
+    c.soften_edges(foliage=["<YOUR_LEAVES>[persistent=true]", "moss_carpet", "fern"], accents=["lantern"], density=0.5)
+
+    # 6. Deterministic repair + numerical & ASCII Skyline gate + visual verify + export
+    c.measure_parts()
+    c.auto_repair(dry_run=False, max_float_size=6)
+    rep = c.audit("audit_craft")["data"]
+    print(rep["verdict"], "craft=", rep["craft_score"], "liveliness=", rep["metrics"]["liveliness_score"])
+    print("\n".join(rep["silhouette_ascii"]["front_skyline"]))
     c.see(mode="vanilla", preset="hero_3q")
-    c.export("my_project_out", fmt="litematic")
+    c.export("my_build_out", fmt="litematic")
 ```
 
-## Non-Negotiable Quality & Reading Discipline (`receipt.v2`)
-1. **Respect the 3-state `verdict` (`pass` | `fail` | `degraded`)**: NEVER treat `ok: true` or `verdict: "degraded"` as finished; read `top_defects` and `next_actions` and fix them.
-2. **Use `part_id` on every major element + `c.measure_parts()`**: anchor roofs, wings, stairs, and roofs mathematically to returned `bounds` / `roof_y` / `north_z` / `south_z` / `west_x` / `east_x` so nothing floats or pokes through roofs.
-3. **Inspect previews honestly**: pass `see=True` after major phases (returns 560×315 PNG path with frame-hash dedup) and inspect `mode="parts_color"` if components might collide. Use `c.mark("shell")` before risky edits and `c.revert("shell")` if a visual check fails.
-4. **Complete all 6 Craft Stages before export**:
-   - **S1 Site & Ground** (sculpted terrain/plinths/paths, no flat monotone slab desert)
-   - **S2 Massing & Roof** (multi-height silhouette + clean roof alignment)
-   - **S3 3D Facade Relief** (pilasters, recessed windows, eaves, belt courses, or `template` details)
-   - **S4 Material Weathering & Shading** (`replace_blocks` with 3–5 self-chosen tonal blocks, `baked_ao` / `macro_tripartite`, `only_exposed=true`, `exclude_gravity=true`)
-   - **S5 Landscape, Lighting & Interior** (custom botanical flora, furnished interior, `>= 4` lights)
-   - **S6 Zero-Defect Verification** (`auto_repair` → `audit_craft` `verdict == "PASS"` → `vanilla` color check & `cinematic` showcase → export)
+## 3. Non-Negotiable `receipt.v2` Discipline
+- Read `verdict` (`pass | fail | degraded`), NEVER assume `ok: true` means done.
+- Fix EVERY reported defect in `defects` (`FLOATING_BLOCKS`, `ENCLOSURE_LEAKS`, `FLAT_MONOLITHIC_WALL`, `FLAT_MONOLITHIC_SKYLINE`, `RIGID_RECTANGULAR_FOOTPRINT`, `LACKS_BREATHABLE_GREY_SPACE`, `STIFF_FULLCUBE_GEOMETRY`, `PALETTE_CHROMA_CLASH`, `MONOTONE_WALL_NO_WEATHERING`, `INSUFFICIENT_LIGHTING`, `NO_BOTANICAL_LANDSCAPE`) until `verdict == "PASS"`.
+- Use `c.mark("before_edit")` before risky passes and `c.revert("before_edit")` if the silhouette worsens.

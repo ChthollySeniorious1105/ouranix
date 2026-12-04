@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """
-Ouranos v1.2.2 Zero-Dependency Pure-TCP Client SDK (`ouranos_tcp.py`)
+Ouranos v1.2.3 Zero-Dependency Pure-TCP Client SDK (`ouranos_tcp.py`)
 
 Connects directly to Ouranos's native NDJSON TCP port (default 127.0.0.1:7861) using ONLY Python's
 standard library (`socket`, `json`). Zero MCP protocol overhead, zero third-party packages, real-time
 sync with Artismix 3D Web Viewport (http://127.0.0.1:7860/).
 
-Key features for Weak / Fast / Coding models:
-  - Write clean parametric Python (variables, math, loops, functions) instead of guessing raw coords
-  - Every write op returns exact spatial anchors: `part["bounds"]`, `part["roof_y"]`, `part["north_z"]`, etc.
-  - `see=True` on any build step saves a low-token 560x315 preview PNG with automatic frame-hash dedup
-  - `c.see(mode="parts_color")` renders a per-component highlight diagnostic view without mutating the world
-  - `c.measure_parts()` checks pairwise contacts / clashes / isolated parts arithmetically
-  - `c.auto_repair()` deterministically seals roof/wall seams and cleans stray floating debris
-  - Compact `receipt.v2` three-state responses (`verdict`: `pass` | `fail` | `degraded`)
+v1.2.3 Sculptural & Alive-Silhouette Upgrades (Zero Hardcoded Architectural Samples):
+  - `c.palette_harmony(anchor, ...)` : pure CIELAB color-theory palette solver over the live atlas
+  - `c.hall(..., porch_side=..., jetty=..., balcony_side=...)` : breathable shaded grey-space volumes
+  - `c.roof_curved(...)` / `c.roof_multi_wing(...)` / `c.roof_east_asian(...)` : sweeping curved roofs
+  - `c.rotated(...)` & `c.curve(...)` : 15°/30°/45° angled pavilions & Bézier/catenary arches/bridges
+  - `c.stream(points, ...)` & `c.soften_edges(...)` : sinuous water spines & organic edge-softening
+  - `c.audit("audit_craft")` : 5 Liveliness Metrics + CIELAB harmony check + 3-panel ASCII Skyline
 """
 
 import json
@@ -111,7 +110,7 @@ class OuranosTCP:
             raise OuranosTCPError(f"[{op}] verdict=fail: {resp.get('summary')}")
         return resp
 
-    # ── Ergonomic Wrappers (Zero Hardcoded Architectural Samples!) ──
+    # ── Session, Discovery & Pure CIELAB Color Science ──
 
     def ping(self) -> Dict[str, Any]:
         return self.call("ping")
@@ -135,6 +134,29 @@ class OuranosTCP:
             a["color"] = color
         return self.call("list_mod_blocks", a)
 
+    def palette_harmony(
+        self,
+        anchor: str,
+        *,
+        harmony: str = "analogous",
+        contrast: str = "balanced",
+        roof_tone: str = "darker",
+        exclude_gravity: bool = True,
+    ) -> Dict[str, Any]:
+        """Solve a perceptually harmonized architectural palette in CIELAB from YOUR chosen anchor color or block."""
+        return self.call(
+            "palette_harmony",
+            {
+                "anchor": anchor,
+                "harmony": harmony,
+                "contrast": contrast,
+                "roof_tone": roof_tone,
+                "exclude_gravity": exclude_gravity,
+            },
+        )
+
+    # ── Grounding & Sculptural Architectural Volumes (Zero Hardcoded Presets!) ──
+
     def terrain(self, part_id: str = "site", see: bool = False, **kw: Any) -> Dict[str, Any]:
         return self.call("sculpt_terrain", kw, part_id=part_id, see=see)
 
@@ -155,6 +177,138 @@ class OuranosTCP:
             see_mode=see_mode,
         )
 
+    def hall(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        """Material-neutral sculpted hall supporting `porch_side`, `jetty=True`, `balcony_side`, `arch_door`."""
+        return self.build("hall_box", part_id=part_id, see=see, **kw)
+
+    def tower(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        return self.build("cyl_tower", part_id=part_id, see=see, **kw)
+
+    def facade(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        """CGA tripartite multi-story architectural facade with arcades, recessed windows & cornices."""
+        return self.build("cga_facade", part_id=part_id, see=see, **kw)
+
+    def colonnade(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        return self.build("colonnade", part_id=part_id, see=see, **kw)
+
+    def roof_curved(
+        self,
+        *,
+        part_id: Optional[str] = None,
+        see: bool = False,
+        profile: str = "concave",
+        roof_type: str = "hip_and_gable",
+        overhang: float = 2.0,
+        thickness: int = 2,
+        **kw: Any,
+    ) -> Dict[str, Any]:
+        """Smooth mathematical curved roof (`concave|ogee|convex|mansard|onion`, `rect|polygon|cross|ellipse`)."""
+        return self.build(
+            "parametric_roof",
+            part_id=part_id,
+            see=see,
+            profile=profile,
+            roof_type=roof_type,
+            overhang=overhang,
+            thickness=thickness,
+            **kw,
+        )
+
+    def roof_multi_wing(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        """True intersecting L/T/U/cruciform multi-wing roof with valleys & ridges."""
+        return self.build("multi_wing_roof", part_id=part_id, see=see, **kw)
+
+    def roof_east_asian(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        """Scale-proportional sweeping curved eave roof (supports custom model roof/trim/rafter blocks)."""
+        return self.build("east_asian_roof", part_id=part_id, see=see, **kw)
+
+    def rotated(
+        self,
+        kind: str,
+        *,
+        part_id: Optional[str] = None,
+        see: bool = False,
+        **kw: Any,
+    ) -> Dict[str, Any]:
+        """Watertight oblique-angle (`yaw=15..45`) pavilion, tower, arch wall, or bridge."""
+        return self.call("build_rotated", {"kind": kind, **kw}, part_id=part_id, see=see)
+
+    def curve(
+        self,
+        points: List[List[float]],
+        *,
+        curve_type: str = "bezier",
+        cross_section: str = "arch_rib",
+        part_id: Optional[str] = None,
+        see: bool = False,
+        **kw: Any,
+    ) -> Dict[str, Any]:
+        """3D Bézier / catenary / helix sculptural arch, bridge rib, curved wall, or walkway."""
+        return self.call(
+            "sculpt_curve",
+            {"points": points, "curve_type": curve_type, "cross_section": cross_section, **kw},
+            part_id=part_id,
+            see=see,
+        )
+
+    # ── Organic Water, Botanical Framing & Edge-Softening ──
+
+    def stream(
+        self,
+        points: List[List[float]],
+        *,
+        width: float = 3.6,
+        depth: int = 2,
+        part_id: str = "stream",
+        see: bool = False,
+        **kw: Any,
+    ) -> Dict[str, Any]:
+        """Carve a sinuous Bézier waterway/pond with terraced banks, boulders & shoreline flora."""
+        return self.call(
+            "sculpt_stream",
+            {"points": points, "width": width, "depth": depth, **kw},
+            part_id=part_id,
+            see=see,
+        )
+
+    def bridge(self, *, kind: str = "garden_bridge", part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        return self.build(kind, part_id=part_id, see=see, **kw)
+
+    def tree(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        return self.build("tree", part_id=part_id, see=see, **kw)
+
+    def rock(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        return self.build("garden_rock", part_id=part_id, see=see, **kw)
+
+    def waterfall(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        return self.build("waterfall", part_id=part_id, see=see, **kw)
+
+    def path(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        return self.build("garden_path", part_id=part_id, see=see, **kw)
+
+    def soften_edges(
+        self,
+        *,
+        foliage: Optional[List[str]] = None,
+        accents: Optional[List[str]] = None,
+        vines: Optional[str] = None,
+        density: float = 0.45,
+        part_id: str = "edge_soften",
+        see: bool = False,
+        **kw: Any,
+    ) -> Dict[str, Any]:
+        """Organically soften sharp 90° wall-ground junctions & concave exterior corners using YOUR chosen blocks."""
+        a: Dict[str, Any] = {"density": density, **kw}
+        if foliage is not None:
+            a["foliage"] = foliage
+        if accents is not None:
+            a["accents"] = accents
+        if vines is not None:
+            a["vines"] = vines
+        return self.call("soften_edges", a, part_id=part_id, see=see)
+
+    # ── Low-Level Primitives, Weathering, Pipe & Verification ──
+
     def fill(self, x0: int, y0: int, z0: int, x1: int, y1: int, z1: int, block: str, *, part_id: Optional[str] = None, **kw: Any) -> Dict[str, Any]:
         return self.call(
             "fill_box",
@@ -165,8 +319,11 @@ class OuranosTCP:
     def set_blocks(self, blocks: List[Dict[str, Any]], *, part_id: Optional[str] = None, **kw: Any) -> Dict[str, Any]:
         return self.call("set_blocks", {"blocks": blocks, **kw}, part_id=part_id)
 
-    def replace(self, **kw: Any) -> Dict[str, Any]:
-        return self.call("replace_blocks", kw)
+    def replace(self, from_block: Optional[str] = None, **kw: Any) -> Dict[str, Any]:
+        a = dict(kw)
+        if from_block is not None and "from" not in a:
+            a["from"] = from_block
+        return self.call("replace_blocks", a)
 
     def eval_sculpt(self, bounds: List[int], script: str, *, part_id: Optional[str] = None, see: bool = False) -> Dict[str, Any]:
         return self.call("eval_sculpt", {"bounds": bounds, "script": script}, part_id=part_id, see=see)

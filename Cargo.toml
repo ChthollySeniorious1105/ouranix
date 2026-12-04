@@ -1,8 +1,8 @@
 [package]
 name = "ouranos"
-version = "1.2.2"
+version = "1.2.3"
 edition = "2024"
-description = "Ouranos v1.2.2 Pro — Dual-Transport Engine (Flagship 49-Tool MCP + Pure-TCP NDJSON Weak-Model Engine `:7861` & `ouranos_tcp.py` Zero-Dep SDK + HTTP `?profile=weak`), Authentic Mojang 3D Baked Block Models (Grindstone/Ladder/SugarCane/Bamboo), Component Spatial Ledger & `parts_color` Diagnostic Renders, Deterministic `auto_repair`, Material-Neutral Sculpted Builders & Botanical Landscape Engine (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
+description = "Ouranos v1.2.3 Pro — Alive-Silhouette Pure-TCP Weak Engine (`:7861` + CIELAB `palette_harmony`, `sculpt_stream`, `soften_edges`, `hall_box` porch/jetty/balcony, 5 Liveliness Gates & 3-Panel ASCII Skyline) + Flagship 49-Tool MCP + Mojang 3D Baked Block Models (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
 
 [[bin]]
 name = "ouranos"

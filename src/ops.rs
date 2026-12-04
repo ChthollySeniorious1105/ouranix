@@ -1279,6 +1279,222 @@ fn build_hall_box(world: &mut World, args: &Value) {
             }
         }
     }
+
+    // 4. Optional Pure-Geometry Sculptural Breathing Extensions (100% material-neutral, ZERO presets!):
+    //    - `jetty=true`: cantilevered upper story overhanging 1 block on inverted-stair corbels
+    //    - `porch_side="south"|"north"|"east"|"west"`: open pillared veranda / portico with shaded eave & entry steps
+    //    - `balcony_side="south"|"north"|"east"|"west"`: cantilevered upper balcony with railings & arched doorway
+    let lan_hang = world.palette.get_or_insert("lantern[hanging=true]");
+    let trim_base_n = world.palette.vis(trim).base_name.clone();
+    let default_rail = if trim_base_n.contains("oak") || trim_base_n.contains("spruce") || trim_base_n.contains("birch")
+        || trim_base_n.contains("jungle") || trim_base_n.contains("acacia") || trim_base_n.contains("mangrove")
+        || trim_base_n.contains("cherry") || trim_base_n.contains("bamboo") || trim_base_n.contains("crimson")
+        || trim_base_n.contains("warped") || trim_base_n.contains("wood") || trim_base_n.contains("log")
+        || trim_base_n.contains("plank")
+    {
+        let wood_stem = trim_base_n
+            .trim_start_matches("stripped_")
+            .trim_end_matches("_planks")
+            .trim_end_matches("_log")
+            .trim_end_matches("_wood");
+        format!("{}_fence", wood_stem)
+    } else {
+        let (_, sl_n) = world.palette.stair_slab_pair(&trim_base_n);
+        format!("{}[type=bottom]", sl_n)
+    };
+    let rail_s = j_str(args, "railing", &default_rail);
+    let rail_id = world.palette.get_or_insert(rail_s);
+    let (tst_p, tsl_p) = world.palette.stair_slab_pair(trim_s);
+    let tsl_bot = world.palette.get_or_insert(&format!("{}[type=bottom]", tsl_p));
+    let tst_up_n = world.palette.get_or_insert(&format!("{}[facing=north,half=bottom]", tst_p));
+    let tst_up_s = world.palette.get_or_insert(&format!("{}[facing=south,half=bottom]", tst_p));
+    let tst_up_e = world.palette.get_or_insert(&format!("{}[facing=east,half=bottom]", tst_p));
+    let tst_up_w = world.palette.get_or_insert(&format!("{}[facing=west,half=bottom]", tst_p));
+
+    // 4a. Cantilevered Upper Jetty (`jetty=true`)
+    if j_bool(args, "jetty", false) && h >= 8 {
+        let jy = floor_ys.get(1).copied().unwrap_or(y0 + h / 2).clamp(y0 + 4, y1 - 2);
+        // Corbel brackets at jy-1 and cantilevered timber/masonry collar from jy..=y1
+        for x in (x0 - 1)..=(x1 + 1) {
+            for &(zz, dz_out, corb) in &[(z0 - 1, -1, tst_s), (z1 + 1, 1, tst_n)] {
+                world.set_id(x, jy - 1, zz, corb);
+                world.set_id(x, jy, zz, trim);
+                for yy in (jy + 1)..y1 {
+                    let on_post = (x == x0 - 1) || (x == x1 + 1) || ((x - x0).rem_euclid(bay) == 0);
+                    if on_post {
+                        world.set_id(x, yy, zz, pil);
+                    } else if yy == jy + 1 || yy == y1 - 1 {
+                        world.set_id(x, yy, zz, wall);
+                    } else if ((x - x0).rem_euclid(bay) == bay / 2) && world.get_id(x, yy, zz - dz_out) == win {
+                        world.set_id(x, yy, zz, 0);
+                        world.set_id(x, yy, zz + dz_out, 0);
+                    } else {
+                        world.set_id(x, yy, zz, wall);
+                    }
+                }
+                world.set_id(x, y1, zz, trim);
+                world.set_id(x, y1, zz + dz_out, tsl_top);
+            }
+        }
+        for z in (z0 - 1)..=(z1 + 1) {
+            for &(xx, dx_out, corb) in &[(x0 - 1, -1, tst_e), (x1 + 1, 1, tst_w)] {
+                world.set_id(xx, jy - 1, z, corb);
+                world.set_id(xx, jy, z, trim);
+                for yy in (jy + 1)..y1 {
+                    let on_post = (z == z0 - 1) || (z == z1 + 1) || ((z - z0).rem_euclid(bay) == 0);
+                    if on_post {
+                        world.set_id(xx, yy, z, pil);
+                    } else if yy == jy + 1 || yy == y1 - 1 {
+                        world.set_id(xx, yy, z, wall);
+                    } else if ((z - z0).rem_euclid(bay) == bay / 2) && world.get_id(xx - dx_out, yy, z) == win {
+                        world.set_id(xx, yy, z, 0);
+                    } else {
+                        world.set_id(xx, yy, z, wall);
+                    }
+                }
+                world.set_id(xx, y1, z, trim);
+                world.set_id(xx + dx_out, y1, z, tsl_top);
+            }
+        }
+    }
+
+    // 4b. Open Pillared Veranda / Entrance Portico (`porch_side="south"|"north"|"east"|"west"`)
+    let porch_side = j_str(args, "porch_side", "none").to_ascii_lowercase();
+    if matches!(porch_side.as_str(), "north" | "south" | "east" | "west") {
+        let p_depth = j_i32(args, "porch_depth", 3).clamp(2, 5);
+        let p_h = (floor_h).clamp(4, (y1 - y0 - 1).max(4));
+        let is_z = porch_side == "north" || porch_side == "south";
+        let out_d = if porch_side == "north" || porch_side == "west" { -1 } else { 1 };
+        let fc = match porch_side.as_str() {
+            "north" => z0,
+            "south" => z1,
+            "west" => x0,
+            _ => x1,
+        };
+        let (u0, u1) = if is_z { (x0, x1) } else { (z0, z1) };
+        let uc = (u0 + u1) / 2;
+        let corb_out = match porch_side.as_str() {
+            "north" => tst_s,
+            "south" => tst_n,
+            "west" => tst_e,
+            _ => tst_w,
+        };
+        let step_in = match porch_side.as_str() {
+            "north" => tst_up_s,
+            "south" => tst_up_n,
+            "west" => tst_up_e,
+            _ => tst_up_w,
+        };
+        let put_p = |wld: &mut World, u: i32, yy: i32, dep: i32, b: u16| {
+            if is_z {
+                wld.set_id(u, yy, fc + out_d * dep, b);
+            } else {
+                wld.set_id(fc + out_d * dep, yy, u, b);
+            }
+        };
+        // Deck + grounding skirt + clear shaded air interior
+        for u in u0..=u1 {
+            for dep in 1..=p_depth {
+                put_p(world, u, y0, dep, fnd);
+                if dep == p_depth || u == u0 || u == u1 {
+                    if is_z {
+                        world.ground_down(u, y0, fc + out_d * dep, fnd, 14);
+                    } else {
+                        world.ground_down(fc + out_d * dep, y0, u, fnd, 14);
+                    }
+                }
+                for yy in (y0 + 1)..(y0 + p_h) {
+                    put_p(world, u, yy, dep, 0);
+                }
+            }
+        }
+        // Columns along outer edge + open railings leaving center entry (uc-1..=uc+1) open + entry steps!
+        let span_u = (u1 - u0).max(2);
+        let col_step = (span_u / 3).clamp(3, 5);
+        for u in u0..=u1 {
+            let is_col = u == u0 || u == u1 || (u - uc).abs() == 2 || ((u - u0) % col_step == 0 && (u - uc).abs() > 2);
+            if is_col {
+                for yy in (y0 + 1)..=(y0 + p_h) {
+                    put_p(world, u, yy, p_depth, pil);
+                }
+            } else if (u - uc).abs() > 1 {
+                put_p(world, u, y0 + 1, p_depth, rail_id);
+            } else {
+                // Welcoming entrance stair flight
+                put_p(world, u, y0, p_depth + 1, step_in);
+            }
+            // Porch header beam + cantilevered sloped awning eave + hanging lanterns
+            put_p(world, u, y0 + p_h, p_depth, trim);
+            put_p(world, u, y0 + p_h, p_depth + 1, corb_out);
+            for dep in 1..=p_depth {
+                let roof_y = y0 + p_h + if dep <= p_depth / 2 { 1 } else { 0 };
+                put_p(world, u, roof_y, dep, if dep == p_depth { tsl_bot } else { trim });
+            }
+            if (u - uc).abs() == 2 {
+                put_p(world, u, y0 + p_h - 1, p_depth + 1, lan_hang);
+            }
+        }
+        // Side balustrades
+        for dep in 1..p_depth {
+            put_p(world, u0, y0 + 1, dep, rail_id);
+            put_p(world, u1, y0 + 1, dep, rail_id);
+        }
+        // Central portal doorway opening cleanly onto the veranda
+        for du in -1..=1 {
+            for yy in (y0 + 1)..=(y0 + 3).min(y0 + p_h - 1) {
+                put_p(world, uc + du, yy, 0, 0);
+            }
+        }
+    }
+
+    // 4c. Cantilevered Upper Balcony (`balcony_side="south"|"north"|"east"|"west"`)
+    let balc_side = j_str(args, "balcony_side", "none").to_ascii_lowercase();
+    if matches!(balc_side.as_str(), "north" | "south" | "east" | "west") && h >= 8 {
+        let by = floor_ys.get(1).copied().unwrap_or(y0 + h / 2).clamp(y0 + 4, y1 - 3);
+        let is_z = balc_side == "north" || balc_side == "south";
+        let out_d = if balc_side == "north" || balc_side == "west" { -1 } else { 1 };
+        let fc = match balc_side.as_str() {
+            "north" => z0,
+            "south" => z1,
+            "west" => x0,
+            _ => x1,
+        };
+        let (u0, u1) = if is_z { (x0, x1) } else { (z0, z1) };
+        let uc = (u0 + u1) / 2;
+        let half_b = ((u1 - u0) / 4).clamp(2, 5);
+        let corb_out = match balc_side.as_str() {
+            "north" => tst_s,
+            "south" => tst_n,
+            "west" => tst_e,
+            _ => tst_w,
+        };
+        let put_b = |wld: &mut World, u: i32, yy: i32, dep: i32, b: u16| {
+            if is_z {
+                wld.set_id(u, yy, fc + out_d * dep, b);
+            } else {
+                wld.set_id(fc + out_d * dep, yy, u, b);
+            }
+        };
+        for u in (uc - half_b)..=(uc + half_b) {
+            put_b(world, u, by - 1, 1, corb_out);
+            put_b(world, u, by - 1, 2, corb_out);
+            put_b(world, u, by, 1, trim);
+            put_b(world, u, by, 2, trim);
+            put_b(world, u, by + 1, 1, 0);
+            put_b(world, u, by + 2, 1, 0);
+            put_b(world, u, by + 1, 2, rail_id);
+            if u == uc - half_b || u == uc + half_b {
+                put_b(world, u, by + 1, 1, rail_id);
+                put_b(world, u, by + 2, 2, lan);
+            }
+        }
+        // Open upper balcony doorway
+        for du in -1..=1 {
+            for yy in (by + 1)..=(by + 3).min(y1 - 1) {
+                put_b(world, uc + du, yy, 0, 0);
+            }
+        }
+    }
 }
 
 fn build_cyl_tower(world: &mut World, args: &Value) {

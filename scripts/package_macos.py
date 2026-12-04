@@ -143,6 +143,8 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
             assert pipe_r["verdict"] == "pass" and pipe_r["data"]["steps_completed"] == 3, f"TCP pipe failed: {pipe_r}"
             pv1 = tcp_req({"id": 5, "op": "see", "args": {"mode": "parts_color", "width": 320, "height": 180}})
             assert pv1["verdict"] == "pass" and pv1["preview"]["mode"] == "parts_color"
+            ph = tcp_req({"id": 6, "op": "palette_harmony", "args": {"anchor": "#8C5A3C", "harmony": "analogous"}})
+            assert ph["verdict"] == "pass" and len(ph["data"]["wall_ramp"]) == 3
             tf.close()
 
         print(f"  [MACOS SMOKE TEST] PASS! Universal Metal binary + DRM-FREE UNLOCKED + v{expected_ver} Pure-TCP Weak Engine (:{tcp_port}) + HTTP ?profile=weak (13 tools) + 6 Starter Seeds + 49 MCP tools verified!")
@@ -190,7 +192,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranos macOS Universal DRM-Free Release")
-    parser.add_argument("--version", default="1.2.2")
+    parser.add_argument("--version", default="1.2.3")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 

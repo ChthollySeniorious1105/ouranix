@@ -207,7 +207,7 @@ def audit_binary_clean(exe_path: str) -> None:
     print("  [BINARY & STATIC-CRT AUDIT] PASS! 0 dev paths, 0 VCRUNTIME140.dll dependency!")
 
 
-def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.2", port: int = 7879) -> None:
+def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.3", port: int = 7879) -> None:
     exe = os.path.join(bundle_dir, "ouranos.exe")
     audit_binary_clean(exe)
     tcp_port = port + 1
@@ -1458,8 +1458,9 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.2", port: int =
         # 6-stage sculpted build via ?profile=weak MUST pass audit_craft & allow export!
         mcp_weak("tools/call", {"name": "ouranos_new_world", "arguments": {"world_id": "wf-v120-ok", "name": "WeakSmokeBuild"}}, 904)
         mcp_weak("tools/call", {"name": "ouranos_sculpt_terrain", "arguments": {"world_id": "wf-v120-ok", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63}}, 905)
-        r_hb = mcp_weak("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 13, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks"}}, 906)
+        r_hb = mcp_weak("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks", "porch_side": "south", "jetty": True}}, 906)
         assert "_weak_coach" in r_hb["result"]["content"][0]["text"]
+        mcp_weak("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "parametric_roof", "cx": 0, "y": 75, "cz": 0, "w": 17, "d": 15, "h": 7, "roof": "deepslate_tiles", "trim": "polished_andesite", "profile": "concave", "overhang": 2.0}}, 9061)
         mcp_weak("tools/call", {"name": "ouranos_replace_blocks", "arguments": {"world_id": "wf-v120-ok", "from": "stone_bricks", "to_palette": ["deepslate_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "stone_bricks", "andesite"], "gradient_mode": "macro_tripartite", "only_exposed": True, "exclude_gravity": True, "bounds": [-12, 64, -12, 12, 82, 12]}}, 907)
         mcp_weak("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "tree", "species": "oak", "x": -14, "y": 64, "z": 12, "h": 10}}, 908)
         mcp_weak("tools/call", {"name": "ouranos_resolve_world", "arguments": {"world_id": "wf-v120-ok"}}, 909)
@@ -1500,8 +1501,14 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.2", port: int =
             tcp_req({"id": 9, "op": "set_blocks", "args": {"blocks": [{"x": 0, "y": 95, "z": 0, "block": "stone"}]}})
             ar = tcp_req({"id": 10, "op": "auto_repair", "args": {"dry_run": False, "max_float_size": 4}})
             assert ar["data"]["before"]["floating_clusters"] >= 1 and ar["data"]["after"]["floating_clusters"] == 0, f"TCP auto_repair failed: {ar}"
+            ph = tcp_req({"id": 11, "op": "palette_harmony", "args": {"anchor": "#8C5A3C", "harmony": "analogous"}})
+            assert ph["verdict"] == "pass" and len(ph["data"]["wall_ramp"]) == 3, f"TCP palette_harmony failed: {ph}"
+            st = tcp_req({"id": 12, "op": "sculpt_stream", "part_id": "brook", "args": {"points": [[-14, 10], [-2, 14], [12, 9]], "width": 3.5, "depth": 2}})
+            assert st["verdict"] == "pass" and st["data"]["water_voxels"] > 15, f"TCP sculpt_stream failed: {st}"
+            se = tcp_req({"id": 13, "op": "soften_edges", "part_id": "soft", "args": {"foliage": ["oak_leaves[persistent=true]", "moss_carpet", "fern"], "density": 0.6}})
+            assert se["verdict"] == "pass" and se["data"]["foliage_placed"] > 0, f"TCP soften_edges failed: {se}"
             tf.close()
-        print(f"  [PRO v1.2.2 PURE-TCP WEAK AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + receipt.v2 + Lazy Catalog + @hall.roof_y Pipe + measure_parts + parts_color Render & Dedup + auto_repair verified!")
+        print(f"  [PRO v1.2.3 PURE-TCP ALIVE AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + CIELAB palette_harmony + sculpt_stream + soften_edges + porch/jetty + ASCII Skyline + parts_color & auto_repair verified!")
 
         # Clean up smoke test exports, projects, mods, library, resourcepacks, then seed the 6 clean Level-3 Starter Assets!
         for sub in ("exports", "projects", "mods", "library", "resourcepacks"):
@@ -1524,7 +1531,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.2", port: int =
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranos DRM-Free Release")
-    parser.add_argument("--version", default="1.2.2")
+    parser.add_argument("--version", default="1.2.3")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 

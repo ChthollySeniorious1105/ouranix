@@ -1235,7 +1235,11 @@ fn build_hall_box(world: &mut World, args: &Value) {
                 world.set_id(bx, yy, bz, if yy <= y0 + 1 { fnd } else { pil });
             }
             if y1 - 2 > y0 + 2 {
-                world.set_id_if_air(bx, y1 - 1, bz + if bz < cz { -1 } else { 1 }, lan_hang);
+                let lnz = bz + if bz < cz { -1 } else { 1 };
+                if world.get_id(bx, y1 - 1, lnz) == 0 && world.get_id(bx, y1 - 2, lnz) == 0 {
+                    world.set_id(bx, y1 - 1, lnz, tsl_top);
+                    world.set_id(bx, y1 - 2, lnz, lan_hang);
+                }
             }
         }
         // 3. Corbeled Battlements ONLY when explicitly requested via crenellated=true!

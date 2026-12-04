@@ -1676,7 +1676,8 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
         for sx in [-1i32, 1i32] {
             world.set_id(cx + (bfx - 1) * sx, y_ridge + 2, cz, ridge_acc_id);
             world.set_id(cx + (bfx - 1) * sx, y_ridge + 3, cz, ridge_acc_id);
-            world.set_id(cx + (bfx - 2) * sx, y_ridge + 4, cz, trim_slab_bot_id);
+            world.set_id(cx + (bfx - 1) * sx, y_ridge + 4, cz, trim_slab_bot_id);
+            world.set_id(cx + (bfx - 2) * sx, y_ridge + 3, cz, trim_slab_bot_id);
             place_gable_end(world, true, sx, bfx, rz - 2);
         }
     }
@@ -1690,7 +1691,8 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
         for sz in [-1i32, 1i32] {
             world.set_id(cx, y_ridge + 2, cz + (bfz - 1) * sz, ridge_acc_id);
             world.set_id(cx, y_ridge + 3, cz + (bfz - 1) * sz, ridge_acc_id);
-            world.set_id(cx, y_ridge + 4, cz + (bfz - 2) * sz, trim_slab_bot_id);
+            world.set_id(cx, y_ridge + 4, cz + (bfz - 1) * sz, trim_slab_bot_id);
+            world.set_id(cx, y_ridge + 3, cz + (bfz - 2) * sz, trim_slab_bot_id);
             place_gable_end(world, false, sz, bfz, rx - 2);
         }
         for dy in 1..=5 {

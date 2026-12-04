@@ -1749,15 +1749,22 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
     let lanterns = j_bool(args, "lanterns", true);
     let seed = args.get("seed").and_then(|v| v.as_u64()).map(|s| s as u32).unwrap_or(2026);
 
-    // Collect polyline waypoints from `points: [[x,z], ...]` OR auto S-curve from (x0,z0)->(x1,z1)
-    let mut pts: Vec<(f32, f32)> = Vec::new();
+    let default_hint_y: Option<f32> = args.get("y").and_then(|v| v.as_f64()).map(|v| v as f32);
+
+    // Collect polyline waypoints from `points: [[x,z], ...]` or `[[x,y,z], ...]` OR auto S-curve from (x0,z0)->(x1,z1)
+    let mut pts: Vec<(f32, Option<f32>, f32)> = Vec::new();
     if let Some(arr) = args.get("points").and_then(|v| v.as_array()) {
         for p in arr {
             if let Some(a) = p.as_array() {
-                if a.len() >= 2 {
+                if a.len() >= 3 {
                     let px = a[0].as_f64().unwrap_or(0.0) as f32;
-                    let pz = a[a.len() - 1].as_f64().unwrap_or(0.0) as f32;
-                    pts.push((px, pz));
+                    let py = a[1].as_f64().map(|v| v as f32);
+                    let pz = a[2].as_f64().unwrap_or(0.0) as f32;
+                    pts.push((px, py, pz));
+                } else if a.len() == 2 {
+                    let px = a[0].as_f64().unwrap_or(0.0) as f32;
+                    let pz = a[1].as_f64().unwrap_or(0.0) as f32;
+                    pts.push((px, default_hint_y, pz));
                 }
             }
         }
@@ -1777,9 +1784,56 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
         for i in 0..=segs {
             let t = i as f32 / segs as f32;
             let sway = (t * PI * 2.0).sin() * meander * (t * PI).sin();
-            pts.push((x0 + dx * t + nx * sway, z0 + dz * t + nz * sway));
+            pts.push((x0 + dx * t + nx * sway, default_hint_y, z0 + dz * t + nz * sway));
         }
     }
+
+    // Strict terrain-only surface detector: paths NEVER overwrite roofs, eaves, plinths, or building walls!
+    let is_paveable_terrain = |world: &World, id: u16| -> bool {
+        if id == 0 {
+            return false;
+        }
+        let bn = world.palette.vis(id).base_name.as_str();
+        matches!(
+            bn,
+            "grass_block" | "dirt" | "coarse_dirt" | "podzol" | "rooted_dirt" | "moss_block"
+            | "mud" | "packed_mud" | "clay" | "mycelium" | "sand" | "red_sand" | "gravel"
+            | "stone" | "deepslate" | "tuff" | "andesite" | "diorite" | "granite"
+            | "cobblestone" | "mossy_cobblestone" | "snow_block" | "dirt_path" | "water"
+        )
+    };
+    let find_path_ground_y = |world: &World, wx: i32, wz: i32, hint_y: Option<f32>| -> Option<i32> {
+        let (y_hi, y_lo) = if let Some(hy) = hint_y {
+            let yi = hy.round() as i32;
+            ((yi + 4).min(world.max_y_limit), (yi - 4).max(world.min_y_limit))
+        } else {
+            let top = world.surface_y(wx, wz, None).min(world.max_y_limit);
+            (top, (top - 24).max(world.min_y_limit))
+        };
+        for wy in (y_lo..=y_hi).rev() {
+            let id = world.get_id(wx, wy, wz);
+            if !is_paveable_terrain(world, id) {
+                continue;
+            }
+            // Must have walkable air/foliage directly above (so we never burrow through solid plinth/wall cores)
+            if wy + 1 <= world.max_y_limit {
+                let above = world.get_id(wx, wy + 1, wz);
+                if above != 0 {
+                    let abn = world.palette.vis(above).base_name.as_str();
+                    let passable = matches!(
+                        abn,
+                        "short_grass" | "tall_grass" | "fern" | "large_fern" | "dandelion" | "poppy"
+                        | "pink_petals" | "moss_carpet" | "snow" | "water"
+                    );
+                    if !passable {
+                        continue;
+                    }
+                }
+            }
+            return Some(wy);
+        }
+        None
+    };
 
     let sb = world.palette.get_or_insert("stone_bricks");
     let csb = world.palette.get_or_insert("cracked_stone_bricks");
@@ -1808,8 +1862,8 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
     let mut next_lantern_dist = 4.0f32;
 
     for seg in pts.windows(2) {
-        let (ax, az) = seg[0];
-        let (bx, bz) = seg[1];
+        let (ax, ay_opt, az) = seg[0];
+        let (bx, by_opt, bz) = seg[1];
         let slen = ((bx - ax).powi(2) + (bz - az).powi(2)).sqrt().max(0.5);
         let steps = (slen * 2.5).ceil() as i32;
         let nx = -(bz - az) / slen;
@@ -1819,6 +1873,12 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
             let t = s as f32 / steps as f32;
             let px = ax + (bx - ax) * t;
             let pz = az + (bz - az) * t;
+            let py_hint = match (ay_opt, by_opt) {
+                (Some(a), Some(b)) => Some(a + (b - a) * t),
+                (Some(a), None) => Some(a),
+                (None, Some(b)) => Some(b),
+                (None, None) => None,
+            };
             let step_d = slen / steps as f32;
             accum_dist += step_d;
 
@@ -1826,16 +1886,18 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
                 if accum_dist >= next_step_dist {
                     let ix = px.round() as i32;
                     let iz = pz.round() as i32;
-                    let sy = terrain_ground_y(world, ix, iz);
-                    let is_water = world.get_id(ix, sy, iz) == water_id;
-                    let ty = if is_water { sy } else { sy };
-                    for (dx, dz) in [(0, 0), (1, 0), (0, 1)] {
-                        if dx + dz == 0 || hash2(ix + dx, iz + dz, seed) < 0.45 {
-                            world.set_id(ix + dx, ty, iz + dz, if is_water { msb } else { andesite });
-                            if is_water {
-                                world.ground_down(ix + dx, ty, iz + dz, mcob, 6);
+                    if let Some(sy) = find_path_ground_y(world, ix, iz, py_hint) {
+                        let is_water = world.get_id(ix, sy, iz) == water_id;
+                        for (dx, dz) in [(0, 0), (1, 0), (0, 1)] {
+                            if dx + dz == 0 || hash2(ix + dx, iz + dz, seed) < 0.45 {
+                                if let Some(ty) = find_path_ground_y(world, ix + dx, iz + dz, Some(sy as f32)) {
+                                    world.set_id(ix + dx, ty, iz + dz, if is_water { msb } else { andesite });
+                                    if is_water {
+                                        world.ground_down(ix + dx, ty, iz + dz, mcob, 6);
+                                    }
+                                    blocks += 1;
+                                }
                             }
-                            blocks += 1;
                         }
                     }
                     next_step_dist = accum_dist + 2.1 + hash2(ix, iz, seed.wrapping_add(13)) * 0.7;
@@ -1858,7 +1920,9 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
                     if !visited.insert((wx, wz)) {
                         continue;
                     }
-                    let sy = terrain_ground_y(world, wx, wz);
+                    let Some(sy) = find_path_ground_y(world, wx, wz, py_hint) else {
+                        continue;
+                    };
                     let cur_id = world.get_id(wx, sy, wz);
                     let is_water = cur_id == water_id;
 
@@ -1906,20 +1970,25 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
                 }
             }
 
-            // Border stone lanterns & mossy roadside accents every ~9 blocks
+            // Border stone lanterns & mossy roadside accents every ~9 blocks (ONLY on open natural terrain!)
             if lanterns && accum_dist >= next_lantern_dist {
                 let side = if lantern_count % 2 == 0 { 1.0 } else { -1.0 };
                 let lx = (px + nx * (half_w + 1.4) * side).round() as i32;
                 let lz = (pz + nz * (half_w + 1.4) * side).round() as i32;
-                let lsy = terrain_ground_y(world, lx, lz);
-                if world.get_id(lx, lsy, lz) != water_id && world.get_id(lx, lsy + 1, lz) == 0 && world.get_id(lx, lsy + 2, lz) == 0 {
-                    world.set_id(lx, lsy + 1, lz, if style == "wooden_boardwalk" { post } else { wall_lan });
-                    world.set_id(lx, lsy + 2, lz, lan);
-                    if world.get_id(lx + 1, lsy + 1, lz) == 0 {
-                        world.set_id(lx + 1, lsy + 1, lz, if lantern_count % 2 == 0 { fern } else { moss_carp });
+                if let Some(lsy) = find_path_ground_y(world, lx, lz, py_hint) {
+                    if world.get_id(lx, lsy, lz) != water_id
+                        && world.get_id(lx, lsy + 1, lz) == 0
+                        && world.get_id(lx, lsy + 2, lz) == 0
+                        && world.get_id(lx, lsy + 3, lz) == 0
+                    {
+                        world.set_id(lx, lsy + 1, lz, if style == "wooden_boardwalk" { post } else { wall_lan });
+                        world.set_id(lx, lsy + 2, lz, lan);
+                        if world.get_id(lx + 1, lsy + 1, lz) == 0 && is_paveable_terrain(world, world.get_id(lx + 1, lsy, lz)) {
+                            world.set_id(lx + 1, lsy + 1, lz, if lantern_count % 2 == 0 { fern } else { moss_carp });
+                        }
+                        blocks += 2;
+                        lantern_count += 1;
                     }
-                    blocks += 2;
-                    lantern_count += 1;
                 }
                 next_lantern_dist = accum_dist + 9.0;
             }

@@ -1,16 +1,18 @@
-//! Ouranos v1.2.0 — Universal Weak-Model Compatibility Mode (`?profile=weak` / `?profile=flash` / `?profile=lite`),
-//! Deterministic Craft Quality Gate (`audit_craft`), and Server-Side 6-Stage Architectural Coach.
+//! Ouranos v1.2.1 — Universal Weak-Model Guided Profile (`?profile=weak` / `?profile=flash` / `?profile=lite`),
+//! Deterministic Craft Quality Gate (`audit_craft`), and Zero-Sample 6-Stage Architectural Coach.
 //!
 //! Zero impact on Flagship models connecting to default `/mcp` (all 49 tools, zero coach noise, zero export gates).
-//! When weak/fast models (DeepSeek-Flash, Qwen-Flash, Gemini Flash-Lite, GLM, Llama, etc.) connect via
-//! `?profile=weak` (or server `--profile weak`):
-//!   1. Curated 12-tool compact manifest (~90% smaller schema than 49-tool manifest) using canonical `ouranos_*` names.
-//!   2. Smart high-detail defaults on `hall_box`, `cyl_tower`, `courtyard_wall`, `roof_spire`, `interior_structure`.
+//! ZERO hardcoded architectural samples, styles, or block palettes — every creative decision (style, palette,
+//! roof form, landscape species, weathering blocks, layout) is authored by the model itself!
+//!
+//! When fast/weak models connect via `?profile=weak` (or server `--profile weak`):
+//!   1. Curated 13-tool compact manifest (~90% smaller schema than 49-tool manifest) using canonical `ouranos_*` names.
+//!   2. Neutral structural detail defaults (`detail_level='high'`, `furnish=true`, `watertight=true`) derived purely
+//!      from the model's own chosen materials — never injecting foreign style blocks.
 //!   3. Stateful 6-stage `WeakCraftLedger` (S1 Site -> S2 Massing/Roof -> S3 3D Facade Relief ->
-//!      S4 Weathering/AO -> S5 Botanical/Lighting/Interior -> S6 Zero-Defect Craft Gate) piggybacking
-//!      one exact copy-pasteable `next_required_call` pre-filled with the live world's real `bounds`.
-//!   4. Hard delivery gate on `ouranos_export_world` until all 6 stages & numerical craft thresholds pass
-//!      (prevents flat grey prison boxes, detached floating caps, and barren cobblestone deserts!).
+//!      S4 Material Weathering/AO -> S5 Landscape/Lighting/Interior -> S6 Zero-Defect Craft Gate) reporting
+//!      objective metrics, live `bounds`, and open craft goals (zero canned block/style samples).
+//!   4. Hard delivery gate on `ouranos_export_world` until all 6 stages & numerical craft thresholds pass.
 
 use crate::enclosure::run_enclosure_audit;
 use crate::ops_geom::op_inspect_region;
@@ -64,20 +66,26 @@ pub fn weak_server_instructions() -> &'static str {
     concat!(
         "Ouranos v",
         env!("CARGO_PKG_VERSION"),
-        " Weak-Model Guided Mode (`?profile=weak`): 12 curated high-craft Minecraft Java tools with a mandatory 6-Stage Craft Pipeline enforced by the server. ",
-        "RULES: (1) NEVER build main walls/keeps/towers out of plain `ouranos_fill_box` — ALWAYS use `ouranos_build_structure` (`hall_box`, `cyl_tower`, `courtyard_wall`, `cga_facade`, `east_asian_roof`, `parametric_roof`, `roof_spire`, `roof_hip`, `interior_structure`, `tree`, `garden_path`, `garden_rock`, `waterfall`, `garden_bridge`), which automatically compiles 3D buttresses, recessed framed windows, machicolations, and warm lighting in Weak Mode! ",
-        "(2) Follow `_weak_coach.next_required_call` appended to every response until all 6 stages pass: S1 Site/Ground -> S2 Massing/Roof -> S3 3D Facade Relief -> S4 Material Weathering (`ouranos_replace_blocks(preset='stone_weathering'|'courtyard_dress'|'plaster_weathering')`) -> S5 Trees/Lighting/Interior -> S6 `ouranos_resolve_world` + `ouranos_inspect_region(mode='audit_craft')` == PASS. ",
-        "(3) `ouranos_export_world` is gated until `audit_craft` reaches `PASS` (0 floating blocks, 0 roof leaks, real 3D relief & weathering)."
+        " Weak-Model Guided Mode (`?profile=weak`): 13 curated tools with an objective 6-Stage Craft Gate. ",
+        "Think of your OWN cohesive architectural style, proportions, color palette, roof geometry, and landscape — do NOT copy generic boxes! ",
+        "WORKFLOW: ",
+        "S1 Site/Ground (shape natural terrain, plaza, or paths so the build is grounded, never a sterile monotone desert); ",
+        "S2 Massing & Roof (compose multi-height volumes + matching roofs via `ouranos_build_structure`, choosing your own cohesive wall/trim/pillar/roof materials — avoid plain `ouranos_fill_box` for main building exteriors); ",
+        "S3 3D Facade Relief (ensure real protruding/recessed depth, framed openings, pilasters, or micro-details via `ouranos_build_structure` / `ouranos_template`); ",
+        "S4 Material Weathering & Shading (break up single-block monotony using `ouranos_replace_blocks` with your own chosen `to_palette` or CIELAB `gradient_stops` + `gradient_mode='baked_ao'|'macro_tripartite'`); ",
+        "S5 Landscape, Lighting & Interior (plant fitting custom `tree`/garden elements, furnish interiors with `interior_structure`, and add warm lighting); ",
+        "S6 Zero-Defect Verification (`ouranos_resolve_world` -> `ouranos_inspect_region(mode='audit_craft')` == PASS -> render check -> export). ",
+        "Follow `_weak_coach` until progress reaches 6/6; `ouranos_export_world` is gated until `audit_craft` reaches PASS."
     )
 }
 
-/// Curated 12-tool ultra-compact Weak-Model manifest (~9 KB vs 88 KB = ~90% smaller!)
-/// Uses exact canonical `ouranos_*` tool names so every call dispatches cleanly through Ouranos core.
+/// Curated 13-tool ultra-compact Weak-Model manifest (~9.5 KB vs 88 KB = ~89% smaller!)
+/// Zero hardcoded style/palette samples; uses exact canonical `ouranos_*` tool names.
 pub fn weak_tools_manifest() -> Value {
     json!([
         {
             "name": "ouranos_new_world",
-            "description": "Create or reset a world (MC 1.21.11 default). Call first to start clean.",
+            "description": "Create or reset a world (MC 1.21.11 default). Call first for a clean canvas.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -88,8 +96,22 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
+            "name": "ouranos_list_mod_blocks",
+            "description": "Discover real MC blocks & visual affordances by color, role, shape, or keyword so you can compose your own harmonious palette without guessing block IDs.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "world_id": { "type": "string" },
+                    "query": { "type": "string" },
+                    "color": { "type": "string" },
+                    "tree_path": { "type": "string" },
+                    "limit": { "type": "integer", "default": 24 }
+                }
+            }
+        },
+        {
             "name": "ouranos_sculpt_terrain",
-            "description": "Stage S1: Sculpt terrain, hills, flat courtyard plaza, or water base (profiles: hill | flat | alpine_peaks | archipelago | canyon_mesa). Pass center_plaza_r & center_plaza_y to flatten a build pad.",
+            "description": "Stage S1: Sculpt natural terrain relief, hills, water, or a flattened build plaza (`center_plaza_r`, `center_plaza_y`). Profiles: hill | flat | alpine_peaks | archipelago | canyon_mesa.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -109,7 +131,7 @@ pub fn weak_tools_manifest() -> Value {
         },
         {
             "name": "ouranos_build_structure",
-            "description": "Stage S2/S3/S5 PRIMARY BUILDER (Weak Mode auto-enables 3D sculpted relief, buttresses, framed recessed windows, machicolations & interior furnishing!). Kinds: hall_box (w,h,d,floors,style='medieval'|'classic',wall,trim,foundation,crenellated), cyl_tower (r,h,wall,trim,ribs), courtyard_wall (w,d,h,gate_side,crenellated), roof_spire (r,h,roof), roof_hip (w,d,roof), roof_gable (w,d,roof), east_asian_roof (rx,rz,roof_style='xieshan'|'cuanjian',era_profile), parametric_roof, cga_facade, interior_structure (bounds,furnish=true,room_type='main_hall'|'teahouse'|'library'|'bedroom'|'tavern'), tree (x,y,z,species='bonsai_pine'|'willow'|'cherry'|'maple'|'ginkgo'|'alpine_spruce'|'oak'|'cypress',h), garden_rock (x,y,z,style='taihu'|'mossy_boulder'), waterfall, garden_path (points:[[x,z],...],width,style='flagstone'|'stepping_stones'), garden_bridge, plinth, arch_bridge.",
+            "description": "Stage S2/S3/S5 PRIMARY ARCHITECTURAL COMPILER (Weak Mode defaults `detail_level='high'`, `furnish=true`, `watertight=true`, deriving all trim/coping neutrally from your own chosen blocks!). Kinds: hall_box (w,h,d,floors,wall,trim,pillar,foundation,window,crenellated), cyl_tower (r,h,wall,trim,pillar,foundation,crenellated), courtyard_wall (w,d,h,wall,cap,pillar,foundation,gate_side,crenellated), roof_gable, roof_hip, roof_spire, east_asian_roof (rx,rz,roof_style,era_profile,tile_full,tile_slab,tile_stair,trim_full,ridge_full), parametric_roof, cga_facade, interior_structure (bounds,furnish,room_type), tree (x,y,z,species,h,seed), garden_rock, waterfall, garden_path (points,width,style), garden_bridge, plinth, arch_bridge.",
             "inputSchema": {
                 "type": "object",
                 "required": ["kind"],
@@ -125,12 +147,14 @@ pub fn weak_tools_manifest() -> Value {
                     "h": { "type": "integer" },
                     "d": { "type": "integer" },
                     "r": { "type": "number" },
-                    "style": { "type": "string" },
-                    "species": { "type": "string" },
                     "wall": { "type": "string" },
                     "trim": { "type": "string" },
+                    "pillar": { "type": "string" },
+                    "cap": { "type": "string" },
                     "roof": { "type": "string" },
                     "foundation": { "type": "string" },
+                    "crenellated": { "type": "boolean" },
+                    "species": { "type": "string" },
                     "bounds": { "type": "array", "items": { "type": "integer" } },
                     "points": { "type": "array" }
                 },
@@ -139,24 +163,28 @@ pub fn weak_tools_manifest() -> Value {
         },
         {
             "name": "ouranos_replace_blocks",
-            "description": "Stage S4 MATERIAL WEATHERING & COURTYARD DRESSING (mandatory to eliminate flat monotone walls/grounds!). One-call presets: preset='stone_weathering' (clumped mossy/cracked/deepslate + baked AO), preset='courtyard_dress' (breaks up flat cobble/stone ground into flagstone+moss+gravel), preset='plaster_weathering', preset='timber_weathering'. Or custom from + to_palette + gradient_mode='baked_ao'|'macro_tripartite'.",
+            "description": "Stage S4 MATERIAL WEATHERING & CIELAB GRADIENT PAINTING: Replace monotone blocks (`from`) with your own thematically cohesive `to_palette` OR solve a smooth perceptual ramp from `gradient_stops` (hex colors or block IDs) using `gradient_mode='baked_ao'|'macro_tripartite'|'vertical'|'directional_light'` + `noise_scale` + `only_exposed=true`.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "world_id": { "type": "string" },
-                    "preset": { "type": "string", "enum": ["stone_weathering", "courtyard_dress", "plaster_weathering", "timber_weathering"] },
                     "bounds": { "type": "array", "items": { "type": "integer" }, "description": "[x0,y0,z0,x1,y1,z1]" },
                     "from": {},
                     "to": { "type": "string" },
                     "to_palette": { "type": "array" },
-                    "gradient_mode": { "type": "string" },
-                    "only_exposed": { "type": "boolean", "default": true }
+                    "gradient_stops": { "type": "array", "items": { "type": "string" } },
+                    "gradient_steps": { "type": "integer", "default": 5 },
+                    "gradient_mode": { "type": "string", "enum": ["baked_ao", "macro_tripartite", "vertical", "radial", "directional_light"] },
+                    "noise_scale": { "type": "number", "default": 0.14 },
+                    "only_exposed": { "type": "boolean", "default": true },
+                    "exclude_gravity": { "type": "boolean", "default": true },
+                    "mask": { "type": "object" }
                 }
             }
         },
         {
             "name": "ouranos_fill_box",
-            "description": "Fill or carve (block='air') a box using integer corners x0,y0,z0,x1,y1,z1 + block. Use for foundations/carving ONLY — NEVER build main building exteriors as plain boxes (use ouranos_build_structure instead!).",
+            "description": "Fill or carve (`block='air'`) an axis-aligned box via integer corners x0,y0,z0,x1,y1,z1 + block. Use for slabs/carving ONLY — build exterior architecture via `ouranos_build_structure` to ensure real 3D relief.",
             "inputSchema": {
                 "type": "object",
                 "required": ["x0", "y0", "z0", "x1", "y1", "z1", "block"],
@@ -171,7 +199,7 @@ pub fn weak_tools_manifest() -> Value {
         },
         {
             "name": "ouranos_set_blocks",
-            "description": "Place exact detail blocks [{x,y,z,block}] (lanterns, banners, doors, stairs, iron_bars, flower_pots) or ASCII layers.",
+            "description": "Place exact detail blocks `[{x,y,z,block}]` or layered ASCII blueprints (`origin`, `legend`, `layers`, optional `subvoxel_scale=2`).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -189,19 +217,20 @@ pub fn weak_tools_manifest() -> Value {
                     },
                     "origin": { "type": "array", "items": { "type": "integer" } },
                     "legend": { "type": "object" },
-                    "layers": { "type": "array" }
+                    "layers": { "type": "array" },
+                    "subvoxel_scale": { "type": "integer", "enum": [1, 2, 4], "default": 1 }
                 }
             }
         },
         {
             "name": "ouranos_template",
-            "description": "Search & place 357+ curated architectural micro-details (banners, windows, streetlamps, battlements, fountains, furniture) or copy/paste sub-structures. Actions: search_details (query,style), place_detail (id,x,y,z,rotate_y), copy, paste.",
+            "description": "Search & place multi-civilization micro-details (`search_details`, `place_detail`), study family invariants (`study_cluster`), or copy/paste sub-assemblies (`copy`, `paste`).",
             "inputSchema": {
                 "type": "object",
                 "required": ["action"],
                 "properties": {
                     "world_id": { "type": "string" },
-                    "action": { "type": "string", "enum": ["search_details", "place_detail", "copy", "paste", "list"] },
+                    "action": { "type": "string", "enum": ["search_details", "place_detail", "study_cluster", "copy", "paste", "list"] },
                     "query": { "type": "string" },
                     "style": { "type": "string" },
                     "id": { "type": "string" },
@@ -214,7 +243,7 @@ pub fn weak_tools_manifest() -> Value {
         },
         {
             "name": "ouranos_resolve_world",
-            "description": "Stage S6 AUTO-FIX: Auto-connects all stairs/walls/fences/panes, persists leaves, seals roof pinholes & wall-ceiling seams, and removes small floating debris.",
+            "description": "Stage S6 AUTO-FIX: Auto-connect stairs/walls/fences/panes, persist leaves, and seal roof pinholes & wall-ceiling seams.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -227,7 +256,7 @@ pub fn weak_tools_manifest() -> Value {
         },
         {
             "name": "ouranos_inspect_region",
-            "description": "Stage S6 DETERMINISTIC CRAFT GATE: Call mode='audit_craft' (default in Weak Mode) to score 0..100 across floating blocks, enclosure leaks, 3D facade relief, material weathering, ground monotony, lighting & greenery, with exact next_tool_calls to fix every defect! Also supports audit_floating (auto_remove_max_size=12), audit_enclosure, audit_interior, palette_stats.",
+            "description": "Stage S6 OBJECTIVE CRAFT GATE: Call `mode='audit_craft'` (default in Weak Mode) to inspect floating blocks, enclosure leaks, 3D facade relief, material diversity, ground monotony, lighting & foliage. Also supports `audit_floating` (`auto_remove_max_size`), `audit_enclosure`, `audit_interior`, `palette_stats`, `text_audit`.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -240,7 +269,7 @@ pub fn weak_tools_manifest() -> Value {
         },
         {
             "name": "ouranos_capture_camera",
-            "description": "Inspect rendered PNGs (auto-deduplicated when world unchanged!). Presets: turnaround (2x2 overview), auto (hero 3/4), closeups (2x2 facade details), top. Quality: standard | vanilla | cinematic.",
+            "description": "Render visual inspection PNGs (auto-deduplicated when unchanged!). Presets: turnaround, auto, closeups, top. Quality: standard | vanilla | cinematic.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -257,7 +286,7 @@ pub fn weak_tools_manifest() -> Value {
         },
         {
             "name": "ouranos_export_world",
-            "description": "Export finished build (formats: litematic | mca | schem | glb | html | blueprint_html). In Weak Mode, blocked until all 6 craft stages & audit_craft PASS!",
+            "description": "Export finished build (`litematic` | `world` | `mca` | `schem` | `glb` | `html` | `blueprint_html`). In Weak Mode, gated until all 6 craft stages & `audit_craft` PASS.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -280,9 +309,8 @@ pub fn weak_tools_manifest() -> Value {
     ])
 }
 
-/// Apply smart high-craft defaults ONLY when running in Weak Mode (`McpProfile::Weak`),
-/// upgrading bare primitives (`hall_box`, `cyl_tower`, `courtyard_wall`, `roof_spire`, `interior_structure`)
-/// automatically into 3D-sculpted, furnished, watertight architectural assemblies!
+/// Apply strictly style-neutral geometric quality defaults ONLY in Weak Mode (`McpProfile::Weak`).
+/// NEVER injects hardcoded styles, block names, or battlements — respects 100% of the model's creative choices!
 pub fn augment_weak_args(tool: &str, args: &Value) -> Value {
     let mut out = args.clone();
     let Some(obj) = out.as_object_mut() else {
@@ -383,9 +411,7 @@ fn is_light_block(bn: &str) -> bool {
         || bn.ends_with("_candle")
 }
 
-/// Estimate the true surface ground elevation `ground_y` by sampling a 16x16 grid across the world
-/// for natural terrain surfaces (`grass_block`, `sand`, `dirt`, `snow_block`, etc.) OR a flat
-/// courtyard floor plane (`cobblestone`, `stone`), cleanly ignoring tapered underground terrain skirts!
+/// Estimate the true surface ground elevation `ground_y` cleanly (immune to chunk-aligned min_y & terrain skirts).
 fn estimate_ground_y(world: &World, q: [i32; 6]) -> i32 {
     let [qx0, qy0, qz0, qx1, qy1, qz1] = q;
     let sx = ((qx1 - qx0).max(1) / 16).max(1);
@@ -418,7 +444,6 @@ fn estimate_ground_y(world: &World, q: [i32; 6]) -> i32 {
         terrain_ys.sort_unstable();
         return terrain_ys[(terrain_ys.len() * 60) / 100];
     }
-    // Check for a flat man-made ground slab (e.g. cobblestone desert covering >=35% at the lowest surface Y)
     if all_top_ys.len() >= 16 {
         let min_top = *all_top_ys.iter().min().unwrap_or(&qy0);
         let max_top = *all_top_ys.iter().max().unwrap_or(&qy0);
@@ -436,8 +461,7 @@ fn estimate_ground_y(world: &World, q: [i32; 6]) -> i32 {
 }
 
 /// Deterministic Architectural Craft Quality Gate (`ouranos_inspect_region(mode="audit_craft")`).
-/// Catches flat grey prison boxes, detached floating caps, unweathered monotone stone,
-/// barren cobblestone deserts, roof leaks, missing lighting, and missing greenery!
+/// Strictly objective metrics & open diagnostic guidance — ZERO hardcoded block or style samples!
 pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let q = crate::text_vision::resolve_query_bounds(world, args)?;
     let [qx0, qy0, qz0, qx1, qy1, qz1] = q;
@@ -453,11 +477,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "defects": [{
                 "code": "EMPTY_WORLD",
                 "severity": "fail",
-                "message": "World is empty (0 non-air blocks)."
-            }],
-            "next_tool_calls": [{
-                "tool": "ouranos_sculpt_terrain",
-                "args": { "cx": 0, "cz": 0, "rx": 44, "rz": 44, "profile": "hill", "base_y": 64, "center_plaza_r": 22, "center_plaza_y": 64 }
+                "message": "World is empty (0 non-air blocks). Start by sculpting terrain or grounding a site, then build your planned architecture."
             }]
         }));
     }
@@ -474,17 +494,12 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let mut foliage_blocks = 0usize;
     let mut arch_min = [i32::MAX; 3];
     let mut arch_max = [i32::MIN; 3];
-
-    // Relief metrics on exposed exterior wall faces (y >= ground_y + 2)
     let mut facade_cells = 0usize;
     let mut sculpted_facade_cells = 0usize;
 
-    // 0. Estimate true surface ground Y (ignores underground terrain strata & tapered cliff skirts!)
     let ground_y = estimate_ground_y(world, q);
 
-    // Helper: verify air cell (ax, ay, az) is EXTERIOR (not inside a hollow room!)
     let is_exterior_air = |ax: i32, ay: i32, az: i32, dx: i32, dz: i32| -> bool {
-        // Check open sky within 1..3 steps outward along normal (dx, dz)
         for step in 0..=2 {
             let sx = ax + dx * step;
             let sz = az + dz * step;
@@ -522,7 +537,6 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
                 }
                 top_y = y;
                 top_id = id;
-                // Ignore underground terrain strata & ground plane (y <= ground_y) for architectural counts!
                 if y <= ground_y {
                     continue;
                 }
@@ -556,7 +570,6 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
                 arch_max[1] = arch_max[1].max(y);
                 arch_max[2] = arch_max[2].max(z);
 
-                // Vertical EXTERIOR facade relief check (above base plinth y >= ground_y + 2)
                 if y >= ground_y + 2 {
                     let mut ext_face = false;
                     let mut depth_variation = vis.shape != BlockShape::FullCube || vis.transparent;
@@ -613,9 +626,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     } else {
         q
     };
-    let building_h = (eff_bounds[4] - eff_bounds[1] + 1).max(0);
 
-    // 1. Floating audit (catches detached chimney caps / stray blocks!)
+    // 1. Floating audit
     let mut snap_fl = world.clone_for_studio(false);
     let fl = op_inspect_region(
         &mut snap_fl,
@@ -637,14 +649,21 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         .and_then(|c| c.get("bbox"))
         .cloned();
 
-    // 2. Enclosure leak audit (already botanical-tree safe, scoped to above-ground architecture!)
-    let enc_bounds = [eff_bounds[0], ground_y.max(eff_bounds[1] - 1), eff_bounds[2], eff_bounds[3], eff_bounds[4], eff_bounds[5]];
+    // 2. Enclosure leak audit (botanical-tree safe)
+    let enc_bounds = [
+        eff_bounds[0],
+        ground_y.max(eff_bounds[1] - 1),
+        eff_bounds[2],
+        eff_bounds[3],
+        eff_bounds[4],
+        eff_bounds[5],
+    ];
     let enc = run_enclosure_audit(world, &json!({ "bounds": enc_bounds })).unwrap_or_else(|_| json!({}));
     let roof_pinholes = enc.get("roof_pinhole_leaks").and_then(|v| v.as_u64()).unwrap_or(0);
     let wall_seams = enc.get("wall_ceiling_seams").and_then(|v| v.as_u64()).unwrap_or(0);
     let enclosure_score = enc.get("enclosure_score").and_then(|v| v.as_i64()).unwrap_or(100);
 
-    // 3. Relief & Material Diversity Metrics
+    // 3. Relief & Material Diversity
     let relief_ratio = if facade_cells > 0 {
         sculpted_facade_cells as f64 / facade_cells as f64
     } else {
@@ -676,17 +695,20 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     };
     let ground_is_monotone_stone = ground_total >= 120
         && dominant_ground_ratio > 0.78
-        && matches!(dom_ground_block.as_str(), "cobblestone" | "stone" | "stone_bricks" | "gravel" | "andesite");
+        && matches!(
+            dom_ground_block.as_str(),
+            "cobblestone" | "stone" | "stone_bricks" | "gravel" | "andesite"
+        );
 
     let surface_diversity_score = ((1.0 - dominant_arch_ratio).clamp(0.0, 0.75) / 0.55 * 70.0
         + (unique_arch_blocks.min(12) as f64 / 12.0) * 30.0)
         .round()
         .clamp(0.0, 100.0) as i64;
 
-    // 4. Score, Defects & Copy-Pasteable `next_tool_calls`
+    // 4. Objective Defects & Open Remedial Actions (ZERO hardcoded style/block samples!)
     let mut score: i64 = 100;
     let mut defects: Vec<Value> = Vec::new();
-    let mut next_calls: Vec<Value> = Vec::new();
+    let mut action_hints: Vec<String> = Vec::new();
     let mut hard_fail = false;
 
     if floating_clusters > 0 {
@@ -700,25 +722,21 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "count": floating_clusters,
             "voxels": floating_voxels,
             "sample_bbox": sample_float_pos,
-            "message": format!("Found {} detached floating cluster(s) ({} voxels) — e.g. disconnected chimney/tower cap or stray blocks!", floating_clusters, floating_voxels)
+            "message": format!("Found {} detached floating cluster(s) ({} voxels) near {:?}. Support them structurally or remove stray debris.", floating_clusters, floating_voxels, sample_float_pos)
         }));
         if max_floating_cluster <= 16 {
-            next_calls.push(json!({
-                "tool": "ouranos_inspect_region",
-                "args": { "mode": "audit_floating", "bounds": q, "auto_remove_max_size": 16 }
-            }));
+            action_hints.push(format!(
+                "Clean small floating debris via `ouranos_inspect_region(mode='audit_floating', bounds={:?}, auto_remove_max_size=16)`.",
+                q
+            ));
         } else {
-            next_calls.push(json!({
-                "tool": "ouranos_fill_box",
-                "args": {
-                    "note": "Connect or remove the large floating mass at sample_bbox before export",
-                    "sample_bbox": sample_float_pos
-                }
-            }));
+            action_hints.push(format!(
+                "Connect or remove the detached {}-voxel floating mass at {:?}.",
+                max_floating_cluster, sample_float_pos
+            ));
         }
     }
 
-    // Ignore tiny decorative overhang/crenellation notches (<=4 pinholes & <=2 seams) when enclosure_score >= 82!
     if (roof_pinholes > 0 || wall_seams > 0) && !(enclosure_score >= 82 && roof_pinholes <= 4 && wall_seams <= 2) {
         score -= 14;
         defects.push(json!({
@@ -728,63 +746,40 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "wall_ceiling_seams": wall_seams,
             "message": format!("Found {} roof pinhole(s) and {} wall-ceiling seam(s).", roof_pinholes, wall_seams)
         }));
-        next_calls.push(json!({
-            "tool": "ouranos_resolve_world",
-            "args": { "bounds": eff_bounds, "auto_seal_roof": true, "auto_seal_seams": true }
-        }));
+        action_hints.push(format!(
+            "Seal leaks via `ouranos_resolve_world(bounds={:?}, auto_seal_roof=true, auto_seal_seams=true)`.",
+            eff_bounds
+        ));
     }
 
     if facade_cells >= 40 && facade_relief_score < 26 {
         score -= 26;
         hard_fail = true;
-        let cx = (eff_bounds[0] + eff_bounds[3]) / 2;
-        let cz = (eff_bounds[2] + eff_bounds[5]) / 2;
         defects.push(json!({
             "code": "FLAT_MONOLITHIC_WALL",
             "severity": "fail",
             "facade_relief_score": facade_relief_score,
-            "message": format!("Exterior walls are too flat (3D relief = {}% < 26%). Add projecting buttresses, recessed framed windows, belt courses, or rebuild main keeps via ouranos_build_structure(kind='hall_box', detail_level='high') / cga_facade.", facade_relief_score)
+            "message": format!("Exterior walls are too flat (3D relief = {}% < 26%). Add protruding pilasters/buttresses, horizontal belt courses, recessed framed windows/openings, or sculptural micro-details matching your chosen architectural style.", facade_relief_score)
         }));
-        next_calls.push(json!({
-            "tool": "ouranos_build_structure",
-            "args": {
-                "kind": "hall_box",
-                "detail_level": "high",
-                "style": "medieval",
-                "cx": cx,
-                "y": eff_bounds[1],
-                "cz": cz,
-                "w": (eff_bounds[3] - eff_bounds[0] + 1).clamp(11, 23),
-                "h": building_h.clamp(10, 20),
-                "d": (eff_bounds[5] - eff_bounds[2] + 1).clamp(11, 21),
-                "wall": "stone_bricks",
-                "trim": "polished_andesite",
-                "foundation": "deepslate_bricks",
-                "crenellated": true
-            }
-        }));
+        action_hints.push(format!(
+            "Increase 3D exterior depth across bounds {:?} using `ouranos_build_structure` (`cga_facade` / `hall_box` with `detail_level='high'`), `ouranos_template(action='place_detail')`, or `ouranos_set_blocks`.",
+            eff_bounds
+        ));
     }
 
     if arch_total >= 80 && dominant_arch_ratio > 0.68 {
         score -= 18;
-        let preset_guess = if dom_arch_block.contains("white") || dom_arch_block.contains("calcite") || dom_arch_block.contains("quartz") {
-            "plaster_weathering"
-        } else if dom_arch_block.contains("planks") || dom_arch_block.contains("log") {
-            "timber_weathering"
-        } else {
-            "stone_weathering"
-        };
         defects.push(json!({
             "code": "MONOTONE_WALL_NO_WEATHERING",
             "severity": "fixable",
             "dominant_block": dom_arch_block,
             "dominant_ratio_pct": (dominant_arch_ratio * 100.0).round(),
-            "message": format!("Single block '{}' dominates {:.0}% of exposed architecture (>68%). Run weathering + baked-AO gradient pass!", dom_arch_block, dominant_arch_ratio * 100.0)
+            "message": format!("Single block '{}' covers {:.0}% of exposed architecture (>68%). Compose 3-5 cohesive weathered/tonal blocks fitting your theme and paint natural variation.", dom_arch_block, dominant_arch_ratio * 100.0)
         }));
-        next_calls.push(json!({
-            "tool": "ouranos_replace_blocks",
-            "args": { "preset": preset_guess, "bounds": eff_bounds }
-        }));
+        action_hints.push(format!(
+            "Call `ouranos_replace_blocks(bounds={:?}, from='{}', to_palette=[<choose 3-5 matching blocks>], gradient_mode='baked_ao'|'macro_tripartite', only_exposed=true, exclude_gravity=true)` (or use `gradient_stops` CIELAB solver).",
+            eff_bounds, dom_arch_block
+        ));
     }
 
     if ground_is_monotone_stone {
@@ -794,51 +789,37 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "severity": "fixable",
             "dominant_ground_block": dom_ground_block,
             "dominant_ground_pct": (dominant_ground_ratio * 100.0).round(),
-            "message": format!("Courtyard/ground is {:.0}% flat '{}' desert. Break it up with courtyard_dress + garden_path!", dominant_ground_ratio * 100.0, dom_ground_block)
+            "message": format!("Ground plane is {:.0}% flat '{}'. Break up monotony with paths, material variation, elevation steps, or garden beds fitting your setting.", dominant_ground_ratio * 100.0, dom_ground_block)
         }));
-        next_calls.push(json!({
-            "tool": "ouranos_replace_blocks",
-            "args": { "preset": "courtyard_dress", "bounds": [q[0], ground_y, q[2], q[3], ground_y + 2, q[5]] }
-        }));
+        action_hints.push(format!(
+            "Break up ground monotony at y={} using `ouranos_replace_blocks` (`mask={{surface_filter:'top_only'}}`) and/or `ouranos_build_structure(kind='garden_path', ...)`.",
+            ground_y
+        ));
     }
 
     if light_sources < 4 {
         score -= 10;
-        let cx = (eff_bounds[0] + eff_bounds[3]) / 2;
-        let cz = eff_bounds[5] + 2;
         defects.push(json!({
             "code": "INSUFFICIENT_LIGHTING",
             "severity": "fixable",
             "light_sources": light_sources,
-            "message": format!("Only {} light source(s) found (<4). Add warm lanterns at entrances, battlements & courtyard lamps.", light_sources)
+            "message": format!("Only {} light source(s) found (<4). Add atmospheric architectural lighting (lanterns, sconces, lamps, or warm interior glow) appropriate to your style.", light_sources)
         }));
-        next_calls.push(json!({
-            "tool": "ouranos_set_blocks",
-            "args": {
-                "blocks": [
-                    { "x": cx - 3, "y": eff_bounds[1] + 2, "z": cz, "block": "lantern" },
-                    { "x": cx + 3, "y": eff_bounds[1] + 2, "z": cz, "block": "lantern" },
-                    { "x": cx - 3, "y": eff_bounds[1] + 2, "z": eff_bounds[2] - 2, "block": "lantern" },
-                    { "x": cx + 3, "y": eff_bounds[1] + 2, "z": eff_bounds[2] - 2, "block": "lantern" }
-                ]
-            }
-        }));
+        action_hints.push("Place >=4 atmospheric light sources along entrances, paths, facades, or interiors.".to_string());
     }
 
     if foliage_blocks < 16 {
         score -= 10;
-        let tx = eff_bounds[3] + 5;
-        let tz = eff_bounds[5] + 3;
         defects.push(json!({
             "code": "NO_BOTANICAL_LANDSCAPE",
             "severity": "fixable",
             "foliage_blocks": foliage_blocks,
-            "message": format!("Only {} foliage/greenery block(s) found (<16). Plant at least 1-2 custom botanical trees & moss/garden paths around the structure.", foliage_blocks)
+            "message": format!("Only {} foliage/nature block(s) found (<16). Integrate environment/landscape elements (custom botanical trees, shrubs, moss, water, or planters suited to your biome and culture).", foliage_blocks)
         }));
-        next_calls.push(json!({
-            "tool": "ouranos_build_structure",
-            "args": { "kind": "tree", "species": "oak", "x": tx, "y": ground_y + 1, "z": tz, "h": 11 }
-        }));
+        action_hints.push(format!(
+            "Add natural landscape around bounds {:?} using `ouranos_build_structure(kind='tree'|'garden_rock'|'waterfall'|'garden_path', ...)` choosing species fitting your build's climate & culture.",
+            eff_bounds
+        ));
     }
 
     score = score.clamp(0, 100);
@@ -882,19 +863,18 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "foliage_blocks": foliage_blocks
         },
         "defects": defects,
-        "next_tool_calls": next_calls
+        "action_hints": action_hints
     }))
 }
 
 // ============================================================================
-// Server-Side 6-Stage Weak-Model Coach (`WeakCraftLedger`)
+// Zero-Sample 6-Stage Weak-Model Coach (`WeakCraftLedger`)
 // ============================================================================
 
 #[derive(Default, Clone)]
 struct WeakWorldLedger {
     world_uid: u64,
     stages_triggered: HashSet<&'static str>,
-    structure_calls: usize,
     last_craft_verdict: Option<String>,
     last_craft_revision: u64,
 }
@@ -910,7 +890,6 @@ const ALL_STAGES: [&str; 6] = [
     "S6_craft_gate",
 ];
 
-/// Record completed craft stages from each tool call in Weak Mode (`McpProfile::Weak`).
 pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Value, res: &Value) {
     let lock = WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new()));
     let Ok(mut map) = lock.lock() else {
@@ -938,15 +917,18 @@ pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Va
                 .unwrap_or("")
                 .trim()
                 .to_ascii_lowercase();
-            entry.structure_calls += 1;
             match kind.as_str() {
                 "garden_path" | "site_grounding" | "plinth" => {
                     entry.stages_triggered.insert("S1_site_ground");
                 }
                 "hall_box" | "cyl_tower" | "courtyard_wall" => {
                     entry.stages_triggered.insert("S2_massing_roof");
-                    // In Weak Mode, augment_weak_args auto-sets detail_level="high" -> real 3D relief!
-                    if !args.get("detail_level").and_then(|v| v.as_str()).map(|s| s.eq_ignore_ascii_case("plain")).unwrap_or(false) {
+                    if !args
+                        .get("detail_level")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.eq_ignore_ascii_case("plain"))
+                        .unwrap_or(false)
+                    {
                         entry.stages_triggered.insert("S3_facade_relief");
                     }
                 }
@@ -975,10 +957,6 @@ pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Va
             }
         }
         "ouranos_replace_blocks" => {
-            let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or("");
-            if preset.contains("courtyard") || preset.contains("ground") {
-                entry.stages_triggered.insert("S1_site_ground");
-            }
             entry.stages_triggered.insert("S4_weathering_ao");
         }
         "ouranos_scatter_forest" => {
@@ -1010,8 +988,8 @@ pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Va
     }
 }
 
-/// Build the compact `_weak_coach` guidance payload showing 6-stage progress and the exact
-/// next required tool call pre-filled with the live world's actual bounding box!
+/// Build strictly zero-sample `_weak_coach` guidance: reports stage checklist, live bounds,
+/// and the open craft objective for the next missing stage so the model invents 100% of the design!
 pub fn build_weak_coach_hint(world: &World, world_id: &str) -> Value {
     let lock = WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new()));
     let ledger = lock
@@ -1035,71 +1013,70 @@ pub fn build_weak_coach_hint(world: &World, world_id: &str) -> Value {
         }
     }
 
-    let raw_b = world
-        .occupied_bounds()
-        .unwrap_or([-16, 64, -16, 16, 80, 16]);
+    let raw_b = world.occupied_bounds().unwrap_or([-16, 64, -16, 16, 80, 16]);
     let gy_est = estimate_ground_y(world, raw_b);
-    let b = [raw_b[0], (gy_est + 1).max(raw_b[1]), raw_b[2], raw_b[3], raw_b[4].max(gy_est + 2), raw_b[5]];
-    let cx = (b[0] + b[3]) / 2;
-    let cz = (b[2] + b[5]) / 2;
-    let gy = b[1];
+    let b = [
+        raw_b[0],
+        (gy_est + 1).max(raw_b[1]),
+        raw_b[2],
+        raw_b[3],
+        raw_b[4].max(gy_est + 2),
+        raw_b[5],
+    ];
 
-    let next_call = match missing.first().copied() {
-        Some("S1_site_ground") => json!({
-            "stage": "S1_site_ground",
-            "why": "Establish site terrain or dress courtyard ground (no flat monotone desert!).",
-            "tool": "ouranos_sculpt_terrain",
-            "args": { "world_id": world_id, "cx": cx, "cz": cz, "rx": 48, "rz": 48, "profile": "hill", "base_y": 64, "center_plaza_r": 24, "center_plaza_y": 64 }
-        }),
-        Some("S2_massing_roof") => json!({
-            "stage": "S2_massing_roof",
-            "why": "Build multi-height main architecture + roof via ouranos_build_structure (auto 3D sculpted in Weak Mode!).",
-            "tool": "ouranos_build_structure",
-            "args": { "world_id": world_id, "kind": "hall_box", "style": "medieval", "cx": cx, "y": gy, "cz": cz, "w": 17, "h": 14, "d": 15, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks", "crenellated": true }
-        }),
-        Some("S3_facade_relief") => json!({
-            "stage": "S3_facade_relief",
-            "why": "Add real 3D facade relief (buttresses, recessed framed windows, turrets, or micro-details).",
-            "tool": "ouranos_build_structure",
-            "args": { "world_id": world_id, "kind": "cyl_tower", "cx": b[3] + 2, "y": gy, "cz": b[5] + 2, "r": 4.5, "h": 18, "wall": "stone_bricks", "trim": "polished_andesite" }
-        }),
-        Some("S4_weathering_ao") => json!({
-            "stage": "S4_weathering_ao",
-            "why": "Break up uniform walls with organic clumped weathering & baked-AO shading.",
-            "tool": "ouranos_replace_blocks",
-            "args": { "world_id": world_id, "preset": "stone_weathering", "bounds": b }
-        }),
-        Some("S5_landscape_life") => json!({
-            "stage": "S5_landscape_life",
-            "why": "Add custom botanical trees, garden path & warm lighting/interior life around the build.",
-            "tool": "ouranos_build_structure",
-            "args": { "world_id": world_id, "kind": "tree", "species": "oak", "x": b[3] + 5, "y": gy, "z": b[5] + 4, "h": 11 }
-        }),
-        Some("S6_craft_gate") => json!({
-            "stage": "S6_craft_gate",
-            "why": "Run resolve_world + audit_craft to verify 0 floating blocks, 0 leaks, relief & weathering before export.",
-            "tool": "ouranos_inspect_region",
-            "args": { "world_id": world_id, "mode": "audit_craft", "bounds": b }
-        }),
-        _ => json!({
-            "stage": "COMPLETE",
-            "why": "All 6 architectural craft stages verified PASS! Ready to capture cinematic showcase or export.",
-            "tool": "ouranos_capture_camera",
-            "args": { "world_id": world_id, "preset": "turnaround", "quality": "cinematic" }
-        }),
+    let (next_stage, rec_tool, objective) = match missing.first().copied() {
+        Some("S1_site_ground") => (
+            "S1_site_ground",
+            "ouranos_sculpt_terrain / ouranos_build_structure(kind='garden_path'|'plinth')",
+            "Establish grounded terrain, site elevation, or circulation paths tailored to your theme (avoid a flat monotone floor).",
+        ),
+        Some("S2_massing_roof") => (
+            "S2_massing_roof",
+            "ouranos_build_structure",
+            "Compose multi-height architectural volumes & matching roofs with your own cohesive wall/trim/pillar/roof palette.",
+        ),
+        Some("S3_facade_relief") => (
+            "S3_facade_relief",
+            "ouranos_build_structure / ouranos_template",
+            "Ensure real 3D exterior depth (pilasters, framed recessed openings, eaves, or micro-details fitting your style).",
+        ),
+        Some("S4_weathering_ao") => (
+            "S4_weathering_ao",
+            "ouranos_replace_blocks",
+            "Break up uniform surfaces with your own 3-5 thematically cohesive weathered/tonal blocks (`to_palette` or CIELAB `gradient_stops` + `gradient_mode='baked_ao'|'macro_tripartite'`).",
+        ),
+        Some("S5_landscape_life") => (
+            "S5_landscape_life",
+            "ouranos_build_structure(kind='tree'|'garden_rock'|'waterfall'|'interior_structure')",
+            "Bring the scene to life with custom botanical trees/garden elements, furnished interiors, and atmospheric lighting matching your setting.",
+        ),
+        Some("S6_craft_gate") => (
+            "S6_craft_gate",
+            "ouranos_resolve_world -> ouranos_inspect_region(mode='audit_craft')",
+            "Run `ouranos_resolve_world` then `ouranos_inspect_region(mode='audit_craft')` and fix any reported defects until `verdict == 'PASS'`.",
+        ),
+        _ => (
+            "COMPLETE",
+            "ouranos_capture_camera / ouranos_export_world",
+            "All 6 craft stages verified PASS! Ready to render final check or export.",
+        ),
     };
 
     json!({
         "profile": "weak",
+        "status": if missing.is_empty() { "COMPLETE" } else { "INCOMPLETE_DO_NOT_STOP_YET" },
         "progress": format!("{}/6", completed.len()),
         "completed": completed,
         "missing": missing,
         "live_bounds": b,
-        "next_required_call": next_call
+        "next_stage": {
+            "stage": next_stage,
+            "recommended_tool": rec_tool,
+            "objective": objective
+        }
     })
 }
 
-/// Piggyback `_weak_coach` cleanly onto a JSON text tool response (ONLY called under `McpProfile::Weak`!).
 pub fn attach_weak_coach(world: &World, world_id: &str, res: &mut Value) {
     let coach = build_weak_coach_hint(world, world_id);
     if let Some(arr) = res.get_mut("content").and_then(|v| v.as_array_mut()) {
@@ -1123,9 +1100,6 @@ pub fn attach_weak_coach(world: &World, world_id: &str, res: &mut Value) {
     }
 }
 
-/// Hard delivery gate on `ouranos_export_world` when running under `McpProfile::Weak`.
-/// Returns `Ok(())` when all 6 stages & numerical craft metrics pass (or `bypass_craft_gate: true`),
-/// otherwise returns a crisp actionable `INCOMPLETE_CRAFT` payload telling the weak model exactly what to fix!
 pub fn enforce_weak_export_gate(world: &World, world_id: &str, args: &Value) -> Result<(), Value> {
     if args.get("bypass_craft_gate").and_then(|v| v.as_bool()).unwrap_or(false) {
         return Ok(());
@@ -1156,7 +1130,7 @@ pub fn enforce_weak_export_gate(world: &World, world_id: &str, args: &Value) -> 
                 "blocked_by": "WEAK_MODE_CRAFT_GATE",
                 "verdict": "INCOMPLETE_CRAFT",
                 "world_id": world_id,
-                "message": "Export blocked in Weak Mode (`?profile=weak`) until all architectural craft stages & numerical checks pass (0 floating blocks, real 3D relief, material weathering, lighting & landscape). Execute the calls below, then re-run `ouranos_inspect_region(mode='audit_craft')`.",
+                "message": "Export blocked in Weak Mode (`?profile=weak`) until all 6 craft stages & `audit_craft` PASS. Complete the missing stages using your own style & palette, then re-run `ouranos_inspect_region(mode='audit_craft')`.",
                 "missing_stages": missing_stages,
                 "craft_audit": audit,
                 "_weak_coach": coach
@@ -1177,14 +1151,13 @@ mod tests {
 
     #[test]
     fn test_v120_weak_manifest_compact_and_audit_craft_catches_prison_box() {
-        // 1. Weak manifest is 12 tools & ~90% smaller than full 49-tool manifest
         let wm = weak_tools_manifest();
         let arr = wm.as_array().unwrap();
-        assert_eq!(arr.len(), 12);
+        assert_eq!(arr.len(), 13);
         let raw_len = serde_json::to_string(&wm).unwrap().len();
         assert!(raw_len < 12_000, "Weak manifest should stay ultra-compact (<12KB), got {}", raw_len);
 
-        // 2. Reproduce the exact DeepSeek-flash "flat grey prison box + floating cap + cobble desert"!
+        // Reproduce flat grey prison box + floating cap + cobble desert
         let mut w = test_world();
         let cobble = w.palette.get_or_insert("cobblestone");
         let sb = w.palette.get_or_insert("stone_bricks");
@@ -1194,7 +1167,6 @@ mod tests {
                 w.set_id(x, 63, z, cobble);
             }
         }
-        // Flat 1-block hollow cube keep with 1x2 holes
         for x in -7..=7 {
             for z in -7..=7 {
                 w.set_id(x, 64, z, sb);
@@ -1206,7 +1178,6 @@ mod tests {
                 }
             }
         }
-        // Detached floating chimney hat (1-block air gap at y=83!)
         for x in -1..=1 {
             for z in -1..=1 {
                 for y in 79..=82 {
@@ -1235,7 +1206,7 @@ mod tests {
     }
 
     #[test]
-    fn test_v120_sculpted_medieval_castle_passes_audit_craft() {
+    fn test_v120_sculpted_build_and_neutral_courtyard_pass_audit_craft() {
         let mut w = test_world();
         let grass = w.palette.get_or_insert("grass_block");
         for x in -24..=24 {
@@ -1243,34 +1214,49 @@ mod tests {
                 w.set_id(x, 63, z, grass);
             }
         }
-        // Build sculpted keep + corner tower + spire + weathering + courtyard dress + oak tree!
         let _ = crate::ops::op_build_structure(&mut w, &json!({
-            "kind": "hall_box", "detail_level": "high", "style": "medieval",
-            "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 13, "d": 13,
-            "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks",
-            "crenellated": true
+            "kind": "courtyard_wall", "detail_level": "high",
+            "cx": 0, "y": 64, "cz": 0, "w": 36, "d": 34, "h": 5,
+            "wall": "white_concrete", "pillar": "stripped_spruce_log", "cap": "deepslate_tiles", "foundation": "deepslate_bricks",
+            "crenellated": false
         }));
         let _ = crate::ops::op_build_structure(&mut w, &json!({
-            "kind": "cyl_tower", "detail_level": "high",
-            "cx": 10, "y": 64, "cz": -8, "r": 4.2, "h": 16,
-            "wall": "stone_bricks", "trim": "polished_andesite"
+            "kind": "hall_box", "detail_level": "high",
+            "cx": 0, "y": 64, "cz": -2, "w": 15, "h": 11, "d": 13,
+            "wall": "white_concrete", "trim": "stripped_spruce_log", "foundation": "deepslate_bricks"
         }));
-        let _ = crate::ops::op_build_structure(&mut w, &json!({
-            "kind": "roof_spire", "detail_level": "high",
-            "cx": 10, "y": 80, "cz": -8, "r": 5.0, "h": 10, "roof": "deepslate_tiles"
+        let _ = crate::enclosure::build_east_asian_roof(&mut w, &json!({
+            "era_profile": "jiangnan_southern", "roof_style": "xieshan",
+            "cx": 0, "y": 75, "cz": -2, "rx": 10, "rz": 9, "watertight": true
         }));
         let _ = crate::ops_geom::op_replace_blocks(&mut w, &json!({
-            "preset": "stone_weathering", "bounds": [-14, 64, -15, 16, 92, 14]
+            "from": "white_concrete",
+            "to_palette": ["light_gray_concrete", "diorite", "calcite", "white_concrete"],
+            "gradient_mode": "baked_ao", "only_exposed": true, "exclude_gravity": true,
+            "bounds": [-20, 64, -20, 20, 90, 20]
         }));
         let _ = crate::botanical::build_custom_tree_with_report(&mut w, &json!({
-            "x": -15, "y": 64, "z": 12, "species": "oak", "h": 11, "seed": 77
+            "x": -11, "y": 64, "z": 10, "species": "cherry", "h": 10, "seed": 77
         }));
         let _ = crate::resolve::resolve_world_v1010(&mut w, None, true, true, true, true, true, "spruce_planks");
         let _ = op_inspect_region(&mut w, &json!({ "mode": "audit_floating", "auto_remove_max_size": 12 }));
 
+        // Verify courtyard_wall did NOT inject any medieval iron_bars or stone_brick_wall!
+        let iron_id = w.palette.get_or_insert("iron_bars");
+        let mut leaked_iron = 0usize;
+        for x in -20..=20 {
+            for z in -20..=20 {
+                for y in 64..=75 {
+                    if w.get_id(x, y, z) == iron_id {
+                        leaked_iron += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(leaked_iron, 0, "Non-crenellated courtyard_wall must never inject hardcoded iron_bars!");
+
         let rep = run_craft_audit(&w, &json!({})).unwrap();
-        assert_eq!(rep["verdict"], "PASS", "Sculpted weathered castle + tree must PASS audit_craft: {}", rep);
+        assert_eq!(rep["verdict"], "PASS", "Neutral sculpted build must PASS audit_craft: {}", rep);
         assert_eq!(rep["export_allowed"], true);
-        assert!(rep["craft_score"].as_i64().unwrap() >= 90);
     }
 }

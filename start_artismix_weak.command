@@ -4,9 +4,9 @@ cd "$(dirname "$0")"
 
 PORT=7860
 echo "=============================================================="
-echo "  Ouranos v1.2.0 Weak-Model Guided Edition (macOS Universal)"
+echo "  Ouranos v1.2.1 Weak-Model Guided Edition (macOS Universal)"
 echo "  Artismix 3D Viewport  : http://127.0.0.1:${PORT}/"
-echo "  Default MCP (12-Tool) : http://127.0.0.1:${PORT}/mcp"
+echo "  Default MCP (13-Tool) : http://127.0.0.1:${PORT}/mcp"
 echo "  Flagship Override     : http://127.0.0.1:${PORT}/mcp?profile=full"
 echo "=============================================================="
 

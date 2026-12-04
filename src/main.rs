@@ -75,7 +75,7 @@ enum Commands {
         /// Disable automatic hardware GPU compute offload and force pure CPU Rayon fallback
         #[arg(long, default_value_t = false)]
         no_gpu: bool,
-        /// Default MCP tool profile: `full` (49 tools for flagship models) or `weak` (12-tool guided 6-stage mode for DeepSeek-Flash / Qwen-Flash / weak models). Always overridable per-URL via ?profile=full|weak.
+        /// Default MCP tool profile: `full` (49 tools for flagship models) or `weak` (13-tool zero-sample guided 6-stage mode for DeepSeek-Flash / Qwen-Flash / weak models). Always overridable per-URL via ?profile=full|weak.
         #[arg(long, default_value = "full")]
         profile: String,
     },

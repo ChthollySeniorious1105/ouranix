@@ -1,8 +1,8 @@
 [package]
 name = "ouranos"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2024"
-description = "Ouranos v1.2.0 Pro — Dual-Profile Engine (Flagship 49-Tool MCP + Weak-Model Guided 12-Tool Mode `?profile=weak` with Forced 6-Stage Craft Coach & `audit_craft` Gate), Sculpted High-Detail Castle/Tower/Rampart Compilers, 1-Call Weathering Presets, Botanical Trees & Landscape Engine, Botanical-Safe Enclosure Audit, Self-Healing MCP Errors & Auto-Dedup Renders (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
+description = "Ouranos v1.2.1 Pro — Dual-Profile Engine (Flagship 49-Tool MCP + Zero-Sample Weak-Model Guided 13-Tool Mode `?profile=weak` with 6-Stage Craft Coach & `audit_craft` Gate), Material-Neutral Sculpted Builders, Harmonized Glazed Roof Palettes & Roof Poke-Through Guard, Botanical Trees & Landscape Engine, Self-Healing MCP Errors & Auto-Dedup Renders (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
 
 [[bin]]
 name = "ouranos"

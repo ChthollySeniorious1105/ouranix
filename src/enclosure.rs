@@ -1135,31 +1135,33 @@ impl EastAsianPalette {
                 ceiling_accent: "dark_prismarine".into(),
             },
             "imperial_gold" | "ming_yellow" | "gold" | "ming_imperial_gold" => Self {
-                // Unified Ming-Qing Imperial Yellow Glazed Tiles (`官式黄琉璃瓦`)
-                tile_field_slab: "smooth_sandstone_slab".into(),
-                tile_field_stair: "smooth_sandstone_stairs".into(),
+                // Authentic Unified Ming-Qing Imperial Amber-Gold Glazed Tiles (`故宫官式黄琉璃瓦`)
+                // Uses cohesive warm bamboo_mosaic + yellow_terracotta + raw_gold_block accents
+                // (ZERO pale sandstone checkerboard, ZERO bright-orange raw copper, ZERO neon gold walls!)
+                tile_field_slab: "bamboo_mosaic_slab".into(),
+                tile_field_stair: "bamboo_mosaic_stairs".into(),
                 tile_field_full: "yellow_terracotta".into(),
-                tile_alt_slab: "waxed_cut_copper_slab".into(),
-                tile_alt_stair: "waxed_cut_copper_stairs".into(),
-                tile_alt_full: "waxed_cut_copper".into(),
-                trim_slab: "waxed_cut_copper_slab".into(),
-                trim_stair: "waxed_cut_copper_stairs".into(),
-                trim_full: "gold_block".into(),
-                ridge_full: "gold_block".into(),
-                ridge_accent: "yellow_terracotta".into(),
+                tile_alt_slab: "bamboo_slab".into(),
+                tile_alt_stair: "bamboo_stairs".into(),
+                tile_alt_full: "yellow_terracotta".into(),
+                trim_slab: "bamboo_slab".into(),
+                trim_stair: "bamboo_stairs".into(),
+                trim_full: "raw_gold_block".into(),
+                ridge_full: "yellow_terracotta".into(),
+                ridge_accent: "raw_gold_block".into(),
                 wangban_full: "spruce_planks".into(),
                 eave_rafter_log: "stripped_mangrove_log".into(),
                 fly_rafter_log: "stripped_dark_oak_log".into(),
                 purlin_log: "stripped_mangrove_log".into(),
-                rafter_tip_slab: "smooth_quartz_slab".into(),
+                rafter_tip_slab: "dark_oak_slab".into(),
                 wadang_trapdoor: "bamboo_trapdoor".into(),
                 gable_wall: "red_terracotta".into(),
-                gable_frame: "gold_block".into(),
+                gable_frame: "stripped_mangrove_wood".into(),
                 ceiling_beam: "mangrove_planks".into(),
                 ceiling_panel: "spruce_planks".into(),
-                ceiling_accent: "lapis_block".into(),
+                ceiling_accent: "dark_prismarine".into(),
             },
-            // Shanxi glazed jade — unified oxidized copper jade roof field + amber glazed trim!
+            // Shanxi glazed jade — unified oxidized copper jade roof field + muted aged copper trim!
             _ => Self {
                 tile_field_slab: "waxed_oxidized_cut_copper_slab".into(),
                 tile_field_stair: "waxed_oxidized_cut_copper_stairs".into(),
@@ -1167,22 +1169,22 @@ impl EastAsianPalette {
                 tile_alt_slab: "dark_prismarine_slab".into(),
                 tile_alt_stair: "dark_prismarine_stairs".into(),
                 tile_alt_full: "dark_prismarine".into(),
-                trim_slab: "waxed_cut_copper_slab".into(),
-                trim_stair: "waxed_cut_copper_stairs".into(),
-                trim_full: "waxed_cut_copper".into(),
-                ridge_full: "waxed_oxidized_cut_copper".into(),
-                ridge_accent: "gold_block".into(),
+                trim_slab: "waxed_weathered_cut_copper_slab".into(),
+                trim_stair: "waxed_weathered_cut_copper_stairs".into(),
+                trim_full: "waxed_weathered_cut_copper".into(),
+                ridge_full: "dark_prismarine".into(),
+                ridge_accent: "raw_gold_block".into(),
                 wangban_full: "dark_oak_planks".into(),
                 eave_rafter_log: "stripped_spruce_log".into(),
                 fly_rafter_log: "stripped_dark_oak_log".into(),
                 purlin_log: "stripped_mangrove_log".into(),
-                rafter_tip_slab: "smooth_quartz_slab".into(),
+                rafter_tip_slab: "dark_oak_slab".into(),
                 wadang_trapdoor: "bamboo_trapdoor".into(),
                 gable_wall: "dark_prismarine".into(),
-                gable_frame: "waxed_cut_copper".into(),
+                gable_frame: "stripped_mangrove_wood".into(),
                 ceiling_beam: "mangrove_planks".into(),
                 ceiling_panel: "spruce_planks".into(),
-                ceiling_accent: "blue_wool".into(),
+                ceiling_accent: "dark_prismarine".into(),
             },
         };
         let ov = |dst: &mut String, k: &str| {
@@ -1470,6 +1472,17 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
         // Base sheathing reference height (from un-ribbed continuous curve `yf`)
         let y_base_half = (yf * 2.0).round() * 0.5;
         let yi_base = y_base_half.floor() as i32;
+
+        // v1.2.1 Roof Poke-Through Guard: shave stray 1..3-block parapets/corner pillars protruding
+        // directly through the curved roof slope while 100% preserving tall upper stories (y+4 solid) & trees!
+        if j_bool(args, "clear_above", true) && world.get_id(wx, yi_base + 4, wz) == 0 {
+            for yc in (yi_base + 1)..=(yi_base + 3) {
+                let cid = world.get_id(wx, yc, wz);
+                if cid != 0 && !is_foliage_block(world, cid) {
+                    world.set_id(wx, yc, wz, 0);
+                }
+            }
+        }
 
         // Neighbor minimum base height guarantees continuous watertight `望板` vertical skirt!
         let mut min_nb_y = yi_base;

@@ -108,7 +108,7 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
         assert len(tools_res["result"]["tools"]) == 49, f"Expected 49 MCP tools, got {len(tools_res['result']['tools'])}"
 
         weak_tools_res = mcp_call({"jsonrpc": "2.0", "id": 30, "method": "tools/list", "params": {}}, q="?profile=weak")
-        assert len(weak_tools_res["result"]["tools"]) == 12, f"Expected 12 Weak Mode tools, got {len(weak_tools_res['result']['tools'])}"
+        assert len(weak_tools_res["result"]["tools"]) == 13, f"Expected 13 Weak Mode tools, got {len(weak_tools_res['result']['tools'])}"
         mcp_call({"jsonrpc": "2.0", "id": 31, "method": "tools/call", "params": {"name": "ouranos_fill_box", "arguments": {"world_id": "mac_wk", "x0": -4, "y0": 64, "z0": -4, "x1": 4, "y1": 72, "z1": 4, "block": "stone_bricks", "hollow": True}}}, q="?profile=weak")
         blk_res = mcp_call({"jsonrpc": "2.0", "id": 32, "method": "tools/call", "params": {"name": "ouranos_export_world", "arguments": {"world_id": "mac_wk", "format": "litematic", "name": "blocked"}}}, q="?profile=weak")
         assert "INCOMPLETE_CRAFT" in blk_res["result"]["content"][0]["text"], f"Weak Mode gate should block flat box export: {blk_res}"
@@ -121,7 +121,7 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
         seed_j = json.loads(seed_res["result"]["content"][0]["text"])
         assert seed_j.get("ok") is True and seed_j.get("installed_count", 0) == 6, f"seed_starter_library failed: {seed_j}"
 
-        print("  [MACOS SMOKE TEST] PASS! Universal Metal binary + DRM-FREE UNLOCKED + v1.2.0 Weak Mode (?profile=weak 12 tools + craft gate) + 6 Starter Seeds + 49 MCP tools verified!")
+        print("  [MACOS SMOKE TEST] PASS! Universal Metal binary + DRM-FREE UNLOCKED + v1.2.1 Zero-Sample Weak Mode (?profile=weak 13 tools + craft gate) + 6 Starter Seeds + 49 MCP tools verified!")
     finally:
         proc.terminate()
         try:
@@ -166,7 +166,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranos macOS Universal DRM-Free Release")
-    parser.add_argument("--version", default="1.2.0")
+    parser.add_argument("--version", default="1.2.1")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 

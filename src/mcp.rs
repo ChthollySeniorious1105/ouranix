@@ -729,7 +729,6 @@ pub fn tools_manifest() -> Value {
                 "properties": {
                     "world_id": { "type": "string" },
                     "agent_id": { "type": "string" },
-                    "preset": { "type": "string", "enum": ["stone_weathering", "courtyard_dress", "plaster_weathering", "timber_weathering"], "description": "Optional v1.2.0 1-call weathering / courtyard dressing preset (auto-expands clumped palette + baked AO)" },
                     "shape": { "type": "string", "enum": ["box", "sphere", "world"] },
                     "bounds": { "type": "array", "items": { "type": "integer" }, "description": "Optional [x0,y0,z0,x1,y1,z1]" },
                     "x0": { "type": "integer" }, "y0": { "type": "integer" }, "z0": { "type": "integer" },
@@ -1746,14 +1745,13 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
             }
         }
         "ouranos_replace_blocks" => {
-            let has_preset = obj.get("preset").and_then(|v| v.as_str()).map(|s| !s.trim().is_empty()).unwrap_or(false);
             let solve_only = obj.get("solve_palette_only").and_then(|v| v.as_bool()).unwrap_or(false);
             let has_grad_mode = obj.contains_key("gradient_mode") || obj.contains_key("gradient_stops");
             let has_to = obj.contains_key("to") || obj.contains_key("to_palette");
             let has_bad = ["old", "new", "source", "target", "find", "replace"]
                 .into_iter()
                 .any(|k| obj.contains_key(k));
-            if !has_preset && !solve_only && !has_grad_mode && !has_to && has_bad {
+            if !solve_only && !has_grad_mode && !has_to && has_bad {
                 return Err(
                     "Invalid args for 'ouranos_replace_blocks': use 'from' and 'to' (or 'to_palette') instead of old/new/source/target. Example: {\"bounds\": [-10, 64, -10, 10, 80, 10], \"from\": \"stone_bricks\", \"to_palette\": [\"stone_bricks\", \"mossy_stone_bricks\", \"cracked_stone_bricks\"]}"
                         .to_string(),
@@ -6815,7 +6813,7 @@ mod tests {
             .unwrap();
             assert_eq!(full_list["result"]["tools"].as_array().unwrap().len(), 49);
 
-            // 2. Weak profile returns 12 ultra-compact tools (<12 KB)
+            // 2. Weak profile returns 13 ultra-compact tools (<12.5 KB)
             let weak_list = handle_mcp_payload_with_profile(
                 st.clone(),
                 json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }),
@@ -6824,7 +6822,7 @@ mod tests {
             )
             .await
             .unwrap();
-            assert_eq!(weak_list["result"]["tools"].as_array().unwrap().len(), 12);
+            assert_eq!(weak_list["result"]["tools"].as_array().unwrap().len(), 13);
             assert!(serde_json::to_string(&weak_list).unwrap().len() < 12_500);
 
             // 3. In Weak profile, building only a flat box gets `_weak_coach` AND blocks export!
@@ -6900,7 +6898,7 @@ mod tests {
             let _ = execute_tool_with_profile(
                 st.clone(),
                 "ouranos_replace_blocks",
-                &json!({ "world_id": "wk2", "preset": "stone_weathering", "bounds": [-12, 64, -12, 12, 82, 12] }),
+                &json!({ "world_id": "wk2", "from": "stone_bricks", "to_palette": ["deepslate_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "stone_bricks", "andesite"], "gradient_mode": "macro_tripartite", "only_exposed": true, "exclude_gravity": true, "bounds": [-12, 64, -12, 12, 82, 12] }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
             )

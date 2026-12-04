@@ -3011,7 +3011,7 @@ async fn mcp_get_handler(State(st): State<Arc<AppState>>, headers: HeaderMap) ->
             "protocolVersions": ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"],
             "defaultProfile": crate::weak_mode::default_profile().as_str(),
             "toolsCount": 49,
-            "weakToolsCount": 12
+            "weakToolsCount": 13
         })),
     )
         .into_response()

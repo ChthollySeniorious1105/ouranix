@@ -1,31 +1,21 @@
 ---
 name: ouranos_weak
-description: Ouranos v1.2.0 Weak-Model Guided Minecraft Java Building Skill (DeepSeek-Flash / Qwen-Flash / Gemini Flash-Lite / GLM / Llama). Enforces the 12-tool Weak Profile (`?profile=weak`), high-detail 3D sculpted compilers, 1-call weathering presets, and mandatory 6-stage `audit_craft` delivery gate so fast/weak models never ship flat grey boxes, detached floating caps, or barren grounds.
+description: Ouranos v1.2.1 Universal Weak-Model Guided Skill (`?profile=weak`). Zero hardcoded architectural samples or block palettes — equips fast/lightweight models with a clean 13-tool surface, an objective 6-stage craft checklist, and numerical `audit_craft` self-verification so the model thinks independently and delivers refined, zero-defect builds in ANY style.
 ---
 
-# Ouranos v1.2.0 Weak-Model 6-Stage Build Protocol (`?profile=weak`)
+# Ouranos v1.2.1 Weak-Model Guided Protocol (`?profile=weak`)
 
-Connect your MCP client to `http://127.0.0.1:7860/mcp?profile=weak` (or launch `start_artismix_weak.bat`).
-Ouranos automatically enforces a 6-stage architectural craft pipeline and appends `_weak_coach.next_required_call` to every tool response. **ALWAYS follow `_weak_coach` until `progress == "6/6"` and `audit_craft.verdict == "PASS"`!**
+Connect your MCP client to `http://127.0.0.1:7860/mcp?profile=weak` (or launch `start_artismix_weak.bat` / `start_artismix_weak.command`).
 
-## Hard Rules (Never Violate)
-1. **NEVER build main keeps, houses, towers, or castle walls with plain `ouranos_fill_box`** — flat hollow cubes will be rejected with `FLAT_MONOLITHIC_WALL`!
-2. **ALWAYS use `ouranos_build_structure`** for architecture:
-   - Main keep / hall: `kind="hall_box"` (`style="medieval"` or `"classic"`, Weak Mode auto-enables `detail_level="high"` → stepped plinth, projecting buttresses, recessed framed windows, machicolations, warm lanterns!)
-   - Towers: `kind="cyl_tower"` + `kind="roof_spire"` (tapered iron/wall finial, zero chunky gold dots)
-   - Castle / courtyard walls: `kind="courtyard_wall"` (3-block thick walkable rampart + buttress piers + twin-pier gatehouse arch)
-   - Curved East-Asian roofs: `kind="east_asian_roof"` (`watertight=true`) or pitched roofs `kind="roof_hip"` / `kind="roof_gable"` / `kind="parametric_roof"`
-   - Interiors: `kind="interior_structure"` (`furnish=true`, `room_type="main_hall"|"teahouse"|"library"|"bedroom"|"tavern"`)
-   - Trees & garden: `kind="tree"` (`species="oak"|"bonsai_pine"|"willow"|"cherry"|"maple"|"ginkgo"|"alpine_spruce"|"cypress"`), `kind="garden_path"`, `kind="garden_rock"`, `kind="waterfall"`, `kind="garden_bridge"`
-3. **NEVER leave monotone walls or bare cobblestone deserts** — ALWAYS run `ouranos_replace_blocks` with 1-call presets:
-   - Walls/towers: `preset="stone_weathering"` (or `"plaster_weathering"` / `"timber_weathering"`)
-   - Flat courtyard ground: `preset="courtyard_dress"`
-4. **NEVER skip Stage S6** — ALWAYS run `ouranos_resolve_world` → `ouranos_inspect_region(mode="audit_craft")` → fix EVERY item in `next_tool_calls` until `verdict == "PASS"` (`0` floating clusters, `0` leaks, relief & weathering passed) → inspect 1 `ouranos_capture_camera(preset="turnaround", quality="cinematic")` → export!
+## Core Principle: Design Everything Yourself
+- **Invent your own cohesive concept** before placing blocks: choose the architectural culture/era, spatial layout (primary structure + secondary wings/pavilions/courtyards), roof geometry, wall/trim/pillar/roof color palette (use `ouranos_list_mod_blocks` if unsure of real MC block IDs), and matching climate/biome flora.
+- **Never copy generic plain cubes**: use `ouranos_build_structure` for main structures, roofs, towers, walls, interiors, and botanical landscapes (Weak Mode automatically enables `detail_level="high"`, `furnish=true`, and `watertight=true` while deriving every stair/slab/coping block strictly from YOUR chosen materials!).
+- **Set `crenellated=true` ONLY when building fortified castles/walls**; leave `crenellated=false` (default) for civilian/garden/palace/modern perimeter walls so you get clean overhanging coping roofs derived from your chosen `cap` material.
 
-## Standard 6-Stage Sequence (Copy & Adapt Parameters)
-1. **S1 Site & Ground**: `ouranos_new_world` → `ouranos_sculpt_terrain(profile="hill", rx=44, rz=44, center_plaza_r=22, center_plaza_y=64)` + `ouranos_build_structure(kind="garden_path", ...)` (or `ouranos_replace_blocks(preset="courtyard_dress")` if stone courtyard).
-2. **S2 Massing & Roof**: Build primary `hall_box` + secondary wings/towers (`cyl_tower` + `roof_spire` / `roof_hip` / `east_asian_roof`) + `courtyard_wall` at staggered heights for a stepped skyline.
-3. **S3 3D Facade Relief**: Verified automatically when using `hall_box`/`cyl_tower`/`courtyard_wall`/`cga_facade` + optional `ouranos_template(action="search_details"|"place_detail")` for banners, lamps, dormers, fountains.
-4. **S4 Weathering & Baked AO**: `ouranos_replace_blocks(preset="stone_weathering", bounds=<live_bounds>)`.
-5. **S5 Landscape, Lighting & Interior**: Plant 2–4 custom `tree`s outside walls (`oak`/`cypress`/`bonsai_pine`/`cherry`), add `interior_structure(furnish=true)` inside main halls, place extra `lantern` accents at gates/courtyard.
-6. **S6 Zero-Defect Gate & Export**: `ouranos_resolve_world()` → `ouranos_inspect_region(mode="audit_floating", auto_remove_max_size=16)` (if floating > 0) → `ouranos_inspect_region(mode="audit_craft")` → verify `verdict == "PASS"` → `ouranos_capture_camera(preset="turnaround", quality="cinematic")` → `ouranos_export_world(format="litematic")`.
+## Mandatory 6-Stage Craft Flow (Follow `_weak_coach` to `6/6`)
+1. **S1 Site & Ground**: Ground the build naturally with `ouranos_sculpt_terrain`, plinths, or paths (`garden_path`) — never leave a flat monotone slab desert.
+2. **S2 Massing & Roof**: Compose staggered multi-height volumes and roofs that match your theme and align cleanly at `y` (never overlap roofs with random pillars).
+3. **S3 3D Facade Relief**: Ensure real depth (pilasters, recessed framed windows, eaves, belt courses, or `ouranos_template` micro-details).
+4. **S4 Material Weathering & Shading**: Call `ouranos_replace_blocks` on major surfaces using **3–5 harmonious tonal/weathered blocks you choose yourself** (`to_palette` or CIELAB `gradient_stops`) with `gradient_mode="baked_ao"` or `"macro_tripartite"`, `only_exposed=true`, `exclude_gravity=true`.
+5. **S5 Landscape, Lighting & Interior**: Add climate-appropriate custom botanical `tree`s / rocks / water, furnish interiors (`interior_structure(furnish=true)`), and place atmospheric lighting (`>= 4` sources).
+6. **S6 Zero-Defect Verification**: Call `ouranos_resolve_world()` → `ouranos_inspect_region(mode="audit_craft")` → resolve every reported defect (floating clusters, leaks, flat walls, monotone surfaces) until `verdict == "PASS"` → visually inspect via `ouranos_capture_camera(preset="turnaround", quality="vanilla")` (color check) / `"cinematic"` → export via `ouranos_export_world`.

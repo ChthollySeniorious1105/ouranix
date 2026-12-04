@@ -1434,7 +1434,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.1.0", port: int =
         assert "gestalt_metrics" in perc_j and "silhouette" in perc_j and "scale_anchors" in perc_j, f"audit_perception failed: {perc_j}"
         print(f"  [PRO v1.1.0 MORPHOGEN AUDIT] PASS! 7-Dim L1 (by_terrain+by_culture) + {l2_v11_j['total_catalog']} L2 Atoms (pragmatic_cues={l2_v11_j['total_matched']}) + 16 Prototypes + Morphogen Schema Build (hash={ms_j['deterministic_hash']}) + audit_perception ({perc_j['perception_score']}/{perc_j['perception_grade']}, closure={perc_j['gestalt_metrics']['closure_ratio']}, occ={perc_j['gestalt_metrics']['occlusion_ratio']}, IoU={perc_j['silhouette']['silhouette_iou']}) verified!")
 
-        # ── Pro v1.2.0 Weak-Model Guided Profile (`?profile=weak`) + `audit_craft` Gate Verification ──
+        # ── Pro v1.2.1 Zero-Sample Weak-Model Guided Profile (`?profile=weak`) + `audit_craft` Gate Verification ──
         def mcp_weak(method: str, params: dict, req_id: int = 900) -> dict:
             req = urllib.request.Request(
                 f"http://127.0.0.1:{port}/mcp?profile=weak",
@@ -1447,7 +1447,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.1.0", port: int =
         wk_tl = mcp_weak("tools/list", {}, 901)
         wk_tools = wk_tl["result"]["tools"]
         wk_chars = len(json.dumps(wk_tl, ensure_ascii=False))
-        assert len(wk_tools) == 12 and wk_chars < 12500, f"Expected 12 compact weak tools <12500 chars, got {len(wk_tools)} ({wk_chars})"
+        assert len(wk_tools) == 13 and wk_chars < 12500, f"Expected 13 compact weak tools <12500 chars, got {len(wk_tools)} ({wk_chars})"
 
         # Flat grey box MUST be blocked on export in ?profile=weak!
         mcp_weak("tools/call", {"name": "ouranos_fill_box", "arguments": {"world_id": "wf-v120-bad", "x0": -6, "y0": 64, "z0": -6, "x1": 6, "y1": 74, "z1": 6, "block": "stone_bricks", "hollow": True}}, 902)
@@ -1455,11 +1455,11 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.1.0", port: int =
         assert "INCOMPLETE_CRAFT" in r_blk["result"]["content"][0]["text"], f"Weak Mode must block flat box export: {r_blk}"
 
         # 6-stage sculpted build via ?profile=weak MUST pass audit_craft & allow export!
-        mcp_weak("tools/call", {"name": "ouranos_new_world", "arguments": {"world_id": "wf-v120-ok", "name": "WeakSmokeCastle"}}, 904)
+        mcp_weak("tools/call", {"name": "ouranos_new_world", "arguments": {"world_id": "wf-v120-ok", "name": "WeakSmokeBuild"}}, 904)
         mcp_weak("tools/call", {"name": "ouranos_sculpt_terrain", "arguments": {"world_id": "wf-v120-ok", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63}}, 905)
-        r_hb = mcp_weak("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "hall_box", "style": "medieval", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 13, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks"}}, 906)
+        r_hb = mcp_weak("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 13, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks"}}, 906)
         assert "_weak_coach" in r_hb["result"]["content"][0]["text"]
-        mcp_weak("tools/call", {"name": "ouranos_replace_blocks", "arguments": {"world_id": "wf-v120-ok", "preset": "stone_weathering", "bounds": [-12, 64, -12, 12, 82, 12]}}, 907)
+        mcp_weak("tools/call", {"name": "ouranos_replace_blocks", "arguments": {"world_id": "wf-v120-ok", "from": "stone_bricks", "to_palette": ["deepslate_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "stone_bricks", "andesite"], "gradient_mode": "macro_tripartite", "only_exposed": True, "exclude_gravity": True, "bounds": [-12, 64, -12, 12, 82, 12]}}, 907)
         mcp_weak("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "tree", "species": "oak", "x": -14, "y": 64, "z": 12, "h": 10}}, 908)
         mcp_weak("tools/call", {"name": "ouranos_resolve_world", "arguments": {"world_id": "wf-v120-ok"}}, 909)
         mcp_weak("tools/call", {"name": "ouranos_inspect_region", "arguments": {"world_id": "wf-v120-ok", "mode": "audit_floating", "auto_remove_max_size": 12}}, 910)
@@ -1468,7 +1468,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.1.0", port: int =
         assert craft_j["verdict"] == "PASS", f"6-stage weak build must PASS audit_craft: {craft_j}"
         r_ok_exp = mcp_weak("tools/call", {"name": "ouranos_export_world", "arguments": {"world_id": "wf-v120-ok", "format": "litematic", "name": "weak_smoke_ok"}}, 912)
         assert "INCOMPLETE_CRAFT" not in r_ok_exp["result"]["content"][0]["text"], f"Weak export should pass after 6 stages: {r_ok_exp}"
-        print(f"  [PRO v1.2.0 WEAK-MODE AUDIT] PASS! ?profile=weak (12 tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({craft_j['craft_score']}/{craft_j['craft_grade']}) verified!")
+        print(f"  [PRO v1.2.1 WEAK-MODE AUDIT] PASS! ?profile=weak (13 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({craft_j['craft_score']}/{craft_j['craft_grade']}) verified!")
 
         # Clean up smoke test exports, projects, mods, library, resourcepacks, then seed the 6 clean Level-3 Starter Assets!
         for sub in ("exports", "projects", "mods", "library", "resourcepacks"):
@@ -1491,7 +1491,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.1.0", port: int =
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranos DRM-Free Release")
-    parser.add_argument("--version", default="1.2.0")
+    parser.add_argument("--version", default="1.2.1")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 

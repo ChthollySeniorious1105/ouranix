@@ -1,8 +1,8 @@
 [package]
 name = "ouranos"
-version = "1.1.4"
+version = "1.2.0"
 edition = "2024"
-description = "Ouranos v1.1.4 Pro — Custom Botanical Trees & Organic Landscape Engine (true-skeleton bonsai pine/willow/cherry/maple/ginkgo/spruce/bamboo/palm + Taihu rockeries + tiered waterfalls + feathered garden paths & arch/zigzag bridges), Semantic Room Soft-Furnishing, Persistent Local Config, Artismix 3D Audit Red-Box Highlighter & Built-in Ore UI Manual, Hardware GPU-Accelerated MC Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3), 49-Tool MCP Server & Artismix 3D Viewport"
+description = "Ouranos v1.2.0 Pro — Dual-Profile Engine (Flagship 49-Tool MCP + Weak-Model Guided 12-Tool Mode `?profile=weak` with Forced 6-Stage Craft Coach & `audit_craft` Gate), Sculpted High-Detail Castle/Tower/Rampart Compilers, 1-Call Weathering Presets, Botanical Trees & Landscape Engine, Botanical-Safe Enclosure Audit, Self-Healing MCP Errors & Auto-Dedup Renders (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
 
 [[bin]]
 name = "ouranos"

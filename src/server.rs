@@ -5,7 +5,7 @@ use crate::export_mca::{
 use crate::import_world::{apply_ovox_bytes, import_schematic_bytes, inspect_schematic_header, ImportOptions};
 use crate::mapart::{build_mapart_in_world, preview_mapart, MapArtConfig};
 use crate::mc_version::{normalize_mod_loader, McVersion};
-use crate::mcp::{execute_tool, handle_mcp_payload};
+use crate::mcp::{execute_tool, handle_mcp_payload_with_profile};
 use crate::mesher::{mesh_chunks_parallel, mesh_lod_superchunk_binary, render_minimap_png};
 use crate::projects::{now_unix, sanitize_world_id, WorkflowEntry, WorkflowManager};
 use crate::resolve::resolve_world;
@@ -301,6 +301,7 @@ struct WorldQuery {
     world: Option<String>,
     label: Option<String>,
     size: Option<u32>,
+    profile: Option<String>,
     #[serde(rename = "sessionId")]
     session_id: Option<String>,
 }
@@ -3001,11 +3002,16 @@ async fn mcp_get_handler(State(st): State<Arc<AppState>>, headers: HeaderMap) ->
             "version": env!("CARGO_PKG_VERSION"),
             "transports": {
                 "streamable_http": format!("http://127.0.0.1:{}/mcp", st.port),
+                "streamable_http_weak": format!("http://127.0.0.1:{}/mcp?profile=weak", st.port),
                 "legacy_sse": format!("http://127.0.0.1:{}/sse", st.port),
-                "stdio": format!("ouranos mcp-stdio --port {}", st.port)
+                "legacy_sse_weak": format!("http://127.0.0.1:{}/sse?profile=weak", st.port),
+                "stdio": format!("ouranos mcp-stdio --port {}", st.port),
+                "stdio_weak": format!("ouranos mcp-stdio --port {} --profile weak", st.port)
             },
             "protocolVersions": ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"],
-            "toolsCount": 49
+            "defaultProfile": crate::weak_mode::default_profile().as_str(),
+            "toolsCount": 49,
+            "weakToolsCount": 12
         })),
     )
         .into_response()
@@ -3059,7 +3065,9 @@ async fn mcp_http_handler(
         && !accept.contains("application/json")
         && !accept.contains("*/*");
 
-    match handle_mcp_payload(st, req, q.world.as_deref()).await {
+    let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
+        .unwrap_or_else(crate::weak_mode::default_profile);
+    match handle_mcp_payload_with_profile(st, req, q.world.as_deref(), eff_profile).await {
         Some(resp) => {
             if let Some(pv) = resp
                 .get("result")
@@ -3097,10 +3105,14 @@ async fn mcp_sse_handler(
     if let Ok(mut map) = st.sse_sessions.write() {
         map.insert(sid.clone(), tx);
     }
-    let endpoint_url = match q.world.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(w) => format!("/messages?sessionId={}&world={}", sid, w),
-        None => format!("/messages?sessionId={}", sid),
-    };
+    let mut ep_qs = format!("sessionId={}", sid);
+    if let Some(w) = q.world.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        ep_qs.push_str(&format!("&world={}", w));
+    }
+    if let Some(p) = q.profile.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        ep_qs.push_str(&format!("&profile={}", p));
+    }
+    let endpoint_url = format!("/messages?{}", ep_qs);
     let guard = SseSessionGuard {
         sid,
         sessions: st.sse_sessions.clone(),
@@ -3133,7 +3145,9 @@ async fn mcp_messages_handler(
 ) -> Response {
     let h = cors_headers();
     let sid = q.session_id.clone();
-    let resp_opt = handle_mcp_payload(st.clone(), req, q.world.as_deref()).await;
+    let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
+        .unwrap_or_else(crate::weak_mode::default_profile);
+    let resp_opt = handle_mcp_payload_with_profile(st.clone(), req, q.world.as_deref(), eff_profile).await;
     if let Some(resp) = resp_opt {
         if let Some(ref s) = sid {
             let tx_opt = st.sse_sessions.read().ok().and_then(|m| m.get(s).cloned());

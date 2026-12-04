@@ -1,13 +1,15 @@
-# Ouranos v1.1.4 全主流 MCP 客户端 / CLI / Harness 接入指南
+# Ouranos v1.2.0 全主流 MCP 客户端 / CLI / Harness 接入指南
 
 启动引擎后，打开实时 3D 视口：**http://127.0.0.1:7860/**  
-Ouranos 原生同时提供 **三大通用 MCP 传输协议**，不绑定任何单一客户端，支持所有兼容 MCP 协议（`2024-11-05` / `2025-03-26` / `2025-06-18` / `2025-11-25`）的 AI CLI、IDE 与 Agent Harness：
+Ouranos v1.2.0 同时支持 **旗舰模型完整版（49 工具，默认 `/mcp`）** 与 **弱模型引导版（12 工具 + 6 工序强制工艺门，`/mcp?profile=weak`）**，互不干扰：
 
-| 传输方式 | 端点 / 命令 | 适用客户端举例 |
+| 模式 / 传输方式 | 端点 / 命令 | 适用模型与客户端 |
 | :--- | :--- | :--- |
-| **Streamable HTTP** | `http://127.0.0.1:7860/mcp` | Claude Code、OpenAI Codex CLI、Cursor、Windsurf、Gemini CLI、OpenCode、VS Code Copilot、Cline / Roo Code / Kilo Code、Cherry Studio、Trae、Antigravity |
-| **Legacy SSE（2024-11-05）** | `http://127.0.0.1:7860/sse` | 旧版 Cursor/Windsurf、Cline/Roo SSE 模式、Cherry Studio SSE、Dify、n8n、Continue、LibreChat、Open WebUI |
-| **Stdio Bridge** | `ouranos mcp-stdio --port 7860` | Claude Desktop、Zed、Continue、及任意仅支持 Stdio 的本地 CLI / Harness（同时兼容换行 JSON 与 `Content-Length` 帧） |
+| **旗舰模式 · Streamable HTTP** | `http://127.0.0.1:7860/mcp` | Claude Opus/Sonnet、Gemini Pro、GPT-5 等旗舰模型（完整 49 工具，零干预） |
+| **弱模型模式 · Streamable HTTP（v1.2.0）** | `http://127.0.0.1:7860/mcp?profile=weak` | DeepSeek-Flash、Qwen-Flash、Gemini Flash-Lite、GLM、Llama 等轻量/弱模型（12 精简工具 + 高精立面默认 + 6 工序强制门禁，见 `configs/weak_model_http_mcp.json`） |
+| **弱模型模式 · 一键双击启动（Win）** | `start_artismix_weak.bat`（`--profile weak`） | 适合不支持在 MCP URL 里带 `?profile=weak` 参数的客户端 |
+| **Legacy SSE（2024-11-05）** | `http://127.0.0.1:7860/sse`（弱模型：`?profile=weak`） | 旧版 Cursor/Windsurf、Cline/Roo SSE、Cherry Studio SSE、Dify、n8n、Continue |
+| **Stdio Bridge** | `ouranos mcp-stdio --port 7860`（弱模型加 `--profile weak`） | Claude Desktop、Zed、Continue 等仅支持 Stdio 的客户端 |
 
 > 命令行随时运行 `ouranos.exe setup all`（macOS：`./ouranos setup all`）或 `ouranos.exe setup <客户端名>` 打印带本机路径的配置片段；也可在 Artismix 左上角抽屉底部直接下拉一键复制。
 

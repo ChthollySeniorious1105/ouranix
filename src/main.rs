@@ -43,6 +43,7 @@ mod variants;
 mod vector_search;
 mod vision;
 mod vision_v2;
+mod weak_mode;
 mod world;
 
 use clap::{Parser, Subcommand};
@@ -74,6 +75,9 @@ enum Commands {
         /// Disable automatic hardware GPU compute offload and force pure CPU Rayon fallback
         #[arg(long, default_value_t = false)]
         no_gpu: bool,
+        /// Default MCP tool profile: `full` (49 tools for flagship models) or `weak` (12-tool guided 6-stage mode for DeepSeek-Flash / Qwen-Flash / weak models). Always overridable per-URL via ?profile=full|weak.
+        #[arg(long, default_value = "full")]
+        profile: String,
     },
     /// Run MCP Stdio transport bridge (supports newline-JSON & Content-Length framing for any Stdio MCP harness)
     McpStdio {
@@ -84,6 +88,9 @@ enum Commands {
         /// Optional dedicated workflow/world ID so multiple agents build in parallel!
         #[arg(long)]
         world: Option<String>,
+        /// Optional MCP profile override (`full` | `weak`)
+        #[arg(long)]
+        profile: Option<String>,
     },
     /// Print ready-to-use MCP configuration snippets (all | claude | codex | cursor | windsurf | gemini | opencode | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio)
     Setup {
@@ -241,8 +248,11 @@ async fn main() {
         port: 7860,
         host: "127.0.0.1".to_string(),
         no_gpu: false,
+        profile: "full".to_string(),
     }) {
-        Commands::Serve { port, host, no_gpu } => {
+        Commands::Serve { port, host, no_gpu, profile } => {
+            let def_prof = weak_mode::McpProfile::parse(Some(&profile)).unwrap_or(weak_mode::McpProfile::Full);
+            weak_mode::set_default_profile(def_prof);
             let assets_dir = root.join("assets");
             let exports_dir = root.join("exports");
             let projects_dir = root.join("projects");
@@ -308,11 +318,13 @@ async fn main() {
                 "CPU Rayon Fallback".to_string()
             };
             println!(
-                "Ouranos v{} Open Source + Artismix running at http://{}/ (MCP HTTP: http://{}/mcp | MCP SSE: http://{}/sse | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
+                "Ouranos v{} Open Source + Artismix running at http://{}/ (MCP HTTP: http://{}/mcp | Weak Mode: http://{}/mcp?profile=weak | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
                 env!("CARGO_PKG_VERSION"),
                 addr,
                 addr,
                 addr,
+                addr,
+                def_prof.as_str(),
                 gpu_label,
                 boot_mod_count,
                 boot_mod_blocks,
@@ -320,13 +332,25 @@ async fn main() {
             );
             axum::serve(listener, app).await.unwrap();
         }
-        Commands::McpStdio { host, port, world } => {
+        Commands::McpStdio { host, port, world, profile } => {
             use tokio::io::AsyncReadExt;
             let mut reader = BufReader::new(tokio::io::stdin());
             let mut stdout = tokio::io::stdout();
-            let path = match world {
-                Some(ref w) if !w.trim().is_empty() => format!("/mcp?world={}", w.trim()),
-                _ => "/mcp".to_string(),
+            let mut qparts: Vec<String> = Vec::new();
+            if let Some(ref w) = world {
+                if !w.trim().is_empty() {
+                    qparts.push(format!("world={}", w.trim()));
+                }
+            }
+            if let Some(ref p) = profile {
+                if !p.trim().is_empty() {
+                    qparts.push(format!("profile={}", p.trim()));
+                }
+            }
+            let path = if qparts.is_empty() {
+                "/mcp".to_string()
+            } else {
+                format!("/mcp?{}", qparts.join("&"))
             };
             let mut line_buf = String::new();
             loop {

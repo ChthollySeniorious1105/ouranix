@@ -956,16 +956,35 @@ fn build_hall_box(world: &mut World, args: &Value) {
     let d = j_i32(args, "d", 14).max(5);
     let floors = j_i32(args, "floors", (h / 5).max(1)).max(1);
     let style = j_str(args, "style", "classic").to_lowercase();
+    let high_detail = j_str(args, "detail_level", "").eq_ignore_ascii_case("high")
+        || j_str(args, "detail_level", "").eq_ignore_ascii_case("sculpted")
+        || matches!(style.as_str(), "medieval" | "fortress" | "keep");
     let bay = j_i32(args, "bay_step", 4).max(3);
     let door_side = j_str(args, "door_side", "south").to_lowercase();
     let arch_door = j_str(args, "arch_door", "semicircle").to_lowercase();
 
     let wall_s = j_str(args, "wall", "calcite");
     let trim_s = j_str(args, "trim", "smooth_stone");
+    let default_pil = if matches!(style.as_str(), "medieval" | "fortress" | "keep")
+        || wall_s.contains("stone")
+        || wall_s.contains("cobble")
+        || wall_s.contains("deepslate")
+        || wall_s.contains("andesite")
+        || wall_s.contains("brick")
+    {
+        "polished_deepslate"
+    } else {
+        "quartz_pillar"
+    };
+    let pil_s = j_str(args, "pillar", default_pil);
     let wall = world.palette.get_or_insert(wall_s);
     let wall_alt = world.palette.get_or_insert(j_str(args, "wall_alt", wall_s));
     let fnd = world.palette.get_or_insert(j_str(args, "foundation", "deepslate_bricks"));
-    let pil = world.palette.get_or_insert(&format!("{}[axis=y]", j_str(args, "pillar", "quartz_pillar")));
+    let pil = if pil_s.contains("pillar") || pil_s.contains("log") {
+        world.palette.get_or_insert(&format!("{}[axis=y]", pil_s))
+    } else {
+        world.palette.get_or_insert(pil_s)
+    };
     let trim = world.palette.get_or_insert(trim_s);
     let win = world.palette.get_or_insert(j_str(args, "window", "light_blue_stained_glass"));
     let glow = world.palette.get_or_insert(j_str(args, "glow", "ochre_froglight"));
@@ -1191,6 +1210,81 @@ fn build_hall_box(world: &mut World, args: &Value) {
             put(world, uc + dw + 1, y0 + 3, 2, lan);
         }
     }
+
+    // v1.2.0 High-Detail Sculpted Relief Pass (stepped batter plinth + corner buttresses +
+    // corbeled machicolations/parapet battlements + perimeter warm lanterns!)
+    if high_detail && style != "modern_glass" {
+        let wall_base_n = world.palette.vis(fnd).base_name.clone();
+        let (fst, fsl) = world.palette.stair_slab_pair(&wall_base_n);
+        let fst_n = world.palette.get_or_insert(&format!("{}[facing=north,half=bottom]", fst));
+        let fst_s = world.palette.get_or_insert(&format!("{}[facing=south,half=bottom]", fst));
+        let fst_e = world.palette.get_or_insert(&format!("{}[facing=east,half=bottom]", fst));
+        let fst_w = world.palette.get_or_insert(&format!("{}[facing=west,half=bottom]", fst));
+        let fsl_b = world.palette.get_or_insert(&format!("{}[type=bottom]", fsl));
+        let batt_wall = world.palette.get_or_insert(j_str(args, "battlement_wall", "stone_brick_wall"));
+        let lan_hang = world.palette.get_or_insert("lantern[hanging=true]");
+        let cren = j_bool(args, "crenellated", matches!(style.as_str(), "medieval" | "fortress" | "keep"));
+
+        // 1. Stepped outer plinth apron around all 4 sides
+        for x in (x0 - 1)..=(x1 + 1) {
+            world.set_id_if_air(x, y0, z0 - 2, fst_s);
+            world.set_id_if_air(x, y0, z1 + 2, fst_n);
+            world.set_id_if_air(x, y0 + 1, z0 - 1, fsl_b);
+            world.set_id_if_air(x, y0 + 1, z1 + 1, fsl_b);
+        }
+        for z in (z0 - 1)..=(z1 + 1) {
+            world.set_id_if_air(x0 - 2, y0, z, fst_e);
+            world.set_id_if_air(x1 + 2, y0, z, fst_w);
+            world.set_id_if_air(x0 - 1, y0 + 1, z, fsl_b);
+            world.set_id_if_air(x1 + 1, y0 + 1, z, fsl_b);
+        }
+        // 2. Corner buttress stair caps & warm hanging lanterns under eaves
+        for &(bx, bz) in &[(x0 - 1, z0 - 1), (x1 + 1, z0 - 1), (x0 - 1, z1 + 1), (x1 + 1, z1 + 1)] {
+            for yy in y0..=y1 {
+                world.set_id(bx, yy, bz, if yy <= y0 + 2 { fnd } else { pil });
+            }
+            world.set_id(bx, y1 + 1, bz, trim);
+            if y1 - 2 > y0 + 2 {
+                world.set_id_if_air(bx, y1 - 1, bz + if bz < cz { -1 } else { 1 }, lan_hang);
+            }
+        }
+        // 3. Corbeled Machicolations & Battlements (when medieval/keep or crenellated=true!)
+        if cren {
+            for x in (x0 - 1)..=(x1 + 1) {
+                for &(zz, out_dz, st_inv) in &[(z0 - 1, -1, tst_s), (z1 + 1, 1, tst_n)] {
+                    world.set_id(x, y1, zz, trim);
+                    world.set_id(x, y1, zz + out_dz, st_inv);
+                    world.set_id(x, y1 + 1, zz, trim);
+                    world.set_id(x, y1 + 1, zz + out_dz, trim);
+                    if (x - x0).rem_euclid(2) == 0 || x == x0 - 1 || x == x1 + 1 {
+                        world.set_id(x, y1 + 2, zz + out_dz, trim);
+                        world.set_id(x, y1 + 3, zz + out_dz, fsl_b);
+                    } else {
+                        world.set_id(x, y1 + 2, zz + out_dz, batt_wall);
+                    }
+                }
+            }
+            for z in (z0 - 1)..=(z1 + 1) {
+                for &(xx, out_dx, st_inv) in &[(x0 - 1, -1, tst_e), (x1 + 1, 1, tst_w)] {
+                    world.set_id(xx, y1, z, trim);
+                    world.set_id(xx + out_dx, y1, z, st_inv);
+                    world.set_id(xx, y1 + 1, z, trim);
+                    world.set_id(xx + out_dx, y1 + 1, z, trim);
+                    if (z - z0).rem_euclid(2) == 0 || z == z0 - 1 || z == z1 + 1 {
+                        world.set_id(xx + out_dx, y1 + 2, z, trim);
+                        world.set_id(xx + out_dx, y1 + 3, z, fsl_b);
+                    } else {
+                        world.set_id(xx + out_dx, y1 + 2, z, batt_wall);
+                    }
+                }
+            }
+            for &(bx, bz) in &[(x0 - 2, z0 - 2), (x1 + 2, z0 - 2), (x0 - 2, z1 + 2), (x1 + 2, z1 + 2)] {
+                world.set_id(bx, y1 + 1, bz, trim);
+                world.set_id(bx, y1 + 2, bz, trim);
+                world.set_id(bx, y1 + 3, bz, lan);
+            }
+        }
+    }
 }
 
 fn build_cyl_tower(world: &mut World, args: &Value) {
@@ -1204,12 +1298,30 @@ fn build_cyl_tower(world: &mut World, args: &Value) {
     let ribs = j_i32(args, "ribs", 4);
     let lantern_room = j_bool(args, "lantern_room", false);
     let lantern_h = j_i32(args, "lantern_h", 5).max(4);
+    let high_detail = j_str(args, "detail_level", "").eq_ignore_ascii_case("high")
+        || j_str(args, "detail_level", "").eq_ignore_ascii_case("sculpted");
 
-    let wall = world.palette.get_or_insert(j_str(args, "wall", "stone_bricks"));
+    let wall_s = j_str(args, "wall", "stone_bricks");
+    let wall = world.palette.get_or_insert(wall_s);
     let stripe = world.palette.get_or_insert(j_str(args, "stripe_block", "red_concrete"));
     let fnd = world.palette.get_or_insert(j_str(args, "foundation", "deepslate_bricks"));
     let trim = world.palette.get_or_insert(j_str(args, "trim", "smooth_stone"));
-    let pil = world.palette.get_or_insert(&format!("{}[axis=y]", j_str(args, "pillar", "quartz_pillar")));
+    let default_pil = if wall_s.contains("stone")
+        || wall_s.contains("cobble")
+        || wall_s.contains("deepslate")
+        || wall_s.contains("andesite")
+        || wall_s.contains("brick")
+    {
+        "polished_deepslate"
+    } else {
+        "quartz_pillar"
+    };
+    let pil_s = j_str(args, "pillar", default_pil);
+    let pil = if pil_s.contains("pillar") || pil_s.contains("log") {
+        world.palette.get_or_insert(&format!("{}[axis=y]", pil_s))
+    } else {
+        world.palette.get_or_insert(pil_s)
+    };
     let win = world.palette.get_or_insert(j_str(args, "window", "light_blue_stained_glass"));
     let glow = world.palette.get_or_insert(j_str(args, "glow", "sea_lantern"));
     let fence = world.palette.get_or_insert(j_str(args, "fence", "iron_bars"));
@@ -1299,6 +1411,52 @@ fn build_cyl_tower(world: &mut World, args: &Value) {
                     }
                 }
             }
+        }
+    }
+
+    // v1.2.0 High-Detail Tower Machicolation Crown, Stepped Plinth Ring & Warm Lanterns
+    if high_detail && !lantern_room {
+        let crown_y = y0 + body_h - 1;
+        let rb = r_top + 1.35;
+        let ri = rb.ceil() as i32 + 1;
+        let lan = world.palette.get_or_insert("lantern");
+        let slab_b = world.palette.get_or_insert("stone_brick_slab[type=bottom]");
+        let wall_p = world.palette.get_or_insert("stone_brick_wall");
+        let rp = r_bot + 1.25;
+        let rpi = rp.ceil() as i32 + 1;
+        for dx in -rpi..=rpi {
+            for dz in -rpi..=rpi {
+                let d = ((dx * dx + dz * dz) as f32).sqrt();
+                if d > r_bot + 0.2 && d <= rp + 0.25 {
+                    world.ground_down(cx + dx, y0, cz + dz, fnd, 12);
+                    world.set_id(cx + dx, y0, cz + dz, fnd);
+                    world.set_id_if_air(cx + dx, y0 + 1, cz + dz, slab_b);
+                }
+            }
+        }
+        for dx in -ri..=ri {
+            for dz in -ri..=ri {
+                let d = ((dx * dx + dz * dz) as f32).sqrt();
+                if d >= r_top - 0.6 && d <= rb + 0.3 {
+                    world.set_id(cx + dx, crown_y, cz + dz, trim);
+                    if d >= rb - 0.85 {
+                        world.set_id(cx + dx, crown_y - 1, cz + dz, fnd);
+                        let merlon = (dx + dz).rem_euclid(2) == 0;
+                        world.set_id(cx + dx, crown_y + 1, cz + dz, if merlon { trim } else { wall_p });
+                        if merlon {
+                            world.set_id(cx + dx, crown_y + 2, cz + dz, slab_b);
+                        }
+                    }
+                }
+            }
+        }
+        for &(sdx, sdz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let lx = cx + (sdx as f32 * rb).round() as i32;
+            let lz = cz + (sdz as f32 * rb).round() as i32;
+            world.set_id(lx, crown_y + 2, lz, lan);
+        }
+        for dy in (5..body_h.saturating_sub(2)).step_by(7) {
+            world.set_id(cx, y0 + dy, cz, glow);
         }
     }
 }
@@ -1559,12 +1717,22 @@ fn build_roof_spire(world: &mut World, args: &Value) {
     let r = j_f32(args, "r", 5.5).max(2.5);
     let h = j_i32(args, "h", 16).max(6);
     let shape = j_str(args, "shape", "cone").to_lowercase();
-    let roof = world.palette.get_or_insert(j_str(args, "roof", "deepslate_tiles"));
-    let trim = world.palette.get_or_insert(j_str(args, "trim", "gold_block"));
+    let high_detail = j_str(args, "detail_level", "").eq_ignore_ascii_case("high")
+        || j_str(args, "detail_level", "").eq_ignore_ascii_case("sculpted");
+    let roof_s = j_str(args, "roof", "deepslate_tiles");
+    let roof = world.palette.get_or_insert(roof_s);
+    let trim = world.palette.get_or_insert(j_str(
+        args,
+        "trim",
+        if high_detail { "polished_deepslate" } else { "gold_block" },
+    ));
     let fin_h = j_i32(args, "finial_h", 4);
+    let fin_wall = world.palette.get_or_insert("deepslate_tile_wall");
+    let fin_bar = world.palette.get_or_insert("iron_bars");
+    let fin_rod = world.palette.get_or_insert("lightning_rod");
     for dy in 0..h {
         let t = dy as f32 / (h - 1).max(1) as f32;
-        let rad = if shape == "curved" { r * (1.0 - t).powf(1.45) } else { r * (1.0 - t) };
+        let rad = if shape == "curved" || high_detail { r * (1.0 - t).powf(1.38) } else { r * (1.0 - t) };
         let ri = rad.ceil() as i32 + 1;
         for dx in -ri..=ri {
             for dz in -ri..=ri {
@@ -1573,17 +1741,30 @@ fn build_roof_spire(world: &mut World, args: &Value) {
                 } else {
                     ((dx * dx + dz * dz) as f32).sqrt()
                 };
-                if dist >= rad - 1.1 && dist <= rad + 0.45 {
+                if dist >= rad - 1.25 && dist <= rad + 0.45 {
                     let spiral = shape == "spiral"
                         && rad > 1.2
                         && (((dz as f32).atan2(dx as f32) + dy as f32 * 0.45).rem_euclid(PI)) < 0.35;
-                    world.set_id(cx + dx, y0 + dy, cz + dz, if spiral || dy == 0 || dy == h / 2 { trim } else { roof });
+                    world.set_id(cx + dx, y0 + dy, cz + dz, if spiral || dy == 0 || (!high_detail && dy == h / 2) { trim } else { roof });
                 }
             }
         }
     }
-    for k in 0..fin_h {
-        world.set_id(cx, y0 + h + k, cz, trim);
+    if high_detail {
+        for k in 0..fin_h {
+            let fb = if k == 0 {
+                fin_wall
+            } else if k + 1 == fin_h {
+                fin_rod
+            } else {
+                fin_bar
+            };
+            world.set_id(cx, y0 + h + k, cz, fb);
+        }
+    } else {
+        for k in 0..fin_h {
+            world.set_id(cx, y0 + h + k, cz, trim);
+        }
     }
 }
 
@@ -1847,9 +2028,107 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
     let cap = world.palette.get_or_insert(j_str(args, "cap", "deepslate_tiles"));
     let pil = world.palette.get_or_insert(j_str(args, "pillar", "polished_deepslate"));
     let gate = j_str(args, "gate_side", "south").to_lowercase();
-    let cren = j_bool(args, "crenellated", false);
+    let high_detail = j_str(args, "detail_level", "").eq_ignore_ascii_case("high")
+        || j_str(args, "detail_level", "").eq_ignore_ascii_case("sculpted");
+    let cren = j_bool(args, "crenellated", high_detail);
     let (x0, x1) = (cx - w / 2, cx + (w - 1) / 2);
     let (z0, z1) = (cz - d / 2, cz + (d - 1) / 2);
+
+    if high_detail {
+        let fnd = world.palette.get_or_insert(j_str(args, "foundation", "deepslate_bricks"));
+        let slab = world.palette.get_or_insert("stone_brick_slab[type=bottom]");
+        let mwall = world.palette.get_or_insert("stone_brick_wall");
+        let lan = world.palette.get_or_insert("lantern");
+        let bars = world.palette.get_or_insert("iron_bars");
+        for x in x0..=x1 {
+            for z in z0..=z1 {
+                let dx_edge = (x - x0).min(x1 - x);
+                let dz_edge = (z - z0).min(z1 - z);
+                let edge_dist = dx_edge.min(dz_edge);
+                if edge_dist > 2 {
+                    continue;
+                }
+                let is_outer = edge_dist == 0;
+                let is_inner = edge_dist == 2;
+                let post = ((x == x0 || x == x1) && (z == z0 || z == z1))
+                    || (is_outer && ((x - x0) % 6 == 0 && (z == z0 || z == z1) || (z - z0) % 6 == 0 && (x == x0 || x == x1)));
+                world.ground_down(x, y0, z, fnd, 14);
+                for yy in y0..(y0 + h) {
+                    let b = if yy <= y0 + 1 {
+                        fnd
+                    } else if post {
+                        pil
+                    } else if yy == y0 + h - 1 && edge_dist == 1 {
+                        cap
+                    } else {
+                        wall
+                    };
+                    world.set_id(x, yy, z, b);
+                }
+                if is_outer {
+                    if !cren || (x + z).rem_euclid(2) == 0 || post {
+                        world.set_id(x, y0 + h, z, if post { pil } else { wall });
+                        world.set_id(x, y0 + h + 1, z, if post { lan } else { slab });
+                    } else {
+                        world.set_id(x, y0 + h, z, mwall);
+                    }
+                    if post {
+                        let ox = if x == x0 { -1 } else if x == x1 { 1 } else { 0 };
+                        let oz = if z == z0 { -1 } else if z == z1 { 1 } else { 0 };
+                        world.ground_down(x + ox, y0, z + oz, fnd, 14);
+                        for yy in y0..(y0 + h) {
+                            world.set_id(x + ox, yy, z + oz, if yy <= y0 + 1 { fnd } else { pil });
+                        }
+                        world.set_id(x + ox, y0 + h, z + oz, slab);
+                    }
+                } else if is_inner {
+                    world.set_id(x, y0 + h, z, mwall);
+                }
+            }
+        }
+        if matches!(gate.as_str(), "north" | "south" | "east" | "west") {
+            let is_z = gate == "north" || gate == "south";
+            let fc = match gate.as_str() {
+                "north" => z0,
+                "south" => z1,
+                "west" => x0,
+                _ => x1,
+            };
+            let in_d = if gate == "north" || gate == "west" { 1 } else { -1 };
+            let uc = if is_z { cx } else { cz };
+            let gh = (h - 1).clamp(4, 6);
+            for du in -4i32..=4i32 {
+                for dep in -1i32..=3i32 {
+                    let (gx, gz) = if is_z { (uc + du, fc + in_d * dep) } else { (fc + in_d * dep, uc + du) };
+                    if du.abs() <= 2 && dep >= 0 && dep <= 2 {
+                        for dy in 0..gh {
+                            if dy == gh - 1 && du.abs() == 2 {
+                                world.set_id(gx, y0 + dy, gz, pil);
+                            } else if dy == gh - 1 && dep == 0 {
+                                world.set_id(gx, y0 + dy, gz, bars);
+                            } else {
+                                world.set_id(gx, y0 + dy, gz, 0);
+                            }
+                        }
+                    } else if du.abs() == 3 || du.abs() == 4 {
+                        if dep >= -1 && dep <= 2 {
+                            for dy in 0..(h + 3) {
+                                world.set_id(gx, y0 + dy, gz, if dy <= 1 { fnd } else if du.abs() == 3 { pil } else { wall });
+                            }
+                            if (du + dep).rem_euclid(2) == 0 {
+                                world.set_id(gx, y0 + h + 3, gz, slab);
+                            }
+                        }
+                    }
+                }
+            }
+            for du in [-3, 3] {
+                let (lx, lz) = if is_z { (uc + du, fc - in_d * 2) } else { (fc - in_d * 2, uc + du) };
+                world.set_id(lx, y0 + 3, lz, lan);
+            }
+        }
+        return;
+    }
 
     for x in x0..=x1 {
         for z in z0..=z1 {

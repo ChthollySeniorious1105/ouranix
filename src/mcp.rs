@@ -729,6 +729,7 @@ pub fn tools_manifest() -> Value {
                 "properties": {
                     "world_id": { "type": "string" },
                     "agent_id": { "type": "string" },
+                    "preset": { "type": "string", "enum": ["stone_weathering", "courtyard_dress", "plaster_weathering", "timber_weathering"], "description": "Optional v1.2.0 1-call weathering / courtyard dressing preset (auto-expands clumped palette + baked AO)" },
                     "shape": { "type": "string", "enum": ["box", "sphere", "world"] },
                     "bounds": { "type": "array", "items": { "type": "integer" }, "description": "Optional [x0,y0,z0,x1,y1,z1]" },
                     "x0": { "type": "integer" }, "y0": { "type": "integer" }, "z0": { "type": "integer" },
@@ -766,7 +767,7 @@ pub fn tools_manifest() -> Value {
                 "type": "object",
                 "properties": {
                     "world_id": { "type": "string" },
-                    "mode": { "type": "string", "enum": ["palette_stats", "blocks", "slice_2d", "audit_floating", "audit_micro", "audit_interior", "audit_enclosure", "audit_chinese", "audit_perception", "text_audit", "audit_macro", "material_list"], "default": "palette_stats" },
+                    "mode": { "type": "string", "enum": ["palette_stats", "blocks", "slice_2d", "audit_floating", "audit_micro", "audit_interior", "audit_enclosure", "audit_chinese", "audit_perception", "text_audit", "audit_macro", "audit_craft", "material_list"], "default": "palette_stats" },
                     "bounds": { "type": "array", "items": { "type": "integer" }, "description": "Optional [x0,y0,z0,x1,y1,z1]" },
                     "x0": { "type": "integer" }, "y0": { "type": "integer" }, "z0": { "type": "integer" },
                     "x1": { "type": "integer" }, "y1": { "type": "integer" }, "z1": { "type": "integer" },
@@ -1299,10 +1300,20 @@ pub fn negotiate_protocol_version(requested: Option<&str>) -> &'static str {
 }
 
 /// Handle either a single JSON-RPC 2.0 request/notification OR a JSON-RPC 2.0 batch array `[req1, req2, ...]`.
+#[allow(dead_code)]
 pub async fn handle_mcp_payload(
     state: Arc<AppState>,
     payload: Value,
     query_world: Option<&str>,
+) -> Option<Value> {
+    handle_mcp_payload_with_profile(state, payload, query_world, crate::weak_mode::McpProfile::Full).await
+}
+
+pub async fn handle_mcp_payload_with_profile(
+    state: Arc<AppState>,
+    payload: Value,
+    query_world: Option<&str>,
+    profile: crate::weak_mode::McpProfile,
 ) -> Option<Value> {
     if let Value::Array(items) = payload {
         if items.is_empty() {
@@ -1314,7 +1325,7 @@ pub async fn handle_mcp_payload(
         }
         let mut responses = Vec::new();
         for item in items {
-            if let Some(r) = handle_mcp_jsonrpc(state.clone(), item, query_world).await {
+            if let Some(r) = handle_mcp_jsonrpc_with_profile(state.clone(), item, query_world, profile).await {
                 responses.push(r);
             }
         }
@@ -1324,14 +1335,15 @@ pub async fn handle_mcp_payload(
             Some(Value::Array(responses))
         }
     } else {
-        handle_mcp_jsonrpc(state, payload, query_world).await
+        handle_mcp_jsonrpc_with_profile(state, payload, query_world, profile).await
     }
 }
 
-pub async fn handle_mcp_jsonrpc(
+pub async fn handle_mcp_jsonrpc_with_profile(
     state: Arc<AppState>,
     req: Value,
     query_world: Option<&str>,
+    profile: crate::weak_mode::McpProfile,
 ) -> Option<Value> {
     let id = req.get("id").cloned();
     let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
@@ -1341,6 +1353,7 @@ pub async fn handle_mcp_jsonrpc(
         return None;
     }
 
+    let is_weak = profile == crate::weak_mode::McpProfile::Weak;
     let result = match method {
         "initialize" => {
             let req_ver = req
@@ -1348,6 +1361,11 @@ pub async fn handle_mcp_jsonrpc(
                 .and_then(|p| p.get("protocolVersion"))
                 .and_then(|v| v.as_str());
             let negotiated = negotiate_protocol_version(req_ver);
+            let instr: &str = if is_weak {
+                crate::weak_mode::weak_server_instructions()
+            } else {
+                concat!("Ouranos v", env!("CARGO_PKG_VERSION"), " Creator Edition (Windows & macOS) is a Hardware GPU-Offloaded unlimited-scale real-time Rust Minecraft Java map editor synced live to Artismix (http://127.0.0.1:7860) with 49 MCP tools: (1) Pro Cinematic GPU Render Studio (`ouranos_capture_camera` with `quality='cinematic'` for volumetric fog/Tyndall god rays, soft penumbra shadows, animated water ripples & raytraced reflections, warm interior GI, 2x SSAA & ACES up to 4K `3840x2160`, plus `preset='studio_poster'|'studio_orbit'|'studio_timelapse'` for 1-click 4K posters and 60fps orbit/build-growth timelapse MP4s); (2) Unified Level-1/2/3 Tree + 368-dim Bilingual Hybrid Vector Retrieval (`ouranos_list_mod_blocks` & `ouranos_template` covering 1,100+ blocks, 306+ multi-civilization micro-details, and persistent 3D `<root>/library/` asset trees) + NeoForge/Fabric/Forge Mod `.jar` Mixed Building (`ouranos_import_mod`, `ouranos_list_mods`, `ouranos_resolve_world`); (3) Full Multi-Version MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 (`DataVersion 5023`, `dimensions/minecraft/overworld/`) & Litematica v6/v7 support alongside Non-Destructive In-Place Anvil World Patching (`ouranos_export_world` with `patch_world_dir`), Pure Void Superflat `.mca` export, and full-state atomic Undo/Redo + crash-safe atomic auto-save; (4) STRICTLY OPT-IN Display Entities (`ouranos_spawn_display_entities`), STRICTLY OPT-IN AI-Paintable 3D-Layered Custom Decorative Player Heads (`ouranos_set_block_entity` with `faces`/`hat_faces`/`head_id`/`texture_hash`/`skin_png_path`, ZERO hardcoded presets), AND STRICTLY OPT-IN AI-Paintable Resource Pack Block Textures (`ouranos_import_mod` with `action='paint_resource_pack'`, compiling a real exportable Minecraft Java `.zip` resource pack with live hot-reload) — NEVER use Display Entities, Custom Player Heads, OR AI-Painted Resource Pack Textures unless explicitly permitted/requested by the user.")
+            };
             Ok(json!({
                 "protocolVersion": negotiated,
                 "capabilities": {
@@ -1356,12 +1374,22 @@ pub async fn handle_mcp_jsonrpc(
                     "prompts": { "listChanged": false },
                     "logging": {}
                 },
-                "serverInfo": { "name": "ouranos", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": concat!("Ouranos v", env!("CARGO_PKG_VERSION"), " Creator Edition (Windows & macOS) is a Hardware GPU-Offloaded unlimited-scale real-time Rust Minecraft Java map editor synced live to Artismix (http://127.0.0.1:7860) with 49 MCP tools: (1) Pro Cinematic GPU Render Studio (`ouranos_capture_camera` with `quality='cinematic'` for volumetric fog/Tyndall god rays, soft penumbra shadows, animated water ripples & raytraced reflections, warm interior GI, 2x SSAA & ACES up to 4K `3840x2160`, plus `preset='studio_poster'|'studio_orbit'|'studio_timelapse'` for 1-click 4K posters and 60fps orbit/build-growth timelapse MP4s); (2) Unified Level-1/2/3 Tree + 368-dim Bilingual Hybrid Vector Retrieval (`ouranos_list_mod_blocks` & `ouranos_template` covering 1,100+ blocks, 306+ multi-civilization micro-details, and persistent 3D `<root>/library/` asset trees) + NeoForge/Fabric/Forge Mod `.jar` Mixed Building (`ouranos_import_mod`, `ouranos_list_mods`, `ouranos_resolve_world`); (3) Full Multi-Version MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 (`DataVersion 5023`, `dimensions/minecraft/overworld/`) & Litematica v6/v7 support alongside Non-Destructive In-Place Anvil World Patching (`ouranos_export_world` with `patch_world_dir`), Pure Void Superflat `.mca` export, and full-state atomic Undo/Redo + crash-safe atomic auto-save; (4) STRICTLY OPT-IN Display Entities (`ouranos_spawn_display_entities`), STRICTLY OPT-IN AI-Paintable 3D-Layered Custom Decorative Player Heads (`ouranos_set_block_entity` with `faces`/`hat_faces`/`head_id`/`texture_hash`/`skin_png_path`, ZERO hardcoded presets), AND STRICTLY OPT-IN AI-Paintable Resource Pack Block Textures (`ouranos_import_mod` with `action='paint_resource_pack'`, compiling a real exportable Minecraft Java `.zip` resource pack with live hot-reload) — NEVER use Display Entities, Custom Player Heads, OR AI-Painted Resource Pack Textures unless explicitly permitted/requested by the user.")
+                "serverInfo": {
+                    "name": "ouranos",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "profile": profile.as_str()
+                },
+                "instructions": instr
             }))
         }
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools_manifest() })),
+        "tools/list" => {
+            if is_weak {
+                Ok(json!({ "tools": crate::weak_mode::weak_tools_manifest() }))
+            } else {
+                Ok(json!({ "tools": tools_manifest() }))
+            }
+        }
         "resources/list" => Ok(json!({ "resources": [] })),
         "resources/templates/list" => Ok(json!({ "resourceTemplates": [] })),
         "prompts/list" => Ok(json!({ "prompts": [] })),
@@ -1371,7 +1399,7 @@ pub async fn handle_mcp_jsonrpc(
             let params = req.get("params").cloned().unwrap_or(json!({}));
             let tool = params.get("name").and_then(|s| s.as_str()).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            execute_tool(state, tool, &args, query_world).await
+            execute_tool_with_profile(state, tool, &args, query_world, profile).await
         }
         _ => Err(format!("Unknown MCP method: {}", method)),
     };
@@ -1718,13 +1746,14 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
             }
         }
         "ouranos_replace_blocks" => {
+            let has_preset = obj.get("preset").and_then(|v| v.as_str()).map(|s| !s.trim().is_empty()).unwrap_or(false);
             let solve_only = obj.get("solve_palette_only").and_then(|v| v.as_bool()).unwrap_or(false);
             let has_grad_mode = obj.contains_key("gradient_mode") || obj.contains_key("gradient_stops");
             let has_to = obj.contains_key("to") || obj.contains_key("to_palette");
             let has_bad = ["old", "new", "source", "target", "find", "replace"]
                 .into_iter()
                 .any(|k| obj.contains_key(k));
-            if !solve_only && !has_grad_mode && !has_to && has_bad {
+            if !has_preset && !solve_only && !has_grad_mode && !has_to && has_bad {
                 return Err(
                     "Invalid args for 'ouranos_replace_blocks': use 'from' and 'to' (or 'to_palette') instead of old/new/source/target. Example: {\"bounds\": [-10, 64, -10, 10, 80, 10], \"from\": \"stone_bricks\", \"to_palette\": [\"stone_bricks\", \"mossy_stone_bricks\", \"cracked_stone_bricks\"]}"
                         .to_string(),
@@ -1777,6 +1806,50 @@ fn enrich_tool_error(tool: &str, err: String) -> String {
         }
     }
     err
+}
+
+pub async fn execute_tool_with_profile(
+    state: Arc<AppState>,
+    tool: &str,
+    args: &Value,
+    query_world: Option<&str>,
+    profile: crate::weak_mode::McpProfile,
+) -> Result<Value, String> {
+    if profile == crate::weak_mode::McpProfile::Full {
+        return execute_tool(state, tool, args, query_world).await;
+    }
+
+    // Weak-Model Guided Mode (`?profile=weak`):
+    // 1. Auto-upgrade basic structure primitives (`hall_box`, `cyl_tower`, `courtyard_wall`, `roof_spire`)
+    //    to `detail_level='high'`, default `inspect_region` to `audit_craft`, and enable resolve auto-sealing.
+    let eff_args = crate::weak_mode::augment_weak_args(tool, args);
+    let arg_world = eff_args.get("world_id").and_then(|v| v.as_str()).or(query_world);
+
+    // 2. Hard craft gate BEFORE `ouranos_export_world` (blocks flat grey boxes & floating caps!)
+    if tool == "ouranos_export_world" {
+        let wf = state.workflows.get_or_create(arg_world, None);
+        let gate_res = {
+            let w = wf.world.read().unwrap();
+            crate::weak_mode::enforce_weak_export_gate(&w, &wf.id, &eff_args)
+        };
+        if let Err(blocked_resp) = gate_res {
+            return Ok(blocked_resp);
+        }
+    }
+
+    // 3. Execute standard tool cleanly through Ouranos core
+    let mut res = execute_tool(state.clone(), tool, &eff_args, query_world).await?;
+
+    // 4. Record 6-stage craft progress & piggyback compact `_weak_coach` with live `bounds` + next call!
+    let wf = state.workflows.get_or_create(arg_world, None);
+    {
+        let w = wf.world.read().unwrap();
+        crate::weak_mode::record_weak_progress(&w, &wf.id, tool, &eff_args, &res);
+        if tool != "ouranos_list_worlds" && tool != "ouranos_delete_world" {
+            crate::weak_mode::attach_weak_coach(&w, &wf.id, &mut res);
+        }
+    }
+    Ok(res)
 }
 
 pub async fn execute_tool(
@@ -3591,6 +3664,13 @@ async fn execute_tool_inner(
         }
         "ouranos_inspect_region" => {
             let wf = state.workflows.get_or_create(arg_world, None);
+            if args.get("mode").and_then(|v| v.as_str()).map(|s| s.eq_ignore_ascii_case("audit_craft")).unwrap_or(false) {
+                let rep = {
+                    let w = wf.world.read().unwrap();
+                    crate::weak_mode::run_craft_audit(&w, args)?
+                };
+                return Ok(text_ok(rep));
+            }
             if args.get("mode").and_then(|v| v.as_str()).map(|s| s.eq_ignore_ascii_case("material_list")).unwrap_or(false) {
                 let bounds_opt = args.get("bounds").and_then(|v| v.as_array()).and_then(|a| {
                     if a.len() == 6 {
@@ -6687,6 +6767,200 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(c4["content"][0]["type"], "image", "World edit must auto-invalidate render dedup cache");
+
+            let _ = std::fs::remove_dir_all(&tmp);
+        });
+    }
+
+    #[test]
+    fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+            let tmp = std::env::temp_dir().join("ouranos_test_v120_weak_profile");
+            let _ = std::fs::remove_dir_all(&tmp);
+            let mods = Arc::new(std::sync::RwLock::new(crate::mods::ModRegistry::init(
+                assets.clone(),
+                tmp.join("mods"),
+            )));
+            let lib = Arc::new(std::sync::RwLock::new(crate::library::AssetLibrary::init(
+                tmp.join("library"),
+                assets.clone(),
+                None,
+            )));
+            let wf = crate::projects::WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+            let st = Arc::new(AppState {
+                workflows: wf,
+                mods,
+                library: lib,
+                prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+                user_config: Arc::new(std::sync::RwLock::new(crate::server::OuranosUserConfig::default())),
+                config_path: tmp.join("ouranos_config.json"),
+                sse_sessions: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
+                studio_jobs: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
+                assets_dir: assets,
+                exports_dir: tmp.join("exports"),
+                web_dir: tmp.join("web"),
+                port: 7860,
+            });
+
+            // 1. Flagship Full profile still returns exact 49 tools & zero _weak_coach!
+            let full_list = handle_mcp_payload_with_profile(
+                st.clone(),
+                json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }),
+                None,
+                crate::weak_mode::McpProfile::Full,
+            )
+            .await
+            .unwrap();
+            assert_eq!(full_list["result"]["tools"].as_array().unwrap().len(), 49);
+
+            // 2. Weak profile returns 12 ultra-compact tools (<12 KB)
+            let weak_list = handle_mcp_payload_with_profile(
+                st.clone(),
+                json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            assert_eq!(weak_list["result"]["tools"].as_array().unwrap().len(), 12);
+            assert!(serde_json::to_string(&weak_list).unwrap().len() < 12_500);
+
+            // 3. In Weak profile, building only a flat box gets `_weak_coach` AND blocks export!
+            let r_box = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_fill_box",
+                &json!({ "world_id": "wk1", "x0": -6, "y0": 64, "z0": -6, "x1": 6, "y1": 74, "z1": 6, "block": "stone_bricks", "hollow": true }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            assert!(r_box["content"][0]["text"].as_str().unwrap().contains("_weak_coach"));
+
+            let r_exp_blocked = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_export_world",
+                &json!({ "world_id": "wk1", "format": "litematic", "name": "blocked_box" }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            assert!(
+                r_exp_blocked["content"][0]["text"].as_str().unwrap().contains("INCOMPLETE_CRAFT"),
+                "Weak Mode must block flat-box export: {}",
+                r_exp_blocked
+            );
+
+            // 4. Full profile export on same world is NEVER blocked (zero interference with flagship!)
+            let r_exp_full = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_export_world",
+                &json!({ "world_id": "wk1", "format": "litematic", "name": "flagship_ok" }),
+                None,
+                crate::weak_mode::McpProfile::Full,
+            )
+            .await
+            .unwrap();
+            assert!(
+                !r_exp_full["content"][0]["text"].as_str().unwrap().contains("INCOMPLETE_CRAFT"),
+                "Flagship Full profile must never be blocked by Weak Mode gate!"
+            );
+
+            // 5. Completing all 6 Weak Mode stages -> audit_craft PASS -> export ALLOWED!
+            let _ = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_new_world",
+                &json!({ "world_id": "wk2", "name": "WeakCastle" }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            let _ = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_sculpt_terrain",
+                &json!({ "world_id": "wk2", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63 }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            let _ = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_build_structure",
+                &json!({ "world_id": "wk2", "kind": "hall_box", "style": "medieval", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 13, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks" }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            let _ = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_replace_blocks",
+                &json!({ "world_id": "wk2", "preset": "stone_weathering", "bounds": [-12, 64, -12, 12, 82, 12] }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            let _ = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_build_structure",
+                &json!({ "world_id": "wk2", "kind": "tree", "species": "oak", "x": -14, "y": 64, "z": 12, "h": 10 }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            let _ = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_resolve_world",
+                &json!({ "world_id": "wk2" }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            let _ = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_inspect_region",
+                &json!({ "world_id": "wk2", "mode": "audit_floating", "auto_remove_max_size": 12 }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            let r_audit = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_inspect_region",
+                &json!({ "world_id": "wk2" }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            assert!(
+                r_audit["content"][0]["text"].as_str().unwrap().contains("\"verdict\": \"PASS\""),
+                "6-stage weak build must PASS audit_craft: {}",
+                r_audit
+            );
+            let r_exp_ok = execute_tool_with_profile(
+                st.clone(),
+                "ouranos_export_world",
+                &json!({ "world_id": "wk2", "format": "litematic", "name": "weak_castle_ok" }),
+                None,
+                crate::weak_mode::McpProfile::Weak,
+            )
+            .await
+            .unwrap();
+            assert!(
+                !r_exp_ok["content"][0]["text"].as_str().unwrap().contains("INCOMPLETE_CRAFT"),
+                "Export must succeed once all 6 stages & audit_craft PASS: {}",
+                r_exp_ok
+            );
 
             let _ = std::fs::remove_dir_all(&tmp);
         });

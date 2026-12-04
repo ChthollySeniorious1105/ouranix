@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Ouranos 1.1.4 使用手册 · Minecraft Ore UI</title>
+<title>Ouranos 1.2.0 使用手册 · Minecraft Ore UI</title>
 <style>
   /* =========================================================================
      AUTHENTIC MINECRAFT ORE UI DESIGN SYSTEM (100% Offline Self-Contained)
@@ -477,7 +477,7 @@
       </svg>
     </div>
     <div>
-      <div class="ore-brand-title">OURANOS 1.1.4 使用手册</div>
+      <div class="ore-brand-title">OURANOS 1.2.0 使用手册</div>
       <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 49 MCP 工具 · Artismix 3D</div>
     </div>
   </div>
@@ -1088,7 +1088,7 @@ function renderMcpConfig() {
     const args = ['mcp-stdio', '--port', String(port)];
     if (world) args.push('--world', world);
     out = `# Stdio 桥接（请将 command 改为本机 ouranos 绝对路径）\n` +
-      JSON.stringify({ mcpServers: { ouranos: { command: 'C:\\Path\\To\\Ouranos-v1.1.4-win64-drmfree\\ouranos.exe', args } } }, null, 2);
+      JSON.stringify({ mcpServers: { ouranos: { command: 'C:\\Path\\To\\Ouranos-v1.2.0-win64-drmfree\\ouranos.exe', args } } }, null, 2);
   }
   document.getElementById('mcpCodeOut').innerText = out;
 }

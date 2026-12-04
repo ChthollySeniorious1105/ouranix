@@ -89,14 +89,14 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
         gpu = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/gpu", timeout=5).read().decode("utf-8"))
         print(f"  [MACOS GPU] enabled={gpu['enabled']} adapter={gpu['adapter_name']} backend={gpu['backend']} type={gpu['device_type']}")
 
-        def mcp_call(payload: dict) -> dict:
+        def mcp_call(payload: dict, q: str = "") -> dict:
             req = urllib.request.Request(
-                f"http://127.0.0.1:{port}/mcp",
+                f"http://127.0.0.1:{port}/mcp{q}",
                 data=json.dumps(payload).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            return json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
+            return json.loads(urllib.request.urlopen(req, timeout=20).read().decode("utf-8"))
 
         res_mcp = mcp_call({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "ouranos_world_info", "arguments": {}}})
         assert "result" in res_mcp and "error" not in res_mcp, f"Expected unlocked MCP call to succeed, got {res_mcp}"
@@ -107,6 +107,12 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
         tools_res = mcp_call({"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}})
         assert len(tools_res["result"]["tools"]) == 49, f"Expected 49 MCP tools, got {len(tools_res['result']['tools'])}"
 
+        weak_tools_res = mcp_call({"jsonrpc": "2.0", "id": 30, "method": "tools/list", "params": {}}, q="?profile=weak")
+        assert len(weak_tools_res["result"]["tools"]) == 12, f"Expected 12 Weak Mode tools, got {len(weak_tools_res['result']['tools'])}"
+        mcp_call({"jsonrpc": "2.0", "id": 31, "method": "tools/call", "params": {"name": "ouranos_fill_box", "arguments": {"world_id": "mac_wk", "x0": -4, "y0": 64, "z0": -4, "x1": 4, "y1": 72, "z1": 4, "block": "stone_bricks", "hollow": True}}}, q="?profile=weak")
+        blk_res = mcp_call({"jsonrpc": "2.0", "id": 32, "method": "tools/call", "params": {"name": "ouranos_export_world", "arguments": {"world_id": "mac_wk", "format": "litematic", "name": "blocked"}}}, q="?profile=weak")
+        assert "INCOMPLETE_CRAFT" in blk_res["result"]["content"][0]["text"], f"Weak Mode gate should block flat box export: {blk_res}"
+
         cat_res = mcp_call({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "ouranos_build_structure", "arguments": {"kind": "morphogen_spec", "mode": "catalog"}}})
         cat_j = json.loads(cat_res["result"]["content"][0]["text"])["details"]
         assert cat_j.get("prototype_count", 0) >= 16, f"Morphogen catalog failed: {cat_j}"
@@ -115,13 +121,23 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
         seed_j = json.loads(seed_res["result"]["content"][0]["text"])
         assert seed_j.get("ok") is True and seed_j.get("installed_count", 0) == 6, f"seed_starter_library failed: {seed_j}"
 
-        print("  [MACOS SMOKE TEST] PASS! Universal Metal binary + DRM-FREE UNLOCKED + Morphogen v1.1.0 + 6 Starter Seeds + 49 MCP tools verified!")
+        print("  [MACOS SMOKE TEST] PASS! Universal Metal binary + DRM-FREE UNLOCKED + v1.2.0 Weak Mode (?profile=weak 12 tools + craft gate) + 6 Starter Seeds + 49 MCP tools verified!")
     finally:
         proc.terminate()
         try:
             proc.wait(timeout=3)
         except Exception:
             proc.kill()
+        for sub in ("projects", "exports"):
+            sp = os.path.join(bundle_dir, sub)
+            if os.path.isdir(sp):
+                for fn in os.listdir(sp):
+                    fp = os.path.join(sp, fn)
+                    if os.path.isfile(fp):
+                        os.remove(fp)
+        cfg_p = os.path.join(bundle_dir, "ouranos_config.json")
+        if os.path.isfile(cfg_p):
+            os.remove(cfg_p)
 
 
 def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) -> None:
@@ -141,7 +157,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
                 zi = zipfile.ZipInfo(arc)
                 zi.compress_type = zipfile.ZIP_DEFLATED
                 mode = stat.S_IMODE(st.st_mode)
-                if fn in ("ouranos", "start_artismix.command"):
+                if fn in ("ouranos", "start_artismix.command", "start_artismix_weak.command"):
                     mode = 0o755
                 zi.external_attr = ((stat.S_IFREG | mode) << 16)
                 with open(fp, "rb") as f:
@@ -150,7 +166,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranos macOS Universal DRM-Free Release")
-    parser.add_argument("--version", default="1.1.4")
+    parser.add_argument("--version", default="1.2.0")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 
@@ -167,6 +183,7 @@ def main() -> None:
     os.makedirs(os.path.join(bundle_dir, "assets"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "web", "vendor"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "configs"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "skills", "ouranos_weak"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "projects"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "exports"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "mods"), exist_ok=True)
@@ -188,11 +205,17 @@ def main() -> None:
     os.chmod(univ_bin, 0o755)
     subprocess.check_call(["codesign", "--force", "--sign", "-", univ_bin])
 
-    cmd_dst = os.path.join(bundle_dir, "start_artismix.command")
-    raw_cmd = open(os.path.join(ROOT, "start_artismix.command"), "rb").read().replace(b"\r\n", b"\n")
-    with open(cmd_dst, "wb") as f:
-        f.write(raw_cmd)
-    os.chmod(cmd_dst, 0o755)
+    for cmd_fn in ("start_artismix.command", "start_artismix_weak.command"):
+        src_cmd = os.path.join(ROOT, cmd_fn)
+        if os.path.isfile(src_cmd):
+            cmd_dst = os.path.join(bundle_dir, cmd_fn)
+            raw_cmd = open(src_cmd, "rb").read().replace(b"\r\n", b"\n")
+            with open(cmd_dst, "wb") as f:
+                f.write(raw_cmd)
+            os.chmod(cmd_dst, 0o755)
+    weak_skill_src = os.path.join(ROOT, "skills", "ouranos_weak", "SKILL.md")
+    if os.path.isfile(weak_skill_src):
+        shutil.copy2(weak_skill_src, os.path.join(bundle_dir, "skills", "ouranos_weak", "SKILL.md"))
 
     shutil.copy2(os.path.join(ROOT, "README.md"), os.path.join(bundle_dir, "README.md"))
     with open(os.path.join(bundle_dir, "README_MACOS.txt"), "w", encoding="utf-8") as f:
@@ -201,10 +224,11 @@ def main() -> None:
             "========================================================================\n\n"
             "1. 首次启动若 macOS 提示“无法验证开发者”，请在终端进入本目录执行一次：\n"
             "     xattr -dr com.apple.quarantine .\n"
-            "     chmod +x ouranos start_artismix.command\n\n"
-            "2. 双击 `start_artismix.command`（或终端运行 `./ouranos serve --port 7860`），\n"
-            "   浏览器自动打开 http://127.0.0.1:7860/ 。\n\n"
-            "3. 本版本为 DRM-Free 免激活完整版，无需输入 Key 即可直接使用全套 49 工具与 Apple Metal GPU 加速！\n"
+            "     chmod +x ouranos start_artismix.command start_artismix_weak.command\n\n"
+            "2. 旗舰模型（完整 49 工具）：双击 `start_artismix.command`，连接 http://127.0.0.1:7860/mcp 。\n\n"
+            "3. 弱模型引导版（DeepSeek-Flash / Qwen / GLM / Lite，12 精简工具 + 6 工序工艺门）：\n"
+            "   - 客户端支持 URL 参数时直接连 http://127.0.0.1:7860/mcp?profile=weak\n"
+            "   - 或直接双击 `start_artismix_weak.command`（默认启用 Weak Mode）并挂载 skills/ouranos_weak/SKILL.md\n"
         )
 
     for fn in os.listdir(os.path.join(ROOT, "configs")):

@@ -266,11 +266,16 @@ async fn main() {
             let mods = Arc::new(RwLock::new(mod_reg));
             let library = Arc::new(RwLock::new(lib_mgr));
             let workflows = WorkflowManager::init(assets_dir.clone(), projects_dir, mods.clone());
+            let config_path = root.join("ouranos_config.json");
+            let loaded_cfg = server::OuranosUserConfig::load(&config_path);
+            let initial_perturb = loaded_cfg.prompt_perturbation.clone();
             let state = Arc::new(AppState {
                 workflows,
                 mods,
                 library,
-                prompt_perturb: Arc::new(RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+                prompt_perturb: Arc::new(RwLock::new(initial_perturb)),
+                user_config: Arc::new(RwLock::new(loaded_cfg)),
+                config_path,
                 sse_sessions: Arc::new(RwLock::new(std::collections::HashMap::new())),
                 studio_jobs: Arc::new(RwLock::new(std::collections::HashMap::new())),
                 assets_dir,

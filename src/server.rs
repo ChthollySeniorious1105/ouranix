@@ -19,7 +19,7 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use rayon::prelude::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
@@ -41,11 +41,72 @@ pub enum WsEvent {
     },
 }
 
+fn default_cfg_mc_ver() -> String { "1.21.11".to_string() }
+fn default_cfg_time_of_day() -> String { "day".to_string() }
+fn default_cfg_render_quality() -> String { "cinematic".to_string() }
+
+/// Local persistent user configuration stored atomically at `<root>/ouranos_config.json` (v1.1.3).
+/// Survives restarts so Artismix slider intensity, MC version, viewport preferences, and last workflow stick!
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OuranosUserConfig {
+    #[serde(default)]
+    pub prompt_perturbation: crate::micro_details::PromptPerturbConfig,
+    #[serde(default = "default_cfg_mc_ver")]
+    pub default_mc_version: String,
+    #[serde(default = "default_cfg_time_of_day")]
+    pub time_of_day: String,
+    #[serde(default = "default_cfg_render_quality")]
+    pub render_quality: String,
+    #[serde(default)]
+    pub last_world_id: Option<String>,
+}
+
+impl Default for OuranosUserConfig {
+    fn default() -> Self {
+        Self {
+            prompt_perturbation: crate::micro_details::PromptPerturbConfig::default(),
+            default_mc_version: default_cfg_mc_ver(),
+            time_of_day: default_cfg_time_of_day(),
+            render_quality: default_cfg_render_quality(),
+            last_world_id: None,
+        }
+    }
+}
+
+impl OuranosUserConfig {
+    pub fn load(path: &std::path::Path) -> Self {
+        if let Ok(raw) = fs::read_to_string(path) {
+            if let Ok(mut cfg) = serde_json::from_str::<OuranosUserConfig>(&raw) {
+                cfg.prompt_perturbation.intensity = cfg.prompt_perturbation.intensity.clamp(0.0, 1.0);
+                return cfg;
+            }
+        }
+        Self::default()
+    }
+
+    pub fn save_atomic(&self, path: &std::path::Path) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let tmp = path.with_extension("json.tmp");
+        let body = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        fs::write(&tmp, body).map_err(|e| e.to_string())?;
+        if let Err(_) = fs::rename(&tmp, path) {
+            // Fallback copy+remove on Windows when target exists
+            fs::copy(&tmp, path).map_err(|e| e.to_string())?;
+            let _ = fs::remove_file(&tmp);
+        }
+        Ok(())
+    }
+}
+
 pub struct AppState {
     pub workflows: WorkflowManager,
     pub mods: Arc<std::sync::RwLock<crate::mods::ModRegistry>>,
     pub library: Arc<std::sync::RwLock<crate::library::AssetLibrary>>,
     pub prompt_perturb: Arc<std::sync::RwLock<crate::micro_details::PromptPerturbConfig>>,
+    pub user_config: Arc<std::sync::RwLock<OuranosUserConfig>>,
+    pub config_path: PathBuf,
     pub sse_sessions: Arc<std::sync::RwLock<HashMap<String, mpsc::UnboundedSender<String>>>>,
     pub studio_jobs: Arc<std::sync::RwLock<HashMap<String, crate::studio_render::StudioJobStatus>>>,
     pub assets_dir: PathBuf,
@@ -100,6 +161,7 @@ pub fn broadcast_workflow_dirty(
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/", get(serve_index))
+        .route("/manual", get(serve_manual))
         .route("/vendor/{filename}", get(serve_vendor))
         .route("/assets/atlas.png", get(serve_atlas_png))
         .route("/assets/atlas_meta.json", get(serve_atlas_meta))
@@ -228,6 +290,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(api_get_prompt_perturbation).post(api_set_prompt_perturbation),
         )
         .route("/api/prompt_perturbation/preview", post(api_preview_prompt_perturbation))
+        .route("/api/config", get(api_get_config).post(api_set_config))
+        .route("/api/audit/run", post(api_audit_run))
         .route("/api/download/{filename}", get(api_download))
         .with_state(state)
 }
@@ -246,6 +310,14 @@ async fn serve_index(State(st): State<Arc<AppState>>) -> impl IntoResponse {
     match fs::read_to_string(&p) {
         Ok(html) => Html(html).into_response(),
         Err(e) => (StatusCode::NOT_FOUND, format!("Missing Artismix index.html: {}", e)).into_response(),
+    }
+}
+
+async fn serve_manual(State(st): State<Arc<AppState>>) -> impl IntoResponse {
+    let p = st.web_dir.join("manual.html");
+    match fs::read_to_string(&p) {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => (StatusCode::NOT_FOUND, format!("Missing built-in Ore UI manual.html: {}", e)).into_response(),
     }
 }
 
@@ -1343,6 +1415,11 @@ async fn api_set_mc_version(
         })
         .to_string(),
     ));
+    {
+        let mut uc = st.user_config.write().unwrap();
+        uc.default_mc_version = ver.as_str().to_string();
+        let _ = uc.save_atomic(&st.config_path);
+    }
     Json(json!({
         "ok": true,
         "world_id": wf.id,
@@ -1400,12 +1477,19 @@ async fn api_create_workflow(State(st): State<Arc<AppState>>, Json(body): Json<V
 
 async fn api_select_workflow(State(st): State<Arc<AppState>>, AxumPath(id): AxumPath<String>) -> Response {
     match st.workflows.set_active(&id) {
-        Ok(wf) => Json(json!({
-            "ok": true,
-            "active_id": wf.id,
-            "workflows": st.workflows.list_summaries(),
-        }))
-        .into_response(),
+        Ok(wf) => {
+            {
+                let mut uc = st.user_config.write().unwrap();
+                uc.last_world_id = Some(wf.id.clone());
+                let _ = uc.save_atomic(&st.config_path);
+            }
+            Json(json!({
+                "ok": true,
+                "active_id": wf.id,
+                "workflows": st.workflows.list_summaries(),
+            }))
+            .into_response()
+        }
         Err(e) => (StatusCode::NOT_FOUND, Json(json!({ "error": e }))).into_response(),
     }
 }
@@ -3528,16 +3612,25 @@ async fn api_set_prompt_perturbation(
     State(st): State<Arc<AppState>>,
     Json(req): Json<PromptPerturbUpdateReq>,
 ) -> Json<Value> {
-    let mut cfg = st.prompt_perturb.write().unwrap();
-    if let Some(en) = req.enabled {
-        cfg.enabled = en;
+    let snapshot = {
+        let mut cfg = st.prompt_perturb.write().unwrap();
+        if let Some(en) = req.enabled {
+            cfg.enabled = en;
+        }
+        if let Some(inten) = req.intensity {
+            cfg.intensity = inten.clamp(0.0, 1.0);
+        }
+        cfg.clone()
+    };
+    {
+        let mut uc = st.user_config.write().unwrap();
+        uc.prompt_perturbation = snapshot.clone();
+        let _ = uc.save_atomic(&st.config_path);
     }
-    if let Some(inten) = req.intensity {
-        cfg.intensity = inten.clamp(0.0, 1.0);
-    }
-    let mut obj = cfg.to_json();
+    let mut obj = snapshot.to_json();
     if let Some(m) = obj.as_object_mut() {
         m.insert("ok".into(), Value::Bool(true));
+        m.insert("persisted".into(), Value::Bool(true));
     }
     Json(obj)
 }
@@ -3574,6 +3667,406 @@ async fn api_preview_prompt_perturbation(
         m.insert("ok".into(), Value::Bool(true));
     }
     Json(res)
+}
+
+// ============================================================================
+// v1.1.3 Local Persistent User Config API (`ouranos_config.json`)
+// ============================================================================
+
+async fn api_get_config(State(st): State<Arc<AppState>>) -> Json<Value> {
+    let uc = st.user_config.read().unwrap().clone();
+    let pp = st.prompt_perturb.read().unwrap().clone();
+    Json(json!({
+        "ok": true,
+        "config_path": st.config_path.to_string_lossy(),
+        "prompt_perturbation": pp.to_json(),
+        "default_mc_version": uc.default_mc_version,
+        "time_of_day": uc.time_of_day,
+        "render_quality": uc.render_quality,
+        "last_world_id": uc.last_world_id
+    }))
+}
+
+#[derive(Deserialize, Default)]
+struct ConfigUpdateReq {
+    default_mc_version: Option<String>,
+    time_of_day: Option<String>,
+    render_quality: Option<String>,
+    last_world_id: Option<String>,
+    perturb_enabled: Option<bool>,
+    perturb_intensity: Option<f32>,
+}
+
+async fn api_set_config(
+    State(st): State<Arc<AppState>>,
+    Json(req): Json<ConfigUpdateReq>,
+) -> Json<Value> {
+    if req.perturb_enabled.is_some() || req.perturb_intensity.is_some() {
+        let mut pp = st.prompt_perturb.write().unwrap();
+        if let Some(en) = req.perturb_enabled {
+            pp.enabled = en;
+        }
+        if let Some(inten) = req.perturb_intensity {
+            pp.intensity = inten.clamp(0.0, 1.0);
+        }
+    }
+    let pp_snap = st.prompt_perturb.read().unwrap().clone();
+    let uc_snap = {
+        let mut uc = st.user_config.write().unwrap();
+        uc.prompt_perturbation = pp_snap.clone();
+        if let Some(v) = req.default_mc_version {
+            if !v.trim().is_empty() {
+                uc.default_mc_version = v;
+            }
+        }
+        if let Some(t) = req.time_of_day {
+            if !t.trim().is_empty() {
+                uc.time_of_day = t;
+            }
+        }
+        if let Some(q) = req.render_quality {
+            if !q.trim().is_empty() {
+                uc.render_quality = q;
+            }
+        }
+        if let Some(w) = req.last_world_id {
+            uc.last_world_id = if w.trim().is_empty() { None } else { Some(w) };
+        }
+        let _ = uc.save_atomic(&st.config_path);
+        uc.clone()
+    };
+    Json(json!({
+        "ok": true,
+        "persisted": true,
+        "prompt_perturbation": pp_snap.to_json(),
+        "default_mc_version": uc_snap.default_mc_version,
+        "time_of_day": uc_snap.time_of_day,
+        "render_quality": uc_snap.render_quality,
+        "last_world_id": uc_snap.last_world_id
+    }))
+}
+
+// ============================================================================
+// v1.1.3 Artismix 3D Audit Defect Red-Box Highlighter API (`POST /api/audit/run`)
+// ============================================================================
+
+#[derive(Deserialize, Default)]
+struct AuditRunReq {
+    world_id: Option<String>,
+    mode: Option<String>,
+    bounds: Option<[i32; 6]>,
+    auto_seal: Option<bool>,
+}
+
+fn push_point_marker(
+    out: &mut Vec<Value>,
+    kind: &str,
+    severity: &str,
+    pos: [i32; 3],
+    label: String,
+    fix_hint: &str,
+) {
+    if out.len() >= 120 {
+        return;
+    }
+    let id = out.len() + 1;
+    out.push(json!({
+        "id": id,
+        "kind": kind,
+        "severity": severity,
+        "pos": pos,
+        "size": [1, 1, 1],
+        "label": label,
+        "fix_hint": fix_hint
+    }));
+}
+
+fn parse_xyz_val(v: &Value) -> Option<[i32; 3]> {
+    if let Some(a) = v.as_array() {
+        if a.len() >= 3 {
+            return Some([
+                a[0].as_i64()? as i32,
+                a[1].as_i64()? as i32,
+                a[2].as_i64()? as i32,
+            ]);
+        }
+    }
+    if let Some(o) = v.as_object() {
+        if let (Some(x), Some(y), Some(z)) = (
+            o.get("x").and_then(|n| n.as_i64()),
+            o.get("y").and_then(|n| n.as_i64()),
+            o.get("z").and_then(|n| n.as_i64()),
+        ) {
+            return Some([x as i32, y as i32, z as i32]);
+        }
+        if let Some(p) = o.get("pos").and_then(parse_xyz_val) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn collect_enclosure_markers(enc: &Value, out: &mut Vec<Value>) {
+    if let Some(samples) = enc.get("samples").and_then(|v| v.as_object()) {
+        for (key, lbl, sev, hint) in [
+            ("roof_pinholes", "屋面对角针孔漏风", "error", "点击「一键补封屋顶/墙缝」自动在瓦下补望板"),
+            ("eave_overhang_gaps", "挑檐/斗拱脱节缝", "error", "补齐挑檐底部连续过渡块"),
+            ("wall_ceiling_seams", "收分墙顶漏风缝", "error", "点击「一键补封屋顶/墙缝」封闭收分缝隙"),
+            ("partial_shell_gaps", "单层楼梯/半砖漏光缝", "warn", "在楼梯/半砖背侧加一层实心背衬"),
+        ] {
+            if let Some(arr) = samples.get(key).and_then(|v| v.as_array()) {
+                for item in arr.iter().take(24) {
+                    if let Some(pos) = parse_xyz_val(item) {
+                        push_point_marker(out, key, sev, pos, format!("{} [{},{},{}]", lbl, pos[0], pos[1], pos[2]), hint);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
+    let mut markers: Vec<Value> = Vec::new();
+    match mode {
+        "audit_enclosure" => {
+            collect_enclosure_markers(report, &mut markers);
+        }
+        "audit_floating" => {
+            if let Some(clusters) = report.get("clusters").and_then(|v| v.as_array()) {
+                for cl in clusters.iter().take(60) {
+                    let sz = cl.get("size").and_then(|v| v.as_u64()).unwrap_or(1);
+                    if let Some(b) = cl.get("bbox").or_else(|| cl.get("bounds")).and_then(|v| v.as_array()).filter(|a| a.len() == 6) {
+                        let x0 = b[0].as_i64().unwrap_or(0) as i32;
+                        let y0 = b[1].as_i64().unwrap_or(0) as i32;
+                        let z0 = b[2].as_i64().unwrap_or(0) as i32;
+                        let x1 = b[3].as_i64().unwrap_or(x0 as i64) as i32;
+                        let y1 = b[4].as_i64().unwrap_or(y0 as i64) as i32;
+                        let z1 = b[5].as_i64().unwrap_or(z0 as i64) as i32;
+                        let id = markers.len() + 1;
+                        markers.push(json!({
+                            "id": id,
+                            "kind": "floating_cluster",
+                            "severity": if sz >= 4 { "error" } else { "warn" },
+                            "pos": [x0, y0, z0],
+                            "size": [(x1 - x0 + 1).max(1), (y1 - y0 + 1).max(1), (z1 - z0 + 1).max(1)],
+                            "label": format!("浮空碎块簇 ({} 块) [{},{},{}]", sz, x0, y0, z0),
+                            "fix_hint": "删除悬空残块或补齐支撑落地"
+                        }));
+                    } else if let Some(pos) = cl.get("sample").and_then(parse_xyz_val) {
+                        push_point_marker(&mut markers, "floating_cluster", "error", pos, format!("浮空簇 ({} 块)", sz), "清理浮空残块或加支撑");
+                    }
+                }
+            }
+        }
+        "audit_interior" => {
+            if let Some(d_arr) = report.get("doorway_clearance_issues").and_then(|v| v.as_array()) {
+                for d in d_arr.iter().take(24) {
+                    if let Some(pos) = parse_xyz_val(d) {
+                        let reason = d.get("issue").or_else(|| d.get("reason")).and_then(|v| v.as_str()).unwrap_or("门洞净空受阻");
+                        push_point_marker(&mut markers, "doorway_blocked", "error", pos, format!("门洞异常：{}", reason), "清空门洞前后 0.6×1.8 通行净空");
+                    }
+                }
+            }
+            if let Some(rooms) = report.get("rooms").and_then(|v| v.as_array()) {
+                for r in rooms.iter().take(24) {
+                    let reach = r.get("reachable_by_player").and_then(|v| v.as_bool()).unwrap_or(true);
+                    let flags: Vec<&str> = r.get("flags").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+                    if !reach || !flags.is_empty() {
+                        if let Some(b) = r.get("bounds").and_then(|v| v.as_array()).filter(|a| a.len() == 6) {
+                            let x0 = b[0].as_i64().unwrap_or(0) as i32;
+                            let y0 = b[1].as_i64().unwrap_or(0) as i32;
+                            let z0 = b[2].as_i64().unwrap_or(0) as i32;
+                            let x1 = b[3].as_i64().unwrap_or(x0 as i64) as i32;
+                            let y1 = b[4].as_i64().unwrap_or(y0 as i64) as i32;
+                            let z1 = b[5].as_i64().unwrap_or(z0 as i64) as i32;
+                            let rid = r.get("room_id").and_then(|v| v.as_u64()).unwrap_or(0);
+                            let tag = if !reach { "不可达密室".to_string() } else { format!("房间 #{} 告警: {}", rid, flags.join("/")) };
+                            let id = markers.len() + 1;
+                            markers.push(json!({
+                                "id": id,
+                                "kind": if !reach { "unreachable_room" } else { "room_flag" },
+                                "severity": if !reach { "error" } else { "warn" },
+                                "pos": [x0, y0, z0],
+                                "size": [(x1 - x0 + 1).max(1), (y1 - y0 + 1).max(1), (z1 - z0 + 1).max(1)],
+                                "label": tag,
+                                "fix_hint": "检查门洞连通性、室内暖光灯具或使用 interior_structure(furnish=true) 自动陈设"
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+        "audit_chinese" => {
+            if let Some(enc) = report.get("enclosure_audit") {
+                collect_enclosure_markers(enc, &mut markers);
+            }
+            if let Some(fixes) = report.get("fixes").and_then(|v| v.as_array()) {
+                for f in fixes {
+                    let code = f.get("code").and_then(|v| v.as_str()).unwrap_or("CHINESE_DEFECT");
+                    let sev = f.get("severity").and_then(|v| v.as_str()).unwrap_or("warn");
+                    let hint = f.get("detail").and_then(|v| v.as_str()).unwrap_or("查看中式构造审计建议");
+                    if let Some(coords) = f.get("sample_coords").and_then(|v| v.as_array()) {
+                        for it in coords.iter().take(12) {
+                            if let Some(pos) = parse_xyz_val(it) {
+                                push_point_marker(&mut markers, code, sev, pos, format!("{} [{},{},{}]", code, pos[0], pos[1], pos[2]), hint);
+                            }
+                        }
+                    }
+                    if let Some(s_obj) = f.get("samples").and_then(|v| v.as_object()) {
+                        for (_sk, sv) in s_obj {
+                            if let Some(arr) = sv.as_array() {
+                                for it in arr.iter().take(12) {
+                                    if let Some(pos) = parse_xyz_val(it) {
+                                        push_point_marker(&mut markers, code, sev, pos, format!("{} [{},{},{}]", code, pos[0], pos[1], pos[2]), hint);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        _ => {
+            // Unified `text_audit`
+            if let Some(enc) = report.get("enclosure_audit") {
+                collect_enclosure_markers(enc, &mut markers);
+            }
+            if let Some(fl) = report.get("floating_summary").or_else(|| report.get("floating")) {
+                let mut sub = extract_audit_markers("audit_floating", fl);
+                markers.append(&mut sub);
+            }
+            for (sec, lbl) in [("foundation_gaps", "地基悬空缝"), ("stair_headbumps", "楼梯碰头预警")] {
+                if let Some(arr) = report.get(sec).and_then(|v| v.get("samples")).and_then(|v| v.as_array()) {
+                    for it in arr.iter().take(20) {
+                        if let Some(pos) = parse_xyz_val(it) {
+                            push_point_marker(&mut markers, sec, "error", pos, format!("{} [{},{},{}]", lbl, pos[0], pos[1], pos[2]), "补齐落地台基或提升楼梯净空 ≥ 3 格");
+                        }
+                    }
+                }
+            }
+            if let Some(mi) = report.get("micro").and_then(|v| v.get("issues")).and_then(|v| v.as_array()) {
+                for it in mi.iter().take(24) {
+                    if let Some(pos) = parse_xyz_val(it) {
+                        let k = it.get("kind").and_then(|v| v.as_str()).unwrap_or("micro_issue");
+                        push_point_marker(&mut markers, k, "warn", pos, format!("微观缺陷 {} [{},{},{}]", k, pos[0], pos[1], pos[2]), "检查断门/断床/反装活板门或浮空小饰件");
+                    }
+                }
+            }
+        }
+    }
+    markers.truncate(120);
+    markers
+}
+
+async fn api_audit_run(
+    State(st): State<Arc<AppState>>,
+    Json(req): Json<AuditRunReq>,
+) -> Json<Value> {
+    let wf = st.workflows.get_or_create(req.world_id.as_deref(), None);
+    let mode_raw = req.mode.unwrap_or_else(|| "text_audit".to_string());
+    let mode = match mode_raw.as_str() {
+        "enclosure" | "audit_enclosure" => "audit_enclosure",
+        "floating" | "audit_floating" => "audit_floating",
+        "interior" | "audit_interior" => "audit_interior",
+        "chinese" | "audit_chinese" => "audit_chinese",
+        _ => "text_audit",
+    };
+
+    // Optional one-click auto-seal before re-auditing!
+    let mut sealed_info: Option<Value> = None;
+    if req.auto_seal.unwrap_or(false) {
+        let mut seal_args = json!({
+            "world_id": wf.id,
+            "auto_seal_roof": true,
+            "auto_seal_seams": true
+        });
+        if let Some(b) = req.bounds {
+            seal_args["bounds"] = json!(b);
+        }
+        if let Ok(res) = crate::mcp::execute_tool(st.clone(), "ouranos_resolve_world", &seal_args, Some(&wf.id)).await {
+            if let Some(txt) = res.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|v| v.as_str()) {
+                sealed_info = serde_json::from_str::<Value>(txt).ok();
+            }
+        }
+    }
+
+    let mut args = json!({
+        "world_id": wf.id,
+        "mode": mode
+    });
+    if let Some(b) = req.bounds {
+        args["bounds"] = json!(b);
+    }
+
+    match crate::mcp::execute_tool(st.clone(), "ouranos_inspect_region", &args, Some(&wf.id)).await {
+        Ok(res) => {
+            let parsed = res
+                .get("content")
+                .and_then(|c| c.get(0))
+                .and_then(|x| x.get("text"))
+                .and_then(|v| v.as_str())
+                .and_then(|s| serde_json::from_str::<Value>(s).ok())
+                .unwrap_or(res);
+            let markers = extract_audit_markers(mode, &parsed);
+            Json(json!({
+                "ok": true,
+                "world_id": wf.id,
+                "mode": mode,
+                "marker_count": markers.len(),
+                "markers": markers,
+                "auto_seal_result": sealed_info,
+                "report": parsed
+            }))
+        }
+        Err(e) => Json(json!({
+            "ok": false,
+            "error": e
+        })),
+    }
+}
+
+#[cfg(test)]
+mod config_tests {
+    use super::*;
+    #[test]
+    fn test_v113_user_config_atomic_persistence() {
+        let tmp = std::env::temp_dir().join("ouranos_test_v113_cfg.json");
+        let _ = std::fs::remove_file(&tmp);
+        let mut cfg = OuranosUserConfig::default();
+        assert!(cfg.prompt_perturbation.enabled);
+        cfg.prompt_perturbation.enabled = false;
+        cfg.prompt_perturbation.intensity = 0.72;
+        cfg.default_mc_version = "1.20.1".into();
+        cfg.time_of_day = "sunset".into();
+        cfg.last_world_id = Some("demo_city".into());
+        cfg.save_atomic(&tmp).unwrap();
+
+        let reloaded = OuranosUserConfig::load(&tmp);
+        assert!(!reloaded.prompt_perturbation.enabled);
+        assert!((reloaded.prompt_perturbation.intensity - 0.72).abs() < 0.001);
+        assert_eq!(reloaded.default_mc_version, "1.20.1");
+        assert_eq!(reloaded.time_of_day, "sunset");
+        assert_eq!(reloaded.last_world_id.as_deref(), Some("demo_city"));
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn test_v113_extract_audit_markers_all_modes() {
+        let fl = json!({ "clusters": [{ "bbox": [18, 82, 18, 20, 83, 20], "size": 18 }] });
+        let m_fl = extract_audit_markers("audit_floating", &fl);
+        assert_eq!(m_fl.len(), 1);
+        assert_eq!(m_fl[0]["pos"], json!([18, 82, 18]));
+        assert_eq!(m_fl[0]["size"], json!([3, 2, 3]));
+
+        let cn = json!({ "fixes": [{ "code": "ROOF_COLOR_NOISE_ZEBRA", "severity": "error", "detail": "fix", "sample_coords": [[1, 70, 2]] }] });
+        let m_cn = extract_audit_markers("audit_chinese", &cn);
+        assert_eq!(m_cn.len(), 1);
+        assert_eq!(m_cn[0]["pos"], json!([1, 70, 2]));
+
+        let ta = json!({ "floating_summary": fl });
+        let m_ta = extract_audit_markers("text_audit", &ta);
+        assert_eq!(m_ta.len(), 1);
+    }
 }
 
 #[cfg(test)]

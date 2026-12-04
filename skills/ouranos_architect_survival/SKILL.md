@@ -1,7 +1,7 @@
 ---
 name: ouranos_architect_survival
 description: >-
-  Ouranos v1.1.2 Pro Survival-Faithful Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7, default 1.21.11)
+  Ouranos v1.1.3 Pro Survival-Faithful Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7, default 1.21.11)
   architectural & world-building skill (Windows & macOS) focused on grounded structural integrity, survival buildability,
   deep 3D spatial layering, sculptural relief, organic non-uniform composition, Zero-Word-Pool Stochastic Prompt Chunk Perturbation
   (default-ON `perturb_prompt` / seeded `study_cluster`, Artismix 0%..100% intensity slider, disable via `perturb_prompt=false` for strict literal adherence — model self-expands open slots with zero hardcoded modifier pools!), One-to-Many Invariant Induction across 3-tier trees
@@ -25,9 +25,9 @@ description: >-
   (生存向建筑、可手撸建造、生存材料表、逐层建造说明书、写实结构建筑、零漏风气密审计、按比例东亚飞檐、按需自绘材质包方块、大建筑白模到中观CGA、坡地18手法接地、曲线街区共享山墙、CIELAB自然风化渐变、原版着色器验色、1.62第一人称验收、7维246词条视觉词典、357全文明微结构库、Morphogen感知审计、我的世界城池、Litematica v7投影、原存档写回).
 ---
 
-# Ouranos Architect · Survival Edition — 生存可造 · 真实结构 · 边建边看体素建筑指南 (v1.1.2 Pro)
+# Ouranos Architect · Survival Edition — 生存可造 · 真实结构 · 边建边看体素建筑指南 (v1.1.3 Pro)
 
-面向 **Ouranos v1.1.2 Pro MCP**（支持 **Minecraft Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，未指定时默认 `1.21.11`**，Windows & macOS 双端，49 个原生 MCP 工具）的**生存写实向建筑与造景工作流**。
+面向 **Ouranos v1.1.3 Pro MCP**（支持 **Minecraft Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，未指定时默认 `1.21.11`**，Windows & macOS 双端，49 个原生 MCP 工具）的**生存写实向建筑与造景工作流**。
 
 > 如用户追求**纯色彩油画混色渐变、反重力浮空植被、神秘微雕按钮与主动使用展示实体/隐形展示框/盔甲架的创意艺术建筑**，请切换到姐妹技能 **`ouranos_architect_color`**。本技能（`ouranos_architect_survival`）专注**真实重力落地、生存模式可按图手撸（配生存 BOM 潜影盒总账 + 乐高式逐层建造说明书 `.html` + Litematica v7 投影）、真实 `0.6×1.8` 史蒂夫室内动线与严格按需启用展示实体**。
 
@@ -42,7 +42,7 @@ description: >-
      - **大建筑白模→中观 CGA 多翼编译 + 曲线街区共享山墙（v1.0.9，攻克大建筑扁平/排排站痛点！）** → 凡建造 **`>= 32` 格大建筑或城邦**，强制采用 **「先白模、再中观、后微观」三阶流**：① 先调 **`ouranos_build_structure(kind="macro_massing", phase="greybox", wings=[...])`** 出素色多翼体量草模，用 **`ouranos_capture_camera(preset="multiscale")`** 一键审**远景剪影 + 俯视第五立面 + 中观立面 + 1.62m 贴脸人视**四尺度联图；② 确认体量神韵后切 **`phase="meso"|"detailed"`**（或单独调 `kind="cga_facade"` 建 4~8 格等比进深三段式巨柱立面、`kind="multi_wing_roof"` 精确求解 L/T/U/十字屋顶 3D 天沟交线、`kind="urban_parcel_fabric"` 沿曲线街道生成共享山墙连排街屋与自然穿插窄巷）；③ 大面表皮用 **`ouranos_replace_blocks(macro_painting=true, exclude_gravity=true)`** 施以 18 格级大笔触 `macro_tripartite` 宏观绘画，并在关键入口/桥头/广场叠加二级 306 微结构与 2×/4× 子体素精雕；④ 终审必跑 **`ouranos_inspect_region(mode="audit_macro")` / `mode="text_audit"`** 排查浅进深、缺三段式、蜂窝重复窗与平板第五立面！
      - 宏观地形/水力侵蚀/浮空岛 → **`ouranos_sculpt_terrain` + `ouranos_erode_terrain` + `ouranos_terrain_brush` + `ouranos_sky_island`**
      - 通用参数化曲面屋顶/多边形屋顶/拱顶/穹顶/玫瑰窗花格 → **`ouranos_build_structure(kind="parametric_roof" | "parametric_vault")`**（自动按局部坡度求解楼梯/半砖并无缝衔接转角！）
-     - 自动室内楼板、承重柱网、防碰头旋转/双跑楼梯与贴合坡顶的暴露桁架 → **`ouranos_build_structure(kind="interior_structure" | "interior_staircase" | "roof_truss")`**
+     - 自动室内楼板、承重柱网、防碰头楼梯、贴合坡顶暴露桁架与**语义软装生活组团（v1.1.3）** → **`ouranos_build_structure(kind="interior_structure", furnish=true, room_type|story_rooms=["main_hall"|"teahouse"|"library"|"bedroom"|"tavern"|"workshop"], wood, accent_color)`**（自动保护门洞 2 格玄关与楼梯井 `0.6×1.8` 通行，并配地毯/绿植/暖光吊灯/壁挂）；以及 `interior_staircase` / `roof_truss`
      - 3D 样条曲线 & **自定义手雕截面沿 3D 曲线放样** → **`ouranos_sculpt_curve`**（传入 `loft_bounds: [x0,y0,z0,x1,y1,z1]`）
      - 任意角度无破洞斜向构筑（`22.5° / 30° / 45°` 超采样 + 对角针孔封闭）与已有选区斜转 → **`ouranos_build_rotated`**（`pitched_hall` / `rotate_bounds`）
      - **CIELAB 色号自然风化渐变、大尺幅宏观绘画与精确遮罩替换（v1.0.9）** → **`ouranos_replace_blocks`**（支持 `solve_palette_only=true` + `exclude_gravity=true` 杜绝落沙/混凝土粉塌方、`gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite"`、`macro_painting=true` 大笔触与 `mask` 精准限定表皮/朝向/坡度）

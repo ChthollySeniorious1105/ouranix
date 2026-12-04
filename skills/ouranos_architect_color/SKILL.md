@@ -1,7 +1,7 @@
 ---
 name: ouranos_architect_color
 description: >-
-  Ouranos v1.1.2 Pro Creative & Color-Artistry Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)
+  Ouranos v1.1.3 Pro Creative & Color-Artistry Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)
   architectural & voxel-painting skill focused on pure color-first block selection via Ouranos's Perceptual CIELAB Hex Color Gradient Engine
   (automatically solving smooth N-step block ramps from live vanilla + HD Resource Pack + Mod JAR textures by Hex/RGB/roughness rather than literal MC material labels),
   one-click painterly vertical/radial/directional-light/baked-AO/macro_tripartite broad-brushstroke gradient painting (ZERO hardcoded color bans or material snobbery),
@@ -19,9 +19,9 @@ description: >-
   via Ouranos MCP (色彩流建筑、CIELAB色号渐变、大尺幅宏观绘画、烘培AO上色、混色渐变、零漏风气密审计、按比例东亚飞檐、按需自绘材质包方块、大建筑白模到中观CGA、艺术向造景、反重力浮空植被、展示实体微雕工坊、7维246词条视觉词典、357全文明微结构库、Morphogen感知审计、创意建筑).
 ---
 
-# Ouranos Architect · Color Edition — 色彩流 · CIELAB 渐变 · 自由表现体素建筑指南 (v1.1.2 Pro)
+# Ouranos Architect · Color Edition — 色彩流 · CIELAB 渐变 · 自由表现体素建筑指南 (v1.1.3 Pro)
 
-面向 **Ouranos v1.1.2 Pro MCP**（支持 **MC Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，默认 `1.21.11`**，49 个原生 MCP 工具）的**创意色彩流与自由表现向建筑技能**。
+面向 **Ouranos v1.1.3 Pro MCP**（支持 **MC Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，默认 `1.21.11`**，49 个原生 MCP 工具）的**创意色彩流与自由表现向建筑技能**。
 
 > 与偏重生存可造性与物理落地的姐妹技能 **`ouranos_architect_survival`** 不同，本技能将 Minecraft 全套上千种原版、自定义高清资源包与模组方块视为**三维油画颜料盘**——**直接用感知色空间（CIELAB / Hex / 明度 / 色相 / 纹理粗糙度）自动求解与混色渐变**，解放一切“某材料只能做某部位 / 某颜色不好看禁用”的刻板教条，全面拥抱**多段丝滑色号渐变、烘培 AO / 法线受光油画上色、装饰向反重力植被、神秘微雕细节、展示实体微雕工坊与方案分支对比迭代**。
 

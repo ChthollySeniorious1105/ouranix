@@ -791,6 +791,7 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Optio
         "macro_massing" | "greybox_massing" => return Some(crate::macro_arch::build_macro_massing(world, args)),
         "urban_parcel_fabric" | "parcel_fabric" => return Some(crate::macro_arch::build_urban_parcel_fabric(world, args)),
         "morphogen_spec" | "morphogen" => return Some(crate::morphogen::run_morphogen_spec(world, args)),
+        "interior_structure" | "auto_interior" => return Some(crate::arch_geom::build_interior_structure_with_report(world, args)),
         _ => {}
     }
     match kind {
@@ -815,7 +816,6 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Optio
         // General-Purpose Style-Agnostic Parametric Architectural Geometry & Interior Structural Solvers!
         "parametric_roof" | "curved_roof" => crate::arch_geom::build_parametric_roof(world, args),
         "parametric_vault" | "vault" | "rose_tracery" => crate::arch_geom::build_parametric_vault(world, args),
-        "interior_structure" | "auto_interior" => crate::arch_geom::build_interior_structure(world, args),
         "interior_staircase" | "spiral_staircase" | "switchback_staircase" => crate::arch_geom::build_interior_staircase(world, args),
         "roof_truss" | "roof_trusses" => crate::arch_geom::build_roof_truss(world, args),
         // Master-Architect A05-Grade Gothic & Arcaea Sculptural Primitives!

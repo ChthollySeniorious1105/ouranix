@@ -456,7 +456,7 @@ pub fn tools_manifest() -> Value {
         },
         {
             "name": "ouranos_build_structure",
-            "description": "General-purpose architectural geometry, v1.1.1 Morphogen Declarative Spec Compiler (`morphogen_spec` with `mode='catalog'|'dry_run'|'preview'|'build'`, strict JSON Schema draft 2020-12 validation, 16-prototype pure-geometry signifier dictionary, 10D StyleVector, L0.5 hard gates, Chapter 8 A–E checks + `on_fail` auto-fallbacks, deterministic seed hash, and opt-in `optical_refinement`), Full 18-Technique Hillside Grounding Solver (`site_grounding`: tai|tiao|diao|po|tuo|suo|kao|kua|jia|cuo|fen|lian|zhuan|zuan|tui|rang|diao_layer|pa + cut/fill ≤30% hard gate & BFS drainage!), v1.1.1 Scale-Proportional Cross-Dynasty Chinese Timber & Watertight Curved Roof Compilers (`east_asian_roof` auto-adapting thin nimble eaves for small pavilions vs single-rafter medium halls vs 5-layer monumental halls; `chinese_column_grid`), Macro/Meso Compilers (`cga_facade`, `multi_wing_roof`, `macro_massing`, `urban_parcel_fabric` with `settlement_layout=true` Lynch Plaza+Landmark!), `parametric_roof`, `parametric_vault`, `interior_structure`, `interior_staircase`, `roof_truss`, plus basic blocks.",
+            "description": "General-purpose architectural geometry, Morphogen Declarative Spec Compiler (`morphogen_spec` with `mode='catalog'|'dry_run'|'preview'|'build'`, JSON Schema draft 2020-12 validation, 16-prototype pure-geometry signifier dictionary, L0.5 hard gates, deterministic seed hash, opt-in `optical_refinement`), Full 18-Technique Hillside Grounding Solver (`site_grounding` + cut/fill ≤30% hard gate & BFS drainage), Scale-Proportional Cross-Dynasty Chinese Timber & Watertight Curved Roof Compilers (`east_asian_roof` auto-adapting thin eaves / single-rafter / 5-layer halls; `chinese_column_grid`), Macro/Meso Compilers (`cga_facade`, `multi_wing_roof`, `macro_massing`, `urban_parcel_fabric`), `parametric_roof`, `parametric_vault`, Lived-In Semantic Interior Furnishing Compiler (`interior_structure` with `furnish=true`, `room_type`/`story_rooms`: `main_hall`|`teahouse`|`library`|`bedroom`|`tavern`|`workshop`|`auto`, doorway & staircase `0.6x1.8` walkability clearance protection!), `interior_staircase`, `roof_truss`, plus basic blocks.",
             "inputSchema": {
                 "type": "object",
                 "required": ["kind"],
@@ -6016,6 +6016,8 @@ mod tests {
                 mods,
                 library: lib,
                 prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+                user_config: Arc::new(std::sync::RwLock::new(crate::server::OuranosUserConfig::default())),
+                config_path: tmp.join("ouranos_config.json"),
                 sse_sessions: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
                 studio_jobs: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
                 assets_dir: assets,

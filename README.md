@@ -1,6 +1,18 @@
-# Ouranos v1.1.2 Pro + Artismix
+# Ouranos v1.1.3 Pro + Artismix
 
 纯原生 Rust + **自动硬件显卡加速（`wgpu` Vulkan/DX12/Metal · Windows & macOS 双端适配）** + **静态 CRT 零运行库依赖** + **DRM-Free 开箱即用完整版**的无限尺寸 Minecraft Java Edition（**`1.20.1` / `1.21.1` / `1.21.11` / `26.3` 多版本适配 + Litematica v7，默认 `1.21.11`**）实时地图编辑器、49 工具多 Agent 并行 MCP 服务端、电影级/原版 GPU 离线渲染工坊与 Artismix 实时 3D 协同视口。
+
+## v1.1.3 Pro 语义室内软装组团 + Artismix 3D 体检红框闭环 + 本地配置持久化 + 内嵌 Ore UI 手册
+严格保持 **49 个原生 MCP 工具**，全面补强室内第一人称漫步生活烟火气、Artismix 交互体检闭环与本地配置重启持久化：
+- **🛋️ 按房间语义自动软装组团（`ouranos_build_structure(kind="interior_structure", furnish=true, room_type|story_rooms)`）**：
+  - 扩展既有 `interior_structure`，新增 **6 大生活语义房型组团**：`main_hall`（正堂供案香炉屏风与主座对椅）、`teahouse`（茶楼吧台茶灶酒坛与窗边品茗雅座）、`library`（藏书阁顶天书架回廊与案头台灯）、`bedroom`（完整双格拼接床榻、床头柜、衣柜帷幔与书桌）、`tavern`（酒肆柜台木桶火炉长桌卡座）与 `workshop`（工坊熔炉锻造台工作台箱架）；支持 `story_rooms: ["teahouse", "bedroom"]` 逐层指定或 `auto` 多层自动分配，内置 **`wood` / `accent_color` 材质适配**；
+  - **门洞玄关与楼梯井自动净空保护**：陈设前自动扫描每层所有门洞（2 格玄关）与楼梯开口区域，严格保障 `0.6×1.8` 玩家第一人称无阻通行，并附带地毯织纹、绿植盆栽、暖光吊灯与壁挂挂旗，返回结构化软装清单报告；
+- **🩺 Artismix 3D 缺陷红框高亮与一键补封闭环（`POST /api/audit/run` + 左侧 `🩺` 体检面板）**：
+  - 视口直接一键调用 `text_audit` / `audit_enclosure` / `audit_floating` / `audit_interior` / `audit_chinese`，将漏风针孔、悬空碎块簇与门洞/采光缺陷以 **3D 红色/琥珀色发光线框** 精确标绘在对应 `[x,y,z]` 坐标，点击列表条目瞬间飞抵定位，并内置 **`🔧 一键补封`** 直连 `auto_seal_roof` + `auto_seal_seams` 实时刷新视口；
+- **💾 本地用户偏好原子持久化（`<root>/ouranos_config.json` + `GET/POST /api/config`）**：
+  - `🎲` 词块微扰开关与强度滑块、默认 MC 版本、视口时间滑块、原版/光影着色模式与最近活跃工作流自动原子落盘，重启服务或刷新浏览器均完整还原；
+- **📖 内嵌离线 Ore UI 使用手册（`GET /manual` + 顶栏 `📖 手册` 直达按钮）**：
+  - 零外链交互式 Minecraft Ore UI 手册直接内置于安装包与 Artismix 顶栏，随时检索全套 49 工具、提示词微扰避坑要点与快捷键速查，并彻底清理启动脚本与配置文档中的旧版本号残留。
 
 ## v1.1.2 Pro 无硬词池「词块微扰 / 概率留白 + 正交物理坐标骰子」破趋同引擎 + Artismix 强度滑块 + 随机种子聚类
 严格保持 **49 个原生 MCP 工具**，解决同提示词多轮生成时 LLM 落入默认最大似然峰值（语义与“北崖瀑布”构图舒适区坍缩）的痛点，且**绝不引入新的固定风格词池**：

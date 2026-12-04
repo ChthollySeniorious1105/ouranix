@@ -45,6 +45,7 @@ pub struct AppState {
     pub workflows: WorkflowManager,
     pub mods: Arc<std::sync::RwLock<crate::mods::ModRegistry>>,
     pub library: Arc<std::sync::RwLock<crate::library::AssetLibrary>>,
+    pub prompt_perturb: Arc<std::sync::RwLock<crate::micro_details::PromptPerturbConfig>>,
     pub sse_sessions: Arc<std::sync::RwLock<HashMap<String, mpsc::UnboundedSender<String>>>>,
     pub studio_jobs: Arc<std::sync::RwLock<HashMap<String, crate::studio_render::StudioJobStatus>>>,
     pub assets_dir: PathBuf,
@@ -222,6 +223,11 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/studio/capabilities", get(api_studio_capabilities))
         .route("/api/studio/render", post(api_studio_render))
         .route("/api/studio/job/{id}", get(api_studio_job))
+        .route(
+            "/api/prompt_perturbation",
+            get(api_get_prompt_perturbation).post(api_set_prompt_perturbation),
+        )
+        .route("/api/prompt_perturbation/preview", post(api_preview_prompt_perturbation))
         .route("/api/download/{filename}", get(api_download))
         .with_state(state)
 }
@@ -3497,6 +3503,77 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
         }
     }
     recv_task.abort();
+}
+
+// ============================================================================
+// v1.1.2 Stochastic Prompt Chunk Perturbation Config & Live Preview API
+// ============================================================================
+
+async fn api_get_prompt_perturbation(State(st): State<Arc<AppState>>) -> Json<Value> {
+    let cfg = st.prompt_perturb.read().unwrap().clone();
+    let mut obj = cfg.to_json();
+    if let Some(m) = obj.as_object_mut() {
+        m.insert("ok".into(), Value::Bool(true));
+    }
+    Json(obj)
+}
+
+#[derive(Deserialize, Default)]
+struct PromptPerturbUpdateReq {
+    enabled: Option<bool>,
+    intensity: Option<f32>,
+}
+
+async fn api_set_prompt_perturbation(
+    State(st): State<Arc<AppState>>,
+    Json(req): Json<PromptPerturbUpdateReq>,
+) -> Json<Value> {
+    let mut cfg = st.prompt_perturb.write().unwrap();
+    if let Some(en) = req.enabled {
+        cfg.enabled = en;
+    }
+    if let Some(inten) = req.intensity {
+        cfg.intensity = inten.clamp(0.0, 1.0);
+    }
+    let mut obj = cfg.to_json();
+    if let Some(m) = obj.as_object_mut() {
+        m.insert("ok".into(), Value::Bool(true));
+    }
+    Json(obj)
+}
+
+#[derive(Deserialize, Default)]
+struct PromptPerturbPreviewReq {
+    prompt: String,
+    enabled: Option<bool>,
+    intensity: Option<f32>,
+    seed: Option<u64>,
+    leave_blank_prob: Option<f32>,
+    max_slots: Option<usize>,
+}
+
+async fn api_preview_prompt_perturbation(
+    State(st): State<Arc<AppState>>,
+    Json(req): Json<PromptPerturbPreviewReq>,
+) -> Json<Value> {
+    let mut cfg = st.prompt_perturb.read().unwrap().clone();
+    if let Some(en) = req.enabled {
+        cfg.enabled = en;
+    }
+    if let Some(inten) = req.intensity {
+        cfg.intensity = inten.clamp(0.0, 1.0);
+    }
+    let mut res = crate::micro_details::perturb_prompt_chunks(
+        &req.prompt,
+        &cfg,
+        req.seed,
+        req.leave_blank_prob,
+        req.max_slots,
+    );
+    if let Some(m) = res.as_object_mut() {
+        m.insert("ok".into(), Value::Bool(true));
+    }
+    Json(res)
 }
 
 #[cfg(test)]

@@ -270,6 +270,7 @@ async fn main() {
                 workflows,
                 mods,
                 library,
+                prompt_perturb: Arc::new(RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
                 sse_sessions: Arc::new(RwLock::new(std::collections::HashMap::new())),
                 studio_jobs: Arc::new(RwLock::new(std::collections::HashMap::new())),
                 assets_dir,

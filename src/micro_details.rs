@@ -27,8 +27,9 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{OnceLock, RwLock};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DetailVoxel {
@@ -4400,6 +4401,19 @@ pub fn study_detail_cluster(
     target_count: usize,
     context_label: &str,
 ) -> (Vec<MicroDetailRecipe>, Value) {
+    study_detail_cluster_with_seed(candidates, target_count, context_label, None)
+}
+
+/// Seeded variant of `study_detail_cluster` (v1.1.2):
+/// When `seed_opt` is `Some(seed)`, rotates the MMR starting anchor across the top `min(12, len)`
+/// relevant candidates instead of always locking onto `candidates[0]`, preventing deterministic
+/// Layer-1 recall collapse across repeated same-prompt runs while staying 100% reproducible per seed!
+pub fn study_detail_cluster_with_seed(
+    candidates: &[MicroDetailRecipe],
+    target_count: usize,
+    context_label: &str,
+    seed_opt: Option<u64>,
+) -> (Vec<MicroDetailRecipe>, Value) {
     let k = target_count.clamp(2, 8).min(candidates.len());
     if candidates.is_empty() {
         return (
@@ -4415,12 +4429,17 @@ pub fn study_detail_cluster(
         );
     }
 
-    // Greedy Max-Min Diversity (MMR) selection: seed with top-ranked candidate, then iteratively pick
-    // the candidate that maximizes minimum dissimilarity to all already-selected specimens!
+    // Greedy Max-Min Diversity (MMR) selection: pick starting seed anchor (rotated by `seed_opt`
+    // within top-12 relevant candidates when provided), then iteratively maximize minimum dissimilarity!
     let mut selected: Vec<MicroDetailRecipe> = Vec::with_capacity(k);
     let mut used: Vec<bool> = vec![false; candidates.len()];
-    selected.push(candidates[0].clone());
-    used[0] = true;
+    let top_anchor_pool = candidates.len().min(12);
+    let first_idx = match seed_opt {
+        Some(s) if top_anchor_pool > 1 => (s as usize) % top_anchor_pool,
+        _ => 0,
+    };
+    selected.push(candidates[first_idx].clone());
+    used[first_idx] = true;
 
     // Limit candidate scan pool to top 64 relevant matches so relevance stays high while diversity is maximized
     let scan_pool = candidates.len().min(64);
@@ -4583,6 +4602,7 @@ pub fn study_detail_cluster(
         "mode": "study_cluster",
         "paradigm": "one_to_many_invariant_induction",
         "context": context_label,
+        "used_seed": seed_opt,
         "pool_matched": candidates.len(),
         "cluster_size": selected.len(),
         "cluster_diversity_score": cluster_diversity,
@@ -4620,6 +4640,336 @@ pub fn study_detail_cluster(
     });
 
     (selected, report)
+}
+
+// ============================================================================
+// v1.1.2 Stochastic Prompt Chunk Perturbation ("词块拆解 + 冲突屏蔽 + 概率硬修饰 / 留白")
+// Breaks LLM semantic mode collapse on identical/repeated prompts while strictly
+// preserving 100% of original prompt intent & user-locked constraints.
+// Default ON (`enabled: true, intensity: 0.45`); controllable via Artismix slider
+// or per-call `perturb_prompt=false` / `intensity=0.0..1.0`.
+// ============================================================================
+
+static PERTURB_SEQ: AtomicU64 = AtomicU64::new(1);
+
+pub fn next_entropy_seed() -> u64 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0x9E37_79B9_7F4A_7C15);
+    let seq = PERTURB_SEQ.fetch_add(1, Ordering::Relaxed);
+    let mut x = nanos ^ seq.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x ^= x >> 30;
+    x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x ^= x >> 27;
+    x = x.wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromptPerturbConfig {
+    /// Global default switch (v1.1.2: default `true`; user/agent can disable when strict literal adherence is desired).
+    pub enabled: bool,
+    /// Continuous intensity slider in `0.0..=1.0` (default `0.45` = balanced).
+    /// 0.0 = off, ~0.25 = subtle (1 mod, ~69% blank), ~0.45 = balanced (2 mods, ~56% blank), ~0.75 = bold (3 mods, ~36% blank).
+    pub intensity: f32,
+}
+
+impl Default for PromptPerturbConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            intensity: 0.45,
+        }
+    }
+}
+
+impl PromptPerturbConfig {
+    pub fn effective_leave_blank_prob(&self) -> f32 {
+        if !self.enabled || self.intensity <= 0.001 {
+            1.0
+        } else {
+            (0.85 - 0.65 * self.intensity.clamp(0.0, 1.0)).clamp(0.15, 0.90)
+        }
+    }
+
+    pub fn effective_max_slots(&self) -> usize {
+        let t = self.intensity.clamp(0.0, 1.0);
+        if !self.enabled || t <= 0.001 {
+            0
+        } else if t < 0.35 {
+            1
+        } else if t < 0.68 {
+            2
+        } else if t < 0.90 {
+            3
+        } else {
+            4
+        }
+    }
+
+    pub fn intensity_label(&self) -> &'static str {
+        let t = self.intensity.clamp(0.0, 1.0);
+        if !self.enabled || t <= 0.001 {
+            "off (关闭)"
+        } else if t < 0.35 {
+            "subtle (克制)"
+        } else if t < 0.68 {
+            "balanced (均衡)"
+        } else if t < 0.90 {
+            "bold (大胆)"
+        } else {
+            "wild (高探索)"
+        }
+    }
+
+    pub fn to_json(&self) -> Value {
+        json!({
+            "enabled": self.enabled,
+            "intensity": (self.intensity.clamp(0.0, 1.0) * 100.0).round() / 100.0,
+            "intensity_pct": (self.intensity.clamp(0.0, 1.0) * 100.0).round() as i32,
+            "intensity_label": self.intensity_label(),
+            "leave_blank_prob": (self.effective_leave_blank_prob() * 100.0).round() / 100.0,
+            "max_slots": self.effective_max_slots(),
+            "mode": "open_llm_self_expansion"
+        })
+    }
+}
+
+struct XorShift64(u64);
+impl XorShift64 {
+    fn new(seed: u64) -> Self {
+        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+    }
+    fn next_u64(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        x
+    }
+    fn next_f32(&mut self) -> f32 {
+        ((self.next_u64() >> 40) as f32) / ((1u64 << 24) as f32)
+    }
+}
+
+/// Split a ZH/EN prompt into semantic chunks while keeping exact separators for lossless reconstruction.
+fn split_prompt_chunks(prompt: &str) -> Vec<(String, String)> {
+    // Returns Vec<(chunk_text, trailing_separator)>
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut cur = String::new();
+    let chars: Vec<char> = prompt.chars().collect();
+    let mut i = 0usize;
+    while i < chars.len() {
+        let ch = chars[i];
+        if matches!(ch, '，' | ',' | '、' | '；' | ';' | '+' | '＋' | '。' | '\n') {
+            let mut sep = ch.to_string();
+            i += 1;
+            while i < chars.len() && chars[i] == ' ' {
+                sep.push(' ');
+                i += 1;
+            }
+            if !cur.trim().is_empty() {
+                out.push((cur.trim().to_string(), sep));
+                cur.clear();
+            } else if let Some(last) = out.last_mut() {
+                last.1.push_str(&sep);
+            }
+            continue;
+        }
+        // Split on light Chinese conjunctions ("与"/"和"/"配"/"带") once current chunk has >= 3 chars
+        if matches!(ch, '与' | '和' | '配' | '带') && cur.chars().count() >= 3 {
+            out.push((cur.trim().to_string(), ch.to_string()));
+            cur.clear();
+            i += 1;
+            continue;
+        }
+        // Split on English conjunctions (" and " / " with ") once current chunk has >= 6 chars
+        if ch == ' ' && cur.chars().count() >= 6 {
+            let rem: String = chars[i..chars.len().min(i + 7)].iter().collect();
+            let rem_low = rem.to_lowercase();
+            if rem_low.starts_with(" and ") {
+                out.push((cur.trim().to_string(), " and ".to_string()));
+                cur.clear();
+                i += 5;
+                continue;
+            }
+            if rem_low.starts_with(" with ") {
+                out.push((cur.trim().to_string(), " with ".to_string()));
+                cur.clear();
+                i += 6;
+                continue;
+            }
+        }
+        cur.push(ch);
+        i += 1;
+    }
+    if !cur.trim().is_empty() {
+        out.push((cur.trim().to_string(), String::new()));
+    }
+    if out.is_empty() && !prompt.trim().is_empty() {
+        out.push((prompt.trim().to_string(), String::new()));
+    }
+    out
+}
+
+/// Core v1.1.2 Zero-Word-Pool Stochastic Prompt Chunk Slot Masking Engine.
+/// Splits the original prompt into lossless semantic chunks and probabilistically opens
+/// 0..=max_slots `before` / `after` open expansion slots (leaving remaining chunks untouched / blank!).
+/// ZERO hardcoded modifier word pools are used — the LLM itself freely invents context-fitting,
+/// non-contradictory architectural modifiers at active slots while preserving 100% of original prompt intent.
+pub fn perturb_prompt_chunks(
+    prompt: &str,
+    cfg: &PromptPerturbConfig,
+    seed_opt: Option<u64>,
+    leave_blank_override: Option<f32>,
+    max_slots_override: Option<usize>,
+) -> Value {
+    let trimmed = prompt.trim();
+    let used_seed = seed_opt.unwrap_or_else(next_entropy_seed);
+    let eff_blank = leave_blank_override
+        .map(|v| v.clamp(0.0, 1.0))
+        .unwrap_or_else(|| cfg.effective_leave_blank_prob());
+    let eff_max = max_slots_override
+        .map(|v| v.min(6))
+        .unwrap_or_else(|| cfg.effective_max_slots());
+
+    if trimmed.is_empty() || !cfg.enabled || eff_max == 0 || eff_blank >= 0.999 {
+        return json!({
+            "enabled": cfg.enabled,
+            "mode": "open_llm_self_expansion",
+            "perturbation_applied": false,
+            "intensity": (cfg.intensity.clamp(0.0, 1.0) * 100.0).round() / 100.0,
+            "intensity_pct": (cfg.intensity.clamp(0.0, 1.0) * 100.0).round() as i32,
+            "intensity_label": cfg.intensity_label(),
+            "leave_blank_prob": (eff_blank * 100.0).round() / 100.0,
+            "max_slots": eff_max,
+            "active_slot_count": 0,
+            "used_seed": used_seed,
+            "original_prompt": trimmed,
+            "slot_template": trimmed,
+            "chunks": [],
+            "note": if !cfg.enabled || eff_max == 0 {
+                "Prompt chunk perturbation is disabled (literal prompt preserved verbatim)."
+            } else {
+                "Empty prompt or leave_blank_prob=1.0; original prompt preserved verbatim."
+            }
+        });
+    }
+
+    let is_cjk = trimmed.chars().any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
+    let raw_chunks = split_prompt_chunks(trimmed);
+    let n_chunks = raw_chunks.len();
+    let mut rng = XorShift64::new(used_seed);
+
+    // Build all candidate (chunk_idx, is_after) sites and Fisher-Yates shuffle with `used_seed`
+    let mut sites: Vec<(usize, bool)> = Vec::with_capacity(n_chunks * 2);
+    for idx in 0..n_chunks {
+        sites.push((idx, false)); // before chunk
+        sites.push((idx, true));  // after chunk
+    }
+    for i in (1..sites.len()).rev() {
+        let j = (rng.next_u64() as usize) % (i + 1);
+        sites.swap(i, j);
+    }
+
+    // Roll probabilistic leave-blank vs open expansion slot per site
+    // When >= 2 chunks exist, cap at 1 active slot per chunk first so expansions spread cleanly across chunks
+    let mut before_open = vec![false; n_chunks];
+    let mut after_open = vec![false; n_chunks];
+    let mut active_count = 0usize;
+
+    for &(cidx, is_after) in &sites {
+        if active_count >= eff_max {
+            break;
+        }
+        if n_chunks >= 2 && (before_open[cidx] || after_open[cidx]) {
+            continue;
+        }
+        if rng.next_f32() < eff_blank {
+            continue; // Deliberately left blank!
+        }
+        if is_after {
+            after_open[cidx] = true;
+        } else {
+            before_open[cidx] = true;
+        }
+        active_count += 1;
+    }
+
+    // If intensity >= 0.40 (balanced or higher) and caller did not override leave_blank_prob,
+    // guarantee at least 1 open slot when all dice rolled blank so moderate+ runs reliably diversify.
+    if active_count == 0 && leave_blank_override.is_none() && cfg.intensity >= 0.40 && !sites.is_empty() {
+        let (cidx, is_after) = sites[0];
+        if is_after {
+            after_open[cidx] = true;
+        } else {
+            before_open[cidx] = true;
+        }
+        active_count = 1;
+    }
+
+    let before_tok = if is_cjk { "【+自拟前修饰】" } else { "[+expand before] " };
+    let after_tok = if is_cjk { "【+自拟后修饰】" } else { " [+expand after]" };
+
+    let mut slot_template = String::new();
+    let mut chunk_reports: Vec<Value> = Vec::with_capacity(n_chunks);
+    let mut blank_chunks = 0usize;
+
+    for (idx, (ctext, sep)) in raw_chunks.iter().enumerate() {
+        let b = before_open[idx];
+        let a = after_open[idx];
+        if !b && !a {
+            blank_chunks += 1;
+        }
+        let action = match (b, a) {
+            (false, false) => "leave_blank",
+            (true, false) => "expand_before",
+            (false, true) => "expand_after",
+            (true, true) => "expand_both",
+        };
+
+        let mut piece = String::new();
+        if b {
+            piece.push_str(before_tok);
+        }
+        piece.push_str(ctext);
+        if a {
+            piece.push_str(after_tok);
+        }
+
+        chunk_reports.push(json!({
+            "index": idx,
+            "original_chunk": ctext,
+            "before_slot": if b { "expand" } else { "leave_blank" },
+            "after_slot": if a { "expand" } else { "leave_blank" },
+            "action": action,
+            "template_chunk": piece
+        }));
+
+        slot_template.push_str(&piece);
+        slot_template.push_str(sep);
+    }
+
+    json!({
+        "enabled": true,
+        "mode": "open_llm_self_expansion",
+        "perturbation_applied": active_count > 0,
+        "intensity": (cfg.intensity.clamp(0.0, 1.0) * 100.0).round() / 100.0,
+        "intensity_pct": (cfg.intensity.clamp(0.0, 1.0) * 100.0).round() as i32,
+        "intensity_label": cfg.intensity_label(),
+        "leave_blank_prob": (eff_blank * 100.0).round() / 100.0,
+        "max_slots": eff_max,
+        "total_chunks": n_chunks,
+        "active_slot_count": active_count,
+        "leave_blank_chunk_count": blank_chunks,
+        "used_seed": used_seed,
+        "original_prompt": trimmed,
+        "slot_template": slot_template,
+        "chunks": chunk_reports,
+        "model_expansion_protocol": "ZERO hardcoded modifier vocabulary is used! YOU (the model) freely invent 1 concise, physically buildable, non-contradictory architectural/spatial/site/material/atmosphere modifier for each active `expand_before` / `expand_after` slot (`【+自拟前修饰】`/`【+自拟后修饰】` or `[+expand before]`/`[+expand after]`) — and leave every `leave_blank` chunk completely untouched! Preserve 100% of original prompt chunks and any user-specified constraints; avoid clichéd defaults."
+    })
 }
 
 #[cfg(test)]
@@ -4988,6 +5338,78 @@ mod tests {
             assert!(s.get("voxels").is_none(), "study_cluster must NOT leak raw voxels for copy-paste!");
             assert!(s.get("material_roles").is_some());
         }
+        let _ = std::fs::remove_dir_all(&tmp_lib);
+    }
+
+    #[test]
+    fn test_v112_zero_word_pool_prompt_chunk_perturbation_and_seeded_cluster() {
+        // 1. Default config is ON at balanced 45%
+        let def = PromptPerturbConfig::default();
+        assert!(def.enabled);
+        assert!((def.intensity - 0.45).abs() < 0.01);
+        assert_eq!(def.effective_max_slots(), 2);
+        assert!(def.effective_leave_blank_prob() > 0.50 && def.effective_leave_blank_prob() < 0.62);
+
+        // 2. ZH lossless chunking + deterministic seed reproducibility + zero hardcoded words
+        let zh_prompt = "江南水乡，临水二层茶楼与青石小拱桥";
+        let r1 = perturb_prompt_chunks(zh_prompt, &def, Some(777), None, None);
+        let r2 = perturb_prompt_chunks(zh_prompt, &def, Some(777), None, None);
+        assert_eq!(r1, r2, "Identical seed must produce deterministic slot template");
+        assert_eq!(r1["mode"], "open_llm_self_expansion");
+        assert_eq!(r1["perturbation_applied"], true);
+        let tpl = r1["slot_template"].as_str().unwrap();
+        // Original chunks preserved 100% verbatim!
+        assert!(tpl.contains("江南水乡") && tpl.contains("临水二层茶楼") && tpl.contains("青石小拱桥"));
+        // Only open slot markers added, never hardcoded style words!
+        let stripped = tpl.replace("【+自拟前修饰】", "").replace("【+自拟后修饰】", "");
+        assert_eq!(stripped, zh_prompt, "Removing open slot markers must reconstruct original prompt 100% losslessly!");
+
+        // 3. Multi-seed divergence across 20 runs
+        let mut unique_tpls = HashSet::new();
+        for s in 1..=20u64 {
+            let r = perturb_prompt_chunks(zh_prompt, &def, Some(s), None, None);
+            unique_tpls.insert(r["slot_template"].as_str().unwrap().to_string());
+        }
+        assert!(unique_tpls.len() >= 4, "Expected diverse slot masks across seeds, got {:?}", unique_tpls);
+
+        // 4. EN lossless chunking & open markers
+        let en_prompt = "Gothic stone library, arched bell tower and mossy cloister";
+        let ren = perturb_prompt_chunks(en_prompt, &PromptPerturbConfig { enabled: true, intensity: 0.75 }, Some(42), Some(0.0), Some(3));
+        assert_eq!(ren["active_slot_count"], 3);
+        let en_stripped = ren["slot_template"]
+            .as_str()
+            .unwrap()
+            .replace("[+expand before] ", "")
+            .replace(" [+expand after]", "");
+        assert_eq!(en_stripped, en_prompt);
+
+        // 5. Disabled / 0% intensity / leave_blank=1.0 preserve literal prompt verbatim
+        let off = perturb_prompt_chunks(zh_prompt, &PromptPerturbConfig { enabled: false, intensity: 0.45 }, Some(123), None, None);
+        assert_eq!(off["perturbation_applied"], false);
+        assert_eq!(off["slot_template"], zh_prompt);
+        let zero = perturb_prompt_chunks(zh_prompt, &PromptPerturbConfig { enabled: true, intensity: 0.0 }, Some(123), None, None);
+        assert_eq!(zero["perturbation_applied"], false);
+        assert_eq!(zero["slot_template"], zh_prompt);
+        let all_blank = perturb_prompt_chunks(zh_prompt, &def, Some(123), Some(1.0), None);
+        assert_eq!(all_blank["perturbation_applied"], false);
+        assert_eq!(all_blank["slot_template"], zh_prompt);
+
+        // 6. Seeded study_detail_cluster rotates starting anchor across seeds
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let tmp_lib = std::env::temp_dir().join("ouranos_test_v112_seeded_cluster");
+        let _ = std::fs::create_dir_all(&tmp_lib);
+        let all = all_detail_recipes_with_assets(Some(&assets), &tmp_lib);
+        let ea_pool: Vec<MicroDetailRecipe> = all
+            .iter()
+            .filter(|r| r.tree_path.starts_with("east_asian_arch/"))
+            .cloned()
+            .collect();
+        let (c_a, rep_a) = study_detail_cluster_with_seed(&ea_pool, 5, "east_asian", Some(0));
+        let (c_b, rep_b) = study_detail_cluster_with_seed(&ea_pool, 5, "east_asian", Some(5));
+        assert_eq!(rep_a["used_seed"], 0);
+        assert_eq!(rep_b["used_seed"], 5);
+        assert_ne!(c_a[0].id, c_b[0].id, "Different seeds must rotate MMR starting specimen!");
         let _ = std::fs::remove_dir_all(&tmp_lib);
     }
 }

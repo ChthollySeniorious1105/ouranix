@@ -227,14 +227,19 @@ pub fn tools_manifest() -> Value {
         },
         {
             "name": "ouranos_template",
-            "description": "In-session Voxel Template Studio, Persistent 3D Structure Asset Library (`<root>/library/` with multi-level `tree_path` TOC, `seed_starter_library` 6-style modular seed pack, & v1.1.1 `study_library_cluster` One-to-Many Invariant Study!), AND Level-2 Scale-Aware Micro-Detail & Structural Atom Tree (357+ curated multi-civilization recipes across 18 branches + v1.1.1 `study_cluster` One-to-Many Invariant Induction: retrieves 2..8 maximally diverse same-family specimens WITHOUT raw voxels and induces `shared_invariants` + `variation_axes` so AI learns family grammar instead of verbatim copy-paste!). Library actions: `copy` | `paste` | `list` | `delete` | `save` | `import_file` | `search` | `inspect` | `preview` | `snap` | `scatter` | `export_pack` | `import_pack` | `delete_asset` | `seed_starter_library` | `study_library_cluster`. Level-2 actions: `study_cluster` | `search_details` | `preview_details` | `place_detail` | `assemble_detail` | `discover_combos`.",
+            "description": "In-session Voxel Template Studio, Persistent 3D Structure Asset Library (`<root>/library/` with multi-level `tree_path` TOC, `seed_starter_library` 6-style modular seed pack, & `study_library_cluster` One-to-Many Invariant Study), Level-2 Scale-Aware Micro-Detail Tree (357+ curated multi-civilization recipes across 18 branches + seeded `study_cluster` One-to-Many Invariant Induction omitting raw voxels), AND v1.1.2 Zero-Word-Pool Stochastic Prompt Chunk Perturbation (`perturb_prompt` + default-ON inside `study_cluster`, controlled by Artismix intensity slider `0%..100%` or per-call `perturb_prompt=false` when user requests strict literal execution — splits prompt into lossless chunks and opens probabilistic before/after expansion slots for the LLM itself to fill with zero hardcoded word pools!). Library actions: `copy` | `paste` | `list` | `delete` | `save` | `import_file` | `search` | `inspect` | `preview` | `snap` | `scatter` | `export_pack` | `import_pack` | `delete_asset` | `seed_starter_library` | `study_library_cluster`. Level-2 & Prompt actions: `perturb_prompt` | `study_cluster` | `search_details` | `preview_details` | `place_detail` | `assemble_detail` | `discover_combos`.",
             "inputSchema": {
                 "type": "object",
                 "required": ["action"],
                 "properties": {
                     "world_id": { "type": "string" },
                     "agent_id": { "type": "string" },
-                    "action": { "type": "string", "description": "copy | paste | list | delete | save | import_file | search | inspect | preview | snap | scatter | export_pack | import_pack | delete_asset | seed_starter_library | study_library_cluster | study_cluster | search_details | preview_details | place_detail | assemble_detail | discover_combos" },
+                    "action": { "type": "string", "description": "copy | paste | list | delete | save | import_file | search | inspect | preview | snap | scatter | export_pack | import_pack | delete_asset | seed_starter_library | study_library_cluster | perturb_prompt | study_cluster | search_details | preview_details | place_detail | assemble_detail | discover_combos" },
+                    "prompt": { "type": "string", "description": "Original user build prompt for `perturb_prompt` or `study_cluster` (v1.1.2 default-ON zero-word-pool chunk slot perturbation; splits into lossless chunks and opens probabilistic before/after slots for the LLM itself to self-expand while leaving untouched chunks blank)" },
+                    "perturb_prompt": { "type": "boolean", "description": "Override server default prompt chunk perturbation (default follows Artismix slider, which starts ON at 45% balanced; pass `false` whenever the user requests strict literal prompt adherence with zero expansion)" },
+                    "intensity": { "type": "number", "description": "Optional per-call perturbation intensity override in `0.0..=1.0` (0.0=off, ~0.25=subtle, ~0.45=balanced default, ~0.75=bold, 1.0=wild)" },
+                    "leave_blank_prob": { "type": "number", "description": "Optional explicit per-slot leave-blank probability override in `0.0..=1.0`" },
+                    "max_slots": { "type": "integer", "description": "Optional max open before/after expansion slots (0..6)" },
                     "id": { "type": "string", "description": "Persistent library asset ID or built-in micro-detail ID" },
                     "name": { "type": "string", "description": "Template or asset display name" },
                     "library": { "type": "boolean", "description": "Force lookup/delete in persistent library" },
@@ -1741,6 +1746,32 @@ pub async fn execute_tool(
                     }
                     Ok(text_ok(rep))
                 }
+                "perturb_prompt" => {
+                    let raw_prompt = args
+                        .get("prompt")
+                        .or_else(|| args.get("query"))
+                        .or_else(|| args.get("semantic_query"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let mut cfg = state.prompt_perturb.read().unwrap().clone();
+                    if let Some(en) = args.get("perturb_prompt").and_then(|v| v.as_bool()) {
+                        cfg.enabled = en;
+                    }
+                    if let Some(inten) = args.get("intensity").and_then(|v| v.as_f64()) {
+                        cfg.intensity = (inten as f32).clamp(0.0, 1.0);
+                    }
+                    let seed_opt = args.get("seed").and_then(|v| v.as_u64());
+                    let blank_opt = args.get("leave_blank_prob").and_then(|v| v.as_f64()).map(|v| v as f32);
+                    let max_opt = args.get("max_slots").and_then(|v| v.as_u64()).map(|v| v as usize);
+                    let res = crate::micro_details::perturb_prompt_chunks(
+                        raw_prompt,
+                        &cfg,
+                        seed_opt,
+                        blank_opt,
+                        max_opt,
+                    );
+                    Ok(text_ok(res))
+                }
                 "study_cluster" | "induce_invariants" => {
                     let lib_dir = state.library.read().unwrap().library_dir.clone();
                     let all_recipes = crate::micro_details::all_detail_recipes_with_assets(
@@ -1753,18 +1784,23 @@ pub async fn execute_tool(
                         .and_then(|v| v.as_u64())
                         .unwrap_or(5) as usize;
                     let want_preview = args.get("preview").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let prompt_opt = args.get("prompt").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
                     let sem_q = args.get("semantic_query").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
                     let raw_q = args.get("query").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
                     let tp = args.get("tree_path").and_then(|v| v.as_str());
                     let sc = args.get("scale").and_then(|v| v.as_str());
                     let st = args.get("style").and_then(|v| v.as_str());
                     let mt = args.get("mount").and_then(|v| v.as_str());
+                    let used_seed = args
+                        .get("seed")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or_else(crate::micro_details::next_entropy_seed);
                     let eff_mc_ver = match args.get("mc_version").and_then(|v| v.as_str()) {
                         Some(raw) => McVersion::parse(raw).ok(),
                         None => Some(wf.world.read().unwrap().mc_version),
                     };
 
-                    let mut pool: Vec<crate::micro_details::MicroDetailRecipe> = if let Some(q_str) = sem_q {
+                    let mut pool: Vec<crate::micro_details::MicroDetailRecipe> = if let Some(q_str) = sem_q.or(prompt_opt) {
                         crate::vector_search::semantic_search_details(
                             &all_recipes,
                             q_str,
@@ -1825,12 +1861,44 @@ pub async fn execute_tool(
                         pool = all_recipes.iter().take(48).cloned().collect();
                     }
 
-                    let ctx_label = sem_q
+                    let ctx_label = prompt_opt
+                        .or(sem_q)
                         .or(raw_q)
                         .or(tp)
                         .or(st)
                         .unwrap_or("general_architecture");
-                    let (chosen_recs, study_rep) = crate::micro_details::study_detail_cluster(&pool, target_k, ctx_label);
+                    let (chosen_recs, mut study_rep) = crate::micro_details::study_detail_cluster_with_seed(
+                        &pool,
+                        target_k,
+                        ctx_label,
+                        Some(used_seed),
+                    );
+
+                    // v1.1.2 Default-ON zero-word-pool prompt chunk slot perturbation (override via `perturb_prompt=false` or Artismix slider)
+                    let mut p_cfg = state.prompt_perturb.read().unwrap().clone();
+                    if let Some(en) = args.get("perturb_prompt").and_then(|v| v.as_bool()) {
+                        p_cfg.enabled = en;
+                    }
+                    if let Some(inten) = args.get("intensity").and_then(|v| v.as_f64()) {
+                        p_cfg.intensity = (inten as f32).clamp(0.0, 1.0);
+                    }
+                    let blank_opt = args.get("leave_blank_prob").and_then(|v| v.as_f64()).map(|v| v as f32);
+                    let max_opt = args.get("max_slots").and_then(|v| v.as_u64()).map(|v| v as usize);
+                    if let Some(p_str) = prompt_opt.or(sem_q).or(raw_q) {
+                        let p_rep = crate::micro_details::perturb_prompt_chunks(
+                            p_str,
+                            &p_cfg,
+                            Some(used_seed),
+                            blank_opt,
+                            max_opt,
+                        );
+                        if let Some(obj) = study_rep.as_object_mut() {
+                            obj.insert("prompt_perturbation".into(), p_rep);
+                        }
+                    } else if let Some(obj) = study_rep.as_object_mut() {
+                        obj.insert("prompt_perturbation_config".into(), p_cfg.to_json());
+                    }
+
                     if want_preview && !chosen_recs.is_empty() {
                         let remap = parse_remap(args);
                         let mods_g = state.mods.read().unwrap();
@@ -5947,6 +6015,7 @@ mod tests {
                 workflows: wf,
                 mods,
                 library: lib,
+                prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
                 sse_sessions: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
                 studio_jobs: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
                 assets_dir: assets,

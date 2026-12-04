@@ -1,8 +1,8 @@
 [package]
 name = "ouranos"
-version = "1.1.1"
+version = "1.1.2"
 edition = "2024"
-description = "Ouranos v1.1.1 Pro — One-to-Many Invariant Induction across 3-Tier Taxonomic Libraries, Scale-Proportional East-Asian Carpentry, Morphogen Cognitive-Architectural Engine (BuildingSpec JSON Schema, 18-Technique L0.5 Hillside Grounding & Hard Gates, Gestalt Closure/Occlusion Perception Auditor, Lynch 5-Elements Legibility), Hardware GPU-Accelerated MC Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3), 49-Tool MCP Server & Artismix 3D Viewport"
+description = "Ouranos v1.1.2 Pro — Zero-Word-Pool Stochastic Prompt Chunk Perturbation (Default-ON + Artismix Intensity Slider + Seeded MMR), One-to-Many Invariant Induction across 3-Tier Taxonomic Libraries, Scale-Proportional East-Asian Carpentry, Morphogen Cognitive-Architectural Engine, Hardware GPU-Accelerated MC Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3), 49-Tool MCP Server & Artismix 3D Viewport"
 
 [[bin]]
 name = "ouranos"

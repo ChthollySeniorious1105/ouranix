@@ -1,10 +1,11 @@
 ---
 name: ouranos_architect_color
 description: >-
-  Ouranos v1.1.1 Pro Creative & Color-Artistry Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)
+  Ouranos v1.1.2 Pro Creative & Color-Artistry Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)
   architectural & voxel-painting skill focused on pure color-first block selection via Ouranos's Perceptual CIELAB Hex Color Gradient Engine
   (automatically solving smooth N-step block ramps from live vanilla + HD Resource Pack + Mod JAR textures by Hex/RGB/roughness rather than literal MC material labels),
   one-click painterly vertical/radial/directional-light/baked-AO/macro_tripartite broad-brushstroke gradient painting (ZERO hardcoded color bans or material snobbery),
+  Zero-Word-Pool Stochastic Prompt Chunk Perturbation (default-ON `perturb_prompt` / seeded `study_cluster`, Artismix 0%..100% intensity slider, disable via `perturb_prompt=false` for strict literal adherence — model self-expands open slots with zero hardcoded modifier pools!),
   One-to-Many Invariant Induction across 3-tier trees (`study_cluster` / `study_library_cluster` / `family_cluster_summary` — learn shared family invariants + variation axes instead of 1-to-1 copy-paste!),
   Airtightness & Enclosure Leak Auditor + scale-proportional East-Asian Curved Roof (east_asian_roof / cruciform_xieshan) + Morphogen spec & audit_perception + Kevin Lynch 5-elements survey_map,
   L0.5 Terrain Constraint & full 18-Technique Hillside Grounding Solver + Macro/Meso Large-Building Compilers
@@ -18,9 +19,9 @@ description: >-
   via Ouranos MCP (色彩流建筑、CIELAB色号渐变、大尺幅宏观绘画、烘培AO上色、混色渐变、零漏风气密审计、按比例东亚飞檐、按需自绘材质包方块、大建筑白模到中观CGA、艺术向造景、反重力浮空植被、展示实体微雕工坊、7维246词条视觉词典、357全文明微结构库、Morphogen感知审计、创意建筑).
 ---
 
-# Ouranos Architect · Color Edition — 色彩流 · CIELAB 渐变 · 自由表现体素建筑指南 (v1.1.1 Pro)
+# Ouranos Architect · Color Edition — 色彩流 · CIELAB 渐变 · 自由表现体素建筑指南 (v1.1.2 Pro)
 
-面向 **Ouranos v1.1.1 Pro MCP**（支持 **MC Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，默认 `1.21.11`**，49 个原生 MCP 工具）的**创意色彩流与自由表现向建筑技能**。
+面向 **Ouranos v1.1.2 Pro MCP**（支持 **MC Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，默认 `1.21.11`**，49 个原生 MCP 工具）的**创意色彩流与自由表现向建筑技能**。
 
 > 与偏重生存可造性与物理落地的姐妹技能 **`ouranos_architect_survival`** 不同，本技能将 Minecraft 全套上千种原版、自定义高清资源包与模组方块视为**三维油画颜料盘**——**直接用感知色空间（CIELAB / Hex / 明度 / 色相 / 纹理粗糙度）自动求解与混色渐变**，解放一切“某材料只能做某部位 / 某颜色不好看禁用”的刻板教条，全面拥抱**多段丝滑色号渐变、烘培 AO / 法线受光油画上色、装饰向反重力植被、神秘微雕细节、展示实体微雕工坊与方案分支对比迭代**。
 
@@ -63,7 +64,7 @@ description: >-
 - **大建筑三阶流与坡地接地（v1.0.9 破局大建筑扁平/排排站）**：凡构建 **`>= 32` 格大型艺术地标或城邦**，先用 `ouranos_survey_map(include_constraints=true)` 获取 L0.5 五级坡度约束与可用台地，再用 `ouranos_build_structure(kind="macro_massing", phase="greybox", wings=[...])` + **`ouranos_capture_camera(preset="multiscale")`** 一键审**远景剪影 + 俯视第五立面 + 中观立面 + 1.62m 贴脸人视**四尺度联图；确认体块穿插与负空间神韵后，一键编译 `phase="meso"|"detailed"`（或单调 `site_grounding` / `cga_facade` / `multi_wing_roof` 天沟交线 / `urban_parcel_fabric` 曲线共享山墙街屋），再以 **`ouranos_replace_blocks(macro_painting=true)`**（低频 `0.055` 约 18 格级油画宽笔触 + `macro_tripartite` 垂直/AO/受光融合）给大墙面与第五立面泼洒水彩级色阶渐变，并跑 **`ouranos_inspect_region(mode="audit_macro")`** 终审进深比、三段式与图底 ΔE 对比！
 - **双引擎合理搭配**：宏观地形侵蚀（`ouranos_sculpt_terrain` / `ouranos_erode_terrain`）、曲面屋顶（`ouranos_build_structure(kind="parametric_roof")`）、拱顶穹顶与玫瑰窗（`parametric_vault`）、斜向无破洞构筑（`ouranos_build_rotated` `watertight=true` / `rotate_bounds`）、自定义截面沿 3D 曲线放样（`ouranos_sculpt_curve(loft_bounds=...)`）、室内承重/楼梯/暴露屋架（`interior_structure`）、**CIELAB 色号求解与烘培 AO / 法线受光 / `macro_tripartite` 涂装（`ouranos_replace_blocks`）** 与 Rhai 实时脚本（`ouranos_eval_sculpt`）按需混用；
   - **一级多维树状视觉词典 + 368 维（96 概念轴）双语向量检索**：调用 `ouranos_list_mod_blocks(tree_path=""|"by_role/wall_cladding"|"by_role/roof_tile"|"by_role/floor_paving"|"by_role/window_glazing"|"by_color/accent_vivid/..."|"by_face/...", exposed_face="top|bottom|side|back|front", scale="micro"|"standard"|"grand", emissive_only=true, transparent_only=true, semantic_query="...")`，覆盖全部 1,100+ 可建造原版方块（已剔除 56 种技术/虫蚀/传送门方块）+ 118 条精选建筑隐喻与全部已导入 Mod，轻松挖掘单面隐藏神砖与按色系/发光/透明精准筛色！
-  - **三级树「一对多共性学习」反僵化内核（v1.1.1）**：开工前优先调 **`ouranos_template(action="study_cluster", tree_path|style|semantic_query, count=5, preview=true)`** 或 **`action="study_library_cluster"`**，一次观摩 2~8 个差异显著的同族范例（故意省略原始体素，自动提炼 `shared_invariants` 家族共性与 `variation_axes` 变化轴）——**绝不照搬任一原样，学共性后结合当前色彩剧本与地形自由原创第 `N+1` 个作品**！一级 `ouranos_list_mod_blocks` 同步返回 `family_cluster_summary` 材质家族分布；格式塔四律仅作启发，**绝不写死“禁用随机组合”**，充分鼓励可控随机与即兴艺术混搭！
+  - **三级树「一对多共性学习」+ 无硬词池「词块微扰 / 概率留白」（v1.1.2 双层破趋同）**：开工前优先调 **`ouranos_template(action="study_cluster", prompt=..., tree_path|style|semantic_query, count=5, preview=true)`**（或单独调 `action="perturb_prompt"` / `action="study_library_cluster"`），引擎自动将原提示词无损拆块并按概率开少量前后开放槽位或留白（**默认开启、随 Artismix `🎲` 0%–100% 滑块调节，无硬编码词池，由模型自主在开槽处扩充创意细节；用户要求严格字面执行时传 `perturb_prompt=false`**），并基于熵种子一次观摩 2~8 个差异显著的同族范例（省略原始体素、提炼 `shared_invariants` + `variation_axes`）——**绝不照搬任一原样，学共性后结合当前色彩剧本与地形自由原创第 `N+1` 个作品**！一级 `ouranos_list_mod_blocks` 同步返回 `family_cluster_summary` 材质家族分布；格式塔四律仅作启发，**绝不写死“禁用随机组合”**，充分鼓励可控随机与即兴艺术混搭！
   - **2× / 4× 子体素精雕**：精细拱券、线脚檐口、雕花喷泉与阶梯山花直接给 `ouranos_eval_sculpt` 或 `ouranos_set_blocks` 传 **`subvoxel_scale: 2`（`2×2×2` 八分体素，全自动编译 40 种楼梯/半砖）或 `subvoxel_scale: 4`（`4×4×4` 微体素，额外编译活板门/石墙/栅栏/玻璃板/铁链）** + `merge_existing: true` 原地雕刻倒角；复杂程序化群落可配合 [scripts/ovox_studio.py](./scripts/ovox_studio.py) 模块化写入！
 - **边建边看 + 模组选材视觉预检 + Artismix 交互微雕**：
   - 使用陌生模组方块（Create / Yuushya / Chipped 等）或复杂朝向方块前，先用 `ouranos_list_mod_blocks` 检索 ID 与紧凑视觉摘要（`hex` / `luma` / `roughness` / `bbox` / `hollow_pct`），再调用 **`ouranos_capture_camera(preset="render_block_states", states=[...], tile_size=256)`** 一次把 1~32 个候选方块状态渲染为透明底 256×256 预览图 / 标号拼图板（自动用紫黑格标出未加载的 `MISSING` 方块），**先看清花纹、朝向与 3D 造型再下笔！**

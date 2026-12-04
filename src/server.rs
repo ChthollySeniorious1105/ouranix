@@ -113,6 +113,7 @@ pub struct AppState {
     pub exports_dir: PathBuf,
     pub web_dir: PathBuf,
     pub port: u16,
+    pub tcp_port: u16,
 }
 
 pub fn broadcast_workflow_dirty(
@@ -437,6 +438,7 @@ async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) 
         "atlas_grid_cols": atlas_grid_cols,
     });
     v["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap();
+    v["tcp_weak_port"] = json!(st.tcp_port);
     Json(v)
 }
 

@@ -460,6 +460,8 @@ pub struct World {
     pub active_variant_id: Option<String>,
     pub undo_stack: Vec<TxRecord>,
     pub redo_stack: Vec<TxRecord>,
+    pub last_tx_bounds: Option<[i32; 6]>,
+    pub last_tx_blocks: usize,
     // Active transaction staging
     tx_active: bool,
     tx_label: String,
@@ -470,6 +472,8 @@ pub struct World {
     tx_use_snapshots: bool,
     tx_before_chunks: HashMap<(i32, i32), Option<ChunkCol>>,
     tx_dirty: HashSet<(i32, i32)>,
+    tx_bounds: Option<[i32; 6]>,
+    tx_written: usize,
 }
 
 impl World {
@@ -497,6 +501,8 @@ impl World {
             active_variant_id: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            last_tx_bounds: None,
+            last_tx_blocks: 0,
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
@@ -506,6 +512,8 @@ impl World {
             tx_use_snapshots: false,
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
+            tx_bounds: None,
+            tx_written: 0,
         };
         // Pre-register canonical MC 1.21.11 biomes (ID 0 is ALWAYS minecraft:plains!)
         for b in [
@@ -559,6 +567,8 @@ impl World {
             active_variant_id: None,
             undo_stack: if include_history { self.undo_stack.clone() } else { Vec::new() },
             redo_stack: Vec::new(),
+            last_tx_bounds: self.last_tx_bounds,
+            last_tx_blocks: self.last_tx_blocks,
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
@@ -568,6 +578,8 @@ impl World {
             tx_use_snapshots: false,
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
+            tx_bounds: None,
+            tx_written: 0,
         }
     }
 
@@ -597,6 +609,8 @@ impl World {
             active_variant_id: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            last_tx_bounds: None,
+            last_tx_blocks: 0,
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
@@ -606,6 +620,8 @@ impl World {
             tx_use_snapshots: false,
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
+            tx_bounds: None,
+            tx_written: 0,
         }
     }
 
@@ -706,6 +722,8 @@ impl World {
         self.annotations.clear();
         self.variants.clear();
         self.active_variant_id = None;
+        self.last_tx_bounds = None;
+        self.last_tx_blocks = 0;
         self.revision = self.revision.wrapping_add(1);
         old_keys
     }
@@ -720,6 +738,8 @@ impl World {
         self.tx_use_snapshots = expect_massive;
         self.tx_before_chunks.clear();
         self.tx_dirty.clear();
+        self.tx_bounds = None;
+        self.tx_written = 0;
     }
 
     /// Losslessly promote an active delta transaction to chunk snapshots by reconstructing
@@ -909,6 +929,9 @@ impl World {
             self.enforce_undo_budget();
             self.revision = self.revision.wrapping_add(1);
         }
+        self.last_tx_bounds = self.tx_bounds.take();
+        self.last_tx_blocks = self.tx_written;
+        self.tx_written = 0;
         self.expand_dirty(dirty)
     }
 
@@ -969,6 +992,20 @@ impl World {
         if old != val {
             if self.tx_active {
                 self.tx_dirty.insert((cx, cz));
+                if val != 0 {
+                    self.tx_written += 1;
+                    self.tx_bounds = Some(match self.tx_bounds {
+                        Some([x0, y0, z0, x1, y1, z1]) => [
+                            x0.min(x),
+                            y0.min(y),
+                            z0.min(z),
+                            x1.max(x),
+                            y1.max(y),
+                            z1.max(z),
+                        ],
+                        None => [x, y, z, x, y, z],
+                    });
+                }
                 if !self.tx_use_snapshots {
                     self.tx_deltas.push((x, y, z, old, val));
                 }

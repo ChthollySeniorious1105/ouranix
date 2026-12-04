@@ -400,7 +400,13 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                         let occ6 = [occ_yp, occ_yn, occ_xp, occ_xn, occ_zp, occ_zn];
 
                         if let Some(ref baked) = vis.baked_model {
-                            let biome_tint_id = biome_tint_code(world.biome_name(col.get_biome_local(lx, lz)), 2);
+                            let tk = block_tint_kind(&vis.base_name, 1);
+                            let biome_tint_id = biome_tint_code(
+                                world.biome_name(col.get_biome_local(lx, lz)),
+                                if tk != 0 { tk } else { 2 },
+                            );
+                            let is_cross_plant = matches!(vis.shape, BlockShape::CrossPlant);
+                            let no_shadow_bit: u16 = if !baked.casts_shadow { 32u16 } else { 0u16 };
                             for b in &baked.boxes {
                                 for fidx in 0..6usize {
                                     let bf = b.faces[fidx];
@@ -416,31 +422,37 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                     } else {
                                         crate::mod_models::face_normal(fidx)
                                     };
-                                    let ax = nrm[0].abs();
-                                    let ay = nrm[1].abs();
-                                    let az = nrm[2].abs();
-                                    let nrm_id: u8 = if ay >= ax && ay >= az {
-                                        if nrm[1] >= 0.0 { 0 } else { 1 }
-                                    } else if ax >= az {
-                                        if nrm[0] >= 0.0 { 2 } else { 3 }
-                                    } else if nrm[2] >= 0.0 {
-                                        4
+                                    let (nrm_id, face_shade) = if is_cross_plant {
+                                        // Mojang `block/cross.json` uses `"shade": false` -> uniform crisp plant shading!
+                                        (0u8, if vis.emissive { 1.18 } else { 0.96 })
                                     } else {
-                                        5
-                                    };
-                                    let face_shade = if vis.emissive {
-                                        1.18
-                                    } else {
-                                        let sx = if nrm[0] >= 0.0 { 0.86 } else { 0.80 };
-                                        let sy = if nrm[1] >= 0.0 { 1.00 } else { 0.58 };
-                                        let sz = if nrm[2] >= 0.0 { 0.90 } else { 0.74 };
-                                        let w2 = nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2];
-                                        (sx * nrm[0] * nrm[0] + sy * nrm[1] * nrm[1] + sz * nrm[2] * nrm[2]) / w2.max(1e-5)
+                                        let ax = nrm[0].abs();
+                                        let ay = nrm[1].abs();
+                                        let az = nrm[2].abs();
+                                        let nid: u8 = if ay >= ax && ay >= az {
+                                            if nrm[1] >= 0.0 { 0 } else { 1 }
+                                        } else if ax >= az {
+                                            if nrm[0] >= 0.0 { 2 } else { 3 }
+                                        } else if nrm[2] >= 0.0 {
+                                            4
+                                        } else {
+                                            5
+                                        };
+                                        let sh = if vis.emissive {
+                                            1.18
+                                        } else {
+                                            let sx = if nrm[0] >= 0.0 { 0.86 } else { 0.80 };
+                                            let sy = if nrm[1] >= 0.0 { 1.00 } else { 0.58 };
+                                            let sz = if nrm[2] >= 0.0 { 0.90 } else { 0.74 };
+                                            let w2 = nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2];
+                                            (sx * nrm[0] * nrm[0] + sy * nrm[1] * nrm[1] + sz * nrm[2] * nrm[2]) / w2.max(1e-5)
+                                        };
+                                        (nid, sh)
                                     };
                                     let meta = pack_meta(face_shade, nrm_id, vis.is_water, vis.emissive);
                                     let tint_id = if bf.tint { biome_tint_id } else { 0 };
-                                    // bit0=1 (partial clamp), bits1..3=tint, bit4=1 (1/1024 hi-res UV!)
-                                    let v_flag = 1u16 | (((tint_id & 7) as u16) << 1) | 16u16;
+                                    // bit0=1 (partial clamp), bits1..3=tint, bit4=1 (1/1024 hi-res UV), bit5=noShadow!
+                                    let v_flag = 1u16 | (((tint_id & 7) as u16) << 1) | 16u16 | no_shadow_bit;
 
                                     let mut corners_w = [[0.0f32; 3]; 4];
                                     let mut uvs_w = [[0.0f32; 2]; 4];
@@ -595,7 +607,7 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                             } else {
                                 0
                             };
-                            let v_flag = 1u16 | (((tint_id & 7) as u16) << 1);
+                            let v_flag = 1u16 | (((tint_id & 7) as u16) << 1) | 32u16;
                             let shade = if vis.emissive { 1.18 } else { 0.94 };
                             let meta = pack_meta(shade, 0, false, vis.emissive);
                             let mut push_cv = |c: [f32; 3], uv: [f32; 2]| {
@@ -638,7 +650,7 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                             } else {
                                 0
                             };
-                            let v_flag = 1u16 | (((tint_id & 7) as u16) << 1);
+                            let v_flag = 1u16 | (((tint_id & 7) as u16) << 1) | 32u16;
                             let meta_top = pack_meta(if vis.emissive { 1.18 } else { 0.98 }, 0, false, vis.emissive);
                             let meta_bot = pack_meta(0.76, 1, false, vis.emissive);
                             let mut push_gv = |c: [f32; 3], uv: [f32; 2], m: u16| {

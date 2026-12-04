@@ -35,7 +35,7 @@ pub enum BlockShape {
     Campfire,
     FlowerPot { potted: bool },
     Anvil { facing: u8 },
-    Grindstone { facing: u8 },
+    Grindstone { facing: u8, face: u8 },
     Hopper,
     ChestLike,
     Lectern { facing: u8 },
@@ -244,7 +244,12 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
     } else if base == "anvil" || base == "chipped_anvil" || base == "damaged_anvil" {
         BlockShape::Anvil { facing: parse_facing(full_spec) }
     } else if base == "grindstone" {
-        BlockShape::Grindstone { facing: parse_facing(full_spec) }
+        let face = match extract_prop(full_spec, "face") {
+            Some("wall") => 1,
+            Some("ceiling") => 2,
+            _ => 0,
+        };
+        BlockShape::Grindstone { facing: parse_facing(full_spec), face }
     } else if base == "hopper" {
         BlockShape::Hopper
     } else if base == "chest"
@@ -287,7 +292,8 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
         "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "poppy" | "dandelion" | "blue_orchid"
         | "allium" | "cornflower" | "oxeye_daisy" | "lily_of_the_valley"
         | "rose_bush" | "peony" | "lilac" | "sunflower" | "wither_rose" | "torchflower" | "pitcher_plant"
-        | "dead_bush" | "sweet_berry_bush" | "sugar_cane" | "cobweb"
+        | "dead_bush" | "sweet_berry_bush" | "sugar_cane" | "bamboo" | "bamboo_sapling"
+        | "big_dripleaf" | "big_dripleaf_stem" | "small_dripleaf" | "cobweb"
         | "cave_vines" | "cave_vines_plant" | "weeping_vines" | "weeping_vines_plant"
         | "twisting_vines" | "twisting_vines_plant"
         | "bush" | "firefly_bush" | "cactus_flower" | "short_dry_grass" | "tall_dry_grass"
@@ -319,6 +325,9 @@ fn build_vanilla_baked_model(
     shape: BlockShape,
     tile: u16,
     cobble_tile: u16,
+    dark_oak_tile: u16,
+    stone_tile: u16,
+    bamboo_stalk_tile: u16,
 ) -> Option<Arc<crate::mod_models::BakedBlockModel>> {
     use crate::mod_models::{
         BakedBlockModel, BakedBox, BakedFace, FACE_DOWN, FACE_EAST, FACE_NORTH, FACE_SOUTH, FACE_UP, FACE_WEST,
@@ -495,6 +504,151 @@ fn build_vanilla_baked_model(
             let boxes = raw_boxes.into_iter().map(|b| apply_center_rot(b, facing_r)).collect();
             Some(Arc::new(BakedBlockModel {
                 boxes,
+                casts_shadow: false,
+                is_opaque_full_cube: false,
+            }))
+        }
+        BlockShape::Grindstone { facing, face } => {
+            // Authentic Mojang 5-box multi-material 3D Grindstone (`models/block/grindstone.json`):
+            // 2 dark oak wood legs + 2 stone pivot brackets + central grinding wheel, rotated for floor/wall/ceiling x N/S/W/E!
+            let raw_boxes = [
+                // Left & right dark oak legs
+                mk_box_tile(dark_oak_tile, [2.0, 0.0, 6.0], [4.0, 7.0, 10.0], [0.0, 0.0, 4.0, 7.0], [0.0, 0.0, 2.0, 4.0], [0.0, 0.0, 2.0, 4.0]),
+                mk_box_tile(dark_oak_tile, [12.0, 0.0, 6.0], [14.0, 7.0, 10.0], [0.0, 0.0, 4.0, 7.0], [0.0, 0.0, 2.0, 4.0], [0.0, 0.0, 2.0, 4.0]),
+                // Left & right stone pivot arms supporting the axle
+                mk_box_tile(stone_tile, [2.0, 7.0, 5.0], [4.0, 13.0, 11.0], [0.0, 0.0, 6.0, 6.0], [0.0, 0.0, 2.0, 6.0], [0.0, 0.0, 2.0, 6.0]),
+                mk_box_tile(stone_tile, [12.0, 7.0, 5.0], [14.0, 13.0, 11.0], [0.0, 0.0, 6.0, 6.0], [0.0, 0.0, 2.0, 6.0], [0.0, 0.0, 2.0, 6.0]),
+                // Central round grinding wheel (8x12x12 px)
+                mk_box_tile(tile, [4.0, 4.0, 2.0], [12.0, 16.0, 14.0], [2.0, 2.0, 14.0, 14.0], [4.0, 2.0, 12.0, 14.0], [4.0, 2.0, 12.0, 14.0]),
+            ];
+            let rx = match face {
+                1 => rot_x(-90.0), // wall-mounted: base legs attach flush to back wall, wheel projects outward!
+                2 => rot_x(180.0), // ceiling-mounted: base legs attach flush to ceiling, wheel hangs down!
+                _ => rot_x(0.0),   // floor-mounted
+            };
+            let ry = match facing {
+                1 => rot_y(180.0), // south (+Z)
+                2 => rot_y(90.0),  // west (-X)
+                3 => rot_y(-90.0), // east (+X)
+                _ => rot_y(0.0),   // north (-Z)
+            };
+            let rot = mat3_mul(ry, rx);
+            let need_rot = face != 0 || facing != 0;
+            let boxes = raw_boxes
+                .into_iter()
+                .map(|b| if need_rot { apply_center_rot(b, rot) } else { b })
+                .collect();
+            Some(Arc::new(BakedBlockModel {
+                boxes,
+                casts_shadow: true,
+                is_opaque_full_cube: false,
+            }))
+        }
+        BlockShape::WallFlat { facing } => {
+            // Authentic Mojang zero-edge-cap double-sided plane at 15.2/16 (ladder, vine, glow_lichen)!
+            // ONLY front + back faces are present (zero top/bottom/side bars, zero 2px double-rung shadow box!).
+            let tinted = base == "vine";
+            let mut f_front = mk_face([0.0, 0.0, 16.0, 16.0]);
+            f_front.tint = tinted;
+            let mut f_back = mk_face([16.0, 0.0, 0.0, 16.0]);
+            f_back.tint = tinted;
+            let mut faces = [BakedFace::default(); 6];
+            let (bmin, bmax) = match facing {
+                1 => {
+                    // south (+Z): clings to north wall (z ≈ 0.05)
+                    faces[FACE_SOUTH] = f_front;
+                    faces[FACE_NORTH] = f_back;
+                    ([0.0, 0.0, 0.76 * S], [1.0, 1.0, 0.84 * S])
+                }
+                2 => {
+                    // west (-X): clings to east wall (x ≈ 0.95)
+                    faces[FACE_WEST] = f_front;
+                    faces[FACE_EAST] = f_back;
+                    ([15.16 * S, 0.0, 0.0], [15.24 * S, 1.0, 1.0])
+                }
+                3 => {
+                    // east (+X): clings to west wall (x ≈ 0.05)
+                    faces[FACE_EAST] = f_front;
+                    faces[FACE_WEST] = f_back;
+                    ([0.76 * S, 0.0, 0.0], [0.84 * S, 1.0, 1.0])
+                }
+                _ => {
+                    // north (-Z): clings to south wall (z ≈ 0.95)
+                    faces[FACE_NORTH] = f_front;
+                    faces[FACE_SOUTH] = f_back;
+                    ([0.0, 0.0, 15.16 * S], [1.0, 1.0, 15.24 * S])
+                }
+            };
+            let b = BakedBox {
+                bmin,
+                bmax,
+                has_rot: false,
+                rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                trans: [0.0, 0.0, 0.0],
+                faces,
+            };
+            Some(Arc::new(BakedBlockModel {
+                boxes: vec![b],
+                casts_shadow: false,
+                is_opaque_full_cube: false,
+            }))
+        }
+        BlockShape::CrossPlant => {
+            if base == "bamboo" {
+                // Authentic Mojang vertical 3x3px bamboo stalk (using bamboo_block texture) + optional crossed foliage sprigs
+                let mut boxes = Vec::with_capacity(3);
+                boxes.push(mk_box_tile(
+                    bamboo_stalk_tile,
+                    [6.5, 0.0, 6.5],
+                    [9.5, 16.0, 9.5],
+                    [6.5, 0.0, 9.5, 16.0],
+                    [6.5, 6.5, 9.5, 9.5],
+                    [6.5, 6.5, 9.5, 9.5],
+                ));
+                if !matches!(extract_prop(full_spec, "leaves"), Some("none")) {
+                    let mut f = mk_face([0.0, 0.0, 16.0, 16.0]);
+                    f.tint = true;
+                    let mut faces = [BakedFace::default(); 6];
+                    faces[FACE_SOUTH] = f;
+                    faces[FACE_NORTH] = f;
+                    let leaf_plane = BakedBox {
+                        bmin: [0.8 * S, 0.0, 7.96 * S],
+                        bmax: [15.2 * S, 16.0 * S, 8.04 * S],
+                        has_rot: false,
+                        rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                        trans: [0.0, 0.0, 0.0],
+                        faces,
+                    };
+                    boxes.push(apply_center_rot(leaf_plane.clone(), rot_y(45.0)));
+                    boxes.push(apply_center_rot(leaf_plane, rot_y(-45.0)));
+                }
+                return Some(Arc::new(BakedBlockModel {
+                    boxes,
+                    casts_shadow: false,
+                    is_opaque_full_cube: false,
+                }));
+            }
+            // Authentic Mojang `models/block/cross.json` / `tinted_cross.json` (sugar_cane, grass, ferns, flowers, saplings!):
+            // Full 0..16 height ±45° double-sided X-planes — seamless vertical stacking, zero box thickness, zero self-shadow acne!
+            let tinted = block_tint_kind(base, 1) != 0;
+            let mut f = mk_face([0.0, 0.0, 16.0, 16.0]);
+            f.tint = tinted;
+            let mut faces = [BakedFace::default(); 6];
+            faces[FACE_SOUTH] = f;
+            faces[FACE_NORTH] = f;
+            let plane = BakedBox {
+                bmin: [0.8 * S, 0.0, 7.96 * S],
+                bmax: [15.2 * S, 16.0 * S, 8.04 * S],
+                has_rot: false,
+                rot: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                trans: [0.0, 0.0, 0.0],
+                faces,
+            };
+            Some(Arc::new(BakedBlockModel {
+                boxes: vec![
+                    apply_center_rot(plane.clone(), rot_y(45.0)),
+                    apply_center_rot(plane, rot_y(-45.0)),
+                ],
                 casts_shadow: false,
                 is_opaque_full_cube: false,
             }))
@@ -944,10 +1098,10 @@ pub fn build_sub_boxes_ex(
         }
         BlockShape::WallFlat { facing } => {
             out[0] = match facing {
-                0 => [0.0, 0.0, 0.875, 1.0, 1.0, 1.0],
-                1 => [0.0, 0.0, 0.0, 1.0, 1.0, 0.125],
-                2 => [0.875, 0.0, 0.0, 1.0, 1.0, 1.0],
-                _ => [0.0, 0.0, 0.0, 0.125, 1.0, 1.0],
+                0 => [0.0, 0.0, 0.94, 1.0, 1.0, 1.0],
+                1 => [0.0, 0.0, 0.0, 1.0, 1.0, 0.06],
+                2 => [0.94, 0.0, 0.0, 1.0, 1.0, 1.0],
+                _ => [0.0, 0.0, 0.0, 0.06, 1.0, 1.0],
             };
             n = 1;
         }
@@ -1021,18 +1175,22 @@ pub fn build_sub_boxes_ex(
             }
             n = 3;
         }
-        BlockShape::Grindstone { facing } => {
+        BlockShape::Grindstone { facing, face } => {
             let along_x = facing == 2 || facing == 3;
-            if along_x {
-                out[0] = [0.1875, 0.25, 0.25, 0.8125, 0.875, 0.75];
-                out[1] = [0.375, 0.0, 0.125, 0.625, 0.5625, 0.25];
-                out[2] = [0.375, 0.0, 0.75, 0.625, 0.5625, 0.875];
+            if face == 1 {
+                out[0] = [0.25, 0.1875, 0.25, 0.75, 0.8125, 0.75];
+                n = 1;
+            } else if along_x {
+                out[0] = [0.125, 0.25, 0.25, 0.875, 1.0, 0.75];
+                out[1] = [0.375, 0.0, 0.125, 0.625, 0.75, 0.25];
+                out[2] = [0.375, 0.0, 0.75, 0.625, 0.75, 0.875];
+                n = 3;
             } else {
-                out[0] = [0.25, 0.25, 0.1875, 0.75, 0.875, 0.8125];
-                out[1] = [0.125, 0.0, 0.375, 0.25, 0.5625, 0.625];
-                out[2] = [0.75, 0.0, 0.375, 0.875, 0.5625, 0.625];
+                out[0] = [0.25, 0.25, 0.125, 0.75, 1.0, 0.875];
+                out[1] = [0.125, 0.0, 0.375, 0.25, 0.75, 0.625];
+                out[2] = [0.75, 0.0, 0.375, 0.875, 0.75, 0.625];
+                n = 3;
             }
-            n = 3;
         }
         BlockShape::Hopper => {
             out[0] = [0.0, 0.625, 0.0, 1.0, 1.0, 1.0];
@@ -1079,8 +1237,8 @@ pub fn build_sub_boxes_ex(
             n = 3;
         }
         BlockShape::CrossPlant => {
-            out[0] = [0.16, 0.0, 0.46, 0.84, 0.86, 0.54];
-            out[1] = [0.46, 0.0, 0.16, 0.54, 0.86, 0.84];
+            out[0] = [0.16, 0.0, 0.46, 0.84, 1.0, 0.54];
+            out[1] = [0.46, 0.0, 0.16, 0.54, 1.0, 0.84];
             n = 2;
         }
         BlockShape::Fluid { level, .. } => {
@@ -2027,11 +2185,24 @@ impl Palette {
         {
             let shape = classify_shape(&base, &full);
             let cobble_tile = self.meta_blocks.get("cobblestone").map(|c| c.side).unwrap_or(e.side);
-            let baked_model = build_vanilla_baked_model(&base, &full, shape, e.side, cobble_tile);
+            let dark_oak_tile = self.meta_blocks.get("dark_oak_planks").map(|c| c.side).unwrap_or(e.side);
+            let stone_tile = self.meta_blocks.get("stone").map(|c| c.side).unwrap_or(e.side);
+            let bamboo_stalk_tile = self.meta_blocks.get("bamboo_block").map(|c| c.side).unwrap_or(e.side);
+            let baked_model = build_vanilla_baked_model(
+                &base,
+                &full,
+                shape,
+                e.side,
+                cobble_tile,
+                dark_oak_tile,
+                stone_tile,
+                bamboo_stalk_tile,
+            );
             let is_cutout_shape = baked_model.is_some()
                 || matches!(
                     shape,
                     BlockShape::CrossPlant
+                        | BlockShape::WallFlat { .. }
                         | BlockShape::Carpet
                         | BlockShape::Lantern { .. }
                         | BlockShape::ChainRod { .. }
@@ -2646,5 +2817,39 @@ mod tests {
         assert!(!pal.vis(ecb).is_full_cube);
         let wcb = pal.get_or_insert("waxed_weathered_copper_bars");
         assert_eq!(pal.vis(wcb).shape, BlockShape::PaneThin);
+
+        // v1.2.2: Grindstone (floor/wall/ceiling x facings), Ladder/Vine (zero edge-cap wall planes), Sugar Cane & Bamboo!
+        for gs in [
+            "grindstone[face=floor,facing=north]",
+            "grindstone[face=wall,facing=east]",
+            "grindstone[face=ceiling,facing=south]",
+        ] {
+            let gid = pal.get_or_insert(gs);
+            let gv = pal.vis(gid);
+            assert!(!gv.is_full_cube && !gv.transparent);
+            let gbm = gv.baked_model.as_ref().expect("grindstone must use 5-box multi-material baked model");
+            assert_eq!(gbm.boxes.len(), 5, "grindstone expected 5 boxes (2 wood legs + 2 stone pivots + wheel)");
+            // Distinct tile IDs between wood legs and stone wheel!
+            assert_ne!(gbm.boxes[0].faces[0].tile, gbm.boxes[4].faces[0].tile);
+        }
+        for lad in ["ladder[facing=north]", "ladder[facing=south]", "ladder[facing=west]", "ladder[facing=east]", "vine[facing=north]"] {
+            let lid = pal.get_or_insert(lad);
+            let lv = pal.vis(lid);
+            assert!(!lv.is_full_cube && !lv.transparent);
+            let lbm = lv.baked_model.as_ref().expect("ladder/vine must use thin double-sided plane baked model");
+            assert_eq!(lbm.boxes.len(), 1);
+            assert!(!lbm.casts_shadow);
+            let pf = lbm.boxes[0].faces.iter().filter(|f| f.present).count();
+            assert_eq!(pf, 2, "{} must emit ONLY front+back faces (0 edge caps), got {}", lad, pf);
+        }
+        for plant in ["sugar_cane", "bamboo", "bamboo[leaves=none]", "bamboo_sapling"] {
+            let pid = pal.get_or_insert(plant);
+            let pv = pal.vis(pid);
+            assert_eq!(pv.shape, BlockShape::CrossPlant, "{} must classify as CrossPlant", plant);
+            assert!(!pv.is_full_cube && !pv.transparent);
+            let pbm = pv.baked_model.as_ref().expect("sugar_cane/bamboo must use baked CrossPlant model");
+            assert!(!pbm.casts_shadow);
+            assert!(!pbm.boxes.is_empty());
+        }
     }
 }

@@ -1,8 +1,8 @@
 [package]
 name = "ouranos"
-version = "1.2.1"
+version = "1.2.2"
 edition = "2024"
-description = "Ouranos v1.2.1 Pro — Dual-Profile Engine (Flagship 49-Tool MCP + Zero-Sample Weak-Model Guided 13-Tool Mode `?profile=weak` with 6-Stage Craft Coach & `audit_craft` Gate), Material-Neutral Sculpted Builders, Harmonized Glazed Roof Palettes & Roof Poke-Through Guard, Botanical Trees & Landscape Engine, Self-Healing MCP Errors & Auto-Dedup Renders (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
+description = "Ouranos v1.2.2 Pro — Dual-Transport Engine (Flagship 49-Tool MCP + Pure-TCP NDJSON Weak-Model Engine `:7861` & `ouranos_tcp.py` Zero-Dep SDK + HTTP `?profile=weak`), Authentic Mojang 3D Baked Block Models (Grindstone/Ladder/SugarCane/Bamboo), Component Spatial Ledger & `parts_color` Diagnostic Renders, Deterministic `auto_repair`, Material-Neutral Sculpted Builders & Botanical Landscape Engine (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
 
 [[bin]]
 name = "ouranos"

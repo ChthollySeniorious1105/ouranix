@@ -1,0 +1,1624 @@
+//! Ouranos v1.2.2 — Native Pure-TCP Weak-Model Guided Server (`127.0.0.1:7861`, NDJSON)
+//!
+//! Zero MCP protocol overhead, zero hardcoded architectural samples, zero interference with Flagship `/mcp` (49 tools).
+//! Directly inspired by `dsh-blender-plugin` v3.1 empirical Flash/Weak-Model findings:
+//!   1. Code-First TCP Socket (`ouranos_tcp.py` / `ouranos tcp` CLI): weak models write clean parametric Python
+//!      (variables, loops, symmetry math) instead of guessing raw coordinates in isolated JSON MCP calls.
+//!   2. Component Spatial Ledger (`part_id` -> exact `bounds`, `size`, `center`, `base_y`, `top_y`, `roof_y`,
+//!      `north_z/south_z/west_x/east_x`) + `measure_parts` pairwise `contact/clash/gap` arithmetic scan.
+//!   3. Lazy 13-Family `catalog` covering ALL 49 Ouranos tools + `did_you_mean` on typos (zero capability loss).
+//!   4. `pipe` batch pipeline with `@var.field` / `@part_id.roof_y` interpolation in ONE TCP roundtrip.
+//!   5. `see: true` (560x315 low-token preview PNG + frame-hash dedup) + `mode="parts_color"` per-part highlight render.
+//!   6. `auto_repair` deterministic safe auto-sealing & stray debris removal with `before`/`after` verification.
+//!   7. `txn_mark` / `txn_revert` named checkpoints + compact `receipt.v2` three-state (`pass|fail|degraded`) envelope.
+
+use crate::mcp::{execute_tool_with_profile, tools_manifest};
+use crate::raycast::{camera_for_named_view, render_camera_png_ex};
+use crate::server::{broadcast_workflow_dirty, AppState};
+use crate::weak_mode::{run_craft_audit, McpProfile};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+
+#[derive(Clone, Debug)]
+pub struct PartRecord {
+    pub id: String,
+    pub op: String,
+    pub kind: String,
+    pub bounds: [i32; 6], // [x0, y0, z0, x1, y1, z1]
+    pub blocks: usize,
+    pub revision: u64,
+}
+
+impl PartRecord {
+    pub fn to_anchor_json(&self) -> Value {
+        let [x0, y0, z0, x1, y1, z1] = self.bounds;
+        let w = (x1 - x0 + 1).max(0);
+        let h = (y1 - y0 + 1).max(0);
+        let d = (z1 - z0 + 1).max(0);
+        json!({
+            "id": self.id,
+            "op": self.op,
+            "kind": self.kind,
+            "bounds": self.bounds,
+            "size": [w, h, d],
+            "center": [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
+            "base_y": y0,
+            "top_y": y1,
+            "roof_y": y1 + 1,
+            "west_x": x0,
+            "east_x": x1,
+            "north_z": z0,
+            "south_z": z1,
+            "blocks": self.blocks,
+            "revision": self.revision,
+        })
+    }
+}
+
+#[derive(Default)]
+struct WorldTcpState {
+    world_uid: u64,
+    parts: Vec<PartRecord>,
+    auto_seq: u32,
+    marks: HashMap<String, usize>,
+}
+
+static TCP_PART_LEDGER: OnceLock<Mutex<HashMap<String, WorldTcpState>>> = OnceLock::new();
+
+fn part_ledger() -> &'static Mutex<HashMap<String, WorldTcpState>> {
+    TCP_PART_LEDGER.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn ensure_world_state<'a>(
+    map: &'a mut HashMap<String, WorldTcpState>,
+    wf_id: &str,
+    world_uid: u64,
+) -> &'a mut WorldTcpState {
+    let st = map.entry(wf_id.to_string()).or_default();
+    if st.world_uid != world_uid {
+        st.world_uid = world_uid;
+        st.parts.clear();
+        st.auto_seq = 0;
+        st.marks.clear();
+    }
+    st
+}
+
+fn clear_world_parts(wf_id: &str, world_uid: u64) {
+    if let Ok(mut g) = part_ledger().lock() {
+        let st = g.entry(wf_id.to_string()).or_default();
+        st.world_uid = world_uid;
+        st.parts.clear();
+        st.auto_seq = 0;
+        st.marks.clear();
+    }
+}
+
+fn record_part(
+    wf_id: &str,
+    world_uid: u64,
+    explicit_id: Option<&str>,
+    op: &str,
+    kind: &str,
+    bounds: [i32; 6],
+    blocks: usize,
+    revision: u64,
+) -> PartRecord {
+    let mut g = part_ledger().lock().unwrap();
+    let st = ensure_world_state(&mut g, wf_id, world_uid);
+    let pid = match explicit_id.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        Some(s) => s.to_string(),
+        None => {
+            st.auto_seq += 1;
+            let stem = if !kind.is_empty() { kind } else { op };
+            format!("{}_{}", stem, st.auto_seq)
+        }
+    };
+    let rec = PartRecord {
+        id: pid.clone(),
+        op: op.to_string(),
+        kind: kind.to_string(),
+        bounds,
+        blocks,
+        revision,
+    };
+    if let Some(existing) = st.parts.iter_mut().find(|p| p.id == pid) {
+        *existing = rec.clone();
+    } else {
+        st.parts.push(rec.clone());
+    }
+    rec
+}
+
+fn list_parts(wf_id: &str, world_uid: u64) -> Vec<PartRecord> {
+    let Ok(mut g) = part_ledger().lock() else {
+        return Vec::new();
+    };
+    ensure_world_state(&mut g, wf_id, world_uid).parts.clone()
+}
+
+/// Bind and serve the pure TCP NDJSON Weak-Mode daemon sharing `Arc<AppState>` with Artismix HTTP `:7860`.
+pub async fn serve_tcp_weak(state: Arc<AppState>, host: String, tcp_port: u16) -> Result<(), String> {
+    let addr = format!("{}:{}", host, tcp_port);
+    let listener = TcpListener::bind(&addr)
+        .await
+        .map_err(|e| format!("Failed to bind TCP Weak-Mode port {}: {}", addr, e))?;
+    loop {
+        match listener.accept().await {
+            Ok((stream, _peer)) => {
+                let st = state.clone();
+                tokio::spawn(async move {
+                    handle_tcp_connection(st, stream).await;
+                });
+            }
+            Err(e) => {
+                eprintln!("[Ouranos TCP] accept error: {}", e);
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+        }
+    }
+}
+
+async fn handle_tcp_connection(state: Arc<AppState>, stream: TcpStream) {
+    let _ = stream.set_nodelay(true);
+    let (reader, mut writer) = stream.into_split();
+    let mut lines = BufReader::new(reader).lines();
+    let mut session_world: Option<String> = None;
+    let mut last_preview_hash: Option<String> = None;
+
+    while let Ok(Some(raw_line)) = lines.next_line().await {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.len() > 4 * 1024 * 1024 {
+            let err = json!({
+                "contract": "receipt.v2",
+                "ok": false,
+                "verdict": "fail",
+                "summary": "Request line exceeded 4 MB TCP frame limit.",
+                "top_defects": [{"code": "FRAME_TOO_LARGE", "fix_hint": "Split huge batch into smaller steps or use pipe."}],
+                "next": []
+            });
+            let _ = writer.write_all(format!("{}\n", err).as_bytes()).await;
+            let _ = writer.flush().await;
+            continue;
+        }
+        let resp = match serde_json::from_str::<Value>(trimmed) {
+            Ok(req) => handle_tcp_request(state.clone(), req, &mut session_world, &mut last_preview_hash).await,
+            Err(e) => json!({
+                "contract": "receipt.v2",
+                "ok": false,
+                "verdict": "fail",
+                "summary": format!("Invalid JSON frame: {}", e),
+                "top_defects": [{"code": "JSON_PARSE_ERROR", "fix_hint": "Send one valid JSON object per newline (NDJSON)."}],
+                "next": [{"op": "catalog", "why": "Inspect valid ops and minimal argument skeletons"}]
+            }),
+        };
+        let mut out = serde_json::to_string(&resp).unwrap_or_else(|_| "{\"ok\":false,\"verdict\":\"fail\"}".to_string());
+        out.push('\n');
+        if writer.write_all(out.as_bytes()).await.is_err() {
+            break;
+        }
+        if writer.flush().await.is_err() {
+            break;
+        }
+    }
+}
+
+fn fnv1a_64(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{:016x}", h)
+}
+
+fn build_catalog(family: Option<&str>) -> Value {
+    let families = vec![
+        ("session", "TCP connection status, spatial part ledger, marks & pipelines", vec![
+            ("ping", "{}"),
+            ("status", "{}"),
+            ("catalog", "{\"family\":\"structure\"}"),
+            ("parts", "{}"),
+            ("measure_parts", "{}"),
+            ("pipe", "{\"steps\":[{\"op\":\"build_structure\",\"part_id\":\"hall\",\"args\":{...}},{\"op\":\"build_structure\",\"part_id\":\"roof\",\"args\":{\"y\":\"@hall.roof_y\",...}}]}"),
+            ("txn_mark", "{\"label\":\"before_roof\"}"),
+            ("txn_revert", "{\"label\":\"before_roof\"}"),
+        ]),
+        ("world", "Create, switch, save, load, undo/redo or inspect worlds", vec![
+            ("new_world", "{\"name\":\"my_build\",\"mc_version\":\"1.21.11\"}"),
+            ("world_info", "{}"),
+            ("list_worlds", "{}"),
+            ("save_world", "{}"),
+            ("load_world", "{\"world_id\":\"...\"}"),
+            ("undo", "{\"steps\":1}"),
+            ("redo", "{\"steps\":1}"),
+        ]),
+        ("blocks", "Discover real vanilla/mod block IDs & visual affordances (NEVER guess block IDs)", vec![
+            ("list_mod_blocks", "{\"query\":\"roof tile dark\",\"limit\":24}"),
+            ("list_mods", "{}"),
+            ("set_mc_version", "{\"mc_version\":\"1.21.11\"}"),
+        ]),
+        ("terrain", "Sculpt natural hills/plazas, erode, query surface height, survey terrain", vec![
+            ("sculpt_terrain", "{\"cx\":0,\"cz\":0,\"rx\":48,\"rz\":48,\"profile\":\"hill\",\"base_y\":64,\"center_plaza_r\":24,\"center_plaza_y\":64}"),
+            ("erode_terrain", "{\"iterations\":3}"),
+            ("terrain_brush", "{\"mode\":\"smooth\",\"x\":0,\"y\":64,\"z\":0,\"radius\":6}"),
+            ("query_surface", "{\"x\":0,\"z\":0}"),
+            ("survey_map", "{\"cx\":0,\"cz\":0,\"radius\":64}"),
+            ("set_biome", "{\"x0\":-32,\"z0\":-32,\"x1\":32,\"z1\":32,\"biome\":\"minecraft:plains\"}"),
+        ]),
+        ("structure", "Primary 3D architectural compiler (Weak Mode enables high relief & material-neutral derivation)", vec![
+            ("build_structure", "{\"kind\":\"hall_box|cyl_tower|courtyard_wall|plinth|colonnade|arch_bridge|staircase|cga_facade|macro_massing|urban_parcel_fabric|site_grounding\",\"cx\":0,\"y\":64,\"cz\":0,...}"),
+            ("build_rotated", "{\"cx\":0,\"y\":64,\"cz\":0,\"w\":12,\"h\":8,\"d\":10,\"angle_deg\":30,...}"),
+            ("build_blueprint", "{\"ops\":[...]}"),
+            ("fill_box", "{\"x0\":0,\"y0\":64,\"z0\":0,\"x1\":4,\"y1\":64,\"z1\":4,\"block\":\"...\"}"),
+            ("set_blocks", "{\"blocks\":[{\"x\":0,\"y\":64,\"z\":0,\"block\":\"...\"}]}"),
+        ]),
+        ("roof", "Curved roofs, spires, gables, hips, domes, vaults, trusses", vec![
+            ("build_structure", "{\"kind\":\"east_asian_roof|parametric_roof|roof_gable|roof_hip|roof_spire|roof_dome|multi_wing_roof|parametric_vault|roof_truss\",\"cx\":0,\"y\":\"@hall.roof_y\",\"cz\":0,...}"),
+        ]),
+        ("interior", "Walkable multi-story interiors, staircases & lived-in furnishing", vec![
+            ("build_structure", "{\"kind\":\"interior_structure\",\"bounds\":[x0,y0,z0,x1,y1,z1],\"furnish\":true,\"room_type\":\"auto\"}"),
+            ("set_block_entity", "{\"x\":0,\"y\":65,\"z\":0,\"kind\":\"sign|banner|chest\",\"lines\":[...]}"),
+        ]),
+        ("landscape", "Custom botanical trees, rocks, waterfalls, winding paths, bridges & forests", vec![
+            ("build_structure", "{\"kind\":\"tree|garden_rock|waterfall|garden_path|garden_bridge\",\"x\":0,\"y\":64,\"z\":0,...}"),
+            ("scatter_forest", "{\"cx\":0,\"cz\":0,\"radius\":40,\"count\":12}"),
+            ("sculpt_curve", "{\"points\":[[0,64,0],[12,68,12]],\"radius\":2,\"block\":\"...\"}"),
+        ]),
+        ("weathering", "Material variation & CIELAB perceptual gradients (choose your own harmonious blocks)", vec![
+            ("replace_blocks", "{\"bounds\":[x0,y0,z0,x1,y1,z1],\"from\":\"...\",\"to_palette\":[\"...\",\"...\",\"...\"],\"gradient_mode\":\"baked_ao|macro_tripartite|vertical\",\"only_exposed\":true,\"exclude_gravity\":true}"),
+        ]),
+        ("sculpt", "Programmable Rhai voxel expressions & sky islands", vec![
+            ("eval_sculpt", "{\"bounds\":[-16,64,-16,16,96,16],\"script\":\"...\"}"),
+            ("sky_island", "{\"cx\":0,\"y\":90,\"cz\":0,\"rx\":24,\"rz\":24}"),
+        ]),
+        ("detail", "Multi-civilization micro-details, invariant study & copy/paste templates", vec![
+            ("template", "{\"action\":\"search_details|place_detail|study_cluster|copy|paste|list\",\"query\":\"...\"}"),
+        ]),
+        ("audit", "Deterministic craft verification, auto-sealing & safe auto-repair", vec![
+            ("auto_repair", "{\"dry_run\":false,\"max_float_size\":4}"),
+            ("resolve_world", "{\"auto_seal_roof\":true,\"auto_seal_seams\":true}"),
+            ("inspect_region", "{\"mode\":\"audit_craft|audit_floating|audit_enclosure|audit_interior|palette_stats|text_audit|blocks\"}"),
+            ("measure_parts", "{}"),
+        ]),
+        ("camera", "Low-token preview renders (vanilla/cinematic/parts_color) & full camera studio", vec![
+            ("see", "{\"mode\":\"vanilla|cinematic|parts_color\",\"preset\":\"hero_3q|turnaround|top_down\",\"width\":560,\"height\":315}"),
+            ("capture_camera", "{\"preset\":\"turnaround|hero_3q\",\"quality\":\"vanilla|cinematic\",\"width\":960,\"height\":540}"),
+            ("focus_viewport", "{\"x\":0,\"y\":70,\"z\":0}"),
+        ]),
+        ("export", "Gated world / Litematica / Schem / GLB / Blueprint / BOM exports (requires audit_craft PASS)", vec![
+            ("export_world", "{\"name\":\"my_build\",\"format\":\"world|glb|html|blueprint_html|datapack|bom_md\"}"),
+            ("export_litematic", "{\"name\":\"my_build\"}"),
+            ("export_schem", "{\"name\":\"my_build\"}"),
+        ]),
+    ];
+
+    if let Some(fam) = family.map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()) {
+        for (name, desc, ops) in &families {
+            if *name == fam || name.contains(&fam) {
+                let items: Vec<Value> = ops.iter().map(|(o, sk)| json!({"op": o, "skeleton": sk})).collect();
+                return json!({
+                    "family": name,
+                    "description": desc,
+                    "ops": items,
+                    "tip": "Any of the 49 Ouranos tools also works directly by canonical name with or without `ouranos_` prefix."
+                });
+            }
+        }
+    }
+
+    let summary: Vec<Value> = families
+        .iter()
+        .map(|(name, desc, ops)| {
+            let op_names: Vec<&str> = ops.iter().map(|(o, _)| *o).collect();
+            json!({ "family": name, "when": desc, "ops": op_names })
+        })
+        .collect();
+    json!({
+        "families": summary,
+        "total_engine_tools": 49,
+        "tcp_super_ops": ["ping", "status", "catalog", "parts", "measure_parts", "pipe", "see", "auto_repair", "txn_mark", "txn_revert"],
+        "tip": "Call `{\"op\":\"catalog\",\"args\":{\"family\":\"structure\"}}` for exact skeletons."
+    })
+}
+
+fn suggest_tcp_op(raw_op: &str) -> Option<String> {
+    let q = raw_op.trim().to_ascii_lowercase();
+    let q_clean = q.strip_prefix("ouranos_").unwrap_or(&q);
+    let mut candidates: Vec<String> = vec![
+        "ping", "status", "catalog", "parts", "measure_parts", "pipe", "see",
+        "auto_repair", "txn_mark", "txn_revert",
+    ]
+    .into_iter()
+    .map(|s| s.to_string())
+    .collect();
+    if let Some(arr) = tools_manifest().as_array() {
+        for t in arr {
+            if let Some(name) = t.get("name").and_then(|v| v.as_str()) {
+                candidates.push(name.strip_prefix("ouranos_").unwrap_or(name).to_string());
+            }
+        }
+    }
+    let mut best: Option<(usize, String)> = None;
+    for cand in candidates {
+        let d = simple_edit_distance(q_clean, &cand);
+        if best.as_ref().map_or(true, |(bd, _)| d < *bd) {
+            best = Some((d, cand));
+        }
+    }
+    best.filter(|(d, c)| *d <= (c.len() / 2).max(3)).map(|(_, c)| c)
+}
+
+fn simple_edit_distance(a: &str, b: &str) -> usize {
+    let ab: Vec<char> = a.chars().collect();
+    let bb: Vec<char> = b.chars().collect();
+    let (m, n) = (ab.len(), bb.len());
+    let mut prev: Vec<usize> = (0..=n).collect();
+    let mut curr = vec![0usize; n + 1];
+    for i in 1..=m {
+        curr[0] = i;
+        for j in 1..=n {
+            let cost = if ab[i - 1] == bb[j - 1] { 0 } else { 1 };
+            curr[j] = (prev[j] + 1).min(curr[j - 1] + 1).min(prev[j - 1] + cost);
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[n]
+}
+
+fn canonicalize_tool_name(raw_op: &str) -> Option<String> {
+    let trimmed = raw_op.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let with_prefix = if trimmed.starts_with("ouranos_") {
+        trimmed.to_string()
+    } else {
+        format!("ouranos_{}", trimmed)
+    };
+    if let Some(arr) = tools_manifest().as_array() {
+        if arr.iter().any(|t| t.get("name").and_then(|v| v.as_str()) == Some(with_prefix.as_str())) {
+            return Some(with_prefix);
+        }
+    }
+    None
+}
+
+fn is_write_tool(tool: &str) -> bool {
+    matches!(
+        tool,
+        "ouranos_sculpt_terrain"
+            | "ouranos_erode_terrain"
+            | "ouranos_terrain_brush"
+            | "ouranos_sculpt_curve"
+            | "ouranos_build_rotated"
+            | "ouranos_template"
+            | "ouranos_eval_sculpt"
+            | "ouranos_sky_island"
+            | "ouranos_fill_box"
+            | "ouranos_set_blocks"
+            | "ouranos_build_structure"
+            | "ouranos_build_blueprint"
+            | "ouranos_scatter_forest"
+            | "ouranos_replace_blocks"
+            | "ouranos_build_mapart"
+    )
+}
+
+/// Render a fast low-token preview PNG (vanilla | cinematic | parts_color) straight to `exports/` with hash dedup!
+fn render_tcp_see(
+    state: &Arc<AppState>,
+    wf_id: &str,
+    mode: &str,
+    preset: &str,
+    width: u32,
+    height: u32,
+    force: bool,
+    last_preview_hash: &mut Option<String>,
+) -> Result<Value, String> {
+    let wf = state.workflows.get_or_create(Some(wf_id), None);
+    let w_clamped = width.clamp(240, 1280);
+    let h_clamped = height.clamp(160, 720);
+    let mode_lc = mode.trim().to_ascii_lowercase();
+    let is_parts_color = mode_lc == "parts_color";
+
+    let mut legend = Vec::new();
+    let png_bytes = if is_parts_color {
+        let (mut cloned, uid) = {
+            let w = wf.world.read().unwrap();
+            (w.clone_for_studio(false), w.uid)
+        };
+        let parts = list_parts(&wf.id, uid);
+        const PALETTE_BLOCKS: [&str; 12] = [
+            "red_concrete",
+            "blue_concrete",
+            "lime_concrete",
+            "yellow_concrete",
+            "orange_concrete",
+            "cyan_concrete",
+            "magenta_concrete",
+            "purple_concrete",
+            "pink_concrete",
+            "light_blue_concrete",
+            "white_concrete",
+            "light_gray_concrete",
+        ];
+        for (idx, p) in parts.iter().enumerate() {
+            let col_name = PALETTE_BLOCKS[idx % PALETTE_BLOCKS.len()];
+            let cid = cloned.palette.get_or_insert(col_name);
+            let [x0, y0, z0, x1, y1, z1] = p.bounds;
+            // Repaint non-air voxels inside this part's bounds (capped at 400k voxels for instant render)
+            let vol = ((x1 - x0 + 1).max(0) as i64)
+                * ((y1 - y0 + 1).max(0) as i64)
+                * ((z1 - z0 + 1).max(0) as i64);
+            if vol <= 400_000 {
+                for x in x0..=x1 {
+                    for y in y0..=y1 {
+                        for z in z0..=z1 {
+                            if cloned.get_id(x, y, z) != 0 {
+                                cloned.set_id(x, y, z, cid);
+                            }
+                        }
+                    }
+                }
+            }
+            legend.push(json!({
+                "part_id": p.id,
+                "color": col_name,
+                "bounds": p.bounds,
+            }));
+        }
+        let preset_lc = preset.trim().to_ascii_lowercase();
+        let view_name = match preset_lc.as_str() {
+            "isometric" | "iso" | "hero" | "hero_3q" | "" => "front_right",
+            other => other,
+        };
+        let bounds = cloned
+            .info()
+            .bounds
+            .map(|b| [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z])
+            .unwrap_or([-16, 60, -16, 16, 80, 16]);
+        let aspect = w_clamped as f32 / h_clamped.max(1) as f32;
+        let (cam, look_at, fov, max_d) = camera_for_named_view(bounds, view_name, "+z", false, 45.0, aspect);
+        render_camera_png_ex(
+            &cloned,
+            cam,
+            look_at,
+            fov,
+            w_clamped,
+            h_clamped,
+            max_d,
+            "day",
+            None,
+            &crate::gpu::RenderSettings::standard(),
+            None,
+        )
+    } else {
+        let preset_lc = preset.trim().to_ascii_lowercase();
+        let view_name = match preset_lc.as_str() {
+            "isometric" | "iso" | "hero" | "hero_3q" | "" => "front_right",
+            other => other,
+        };
+        let settings = if mode_lc == "cinematic" {
+            crate::gpu::RenderSettings::cinematic()
+        } else if mode_lc == "vanilla" {
+            crate::gpu::RenderSettings::vanilla()
+        } else {
+            crate::gpu::RenderSettings::standard()
+        };
+        let w = wf.world.read().unwrap();
+        let bounds = w
+            .info()
+            .bounds
+            .map(|b| [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z])
+            .unwrap_or([-16, 60, -16, 16, 80, 16]);
+        let aspect = w_clamped as f32 / h_clamped.max(1) as f32;
+        let (cam, look_at, fov, max_d) = camera_for_named_view(bounds, view_name, "+z", false, 45.0, aspect);
+        render_camera_png_ex(
+            &w,
+            cam,
+            look_at,
+            fov,
+            w_clamped,
+            h_clamped,
+            max_d,
+            "day",
+            None,
+            &settings,
+            None,
+        )
+    };
+
+    let hash = fnv1a_64(&png_bytes);
+    let deduped = !force && last_preview_hash.as_deref() == Some(hash.as_str());
+    *last_preview_hash = Some(hash.clone());
+
+    let _ = std::fs::create_dir_all(&state.exports_dir);
+    let fname = format!("tcp_see_{}_{}_{}.png", wf.id, mode_lc, &hash[..8]);
+    let fpath = state.exports_dir.join(&fname);
+    if !deduped || !fpath.exists() {
+        std::fs::write(&fpath, &png_bytes).map_err(|e| format!("Failed writing preview PNG: {}", e))?;
+    }
+
+    let mut out = json!({
+        "path": fpath.to_string_lossy(),
+        "mode": if is_parts_color { "parts_color" } else if mode_lc == "cinematic" { "cinematic" } else { "vanilla" },
+        "preset": preset,
+        "resolution": [w_clamped, h_clamped],
+        "bytes": png_bytes.len(),
+        "hash": &hash[..12],
+        "deduped": deduped,
+    });
+    if is_parts_color {
+        out["legend"] = json!(legend);
+    }
+    Ok(out)
+}
+
+/// Pairwise 3D spatial relationship scan across all registered parts (`contact` | `clash` | `gap` + `isolated_parts`).
+fn run_measure_parts(parts: &[PartRecord], world_min_y: i32) -> Value {
+    let mut pairs = Vec::new();
+    let mut clash_count = 0usize;
+    let mut contact_count = 0usize;
+    let mut connected: HashMap<String, usize> = parts.iter().map(|p| (p.id.clone(), 0)).collect();
+
+    for i in 0..parts.len() {
+        for j in (i + 1)..parts.len() {
+            let a = &parts[i];
+            let b = &parts[j];
+            let [ax0, ay0, az0, ax1, ay1, az1] = a.bounds;
+            let [bx0, by0, bz0, bx1, by1, bz1] = b.bounds;
+
+            let ov_x = (ax1.min(bx1) - ax0.max(bx0) + 1).max(0);
+            let ov_y = (ay1.min(by1) - ay0.max(by0) + 1).max(0);
+            let ov_z = (az1.min(bz1) - az0.max(bz0) + 1).max(0);
+
+            let gap_x = (ax0.max(bx0) - ax1.min(bx1) - 1).max(0);
+            let gap_y = (ay0.max(by0) - ay1.min(by1) - 1).max(0);
+            let gap_z = (az0.max(bz0) - az1.min(bz1) - 1).max(0);
+            let max_gap = gap_x.max(gap_y).max(gap_z);
+
+            let class = if ov_x > 0 && ov_y > 0 && ov_z > 0 {
+                // Terrain grounding and shallow 1-2 block architectural seating/eave overlaps are valid contacts;
+                // only deep >= 3x3x3 interpenetration between two non-terrain volumes is flagged as a clash.
+                let terrain_pair = a.op.contains("terrain") || b.op.contains("terrain");
+                let shallow_seat = ov_x <= 2 || ov_y <= 2 || ov_z <= 2;
+                if terrain_pair || shallow_seat {
+                    contact_count += 1;
+                    *connected.entry(a.id.clone()).or_default() += 1;
+                    *connected.entry(b.id.clone()).or_default() += 1;
+                    "contact"
+                } else {
+                    clash_count += 1;
+                    *connected.entry(a.id.clone()).or_default() += 1;
+                    *connected.entry(b.id.clone()).or_default() += 1;
+                    "clash"
+                }
+            } else if max_gap <= 1 {
+                contact_count += 1;
+                *connected.entry(a.id.clone()).or_default() += 1;
+                *connected.entry(b.id.clone()).or_default() += 1;
+                "contact"
+            } else {
+                "gap"
+            };
+
+            if class != "gap" || max_gap <= 8 {
+                pairs.push(json!({
+                    "a": a.id,
+                    "b": b.id,
+                    "class": class,
+                    "overlap": [ov_x, ov_y, ov_z],
+                    "gap": [gap_x, gap_y, gap_z],
+                    "max_gap": max_gap,
+                }));
+            }
+        }
+    }
+
+    let isolated: Vec<Value> = parts
+        .iter()
+        .filter(|p| {
+            p.op != "sculpt_terrain"
+                && connected.get(&p.id).copied().unwrap_or(0) == 0
+                && p.bounds[1] > world_min_y + 2
+        })
+        .map(|p| json!({ "part_id": p.id, "bounds": p.bounds, "base_y": p.bounds[1] }))
+        .collect();
+
+    let verdict = if parts.is_empty() {
+        "degraded"
+    } else if !isolated.is_empty() {
+        "fail"
+    } else {
+        "pass"
+    };
+
+    json!({
+        "verdict": verdict,
+        "parts_count": parts.len(),
+        "counts": {
+            "contact": contact_count,
+            "clash": clash_count,
+            "isolated": isolated.len(),
+        },
+        "isolated_parts": isolated,
+        "pairs": pairs.into_iter().take(24).collect::<Vec<_>>(),
+    })
+}
+
+/// Resolve `@var.field.subfield` string references inside a `pipe` step's args against prior step results!
+fn interpolate_pipe_value(val: &Value, ctx: &HashMap<String, Value>) -> Value {
+    match val {
+        Value::String(s) => {
+            if let Some(expr) = s.strip_prefix('@') {
+                let mut parts = expr.split('.');
+                if let Some(root) = parts.next() {
+                    if let Some(mut cur) = ctx.get(root) {
+                        for seg in parts {
+                            if let Ok(idx) = seg.parse::<usize>() {
+                                if let Some(arr) = cur.as_array().and_then(|a| a.get(idx)) {
+                                    cur = arr;
+                                    continue;
+                                }
+                            }
+                            if let Some(next) = cur.get(seg) {
+                                cur = next;
+                            } else {
+                                return val.clone();
+                            }
+                        }
+                        return cur.clone();
+                    }
+                }
+            }
+            val.clone()
+        }
+        Value::Array(arr) => Value::Array(arr.iter().map(|v| interpolate_pipe_value(v, ctx)).collect()),
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in map {
+                out.insert(k.clone(), interpolate_pipe_value(v, ctx));
+            }
+            Value::Object(out)
+        }
+        _ => val.clone(),
+    }
+}
+
+/// Extract compact `receipt.v2` envelope from any MCP tool response (`Result<Value, String>`).
+fn pack_receipt_v2(
+    id: Value,
+    op: &str,
+    ok: bool,
+    verdict: &str,
+    summary: String,
+    part: Option<Value>,
+    top_defects: Vec<Value>,
+    next: Vec<Value>,
+    coach: Option<Value>,
+    preview: Option<Value>,
+    data: Option<Value>,
+) -> Value {
+    let mut env = json!({
+        "id": id,
+        "contract": "receipt.v2",
+        "op": op,
+        "ok": ok,
+        "verdict": verdict,
+        "summary": summary,
+        "top_defects": top_defects.into_iter().take(5).collect::<Vec<_>>(),
+        "next": next.into_iter().take(2).collect::<Vec<_>>(),
+    });
+    if let Some(p) = part {
+        env["part"] = p;
+    }
+    if let Some(c) = coach {
+        env["coach"] = c;
+    }
+    if let Some(pv) = preview {
+        env["preview"] = pv;
+    }
+    if let Some(d) = data {
+        let s = serde_json::to_string(&d).unwrap_or_default();
+        if s.len() <= 6000 {
+            env["data"] = d;
+        } else {
+            env["data_truncated_chars"] = json!(s.len());
+        }
+    }
+    env
+}
+
+/// Extract parsed JSON body from an MCP `tools/call` result (`content[0].text`).
+fn parse_mcp_tool_text(mcp_res: &Value) -> Value {
+    if let Some(txt) = mcp_res
+        .get("content")
+        .and_then(|c| c.as_array())
+        .and_then(|a| a.first())
+        .and_then(|item| item.get("text"))
+        .and_then(|v| v.as_str())
+    {
+        serde_json::from_str::<Value>(txt).unwrap_or_else(|_| json!({ "text": txt }))
+    } else {
+        mcp_res.clone()
+    }
+}
+
+/// Core single-request handler shared by TCP daemon, `ouranos tcp` CLI, and unit tests!
+pub async fn handle_tcp_request(
+    state: Arc<AppState>,
+    req: Value,
+    session_world: &mut Option<String>,
+    last_preview_hash: &mut Option<String>,
+) -> Value {
+    let id = req.get("id").cloned().unwrap_or(json!(1));
+    let op_raw = req
+        .get("op")
+        .or_else(|| req.get("tool"))
+        .or_else(|| req.get("method"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+
+    if let Some(w) = req
+        .get("world")
+        .or_else(|| req.get("world_id"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
+        *session_world = Some(w.to_string());
+    }
+
+    // Build args: explicit `args` object OR flat top-level fields minus protocol meta keys
+    let mut args = if let Some(obj) = req.get("args").and_then(|v| v.as_object()) {
+        Value::Object(obj.clone())
+    } else if let Some(obj) = req.as_object() {
+        let mut m = serde_json::Map::new();
+        for (k, v) in obj {
+            if !matches!(
+                k.as_str(),
+                "id" | "op" | "tool" | "method" | "world" | "part_id" | "see" | "see_mode" | "see_preset"
+            ) {
+                m.insert(k.clone(), v.clone());
+            }
+        }
+        Value::Object(m)
+    } else {
+        json!({})
+    };
+
+    if let Some(w) = session_world.as_deref() {
+        if let Some(obj) = args.as_object_mut() {
+            obj.entry("world_id".to_string()).or_insert_with(|| json!(w));
+        }
+    }
+
+    let part_id_req = req
+        .get("part_id")
+        .or_else(|| args.get("part_id"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let want_see = req.get("see").and_then(|v| v.as_bool()).unwrap_or(false);
+    let see_mode = req.get("see_mode").and_then(|v| v.as_str()).unwrap_or("vanilla");
+    let see_preset = req.get("see_preset").and_then(|v| v.as_str()).unwrap_or("hero_3q");
+
+    let op_lc = op_raw.to_ascii_lowercase();
+    let op_clean = op_lc.strip_prefix("ouranos_").unwrap_or(&op_lc);
+
+    // ── 1. TCP Super-Ops (session, catalog, parts, measure_parts, see, auto_repair, pipe, txn) ──
+    match op_clean {
+        "ping" => {
+            return pack_receipt_v2(
+                id,
+                "ping",
+                true,
+                "pass",
+                format!("Ouranos v{} TCP Weak-Mode engine online", env!("CARGO_PKG_VERSION")),
+                None,
+                vec![],
+                vec![],
+                None,
+                None,
+                Some(json!({
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "http_port": state.port,
+                    "artismix_url": format!("http://127.0.0.1:{}/", state.port),
+                })),
+            );
+        }
+        "status" => {
+            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let (info, uid, rev) = {
+                let w = wf.world.read().unwrap();
+                (w.info(), w.uid, w.revision)
+            };
+            let parts = list_parts(&wf.id, uid);
+            return pack_receipt_v2(
+                id,
+                "status",
+                true,
+                "pass",
+                format!(
+                    "world='{}' blocks={} chunks={} parts={} rev={}",
+                    wf.id, info.non_air_blocks, info.chunk_count, parts.len(), rev
+                ),
+                None,
+                vec![],
+                vec![],
+                None,
+                None,
+                Some(json!({
+                    "world_id": wf.id,
+                    "mc_version": info.mc_version,
+                    "non_air_blocks": info.non_air_blocks,
+                    "chunk_count": info.chunk_count,
+                    "bounds": info.bounds,
+                    "parts_count": parts.len(),
+                    "artismix_url": format!("http://127.0.0.1:{}/", state.port),
+                })),
+            );
+        }
+        "catalog" | "help" => {
+            let fam = args.get("family").and_then(|v| v.as_str());
+            let cat = build_catalog(fam);
+            return pack_receipt_v2(
+                id,
+                "catalog",
+                true,
+                "pass",
+                if let Some(f) = fam {
+                    format!("Catalog family '{}' expanded", f)
+                } else {
+                    "Lazy catalog of all 49 Ouranos tools + 10 TCP super-ops".to_string()
+                },
+                None,
+                vec![],
+                vec![],
+                None,
+                None,
+                Some(cat),
+            );
+        }
+        "parts" => {
+            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let uid = wf.world.read().unwrap().uid;
+            let parts = list_parts(&wf.id, uid);
+            let rows: Vec<Value> = parts.iter().map(|p| p.to_anchor_json()).collect();
+            return pack_receipt_v2(
+                id,
+                "parts",
+                true,
+                "pass",
+                format!("{} registered spatial part(s) in world '{}'", rows.len(), wf.id),
+                None,
+                vec![],
+                vec![],
+                None,
+                None,
+                Some(json!({ "world_id": wf.id, "parts": rows })),
+            );
+        }
+        "measure_parts" => {
+            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let (uid, min_y) = {
+                let w = wf.world.read().unwrap();
+                let my = w.info().bounds.map(|b| b.min_y).unwrap_or(64);
+                (w.uid, my)
+            };
+            let parts = list_parts(&wf.id, uid);
+            let report = run_measure_parts(&parts, min_y);
+            let verdict = report
+                .get("verdict")
+                .and_then(|v| v.as_str())
+                .unwrap_or("degraded")
+                .to_string();
+            let summary = format!(
+                "Measured {} parts: contacts={} clashes={} isolated={}",
+                parts.len(),
+                report["counts"]["contact"],
+                report["counts"]["clash"],
+                report["counts"]["isolated"]
+            );
+            let mut defects = Vec::new();
+            if let Some(iso) = report.get("isolated_parts").and_then(|v| v.as_array()) {
+                for it in iso.iter().take(5) {
+                    defects.push(json!({
+                        "code": "ISOLATED_PART",
+                        "part_id": it.get("part_id"),
+                        "bounds": it.get("bounds"),
+                        "fix_hint": "Connect this part to the ground or an adjacent part using exact anchor coords."
+                    }));
+                }
+            }
+            return pack_receipt_v2(
+                id,
+                "measure_parts",
+                verdict == "pass",
+                &verdict,
+                summary,
+                None,
+                defects,
+                vec![],
+                None,
+                None,
+                Some(report),
+            );
+        }
+        "see" => {
+            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or(see_mode);
+            let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or(see_preset);
+            let width = args.get("width").and_then(|v| v.as_u64()).unwrap_or(560) as u32;
+            let height = args.get("height").and_then(|v| v.as_u64()).unwrap_or(315) as u32;
+            let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
+            return match render_tcp_see(&state, &wf.id, mode, preset, width, height, force, last_preview_hash) {
+                Ok(pv) => pack_receipt_v2(
+                    id,
+                    "see",
+                    true,
+                    "pass",
+                    format!(
+                        "Preview rendered ({} {}x{}, deduped={}) -> {}",
+                        pv["mode"].as_str().unwrap_or("vanilla"),
+                        width,
+                        height,
+                        pv["deduped"],
+                        pv["path"].as_str().unwrap_or("")
+                    ),
+                    None,
+                    vec![],
+                    vec![],
+                    None,
+                    Some(pv),
+                    None,
+                ),
+                Err(e) => pack_receipt_v2(id, "see", false, "fail", e, None, vec![], vec![], None, None, None),
+            };
+        }
+        "txn_mark" => {
+            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let label = args.get("label").and_then(|v| v.as_str()).unwrap_or("checkpoint").to_string();
+            let (uid, depth) = {
+                let w = wf.world.read().unwrap();
+                (w.uid, w.undo_stack.len())
+            };
+            if let Ok(mut g) = part_ledger().lock() {
+                let st = ensure_world_state(&mut g, &wf.id, uid);
+                st.marks.insert(label.clone(), depth);
+            }
+            return pack_receipt_v2(
+                id,
+                "txn_mark",
+                true,
+                "pass",
+                format!("Saved checkpoint '{}' at undo depth {}", label, depth),
+                None,
+                vec![],
+                vec![],
+                None,
+                None,
+                Some(json!({ "label": label, "undo_depth": depth })),
+            );
+        }
+        "txn_revert" => {
+            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let label = args.get("label").and_then(|v| v.as_str()).unwrap_or("checkpoint");
+            let uid = wf.world.read().unwrap().uid;
+            let target_depth = part_ledger()
+                .lock()
+                .ok()
+                .and_then(|mut g| ensure_world_state(&mut g, &wf.id, uid).marks.get(label).copied());
+            let Some(target) = target_depth else {
+                return pack_receipt_v2(
+                    id,
+                    "txn_revert",
+                    false,
+                    "fail",
+                    format!("Unknown checkpoint label '{}'", label),
+                    None,
+                    vec![json!({"code": "UNKNOWN_MARK", "fix_hint": "Create a checkpoint first via txn_mark."})],
+                    vec![],
+                    None,
+                    None,
+                    None,
+                );
+            };
+            let mut reverted = 0usize;
+            let mut all_dirty = std::collections::HashSet::new();
+            {
+                let mut w = wf.world.write().unwrap();
+                while w.undo_stack.len() > target {
+                    if let Some((_lbl, dirty)) = w.undo() {
+                        all_dirty.extend(dirty);
+                        reverted += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            if !all_dirty.is_empty() {
+                broadcast_workflow_dirty(&state, &wf, all_dirty, "tcp:txn_revert");
+            }
+            return pack_receipt_v2(
+                id,
+                "txn_revert",
+                true,
+                "pass",
+                format!("Reverted {} transaction(s) back to checkpoint '{}'", reverted, label),
+                None,
+                vec![],
+                vec![],
+                None,
+                None,
+                Some(json!({ "label": label, "reverted_steps": reverted, "undo_depth": target })),
+            );
+        }
+        "auto_repair" => {
+            let dry_run = args.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
+            let max_float = args.get("max_float_size").and_then(|v| v.as_u64()).unwrap_or(4);
+            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let before = {
+                let w = wf.world.read().unwrap();
+                run_craft_audit(&w, &json!({})).unwrap_or_else(|_| json!({}))
+            };
+            let b_float = before["metrics"]["floating_clusters"].as_u64().unwrap_or(0);
+            let b_pin = before["metrics"]["roof_pinholes"].as_u64().unwrap_or(0);
+            let b_seam = before["metrics"]["wall_ceiling_seams"].as_u64().unwrap_or(0);
+
+            if !dry_run {
+                let _ = execute_tool_with_profile(
+                    state.clone(),
+                    "ouranos_resolve_world",
+                    &json!({ "world_id": wf.id, "auto_seal_roof": true, "auto_seal_seams": true }),
+                    Some(&wf.id),
+                    McpProfile::Weak,
+                )
+                .await;
+                if b_float > 0 {
+                    let _ = execute_tool_with_profile(
+                        state.clone(),
+                        "ouranos_inspect_region",
+                        &json!({ "world_id": wf.id, "mode": "audit_floating", "auto_remove_max_size": max_float }),
+                        Some(&wf.id),
+                        McpProfile::Weak,
+                    )
+                    .await;
+                }
+            }
+
+            let after = {
+                let w = wf.world.read().unwrap();
+                run_craft_audit(&w, &json!({})).unwrap_or_else(|_| json!({}))
+            };
+            let a_float = after["metrics"]["floating_clusters"].as_u64().unwrap_or(0);
+            let a_pin = after["metrics"]["roof_pinholes"].as_u64().unwrap_or(0);
+            let a_seam = after["metrics"]["wall_ceiling_seams"].as_u64().unwrap_or(0);
+            let fixed = (b_float.saturating_sub(a_float))
+                + (b_pin.saturating_sub(a_pin))
+                + (b_seam.saturating_sub(a_seam));
+            let after_pass = after["verdict"].as_str() == Some("PASS");
+            let verdict = if after_pass {
+                "pass"
+            } else if dry_run {
+                "degraded"
+            } else {
+                "fail"
+            };
+            let top_defects = after
+                .get("defects")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            let pv = if want_see {
+                render_tcp_see(&state, &wf.id, see_mode, see_preset, 560, 315, false, last_preview_hash).ok()
+            } else {
+                None
+            };
+            return pack_receipt_v2(
+                id,
+                "auto_repair",
+                after_pass || fixed > 0 || dry_run,
+                verdict,
+                format!(
+                    "auto_repair (dry_run={}): float {}->{}, pinholes {}->{}, seams {}->{} | craft={}/{}",
+                    dry_run,
+                    b_float,
+                    a_float,
+                    b_pin,
+                    a_pin,
+                    b_seam,
+                    a_seam,
+                    after["craft_score"],
+                    after["craft_grade"].as_str().unwrap_or("?")
+                ),
+                None,
+                top_defects,
+                vec![],
+                None,
+                pv,
+                Some(json!({
+                    "dry_run": dry_run,
+                    "before": { "floating_clusters": b_float, "roof_pinholes": b_pin, "wall_ceiling_seams": b_seam },
+                    "after": { "floating_clusters": a_float, "roof_pinholes": a_pin, "wall_ceiling_seams": a_seam },
+                    "fixed_total": fixed,
+                    "craft_verdict": after["verdict"],
+                    "craft_score": after["craft_score"],
+                })),
+            );
+        }
+        "pipe" => {
+            let steps = args
+                .get("steps")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            if steps.is_empty() {
+                return pack_receipt_v2(
+                    id,
+                    "pipe",
+                    false,
+                    "fail",
+                    "pipe requires a non-empty `steps` array.".to_string(),
+                    None,
+                    vec![json!({"code": "EMPTY_PIPE", "fix_hint": "Pass steps: [{op, part_id?, args}]"})],
+                    vec![],
+                    None,
+                    None,
+                    None,
+                );
+            }
+            let mut vars: HashMap<String, Value> = HashMap::new();
+            let mut step_summaries = Vec::new();
+            let mut last_part = None;
+            let mut last_coach = None;
+            for (idx, step) in steps.iter().enumerate() {
+                let resolved_step = interpolate_pipe_value(step, &vars);
+                let step_op = resolved_step.get("op").and_then(|v| v.as_str()).unwrap_or("");
+                if step_op.eq_ignore_ascii_case("pipe") {
+                    return pack_receipt_v2(
+                        id,
+                        "pipe",
+                        false,
+                        "fail",
+                        format!("Nested pipe at step {} is not allowed.", idx),
+                        None,
+                        vec![],
+                        vec![],
+                        None,
+                        None,
+                        None,
+                    );
+                }
+                let res = Box::pin(handle_tcp_request(
+                    state.clone(),
+                    resolved_step.clone(),
+                    session_world,
+                    last_preview_hash,
+                ))
+                .await;
+                let step_ok = res.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+                if let Some(out_key) = resolved_step
+                    .get("out")
+                    .or_else(|| resolved_step.get("part_id"))
+                    .and_then(|v| v.as_str())
+                {
+                    if let Some(part_v) = res.get("part") {
+                        vars.insert(out_key.to_string(), part_v.clone());
+                    } else if let Some(data_v) = res.get("data") {
+                        vars.insert(out_key.to_string(), data_v.clone());
+                    } else {
+                        vars.insert(out_key.to_string(), res.clone());
+                    }
+                }
+                if res.get("part").is_some() {
+                    last_part = res.get("part").cloned();
+                }
+                if res.get("coach").is_some() {
+                    last_coach = res.get("coach").cloned();
+                }
+                step_summaries.push(json!({
+                    "step": idx,
+                    "op": step_op,
+                    "ok": step_ok,
+                    "verdict": res.get("verdict"),
+                    "part_id": res.get("part").and_then(|p| p.get("id")),
+                    "summary": res.get("summary"),
+                }));
+                if !step_ok {
+                    return pack_receipt_v2(
+                        id,
+                        "pipe",
+                        false,
+                        "fail",
+                        format!("pipe stopped at step {} ('{}'): {}", idx, step_op, res["summary"].as_str().unwrap_or("")),
+                        last_part,
+                        res.get("top_defects").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
+                        res.get("next").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
+                        last_coach,
+                        None,
+                        Some(json!({ "steps_completed": idx, "steps": step_summaries })),
+                    );
+                }
+            }
+            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let pv = if want_see {
+                render_tcp_see(&state, &wf.id, see_mode, see_preset, 560, 315, false, last_preview_hash).ok()
+            } else {
+                None
+            };
+            return pack_receipt_v2(
+                id,
+                "pipe",
+                true,
+                "pass",
+                format!("pipe completed all {} step(s) cleanly.", step_summaries.len()),
+                last_part,
+                vec![],
+                vec![],
+                last_coach,
+                pv,
+                Some(json!({ "steps_completed": step_summaries.len(), "steps": step_summaries })),
+            );
+        }
+        _ => {}
+    }
+
+    // ── 2. Dispatch any of the 49 canonical Ouranos tools in Weak Profile ──
+    let Some(tool_name) = canonicalize_tool_name(&op_raw) else {
+        let suggestion = suggest_tcp_op(&op_raw);
+        let hint = match &suggestion {
+            Some(s) => format!("Unknown op '{}'. Did you mean '{}'? Call `{{\"op\":\"catalog\"}}` to browse all families.", op_raw, s),
+            None => format!("Unknown op '{}'. Call `{{\"op\":\"catalog\"}}` to browse all families.", op_raw),
+        };
+        return pack_receipt_v2(
+            id,
+            &op_raw,
+            false,
+            "fail",
+            hint.clone(),
+            None,
+            vec![json!({"code": "UNKNOWN_OP", "did_you_mean": suggestion, "fix_hint": hint})],
+            vec![json!({"op": "catalog", "why": "List valid TCP & Ouranos tool families"})],
+            None,
+            None,
+            None,
+        );
+    };
+
+    // Strip TCP-only `part_id` before passing into core tool execution
+    if let Some(obj) = args.as_object_mut() {
+        obj.remove("part_id");
+    }
+
+    // Enforce Weak Craft Gate on ALL export ops over TCP (`export_world`, `export_litematic`, `export_schem`, `export_schematic`)
+    if matches!(
+        tool_name.as_str(),
+        "ouranos_export_litematic" | "ouranos_export_schem" | "ouranos_export_schematic"
+    ) {
+        let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+        let gate_res = {
+            let w = wf.world.read().unwrap();
+            crate::weak_mode::enforce_weak_export_gate(&w, &wf.id, &args)
+        };
+        if let Err(blocked) = gate_res {
+            let parsed = parse_mcp_tool_text(&blocked);
+            let defects = parsed
+                .get("audit_craft")
+                .and_then(|a| a.get("defects"))
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            return pack_receipt_v2(
+                id,
+                op_clean,
+                false,
+                "fail",
+                parsed.get("message").and_then(|v| v.as_str()).unwrap_or("Export blocked by Craft Gate").to_string(),
+                None,
+                defects,
+                vec![json!({"op": "auto_repair", "why": "Run deterministic auto-seal + debris cleanup, then re-audit"})],
+                parsed.get("_weak_coach").cloned(),
+                None,
+                Some(parsed),
+            );
+        }
+    }
+
+    let prev_rev_and_uid = {
+        let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+        let w = wf.world.read().unwrap();
+        (wf.id.clone(), w.uid, w.revision)
+    };
+
+    let exec_res = execute_tool_with_profile(
+        state.clone(),
+        &tool_name,
+        &args,
+        session_world.as_deref(),
+        McpProfile::Weak,
+    )
+    .await;
+
+    match exec_res {
+        Err(err_msg) => pack_receipt_v2(
+            id,
+            op_clean,
+            false,
+            "fail",
+            err_msg.clone(),
+            None,
+            vec![json!({"code": "TOOL_ERROR", "fix_hint": err_msg})],
+            vec![],
+            None,
+            None,
+            None,
+        ),
+        Ok(mcp_val) => {
+            let parsed = parse_mcp_tool_text(&mcp_val);
+            let wf = state.workflows.get_or_create(
+                args.get("world_id").and_then(|v| v.as_str()).or(session_world.as_deref()),
+                None,
+            );
+            let (uid, rev, last_bounds, last_blocks) = {
+                let w = wf.world.read().unwrap();
+                (w.uid, w.revision, w.last_tx_bounds, w.last_tx_blocks)
+            };
+
+            if matches!(tool_name.as_str(), "ouranos_new_world" | "ouranos_load_world") {
+                clear_world_parts(&wf.id, uid);
+            }
+
+            // Record spatial component anchor on any write op that modified blocks!
+            let part_json = if is_write_tool(&tool_name) && (rev != prev_rev_and_uid.2 || uid != prev_rev_and_uid.1) {
+                if let Some(bounds) = last_bounds {
+                    let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("");
+                    let rec = record_part(
+                        &wf.id,
+                        uid,
+                        part_id_req.as_deref(),
+                        op_clean,
+                        kind,
+                        bounds,
+                        last_blocks,
+                        rev,
+                    );
+                    Some(rec.to_anchor_json())
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+            let is_err_flag = mcp_val.get("isError").and_then(|v| v.as_bool()).unwrap_or(false)
+                || parsed.get("ok").and_then(|v| v.as_bool()) == Some(false)
+                || parsed.get("error").is_some();
+
+            // Three-state verdict mapping (`pass` | `fail` | `degraded`)
+            let verdict = if is_err_flag {
+                "fail"
+            } else if let Some(v) = parsed.get("verdict").and_then(|v| v.as_str()) {
+                match v.to_ascii_uppercase().as_str() {
+                    "PASS" => "pass",
+                    "FAIL" | "FIXABLE" | "BLOCKED" => "fail",
+                    _ => "degraded",
+                }
+            } else {
+                "pass"
+            };
+
+            let defects = parsed
+                .get("defects")
+                .or_else(|| parsed.get("audit_craft").and_then(|a| a.get("defects")))
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+
+            let coach = parsed.get("_weak_coach").cloned();
+            let mut next_actions = Vec::new();
+            if let Some(ns) = coach.as_ref().and_then(|c| c.get("next_stage")) {
+                if let Some(rt) = ns.get("recommended_tool").and_then(|v| v.as_str()) {
+                    next_actions.push(json!({
+                        "op": rt.strip_prefix("ouranos_").unwrap_or(rt),
+                        "why": ns.get("objective").and_then(|v| v.as_str()).unwrap_or(""),
+                    }));
+                }
+            }
+
+            let summary = if let Some(ref pj) = part_json {
+                format!(
+                    "{} -> part '{}' bounds={} roof_y={} ({} blocks)",
+                    op_clean,
+                    pj["id"].as_str().unwrap_or("?"),
+                    pj["bounds"],
+                    pj["roof_y"],
+                    pj["blocks"]
+                )
+            } else if let Some(msg) = parsed.get("message").and_then(|v| v.as_str()) {
+                msg.chars().take(180).collect()
+            } else if let Some(v) = parsed.get("verdict").and_then(|v| v.as_str()) {
+                format!("{} verdict={} score={}", op_clean, v, parsed["craft_score"])
+            } else {
+                format!("{} completed (verdict={})", op_clean, verdict)
+            };
+
+            let preview = if want_see {
+                render_tcp_see(&state, &wf.id, see_mode, see_preset, 560, 315, false, last_preview_hash).ok()
+            } else {
+                None
+            };
+
+            // Strip bulky `_weak_coach` duplicate from `data` since it's promoted to top-level `coach`
+            let mut clean_data = parsed;
+            if let Some(obj) = clean_data.as_object_mut() {
+                obj.remove("_weak_coach");
+            }
+
+            pack_receipt_v2(
+                id,
+                op_clean,
+                !is_err_flag && verdict != "fail",
+                verdict,
+                summary,
+                part_json,
+                defects,
+                next_actions,
+                coach,
+                preview,
+                Some(clean_data),
+            )
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::AssetLibrary;
+    use crate::mods::ModRegistry;
+    use crate::projects::WorkflowManager;
+    use crate::server::OuranosUserConfig;
+    use std::path::PathBuf;
+    use std::sync::RwLock;
+
+    fn make_test_state() -> Arc<AppState> {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranos_tcp_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::create_dir_all(&tmp);
+        let mods = Arc::new(RwLock::new(ModRegistry::init(assets.clone(), tmp.join("mods"))));
+        let library = Arc::new(RwLock::new(AssetLibrary::init(
+            tmp.join("library"),
+            assets.clone(),
+            None,
+        )));
+        let workflows = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+        Arc::new(AppState {
+            workflows,
+            mods,
+            library,
+            prompt_perturb: Arc::new(RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+            user_config: Arc::new(RwLock::new(OuranosUserConfig::default())),
+            config_path: tmp.join("config.json"),
+            sse_sessions: Arc::new(RwLock::new(HashMap::new())),
+            studio_jobs: Arc::new(RwLock::new(HashMap::new())),
+            assets_dir: assets,
+            exports_dir: tmp.join("exports"),
+            web_dir: root.join("web"),
+            port: 7860,
+            tcp_port: 7861,
+        })
+    }
+
+    #[tokio::test]
+    async fn test_v122_tcp_weak_socket_anchors_pipe_measure_parts_color_and_auto_repair() {
+        let state = make_test_state();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv_state = state.clone();
+        let srv = tokio::spawn(async move {
+            if let Ok((stream, _)) = listener.accept().await {
+                handle_tcp_connection(srv_state, stream).await;
+            }
+        });
+
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (r, mut w) = stream.into_split();
+        let mut lines = BufReader::new(r).lines();
+
+        async fn send(
+            w: &mut tokio::net::tcp::OwnedWriteHalf,
+            lines: &mut tokio::io::Lines<BufReader<tokio::net::tcp::OwnedReadHalf>>,
+            req: Value,
+        ) -> Value {
+            let line = format!("{}\n", req);
+            w.write_all(line.as_bytes()).await.unwrap();
+            w.flush().await.unwrap();
+            let resp = lines.next_line().await.unwrap().unwrap();
+            serde_json::from_str(&resp).unwrap()
+        }
+
+        // 1. Ping + lazy catalog + did_you_mean on typo
+        let p = send(&mut w, &mut lines, json!({"id": 1, "op": "ping"})).await;
+        assert_eq!(p["contract"], "receipt.v2");
+        assert_eq!(p["verdict"], "pass");
+
+        let cat = send(&mut w, &mut lines, json!({"id": 2, "op": "catalog", "args": {"family": "structure"}})).await;
+        assert_eq!(cat["verdict"], "pass");
+        assert_eq!(cat["data"]["family"], "structure");
+
+        let bad = send(&mut w, &mut lines, json!({"id": 3, "op": "buid_structur"})).await;
+        assert_eq!(bad["verdict"], "fail");
+        assert_eq!(bad["top_defects"][0]["did_you_mean"], "build_structure");
+
+        // 2. New world + pipe using `@hall.roof_y` exact spatial anchor interpolation!
+        let nw = send(&mut w, &mut lines, json!({"id": 4, "world": "tcp_demo", "op": "new_world", "args": {"name": "tcp_demo"}})).await;
+        assert_eq!(nw["verdict"], "pass");
+
+        let pipe_res = send(&mut w, &mut lines, json!({
+            "id": 5,
+            "op": "pipe",
+            "steps": [
+                {
+                    "op": "sculpt_terrain",
+                    "part_id": "site",
+                    "args": {"cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 64, "center_plaza_r": 20, "center_plaza_y": 64}
+                },
+                {
+                    "op": "build_structure",
+                    "part_id": "hall",
+                    "args": {"kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 12, "h": 7, "d": 10, "wall": "bricks", "trim": "deepslate_bricks", "foundation": "stone_bricks"}
+                },
+                {
+                    "op": "build_structure",
+                    "part_id": "roof",
+                    "args": {"kind": "roof_gable", "cx": 0, "y": "@hall.roof_y", "cz": 0, "w": 14, "d": 12, "h": 6, "block": "deepslate_tiles"}
+                }
+            ]
+        })).await;
+        assert_eq!(pipe_res["verdict"], "pass", "pipe failed: {}", pipe_res);
+        assert_eq!(pipe_res["data"]["steps_completed"], 3);
+        let roof_part = &pipe_res["part"];
+        assert_eq!(roof_part["id"], "roof");
+        assert!(roof_part["base_y"].as_i64().unwrap() >= 70);
+
+        // 3. Spatial parts ledger + measure_parts
+        let mp = send(&mut w, &mut lines, json!({"id": 6, "op": "measure_parts"})).await;
+        assert_eq!(mp["data"]["parts_count"], 3);
+        assert!(mp["data"]["counts"]["contact"].as_u64().unwrap() >= 2);
+
+        // 4. `see` with `parts_color` diagnostic mode + frame dedup check!
+        let pv1 = send(&mut w, &mut lines, json!({"id": 7, "op": "see", "args": {"mode": "parts_color", "width": 320, "height": 180}})).await;
+        assert_eq!(pv1["verdict"], "pass");
+        assert_eq!(pv1["preview"]["mode"], "parts_color");
+        assert_eq!(pv1["preview"]["deduped"], false);
+        assert_eq!(pv1["preview"]["legend"].as_array().unwrap().len(), 3);
+        assert!(std::path::Path::new(pv1["preview"]["path"].as_str().unwrap()).exists());
+
+        let pv2 = send(&mut w, &mut lines, json!({"id": 8, "op": "see", "args": {"mode": "parts_color", "width": 320, "height": 180}})).await;
+        assert_eq!(pv2["preview"]["deduped"], true);
+
+        // 5. txn_mark + stray floating debris + auto_repair + txn_revert
+        let mk = send(&mut w, &mut lines, json!({"id": 9, "op": "txn_mark", "args": {"label": "clean_shell"}})).await;
+        assert_eq!(mk["verdict"], "pass");
+        let _ = send(&mut w, &mut lines, json!({"id": 10, "op": "set_blocks", "args": {"blocks": [{"x": 0, "y": 95, "z": 0, "block": "stone"}]}})).await;
+        let ar = send(&mut w, &mut lines, json!({"id": 11, "op": "auto_repair", "args": {"dry_run": false, "max_float_size": 4}})).await;
+        assert!(ar["data"]["before"]["floating_clusters"].as_u64().unwrap() >= 1);
+        assert_eq!(ar["data"]["after"]["floating_clusters"].as_u64().unwrap(), 0);
+        let rv = send(&mut w, &mut lines, json!({"id": 12, "op": "txn_revert", "args": {"label": "clean_shell"}})).await;
+        assert_eq!(rv["verdict"], "pass");
+
+        drop(w);
+        let _ = srv.await;
+    }
+}

@@ -38,6 +38,7 @@ mod sculpt_tools;
 mod server;
 mod studio_render;
 mod subvoxel;
+mod tcp_weak;
 mod text_vision;
 mod variants;
 mod vector_search;
@@ -78,6 +79,24 @@ enum Commands {
         /// Default MCP tool profile: `full` (49 tools for flagship models) or `weak` (13-tool zero-sample guided 6-stage mode for DeepSeek-Flash / Qwen-Flash / weak models). Always overridable per-URL via ?profile=full|weak.
         #[arg(long, default_value = "full")]
         profile: String,
+        /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Artismix 3D state.
+        #[arg(long, default_value_t = 7861)]
+        tcp_port: u16,
+    },
+    /// Send NDJSON commands directly to the Pure-TCP Weak-Mode engine (default 127.0.0.1:7861) with zero MCP overhead
+    Tcp {
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value_t = 7861)]
+        port: u16,
+        /// Optional default world/workflow ID injected into requests missing `world`
+        #[arg(long)]
+        world: Option<String>,
+        /// Optional path to an NDJSON file to execute over one persistent TCP session
+        #[arg(long)]
+        file: Option<PathBuf>,
+        /// Optional single JSON command (if omitted and --file omitted, reads NDJSON lines from stdin)
+        cmd: Option<String>,
     },
     /// Run MCP Stdio transport bridge (supports newline-JSON & Content-Length framing for any Stdio MCP harness)
     McpStdio {
@@ -147,6 +166,10 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
             exe_s,
             port,
             world.map(|w| format!(" --world {}", w)).unwrap_or_default()
+        );
+        println!(
+            "  Pure-TCP Weak   (弱模型零MCP纯TCP直连 / Python SDK):      tcp://127.0.0.1:7861 (NDJSON | {} tcp | python ouranos_tcp.py)",
+            exe_s
         );
     }
     if show_all || c == "claude" || c == "claudecode" || c == "claude-code" {
@@ -249,8 +272,9 @@ async fn main() {
         host: "127.0.0.1".to_string(),
         no_gpu: false,
         profile: "full".to_string(),
+        tcp_port: 7861,
     }) {
-        Commands::Serve { port, host, no_gpu, profile } => {
+        Commands::Serve { port, host, no_gpu, profile, tcp_port } => {
             let def_prof = weak_mode::McpProfile::parse(Some(&profile)).unwrap_or(weak_mode::McpProfile::Full);
             weak_mode::set_default_profile(def_prof);
             let assets_dir = root.join("assets");
@@ -293,7 +317,19 @@ async fn main() {
                 exports_dir,
                 web_dir,
                 port,
+                tcp_port,
             });
+
+            // Background Pure-TCP Weak-Mode NDJSON server (shares live AppState & WebSocket 3D viewport)
+            if tcp_port > 0 {
+                let state_tcp = state.clone();
+                let host_tcp = host.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = tcp_weak::serve_tcp_weak(state_tcp, host_tcp, tcp_port).await {
+                        eprintln!("[Ouranos TCP] warning: {}", e);
+                    }
+                });
+            }
 
             // Background idle crash-recovery autosave (runs every 30s; snapshots modified worlds idle >= 15s)
             let state_auto = state.clone();
@@ -317,12 +353,18 @@ async fn main() {
             } else {
                 "CPU Rayon Fallback".to_string()
             };
+            let tcp_label = if tcp_port > 0 {
+                format!("tcp://{}:{}", host, tcp_port)
+            } else {
+                "DISABLED".to_string()
+            };
             println!(
-                "Ouranos v{} Open Source + Artismix running at http://{}/ (MCP HTTP: http://{}/mcp | Weak Mode: http://{}/mcp?profile=weak | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
+                "Ouranos v{} Open Source + Artismix running at http://{}/ (MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
                 env!("CARGO_PKG_VERSION"),
                 addr,
                 addr,
                 addr,
+                tcp_label,
                 addr,
                 def_prof.as_str(),
                 gpu_label,
@@ -331,6 +373,12 @@ async fn main() {
                 boot_lib_count
             );
             axum::serve(listener, app).await.unwrap();
+        }
+        Commands::Tcp { host, port, world, file, cmd } => {
+            if let Err(e) = run_tcp_cli(&host, port, world.as_deref(), file.as_deref(), cmd.as_deref()).await {
+                eprintln!("[Ouranos TCP CLI] {}", e);
+                std::process::exit(1);
+            }
         }
         Commands::McpStdio { host, port, world, profile } => {
             use tokio::io::AsyncReadExt;
@@ -439,6 +487,101 @@ async fn main() {
             print_setup(&client, port, world.as_deref());
         }
     }
+}
+
+async fn run_tcp_cli(
+    host: &str,
+    port: u16,
+    world: Option<&str>,
+    file: Option<&std::path::Path>,
+    cmd: Option<&str>,
+) -> Result<(), String> {
+    let stream = tokio::net::TcpStream::connect((host, port)).await.map_err(|e| {
+        format!(
+            "Cannot connect to Ouranos Pure-TCP Weak engine at {}:{}: {}. Please start Ouranos first (start_artismix_weak.bat / ouranos serve).",
+            host, port, e
+        )
+    })?;
+    let _ = stream.set_nodelay(true);
+    let (r, mut w) = stream.into_split();
+    let mut r_lines = BufReader::new(r).lines();
+    let mut stdout = tokio::io::stdout();
+
+    let send_one = |raw_line: String| {
+        let world_opt = world.map(|s| s.to_string());
+        async move {
+            let trimmed = raw_line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                return Ok::<Option<String>, String>(None);
+            }
+            let payload = if let Some(ref wid) = world_opt {
+                if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(trimmed) {
+                    if let Some(obj) = v.as_object_mut() {
+                        if !obj.contains_key("world") {
+                            obj.insert("world".to_string(), serde_json::Value::String(wid.clone()));
+                        }
+                    }
+                    v.to_string()
+                } else {
+                    trimmed.to_string()
+                }
+            } else {
+                trimmed.to_string()
+            };
+            Ok(Some(payload))
+        }
+    };
+
+    if let Some(single) = cmd {
+        if let Some(payload) = send_one(single.to_string()).await? {
+            w.write_all(payload.as_bytes()).await.map_err(|e| e.to_string())?;
+            w.write_all(b"\n").await.map_err(|e| e.to_string())?;
+            w.flush().await.map_err(|e| e.to_string())?;
+            if let Ok(Some(resp)) = r_lines.next_line().await {
+                stdout.write_all(resp.as_bytes()).await.map_err(|e| e.to_string())?;
+                stdout.write_all(b"\n").await.map_err(|e| e.to_string())?;
+                stdout.flush().await.map_err(|e| e.to_string())?;
+            }
+        }
+        return Ok(());
+    }
+
+    if let Some(path) = file {
+        let content = std::fs::read_to_string(path)
+            .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
+        for line in content.lines() {
+            if let Some(payload) = send_one(line.to_string()).await? {
+                w.write_all(payload.as_bytes()).await.map_err(|e| e.to_string())?;
+                w.write_all(b"\n").await.map_err(|e| e.to_string())?;
+                w.flush().await.map_err(|e| e.to_string())?;
+                if let Ok(Some(resp)) = r_lines.next_line().await {
+                    stdout.write_all(resp.as_bytes()).await.map_err(|e| e.to_string())?;
+                    stdout.write_all(b"\n").await.map_err(|e| e.to_string())?;
+                    stdout.flush().await.map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        return Ok(());
+    }
+
+    let mut stdin_lines = BufReader::new(tokio::io::stdin()).lines();
+    while let Ok(Some(line)) = stdin_lines.next_line().await {
+        if let Some(payload) = send_one(line).await? {
+            w.write_all(payload.as_bytes()).await.map_err(|e| e.to_string())?;
+            w.write_all(b"\n").await.map_err(|e| e.to_string())?;
+            w.flush().await.map_err(|e| e.to_string())?;
+            match r_lines.next_line().await {
+                Ok(Some(resp)) => {
+                    stdout.write_all(resp.as_bytes()).await.map_err(|e| e.to_string())?;
+                    stdout.write_all(b"\n").await.map_err(|e| e.to_string())?;
+                    stdout.flush().await.map_err(|e| e.to_string())?;
+                }
+                Ok(None) => break,
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+    }
+    Ok(())
 }
 
 fn decode_http_chunked(raw: &[u8]) -> Vec<u8> {

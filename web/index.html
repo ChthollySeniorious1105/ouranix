@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Artismix — Ouranos v1.2.1 Pro + Weak-Model GPU 渲染与 3D 建筑协同视口</title>
+<title>Artismix — Ouranos v1.2.2 Pro + Pure-TCP Weak GPU 渲染与 3D 建筑协同视口</title>
 <style>
   :root {
     color-scheme: dark;
@@ -2924,6 +2924,8 @@ const matShadowDepth = new THREE.ShaderMaterial({
       float flags = floor(vTileFlag.y + 0.5);
       float isPartial = mod(flags, 2.0);
       float isHiUv = mod(floor(flags / 16.0), 2.0);
+      float noShadow = mod(floor(flags / 32.0), 2.0);
+      if (noShadow > 0.5) discard;
       vec2 tiledUv = mix(fract(vLocalUv), clamp(vLocalUv, 0.0, 1.0), step(0.5, isPartial));
       vec2 insetUv = mix(0.008 + tiledUv * 0.984, 0.004 + tiledUv * 0.992, isHiUv);
       float tile = floor(vTileFlag.x + 0.5);
@@ -3097,11 +3099,12 @@ function makeChunkMaterial(transparent, lodLevel) {
           }
         }
 
-        // Decode bit0 = partial sub-block UV, bits1..3 = 3-bit biome tint ID, bit4 = hi-res mod/head UV
+        // Decode bit0 = partial sub-block UV, bits1..3 = 3-bit biome tint ID, bit4 = hi-res UV, bit5 = noShadow
         float flags = floor(vTileFlag.y + 0.5);
         float isPartial = mod(flags, 2.0);
         float tintId = floor(mod(floor(flags * 0.5), 8.0) + 0.5);
         float isHiUv = mod(floor(flags / 16.0), 2.0);
+        float noShadow = mod(floor(flags / 32.0), 2.0);
         vec2 tiledUv = mix(fract(vLocalUv), clamp(vLocalUv, 0.0, 1.0), step(0.5, isPartial));
         vec2 insetUv = mix(0.008 + tiledUv * 0.984, 0.004 + tiledUv * 0.992, isHiUv);
         float tile = floor(vTileFlag.x + 0.5);
@@ -3138,7 +3141,7 @@ function makeChunkMaterial(transparent, lodLevel) {
         } else {
           float sunDot = max(dot(nrm, uSunDir), 0.0);
           float sunFactor = mix(0.88, 1.16, sunDot);
-          float shadowVis = (sunDot > 0.04 && isEmissive < 0.5) ? sampleSoftShadow(vWorldPos, nrm) : 1.0;
+          float shadowVis = (sunDot > 0.04 && isEmissive < 0.5 && noShadow < 0.5) ? sampleSoftShadow(vWorldPos, nrm) : 1.0;
           float baseLight = max(vMeta.x * sunFactor * shadowVis, 0.26);
           if (isWater > 0.5) {
             float wave = sin(vWorldPos.x * 0.42 + uTime * 1.9) * cos(vWorldPos.z * 0.42 - uTime * 1.5);

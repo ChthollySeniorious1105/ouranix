@@ -4389,7 +4389,7 @@ mod tests {
             ("flower_pot", BlockShape::FlowerPot { potted: false }),
             ("potted_poppy", BlockShape::FlowerPot { potted: true }),
             ("anvil[facing=north]", BlockShape::Anvil { facing: 0 }),
-            ("grindstone[facing=east]", BlockShape::Grindstone { facing: 3 }),
+            ("grindstone[facing=east]", BlockShape::Grindstone { facing: 3, face: 0 }),
             ("hopper", BlockShape::Hopper),
             ("chest", BlockShape::ChestLike),
             ("lectern[facing=south]", BlockShape::Lectern { facing: 1 }),

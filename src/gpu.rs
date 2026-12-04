@@ -322,7 +322,9 @@ fn encode_shape_u32(shape: BlockShape) -> u32 {
         BlockShape::Campfire => 21,
         BlockShape::FlowerPot { potted } => 22 | (if potted { 1 << 10 } else { 0 }),
         BlockShape::Anvil { facing } => 23 | (((facing as u32) & 3) << 8),
-        BlockShape::Grindstone { facing } => 24 | (((facing as u32) & 3) << 8),
+        BlockShape::Grindstone { facing, face } => {
+            24 | (((facing as u32) & 3) << 8) | (((face as u32) & 3) << 10)
+        }
         BlockShape::Hopper => 25,
         BlockShape::ChestLike => 26,
         BlockShape::Lectern { facing } => 27 | (((facing as u32) & 3) << 8),
@@ -2228,7 +2230,7 @@ fn test_subblock(shape_bits: u32, ix: i32, iy: i32, iz: i32, lo: vec3<f32>, rd: 
     }
     if (sh == 14u || sh == 18u) { // Door / WallFlat
         let eff = select(facing, (facing + 2u) & 3u, sh == 14u && flag_open);
-        let th = select(0.125, 0.1875, sh == 14u);
+        let th = select(0.05, 0.1875, sh == 14u);
         if (eff == 1u) { return intersect_box(lo, rd, vec3<f32>(0.0, 0.0, 0.0), vec3<f32>(1.0, 1.0, th), tmin_b, tmax_b); }
         if (eff == 2u) { return intersect_box(lo, rd, vec3<f32>(1.0 - th, 0.0, 0.0), vec3<f32>(1.0, 1.0, 1.0), tmin_b, tmax_b); }
         if (eff == 3u) { return intersect_box(lo, rd, vec3<f32>(0.0, 0.0, 0.0), vec3<f32>(th, 1.0, 1.0), tmin_b, tmax_b); }
@@ -2332,8 +2334,8 @@ fn test_subblock(shape_bits: u32, ix: i32, iy: i32, iz: i32, lo: vec3<f32>, rd: 
         return intersect_box(lo, rd, vec3<f32>(0.4375, 0.0, 0.0625), vec3<f32>(0.5625, 0.625, 0.9375), tmin_b, tmax_b);
     }
     // CrossPlant (12)
-    var best = intersect_box(lo, rd, vec3<f32>(0.16, 0.0, 0.46), vec3<f32>(0.84, 0.86, 0.54), tmin_b, tmax_b);
-    let h2 = intersect_box(lo, rd, vec3<f32>(0.46, 0.0, 0.16), vec3<f32>(0.54, 0.86, 0.84), tmin_b, tmax_b);
+    var best = intersect_box(lo, rd, vec3<f32>(0.16, 0.0, 0.46), vec3<f32>(0.84, 1.0, 0.54), tmin_b, tmax_b);
+    let h2 = intersect_box(lo, rd, vec3<f32>(0.46, 0.0, 0.16), vec3<f32>(0.54, 1.0, 0.84), tmin_b, tmax_b);
     if (h2.hit && (!best.hit || h2.t < best.t)) { best = h2; }
     return best;
 }

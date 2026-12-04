@@ -207,12 +207,13 @@ def audit_binary_clean(exe_path: str) -> None:
     print("  [BINARY & STATIC-CRT AUDIT] PASS! 0 dev paths, 0 VCRUNTIME140.dll dependency!")
 
 
-def smoke_test_release(bundle_dir: str, expected_ver: str = "1.1.0", port: int = 7879) -> None:
+def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.2", port: int = 7879) -> None:
     exe = os.path.join(bundle_dir, "ouranos.exe")
     audit_binary_clean(exe)
+    tcp_port = port + 1
 
     proc = subprocess.Popen(
-        [exe, "serve", "--port", str(port)],
+        [exe, "serve", "--port", str(port), "--tcp-port", str(tcp_port)],
         cwd=bundle_dir,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -1468,7 +1469,39 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.1.0", port: int =
         assert craft_j["verdict"] == "PASS", f"6-stage weak build must PASS audit_craft: {craft_j}"
         r_ok_exp = mcp_weak("tools/call", {"name": "ouranos_export_world", "arguments": {"world_id": "wf-v120-ok", "format": "litematic", "name": "weak_smoke_ok"}}, 912)
         assert "INCOMPLETE_CRAFT" not in r_ok_exp["result"]["content"][0]["text"], f"Weak export should pass after 6 stages: {r_ok_exp}"
-        print(f"  [PRO v1.2.1 WEAK-MODE AUDIT] PASS! ?profile=weak (13 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({craft_j['craft_score']}/{craft_j['craft_grade']}) verified!")
+        print(f"  [PRO v1.2.2 WEAK-MODE HTTP AUDIT] PASS! ?profile=weak (13 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({craft_j['craft_score']}/{craft_j['craft_grade']}) verified!")
+
+        # ── Pro v1.2.2 Native Pure-TCP Weak-Mode Socket (`127.0.0.1:<tcp_port>`, NDJSON, Zero MCP) Verification ──
+        with socket.create_connection(("127.0.0.1", tcp_port), timeout=15) as ts:
+            ts.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            tf = ts.makefile("r", encoding="utf-8", newline="\n")
+            def tcp_req(payload: dict) -> dict:
+                ts.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+                return json.loads(tf.readline())
+            p_res = tcp_req({"id": 1, "op": "ping"})
+            assert p_res["contract"] == "receipt.v2" and p_res["verdict"] == "pass", f"TCP ping failed: {p_res}"
+            cat_res = tcp_req({"id": 2, "op": "catalog", "args": {"family": "structure"}})
+            assert cat_res["verdict"] == "pass" and cat_res["data"]["family"] == "structure"
+            typo_res = tcp_req({"id": 3, "op": "buid_structur"})
+            assert typo_res["verdict"] == "fail" and typo_res["top_defects"][0]["did_you_mean"] == "build_structure"
+            tcp_req({"id": 4, "world": "wf-tcp-smoke", "op": "new_world", "args": {"name": "wf-tcp-smoke"}})
+            pipe_r = tcp_req({"id": 5, "op": "pipe", "steps": [
+                {"op": "sculpt_terrain", "part_id": "site", "args": {"cx": 0, "cz": 0, "rx": 18, "rz": 18, "profile": "flat", "base_y": 64, "center_plaza_r": 16, "center_plaza_y": 64}},
+                {"op": "build_structure", "part_id": "hall", "args": {"kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 11, "h": 7, "d": 9, "wall": "bricks", "trim": "deepslate_bricks", "foundation": "stone_bricks"}},
+                {"op": "build_structure", "part_id": "roof", "args": {"kind": "roof_gable", "cx": 0, "y": "@hall.roof_y", "cz": 0, "w": 13, "d": 11, "h": 5, "block": "deepslate_tiles"}}
+            ]})
+            assert pipe_r["verdict"] == "pass" and pipe_r["data"]["steps_completed"] == 3, f"TCP pipe failed: {pipe_r}"
+            mp_r = tcp_req({"id": 6, "op": "measure_parts"})
+            assert mp_r["data"]["parts_count"] == 3 and mp_r["data"]["counts"]["contact"] >= 2, f"TCP measure_parts failed: {mp_r}"
+            pv1 = tcp_req({"id": 7, "op": "see", "args": {"mode": "parts_color", "width": 320, "height": 180}})
+            assert pv1["verdict"] == "pass" and pv1["preview"]["mode"] == "parts_color" and pv1["preview"]["deduped"] is False
+            pv2 = tcp_req({"id": 8, "op": "see", "args": {"mode": "parts_color", "width": 320, "height": 180}})
+            assert pv2["preview"]["deduped"] is True
+            tcp_req({"id": 9, "op": "set_blocks", "args": {"blocks": [{"x": 0, "y": 95, "z": 0, "block": "stone"}]}})
+            ar = tcp_req({"id": 10, "op": "auto_repair", "args": {"dry_run": False, "max_float_size": 4}})
+            assert ar["data"]["before"]["floating_clusters"] >= 1 and ar["data"]["after"]["floating_clusters"] == 0, f"TCP auto_repair failed: {ar}"
+            tf.close()
+        print(f"  [PRO v1.2.2 PURE-TCP WEAK AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + receipt.v2 + Lazy Catalog + @hall.roof_y Pipe + measure_parts + parts_color Render & Dedup + auto_repair verified!")
 
         # Clean up smoke test exports, projects, mods, library, resourcepacks, then seed the 6 clean Level-3 Starter Assets!
         for sub in ("exports", "projects", "mods", "library", "resourcepacks"):
@@ -1491,7 +1524,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.1.0", port: int =
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranos DRM-Free Release")
-    parser.add_argument("--version", default="1.2.1")
+    parser.add_argument("--version", default="1.2.2")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 
@@ -1522,6 +1555,10 @@ def main() -> None:
             os.path.join(ROOT, "skills", "ouranos_weak", "SKILL.md"),
             os.path.join(bundle_dir, "skills", "ouranos_weak", "SKILL.md"),
         )
+    tcp_sdk_src = os.path.join(ROOT, "scripts", "ouranos_tcp.py")
+    if os.path.isfile(tcp_sdk_src):
+        shutil.copy2(tcp_sdk_src, os.path.join(bundle_dir, "ouranos_tcp.py"))
+        shutil.copy2(tcp_sdk_src, os.path.join(bundle_dir, "skills", "ouranos_weak", "ouranos_tcp.py"))
     shutil.copy2(os.path.join(ROOT, "README.md"), os.path.join(bundle_dir, "README.md"))
 
     for fn in os.listdir(os.path.join(ROOT, "configs")):
@@ -1560,6 +1597,8 @@ def main() -> None:
             os.remove(weak_skill_zip)
         with zipfile.ZipFile(weak_skill_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
             zf.write(weak_skill_md, "ouranos_weak/SKILL.md")
+            if os.path.isfile(tcp_sdk_src):
+                zf.write(tcp_sdk_src, "ouranos_weak/ouranos_tcp.py")
 
     sums_path = os.path.join(rel_root, f"SHA256SUMS-v{args.version}.txt")
     exe_sha = sha256_file(os.path.join(bundle_dir, "ouranos.exe"))

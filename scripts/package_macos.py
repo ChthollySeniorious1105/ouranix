@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import stat
 import subprocess
 import time
@@ -55,9 +56,10 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
     # 2. Clean binary audit
     audit_macos_binary_clean(bin_path)
 
-    # 3. Launch server and verify UI + GPU + 49 MCP tools out-of-the-box!
+    # 3. Launch server and verify UI + GPU + 49 MCP tools + Pure-TCP Weak Engine out-of-the-box!
+    tcp_port = port + 1
     proc = subprocess.Popen(
-        [bin_path, "serve", "--port", str(port)],
+        [bin_path, "serve", "--port", str(port), "--tcp-port", str(tcp_port)],
         cwd=bundle_dir,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -121,7 +123,29 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
         seed_j = json.loads(seed_res["result"]["content"][0]["text"])
         assert seed_j.get("ok") is True and seed_j.get("installed_count", 0) == 6, f"seed_starter_library failed: {seed_j}"
 
-        print("  [MACOS SMOKE TEST] PASS! Universal Metal binary + DRM-FREE UNLOCKED + v1.2.1 Zero-Sample Weak Mode (?profile=weak 13 tools + craft gate) + 6 Starter Seeds + 49 MCP tools verified!")
+        # 4. Verify Pure-TCP Weak-Mode Socket (`127.0.0.1:<tcp_port>`, NDJSON, Zero MCP)
+        with socket.create_connection(("127.0.0.1", tcp_port), timeout=15) as ts:
+            ts.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            tf = ts.makefile("r", encoding="utf-8", newline="\n")
+            def tcp_req(payload: dict) -> dict:
+                ts.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+                return json.loads(tf.readline())
+            p_res = tcp_req({"id": 1, "op": "ping"})
+            assert p_res["contract"] == "receipt.v2" and p_res["verdict"] == "pass", f"TCP ping failed: {p_res}"
+            cat_tcp = tcp_req({"id": 2, "op": "catalog", "args": {"family": "structure"}})
+            assert cat_tcp["verdict"] == "pass" and cat_tcp["data"]["family"] == "structure"
+            tcp_req({"id": 3, "world": "mac_tcp", "op": "new_world", "args": {"name": "mac_tcp"}})
+            pipe_r = tcp_req({"id": 4, "op": "pipe", "steps": [
+                {"op": "sculpt_terrain", "part_id": "site", "args": {"cx": 0, "cz": 0, "rx": 16, "rz": 16, "profile": "flat", "base_y": 64, "center_plaza_r": 14, "center_plaza_y": 64}},
+                {"op": "build_structure", "part_id": "hall", "args": {"kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 11, "h": 7, "d": 9, "wall": "bricks", "trim": "deepslate_bricks", "foundation": "stone_bricks"}},
+                {"op": "build_structure", "part_id": "roof", "args": {"kind": "roof_gable", "cx": 0, "y": "@hall.roof_y", "cz": 0, "w": 13, "d": 11, "h": 5, "block": "deepslate_tiles"}}
+            ]})
+            assert pipe_r["verdict"] == "pass" and pipe_r["data"]["steps_completed"] == 3, f"TCP pipe failed: {pipe_r}"
+            pv1 = tcp_req({"id": 5, "op": "see", "args": {"mode": "parts_color", "width": 320, "height": 180}})
+            assert pv1["verdict"] == "pass" and pv1["preview"]["mode"] == "parts_color"
+            tf.close()
+
+        print(f"  [MACOS SMOKE TEST] PASS! Universal Metal binary + DRM-FREE UNLOCKED + v{expected_ver} Pure-TCP Weak Engine (:{tcp_port}) + HTTP ?profile=weak (13 tools) + 6 Starter Seeds + 49 MCP tools verified!")
     finally:
         proc.terminate()
         try:
@@ -157,7 +181,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
                 zi = zipfile.ZipInfo(arc)
                 zi.compress_type = zipfile.ZIP_DEFLATED
                 mode = stat.S_IMODE(st.st_mode)
-                if fn in ("ouranos", "start_artismix.command", "start_artismix_weak.command"):
+                if fn in ("ouranos", "start_artismix.command", "start_artismix_weak.command", "ouranos_tcp.py"):
                     mode = 0o755
                 zi.external_attr = ((stat.S_IFREG | mode) << 16)
                 with open(fp, "rb") as f:
@@ -166,7 +190,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranos macOS Universal DRM-Free Release")
-    parser.add_argument("--version", default="1.2.1")
+    parser.add_argument("--version", default="1.2.2")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 
@@ -216,6 +240,16 @@ def main() -> None:
     weak_skill_src = os.path.join(ROOT, "skills", "ouranos_weak", "SKILL.md")
     if os.path.isfile(weak_skill_src):
         shutil.copy2(weak_skill_src, os.path.join(bundle_dir, "skills", "ouranos_weak", "SKILL.md"))
+    tcp_sdk_src = os.path.join(ROOT, "scripts", "ouranos_tcp.py")
+    if os.path.isfile(tcp_sdk_src):
+        for dst in (
+            os.path.join(bundle_dir, "ouranos_tcp.py"),
+            os.path.join(bundle_dir, "skills", "ouranos_weak", "ouranos_tcp.py"),
+        ):
+            raw_py = open(tcp_sdk_src, "rb").read().replace(b"\r\n", b"\n")
+            with open(dst, "wb") as f:
+                f.write(raw_py)
+            os.chmod(dst, 0o755)
 
     shutil.copy2(os.path.join(ROOT, "README.md"), os.path.join(bundle_dir, "README.md"))
     with open(os.path.join(bundle_dir, "README_MACOS.txt"), "w", encoding="utf-8") as f:
@@ -224,11 +258,12 @@ def main() -> None:
             "========================================================================\n\n"
             "1. 首次启动若 macOS 提示“无法验证开发者”，请在终端进入本目录执行一次：\n"
             "     xattr -dr com.apple.quarantine .\n"
-            "     chmod +x ouranos start_artismix.command start_artismix_weak.command\n\n"
+            "     chmod +x ouranos start_artismix.command start_artismix_weak.command ouranos_tcp.py\n\n"
             "2. 旗舰模型（完整 49 工具）：双击 `start_artismix.command`，连接 http://127.0.0.1:7860/mcp 。\n\n"
-            "3. 弱模型引导版（DeepSeek-Flash / Qwen / GLM / Lite，12 精简工具 + 6 工序工艺门）：\n"
-            "   - 客户端支持 URL 参数时直接连 http://127.0.0.1:7860/mcp?profile=weak\n"
-            "   - 或直接双击 `start_artismix_weak.command`（默认启用 Weak Mode）并挂载 skills/ouranos_weak/SKILL.md\n"
+            "3. 弱模型引导版（DeepSeek-Flash / Qwen / GLM / Lite，零硬编码样本）：\n"
+            "   - 推荐 Pure-TCP 代码直连（零 MCP 开销）：tcp://127.0.0.1:7861（内置 `ouranos_tcp.py` 或 `./ouranos tcp`）\n"
+            "   - 或 HTTP MCP 回退：http://127.0.0.1:7860/mcp?profile=weak（或双击 `start_artismix_weak.command`）\n"
+            "   - 挂载 `skills/ouranos_weak/SKILL.md` 即可自动按 Pure-TCP 优先流程施工！\n"
         )
 
     for fn in os.listdir(os.path.join(ROOT, "configs")):

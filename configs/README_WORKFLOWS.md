@@ -1,13 +1,14 @@
-# Ouranos v1.2.1 全主流 MCP 客户端 / CLI / Harness 接入指南
+# Ouranos v1.2.2 全主流 MCP / Pure-TCP 客户端 / CLI / Harness 接入指南
 
 启动引擎后，打开实时 3D 视口：**http://127.0.0.1:7860/**  
-Ouranos v1.2.1 同时支持 **旗舰模型完整版（49 工具，默认 `/mcp`）** 与 **弱模型引导版（13 工具 + 零硬编码样本 6 工序强制工艺门，`/mcp?profile=weak`）**，互不干扰：
+Ouranos v1.2.2 同时支持 **旗舰模型完整版（49 工具，默认 `/mcp`）** 与 **弱模型引导版（Pure-TCP NDJSON `127.0.0.1:7861` + 零依赖 `ouranos_tcp.py` SDK + HTTP `/mcp?profile=weak` 回退，零硬编码样本）**，互不干扰：
 
 | 模式 / 传输方式 | 端点 / 命令 | 适用模型与客户端 |
 | :--- | :--- | :--- |
 | **旗舰模式 · Streamable HTTP** | `http://127.0.0.1:7860/mcp` | Claude Opus/Sonnet、Gemini Pro、GPT-5 等旗舰模型（完整 49 工具，零干预） |
-| **弱模型模式 · Streamable HTTP（v1.2.1）** | `http://127.0.0.1:7860/mcp?profile=weak` | DeepSeek-Flash、Qwen-Flash、Gemini Flash-Lite、GLM、Llama 等轻量/弱模型（13 精简工具 + 材质中性高精立面 + 零硬编码样本 6 工序强制门禁，见 `configs/weak_model_http_mcp.json`） |
-| **弱模型模式 · 一键双击启动（Win）** | `start_artismix_weak.bat`（`--profile weak`） | 适合不支持在 MCP URL 里带 `?profile=weak` 参数的客户端 |
+| **弱模型模式 · Pure-TCP 直连（v1.2.2 推荐）** | `tcp://127.0.0.1:7861`（`python ouranos_tcp.py` / `ouranos tcp`） | DeepSeek-Flash、Qwen-Flash、Gemini Flash-Lite、GLM 等支持 Python/Shell 的弱模型（零 MCP Schema 开销、实时同步 Artismix 3D 视口、`part_id` 精确锚点、`parts_color` 诊断视图、`auto_repair` 确定性自愈、`receipt.v2` 三态回报） |
+| **弱模型模式 · Streamable HTTP 回退** | `http://127.0.0.1:7860/mcp?profile=weak` | 无终端环境的纯 MCP 客户端（13 精简工具 + 零硬编码样本 6 工序强制门禁，见 `configs/weak_model_http_mcp.json`） |
+| **弱模型模式 · 一键双击启动（Win/Mac）** | `start_artismix_weak.bat` / `.command`（`--profile weak --tcp-port 7861`） | 同时拉起 Artismix + Pure-TCP `:7861` + 默认 Weak MCP |
 | **Legacy SSE（2024-11-05）** | `http://127.0.0.1:7860/sse`（弱模型：`?profile=weak`） | 旧版 Cursor/Windsurf、Cline/Roo SSE、Cherry Studio SSE、Dify、n8n、Continue |
 | **Stdio Bridge** | `ouranos mcp-stdio --port 7860`（弱模型加 `--profile weak`） | Claude Desktop、Zed、Continue 等仅支持 Stdio 的客户端 |
 
@@ -91,7 +92,7 @@ url = "http://127.0.0.1:7860/mcp"
 {
   "mcpServers": {
     "ouranos": {
-      "command": "C:\\Path\\To\\Ouranos-v1.2.1-win64-drmfree\\ouranos.exe",
+      "command": "C:\\Path\\To\\Ouranos-v1.2.2-win64-drmfree\\ouranos.exe",
       "args": ["mcp-stdio", "--port", "7860"]
     }
   }

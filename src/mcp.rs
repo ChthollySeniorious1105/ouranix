@@ -6539,6 +6539,7 @@ mod tests {
                 exports_dir: tmp.join("exports"),
                 web_dir: tmp.join("web"),
                 port: 7860,
+                tcp_port: 0,
             });
 
             // 1. Batch JSON-RPC containing notification + initialize (2024-11-05) + resources/list + prompts/list + ping
@@ -6684,6 +6685,7 @@ mod tests {
                 exports_dir: tmp.join("exports"),
                 web_dir: tmp.join("web"),
                 port: 7860,
+                tcp_port: 0,
             });
 
             // 1. Unknown tool -> actionable suggestion
@@ -6800,6 +6802,7 @@ mod tests {
                 exports_dir: tmp.join("exports"),
                 web_dir: tmp.join("web"),
                 port: 7860,
+                tcp_port: 0,
             });
 
             // 1. Flagship Full profile still returns exact 49 tools & zero _weak_coach!

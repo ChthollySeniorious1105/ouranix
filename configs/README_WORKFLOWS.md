@@ -1,4 +1,4 @@
-# Ouranos v1.1.3 全主流 MCP 客户端 / CLI / Harness 接入指南
+# Ouranos v1.1.4 全主流 MCP 客户端 / CLI / Harness 接入指南
 
 启动引擎后，打开实时 3D 视口：**http://127.0.0.1:7860/**  
 Ouranos 原生同时提供 **三大通用 MCP 传输协议**，不绑定任何单一客户端，支持所有兼容 MCP 协议（`2024-11-05` / `2025-03-26` / `2025-06-18` / `2025-11-25`）的 AI CLI、IDE 与 Agent Harness：
@@ -89,7 +89,7 @@ url = "http://127.0.0.1:7860/mcp"
 {
   "mcpServers": {
     "ouranos": {
-      "command": "C:\\Path\\To\\Ouranos-v1.1.3-win64-drmfree\\ouranos.exe",
+      "command": "C:\\Path\\To\\Ouranos-v1.1.4-win64-drmfree\\ouranos.exe",
       "args": ["mcp-stdio", "--port", "7860"]
     }
   }

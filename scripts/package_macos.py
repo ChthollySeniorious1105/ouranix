@@ -1,0 +1,241 @@
+"""
+Package a clean, 100% offline, portable macOS Universal (Apple Silicon arm64 + Intel x86_64)
+DRM-Free Release bundle of Ouranos + Artismix with Apple Metal GPU offload.
+Produces:
+  - release/Ouranos-v<ver>-macos-universal-drmfree/
+  - release/Ouranos-v<ver>-macos-universal-drmfree.zip
+  - release/SHA256SUMS-macos-drmfree.txt
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import stat
+import subprocess
+import time
+import urllib.request
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def audit_macos_binary_clean(bin_path: str) -> None:
+    raw = open(bin_path, "rb").read()
+    for forbidden in (b"/Users/runner/work",):
+        idx = raw.find(forbidden)
+        if idx != -1:
+            cnt = raw.count(forbidden)
+            raise AssertionError(f"BUILD AUDIT FAILURE: runner path {forbidden!r} leaked {cnt}x in macOS binary!")
+    print("  [MACOS BINARY AUDIT] PASS! 0 runner paths leaked in Universal Mach-O!")
+
+
+def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879) -> None:
+    bin_path = os.path.join(bundle_dir, "ouranos")
+    assert os.path.isfile(bin_path), f"Missing binary: {bin_path}"
+
+    # 1. Verify Universal architectures (arm64 + x86_64) & valid codesign!
+    lipo_out = subprocess.check_output(["lipo", "-info", bin_path], text=True).strip()
+    print(f"  [UNIVERSAL ARCH] {lipo_out}")
+    assert "arm64" in lipo_out and "x86_64" in lipo_out, f"Expected Universal arm64+x86_64, got: {lipo_out}"
+    subprocess.check_call(["codesign", "--verify", "--strict", bin_path])
+    print("  [CODESIGN] PASS! Ad-hoc Mach-O signature verified for Apple Silicon & Intel!")
+
+    # 2. Clean binary audit
+    audit_macos_binary_clean(bin_path)
+
+    # 3. Launch server and verify UI + GPU + 49 MCP tools out-of-the-box!
+    proc = subprocess.Popen(
+        [bin_path, "serve", "--port", str(port)],
+        cwd=bundle_dir,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        for _ in range(50):
+            try:
+                r = urllib.request.urlopen(f"http://127.0.0.1:{port}/api/info", timeout=2)
+                if r.status == 200:
+                    break
+            except Exception:
+                time.sleep(0.15)
+
+        for ep in ("/", "/vendor/three.module.min.js", "/vendor/OrbitControls.js", "/assets/atlas.png", "/assets/atlas_meta.json", "/api/atlas/animations", "/assets/atlas_anim_strip.png"):
+            resp = urllib.request.urlopen(f"http://127.0.0.1:{port}{ep}", timeout=5)
+            body = resp.read()
+            assert resp.status == 200 and len(body) > 100, f"Endpoint failed: {ep}"
+            if ep == "/":
+                assert b"cdn.jsdelivr.net" not in body, "CDN leak!"
+                assert b"OCH2" in body and b"OLOD" in body
+                assert b"modCard" in body and b"mapartCard" in body and b"mcVerSel" in body and b"pinCropRow" in body and b"libCard" in body and b"btnLibrary" in body
+                assert b"studioBackdrop" in body and b"brushDock" in body and b"bomBackdrop" in body and b"dpBackdrop" in body
+                assert b"planBackdrop" in body and b"studioToolRail" in body and b"studioWeatherSel" in body and b"exportShowcaseHtml" in body
+                assert b"clipDock" in body and b"rpCard" in body and b"btnClip" in body and b"btnRp" in body and b"exportBlueprintHtml" in body
+                assert b"btnVanilla" in body and b"btnWalkMode" in body and b"btnArch" in body and b"btnMeasure" in body and b"btabDebug" in body and b"btabLoft" in body
+                assert b"btnDisplay" in body and b"btnVariants" in body and b"displayDock" in body and b"variantDock" in body and b"variantCompareOverlay" in body and b"btSmooth" in body and b"brushMaskBox" in body and b"btabGradient" in body
+                assert b"tickAtlasAnimations" in body and b"texSubImage2D" in body
+
+        gpu = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/gpu", timeout=5).read().decode("utf-8"))
+        print(f"  [MACOS GPU] enabled={gpu['enabled']} adapter={gpu['adapter_name']} backend={gpu['backend']} type={gpu['device_type']}")
+
+        def mcp_call(payload: dict) -> dict:
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/mcp",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            return json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
+
+        res_mcp = mcp_call({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "ouranos_world_info", "arguments": {}}})
+        assert "result" in res_mcp and "error" not in res_mcp, f"Expected unlocked MCP call to succeed, got {res_mcp}"
+
+        init_res = mcp_call({"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "mac-smoke", "version": "1"}}})
+        assert init_res["result"]["serverInfo"]["version"] == expected_ver, f"Version mismatch: {init_res}"
+
+        tools_res = mcp_call({"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}})
+        assert len(tools_res["result"]["tools"]) == 49, f"Expected 49 MCP tools, got {len(tools_res['result']['tools'])}"
+
+        cat_res = mcp_call({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "ouranos_build_structure", "arguments": {"kind": "morphogen_spec", "mode": "catalog"}}})
+        cat_j = json.loads(cat_res["result"]["content"][0]["text"])["details"]
+        assert cat_j.get("prototype_count", 0) >= 16, f"Morphogen catalog failed: {cat_j}"
+
+        seed_res = mcp_call({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "ouranos_template", "arguments": {"action": "seed_starter_library", "overwrite": True}}})
+        seed_j = json.loads(seed_res["result"]["content"][0]["text"])
+        assert seed_j.get("ok") is True and seed_j.get("installed_count", 0) == 6, f"seed_starter_library failed: {seed_j}"
+
+        print("  [MACOS SMOKE TEST] PASS! Universal Metal binary + DRM-FREE UNLOCKED + Morphogen v1.1.0 + 6 Starter Seeds + 49 MCP tools verified!")
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except Exception:
+            proc.kill()
+
+
+def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) -> None:
+    if os.path.exists(zip_path):
+        os.remove(zip_path)
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for dirpath, _, filenames in os.walk(bundle_dir):
+            rel_dir = os.path.relpath(dirpath, rel_root).replace("\\", "/")
+            if not filenames and (rel_dir.endswith("exports") or rel_dir.endswith("projects") or rel_dir.endswith("mods") or rel_dir.endswith("library") or rel_dir.endswith("resourcepacks")):
+                zi = zipfile.ZipInfo(rel_dir + "/")
+                zi.external_attr = (0o40755 << 16)
+                zf.writestr(zi, "")
+            for fn in sorted(filenames):
+                fp = os.path.join(dirpath, fn)
+                arc = os.path.relpath(fp, rel_root).replace("\\", "/")
+                st = os.stat(fp)
+                zi = zipfile.ZipInfo(arc)
+                zi.compress_type = zipfile.ZIP_DEFLATED
+                mode = stat.S_IMODE(st.st_mode)
+                if fn in ("ouranos", "start_artismix.command"):
+                    mode = 0o755
+                zi.external_attr = ((stat.S_IFREG | mode) << 16)
+                with open(fp, "rb") as f:
+                    zf.writestr(zi, f.read())
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Package portable Ouranos macOS Universal DRM-Free Release")
+    parser.add_argument("--version", default="1.1.4")
+    parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
+    args = parser.parse_args()
+
+    arm_bin = os.path.join(ROOT, "target", "aarch64-apple-darwin", "release", "ouranos")
+    x64_bin = os.path.join(ROOT, "target", "x86_64-apple-darwin", "release", "ouranos")
+    assert os.path.isfile(arm_bin), f"Missing arm64 binary: {arm_bin}"
+    assert os.path.isfile(x64_bin), f"Missing x86_64 binary: {x64_bin}"
+
+    rel_root = os.path.join(ROOT, "release")
+    bundle_name = f"Ouranos-v{args.version}-macos-universal-drmfree"
+    bundle_dir = os.path.join(rel_root, bundle_name)
+    if os.path.exists(bundle_dir):
+        shutil.rmtree(bundle_dir)
+    os.makedirs(os.path.join(bundle_dir, "assets"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "web", "vendor"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "configs"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "projects"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "exports"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "mods"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "library"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "resourcepacks"), exist_ok=True)
+
+    arm_stripped = os.path.join(rel_root, "_ouranos_arm64")
+    x64_stripped = os.path.join(rel_root, "_ouranos_x86_64")
+    shutil.copy2(arm_bin, arm_stripped)
+    shutil.copy2(x64_bin, x64_stripped)
+    subprocess.check_call(["strip", "-S", "-x", arm_stripped])
+    subprocess.check_call(["strip", "-S", "-x", x64_stripped])
+
+    univ_bin = os.path.join(bundle_dir, "ouranos")
+    subprocess.check_call(["lipo", "-create", arm_stripped, x64_stripped, "-output", univ_bin])
+    os.remove(arm_stripped)
+    os.remove(x64_stripped)
+    subprocess.check_call(["strip", "-S", "-x", univ_bin])
+    os.chmod(univ_bin, 0o755)
+    subprocess.check_call(["codesign", "--force", "--sign", "-", univ_bin])
+
+    cmd_dst = os.path.join(bundle_dir, "start_artismix.command")
+    raw_cmd = open(os.path.join(ROOT, "start_artismix.command"), "rb").read().replace(b"\r\n", b"\n")
+    with open(cmd_dst, "wb") as f:
+        f.write(raw_cmd)
+    os.chmod(cmd_dst, 0o755)
+
+    shutil.copy2(os.path.join(ROOT, "README.md"), os.path.join(bundle_dir, "README.md"))
+    with open(os.path.join(bundle_dir, "README_MACOS.txt"), "w", encoding="utf-8") as f:
+        f.write(
+            f"Ouranos v{args.version} DRM-Free — macOS 通用版 (Apple Silicon M1-M4 + Intel)\n"
+            "========================================================================\n\n"
+            "1. 首次启动若 macOS 提示“无法验证开发者”，请在终端进入本目录执行一次：\n"
+            "     xattr -dr com.apple.quarantine .\n"
+            "     chmod +x ouranos start_artismix.command\n\n"
+            "2. 双击 `start_artismix.command`（或终端运行 `./ouranos serve --port 7860`），\n"
+            "   浏览器自动打开 http://127.0.0.1:7860/ 。\n\n"
+            "3. 本版本为 DRM-Free 免激活完整版，无需输入 Key 即可直接使用全套 49 工具与 Apple Metal GPU 加速！\n"
+        )
+
+    for fn in os.listdir(os.path.join(ROOT, "configs")):
+        shutil.copy2(os.path.join(ROOT, "configs", fn), os.path.join(bundle_dir, "configs", fn))
+    for fn in ("atlas.png", "atlas_meta.json", "overworld_1.21.11_template.json", "block_affordances.json", "builtin_details_pack.json"):
+        shutil.copy2(os.path.join(ROOT, "assets", fn), os.path.join(bundle_dir, "assets", fn))
+    shutil.copy2(os.path.join(ROOT, "web", "index.html"), os.path.join(bundle_dir, "web", "index.html"))
+    if os.path.isfile(os.path.join(ROOT, "web", "manual.html")):
+        shutil.copy2(os.path.join(ROOT, "web", "manual.html"), os.path.join(bundle_dir, "web", "manual.html"))
+    for fn in ("three.module.min.js", "OrbitControls.js"):
+        shutil.copy2(os.path.join(ROOT, "web", "vendor", fn), os.path.join(bundle_dir, "web", "vendor", fn))
+
+    smoke_test_macos_bundle(bundle_dir, expected_ver=args.version, port=7879)
+
+    zip_path = os.path.join(rel_root, f"{bundle_name}.zip")
+    write_zip_preserving_perms(bundle_dir, rel_root, zip_path)
+
+    sums_path = os.path.join(rel_root, "SHA256SUMS-macos-drmfree.txt")
+    bin_sha = sha256_file(univ_bin)
+    zip_sha = sha256_file(zip_path)
+    with open(sums_path, "w", encoding="utf-8") as f:
+        f.write(f"{zip_sha}  {bundle_name}.zip\n")
+        f.write(f"{bin_sha}  {bundle_name}/ouranos\n")
+
+    bin_mb = os.path.getsize(univ_bin) / (1024 * 1024)
+    zip_mb = os.path.getsize(zip_path) / (1024 * 1024)
+    print("\nMACOS UNIVERSAL DRM-FREE RELEASE PACKAGED SUCCESSFULLY!")
+    print(f"  Universal Bin : {bin_mb:.2f} MB (arm64 + x86_64, Metal + signed)")
+    print(f"  Archive ZIP   : {zip_mb:.2f} MB -> {zip_path}")
+    print(f"  SHA256 (zip)  : {zip_sha}")
+
+
+if __name__ == "__main__":
+    main()

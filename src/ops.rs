@@ -792,6 +792,11 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Optio
         "urban_parcel_fabric" | "parcel_fabric" => return Some(crate::macro_arch::build_urban_parcel_fabric(world, args)),
         "morphogen_spec" | "morphogen" => return Some(crate::morphogen::run_morphogen_spec(world, args)),
         "interior_structure" | "auto_interior" => return Some(crate::arch_geom::build_interior_structure_with_report(world, args)),
+        "tree" | "custom_tree" | "botanical_tree" => return Some(crate::botanical::build_custom_tree_with_report(world, args)),
+        "garden_rock" | "taihu_rock" | "rockery" | "boulder" => return Some(crate::botanical::build_garden_rock_with_report(world, args)),
+        "waterfall" | "cascade_waterfall" | "garden_waterfall" => return Some(crate::botanical::build_waterfall_with_report(world, args)),
+        "garden_path" | "stepping_stones" | "winding_path" => return Some(crate::botanical::build_garden_path_with_report(world, args)),
+        "garden_bridge" | "zigzag_bridge" | "timber_bridge" => return Some(crate::botanical::build_garden_bridge_with_report(world, args)),
         _ => {}
     }
     match kind {
@@ -809,8 +814,6 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Optio
         "staircase" => build_staircase(world, args),
         "chimney" => build_chimney(world, args),
         "gear_wheel" => build_gear_wheel(world, args),
-        "tree" => build_tree(world, args),
-        "waterfall" => build_waterfall(world, args),
         "courtyard_wall" => build_courtyard_wall(world, args),
         "mega_spire" => build_mega_spire(world, args),
         // General-Purpose Style-Agnostic Parametric Architectural Geometry & Interior Structural Solvers!
@@ -1833,144 +1836,6 @@ fn build_gear_wheel(world: &mut World, args: &Value) {
 }
 
 /// 6-connected solid trunk + anchored multi-cluster organic canopy (ZERO floating trunks or leaves!)
-fn build_tree(world: &mut World, args: &Value) {
-    let cx = j_i32(args, "x", j_i32(args, "cx", 0));
-    let cz = j_i32(args, "z", j_i32(args, "cz", 0));
-    let y0 = resolve_y(world, args, "y", cx, cz, world.surface_y(cx, cz, None) + 1);
-    let h = j_i32(args, "h", 11).max(5);
-    let kind = j_str(args, "kind", "oak").to_lowercase();
-    let (def_log, def_leaf) = match kind.as_str() {
-        "cherry" => ("cherry_log", "cherry_leaves"),
-        "spruce" | "pine" => ("spruce_log", "spruce_leaves"),
-        "birch" => ("birch_log", "birch_leaves"),
-        "dark_oak" => ("dark_oak_log", "dark_oak_leaves"),
-        "acacia" => ("acacia_log", "acacia_leaves"),
-        "jungle" => ("jungle_log", "jungle_leaves"),
-        "mangrove" => ("mangrove_log", "mangrove_leaves"),
-        "pale_oak" => ("pale_oak_log", "pale_oak_leaves"),
-        "fantasy" => ("warped_stem", "amethyst_block"),
-        _ => ("oak_log", "oak_leaves"),
-    };
-    let log = world.palette.get_or_insert(&format!("{}[axis=y]", j_str(args, "log", def_log)));
-    let leaf = world.palette.get_or_insert(j_str(args, "leaves", def_leaf));
-
-    world.ground_down(cx, y0, cz, log, 6);
-    for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-        world.set_id_if_air(cx + dx, y0, cz + dz, log);
-        world.ground_down(cx + dx, y0, cz + dz, log, 4);
-    }
-
-    let mut tx = cx as f32;
-    let mut tz = cz as f32;
-    let mut px = cx;
-    let mut pz = cz;
-    let sx = (hash2(cx, cz, 11) - 0.5) * 0.22;
-    let sz = (hash2(cx, cz, 23) - 0.5) * 0.22;
-    for dy in 0..h {
-        if dy > 2 {
-            tx += sx;
-            tz += sz;
-        }
-        let ix = tx.round() as i32;
-        let iz = tz.round() as i32;
-        if ix != px {
-            world.set_id(ix, y0 + (dy - 1).max(0), pz, log);
-        }
-        if iz != pz {
-            world.set_id(ix, y0 + (dy - 1).max(0), iz, log);
-        }
-        world.set_id(ix, y0 + dy, iz, log);
-        px = ix;
-        pz = iz;
-    }
-
-    let top_y = y0 + h - 1;
-    if kind == "spruce" {
-        for dy in 2..(h + 3) {
-            let t = (dy - 2) as f32 / h.max(1) as f32;
-            let rad = ((1.0 - t) * h as f32 * 0.42).max(0.8) * if dy % 2 == 0 { 1.15 } else { 0.72 };
-            let ri = rad.ceil() as i32;
-            for dx in -ri..=ri {
-                for dz in -ri..=ri {
-                    if ((dx * dx + dz * dz) as f32).sqrt() <= rad {
-                        world.set_id_if_air(px + dx, y0 + dy, pz + dz, leaf);
-                    }
-                }
-            }
-        }
-    } else {
-        let rb = (h as f32 * 0.34).max(2.3);
-        let mut clusters = vec![(0i32, 1i32, 0i32, rb)];
-        for ci in 0..7 {
-            let ang = ci as f32 * 0.92 + hash2(cx + ci, cz, 7) * 0.5;
-            let dist = rb * (0.55 + 0.32 * hash2(ci, cx ^ cz, 19));
-            let dy_c = ((hash2(cx, cz + ci, 31) - 0.35) * rb * 0.7).round() as i32;
-            let rc = rb * (0.62 + 0.25 * hash2(ci, cz, 43));
-            clusters.push(((ang.cos() * dist).round() as i32, dy_c, (ang.sin() * dist).round() as i32, rc));
-        }
-        for (ox, oy, oz, rc) in clusters {
-            let steps = (ox.abs() + oy.abs() + oz.abs()).max(1);
-            for sb in 0..=steps {
-                let tb = sb as f32 / steps as f32;
-                world.set_id_if_air(
-                    px + (ox as f32 * tb).round() as i32,
-                    top_y + (oy as f32 * tb).round() as i32,
-                    pz + (oz as f32 * tb).round() as i32,
-                    log,
-                );
-            }
-            let ri = rc.ceil() as i32;
-            for dx in -ri..=ri {
-                for dy in -ri..=ri {
-                    for dz in -ri..=ri {
-                        if (dx * dx) as f32 + (dy as f32 * 1.2).powi(2) + (dz * dz) as f32 <= rc * rc {
-                            world.set_id_if_air(px + ox + dx, top_y + oy + dy, pz + oz + dz, leaf);
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn build_waterfall(world: &mut World, args: &Value) {
-    let x = j_i32(args, "x", 0);
-    let z = j_i32(args, "z", 0);
-    let y_top = j_i32(args, "y_top", 200);
-    let y_bot = j_i32(args, "y_bot", 64);
-    let width = j_i32(args, "width", 4).max(2);
-    let facing = j_str(args, "facing", "south").to_lowercase();
-    let (ddx, ddz) = match facing.as_str() {
-        "north" => (0, -1),
-        "east" => (1, 0),
-        "west" => (-1, 0),
-        _ => (0, 1),
-    };
-    let (px, pz) = (-ddz, ddx);
-    let w_id = world.palette.get_or_insert("water");
-    let foam = world.palette.get_or_insert("white_stained_glass");
-    let hw = width / 2;
-    for y in (y_bot..=y_top).rev() {
-        let t = (y_top - y) as f32 / (y_top - y_bot).max(1) as f32;
-        let out = (1.0 + 3.0 * t.powf(0.75)).round() as i32;
-        for k in -hw..=hw {
-            world.set_id(x + ddx * out + px * k, y, z + ddz * out + pz * k, w_id);
-        }
-    }
-    let (cx_p, cz_p) = (x + ddx * 4, z + ddz * 4);
-    for dx in -(width + 2)..=(width + 2) {
-        for dz in -(width + 2)..=(width + 2) {
-            let r = ((dx * dx + dz * dz) as f32).sqrt();
-            if r <= width as f32 + 1.5 {
-                world.set_id(cx_p + dx, y_bot, cz_p + dz, w_id);
-                if r <= width as f32 && hash2(cx_p + dx, cz_p + dz, 33) < 0.3 {
-                    world.set_id(cx_p + dx, y_bot + 1, cz_p + dz, foam);
-                }
-            }
-        }
-    }
-}
-
 fn build_courtyard_wall(world: &mut World, args: &Value) {
     let cx = j_i32(args, "cx", 0);
     let cz = j_i32(args, "cz", 0);
@@ -2127,16 +1992,62 @@ pub fn op_scatter_forest(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
         if s1.max(s2).max(s3).max(s4) > 3 {
             continue;
         }
-        let sc = 0.88 + hash2(i, 3, seed) * 0.36;
-        match kind.as_str() {
-            "cherry" if !has_custom_mat => crate::ops_gothic::plant_curved_cherry(world, tx, ty, tz, seed.wrapping_add(i as u32 * 13), sc),
-            "spruce" | "pine" | "alpine_pine" if !has_custom_mat => crate::ops_gothic::plant_alpine_pine(world, tx, ty, tz, seed.wrapping_add(i as u32 * 17), sc),
-            _ => {
-                let th = 8 + (hash2(i, 3, seed) * 7.0) as i32;
-                let mut t_args = serde_json::json!({ "x": tx, "y": ty + 1, "z": tz, "h": th, "kind": kind });
-                if let Some(l) = custom_log { t_args["log"] = serde_json::json!(l); }
-                if let Some(lf) = custom_leaves { t_args["leaves"] = serde_json::json!(lf); }
-                build_tree(world, &t_args);
+        let chosen_species: &str = match kind.as_str() {
+            "jiangnan" | "oriental" | "chinese_garden" => match placed % 5 {
+                0 => "willow",
+                1 => "bonsai_pine",
+                2 => "cherry",
+                3 => "maple",
+                _ => "bamboo_grove",
+            },
+            "autumn" | "autumn_woods" => match placed % 4 {
+                0 | 1 => "maple",
+                2 => "ginkgo",
+                _ => "oak",
+            },
+            "alpine" | "nordic" => match placed % 4 {
+                0 | 1 | 2 => "alpine_spruce",
+                _ => "bonsai_pine",
+            },
+            "tropical" | "coastal" => match placed % 3 {
+                0 | 1 => "palm",
+                _ => "jungle",
+            },
+            "mediterranean" => match placed % 3 {
+                0 | 1 => "cypress",
+                _ => "oak",
+            },
+            _ => kind.as_str(),
+        };
+        let th = 9 + (hash2(i, 3, seed) * 7.0) as i32;
+        let t_seed = seed.wrapping_add(i as u32 * 37 + 19);
+        let mut t_args = serde_json::json!({
+            "x": tx,
+            "y": ty + 1,
+            "z": tz,
+            "h": th,
+            "species": chosen_species,
+            "seed": t_seed,
+            "snow_cap": j_bool(args, "snow_cap", false),
+            "leaf_litter": j_bool(args, "leaf_litter", true)
+        });
+        if let Some(l) = custom_log { t_args["log"] = serde_json::json!(l); }
+        if let Some(lf) = custom_leaves { t_args["leaves"] = serde_json::json!(lf); }
+        let _ = crate::botanical::build_custom_tree_with_report(world, &t_args);
+
+        // Optional organic forest undergrowth (mossy boulders & ferns between trees)
+        if j_bool(args, "undergrowth", true) && placed % 4 == 2 && !has_custom_mat {
+            let rx = tx + if i % 2 == 0 { 4 } else { -4 };
+            let rz = tz + if i % 3 == 0 { 3 } else { -3 };
+            let ry = world.surface_y(rx, rz, None);
+            if ry >= min_y && ry <= max_y && world.get_id(rx, ry, rz) != water_id {
+                let _ = crate::botanical::build_garden_rock_with_report(
+                    world,
+                    &serde_json::json!({
+                        "x": rx, "y": ry + 1, "z": rz,
+                        "style": "mossy_boulder", "h": 3, "radius": 2.4, "seed": t_seed.wrapping_add(99)
+                    }),
+                );
             }
         }
         placed_pts.push((tx, tz));

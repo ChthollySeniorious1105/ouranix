@@ -2277,6 +2277,7 @@ pub fn plant_curved_cherry(world: &mut World, x: i32, y_ground: i32, z: i32, see
     }
 }
 
+#[allow(dead_code)]
 pub fn plant_alpine_pine(world: &mut World, x: i32, y_ground: i32, z: i32, seed: u32, scale: f32) {
     let blog = world.palette.get_or_insert("spruce_log");
     let bleaf = world.palette.get_or_insert("spruce_leaves");

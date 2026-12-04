@@ -1,7 +1,7 @@
 ---
 name: ouranos_architect_survival
 description: >-
-  Ouranos v1.1.3 Pro Survival-Faithful Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7, default 1.21.11)
+  Ouranos v1.1.4 Pro Survival-Faithful Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7, default 1.21.11)
   architectural & world-building skill (Windows & macOS) focused on grounded structural integrity, survival buildability,
   deep 3D spatial layering, sculptural relief, organic non-uniform composition, Zero-Word-Pool Stochastic Prompt Chunk Perturbation
   (default-ON `perturb_prompt` / seeded `study_cluster`, Artismix 0%..100% intensity slider, disable via `perturb_prompt=false` for strict literal adherence — model self-expands open slots with zero hardcoded modifier pools!), One-to-Many Invariant Induction across 3-tier trees
@@ -25,9 +25,9 @@ description: >-
   (生存向建筑、可手撸建造、生存材料表、逐层建造说明书、写实结构建筑、零漏风气密审计、按比例东亚飞檐、按需自绘材质包方块、大建筑白模到中观CGA、坡地18手法接地、曲线街区共享山墙、CIELAB自然风化渐变、原版着色器验色、1.62第一人称验收、7维246词条视觉词典、357全文明微结构库、Morphogen感知审计、我的世界城池、Litematica v7投影、原存档写回).
 ---
 
-# Ouranos Architect · Survival Edition — 生存可造 · 真实结构 · 边建边看体素建筑指南 (v1.1.3 Pro)
+# Ouranos Architect · Survival Edition — 生存可造 · 真实结构 · 边建边看体素建筑指南 (v1.1.4 Pro)
 
-面向 **Ouranos v1.1.3 Pro MCP**（支持 **Minecraft Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，未指定时默认 `1.21.11`**，Windows & macOS 双端，49 个原生 MCP 工具）的**生存写实向建筑与造景工作流**。
+面向 **Ouranos v1.1.4 Pro MCP**（支持 **Minecraft Java `1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v6/v7，未指定时默认 `1.21.11`**，Windows & macOS 双端，49 个原生 MCP 工具）的**生存写实向建筑与造景工作流**。
 
 > 如用户追求**纯色彩油画混色渐变、反重力浮空植被、神秘微雕按钮与主动使用展示实体/隐形展示框/盔甲架的创意艺术建筑**，请切换到姐妹技能 **`ouranos_architect_color`**。本技能（`ouranos_architect_survival`）专注**真实重力落地、生存模式可按图手撸（配生存 BOM 潜影盒总账 + 乐高式逐层建造说明书 `.html` + Litematica v7 投影）、真实 `0.6×1.8` 史蒂夫室内动线与严格按需启用展示实体**。
 
@@ -40,6 +40,7 @@ description: >-
      - **零漏风气密审计 + 中式古建弹性比例引擎（v1.1.0）** → 建造中式/东亚古建时，**飞檐厚度、椽望层数、斗拱体量与剪边宽度必须按建筑尺度（柱高/跨度）成比例缩放，切忌死套大殿厚重模板！** 小体量亭阁/民居/廊桥/游廊（柱高约 `4~6` 格、短跨 `≤ 14` 格）保持 **`0.5~1.5` 格轻盈薄檐**（关闭 `double_rafter=false`、可关 `rafter_structure=false`、剪边 `0~1` 或直接用半砖/楼梯/活板门精雕薄檐收尖）；中体量厅堂（短跨 `15~26`）以 **`1.5~2.5` 格单层檐椽**为主；仅大型宏伟殿宇（柱高 `≥ 11`、短跨 `≥ 28`）才展开完整的五层重椽体系（`rafter_structure=true, double_rafter=true`，檐厚 `2.5~4` 格）。规整殿堂可用 `chinese_column_grid(clear_stale_columns=true)` + `east_asian_roof`（支持 7 大朝代 `era_profile` 与自定义 `purlin_ratios`，同材质 3D 凹凸瓦垄、忌平瓦斑马杂色）；`audit_chinese` / `audit_enclosure` 作务实诊断助手（优先保视觉比例，不为刷分往薄檐塞厚椽），封闭室内漏风可用 `ouranos_resolve_world(auto_seal_roof=true, auto_seal_seams=true)` 局部补封。`audit_macro` 已升级墩台建筑上部立面探测，`audit_floating` 扩容至 **500 万方块**。
      - **L0.5 地形约束集 + 山地 18 手法自动接地（v1.0.9）** → 落建筑前先用 **`ouranos_survey_map(include_constraints=true)`** 读取五级坡度分区（`<3%/3-10%/10-25%/25-50%/50-100%`）、凹凸坡形、等高线方向、汇水排水与可用台地；再用 **`ouranos_build_structure(kind="site_grounding", technique="auto"|"plinth"|"terrace"|"drop_floor"|"stilts"|"cantilever")`** 依山就势生成收分台基、扶壁筑台、通透拱券底商掉层或斜撑吊脚架空，**彻底杜绝坡地光板石墩！**
      - **大建筑白模→中观 CGA 多翼编译 + 曲线街区共享山墙（v1.0.9，攻克大建筑扁平/排排站痛点！）** → 凡建造 **`>= 32` 格大建筑或城邦**，强制采用 **「先白模、再中观、后微观」三阶流**：① 先调 **`ouranos_build_structure(kind="macro_massing", phase="greybox", wings=[...])`** 出素色多翼体量草模，用 **`ouranos_capture_camera(preset="multiscale")`** 一键审**远景剪影 + 俯视第五立面 + 中观立面 + 1.62m 贴脸人视**四尺度联图；② 确认体量神韵后切 **`phase="meso"|"detailed"`**（或单独调 `kind="cga_facade"` 建 4~8 格等比进深三段式巨柱立面、`kind="multi_wing_roof"` 精确求解 L/T/U/十字屋顶 3D 天沟交线、`kind="urban_parcel_fabric"` 沿曲线街道生成共享山墙连排街屋与自然穿插窄巷）；③ 大面表皮用 **`ouranos_replace_blocks(macro_painting=true, exclude_gravity=true)`** 施以 18 格级大笔触 `macro_tripartite` 宏观绘画，并在关键入口/桥头/广场叠加二级 306 微结构与 2×/4× 子体素精雕；④ 终审必跑 **`ouranos_inspect_region(mode="audit_macro")` / `mode="text_audit"`** 排查浅进深、缺三段式、蜂窝重复窗与平板第五立面！
+     - **定制树木与自然生态造景引擎（v1.1.4 · 告别棒棒糖球树！）** → 园林、山林与水景直接调 **`ouranos_build_structure(kind="tree"|"custom_tree", species="bonsai_pine"|"willow"|"cherry"|"maple"|"ginkgo"|"alpine_spruce"|"bamboo_grove"|"oak"|"birch"|"palm"|"cypress"|"dead_tree")`**（自带斜坡盘根、全树皮弯曲主干、稀疏透光 `persistent=true` 叶云与落叶地毯），搭配 **`garden_rock`**（`taihu` 瘦皱漏透太湖石/`layered_cliff`/`mossy_boulder`/`zen_rock`）、**`waterfall`**（起伏岩脊+多级跌水+卵石深潭+芦苇睡莲）、**`garden_path`**（穿透树冠贴地羽化青石径/汀步/木栈道）与 **`garden_bridge`**（石拱桥/木拱桥/九曲桥）；成片造林用 `ouranos_scatter_forest(kind="jiangnan"|"autumn"|"alpine"|"tropical"|"mediterranean", undergrowth=true)`。
      - 宏观地形/水力侵蚀/浮空岛 → **`ouranos_sculpt_terrain` + `ouranos_erode_terrain` + `ouranos_terrain_brush` + `ouranos_sky_island`**
      - 通用参数化曲面屋顶/多边形屋顶/拱顶/穹顶/玫瑰窗花格 → **`ouranos_build_structure(kind="parametric_roof" | "parametric_vault")`**（自动按局部坡度求解楼梯/半砖并无缝衔接转角！）
      - 自动室内楼板、承重柱网、防碰头楼梯、贴合坡顶暴露桁架与**语义软装生活组团（v1.1.3）** → **`ouranos_build_structure(kind="interior_structure", furnish=true, room_type|story_rooms=["main_hall"|"teahouse"|"library"|"bedroom"|"tavern"|"workshop"], wood, accent_color)`**（自动保护门洞 2 格玄关与楼梯井 `0.6×1.8` 通行，并配地毯/绿植/暖光吊灯/壁挂）；以及 `interior_staircase` / `roof_truss`

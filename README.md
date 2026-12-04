@@ -1,6 +1,18 @@
-# Ouranos v1.1.3 Pro + Artismix
+# Ouranos v1.1.4 Pro + Artismix
 
 纯原生 Rust + **自动硬件显卡加速（`wgpu` Vulkan/DX12/Metal · Windows & macOS 双端适配）** + **静态 CRT 零运行库依赖** + **DRM-Free 开箱即用完整版**的无限尺寸 Minecraft Java Edition（**`1.20.1` / `1.21.1` / `1.21.11` / `26.3` 多版本适配 + Litematica v7，默认 `1.21.11`**）实时地图编辑器、49 工具多 Agent 并行 MCP 服务端、电影级/原版 GPU 离线渲染工坊与 Artismix 实时 3D 协同视口。
+
+## v1.1.4 Pro 定制树木与自然生态造景引擎（`src/botanical.rs` · 严格保持 49 工具）
+彻底告别传统体素“直棍+球形棒棒糖树”和“矩形直墙瀑布”，全面升级自然配景成片质感：
+- **🌳 真骨架多树种定制树（`ouranos_build_structure(kind="tree"|"custom_tree", species=...)`）**：
+  - 完整模拟真实树木解剖结构：**斜坡自适应盘根**（零悬空、虚空防蛛腿）→ **全树皮 `*_wood` 6-连通弯曲收分主干**（杜绝裸露浅色树心切面）→ **分层主枝与栅栏细枝** → **3D 噪声稀疏透光云团叶冠**（全部 `*_leaves` 原生写入 `persistent=true` 永不凋落）→ **树冠滴水线地面落花/落叶/青苔散落**；
+  - 内置 16 种中英双语树种：`bonsai_pine`（迎客松/古松，水平风吹云片）、`willow`（垂柳，临水斜干与垂帘）、`cherry`（古樱 + 樱花瓣地毯）、`maple`（红枫，通透绯红琥珀渐层）、`ginkgo`（银杏，金秋通透暖黄冠）、`alpine_spruce`（冷杉/云杉，辐射下垂枝轮 + 可选积雪 `snow_cap`）、`bamboo_grove`（竹林群落）、`palm`（拱形肋叶棕榈 + 椰果）、`cypress`（地中海笔柏）、`dead_tree`（枯树鹿角枝）、`oak` / `birch` / `dark_oak` / `acacia` / `jungle` / `mangrove` / `pale_oak` / `fantasy`；
+- **🪨 自然园林水石与桥径套件（同属 `ouranos_build_structure`）**：
+  - **`garden_rock`**（`style="taihu"|"layered_cliff"|"mossy_boulder"|"zen_rock"`）：真孔洞雕刻“瘦皱漏透”太湖石假山（支持 `mini_pine=true` 崖顶生小松）、层岩叠石、苔藓巨石与枯山水耙纹砂环；
+  - **`waterfall`**：双峰自然起伏青苔岩脊 + 多级跌水台阶 + 白色水雾泡影 + 天然卵石深潭 + 岸线芦苇睡莲灌木生态；
+  - **`garden_path`**（`style="flagstone"|"cobble"|"stepping_stones"|"gravel"|"wooden_boardwalk"`）：自动穿透树冠贴合真实地面/水面，自然羽化残边 + 汀步过水 + 沿路石灯笼；
+  - **`garden_bridge`**（`style="stone_arch"|"timber_arch"|"zigzag_bridge"`）：江南抛物线石拱桥、朱栏木拱桥与水池九曲桥；
+- **🌲 `ouranos_scatter_forest` 全面接入真骨架与混合生态预设**：支持单一树种及 `jiangnan` / `autumn` / `alpine` / `tropical` / `mediterranean` 混合生物群系预设，默认搭配 `undergrowth=true` 林下苔岩与蕨类。
 
 ## v1.1.3 Pro 语义室内软装组团 + Artismix 3D 体检红框闭环 + 本地配置持久化 + 内嵌 Ore UI 手册
 严格保持 **49 个原生 MCP 工具**，全面补强室内第一人称漫步生活烟火气、Artismix 交互体检闭环与本地配置重启持久化：

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Ouranos 1.1.3 使用手册 · Minecraft Ore UI</title>
+<title>Ouranos 1.1.4 使用手册 · Minecraft Ore UI</title>
 <style>
   /* =========================================================================
      AUTHENTIC MINECRAFT ORE UI DESIGN SYSTEM (100% Offline Self-Contained)
@@ -477,7 +477,7 @@
       </svg>
     </div>
     <div>
-      <div class="ore-brand-title">OURANOS 1.1.3 使用手册</div>
+      <div class="ore-brand-title">OURANOS 1.1.4 使用手册</div>
       <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 49 MCP 工具 · Artismix 3D</div>
     </div>
   </div>
@@ -1088,7 +1088,7 @@ function renderMcpConfig() {
     const args = ['mcp-stdio', '--port', String(port)];
     if (world) args.push('--world', world);
     out = `# Stdio 桥接（请将 command 改为本机 ouranos 绝对路径）\n` +
-      JSON.stringify({ mcpServers: { ouranos: { command: 'C:\\Path\\To\\Ouranos-v1.1.3-win64-drmfree\\ouranos.exe', args } } }, null, 2);
+      JSON.stringify({ mcpServers: { ouranos: { command: 'C:\\Path\\To\\Ouranos-v1.1.4-win64-drmfree\\ouranos.exe', args } } }, null, 2);
   }
   document.getElementById('mcpCodeOut').innerText = out;
 }
@@ -1478,9 +1478,9 @@ const TOOLS_49 = [
   ['ouranos_erode_terrain','地形植被','GPU 水力侵蚀模拟冲沟、河谷与冲积扇'],
   ['ouranos_terrain_brush','地形植被','局部地形抬升/压平/平滑/熔融与斜坡过渡刷'],
   ['ouranos_sky_island','地形植被','生成锥底垂岩、层次草顶与瀑布悬空浮空岛'],
-  ['ouranos_scatter_forest','地形植被','合法土壤植树与自定义木/叶材质生态森林撒布'],
+  ['ouranos_scatter_forest（含迎客松/垂柳/樱/枫/银杏/竹林真骨架树及 jiangnan/autumn/alpine 生态预设）','地形植被','合法土壤植树与自定义木/叶材质生态森林撒布'],
   ['ouranos_set_biome','地形植被','按 4×4 精度涂装真实 MC 生物群系（影响草木水色）'],
-  ['ouranos_build_structure','建筑精雕','参数化建筑编译器：east_asian_roof / chinese_column_grid / site_grounding（18手法）/ macro_massing / cga_facade / multi_wing_roof / urban_parcel_fabric / morphogen_spec / parametric_roof / parametric_vault / interior_structure'],
+  ['ouranos_build_structure（含 tree/garden_rock/waterfall/garden_path/garden_bridge 真骨架生态园林求解器）','建筑精雕','参数化建筑编译器：east_asian_roof / chinese_column_grid / site_grounding（18手法）/ macro_massing / cga_facade / multi_wing_roof / urban_parcel_fabric / morphogen_spec / parametric_roof / parametric_vault / interior_structure'],
   ['ouranos_build_blueprint','建筑精雕','高层结构化建筑蓝图快速编译器'],
   ['ouranos_sculpt_curve','建筑精雕','3D 贝塞尔/悬链线/螺旋曲线与自定义截面放样（拱桥/飞拱/巨龙）'],
   ['ouranos_build_rotated','建筑精雕','任意欧拉角（22.5°/30°/45°）水密无破洞斜向建筑与选区斜转'],

@@ -456,14 +456,14 @@ pub fn tools_manifest() -> Value {
         },
         {
             "name": "ouranos_build_structure",
-            "description": "General-purpose architectural geometry, Morphogen Declarative Spec Compiler (`morphogen_spec` with `mode='catalog'|'dry_run'|'preview'|'build'`, JSON Schema draft 2020-12 validation, 16-prototype pure-geometry signifier dictionary, L0.5 hard gates, deterministic seed hash, opt-in `optical_refinement`), Full 18-Technique Hillside Grounding Solver (`site_grounding` + cut/fill ≤30% hard gate & BFS drainage), Scale-Proportional Cross-Dynasty Chinese Timber & Watertight Curved Roof Compilers (`east_asian_roof` auto-adapting thin eaves / single-rafter / 5-layer halls; `chinese_column_grid`), Macro/Meso Compilers (`cga_facade`, `multi_wing_roof`, `macro_massing`, `urban_parcel_fabric`), `parametric_roof`, `parametric_vault`, Lived-In Semantic Interior Furnishing Compiler (`interior_structure` with `furnish=true`, `room_type`/`story_rooms`: `main_hall`|`teahouse`|`library`|`bedroom`|`tavern`|`workshop`|`auto`, doorway & staircase `0.6x1.8` walkability clearance protection!), `interior_staircase`, `roof_truss`, plus basic blocks.",
+            "description": "General-purpose architectural geometry, Morphogen Declarative Spec Compiler (`morphogen_spec`), Full 18-Technique Hillside Grounding Solver (`site_grounding`), Scale-Proportional Cross-Dynasty Chinese Timber & Watertight Curved Roof Compilers (`east_asian_roof`, `chinese_column_grid`), Macro/Meso Compilers (`cga_facade`, `multi_wing_roof`, `macro_massing`, `urban_parcel_fabric`), `parametric_roof`, `parametric_vault`, Lived-In Semantic Interior Furnishing Compiler (`interior_structure` with `furnish=true`, `room_type`/`story_rooms`: `main_hall`|`teahouse`|`library`|`bedroom`|`tavern`|`workshop`|`auto`), **Custom Botanical Trees & Organic Landscape Solvers (v1.1.4)** (`tree`/`custom_tree` with true anatomical roots/curved full-bark trunks/airy persistent canopies for `bonsai_pine`/`迎客松`, `willow`/`垂柳`, `cherry`, `maple`/`红枫`, `ginkgo`/`银杏`, `alpine_spruce`, `oak`, `birch`, `palm`, `cypress`, `bamboo_grove`/`竹林`, `dead_tree`, `mangrove`, `pale_oak`, `fantasy`; `garden_rock` for `taihu` 太湖石/`layered_cliff`/`mossy_boulder`/`zen_rock`; `waterfall` multi-tier cliff cascade + plunge pool + shoreline reeds/lilies; `garden_path` weathered flagstone/stepping_stones/boardwalk; `garden_bridge` stone_arch/timber_arch/zigzag_bridge 九曲桥), `interior_staircase`, `roof_truss`, plus basic blocks.",
             "inputSchema": {
                 "type": "object",
                 "required": ["kind"],
                 "properties": {
                     "world_id": { "type": "string" },
                     "agent_id": { "type": "string" },
-                    "kind": { "type": "string", "description": "morphogen_spec | east_asian_roof | chinese_column_grid | site_grounding | cga_facade | multi_wing_roof | macro_massing | urban_parcel_fabric | parametric_roof | parametric_vault | interior_structure | interior_staircase | roof_truss | plinth | hall_box | cyl_tower | roof_gable | roof_hip | roof_pagoda | roof_dome | roof_spire | arch_bridge | colonnade | staircase | courtyard_wall | tree | waterfall" },
+                    "kind": { "type": "string", "description": "morphogen_spec | east_asian_roof | chinese_column_grid | site_grounding | cga_facade | multi_wing_roof | macro_massing | urban_parcel_fabric | parametric_roof | parametric_vault | interior_structure | interior_staircase | roof_truss | tree | custom_tree | garden_rock | waterfall | garden_path | garden_bridge | plinth | hall_box | cyl_tower | roof_gable | roof_hip | roof_pagoda | roof_dome | roof_spire | arch_bridge | colonnade | staircase | courtyard_wall" },
                     "cx": { "type": "integer" }, "y": {}, "cz": { "type": "integer" }
                 },
                 "additionalProperties": true
@@ -485,7 +485,7 @@ pub fn tools_manifest() -> Value {
         },
         {
             "name": "ouranos_scatter_forest",
-            "description": "Scatter organic multi-species trees strictly on valid flat soil. Supports oak, birch, spruce, dark_oak, cherry, acacia, jungle, mangrove, pale_oak, plus custom `log` and `leaves` block overrides for bespoke biomes.",
+            "description": "Scatter true-skeleton botanical trees (curved full-bark trunks, flared roots, airy persistent canopies & optional mossy boulder undergrowth) strictly on valid soil. Supports single species (`bonsai_pine`, `willow`, `cherry`, `maple`, `ginkgo`, `alpine_spruce`, `oak`, `birch`, `dark_oak`, `acacia`, `jungle`, `mangrove`, `pale_oak`, `palm`, `cypress`, `bamboo_grove`, `dead_tree`) AND mixed biome ecosystems (`jiangnan`, `autumn`, `alpine`, `tropical`, `mediterranean`).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -496,7 +496,10 @@ pub fn tools_manifest() -> Value {
                     "r_min": { "type": "number", "default": 16 },
                     "r_max": { "type": "number", "default": 140 },
                     "count": { "type": "integer", "default": 60 },
-                    "kind": { "type": "string", "default": "oak", "description": "oak | birch | spruce | dark_oak | cherry | acacia | jungle | mangrove | pale_oak" },
+                    "kind": { "type": "string", "default": "oak", "description": "oak | bonsai_pine | willow | cherry | maple | ginkgo | alpine_spruce | birch | dark_oak | acacia | jungle | mangrove | pale_oak | palm | cypress | bamboo_grove | dead_tree | jiangnan | autumn | alpine | tropical | mediterranean" },
+                    "undergrowth": { "type": "boolean", "default": true, "description": "Scatter mossy boulders & ferns between trees" },
+                    "snow_cap": { "type": "boolean", "default": false, "description": "Add light snow dust on upper foliage boughs" },
+                    "leaf_litter": { "type": "boolean", "default": true, "description": "Scatter fallen petals/autumn leaves/moss under canopy drip lines" },
                     "log": { "type": "string", "description": "Optional custom trunk block override" },
                     "leaves": { "type": "string", "description": "Optional custom canopy block override" },
                     "min_y": { "type": "integer", "default": 65 },

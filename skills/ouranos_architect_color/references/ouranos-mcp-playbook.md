@@ -15,7 +15,7 @@ Ouranos v1.1.0 Pro 是基于 Rust + 硬件 GPU（Windows DX12/Vulkan & macOS Met
 | **建拱桥、飞扶壁、渡槽、盘山路、巨龙** | **优先 Ouranos 原生工具**：`ouranos_sculpt_curve` | 原生 `bezier`/`catmull_rom`/`catenary`/`helix` + 渐变半径与自动等距桥墩，几乎不需要 Python 自己算采样球。 |
 | **做斜向房屋、倾斜屋顶、折线城墙** | **优先 Ouranos 原生工具**：`ouranos_build_rotated` | 任意 `yaw/pitch/roll` 水密结构；若成片复杂斜角街区要高度变化，也可用 Python 旋转光栅化协同。 |
 | **定制复杂建筑、大型多翼地标、差异化街区** | **按复杂度灵活选用**：<br>• 局部单栋/中等体量 → **`ouranos_eval_sculpt`（Rhai，400万块/次，支持 `subvoxel_scale: 2|4` + `origin` + `merge_existing` 子体素自动编译）**<br>• 复杂参数化算法 / 多栋一楼一貌城区 / 巨量细部结构 → **Python + `OvoxCanvas` (`ouranos_apply_voxel_bin`)** | 复杂多层递归几何、建筑文法循环或跨区精密坐标关系，用 Python 写往往比硬塞单一表达式更优雅精准！按模块切小段注入即可。 |
-| **成片植树、表层做旧、群系、方块实体** | **优先 Ouranos 原生工具**：`ouranos_scatter_forest` / `ouranos_replace_blocks` / `ouranos_set_biome` / `ouranos_set_block_entity` | `replace_blocks` 自带 `only_exposed=true` + 3D 噪点结块 + **保留楼梯/半砖朝向**，即使建筑主体是 Python 建的，后处理交还原生工具也事半功倍！ |
+| **成片植树、表层做旧、群系、方块实体** | **优先 Ouranos 原生工具**：`ouranos_scatter_forest`（v1.1.4 真骨架多树种 + `jiangnan`/`autumn`/`alpine` 混合预设；单体树/假山/瀑布/曲径/拱桥调 `ouranos_build_structure(kind="tree"|"garden_rock"|"waterfall"|"garden_path"|"garden_bridge")`） / `ouranos_replace_blocks` / `ouranos_set_biome` / `ouranos_set_block_entity` | `replace_blocks` 自带 `only_exposed=true` + 3D 噪点结块 + **保留楼梯/半砖朝向**，即使建筑主体是 Python 建的，后处理交还原生工具也事半功倍！ |
 | **壁画、像素海报、挂画地图画** | **优先 Ouranos 原生工具**：`ouranos_build_mapart` | 原生 Oklab 3D 阶梯地图画与谷底压缩算法，免去手搓算法。 |
 | **高吞吐大底盘 / 外部图像视频数据转换** | **Python + `OvoxCanvas` → `ouranos_apply_voxel_bin`** | 用 NumPy/PIL/OpenCV 计算、X 向 RLE `boxes` 压包流式写入，毫秒级吞吐。 |
 | **看图后局部微调、补洞、改山坡或修错面** | **优先 Ouranos 原生局部工具**：`ouranos_undo` / `ouranos_terrain_brush` / `ouranos_fill_box` / `ouranos_replace_blocks` | 像手术刀一样就地微调即可，不必每次小修都推翻重来。 |

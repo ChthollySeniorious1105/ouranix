@@ -1,7 +1,7 @@
 ---
 name: ouranos_style_chinese
 description: >-
-  Standalone Ouranos v1.1.3 Pro Chinese traditional architecture & Oriental garden specialization for Minecraft Java
+  Standalone Ouranos v1.1.4 Pro Chinese traditional architecture & Oriental garden specialization for Minecraft Java
   (1.20.1/1.21.1/1.21.11/26.3): engine-native scale-proportional eave thickness (`small_thin_eave` / `medium_single_rafter` /
   `large_five_layer`), Zero-Word-Pool Stochastic Prompt Chunk Perturbation (default-ON `perturb_prompt` + Artismix 0%..100% slider, disable via `perturb_prompt=false` for strict literal adherence), seeded One-to-Many Invariant Induction (`study_cluster` across Jiangnan/Song/Tang/Shanxi specimens without verbatim
   copy-paste), flexible timber-frame grammar across dynasties and regions, unified-material roof tiling (zero flat zebra noise),
@@ -9,9 +9,9 @@ description: >-
   无词池词块微扰破趋同、飞檐厚度引擎级按比例自适应、一对多共性学习防僵化、小建筑轻盈薄檐与大殿五层重椽自适应、跨朝代灵活法式、真凹凸瓦垄、规范柱网、务实审图).
 ---
 
-# Ouranos Style · Chinese Architecture — 中式古建与东方园林专精 (v1.1.3 弹性比例·共性归纳·词块微扰·语义室内版)
+# Ouranos Style · Chinese Architecture — 中式古建与东方园林专精 (v1.1.4 弹性比例·共性归纳·真骨架园林版)
 
-面向 **Ouranos v1.1.3 Pro MCP（49 工具）** 的中式古建与东方园林专精技能。本技能强调**一对多共性学习、无硬词池词块微扰+正交物理坐标破趋同与比例意识，而非死板查表教条**：开工前可用 `ouranos_template(action="study_cluster", prompt=..., tree_path="east_asian_arch", count=5, preview=true)` 一次观摩随机种子抽选的多个同族样本并提炼共性基因与变化轴（**绝不直接照搬单一模板**），同时默认自动启用 **v1.1.2 无硬词池词块微扰 + 正交物理坐标骰子**（原词无损拆块概率开槽/留白，由模型自主在开槽处扩充，并严格遵守抽取的未锁定纯物理坐标 `orthogonal_coords`——如地势平地/孤洲/水巷/陡崖、朝向东/南/西/北/斜向、体量围合/高阁/街巷、时节春夏秋冬——彻底跳出“清一色北崖瀑布”舒适区；用户要求严格按原词执行时传 `perturb_prompt=false` 或在 Artismix `🎲` 面板关闭）；所有构造手法（飞檐厚度、椽望层数、斗拱体量、瓦垄起伏、工具选型）都应**随建筑体量、朝代与地域气质弹性缩放**（`east_asian_roof` 与 `audit_chinese` 已在引擎层原生实现 `small_thin_eave` / `medium_single_rafter` / `large_five_layer` 三档默认尺度自适应！），一切以**实图视觉美感、结构逻辑与尺度协调**为最高标准。
+面向 **Ouranos v1.1.4 Pro MCP（49 工具）** 的中式古建与东方园林专精技能。本技能强调**一对多共性学习、无硬词池词块微扰+正交物理坐标破趋同与比例意识，而非死板查表教条**：开工前可用 `ouranos_template(action="study_cluster", prompt=..., tree_path="east_asian_arch", count=5, preview=true)` 一次观摩随机种子抽选的多个同族样本并提炼共性基因与变化轴（**绝不直接照搬单一模板**），同时默认自动启用 **v1.1.2 无硬词池词块微扰 + 正交物理坐标骰子**（原词无损拆块概率开槽/留白，由模型自主在开槽处扩充，并严格遵守抽取的未锁定纯物理坐标 `orthogonal_coords`——如地势平地/孤洲/水巷/陡崖、朝向东/南/西/北/斜向、体量围合/高阁/街巷、时节春夏秋冬——彻底跳出“清一色北崖瀑布”舒适区；用户要求严格按原词执行时传 `perturb_prompt=false` 或在 Artismix `🎲` 面板关闭）；所有构造手法（飞檐厚度、椽望层数、斗拱体量、瓦垄起伏、工具选型）都应**随建筑体量、朝代与地域气质弹性缩放**（`east_asian_roof` 与 `audit_chinese` 已在引擎层原生实现 `small_thin_eave` / `medium_single_rafter` / `large_five_layer` 三档默认尺度自适应！），一切以**实图视觉美感、结构逻辑与尺度协调**为最高标准。
 
 ---
 
@@ -25,7 +25,8 @@ description: >-
    - 分阶段调用 `ouranos_capture_camera(quality="vanilla"|"cinematic")` 用 `read_file` 看图，重点核查**屋檐厚薄是否压柱、轮廓曲率是否舒展、色彩材质是否干净**；大体量殿宇再按需补看檐下仰视与室内剖切。
    - `ouranos_inspect_region(mode="audit_chinese" | "audit_enclosure")` 作为**辅助体检工具**使用：用来快速定位斑马瓦噪、迭代残柱、明显漏风或生硬折角；**绝不要为了迎合大殿向的指标而往小建筑上硬塞厚重重椽或多余结构，视觉比例永远高于机械刷分！**
 3. **室内生活烟火气（v1.1.3 语义软装）**：合围壳体与门洞完工后，调用 `ouranos_build_structure(kind="interior_structure", furnish=true, story_rooms=["teahouse","bedroom"] | room_type="main_hall"|"library"|"tavern"|"workshop", wood="dark_oak"|"spruce", accent_color="red"|"cyan")` 即可一键布置供案屏风、茶灶雅座、回廊书架或卧榻帷幔，自动避让门洞玄关与楼梯井保障 `0.6×1.8` 第一人称漫步畅通。
-4. **MC 多版本合法方块与 Stop Means Stop**：
+4. **东方园林真骨架造景（v1.1.4 原生求解器）**：禁止手糊球形棒棒糖树！直接调 `ouranos_build_structure` 组合 **`tree`（`bonsai_pine` 迎客松 / `willow` 垂柳 / `cherry` 古樱 / `maple` 红枫 / `ginkgo` 银杏 / `bamboo_grove` 竹林）** + **`garden_rock(style="taihu", mini_pine=true)` 太湖石假山** + **`waterfall` 叠水岩瀑** + **`garden_bridge(style="stone_arch"|"zigzag_bridge")` 石拱桥/九曲桥** + **`garden_path(style="flagstone"|"stepping_stones")` 曲径汀步**；成片园林造景可直调 `ouranos_scatter_forest(kind="jiangnan"|"autumn")`。
+5. **MC 多版本合法方块与 Stop Means Stop**：
    - 默认 `1.21.11`（兼容 `1.20.1 / 1.21.1 / 26.3`），严禁臆造不存在的方块 ID（如 `polished_andesite_wall`、`smooth_stone_stairs`、`quartz_wall`、`marble_block`、`jade_block`、木质 `*_wall`）；树叶统一 `persistent=true`。用户喊停立即交付。
 
 ---

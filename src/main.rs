@@ -3,6 +3,7 @@
 mod affordance;
 mod anim_tex;
 mod arch_geom;
+mod botanical;
 mod color_gradient;
 mod custom_heads;
 mod enclosure;

@@ -1,0 +1,56 @@
+name: Build Ouranos macOS Universal (Metal · DRM-Free)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag"
+        required: true
+        default: "1.1.4"
+      runner:
+        description: "macOS runner label (fallback to macos-15-intel if arm64 pool is congested)"
+        required: false
+        default: "macos-latest"
+        type: choice
+        options:
+          - macos-latest
+          - macos-15-intel
+          - macos-14
+
+jobs:
+  build-macos-universal:
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust targets (Apple Silicon arm64 + Intel x86_64)
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustc --version
+          cargo --version
+
+      - name: Run native macOS unit tests
+        run: cargo test --bin ouranos -- --nocapture
+
+      - name: Build Apple Silicon (aarch64-apple-darwin) release
+        env:
+          CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS: "--remap-path-prefix=/Users/runner=/u --remap-path-prefix=${{ env.HOME }}=/u --remap-path-prefix=${{ github.workspace }}=/o -C symbol-mangling-version=v0 -C debuginfo=0 -C strip=symbols -C link-arg=-Wl,-oso_prefix,${{ github.workspace }}/"
+        run: cargo build --release --bin ouranos --target aarch64-apple-darwin
+
+      - name: Build Intel Mac (x86_64-apple-darwin) release
+        env:
+          CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: "--remap-path-prefix=/Users/runner=/u --remap-path-prefix=${{ env.HOME }}=/u --remap-path-prefix=${{ github.workspace }}=/o -C symbol-mangling-version=v0 -C debuginfo=0 -C strip=symbols -C link-arg=-Wl,-oso_prefix,${{ github.workspace }}/"
+        run: cargo build --release --bin ouranos --target x86_64-apple-darwin
+
+      - name: Package, sign & smoke-test macOS Universal DRM-Free bundle
+        run: python3 scripts/package_macos.py --version "${{ inputs.version || '1.1.4' }}"
+
+      - name: Upload macOS Universal DRM-Free release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ouranos-v${{ inputs.version || '1.1.4' }}-macos-universal-drmfree
+          path: |
+            release/Ouranos-v${{ inputs.version || '1.1.4' }}-macos-universal-drmfree.zip
+            release/SHA256SUMS-macos-drmfree.txt
+          retention-days: 14

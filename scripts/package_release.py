@@ -207,7 +207,7 @@ def audit_binary_clean(exe_path: str) -> None:
     print("  [BINARY & STATIC-CRT AUDIT] PASS! 0 dev paths, 0 VCRUNTIME140.dll dependency!")
 
 
-def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.3", port: int = 7879) -> None:
+def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int = 7879) -> None:
     exe = os.path.join(bundle_dir, "ouranos.exe")
     audit_binary_clean(exe)
     tcp_port = port + 1
@@ -1508,7 +1508,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.3", port: int =
             se = tcp_req({"id": 13, "op": "soften_edges", "part_id": "soft", "args": {"foliage": ["oak_leaves[persistent=true]", "moss_carpet", "fern"], "density": 0.6}})
             assert se["verdict"] == "pass" and se["data"]["foliage_placed"] > 0, f"TCP soften_edges failed: {se}"
             tf.close()
-        print(f"  [PRO v1.2.3 PURE-TCP ALIVE AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + CIELAB palette_harmony + sculpt_stream + soften_edges + porch/jetty + ASCII Skyline + parts_color & auto_repair verified!")
+        print(f"  [PRO v1.2.4 PURE-TCP ALIVE AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + CIELAB palette_harmony + sculpt_stream + soften_edges + porch/jetty + ASCII Skyline + parts_color & auto_repair verified!")
 
         # Clean up smoke test exports, projects, mods, library, resourcepacks, then seed the 6 clean Level-3 Starter Assets!
         for sub in ("exports", "projects", "mods", "library", "resourcepacks"):
@@ -1531,7 +1531,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.3", port: int =
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranos DRM-Free Release")
-    parser.add_argument("--version", default="1.2.3")
+    parser.add_argument("--version", default="1.2.4")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 

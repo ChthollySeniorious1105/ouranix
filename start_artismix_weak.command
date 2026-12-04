@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 PORT=7860
 TCP_PORT=7861
 echo "=============================================================="
-echo "  Ouranos v1.2.3 Weak-Model Alive-Silhouette Edition (macOS Universal)"
+echo "  Ouranos v1.2.4 Weak-Model Alive-Silhouette Edition (macOS Universal)"
 echo "  Artismix 3D Viewport  : http://127.0.0.1:${PORT}/"
 echo "  Pure-TCP Weak (推荐)  : tcp://127.0.0.1:${TCP_PORT} (ouranos_tcp.py / ./ouranos tcp)"
 echo "  Default MCP (13-Tool) : http://127.0.0.1:${PORT}/mcp"

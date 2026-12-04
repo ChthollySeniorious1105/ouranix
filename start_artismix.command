@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 PORT=7860
 TCP_PORT=7861
 echo "=============================================================="
-echo "  Ouranos v1.2.3 Pro + Artismix (macOS Universal · Metal GPU)"
+echo "  Ouranos v1.2.4 Pro + Artismix (macOS Universal · Metal GPU)"
 echo "  Artismix 3D Viewport  : http://127.0.0.1:${PORT}/"
 echo "  Ore UI Manual         : http://127.0.0.1:${PORT}/manual"
 echo "  Flagship MCP (49)     : http://127.0.0.1:${PORT}/mcp"

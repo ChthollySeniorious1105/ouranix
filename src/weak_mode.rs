@@ -499,6 +499,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let mut sculpted_facade_cells = 0usize;
     let mut arch_col_tops: Vec<(i32, i32, i32)> = Vec::new();
     let mut overhang_cols = 0usize;
+    let mut terrain_col_tops: Vec<i32> = Vec::new();
 
     let ground_y = estimate_ground_y(world, q);
 
@@ -637,6 +638,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
                 if col_has_overhang {
                     overhang_cols += 1;
                 }
+            } else if top_id != 0 && is_terrain_base(world.palette.vis(top_id).base_name.as_str()) {
+                terrain_col_tops.push(top_y);
             }
             if top_id != 0 && top_y >= ground_y - 1 && top_y <= ground_y + 1 {
                 let gbn = world.palette.vis(top_id).base_name.as_str();
@@ -779,6 +782,19 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let palette_harmony = crate::color_gradient::audit_palette_harmony_lab(world, &arch_counts, arch_total);
     let harmony_clash = palette_harmony["harmony_clash"].as_bool().unwrap_or(false);
 
+    // Detect if surrounding natural terrain rises high above the architecture base, burying/occluding the build (e.g., crater pit)
+    terrain_col_tops.sort_unstable();
+    let terrain_rim_p90 = if !terrain_col_tops.is_empty() {
+        terrain_col_tops[(terrain_col_tops.len() * 90 / 100).min(terrain_col_tops.len() - 1)]
+    } else {
+        ground_y
+    };
+    let terrain_occluding_build = terrain_col_tops.len() >= 40
+        && arch_xz_cols >= 32
+        && arch_min[1] < i32::MAX
+        && terrain_rim_p90 > arch_min[1] + 8
+        && terrain_rim_p90 > arch_min[1] + (arch_span_y * 40 / 100);
+
     // Compact 3-panel ASCII visual sight (Top-Down Footprint + Front X-Y Skyline + Side Z-Y Skyline)
     let silhouette_ascii = build_compact_silhouette_ascii(world, eff_bounds, ground_y);
 
@@ -797,6 +813,20 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let mut defects: Vec<Value> = Vec::new();
     let mut action_hints: Vec<String> = Vec::new();
     let mut hard_fail = false;
+
+    if terrain_occluding_build {
+        score -= 30;
+        hard_fail = true;
+        defects.push(json!({
+            "code": "TERRAIN_OCCLUDING_BUILD",
+            "severity": "fail",
+            "terrain_rim_p90": terrain_rim_p90,
+            "arch_base_y": arch_min[1],
+            "arch_top_y": arch_max[1],
+            "message": format!("Surrounding natural terrain rises to y={} — burying/occluding your architecture (base y={}, top y={}). Place your architecture on the hilltop plateau (`site['part']['top_y']`) or lower surrounding terrain `peak_height` so the silhouette stands cleanly in the open.", terrain_rim_p90, arch_min[1], arch_max[1])
+        }));
+        action_hints.push("Rebuild terrain with a modest `peak_height` (e.g. `8`) so the plaza sits ON TOP of the hill rather than inside a crater, or elevate your architecture onto the hilltop.".to_string());
+    }
 
     if floating_clusters > 0 {
         score -= (22 + (floating_clusters as i64) * 5).min(40);
@@ -1010,6 +1040,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "footprint_boxiness_pct": (footprint_boxiness * 100.0).round(),
             "overhang_and_void_pct": (overhang_and_void_pct * 10.0).round() / 10.0,
             "subblock_sculpt_pct": (subblock_sculpt_pct * 10.0).round() / 10.0,
+            "terrain_rim_p90": terrain_rim_p90,
             "palette_harmony": palette_harmony
         },
         "silhouette_ascii": silhouette_ascii,
@@ -1616,5 +1647,13 @@ mod tests {
         let rep = run_craft_audit(&w, &json!({})).unwrap();
         assert_eq!(rep["verdict"], "PASS", "Neutral sculpted build must PASS audit_craft: {}", rep);
         assert_eq!(rep["export_allowed"], true);
+
+        // Verify v1.2.4 universal hill terrain fix: profile="hill" with center_plaza_y=64 NEVER erupts into a tall crater!
+        let mut wh = test_world();
+        let _ = crate::ops::op_sculpt_terrain(&mut wh, &json!({
+            "profile": "hill", "cx": 0, "cz": 0, "rx": 36, "rz": 36, "base_y": 64, "center_plaza_r": 18, "center_plaza_y": 64
+        }));
+        assert_eq!(wh.surface_y(0, 0, None), 64, "Center plaza surface must sit cleanly at y=64");
+        assert!(wh.surface_y(24, 0, None) <= 66, "Outer hill slope must slope down from the hilltop plaza, never form a tall volcano rim");
     }
 }

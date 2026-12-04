@@ -6,7 +6,7 @@ on:
       version:
         description: "Release version tag"
         required: true
-        default: "1.2.3"
+        default: "1.2.4"
       runner:
         description: "macOS runner label (fallback to macos-15-intel if arm64 pool is congested)"
         required: false
@@ -44,13 +44,13 @@ jobs:
         run: cargo build --release --bin ouranos --target x86_64-apple-darwin
 
       - name: Package, sign & smoke-test macOS Universal DRM-Free bundle
-        run: python3 scripts/package_macos.py --version "${{ inputs.version || '1.2.3' }}"
+        run: python3 scripts/package_macos.py --version "${{ inputs.version || '1.2.4' }}"
 
       - name: Upload macOS Universal DRM-Free release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ouranos-v${{ inputs.version || '1.2.3' }}-macos-universal-drmfree
+          name: Ouranos-v${{ inputs.version || '1.2.4' }}-macos-universal-drmfree
           path: |
-            release/Ouranos-v${{ inputs.version || '1.2.3' }}-macos-universal-drmfree.zip
+            release/Ouranos-v${{ inputs.version || '1.2.4' }}-macos-universal-drmfree.zip
             release/SHA256SUMS-macos-drmfree.txt
           retention-days: 14

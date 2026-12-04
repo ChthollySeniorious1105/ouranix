@@ -1,6 +1,6 @@
 [package]
 name = "ouranos"
-version = "1.2.3"
+version = "1.2.4"
 edition = "2024"
 description = "Ouranos v1.2.3 Pro — Alive-Silhouette Pure-TCP Weak Engine (`:7861` + CIELAB `palette_harmony`, `sculpt_stream`, `soften_edges`, `hall_box` porch/jetty/balcony, 5 Liveliness Gates & 3-Panel ASCII Skyline) + Flagship 49-Tool MCP + Mojang 3D Baked Block Models (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
 

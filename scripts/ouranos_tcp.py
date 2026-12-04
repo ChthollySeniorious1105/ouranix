@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Ouranos v1.2.3 Zero-Dependency Pure-TCP Client SDK (`ouranos_tcp.py`)
+Ouranos v1.2.4 Zero-Dependency Pure-TCP Client SDK (`ouranos_tcp.py`)
 
 Connects directly to Ouranos's native NDJSON TCP port (default 127.0.0.1:7861) using ONLY Python's
 standard library (`socket`, `json`). Zero MCP protocol overhead, zero third-party packages, real-time
@@ -191,6 +191,10 @@ class OuranosTCP:
     def colonnade(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
         return self.build("colonnade", part_id=part_id, see=see, **kw)
 
+    def vault(self, *, part_id: Optional[str] = None, see: bool = False, **kw: Any) -> Dict[str, Any]:
+        """Parametric 3D vault / ribbed arch / dome (`barrel|groin|ribbed|dome`) with optional tracery."""
+        return self.build("parametric_vault", part_id=part_id, see=see, **kw)
+
     def roof_curved(
         self,
         *,
@@ -352,6 +356,15 @@ class OuranosTCP:
     def audit(self, mode: str = "audit_craft", **kw: Any) -> Dict[str, Any]:
         return self.call("inspect_region", {"mode": mode, **kw})
 
+    def assert_craft_pass(self, **kw: Any) -> Dict[str, Any]:
+        """Run `audit_craft` and raise OuranosTCPError if verdict != PASS (fail-loud gate)."""
+        resp = self.audit("audit_craft", **kw)
+        data = resp.get("data") or {}
+        if data.get("verdict") != "PASS":
+            defs = "; ".join(f"{d.get('code')}: {d.get('message')}" for d in data.get("defects", []))
+            raise OuranosTCPError(f"audit_craft verdict={data.get('verdict')} ({data.get('craft_score')}/{data.get('craft_grade')}): {defs}")
+        return data
+
     def see(
         self,
         mode: str = "vanilla",
@@ -362,8 +375,8 @@ class OuranosTCP:
     ) -> Dict[str, Any]:
         return self.call("see", {"mode": mode, "preset": preset, "width": width, "height": height, "force": force})
 
-    def export(self, name: str, fmt: str = "world", **kw: Any) -> Dict[str, Any]:
-        return self.call("export_world", {"name": name, "format": fmt, **kw})
+    def export(self, name: str, fmt: str = "world", *, check: bool = True, **kw: Any) -> Dict[str, Any]:
+        return self.call("export_world", {"name": name, "format": fmt, **kw}, check=check)
 
 
 def _cli() -> int:

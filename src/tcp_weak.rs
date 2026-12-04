@@ -253,14 +253,14 @@ fn build_catalog(family: Option<&str>) -> Value {
             ("set_biome", "{\"x0\":-32,\"z0\":-32,\"x1\":32,\"z1\":32,\"biome\":\"minecraft:plains\"}"),
         ]),
         ("structure", "Primary 3D architectural compiler (Weak Mode enables high relief & material-neutral derivation)", vec![
-            ("build_structure", "{\"kind\":\"hall_box|cyl_tower|courtyard_wall|plinth|colonnade|arch_bridge|staircase|cga_facade|macro_massing|urban_parcel_fabric|site_grounding\",\"cx\":0,\"y\":64,\"cz\":0,...}"),
-            ("build_rotated", "{\"cx\":0,\"y\":64,\"cz\":0,\"w\":12,\"h\":8,\"d\":10,\"angle_deg\":30,...}"),
+            ("build_structure", "{\"kind\":\"hall_box|cyl_tower|courtyard_wall|plinth|colonnade|arch_bridge|staircase|chimney|cga_facade|macro_massing|urban_parcel_fabric|site_grounding\",\"cx\":0,\"y\":64,\"cz\":0,...}"),
+            ("build_rotated", "{\"cx\":0,\"y\":64,\"cz\":0,\"w\":12,\"h\":8,\"d\":10,\"yaw\":30,...}"),
             ("build_blueprint", "{\"ops\":[...]}"),
             ("fill_box", "{\"x0\":0,\"y0\":64,\"z0\":0,\"x1\":4,\"y1\":64,\"z1\":4,\"block\":\"...\"}"),
             ("set_blocks", "{\"blocks\":[{\"x\":0,\"y\":64,\"z\":0,\"block\":\"...\"}]}"),
         ]),
-        ("roof", "Curved roofs, spires, gables, hips, domes, vaults, trusses", vec![
-            ("build_structure", "{\"kind\":\"east_asian_roof|parametric_roof|roof_gable|roof_hip|roof_spire|roof_dome|multi_wing_roof|parametric_vault|roof_truss\",\"cx\":0,\"y\":\"@hall.roof_y\",\"cz\":0,...}"),
+        ("roof", "Curved roofs, multi-wing valleys, vaults/tracery, spires, gables, hips, domes, trusses", vec![
+            ("build_structure", "{\"kind\":\"parametric_roof|multi_wing_roof|east_asian_roof|parametric_vault|roof_spire|roof_dome|roof_gable|roof_hip|roof_truss\",\"cx\":0,\"y\":\"@hall.roof_y\",\"cz\":0,...}"),
         ]),
         ("interior", "Walkable multi-story interiors, staircases & lived-in furnishing", vec![
             ("build_structure", "{\"kind\":\"interior_structure\",\"bounds\":[x0,y0,z0,x1,y1,z1],\"furnish\":true,\"room_type\":\"auto\"}"),
@@ -1548,7 +1548,7 @@ pub async fn handle_tcp_request(
             } else if let Some(v) = parsed.get("verdict").and_then(|v| v.as_str()) {
                 match v.to_ascii_uppercase().as_str() {
                     "PASS" => "pass",
-                    "FAIL" | "FIXABLE" | "BLOCKED" => "fail",
+                    "FAIL" | "FIXABLE" | "BLOCKED" | "INCOMPLETE_CRAFT" => "fail",
                     _ => "degraded",
                 }
             } else {

@@ -192,7 +192,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranos macOS Universal DRM-Free Release")
-    parser.add_argument("--version", default="1.2.3")
+    parser.add_argument("--version", default="1.2.4")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 

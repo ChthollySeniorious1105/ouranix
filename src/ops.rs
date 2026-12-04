@@ -225,11 +225,32 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     let profile = j_str(args, "profile", "alpine_peaks").to_lowercase();
     let base_y = j_i32(args, "base_y", 64);
     let water_y = j_i32(args, "water_y", base_y);
-    let peak_h = j_i32(args, "peak_height", 120).clamp(4, 1400);
-    let snow_y = j_i32(args, "snow_y", base_y + (peak_h * 65 / 100));
+    let default_peak = match profile.as_str() {
+        "hill" | "mound" => 10,
+        "flat" | "flatten_plaza" => 4,
+        _ => 120,
+    };
+    let peak_h = j_i32(args, "peak_height", default_peak).clamp(4, 1400);
     let seed = j_i32(args, "seed", 2026) as u32;
     let plaza_r = j_f32(args, "center_plaza_r", 0.0);
-    let plaza_y = j_i32(args, "center_plaza_y", base_y + 4);
+    let is_hill_like = matches!(profile.as_str(), "hill" | "mound");
+    let plaza_y = if is_hill_like && plaza_r > 0.0 {
+        j_i32(args, "center_plaza_y", base_y)
+    } else {
+        j_i32(args, "center_plaza_y", base_y + 4)
+    };
+    // Prevent `hill`/`mound` with a central plaza at `base_y` from erupting into a taller volcano rim
+    // that buries the plaza in a crater: let the plaza sit proudly on top of the hill crest!
+    let (eff_base_y, eff_peak_h) = if is_hill_like && plaza_r > 0.0 {
+        if plaza_y <= base_y + 2 {
+            ((plaza_y - peak_h).max(world.min_y_limit + 6), peak_h)
+        } else {
+            (base_y, (plaza_y - base_y).max(peak_h))
+        }
+    } else {
+        (base_y, peak_h)
+    };
+    let snow_y = j_i32(args, "snow_y", eff_base_y + (eff_peak_h * 65 / 100));
 
     let id_top = world.palette.get_or_insert(j_str(args, "top", "grass_block"));
     let id_sub = world.palette.get_or_insert(j_str(args, "sub", "dirt"));
@@ -265,9 +286,9 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
         rz,
         w_span,
         d_span,
-        base_y,
+        eff_base_y,
         water_y,
-        peak_h,
+        eff_peak_h,
         plaza_r,
         plaza_y,
         world.min_y_limit + 2,
@@ -276,7 +297,7 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     ) {
         gpu_hm
     } else {
-        let mut hm_cpu = vec![base_y; w_span * d_span];
+        let mut hm_cpu = vec![eff_base_y; w_span * d_span];
         for dz in 0..d_span {
             let wz = z0 + dz as i32;
             let nz = (wz - cz) as f32 / (rz as f32);
@@ -312,7 +333,7 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                     }
                     "hill" | "mound" => {
                         let dome = ((1.0 - rad_j).max(0.0)).powf(1.25);
-                        base_y as f32 + dome * peak_h as f32 * (0.85 + 0.25 * f)
+                        eff_base_y as f32 + dome * eff_peak_h as f32 * (0.85 + 0.25 * f)
                     }
                     "flat" | "flatten_plaza" => base_y as f32,
                     _ => {

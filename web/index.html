@@ -1302,7 +1302,7 @@
   </div>
   <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,0.34);border:1px solid var(--stroke);border-radius:9px;padding:7px 10px;">
     <span style="font-size:11.5px;color:var(--ink-2);">探索强度档位</span>
-    <strong id="perturbReadout" style="font-family:var(--mono);font-size:12px;color:#34d399;">均衡 45% · 留白 56% · 最多 2 槽</strong>
+    <strong id="perturbReadout" style="font-family:var(--mono);font-size:11.5px;color:#34d399;">均衡 45% · 2 槽 · 3 维物理坐标</strong>
   </div>
   <div class="brush-row" style="margin-top:2px;">
     <span style="min-width:34px;color:var(--ink-2);font-family:var(--mono);font-size:11px;">0%</span>
@@ -1316,7 +1316,7 @@
     <button class="mini-btn" style="flex:1;color:#fbbf24;border-color:rgba(251,191,36,0.42);" onclick="setPerturbPreset(true, 75)">大胆 75%</button>
   </div>
   <div style="font-size:11px;line-height:1.45;color:var(--ink-2);background:rgba(255,255,255,0.03);border:1px solid var(--stroke);border-radius:8px;padding:7px 9px;">
-    默认开启，无任何预设修饰词池：仅将原词无损拆块并按概率开启前后扩充槽位或留白，由 AI 模型自主扩充合理建筑细节；要求严格按原词执行时传 <code style="color:#7dd3fc;">perturb_prompt=false</code> 或关闭开关即可。
+    默认开启，无任何硬编码风格词池：原词无损拆块并按概率开前后槽位留白（由 AI 自主扩充），同时对未锁定维度随机抽取<strong>纯物理正交坐标</strong>（地势/朝向/体量轮廓/时节光影）打破构图舒适区；严格按原词执行时传 <code style="color:#7dd3fc;">perturb_prompt=false</code> 或关闭开关。
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;">
     <div style="display:flex;gap:5px;">
@@ -8299,8 +8299,8 @@ function syncPerturbUi(cfg) {
   perturbConfig = { ...perturbConfig, ...cfg };
   const pct = Math.round((Number(perturbConfig.intensity) || 0) * 100);
   const enabled = !!perturbConfig.enabled && pct > 0;
-  const blankPct = Math.round((Number(perturbConfig.leave_blank_prob) || (enabled ? Math.max(0.15, Math.min(0.9, 0.85 - 0.65 * (pct / 100))) : 1.0)) * 100);
   const maxSlots = Number.isFinite(Number(perturbConfig.max_slots)) ? Number(perturbConfig.max_slots) : (enabled ? (pct < 35 ? 1 : pct < 68 ? 2 : pct < 90 ? 3 : 4) : 0);
+  const maxCoords = Number.isFinite(Number(perturbConfig.max_coords)) ? Number(perturbConfig.max_coords) : (enabled ? (pct < 35 ? 1 : pct < 68 ? 3 : 4) : 0);
   const zhLbl = !enabled ? '关闭' : pct < 35 ? '克制' : pct < 68 ? '均衡' : pct < 90 ? '大胆' : '高探索';
 
   const chk = document.getElementById('perturbEnableChk');
@@ -8315,7 +8315,7 @@ function syncPerturbUi(cfg) {
     pctEl.style.color = !enabled ? '#9ba4b4' : pct >= 68 ? '#fbbf24' : '#34d399';
   }
   if (rdEl) {
-    rdEl.innerText = enabled ? `${zhLbl} ${pct}% · 留白 ${blankPct}% · 最多 ${maxSlots} 槽` : '关闭 0% · 严格按原提示词执行';
+    rdEl.innerText = enabled ? `${zhLbl} ${pct}% · ${maxSlots} 槽 · ${maxCoords} 维坐标` : '关闭 0% · 严格按原提示词执行';
     rdEl.style.color = !enabled ? '#9ba4b4' : pct >= 68 ? '#fbbf24' : '#34d399';
   }
   if (badge) {
@@ -8375,7 +8375,7 @@ window.onPerturbToggleChange = () => {
     if (sl) sl.value = '45';
   }
   const intensity = pct / 100;
-  syncPerturbUi({ enabled, intensity, leave_blank_prob: enabled ? Math.max(0.15, Math.min(0.9, 0.85 - 0.65 * intensity)) : 1.0, max_slots: enabled ? (pct < 35 ? 1 : pct < 68 ? 2 : pct < 90 ? 3 : 4) : 0 });
+  syncPerturbUi({ enabled, intensity, max_slots: enabled ? (pct < 35 ? 1 : pct < 68 ? 2 : pct < 90 ? 3 : 4) : 0, max_coords: enabled ? (pct < 35 ? 1 : pct < 68 ? 3 : 4) : 0 });
   savePerturbConfig(enabled, intensity, enabled ? `🎲 提示词词块微扰已开启（强度 ${pct}%）` : '🎲 提示词词块微扰已关闭（严格按原词执行）');
 };
 
@@ -8386,7 +8386,7 @@ window.onPerturbSliderInput = (commitNow) => {
   const enabled = pct > 0;
   if (chk) chk.checked = enabled;
   const intensity = pct / 100;
-  syncPerturbUi({ enabled, intensity, leave_blank_prob: enabled ? Math.max(0.15, Math.min(0.9, 0.85 - 0.65 * intensity)) : 1.0, max_slots: enabled ? (pct < 35 ? 1 : pct < 68 ? 2 : pct < 90 ? 3 : 4) : 0 });
+  syncPerturbUi({ enabled, intensity, max_slots: enabled ? (pct < 35 ? 1 : pct < 68 ? 2 : pct < 90 ? 3 : 4) : 0, max_coords: enabled ? (pct < 35 ? 1 : pct < 68 ? 3 : 4) : 0 });
   clearTimeout(_perturbSaveTimer);
   if (commitNow) {
     savePerturbConfig(enabled, intensity);
@@ -8424,8 +8424,15 @@ window.previewPerturbPrompt = async () => {
       const act = c.action === 'leave_blank' ? '留白' : c.action === 'expand_before' ? '前开槽' : c.action === 'expand_after' ? '后开槽' : '前后开槽';
       return `<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:999px;border:1px solid rgba(255,255,255,0.12);font-size:10.5px;color:${col};">${esc(c.original_chunk)} · ${act}</span>`;
     }).join('');
+    const coords = (data.orthogonal_coords || []).map((ax) => {
+      const ic = ax.axis === 'relief_profile' ? '🏔️' : ax.axis === 'orientation_axis' ? '🧭' : ax.axis === 'massing_silhouette' ? '📐' : '🌤️';
+      return `<div style="font-size:10.5px;color:#e2e8f0;background:rgba(167,139,250,0.10);border:1px solid rgba(167,139,250,0.28);border-radius:6px;padding:3px 7px;margin-top:4px;"><span style="color:#c4b5fd;font-weight:600;">${ic} ${esc(ax.axis_label_zh)}：</span>${esc(ax.value_zh)}</div>`;
+    }).join('');
+    const lockedNote = (data.locked_physical_axes || []).length
+      ? `<div style="font-size:10px;color:#9ba4b4;margin-top:4px;">🔒 原词已锁定坐标（自动跳过防冲突）：${esc(data.locked_physical_axes.join(', '))}</div>`
+      : '';
     out.style.display = 'block';
-    out.innerHTML = `<div style="margin-bottom:5px;">${tplHtml}</div><div style="font-size:10.5px;color:var(--ink-2);">seed: <code style="color:#a78bfa;">${data.used_seed}</code> · 开槽 ${data.active_slot_count || 0}/${data.max_slots || 0} · 留白块 ${data.leave_blank_chunk_count || 0}/${data.total_chunks || 0}</div><div style="margin-top:4px;">${tags}</div>`;
+    out.innerHTML = `<div style="margin-bottom:5px;">${tplHtml}</div><div style="font-size:10.5px;color:var(--ink-2);">seed: <code style="color:#a78bfa;">${data.used_seed}</code> · 开槽 ${data.active_slot_count || 0}/${data.max_slots || 0} · 物理坐标 ${(data.orthogonal_coords || []).length}/${data.max_coords || 0}</div><div style="margin-top:4px;">${tags}</div>${coords}${lockedNote}`;
   } catch (e) {
     out.style.display = 'block';
     out.innerText = '预览失败: ' + (e.message || e);

@@ -11,7 +11,7 @@ description: >-
 
 # Ouranos Style · Chinese Architecture — 中式古建与东方园林专精 (v1.1.2 弹性比例·共性归纳·词块微扰版)
 
-面向 **Ouranos v1.1.2 Pro MCP（49 工具）** 的中式古建与东方园林专精技能。本技能强调**一对多共性学习、无词池词块微扰破趋同与比例意识，而非死板查表教条**：开工前可用 `ouranos_template(action="study_cluster", prompt=..., tree_path="east_asian_arch", count=5, preview=true)` 一次观摩随机种子抽选的多个同族样本并提炼共性基因与变化轴（**绝不直接照搬单一模板**），同时默认自动启用 **v1.1.2 无硬词池词块微扰**（在词块前后概率开槽或留白，由模型自主在开槽处扩充非套路的朝代/地形/空间/氛围构思，用户要求严格按原词执行时传 `perturb_prompt=false` 或在 Artismix `🎲` 面板关闭）；所有构造手法（飞檐厚度、椽望层数、斗拱体量、瓦垄起伏、工具选型）都应**随建筑体量、朝代与地域气质弹性缩放**（`east_asian_roof` 与 `audit_chinese` 已在引擎层原生实现 `small_thin_eave` / `medium_single_rafter` / `large_five_layer` 三档默认尺度自适应！），一切以**实图视觉美感、结构逻辑与尺度协调**为最高标准。
+面向 **Ouranos v1.1.2 Pro MCP（49 工具）** 的中式古建与东方园林专精技能。本技能强调**一对多共性学习、无硬词池词块微扰+正交物理坐标破趋同与比例意识，而非死板查表教条**：开工前可用 `ouranos_template(action="study_cluster", prompt=..., tree_path="east_asian_arch", count=5, preview=true)` 一次观摩随机种子抽选的多个同族样本并提炼共性基因与变化轴（**绝不直接照搬单一模板**），同时默认自动启用 **v1.1.2 无硬词池词块微扰 + 正交物理坐标骰子**（原词无损拆块概率开槽/留白，由模型自主在开槽处扩充，并严格遵守抽取的未锁定纯物理坐标 `orthogonal_coords`——如地势平地/孤洲/水巷/陡崖、朝向东/南/西/北/斜向、体量围合/高阁/街巷、时节春夏秋冬——彻底跳出“清一色北崖瀑布”舒适区；用户要求严格按原词执行时传 `perturb_prompt=false` 或在 Artismix `🎲` 面板关闭）；所有构造手法（飞檐厚度、椽望层数、斗拱体量、瓦垄起伏、工具选型）都应**随建筑体量、朝代与地域气质弹性缩放**（`east_asian_roof` 与 `audit_chinese` 已在引擎层原生实现 `small_thin_eave` / `medium_single_rafter` / `large_five_layer` 三档默认尺度自适应！），一切以**实图视觉美感、结构逻辑与尺度协调**为最高标准。
 
 ---
 

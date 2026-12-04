@@ -4708,6 +4708,21 @@ impl PromptPerturbConfig {
         }
     }
 
+    /// Number of pure physical/geometric orthogonal coordinate axes sampled alongside chunk slots.
+    /// Zero hardcoded style/era/motif words — only physical relief, compass orientation, 3D massing & season/light!
+    pub fn effective_coord_count(&self) -> usize {
+        let t = self.intensity.clamp(0.0, 1.0);
+        if !self.enabled || t <= 0.001 {
+            0
+        } else if t < 0.35 {
+            1
+        } else if t < 0.68 {
+            3
+        } else {
+            4
+        }
+    }
+
     pub fn intensity_label(&self) -> &'static str {
         let t = self.intensity.clamp(0.0, 1.0);
         if !self.enabled || t <= 0.001 {
@@ -4731,9 +4746,179 @@ impl PromptPerturbConfig {
             "intensity_label": self.intensity_label(),
             "leave_blank_prob": (self.effective_leave_blank_prob() * 100.0).round() / 100.0,
             "max_slots": self.effective_max_slots(),
-            "mode": "open_llm_self_expansion"
+            "max_coords": self.effective_coord_count(),
+            "mode": "open_llm_self_expansion_with_orthogonal_physical_coords"
         })
     }
+}
+
+#[derive(Clone, Copy)]
+struct PhysicalCoordOpt {
+    code: &'static str,
+    zh: &'static str,
+    en: &'static str,
+}
+
+const PHYS_RELIEF_OPTS: &[PhysicalCoordOpt] = &[
+    PhysicalCoordOpt { code: "flat_ground", zh: "平坦开阔地面（0~2格微差，无陡崖无瀑布）", en: "flat open ground (0-2b relief, no cliffs or waterfalls)" },
+    PhysicalCoordOpt { code: "gentle_terraces", zh: "缓坡微起伏阶地（3~8格温和坡度，无高崖跌瀑）", en: "gentle rolling terraces (3-8b slope, no cliff waterfall)" },
+    PhysicalCoordOpt { code: "water_islet", zh: "环水孤洲/湖心半岛（建筑坐落水中岛礁或三面临水端头）", en: "water-surrounded islet or peninsula (anchored amid open water)" },
+    PhysicalCoordOpt { code: "flat_water_channel", zh: "平缓水岸/平直微弯水巷（两岸平齐无山崖瀑布）", en: "level waterfront channel / twin flat banks (no mountain cliff)" },
+    PhysicalCoordOpt { code: "steep_ridge_cliff", zh: "陡坡山脊/高崖峭壁（15~30+格显著高差）", en: "steep ridge or cliff face (15-30+b vertical drop)" },
+    PhysicalCoordOpt { code: "sunken_basin", zh: "外高内低下沉盆地/台地凹谷（围合聚气地势）", en: "sunken stepped basin / terraced hollow (enclosed outer rim)" },
+];
+
+const PHYS_ORIENT_OPTS: &[PhysicalCoordOpt] = &[
+    PhysicalCoordOpt { code: "south", zh: "主立面朝南（+Z，建筑主体偏北）", en: "primary facade facing South (+Z, massing North)" },
+    PhysicalCoordOpt { code: "east", zh: "主立面朝东（+X，建筑主体偏西）", en: "primary facade facing East (+X, massing West)" },
+    PhysicalCoordOpt { code: "west", zh: "主立面朝西（-X，建筑主体偏东）", en: "primary facade facing West (-X, massing East)" },
+    PhysicalCoordOpt { code: "north", zh: "主立面朝北（-Z，建筑主体偏南）", en: "primary facade facing North (-Z, massing South)" },
+    PhysicalCoordOpt { code: "diagonal_se", zh: "主轴东南 45° 斜向展开（破除正交网格）", en: "diagonal SE 45-deg primary axis (off-grid layout)" },
+    PhysicalCoordOpt { code: "diagonal_sw", zh: "主轴西南 45° 斜向展开（破除正交网格）", en: "diagonal SW 45-deg primary axis (off-grid layout)" },
+];
+
+const PHYS_MASSING_OPTS: &[PhysicalCoordOpt] = &[
+    PhysicalCoordOpt { code: "horizontal_courtyard", zh: "低矮宽广围合院落（内向中庭，高宽比 < 0.5）", en: "low wide enclosed courtyard massing (inward court, H/W < 0.5)" },
+    PhysicalCoordOpt { code: "vertical_tower", zh: "纵深拔起的多层高耸主焦（垂直天际线，高宽比 > 1.1）", en: "tall vertical multi-tier focal massing (vertical skyline, H/W > 1.1)" },
+    PhysicalCoordOpt { code: "linear_street", zh: "沿街/沿巷线性带状连排（紧凑界面与转角巷道）", en: "compact linear street / alley frontage with corner turn" },
+    PhysicalCoordOpt { code: "asymmetric_cluster", zh: "高低错落非对称多体量折角组团（L/U 形主副翼）", en: "asymmetric stepped multi-wing L/U cluster" },
+    PhysicalCoordOpt { code: "spanning_bridge_mass", zh: "跨通道/跨水架空串联式构筑（以跨体/连廊为主轴）", en: "spanning over-channel / elevated gallery-linked composition" },
+    PhysicalCoordOpt { code: "radial_central_pavilion", zh: "中心辐射式多边形/十字开敞独栋焦点（四周通透）", en: "central radial polygonal / cruciform open focal massing" },
+];
+
+const PHYS_SEASON_OPTS: &[PhysicalCoordOpt] = &[
+    PhysicalCoordOpt { code: "spring_morning", zh: "春日清晨（柔和晨光、新绿与浅色早花）", en: "spring morning (soft dawn light, fresh greenery & blossoms)" },
+    PhysicalCoordOpt { code: "summer_noon", zh: "盛夏晴昼（高仰角明影、浓荫深绿高对比）", en: "summer bright noon (crisp high-sun shadows, deep lush foliage)" },
+    PhysicalCoordOpt { code: "autumn_dusk", zh: "深秋黄昏（低角度暖金斜阳、红黄霜叶）", en: "autumn golden dusk (low warm sun, amber & crimson foliage)" },
+    PhysicalCoordOpt { code: "winter_snow", zh: "初冬霁雪（冷白轻雪覆顶、室内暖灯冷暖对比）", en: "crisp winter snow (snow-dusted roofs & warm interior glow)" },
+    PhysicalCoordOpt { code: "rainy_overcast", zh: "烟雨微阴（湿润深色石面青苔、水雾柔光）", en: "misty overcast rain (damp dark stone, moss & soft mist light)" },
+    PhysicalCoordOpt { code: "twilight_lantern", zh: "暮色蓝调（蓝灰微暮天空、暖黄灯火主控焦点）", en: "blue-hour twilight (cool indigo sky, warm architectural glow)" },
+];
+
+/// Detect physical axes explicitly constrained by the user's original prompt so orthogonal
+/// physical dice NEVER contradict locked constraints (e.g., never roll `steep_ridge_cliff` on a waterfront creek brief!).
+fn detect_locked_physical_axes(prompt_lower: &str) -> (HashSet<&'static str>, bool) {
+    let mut locked: HashSet<&'static str> = HashSet::new();
+
+    // 1. Concrete landform / hydrology cues lock `relief_profile` (note: generic meta-word "地形" does NOT lock!)
+    for kw in [
+        "水乡", "弯溪", "临水", "河畔", "溪畔", "运河", "水巷", "孤岛", "湖心", "海滨", "海岸",
+        "悬崖", "峭壁", "陡崖", "峡谷", "平地", "平原", "沙漠", "雪山", "梯田", "山坡", "盆地",
+        "waterfront", "canal", "creek", "river", "island", "islet", "cliff", "canyon", "flat ground",
+        "plain", "desert", "coastal", "hillside", "basin",
+    ] {
+        if prompt_lower.contains(kw) {
+            locked.insert("relief_profile");
+            break;
+        }
+    }
+
+    // 2. Explicit compass facing locks `orientation_axis`
+    for kw in [
+        "坐北朝南", "坐南朝北", "坐西朝东", "坐东朝西", "朝东", "朝西", "朝北", "朝南",
+        "面东", "面西", "面北", "面南", "斜向45", "facing south", "facing north",
+        "facing east", "facing west", "diagonal axis",
+    ] {
+        if prompt_lower.contains(kw) {
+            locked.insert("orientation_axis");
+            break;
+        }
+    }
+
+    // 3. Explicit massing topology locks `massing_silhouette`
+    for kw in [
+        "四合院", "围屋", "土楼", "l形", "l型", "u形", "回字", "八角", "十字形", "连排街",
+        "高塔", "宝塔", "钟塔", "灯塔", "摩天", "courtyard house", "octagonal", "cruciform",
+        "pagoda", "tower", "skyscraper", "rowhouse",
+    ] {
+        if prompt_lower.contains(kw) {
+            locked.insert("massing_silhouette");
+            break;
+        }
+    }
+    // Low explicit story count excludes `vertical_tower` without locking other compatible silhouettes!
+    let low_story_only = ["一层", "单层", "二层", "两层", "平房", "single-story", "one-story", "two-story", "2-story"]
+        .iter()
+        .any(|kw| prompt_lower.contains(kw));
+
+    // 4. Explicit season / weather / time-of-day locks `season_light`
+    for kw in [
+        "春日", "暮春", "初春", "盛夏", "夏日", "深秋", "初秋", "秋意", "冬日", "初冬", "雪景", "残雪", "飘雪",
+        "雨夜", "烟雨", "清晨", "黄昏", "傍晚", "夜景", "夜晚", "月夜",
+        "spring", "summer", "autumn", "fall ", "winter", "snow", "rainy", "overcast", "morning", "dusk", "sunset", "night", "twilight",
+    ] {
+        if prompt_lower.contains(kw) {
+            locked.insert("season_light");
+            break;
+        }
+    }
+
+    (locked, low_story_only)
+}
+
+fn sample_orthogonal_physical_coords(
+    prompt: &str,
+    max_coords: usize,
+    is_cjk: bool,
+    rng: &mut XorShift64,
+) -> (Vec<Value>, Vec<&'static str>, String) {
+    if max_coords == 0 {
+        return (Vec::new(), Vec::new(), String::new());
+    }
+    let plower = prompt.to_lowercase();
+    let (locked, low_story_only) = detect_locked_physical_axes(&plower);
+
+    let all_axes: &[(&str, &str, &str, &[PhysicalCoordOpt])] = &[
+        ("relief_profile", "地势地貌", "Terrain Relief", PHYS_RELIEF_OPTS),
+        ("orientation_axis", "主轴朝向", "Orientation", PHYS_ORIENT_OPTS),
+        ("massing_silhouette", "体量轮廓", "Massing Silhouette", PHYS_MASSING_OPTS),
+        ("season_light", "时节光影", "Season & Light", PHYS_SEASON_OPTS),
+    ];
+
+    let mut unlocked: Vec<(&str, &str, &str, &[PhysicalCoordOpt])> = all_axes
+        .iter()
+        .copied()
+        .filter(|(k, _, _, _)| !locked.contains(k))
+        .collect();
+
+    // Fisher-Yates shuffle unlocked physical axes so lower intensities sample different subsets per seed
+    for i in (1..unlocked.len()).rev() {
+        let j = (rng.next_u64() as usize) % (i + 1);
+        unlocked.swap(i, j);
+    }
+
+    let mut picked_json: Vec<Value> = Vec::new();
+    let mut summary_parts: Vec<String> = Vec::new();
+
+    for (axis_key, lbl_zh, lbl_en, opts) in unlocked.into_iter().take(max_coords) {
+        let filtered: Vec<PhysicalCoordOpt> = opts
+            .iter()
+            .copied()
+            .filter(|o| !(axis_key == "massing_silhouette" && low_story_only && o.code == "vertical_tower"))
+            .collect();
+        if filtered.is_empty() {
+            continue;
+        }
+        let chosen = filtered[(rng.next_u64() as usize) % filtered.len()];
+        if is_cjk {
+            summary_parts.push(format!("{}={}", lbl_zh, chosen.zh));
+        } else {
+            summary_parts.push(format!("{}={}", lbl_en, chosen.en));
+        }
+        picked_json.push(json!({
+            "axis": axis_key,
+            "axis_label_zh": lbl_zh,
+            "axis_label_en": lbl_en,
+            "code": chosen.code,
+            "value_zh": chosen.zh,
+            "value_en": chosen.en
+        }));
+    }
+
+    let mut locked_sorted: Vec<&'static str> = locked.into_iter().collect();
+    locked_sorted.sort_unstable();
+    let summary = summary_parts.join(if is_cjk { "；" } else { "; " });
+    (picked_json, locked_sorted, summary)
 }
 
 struct XorShift64(u64);
@@ -4834,22 +5019,31 @@ pub fn perturb_prompt_chunks(
     let eff_max = max_slots_override
         .map(|v| v.min(6))
         .unwrap_or_else(|| cfg.effective_max_slots());
+    let eff_coords = if !cfg.enabled || eff_max == 0 || eff_blank >= 0.999 {
+        0
+    } else {
+        cfg.effective_coord_count()
+    };
 
     if trimmed.is_empty() || !cfg.enabled || eff_max == 0 || eff_blank >= 0.999 {
         return json!({
             "enabled": cfg.enabled,
-            "mode": "open_llm_self_expansion",
+            "mode": "open_llm_self_expansion_with_orthogonal_physical_coords",
             "perturbation_applied": false,
             "intensity": (cfg.intensity.clamp(0.0, 1.0) * 100.0).round() / 100.0,
             "intensity_pct": (cfg.intensity.clamp(0.0, 1.0) * 100.0).round() as i32,
             "intensity_label": cfg.intensity_label(),
             "leave_blank_prob": (eff_blank * 100.0).round() / 100.0,
             "max_slots": eff_max,
+            "max_coords": 0,
             "active_slot_count": 0,
             "used_seed": used_seed,
             "original_prompt": trimmed,
             "slot_template": trimmed,
             "chunks": [],
+            "orthogonal_coords": [],
+            "locked_physical_axes": [],
+            "physical_coord_summary": "",
             "note": if !cfg.enabled || eff_max == 0 {
                 "Prompt chunk perturbation is disabled (literal prompt preserved verbatim)."
             } else {
@@ -4952,15 +5146,19 @@ pub fn perturb_prompt_chunks(
         slot_template.push_str(sep);
     }
 
+    let (orthogonal_coords, locked_phys, phys_summary) =
+        sample_orthogonal_physical_coords(trimmed, eff_coords, is_cjk, &mut rng);
+
     json!({
         "enabled": true,
-        "mode": "open_llm_self_expansion",
-        "perturbation_applied": active_count > 0,
+        "mode": "open_llm_self_expansion_with_orthogonal_physical_coords",
+        "perturbation_applied": active_count > 0 || !orthogonal_coords.is_empty(),
         "intensity": (cfg.intensity.clamp(0.0, 1.0) * 100.0).round() / 100.0,
         "intensity_pct": (cfg.intensity.clamp(0.0, 1.0) * 100.0).round() as i32,
         "intensity_label": cfg.intensity_label(),
         "leave_blank_prob": (eff_blank * 100.0).round() / 100.0,
         "max_slots": eff_max,
+        "max_coords": eff_coords,
         "total_chunks": n_chunks,
         "active_slot_count": active_count,
         "leave_blank_chunk_count": blank_chunks,
@@ -4968,7 +5166,10 @@ pub fn perturb_prompt_chunks(
         "original_prompt": trimmed,
         "slot_template": slot_template,
         "chunks": chunk_reports,
-        "model_expansion_protocol": "ZERO hardcoded modifier vocabulary is used! YOU (the model) freely invent 1 concise, physically buildable, non-contradictory architectural/spatial/site/material/atmosphere modifier for each active `expand_before` / `expand_after` slot (`【+自拟前修饰】`/`【+自拟后修饰】` or `[+expand before]`/`[+expand after]`) — and leave every `leave_blank` chunk completely untouched! Preserve 100% of original prompt chunks and any user-specified constraints; avoid clichéd defaults."
+        "orthogonal_coords": orthogonal_coords,
+        "locked_physical_axes": locked_phys,
+        "physical_coord_summary": phys_summary,
+        "model_expansion_protocol": "ZERO hardcoded architectural style/era/motif vocabulary is used! (1) YOU (the model) freely invent 1 concise, physically buildable, non-contradictory modifier for each active `expand_before` / `expand_after` slot (`【+自拟前修饰】`/`【+自拟后修饰】`) and leave every `leave_blank` chunk untouched; (2) HONOR the rolled pure physical/geometric `orthogonal_coords` (relief, compass orientation, 3D massing silhouette, season/light — automatically excluding any axis already locked by the user) to genuinely break default cliff+waterfall+south-facing comfort-zone layouts while preserving 100% of the user's original intent!"
     })
 }
 
@@ -5348,14 +5549,15 @@ mod tests {
         assert!(def.enabled);
         assert!((def.intensity - 0.45).abs() < 0.01);
         assert_eq!(def.effective_max_slots(), 2);
+        assert_eq!(def.effective_coord_count(), 3);
         assert!(def.effective_leave_blank_prob() > 0.50 && def.effective_leave_blank_prob() < 0.62);
 
-        // 2. ZH lossless chunking + deterministic seed reproducibility + zero hardcoded words
+        // 2. ZH lossless chunking + deterministic seed reproducibility + zero hardcoded words + locked physical axis guard
         let zh_prompt = "江南水乡，临水二层茶楼与青石小拱桥";
         let r1 = perturb_prompt_chunks(zh_prompt, &def, Some(777), None, None);
         let r2 = perturb_prompt_chunks(zh_prompt, &def, Some(777), None, None);
-        assert_eq!(r1, r2, "Identical seed must produce deterministic slot template");
-        assert_eq!(r1["mode"], "open_llm_self_expansion");
+        assert_eq!(r1, r2, "Identical seed must produce deterministic slot template + orthogonal coords");
+        assert_eq!(r1["mode"], "open_llm_self_expansion_with_orthogonal_physical_coords");
         assert_eq!(r1["perturbation_applied"], true);
         let tpl = r1["slot_template"].as_str().unwrap();
         // Original chunks preserved 100% verbatim!
@@ -5363,6 +5565,39 @@ mod tests {
         // Only open slot markers added, never hardcoded style words!
         let stripped = tpl.replace("【+自拟前修饰】", "").replace("【+自拟后修饰】", "");
         assert_eq!(stripped, zh_prompt, "Removing open slot markers must reconstruct original prompt 100% losslessly!");
+        // Waterfront detailed prompt must lock `relief_profile` and NEVER roll `vertical_tower` for a 2-story teahouse!
+        let locked_zh: Vec<&str> = r1["locked_physical_axes"].as_array().unwrap().iter().filter_map(|v| v.as_str()).collect();
+        assert!(locked_zh.contains(&"relief_profile"), "Waterfront prompt must lock relief_profile, got {:?}", locked_zh);
+        for s in 1..=30u64 {
+            let rr = perturb_prompt_chunks(zh_prompt, &PromptPerturbConfig { enabled: true, intensity: 0.90 }, Some(s), None, None);
+            for c in rr["orthogonal_coords"].as_array().unwrap() {
+                assert_ne!(c["axis"], "relief_profile", "Must never override user-locked waterfront relief!");
+                assert_ne!(c["code"], "vertical_tower", "Must never roll vertical_tower for explicit 2-story teahouse!");
+            }
+        }
+
+        // 2b. Open Chinese prompt unlocks ALL 4 physical axes (meta-word '地形' must NOT lock relief_profile!)
+        let open_prompt = "建造一座 96×96 的中式传统建筑及其周边环境，风格、朝代、地形、布局与色彩完全由你决定。";
+        let mut reliefs = HashSet::new();
+        let mut orients = HashSet::new();
+        let mut seasons = HashSet::new();
+        for s in 1..=25u64 {
+            let ro = perturb_prompt_chunks(open_prompt, &def, Some(s), None, None);
+            assert!(ro["locked_physical_axes"].as_array().unwrap().is_empty(), "Open prompt must have 0 locked physical axes!");
+            assert_eq!(ro["orthogonal_coords"].as_array().unwrap().len(), 3, "Balanced 45% must roll 3 physical coords on open prompt!");
+            for c in ro["orthogonal_coords"].as_array().unwrap() {
+                let code = c["code"].as_str().unwrap().to_string();
+                match c["axis"].as_str().unwrap() {
+                    "relief_profile" => { reliefs.insert(code); }
+                    "orientation_axis" => { orients.insert(code); }
+                    "season_light" => { seasons.insert(code); }
+                    _ => {}
+                }
+            }
+        }
+        assert!(reliefs.len() >= 4, "Open prompt must diversify terrain reliefs across seeds (breaking cliff+waterfall collapse!), got {:?}", reliefs);
+        assert!(orients.len() >= 4, "Open prompt must diversify compass orientations, got {:?}", orients);
+        assert!(seasons.len() >= 4, "Open prompt must diversify seasons/lighting, got {:?}", seasons);
 
         // 3. Multi-seed divergence across 20 runs
         let mut unique_tpls = HashSet::new();
@@ -5383,16 +5618,19 @@ mod tests {
             .replace(" [+expand after]", "");
         assert_eq!(en_stripped, en_prompt);
 
-        // 5. Disabled / 0% intensity / leave_blank=1.0 preserve literal prompt verbatim
+        // 5. Disabled / 0% intensity / leave_blank=1.0 preserve literal prompt verbatim & roll 0 physical coords
         let off = perturb_prompt_chunks(zh_prompt, &PromptPerturbConfig { enabled: false, intensity: 0.45 }, Some(123), None, None);
         assert_eq!(off["perturbation_applied"], false);
         assert_eq!(off["slot_template"], zh_prompt);
+        assert!(off["orthogonal_coords"].as_array().unwrap().is_empty());
         let zero = perturb_prompt_chunks(zh_prompt, &PromptPerturbConfig { enabled: true, intensity: 0.0 }, Some(123), None, None);
         assert_eq!(zero["perturbation_applied"], false);
         assert_eq!(zero["slot_template"], zh_prompt);
+        assert!(zero["orthogonal_coords"].as_array().unwrap().is_empty());
         let all_blank = perturb_prompt_chunks(zh_prompt, &def, Some(123), Some(1.0), None);
         assert_eq!(all_blank["perturbation_applied"], false);
         assert_eq!(all_blank["slot_template"], zh_prompt);
+        assert!(all_blank["orthogonal_coords"].as_array().unwrap().is_empty());
 
         // 6. Seeded study_detail_cluster rotates starting anchor across seeds
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));

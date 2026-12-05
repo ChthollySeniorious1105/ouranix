@@ -46,26 +46,27 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8], keep_bak: bool) -> Result<()
             if let Ok(bf) = fs::OpenOptions::new().write(true).open(&bak_tmp) {
                 let _ = bf.sync_all();
             }
-            if fs::rename(&bak_tmp, &bak_path).is_err() {
-                let _ = fs::remove_file(&bak_path);
-                let _ = fs::rename(&bak_tmp, &bak_path);
+            for attempt in 0..3u32 {
+                if fs::rename(&bak_tmp, &bak_path).is_ok() {
+                    break;
+                }
+                if attempt + 1 < 3 {
+                    std::thread::sleep(std::time::Duration::from_millis(10 * (attempt as u64 + 1)));
+                }
             }
+            let _ = fs::remove_file(&bak_tmp);
         }
     }
+    // Note: std::fs::rename uses rename(2) on Unix and MoveFileExW(MOVEFILE_REPLACE_EXISTING) on Windows.
+    // Never unlink `path` before rename succeeds: retrying rename directly avoids creating a data-loss window
+    // on transient Windows Defender / indexer sharing locks.
     let mut last_err: Option<std::io::Error> = None;
-    for attempt in 0..4u32 {
+    for attempt in 0..5u32 {
         match fs::rename(&tmp_path, path) {
             Ok(()) => return Ok(()),
             Err(e) => {
-                // On Windows, replacing an existing file via fs::rename may fail (or hit transient AV lock).
-                if path.is_file() {
-                    let _ = fs::remove_file(path);
-                    if fs::rename(&tmp_path, path).is_ok() {
-                        return Ok(());
-                    }
-                }
                 last_err = Some(e);
-                if attempt + 1 < 4 {
+                if attempt + 1 < 5 {
                     std::thread::sleep(std::time::Duration::from_millis(15 * (attempt as u64 + 1)));
                 }
             }

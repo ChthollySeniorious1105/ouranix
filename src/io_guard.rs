@@ -307,18 +307,26 @@ pub fn resolve_confined_existing_file(root: &Path, untrusted_filename: &str) -> 
     Ok(canon_cand)
 }
 
-/// Sanitize a single-line Minecraft resource location / entity identifier (`minecraft:lantern`, `modid:path/item`).
+/// Sanitize a single-line Minecraft resource location / entity identifier (`minecraft:lantern`, `modid:path/item`),
+/// allowing at most a single namespace `:` separator.
 pub fn sanitize_mc_resource_id(raw: &str, fallback: &str) -> String {
-    let clean: String = raw
-        .trim()
-        .to_ascii_lowercase()
-        .chars()
-        .filter(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-' | '.' | '/' | ':'))
-        .collect();
-    if clean.is_empty() || clean == ":" {
+    let mut out = String::with_capacity(raw.len());
+    let mut seen_colon = false;
+    for c in raw.trim().to_ascii_lowercase().chars() {
+        if c == ':' {
+            if !seen_colon && !out.is_empty() {
+                seen_colon = true;
+                out.push(':');
+            }
+        } else if c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-' | '.' | '/') {
+            out.push(c);
+        }
+    }
+    let trimmed = out.trim_end_matches(':');
+    if trimmed.is_empty() {
         fallback.to_string()
     } else {
-        clean
+        trimmed.to_string()
     }
 }
 

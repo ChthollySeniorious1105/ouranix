@@ -56,7 +56,7 @@ description: >-
 - Ogee 尖顶/歪翘顶：`build_structure(kind="parametric_roof", footprint="polygon"|"ellipse"|"rect", roof_type="pyramid"|"hip_and_gable", profile="ogee"|"concave", curvature=0.42, inflection=0.52, corner_lift=4, auto_subblocks=true)`；
 - 花窗穹顶/尖弧拱：`parametric_vault(vault_type="dome"|"ribbed"|"rose_tracery", arch_profile="ogee"|"elliptical", oculus_radius=3)`；旋梯楼板：`interior_structure(floor_height=5, bay_size=4, stair_type="spiral")`；
 - 偏轴小屋/树冠桥：`build_rotated(yaw=22.5, watertight=true, anti_alias=true)`；螺旋树枝/弧烟囱/藤桥：`sculpt_curve(curve_type="catmull_rom"|"bezier"|"helix", loft_bounds=[...])`；
-- CIELAB 受光涂装：`replace_blocks(solve_palette_only=true)` → `gradient_mode="directional_light"|"baked_ao", only_exposed=true`；活树根塔与晶簇用 `eval_sculpt`（Rhai）或 `scripts/ovox_studio.py`。
+- CIELAB 受光涂装：`replace_blocks(solve_palette_only=true)` → `gradient_mode="directional_light"|"baked_ao", only_exposed=true`；活树根塔与晶簇用 `eval_sculpt`（Rhai）或 `scripts/ouranix_canvas.py`。
 
 **6 大致命反模式**：
 1. ❌ 正交方盒与笔直三角板顶充当精灵/童话屋（灵魂在 S 曲线、反曲翘檐与偏轴穿插）；
@@ -79,4 +79,4 @@ description: >-
 | :--- | :--- | :--- |
 | **奇幻有机解剖与室内精雕** | 拆解 Ogee 尖顶、活巨树、歪斜翘檐、弧烟囱、蘑菇屋、浮岛与家具前（**必读**） | [references/architecture-anatomy.md](./references/architecture-anatomy.md) |
 | **Ouranix 工具与 Rhai 配方** | 调用参数化工具、受光涂装与活树根塔/晶簇脚本前（**必读**） | [references/ouranix-recipes.md](./references/ouranix-recipes.md) |
-| **Python 高速体素流** | 程序化生成精灵树冠城邦或多岛星群时 | [scripts/ovox_studio.py](./scripts/ovox_studio.py) |
+| **Python 高速体素流** | 程序化生成精灵树冠城邦或多岛星群时 | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |

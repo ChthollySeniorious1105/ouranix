@@ -54,7 +54,7 @@ description: >-
 - 洋葱顶/反曲亭顶：`build_structure(kind="parametric_roof", footprint="ellipse"|"polygon", profile="onion"|"ogee", curvature=0.95, roof="prismarine_bricks", trim="gold_block", auto_subblocks=true)`；
 - 帆拱穹顶/马蹄拱廊/花窗：`parametric_vault(vault_type="dome"|"barrel"|"rose_tracery", arch_profile="horseshoe"|"ogee"|"semicircular", oculus_radius=2.0)`；
 - 斜向巴扎/沙漠渡槽：`build_rotated(yaw=30, watertight=true, anti_alias=true)` + `sculpt_curve(curve_type="catmull_rom", cross_section="arch_rib", support_pillars_every=7)`；
-- 烈日暖金与冷影：`replace_blocks(solve_palette_only=true)` → `gradient_mode="directional_light", sun_dir=[0.6,0.7,0.35], only_exposed=true`；*Muqarnas* 门龛与瓜棱穹顶用 `eval_sculpt`（Rhai）或 `scripts/ovox_studio.py`。
+- 烈日暖金与冷影：`replace_blocks(solve_palette_only=true)` → `gradient_mode="directional_light", sun_dir=[0.6,0.7,0.35], only_exposed=true`；*Muqarnas* 门龛与瓜棱穹顶用 `eval_sculpt`（Rhai）或 `scripts/ouranix_canvas.py`。
 
 **6 大致命反模式**：
 1. ❌ 纯单色平面砂岩盒（必设 `3~5` 格深凹 *Iwan* 阴龛、拱廊退台与松石/青金釉带）；
@@ -77,4 +77,4 @@ description: >-
 | :--- | :--- | :--- |
 | **建筑解剖与室内精装** | [references/architecture-anatomy.md](./references/architecture-anatomy.md) | 洋葱顶与帆拱剖面、宣礼塔、三大拱券、*Iwan* 叠涩、花窗、水院与 1.21.11 室内 |
 | **Ouranix 工具与 Rhai 配方** | [references/ouranix-recipes.md](./references/ouranix-recipes.md) | JSON 参数模板、*Muqarnas* *Iwan* 与瓜棱洋葱顶 Rhai 脚本及按需展示实体 |
-| **高速 Python 体素库** | [scripts/ovox_studio.py](./scripts/ovox_studio.py) | 大型丝路崖壁古城/四分水院宫殿群的 `OvoxCanvas` 写入工具 |
+| **高速 Python 体素库** | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) | 大型丝路崖壁古城/四分水院宫殿群的 `OuranixCanvas` 写入工具 |

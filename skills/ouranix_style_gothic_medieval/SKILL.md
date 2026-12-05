@@ -60,7 +60,7 @@ description: >-
 - 陡坡双坡顶/八角尖塔：`build_structure(kind="parametric_roof", roof_type="gable"|"pyramid"|"hip_and_gable", profile="concave"|"linear", curvature=0.30, overhang=2, auto_subblocks=true)`；
 - 肋架拱/扇形拱/玫瑰窗：`parametric_vault(vault_type="ribbed"|"fan"|"rose_tracery", arch_profile="pointed", sharpness=0.72)`；旋梯楼板：`interior_structure(floor_height=6, bay_size=5, stair_type="spiral")`；
 - 斜向城墙/半木屋/吊桥：`build_rotated(yaw=30, watertight=true, anti_alias=true)`；飞扶壁石肋放样：`sculpt_curve(curve_type="bezier"|"catmull_rom", loft_bounds=[...])`；
-- 烘培涂装与精雕：`replace_blocks(solve_palette_only=true)` → `gradient_mode="baked_ao", only_exposed=true`；小尖饰与堞口吊闸用 `eval_sculpt`（Rhai）或 `scripts/ovox_studio.py`。
+- 烘培涂装与精雕：`replace_blocks(solve_palette_only=true)` → `gradient_mode="baked_ao", only_exposed=true`；小尖饰与堞口吊闸用 `eval_sculpt`（Rhai）或 `scripts/ouranix_canvas.py`。
 
 **6 大致命反模式**：
 1. ❌ 高哥特错用低矮半圆拱（尖券高宽比须 `>= 1.8:1`）；
@@ -83,4 +83,4 @@ description: >-
 | :--- | :--- | :--- |
 | **建筑解剖与室内精雕** | 拆解哥特尖券、飞扶壁、扇形拱、半木悬挑、城堡堞口与室内前（**必读**） | [references/architecture-anatomy.md](./references/architecture-anatomy.md) |
 | **Ouranix 工具与 Rhai 配方** | 调用参数化工具、斜转、涂装与飞扶壁/吊闸脚本前（**必读**） | [references/ouranix-recipes.md](./references/ouranix-recipes.md) |
-| **Python 高速体素流** | 程序化生成中世纪错落城镇或递归哥特花格时 | [scripts/ovox_studio.py](./scripts/ovox_studio.py) |
+| **Python 高速体素流** | 程序化生成中世纪错落城镇或递归哥特花格时 | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |

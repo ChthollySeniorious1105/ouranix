@@ -64,14 +64,14 @@ description: >-
 | **Ouranix 49 工具实战选型** | 查工具参数、版本差异、资产库与 Python OVOX 避坑前 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
 | **参考图识图与校核** | 用户提供参考图/概念画/截图复刻时 | [references/reference-vision-protocol.md](./references/reference-vision-protocol.md) |
 | **主奇观与高阶构图** | 提升地标视觉张力与单镜头戏剧性时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
-| **Python OVOX 辅助库** | 编写高精度色阶渐变与程序化脚本时 | [scripts/ovox_studio.py](./scripts/ovox_studio.py) |
+| **Python OVOX 辅助库** | 编写高精度色阶渐变与程序化脚本时 | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |
 
 ---
 
 ## 色彩流创作 5 步工作流
 
 1. **Step 0 · 色彩剧本与情绪氛围**：先定主色相流向、明度分布（60/30/10）与体块剪影；新建独立 `world_id`。
-2. **Step 1 · 体块与曲线骨架**：用 `parametric_roof` / `parametric_vault` / `build_rotated` / `sculpt_curve(loft_bounds=...)` / `eval_sculpt` 或 `OvoxCanvas` 搭出错落张力骨架，**立刻拍 `quality="vanilla"` 验剪影**。
+2. **Step 1 · 体块与曲线骨架**：用 `parametric_roof` / `parametric_vault` / `build_rotated` / `sculpt_curve(loft_bounds=...)` / `eval_sculpt` 或 `OuranixCanvas` 搭出错落张力骨架，**立刻拍 `quality="vanilla"` 验剪影**。
 3. **Step 2 · 多段混色与烘培光影**：用 `replace_blocks(gradient_mode="baked_ao"|"directional_light"|"vertical", gradient_jitter=0.28, mask=...)` 或 Rhai/Python 为墙面/屋顶/山石涂装 4~7 阶连续色带，**用 `quality="vanilla"` 验色阶是否干净高级**。
 4. **Step 3 · 画意植被、微雕与克制展示实体**：种下受光分层树冠、反重力草花垂藤与锁链/灯笼/按钮微雕，在视觉焦点按 `tag` 添置 `ouranix_spawn_display_entities`（按需附隐形展示框/盔甲架 `.mcfunction`）。
 5. **Step 4 · 双模式验收、异步出片与交付**：

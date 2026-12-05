@@ -161,7 +161,7 @@ pub(super) async fn catch_panic_middleware(req: Request, next: Next) -> Response
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({
                     "ok": false,
-                    "error": format!("Internal server error (recovered from panic): {}", msg)
+                    "error": "Internal server error (request recovered safely; see server logs for details)."
                 })),
             )
                 .into_response()
@@ -189,17 +189,24 @@ pub(super) async fn security_and_cors_middleware(
 
     // 1. Host header check (prevents DNS rebinding attacks against local 127.0.0.1 engine)
     if !st.allow_remote {
-        if let Some(raw_host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) {
-            let host = extract_host_name(raw_host);
-            if !host.is_empty() && !is_local_hostname(&host) {
+        if let Some(raw_host_val) = headers.get(header::HOST) {
+            let raw_host_opt = raw_host_val.to_str().ok();
+            let is_valid_local = raw_host_opt
+                .map(|s| {
+                    let host = extract_host_name(s);
+                    !host.is_empty() && is_local_hostname(&host)
+                })
+                .unwrap_or(false);
+            if !is_valid_local {
+                let raw_disp = raw_host_opt.unwrap_or("<non-utf8>");
                 drain_small_body(req).await;
                 return (
                     StatusCode::FORBIDDEN,
                     Json(json!({
                         "ok": false,
                         "error": format!(
-                            "Blocked non-local Host '{}'. Ouranix defaults to local-only mode; restart with `--allow-remote` to permit remote access.",
-                            raw_host
+                            "Blocked non-local Host '{}'. Ouranix defaults to local-only mode (127.0.0.1 / localhost / ::1); restart with `--allow-remote` to permit remote access.",
+                            raw_disp
                         )
                     })),
                 )
@@ -208,73 +215,121 @@ pub(super) async fn security_and_cors_middleware(
         }
     }
 
-    // 2. Origin header check (blocks arbitrary external websites from calling local /mcp or /api/*)
-    let incoming_origin = headers
-        .get(header::ORIGIN)
+    // 2. Origin header check (blocks arbitrary external websites from calling /mcp or /api/*)
+    // Even with `--allow-remote`, if no `--auth-token` is set we STILL block arbitrary third-party
+    // cross-origin browser requests (allowing only loopback or same-origin Host requests).
+    let req_host = headers
+        .get(header::HOST)
         .and_then(|v| v.to_str().ok())
-        .map(|s| s.trim().to_string());
-    if let Some(ref orig) = incoming_origin {
-        if !st.allow_remote {
-            let ok_local = extract_origin_host(orig)
-                .map(|h| is_local_hostname(&h))
-                .unwrap_or(false);
-            if !ok_local {
-                drain_small_body(req).await;
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({
-                        "ok": false,
-                        "error": format!(
-                            "Blocked cross-origin browser request from '{}'. Restart with `--allow-remote` to allow non-local origins.",
-                            orig
-                        )
-                    })),
-                )
-                    .into_response();
-            }
+        .map(extract_host_name)
+        .unwrap_or_default();
+    let has_auth_token = st
+        .auth_token
+        .as_deref()
+        .map(|t| !t.is_empty())
+        .unwrap_or(false);
+    if let Some(raw_orig_val) = headers.get(header::ORIGIN) {
+        let raw_orig_opt = raw_orig_val.to_str().ok().map(str::trim);
+        let orig_host = raw_orig_opt.and_then(extract_origin_host);
+        let origin_allowed = match orig_host.as_deref() {
+            Some(oh) if is_local_hostname(oh) => true,
+            Some(oh) if st.allow_remote && has_auth_token => true,
+            Some(oh) if st.allow_remote && !req_host.is_empty() && oh == req_host => true,
+            _ => false,
+        };
+        if !origin_allowed {
+            let orig_disp = raw_orig_opt.unwrap_or("<non-utf8>");
+            drain_small_body(req).await;
+            let hint = if st.allow_remote {
+                "Configure `--auth-token` to allow cross-origin remote browser requests."
+            } else {
+                "Restart with `--allow-remote --auth-token <SECRET>` to allow non-local origins."
+            };
+            let mut resp = (
+                StatusCode::FORBIDDEN,
+                Json(json!({
+                    "ok": false,
+                    "error": format!(
+                        "Blocked cross-origin browser request from '{}'. {}",
+                        orig_disp, hint
+                    )
+                })),
+            )
+                .into_response();
+            apply_security_headers(resp.headers_mut());
+            return resp;
         }
     }
 
     // 3. Optional `--auth-token` enforcement on protected routes (preflight OPTIONS passes cleanly)
-    let mut set_auth_cookie: Option<String> = None;
     if let Some(ref expected_token) = st.auth_token {
         if !expected_token.is_empty() && method != Method::OPTIONS {
             let is_public_static = path == "/"
                 || path == "/manual"
                 || path == "/studio.css"
+                || path == "/api/auth/session"
                 || path.starts_with("/js/")
                 || path.starts_with("/vendor/")
                 || path.starts_with("/assets/");
             if is_public_static {
-                if let Some(ref q) = query {
-                    if let Some(tok) = extract_query_param(q, "token") {
-                        if constant_time_eq(&tok, expected_token) {
-                            set_auth_cookie = Some(tok);
+                // If user visits `/?token=<SECRET>` (or `/manual?token=<SECRET>`), immediately set
+                // the HttpOnly cookie and issue a 303 redirect stripping `?token=` from the URL bar,
+                // browser history, and Referer header.
+                if (path == "/" || path == "/manual") && method == Method::GET {
+                    if let Some(ref q) = query {
+                        if let Some(tok) = extract_query_param(q, "token") {
+                            if constant_time_eq(&tok, expected_token) {
+                                let cookie_val = format!(
+                                    "ouranix_token={}; Path=/; HttpOnly; SameSite=Lax",
+                                    tok
+                                );
+                                let mut resp = StatusCode::SEE_OTHER.into_response();
+                                if let Ok(loc) = HeaderValue::from_str(&path) {
+                                    resp.headers_mut().insert(header::LOCATION, loc);
+                                }
+                                if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
+                                    resp.headers_mut().append(header::SET_COOKIE, hv);
+                                }
+                                resp.headers_mut().insert(
+                                    header::CACHE_CONTROL,
+                                    HeaderValue::from_static("no-store"),
+                                );
+                                apply_security_headers(resp.headers_mut());
+                                return resp;
+                            }
                         }
                     }
                 }
             } else if !request_has_valid_token(&headers, query.as_deref(), expected_token) {
                 drain_small_body(req).await;
-                return (
+                let mut resp = (
                     StatusCode::UNAUTHORIZED,
                     Json(json!({
                         "ok": false,
-                        "error": "Unauthorized: missing or invalid Ouranix auth token (supply `Authorization: Bearer <token>`, `X-Ouranix-Token`, or `?token=<token>`)."
+                        "error": "Unauthorized: missing or invalid Ouranix auth token (supply `Authorization: Bearer <token>`, `X-Ouranix-Token`, or login via `POST /api/auth/session`)."
                     })),
                 )
                     .into_response();
+                apply_security_headers(resp.headers_mut());
+                return resp;
             }
         }
     }
 
     let mut resp = next.run(req).await;
-    if let Some(tok) = set_auth_cookie {
-        let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", tok);
-        if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
-            resp.headers_mut().append(header::SET_COOKIE, hv);
-        }
-    }
+    apply_security_headers(resp.headers_mut());
     resp
+}
+
+pub(super) fn apply_security_headers(headers: &mut HeaderMap) {
+    headers.entry(header::X_CONTENT_TYPE_OPTIONS).or_insert_with(|| HeaderValue::from_static("nosniff"));
+    headers.entry(header::REFERRER_POLICY).or_insert_with(|| HeaderValue::from_static("no-referrer"));
+    headers.entry(header::X_FRAME_OPTIONS).or_insert_with(|| HeaderValue::from_static("DENY"));
+    headers.entry(header::CONTENT_SECURITY_POLICY).or_insert_with(|| {
+        HeaderValue::from_static(
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        )
+    });
 }
 
 
@@ -285,12 +340,25 @@ pub(super) fn cors_headers_for(st: &AppState, req_headers: &HeaderMap) -> Header
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    let req_host = req_headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .map(extract_host_name)
+        .unwrap_or_default();
+    let has_auth_token = st
+        .auth_token
+        .as_deref()
+        .map(|t| !t.is_empty())
+        .unwrap_or(false);
 
     if let Some(orig) = incoming_origin {
-        let allowed = st.allow_remote
-            || extract_origin_host(orig)
-                .map(|host| is_local_hostname(&host))
-                .unwrap_or(false);
+        let allowed = extract_origin_host(orig)
+            .map(|orig_host| {
+                is_local_hostname(&orig_host)
+                    || (st.allow_remote && has_auth_token)
+                    || (st.allow_remote && !req_host.is_empty() && orig_host == req_host)
+            })
+            .unwrap_or(false);
         if allowed {
             if let Ok(hv) = HeaderValue::from_str(orig) {
                 h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, hv);

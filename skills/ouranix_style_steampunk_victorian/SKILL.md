@@ -53,7 +53,7 @@ description: >-
 - 温室穹顶/12刻表盘：`parametric_vault(vault_type="dome"|"rose_tracery", arch_profile="semicircular", sides=12, web="light_gray_stained_glass", rib="polished_deepslate")`；
 - 斜向高架桥/引擎短舱：`build_rotated(kind="bridge_span"|"pitched_hall"|"cylinder", yaw=25, watertight=true, anti_alias=true)`；
 - 弯曲铜管/悬链锚索：`sculpt_curve(curve_type="catmull_rom"|"catenary", cross_section="circle" | loft_bounds=[...])`；
-- 氧化烟熏涂装与机械精雕：`replace_blocks(solve_palette_only=true)` → `gradient_mode="baked_ao", only_exposed=true`；立体齿轮与 3:1 飞艇用 `eval_sculpt`（Rhai）或 `scripts/ovox_studio.py`。
+- 氧化烟熏涂装与机械精雕：`replace_blocks(solve_palette_only=true)` → `gradient_mode="baked_ao", only_exposed=true`；立体齿轮与 3:1 飞艇用 `eval_sculpt`（Rhai）或 `scripts/ouranix_canvas.py`。
 
 **6 大致命反模式**：
 1. ❌ 裸平红铜方盒（必用深色铸铁肋骨分模数、加铆钉天桥与烟熏压暗）；
@@ -76,4 +76,4 @@ description: >-
 | :--- | :--- | :--- |
 | **建筑解剖与室内精装** | [references/architecture-anatomy.md](./references/architecture-anatomy.md) | 孟莎顶、铸铁穹顶、四级管网、锅炉烟羽、立体齿轮、飞艇船坞与 1.21.11 室内 |
 | **Ouranix 工具与 Rhai 配方** | [references/ouranix-recipes.md](./references/ouranix-recipes.md) | JSON 参数模板、3D 齿轮与齐柏林飞艇 Rhai 脚本及按需展示实体 |
-| **高速 Python 体素库** | [scripts/ovox_studio.py](./scripts/ovox_studio.py) | 大型维多利亚工业城/船坞群的 `OvoxCanvas` 写入工具 |
+| **高速 Python 体素库** | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) | 大型维多利亚工业城/船坞群的 `OuranixCanvas` 写入工具 |

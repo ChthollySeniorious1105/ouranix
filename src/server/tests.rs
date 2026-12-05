@@ -147,18 +147,28 @@ mod brush_tests {
             let _ = axum::serve(listener, app).await;
         });
 
-        // 1. DNS Rebinding Host header -> 403 Forbidden
+        // 1. DNS Rebinding Host header (including subdomains like *.localhost and empty Host) -> 403 Forbidden
         let r_host = send_raw_http(addr, "GET /mcp HTTP/1.1\r\nHost: evil.attacker.example:7860\r\nConnection: close\r\n\r\n").await;
         assert!(r_host.starts_with("HTTP/1.1 403"), "Non-local Host must be 403: {}", r_host);
+        let r_sub = send_raw_http(addr, "GET /mcp HTTP/1.1\r\nHost: evil.localhost:7860\r\nConnection: close\r\n\r\n").await;
+        assert!(r_sub.starts_with("HTTP/1.1 403"), "Subdomain *.localhost Host must be 403: {}", r_sub);
+        let r_empty = send_raw_http(addr, "GET /mcp HTTP/1.1\r\nHost: \r\nConnection: close\r\n\r\n").await;
+        assert!(r_empty.starts_with("HTTP/1.1 403"), "Empty Host header must be 403: {}", r_empty);
+        assert!(!super::super::security::is_local_hostname("sub.localhost"));
 
         // 2. Cross-site browser Origin header -> 403 Forbidden
         let r_orig = send_raw_http(addr, &format!("POST /mcp HTTP/1.1\r\nHost: {}\r\nOrigin: https://evil.example\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}", addr)).await;
         assert!(r_orig.starts_with("HTTP/1.1 403"), "Cross-site Origin must be 403: {}", r_orig);
 
-        // 3. Legitimate local non-browser MCP client (no Origin) -> 200 OK and NO wildcard `*` CORS!
+        // 3. Legitimate local non-browser MCP client (no Origin) -> 200 OK, NO wildcard `*` CORS, and strict CSP/security headers!
         let r_ok = send_raw_http(addr, &format!("GET /mcp HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr)).await;
         assert!(r_ok.starts_with("HTTP/1.1 200"), "Local GET /mcp must succeed: {}", r_ok);
-        assert!(!r_ok.to_lowercase().contains("access-control-allow-origin: *"), "Must NEVER return wildcard CORS *: {}", r_ok);
+        let r_ok_lc = r_ok.to_lowercase();
+        assert!(!r_ok_lc.contains("access-control-allow-origin: *"), "Must NEVER return wildcard CORS *: {}", r_ok);
+        assert!(r_ok_lc.contains("content-security-policy:"), "Must emit CSP header: {}", r_ok);
+        assert!(r_ok_lc.contains("x-content-type-options: nosniff"), "Must emit nosniff header: {}", r_ok);
+        assert!(r_ok_lc.contains("x-frame-options: deny"), "Must emit X-Frame-Options: DENY: {}", r_ok);
+        assert!(r_ok_lc.contains("referrer-policy: no-referrer"), "Must emit Referrer-Policy: no-referrer: {}", r_ok);
 
         // 4. Local browser Origin preflight -> 204 No Content reflecting exact localhost origin
         let r_opt = send_raw_http(addr, &format!("OPTIONS /mcp HTTP/1.1\r\nHost: {}\r\nOrigin: http://localhost:7860\r\nConnection: close\r\n\r\n", addr)).await;
@@ -189,13 +199,50 @@ mod brush_tests {
         assert!(r_auth.starts_with("HTTP/1.1 200"), "Remote with valid Bearer token must succeed: {}", r_auth);
         assert!(r_auth.to_lowercase().contains("access-control-allow-origin: https://studio.internal"), "Must reflect allowed remote origin: {}", r_auth);
 
-        // 3. Static `/` with `?token=` sets HttpOnly cookie for seamless browser UI auth
+        // 3. Static `/` with `?token=` immediately redirects (303 See Other -> `/`) with HttpOnly cookie & no-store
+        //    so `?token=` never persists in the URL bar, browser history, or Referer header!
         let r_ui = send_raw_http(addr, "GET /?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
-        assert!(r_ui.starts_with("HTTP/1.1 200"), "Static / with token must succeed: {}", r_ui);
-        assert!(r_ui.to_lowercase().contains("set-cookie: ouranix_token=s3cr3t-tok"), "Must set auth cookie: {}", r_ui);
+        let r_ui_lc = r_ui.to_lowercase();
+        assert!(r_ui.starts_with("HTTP/1.1 303"), "Static /?token= must 303-redirect to strip token from URL: {}", r_ui);
+        assert!(r_ui_lc.contains("location: /"), "Must redirect to clean /: {}", r_ui);
+        assert!(r_ui_lc.contains("set-cookie: ouranix_token=s3cr3t-tok"), "Must set auth cookie: {}", r_ui);
+        assert!(r_ui_lc.contains("cache-control: no-store"), "Must disable caching on token redirect: {}", r_ui);
+
+        // 4. POST /api/auth/session sets HttpOnly cookie cleanly without putting token in any URL
+        let sess_body = r#"{"token":"s3cr3t-tok"}"#;
+        let r_sess = send_raw_http(
+            addr,
+            &format!(
+                "POST /api/auth/session HTTP/1.1\r\nHost: lan-box.internal:7860\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                sess_body.len(),
+                sess_body
+            ),
+        ).await;
+        assert!(r_sess.starts_with("HTTP/1.1 200"), "POST /api/auth/session with valid token must succeed: {}", r_sess);
+        assert!(r_sess.to_lowercase().contains("set-cookie: ouranix_token=s3cr3t-tok"), "Session login must set HttpOnly cookie: {}", r_sess);
 
         srv.abort();
         let _ = fs::remove_dir_all(&tmp);
+
+        // 5. `--allow-remote` WITHOUT `--auth-token` must STILL block arbitrary cross-origin browser requests!
+        let tmp2 = std::env::temp_dir().join(format!("ouranix_sec_remote_notok_{}", now_unix()));
+        let st2 = make_security_state(true, None, &tmp2);
+        let app2 = build_router(st2);
+        let l2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr2 = l2.local_addr().unwrap();
+        let srv2 = tokio::spawn(async move {
+            let _ = axum::serve(l2, app2).await;
+        });
+
+        let r_evil = send_raw_http(addr2, "GET /mcp HTTP/1.1\r\nHost: 192.168.1.10:7860\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n").await;
+        assert!(r_evil.starts_with("HTTP/1.1 403"), "Unauthenticated --allow-remote MUST block third-party cross-origin: {}", r_evil);
+        assert!(!r_evil.to_lowercase().contains("access-control-allow-origin: https://evil.example"), "Must NOT reflect evil origin: {}", r_evil);
+
+        let r_same = send_raw_http(addr2, "GET /mcp HTTP/1.1\r\nHost: 192.168.1.10:7860\r\nOrigin: http://192.168.1.10:7860\r\nConnection: close\r\n\r\n").await;
+        assert!(r_same.starts_with("HTTP/1.1 200"), "Same-origin LAN UI must still work: {}", r_same);
+
+        srv2.abort();
+        let _ = fs::remove_dir_all(&tmp2);
     }
 
     #[test]

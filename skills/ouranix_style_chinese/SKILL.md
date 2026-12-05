@@ -77,4 +77,4 @@ description: >-
 | :--- | :--- | :--- |
 | **比例尺度、轻薄飞檐与跨朝代构造** | 查小/中/大檐厚图解、各朝代比例、台基斗拱、门窗牌坊与园林造景 | [references/architecture-anatomy.md](./references/architecture-anatomy.md) |
 | **Ouranix 弹性配方库** | 查不同尺度的 `east_asian_roof` 参数组合、手雕薄檐与体检要点 | [references/ouranix-recipes.md](./references/ouranix-recipes.md) |
-| **Python OVOX 高速建模库** | 编写中式群落或精细薄檐亭台程序化脚本时 `import` | [scripts/ovox_studio.py](./scripts/ovox_studio.py) |
+| **Python OVOX 高速建模库** | 编写中式群落或精细薄檐亭台程序化脚本时 `import` | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |

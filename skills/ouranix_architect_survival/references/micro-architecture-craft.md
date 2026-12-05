@@ -91,7 +91,7 @@ d=-1（内壁/窗槽）     d=0（结构墙芯）       d=+1（亚体素外雕�
 
 ## 五、零写反！原版高频带状态方块精确朝向速查表
 
-在写 `ouranix_set_blocks` / `eval_sculpt` / `OvoxCanvas` 前务必核对此表，**这是消除 80% 微建筑穿帮的关键**：
+在写 `ouranix_set_blocks` / `eval_sculpt` / `OuranixCanvas` 前务必核对此表，**这是消除 80% 微建筑穿帮的关键**：
 
 | 方块类型 | `facing=north` 的真实含义（其余方向同理） | 最常见写反陷阱与自查口诀 |
 | :--- | :--- | :--- |

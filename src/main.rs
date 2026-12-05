@@ -398,9 +398,18 @@ async fn main() {
             let access_label = match (allow_remote, resolved_token.is_some()) {
                 (false, false) => "Local-Only (strict Host/Origin guard)".to_string(),
                 (false, true) => "Local-Only + Auth-Token".to_string(),
-                (true, false) => "REMOTE ENABLED (--allow-remote, no auth token!)".to_string(),
+                (true, false) => "REMOTE ENABLED (--allow-remote, NO AUTH TOKEN — cross-origin blocked)".to_string(),
                 (true, true) => "REMOTE ENABLED (--allow-remote + Auth-Token)".to_string(),
             };
+            if allow_remote && resolved_token.is_none() {
+                eprintln!("==========================================================================");
+                eprintln!("[SECURITY WARNING] --allow-remote is enabled WITHOUT --auth-token!");
+                eprintln!("  The server is listening on {} without authentication.", addr);
+                eprintln!("  Cross-origin browser requests remain blocked to prevent CSRF,");
+                eprintln!("  but any host on your network can call /mcp, /api/*, and TCP :7861.");
+                eprintln!("  STRONGLY RECOMMENDED: pass --auth-token <SECRET> or set OURANIX_AUTH_TOKEN.");
+                eprintln!("==========================================================================");
+            }
             println!(
                 "Ouranix v{} Source-Available running at http://{}/ (Access: {} | MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
                 env!("CARGO_PKG_VERSION"),

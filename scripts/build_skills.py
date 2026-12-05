@@ -4,7 +4,7 @@ Ouranix Single-Source-of-Truth Skill Assembler & Drift Auditor (`scripts/build_s
 
 Keeps Git completely free of copy-pasted duplicates while assembling 100% self-contained
 skill bundles (for GitHub Releases or local `~/.gemini/config/skills/` installation):
-  - Shared script `scripts/ovox_studio.py` is injected into every architectural/style skill
+  - Shared script `scripts/ouranix_canvas.py` (plus thin `scripts/ovox_studio.py` compat shim) is injected into every architectural/style skill
   - Shared script `scripts/ouranix_tcp.py` is injected into `ouranix_weak`
   - Shared references in `skills/_shared/*.md` are injected into flagship architect skills
 
@@ -26,7 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
 SHARED_REFS_DIR = SKILLS_DIR / "_shared"
-OVOX_SCRIPT = ROOT / "scripts" / "ovox_studio.py"
+CANVAS_SCRIPT = ROOT / "scripts" / "ouranix_canvas.py"
+OVOX_SHIM_SCRIPT = ROOT / "scripts" / "ovox_studio.py"
 TCP_SCRIPT = ROOT / "scripts" / "ouranix_tcp.py"
 
 SHARED_REF_FILES = [
@@ -66,8 +67,10 @@ def collect_skill_files(skill_dir: Path) -> list[tuple[str, Path]]:
         if TCP_SCRIPT.is_file():
             entries[f"{name}/ouranix_tcp.py"] = TCP_SCRIPT
     else:
-        if OVOX_SCRIPT.is_file():
-            entries[f"{name}/scripts/ovox_studio.py"] = OVOX_SCRIPT
+        if CANVAS_SCRIPT.is_file():
+            entries[f"{name}/scripts/ouranix_canvas.py"] = CANVAS_SCRIPT
+        if OVOX_SHIM_SCRIPT.is_file():
+            entries[f"{name}/scripts/ovox_studio.py"] = OVOX_SHIM_SCRIPT
 
     if name in FLAGSHIP_ARCHITECT_SKILLS:
         for ref_name in SHARED_REF_FILES:
@@ -130,8 +133,10 @@ def install_skills(target_dir: Path, names: list[str] | None) -> None:
 
 def run_check() -> int:
     errors: list[str] = []
-    if not OVOX_SCRIPT.is_file():
-        errors.append(f"Missing canonical script: {OVOX_SCRIPT}")
+    if not CANVAS_SCRIPT.is_file():
+        errors.append(f"Missing canonical script: {CANVAS_SCRIPT}")
+    if not OVOX_SHIM_SCRIPT.is_file():
+        errors.append(f"Missing compatibility shim: {OVOX_SHIM_SCRIPT}")
     if not TCP_SCRIPT.is_file():
         errors.append(f"Missing canonical script: {TCP_SCRIPT}")
     for ref_name in SHARED_REF_FILES:
@@ -139,8 +144,11 @@ def run_check() -> int:
             errors.append(f"Missing canonical shared reference: skills/_shared/{ref_name}")
 
     # Enforce zero copy-pasted duplicates inside skills/
-    for dup in SKILLS_DIR.glob("*/scripts/ovox_studio.py"):
-        errors.append(f"Duplicate ovox_studio.py tracked in Git: {dup.relative_to(ROOT)} (use scripts/ovox_studio.py)")
+    for dup_pat in ("*/scripts/ouranix_canvas.py", "*/scripts/ovox_studio.py"):
+        for dup in SKILLS_DIR.glob(dup_pat):
+            errors.append(
+                f"Duplicate script tracked in Git: {dup.relative_to(ROOT)} (managed centrally under scripts/)"
+            )
     for skill_name in FLAGSHIP_ARCHITECT_SKILLS:
         for ref_name in SHARED_REF_FILES:
             dup = SKILLS_DIR / skill_name / "references" / ref_name

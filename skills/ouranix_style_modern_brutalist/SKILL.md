@@ -57,7 +57,7 @@ description: >-
 - 清水微渐变/受光：`replace_blocks(gradient_stops=..., gradient_mode="directional_light"|"baked_ao", only_exposed=true, mask={...})`；
 - 斜交悬挑翼：`build_rotated(kind="hollow_box"|"rotate_bounds", yaw=15..35, watertight=true, anti_alias=true)`；
 - 曲面雨棚/弧缘泳池：`sculpt_curve(curve_type="bezier"|"catmull_rom", loft_bounds=[...], auto_resolve=true)`；
-- 清水筒拱/无柱展厅：`build_structure(kind="parametric_roof"|"parametric_vault"|"interior_structure")`；百叶/模板缝/刀锋池用 `eval_sculpt`（Rhai）或 `OvoxCanvas`；艺术向无框护栏/线灯用 `spawn_display_entities`。
+- 清水筒拱/无柱展厅：`build_structure(kind="parametric_roof"|"parametric_vault"|"interior_structure")`；百叶/模板缝/刀锋池用 `eval_sculpt`（Rhai）或 `OuranixCanvas`；艺术向无框护栏/线灯用 `spawn_display_entities`。
 
 **6 大致命反模式**：
 1. ❌ 现代建筑戴中世纪尖顶或传统瓦屋顶（应采用薄挑檐、女儿墙、折板或清水筒拱）；
@@ -80,4 +80,4 @@ description: >-
 | :--- | :--- |
 | **悬挑力学、模板韵律、深凹百叶、无边泳池与极简室内** | [references/architecture-anatomy.md](./references/architecture-anatomy.md) |
 | **Ouranix JSON 配方、Rhai 脚本与极简展示实体模板** | [references/ouranix-recipes.md](./references/ouranix-recipes.md) |
-| **Python OVOX 高速流式脚本库** | [scripts/ovox_studio.py](./scripts/ovox_studio.py) |
+| **Python OVOX 高速流式脚本库** | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |

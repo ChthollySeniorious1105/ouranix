@@ -58,7 +58,7 @@ description: >-
 - 油污/烘培暗角渐变：`replace_blocks(gradient_stops=..., gradient_mode="baked_ao"|"vertical", only_exposed=true, mask={...})`；
 - 斜切巨企塔翼/跨街斜桥：`build_rotated(kind="hollow_box"|"bridge_span", yaw=..., pitch=..., watertight=true, anti_alias=true)`；
 - 高架单轨/巨型电缆束：`sculpt_curve(curve_type="catmull_rom"|"bezier", loft_bounds=[...], auto_resolve=true)`；
-- 星际肋拱穹顶/楼板：`build_structure(kind="parametric_vault"|"interior_structure")`；散热槽与八角停机坪用 `eval_sculpt`（Rhai）或 `OvoxCanvas`；艺术向全息灯牌/光环用 `spawn_display_entities`。
+- 星际肋拱穹顶/楼板：`build_structure(kind="parametric_vault"|"interior_structure")`；散热槽与八角停机坪用 `eval_sculpt`（Rhai）或 `OuranixCanvas`；艺术向全息灯牌/光环用 `spawn_display_entities`。
 
 **6 大致命反模式**：
 1. ❌ 霓虹棋盘格发光大箱子（缺深炭灰骨骼、暗巷管网与跨街连廊）；
@@ -81,4 +81,4 @@ description: >-
 | :--- | :--- |
 | **三层巨构、Greebling 配方、湿润街景单轨、穹顶与赛博室内** | [references/architecture-anatomy.md](./references/architecture-anatomy.md) |
 | **Ouranix JSON 配方、Rhai 脚本与全息展示实体模板** | [references/ouranix-recipes.md](./references/ouranix-recipes.md) |
-| **Python OVOX 高速流式脚本库** | [scripts/ovox_studio.py](./scripts/ovox_studio.py) |
+| **Python OVOX 高速流式脚本库** | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |

@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+// Defense-in-depth: strip any `?token=` query parameter from address bar / history immediately.
+if (window.location.search && /(?:^|[?&])token=/.test(window.location.search)) {
+  try {
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('token');
+    window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+  } catch (_) {}
+}
+
 const canvas = document.getElementById('canvas3d');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -1098,10 +1107,10 @@ function renderPinList() {
       : `(${a.x}, ${a.y}, ${a.z})`;
     row.innerHTML = `
       <div style="min-width:0;flex:1;">
-        <div class="pin-item-meta">${coordStr}</div>
-        <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${a.note || '（无留言）'}</div>
+        <div class="pin-item-meta">${escHtml(coordStr)}</div>
+        <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(a.note || '（无留言）')}</div>
       </div>
-      <button class="mini-btn del" onclick="event.stopPropagation();deletePin('${a.id}')">×</button>
+      <button class="mini-btn del" onclick="event.stopPropagation();deletePin('${escHtml(a.id)}')">×</button>
     `;
     box.appendChild(row);
   }
@@ -1918,11 +1927,11 @@ window.startStudioRender = async () => {
           const slot = document.getElementById('studioMediaSlot');
           const inlineUrl = `${job.download_url}?inline=1`;
           if (job.filename.endsWith('.mp4')) {
-            slot.innerHTML = `<video controls autoplay loop muted playsinline src="${inlineUrl}"></video>`;
+            slot.innerHTML = `<video controls autoplay loop muted playsinline src="${escHtml(inlineUrl)}"></video>`;
           } else if (job.filename.endsWith('.png')) {
-            slot.innerHTML = `<img src="${inlineUrl}" alt="Cinematic Render" />`;
+            slot.innerHTML = `<img src="${escHtml(inlineUrl)}" alt="Cinematic Render" />`;
           } else {
-            slot.innerHTML = `<div style="padding:18px;text-align:center;color:var(--ink-2);font-size:12px;">📦 已导出无损帧序列压缩包：${job.filename}（安装 ffmpeg 后将直接封装 60fps MP4）</div>`;
+            slot.innerHTML = `<div style="padding:18px;text-align:center;color:var(--ink-2);font-size:12px;">📦 已导出无损帧序列压缩包：${escHtml(job.filename)}（安装 ffmpeg 后将直接封装 60fps MP4）</div>`;
           }
           document.getElementById('studioResultMeta').innerText =
             `${job.width}×${job.height}${job.fps ? ' @ ' + job.fps + 'fps' : ''} · ${job.encoder} · ${job.size_mb} MB · 耗时 ${job.elapsed_sec}s`;
@@ -2301,15 +2310,16 @@ async function refreshModsPanel() {
     listEl.innerHTML = loadedModsList.map(m => {
       const vers = (m.compatible_mc_versions && m.compatible_mc_versions.length) ? m.compatible_mc_versions.join('/') : (m.mc_version_range || '通用');
       const warn = (m.compatible_mc_versions && m.compatible_mc_versions.length && !m.compatible_mc_versions.includes(curVer))
-        ? ` <span style="color:#fbbf24;" title="当前世界目标版本为 MC ${curVer}">⚠${vers}</span>`
-        : ` · MC ${vers}`;
+        ? ` <span style="color:#fbbf24;" title="当前世界目标版本为 MC ${escHtml(curVer)}">⚠${escHtml(vers)}</span>`
+        : ` · MC ${escHtml(vers)}`;
+      const loaderStr = escHtml(m.loaders && m.loaders.length ? m.loaders.join('+') : m.loader);
       return `
       <div class="mod-item">
         <div style="min-width:0;flex:1;">
-          <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${m.filename}">${m.name} <span style="font-weight:400;color:var(--ink-3);">${m.version}</span></div>
-          <div class="mod-item-meta">${(m.loaders && m.loaders.length ? m.loaders.join('+') : m.loader)}${warn} · ${m.block_count.toLocaleString()} 方块</div>
+          <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(m.filename)}">${escHtml(m.name)} <span style="font-weight:400;color:var(--ink-3);">${escHtml(m.version)}</span></div>
+          <div class="mod-item-meta">${loaderStr}${warn} · ${m.block_count.toLocaleString()} 方块</div>
         </div>
-        <button class="mini-btn del" onclick="removeModById('${m.mod_id}')">移除</button>
+        <button class="mini-btn del" onclick="removeModById('${escHtml(m.mod_id)}')">移除</button>
       </div>`;
     }).join('');
 
@@ -2317,7 +2327,7 @@ async function refreshModsPanel() {
     const prevNs = nsSel.value;
     const allNs = new Set();
     for (const m of loadedModsList) for (const n of (m.namespaces || [])) allNs.add(n);
-    nsSel.innerHTML = '<option value="">全部模组</option>' + Array.from(allNs).sort().map(n => `<option value="${n}">${n}</option>`).join('');
+    nsSel.innerHTML = '<option value="">全部模组</option>' + Array.from(allNs).sort().map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
     if (prevNs && allNs.has(prevNs)) nsSel.value = prevNs;
 
     await searchModBlocksUi();
@@ -2462,7 +2472,7 @@ window.onMapartFilePicked = async (file) => {
   pendingMapartBytes = null;
   const kb = (file.size / 1024).toFixed(1);
   document.getElementById('mapartDropBox').innerHTML =
-    `<strong style="color:#38bdf8;">${file.name}</strong><br/><span style="font-size:10.5px;color:var(--ink-3);">${kb} KB · 修改参数会自动刷新游戏内地图预览</span>`;
+    `<strong style="color:#38bdf8;">${escHtml(file.name)}</strong><br/><span style="font-size:10.5px;color:var(--ink-3);">${kb} KB · 修改参数会自动刷新游戏内地图预览</span>`;
   try {
     pendingMapartBytes = await file.arrayBuffer();
     await window.refreshMapartPreview();
@@ -2501,7 +2511,7 @@ window.refreshMapartPreview = async () => {
       `${pv.width_blocks}×${pv.depth_blocks} (${pv.maps_x}×${pv.maps_z}联) · 落差 ${pv.height_span} 格 · ${pv.palette_colors} 色\n总计 ${pv.total_blocks.toLocaleString()} 方块（垫底 ${pv.support_blocks.toLocaleString()} + 北基准 ${pv.noobline_blocks} · ${pv.elapsed_ms}ms）`;
     const matsEl = document.getElementById('mapartMats');
     matsEl.innerHTML = pv.materials.slice(0, 12).map(m =>
-      `<div class="mapart-mat-row"><span>${m.block}</span><span>${m.count.toLocaleString()} (${m.stacks}组)</span></div>`
+      `<div class="mapart-mat-row"><span>${escHtml(m.block)}</span><span>${m.count.toLocaleString()} (${m.stacks}组)</span></div>`
     ).join('');
     matsEl.classList.add('open');
   } catch (e) {
@@ -2563,7 +2573,7 @@ window.onImportFilePicked = async (file) => {
   pendingImportDims = null;
   const kb = (file.size / 1024).toFixed(1);
   const box = document.getElementById('importDropBox');
-  box.innerHTML = `<strong style="color:#38bdf8;">${file.name}</strong><br/><span style="font-size:10.5px;color:var(--ink-3);">${kb} KB · 正在读取包围盒以显示 3D 虚影...</span>`;
+  box.innerHTML = `<strong style="color:#38bdf8;">${escHtml(file.name)}</strong><br/><span style="font-size:10.5px;color:var(--ink-3);">${kb} KB · 正在读取包围盒以显示 3D 虚影...</span>`;
   try {
     pendingImportBytes = await file.arrayBuffer();
     const res = await fetch(`/api/inspect_schematic_header?filename=${encodeURIComponent(file.name)}`, {
@@ -2573,13 +2583,13 @@ window.onImportFilePicked = async (file) => {
     if (res.ok && data.ok && data.header && data.header.size) {
       pendingImportDims = data.header.size;
       const sz = pendingImportDims.join('×');
-      box.innerHTML = `<strong style="color:#38bdf8;">${file.name}</strong><br/><span style="font-size:10.5px;color:#34d399;">${data.header.format} · 尺寸 ${sz} · 蓝色虚影框已就绪</span>`;
+      box.innerHTML = `<strong style="color:#38bdf8;">${escHtml(file.name)}</strong><br/><span style="font-size:10.5px;color:#34d399;">${escHtml(data.header.format)} · 尺寸 ${escHtml(sz)} · 蓝色虚影框已就绪</span>`;
       window.refreshImportGhost();
     } else if (!res.ok) {
-      box.innerHTML = `<strong style="color:#38bdf8;">${file.name}</strong><br/><span style="font-size:10.5px;color:#f87171;">${data.error || '投影头解析失败'}</span>`;
+      box.innerHTML = `<strong style="color:#38bdf8;">${escHtml(file.name)}</strong><br/><span style="font-size:10.5px;color:#f87171;">${escHtml(data.error || '投影头解析失败')}</span>`;
     }
   } catch (e) {
-    box.innerHTML = `<strong style="color:#38bdf8;">${file.name}</strong><br/><span style="font-size:10.5px;color:#f87171;">${await diagnoseFetchError(e, '读取失败', false)}</span>`;
+    box.innerHTML = `<strong style="color:#38bdf8;">${escHtml(file.name)}</strong><br/><span style="font-size:10.5px;color:#f87171;">${escHtml(await diagnoseFetchError(e, '读取失败', false))}</span>`;
   }
 };
 
@@ -2789,16 +2799,16 @@ function renderWorkflowList() {
     card.innerHTML = `
       <div class="wf-top">
         <div class="wf-name-wrap">
-          <span class="wf-dot ${wf.status}"></span>
-          <span class="wf-name" title="${wf.title}">${wf.title}</span>
+          <span class="wf-dot ${escHtml(wf.status)}"></span>
+          <span class="wf-name" title="${escHtml(wf.title)}">${escHtml(wf.title)}</span>
         </div>
-        <span class="wf-badge ${wf.status}">${statusText}</span>
+        <span class="wf-badge ${escHtml(wf.status)}">${escHtml(statusText)}</span>
       </div>
-      <div class="wf-sub">${fmtBlocks(wf.non_air_blocks)}${wf.last_activity ? ' · ' + wf.last_activity : ''}</div>
+      <div class="wf-sub">${escHtml(fmtBlocks(wf.non_air_blocks))}${wf.last_activity ? ' · ' + escHtml(wf.last_activity) : ''}</div>
       <div class="wf-actions">
-        <button class="mini-btn" onclick="event.stopPropagation();saveWorkflow('${wf.id}')">💾 保存</button>
-        <button class="mini-btn" onclick="event.stopPropagation();copyMcpUrl('${wf.id}')">🔗 MCP 地址</button>
-        <button class="mini-btn del" onclick="event.stopPropagation();deleteWorkflow('${wf.id}')">删除</button>
+        <button class="mini-btn" onclick="event.stopPropagation();saveWorkflow('${escHtml(wf.id)}')">💾 保存</button>
+        <button class="mini-btn" onclick="event.stopPropagation();copyMcpUrl('${escHtml(wf.id)}')">🔗 MCP 地址</button>
+        <button class="mini-btn del" onclick="event.stopPropagation();deleteWorkflow('${escHtml(wf.id)}')">删除</button>
       </div>
     `;
     box.appendChild(card);
@@ -4437,9 +4447,9 @@ function renderDebugStickPanel(info) {
   }
   if (listEl) {
     listEl.innerHTML = info.properties.map((p) => `
-      <div class="dbg-prop-row ${p.name === dbgActiveProp ? 'active' : ''}" onclick="selectDebugProp('${p.name}')">
-        <span style="font-family:var(--mono);color:#cbd5e1;">${p.name}</span>
-        <button class="dbg-prop-val" onclick="event.stopPropagation();cycleSpecificDebugProp('${p.name}', event.shiftKey)">${p.value} ↻</button>
+      <div class="dbg-prop-row ${p.name === dbgActiveProp ? 'active' : ''}" onclick="selectDebugProp('${escHtml(p.name)}')">
+        <span style="font-family:var(--mono);color:#cbd5e1;">${escHtml(p.name)}</span>
+        <button class="dbg-prop-val" onclick="event.stopPropagation();cycleSpecificDebugProp('${escHtml(p.name)}', event.shiftKey)">${escHtml(p.value)} ↻</button>
       </div>
     `).join('');
   }
@@ -5094,8 +5104,8 @@ window.solveCielabGradient = async () => {
     const sw = document.getElementById('gradSwatches');
     if (sw) {
       sw.innerHTML = (solvedGradientData.stops || []).map((st, i) => `
-        <span class="grad-chip" onclick="selectBrushBlock('${escHtml(st.block)}');showToast('已选方块: ${escHtml(st.block)}',1500)" title="#${i + 1} ${escHtml(st.block)} · 实际色 ${st.block_hex} · ΔE=${st.delta_e.toFixed(1)} · 粗糙度=${st.roughness.toFixed(2)}">
-          <span class="grad-dot" style="background:${st.block_hex};"></span>
+        <span class="grad-chip" onclick="selectBrushBlock('${escHtml(st.block)}');showToast('已选方块: ${escHtml(st.block)}',1500)" title="#${i + 1} ${escHtml(st.block)} · 实际色 ${escHtml(st.block_hex)} · ΔE=${st.delta_e.toFixed(1)} · 粗糙度=${st.roughness.toFixed(2)}">
+          <span class="grad-dot" style="background:${escHtml(st.block_hex)};"></span>
           <span>${escHtml(st.block.replace(/^minecraft:/, ''))}</span>
         </span>
       `).join('');
@@ -5934,8 +5944,7 @@ window.previewPerturbPrompt = async () => {
       body: JSON.stringify({ prompt }),
     });
     const data = await res.json();
-    const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    const tplHtml = esc(data.slot_template || data.original_prompt)
+    const tplHtml = escHtml(data.slot_template || data.original_prompt)
       .replace(/【\+自拟前修饰】/g, '<span style="color:#34d399;font-weight:700;background:rgba(52,211,153,0.14);padding:1px 4px;border-radius:4px;">【+自拟前修饰】</span>')
       .replace(/【\+自拟后修饰】/g, '<span style="color:#fbbf24;font-weight:700;background:rgba(251,191,36,0.14);padding:1px 4px;border-radius:4px;">【+自拟后修饰】</span>')
       .replace(/\[\+expand before\]/g, '<span style="color:#34d399;font-weight:700;background:rgba(52,211,153,0.14);padding:1px 4px;border-radius:4px;">[+expand before]</span>')
@@ -5943,14 +5952,14 @@ window.previewPerturbPrompt = async () => {
     const tags = (data.chunks || []).map((c) => {
       const col = c.action === 'leave_blank' ? '#9ba4b4' : '#7dd3fc';
       const act = c.action === 'leave_blank' ? '留白' : c.action === 'expand_before' ? '前开槽' : c.action === 'expand_after' ? '后开槽' : '前后开槽';
-      return `<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:999px;border:1px solid rgba(255,255,255,0.12);font-size:10.5px;color:${col};">${esc(c.original_chunk)} · ${act}</span>`;
+      return `<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:999px;border:1px solid rgba(255,255,255,0.12);font-size:10.5px;color:${col};">${escHtml(c.original_chunk)} · ${act}</span>`;
     }).join('');
     const coords = (data.orthogonal_coords || []).map((ax) => {
       const ic = ax.axis === 'relief_profile' ? '🏔️' : ax.axis === 'orientation_axis' ? '🧭' : ax.axis === 'massing_silhouette' ? '📐' : '🌤️';
-      return `<div style="font-size:10.5px;color:#e2e8f0;background:rgba(167,139,250,0.10);border:1px solid rgba(167,139,250,0.28);border-radius:6px;padding:3px 7px;margin-top:4px;"><span style="color:#c4b5fd;font-weight:600;">${ic} ${esc(ax.axis_label_zh)}：</span>${esc(ax.value_zh)}</div>`;
+      return `<div style="font-size:10.5px;color:#e2e8f0;background:rgba(167,139,250,0.10);border:1px solid rgba(167,139,250,0.28);border-radius:6px;padding:3px 7px;margin-top:4px;"><span style="color:#c4b5fd;font-weight:600;">${ic} ${escHtml(ax.axis_label_zh)}：</span>${escHtml(ax.value_zh)}</div>`;
     }).join('');
     const lockedNote = (data.locked_physical_axes || []).length
-      ? `<div style="font-size:10px;color:#9ba4b4;margin-top:4px;">🔒 原词已锁定坐标（自动跳过防冲突）：${esc(data.locked_physical_axes.join(', '))}</div>`
+      ? `<div style="font-size:10px;color:#9ba4b4;margin-top:4px;">🔒 原词已锁定坐标（自动跳过防冲突）：${escHtml(data.locked_physical_axes.join(', '))}</div>`
       : '';
     out.style.display = 'block';
     out.innerHTML = `<div style="margin-bottom:5px;">${tplHtml}</div><div style="font-size:10.5px;color:var(--ink-2);">seed: <code style="color:#a78bfa;">${data.used_seed}</code> · 开槽 ${data.active_slot_count || 0}/${data.max_slots || 0} · 物理坐标 ${(data.orthogonal_coords || []).length}/${data.max_coords || 0}</div><div style="margin-top:4px;">${tags}</div>${coords}${lockedNote}`;
@@ -6039,7 +6048,6 @@ function renderAuditMarkers3D(markers) {
     badge.innerText = String(markers.length);
     badge.classList.toggle('green', false);
   }
-  const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const itemsHtml = [];
   markers.slice(0, 120).forEach((m, idx) => {
     const pos = Array.isArray(m.pos) ? m.pos : [m.x || 0, m.y || 0, m.z || 0];
@@ -6076,10 +6084,10 @@ function renderAuditMarkers3D(markers) {
 
     const pillCol = isErr ? '#fca5a5' : '#fde047';
     const pillBg = isErr ? 'rgba(239,68,68,0.16)' : 'rgba(251,191,36,0.14)';
-    const hintTitle = m.fix_hint ? ` title="${esc(m.fix_hint)}"` : '';
+    const hintTitle = m.fix_hint ? ` title="${escHtml(m.fix_hint)}"` : '';
     itemsHtml.push(
       `<button class="mini-btn"${hintTitle} style="text-align:left;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;gap:6px;background:${pillBg};border-color:${isErr ? 'rgba(248,113,113,0.38)' : 'rgba(251,191,36,0.34)'};" onclick="focusAuditMarker(${cx},${cy},${cz},${Math.max(sx, sy, szz)})">` +
-      `<span style="font-size:11px;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${idx + 1} ${esc(m.label || m.kind || '缺陷')}</span>` +
+      `<span style="font-size:11px;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${idx + 1} ${escHtml(m.label || m.kind || '缺陷')}</span>` +
       `<code style="font-size:10.5px;color:${pillCol};flex-shrink:0;">[${x},${y},${z}]</code></button>`
     );
   });
@@ -6099,7 +6107,7 @@ window.focusAuditMarker = (cx, cy, cz, span = 1) => {
 
 window.runAuditCheck = async (mode, autoSeal = false) => {
   const sumEl = document.getElementById('auditSummary');
-  if (sumEl) sumEl.innerHTML = `<span style="color:#7dd3fc;">⏳ 正在运行 ${mode}${autoSeal ? ' + 自动补封' : ''}...</span>`;
+  if (sumEl) sumEl.innerHTML = `<span style="color:#7dd3fc;">⏳ 正在运行 ${escHtml(mode)}${autoSeal ? ' + 自动补封' : ''}...</span>`;
   try {
     const res = await fetch('/api/audit/run', {
       method: 'POST',
@@ -6117,8 +6125,8 @@ window.runAuditCheck = async (mode, autoSeal = false) => {
       ? `<div style="margin-top:4px;color:#34d399;">🔧 已自动补封屋顶/墙缝（修复 ${data.auto_seal_result.sealed_blocks ?? data.auto_seal_result.placed_blocks ?? 0} 格，视口已刷新）</div>`
       : '';
     const verdict = markers.length === 0
-      ? `<strong style="color:#34d399;">✅ ${mode} 体检通过（0 处缺陷）</strong>`
-      : `<strong style="color:#fca5a5;">⚠️ ${mode} 检出 ${markers.length} 处缺陷</strong>（红/黄线框已高亮，点击下方条目瞬移定位）`;
+      ? `<strong style="color:#34d399;">✅ ${escHtml(mode)} 体检通过（0 处缺陷）</strong>`
+      : `<strong style="color:#fca5a5;">⚠️ ${escHtml(mode)} 检出 ${markers.length} 处缺陷</strong>（红/黄线框已高亮，点击下方条目瞬移定位）`;
     if (sumEl) sumEl.innerHTML = `${verdict}${sealInfo}`;
     showToast(markers.length === 0 ? `✅ ${mode} 通过！` : `🩺 检出 ${markers.length} 处问题并已在 3D 视口红框标记`, 2400);
   } catch (e) {

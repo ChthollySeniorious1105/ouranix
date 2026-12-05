@@ -97,7 +97,7 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 ```
 
 - **HTTP / MCP 客户端**：请求头携带 `Authorization: Bearer <TOKEN>` 或 `X-Ouranix-Token: <TOKEN>`
-- **Ouranix Studio 浏览器**：首次访问 `http://<HOST>:7860/?token=<TOKEN>` 自动写入 `HttpOnly; SameSite=Lax` Cookie
+- **Ouranix Studio 浏览器**：推荐 `POST /api/auth/session`（JSON `{"token":"<TOKEN>"}`），或首次访问 `http://<HOST>:7860/?token=<TOKEN>`（立即 `303` 重定向抹去 URL 令牌并写入 `HttpOnly; SameSite=Lax` Cookie）
 - **Pure-TCP 客户端**：`OuranixTCP(..., token="<TOKEN>")`、环境变量 `OURANIX_AUTH_TOKEN` 或 `ouranix tcp --token "<TOKEN>"`
 
 > 完整安全模型、端口说明与旧版 `Ouranos` 无缝兼容细节请参阅 [`SECURITY.md`](SECURITY.md)。
@@ -106,11 +106,11 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 
 ## Agent Skills 与打包工具
 
-仓库内全部 11 套 Agent 技能采用**单一事实源**管理（公共脚本位于 [`scripts/ovox_studio.py`](scripts/ovox_studio.py) / [`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py)，公共参考位于 [`skills/_shared/`](skills/_shared/)，Git 零重复）：
+仓库内全部 11 套 Agent 技能采用**单一事实源**管理（公共脚本位于 [`scripts/ouranix_canvas.py`](scripts/ouranix_canvas.py)（兼容旧名 `ovox_studio.py`，`.ovox` 为二进制体素流格式）/ [`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py)，公共参考位于 [`skills/_shared/`](skills/_shared/)，Git 零重复）：
 
 ```bash
-# 校验技能单一事实源无漂移
-python scripts/build_skills.py --check
+# 校验技能单一事实源及文档/安全策略一致性
+python scripts/check_docs_sync.py
 
 # 安装自包含技能到本机目录（示例）
 python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
@@ -123,11 +123,11 @@ python scripts/build_skills.py --dist release --version 1.2.4
 
 ## 仓库目录导航
 
-- [`src/`](src/) — 原生 Rust 引擎核心（`mcp/`、`vision/`、`server.rs`、`tcp_weak.rs`、`weak_mode.rs`、`ops*.rs`、`gpu.rs`、`export_*.rs` 等，详见 [`ARCHITECTURE.md`](ARCHITECTURE.md)）
+- [`src/`](src/) — 原生 Rust 引擎核心（`mcp/`、`vision/`、`server/`、`gpu/`、`affordance/`、`micro_details/`、`tcp_weak.rs`、`weak_mode.rs`、`ops*.rs`、`export_*.rs` 等，详见 [`ARCHITECTURE.md`](ARCHITECTURE.md)）
 - [`tests/`](tests/) — 端到端二进制黑盒集成测试
 - [`web/`](web/) — 零构建原生模块化 Ouranix Studio（`index.html` + `studio.css` + `js/studio.js`）与离线 Ore UI 手册（`manual.html`）
 - [`docs/MANUAL.md`](docs/MANUAL.md) — 完整中文操作、49 工具参数与工作流手册
-- [`scripts/`](scripts/) — `ouranix_tcp.py`、`ovox_studio.py`、`build_skills.py`、`package_release.py`、`e2e_release_suite.py`、`package_macos.py`、`sync_public_mirror.py`
+- [`scripts/`](scripts/) — `ouranix_canvas.py`、`ouranix_tcp.py`、`build_skills.py`、`check_docs_sync.py`、`package_release.py`、`e2e_release_suite.py`、`package_macos.py`、`sync_public_mirror.py`
 - [`skills/`](skills/) — 11 套官方建筑/风格/弱模型 Agent Skill 源码与 `_shared/` 公共规范
 - [`configs/`](configs/) — 主流 CLI / IDE / Agent Harness 的 MCP 配置模板
 

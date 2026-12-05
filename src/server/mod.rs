@@ -204,6 +204,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/sse", get(mcp_sse_handler).options(mcp_options_handler))
         .route("/messages", post(mcp_messages_handler).options(mcp_options_handler))
+        .route("/api/auth/session", post(api_auth_session))
         .route("/api/info", get(api_info))
         .route("/api/gpu", get(api_gpu))
         .route("/api/minimap.png", get(api_minimap_png))

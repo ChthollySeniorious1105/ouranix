@@ -56,7 +56,7 @@ description: >-
 **核心工具配方**：
 - 入母屋：`build_structure(kind="parametric_roof", footprint="rect", roof_type="hip_and_gable", profile="concave", curvature=0.30, inflection=0.30, corner_lift=1.2, ridge_ratio=0.54, auto_subblocks=true)`；唐破风 `roof_type="gable", profile="ogee", curvature=0.55, inflection=0.50, corner_lift=0.5`；町家切妻 `curvature=0.22, corner_lift=0.4`。
 - 太鼓桥/柱网：`parametric_vault` + `interior_structure(floor_height=5, bay_size=4, stair_type="straight")`；斜向鸟居/桥：`build_rotated(yaw=30.0, watertight=true, anti_alias=true)`；蛇行参道/弧笠木：`sculpt_curve(curve_type="catmull_rom"|"bezier", loft_bounds=[...])`。
-- 渐变与精雕：`replace_blocks(solve_palette_only=true, gradient_stops=[...], exclude_gravity=true)` + `gradient_mode="baked_ao"|"directional_light"`；抛物石垣与枯山水砂纹用 `eval_sculpt`（Rhai），大城下町配 `scripts/ovox_studio.py`。
+- 渐变与精雕：`replace_blocks(solve_palette_only=true, gradient_stops=[...], exclude_gravity=true)` + `gradient_mode="baked_ao"|"directional_light"`；抛物石垣与枯山水砂纹用 `eval_sculpt`（Rhai），大城下町配 `scripts/ouranix_canvas.py`。
 
 **6 大致命反模式**：
 1. ❌ 垂直方盒基座盖天守阁（必做抛物线「扇の勾配」+ 四角「算木积」）；
@@ -79,4 +79,4 @@ description: >-
 | :--- | :--- | :--- |
 | **日式法式与和室逐块精讲** | 细化入母屋/唐破风/石垣算木积/鸟居/町家/枯山水/和室前 | [references/architecture-anatomy.md](./references/architecture-anatomy.md) |
 | **Ouranix 实战配方与 Rhai 脚本** | 调用参数化工具及石垣/枯山水 Rhai 脚本前 | [references/ouranix-recipes.md](./references/ouranix-recipes.md) |
-| **Python OVOX 高速建模库** | 建大型城郭天守群、千本鸟居山道或京都老街时 | [scripts/ovox_studio.py](./scripts/ovox_studio.py) |
+| **Python OVOX 高速建模库** | 建大型城郭天守群、千本鸟居山道或京都老街时 | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |

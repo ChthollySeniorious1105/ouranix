@@ -379,7 +379,7 @@ async fn handle_tcp_connection_with_limits(
                             "op": req_op,
                             "ok": false,
                             "verdict": "fail",
-                            "summary": format!("Internal error (recovered from panic): {}", msg),
+                            "summary": "Internal server error (request recovered safely; see server logs for details).",
                             "top_defects": [{"code": "INTERNAL_PANIC_RECOVERED", "fix_hint": "Check arguments and retry."}],
                             "next": []
                         })

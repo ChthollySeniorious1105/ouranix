@@ -61,12 +61,40 @@ pub(super) async fn serve_manual(State(st): State<Arc<AppState>>) -> impl IntoRe
 }
 
 pub(super) async fn serve_vendor(State(st): State<Arc<AppState>>, AxumPath(filename): AxumPath<String>) -> Response {
-    let clean = filename.replace("..", "").replace('/', "").replace('\\', "");
-    let p = st.web_dir.join("vendor").join(&clean);
+    if filename.contains("..") || filename.contains('/') || filename.contains('\\') || !filename.ends_with(".js") {
+        return (StatusCode::BAD_REQUEST, "Invalid vendor path").into_response();
+    }
+    let p = st.web_dir.join("vendor").join(&filename);
     match fs::read(&p) {
         Ok(bytes) => ([(header::CONTENT_TYPE, "application/javascript; charset=utf-8")], bytes).into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+/// Establish an `HttpOnly; SameSite=Lax` browser session cookie via JSON body (`{"token":"..."}`)
+/// so auth tokens never have to appear in URL query strings, history, or Referer headers.
+pub(super) async fn api_auth_session(
+    State(st): State<Arc<AppState>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let Some(expected) = st.auth_token.as_deref().filter(|t| !t.is_empty()) else {
+        return (StatusCode::OK, Json(json!({ "ok": true, "auth_required": false }))).into_response();
+    };
+    let supplied = body.get("token").and_then(|v| v.as_str()).unwrap_or("").trim();
+    if !super::security::constant_time_eq(supplied, expected) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "ok": false, "error": "Invalid auth token." })),
+        )
+            .into_response();
+    }
+    let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", supplied);
+    let mut resp = (StatusCode::OK, Json(json!({ "ok": true, "auth_required": true }))).into_response();
+    if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
+        resp.headers_mut().append(header::SET_COOKIE, hv);
+    }
+    resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp
 }
 
 

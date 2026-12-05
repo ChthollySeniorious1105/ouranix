@@ -26,7 +26,7 @@ description: >-
    - **大建筑（`>= 32` 格）三阶流**：① `macro_massing(phase="greybox", wings=[...])` + `capture_camera(preset="multiscale")` 审远景剪影、第五立面、中观立面与 1.62m 人视四联图；② 切 `phase="meso"|"detailed"`（或 `cga_facade` / `multi_wing_roof` / `urban_parcel_fabric`）；③ 大墙用 `replace_blocks(macro_painting=true, exclude_gravity=true)` 刷宽笔触风化；④ 终审跑 `inspect_region(mode="audit_macro"|"text_audit")`。
    - **中式/东亚古建弹性比例与零漏风审计**：飞檐厚度必须随柱高/短跨缩放——小体量（柱高 `4~6`、短跨 `≤14`）保 `0.5~1.5` 格轻薄檐（`double_rafter=false`、可关 `rafter_structure=false`、剪边 `0~1`）；中体量（`15~26`）用 `1.5~2.5` 格单层檐椽；仅宏伟大殿（柱高 `≥11`、短跨 `≥28`）展开完整五层重椽（`2.5~4` 格）。规整殿堂用 `chinese_column_grid(clear_stale_columns=true)` + `east_asian_roof`（同窑口 3D 凹凸瓦垄、忌平瓦斑马噪点）；`audit_chinese` / `audit_enclosure` 作诊断助手（视觉比例高于刷分），封闭漏风可用 `resolve_world(auto_seal_roof=true, auto_seal_seams=true)` 局部补封。
    - **通用几何、室内软装与真骨架园林**：曲面顶/拱顶/穹顶/玫瑰窗用 `parametric_roof` / `parametric_vault`；室内楼板/柱网/防碰头楼梯/语义软装用 `interior_structure(furnish=true, room_type|story_rooms=...)`；斜向无破洞构筑用 `build_rotated`；自定义截面沿 3D 曲线放样用 `sculpt_curve(loft_bounds=...)`；自然造景用 `tree` / `garden_rock` / `waterfall` / `garden_path` / `garden_bridge` 与 `scatter_forest`（告别棒棒糖球树）。
-   - **微雕与批量流式写入**：细节拱券/倒角/线脚给 `eval_sculpt` 或 `set_blocks` 传 `subvoxel_scale: 2|4` + `merge_existing: true` 自动编译楼梯/半砖/活板门/栅栏；表层风化用 `replace_blocks(exclude_gravity=true, gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite")`；复杂程序化群落搭配 [scripts/ovox_studio.py](./scripts/ovox_studio.py)（`OvoxCanvas(world_id=...)`）分段 `flush`。
+   - **微雕与批量流式写入**：细节拱券/倒角/线脚给 `eval_sculpt` 或 `set_blocks` 传 `subvoxel_scale: 2|4` + `merge_existing: true` 自动编译楼梯/半砖/活板门/栅栏；表层风化用 `replace_blocks(exclude_gravity=true, gradient_mode="vertical"|"baked_ao"|"directional_light"|"macro_tripartite")`；复杂程序化群落搭配 [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py)（`OuranixCanvas(world_id=...)`）分段 `flush`。
    - **三级树「一对多共性学习」+ 无硬词池词块微扰（默认开启）**：
      - 开工前优先调 `ouranix_template(action="study_cluster", prompt=..., tree_path|style|semantic_query, count=5, preview=true)`（或单调 `action="perturb_prompt"` / `study_library_cluster`）：引擎按熵种子抽 2~8 个差异范例（省略原始体素），输出 **`shared_invariants` + `variation_axes`** 供原创第 `N+1` 个设计（禁止 1:1 照抄）；同步无损拆块概率开槽并抽取未锁定物理坐标 `orthogonal_coords`（地势/朝向/体量/时节），由模型自主扩充不设硬编码词池。**若用户要求严格字面执行，传 `perturb_prompt=false`（或关 Ouranix Studio `🎲` 开关）即可直通**。一级 `list_mod_blocks` 自动返回 `family_cluster_summary`；格式塔四律仅作启发，允许可控随机混搭。
 
@@ -68,7 +68,7 @@ description: >-
 | **双引擎 49 工具选型** | 查原生工具与 Python OVOX 详细参数、版本差异与避坑清单前 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
 | **配色审美与看图门控** | 定材料表 `PAL`、布光、快检镜头与终审规范前 | [references/palettes-and-taste-gate.md](./references/palettes-and-taste-gate.md) |
 | **主奇观与高阶构图** | 大型城池/地标拔高视觉戏剧性时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
-| **Python OVOX 辅助库** | 用 Python 生成批量体块时直接 `import` | [scripts/ovox_studio.py](./scripts/ovox_studio.py) |
+| **Python OVOX 辅助库** | 用 Python 生成批量体块时直接 `import` | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |
 
 ---
 

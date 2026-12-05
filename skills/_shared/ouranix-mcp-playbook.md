@@ -1,6 +1,6 @@
 # Ouranix Pro 双引擎协作手册（49 原生 MCP 工具 × Python OVOX 选型与避坑）
 
-Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时无限尺度 Minecraft Java 多版本引擎（支持 **`1.20.1 / 1.21.1 / 1.21.11 / 26.3`，默认 `1.21.11`**，Ouranix Studio `http://127.0.0.1:7860`），提供 **49 个原生 MCP 工具**（全状态原子 Undo/Redo 覆盖方块、方块实体、展示实体与群系）与高速批处理 **Python `OvoxCanvas` + `ouranix_apply_voxel_bin`**。核心原则：**让两套能力各展所长，并始终“建一点、看一眼”**。
+Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时无限尺度 Minecraft Java 多版本引擎（支持 **`1.20.1 / 1.21.1 / 1.21.11 / 26.3`，默认 `1.21.11`**，Ouranix Studio `http://127.0.0.1:7860`），提供 **49 个原生 MCP 工具**（全状态原子 Undo/Redo 覆盖方块、方块实体、展示实体与群系）与高速批处理 **Python `OuranixCanvas` + `ouranix_apply_voxel_bin`**。核心原则：**让两套能力各展所长，并始终“建一点、看一眼”**。
 
 ---
 
@@ -11,7 +11,7 @@ Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时无限尺度 
 | **山脉、峡谷、悬崖、河道、浮空岛** | **原生工具**：`sculpt_terrain` → `erode_terrain` → `terrain_brush` / `sky_island` | GPU 水力侵蚀出真实山脊与沟壑；配 `query_surface` 贴地。 |
 | **拱桥、飞扶壁、渡槽、盘山路、巨龙** | **原生工具**：`sculpt_curve`（`bezier`/`catmull_rom`/`catenary`/`helix` + `loft_bounds` + `support_pillars_every`） | 自带渐变半径、自定义截面放样与自动桥墩。 |
 | **斜向房屋、倾斜屋顶、折线城墙** | **原生工具**：`build_rotated`（任意 `yaw/pitch/roll`，水密抗针孔） | 快速打破 90° 棋盘僵硬感。 |
-| **单体定制 / 复杂城邦 / 参数化群落** | 中小体量 → **`eval_sculpt`（Rhai，400万块/次）**<br>多层递归/差异化街区/大吞吐 → **Python `OvoxCanvas` → `apply_voxel_bin`** | Python 写循环文法更精准；务必按模块拆小段 `flush` 边建边看。 |
+| **单体定制 / 复杂城邦 / 参数化群落** | 中小体量 → **`eval_sculpt`（Rhai，400万块/次）**<br>多层递归/差异化街区/大吞吐 → **Python `OuranixCanvas` → `apply_voxel_bin`** | Python 写循环文法更精准；务必按模块拆小段 `flush` 边建边看。 |
 | **树木造景、风化渐变、群系、方块实体** | **原生工具**：`build_structure(kind="tree"|"garden_rock"|"waterfall"|"garden_path"|"garden_bridge")` / `scatter_forest` / `replace_blocks` / `set_biome` / `set_block_entity` | `replace_blocks` 自带 `only_exposed=true`、3D 噪声结块与保留楼梯/半砖朝向。 |
 | **地图画 / 局部手术刀精修** | **原生工具**：`build_mapart` / `undo` / `terrain_brush` / `fill_box` / `replace_blocks` | 局部修复不必推翻整脚本。 |
 
@@ -41,7 +41,7 @@ Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时无限尺度 
 | **12. 严格按需三件套（展示实体 / 头颅 / 自绘资源包）** | • 展示实体：`spawn_display_entities` / `list_` / `clear_`<br>• 自定义 3D 头颅：`set_block_entity(head_id, material, shading, palette, faces, hat_faces, preview=true)`<br>• AI 自绘资源包：`import_mod(action="paint_resource_pack"\|"list_resource_packs"\|"activate_resource_pack"\|"delete_resource_pack")` | **生存模式下三者均默认禁用；色彩模式下头颅与自绘资源包亦严格禁止默认调用**！仅获用户明确要求/许可后启用：头颅零预设且必须绘制底壳 `faces` + 凸起 3D `hat_faces`（或外部 64×64 PNG / HeadDB 哈希）；资源包传 `filename=""` 可还原纯原版 16×。 |
 | **13. 中式弹性比例与零漏风导出** | `chinese_column_grid(clear_stale_columns=true)` + `east_asian_roof` / `cruciform_xieshan` → `audit_chinese` / `audit_enclosure` → `resolve_world(auto_seal_roof=true, auto_seal_seams=true)` → `save_world` → `export_world` / `_litematic` / `_schem` | 檐厚随跨度缩放：小品（`≤14`）`0.5~1.5` 格薄檐（`double_rafter=false`、可关 `rafter_structure=false`）；中型（`15~26`）`1.5~2.5` 格单椽；仅宏伟大殿（`≥28`）全开五层重椽（`2.5~4` 格）。忌平瓦斑马噪点；审计为辅助，视觉比例优先。 |
 
-> **慎用泛型占位原语**：主角建筑请用参数化屋顶/拱顶、曲线放样、斜向构筑、`eval_sculpt`、`set_blocks` 或 Python `OvoxCanvas` 协同雕刻，切勿拿简单模板复制堆满全城。
+> **慎用泛型占位原语**：主角建筑请用参数化屋顶/拱顶、曲线放样、斜向构筑、`eval_sculpt`、`set_blocks` 或 Python `OuranixCanvas` 协同雕刻，切勿拿简单模板复制堆满全城。
 
 ---
 
@@ -58,8 +58,8 @@ Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时无限尺度 
    - 看图发现缺陷立即 `ouranix_undo` 或局部手术刀修正，不在坏几何上叠补丁。
 3. **高度上限与地形笔刷**：
    - 高塔/高山提前在 `new_world` 设 `max_y = 511` 或 `1023`，避免 `Y=319` 被切平；海面 `terrain_brush(mode="lower")` 控制 `strength <= 18` 防挖穿海底。
-4. **Python `OvoxCanvas` 编码避坑**：
-   - 使用 Skill 自带 [`scripts/ovox_studio.py`](../scripts/ovox_studio.py)，**务必传与 `new_world` 一致的 `world_id`**；每个 `flush(label=...)` 为独立 Undo 步。
+4. **Python `OuranixCanvas` 编码避坑**：
+   - 使用 Skill 自带 [`scripts/ouranix_canvas.py`](../scripts/ouranix_canvas.py)，**务必传与 `new_world` 一致的 `world_id`**；每个 `flush(label=...)` 为独立 Undo 步。
    - 贴地先调 `ouranix_query_surface` 取高程；**严禁对 Python `bool` 用按位取反 `~`**（用 `not`）；跨阶段挖空/下沉水渠显式写 `minecraft:air`；**严禁全局 `np.maximum(h, land_y)` 误抬海洋**（用局部平滑权重插值）。
 5. **资产库与原地写回安全**：
    - 复用资产先 `search` → `preview`；`scatter` 至少 3 变体且 `min_spacing > 最大外接宽`；缓坡 `foundation_max_drop <= 6`，陡崖手工改拱券或吊脚。

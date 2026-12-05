@@ -1,6 +1,6 @@
 //! Morphogen v1.0 Interdisciplinary Architectural Specification, Perception Auditor & Fallback Engine (`src/morphogen.rs`).
 //!
-//! Implements the complete Morphogen cognitive-architectural stack inside Ouranos v1.1.0:
+//! Implements the complete Morphogen cognitive-architectural stack inside Ouranix v1.1.0:
 //! - **P0**: 16-Prototype Pure-Geometry Signifier Constant Dictionary (§5.2 + §9.1 Risk 1) +
 //!   Strict `BuildingSpec` JSON Schema (draft 2020-12) Validator & Path-Precise `BuildError` (§10.3–10.7)
 //! - **P1**: Chapter 6 & 8 Perception Auditor (`audit_perception`): strict separation of
@@ -891,7 +891,7 @@ fn mask_iou(a: &[bool; 256], b: &[bool; 256]) -> f32 {
     if uni == 0 { 0.0 } else { inter as f32 / uni as f32 }
 }
 
-/// Comprehensive Morphogen Chapter 6 & 8 Perception Auditor (`ouranos_inspect_region(mode="audit_perception")`).
+/// Comprehensive Morphogen Chapter 6 & 8 Perception Auditor (`ouranix_inspect_region(mode="audit_perception")`).
 pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, String> {
     let [qx0, qy0, qz0, qx1, qy1, qz1] = crate::text_vision::resolve_query_bounds(world, args)?;
     let auto_fix = args.get("auto_fix").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -1342,7 +1342,7 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
 // ============================================================================
 
 /// Detects Kevin Lynch's 5 Cognitive Map Elements (`paths`, `edges`, `districts`, `nodes`, `landmarks`)
-/// across any region or entire city for `ouranos_survey_map` and Morphogen `settlement_layout` audits!
+/// across any region or entire city for `ouranix_survey_map` and Morphogen `settlement_layout` audits!
 pub fn analyze_lynch_five_elements(world: &World, x0: i32, z0: i32, x1: i32, z1: i32) -> Value {
     let (xa, xb) = (x0.min(x1), x0.max(x1));
     let (za, zb) = (z0.min(z1), z0.max(z1));
@@ -1631,7 +1631,7 @@ fn morphogen_palette(spec: &ValidatedSpec) -> (&'static str, &'static str, &'sta
     }
 }
 
-/// Execute a Morphogen `BuildRequest` (`ouranos_build_structure(kind="morphogen_spec", ...)`):
+/// Execute a Morphogen `BuildRequest` (`ouranix_build_structure(kind="morphogen_spec", ...)`):
 /// Supports `mode: "catalog" | "dry_run" | "preview" | "build"`.
 pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
     let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("build").to_lowercase();
@@ -2198,8 +2198,8 @@ mod tests {
     #[test]
     fn test_v110_three_tier_tree_upgrade_and_optical_toggle() {
         let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_v110_mods");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_v110_lib");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_v110_mods");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_v110_lib");
         let _ = std::fs::remove_dir_all(&tmp_lib);
         let _ = std::fs::create_dir_all(&tmp_mods);
         let _ = std::fs::create_dir_all(&tmp_lib);

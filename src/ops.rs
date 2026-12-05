@@ -888,7 +888,7 @@ pub fn op_build_structure_with_report(
 pub fn op_build_blueprint(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)>, String> {
     let ops = match args.get("ops").and_then(|v| v.as_array()) {
         Some(a) => a,
-        None => return Err("Missing required 'ops' array for ouranos_build_blueprint".to_string()),
+        None => return Err("Missing required 'ops' array for ouranix_build_blueprint".to_string()),
     };
     // Pre-validate every non-empty kind before opening a transaction so unknown kinds fail loudly!
     for (idx, op) in ops.iter().enumerate() {

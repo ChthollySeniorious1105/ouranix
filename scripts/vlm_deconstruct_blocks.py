@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-Ouranos Offline VLM Batch Block Deconstruction Tool (`scripts/vlm_deconstruct_blocks.py`, v1.0.7 Hardened).
+Ouranix Offline VLM Batch Block Deconstruction Tool (`scripts/vlm_deconstruct_blocks.py`, v1.0.7 Hardened).
 
-Uses Ouranos's own `ouranos_list_mod_blocks` + `ouranos_capture_camera(preset='render_block_states')`
+Uses Ouranix's own `ouranix_list_mod_blocks` + `ouranix_capture_camera(preset='render_block_states')`
 to export crisp 256x256 3D renders + per-face atlas strips for visually unique vanilla & modded blocks,
 then optionally calls ANY OpenAI-compatible Vision-Language Model (Gemini / OpenAI / OpenRouter /
 Ollama / vLLM) to generate scale-aware visual affordances & single-face reuse metaphors into:
-    `<ouranos_root>/library/custom_affordances.json`
+    `<ouranix_root>/library/custom_affordances.json`
 
 v1.0.7 Reliability & Validation Features:
 - `--resume`: loads existing `--out` JSON (per-entry tolerant!) and skips already-processed block IDs.
@@ -143,7 +143,7 @@ Return STRICT JSON (no markdown fences) matching:
 
 
 def validate_and_sanitize_tree_paths(raw_paths: Any) -> tuple[list[str], list[str]]:
-    """Validate VLM-returned `tree_paths` against Ouranos's canonical taxonomy.
+    """Validate VLM-returned `tree_paths` against Ouranix's canonical taxonomy.
     Returns `(cleaned_valid_paths, dropped_invalid_paths)`.
     """
     if not isinstance(raw_paths, list):
@@ -328,14 +328,14 @@ def call_vlm_with_retry(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Resumable batch VLM block visual affordance deconstructor for Ouranos")
-    ap.add_argument("--port", type=int, default=7860, help="Running Ouranos MCP server port")
+    ap = argparse.ArgumentParser(description="Resumable batch VLM block visual affordance deconstructor for Ouranix")
+    ap.add_argument("--port", type=int, default=7860, help="Running Ouranix MCP server port")
     ap.add_argument("--scope", choices=["vanilla", "mod", "all"], default="all")
     ap.add_argument("--tree-path", default="", help="Optional Level-1 tree_path subset")
     ap.add_argument("--non-full-only", action="store_true", help="Only process sculpted/slender non-full blocks")
     ap.add_argument("--limit", type=int, default=120, help="Max blocks to process")
     ap.add_argument("--export-dir", default="exports/vlm_cards", help="Directory to save rendered PNG cards")
-    ap.add_argument("--out", default="library/custom_affordances.json", help="Output JSON hot-loaded by Ouranos")
+    ap.add_argument("--out", default="library/custom_affordances.json", help="Output JSON hot-loaded by Ouranix")
     ap.add_argument("--export-only", action="store_true", help="Only export renders + manifest without calling VLM")
     ap.add_argument("--resume", action="store_true", help="Skip block IDs already present in --out JSON")
     ap.add_argument("--flush-every", type=int, default=10, help="Atomic checkpoint flush interval (default: 10)")
@@ -357,7 +357,7 @@ def main() -> int:
     if args.tree_path:
         query_args["tree_path"] = args.tree_path
 
-    res_txt = mcp_call(base_url, "ouranos_list_mod_blocks", query_args, 1)[0]["text"]
+    res_txt = mcp_call(base_url, "ouranix_list_mod_blocks", query_args, 1)[0]["text"]
     catalog = json.loads(res_txt)
     blocks = catalog.get("blocks", [])
     print(f"[INFO] Retrieved {len(blocks)} candidate blocks (total matched={catalog.get('total_matched')})")
@@ -377,14 +377,14 @@ def main() -> int:
     export_dir = pathlib.Path(args.export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
 
-    # Render in batches of 16 via Ouranos GPU 2x RGSS transparent block renderer
+    # Render in batches of 16 via Ouranix GPU 2x RGSS transparent block renderer
     rendered_b64: dict[str, str] = {}
     for i in range(0, len(blocks), 16):
         batch = blocks[i : i + 16]
         states = [b["id"] for b in batch]
         content = mcp_call(
             base_url,
-            "ouranos_capture_camera",
+            "ouranix_capture_camera",
             {"preset": "render_block_states", "states": states, "tile_size": 256},
             rid=10 + i,
         )
@@ -396,7 +396,7 @@ def main() -> int:
                 if not args.export_only:
                     one = mcp_call(
                         base_url,
-                        "ouranos_capture_camera",
+                        "ouranix_capture_camera",
                         {"preset": "render_block_states", "states": [b["id"]], "tile_size": 256},
                         rid=1000 + i + idx_b,
                     )

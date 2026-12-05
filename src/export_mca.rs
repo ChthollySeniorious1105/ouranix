@@ -115,7 +115,7 @@ fn pack_indices_be(indices: &[u32], bits: usize) -> Vec<i64> {
 }
 
 /// Parse "minecraft:oak_stairs[facing=north,half=bottom]" -> ("minecraft:oak_stairs", [("facing","north"), ...])
-/// Automatically strips Ouranos-internal virtual visual properties (such as `ouranos_head=...`) so ALL exports are 100% pure vanilla!
+/// Automatically strips Ouranix-internal virtual visual properties (such as `ouranix_head=...`) so ALL exports are 100% pure vanilla!
 fn parse_spec_props(full_spec: &str) -> (&str, Vec<(&str, &str)>) {
     match full_spec.find('[') {
         Some(i) => {
@@ -126,7 +126,7 @@ fn parse_spec_props(full_spec: &str) -> (&str, Vec<(&str, &str)>) {
                 if let Some(eq) = kv.find('=') {
                     let k = kv[..eq].trim();
                     let v = kv[eq + 1..].trim();
-                    if !k.is_empty() && !v.is_empty() && k != "ouranos_head" {
+                    if !k.is_empty() && !v.is_empty() && k != "ouranix_head" {
                         props.push((k, v));
                     }
                 }
@@ -137,9 +137,9 @@ fn parse_spec_props(full_spec: &str) -> (&str, Vec<(&str, &str)>) {
     }
 }
 
-/// Strip internal Ouranos visual-only properties (e.g. `ouranos_head=...`) from a blockstate string.
+/// Strip internal Ouranix visual-only properties (e.g. `ouranix_head=...`) from a blockstate string.
 fn strip_internal_props(full_spec: &str) -> String {
-    if !full_spec.contains("ouranos_head=") {
+    if !full_spec.contains("ouranix_head=") {
         return full_spec.to_string();
     }
     let (name, props) = parse_spec_props(full_spec);
@@ -938,14 +938,14 @@ fn write_height_datapack(
                 "pack_format": pf,
                 "min_format": [pf, 0],
                 "max_format": pf,
-                "description": format!("Ouranos Height Unlocker (MC {}, Y={}..{}, H={}) for {}", ver.as_str(), min_y, min_y + world_h - 1, world_h, world_name)
+                "description": format!("Ouranix Height Unlocker (MC {}, Y={}..{}, H={}) for {}", ver.as_str(), min_y, min_y + world_h - 1, world_h, world_name)
             }
         })
     } else {
         serde_json::json!({
             "pack": {
                 "pack_format": pf,
-                "description": format!("Ouranos Height Unlocker (MC {}, Y={}..{}, H={}) for {}", ver.as_str(), min_y, min_y + world_h - 1, world_h, world_name)
+                "description": format!("Ouranix Height Unlocker (MC {}, Y={}..{}, H={}) for {}", ver.as_str(), min_y, min_y + world_h - 1, world_h, world_name)
             }
         })
     };
@@ -1243,7 +1243,7 @@ pub fn export_world_mc12111(
         .chars()
         .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
-    let safe_name = if safe_name.is_empty() { "Ouranos_World".to_string() } else { safe_name };
+    let safe_name = if safe_name.is_empty() { "Ouranix_World".to_string() } else { safe_name };
 
     let world_dir = exports_dir.join(&safe_name);
     let overworld_root = if ver.uses_26_world_layout() {
@@ -1278,7 +1278,7 @@ pub fn export_world_mc12111(
 
     // Install offline Height-Unlocker Datapack whenever height > 384!
     let dp_name = if world_h > 384 {
-        let pn = format!("ouranos_height_{}", world_h);
+        let pn = format!("ouranix_height_{}", world_h);
         write_height_datapack(&world_dir.join("datapacks").join(&pn), assets_dir, min_y, world_h, &safe_name, ver)?;
         Some(pn)
     } else {
@@ -1439,7 +1439,7 @@ pub fn patch_world_mc_inplace(
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let backup_dir_opt = if create_backup {
-        let bdir = target_world_dir.join(format!(".ouranos_backup_{}", now_s));
+        let bdir = target_world_dir.join(format!(".ouranix_backup_{}", now_s));
         fs::create_dir_all(bdir.join("region"))?;
         Some(bdir)
     } else {
@@ -1646,7 +1646,7 @@ pub fn export_schem_v3(
         .chars()
         .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
-    let safe_name = if safe_name.is_empty() { "Ouranos_Build".to_string() } else { safe_name };
+    let safe_name = if safe_name.is_empty() { "Ouranix_Build".to_string() } else { safe_name };
     let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
 
     let mut b = NbtBuf::new();
@@ -1661,7 +1661,7 @@ pub fn export_schem_v3(
 
     b.start_compound("Metadata");
     b.string("Name", &safe_name);
-    b.string("Author", &format!("Ouranos v{}", env!("CARGO_PKG_VERSION")));
+    b.string("Author", &format!("Ouranix v{}", env!("CARGO_PKG_VERSION")));
     b.long("Date", now_ms);
     b.end_compound();
 
@@ -1747,7 +1747,7 @@ fn sanitize_export_name(world: &World, name_override: Option<&str>) -> String {
         .chars()
         .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
-    if safe_name.is_empty() { "Ouranos_Build".to_string() } else { safe_name }
+    if safe_name.is_empty() { "Ouranix_Build".to_string() } else { safe_name }
 }
 
 fn resolve_export_bounds(world: &World, bounds_opt: Option<[i32; 6]>) -> Result<[i32; 6], String> {
@@ -1900,8 +1900,8 @@ pub fn export_litematic_with_version(
     b.int("MinecraftDataVersion", ver.data_version());
 
     b.start_compound("Metadata");
-    b.string("Author", &format!("Ouranos v{}", env!("CARGO_PKG_VERSION")));
-    b.string("Description", &format!("Exported by Ouranos v{} (Litematica v{}, MC {})", env!("CARGO_PKG_VERSION"), lit_ver, ver.as_str()));
+    b.string("Author", &format!("Ouranix v{}", env!("CARGO_PKG_VERSION")));
+    b.string("Description", &format!("Exported by Ouranix v{} (Litematica v{}, MC {})", env!("CARGO_PKG_VERSION"), lit_ver, ver.as_str()));
     b.start_compound("EnclosingSize");
     b.int("x", sw);
     b.int("y", sh);
@@ -2309,7 +2309,7 @@ mod tests {
     #[test]
     fn test_display_entity_and_multi_version_exports() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join("ouranos_test_v090_export");
+        let tmp = std::env::temp_dir().join("ouranix_test_v090_export");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -2357,7 +2357,7 @@ mod tests {
             translation: [0.0, 0.0, 0.0],
             block_spec: String::new(),
             item_id: String::new(),
-            text: "Ouranos v0.9.0".into(),
+            text: "Ouranix v0.9.0".into(),
             text_color: "gold".into(),
             bold: true,
             background: 0x60000000,
@@ -2405,7 +2405,7 @@ mod tests {
         assert!(hay.contains("minecraft:block_display"));
         assert!(hay.contains("minecraft:text_display"));
         assert!(hay.contains("minecraft:item_display"));
-        assert!(hay.contains("Ouranos v0.9.0"));
+        assert!(hay.contains("Ouranix v0.9.0"));
 
         // 2. MC 1.21.1 export: keeps tuff_bricks & short_grass, substitutes pale_oak_planks->birch_planks & iron_chain->chain!
         let lit211 = export_litematic(&w, None, &tmp, Some("Test_1211"), Some(McVersion::V1_21_1)).unwrap();
@@ -2438,7 +2438,7 @@ mod tests {
         assert!(shay.contains("minecraft:grass"));
         assert!(shay.contains("minecraft:birch_planks"));
         assert!(shay.contains("decocraft:armchair_black"));
-        assert!(shay.contains(r#"{"bold":true,"color":"gold","text":"Ouranos v0.9.0"}"#) || shay.contains("Ouranos v0.9.0"));
+        assert!(shay.contains(r#"{"bold":true,"color":"gold","text":"Ouranix v0.9.0"}"#) || shay.contains("Ouranix v0.9.0"));
 
         let _ = fs::remove_dir_all(&tmp);
     }
@@ -2446,7 +2446,7 @@ mod tests {
     #[test]
     fn test_in_place_anvil_world_patching_preserves_untouched_chunks_and_backup() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join("ouranos_test_v010_patch");
+        let tmp = std::env::temp_dir().join("ouranix_test_v010_patch");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -2510,7 +2510,7 @@ mod tests {
     #[test]
     fn test_mc_26_3_world_and_litematica_v7_roundtrip() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join("ouranos_test_v011_mc26_3_litv7");
+        let tmp = std::env::temp_dir().join("ouranix_test_v011_mc26_3_litv7");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 

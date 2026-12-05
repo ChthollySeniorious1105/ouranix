@@ -1,4 +1,4 @@
-//! Text-Native Spatial Feedback & Architectural Linter for Ouranos.
+//! Text-Native Spatial Feedback & Architectural Linter for Ouranix.
 //!
 //! Designed as a zero-overhead win-win for BOTH:
 //!   1. Pure-text (non-multimodal) LLMs: gives deterministic ASCII orthographic facades +
@@ -498,7 +498,7 @@ fn scan_foundation_and_headbumps(
     (foundation_total, foundation_samples, headbump_total, headbump_samples)
 }
 
-/// Unified, read-only Architectural Quality Compiler (`ouranos_inspect_region(mode="text_audit")`).
+/// Unified, read-only Architectural Quality Compiler (`ouranix_inspect_region(mode="text_audit")`).
 /// Combines micro-architecture lint, floating cluster detection, 4-facade relief/glazing/symmetry,
 /// foundation gaps, stair head-bumps, interior walkability, and material balance into ONE compact
 /// prioritized fix list with exact `[x,y,z]` coordinates.
@@ -654,7 +654,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
                 "FLOATING_DEBRIS",
                 format!("{} detached floating cluster(s) ({} blocks)", fc, fv),
                 json!(sample_bboxes),
-                "ouranos_inspect_region(mode='audit_floating', auto_remove_max_size=12)",
+                "ouranix_inspect_region(mode='audit_floating', auto_remove_max_size=12)",
             );
         }
     }
@@ -667,7 +667,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "FOUNDATION_GAP",
             format!("{} base wall/pillar column(s) hover over air — extend foundation down to ground", foundation_gap_count),
             json!(foundation_gap_samples.iter().take(6).collect::<Vec<_>>()),
-            "ouranos_fill_box",
+            "ouranix_fill_box",
         );
     }
 
@@ -680,7 +680,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "INCOMPLETE_DOOR",
             format!("{} door block(s) missing matching upper/lower half", inc_doors),
             json!(extract_positions(micro_res.get("incomplete_doors"), 6)),
-            "ouranos_set_blocks",
+            "ouranix_set_blocks",
         );
     }
 
@@ -693,7 +693,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "INCOMPLETE_BED",
             format!("{} bed block(s) missing head/foot partner", inc_beds),
             json!(extract_positions(micro_res.get("incomplete_beds"), 6)),
-            "ouranos_set_blocks",
+            "ouranix_set_blocks",
         );
     }
 
@@ -706,7 +706,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "UNSUPPORTED_DECOR",
             format!("{} lantern/torch/sign/pot/wall-decor block(s) missing support block", unsup_decor),
             json!(extract_positions(micro_res.get("unsupported_decor"), 6)),
-            "ouranos_set_blocks",
+            "ouranix_set_blocks",
         );
     }
 
@@ -719,7 +719,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "REVERSED_OR_FLOATING_TRAPDOOR",
             format!("{} open trapdoor(s) floating or facing backwards against hinge wall", float_trap),
             json!(extract_positions(micro_res.get("floating_open_trapdoors"), 6)),
-            "ouranos_set_blocks",
+            "ouranix_set_blocks",
         );
     }
 
@@ -732,7 +732,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "UNJOINED_STAIR_CORNERS",
             format!("{} perpendicular stair corner(s) still shape=straight", unjoined_stairs),
             json!(extract_positions(micro_res.get("unjoined_stair_corners"), 6)),
-            "ouranos_resolve_world",
+            "ouranix_resolve_world",
         );
     }
 
@@ -745,7 +745,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "BLOCKED_DOORWAY",
             format!("{} doorway(s) blocked on both sides", blocked_doors),
             json!(extract_positions(micro_res.get("blocked_doorways"), 6)),
-            "ouranos_set_blocks",
+            "ouranix_set_blocks",
         );
     }
 
@@ -757,7 +757,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "STAIR_HEADBUMP",
             format!("{} walkable stair step(s) have a solid ceiling at y+2 (player head-bump)", stair_headbump_count),
             json!(stair_headbump_samples.iter().take(6).collect::<Vec<_>>()),
-            "ouranos_set_blocks",
+            "ouranix_set_blocks",
         );
     }
 
@@ -773,7 +773,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
                     f.side, f.width, f.wall_height, f.relief_std, f.depth_layers
                 ),
                 json!([]),
-                "ouranos_set_blocks",
+                "ouranix_set_blocks",
             );
         }
         if f.flags.contains(&"BLIND_WALL") {
@@ -784,7 +784,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
                 "BLIND_WALL",
                 format!("{} facade has {:.1}% window/opening ratio — consider framed windows or niches", f.side, f.window_ratio_pct),
                 json!([]),
-                "ouranos_set_blocks",
+                "ouranix_set_blocks",
             );
         }
     }
@@ -799,7 +799,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
                 "UNREACHABLE_ROOM",
                 format!("{} interior room(s) unreachable by 0.6x1.8 player walkability BFS", unreach),
                 int_s.get("unreachable_room_coords").cloned().unwrap_or(json!([])),
-                "ouranos_set_blocks",
+                "ouranix_set_blocks",
             );
         }
         let dark = int_s.get("dark_room_coords").and_then(|v| v.as_array()).map_or(0, |a| a.len());
@@ -811,7 +811,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
                 "DARK_INTERIOR_ROOM",
                 format!("{} interior room(s) lack light sources (lantern/sea_lantern/glowstone)", dark),
                 int_s.get("dark_room_coords").cloned().unwrap_or(json!([])),
-                "ouranos_set_blocks",
+                "ouranix_set_blocks",
             );
         }
     }
@@ -824,7 +824,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "MONOTONE_MATERIAL",
             format!("Single material accounts for {:.1}% of build — apply CIELAB gradient/weathering or trim contrast", top1_pct),
             json!([]),
-            "ouranos_replace_blocks",
+            "ouranix_replace_blocks",
         );
     }
     if non_air >= 250 && sub_voxel_pct < 6.0 {
@@ -835,7 +835,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "LOW_SUBVOXEL_DETAIL",
             format!("Sub-voxel detail ratio is only {:.1}% — add stairs/slabs/walls/trapdoors for finer silhouette relief", sub_voxel_pct),
             json!([]),
-            "ouranos_set_blocks",
+            "ouranix_set_blocks",
         );
     }
 
@@ -852,7 +852,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
                     let code = ef.get("code").and_then(|v| v.as_str()).unwrap_or("ENCLOSURE_LEAK");
                     let sev = ef.get("severity").and_then(|v| v.as_str()).unwrap_or("error");
                     let det = ef.get("detail").and_then(|v| v.as_str()).unwrap_or("");
-                    let tool = ef.get("suggested_tool").and_then(|v| v.as_str()).unwrap_or("ouranos_resolve_world(auto_seal_roof=true)");
+                    let tool = ef.get("suggested_tool").and_then(|v| v.as_str()).unwrap_or("ouranix_resolve_world(auto_seal_roof=true)");
                     let coords = ef.get("sample_coords").cloned().unwrap_or(json!([]));
                     push_fix(&mut fixes, sev, code, det.to_string(), coords, tool);
                 }
@@ -871,7 +871,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
                 let code = mf.get("code").and_then(|v| v.as_str()).unwrap_or("MACRO_ISSUE");
                 let sev = mf.get("severity").and_then(|v| v.as_str()).unwrap_or("warn");
                 let det = mf.get("detail").and_then(|v| v.as_str()).unwrap_or("");
-                let tool = mf.get("suggested_tool").and_then(|v| v.as_str()).unwrap_or("ouranos_build_structure");
+                let tool = mf.get("suggested_tool").and_then(|v| v.as_str()).unwrap_or("ouranix_build_structure");
                 if code == "SHALLOW_MACRO_RELIEF" {
                     score -= 6;
                 } else if matches!(code, "FLAT_FIFTH_FACADE" | "MONOTONOUS_WALL_GRID" | "MISSING_TRIPARTITE_HIERARCHY") {
@@ -1003,7 +1003,7 @@ fn pick_semantic_char(base: &str, used: &HashSet<char>) -> char {
     '#'
 }
 
-/// Strictly opt-in pure-text spatial views (`ouranos_capture_camera(preset="ascii_views")`).
+/// Strictly opt-in pure-text spatial views (`ouranix_capture_camera(preset="ascii_views")`).
 /// Returns 4 orthographic ASCII facades + relief depth maps + top-down footprint/heightmap +
 /// key horizontal XZ floorplan slices so non-multimodal LLMs can inspect 3D form, layering,
 /// symmetry, windows, roofs, and interior layout without vision tokens.
@@ -1055,7 +1055,7 @@ pub fn render_ascii_views(world: &mut World, args: &Value) -> Result<Value, Stri
 
     let mut text_out = String::with_capacity(4096);
     text_out.push_str(&format!(
-        "=== OURANOS ASCII 3D VIEWS | bounds=[{},{},{} .. {},{},{}] | size={}x{}x{} | blocks={} ===\n",
+        "=== OURANIX ASCII 3D VIEWS | bounds=[{},{},{} .. {},{},{}] | size={}x{}x{} | blocks={} ===\n",
         ox0, oy0, oz0, ox1, oy1, oz1, w, h, d, non_air
     ));
     text_out.push_str("LEGEND: .=air #=other");

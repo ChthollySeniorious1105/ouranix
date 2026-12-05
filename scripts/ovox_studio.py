@@ -1,4 +1,4 @@
-"""Ouranos OVOX High-Speed Binary Voxel Streaming Studio (10M+ sculpted blocks/sec into live Artismix!)."""
+"""Ouranix OVOX High-Speed Binary Voxel Streaming Studio (10M+ sculpted blocks/sec into live Ouranix Studio!)."""
 from __future__ import annotations
 
 import json
@@ -11,12 +11,12 @@ from typing import Iterable
 
 
 class OvoxCanvas:
-    """High-speed in-memory procedural sculpting buffer that streams directly to live Ouranos via OVOX binary."""
+    """High-speed in-memory procedural sculpting buffer that streams directly to live Ouranix via OVOX binary."""
 
     def __init__(self, base_url: str = "http://127.0.0.1:7860", world_id: str | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         # Target workflow world (None = currently active workflow). ALWAYS set this when building in a
-        # dedicated world created via `ouranos_new_world(world_id=...)`, otherwise flush() writes elsewhere!
+        # dedicated world created via `ouranix_new_world(world_id=...)`, otherwise flush() writes elsewhere!
         self.world_id = world_id
         self.pal_map: dict[str, int] = {"minecraft:air": 0}
         self.pal_list: list[str] = ["minecraft:air"]
@@ -108,7 +108,7 @@ class OvoxCanvas:
         self.voxels.clear()
 
     def flush(self, label: str = "程序化雕刻", save_ovox: Path | None = None) -> dict:
-        """Stream current sculpted stage live into Ouranos & Artismix in milliseconds!"""
+        """Stream current sculpted stage live into Ouranix Studio in milliseconds!"""
         raw = self.to_bytes()
         if save_ovox is not None:
             save_ovox.parent.mkdir(parents=True, exist_ok=True)
@@ -128,7 +128,7 @@ class OvoxCanvas:
         return res
 
     def mcp_call(self, name: str, arguments: dict) -> dict:
-        """Call any Ouranos MCP tool from Python (e.g. `ouranos_query_surface` to align builds with terrain)."""
+        """Call any Ouranix MCP tool from Python (e.g. `ouranix_query_surface` to align builds with terrain)."""
         if self.world_id and "world_id" not in arguments:
             arguments = {**arguments, "world_id": self.world_id}
         body = json.dumps(

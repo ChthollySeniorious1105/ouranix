@@ -35,7 +35,7 @@ use tokio::sync::mpsc;
 
 /// Zero-Backpressure WebSocket event channel!
 /// Instead of broadcasting 16,384 raw mesh blobs into RAM, we broadcast compact dirty chunk coordinates
-/// and each connected Artismix viewport streams ONLY its view-distance near `OCH2` + far `OLOD`!
+/// and each connected Ouranix Studio viewport streams ONLY its view-distance near `OCH2` + far `OLOD`!
 #[derive(Clone)]
 pub enum WsEvent {
     Text(String),
@@ -49,10 +49,10 @@ fn default_cfg_mc_ver() -> String { "1.21.11".to_string() }
 fn default_cfg_time_of_day() -> String { "day".to_string() }
 fn default_cfg_render_quality() -> String { "cinematic".to_string() }
 
-/// Local persistent user configuration stored atomically at `<root>/ouranos_config.json` (v1.1.3).
-/// Survives restarts so Artismix slider intensity, MC version, viewport preferences, and last workflow stick!
+/// Local persistent user configuration stored atomically at `<root>/ouranix_config.json` (v1.1.3).
+/// Survives restarts so Ouranix Studio slider intensity, MC version, viewport preferences, and last workflow stick!
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct OuranosUserConfig {
+pub struct OuranixUserConfig {
     #[serde(default)]
     pub prompt_perturbation: crate::micro_details::PromptPerturbConfig,
     #[serde(default = "default_cfg_mc_ver")]
@@ -65,7 +65,7 @@ pub struct OuranosUserConfig {
     pub last_world_id: Option<String>,
 }
 
-impl Default for OuranosUserConfig {
+impl Default for OuranixUserConfig {
     fn default() -> Self {
         Self {
             prompt_perturbation: crate::micro_details::PromptPerturbConfig::default(),
@@ -77,10 +77,10 @@ impl Default for OuranosUserConfig {
     }
 }
 
-impl OuranosUserConfig {
+impl OuranixUserConfig {
     pub fn load(path: &std::path::Path) -> Self {
         if let Ok(raw) = fs::read_to_string(path) {
-            if let Ok(mut cfg) = serde_json::from_str::<OuranosUserConfig>(&raw) {
+            if let Ok(mut cfg) = serde_json::from_str::<OuranixUserConfig>(&raw) {
                 cfg.prompt_perturbation.intensity = cfg.prompt_perturbation.intensity.clamp(0.0, 1.0);
                 return cfg;
             }
@@ -109,7 +109,7 @@ pub struct AppState {
     pub mods: Arc<parking_lot::RwLock<crate::mods::ModRegistry>>,
     pub library: Arc<parking_lot::RwLock<crate::library::AssetLibrary>>,
     pub prompt_perturb: Arc<parking_lot::RwLock<crate::micro_details::PromptPerturbConfig>>,
-    pub user_config: Arc<parking_lot::RwLock<OuranosUserConfig>>,
+    pub user_config: Arc<parking_lot::RwLock<OuranixUserConfig>>,
     pub config_path: PathBuf,
     pub sse_sessions: Arc<parking_lot::RwLock<HashMap<String, mpsc::UnboundedSender<String>>>>,
     pub studio_jobs: Arc<parking_lot::RwLock<HashMap<String, crate::studio_render::StudioJobStatus>>>,
@@ -121,7 +121,7 @@ pub struct AppState {
     /// Explicit opt-in switch (`--allow-remote`) for non-local LAN/WAN access.
     /// Default `false`: strictly rejects non-local `Host` (DNS rebinding) & cross-site browser `Origin` headers.
     pub allow_remote: bool,
-    /// Optional shared secret (`--auth-token` / `OURANOS_AUTH_TOKEN`) required for HTTP/MCP/WS/TCP when set.
+    /// Optional shared secret (`--auth-token` / `OURANIX_AUTH_TOKEN`) required for HTTP/MCP/WS/TCP when set.
     pub auth_token: Option<String>,
 }
 
@@ -389,7 +389,11 @@ fn request_has_valid_token(headers: &HeaderMap, query: Option<&str>, expected: &
             }
         }
     }
-    if let Some(tok) = headers.get("x-ouranos-token").and_then(|v| v.to_str().ok()) {
+    if let Some(tok) = headers
+        .get("x-ouranix-token")
+        .or_else(|| headers.get("x-ouranos-token"))
+        .and_then(|v| v.to_str().ok())
+    {
         if constant_time_eq(tok.trim(), expected) {
             return true;
         }
@@ -401,7 +405,9 @@ fn request_has_valid_token(headers: &HeaderMap, query: Option<&str>, expected: &
             }
         }
     }
-    if let Some(tok) = extract_cookie_value(headers, "ouranos_token") {
+    if let Some(tok) = extract_cookie_value(headers, "ouranix_token")
+        .or_else(|| extract_cookie_value(headers, "ouranos_token"))
+    {
         if constant_time_eq(&tok, expected) {
             return true;
         }
@@ -410,7 +416,7 @@ fn request_has_valid_token(headers: &HeaderMap, query: Option<&str>, expected: &
 }
 
 /// Global panic-isolation middleware: converts any unexpected handler panic into HTTP 500 JSON
-/// instead of terminating the entire Ouranos server process.
+/// instead of terminating the entire Ouranix server process.
 async fn catch_panic_middleware(req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
     match std::panic::AssertUnwindSafe(next.run(req)).catch_unwind().await {
@@ -423,7 +429,7 @@ async fn catch_panic_middleware(req: Request, next: Next) -> Response {
             } else {
                 "unknown panic payload".to_string()
             };
-            eprintln!("[Ouranos HTTP PANIC] recovered on {}: {}", path, msg);
+            eprintln!("[Ouranix HTTP PANIC] recovered on {}: {}", path, msg);
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({
@@ -465,7 +471,7 @@ async fn security_and_cors_middleware(
                     Json(json!({
                         "ok": false,
                         "error": format!(
-                            "Blocked non-local Host '{}'. Ouranos defaults to local-only mode; restart with `--allow-remote` to permit remote access.",
+                            "Blocked non-local Host '{}'. Ouranix defaults to local-only mode; restart with `--allow-remote` to permit remote access.",
                             raw_host
                         )
                     })),
@@ -524,7 +530,7 @@ async fn security_and_cors_middleware(
                     StatusCode::UNAUTHORIZED,
                     Json(json!({
                         "ok": false,
-                        "error": "Unauthorized: missing or invalid Ouranos auth token (supply `Authorization: Bearer <token>`, `X-Ouranos-Token`, or `?token=<token>`)."
+                        "error": "Unauthorized: missing or invalid Ouranix auth token (supply `Authorization: Bearer <token>`, `X-Ouranix-Token`, or `?token=<token>`)."
                     })),
                 )
                     .into_response();
@@ -534,7 +540,7 @@ async fn security_and_cors_middleware(
 
     let mut resp = next.run(req).await;
     if let Some(tok) = set_auth_cookie {
-        let cookie_val = format!("ouranos_token={}; Path=/; HttpOnly; SameSite=Lax", tok);
+        let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", tok);
         if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
             resp.headers_mut().append(header::SET_COOKIE, hv);
         }
@@ -556,7 +562,7 @@ async fn serve_index(State(st): State<Arc<AppState>>) -> impl IntoResponse {
     let p = st.web_dir.join("index.html");
     match fs::read_to_string(&p) {
         Ok(html) => Html(html).into_response(),
-        Err(e) => (StatusCode::NOT_FOUND, format!("Missing Artismix index.html: {}", e)).into_response(),
+        Err(e) => (StatusCode::NOT_FOUND, format!("Missing Ouranix Studio index.html: {}", e)).into_response(),
     }
 }
 
@@ -991,7 +997,7 @@ async fn api_spawn_display_entities(
     Query(q): Query<WorldQuery>,
     Json(body): Json<Value>,
 ) -> Response {
-    match execute_tool(st, "ouranos_spawn_display_entities", &body, q.world.as_deref()).await {
+    match execute_tool(st, "ouranix_spawn_display_entities", &body, q.world.as_deref()).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
     }
@@ -1003,7 +1009,7 @@ async fn api_clear_display_entities(
     body: Option<Json<Value>>,
 ) -> Response {
     let args = body.map(|b| b.0).unwrap_or_else(|| json!({ "all": true }));
-    match execute_tool(st, "ouranos_clear_display_entities", &args, q.world.as_deref()).await {
+    match execute_tool(st, "ouranix_clear_display_entities", &args, q.world.as_deref()).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
     }
@@ -1457,7 +1463,7 @@ async fn api_library_save(
     if let Some(obj) = args.as_object_mut() {
         obj.insert("action".into(), json!("save"));
     }
-    match execute_tool(st, "ouranos_template", &args, q.world.as_deref()).await {
+    match execute_tool(st, "ouranix_template", &args, q.world.as_deref()).await {
         Ok(v) => {
             if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
                 if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
@@ -1499,7 +1505,7 @@ async fn api_library_import(
         if let Some(obj) = args.as_object_mut() {
             obj.insert("action".into(), json!("import_file"));
         }
-        return match execute_tool(st, "ouranos_template", &args, None).await {
+        return match execute_tool(st, "ouranix_template", &args, None).await {
             Ok(v) => {
                 if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
                     if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
@@ -1529,7 +1535,7 @@ async fn api_library_import(
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .collect(),
-        description: format!("Imported via Artismix ({})", fname),
+        description: format!("Imported via Ouranix Studio ({})", fname),
         anchor: None,
         facing: Some("north".to_string()),
         sockets: Vec::new(),
@@ -1573,7 +1579,7 @@ async fn api_library_paste(
         }
         obj.insert("library".into(), json!(true));
     }
-    match execute_tool(st, "ouranos_template", &body, q.world.as_deref()).await {
+    match execute_tool(st, "ouranix_template", &body, q.world.as_deref()).await {
         Ok(v) => {
             if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
                 if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
@@ -1593,7 +1599,7 @@ async fn api_library_export_pack(
     if let Some(obj) = body.as_object_mut() {
         obj.insert("action".into(), json!("export_pack"));
     }
-    match execute_tool(st, "ouranos_template", &body, None).await {
+    match execute_tool(st, "ouranix_template", &body, None).await {
         Ok(v) => {
             if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
                 if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
@@ -1788,14 +1794,14 @@ async fn api_delete_workflow(State(st): State<Arc<AppState>>, AxumPath(id): Axum
 }
 
 async fn api_undo(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
-    match execute_tool(st, "ouranos_undo", &json!({}), q.world.as_deref()).await {
+    match execute_tool(st, "ouranix_undo", &json!({}), q.world.as_deref()).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => Json(json!({ "error": e })).into_response(),
     }
 }
 
 async fn api_redo(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
-    match execute_tool(st, "ouranos_redo", &json!({}), q.world.as_deref()).await {
+    match execute_tool(st, "ouranix_redo", &json!({}), q.world.as_deref()).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => Json(json!({ "error": e })).into_response(),
     }
@@ -2151,7 +2157,7 @@ async fn api_voxel_bin(
     .await;
     match res {
         Ok(Ok((rep, dirty, info))) => {
-            broadcast_workflow_dirty(&st, &wf, dirty, &format!("Ouranos AI · {}", label));
+            broadcast_workflow_dirty(&st, &wf, dirty, &format!("Ouranix AI · {}", label));
             Json(json!({ "ok": true, "world_id": wf.id, "report": rep, "world": info })).into_response()
         }
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
@@ -3191,7 +3197,7 @@ static SSE_SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn next_mcp_session_id() -> String {
     let seq = SSE_SESSION_SEQ.fetch_add(1, Ordering::Relaxed);
-    format!("ouranos-{:x}-{:x}", now_unix(), seq)
+    format!("ouranix-{:x}-{:x}", now_unix(), seq)
 }
 
 fn cors_headers_for(st: &AppState, req_headers: &HeaderMap) -> HeaderMap {
@@ -3220,7 +3226,7 @@ fn cors_headers_for(st: &AppState, req_headers: &HeaderMap) -> HeaderMap {
     );
     h.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static("Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, Authorization, X-Ouranos-Token"),
+        HeaderValue::from_static("Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, Authorization, X-Ouranix-Token, X-Ouranos-Token"),
     );
     h.insert(
         header::ACCESS_CONTROL_EXPOSE_HEADERS,
@@ -3275,15 +3281,15 @@ async fn mcp_get_handler(State(st): State<Arc<AppState>>, headers: HeaderMap) ->
         StatusCode::OK,
         ch,
         Json(json!({
-            "name": "ouranos",
+            "name": "ouranix",
             "version": env!("CARGO_PKG_VERSION"),
             "transports": {
                 "streamable_http": format!("http://127.0.0.1:{}/mcp", st.port),
                 "streamable_http_weak": format!("http://127.0.0.1:{}/mcp?profile=weak", st.port),
                 "legacy_sse": format!("http://127.0.0.1:{}/sse", st.port),
                 "legacy_sse_weak": format!("http://127.0.0.1:{}/sse?profile=weak", st.port),
-                "stdio": format!("ouranos mcp-stdio --port {}", st.port),
-                "stdio_weak": format!("ouranos mcp-stdio --port {} --profile weak", st.port)
+                "stdio": format!("ouranix mcp-stdio --port {}", st.port),
+                "stdio_weak": format!("ouranix mcp-stdio --port {} --profile weak", st.port)
             },
             "protocolVersions": ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"],
             "defaultProfile": crate::weak_mode::default_profile().as_str(),
@@ -3962,7 +3968,7 @@ async fn api_preview_prompt_perturbation(
 }
 
 // ============================================================================
-// v1.1.3 Local Persistent User Config API (`ouranos_config.json`)
+// v1.1.3 Local Persistent User Config API (`ouranix_config.json`)
 // ============================================================================
 
 async fn api_get_config(State(st): State<Arc<AppState>>) -> Json<Value> {
@@ -4039,7 +4045,7 @@ async fn api_set_config(
 }
 
 // ============================================================================
-// v1.1.3 Artismix 3D Audit Defect Red-Box Highlighter API (`POST /api/audit/run`)
+// v1.1.3 Ouranix Studio 3D Audit Defect Red-Box Highlighter API (`POST /api/audit/run`)
 // ============================================================================
 
 #[derive(Deserialize, Default)]
@@ -4275,7 +4281,7 @@ async fn api_audit_run(
         if let Some(b) = req.bounds {
             seal_args["bounds"] = json!(b);
         }
-        if let Ok(res) = crate::mcp::execute_tool(st.clone(), "ouranos_resolve_world", &seal_args, Some(&wf.id)).await {
+        if let Ok(res) = crate::mcp::execute_tool(st.clone(), "ouranix_resolve_world", &seal_args, Some(&wf.id)).await {
             if let Some(txt) = res.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|v| v.as_str()) {
                 sealed_info = serde_json::from_str::<Value>(txt).ok();
             }
@@ -4290,7 +4296,7 @@ async fn api_audit_run(
         args["bounds"] = json!(b);
     }
 
-    match crate::mcp::execute_tool(st.clone(), "ouranos_inspect_region", &args, Some(&wf.id)).await {
+    match crate::mcp::execute_tool(st.clone(), "ouranix_inspect_region", &args, Some(&wf.id)).await {
         Ok(res) => {
             let parsed = res
                 .get("content")
@@ -4322,9 +4328,9 @@ mod config_tests {
     use super::*;
     #[test]
     fn test_v113_user_config_atomic_persistence() {
-        let tmp = std::env::temp_dir().join("ouranos_test_v113_cfg.json");
+        let tmp = std::env::temp_dir().join("ouranix_test_v113_cfg.json");
         let _ = std::fs::remove_file(&tmp);
-        let mut cfg = OuranosUserConfig::default();
+        let mut cfg = OuranixUserConfig::default();
         assert!(cfg.prompt_perturbation.enabled);
         cfg.prompt_perturbation.enabled = false;
         cfg.prompt_perturbation.intensity = 0.72;
@@ -4333,7 +4339,7 @@ mod config_tests {
         cfg.last_world_id = Some("demo_city".into());
         cfg.save_atomic(&tmp).unwrap();
 
-        let reloaded = OuranosUserConfig::load(&tmp);
+        let reloaded = OuranixUserConfig::load(&tmp);
         assert!(!reloaded.prompt_perturbation.enabled);
         assert!((reloaded.prompt_perturbation.intensity - 0.72).abs() < 0.001);
         assert_eq!(reloaded.default_mc_version, "1.20.1");
@@ -4437,8 +4443,8 @@ mod brush_tests {
             mods,
             library: lib,
             prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-            user_config: Arc::new(parking_lot::RwLock::new(OuranosUserConfig::default())),
-            config_path: tmp.join("ouranos_config.json"),
+            user_config: Arc::new(parking_lot::RwLock::new(OuranixUserConfig::default())),
+            config_path: tmp.join("ouranix_config.json"),
             sse_sessions: Arc::new(parking_lot::RwLock::new(HashMap::new())),
             studio_jobs: Arc::new(parking_lot::RwLock::new(HashMap::new())),
             assets_dir: assets,
@@ -4453,7 +4459,7 @@ mod brush_tests {
 
     #[tokio::test]
     async fn test_security_local_only_blocks_cross_origin_and_dns_rebinding_and_no_wildcard_cors() {
-        let tmp = std::env::temp_dir().join(format!("ouranos_sec_local_{}", now_unix()));
+        let tmp = std::env::temp_dir().join(format!("ouranix_sec_local_{}", now_unix()));
         let st = make_security_state(false, None, &tmp);
         let app = build_router(st);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -4486,7 +4492,7 @@ mod brush_tests {
 
     #[tokio::test]
     async fn test_security_allow_remote_and_auth_token_switch() {
-        let tmp = std::env::temp_dir().join(format!("ouranos_sec_remote_{}", now_unix()));
+        let tmp = std::env::temp_dir().join(format!("ouranix_sec_remote_{}", now_unix()));
         let st = make_security_state(true, Some("s3cr3t-tok".to_string()), &tmp);
         let app = build_router(st);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -4507,7 +4513,7 @@ mod brush_tests {
         // 3. Static `/` with `?token=` sets HttpOnly cookie for seamless browser UI auth
         let r_ui = send_raw_http(addr, "GET /?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
         assert!(r_ui.starts_with("HTTP/1.1 200"), "Static / with token must succeed: {}", r_ui);
-        assert!(r_ui.to_lowercase().contains("set-cookie: ouranos_token=s3cr3t-tok"), "Must set auth cookie: {}", r_ui);
+        assert!(r_ui.to_lowercase().contains("set-cookie: ouranix_token=s3cr3t-tok"), "Must set auth cookie: {}", r_ui);
 
         srv.abort();
         let _ = fs::remove_dir_all(&tmp);
@@ -4515,7 +4521,7 @@ mod brush_tests {
 
     #[test]
     fn test_parking_lot_locks_never_poison_after_panic_unwind() {
-        let tmp = std::env::temp_dir().join(format!("ouranos_nopoison_{}", now_unix()));
+        let tmp = std::env::temp_dir().join(format!("ouranix_nopoison_{}", now_unix()));
         let st = make_security_state(false, None, &tmp);
         let wf = st.workflows.get_or_create(Some("poison_test"), None);
         let world_arc = wf.world.clone();
@@ -4540,6 +4546,43 @@ mod brush_tests {
             w.set_id(1, 64, 0, bid);
             assert_eq!(w.get_id(1, 64, 0), bid);
         }
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_ouranix_legacy_ouranos_backward_compatibility() {
+        let tmp = std::env::temp_dir().join(format!("ouranix_compat_{}", now_unix()));
+        let st = make_security_state(true, Some("compat-tok".to_string()), &tmp);
+
+        // 1. Legacy MCP tool prefix `ouranos_world_info` silently dispatches to `ouranix_world_info`
+        let res = crate::mcp::execute_tool(st.clone(), "ouranos_world_info", &json!({}), None).await;
+        assert!(res.is_ok(), "Legacy ouranos_* tool alias must succeed: {:?}", res);
+
+        // 2. Legacy header `X-Ouranos-Token` and cookie `ouranos_token` authenticate cleanly
+        let mut h_hdr = HeaderMap::new();
+        h_hdr.insert("x-ouranos-token", HeaderValue::from_static("compat-tok"));
+        assert!(request_has_valid_token(&h_hdr, None, "compat-tok"));
+        let mut h_ck = HeaderMap::new();
+        h_ck.insert(header::COOKIE, HeaderValue::from_static("ouranos_token=compat-tok"));
+        assert!(request_has_valid_token(&h_ck, None, "compat-tok"));
+
+        // 3. Legacy `.ouranos` world snapshot loads seamlessly after saving and renaming to `.ouranos`
+        let wf = st.workflows.get_or_create(Some("legacy_proj"), Some("LegacyCastle"));
+        {
+            let mut w = wf.world.write();
+            let sid = w.palette.get_or_insert("gold_block");
+            w.set_id(3, 65, 3, sid);
+        }
+        st.workflows.save_workflow(Some("legacy_proj")).unwrap();
+        let new_file = tmp.join("projects").join("legacy_proj.ouranix");
+        let old_file = tmp.join("projects").join("legacy_proj.ouranos");
+        assert!(new_file.is_file());
+        fs::rename(&new_file, &old_file).unwrap();
+        // Reload from fresh WorkflowManager pointing at same projects dir (only `.ouranos` exists!)
+        let wf_mgr2 = WorkflowManager::init(st.assets_dir.clone(), tmp.join("projects"), st.mods.clone());
+        let loaded = wf_mgr2.get_or_create(Some("legacy_proj"), None);
+        assert_ne!(loaded.world.read().get_id(3, 65, 3), 0, "Legacy .ouranos file must load cleanly!");
+
         let _ = fs::remove_dir_all(&tmp);
     }
 }

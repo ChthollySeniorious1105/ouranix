@@ -124,7 +124,7 @@ fn sanitize_stem(raw: &str) -> String {
         .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
     if s.is_empty() {
-        "Ouranos_Model".to_string()
+        "Ouranix_Model".to_string()
     } else {
         s
     }
@@ -662,7 +662,7 @@ pub fn build_glb_bytes(
     append_prim(
         &prim_opaque,
         json!({
-            "name": "Ouranos_Voxel_Opaque",
+            "name": "Ouranix_Voxel_Opaque",
             "pbrMetallicRoughness": {
                 "baseColorTexture": { "index": 0 },
                 "metallicFactor": 0.0,
@@ -676,7 +676,7 @@ pub fn build_glb_bytes(
     append_prim(
         &prim_trans,
         json!({
-            "name": "Ouranos_Voxel_Translucent",
+            "name": "Ouranix_Voxel_Translucent",
             "pbrMetallicRoughness": {
                 "baseColorTexture": { "index": 0 },
                 "metallicFactor": 0.04,
@@ -689,7 +689,7 @@ pub fn build_glb_bytes(
     append_prim(
         &prim_emissive,
         json!({
-            "name": "Ouranos_Voxel_Emissive",
+            "name": "Ouranix_Voxel_Emissive",
             "pbrMetallicRoughness": {
                 "baseColorTexture": { "index": 0 },
                 "metallicFactor": 0.0,
@@ -708,7 +708,7 @@ pub fn build_glb_bytes(
     let gltf_json = json!({
         "asset": {
             "version": "2.0",
-            "generator": concat!("Ouranos Pro v", env!("CARGO_PKG_VERSION"), " Native glTF 2.0 Exporter")
+            "generator": concat!("Ouranix Pro v", env!("CARGO_PKG_VERSION"), " Native glTF 2.0 Exporter")
         },
         "scene": 0,
         "scenes": [{
@@ -737,7 +737,7 @@ pub fn build_glb_bytes(
         "images": [{
             "bufferView": 0,
             "mimeType": "image/png",
-            "name": "ouranos_atlas"
+            "name": "ouranix_atlas"
         }],
         "buffers": [{
             "byteLength": bin.len()
@@ -781,7 +781,7 @@ pub fn build_glb_bytes(
     Ok((glb, meta))
 }
 
-/// Export the active Ouranos world (or cropped `bounds`) as a single self-contained glTF 2.0 binary (`.glb`)
+/// Export the active Ouranix world (or cropped `bounds`) as a single self-contained glTF 2.0 binary (`.glb`)
 /// ready to drag-and-drop directly into Blender, Cinema 4D, Unreal Engine 5, Unity, or Sketchfab!
 pub fn export_glb(
     world: &World,
@@ -1160,7 +1160,7 @@ mod tests {
     #[test]
     fn test_glb_export_and_survival_bom() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join("ouranos_test_v011_glb_bom");
+        let tmp = std::env::temp_dir().join("ouranix_test_v011_glb_bom");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 

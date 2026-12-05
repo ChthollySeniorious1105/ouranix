@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Deterministic single-source-of-truth mirror sync for Ouranos -> ouranos-oss (public Source-Available repo).
+Deterministic single-source-of-truth mirror sync for Ouranix -> ouranix-oss (public Source-Available repo).
 
 Copies tracked source code, assets, configs, web UI, skills, docs, CI workflows, and governance docs
-from the primary Ouranos workspace into the public mirror directory while strictly excluding local
+from the primary Ouranix workspace into the public mirror directory while strictly excluding local
 runtime state, build outputs, and private secrets (`keys/`, `target/`, `release/`, `projects/`,
-`exports/`, `mods/`, `library/`, `resourcepacks/`, `ouranos_config.json`, `*.key`).
+`exports/`, `mods/`, `library/`, `resourcepacks/`, `ouranix_config.json`, `*.key`).
 """
 
 import argparse
@@ -24,10 +24,10 @@ SYNC_FILES = [
     "ARCHITECTURE.md",
     "CHANGELOG.md",
     "mcp_config.example.json",
-    "start_artismix.bat",
-    "start_artismix.command",
-    "start_artismix_weak.bat",
-    "start_artismix_weak.command",
+    "start_ouranix.bat",
+    "start_ouranix.command",
+    "start_ouranix_weak.bat",
+    "start_ouranix_weak.command",
 ]
 
 SYNC_DIRS = [
@@ -42,16 +42,24 @@ SYNC_DIRS = [
 ]
 
 EXCLUDE_DIR_NAMES = {"__pycache__", ".git", "target", "release", "keys", "projects", "exports", "mods", "library", "resourcepacks"}
-EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".exe", ".dll", ".dylib", ".so", ".key", ".ouranos", ".mp4"}
+EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".exe", ".dll", ".dylib", ".so", ".key", ".ouranix", ".ouranos", ".mp4"}
 EXCLUDE_FILE_PREFIXES = ("me_stage",)
 EXCLUDE_FILE_NAMES = {
     ".DS_Store",
     "Thumbs.db",
+    "ouranix_config.json",
     "ouranos_config.json",
     "license.key",
     "render_promo.py",
+    "test_ouranix_mcp_e2e.py",
     "test_ouranos_mcp_e2e.py",
 }
+LEGACY_ROOT_CLEANUP = [
+    "start_artismix.bat",
+    "start_artismix.command",
+    "start_artismix_weak.bat",
+    "start_artismix_weak.command",
+]
 NO_PRUNE_DIRS = {"skills"}
 
 
@@ -131,20 +139,30 @@ def sync(src_root: Path, dst_root: Path, dry_run: bool = False) -> tuple[int, in
                 else:
                     item.unlink()
 
+    # Remove legacy pre-rename root launch scripts from mirror
+    for old_root in LEGACY_ROOT_CLEANUP:
+        old_p = dst_root / old_root
+        if old_p.is_file():
+            removed += 1
+            if dry_run:
+                print(f"[DRY-RUN REMOVE] {old_root}")
+            else:
+                old_p.unlink()
+
     return copied, unchanged, removed
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Sync primary Ouranos repo -> public Source-Available mirror")
+    ap = argparse.ArgumentParser(description="Sync primary Ouranix repo -> public Source-Available mirror")
     ap.add_argument("--src", default=str(Path(__file__).resolve().parent.parent), help="Source primary repo root")
-    ap.add_argument("--dst", required=True, help="Destination public mirror repo root (e.g. ../ouranos-oss)")
+    ap.add_argument("--dst", required=True, help="Destination public mirror repo root (e.g. ../ouranix-oss)")
     ap.add_argument("--dry-run", action="store_true", help="Preview changes without modifying files")
     args = ap.parse_args()
 
     src_root = Path(args.src).resolve()
     dst_root = Path(args.dst).resolve()
     if not (src_root / "Cargo.toml").is_file():
-        print(f"ERROR: {src_root} is not a valid Ouranos repository", file=sys.stderr)
+        print(f"ERROR: {src_root} is not a valid Ouranix repository", file=sys.stderr)
         return 2
     if not dst_root.is_dir():
         print(f"ERROR: destination mirror {dst_root} does not exist", file=sys.stderr)

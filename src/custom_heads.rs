@@ -1,4 +1,4 @@
-//! Ouranos v1.0.8 Custom AI-Paintable 3D-Layered Player Head Engine (`src/custom_heads.rs`).
+//! Ouranix v1.0.8 Custom AI-Paintable 3D-Layered Player Head Engine (`src/custom_heads.rs`).
 //!
 //! Zero hardcoded presets: every decorative head is EITHER freshly bespoke-painted by AI/user with
 //! true `minecraft-heads.com`-grade two-layer 3D depth (`faces` + extruded solid `hat_faces` +
@@ -6,18 +6,18 @@
 //! an authentic 64×64 Minecraft skin PNG / Mojang `texture_hash` / `texture_url` / `texture_value`
 //! (fully compatible with HeadDB & minecraft-heads.com formats!).
 //!
-//! End-to-end fidelity across EVERY layer of Ouranos:
+//! End-to-end fidelity across EVERY layer of Ouranix:
 //! - True **solid 3D extruded hat relief** (`BakedBlockModel` greedy-merged micro-prisms with beveled
 //!   side walls at `1/32`-block Mojang hat thickness — ZERO paper-thin floating stickers!)
 //! - Crisp 16×16 dynamic atlas tiles (2× nearest-neighbor from shaded 8×8 pixel art) registered in
 //!   `ModRegistry` -> renders natively in GPU Vulkan/DX12/Metal Raycaster (Vanilla & Cinematic),
-//!   CPU Raycaster, Artismix WebGL2 3D Viewport, `.glb` 3D mesh, and offline `.html` Showcase!
+//!   CPU Raycaster, Ouranix Studio WebGL2 3D Viewport, `.glb` 3D mesh, and offline `.html` Showcase!
 //! - Exact 16-way floor rotation (`rotation = 0..15`, 22.5° steps via 3×3 orthogonal matrix) AND
 //!   4-way wall mounting (`facing = north | south | east | west`).
 //! - Saves official **64×64 Mojang Minecraft Skin PNGs** (with baked base + hat shading!) into
 //!   `<root>/library/custom_heads/<id>.png`.
 //! - Exports 100% pure vanilla `minecraft:player_head` / `minecraft:player_wall_head` blockstates
-//!   (stripping internal `ouranos_head=...`) + authentic version-adapted `minecraft:skull` NBT
+//!   (stripping internal `ouranix_head=...`) + authentic version-adapted `minecraft:skull` NBT
 //!   (`SkullOwner` for MC 1.20.1; `profile` for MC 1.21.1 / 1.21.11 / 26.3)!
 
 use crate::mod_models::{
@@ -43,7 +43,7 @@ pub const HEAD_BACK: usize = 3;
 pub const HEAD_LEFT: usize = 4;
 pub const HEAD_RIGHT: usize = 5;
 
-/// Lightweight skull profile stored inside `World::block_entities` (`.ouranos` persisted & exported to MC NBT!).
+/// Lightweight skull profile stored inside `World::block_entities` (`.ouranix` persisted & exported to MC NBT!).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct SkullProfileData {
     #[serde(default)]
@@ -811,7 +811,7 @@ impl CustomHeadDef {
             })
         });
         let uuid_seed = format!(
-            "ouranos_head:{}:{}:{}",
+            "ouranix_head:{}:{}:{}",
             id,
             eff_tex_val.as_deref().unwrap_or(""),
             player_name.as_deref().unwrap_or("")
@@ -836,12 +836,12 @@ impl CustomHeadDef {
     pub fn to_skull_profile(&self) -> SkullProfileData {
         let tex_val = self.texture_value.clone().or_else(|| {
             let stub = json!({
-                "ouranos_custom_head": self.id,
+                "ouranix_custom_head": self.id,
                 "name": self.name,
                 "skin_png": self.skin_png_path.as_deref().unwrap_or(""),
                 "textures": {
                     "SKIN": {
-                        "url": self.texture_url.as_deref().unwrap_or("https://textures.minecraft.net/texture/ouranos_local_head")
+                        "url": self.texture_url.as_deref().unwrap_or("https://textures.minecraft.net/texture/ouranix_local_head")
                     }
                 }
             });
@@ -851,7 +851,7 @@ impl CustomHeadDef {
             head_id: self.id.clone(),
             player_name: self.player_name.clone().or_else(|| {
                 Some(format!(
-                    "Ouranos_{}",
+                    "Ouranix_{}",
                     self.id.chars().take(8).collect::<String>()
                 ))
             }),
@@ -1162,7 +1162,7 @@ pub fn is_valid_mojang_skin_url(url: &str) -> bool {
     };
     !hash.is_empty()
         && hash.len() <= 128
-        && hash != "ouranos_local_head"
+        && hash != "ouranix_local_head"
         && hash.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -1626,14 +1626,14 @@ pub fn load_persisted_custom_heads(library_dir: &Path) -> Vec<CustomHeadDef> {
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
         }) {
             Ok(def) if !def.id.is_empty() && def.decode_faces().is_ok() => out.push(def),
-            Ok(_) => eprintln!("[ouranos][custom_heads] warning: skipping invalid head file {}", p.display()),
-            Err(e) => eprintln!("[ouranos][custom_heads] warning: skipping {}: {}", p.display(), e),
+            Ok(_) => eprintln!("[ouranix][custom_heads] warning: skipping invalid head file {}", p.display()),
+            Err(e) => eprintln!("[ouranix][custom_heads] warning: skipping {}: {}", p.display(), e),
         }
     }
     out
 }
 
-/// Render a crisp 320×320 3D preview PNG of a single Custom Head (using Ouranos GPU Vanilla 2× RGSS SSAA + CPU fallback)!
+/// Render a crisp 320×320 3D preview PNG of a single Custom Head (using Ouranix GPU Vanilla 2× RGSS SSAA + CPU fallback)!
 pub fn render_custom_head_preview_png(
     head_id: &str,
     assets_dir: &Path,
@@ -1647,7 +1647,7 @@ pub fn render_custom_head_preview_png(
             staging.set_id(x, 0, z, floor_id);
         }
     }
-    let spec = format!("minecraft:player_head[rotation=1,ouranos_head={}]", head_id);
+    let spec = format!("minecraft:player_head[rotation=1,ouranix_head={}]", head_id);
     let hid = staging.palette.get_or_insert(&spec);
     staging.set_id(0, 1, 0, hid);
 
@@ -1826,7 +1826,7 @@ mod tests {
         // Disk persistence + ModRegistry dynamic atlas + Palette 3D BakedBlockModel + CPU render!
         let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
         let tmp_root = std::env::temp_dir().join(format!(
-            "ouranos_v108_head_test_{}",
+            "ouranix_v108_head_test_{}",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
@@ -1849,10 +1849,10 @@ mod tests {
         world.palette.sync_from_mods(&reg);
         let floor_bid = world
             .palette
-            .get_or_insert("minecraft:player_head[rotation=5,ouranos_head=royal_crest_shield]");
+            .get_or_insert("minecraft:player_head[rotation=5,ouranix_head=royal_crest_shield]");
         let wall_bid = world
             .palette
-            .get_or_insert("minecraft:player_wall_head[facing=east,ouranos_head=royal_crest_shield]");
+            .get_or_insert("minecraft:player_wall_head[facing=east,ouranix_head=royal_crest_shield]");
         world.set_id(0, 1, 0, floor_bid);
         world.set_id(1, 2, 0, wall_bid);
 
@@ -1877,9 +1877,9 @@ mod tests {
         );
         assert!(png_out.starts_with(&[0x89, b'P', b'N', b'G']));
 
-        // Multi-version pure vanilla export check: MC 1.20.1 (`SkullOwner`) & MC 1.21.11 (`profile`), ZERO `ouranos_head` leaked!
+        // Multi-version pure vanilla export check: MC 1.20.1 (`SkullOwner`) & MC 1.21.11 (`profile`), ZERO `ouranix_head` leaked!
         let mut profile = rh.def.to_skull_profile();
-        profile.player_name = Some("OuranosCrest".to_string());
+        profile.player_name = Some("OuranixCrest".to_string());
         world.set_block_entity(
             0,
             1,
@@ -1952,17 +1952,17 @@ mod tests {
         let s120 = gunzip_ascii(&lit_120.path);
         assert!(s120.contains("SkullOwner"));
         assert!(s120.contains("minecraft:player_head"));
-        assert!(!s120.contains("ouranos_head="));
+        assert!(!s120.contains("ouranix_head="));
 
         let s121 = gunzip_ascii(&lit_121.path);
         assert!(s121.contains("profile"));
         assert!(s121.contains("minecraft:player_wall_head"));
-        assert!(!s121.contains("ouranos_head="));
+        assert!(!s121.contains("ouranix_head="));
 
         let sschem = gunzip_ascii(&schem_121.path);
         assert!(sschem.contains("minecraft:player_head[rotation=5]"));
         assert!(sschem.contains("minecraft:player_wall_head[facing=east]"));
-        assert!(!sschem.contains("ouranos_head="));
+        assert!(!sschem.contains("ouranix_head="));
 
         let mut dst_121 = crate::world::World::new(&assets);
         let bytes_121 = fs::read(&lit_121.path).unwrap();
@@ -1977,7 +1977,7 @@ mod tests {
         assert_eq!(imported_be.kind, "skull");
         assert_eq!(
             imported_be.skull.as_ref().unwrap().player_name.as_deref(),
-            Some("OuranosCrest")
+            Some("OuranixCrest")
         );
 
         let mut dst_120 = crate::world::World::new(&assets);
@@ -1992,7 +1992,7 @@ mod tests {
         let imported_be_120 = dst_120.block_entities.get(&(0, 0, 0)).expect("imported skull BE 1.20");
         assert_eq!(
             imported_be_120.skull.as_ref().unwrap().player_name.as_deref(),
-            Some("OuranosCrest")
+            Some("OuranixCrest")
         );
 
         let _ = fs::remove_dir_all(&tmp_root);

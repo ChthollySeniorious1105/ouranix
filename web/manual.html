@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Ouranos 1.2.4 使用手册 · Minecraft Ore UI</title>
+<title>Ouranix 1.2.4 使用手册 · Minecraft Ore UI</title>
 <style>
   /* =========================================================================
      AUTHENTIC MINECRAFT ORE UI DESIGN SYSTEM (100% Offline Self-Contained)
@@ -367,7 +367,7 @@
   }
   table.ore-table tr:hover td { background: #26272B; }
 
-  /* Artismix Rail Explorer */
+  /* Ouranix Studio Rail Explorer */
   .rail-explorer { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 14px; }
   .rail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .rail-tile {
@@ -477,8 +477,8 @@
       </svg>
     </div>
     <div>
-      <div class="ore-brand-title">OURANOS 1.2.4 使用手册</div>
-      <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 49 MCP 满血工具 · Pure-TCP :7861 弱模型引擎 · Artismix 3D</div>
+      <div class="ore-brand-title">OURANIX 1.2.4 使用手册</div>
+      <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 49 MCP 满血工具 · Pure-TCP :7861 弱模型引擎 · Ouranix Studio 3D</div>
     </div>
   </div>
   <div class="ore-top-actions">
@@ -505,8 +505,8 @@
     </button>
 
     <div class="ore-nav-section-lbl">功能全览</div>
-    <button class="ore-nav-btn" data-page="artismix" onclick="switchPage('artismix')">
-      <span>🖥️</span><span>Artismix 3D 工具栏</span><span class="ore-nav-badge">18</span>
+    <button class="ore-nav-btn" data-page="ouranix" onclick="switchPage('ouranix')">
+      <span>🖥️</span><span>Ouranix Studio 3D 工具栏</span><span class="ore-nav-badge">18</span>
     </button>
     <button class="ore-nav-btn" data-page="features" onclick="switchPage('features')">
       <span>⚙️</span><span>引擎功能与模拟器</span>
@@ -546,7 +546,7 @@
               <strong style="color:#C4B5FD;">🚀 弱模型纯 TCP (推荐)</strong>
               <span class="ore-tag ore-tag-purple">零 MCP 开销</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>tcp://127.0.0.1:7861</code><br>面向 DeepSeek / Qwen / Flash 等弱模型，经 <code>ouranos_tcp.py</code> 或 <code>ouranos tcp</code> 直连，实时同步视口。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>tcp://127.0.0.1:7861</code><br>面向 DeepSeek / Qwen / Flash 等弱模型，经 <code>ouranix_tcp.py</code> 或 <code>ouranix tcp</code> 直连，实时同步视口。</div>
           </div>
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -558,28 +558,28 @@
         </div>
 
         <div id="osGuideWin">
-          <p style="margin:0 0 10px;color:var(--ore-ink-2);">满血版双击 <code>start_artismix.bat</code>（同时开启 HTTP <code>:7860</code> 与 Pure-TCP <code>:7861</code>）；弱模型专用双击 <code>start_artismix_weak.bat</code>；或在终端运行：</p>
+          <p style="margin:0 0 10px;color:var(--ore-ink-2);">满血版双击 <code>start_ouranix.bat</code>（同时开启 HTTP <code>:7860</code> 与 Pure-TCP <code>:7861</code>）；弱模型专用双击 <code>start_ouranix_weak.bat</code>；或在终端运行：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" onclick="copyText('.\\ouranos.exe serve --port 7860 --tcp-port 7861')">📋 复制</button>
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" onclick="copyText('.\\ouranix.exe serve --port 7860 --tcp-port 7861')">📋 复制</button>
             <pre># 满血模式（默认仅限本机访问，同时开放 Pure-TCP :7861）：
-.\ouranos.exe serve --port 7860 --tcp-port 7861
+.\ouranix.exe serve --port 7860 --tcp-port 7861
 # 弱模型默认模式（/mcp 默认返回 13 工具 Weak，仍可 ?profile=full 覆盖）：
-.\ouranos.exe serve --port 7860 --tcp-port 7861 --profile weak
+.\ouranix.exe serve --port 7860 --tcp-port 7861 --profile weak
 # 允许局域网/非本地远程访问（强烈建议配合 --auth-token）：
-.\ouranos.exe serve --allow-remote --auth-token your_secret_token
+.\ouranix.exe serve --allow-remote --auth-token your_secret_token
 # 无独显 / 远程服务器加 --no-gpu 切换多核 CPU Rayon 渲染：
-.\ouranos.exe serve --port 7860 --no-gpu</pre>
+.\ouranix.exe serve --port 7860 --no-gpu</pre>
           </div>
         </div>
         <div id="osGuideMac" style="display:none;">
-          <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon (M1–M4) 与 Intel 双架构。满血双击 <code>start_artismix.command</code>，弱模型双击 <code>start_artismix_weak.command</code>。首次解压如遇拦截先清隔离标记：</p>
+          <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon (M1–M4) 与 Intel 双架构。满血双击 <code>start_ouranix.command</code>，弱模型双击 <code>start_ouranix_weak.command</code>。首次解压如遇拦截先清隔离标记：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" onclick="copyText('xattr -cr . && chmod +x ./ouranos ./start_artismix.command ./start_artismix_weak.command && ./start_artismix.command')">📋 复制</button>
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" onclick="copyText('xattr -cr . && chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command && ./start_ouranix.command')">📋 复制</button>
             <pre>xattr -cr .
-chmod +x ./ouranos ./start_artismix.command ./start_artismix_weak.command
-./start_artismix.command
+chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
+./start_ouranix.command
 # 或弱模型默认模式：
-./start_artismix_weak.command</pre>
+./start_ouranix_weak.command</pre>
           </div>
         </div>
 
@@ -598,7 +598,7 @@ chmod +x ./ouranos ./start_artismix.command ./start_artismix_weak.command
             <label style="display:block;font-size:12px;font-weight:800;color:var(--ore-ink-2);margin-bottom:4px;">选择客户端 / 通道</label>
             <select class="ore-select" id="mcpClientSel" onchange="renderMcpConfig()">
               <option value="universal">Antigravity / Cursor / Windsurf / Trae (HTTP)</option>
-              <option value="tcp">Pure-TCP Weak SDK (ouranos_tcp.py :7861)</option>
+              <option value="tcp">Pure-TCP Weak SDK (ouranix_tcp.py :7861)</option>
               <option value="claude">Claude Code (CLI / .mcp.json)</option>
               <option value="codex">OpenAI Codex CLI (config.toml)</option>
               <option value="gemini">Gemini CLI (settings.json)</option>
@@ -630,7 +630,7 @@ chmod +x ./ouranos ./start_artismix.command ./start_artismix_weak.command
           <pre id="mcpCodeOut"></pre>
         </div>
         <div style="margin-top:8px;font-size:12px;color:var(--ore-ink-muted);">
-          命令行随时可执行 <code>ouranos setup all</code> 打印带本机绝对路径的全部客户端配置；Pure-TCP 默认监听 <code>127.0.0.1:7861</code>。
+          命令行随时可执行 <code>ouranix setup all</code> 打印带本机绝对路径的全部客户端配置；Pure-TCP 默认监听 <code>127.0.0.1:7861</code>。
         </div>
       </div>
 
@@ -644,7 +644,7 @@ chmod +x ./ouranos ./start_artismix.command ./start_artismix_weak.command
           </div>
         </div>
         <div class="ore-alert ore-alert-ok" style="margin-bottom:12px;">
-          <strong>装配原则</strong>：强模型装 <strong>1 个满血主控</strong>（写实生存用 <code>ouranos_architect_survival</code>，色彩艺术用 <code>ouranos_architect_color</code>）+ 按需叠装 <strong>风格专精 Skill</strong>；DeepSeek / Qwen-Flash / GLM / Hydrogen-Low 等轻量弱模型直接单装 <strong><code>ouranos_weak</code></strong> 并走 Pure-TCP <code>:7861</code>。
+          <strong>装配原则</strong>：强模型装 <strong>1 个满血主控</strong>（写实生存用 <code>ouranix_architect_survival</code>，色彩艺术用 <code>ouranix_architect_color</code>）+ 按需叠装 <strong>风格专精 Skill</strong>；DeepSeek / Qwen-Flash / GLM / Hydrogen-Low 等轻量弱模型直接单装 <strong><code>ouranix_weak</code></strong> 并走 Pure-TCP <code>:7861</code>。
         </div>
         <div class="grid-2" id="skillsGrid"></div>
       </div>
@@ -664,15 +664,15 @@ chmod +x ./ouranos ./start_artismix.command ./start_artismix_weak.command
           <div class="ore-subcard">
             <div style="font-weight:800;color:#C4B5FD;margin-bottom:6px;">⚡ 通道 A：Pure-TCP 代码优先（推荐首选）</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);line-height:1.65;">
-              • 端口：<code>tcp://127.0.0.1:7861</code>（随 <code>ouranos serve</code> 自动启动）<br>
-              • 客户端：零依赖 Python 标准库 <code>scripts/ouranos_tcp.py</code>（<code>OuranosTCP</code>）或命令行 <code>ouranos tcp</code><br>
+              • 端口：<code>tcp://127.0.0.1:7861</code>（随 <code>ouranix serve</code> 自动启动）<br>
+              • 客户端：零依赖 Python 标准库 <code>scripts/ouranix_tcp.py</code>（<code>OuranixTCP</code>）或命令行 <code>ouranix tcp</code><br>
               • 独有能力：<code>palette_harmony</code> CIELAB 和谐色板、<code>sculpt_stream</code> 贝塞尔溪流、<code>soften_edges</code> 边缘柔化、<code>pipe</code> 批量管道、<code>parts / measure_parts</code> 部件锚点台账、<code>txn_mark / txn_revert</code> 事务回滚、<code>auto_repair</code> 自动修复与 <code>assert_craft_pass()</code> 强抛错验收。
             </div>
           </div>
           <div class="ore-subcard">
             <div style="font-weight:800;color:#F8D365;margin-bottom:6px;">🔌 通道 B：精简 13 工具 HTTP MCP（无 Shell 兜底）</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);line-height:1.65;">
-              • 端点：<code>http://127.0.0.1:7860/mcp?profile=weak</code>（或双击 <code>start_artismix_weak.bat</code> 设为默认）<br>
+              • 端点：<code>http://127.0.0.1:7860/mcp?profile=weak</code>（或双击 <code>start_ouranix_weak.bat</code> 设为默认）<br>
               • 仅暴露 <strong>13 个核心工具</strong>（~9.5 KB，比 49 工具缩减 89%），自动补全高细度中性几何默认值。<br>
               • 内置 6 阶段进度教练与导出硬门禁，未通过 <code>audit_craft</code> 前禁止直接导出成品。
             </div>
@@ -715,13 +715,13 @@ chmod +x ./ouranos ./start_artismix.command ./start_artismix_weak.command
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🐍 OuranosTCP 标准控制流模板（零依赖标准库）</h1>
+          <h1 class="ore-h1">🐍 OuranixTCP 标准控制流模板（零依赖标准库）</h1>
           <button class="ore-btn ore-btn-green ore-btn-sm" onclick="copyText(document.getElementById('tcpSamplePre').innerText)">📋 复制 Python 模板</button>
         </div>
         <div class="ore-code-wrap">
-          <pre id="tcpSamplePre">from ouranos_tcp import OuranosTCP
+          <pre id="tcpSamplePre">from ouranix_tcp import OuranixTCP
 
-with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
+with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     c.new_world("my_weak_build", mc_version="1.21.11")
     pal = c.palette_harmony(anchor="#7E776E", harmony="analogous", contrast="balanced", roof_tone="darker")["data"]
     site = c.terrain(part_id="site", profile="hill", cx=0, cz=0, rx=48, rz=48, base_y=64, peak_height=8, center_plaza_r=24, center_plaza_y=64)
@@ -738,7 +738,7 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     c.replace(pal["wall"], to_palette=pal["wall_ramp"], gradient_mode="baked_ao", only_exposed=True, exclude_gravity=True)
     c.measure_parts()
     c.auto_repair(dry_run=False, max_float_size=8)
-    rep = c.assert_craft_pass()  # 不达 PASS 直接抛出 OuranosTCPError！
+    rep = c.assert_craft_pass()  # 不达 PASS 直接抛出 OuranixTCPError！
     print("PASS:", rep["craft_score"], rep["craft_grade"], "liveliness=", rep["metrics"]["liveliness_score"])
 
     c.see(mode="vanilla", preset="front_right", width=960, height=540, force=True)
@@ -749,7 +749,7 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     c.export("my_weak_build", fmt="litematic", check=True)</pre>
         </div>
 
-        <div class="ore-h2" style="margin-top:16px;">📋 Pure-TCP `OuranosTCP` 核心方法速查</div>
+        <div class="ore-h2" style="margin-top:16px;">📋 Pure-TCP `OuranixTCP` 核心方法速查</div>
         <div class="ore-table-wrap">
           <table class="ore-table">
             <thead><tr><th style="width:220px;">SDK 方法 / TCP op</th><th style="width:120px;">类别</th><th>核心作用</th></tr></thead>
@@ -778,7 +778,7 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
         <div class="grid-3" style="margin-bottom:12px;">
           <div class="ore-subcard">
             <div style="font-weight:800;color:#8CF570;margin-bottom:5px;">1. 提示词微扰默认开启，严格复刻要明说关闭</div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">系统默认开启 <strong>45% 词块微扰（自动写入 ouranos_config.json 重启持久化） + 正交物理坐标</strong>，让同提示词多轮生成自然拉开差异。若你希望 100% 严格按字面建造不加发挥，务必在对话里说「<strong>关闭提示词微扰 / 严格按原词执行</strong>」或在 Artismix 点 <code>🎲</code> 切 0%。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">系统默认开启 <strong>45% 词块微扰（自动写入 ouranix_config.json 重启持久化） + 正交物理坐标</strong>，让同提示词多轮生成自然拉开差异。若你希望 100% 严格按字面建造不加发挥，务必在对话里说「<strong>关闭提示词微扰 / 严格按原词执行</strong>」或在 Ouranix Studio 点 <code>🎲</code> 切 0%。</div>
           </div>
           <div class="ore-subcard">
             <div style="font-weight:800;color:#8CF570;margin-bottom:5px;">2. 写具体物理词会自动锁定，泛词不会锁</div>
@@ -798,8 +798,8 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
             <div style="font-size:12.5px;color:var(--ore-ink-2);">建城池或大型地标时，不要让 AI 一口气盲建全图。明确要求「<strong>先建白模并出四尺度联图确认体量剪影，再细化立面、屋顶与涂装</strong>」，返工成本最低、层次最好。</div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#F8D365;margin-bottom:5px;">6. 局部修改优先用 Artismix「Alt+点击」打标点</div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">别用文字费力形容「左边第二个屋角往下两格」。直接在浏览器 Artismix 里按 <strong>Alt + 点击</strong>该方块写下备注，再让 AI「读取 3D 标点按备注修改」，精准零误解。</div>
+            <div style="font-weight:800;color:#F8D365;margin-bottom:5px;">6. 局部修改优先用 Ouranix Studio「Alt+点击」打标点</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">别用文字费力形容「左边第二个屋角往下两格」。直接在浏览器 Ouranix Studio 里按 <strong>Alt + 点击</strong>该方块写下备注，再让 AI「读取 3D 标点按备注修改」，精准零误解。</div>
           </div>
 
           <div class="ore-subcard">
@@ -834,7 +834,7 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
           </div>
           <div class="ore-subcard">
             <div style="font-weight:800;color:#F8D365;margin-bottom:6px;">🗿 2. 3D 分层自定义头颅摆件</div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);margin-bottom:8px;">从零手绘底壳 + 凸起 3D 帽子层（无预设），或接入皮肤 PNG / HeadDB 哈希，自动内嵌进 <code>.ouranos</code> 存档。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);margin-bottom:8px;">从零手绘底壳 + 凸起 3D 帽子层（无预设），或接入皮肤 PNG / HeadDB 哈希，自动内嵌进 <code>.ouranix</code> 存档。</div>
             <div class="ore-well" style="font-size:12px;color:#8CF570;">授权口令：「可以用自定义头颅画茶壶、灯笼和花瓶摆件」</div>
           </div>
           <div class="ore-subcard">
@@ -873,14 +873,14 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
       </div>
     </section>
 
-    <!-- ==================== PAGE 3: ARTISMIX 18 TOOLS ==================== -->
-    <section class="ore-page" id="page-artismix">
+    <!-- ==================== PAGE 3: OURANIX STUDIO 18 TOOLS ==================== -->
+    <section class="ore-page" id="page-ouranix">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🖥️ Artismix 3D 视口 · 左侧 18 项工具全导览</h1>
+          <h1 class="ore-h1">🖥️ Ouranix Studio 3D 视口 · 左侧 18 项工具全导览</h1>
           <span class="ore-tag ore-tag-green">http://127.0.0.1:7860/</span>
         </div>
-        <p style="margin:0 0 12px;color:var(--ore-ink-2);">Artismix 与满血 MCP / Pure-TCP Weak 毫秒级双向同步；v1.2.2+ 全面升级原版 Mojang 3D 烘焙模型渲染（精准还原砂轮、梯子、甘蔗、竹子等复杂造型，零贴面阴影伪影）。点击下方任意工具格子查看详情：</p>
+        <p style="margin:0 0 12px;color:var(--ore-ink-2);">Ouranix Studio 与满血 MCP / Pure-TCP Weak 毫秒级双向同步；v1.2.2+ 全面升级原版 Mojang 3D 烘焙模型渲染（精准还原砂轮、梯子、甘蔗、竹子等复杂造型，零贴面阴影伪影）。点击下方任意工具格子查看详情：</p>
 
         <div class="rail-explorer">
           <div class="ore-well" style="padding:10px;">
@@ -899,7 +899,7 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
           <div class="ore-well"><strong style="color:#7DD3FC;">Alt+点击 / Ctrl+Z,Y</strong><div style="font-size:12px;color:var(--ore-ink-2);margin-top:4px;">表面打 3D 标点 / 全状态撤销重做</div></div>
         </div>
         <div class="grid-3">
-          <div class="ore-subcard"><strong>📂 左上角工作流抽屉</strong><div style="font-size:12.5px;color:var(--ore-ink-2);margin-top:4px;">新建/切换/保存/加载多个并行 <code>.ouranos</code> 世界，抽屉底部可直接一键复制各 AI 客户端 MCP 配置。</div></div>
+          <div class="ore-subcard"><strong>📂 左上角工作流抽屉</strong><div style="font-size:12.5px;color:var(--ore-ink-2);margin-top:4px;">新建/切换/保存/加载多个并行 <code>.ouranix</code> 世界，抽屉底部可直接一键复制各 AI 客户端 MCP 配置。</div></div>
           <div class="ore-subcard"><strong>🔄 顶部 MC 版本切换</strong><div style="font-size:12.5px;color:var(--ore-ink-2);margin-top:4px;">切换 <code>1.20.1 / 1.21.1 / 1.21.11 / 26.3</code>，支持自动转换已有世界中不兼容的原版方块，同时保留模组块。</div></div>
           <div class="ore-subcard"><strong>🎬 渲染工坊 & ⬇ 导出菜单</strong><div style="font-size:12.5px;color:var(--ore-ink-2);margin-top:4px;">出 4K 海报/原版图/透明底立绘/60fps 延时与环绕视频，以及 9 种进游戏与离线展示导出格式。</div></div>
         </div>
@@ -1008,7 +1008,7 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
           <div class="ore-subcard">
             <div class="ore-h2" style="color:#7DD3FC;">2. 地形约束与山地 18 手法自动接地</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
-              • <code>ouranos_survey_map</code> 自动输出 5 级坡度分区、汇水排水、可用台地与 <strong>Kevin Lynch 聚落五要素</strong>。<br>
+              • <code>ouranix_survey_map</code> 自动输出 5 级坡度分区、汇水排水、可用台地与 <strong>Kevin Lynch 聚落五要素</strong>。<br>
               • <code>site_grounding</code> 内置全部 <strong>18 种山地接地手法</strong>（台/挑/吊/坡/拖/梭/靠/跨/架/错/分/联/转/钻/退/让/掉/爬）+ 挖填方 ≤30% 硬门禁与排水沟开挖，告别坡地光板水泥墩。
             </div>
           </div>
@@ -1022,14 +1022,14 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
           <div class="ore-subcard">
             <div class="ore-h2" style="color:#C4B5FD;">4. CIELAB 感知色号渐变与宏观绘画</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
-              • <code>ouranos_replace_blocks</code> 直接读取当前实时图集（含 HD 资源包与模组），按 Hex/RGB 自动解出平滑 N 阶方块渐变。<br>
+              • <code>ouranix_replace_blocks</code> 直接读取当前实时图集（含 HD 资源包与模组），按 Hex/RGB 自动解出平滑 N 阶方块渐变。<br>
               • 支持 <code>baked_ao</code>（檐底/墙角自动压暗）、<code>directional_light</code>、<code>vertical</code>、<code>macro_tripartite</code>（18 格级大笔触油画）与多条件遮罩；生存模式务必开 <code>exclude_gravity=true</code> 防沙/混凝土粉塌方。
             </div>
           </div>
           <div class="ore-subcard">
             <div class="ore-h2" style="color:#8CF570;">5. 全维度自动质检与气密修补</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
-              • <code>audit_enclosure</code>：查屋面针孔、飞檐脱节缝、墙顶缝，配 <code>ouranos_resolve_world(auto_seal_roof=true, auto_seal_seams=true)</code> 自动补封。<br>
+              • <code>audit_enclosure</code>：查屋面针孔、飞檐脱节缝、墙顶缝，配 <code>ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)</code> 自动补封。<br>
               • <code>audit_chinese</code> / <code>audit_macro</code> / <code>audit_perception</code> / <code>audit_interior</code> / <code>audit_floating</code>（支持 500 万块巨构）/ <code>text_audit</code>，精确报坐标。
             </div>
           </div>
@@ -1050,14 +1050,14 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
           <div class="ore-subcard">
             <div class="ore-h2" style="color:#FCA5A5;">8. 现有存档改造与原地无损补丁</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
-              • 用 <code>ouranos_import_world</code> 读入已有 MC Java 存档的指定区域，在 Artismix 中改造扩建。<br>
+              • 用 <code>ouranix_import_world</code> 读入已有 MC Java 存档的指定区域，在 Ouranix Studio 中改造扩建。<br>
               • 导出时传 <code>patch_world_dir</code>（默认 <code>backup=true</code>），仅修补改动区块，完好保留未动区块、箱子物品、刷怪笼与红石机关。
             </div>
           </div>
           <div class="ore-subcard">
             <div class="ore-h2" style="color:#C4B5FD;">9. v1.2.4 弱模型 Pure-TCP 引擎与 5 大灵动门禁</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
-              • 独立原生 TCP <code>:7861</code>（NDJSON + <code>ouranos_tcp.py</code>）零 MCP 开销直连，实时同步 Artismix。<br>
+              • 独立原生 TCP <code>:7861</code>（NDJSON + <code>ouranix_tcp.py</code>）零 MCP 开销直连，实时同步 Ouranix Studio。<br>
               • 内置 CIELAB <code>palette_harmony</code>、<code>sculpt_stream</code>、<code>soften_edges</code>、<code>TERRAIN_OCCLUDING_BUILD</code> 防埋屋门禁、3 面板 ASCII 天际线与 <code>assert_craft_pass()</code> 强校验。
             </div>
           </div>
@@ -1088,7 +1088,7 @@ with OuranosTCP("127.0.0.1", 7861, world="my_weak_build") as c:
         <div class="ore-table-wrap">
           <table class="ore-table">
             <thead>
-              <tr><th>格式 / 产物</th><th>用途与进游戏方式</th><th>导出入口（Artismix / MCP）</th></tr>
+              <tr><th>格式 / 产物</th><th>用途与进游戏方式</th><th>导出入口（Ouranix Studio / MCP）</th></tr>
             </thead>
             <tbody id="exportTableBody"></tbody>
           </table>
@@ -1216,15 +1216,15 @@ function setOsTab(os) {
 const DIR_MAP = [
   ['assets/', '原版方块贴图图集（atlas.png）、7 维 246 精标视觉词典（block_affordances.json）与 357 套结构原子库（builtin_details_pack.json）。'],
   ['configs/', '各主流 AI 客户端 MCP 配置模板（Claude Code / Codex / Cursor / Gemini CLI / OpenCode / VS Code / Stdio）。'],
-  ['scripts/', '含零依赖 Pure-TCP Weak Python SDK（ouranos_tcp.py）与 OVOX 高吞吐流工具。'],
-  ['skills/', '内置官方弱模型技能（ouranos_weak/SKILL.md）等配套提示词协议。'],
+  ['scripts/', '含零依赖 Pure-TCP Weak Python SDK（ouranix_tcp.py）与 OVOX 高吞吐流工具。'],
+  ['skills/', '内置官方弱模型技能（ouranix_weak/SKILL.md）等配套提示词协议。'],
   ['library/', '持久化 3D 资产库（.litematic + 缩略图 + 接口 metadata），预装 6 套模块化种子资产。'],
-  ['mods/', '放入任意 NeoForge / Fabric / Quilt / Forge 模组 .jar，重启或调 ouranos_import_mod 自动解析 3D 模型与贴图。'],
-  ['projects/', '保存与自动备份的 .ouranos 工程存档（内嵌方块、群系、方块实体、展示实体与自定义头颅像素）。'],
+  ['mods/', '放入任意 NeoForge / Fabric / Quilt / Forge 模组 .jar，重启或调 ouranix_import_mod 自动解析 3D 模型与贴图。'],
+  ['projects/', '保存与自动备份的 .ouranix 工程存档（内嵌方块、群系、方块实体、展示实体与自定义头颅像素）。'],
   ['resourcepacks/', '放入或上传 16×/32×/64× HD 资源包 .zip（及按需 AI 自绘资源包），视口与渲染即时生效。'],
   ['exports/', '导出的 .litematic / .schem / .mca / 逐层说明书 .html / 离线 3D .html / .glb / BOM / 截图与 MP4 视频目录。'],
-  ['web/', 'Artismix 浏览器端 WebGL2 前端资源（含本地 Three.js 与本手册 manual.html，完全离线运行）。'],
-  ['ouranos_config.json', '本地用户偏好原子持久化：微扰开关与强度、默认 MC 版本、视口时间、着色模式与最近活跃世界。']
+  ['web/', 'Ouranix Studio 浏览器端 WebGL2 前端资源（含本地 Three.js 与本手册 manual.html，完全离线运行）。'],
+  ['ouranix_config.json', '本地用户偏好原子持久化：微扰开关与强度、默认 MC 版本、视口时间、着色模式与最近活跃世界。']
 ];
 function initDirs() {
   document.getElementById('dirPills').innerHTML = DIR_MAP.map(([name], i) =>
@@ -1254,50 +1254,50 @@ function renderMcpConfig() {
   if (client === 'tcp') {
     const wArg = world ? `, world="${world}"` : ', world="my_weak_build"';
     out = `# Pure-TCP Weak 直连（默认监听 tcp://127.0.0.1:7861，零 MCP 协议开销）\n` +
-      `# 1) Python SDK (scripts/ouranos_tcp.py):\n` +
-      `from ouranos_tcp import OuranosTCP\nwith OuranosTCP("127.0.0.1", 7861${wArg}) as c:\n    print(c.status())\n\n` +
+      `# 1) Python SDK (scripts/ouranix_tcp.py):\n` +
+      `from ouranix_tcp import OuranixTCP\nwith OuranixTCP("127.0.0.1", 7861${wArg}) as c:\n    print(c.status())\n\n` +
       `# 2) 原生 CLI 命令行：\n` +
-      `ouranos tcp --port 7861${world ? ' --world ' + world : ''} '{"op":"status"}'`;
+      `ouranix tcp --port 7861${world ? ' --world ' + world : ''} '{"op":"status"}'`;
   } else if (client === 'universal') {
-    out = JSON.stringify({ mcpServers: { ouranos: { url: httpUrl } } }, null, 2);
+    out = JSON.stringify({ mcpServers: { ouranix: { url: httpUrl } } }, null, 2);
   } else if (client === 'claude') {
-    out = `# 方式 1：命令行一键注册\nclaude mcp add --transport http ouranos "${httpUrl}"\n\n# 方式 2：项目根目录 .mcp.json\n` +
-      JSON.stringify({ mcpServers: { ouranos: { type: 'http', url: httpUrl } } }, null, 2);
+    out = `# 方式 1：命令行一键注册\nclaude mcp add --transport http ouranix "${httpUrl}"\n\n# 方式 2：项目根目录 .mcp.json\n` +
+      JSON.stringify({ mcpServers: { ouranix: { type: 'http', url: httpUrl } } }, null, 2);
   } else if (client === 'codex') {
-    out = `# ~/.codex/config.toml\n[mcp_servers.ouranos]\nurl = "${httpUrl}"`;
+    out = `# ~/.codex/config.toml\n[mcp_servers.ouranix]\nurl = "${httpUrl}"`;
   } else if (client === 'gemini') {
-    out = `# ~/.gemini/settings.json\n` + JSON.stringify({ mcpServers: { ouranos: { httpUrl } } }, null, 2);
+    out = `# ~/.gemini/settings.json\n` + JSON.stringify({ mcpServers: { ouranix: { httpUrl } } }, null, 2);
   } else if (client === 'opencode') {
-    out = `# opencode.json\n` + JSON.stringify({ mcp: { ouranos: { type: 'remote', url: httpUrl } } }, null, 2);
+    out = `# opencode.json\n` + JSON.stringify({ mcp: { ouranix: { type: 'remote', url: httpUrl } } }, null, 2);
   } else if (client === 'vscode') {
-    out = `# .vscode/mcp.json\n` + JSON.stringify({ servers: { ouranos: { type: 'http', url: httpUrl } } }, null, 2);
+    out = `# .vscode/mcp.json\n` + JSON.stringify({ servers: { ouranix: { type: 'http', url: httpUrl } } }, null, 2);
   } else if (client === 'cline') {
-    out = `# Cline / Roo Code / Kilo Code\n` + JSON.stringify({ mcpServers: { ouranos: { type: 'streamableHttp', url: httpUrl } } }, null, 2);
+    out = `# Cline / Roo Code / Kilo Code\n` + JSON.stringify({ mcpServers: { ouranix: { type: 'streamableHttp', url: httpUrl } } }, null, 2);
   } else if (client === 'sse') {
-    out = `# Legacy SSE 端点\n` + JSON.stringify({ mcpServers: { ouranos: { url: sseUrl } } }, null, 2);
+    out = `# Legacy SSE 端点\n` + JSON.stringify({ mcpServers: { ouranix: { url: sseUrl } } }, null, 2);
   } else {
     const args = ['mcp-stdio', '--port', String(port)];
     if (profile === 'weak') args.push('--profile', 'weak');
     if (world) args.push('--world', world);
-    out = `# Stdio 桥接（请将 command 改为本机 ouranos 绝对路径）\n` +
-      JSON.stringify({ mcpServers: { ouranos: { command: 'C:\\Path\\To\\Ouranos-v1.2.4-win64-drmfree\\ouranos.exe', args } } }, null, 2);
+    out = `# Stdio 桥接（请将 command 改为本机 ouranix 绝对路径）\n` +
+      JSON.stringify({ mcpServers: { ouranix: { command: 'C:\\Path\\To\\Ouranix-v1.2.4-win64-drmfree\\ouranix.exe', args } } }, null, 2);
   }
   document.getElementById('mcpCodeOut').innerText = out;
 }
 function copyGeneratedMcp() { copyText(document.getElementById('mcpCodeOut').innerText); }
 
 const SKILLS = [
-  { name: 'ouranos_architect_survival', type: 'core', badge: '主控 · 生存写实', desc: '满血 49 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线、大建筑三阶流；展示实体/头颅/自绘材质包严格按需。' },
-  { name: 'ouranos_architect_color', type: 'core', badge: '主控 · 色彩艺术', desc: '满血 49 工具主控：以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色；头颅与自绘材质包同样严格按需。' },
-  { name: 'ouranos_weak', type: 'core', badge: '主控 · 弱模型纯 TCP', desc: 'v1.2.4 轻量/弱模型专控（DeepSeek / Qwen-Flash / GLM / Hydrogen-Low）：优先直连 Pure-TCP :7861（ouranos_tcp.py），零硬编码建筑样本，自带 CIELAB palette_harmony、5 大灵动门禁、防地形埋屋与 assert_craft_pass 强验收。' },
-  { name: 'ouranos_style_chinese', type: 'style', badge: '专精 · 中式古建', desc: '覆盖唐辽/宋金/元/明清/江南/晋陕/徽派 7 大法式、按建筑跨度自适应薄檐、同材质 3D 凹凸瓦垄与规范柱网。' },
-  { name: 'ouranos_style_japanese', type: 'style', badge: '专精 · 日式和风', desc: '神社鸟居、入母屋/唐破风曲檐、枯山水庭院、障子格栅、町屋街道与石灯笼。' },
-  { name: 'ouranos_style_gothic_medieval', type: 'style', badge: '专精 · 哥特中世纪', desc: '尖拱肋架穹顶、飞扶壁、玫瑰花窗、半木筋墙城镇、要塞城堡与陡坡石砌街区。' },
-  { name: 'ouranos_style_steampunk_victorian', type: 'style', badge: '专精 · 蒸汽维多利亚', desc: '红砖铸铁拱廊、铜管齿轮工坊、法式孟莎顶、巴洛克山花雕窗与复古车站。' },
-  { name: 'ouranos_style_modern_brutalist', type: 'style', badge: '专精 · 现代粗野', desc: '悬挑体块、清水混凝土/大面玻璃幕墙、格栅遮阳、下沉广场与极简空间光影。' },
-  { name: 'ouranos_style_cyberpunk_scifi', type: 'style', badge: '专精 · 赛博科幻', desc: '垂直多层立体街区、工业管廊、霓虹发光招牌、太空舱桁架与冷暖赛博氛围。' },
-  { name: 'ouranos_style_desert_byzantine', type: 'style', badge: '专精 · 沙漠拜占庭', desc: '洋葱顶/帆拱大穹顶、马蹄拱、镂空雕花窗格、绿洲水渠与夯土民居。' },
-  { name: 'ouranos_style_fantasy_organic', type: 'style', badge: '专精 · 奇幻有机', desc: '参天古树树屋、浮空岛瀑布、水晶尖塔、盘龙有机曲线与魔法学院。' }
+  { name: 'ouranix_architect_survival', type: 'core', badge: '主控 · 生存写实', desc: '满血 49 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线、大建筑三阶流；展示实体/头颅/自绘材质包严格按需。' },
+  { name: 'ouranix_architect_color', type: 'core', badge: '主控 · 色彩艺术', desc: '满血 49 工具主控：以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色；头颅与自绘材质包同样严格按需。' },
+  { name: 'ouranix_weak', type: 'core', badge: '主控 · 弱模型纯 TCP', desc: 'v1.2.4 轻量/弱模型专控（DeepSeek / Qwen-Flash / GLM / Hydrogen-Low）：优先直连 Pure-TCP :7861（ouranix_tcp.py），零硬编码建筑样本，自带 CIELAB palette_harmony、5 大灵动门禁、防地形埋屋与 assert_craft_pass 强验收。' },
+  { name: 'ouranix_style_chinese', type: 'style', badge: '专精 · 中式古建', desc: '覆盖唐辽/宋金/元/明清/江南/晋陕/徽派 7 大法式、按建筑跨度自适应薄檐、同材质 3D 凹凸瓦垄与规范柱网。' },
+  { name: 'ouranix_style_japanese', type: 'style', badge: '专精 · 日式和风', desc: '神社鸟居、入母屋/唐破风曲檐、枯山水庭院、障子格栅、町屋街道与石灯笼。' },
+  { name: 'ouranix_style_gothic_medieval', type: 'style', badge: '专精 · 哥特中世纪', desc: '尖拱肋架穹顶、飞扶壁、玫瑰花窗、半木筋墙城镇、要塞城堡与陡坡石砌街区。' },
+  { name: 'ouranix_style_steampunk_victorian', type: 'style', badge: '专精 · 蒸汽维多利亚', desc: '红砖铸铁拱廊、铜管齿轮工坊、法式孟莎顶、巴洛克山花雕窗与复古车站。' },
+  { name: 'ouranix_style_modern_brutalist', type: 'style', badge: '专精 · 现代粗野', desc: '悬挑体块、清水混凝土/大面玻璃幕墙、格栅遮阳、下沉广场与极简空间光影。' },
+  { name: 'ouranix_style_cyberpunk_scifi', type: 'style', badge: '专精 · 赛博科幻', desc: '垂直多层立体街区、工业管廊、霓虹发光招牌、太空舱桁架与冷暖赛博氛围。' },
+  { name: 'ouranix_style_desert_byzantine', type: 'style', badge: '专精 · 沙漠拜占庭', desc: '洋葱顶/帆拱大穹顶、马蹄拱、镂空雕花窗格、绿洲水渠与夯土民居。' },
+  { name: 'ouranix_style_fantasy_organic', type: 'style', badge: '专精 · 奇幻有机', desc: '参天古树树屋、浮空岛瀑布、水晶尖塔、盘龙有机曲线与魔法学院。' }
 ];
 function filterSkills(mode) {
   playClick(540);
@@ -1324,10 +1324,10 @@ const PROMPT_RECIPES = [
   { tag: '精确字面（关闭微扰）', cls: 'ore-tag-gold', title: '严格按字面建造，禁止额外扩充', text: '请关闭提示词微扰（perturb_prompt=false），严格按原词执行：纯平地、坐北朝南、五开间单檐歇山正殿，正面宽 25 格、进深 15 格，青灰瓦白墙，四周规整青石广场不加山水。' },
   { tag: '大建筑三阶流', cls: 'ore-tag-stone', title: '先出白模审剪影，确认后再细化', text: '建造一座 128×128 山地哥特修道院群落：先跑坡地约束并建白模，出四尺度联图给我审剪影，确认后再编译中观立面、天沟屋顶和宏观风化渐变。' },
   { tag: '色彩流艺术创作', cls: 'ore-tag-purple', title: '启用 CIELAB 渐变与克制展示实体', text: '用色彩流模式建造一座 80×80 暮樱悬崖天文台，外墙做低饱和紫灰到米白的 CIELAB 烘培 AO 渐变，允许克制使用展示实体做细铜栏杆，先用原版着色器验色。' },
-  { tag: '3D 标点定点返修', cls: 'ore-tag-green', title: '读取 Artismix Alt+点击图钉精准修改', text: '读取我在 Artismix 视口中打下的全部 3D 标点与备注，逐条按位置修改后，拍一张 vanilla 原版图和一张 cinematic 光影图给我验收。' },
+  { tag: '3D 标点定点返修', cls: 'ore-tag-green', title: '读取 Ouranix Studio Alt+点击图钉精准修改', text: '读取我在 Ouranix Studio 视口中打下的全部 3D 标点与备注，逐条按位置修改后，拍一张 vanilla 原版图和一张 cinematic 光影图给我验收。' },
   { tag: '改造老存档无损写回', cls: 'ore-tag-gold', title: '导入老图局部加建并带备份原地补丁', text: '导入我的存档 C:\\Users\\Me\\saves\\MyWorld 中 x=-80..80, z=-80..80 区域，先勘测空地建一座临河铁匠铺，我确认后再用 patch_world_dir 原地写回并保留备份。' },
   { tag: '按需开启头颅与自绘贴图', cls: 'ore-tag-red', title: '显式授权后才启用高级定制功能', text: '建一座 48×48 宋风茶室，允许用自定义 3D 分层头颅手绘茶壶、香炉与宫灯摆件，并允许自绘 32× 材质包方块重绘木格花窗贴图。' },
-  { tag: '弱模型 Pure-TCP 直连', cls: 'ore-tag-purple', title: '轻量模型零 MCP 稳定出图（v1.2.4）', text: '使用 ouranos_weak 技能通过 Pure-TCP 127.0.0.1:7861（ouranos_tcp.py）建造一座山丘哥特教堂与周边庭院，先用 palette_harmony 求解配色，确保通过 assert_craft_pass() 并导出可玩存档与 Litematica。' }
+  { tag: '弱模型 Pure-TCP 直连', cls: 'ore-tag-purple', title: '轻量模型零 MCP 稳定出图（v1.2.4）', text: '使用 ouranix_weak 技能通过 Pure-TCP 127.0.0.1:7861（ouranix_tcp.py）建造一座山丘哥特教堂与周边庭院，先用 palette_harmony 求解配色，确保通过 assert_craft_pass() 并导出可玩存档与 Litematica。' }
 ];
 function initPromptRecipes() {
   document.getElementById('promptRecipesGrid').innerHTML = PROMPT_RECIPES.map((r, i) => `
@@ -1344,7 +1344,7 @@ function initPromptRecipes() {
 }
 
 // =========================================================================
-// ARTISMIX 17-TOOL RAIL EXPLORER
+// OURANIX STUDIO 17-TOOL RAIL EXPLORER
 // =========================================================================
 const RAIL_TOOLS = [
   { ico: '🖐️', name: '漫游浏览', cat: '视角控制', hot: 'Esc / 点击图标', desc: '关闭所有编辑浮窗，进入纯净无遮挡的 3D 赏景与自由旋转模式。', tip: '截屏或检查整体构图前先点此归位。' },
@@ -1356,10 +1356,10 @@ const RAIL_TOOLS = [
   { ico: '🎲', name: '词块微扰滑块', cat: '随机控制', hot: '默认开 45% 均衡', desc: '控制无词池词块微扰与 4 维物理坐标骰子：提供总开关、0%–100% 连续滑块、4 档预设与「试抽一次」实时预览，即时联动 MCP。', tip: '严格字面复刻时直接点「关闭 0%」。' },
   { ico: '🩺', name: '3D 缺陷体检', cat: '智能质检', hot: '一键红框定位+补封', desc: '一键调用 text_audit / audit_enclosure / audit_floating / audit_interior / audit_chinese，在 3D 视口以红/琥珀线框精确标绘漏洞，点击飞抵并支持「🔧 一键补封」。', tip: '导出 Litematica 前跑一次可瞬间清零漏风针孔与悬空碎块。' },
   { ico: '📏', name: '3D 激光测距', cat: '精准量尺', hot: '点选 A / B 两点', desc: '显示 ΔX / ΔY / ΔZ 精确格数、奇偶中轴校验与坡度比。', tip: '查中式奇数开间与对称中轴很省事。' },
-  { ico: '📍', name: '3D 标点抠图', cat: '人机协同', hot: 'Alt + 点击表面', desc: '在方块表面插 3D 图钉并留修改备注，AI 调 ouranos_get_annotations 精准定点修改；也可两点框选抠图存库。', tip: '局部返修最稳最快的方式，避免文字描述错位。' },
+  { ico: '📍', name: '3D 标点抠图', cat: '人机协同', hot: 'Alt + 点击表面', desc: '在方块表面插 3D 图钉并留修改备注，AI 调 ouranix_get_annotations 精准定点修改；也可两点框选抠图存库。', tip: '局部返修最稳最快的方式，避免文字描述错位。' },
   { ico: '✂️', name: '实时 3D 剖切', cat: '室内透视', hot: 'X/Y/Z 滑块 · ±1 层', desc: '实时沿 X/Y/Z 切开屋顶墙体透视每层室内结构，并一键导出单文件离线逐层建造说明书 .html。', tip: '纯视觉剖切，绝不破坏真实方块。' },
   { ico: '🗺️', name: '2D 草图/高度图', cat: '前期规划', hot: '画板 / 上传 PNG', desc: '手绘 2D 平面分区生成体量，或导入灰度 PNG 高度图一键编译 3D 地形。', tip: '复杂大地形先传高度图再细雕效率最高。' },
-  { ico: '🧶', name: '资源包热切换', cat: '材质预览', hot: '上传 .zip 秒切换', desc: '上传并热切换 16×/32×/64× HD 资源包，Artismix、GPU 渲染与 CIELAB 求解同步刷新；支持下载自绘资源包。', tip: '随时可一键切回纯原版 16×。' },
+  { ico: '🧶', name: '资源包热切换', cat: '材质预览', hot: '上传 .zip 秒切换', desc: '上传并热切换 16×/32×/64× HD 资源包，Ouranix Studio、GPU 渲染与 CIELAB 求解同步刷新；支持下载自绘资源包。', tip: '随时可一键切回纯原版 16×。' },
   { ico: '🎨', name: '3D 地图画工坊', cat: '像素艺术', hot: '上传任意图片', desc: '将图片转为真 3D 阶梯或省料谷底压缩 MC 地图画，支持生存地毯预设。', tip: '适合大厅壁画或广场巨幅地画。' },
   { ico: '📦', name: '3D 资产库', cat: '资产管理', hot: '选件 → 左键落地', desc: '管理 library/ 三级目录树 .litematic 资产（含 6 套种子），支持旋转、镜像与换肤粘贴。', tip: '精品树木与街景小品适合存库复用。' },
   { ico: '🧩', name: '模组 .jar 管理', cat: '模组混搭', hot: '上传 .jar / 搜方块', desc: '导入 NeoForge / Fabric / Forge 模组 .jar，自动解析 3D 模型与动态贴图，支持与原版混搭。', tip: '让 AI 放模组块前先用 render_block_states 验外观。' },
@@ -1605,7 +1605,7 @@ async function syncToLocalServer() {
       showToast('已同步本地 :7860', data.enabled ? `开启 ${data.intensity_pct}% (${data.max_slots}槽 / ${data.max_coords}维)` : '已关闭（原词直通）');
     } else throw new Error();
   } catch (_) {
-    showToast('本地服务未连接', '请先启动 ouranos serve --port 7860，或在 Artismix 内直接调节');
+    showToast('本地服务未连接', '请先启动 ouranix serve --port 7860，或在 Ouranix Studio 内直接调节');
   }
 }
 
@@ -1639,15 +1639,15 @@ function updateEaveCalc() {
 // EXPORTS MATRIX & 49 MCP TOOLS
 // =========================================================================
 const EXPORTS = [
-  { fmt: '.litematic (v6 / v7)', cats: ['survival','creative'], use: '配合 Litematica 投影模组在生存模式逐层照着盖，兼容 MC 1.20.1 ~ 26.3。', how: 'Artismix 导出菜单 / ouranos_export_litematic' },
+  { fmt: '.litematic (v6 / v7)', cats: ['survival','creative'], use: '配合 Litematica 投影模组在生存模式逐层照着盖，兼容 MC 1.20.1 ~ 26.3。', how: 'Ouranix Studio 导出菜单 / ouranix_export_litematic' },
   { fmt: '乐高式逐层建造说明书 .html', cats: ['survival'], use: '单文件离线网页，双击逐层高亮方块坐标、朝向与本层材料表，纯手撸神器。', how: '剖切面板 / 导出菜单 / /api/export_blueprint_html' },
-  { fmt: '生存材料总账 BOM (.md / .csv / .json)', cats: ['survival'], use: '自动统计总方块数并换算为组数（Stacks）与潜影盒数（Shulker Boxes）。', how: '导出菜单 / ouranos_export_world(format="bom_md")' },
-  { fmt: '.schem / .schematic', cats: ['creative'], use: 'WorldEdit / FAWE / Axiom / Amulet 导入粘贴（.schematic 兼容 1.12.2）。', how: '导出菜单 / ouranos_export_schem / _schematic' },
+  { fmt: '生存材料总账 BOM (.md / .csv / .json)', cats: ['survival'], use: '自动统计总方块数并换算为组数（Stacks）与潜影盒数（Shulker Boxes）。', how: '导出菜单 / ouranix_export_world(format="bom_md")' },
+  { fmt: '.schem / .schematic', cats: ['creative'], use: 'WorldEdit / FAWE / Axiom / Amulet 导入粘贴（.schematic 兼容 1.12.2）。', how: '导出菜单 / ouranix_export_schem / _schematic' },
   { fmt: '自动建造数据包 .zip', cats: ['creative','world'], use: '免装模组，放入存档 datapacks/ 执行原版命令自动搭建（完整支持展示实体）。', how: '导出菜单 / /api/export_datapack' },
-  { fmt: '.mca Java 存档 / 原地补丁', cats: ['world','survival'], use: '直接放入 .minecraft/saves/ 开玩，或用 patch_world_dir + backup=true 无损补丁老存档。', how: '导出菜单 / ouranos_export_world' },
-  { fmt: '.ouranos 原生工程存档', cats: ['survival','creative','world'], use: '无损保存方块、群系、方块实体、展示实体、自定义头颅像素与撤销历史，随时续编。', how: '左上角 💾 保存 / ouranos_save_world' },
+  { fmt: '.mca Java 存档 / 原地补丁', cats: ['world','survival'], use: '直接放入 .minecraft/saves/ 开玩，或用 patch_world_dir + backup=true 无损补丁老存档。', how: '导出菜单 / ouranix_export_world' },
+  { fmt: '.ouranix 原生工程存档', cats: ['survival','creative','world'], use: '无损保存方块、群系、方块实体、展示实体、自定义头颅像素与撤销历史，随时续编。', how: '左上角 💾 保存 / ouranix_save_world' },
   { fmt: '离线 3D 展示 .html & .glb', cats: ['showcase'], use: '双击离线 3D 旋转赏景，或导入 Blender / Unreal / Unity 二次渲染。', how: '导出菜单 / /api/export_html / /api/export_glb' },
-  { fmt: '4K 海报 / 60fps MP4 视频', cats: ['showcase'], use: 'GPU 电影光影海报、原版验色图、透明底立绘、环绕与建造生长延时视频。', how: '🎬 渲染工坊 / ouranos_capture_camera' }
+  { fmt: '4K 海报 / 60fps MP4 视频', cats: ['showcase'], use: 'GPU 电影光影海报、原版验色图、透明底立绘、环绕与建造生长延时视频。', how: '🎬 渲染工坊 / ouranix_capture_camera' }
 ];
 function filterExports(cat, btn) {
   if (btn) {
@@ -1661,55 +1661,55 @@ function filterExports(cat, btn) {
 }
 
 const TOOLS_49 = [
-  ['ouranos_list_worlds','世界管理','列出当前所有内存/落盘工作流世界及状态'],
-  ['ouranos_world_info','世界管理','查看目标世界的方块数、包围盒、区块数与 MC 版本'],
-  ['ouranos_new_world','世界管理','新建独立并行工作流世界（支持指定 MC 版本与加载器）'],
-  ['ouranos_save_world','世界管理','无损持久化为 .ouranos 存档（内嵌自定义头颅与状态）'],
-  ['ouranos_load_world','世界管理','从 projects/ 加载已有 .ouranos 工程继续建造'],
-  ['ouranos_delete_world','世界管理','删除指定工作流世界'],
-  ['ouranos_set_mc_version','世界管理','切换 1.20.1 / 1.21.1 / 1.21.11 / 26.3 并按需热转换不兼容方块'],
-  ['ouranos_import_world','世界管理','导入真实 MC Java 存档区域或 .litematic/.schem/.nbt 投影'],
-  ['ouranos_sculpt_terrain','地形植被','GPU 加速多八度 FBM/岭脊/峡谷宏观地形雕刻'],
-  ['ouranos_erode_terrain','地形植被','GPU 水力侵蚀模拟冲沟、河谷与冲积扇'],
-  ['ouranos_terrain_brush','地形植被','局部地形抬升/压平/平滑/熔融与斜坡过渡刷'],
-  ['ouranos_sky_island','地形植被','生成锥底垂岩、层次草顶与瀑布悬空浮空岛'],
-  ['ouranos_scatter_forest（含迎客松/垂柳/樱/枫/银杏/竹林真骨架树及 jiangnan/autumn/alpine 生态预设）','地形植被','合法土壤植树与自定义木/叶材质生态森林撒布'],
-  ['ouranos_set_biome','地形植被','按 4×4 精度涂装真实 MC 生物群系（影响草木水色）'],
-  ['ouranos_build_structure（含 tree/garden_rock/waterfall/garden_path/garden_bridge 真骨架生态园林求解器）','建筑精雕','参数化建筑编译器：east_asian_roof / chinese_column_grid / site_grounding（18手法）/ macro_massing / cga_facade / multi_wing_roof / urban_parcel_fabric / morphogen_spec / parametric_roof / parametric_vault / interior_structure'],
-  ['ouranos_build_blueprint','建筑精雕','高层结构化建筑蓝图快速编译器'],
-  ['ouranos_sculpt_curve','建筑精雕','3D 贝塞尔/悬链线/螺旋曲线与自定义截面放样（拱桥/飞拱/巨龙）'],
-  ['ouranos_build_rotated','建筑精雕','任意欧拉角（22.5°/30°/45°）水密无破洞斜向建筑与选区斜转'],
-  ['ouranos_eval_sculpt','建筑精雕','Rhai 高速实时体素脚本（单次 400 万块 + 2×/4× 子体素编译）'],
-  ['ouranos_fill_box','建筑精雕','高速区域填充/镂空/替换（支持空心壳体与边框）'],
-  ['ouranos_set_blocks','建筑精雕','精准点绘与水平/立面 ASCII 蓝图（支持 2×/4× 子体素精雕）'],
-  ['ouranos_replace_blocks','建筑精雕','CIELAB 感知色号求解、烘培 AO / 宏观绘画渐变与多条件遮罩替换'],
-  ['ouranos_set_block_entity','建筑精雕','写入告示牌/旗帜/雕纹书架/容器 NBT 与按需零预设 3D 分层头颅'],
-  ['ouranos_build_mapart','建筑精雕','将任意图片编译为 3D 立体阶梯或谷底压缩 MC 地图画'],
-  ['ouranos_template','微扰与资产库','集成无硬词池词块微扰与 4 维物理坐标（perturb_prompt）、随机种子 L2 共性学习（study_cluster）、L3 资产库共性学习（study_library_cluster）、6 套种子安装（seed_starter_library）及 357 微结构操作'],
-  ['ouranos_resolve_world','审计勘测','自动修复墙/栅栏/楼梯/水浸连接状态 + auto_seal_roof / auto_seal_seams 气密补封'],
-  ['ouranos_query_surface','审计勘测','查询指定坐标网格的精确地表高程与表层方块'],
-  ['ouranos_survey_map','审计勘测','语义雷达勘测、L0.5 五级坡度地形约束集与 Kevin Lynch 五要素认知图'],
-  ['ouranos_inspect_region','审计勘测','多维只读审计：audit_chinese / audit_enclosure / audit_macro / audit_perception / audit_floating / audit_interior / audit_micro / text_audit'],
-  ['ouranos_get_annotations','审计勘测','读取用户在 Artismix 视口中 Alt+点击留下的 3D 坐标标点与返修备注'],
-  ['ouranos_resolve_annotation','审计勘测','修改完成后标记对应的用户 3D 标点已解决'],
-  ['ouranos_apply_voxel_bin','审计勘测','接收 Python OVOX 高吞吐二进制流（百毫秒落数十万方块）'],
-  ['ouranos_capture_camera','渲染视口','GPU 离线拍照与拍片：vanilla 验色 / cinematic 光影 / multiscale 四尺度板 / render_block_states 模组验块 / ascii_views / 4K 海报 / 异步 60fps MP4'],
-  ['ouranos_focus_viewport','渲染视口','实时联动聚焦 Artismix 浏览器 3D 视口镜头至指定坐标'],
-  ['ouranos_claim_region','协作撤销','多 Agent 并行分区施工时申请独占区域锁防冲突'],
-  ['ouranos_release_region','协作撤销','完工后释放当前 Agent 持有的区域锁'],
-  ['ouranos_list_regions','协作撤销','查看当前世界所有活跃的区域占用锁清单'],
-  ['ouranos_undo','协作撤销','全状态原子撤销（同步回退方块、方块实体与展示实体）'],
-  ['ouranos_redo','协作撤销','全状态原子重做'],
-  ['ouranos_import_mod','模组与实体','导入 NeoForge/Fabric/Forge 模组 .jar，及严格按需的 paint_resource_pack 自绘材质包工作台'],
-  ['ouranos_list_mods','模组与实体','查看当前已加载模组列表与方块统计'],
-  ['ouranos_list_mod_blocks','模组与实体','L1 7 维 246 精标视觉词典 + 368 维双语向量检索 + family_cluster_summary 材质家族分布'],
-  ['ouranos_spawn_display_entities','模组与实体','【严格按需】生成兼容 1.20.1–26.3 的 block/item/text_display 展示实体'],
-  ['ouranos_list_display_entities','模组与实体','列出当前世界中的展示实体与 tag 分组'],
-  ['ouranos_clear_display_entities','模组与实体','按 tag 或区域精准清除展示实体'],
-  ['ouranos_export_litematic','多格式导出','导出兼容 MC 1.20.1–26.3 的 Litematica v6 / v7 投影 (.litematic)'],
-  ['ouranos_export_schem','多格式导出','导出 WorldEdit / FAWE / Axiom Sponge v2/v3 投影 (.schem)'],
-  ['ouranos_export_schematic','多格式导出','导出兼容 MC 1.12.2 的经典扁平化 .schematic 投影'],
-  ['ouranos_export_world','多格式导出','导出完整可玩 Java .mca 存档，或 patch_world_dir 无损原地写回老存档']
+  ['ouranix_list_worlds','世界管理','列出当前所有内存/落盘工作流世界及状态'],
+  ['ouranix_world_info','世界管理','查看目标世界的方块数、包围盒、区块数与 MC 版本'],
+  ['ouranix_new_world','世界管理','新建独立并行工作流世界（支持指定 MC 版本与加载器）'],
+  ['ouranix_save_world','世界管理','无损持久化为 .ouranix 存档（内嵌自定义头颅与状态）'],
+  ['ouranix_load_world','世界管理','从 projects/ 加载已有 .ouranix 工程继续建造'],
+  ['ouranix_delete_world','世界管理','删除指定工作流世界'],
+  ['ouranix_set_mc_version','世界管理','切换 1.20.1 / 1.21.1 / 1.21.11 / 26.3 并按需热转换不兼容方块'],
+  ['ouranix_import_world','世界管理','导入真实 MC Java 存档区域或 .litematic/.schem/.nbt 投影'],
+  ['ouranix_sculpt_terrain','地形植被','GPU 加速多八度 FBM/岭脊/峡谷宏观地形雕刻'],
+  ['ouranix_erode_terrain','地形植被','GPU 水力侵蚀模拟冲沟、河谷与冲积扇'],
+  ['ouranix_terrain_brush','地形植被','局部地形抬升/压平/平滑/熔融与斜坡过渡刷'],
+  ['ouranix_sky_island','地形植被','生成锥底垂岩、层次草顶与瀑布悬空浮空岛'],
+  ['ouranix_scatter_forest（含迎客松/垂柳/樱/枫/银杏/竹林真骨架树及 jiangnan/autumn/alpine 生态预设）','地形植被','合法土壤植树与自定义木/叶材质生态森林撒布'],
+  ['ouranix_set_biome','地形植被','按 4×4 精度涂装真实 MC 生物群系（影响草木水色）'],
+  ['ouranix_build_structure（含 tree/garden_rock/waterfall/garden_path/garden_bridge 真骨架生态园林求解器）','建筑精雕','参数化建筑编译器：east_asian_roof / chinese_column_grid / site_grounding（18手法）/ macro_massing / cga_facade / multi_wing_roof / urban_parcel_fabric / morphogen_spec / parametric_roof / parametric_vault / interior_structure'],
+  ['ouranix_build_blueprint','建筑精雕','高层结构化建筑蓝图快速编译器'],
+  ['ouranix_sculpt_curve','建筑精雕','3D 贝塞尔/悬链线/螺旋曲线与自定义截面放样（拱桥/飞拱/巨龙）'],
+  ['ouranix_build_rotated','建筑精雕','任意欧拉角（22.5°/30°/45°）水密无破洞斜向建筑与选区斜转'],
+  ['ouranix_eval_sculpt','建筑精雕','Rhai 高速实时体素脚本（单次 400 万块 + 2×/4× 子体素编译）'],
+  ['ouranix_fill_box','建筑精雕','高速区域填充/镂空/替换（支持空心壳体与边框）'],
+  ['ouranix_set_blocks','建筑精雕','精准点绘与水平/立面 ASCII 蓝图（支持 2×/4× 子体素精雕）'],
+  ['ouranix_replace_blocks','建筑精雕','CIELAB 感知色号求解、烘培 AO / 宏观绘画渐变与多条件遮罩替换'],
+  ['ouranix_set_block_entity','建筑精雕','写入告示牌/旗帜/雕纹书架/容器 NBT 与按需零预设 3D 分层头颅'],
+  ['ouranix_build_mapart','建筑精雕','将任意图片编译为 3D 立体阶梯或谷底压缩 MC 地图画'],
+  ['ouranix_template','微扰与资产库','集成无硬词池词块微扰与 4 维物理坐标（perturb_prompt）、随机种子 L2 共性学习（study_cluster）、L3 资产库共性学习（study_library_cluster）、6 套种子安装（seed_starter_library）及 357 微结构操作'],
+  ['ouranix_resolve_world','审计勘测','自动修复墙/栅栏/楼梯/水浸连接状态 + auto_seal_roof / auto_seal_seams 气密补封'],
+  ['ouranix_query_surface','审计勘测','查询指定坐标网格的精确地表高程与表层方块'],
+  ['ouranix_survey_map','审计勘测','语义雷达勘测、L0.5 五级坡度地形约束集与 Kevin Lynch 五要素认知图'],
+  ['ouranix_inspect_region','审计勘测','多维只读审计：audit_chinese / audit_enclosure / audit_macro / audit_perception / audit_floating / audit_interior / audit_micro / text_audit'],
+  ['ouranix_get_annotations','审计勘测','读取用户在 Ouranix Studio 视口中 Alt+点击留下的 3D 坐标标点与返修备注'],
+  ['ouranix_resolve_annotation','审计勘测','修改完成后标记对应的用户 3D 标点已解决'],
+  ['ouranix_apply_voxel_bin','审计勘测','接收 Python OVOX 高吞吐二进制流（百毫秒落数十万方块）'],
+  ['ouranix_capture_camera','渲染视口','GPU 离线拍照与拍片：vanilla 验色 / cinematic 光影 / multiscale 四尺度板 / render_block_states 模组验块 / ascii_views / 4K 海报 / 异步 60fps MP4'],
+  ['ouranix_focus_viewport','渲染视口','实时联动聚焦 Ouranix Studio 浏览器 3D 视口镜头至指定坐标'],
+  ['ouranix_claim_region','协作撤销','多 Agent 并行分区施工时申请独占区域锁防冲突'],
+  ['ouranix_release_region','协作撤销','完工后释放当前 Agent 持有的区域锁'],
+  ['ouranix_list_regions','协作撤销','查看当前世界所有活跃的区域占用锁清单'],
+  ['ouranix_undo','协作撤销','全状态原子撤销（同步回退方块、方块实体与展示实体）'],
+  ['ouranix_redo','协作撤销','全状态原子重做'],
+  ['ouranix_import_mod','模组与实体','导入 NeoForge/Fabric/Forge 模组 .jar，及严格按需的 paint_resource_pack 自绘材质包工作台'],
+  ['ouranix_list_mods','模组与实体','查看当前已加载模组列表与方块统计'],
+  ['ouranix_list_mod_blocks','模组与实体','L1 7 维 246 精标视觉词典 + 368 维双语向量检索 + family_cluster_summary 材质家族分布'],
+  ['ouranix_spawn_display_entities','模组与实体','【严格按需】生成兼容 1.20.1–26.3 的 block/item/text_display 展示实体'],
+  ['ouranix_list_display_entities','模组与实体','列出当前世界中的展示实体与 tag 分组'],
+  ['ouranix_clear_display_entities','模组与实体','按 tag 或区域精准清除展示实体'],
+  ['ouranix_export_litematic','多格式导出','导出兼容 MC 1.20.1–26.3 的 Litematica v6 / v7 投影 (.litematic)'],
+  ['ouranix_export_schem','多格式导出','导出 WorldEdit / FAWE / Axiom Sponge v2/v3 投影 (.schem)'],
+  ['ouranix_export_schematic','多格式导出','导出兼容 MC 1.12.2 的经典扁平化 .schematic 投影'],
+  ['ouranix_export_world','多格式导出','导出完整可玩 Java .mca 存档，或 patch_world_dir 无损原地写回老存档']
 ];
 let currentToolCat = '全部';
 function initToolsIndex() {
@@ -1743,15 +1743,15 @@ function renderToolsTable() {
 // FAQ ACCORDION
 // =========================================================================
 const FAQS = [
-  ['启动提示 7860 或 7861 端口被占用怎么办？', '检查后台是否已有一个 Ouranos 窗口在运行；注意 <code>7860</code> 为 HTTP/Artismix/MCP 端口，<code>7861</code> 默认为 Pure-TCP Weak 端口。如需多开或避开冲突，请同时换掉两个端口：<code>ouranos serve --port 7870 --tcp-port 7871</code>，并将客户端地址相应改为 <code>:7870/mcp</code> 与 <code>:7871</code>。'],
-  ['无独显笔记本或云服务器上 GPU 初始化报错/花屏怎么处理？', '启动时加 <code>--no-gpu</code>（<code>ouranos serve --port 7860 --no-gpu</code>），引擎自动切换多核纯 CPU Rayon 光线追踪，所有功能完整可用。'],
-  ['AI 在我没提雪景或朝向时自己加了变化，如何完全关闭？', '这是默认开启的 45% 词块微扰与正交物理坐标在工作。需要严格按原词执行时，在 Artismix 点左侧 <code>🎲</code> 切「关闭 0%」，或在对话中说明「严格按原词建造，关闭提示词微扰」（AI 会传 <code>perturb_prompt=false</code>）。'],
-  ['导出的 .litematic 在 MC 1.20.1 提示找不到 iron_chain / pale_oak？', '未指定版本默认用 MC <code>1.21.11</code>。开工前在 Artismix 顶部栏或提示词开头写明「使用 MC 1.20.1」，引擎会自动替换为兼容方块并输出 Litematica v6 投影。'],
+  ['启动提示 7860 或 7861 端口被占用怎么办？', '检查后台是否已有一个 Ouranix 窗口在运行；注意 <code>7860</code> 为 HTTP/Ouranix Studio/MCP 端口，<code>7861</code> 默认为 Pure-TCP Weak 端口。如需多开或避开冲突，请同时换掉两个端口：<code>ouranix serve --port 7870 --tcp-port 7871</code>，并将客户端地址相应改为 <code>:7870/mcp</code> 与 <code>:7871</code>。'],
+  ['无独显笔记本或云服务器上 GPU 初始化报错/花屏怎么处理？', '启动时加 <code>--no-gpu</code>（<code>ouranix serve --port 7860 --no-gpu</code>），引擎自动切换多核纯 CPU Rayon 光线追踪，所有功能完整可用。'],
+  ['AI 在我没提雪景或朝向时自己加了变化，如何完全关闭？', '这是默认开启的 45% 词块微扰与正交物理坐标在工作。需要严格按原词执行时，在 Ouranix Studio 点左侧 <code>🎲</code> 切「关闭 0%」，或在对话中说明「严格按原词建造，关闭提示词微扰」（AI 会传 <code>perturb_prompt=false</code>）。'],
+  ['导出的 .litematic 在 MC 1.20.1 提示找不到 iron_chain / pale_oak？', '未指定版本默认用 MC <code>1.21.11</code>。开工前在 Ouranix Studio 顶部栏或提示词开头写明「使用 MC 1.20.1」，引擎会自动替换为兼容方块并输出 Litematica v6 投影。'],
   ['不小心关掉窗口或断电，刚建好的建筑会丢吗？', '不会。引擎每 30 秒对空闲 ≥15 秒的已修改世界自动执行原子落盘备份（保留 <code>.bak</code>），重启后在左上角「并行施工工作流」抽屉直接加载即可恢复。'],
-  ['导入模组 .jar 后出现紫黑缺失贴图块怎么办？', '确认 <code>.jar</code> 已放入 <code>mods/</code> 目录并重启或调 <code>ouranos_import_mod</code> 重扫；让 AI 放模组块前先用 <code>ouranos_capture_camera(preset="render_block_states", states=[...])</code> 预检外观，避开技术方块。'],
+  ['导入模组 .jar 后出现紫黑缺失贴图块怎么办？', '确认 <code>.jar</code> 已放入 <code>mods/</code> 目录并重启或调 <code>ouranix_import_mod</code> 重扫；让 AI 放模组块前先用 <code>ouranix_capture_camera(preset="render_block_states", states=[...])</code> 预检外观，避开技术方块。'],
   ['弱模型在 Weak 模式下 assert_craft_pass() 报错退出怎么办？', '这是防止弱模型敷衍过关的正常硬门禁。让模型读取具体缺陷码（如 <code>TERRAIN_OCCLUDING_BUILD</code> 表示建筑被地形掩埋、<code>FLAT_MONOLITHIC_SKYLINE</code> 表示天际线层级不足 3 层、<code>LACKS_BREATHABLE_GREY_SPACE</code> 表示缺少灰空间），定向修改后重跑 <code>auto_repair()</code> 与 <code>assert_craft_pass()</code> 直到 <code>PASS</code> 即可。'],
-  ['提示词词块微扰（perturb_prompt）在 Pure-TCP Weak 模式生效吗？', '目前词块微扰（<code>ouranos_template(action="perturb_prompt")</code>）主要在满血模式 / HTTP MCP 通道生效；Pure-TCP Weak 模式（<code>:7861</code>）专注于确定性低开销体素与色彩科学构建，未挂载微扰骰子。'],
-  ['如何允许局域网其他电脑或远程客户端访问 Ouranos？', 'Ouranos 默认仅允许本机访问（拦截非本机 <code>Host</code> 与跨站 <code>Origin</code>，禁用通配 CORS <code>*</code>）。需要远程访问时加 <code>--allow-remote</code>（自动绑定 <code>0.0.0.0</code>）并建议配合 <code>--auth-token &lt;SECRET&gt;</code>：<code>ouranos serve --allow-remote --auth-token my_secret</code>。浏览器访问 <code>http://&lt;IP&gt;:7860/?token=my_secret</code> 即可自动鉴权，MCP 传 <code>Authorization: Bearer my_secret</code>，Pure-TCP 传 <code>OuranosTCP(host, 7861, token="my_secret")</code>。']
+  ['提示词词块微扰（perturb_prompt）在 Pure-TCP Weak 模式生效吗？', '目前词块微扰（<code>ouranix_template(action="perturb_prompt")</code>）主要在满血模式 / HTTP MCP 通道生效；Pure-TCP Weak 模式（<code>:7861</code>）专注于确定性低开销体素与色彩科学构建，未挂载微扰骰子。'],
+  ['如何允许局域网其他电脑或远程客户端访问 Ouranix？', 'Ouranix 默认仅允许本机访问（拦截非本机 <code>Host</code> 与跨站 <code>Origin</code>，禁用通配 CORS <code>*</code>）。需要远程访问时加 <code>--allow-remote</code>（自动绑定 <code>0.0.0.0</code>）并建议配合 <code>--auth-token &lt;SECRET&gt;</code>：<code>ouranix serve --allow-remote --auth-token my_secret</code>。浏览器访问 <code>http://&lt;IP&gt;:7860/?token=my_secret</code> 即可自动鉴权，MCP 传 <code>Authorization: Bearer my_secret</code>，Pure-TCP 传 <code>OuranixTCP(host, 7861, token="my_secret")</code>。']
 ];
 function initFaq() {
   document.getElementById('faqList').innerHTML = FAQS.map(([q, a], i) => `

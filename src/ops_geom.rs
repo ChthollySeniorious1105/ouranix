@@ -268,7 +268,7 @@ pub fn op_sculpt_curve(world: &mut World, args: &Value) -> Result<HashSet<(i32, 
 
     let pts = parse_points(args, "points");
     if curve_type != "helix" && pts.len() < 2 {
-        return Err("ouranos_sculpt_curve requires at least 2 control points in `points` (or curve_type='helix')".into());
+        return Err("ouranix_sculpt_curve requires at least 2 control points in `points` (or curve_type='helix')".into());
     }
 
     // Estimate curve arc length for crisp sampling
@@ -1294,7 +1294,7 @@ pub fn op_template(world: &mut World, args: &Value) -> Result<(serde_json::Value
 }
 
 /// --------------------------------------------------------------------------
-/// P2.1: Multi-Biome Painter (`ouranos_set_biome`)
+/// P2.1: Multi-Biome Painter (`ouranix_set_biome`)
 /// --------------------------------------------------------------------------
 pub fn op_set_biome(world: &mut World, args: &Value) -> Result<(serde_json::Value, HashSet<(i32, i32)>), String> {
     let biome_s = j_str(args, "biome", "minecraft:plains");
@@ -1355,7 +1355,7 @@ pub fn op_set_biome(world: &mut World, args: &Value) -> Result<(serde_json::Valu
 }
 
 /// --------------------------------------------------------------------------
-/// P1.5: Embedded Sandboxed Rhai Voxel Sculpting Engine (`ouranos_eval_sculpt`)
+/// P1.5: Embedded Sandboxed Rhai Voxel Sculpting Engine (`ouranix_eval_sculpt`)
 /// Zero OS/FS/network access, hard op budget, atomic commit & Undo/Redo!
 /// --------------------------------------------------------------------------
 #[derive(Clone)]
@@ -1404,7 +1404,7 @@ pub fn op_eval_sculpt(
         .get("code")
         .or_else(|| args.get("script"))
         .and_then(|v| v.as_str())
-        .ok_or("ouranos_eval_sculpt requires 'code' (Rhai script string)")?;
+        .ok_or("ouranix_eval_sculpt requires 'code' (Rhai script string)")?;
     let label = j_str(args, "label", "rhai_sculpt").to_string();
     let max_ops = args
         .get("max_operations")
@@ -2220,11 +2220,11 @@ pub fn claim_region(world: &mut World, args: &Value, now_ts: u64) -> Result<Regi
 
 /// --------------------------------------------------------------------------
 /// v0.4.1 Surgical Tools:
-///   1) `ouranos_replace_blocks` — Region/sphere/world material swap & weathering
+///   1) `ouranix_replace_blocks` — Region/sphere/world material swap & weathering
 ///      with automatic blockstate property preservation (stairs/slabs/logs/walls).
-///   2) `ouranos_inspect_region` — 3D reader & auditor (`palette_stats`, `blocks`,
+///   2) `ouranix_inspect_region` — 3D reader & auditor (`palette_stats`, `blocks`,
 ///      `slice_2d` ASCII cross-section, and `audit_floating` 3D BFS debris detector).
-///   3) `ouranos_set_block_entity` — MC 1.21.11 signs, heraldry banners, chests,
+///   3) `ouranix_set_block_entity` — MC 1.21.11 signs, heraldry banners, chests,
 ///      barrels, chiseled bookshelves (auto-syncing slot_N_occupied), shelves & beacons.
 /// --------------------------------------------------------------------------
 
@@ -2384,7 +2384,7 @@ pub fn op_replace_blocks(
     world: &mut World,
     args: &Value,
 ) -> Result<(serde_json::Value, HashSet<(i32, i32)>), String> {
-    // 0. Ouranos v1.0.0 CIELAB Perceptual Hex Gradient Solver & Painterly AO / Directional Light Painting!
+    // 0. Ouranix v1.0.0 CIELAB Perceptual Hex Gradient Solver & Painterly AO / Directional Light Painting!
     let solve_only = j_bool(args, "solve_palette_only", false);
     let grad_stops: Vec<String> = args
         .get("gradient_stops")
@@ -2523,7 +2523,7 @@ pub fn op_replace_blocks(
         _ => {}
     }
     if from_pats.is_empty() {
-        return Err("ouranos_replace_blocks requires 'from' (block name, wildcard like '*_stairs', or array)".into());
+        return Err("ouranix_replace_blocks requires 'from' (block name, wildcard like '*_stairs', or array)".into());
     }
 
     // 2. Parse target `to` or weighted `to_palette`
@@ -2556,7 +2556,7 @@ pub fn op_replace_blocks(
         }
     }
     if targets.is_empty() {
-        return Err("ouranos_replace_blocks requires 'to' (string) or 'to_palette' (array)".into());
+        return Err("ouranix_replace_blocks requires 'to' (string) or 'to_palette' (array)".into());
     }
     let total_w: f32 = targets.iter().map(|t| t.1).sum::<f32>().max(1e-6);
     let mut cum_targets: Vec<(String, f32)> = Vec::with_capacity(targets.len());
@@ -3573,7 +3573,7 @@ pub fn op_inspect_region(
                                     }
                                 }
 
-                                // 5. Unjoined perpendicular stair corners (hint to run ouranos_resolve_world)
+                                // 5. Unjoined perpendicular stair corners (hint to run ouranix_resolve_world)
                                 if let crate::palette::BlockShape::Stair { facing, top, shape_kind } = vis.shape {
                                     if shape_kind == 0 && unjoined_stair_corners.len() < MAX_PER_CAT {
                                         let (fdx, fdz) = match facing {
@@ -3594,7 +3594,7 @@ pub fn op_inspect_region(
                                             unjoined_stair_corners.push(serde_json::json!({
                                                 "pos": [wx, wy, wz],
                                                 "block": spec,
-                                                "reason": "perpendicular stair neighbor still shape=straight (run ouranos_resolve_world)"
+                                                "reason": "perpendicular stair neighbor still shape=straight (run ouranix_resolve_world)"
                                             }));
                                         }
                                     }
@@ -3746,7 +3746,7 @@ pub fn op_set_block_entity(
 ) -> Result<(serde_json::Value, HashSet<(i32, i32)>), String> {
     let entries: Vec<&Value> = if let Some(arr) = args.get("entries").and_then(|v| v.as_array()) {
         if arr.is_empty() {
-            return Err("ouranos_set_block_entity 'entries' array cannot be empty".into());
+            return Err("ouranix_set_block_entity 'entries' array cannot be empty".into());
         }
         arr.iter().collect()
     } else {
@@ -3916,7 +3916,7 @@ pub fn op_set_block_entity(
 }
 
 /// --------------------------------------------------------------------------
-/// v0.5.0: GPU/CPU Physical Hydraulic Erosion over Existing Terrain (`ouranos_erode_terrain`)
+/// v0.5.0: GPU/CPU Physical Hydraulic Erosion over Existing Terrain (`ouranix_erode_terrain`)
 /// --------------------------------------------------------------------------
 pub fn op_erode_terrain(
     world: &mut World,
@@ -4057,7 +4057,7 @@ pub fn op_erode_terrain(
 }
 
 /// --------------------------------------------------------------------------
-/// v0.6.0: Global Semantic Radar & Elevation Survey (`ouranos_survey_map`)
+/// v0.6.0: Global Semantic Radar & Elevation Survey (`ouranix_survey_map`)
 /// Gives AI & creators an instant 10ms birds-eye semantic map, elevation heatmap,
 /// landmark peaks, and ranked open/bare buildable zones across any world!
 /// --------------------------------------------------------------------------

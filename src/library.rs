@@ -1901,8 +1901,8 @@ impl AssetLibrary {
         let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
         let manifest = json!({
-            "format": "ouranos_asset_pack_v1",
-            "ouranos_version": env!("CARGO_PKG_VERSION"),
+            "format": "ouranix_asset_pack_v1",
+            "ouranix_version": env!("CARGO_PKG_VERSION"),
             "pack_name": pack_name,
             "exported_at": now_unix(),
             "asset_count": selected.len(),
@@ -1933,7 +1933,7 @@ impl AssetLibrary {
         Ok((filename, zip_path, selected.len()))
     }
 
-    /// Import an Ouranos `.zip` Asset Pack (or ANY `.zip` containing `.litematic`/`.schem`/`.schematic`/`.nbt` files!)
+    /// Import an Ouranix `.zip` Asset Pack (or ANY `.zip` containing `.litematic`/`.schem`/`.schematic`/`.nbt` files!)
     pub fn import_pack_zip(&mut self, zip_bytes: &[u8], mods: Option<&ModRegistry>) -> Result<Vec<AssetMeta>, String> {
         let mut za = ZipArchive::new(Cursor::new(zip_bytes))
             .map_err(|e| format!("Invalid asset pack zip: {}", e))?;
@@ -2540,7 +2540,7 @@ mod tests {
     #[test]
     fn test_asset_library_full_workshop_workflow() {
         let assets_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join("ouranos_test_v010_library");
+        let tmp = std::env::temp_dir().join("ouranix_test_v010_library");
         let _ = fs::remove_dir_all(&tmp);
         let lib_dir = tmp.join("library");
         let exp_dir = tmp.join("exports");
@@ -2721,7 +2721,7 @@ mod tests {
 
     #[test]
     fn test_v111_l3_study_library_cluster_induces_invariants() {
-        let tmp = std::env::temp_dir().join(format!("ouranos_v111_study_lib_{}", now_unix()));
+        let tmp = std::env::temp_dir().join(format!("ouranix_v111_study_lib_{}", now_unix()));
         let lib_dir = tmp.join("library");
         let assets_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
         let mut lib = AssetLibrary::init(lib_dir, assets_dir, None);

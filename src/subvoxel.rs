@@ -2,8 +2,8 @@
 //!
 //! Solves a core AI architectural bottleneck: instead of forcing LLMs to mentally calculate
 //! dozens of `stairs[facing=...,half=...,shape=...]` and `trapdoor[facing=...,open=...]` enums,
-//! the model sculpts pure high-resolution geometry (via `ouranos_eval_sculpt(subvoxel_scale=2|4)`
-//! or `ouranos_set_blocks(subvoxel_scale=2|4)`), and Ouranos compiles every touched 1×1×1 block
+//! the model sculpts pure high-resolution geometry (via `ouranix_eval_sculpt(subvoxel_scale=2|4)`
+//! or `ouranix_set_blocks(subvoxel_scale=2|4)`), and Ouranix compiles every touched 1×1×1 block
 //! cell in microseconds via exact 64-bit (`u64`) IoU bitmask optimization into the closest legal
 //! Vanilla/Modded blockstate in that material's family:
 //!   - Full cubes, bottom/top slabs

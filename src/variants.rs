@@ -1,4 +1,4 @@
-//! Region Design Variants (Branch Snapshots) & Interactive Display Entity Studio Helpers for Ouranos v1.0.0.
+//! Region Design Variants (Branch Snapshots) & Interactive Display Entity Studio Helpers for Ouranix v1.0.0.
 //!
 //! 1. **Region Design Variants (`DesignVariant`)**:
 //!    - Captures lightweight delta snapshots (palette-indexed non-air voxels + Block Entities + Display Entities)
@@ -44,7 +44,7 @@ pub struct DesignVariant {
     pub block_entities: Vec<([i32; 3], BlockEntityData)>,
     #[serde(default)]
     pub display_entities: Vec<DisplayEntity>,
-    /// Optional small base64 thumbnail dataURL captured by Artismix viewport
+    /// Optional small base64 thumbnail dataURL captured by Ouranix Studio viewport
     #[serde(default)]
     pub thumbnail: String,
     pub created_at: u64,
@@ -703,7 +703,7 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
     let preset = req.preset.trim().to_lowercase();
     let mut lines: Vec<String> = Vec::new();
     lines.push(format!(
-        "# Ouranos v1.0.0 Creative Detail Commands (Target: MC {})",
+        "# Ouranix v1.0.0 Creative Detail Commands (Target: MC {})",
         ver.as_str()
     ));
 
@@ -770,7 +770,7 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
     };
 
     if list.is_empty() {
-        lines.push("# 当前世界暂无展示实体 — 在 Artismix 3D 视口中点击放置后再生成命令。".into());
+        lines.push("# 当前世界暂无展示实体 — 在 Ouranix Studio 3D 视口中点击放置后再生成命令。".into());
         return lines.join("\n");
     }
 

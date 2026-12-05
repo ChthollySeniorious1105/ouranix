@@ -1,4 +1,4 @@
-//! Ouranos v1.1.4 Pro — Custom Botanical Trees & Organic Landscape Engine
+//! Ouranix v1.1.4 Pro — Custom Botanical Trees & Organic Landscape Engine
 //!
 //! Replaces generic lollipop sphere trees with master-builder anatomical skeletons:
 //! flared buttress roots, organic all-bark (`*_wood`) curved tapered trunks,

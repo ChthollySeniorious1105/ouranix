@@ -1,4 +1,4 @@
-//! Ouranos v1.2.1 — Universal Weak-Model Guided Profile (`?profile=weak` / `?profile=flash` / `?profile=lite`),
+//! Ouranix v1.2.1 — Universal Weak-Model Guided Profile (`?profile=weak` / `?profile=flash` / `?profile=lite`),
 //! Deterministic Craft Quality Gate (`audit_craft`), and Zero-Sample 6-Stage Architectural Coach.
 //!
 //! Zero impact on Flagship models connecting to default `/mcp` (all 49 tools, zero coach noise, zero export gates).
@@ -6,13 +6,13 @@
 //! roof form, landscape species, weathering blocks, layout) is authored by the model itself!
 //!
 //! When fast/weak models connect via `?profile=weak` (or server `--profile weak`):
-//!   1. Curated 13-tool compact manifest (~90% smaller schema than 49-tool manifest) using canonical `ouranos_*` names.
+//!   1. Curated 13-tool compact manifest (~90% smaller schema than 49-tool manifest) using canonical `ouranix_*` names.
 //!   2. Neutral structural detail defaults (`detail_level='high'`, `furnish=true`, `watertight=true`) derived purely
 //!      from the model's own chosen materials — never injecting foreign style blocks.
 //!   3. Stateful 6-stage `WeakCraftLedger` (S1 Site -> S2 Massing/Roof -> S3 3D Facade Relief ->
 //!      S4 Material Weathering/AO -> S5 Landscape/Lighting/Interior -> S6 Zero-Defect Craft Gate) reporting
 //!      objective metrics, live `bounds`, and open craft goals (zero canned block/style samples).
-//!   4. Hard delivery gate on `ouranos_export_world` until all 6 stages & numerical craft thresholds pass.
+//!   4. Hard delivery gate on `ouranix_export_world` until all 6 stages & numerical craft thresholds pass.
 
 use crate::enclosure::run_enclosure_audit;
 use crate::ops_geom::op_inspect_region;
@@ -65,27 +65,27 @@ impl McpProfile {
 
 pub fn weak_server_instructions() -> &'static str {
     concat!(
-        "Ouranos v",
+        "Ouranix v",
         env!("CARGO_PKG_VERSION"),
         " Weak-Model Guided Mode (`?profile=weak`): 13 curated tools with an objective 6-Stage Craft Gate. ",
         "Think of your OWN cohesive architectural style, proportions, color palette, roof geometry, and landscape — do NOT copy generic boxes! ",
         "WORKFLOW: ",
         "S1 Site/Ground (shape natural terrain, plaza, or paths so the build is grounded, never a sterile monotone desert); ",
-        "S2 Massing & Roof (compose multi-height volumes + matching roofs via `ouranos_build_structure`, choosing your own cohesive wall/trim/pillar/roof materials — avoid plain `ouranos_fill_box` for main building exteriors); ",
-        "S3 3D Facade Relief (ensure real protruding/recessed depth, framed openings, pilasters, or micro-details via `ouranos_build_structure` / `ouranos_template`); ",
-        "S4 Material Weathering & Shading (break up single-block monotony using `ouranos_replace_blocks` with your own chosen `to_palette` or CIELAB `gradient_stops` + `gradient_mode='baked_ao'|'macro_tripartite'`); ",
+        "S2 Massing & Roof (compose multi-height volumes + matching roofs via `ouranix_build_structure`, choosing your own cohesive wall/trim/pillar/roof materials — avoid plain `ouranix_fill_box` for main building exteriors); ",
+        "S3 3D Facade Relief (ensure real protruding/recessed depth, framed openings, pilasters, or micro-details via `ouranix_build_structure` / `ouranix_template`); ",
+        "S4 Material Weathering & Shading (break up single-block monotony using `ouranix_replace_blocks` with your own chosen `to_palette` or CIELAB `gradient_stops` + `gradient_mode='baked_ao'|'macro_tripartite'`); ",
         "S5 Landscape, Lighting & Interior (plant fitting custom `tree`/garden elements, furnish interiors with `interior_structure`, and add warm lighting); ",
-        "S6 Zero-Defect Verification (`ouranos_resolve_world` -> `ouranos_inspect_region(mode='audit_craft')` == PASS -> render check -> export). ",
-        "Follow `_weak_coach` until progress reaches 6/6; `ouranos_export_world` is gated until `audit_craft` reaches PASS."
+        "S6 Zero-Defect Verification (`ouranix_resolve_world` -> `ouranix_inspect_region(mode='audit_craft')` == PASS -> render check -> export). ",
+        "Follow `_weak_coach` until progress reaches 6/6; `ouranix_export_world` is gated until `audit_craft` reaches PASS."
     )
 }
 
 /// Curated 13-tool ultra-compact Weak-Model manifest (~9.5 KB vs 88 KB = ~89% smaller!)
-/// Zero hardcoded style/palette samples; uses exact canonical `ouranos_*` tool names.
+/// Zero hardcoded style/palette samples; uses exact canonical `ouranix_*` tool names.
 pub fn weak_tools_manifest() -> Value {
     json!([
         {
-            "name": "ouranos_new_world",
+            "name": "ouranix_new_world",
             "description": "Create or reset a world (MC 1.21.11 default). Call first for a clean canvas.",
             "inputSchema": {
                 "type": "object",
@@ -97,7 +97,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_list_mod_blocks",
+            "name": "ouranix_list_mod_blocks",
             "description": "Discover real MC blocks & visual affordances by color, role, shape, or keyword so you can compose your own harmonious palette without guessing block IDs.",
             "inputSchema": {
                 "type": "object",
@@ -111,7 +111,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_sculpt_terrain",
+            "name": "ouranix_sculpt_terrain",
             "description": "Stage S1: Sculpt natural terrain relief, hills, water, or a flattened build plaza (`center_plaza_r`, `center_plaza_y`). Profiles: hill | flat | alpine_peaks | archipelago | canyon_mesa.",
             "inputSchema": {
                 "type": "object",
@@ -131,7 +131,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_build_structure",
+            "name": "ouranix_build_structure",
             "description": "Stage S2/S3/S5 PRIMARY ARCHITECTURAL COMPILER (Weak Mode defaults `detail_level='high'`, `furnish=true`, `watertight=true`, deriving all trim/coping neutrally from your own chosen blocks!). Kinds: hall_box (w,h,d,floors,wall,trim,pillar,foundation,window,crenellated), cyl_tower (r,h,wall,trim,pillar,foundation,crenellated), courtyard_wall (w,d,h,wall,cap,pillar,foundation,gate_side,crenellated), roof_gable, roof_hip, roof_spire, east_asian_roof (rx,rz,roof_style,era_profile,tile_full,tile_slab,tile_stair,trim_full,ridge_full), parametric_roof, cga_facade, interior_structure (bounds,furnish,room_type), tree (x,y,z,species,h,seed), garden_rock, waterfall, garden_path (points,width,style), garden_bridge, plinth, arch_bridge.",
             "inputSchema": {
                 "type": "object",
@@ -163,7 +163,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_replace_blocks",
+            "name": "ouranix_replace_blocks",
             "description": "Stage S4 MATERIAL WEATHERING & CIELAB GRADIENT PAINTING: Replace monotone blocks (`from`) with your own thematically cohesive `to_palette` OR solve a smooth perceptual ramp from `gradient_stops` (hex colors or block IDs) using `gradient_mode='baked_ao'|'macro_tripartite'|'vertical'|'directional_light'` + `noise_scale` + `only_exposed=true`.",
             "inputSchema": {
                 "type": "object",
@@ -184,8 +184,8 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_fill_box",
-            "description": "Fill or carve (`block='air'`) an axis-aligned box via integer corners x0,y0,z0,x1,y1,z1 + block. Use for slabs/carving ONLY — build exterior architecture via `ouranos_build_structure` to ensure real 3D relief.",
+            "name": "ouranix_fill_box",
+            "description": "Fill or carve (`block='air'`) an axis-aligned box via integer corners x0,y0,z0,x1,y1,z1 + block. Use for slabs/carving ONLY — build exterior architecture via `ouranix_build_structure` to ensure real 3D relief.",
             "inputSchema": {
                 "type": "object",
                 "required": ["x0", "y0", "z0", "x1", "y1", "z1", "block"],
@@ -199,7 +199,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_set_blocks",
+            "name": "ouranix_set_blocks",
             "description": "Place exact detail blocks `[{x,y,z,block}]` or layered ASCII blueprints (`origin`, `legend`, `layers`, optional `subvoxel_scale=2`).",
             "inputSchema": {
                 "type": "object",
@@ -224,7 +224,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_template",
+            "name": "ouranix_template",
             "description": "Search & place multi-civilization micro-details (`search_details`, `place_detail`), study family invariants (`study_cluster`), or copy/paste sub-assemblies (`copy`, `paste`).",
             "inputSchema": {
                 "type": "object",
@@ -243,7 +243,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_resolve_world",
+            "name": "ouranix_resolve_world",
             "description": "Stage S6 AUTO-FIX: Auto-connect stairs/walls/fences/panes, persist leaves, and seal roof pinholes & wall-ceiling seams.",
             "inputSchema": {
                 "type": "object",
@@ -256,7 +256,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_inspect_region",
+            "name": "ouranix_inspect_region",
             "description": "Stage S6 OBJECTIVE CRAFT GATE: Call `mode='audit_craft'` (default in Weak Mode) to inspect floating blocks, enclosure leaks, 3D facade relief, material diversity, ground monotony, lighting & foliage. Also supports `audit_floating` (`auto_remove_max_size`), `audit_enclosure`, `audit_interior`, `palette_stats`, `text_audit`.",
             "inputSchema": {
                 "type": "object",
@@ -269,7 +269,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_capture_camera",
+            "name": "ouranix_capture_camera",
             "description": "Render visual inspection PNGs (auto-deduplicated when unchanged!). Presets: turnaround, auto, closeups, top. Quality: standard | vanilla | cinematic.",
             "inputSchema": {
                 "type": "object",
@@ -286,7 +286,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_export_world",
+            "name": "ouranix_export_world",
             "description": "Export finished build (`litematic` | `world` | `mca` | `schem` | `glb` | `html` | `blueprint_html`). In Weak Mode, gated until all 6 craft stages & `audit_craft` PASS.",
             "inputSchema": {
                 "type": "object",
@@ -299,7 +299,7 @@ pub fn weak_tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_undo",
+            "name": "ouranix_undo",
             "description": "Undo the last build transaction cleanly.",
             "inputSchema": {
                 "type": "object",
@@ -317,7 +317,7 @@ pub fn augment_weak_args(tool: &str, args: &Value) -> Value {
         return out;
     };
     match tool {
-        "ouranos_build_structure" => {
+        "ouranix_build_structure" => {
             let kind = obj
                 .get("kind")
                 .and_then(|v| v.as_str())
@@ -334,10 +334,10 @@ pub fn augment_weak_args(tool: &str, args: &Value) -> Value {
                 obj.entry("watertight").or_insert_with(|| json!(true));
             }
         }
-        "ouranos_inspect_region" => {
+        "ouranix_inspect_region" => {
             obj.entry("mode").or_insert_with(|| json!("audit_craft"));
         }
-        "ouranos_resolve_world" => {
+        "ouranix_resolve_world" => {
             obj.entry("auto_seal_roof").or_insert_with(|| json!(true));
             obj.entry("auto_seal_seams").or_insert_with(|| json!(true));
             obj.entry("persist_leaves").or_insert_with(|| json!(true));
@@ -460,7 +460,7 @@ fn estimate_ground_y(world: &World, q: [i32; 6]) -> i32 {
     qy0 - 1
 }
 
-/// Deterministic Architectural Craft Quality Gate (`ouranos_inspect_region(mode="audit_craft")`).
+/// Deterministic Architectural Craft Quality Gate (`ouranix_inspect_region(mode="audit_craft")`).
 /// Strictly objective metrics & open diagnostic guidance — ZERO hardcoded block or style samples!
 pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let q = crate::text_vision::resolve_query_bounds(world, args)?;
@@ -843,7 +843,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         }));
         if max_floating_cluster <= 16 {
             action_hints.push(format!(
-                "Clean small floating debris via `ouranos_inspect_region(mode='audit_floating', bounds={:?}, auto_remove_max_size=16)`.",
+                "Clean small floating debris via `ouranix_inspect_region(mode='audit_floating', bounds={:?}, auto_remove_max_size=16)`.",
                 q
             ));
         } else {
@@ -864,7 +864,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "message": format!("Found {} roof pinhole(s) and {} wall-ceiling seam(s).", roof_pinholes, wall_seams)
         }));
         action_hints.push(format!(
-            "Seal leaks via `ouranos_resolve_world(bounds={:?}, auto_seal_roof=true, auto_seal_seams=true)`.",
+            "Seal leaks via `ouranix_resolve_world(bounds={:?}, auto_seal_roof=true, auto_seal_seams=true)`.",
             eff_bounds
         ));
     }
@@ -879,7 +879,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "message": format!("Exterior walls are too flat (3D relief = {}% < 26%). Add protruding pilasters/buttresses, horizontal belt courses, recessed framed windows/openings, or sculptural micro-details matching your chosen architectural style.", facade_relief_score)
         }));
         action_hints.push(format!(
-            "Increase 3D exterior depth across bounds {:?} using `ouranos_build_structure` (`cga_facade` / `hall_box` with `detail_level='high'`), `ouranos_template(action='place_detail')`, or `ouranos_set_blocks`.",
+            "Increase 3D exterior depth across bounds {:?} using `ouranix_build_structure` (`cga_facade` / `hall_box` with `detail_level='high'`), `ouranix_template(action='place_detail')`, or `ouranix_set_blocks`.",
             eff_bounds
         ));
     }
@@ -894,7 +894,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "message": format!("Single block '{}' covers {:.0}% of exposed architecture (>68%). Compose 3-5 cohesive weathered/tonal blocks fitting your theme and paint natural variation.", dom_arch_block, dominant_arch_ratio * 100.0)
         }));
         action_hints.push(format!(
-            "Call `ouranos_replace_blocks(bounds={:?}, from='{}', to_palette=[<choose 3-5 matching blocks>], gradient_mode='baked_ao'|'macro_tripartite', only_exposed=true, exclude_gravity=true)` (or use `gradient_stops` CIELAB solver).",
+            "Call `ouranix_replace_blocks(bounds={:?}, from='{}', to_palette=[<choose 3-5 matching blocks>], gradient_mode='baked_ao'|'macro_tripartite', only_exposed=true, exclude_gravity=true)` (or use `gradient_stops` CIELAB solver).",
             eff_bounds, dom_arch_block
         ));
     }
@@ -909,7 +909,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "message": format!("Ground plane is {:.0}% flat '{}'. Break up monotony with paths, material variation, elevation steps, or garden beds fitting your setting.", dominant_ground_ratio * 100.0, dom_ground_block)
         }));
         action_hints.push(format!(
-            "Break up ground monotony at y={} using `ouranos_replace_blocks` (`mask={{surface_filter:'top_only'}}`) and/or `ouranos_build_structure(kind='garden_path', ...)`.",
+            "Break up ground monotony at y={} using `ouranix_replace_blocks` (`mask={{surface_filter:'top_only'}}`) and/or `ouranix_build_structure(kind='garden_path', ...)`.",
             ground_y
         ));
     }
@@ -934,7 +934,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "message": format!("Only {} foliage/nature block(s) found (<16). Integrate environment/landscape elements (custom botanical trees, shrubs, moss, water, or planters suited to your biome and culture).", foliage_blocks)
         }));
         action_hints.push(format!(
-            "Add natural landscape around bounds {:?} using `ouranos_build_structure(kind='tree'|'garden_rock'|'waterfall'|'garden_path', ...)` choosing species fitting your build's climate & culture.",
+            "Add natural landscape around bounds {:?} using `ouranix_build_structure(kind='tree'|'garden_rock'|'waterfall'|'garden_path', ...)` choosing species fitting your build's climate & culture.",
             eff_bounds
         ));
     }
@@ -1285,7 +1285,7 @@ pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Va
         world_uid: world.uid,
         ..Default::default()
     });
-    if entry.world_uid != world.uid || tool == "ouranos_new_world" {
+    if entry.world_uid != world.uid || tool == "ouranix_new_world" {
         *entry = WeakWorldLedger {
             world_uid: world.uid,
             ..Default::default()
@@ -1293,10 +1293,10 @@ pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Va
     }
 
     match tool {
-        "ouranos_sculpt_terrain" | "ouranos_erode_terrain" | "ouranos_terrain_brush" => {
+        "ouranix_sculpt_terrain" | "ouranix_erode_terrain" | "ouranix_terrain_brush" => {
             entry.stages_triggered.insert("S1_site_ground");
         }
-        "ouranos_build_structure" => {
+        "ouranix_build_structure" => {
             let kind = args
                 .get("kind")
                 .and_then(|v| v.as_str())
@@ -1336,19 +1336,19 @@ pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Va
                 }
             }
         }
-        "ouranos_template" => {
+        "ouranix_template" => {
             let act = args.get("action").and_then(|v| v.as_str()).unwrap_or("");
             if matches!(act, "place_detail" | "paste" | "snap" | "scatter") {
                 entry.stages_triggered.insert("S3_facade_relief");
             }
         }
-        "ouranos_replace_blocks" => {
+        "ouranix_replace_blocks" => {
             entry.stages_triggered.insert("S4_weathering_ao");
         }
-        "ouranos_scatter_forest" => {
+        "ouranix_scatter_forest" => {
             entry.stages_triggered.insert("S5_landscape_life");
         }
-        "ouranos_inspect_region" => {
+        "ouranix_inspect_region" => {
             let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("audit_craft");
             if mode == "audit_craft" {
                 if let Some(txt) = res
@@ -1409,37 +1409,37 @@ pub fn build_weak_coach_hint(world: &World, world_id: &str) -> Value {
     let (next_stage, rec_tool, objective) = match missing.first().copied() {
         Some("S1_site_ground") => (
             "S1_site_ground",
-            "ouranos_sculpt_terrain / ouranos_build_structure(kind='garden_path'|'plinth')",
+            "ouranix_sculpt_terrain / ouranix_build_structure(kind='garden_path'|'plinth')",
             "Establish grounded terrain, site elevation, or circulation paths tailored to your theme (avoid a flat monotone floor).",
         ),
         Some("S2_massing_roof") => (
             "S2_massing_roof",
-            "ouranos_build_structure",
+            "ouranix_build_structure",
             "Compose multi-height architectural volumes & matching roofs with your own cohesive wall/trim/pillar/roof palette.",
         ),
         Some("S3_facade_relief") => (
             "S3_facade_relief",
-            "ouranos_build_structure / ouranos_template",
+            "ouranix_build_structure / ouranix_template",
             "Ensure real 3D exterior depth (pilasters, framed recessed openings, eaves, or micro-details fitting your style).",
         ),
         Some("S4_weathering_ao") => (
             "S4_weathering_ao",
-            "ouranos_replace_blocks",
+            "ouranix_replace_blocks",
             "Break up uniform surfaces with your own 3-5 thematically cohesive weathered/tonal blocks (`to_palette` or CIELAB `gradient_stops` + `gradient_mode='baked_ao'|'macro_tripartite'`).",
         ),
         Some("S5_landscape_life") => (
             "S5_landscape_life",
-            "ouranos_build_structure(kind='tree'|'garden_rock'|'waterfall'|'interior_structure')",
+            "ouranix_build_structure(kind='tree'|'garden_rock'|'waterfall'|'interior_structure')",
             "Bring the scene to life with custom botanical trees/garden elements, furnished interiors, and atmospheric lighting matching your setting.",
         ),
         Some("S6_craft_gate") => (
             "S6_craft_gate",
-            "ouranos_resolve_world -> ouranos_inspect_region(mode='audit_craft')",
-            "Run `ouranos_resolve_world` then `ouranos_inspect_region(mode='audit_craft')` and fix any reported defects until `verdict == 'PASS'`.",
+            "ouranix_resolve_world -> ouranix_inspect_region(mode='audit_craft')",
+            "Run `ouranix_resolve_world` then `ouranix_inspect_region(mode='audit_craft')` and fix any reported defects until `verdict == 'PASS'`.",
         ),
         _ => (
             "COMPLETE",
-            "ouranos_capture_camera / ouranos_export_world",
+            "ouranix_capture_camera / ouranix_export_world",
             "All 6 craft stages verified PASS! Ready to render final check or export.",
         ),
     };
@@ -1484,7 +1484,7 @@ pub fn attach_weak_coach(world: &World, world_id: &str, res: &mut Value) {
 
 pub fn enforce_weak_export_gate(world: &World, world_id: &str, _args: &Value) -> Result<(), Value> {
     // Hard quality gate: AI models in Weak Mode CANNOT bypass `audit_craft` via tool parameters.
-    // Human users can always export directly from Artismix Web UI (`/api/export*`) at any time.
+    // Human users can always export directly from Ouranix Studio Web UI (`/api/export*`) at any time.
     let audit = run_craft_audit(world, &json!({})).unwrap_or_else(|e| json!({ "verdict": "FAIL", "error": e }));
     let verdict = audit.get("verdict").and_then(|v| v.as_str()).unwrap_or("FAIL");
     let coach = build_weak_coach_hint(world, world_id);
@@ -1511,7 +1511,7 @@ pub fn enforce_weak_export_gate(world: &World, world_id: &str, _args: &Value) ->
                 "blocked_by": "WEAK_MODE_CRAFT_GATE",
                 "verdict": "INCOMPLETE_CRAFT",
                 "world_id": world_id,
-                "message": "Export blocked in Weak Mode (`?profile=weak`) until all 6 craft stages & `audit_craft` PASS. Complete the missing stages using your own style & palette, then re-run `ouranos_inspect_region(mode='audit_craft')`.",
+                "message": "Export blocked in Weak Mode (`?profile=weak`) until all 6 craft stages & `audit_craft` PASS. Complete the missing stages using your own style & palette, then re-run `ouranix_inspect_region(mode='audit_craft')`.",
                 "missing_stages": missing_stages,
                 "craft_audit": audit,
                 "_weak_coach": coach

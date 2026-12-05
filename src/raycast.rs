@@ -3082,7 +3082,7 @@ pub fn compose_block_states_contact_sheet(
         img.put_pixel(x, header_h - 1, Rgba([38, 52, 74, 255]));
     }
     let header_txt = format!(
-        "OURANOS BLOCK PREVIEW ({} STATES) | {} YAW:{:.0} PITCH:{:.0}",
+        "OURANIX BLOCK PREVIEW ({} STATES) | {} YAW:{:.0} PITCH:{:.0}",
         items.len(),
         if ortho { "ISO-ORTHO" } else { "PERSP" },
         yaw_deg,

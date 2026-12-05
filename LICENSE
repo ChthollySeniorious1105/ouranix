@@ -1,10 +1,10 @@
-Ouranos Source-Available No-Sale License (v1.0)
+Ouranix Source-Available No-Sale License (v1.0)
 
 Copyright (c) 2026 ChthollySeniorious1105. All rights reserved.
 
 0. Definitions
 For the purposes of this License:
-  (a) "Software" means the Ouranos source code, compiled binaries, scripts,
+  (a) "Software" means the Ouranix source code, compiled binaries, scripts,
       and accompanying documentation created by the copyright holder and
       distributed under this License, excluding Third-Party Materials (§4)
       and Output (§3).
@@ -74,7 +74,7 @@ resource packs, or game-derived assets (including any Minecraft-derived
 texture atlases or visual assets such as `assets/atlas.png`, which remain
 the property of their respective owners).
 
-Ouranos is an independent third-party tool. It is NOT an official Minecraft
+Ouranix is an independent third-party tool. It is NOT an official Minecraft
 product and is NOT approved by, endorsed by, or associated with Mojang AB or
 Microsoft Corporation. You are solely responsible for complying with the
 Minecraft EULA, Mojang usage guidelines, and all applicable third-party
@@ -82,11 +82,12 @@ licenses when using, compiling, or redistributing any third-party assets.
 
 5. Trademarks
 This License does NOT grant permission to use the trade names, trademarks,
-service marks, or product names of the copyright holder — including "Ouranos"
-and "Artismix" — except as required for reasonable and customary use in
-describing the origin of the Software and reproducing copyright and license
-notices. Modified versions or forks must use a distinct name and must not
-imply official endorsement or affiliation with the copyright holder.
+service marks, or product names of the copyright holder — including "Ouranix"
+and "Ouranix Studio" (as well as their former names "Ouranos" and "Artismix")
+— except as required for reasonable and customary use in describing the origin
+of the Software and reproducing copyright and license notices. Modified
+versions or forks must use a distinct name and must not imply official
+endorsement or affiliation with the copyright holder.
 
 6. Termination & Cure Period
 Your rights under this License terminate automatically if you fail to comply

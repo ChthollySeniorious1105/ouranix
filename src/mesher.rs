@@ -770,7 +770,7 @@ pub fn mesh_chunks_parallel(world: &World, chunks: &[(i32, i32)]) -> Vec<Vec<u8>
 }
 
 /// Far-Field LOD Super-Chunk Mesher (`OLOD` wire format — 4x4 or 8x8 chunks per single Draw Call!).
-/// Enables smooth 60-120 FPS preview of colossal 2048x2048+ worlds in Artismix (<250 total Draw Calls!).
+/// Enables smooth 60-120 FPS preview of colossal 2048x2048+ worlds in Ouranix Studio (<250 total Draw Calls!).
 /// level=1: 4x4 chunks (64x64 blocks, step=4 blocks -> 16x16 surface grid, x/z quantized at 1/4 block)
 /// level=2: 8x8 chunks (128x128 blocks, step=8 blocks -> 16x16 surface grid, x/z quantized at 1/2 block)
 pub fn mesh_lod_superchunk_binary(world: &World, sx: i32, sz: i32, level: u8) -> Vec<u8> {

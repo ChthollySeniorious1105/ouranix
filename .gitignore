@@ -14,6 +14,10 @@
 /mods/
 /library/
 /resourcepacks/
+ouranix_config.json
+ouranos_config.json
+*.ouranix
+*.ouranos
 
 # Local secrets (never commit)
 /keys/

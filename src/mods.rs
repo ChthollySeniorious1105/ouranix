@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use zip::ZipArchive;
 
-/// Compact per-mod-block visual & blockstate metadata exposed to Palette, Artismix UI, and AI MCP search.
+/// Compact per-mod-block visual & blockstate metadata exposed to Palette, Ouranix Studio UI, and AI MCP search.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModBlockEntry {
     pub id: String,              // Full canonical ID, e.g. "decocraft:armchair_black" or "create:brass_casing"
@@ -786,7 +786,7 @@ impl ModRegistry {
         Ok(entry)
     }
 
-    /// Batch-ensure any missing custom heads (e.g. embedded in a `.ouranos` world or rehydrated from disk/Mojang skin)
+    /// Batch-ensure any missing custom heads (e.g. embedded in a `.ouranix` world or rehydrated from disk/Mojang skin)
     /// are registered in the live atlas with a single packed atlas rebuild + GPU atlas upload.
     /// Returns `true` iff at least one custom head was newly loaded into the atlas.
     pub fn ensure_custom_heads_loaded(
@@ -823,7 +823,7 @@ impl ModRegistry {
         (4096 / g.max(1)).clamp(16, 64)
     }
 
-    /// Hot-swap a Minecraft Java Resource Pack `.zip` into the live atlas (Artismix + GPU Render Studio + GLB + HTML)!
+    /// Hot-swap a Minecraft Java Resource Pack `.zip` into the live atlas (Ouranix Studio + GPU Render Studio + GLB + HTML)!
     pub fn apply_resource_pack_bytes(
         &mut self,
         bytes: &[u8],
@@ -852,7 +852,7 @@ impl ModRegistry {
 
     /// [STRICTLY OPT-IN] Paint bespoke AI block textures into an exportable Minecraft Java Resource Pack `.zip`,
     /// incrementally merging with `<root>/resourcepacks/<pack_name>.zip` unless `replace_pack=true`,
-    /// and hot-activate it immediately across Artismix WebGL2 + GPU Render Studio + GLB/HTML!
+    /// and hot-activate it immediately across Ouranix Studio WebGL2 + GPU Render Studio + GLB/HTML!
     pub fn paint_ai_resource_pack(
         &mut self,
         args: &Value,
@@ -865,7 +865,7 @@ impl ModRegistry {
             .and_then(|v| v.as_str())
             .map(|s| s.trim())
             .filter(|s| !s.is_empty())
-            .unwrap_or("ouranos_ai_custom_pack");
+            .unwrap_or("ouranix_ai_custom_pack");
         let safe_fn = crate::resource_pack::sanitize_rp_filename(raw_name);
         let zip_path = self.resourcepacks_dir.join(&safe_fn);
         let replace_pack = args.get("replace_pack").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -2152,7 +2152,7 @@ impl ModRegistry {
         crate::anim_tex::set_active_anim_pack(pack);
     }
 
-    /// Rich searchable mod block catalog for AI MCP (`ouranos_list_mod_blocks`) & Artismix Mod Drawer!
+    /// Rich searchable mod block catalog for AI MCP (`ouranix_list_mod_blocks`) & Ouranix Studio Mod Drawer!
     pub fn search_blocks(
         &self,
         namespace: Option<&str>,
@@ -2385,7 +2385,7 @@ mod tests {
     #[test]
     fn test_mod_jar_parser_synthetic_and_decocraft() {
         let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp_mods = std::env::temp_dir().join(format!("ouranos_mod_test_{}", now_unix()));
+        let tmp_mods = std::env::temp_dir().join(format!("ouranix_mod_test_{}", now_unix()));
         let _ = fs::remove_dir_all(&tmp_mods);
 
         let mut reg = ModRegistry::init(assets, tmp_mods.clone());

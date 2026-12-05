@@ -627,7 +627,7 @@ pub fn build_mapart_in_world(
             .chars()
             .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
             .collect();
-        let wname = if clean.is_empty() { "Ouranos_MapArt".to_string() } else { clean };
+        let wname = if clean.is_empty() { "Ouranix_MapArt".to_string() } else { clean };
         removed_chunks = world.reset(wname, -64, 1023);
     }
 

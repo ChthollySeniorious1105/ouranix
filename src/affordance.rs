@@ -2413,7 +2413,7 @@ fn parse_patches_into(raw: &str, source_label: &str, map: &mut HashMap<String, E
         Ok(v) => v,
         Err(err) => {
             eprintln!(
-                "[ouranos][affordance] warning: failed to parse top-level JSON in {}: {}",
+                "[ouranix][affordance] warning: failed to parse top-level JSON in {}: {}",
                 source_label, err
             );
             return;
@@ -2425,7 +2425,7 @@ fn parse_patches_into(raw: &str, source_label: &str, map: &mut HashMap<String, E
         .or_else(|| root.as_array());
     let Some(items) = arr_opt else {
         eprintln!(
-            "[ouranos][affordance] warning: expected 'entries' array in {}",
+            "[ouranix][affordance] warning: expected 'entries' array in {}",
             source_label
         );
         return;
@@ -2447,7 +2447,7 @@ fn parse_patches_into(raw: &str, source_label: &str, map: &mut HashMap<String, E
             }
             Err(err) => {
                 eprintln!(
-                    "[ouranos][affordance] warning: skipping malformed entry #{} in {}: {}",
+                    "[ouranix][affordance] warning: skipping malformed entry #{} in {}: {}",
                     idx_item, source_label, err
                 );
             }
@@ -3776,7 +3776,7 @@ pub fn query_affordance_tree(idx: &AffordanceIndex, q: &AffordanceQuery) -> Valu
         }
     }
     resp["tip"] = json!(
-        "v1.1.1 One-to-Many Material Family Guidance: treat matched blocks as a visual family distribution (`family_cluster_summary`) rather than 1 rigid hardcoded block — keep shared visual invariants while freely varying tone/grain/weathering! Visually inspect picks with `ouranos_capture_camera(preset='render_block_states', states=[...])`."
+        "v1.1.1 One-to-Many Material Family Guidance: treat matched blocks as a visual family distribution (`family_cluster_summary`) rather than 1 rigid hardcoded block — keep shared visual invariants while freely varying tone/grain/weathering! Visually inspect picks with `ouranix_capture_camera(preset='render_block_states', states=[...])`."
     );
     resp
 }
@@ -3867,8 +3867,8 @@ mod tests {
     fn test_level1_faceted_tree_and_per_face_affordances() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_aff_mods");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_aff_lib");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_aff_mods");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_aff_lib");
         let _ = fs::create_dir_all(&tmp_mods);
         let _ = fs::create_dir_all(&tmp_lib);
         let mods = ModRegistry::init(assets.clone(), tmp_mods.clone());
@@ -3948,8 +3948,8 @@ mod tests {
     fn test_v107_affordance_fallbacks_all_pillars() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_v107_aff_mods");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_v107_aff_lib");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_v107_aff_mods");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_v107_aff_lib");
         let _ = fs::remove_dir_all(&tmp_mods);
         let _ = fs::remove_dir_all(&tmp_lib);
         let _ = fs::create_dir_all(&tmp_mods);
@@ -4138,8 +4138,8 @@ mod tests {
     fn test_v108_level1_envelope_colors_filters_and_dedup() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_v108_aff_mods");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_v108_aff_lib");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_v108_aff_mods");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_v108_aff_lib");
         let _ = fs::remove_dir_all(&tmp_mods);
         let _ = fs::remove_dir_all(&tmp_lib);
         let _ = fs::create_dir_all(&tmp_mods);
@@ -4249,8 +4249,8 @@ mod tests {
     fn test_v111_l1_family_cluster_summary_returned_on_multi_block_query() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_v111_aff_mods");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_v111_aff_lib");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_v111_aff_mods");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_v111_aff_lib");
         let _ = fs::create_dir_all(&tmp_mods);
         let _ = fs::create_dir_all(&tmp_lib);
         let mods = ModRegistry::init(assets.clone(), tmp_mods.clone());

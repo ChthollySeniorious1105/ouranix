@@ -282,7 +282,7 @@ fn sanitize_stem(raw: &str) -> String {
         .chars()
         .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
-    if s.is_empty() { "Ouranos_Studio".to_string() } else { s }
+    if s.is_empty() { "Ouranix_Studio".to_string() } else { s }
 }
 
 fn even_dim(v: u32, lo: u32, hi: u32) -> u32 {
@@ -979,7 +979,7 @@ pub fn stamp_cinema_watermark(rgba: &mut [u8], w: u32, h: u32, text: &str) {
         }
     }
 
-    // Draw glowing Ouranos Pro diamond emblem on left of pill
+    // Draw glowing Ouranix Pro diamond emblem on left of pill
     let ex = x0 + pad_x + 3 * sc;
     let ey = y0 + pill_h / 2;
     let er = 3 * sc;
@@ -997,7 +997,7 @@ pub fn stamp_cinema_watermark(rgba: &mut [u8], w: u32, h: u32, text: &str) {
         }
     }
 
-    // Draw crisp scaled bitmap typography (highlight "OURANOS PRO" prefix in warm gold, rest in crisp snow white)
+    // Draw crisp scaled bitmap typography (highlight "OURANIX PRO" prefix in warm gold, rest in crisp snow white)
     let mut cx = x0 + pad_x + emblem_w;
     let cy = y0 + pad_y;
     for (ci, &ch) in clean.iter().enumerate() {
@@ -1080,7 +1080,7 @@ pub fn execute_studio_render(
                 format!("{}", total_blocks_world)
             };
             format!(
-                "OURANOS PRO | {} · {} BLOCKS · MC {}",
+                "OURANIX PRO | {} · {} BLOCKS · MC {}",
                 base_stem.replace('_', " "),
                 blk_str,
                 scratch.mc_version.as_str()
@@ -1301,7 +1301,7 @@ pub fn execute_studio_render(
                 })
                 .collect()
         };
-        let rel = format!("_ouranos_sub_{}.ass", ts);
+        let rel = format!("_ouranix_sub_{}.ass", ts);
         if let Ok(p) = write_phase_subtitles_ass(exports_dir, &rel, w, h, fps, &sub_names) {
             temp_ass_path = Some(p);
             ass_rel_name = Some(rel);
@@ -1527,7 +1527,7 @@ mod tests {
     fn test_studio_timelapse_history_replay_and_poster() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         crate::gpu::init_gpu(&assets, true);
-        let tmp = std::env::temp_dir().join("ouranos_test_v011_studio");
+        let tmp = std::env::temp_dir().join("ouranix_test_v011_studio");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -1607,8 +1607,8 @@ mod tests {
         assert_eq!(w.undo_stack.len(), 3);
         assert_eq!(w.get_id(0, 69, -2), lantern);
 
-        // Optional visual inspection export when OURANOS_VERIFY_STUDIO_DIR is set
-        if let Ok(vdir_s) = std::env::var("OURANOS_VERIFY_STUDIO_DIR") {
+        // Optional visual inspection export when OURANIX_VERIFY_STUDIO_DIR is set
+        if let Ok(vdir_s) = std::env::var("OURANIX_VERIFY_STUDIO_DIR") {
             let vdir = PathBuf::from(vdir_s);
             let _ = fs::create_dir_all(&vdir);
             let mut scene = World::new(&assets);
@@ -1776,7 +1776,7 @@ mod tests {
                 dof_aperture: 0.42,
                 bloom_strength: 0.52,
                 watermark: true,
-                watermark_text: Some("OURANOS PRO | BOKEH DOF + HDR BLOOM · MC 26.3".into()),
+                watermark_text: Some("OURANIX PRO | BOKEH DOF + HDR BLOOM · MC 26.3".into()),
                 name: Some("Pavilion_Bokeh".into()),
                 ..Default::default()
             };
@@ -1821,7 +1821,7 @@ mod tests {
                 weather: "rain".into(),
                 weather_intensity: 1.0,
                 watermark: true,
-                watermark_text: Some("OURANOS PRO | RAIN PUDDLE REFLECTIONS".into()),
+                watermark_text: Some("OURANIX PRO | RAIN PUDDLE REFLECTIONS".into()),
                 name: Some("Pavilion_Rain".into()),
                 ..Default::default()
             };
@@ -1842,7 +1842,7 @@ mod tests {
                 weather: "snow".into(),
                 weather_intensity: 1.0,
                 watermark: true,
-                watermark_text: Some("OURANOS PRO | WINTER SNOWFALL".into()),
+                watermark_text: Some("OURANIX PRO | WINTER SNOWFALL".into()),
                 name: Some("Pavilion_Snow".into()),
                 ..Default::default()
             };
@@ -1863,7 +1863,7 @@ mod tests {
                 weather: "fireflies".into(),
                 weather_intensity: 1.15,
                 watermark: true,
-                watermark_text: Some("OURANOS PRO | SUMMER NIGHT FIREFLIES".into()),
+                watermark_text: Some("OURANIX PRO | SUMMER NIGHT FIREFLIES".into()),
                 name: Some("Pavilion_Fireflies".into()),
                 ..Default::default()
             };
@@ -1943,7 +1943,7 @@ mod tests {
     fn test_studio_ultimate_weather_vertical_subtitles_and_bgm() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         crate::gpu::init_gpu(&assets, true);
-        let tmp = std::env::temp_dir().join("ouranos_test_v012_studio_ultimate");
+        let tmp = std::env::temp_dir().join("ouranix_test_v012_studio_ultimate");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -2041,7 +2041,7 @@ mod tests {
     fn test_studio_pro_max_dof_bloom_watermark_and_keyframes() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         crate::gpu::init_gpu(&assets, true);
-        let tmp = std::env::temp_dir().join("ouranos_test_v011_promax");
+        let tmp = std::env::temp_dir().join("ouranix_test_v011_promax");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 

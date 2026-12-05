@@ -1,4 +1,4 @@
-//! General-Purpose Parametric Architectural Geometry & Interior Structural Solver for Ouranos.
+//! General-Purpose Parametric Architectural Geometry & Interior Structural Solver for Ouranix.
 //!
 //! Designed strictly as style-agnostic, mathematically composable architectural primitives:
 //!   1. `build_parametric_roof`: Continuous-curvature multi-slope roof & shell solver supporting

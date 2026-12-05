@@ -35,7 +35,7 @@ fn sanitize_stem(raw: &str) -> String {
         .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
     if s.is_empty() {
-        "Ouranos_Build".to_string()
+        "Ouranix_Build".to_string()
     } else {
         s
     }
@@ -48,16 +48,16 @@ fn adapt_block_cmd(full_spec: &str, ver: McVersion) -> String {
         Some(idx) => (&full_spec[..idx], Some(&full_spec[idx..])),
         None => (full_spec, None),
     };
-    // Strip Ouranos-internal visual properties (e.g. `ouranos_head=...`) so commands are 100% pure vanilla!
+    // Strip Ouranix-internal visual properties (e.g. `ouranix_head=...`) so commands are 100% pure vanilla!
     let clean_props: Option<String> = raw_props_part.and_then(|p| {
-        if !p.contains("ouranos_head=") {
+        if !p.contains("ouranix_head=") {
             return Some(p.to_string());
         }
         let inner = p.trim_start_matches('[').trim_end_matches(']');
         let kept: Vec<&str> = inner
             .split(',')
             .map(|kv| kv.trim())
-            .filter(|kv| !kv.is_empty() && !kv.starts_with("ouranos_head="))
+            .filter(|kv| !kv.is_empty() && !kv.starts_with("ouranix_head="))
             .collect();
         if kept.is_empty() {
             None
@@ -332,18 +332,18 @@ fn write_dispatch_tree(
     if span <= 12 {
         for idx in lo..=hi {
             body.push_str(&format!(
-                "execute if score #state ouranos_step matches {} run function ouranos:b_{:04}\n",
+                "execute if score #state ouranix_step matches {} run function ouranix:b_{:04}\n",
                 idx, idx
             ));
         }
     } else {
         let mid = lo + (hi - lo) / 2;
         body.push_str(&format!(
-            "execute if score #state ouranos_step matches {}..{} run function ouranos:d_{}_{}\n",
+            "execute if score #state ouranix_step matches {}..{} run function ouranix:d_{}_{}\n",
             lo, mid, lo, mid
         ));
         body.push_str(&format!(
-            "execute if score #state ouranos_step matches {}..{} run function ouranos:d_{}_{}\n",
+            "execute if score #state ouranix_step matches {}..{} run function ouranix:d_{}_{}\n",
             mid + 1,
             hi,
             mid + 1,
@@ -392,9 +392,9 @@ pub fn export_build_datapack(
     let pf = mc_version.pack_format();
     let is_plural = pf < 48;
     let fn_dir = if is_plural {
-        "data/ouranos/functions"
+        "data/ouranix/functions"
     } else {
-        "data/ouranos/function"
+        "data/ouranix/function"
     };
     let tag_dir = if is_plural {
         "data/minecraft/tags/functions"
@@ -414,7 +414,7 @@ pub fn export_build_datapack(
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
     // 1) pack.mcmeta (includes min_format / max_format for MC 1.21.11 & 26.3!)
-    let desc = format!("Ouranos Pro Auto-Build: {} ({} blocks, MC {})", stem, total_blocks, mc_version.as_str());
+    let desc = format!("Ouranix Pro Auto-Build: {} ({} blocks, MC {})", stem, total_blocks, mc_version.as_str());
     let pack_mcmeta = if pf >= 88 {
         json!({
             "pack": {
@@ -440,12 +440,12 @@ pub fn export_build_datapack(
     // 2) Minecraft function tags (load.json & tick.json)
     zw.start_file(format!("{}/load.json", tag_dir), opts)
         .map_err(|e| format!("写入 load.json 失败: {}", e))?;
-    zw.write_all(json!({ "values": ["ouranos:load"] }).to_string().as_bytes())
+    zw.write_all(json!({ "values": ["ouranix:load"] }).to_string().as_bytes())
         .map_err(|e| format!("写入 load.json 内容失败: {}", e))?;
 
     zw.start_file(format!("{}/tick.json", tag_dir), opts)
         .map_err(|e| format!("写入 tick.json 失败: {}", e))?;
-    zw.write_all(json!({ "values": ["ouranos:tick"] }).to_string().as_bytes())
+    zw.write_all(json!({ "values": ["ouranix:tick"] }).to_string().as_bytes())
         .map_err(|e| format!("写入 tick.json 内容失败: {}", e))?;
 
     // 3) Batch functions b_0000.mcfunction .. b_NNNN.mcfunction
@@ -467,7 +467,7 @@ pub fn export_build_datapack(
         if bi % 4 == 0 || bi + 1 == total_batches {
             let pct = (((bi + 1) as f32 / total_batches as f32) * 100.0).round() as u32;
             body.push_str(&format!(
-                "title @a actionbar {{\"text\":\"[Ouranos Pro] 建筑生长中 {}% ({}/{})\",\"color\":\"gold\"}}\n",
+                "title @a actionbar {{\"text\":\"[Ouranix Pro] 建筑生长中 {}% ({}/{})\",\"color\":\"gold\"}}\n",
                 pct,
                 bi + 1,
                 total_batches
@@ -484,10 +484,10 @@ pub fn export_build_datapack(
 
     // 5) Core controller functions: load, tick, step, build_start, build_pause, build_stop, build_instant
     let load_fn = format!(
-        "scoreboard objectives add ouranos_step dummy\n\
-         scoreboard objectives add ouranos_run dummy\n\
-         scoreboard objectives add ouranos_turbo dummy\n\
-         tellraw @a {{\"text\":\"[Ouranos Pro] 自动生长数据包已加载: {} ({} 方块, MC {}) · 输入 /function ouranos:build_start 开始建造！\",\"color\":\"aqua\"}}\n",
+        "scoreboard objectives add ouranix_step dummy\n\
+         scoreboard objectives add ouranix_run dummy\n\
+         scoreboard objectives add ouranix_turbo dummy\n\
+         tellraw @a {{\"text\":\"[Ouranix Pro] 自动生长数据包已加载: {} ({} 方块, MC {}) · 输入 /function ouranix:build_start 开始建造！\",\"color\":\"aqua\"}}\n",
         stem,
         total_blocks,
         mc_version.as_str()
@@ -498,17 +498,17 @@ pub fn export_build_datapack(
         .map_err(|e| format!("写入 load 内容失败: {}", e))?;
 
     let tick_fn = "\
-execute if score #state ouranos_run matches 1 if score #state ouranos_turbo matches 0 run function ouranos:step\n\
-execute if score #state ouranos_run matches 1 if score #state ouranos_turbo matches 1 run function ouranos:step_turbo\n";
+execute if score #state ouranix_run matches 1 if score #state ouranix_turbo matches 0 run function ouranix:step\n\
+execute if score #state ouranix_run matches 1 if score #state ouranix_turbo matches 1 run function ouranix:step_turbo\n";
     zw.start_file(format!("{}/tick.mcfunction", fn_dir), opts)
         .map_err(|e| format!("写入 tick.mcfunction 失败: {}", e))?;
     zw.write_all(tick_fn.as_bytes())
         .map_err(|e| format!("写入 tick 内容失败: {}", e))?;
 
     let step_fn = format!(
-        "execute at @e[type=minecraft:marker,tag=ouranos_anchor,limit=1] run function ouranos:dispatch\n\
-         scoreboard players add #state ouranos_step 1\n\
-         execute if score #state ouranos_step matches {}.. run function ouranos:build_done\n",
+        "execute at @e[type=minecraft:marker,tag=ouranix_anchor,limit=1] run function ouranix:dispatch\n\
+         scoreboard players add #state ouranix_step 1\n\
+         execute if score #state ouranix_step matches {}.. run function ouranix:build_done\n",
         total_batches
     );
     zw.start_file(format!("{}/step.mcfunction", fn_dir), opts)
@@ -519,7 +519,7 @@ execute if score #state ouranos_run matches 1 if score #state ouranos_turbo matc
     // Turbo step runs 12 batches per tick so massive 100k+ builds finish in ~2-4 seconds without hitting maxCommandChainLength!
     let mut turbo_fn = String::new();
     for _ in 0..12 {
-        turbo_fn.push_str("execute if score #state ouranos_run matches 1 run function ouranos:step\n");
+        turbo_fn.push_str("execute if score #state ouranix_run matches 1 run function ouranix:step\n");
     }
     zw.start_file(format!("{}/step_turbo.mcfunction", fn_dir), opts)
         .map_err(|e| format!("写入 step_turbo.mcfunction 失败: {}", e))?;
@@ -527,12 +527,12 @@ execute if score #state ouranos_run matches 1 if score #state ouranos_turbo matc
         .map_err(|e| format!("写入 step_turbo 内容失败: {}", e))?;
 
     let done_fn = "\
-scoreboard players set #state ouranos_run 0\n\
-scoreboard players set #state ouranos_turbo 0\n\
-kill @e[type=minecraft:marker,tag=ouranos_anchor]\n\
+scoreboard players set #state ouranix_run 0\n\
+scoreboard players set #state ouranix_turbo 0\n\
+kill @e[type=minecraft:marker,tag=ouranix_anchor]\n\
 playsound minecraft:entity.player.levelup master @a ~ ~ ~ 0.8 1.0\n\
-title @a actionbar {\"text\":\"[Ouranos Pro] 建筑生长建造完成！\",\"color\":\"green\"}\n\
-tellraw @a {\"text\":\"[Ouranos Pro] 全部方块建造完成！\",\"color\":\"green\"}\n";
+title @a actionbar {\"text\":\"[Ouranix Pro] 建筑生长建造完成！\",\"color\":\"green\"}\n\
+tellraw @a {\"text\":\"[Ouranix Pro] 全部方块建造完成！\",\"color\":\"green\"}\n";
     zw.start_file(format!("{}/build_done.mcfunction", fn_dir), opts)
         .map_err(|e| format!("写入 build_done.mcfunction 失败: {}", e))?;
     zw.write_all(done_fn.as_bytes())
@@ -540,12 +540,12 @@ tellraw @a {\"text\":\"[Ouranos Pro] 全部方块建造完成！\",\"color\":\"g
 
     let est_sec = ((total_batches as f32 / 20.0) * 10.0).round() / 10.0;
     let start_fn = format!(
-        "kill @e[type=minecraft:marker,tag=ouranos_anchor]\n\
-         summon minecraft:marker ~ ~ ~ {{Tags:[\"ouranos_anchor\"]}}\n\
-         scoreboard players set #state ouranos_step 0\n\
-         scoreboard players set #state ouranos_turbo 0\n\
-         scoreboard players set #state ouranos_run 1\n\
-         tellraw @a {{\"text\":\"[Ouranos Pro] 开始逐帧生长建造 {} ({} 方块, 预计 ~{} 秒) · 暂停: /function ouranos:build_pause · 停止: /function ouranos:build_stop\",\"color\":\"gold\"}}\n",
+        "kill @e[type=minecraft:marker,tag=ouranix_anchor]\n\
+         summon minecraft:marker ~ ~ ~ {{Tags:[\"ouranix_anchor\"]}}\n\
+         scoreboard players set #state ouranix_step 0\n\
+         scoreboard players set #state ouranix_turbo 0\n\
+         scoreboard players set #state ouranix_run 1\n\
+         tellraw @a {{\"text\":\"[Ouranix Pro] 开始逐帧生长建造 {} ({} 方块, 预计 ~{} 秒) · 暂停: /function ouranix:build_pause · 停止: /function ouranix:build_stop\",\"color\":\"gold\"}}\n",
         stem, total_blocks, est_sec
     );
     zw.start_file(format!("{}/build_start.mcfunction", fn_dir), opts)
@@ -554,21 +554,21 @@ tellraw @a {\"text\":\"[Ouranos Pro] 全部方块建造完成！\",\"color\":\"g
         .map_err(|e| format!("写入 build_start 内容失败: {}", e))?;
 
     let pause_fn = "\
-execute if score #state ouranos_run matches 1 store result score #tmp ouranos_run run scoreboard players set #state ouranos_run 2\n\
-execute if score #state ouranos_run matches 0 run scoreboard players set #state ouranos_run 1\n\
-execute if score #state ouranos_run matches 2 run scoreboard players set #state ouranos_run 0\n\
-execute if score #state ouranos_run matches 0 run tellraw @a {\"text\":\"[Ouranos Pro] 建造已暂停，再次运行 /function ouranos:build_pause 继续\",\"color\":\"yellow\"}\n\
-execute if score #state ouranos_run matches 1 run tellraw @a {\"text\":\"[Ouranos Pro] 建造已继续！\",\"color\":\"green\"}\n";
+execute if score #state ouranix_run matches 1 store result score #tmp ouranix_run run scoreboard players set #state ouranix_run 2\n\
+execute if score #state ouranix_run matches 0 run scoreboard players set #state ouranix_run 1\n\
+execute if score #state ouranix_run matches 2 run scoreboard players set #state ouranix_run 0\n\
+execute if score #state ouranix_run matches 0 run tellraw @a {\"text\":\"[Ouranix Pro] 建造已暂停，再次运行 /function ouranix:build_pause 继续\",\"color\":\"yellow\"}\n\
+execute if score #state ouranix_run matches 1 run tellraw @a {\"text\":\"[Ouranix Pro] 建造已继续！\",\"color\":\"green\"}\n";
     zw.start_file(format!("{}/build_pause.mcfunction", fn_dir), opts)
         .map_err(|e| format!("写入 build_pause.mcfunction 失败: {}", e))?;
     zw.write_all(pause_fn.as_bytes())
         .map_err(|e| format!("写入 build_pause 内容失败: {}", e))?;
 
     let stop_fn = "\
-scoreboard players set #state ouranos_run 0\n\
-scoreboard players set #state ouranos_turbo 0\n\
-kill @e[type=minecraft:marker,tag=ouranos_anchor]\n\
-tellraw @a {\"text\":\"[Ouranos Pro] 自动建造已终止并清理锚点。\",\"color\":\"red\"}\n";
+scoreboard players set #state ouranix_run 0\n\
+scoreboard players set #state ouranix_turbo 0\n\
+kill @e[type=minecraft:marker,tag=ouranix_anchor]\n\
+tellraw @a {\"text\":\"[Ouranix Pro] 自动建造已终止并清理锚点。\",\"color\":\"red\"}\n";
     zw.start_file(format!("{}/build_stop.mcfunction", fn_dir), opts)
         .map_err(|e| format!("写入 build_stop.mcfunction 失败: {}", e))?;
     zw.write_all(stop_fn.as_bytes())
@@ -576,21 +576,21 @@ tellraw @a {\"text\":\"[Ouranos Pro] 自动建造已终止并清理锚点。\",\
 
     // build_instant: immediate single-tick execution for <=30k commands, turbo multi-tick for mega-builds!
     let mut instant_fn = String::new();
-    instant_fn.push_str("execute unless entity @e[type=minecraft:marker,tag=ouranos_anchor] run summon minecraft:marker ~ ~ ~ {Tags:[\"ouranos_anchor\"]}\n");
+    instant_fn.push_str("execute unless entity @e[type=minecraft:marker,tag=ouranix_anchor] run summon minecraft:marker ~ ~ ~ {Tags:[\"ouranix_anchor\"]}\n");
     if total_commands <= 30_000 {
-        instant_fn.push_str("scoreboard players set #state ouranos_run 0\n");
+        instant_fn.push_str("scoreboard players set #state ouranix_run 0\n");
         for bi in 0..total_batches {
             instant_fn.push_str(&format!(
-                "execute at @e[type=minecraft:marker,tag=ouranos_anchor,limit=1] run function ouranos:b_{:04}\n",
+                "execute at @e[type=minecraft:marker,tag=ouranix_anchor,limit=1] run function ouranix:b_{:04}\n",
                 bi
             ));
         }
-        instant_fn.push_str("function ouranos:build_done\n");
+        instant_fn.push_str("function ouranix:build_done\n");
     } else {
-        instant_fn.push_str("scoreboard players set #state ouranos_step 0\n");
-        instant_fn.push_str("scoreboard players set #state ouranos_turbo 1\n");
-        instant_fn.push_str("scoreboard players set #state ouranos_run 1\n");
-        instant_fn.push_str("tellraw @a {\"text\":\"[Ouranos Pro] 超大建筑启用 12× 极速建造模式！\",\"color\":\"light_purple\"}\n");
+        instant_fn.push_str("scoreboard players set #state ouranix_step 0\n");
+        instant_fn.push_str("scoreboard players set #state ouranix_turbo 1\n");
+        instant_fn.push_str("scoreboard players set #state ouranix_run 1\n");
+        instant_fn.push_str("tellraw @a {\"text\":\"[Ouranix Pro] 超大建筑启用 12× 极速建造模式！\",\"color\":\"light_purple\"}\n");
     }
     zw.start_file(format!("{}/build_instant.mcfunction", fn_dir), opts)
         .map_err(|e| format!("写入 build_instant.mcfunction 失败: {}", e))?;
@@ -599,7 +599,7 @@ tellraw @a {\"text\":\"[Ouranos Pro] 自动建造已终止并清理锚点。\",\
 
     // 6) Clean human-readable install & usage guide inside ZIP
     let readme = format!(
-        "=== Ouranos Pro 游戏内自动生长动画数据包 ===\n\
+        "=== Ouranix Pro 游戏内自动生长动画数据包 ===\n\
          建筑名称: {}\n\
          目标版本: Minecraft Java {} (pack_format = {})\n\
          方块总数: {} (优化后 {} 条指令 · {} 帧 · 约 {} 秒)\n\
@@ -609,10 +609,10 @@ tellraw @a {\"text\":\"[Ouranos Pro] 自动建造已终止并清理锚点。\",\
             .minecraft/saves/<你的存档名>/datapacks/{}\n\
          2. 进入游戏输入 /reload\n\
          3. 飞到想建造的空地位置，输入以下命令:\n\
-            /function ouranos:build_start    -> 在当前位置启动逐帧生长动画 (支持配光影 + ReplayMod 录片!)\n\
-            /function ouranos:build_pause    -> 暂停 / 继续\n\
-            /function ouranos:build_stop     -> 终止并清除锚点\n\
-            /function ouranos:build_instant  -> 极速瞬间完整建成\n",
+            /function ouranix:build_start    -> 在当前位置启动逐帧生长动画 (支持配光影 + ReplayMod 录片!)\n\
+            /function ouranix:build_pause    -> 暂停 / 继续\n\
+            /function ouranix:build_stop     -> 终止并清除锚点\n\
+            /function ouranix:build_instant  -> 极速瞬间完整建成\n",
         stem,
         mc_version.as_str(),
         pf,
@@ -648,10 +648,10 @@ tellraw @a {\"text\":\"[Ouranos Pro] 自动建造已终止并清理锚点。\",\
         elapsed_ms: t0.elapsed().as_millis() as u64,
         commands_guide: vec![
             "/reload".to_string(),
-            "/function ouranos:build_start".to_string(),
-            "/function ouranos:build_pause".to_string(),
-            "/function ouranos:build_stop".to_string(),
-            "/function ouranos:build_instant".to_string(),
+            "/function ouranix:build_start".to_string(),
+            "/function ouranix:build_pause".to_string(),
+            "/function ouranix:build_stop".to_string(),
+            "/function ouranix:build_instant".to_string(),
         ],
     })
 }
@@ -664,7 +664,7 @@ mod tests {
     #[test]
     fn test_auto_build_datapack_1201_and_26_3() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join("ouranos_test_v011_datapack");
+        let tmp = std::env::temp_dir().join("ouranix_test_v011_datapack");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -692,7 +692,7 @@ mod tests {
         // 1) Export for MC 26.3 -> singular `function/` dir, pack_format=121, authentic poplar_planks!
         let r26 = export_build_datapack(&w, &tmp, "CastleGate", McVersion::V26_3, 16, "auto", true, None).unwrap();
         assert_eq!(r26.pack_format, 121);
-        assert_eq!(r26.function_dir, "data/ouranos/function");
+        assert_eq!(r26.function_dir, "data/ouranix/function");
         assert_eq!(r26.order_used, "history");
         assert!(r26.total_commands < r26.total_blocks, "X-axis RLE /fill should compress commands!");
 
@@ -702,9 +702,9 @@ mod tests {
         z26.by_name("pack.mcmeta").unwrap().read_to_string(&mut meta26).unwrap();
         assert!(meta26.contains("\"pack_format\": 121") && meta26.contains("\"min_format\": 121"));
         assert!(z26.by_name("data/minecraft/tags/function/tick.json").is_ok());
-        assert!(z26.by_name("data/ouranos/function/build_start.mcfunction").is_ok());
+        assert!(z26.by_name("data/ouranix/function/build_start.mcfunction").is_ok());
         let mut last_b = String::new();
-        z26.by_name(&format!("data/ouranos/function/b_{:04}.mcfunction", r26.total_batches - 1))
+        z26.by_name(&format!("data/ouranix/function/b_{:04}.mcfunction", r26.total_batches - 1))
             .unwrap()
             .read_to_string(&mut last_b)
             .unwrap();
@@ -714,14 +714,14 @@ mod tests {
         // 2) Export SAME world downgraded to MC 1.20.1 -> plural `functions/` dir, pack_format=15, poplar_planks downgraded!
         let r20 = export_build_datapack(&w, &tmp, "CastleGate", McVersion::V1_20_1, 32, "layer_rise", false, None).unwrap();
         assert_eq!(r20.pack_format, 15);
-        assert_eq!(r20.function_dir, "data/ouranos/functions");
+        assert_eq!(r20.function_dir, "data/ouranix/functions");
         let f20 = File::open(&r20.path).unwrap();
         let mut z20 = zip::ZipArchive::new(f20).unwrap();
         assert!(z20.by_name("data/minecraft/tags/functions/tick.json").is_ok());
-        assert!(z20.by_name("data/ouranos/functions/build_start.mcfunction").is_ok());
+        assert!(z20.by_name("data/ouranix/functions/build_start.mcfunction").is_ok());
         let mut all_b20 = String::new();
         for bi in 0..r20.total_batches {
-            z20.by_name(&format!("data/ouranos/functions/b_{:04}.mcfunction", bi))
+            z20.by_name(&format!("data/ouranix/functions/b_{:04}.mcfunction", bi))
                 .unwrap()
                 .read_to_string(&mut all_b20)
                 .unwrap();

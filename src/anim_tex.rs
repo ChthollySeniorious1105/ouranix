@@ -1,7 +1,7 @@
 //! Animated Texture Frame Engine (`.png.mcmeta` `animation` + Built-in Vanilla Liquid/Emissive Strips).
 //!
 //! Powers zero-overhead animated textures across:
-//! 1. Artismix WebGL2 Viewport — serves compact `/api/atlas/animations` manifest + `/assets/atlas_anim_strip.png`
+//! 1. Ouranix Studio WebGL2 Viewport — serves compact `/api/atlas/animations` manifest + `/assets/atlas_anim_strip.png`
 //!    so the client performs surgical `gl.texSubImage2D` only on dirty tiles at MC's 20 TPS tick rhythm (< 0.05 ms).
 //! 2. GPU Raytracer 60fps MP4 Studio — updates only dirty tiles in VRAM via `wgpu::Queue::write_buffer` (< 0.02 ms/frame).
 //! 3. CPU Raycaster & Offline Captures — updates copy-on-write scratch `Palette` tiles cleanly.
@@ -540,7 +540,7 @@ pub fn build_builtin_vanilla_animations(
     out
 }
 
-/// Pack all active `AnimatedTile` entries into one compact sprite-sheet PNG + JSON manifest for Artismix WebGL2!
+/// Pack all active `AnimatedTile` entries into one compact sprite-sheet PNG + JSON manifest for Ouranix Studio WebGL2!
 pub fn build_anim_atlas_pack(
     atlas_version: u64,
     grid_cols: u32,

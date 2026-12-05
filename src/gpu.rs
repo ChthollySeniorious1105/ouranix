@@ -68,7 +68,7 @@ struct GpuModelBox {
 
 const MAX_GPU_LIGHTS: usize = 64;
 
-/// Render quality & studio parameters for Ouranos GPU Raytracer (Standard vs Pro Cinematic Studio).
+/// Render quality & studio parameters for Ouranix GPU Raytracer (Standard vs Pro Cinematic Studio).
 #[derive(Debug, Clone)]
 pub struct RenderSettings {
     pub cinematic: bool,
@@ -343,7 +343,7 @@ fn encode_shape_u32(shape: BlockShape) -> u32 {
 /// Explicitly rejects software/virtual adapters so CPU-only machines stay fast on Rayon!
 pub fn init_gpu(assets_dir: &Path, enable_gpu: bool) -> GpuStatus {
     let eng_opt = GPU_SINGLETON.get_or_init(|| {
-        if !enable_gpu || std::env::var("OURANOS_NO_GPU").map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(false) {
+        if !enable_gpu || std::env::var("OURANIX_NO_GPU").map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(false) {
             return None;
         }
         try_create_gpu_engine(assets_dir)
@@ -494,7 +494,7 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
 
     let (device, queue) = pollster::block_on(adapter.request_device(
         &wgpu::DeviceDescriptor {
-            label: Some("Ouranos Hardware GPU Compute Device"),
+            label: Some("Ouranix Hardware GPU Compute Device"),
             required_features: wgpu::Features::empty(),
             required_limits: req_limits,
             memory_hints: wgpu::MemoryHints::Performance,
@@ -516,7 +516,7 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
         .map(|c| (c[0] as u32) | ((c[1] as u32) << 8) | ((c[2] as u32) << 16) | ((c[3] as u32) << 24))
         .collect();
     let atlas_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("Ouranos Atlas RGBA Buffer"),
+        label: Some("Ouranix Atlas RGBA Buffer"),
         contents: bytemuck::cast_slice(&atlas_u32),
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
     });
@@ -547,7 +547,7 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
         ],
     });
     let raycast_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("Ouranos Raycast WGSL"),
+        label: Some("Ouranix Raycast WGSL"),
         source: wgpu::ShaderSource::Wgsl(RAYCAST_WGSL.into()),
     });
     let raycast_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -576,7 +576,7 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
         ],
     });
     let minimap_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("Ouranos Minimap WGSL"),
+        label: Some("Ouranix Minimap WGSL"),
         source: wgpu::ShaderSource::Wgsl(MINIMAP_WGSL.into()),
     });
     let minimap_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -602,7 +602,7 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
         ],
     });
     let terrain_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("Ouranos Terrain WGSL"),
+        label: Some("Ouranix Terrain WGSL"),
         source: wgpu::ShaderSource::Wgsl(TERRAIN_WGSL.into()),
     });
     let terrain_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -629,7 +629,7 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
         ],
     });
     let erosion_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("Ouranos Hydraulic Erosion WGSL"),
+        label: Some("Ouranix Hydraulic Erosion WGSL"),
         source: wgpu::ShaderSource::Wgsl(EROSION_WGSL.into()),
     });
     let erosion_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -687,7 +687,7 @@ impl GpuEngine {
             return;
         }
         let new_buf = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Ouranos Dynamic Mod+Vanilla Atlas RGBA Buffer"),
+            label: Some("Ouranix Dynamic Mod+Vanilla Atlas RGBA Buffer"),
             contents: bytemuck::cast_slice(&atlas_u32),
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         });

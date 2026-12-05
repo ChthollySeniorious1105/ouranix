@@ -1,6 +1,6 @@
-//! Perceptual CIELAB Color-Space Hex Gradient Engine & Painterly Baked-AO / Light Painter for Ouranos v1.0.0.
+//! Perceptual CIELAB Color-Space Hex Gradient Engine & Painterly Baked-AO / Light Painter for Ouranix v1.0.0.
 //!
-//! Designed directly for `ouranos_architect_color` and human builders in Artismix:
+//! Designed directly for `ouranix_architect_color` and human builders in Ouranix Studio:
 //!   1. `solve_color_gradient`: Computes exact sRGB -> Linear -> D65 XYZ -> CIELAB (L*, a*, b*) +
 //!      per-tile texture roughness directly from the LIVE active texture atlas (including custom
 //!      HD Resource Packs .zip AND imported Mod JARs!). Given 2..5 Hex colors or block IDs,

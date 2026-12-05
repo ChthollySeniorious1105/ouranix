@@ -1,6 +1,6 @@
-# Ouranos Architecture Overview
+# Ouranix Architecture Overview
 
-Ouranos is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7) architectural world engine, dual-profile AI MCP / Pure-TCP server, GPU/CPU renderer, and real-time Artismix WebGL2 studio.
+Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7) architectural world engine, dual-profile AI MCP / Pure-TCP server, GPU/CPU renderer, and real-time Ouranix Studio WebGL2 studio.
 
 ## High-Level Topology
 
@@ -16,7 +16,7 @@ Ouranos is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
                   │     src/server.rs     │  │   src/tcp_weak.rs   │
                   │  Security & CORS Guard│  │  Token Auth + Panic │
                   │  Panic Unwind Layer   │  │  Recovery + Receipt │
-                  │  Artismix Static/API  │  └──────┬──────────────┘
+                  │  Ouranix Studio Static/API  │  └──────┬──────────────┘
                   └──────┬────────┬───────┘         │
                          │        │                 │
             Full (49)    │        │ Weak (13)       │
@@ -56,13 +56,13 @@ Shared engine state lives in `Arc<AppState>` (`src/server.rs`) using **`parking_
 
 **Strict Lock-Order & Off-Lock Parsing Invariants**:
 - Read-only / paste / scatter flows may read `library` before writing `world` (`library.read -> world.write`).
-- Save flows (`ouranos_template(action="save")`) extract a standalone staged `World` snapshot under `world.read` + `mods.read`, **drop both locks completely**, and only then acquire `library.write` to write files and thumbnails. This prevents ABBA deadlocks and keeps disk I/O off the world lock.
+- Save flows (`ouranix_template(action="save")`) extract a standalone staged `World` snapshot under `world.read` + `mods.read`, **drop both locks completely**, and only then acquire `library.write` to write files and thumbnails. This prevents ABBA deadlocks and keeps disk I/O off the world lock.
 - Heavy binary upload endpoints (`api_voxel_bin`, `api_import_schematic`, `api_inspect_schematic_header`, `api_import_mod`, capped at 256 MiB) decompress and parse OVOX / NBT payloads completely **off-lock inside `tokio::task::spawn_blocking`** before briefly acquiring `world.write()`.
 
 ## Security & Reliability Boundaries
 
 - **HTTP Layer (`src/server.rs`)**:
-  - `security_and_cors_middleware`: rejects non-local `Host` and cross-origin browser `Origin` by default; dynamically reflects allowed origins without `*`; enforces `--auth-token` when configured (supporting `Bearer`, `X-Ouranos-Token`, `?token=`, and `HttpOnly` cookie on `/`).
+  - `security_and_cors_middleware`: rejects non-local `Host` and cross-origin browser `Origin` by default; dynamically reflects allowed origins without `*`; enforces `--auth-token` when configured (supporting `Bearer`, `X-Ouranix-Token`, `?token=`, and `HttpOnly` cookie on `/`).
   - `catch_panic_middleware`: catches unwindable panics per-request and returns JSON `500` (with zero lock poisoning thanks to `parking_lot`).
 - **Pure-TCP Layer (`src/tcp_weak.rs`)**:
   - Per-connection auth handshake when `--auth-token` is set.
@@ -73,5 +73,5 @@ Shared engine state lives in `Arc<AppState>` (`src/server.rs`) using **`parking_
 
 ## Frontend (`web/`)
 
-- `web/index.html`: Self-contained zero-build Artismix WebGL2 3D viewport (chunk meshing streamed via WebSocket, Mojang 3D baked block models, 3D audit wireframes, annotation pins, Render Studio controls).
+- `web/index.html`: Self-contained zero-build Ouranix Studio WebGL2 3D viewport (chunk meshing streamed via WebSocket, Mojang 3D baked block models, 3D audit wireframes, annotation pins, Render Studio controls).
 - `web/manual.html`: Offline interactive Ore UI manual served directly at `/manual`.

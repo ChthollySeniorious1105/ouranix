@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Artismix — Ouranos v1.2.4 Pro + Pure-TCP Weak GPU 渲染与 3D 建筑协同视口</title>
+<title>Ouranix Studio — Ouranix v1.2.4 Pro + Pure-TCP Weak GPU 渲染与 3D 建筑协同视口</title>
 <style>
   :root {
     color-scheme: dark;
@@ -52,7 +52,7 @@
   }
   .cluster { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
 
-  /* Clickable Artismix Brand Pill (Expands Left Workflow List) */
+  /* Clickable Ouranix Studio Brand Pill (Expands Left Workflow List) */
   .brand-trigger {
     cursor: pointer;
     display: inline-flex; align-items: center; gap: 9px;
@@ -883,10 +883,10 @@
         <path d="M12 2.5L20.5 7.4V16.6L12 21.5L3.5 16.6V7.4L12 2.5Z" stroke="currentColor" stroke-width="1.8"/>
         <path d="M12 2.5V12M12 12L20.5 7.4M12 12L3.5 7.4M12 12V21.5" stroke="currentColor" stroke-width="1.3" stroke-opacity="0.55"/>
       </svg>
-      <span class="brand-name">Artismix</span>
+      <span class="brand-name">Ouranix Studio</span>
       <span class="divider"></span>
       <span class="dot" id="wsDot"></span>
-      <span class="wf-current" id="activeTitle">Ouranos_Realm</span>
+      <span class="wf-current" id="activeTitle">Ouranix_Realm</span>
       <svg class="chevron" viewBox="0 0 20 20" fill="none">
         <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
@@ -946,7 +946,7 @@
         </button>
         <button class="export-opt" onclick="openDatapackModal()">
           <strong>⚡ 导出游戏内生长动画数据包 (.zip)</strong>
-          <span>纯原版 /function ouranos:build_start 逐帧自动建造！</span>
+          <span>纯原版 /function ouranix:build_start 逐帧自动建造！</span>
         </button>
         <button class="export-opt" onclick="openBomModal()">
           <strong>📋 生存材料总账 (BOM & 潜影盒计算)</strong>
@@ -958,7 +958,7 @@
 </header>
 
 <!-- Sleek Vertical Studio Left Tool Rail (Blender / Figma-style clean workspace!) -->
-<nav class="tool-rail" id="studioToolRail" aria-label="Artismix 工具栏">
+<nav class="tool-rail" id="studioToolRail" aria-label="Ouranix Studio 工具栏">
   <button class="rail-btn active" id="btnOrbitMode" data-tip="🖐️ 漫游浏览（关闭编辑面板）" onclick="closeAllStudioPanels()">🖐️</button>
   <button class="rail-btn" id="btnWalkMode" data-tip="🚶 1.62 格玩家第一人称漫步验收（F 键 · 真实碰撞/爬阶/碰头预警）" onclick="toggleWalkMode()">🚶</button>
   <div class="rail-sep"></div>
@@ -1360,7 +1360,7 @@
     <img id="rpIconImg" style="width:40px;height:40px;border-radius:8px;display:none;image-rendering:pixelated;border:1px solid rgba(255,255,255,0.18);flex-shrink:0;" alt=""/>
     <div style="flex:1;min-width:0;">
       <div id="rpActiveName" style="font-size:12.5px;font-weight:700;color:#e0f2fe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">原版默认 16× 材质</div>
-      <div id="rpActiveDesc" style="font-size:10.5px;color:var(--ink-2);margin-top:2px;">支持拖入 Faithful 32× / Mizuno's / Conquest / 国风古建 .zip，同步热更 Artismix + GPU 渲染 + GLB/HTML</div>
+      <div id="rpActiveDesc" style="font-size:10.5px;color:var(--ink-2);margin-top:2px;">支持拖入 Faithful 32× / Mizuno's / Conquest / 国风古建 .zip，同步热更 Ouranix Studio + GPU 渲染 + GLB/HTML</div>
     </div>
     <button class="mini-btn" id="btnRpVanilla" style="display:none;flex-shrink:0;" onclick="activateResourcePack('')">↩ 原版</button>
   </div>
@@ -1478,7 +1478,7 @@
       <div class="studio-field" id="studioCamSrcWrap">
         <label><span>海报机位来源</span></label>
         <select class="import-sel" id="studioCamMode">
-          <option value="viewport" selected>📷 使用当前 Artismix 3D 视口机位</option>
+          <option value="viewport" selected>📷 使用当前 Ouranix Studio 3D 视口机位</option>
           <option value="auto">🎯 自动黄金比例广角构图</option>
         </select>
       </div>
@@ -2338,7 +2338,7 @@
       <button class="mini-btn" onclick="closeDatapackModal()">✕ 关闭</button>
     </div>
     <div style="font-size:12px;color:var(--ink-2);line-height:1.55;">
-      一键生成纯原版 Minecraft 数据包，丢入 <code style="color:#c4b5fd;">saves/&lt;存档&gt;/datapacks/</code> 后运行 <code style="color:#fde68a;">/function ouranos:build_start</code>，即可在游戏内配光影 + ReplayMod 实拍建筑逐帧生长！
+      一键生成纯原版 Minecraft 数据包，丢入 <code style="color:#c4b5fd;">saves/&lt;存档&gt;/datapacks/</code> 后运行 <code style="color:#fde68a;">/function ouranix:build_start</code>，即可在游戏内配光影 + ReplayMod 实拍建筑逐帧生长！
     </div>
     <div class="studio-grid">
       <div class="studio-field">
@@ -2500,7 +2500,7 @@
 </div>
 
 <div class="empty-hint" id="emptyHint">
-  <h2>Artismix 实时视口就绪</h2>
+  <h2>Ouranix Studio 实时视口就绪</h2>
   <p>在任意已连接 MCP 的 AI 客户端 / CLI（Claude Code、Codex、Cursor、Gemini CLI、OpenCode 等）中下达指令，场景将实时构建于此</p>
 </div>
 
@@ -4161,7 +4161,7 @@ let lastUndoDepth = 0;
 function updateWorldHud(info) {
   if (!info) return;
   lastUndoDepth = info.undo_depth || 0;
-  document.getElementById('activeTitle').innerText = info.name || viewingWorldId || 'Ouranos_Realm';
+  document.getElementById('activeTitle').innerText = info.name || viewingWorldId || 'Ouranix_Realm';
   if (info.mc_version) syncMcVersionUi(info.mc_version);
   if (info.region_locks) renderRegions3D(info.region_locks);
   if (info.chunk_count === 0) {
@@ -4517,7 +4517,7 @@ async function diagnoseFetchError(err, label, isMesh = false) {
         : `${label}: 上传连接被中断（可能是从压缩包内直接拖入、文件过大或本机代理拦截 127.0.0.1），请先解压到本地磁盘后重试`;
     }
   } catch (_) {
-    return `${label}: 无法连接到 Ouranos 本地服务（请确认 ouranos.exe 仍在运行、核对地址栏端口并刷新页面）`;
+    return `${label}: 无法连接到 Ouranix 本地服务（请确认 ouranix.exe 仍在运行、核对地址栏端口并刷新页面）`;
   }
   return `${label}: ${msg}`;
 }
@@ -4771,7 +4771,7 @@ window.importLibFromLocalPath = async () => {
 
 window.exportLibraryPackUi = async () => {
   const cat = document.getElementById('libCatFilter')?.value || '';
-  const pack_name = cat ? `ouranos_${cat.replace(/\//g, '_')}` : 'ouranos_library';
+  const pack_name = cat ? `ouranix_${cat.replace(/\//g, '_')}` : 'ouranix_library';
   try {
     const res = await fetch('/api/library/export_pack', {
       method: 'POST',
@@ -5414,23 +5414,23 @@ window.copyClientConfig = async (client) => {
   } else if (client === 'sse_url') {
     txt = sseUrl; label = 'Legacy SSE URL';
   } else if (client === 'claude') {
-    txt = `claude mcp add --transport http ouranos ${httpUrl}`; label = 'Claude Code';
+    txt = `claude mcp add --transport http ouranix ${httpUrl}`; label = 'Claude Code';
   } else if (client === 'codex') {
-    txt = `[mcp_servers.ouranos]\nurl = "${httpUrl}"`; label = 'Codex CLI';
+    txt = `[mcp_servers.ouranix]\nurl = "${httpUrl}"`; label = 'Codex CLI';
   } else if (client === 'gemini') {
-    txt = JSON.stringify({ mcpServers: { ouranos: { httpUrl } } }, null, 2); label = 'Gemini CLI';
+    txt = JSON.stringify({ mcpServers: { ouranix: { httpUrl } } }, null, 2); label = 'Gemini CLI';
   } else if (client === 'opencode') {
-    txt = JSON.stringify({ mcp: { ouranos: { type: 'remote', url: httpUrl } } }, null, 2); label = 'OpenCode';
+    txt = JSON.stringify({ mcp: { ouranix: { type: 'remote', url: httpUrl } } }, null, 2); label = 'OpenCode';
   } else if (client === 'vscode') {
-    txt = JSON.stringify({ servers: { ouranos: { type: 'http', url: httpUrl } } }, null, 2); label = 'VS Code Copilot';
+    txt = JSON.stringify({ servers: { ouranix: { type: 'http', url: httpUrl } } }, null, 2); label = 'VS Code Copilot';
   } else if (client === 'cline') {
-    txt = JSON.stringify({ mcpServers: { ouranos: { type: 'streamableHttp', url: httpUrl } } }, null, 2); label = 'Cline / Roo Code';
+    txt = JSON.stringify({ mcpServers: { ouranix: { type: 'streamableHttp', url: httpUrl } } }, null, 2); label = 'Cline / Roo Code';
   } else if (client === 'desktop') {
-    txt = JSON.stringify({ mcpServers: { ouranos: { command: 'ouranos', args: stdioArgs } } }, null, 2); label = 'Stdio Bridge';
+    txt = JSON.stringify({ mcpServers: { ouranix: { command: 'ouranix', args: stdioArgs } } }, null, 2); label = 'Stdio Bridge';
   } else if (client === 'cherry') {
     txt = `Streamable HTTP: ${httpUrl}\nSSE: ${sseUrl}`; label = 'Cherry Studio';
   } else {
-    txt = JSON.stringify({ mcpServers: { ouranos: { url: httpUrl } } }, null, 2);
+    txt = JSON.stringify({ mcpServers: { ouranix: { url: httpUrl } } }, null, 2);
     label = client === 'antigravity' ? 'Antigravity' : 'Cursor / Windsurf / Trae';
   }
   try { await navigator.clipboard.writeText(txt); } catch (_) {}
@@ -5482,7 +5482,7 @@ window.exportSchematicFormat = async (fmt, boundsOverride = null) => {
     const payload = { world_id: viewingWorldId };
     if (boundsOverride && boundsOverride.length === 6) {
       payload.bounds = boundsOverride;
-      payload.name = (document.getElementById('activeTitle').innerText || 'Ouranos') + '_Crop';
+      payload.name = (document.getElementById('activeTitle').innerText || 'Ouranix') + '_Crop';
     }
     const res = await fetch(ep, {
       method: 'POST',
@@ -5646,7 +5646,7 @@ window.runExportDatapack = async () => {
     box.style.display = 'block';
     box.innerHTML = `✅ 已生成 <strong>${escHtml(r.filename)}</strong> (MC ${r.mc_version} · pack_format ${r.pack_format})<br/>
       共 ${r.total_blocks.toLocaleString()} 方块 → RLE 压缩为 ${r.total_commands.toLocaleString()} 条指令 (${r.total_batches} 帧 · 预计 ~${r.estimated_duration_sec} 秒 · 顺序: ${r.order_used})<br/>
-      游戏内命令：<code>/reload</code> → <code>/function ouranos:build_start</code>（暂停 <code>build_pause</code> / 瞬间建成 <code>build_instant</code>）`;
+      游戏内命令：<code>/reload</code> → <code>/function ouranix:build_start</code>（暂停 <code>build_pause</code> / 瞬间建成 <code>build_instant</code>）`;
     showToast(`⚡ 自动生长数据包已下载: ${r.filename}`, 4200);
     const a = document.createElement('a');
     a.href = data.download_url;
@@ -5868,7 +5868,7 @@ function renderRpPanelData(d) {
       else { icon.style.display = 'none'; }
     }
     if (nm) nm.innerText = `${act.name} (${act.tile_px}×${act.tile_px} HD)`;
-    if (ds) ds.innerText = `${act.description} · 已替换 ${act.replaced_tiles}/${act.total_vanilla_tiles} 贴图（同步 Artismix + GPU + GLB/HTML）`;
+    if (ds) ds.innerText = `${act.description} · 已替换 ${act.replaced_tiles}/${act.total_vanilla_tiles} 贴图（同步 Ouranix Studio + GPU + GLB/HTML）`;
     if (btnV) btnV.style.display = 'inline-block';
   } else {
     if (icon) icon.style.display = 'none';
@@ -7754,7 +7754,7 @@ async function spawnDisplayAtPos(pos) {
     yaw: 0, pitch: 0, roll: 0,
     block: kind === 'block_display' ? (brushBlock || 'minecraft:spruce_log') : undefined,
     item: kind === 'item_display' ? 'minecraft:nether_star' : undefined,
-    text: kind === 'text_display' ? 'Ouranos 微雕招牌' : undefined,
+    text: kind === 'text_display' ? 'Ouranix 微雕招牌' : undefined,
     text_color: 'gold',
     bold: true,
     billboard: kind === 'text_display' ? 'center' : 'fixed',
@@ -7957,10 +7957,10 @@ window.deleteSelectedDe = async () => {
 
 window.exportDisplayOrnamentJson = () => {
   if (!activeDisplayEntities.length) { showToast('当前没有展示实体可打包', 2000); return; }
-  const blob = new Blob([JSON.stringify({ ouranos_ornament_v1: true, entities: activeDisplayEntities }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ ouranix_ornament_v1: true, entities: activeDisplayEntities }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `ouranos_display_ornament_${Date.now()}.json`;
+  a.download = `ouranix_display_ornament_${Date.now()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   showToast(`📦 已打包 ${activeDisplayEntities.length} 个展示实体为可复用微雕饰件 JSON！`, 2200);
@@ -8478,7 +8478,7 @@ window.previewPerturbPrompt = async () => {
 };
 
 // ============================================================================
-// Persistent Local Config Sync (ouranos_config.json) + 3D Audit Red-Box Highlighter
+// Persistent Local Config Sync (ouranix_config.json) + 3D Audit Red-Box Highlighter
 // ============================================================================
 async function saveUserConfigPatch(patch) {
   if (_hydratingUserConfig) return;

@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "ouranos_weak": {
+    "ouranix_weak": {
       "url": "http://127.0.0.1:7860/mcp?profile=weak"
     }
   }

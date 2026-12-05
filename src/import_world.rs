@@ -38,7 +38,7 @@ pub struct SchematicHeaderInfo {
     pub regions: Vec<String>,
 }
 
-/// Fast metadata-only schematic header inspector (powers live 3D Ghost Preview box in Artismix!).
+/// Fast metadata-only schematic header inspector (powers live 3D Ghost Preview box in Ouranix Studio!).
 pub fn inspect_schematic_header(raw_bytes: &[u8], source_name: &str) -> Result<SchematicHeaderInfo, String> {
     let nbt_bytes = decompress_nbt_auto(raw_bytes)?;
     let root = NbtCur::new(&nbt_bytes).parse_root()?;
@@ -138,7 +138,7 @@ impl Default for ImportOptions {
     }
 }
 
-/// Apply compact OVOX binary voxel stream directly into live Ouranos World in milliseconds!
+/// Apply compact OVOX binary voxel stream directly into live Ouranix World in milliseconds!
 pub const MAX_OVOX_BOX_VOXELS: u64 = 32_000_000;
 
 /// Pre-parsed, volume-validated OVOX stream that can be decoded completely off-lock
@@ -1643,7 +1643,7 @@ impl PlacedTracker {
     }
 }
 
-/// Import a schematic directly from raw bytes (works for both file paths AND Artismix browser upload!).
+/// Import a schematic directly from raw bytes (works for both file paths AND Ouranix Studio browser upload!).
 /// Auto-detects format by NBT structure:
 ///   1. Litematica `.litematic` (`Regions` compound, multi-region, negative Size, tightly packed LongArray)
 ///   2. Sponge `.schem` v3 (`Schematic.Blocks.Palette` + `Blocks.Data`) & v2 (`Palette` + `BlockData`)
@@ -2682,7 +2682,7 @@ mod tests {
     #[test]
     fn test_lossless_roundtrip_biomes_be_and_display_entities_and_malformed_nbt() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join("ouranos_test_v092_roundtrip");
+        let tmp = std::env::temp_dir().join("ouranix_test_v092_roundtrip");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -2706,7 +2706,7 @@ mod tests {
         // Attach BlockEntityData to sign, banner, and chiseled bookshelf
         src.set_block_entity(2, 64, 2, BlockEntityData {
             kind: "sign".into(),
-            front_lines: vec!["Ouranos".into(), "v0.9.2".into(), String::new(), String::new()],
+            front_lines: vec!["Ouranix".into(), "v0.9.2".into(), String::new(), String::new()],
             back_lines: vec!["Back".into(), String::new(), String::new(), String::new()],
             text_color: "gold".into(),
             glowing: true,
@@ -2810,7 +2810,7 @@ mod tests {
         import_world_or_schem(&mut dst_mca, Path::new(&exp_mca.world_dir), &opts_clear).unwrap();
         let col0 = dst_mca.chunks.get(&(0, 0)).expect("chunk (0,0)");
         assert_eq!(dst_mca.biome_name(col0.get_biome_local(2, 2)), "minecraft:cherry_grove");
-        assert_eq!(dst_mca.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0], "Ouranos");
+        assert_eq!(dst_mca.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0], "Ouranix");
         assert!(dst_mca.block_entities.get(&(2, 64, 2)).unwrap().glowing);
         assert_eq!(dst_mca.block_entities.get(&(3, 64, 2)).unwrap().patterns[0].color, "yellow");
         assert_eq!(dst_mca.block_entities.get(&(4, 64, 2)).unwrap().items[0].id, "minecraft:book");
@@ -2823,7 +2823,7 @@ mod tests {
         let mut dst_lit = World::new(&assets);
         let opts_off = ImportOptions { offset: [2, 64, 2], clear_first: true, ..ImportOptions::default() };
         import_world_or_schem(&mut dst_lit, Path::new(&exp_lit.path), &opts_off).unwrap();
-        assert_eq!(dst_lit.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0], "Ouranos");
+        assert_eq!(dst_lit.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0], "Ouranix");
         assert_eq!(dst_lit.block_entities.get(&(3, 64, 2)).unwrap().patterns.len(), 1);
         assert_eq!(dst_lit.block_entities.get(&(4, 64, 2)).unwrap().items.len(), 1);
         assert_eq!(dst_lit.display_entities.len(), 3);
@@ -2832,7 +2832,7 @@ mod tests {
         let exp_sch = export_schem_v3(&src, None, &tmp, Some("rt_sch"), None).unwrap();
         let mut dst_sch = World::new(&assets);
         import_world_or_schem(&mut dst_sch, Path::new(&exp_sch.path), &opts_off).unwrap();
-        assert_eq!(dst_sch.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0], "Ouranos");
+        assert_eq!(dst_sch.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0], "Ouranix");
         assert_eq!(dst_sch.block_entities.get(&(3, 64, 2)).unwrap().patterns.len(), 1);
         assert_eq!(dst_sch.block_entities.get(&(4, 64, 2)).unwrap().items.len(), 1);
         assert_eq!(dst_sch.display_entities.len(), 3);

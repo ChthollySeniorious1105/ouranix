@@ -1,12 +1,12 @@
-//! Ouranos v1.2.2 — Native Pure-TCP Weak-Model Guided Server (`127.0.0.1:7861`, NDJSON)
+//! Ouranix v1.2.2 — Native Pure-TCP Weak-Model Guided Server (`127.0.0.1:7861`, NDJSON)
 //!
 //! Zero MCP protocol overhead, zero hardcoded architectural samples, zero interference with Flagship `/mcp` (49 tools).
 //! Directly inspired by `dsh-blender-plugin` v3.1 empirical Flash/Weak-Model findings:
-//!   1. Code-First TCP Socket (`ouranos_tcp.py` / `ouranos tcp` CLI): weak models write clean parametric Python
+//!   1. Code-First TCP Socket (`ouranix_tcp.py` / `ouranix tcp` CLI): weak models write clean parametric Python
 //!      (variables, loops, symmetry math) instead of guessing raw coordinates in isolated JSON MCP calls.
 //!   2. Component Spatial Ledger (`part_id` -> exact `bounds`, `size`, `center`, `base_y`, `top_y`, `roof_y`,
 //!      `north_z/south_z/west_x/east_x`) + `measure_parts` pairwise `contact/clash/gap` arithmetic scan.
-//!   3. Lazy 13-Family `catalog` covering ALL 49 Ouranos tools + `did_you_mean` on typos (zero capability loss).
+//!   3. Lazy 13-Family `catalog` covering ALL 49 Ouranix tools + `did_you_mean` on typos (zero capability loss).
 //!   4. `pipe` batch pipeline with `@var.field` / `@part_id.roof_y` interpolation in ONE TCP roundtrip.
 //!   5. `see: true` (560x315 low-token preview PNG + frame-hash dedup) + `mode="parts_color"` per-part highlight render.
 //!   6. `auto_repair` deterministic safe auto-sealing & stray debris removal with `before`/`after` verification.
@@ -198,7 +198,7 @@ async fn write_tcp_frame(writer: &mut tokio::net::tcp::OwnedWriteHalf, frame: &V
     matches!(tokio::time::timeout(TCP_WRITE_TIMEOUT, fut).await, Ok(Ok(())))
 }
 
-/// Bind and serve the pure TCP NDJSON Weak-Mode daemon sharing `Arc<AppState>` with Artismix HTTP `:7860`.
+/// Bind and serve the pure TCP NDJSON Weak-Mode daemon sharing `Arc<AppState>` with Ouranix Studio HTTP `:7860`.
 pub async fn serve_tcp_weak(state: Arc<AppState>, host: String, tcp_port: u16) -> Result<(), String> {
     let addr = format!("{}:{}", host, tcp_port);
     let listener = TcpListener::bind(&addr)
@@ -248,7 +248,7 @@ async fn serve_tcp_weak_listener(
                 }
             }
             Err(e) => {
-                eprintln!("[Ouranos TCP] accept error: {}", e);
+                eprintln!("[Ouranix TCP] accept error: {}", e);
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
             }
         }
@@ -348,7 +348,7 @@ async fn handle_tcp_connection_with_limits(
                             "op": req.get("op").and_then(|v| v.as_str()).unwrap_or("unknown"),
                             "ok": false,
                             "verdict": "fail",
-                            "summary": "Unauthorized TCP frame: send `{\"op\":\"auth\",\"token\":\"<OURANOS_AUTH_TOKEN>\"}` or include `\"token\"` in your frame.",
+                            "summary": "Unauthorized TCP frame: send `{\"op\":\"auth\",\"token\":\"<OURANIX_AUTH_TOKEN>\"}` or include `\"token\"` in your frame.",
                             "top_defects": [{"code": "UNAUTHORIZED", "fix_hint": "Supply valid --auth-token."}],
                             "next": []
                         });
@@ -372,7 +372,7 @@ async fn handle_tcp_connection_with_limits(
                         } else {
                             "unknown panic payload".to_string()
                         };
-                        eprintln!("[Ouranos TCP PANIC] recovered on op '{}': {}", req_op, msg);
+                        eprintln!("[Ouranix TCP PANIC] recovered on op '{}': {}", req_op, msg);
                         json!({
                             "contract": "receipt.v2",
                             "id": req_id,
@@ -502,7 +502,7 @@ fn build_catalog(family: Option<&str>) -> Value {
                     "family": name,
                     "description": desc,
                     "ops": items,
-                    "tip": "Any of the 49 Ouranos tools also works directly by canonical name with or without `ouranos_` prefix."
+                    "tip": "Any of the 49 Ouranix tools also works directly by canonical name with or without `ouranix_` prefix."
                 });
             }
         }
@@ -525,7 +525,7 @@ fn build_catalog(family: Option<&str>) -> Value {
 
 fn suggest_tcp_op(raw_op: &str) -> Option<String> {
     let q = raw_op.trim().to_ascii_lowercase();
-    let q_clean = q.strip_prefix("ouranos_").unwrap_or(&q);
+    let q_clean = q.strip_prefix("ouranix_").unwrap_or(&q);
     let mut candidates: Vec<String> = vec![
         "ping", "status", "catalog", "palette_harmony", "sculpt_stream", "soften_edges",
         "parts", "measure_parts", "pipe", "see", "auto_repair", "txn_mark", "txn_revert",
@@ -536,7 +536,7 @@ fn suggest_tcp_op(raw_op: &str) -> Option<String> {
     if let Some(arr) = tools_manifest().as_array() {
         for t in arr {
             if let Some(name) = t.get("name").and_then(|v| v.as_str()) {
-                candidates.push(name.strip_prefix("ouranos_").unwrap_or(name).to_string());
+                candidates.push(name.strip_prefix("ouranix_").unwrap_or(name).to_string());
             }
         }
     }
@@ -572,10 +572,10 @@ fn canonicalize_tool_name(raw_op: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    let with_prefix = if trimmed.starts_with("ouranos_") {
+    let with_prefix = if trimmed.starts_with("ouranix_") {
         trimmed.to_string()
     } else {
-        format!("ouranos_{}", trimmed)
+        format!("ouranix_{}", trimmed)
     };
     if let Some(arr) = tools_manifest().as_array() {
         if arr.iter().any(|t| t.get("name").and_then(|v| v.as_str()) == Some(with_prefix.as_str())) {
@@ -588,21 +588,21 @@ fn canonicalize_tool_name(raw_op: &str) -> Option<String> {
 fn is_write_tool(tool: &str) -> bool {
     matches!(
         tool,
-        "ouranos_sculpt_terrain"
-            | "ouranos_erode_terrain"
-            | "ouranos_terrain_brush"
-            | "ouranos_sculpt_curve"
-            | "ouranos_build_rotated"
-            | "ouranos_template"
-            | "ouranos_eval_sculpt"
-            | "ouranos_sky_island"
-            | "ouranos_fill_box"
-            | "ouranos_set_blocks"
-            | "ouranos_build_structure"
-            | "ouranos_build_blueprint"
-            | "ouranos_scatter_forest"
-            | "ouranos_replace_blocks"
-            | "ouranos_build_mapart"
+        "ouranix_sculpt_terrain"
+            | "ouranix_erode_terrain"
+            | "ouranix_terrain_brush"
+            | "ouranix_sculpt_curve"
+            | "ouranix_build_rotated"
+            | "ouranix_template"
+            | "ouranix_eval_sculpt"
+            | "ouranix_sky_island"
+            | "ouranix_fill_box"
+            | "ouranix_set_blocks"
+            | "ouranix_build_structure"
+            | "ouranix_build_blueprint"
+            | "ouranix_scatter_forest"
+            | "ouranix_replace_blocks"
+            | "ouranix_build_mapart"
     )
 }
 
@@ -946,7 +946,7 @@ fn parse_mcp_tool_text(mcp_res: &Value) -> Value {
     }
 }
 
-/// Core single-request handler shared by TCP daemon, `ouranos tcp` CLI, and unit tests!
+/// Core single-request handler shared by TCP daemon, `ouranix tcp` CLI, and unit tests!
 pub async fn handle_tcp_request(
     state: Arc<AppState>,
     req: Value,
@@ -1007,7 +1007,7 @@ pub async fn handle_tcp_request(
     let see_preset = req.get("see_preset").and_then(|v| v.as_str()).unwrap_or("hero_3q");
 
     let op_lc = op_raw.to_ascii_lowercase();
-    let op_clean = op_lc.strip_prefix("ouranos_").unwrap_or(&op_lc);
+    let op_clean = op_lc.strip_prefix("ouranix_").unwrap_or(&op_lc);
 
     // ── 1. TCP Super-Ops (session, catalog, parts, measure_parts, see, auto_repair, pipe, txn) ──
     match op_clean {
@@ -1017,7 +1017,7 @@ pub async fn handle_tcp_request(
                 "ping",
                 true,
                 "pass",
-                format!("Ouranos v{} TCP Weak-Mode engine online", env!("CARGO_PKG_VERSION")),
+                format!("Ouranix v{} TCP Weak-Mode engine online", env!("CARGO_PKG_VERSION")),
                 None,
                 vec![],
                 vec![],
@@ -1026,7 +1026,7 @@ pub async fn handle_tcp_request(
                 Some(json!({
                     "version": env!("CARGO_PKG_VERSION"),
                     "http_port": state.port,
-                    "artismix_url": format!("http://127.0.0.1:{}/", state.port),
+                    "ouranix_url": format!("http://127.0.0.1:{}/", state.port),
                 })),
             );
         }
@@ -1058,7 +1058,7 @@ pub async fn handle_tcp_request(
                     "chunk_count": info.chunk_count,
                     "bounds": info.bounds,
                     "parts_count": parts.len(),
-                    "artismix_url": format!("http://127.0.0.1:{}/", state.port),
+                    "ouranix_url": format!("http://127.0.0.1:{}/", state.port),
                 })),
             );
         }
@@ -1073,7 +1073,7 @@ pub async fn handle_tcp_request(
                 if let Some(f) = fam {
                     format!("Catalog family '{}' expanded", f)
                 } else {
-                    "Lazy catalog of all 49 Ouranos tools + 10 TCP super-ops".to_string()
+                    "Lazy catalog of all 49 Ouranix tools + 10 TCP super-ops".to_string()
                 },
                 None,
                 vec![],
@@ -1273,7 +1273,7 @@ pub async fn handle_tcp_request(
             if !dry_run {
                 let _ = execute_tool_with_profile(
                     state.clone(),
-                    "ouranos_resolve_world",
+                    "ouranix_resolve_world",
                     &json!({ "world_id": wf.id, "auto_seal_roof": true, "auto_seal_seams": true }),
                     Some(&wf.id),
                     McpProfile::Weak,
@@ -1282,7 +1282,7 @@ pub async fn handle_tcp_request(
                 if b_float > 0 {
                     let _ = execute_tool_with_profile(
                         state.clone(),
-                        "ouranos_inspect_region",
+                        "ouranix_inspect_region",
                         &json!({ "world_id": wf.id, "mode": "audit_floating", "auto_remove_max_size": max_float }),
                         Some(&wf.id),
                         McpProfile::Weak,
@@ -1604,7 +1604,7 @@ pub async fn handle_tcp_request(
         _ => {}
     }
 
-    // ── 2. Dispatch any of the 49 canonical Ouranos tools in Weak Profile ──
+    // ── 2. Dispatch any of the 49 canonical Ouranix tools in Weak Profile ──
     let Some(tool_name) = canonicalize_tool_name(&op_raw) else {
         let suggestion = suggest_tcp_op(&op_raw);
         let hint = match &suggestion {
@@ -1619,7 +1619,7 @@ pub async fn handle_tcp_request(
             hint.clone(),
             None,
             vec![json!({"code": "UNKNOWN_OP", "did_you_mean": suggestion, "fix_hint": hint})],
-            vec![json!({"op": "catalog", "why": "List valid TCP & Ouranos tool families"})],
+            vec![json!({"op": "catalog", "why": "List valid TCP & Ouranix tool families"})],
             None,
             None,
             None,
@@ -1634,7 +1634,7 @@ pub async fn handle_tcp_request(
     // Enforce Weak Craft Gate on ALL export ops over TCP (`export_world`, `export_litematic`, `export_schem`, `export_schematic`)
     if matches!(
         tool_name.as_str(),
-        "ouranos_export_litematic" | "ouranos_export_schem" | "ouranos_export_schematic"
+        "ouranix_export_litematic" | "ouranix_export_schem" | "ouranix_export_schematic"
     ) {
         let wf = state.workflows.get_or_create(session_world.as_deref(), None);
         let gate_res = {
@@ -1705,7 +1705,7 @@ pub async fn handle_tcp_request(
                 (w.uid, w.revision, w.last_tx_bounds, w.last_tx_blocks)
             };
 
-            if matches!(tool_name.as_str(), "ouranos_new_world" | "ouranos_load_world") {
+            if matches!(tool_name.as_str(), "ouranix_new_world" | "ouranix_load_world") {
                 clear_world_parts(&wf.id, uid);
             }
 
@@ -1760,7 +1760,7 @@ pub async fn handle_tcp_request(
             if let Some(ns) = coach.as_ref().and_then(|c| c.get("next_stage")) {
                 if let Some(rt) = ns.get("recommended_tool").and_then(|v| v.as_str()) {
                     next_actions.push(json!({
-                        "op": rt.strip_prefix("ouranos_").unwrap_or(rt),
+                        "op": rt.strip_prefix("ouranix_").unwrap_or(rt),
                         "why": ns.get("objective").and_then(|v| v.as_str()).unwrap_or(""),
                     }));
                 }
@@ -2349,14 +2349,14 @@ mod tests {
     use crate::library::AssetLibrary;
     use crate::mods::ModRegistry;
     use crate::projects::WorkflowManager;
-    use crate::server::OuranosUserConfig;
+    use crate::server::OuranixUserConfig;
     use std::path::PathBuf;
     use parking_lot::RwLock;
 
     fn make_test_state() -> Arc<AppState> {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp = std::env::temp_dir().join(format!("ouranos_tcp_test_{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("ouranix_tcp_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let _ = std::fs::create_dir_all(&tmp);
         let mods = Arc::new(RwLock::new(ModRegistry::init(assets.clone(), tmp.join("mods"))));
@@ -2371,7 +2371,7 @@ mod tests {
             mods,
             library,
             prompt_perturb: Arc::new(RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-            user_config: Arc::new(RwLock::new(OuranosUserConfig::default())),
+            user_config: Arc::new(RwLock::new(OuranixUserConfig::default())),
             config_path: tmp.join("config.json"),
             sse_sessions: Arc::new(RwLock::new(HashMap::new())),
             studio_jobs: Arc::new(RwLock::new(HashMap::new())),
@@ -2506,7 +2506,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_tcp_weak_auth_token_enforcement() {
-        let tmp = std::env::temp_dir().join(format!("ouranos_tcp_auth_{}", crate::projects::now_unix()));
+        let tmp = std::env::temp_dir().join(format!("ouranix_tcp_auth_{}", crate::projects::now_unix()));
         let base = make_test_state();
         let st = Arc::new(AppState {
             workflows: crate::projects::WorkflowManager::init(base.assets_dir.clone(), tmp.join("projects"), base.mods.clone()),

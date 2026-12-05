@@ -266,7 +266,7 @@ pub struct VoxelTemplate {
     pub voxels: Vec<(i32, i32, i32, u16)>,
 }
 
-/// Same-world multi-Agent collaborative Region Lock (visualized live as 3D prism in Artismix!)
+/// Same-world multi-Agent collaborative Region Lock (visualized live as 3D prism in Ouranix Studio!)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RegionLock {
     pub id: String,
@@ -315,7 +315,7 @@ pub struct BlockEntityData {
     pub skull: Option<crate::custom_heads::SkullProfileData>,
 }
 
-/// User-placed 3D spatial pin or box annotation from Artismix viewport -> directly readable by AI via MCP!
+/// User-placed 3D spatial pin or box annotation from Ouranix Studio viewport -> directly readable by AI via MCP!
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpatialAnnotation {
     pub id: String,
@@ -480,7 +480,7 @@ impl World {
     pub fn new(assets_dir: &Path) -> Self {
         let mut w = Self {
             uid: NEXT_WORLD_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-            name: "Ouranos_Realm".to_string(),
+            name: "Ouranix_Realm".to_string(),
             mc_version: crate::mc_version::McVersion::V1_21_11,
             mod_loader: "vanilla".to_string(),
             revision: 1,

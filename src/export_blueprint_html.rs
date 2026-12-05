@@ -35,7 +35,7 @@ fn sanitize_stem(raw: &str) -> String {
         .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
     if s.is_empty() {
-        "Ouranos_Blueprint".to_string()
+        "Ouranix_Blueprint".to_string()
     } else {
         s
     }
@@ -335,7 +335,7 @@ const BLUEPRINT_HTML_TEMPLATE: &str = r##"<!doctype html>
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
-<title>__TITLE__ — 乐高式逐层建造说明书 · Ouranos Pro</title>
+<title>__TITLE__ — 乐高式逐层建造说明书 · Ouranix Pro</title>
 <style>
   :root {
     color-scheme: dark;
@@ -461,7 +461,7 @@ const BLUEPRINT_HTML_TEMPLATE: &str = r##"<!doctype html>
           <div class="insp-coord" id="inspCoord">滚轮缩放 · 拖拽平移 · ←/→ 切换层高 · 点击右侧材料高亮定位</div>
         </div>
       </div>
-      <div class="watermark">◆ Built with <b>Ouranos Pro</b></div>
+      <div class="watermark">◆ Built with <b>Ouranix Pro</b></div>
     </div>
     <aside class="sidebar">
       <div class="side-tabs">
@@ -686,7 +686,7 @@ function fmtStacks(n) {
 }
 
 function doneKey(layerY, palIdx) {
-  return `ouranos_bp_${BP.title}_${layerY}_${palIdx}`;
+  return `ouranix_bp_${BP.title}_${layerY}_${palIdx}`;
 }
 
 function renderSidebar() {
@@ -860,7 +860,7 @@ mod tests {
         w.set_id(1, 65, 1, st);
         w.set_id(2, 66, 2, lt);
 
-        let tmp = std::env::temp_dir().join("ouranos_test_blueprint_html");
+        let tmp = std::env::temp_dir().join("ouranix_test_blueprint_html");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -871,7 +871,7 @@ mod tests {
         assert!(res.filename.ends_with(".html"));
         let html = fs::read_to_string(&res.path).unwrap();
         assert!(html.contains("DecompressionStream('gzip')"));
-        assert!(html.contains("Built with <b>Ouranos Pro</b>"));
+        assert!(html.contains("Built with <b>Ouranix Pro</b>"));
         assert!(!html.contains("cdn.jsdelivr.net"));
         assert!(!html.contains("https://"));
 

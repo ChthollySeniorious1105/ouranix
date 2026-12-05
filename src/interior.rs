@@ -1,6 +1,6 @@
-//! Clean-room native Rust Interior Topology, Player Walkability & Auto-Photography Engine for Ouranos.
+//! Clean-room native Rust Interior Topology, Player Walkability & Auto-Photography Engine for Ouranix.
 //!
-//! Operates directly on Ouranos's `World` + `Palette::vis` (supporting vanilla 1.20.1/1.21.1/1.21.11
+//! Operates directly on Ouranix's `World` + `Palette::vis` (supporting vanilla 1.20.1/1.21.1/1.21.11
 //! AND NeoForge/Fabric/Forge Mod 3D blocks) to provide:
 //!   1. Deterministic 3D interior room segmentation (exterior flood-fill + covered-shelter enclosure +
 //!      doorway/archway-throat separation + floor-stratified room extraction).
@@ -10,7 +10,7 @@
 //!      clearance & floor support, hollow vertical tower shafts, dark unlit rooms, bare unfurnished
 //!      rooms, monochrome boxes, and unintended roof sky leaks.
 //!   4. Guaranteed-unobstructed interior auto-cameras (max-clearance eye point + longest sightline
-//!      diagonal shot) rendered through Ouranos's full GPU/CPU textured raytracer (`interior_rooms`
+//!      diagonal shot) rendered through Ouranix's full GPU/CPU textured raytracer (`interior_rooms`
 //!      multi-room contact board, single-room 360° N/E/S/W panorama, and terrain-stripped `underside`).
 
 use crate::palette::{BlockShape, BlockVisual};
@@ -1721,7 +1721,7 @@ mod tests {
         assert!(png_under.starts_with(b"\x89PNG"));
         assert_eq!(meta_under["cut_min_y"].as_i64().unwrap(), 65);
 
-        if let Ok(out_dir) = std::env::var("OURANOS_INTERIOR_VERIFY_DIR") {
+        if let Ok(out_dir) = std::env::var("OURANIX_INTERIOR_VERIFY_DIR") {
             let dir = Path::new(&out_dir);
             let _ = std::fs::create_dir_all(dir);
             let _ = std::fs::write(dir.join("interior_board.png"), &png_board);

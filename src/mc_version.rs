@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-/// Supported Minecraft Java Edition target versions in Ouranos.
+/// Supported Minecraft Java Edition target versions in Ouranix.
 /// Default is `1.21.11` unless the player explicitly chooses `1.20.1`, `1.21.1`, or `26.3`!
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum McVersion {
@@ -142,7 +142,7 @@ impl McVersion {
     }
 
     /// Blocks introduced in MC 26.1–26.3 -> closest MC 1.21.11 native equivalent (used for downgrades
-    /// AND as visual texture fallback in Ouranos's 1.21.11 vanilla atlas).
+    /// AND as visual texture fallback in Ouranix's 1.21.11 vanilla atlas).
     pub fn sub_post_12111(b: &str) -> Option<&'static str> {
         if b.ends_with("_wool_stairs") || b.ends_with("_concrete_stairs") {
             return Some(if b.starts_with("white_") || b.starts_with("light_gray_") {

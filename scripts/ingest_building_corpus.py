@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-Ouranos Open-Source Building Corpus Ingestion & Neural Vector Embedding Builder
+Ouranix Open-Source Building Corpus Ingestion & Neural Vector Embedding Builder
 (`scripts/ingest_building_corpus.py`).
 
 1. Batch-imports open-source Minecraft schematic repositories (`.litematic` / `.schem` /
    `.schematic` / `.nbt` — e.g. Hack337/Minecraft-Schematics, rom1504/minecraft-schematics-dataset,
-   or local creator packs) directly into `<ouranos_root>/library/` via Ouranos MCP.
+   or local creator packs) directly into `<ouranix_root>/library/` via Ouranix MCP.
 2. Optionally builds dense neural vector embeddings (via local Ollama `bge-m3` / `nomic-embed-text`
    or any OpenAI-compatible `/v1/embeddings` endpoint) for ALL Level-1 blocks, Level-2 micro-details,
-   and imported `<root>/library/` assets into `<ouranos_root>/library/custom_embeddings.json`, which
-   Ouranos automatically hot-loads alongside its built-in offline 336-dim bilingual hybrid vector engine!
+   and imported `<root>/library/` assets into `<ouranix_root>/library/custom_embeddings.json`, which
+   Ouranix automatically hot-loads alongside its built-in offline 336-dim bilingual hybrid vector engine!
 
 Usage:
-  # Import an open-source schematic folder into Ouranos library:
+  # Import an open-source schematic folder into Ouranix library:
   python scripts/ingest_building_corpus.py --port 7860 --import-dir ./Minecraft-Schematics --category structure --tags medieval,open_source
 
   # Build neural embeddings using local Ollama (bge-m3 / nomic-embed-text) or OpenAI-compatible API:
@@ -64,7 +64,7 @@ def fetch_embeddings(api_base: str, api_key: str, model: str, texts: list[str]) 
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Ingest open-source MC schematic corpora & build neural embeddings for Ouranos")
+    ap = argparse.ArgumentParser(description="Ingest open-source MC schematic corpora & build neural embeddings for Ouranix")
     ap.add_argument("--port", type=int, default=7860)
     ap.add_argument("--import-dir", default="", help="Directory of .litematic/.schem/.schematic/.nbt files to import into library")
     ap.add_argument("--category", default="structure", help="Category for imported schematics")
@@ -90,8 +90,8 @@ def main() -> int:
         }
         if args.tree_path.strip():
             imp_args["tree_path"] = args.tree_path.strip()
-        res = mcp_call(base_url, "ouranos_template", imp_args, rid=1)
-        print(f"[IMPORT] Imported {res.get('imported_count', 0)} open-source builds into Ouranos library.")
+        res = mcp_call(base_url, "ouranix_template", imp_args, rid=1)
+        print(f"[IMPORT] Imported {res.get('imported_count', 0)} open-source builds into Ouranix library.")
 
     if args.build_embeddings:
         api_base = os.environ.get("EMBED_BASE_URL", os.environ.get("OPENAI_BASE_URL", "http://127.0.0.1:11434/v1"))
@@ -103,7 +103,7 @@ def main() -> int:
         # 1. ALL Level-1 blocks (paginated via offset!)
         off = 0
         while True:
-            l1 = mcp_call(base_url, "ouranos_list_mod_blocks", {"scope": "all", "limit": 200, "offset": off}, rid=rid_seq)
+            l1 = mcp_call(base_url, "ouranix_list_mod_blocks", {"scope": "all", "limit": 200, "offset": off}, rid=rid_seq)
             rid_seq += 1
             batch_b = l1.get("blocks", [])
             if not batch_b:
@@ -117,7 +117,7 @@ def main() -> int:
         # 2. ALL Level-2 micro-details (paginated via offset!)
         off = 0
         while True:
-            l2 = mcp_call(base_url, "ouranos_template", {"action": "search_details", "limit": 100, "offset": off}, rid=rid_seq)
+            l2 = mcp_call(base_url, "ouranix_template", {"action": "search_details", "limit": 100, "offset": off}, rid=rid_seq)
             rid_seq += 1
             batch_d = l2.get("details", [])
             if not batch_d:
@@ -131,7 +131,7 @@ def main() -> int:
         # 3. ALL Persistent library assets (paginated via offset!)
         off = 0
         while True:
-            lib = mcp_call(base_url, "ouranos_template", {"action": "search", "limit": 100, "offset": off}, rid=rid_seq)
+            lib = mcp_call(base_url, "ouranix_template", {"action": "search", "limit": 100, "offset": off}, rid=rid_seq)
             rid_seq += 1
             batch_a = lib.get("assets", [])
             if not batch_a:

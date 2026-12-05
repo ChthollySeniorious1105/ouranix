@@ -318,7 +318,7 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
 /// Build authentic Mojang 3D baked models (with exact sprite-sheet pixel UVs + double-sided planes)
 /// for vanilla blocks whose textures use packed Mojang sprite sheets (Brewing Stand, Lanterns, Hanging Lanterns,
 /// Iron/Copper Chains, End Rods, All Copper Lightning Rods, Candles, Flower Pots, Conduit, Heavy Core, Lever).
-/// Shared automatically across Artismix WebGL2, GPU/CPU Raytracer, `render_block_states`, HTML Showcase & GLB!
+/// Shared automatically across Ouranix Studio WebGL2, GPU/CPU Raytracer, `render_block_states`, HTML Showcase & GLB!
 fn build_vanilla_baked_model(
     base: &str,
     full_spec: &str,
@@ -1790,7 +1790,7 @@ impl Palette {
             if block_key.starts_with("minecraft:") {
                 let short = block_key.strip_prefix("minecraft:").unwrap_or(block_key);
                 if matches!(short, "player_head" | "player_wall_head") {
-                    if let Some(hid) = extract_prop(&vis.full_spec, "ouranos_head") {
+                    if let Some(hid) = extract_prop(&vis.full_spec, "ouranix_head") {
                         if let Some(ch) = self.custom_heads.get(hid) {
                             let is_wall = short.contains("_wall_");
                             let rotation = extract_prop(&vis.full_spec, "rotation")
@@ -2045,7 +2045,7 @@ impl Palette {
                 Some("west") => 3,
                 _ => 0,
             };
-            if let Some(ch) = extract_prop(&full, "ouranos_head").and_then(|hid| self.custom_heads.get(hid)) {
+            if let Some(ch) = extract_prop(&full, "ouranix_head").and_then(|hid| self.custom_heads.get(hid)) {
                 BlockVisual {
                     full_spec: full.clone(),
                     base_name: base.clone(),
@@ -2401,7 +2401,7 @@ impl Palette {
         out
     }
 
-    /// Search vanilla & currently loaded modded blocks for the Artismix 3D Voxel Brush palette picker.
+    /// Search vanilla & currently loaded modded blocks for the Ouranix Studio 3D Voxel Brush palette picker.
     /// Returns `(full_id, representative_tile, is_modded)` ordered by exact/prefix relevance.
     pub fn search_blocks(&self, query: &str, limit: usize) -> Vec<(String, u16, bool)> {
         let q = query.trim().to_lowercase();
@@ -2473,7 +2473,7 @@ impl Palette {
     }
 
     /// Return all vanilla + loaded mod blocks with `(name, side_tile, top_tile, fallback_rgb, transparent, emissive, is_mod)`
-    /// for the Ouranos v1.0.0 Perceptual CIELAB Color Gradient Engine!
+    /// for the Ouranix v1.0.0 Perceptual CIELAB Color Gradient Engine!
     pub fn catalog_color_entries(&self) -> Vec<(String, u16, u16, [u8; 3], bool, bool, bool)> {
         let mut out = Vec::with_capacity(self.meta_blocks.len() + self.mod_blocks.len());
         for (name, e) in &self.meta_blocks {
@@ -2693,7 +2693,7 @@ mod tests {
     #[test]
     fn sync_from_mods_resets_removed_mod_tiles() {
         let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_v092_empty_mods");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_v092_empty_mods");
         let _ = std::fs::remove_dir_all(&tmp_mods);
         std::fs::create_dir_all(&tmp_mods).unwrap();
         let mut pal = Palette::load(&assets);

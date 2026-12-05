@@ -22,13 +22,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub fn tools_manifest() -> Value {
     json!([
         {
-            "name": "ouranos_list_worlds",
+            "name": "ouranix_list_worlds",
             "description": "List all active parallel workflow worlds & saved snapshots on disk (multiple MCP clients, CLIs, harnesses or subagents can collaborate simultaneously).",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
-            "name": "ouranos_world_info",
-            "description": "Inspect live Ouranos unlimited-size MC 1.20.1 / 1.21.1 / 1.21.11 world stats (bounds, chunk count, non-air blocks, unique biomes, custom block entities, display entities, user 3D spatial annotations count, undo RAM MB, active region locks, GPU status, Artismix URL).",
+            "name": "ouranix_world_info",
+            "description": "Inspect live Ouranix unlimited-size MC 1.20.1 / 1.21.1 / 1.21.11 world stats (bounds, chunk count, non-air blocks, unique biomes, custom block entities, display entities, user 3D spatial annotations count, undo RAM MB, active region locks, GPU status, Ouranix Studio URL).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -37,7 +37,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_new_world",
+            "name": "ouranix_new_world",
             "description": "Create or reset a workflow world with custom vertical height limits and target Minecraft version (`1.20.1` | `1.21.1` | `1.21.11`, defaults to `1.21.11` when omitted!) + optional `mod_loader` (`vanilla` | `fabric` | `neoforge` | `forge`). Automatically adapts vanilla block compatibility to the selected MC version!",
             "inputSchema": {
                 "type": "object",
@@ -53,16 +53,16 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_save_world",
-            "description": "Persist the current workflow world losslessly to disk (`projects/<world_id>.ouranos`, OUR3 format with multi-biomes) so builds can be reopened later for iterative refinement.",
+            "name": "ouranix_save_world",
+            "description": "Persist the current workflow world losslessly to disk (`projects/<world_id>.ouranix`, OUR3 format with multi-biomes) so builds can be reopened later for iterative refinement.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "world_id": { "type": "string" } }
             }
         },
         {
-            "name": "ouranos_load_world",
-            "description": "Reload a previously saved workflow snapshot (OUR2 or OUR3) from disk into live RAM & Artismix.",
+            "name": "ouranix_load_world",
+            "description": "Reload a previously saved workflow snapshot (OUR2 or OUR3) from disk into live RAM & Ouranix Studio.",
             "inputSchema": {
                 "type": "object",
                 "required": ["world_id"],
@@ -70,7 +70,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_delete_world",
+            "name": "ouranix_delete_world",
             "description": "Delete a workflow world and its saved snapshot.",
             "inputSchema": {
                 "type": "object",
@@ -79,7 +79,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_sculpt_terrain",
+            "name": "ouranix_sculpt_terrain",
             "description": "Real-time GPU/CPU terrain sculpting up to 4096x4096 (rx/rz up to 2048) with automatic multi-biomes, optional physical GPU hydraulic droplet erosion (`erosion_droplets` or profile `eroded_mountains`), customizable rock/soil/snow/sand/scree palettes & 360-degree seamless borders. Neutral profiles: eroded_mountains, alpine_peaks, archipelago, floating_realm, canyon_mesa, hill, flat.",
             "inputSchema": {
                 "type": "object",
@@ -111,7 +111,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_erode_terrain",
+            "name": "ouranix_erode_terrain",
             "description": "Run physical particle GPU/CPU hydraulic droplet erosion over ANY existing terrain region to carve realistic mountain gullies, valleys, ridges, and alluvial scree fans while repainting exposed rock strata & gravel deposits.",
             "inputSchema": {
                 "type": "object",
@@ -135,7 +135,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_terrain_brush",
+            "name": "ouranix_terrain_brush",
             "description": "Non-destructive terrain sculpting & strata/biome painting brush over any circular area: raise, lower, smooth, erode (hydraulic gullies), ridge, flatten, paint_strata (anti-zebra-stripe rock strata), paint_snow + optional `biome` painting.",
             "inputSchema": {
                 "type": "object",
@@ -161,7 +161,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_sculpt_curve",
+            "name": "ouranix_sculpt_curve",
             "description": "Universal 3D parametric spline/arch/ribbon/helix sculptor AND Custom Cross-Section Path Loft / Extrude (`loft_bounds: [x0,y0,z0,x1,y1,z1]` sweeps & tangentially rotates ANY hand-sculpted architectural cross-section along `points` watertight with automatic blockstate orientation!).",
             "inputSchema": {
                 "type": "object",
@@ -192,7 +192,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_build_rotated",
+            "name": "ouranix_build_rotated",
             "description": "Build arbitrary Euler-rotated (`yaw`, `pitch`, `roll` in degrees) watertight oblique architectural structures (22.5°/30°/45°/any angle) with 2x2x2 sub-voxel supersampling, 6-connected diagonal pinhole sealing, and slope slab anti-aliasing! Kinds: box, hollow_box, pitched_hall, gable_roof, arch_wall, cylinder, octahedron, bridge_span, stair_flight, rotate_bounds (rotates any existing `source_bounds` box to any angle!).",
             "inputSchema": {
                 "type": "object",
@@ -226,8 +226,8 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_template",
-            "description": "In-session Voxel Template Studio, Persistent 3D Structure Asset Library (`<root>/library/` with multi-level `tree_path` TOC, `seed_starter_library` 6-style modular seed pack, & `study_library_cluster` One-to-Many Invariant Study), Level-2 Scale-Aware Micro-Detail Tree (357+ curated multi-civilization recipes across 18 branches + seeded `study_cluster` One-to-Many Invariant Induction omitting raw voxels), AND v1.1.2 Zero-Word-Pool Stochastic Prompt Chunk Perturbation + Orthogonal Physical Coordinate Dice (`perturb_prompt` + default-ON inside `study_cluster`, controlled by Artismix intensity slider `0%..100%` or per-call `perturb_prompt=false` for strict literal execution — splits prompt into lossless chunks with probabilistic open before/after slots for the LLM itself to expand AND rolls pure unlocked physical coordinates across terrain relief, compass orientation, 3D massing silhouette, and season/light with ZERO hardcoded style/era vocabulary!). Library actions: `copy` | `paste` | `list` | `delete` | `save` | `import_file` | `search` | `inspect` | `preview` | `snap` | `scatter` | `export_pack` | `import_pack` | `delete_asset` | `seed_starter_library` | `study_library_cluster`. Level-2 & Prompt actions: `perturb_prompt` | `study_cluster` | `search_details` | `preview_details` | `place_detail` | `assemble_detail` | `discover_combos`.",
+            "name": "ouranix_template",
+            "description": "In-session Voxel Template Studio, Persistent 3D Structure Asset Library (`<root>/library/` with multi-level `tree_path` TOC, `seed_starter_library` 6-style modular seed pack, & `study_library_cluster` One-to-Many Invariant Study), Level-2 Scale-Aware Micro-Detail Tree (357+ curated multi-civilization recipes across 18 branches + seeded `study_cluster` One-to-Many Invariant Induction omitting raw voxels), AND v1.1.2 Zero-Word-Pool Stochastic Prompt Chunk Perturbation + Orthogonal Physical Coordinate Dice (`perturb_prompt` + default-ON inside `study_cluster`, controlled by Ouranix Studio intensity slider `0%..100%` or per-call `perturb_prompt=false` for strict literal execution — splits prompt into lossless chunks with probabilistic open before/after slots for the LLM itself to expand AND rolls pure unlocked physical coordinates across terrain relief, compass orientation, 3D massing silhouette, and season/light with ZERO hardcoded style/era vocabulary!). Library actions: `copy` | `paste` | `list` | `delete` | `save` | `import_file` | `search` | `inspect` | `preview` | `snap` | `scatter` | `export_pack` | `import_pack` | `delete_asset` | `seed_starter_library` | `study_library_cluster`. Level-2 & Prompt actions: `perturb_prompt` | `study_cluster` | `search_details` | `preview_details` | `place_detail` | `assemble_detail` | `discover_combos`.",
             "inputSchema": {
                 "type": "object",
                 "required": ["action"],
@@ -236,7 +236,7 @@ pub fn tools_manifest() -> Value {
                     "agent_id": { "type": "string" },
                     "action": { "type": "string", "description": "copy | paste | list | delete | save | import_file | search | inspect | preview | snap | scatter | export_pack | import_pack | delete_asset | seed_starter_library | study_library_cluster | perturb_prompt | study_cluster | search_details | preview_details | place_detail | assemble_detail | discover_combos" },
                     "prompt": { "type": "string", "description": "Original user build prompt for `perturb_prompt` or `study_cluster` (v1.1.2 default-ON zero-word-pool chunk slot perturbation; splits into lossless chunks and opens probabilistic before/after slots for the LLM itself to self-expand while leaving untouched chunks blank)" },
-                    "perturb_prompt": { "type": "boolean", "description": "Override server default prompt chunk perturbation (default follows Artismix slider, which starts ON at 45% balanced; pass `false` whenever the user requests strict literal prompt adherence with zero expansion)" },
+                    "perturb_prompt": { "type": "boolean", "description": "Override server default prompt chunk perturbation (default follows Ouranix Studio slider, which starts ON at 45% balanced; pass `false` whenever the user requests strict literal prompt adherence with zero expansion)" },
                     "intensity": { "type": "number", "description": "Optional per-call perturbation intensity override in `0.0..=1.0` (0.0=off, ~0.25=subtle, ~0.45=balanced default, ~0.75=bold, 1.0=wild)" },
                     "leave_blank_prob": { "type": "number", "description": "Optional explicit per-slot leave-blank probability override in `0.0..=1.0`" },
                     "max_slots": { "type": "integer", "description": "Optional max open before/after expansion slots (0..6)" },
@@ -307,8 +307,8 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_eval_sculpt",
-            "description": "Execute a fast sandboxed embedded Rhai voxel sculpting script natively inside Ouranos (up to 4M blocks, atomic Undo/Redo!) — PLUS optional Sub-Voxel Compiler (`subvoxel_scale: 2` for 2×2×2 0.5-block octants or `subvoxel_scale: 4` for 4×4×4 0.25-block micro-grid) that automatically compiles pure high-resolution geometry (arches, cornices, window moldings, capitals, statues, carvings) into legal Minecraft stairs (all 40 facing/half/shape states!), slabs, walls, fences, trapdoors, glass panes, iron/copper chains, and carpets with ZERO manual stair-facing calculations! Built-in API: set(x,y,z,blk), get(x,y,z), fill(x0,y0,z0,x1,y1,z1,blk), sphere(cx,cy,cz,r,blk), hollow_sphere(...), ellipsoid(cx,cy,cz,rx,ry,rz,blk), cylinder(cx,y0,cz,r,h,blk), hollow_cylinder(...), cone(cx,y0,cz,r_bot,r_top,h,blk), hollow_cone(...), line(x0,y0,z0,x1,y1,z1,r,blk), arch(x0,y0,z0,x1,y1,z1,peak_h,r,blk), ground_down(x,y,z,blk,max_drop), surface_y(x,z), set_biome(x,z,biome), noise2/3, fbm2/3, ridged2, hash2, atan2, hypot, hypot3, smoothstep, clamp, lerp, to_int, to_float, log(msg), PI, TAU, SUBVOXEL_SCALE.",
+            "name": "ouranix_eval_sculpt",
+            "description": "Execute a fast sandboxed embedded Rhai voxel sculpting script natively inside Ouranix (up to 4M blocks, atomic Undo/Redo!) — PLUS optional Sub-Voxel Compiler (`subvoxel_scale: 2` for 2×2×2 0.5-block octants or `subvoxel_scale: 4` for 4×4×4 0.25-block micro-grid) that automatically compiles pure high-resolution geometry (arches, cornices, window moldings, capitals, statues, carvings) into legal Minecraft stairs (all 40 facing/half/shape states!), slabs, walls, fences, trapdoors, glass panes, iron/copper chains, and carpets with ZERO manual stair-facing calculations! Built-in API: set(x,y,z,blk), get(x,y,z), fill(x0,y0,z0,x1,y1,z1,blk), sphere(cx,cy,cz,r,blk), hollow_sphere(...), ellipsoid(cx,cy,cz,rx,ry,rz,blk), cylinder(cx,y0,cz,r,h,blk), hollow_cylinder(...), cone(cx,y0,cz,r_bot,r_top,h,blk), hollow_cone(...), line(x0,y0,z0,x1,y1,z1,r,blk), arch(x0,y0,z0,x1,y1,z1,peak_h,r,blk), ground_down(x,y,z,blk,max_drop), surface_y(x,z), set_biome(x,z,biome), noise2/3, fbm2/3, ridged2, hash2, atan2, hypot, hypot3, smoothstep, clamp, lerp, to_int, to_float, log(msg), PI, TAU, SUBVOXEL_SCALE.",
             "inputSchema": {
                 "type": "object",
                 "required": ["code"],
@@ -335,7 +335,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_set_biome",
+            "name": "ouranix_set_biome",
             "description": "Paint real MC 1.21.11 biomes (e.g. cherry_grove, snowy_peaks, basalt_deltas, warm_ocean, taiga, desert, badlands, meadow, river) in a circle or box — exported natively into .mca 4x4x4 biome palettes!",
             "inputSchema": {
                 "type": "object",
@@ -353,7 +353,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_resolve_world",
+            "name": "ouranix_resolve_world",
             "description": "Run universal Vanilla + Modded Auto-Resolve post-processor + v1.0.10 Watertight Enclosure Sealer: auto-joins stair & modded roof/gutter/carpet corners (inner/outer), connects walls (`none`/`low`/`tall`+`up`), fences, panes, hedges, balconies, railings, pipes, Quark posts, Macaw's bridges/roofs/windows/furniture, Ultramarine railings/tables, 2-block-tall doors, underwater `waterlogged=true`, forces tree leaves `persistent=true`, AND optionally seals steep curved-roof diagonal pinholes (`auto_seal_roof=true`) & thin horizontal wall-ceiling setback slits (`auto_seal_seams=true`)!",
             "inputSchema": {
                 "type": "object",
@@ -370,7 +370,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_sky_island",
+            "name": "ouranix_sky_island",
             "description": "Sculpt an organic multi-lobed fractured floating rock island with customizable surface/rock/cliff blocks, optional waterfall, and optional underside crystals (no automatic buildings stamped on top — design your own architecture on the plateau!).",
             "inputSchema": {
                 "type": "object",
@@ -399,7 +399,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_fill_box",
+            "name": "ouranix_fill_box",
             "description": "Fill or carve (block='air') an axis-aligned 3D box with any MC 1.21.11 blockstate.",
             "inputSchema": {
                 "type": "object",
@@ -417,8 +417,8 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_set_blocks",
-            "description": "Batch-place exact individual blocks `blocks: [{x, y, z, block}]` AND/OR 2D Layered ASCII Blueprint Matrices (`origin` + `legend` + `layers`) supporting BOTH horizontal floorplans (`plane='xz'`, default) AND vertical elevation facades (`plane='xy'` front/back or `plane='zy'` left/right, rows drawn naturally TOP-to-BOTTOM, layered by depth `dz`/`dx`)! In `layers`, whitespace is ignored for visual alignment, `.` skips existing blocks, and `_` carves `minecraft:air`. NEW: Pass `subvoxel_scale: 2` (0.5-block octants) or `4` (0.25-block micro-grid) to draw high-resolution ASCII facades/arches/moldings and let Ouranos automatically compile every block into exact Minecraft stairs, slabs, walls, trapdoors, fences, panes & chains!",
+            "name": "ouranix_set_blocks",
+            "description": "Batch-place exact individual blocks `blocks: [{x, y, z, block}]` AND/OR 2D Layered ASCII Blueprint Matrices (`origin` + `legend` + `layers`) supporting BOTH horizontal floorplans (`plane='xz'`, default) AND vertical elevation facades (`plane='xy'` front/back or `plane='zy'` left/right, rows drawn naturally TOP-to-BOTTOM, layered by depth `dz`/`dx`)! In `layers`, whitespace is ignored for visual alignment, `.` skips existing blocks, and `_` carves `minecraft:air`. NEW: Pass `subvoxel_scale: 2` (0.5-block octants) or `4` (0.25-block micro-grid) to draw high-resolution ASCII facades/arches/moldings and let Ouranix automatically compile every block into exact Minecraft stairs, slabs, walls, trapdoors, fences, panes & chains!",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -455,7 +455,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_build_structure",
+            "name": "ouranix_build_structure",
             "description": "General-purpose architectural geometry, Morphogen Declarative Spec Compiler (`morphogen_spec`), Full 18-Technique Hillside Grounding Solver (`site_grounding`), Scale-Proportional Cross-Dynasty Chinese Timber & Watertight Curved Roof Compilers (`east_asian_roof`, `chinese_column_grid`), Macro/Meso Compilers (`cga_facade`, `multi_wing_roof`, `macro_massing`, `urban_parcel_fabric`), `parametric_roof`, `parametric_vault`, Lived-In Semantic Interior Furnishing Compiler (`interior_structure` with `furnish=true`, `room_type`/`story_rooms`: `main_hall`|`teahouse`|`library`|`bedroom`|`tavern`|`workshop`|`auto`), **Custom Botanical Trees & Organic Landscape Solvers (v1.1.4)** (`tree`/`custom_tree` with true anatomical roots/curved full-bark trunks/airy persistent canopies for `bonsai_pine`/`迎客松`, `willow`/`垂柳`, `cherry`, `maple`/`红枫`, `ginkgo`/`银杏`, `alpine_spruce`, `oak`, `birch`, `palm`, `cypress`, `bamboo_grove`/`竹林`, `dead_tree`, `mangrove`, `pale_oak`, `fantasy`; `garden_rock` for `taihu` 太湖石/`layered_cliff`/`mossy_boulder`/`zen_rock`; `waterfall` multi-tier cliff cascade + plunge pool + shoreline reeds/lilies; `garden_path` weathered flagstone/stepping_stones/boardwalk; `garden_bridge` stone_arch/timber_arch/zigzag_bridge 九曲桥), `interior_staircase`, `roof_truss`, plus basic blocks.",
             "inputSchema": {
                 "type": "object",
@@ -470,8 +470,8 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_build_blueprint",
-            "description": "Batch-execute multiple neutral geometry primitive ops `ops: [{kind: '...', ...}, ...]` in one atomic Undo transaction. For bespoke architectural craftsmanship, prefer `ouranos_eval_sculpt` + `ouranos_set_blocks` + `ouranos_replace_blocks`.",
+            "name": "ouranix_build_blueprint",
+            "description": "Batch-execute multiple neutral geometry primitive ops `ops: [{kind: '...', ...}, ...]` in one atomic Undo transaction. For bespoke architectural craftsmanship, prefer `ouranix_eval_sculpt` + `ouranix_set_blocks` + `ouranix_replace_blocks`.",
             "inputSchema": {
                 "type": "object",
                 "required": ["ops"],
@@ -484,7 +484,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_scatter_forest",
+            "name": "ouranix_scatter_forest",
             "description": "Scatter true-skeleton botanical trees (curved full-bark trunks, flared roots, airy persistent canopies & optional mossy boulder undergrowth) strictly on valid soil. Supports single species (`bonsai_pine`, `willow`, `cherry`, `maple`, `ginkgo`, `alpine_spruce`, `oak`, `birch`, `dark_oak`, `acacia`, `jungle`, `mangrove`, `pale_oak`, `palm`, `cypress`, `bamboo_grove`, `dead_tree`) AND mixed biome ecosystems (`jiangnan`, `autumn`, `alpine`, `tropical`, `mediterranean`).",
             "inputSchema": {
                 "type": "object",
@@ -510,7 +510,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_query_surface",
+            "name": "ouranix_query_surface",
             "description": "Query exact terrain surface Y and top block around (cx, cz) so structures align tightly with terrain.",
             "inputSchema": {
                 "type": "object",
@@ -524,8 +524,8 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_claim_region",
-            "description": "Claim an exclusive XZ build zone for an agent (`agent_id`) in a shared world so multiple AI agents/CLIs/harnesses can build districts simultaneously without overwriting each other! Highlighted live as a glowing 3D box in Artismix.",
+            "name": "ouranix_claim_region",
+            "description": "Claim an exclusive XZ build zone for an agent (`agent_id`) in a shared world so multiple AI agents/CLIs/harnesses can build districts simultaneously without overwriting each other! Highlighted live as a glowing 3D box in Ouranix Studio.",
             "inputSchema": {
                 "type": "object",
                 "required": ["agent_id", "min_x", "max_x", "min_z", "max_z"],
@@ -541,7 +541,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_release_region",
+            "name": "ouranix_release_region",
             "description": "Release a previously claimed multi-agent region lock by `region_id` (or all locks owned by `agent_id`).",
             "inputSchema": {
                 "type": "object",
@@ -553,7 +553,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_list_regions",
+            "name": "ouranix_list_regions",
             "description": "List all active multi-agent region locks in a workflow world.",
             "inputSchema": {
                 "type": "object",
@@ -561,17 +561,17 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_undo",
+            "name": "ouranix_undo",
             "description": "Undo the last AI edit transaction on a workflow world.",
             "inputSchema": { "type": "object", "properties": { "world_id": { "type": "string" } } }
         },
         {
-            "name": "ouranos_redo",
+            "name": "ouranix_redo",
             "description": "Redo a previously undone transaction on a workflow world.",
             "inputSchema": { "type": "object", "properties": { "world_id": { "type": "string" } } }
         },
         {
-            "name": "ouranos_capture_camera",
+            "name": "ouranix_capture_camera",
             "description": "Fly a GPU/CPU 2-level empty-skipping sub-block 3D raycast camera (Perspective OR True Orthographic `projection='ortho'`, optional `transparent=true` alpha cutout PNG) with grass/foliage tinting, voxel corner AO, and 64 warm/cool point lights — PLUS Pro Cinematic Render Studio (`quality='cinematic'` up to 4K `3840x2160`!) and 1-click MP4 video export (`preset='studio_poster'` | `'studio_orbit'` 60fps 360° turntable | `'studio_timelapse'` 60fps build-growth MP4 | `'studio_keyframe'` Catmull-Rom fly-through, with `async_job=true` + `preset='studio_status'` background job polling to prevent timeouts!) — PLUS `preset='render_block_states'` (or `'preview_blocks'`) to render 1..32 candidate vanilla/modded block states onto 256×256 transparent PNGs and a crisp labeled Contact Sheet BEFORE placing them — PLUS opt-in pure-text `preset='ascii_views'` (4-facade ASCII elevations + relief depth maps + top heightmap + floorplan slices, zero image tokens, specifically for non-vision LLMs)! Full visual craft suite: `clip_y` cutaway, `preset='turnaround'`, `'closeups'`, `'ortho_elevations'`, `'interior_rooms'`, `'underside'`, `'analyze_ref'`, `'analyze_multiview'`, `'visual_hull'`, `'multiview_diff'`, and `compare_image`.",
             "inputSchema": {
                 "type": "object",
@@ -676,7 +676,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_apply_voxel_bin",
+            "name": "ouranix_apply_voxel_bin",
             "description": "Apply a compact OVOX binary voxel stream file into a workflow world.",
             "inputSchema": {
                 "type": "object",
@@ -689,7 +689,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_import_world",
+            "name": "ouranix_import_world",
             "description": "Import Litematica `.litematic` (multi-region & negative sizes supported), Sponge v2/v3 `.schem`, Legacy MCEdit `.schematic` (auto-flattened to MC 1.21.11), Vanilla Structure `.nbt`, OR Minecraft Java Anvil Save / `.mca` files directly into a live workflow world for editing! Supports 0/90/180/270 rotation & X/Z mirroring with automatic blockstate direction updates, overlay pasting (`clear_first: false`, `skip_air: true`), and full Undo.",
             "inputSchema": {
                 "type": "object",
@@ -709,8 +709,8 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_focus_viewport",
-            "description": "Move the Artismix 3D browser camera viewing this workflow to frame a landmark or build area.",
+            "name": "ouranix_focus_viewport",
+            "description": "Move the Ouranix Studio 3D browser camera viewing this workflow to frame a landmark or build area.",
             "inputSchema": {
                 "type": "object",
                 "required": ["cam", "look_at"],
@@ -722,8 +722,8 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_replace_blocks",
-            "description": "High-speed region/sphere/whole-world material swap, organic weathering, AND Ouranos v1.0.0 Perceptual CIELAB Hex Gradient Solver & Painterly Baked-AO/Light Painting! Supports wildcards (`*_stairs`), weighted `to_palette`, 3D noise clumping (`noise_scale`), `only_exposed`, `preserve_properties`, CIELAB Hex/Block gradient solving (`solve_palette_only: true`, `gradient_stops: ['#2E294E','#F4D6A0']`, `gradient_steps: 6`), painterly region gradient modes (`gradient_mode: 'vertical'|'radial'|'directional_light'|'baked_ao'`), and Axiom-grade `mask` filtering (`surface_filter`, `include_blocks`, `exclude_blocks`, `min_y`, `max_y`, `min_slope_deg`, `max_slope_deg`).",
+            "name": "ouranix_replace_blocks",
+            "description": "High-speed region/sphere/whole-world material swap, organic weathering, AND Ouranix v1.0.0 Perceptual CIELAB Hex Gradient Solver & Painterly Baked-AO/Light Painting! Supports wildcards (`*_stairs`), weighted `to_palette`, 3D noise clumping (`noise_scale`), `only_exposed`, `preserve_properties`, CIELAB Hex/Block gradient solving (`solve_palette_only: true`, `gradient_stops: ['#2E294E','#F4D6A0']`, `gradient_steps: 6`), painterly region gradient modes (`gradient_mode: 'vertical'|'radial'|'directional_light'|'baked_ao'`), and Axiom-grade `mask` filtering (`surface_filter`, `include_blocks`, `exclude_blocks`, `min_y`, `max_y`, `min_slope_deg`, `max_slope_deg`).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -760,7 +760,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_inspect_region",
+            "name": "ouranix_inspect_region",
             "description": "3D spatial reader & structural/perceptual integrity auditor for surgical edits and QA. Modes: `palette_stats`, `blocks`, `slice_2d`, `audit_floating` (up to 5M solid voxels), `audit_micro`, `audit_interior`, `audit_enclosure` (Airtightness & Leak Auditor), `audit_chinese` (Chinese Architecture Tectonic Auditor), `audit_macro` (Podium-Aware Macro/Meso QA + embedded `enclosure_audit`), `audit_perception` (v1.1.0 Morphogen Gestalt & Perception Auditor: strictly separates `closure_ratio` 15%–25% vs foreground/canopy `occlusion_ratio` 20%–50% with open sightline check, Scale Anchor Integrity, Prototype Silhouette IoU ≥0.60, CIELAB Figure-Ground ΔE, G0/G1/G2/G3 Arbitration, and optional `auto_fix=true`!), and `text_audit` (1-call unified QA compiler embedding `enclosure_audit`, `macro_audit` & `perception_summary`).",
             "inputSchema": {
                 "type": "object",
@@ -784,7 +784,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_set_block_entity",
+            "name": "ouranix_set_block_entity",
             "description": "Write authentic MC 1.20.1/1.21.1/1.21.11/26.3 custom Block Entity NBT (persisted in OUR3 snapshots and exported to .mca, .litematic v6/v7, and Sponge v3 .schem): signs & hanging signs, heraldry banners, chests/barrels/chiseled bookshelves/shelves, beacons, AND STRICTLY OPT-IN AI-Paintable 3D-Layered Custom Decorative Player Heads (`player_head` / `player_wall_head` — NO hardcoded presets: paint bespoke two-layer pixel art with `palette` + 8×8 `faces` + solid extruded 3D `hat_faces` + hue-shifted `material` & `shading`, or import 64×64 Minecraft skin PNGs / HeadDB `texture_hash` / Mojang `texture_value`, with exact 0..15 floor rotations & 4 wall facings, live GPU/WebGL2 rendering, 64×64 skin PNG export, and pure vanilla MC 1.20.1 `SkullOwner` / 1.21+ `profile` NBT). IMPORTANT RULE: NEVER place or paint custom player heads as architectural decor unless the user EXPLICITLY permits or requests head decorations! Supports `action='list_heads'`, single placement, `positions` array, or batch `entries`.",
             "inputSchema": {
                 "type": "object",
@@ -826,8 +826,8 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_get_annotations",
-            "description": "Read all 3D spatial pins & box selection notes placed interactively by the user inside the Artismix 3D viewport! Returns exact (x,y,z), optional box bounds [x0,y0,z0,x1,y1,z1], user instruction `note`, clicked block, `surface_y`, and `camera_pos` so AI can edit the exact spot the user pointed to.",
+            "name": "ouranix_get_annotations",
+            "description": "Read all 3D spatial pins & box selection notes placed interactively by the user inside the Ouranix Studio 3D viewport! Returns exact (x,y,z), optional box bounds [x0,y0,z0,x1,y1,z1], user instruction `note`, clicked block, `surface_y`, and `camera_pos` so AI can edit the exact spot the user pointed to.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -837,8 +837,8 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_resolve_annotation",
-            "description": "Mark one or all user 3D spatial annotations as resolved (or delete them) after completing the requested edit, syncing live to Artismix.",
+            "name": "ouranix_resolve_annotation",
+            "description": "Mark one or all user 3D spatial annotations as resolved (or delete them) after completing the requested edit, syncing live to Ouranix Studio.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -850,7 +850,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_survey_map",
+            "name": "ouranix_survey_map",
             "description": "Global Semantic Radar, Elevation Survey & v1.0.9 L0.5 Terrain Constraint Analyzer across an entire world (or optional XZ bounds) in milliseconds! Returns ASCII top-down semantic land-use radar, elevation heatmap, highest peaks, ranked open buildable zones, AND `site_constraints` (5-tier slope zones <3%/3-10%/10-25%/25-50%/50-100%, concave/convex curvature, contour angle, drainage vector, usable terraced benches & recommended mountain grounding techniques before architecture generation).",
             "inputSchema": {
                 "type": "object",
@@ -863,7 +863,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_set_mc_version",
+            "name": "ouranix_set_mc_version",
             "description": "Switch the target Minecraft Java version of the current workflow world (`1.20.1` | `1.21.1` | `1.21.11` | `26.3`; default `1.21.11` when player does not specify) and optional `mod_loader` (`vanilla` | `fabric` | `neoforge` | `forge`). When `convert_existing=true`, automatically substitutes any existing vanilla blocks/biomes that do not exist in the target version (including MC 26.3 poplar/wool-stairs/concrete-stairs, 1.21.4+ pale_oak/resin, 1.21.9+ iron_chain/shelves, 1.21 tuff/copper) and returns the exact substitution map!",
             "inputSchema": {
                 "type": "object",
@@ -877,7 +877,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_build_mapart",
+            "name": "ouranix_build_mapart",
             "description": "Generate an authentic MC 1.21.11 3D Staircased / Valley-Compressed / Flat Map Art directly from any local image (PNG/JPG/WebP/BMP)! Uses official 60x3=180 MapColor shades, Oklab perceptual matching, Floyd-Steinberg/Atkinson/Bayer dithering, exact minimum-height Valley solver, automatic north Noobline + carpet support blocks, and vanilla 128x128 map grid alignment. Returns an exact in-game filled_map preview image + survival material shopping list.",
             "inputSchema": {
                 "type": "object",
@@ -904,7 +904,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_export_schem",
+            "name": "ouranix_export_schem",
             "description": "Export the entire build or a specific bounding box `[x0,y0,z0,x1,y1,z1]` into a standard Sponge v3 `.schem` file adapted to the target MC version (`1.20.1` / `1.21.1` / `1.21.11` / `26.3`, default world version).",
             "inputSchema": {
                 "type": "object",
@@ -918,7 +918,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_export_litematic",
+            "name": "ouranix_export_litematic",
             "description": "Export the entire build or a cropped bounding box `[x0,y0,z0,x1,y1,z1]` into a native Litematica `.litematic` file (Format v7 default for MC 1.21.1/1.21.11/26.3 with DataVersion 3955/4671/5023, Format v6 for MC 1.20.1 DataVersion 3465; optional explicit `litematic_version: 6 | 7`, with TileEntities & Entities) ready for `.minecraft/schematics/`!",
             "inputSchema": {
                 "type": "object",
@@ -933,7 +933,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_export_schematic",
+            "name": "ouranix_export_schematic",
             "description": "Export the entire build or a cropped bounding box `[x0,y0,z0,x1,y1,z1]` into a classic MCEdit / legacy WorldEdit `.schematic` file (Alpha format with auto-mapped numeric block IDs & metadata).",
             "inputSchema": {
                 "type": "object",
@@ -945,8 +945,8 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_export_world",
-            "description": "1-click export into: (1) ready-to-play MC Java Anvil (.mca) Save (`format='world'`, default) for `1.20.1` / `1.21.1` / `1.21.11` / `26.3`, OR `patch_world_dir` for Non-Destructive In-Place Anvil Patching; (2) Single-file glTF 2.0 3D Mesh (`format='glb'`) with embedded pixel-art atlas + Opaque/Translucent/Emissive PBR materials for Blender/UE5/C4D; (3) Pure-Vanilla In-Game Auto-Build Animation Datapack (`format='datapack'`, `.zip` with `/function ouranos:build_start` compatible with 1.20.1..26.3); (4) Survival Material List BOM (`format='bom_md'` or `'bom_csv'`) with exact Stacks & Shulker Box totals.",
+            "name": "ouranix_export_world",
+            "description": "1-click export into: (1) ready-to-play MC Java Anvil (.mca) Save (`format='world'`, default) for `1.20.1` / `1.21.1` / `1.21.11` / `26.3`, OR `patch_world_dir` for Non-Destructive In-Place Anvil Patching; (2) Single-file glTF 2.0 3D Mesh (`format='glb'`) with embedded pixel-art atlas + Opaque/Translucent/Emissive PBR materials for Blender/UE5/C4D; (3) Pure-Vanilla In-Game Auto-Build Animation Datapack (`format='datapack'`, `.zip` with `/function ouranix:build_start` compatible with 1.20.1..26.3); (4) Survival Material List BOM (`format='bom_md'` or `'bom_csv'`) with exact Stacks & Shulker Box totals.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -962,13 +962,13 @@ pub fn tools_manifest() -> Value {
                     "spawn": { "type": "array", "items": { "type": "integer" } },
                     "auto_resolve": { "type": "boolean", "default": true },
                     "patch_world_dir": { "type": "string", "description": "Optional existing Minecraft Java save directory (containing level.dat & region/) for non-destructive in-place chunk patching instead of creating a new void save!" },
-                    "backup": { "type": "boolean", "default": true, "description": "When patch_world_dir is set, automatically back up touched r.*.mca files into .ouranos_backup_<ts>/ before writing" }
+                    "backup": { "type": "boolean", "default": true, "description": "When patch_world_dir is set, automatically back up touched r.*.mca files into .ouranix_backup_<ts>/ before writing" }
                 }
             }
         },
         {
-            "name": "ouranos_import_mod",
-            "description": "Import a Minecraft mod `.jar` file (Fabric / Quilt / NeoForge / Forge) OR an entire local `mods/` folder into Ouranos — PLUS Resource Pack Studio (`action='list_resource_packs'|'activate_resource_pack'|'delete_resource_pack'`) — PLUS **[STRICTLY OPT-IN ONLY] AI-Paintable Resource Pack Block Texture Studio (`action='paint_resource_pack'`)**! IMPORTANT POLICY FOR `paint_resource_pack`: DO NOT paint custom resource pack block textures by default! ONLY invoke `action='paint_resource_pack'` when the user EXPLICITLY permits or asks for AI-painted resource pack block textures (e.g. '可以自绘材质包', '自绘材质包方块', '重绘方块贴图'). When explicitly authorized, AI can paint 1..64 bespoke 16×16 / 32×32 / 64×64 seamless block textures (`blocks` array or single `block`/`texture_stem` + `palette` + `pixels`/`faces`/`png_base64`/`png_path`/`frames` + `.png.mcmeta`), incrementally merging into a real exportable Minecraft Java Edition `.zip` resource pack under `<root>/resourcepacks/<pack_name>.zip` and hot-swapping live across Artismix WebGL2 + GPU Render Studio + GLB/HTML (`preview=true` returns an instant 3D isometric contact-sheet preview!).",
+            "name": "ouranix_import_mod",
+            "description": "Import a Minecraft mod `.jar` file (Fabric / Quilt / NeoForge / Forge) OR an entire local `mods/` folder into Ouranix — PLUS Resource Pack Studio (`action='list_resource_packs'|'activate_resource_pack'|'delete_resource_pack'`) — PLUS **[STRICTLY OPT-IN ONLY] AI-Paintable Resource Pack Block Texture Studio (`action='paint_resource_pack'`)**! IMPORTANT POLICY FOR `paint_resource_pack`: DO NOT paint custom resource pack block textures by default! ONLY invoke `action='paint_resource_pack'` when the user EXPLICITLY permits or asks for AI-painted resource pack block textures (e.g. '可以自绘材质包', '自绘材质包方块', '重绘方块贴图'). When explicitly authorized, AI can paint 1..64 bespoke 16×16 / 32×32 / 64×64 seamless block textures (`blocks` array or single `block`/`texture_stem` + `palette` + `pixels`/`faces`/`png_base64`/`png_path`/`frames` + `.png.mcmeta`), incrementally merging into a real exportable Minecraft Java Edition `.zip` resource pack under `<root>/resourcepacks/<pack_name>.zip` and hot-swapping live across Ouranix Studio WebGL2 + GPU Render Studio + GLB/HTML (`preview=true` returns an instant 3D isometric contact-sheet preview!).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -977,7 +977,7 @@ pub fn tools_manifest() -> Value {
                     "world_id": { "type": "string", "description": "Optional world_id used to detect target mc_version for pack_format and 3D preview" },
                     "pack_name": { "type": "string", "description": "For action='paint_resource_pack': resource pack name / filename (e.g. 'ai_tang_song_pack.zip'; repeated calls with the same pack_name incrementally merge textures unless replace_pack=true)" },
                     "filename": { "type": "string", "description": "For action='activate_resource_pack'|'delete_resource_pack'|'paint_resource_pack': resource pack `.zip` filename (pass '' or 'vanilla' on activate to restore default 16× vanilla)" },
-                    "description": { "type": "string", "description": "For action='paint_resource_pack': pack.mcmeta description shown in Minecraft & Artismix" },
+                    "description": { "type": "string", "description": "For action='paint_resource_pack': pack.mcmeta description shown in Minecraft & Ouranix Studio" },
                     "resolution": { "type": "integer", "enum": [16, 32, 64], "default": 16, "description": "For action='paint_resource_pack': square tile resolution in px (16, 32 HD, or 64 Ultra-HD)" },
                     "replace_pack": { "type": "boolean", "default": false, "description": "For action='paint_resource_pack': false (default) merges newly painted blocks into existing pack .zip; true starts a clean new pack" },
                     "palette": { "type": "object", "description": "Optional shared ASCII char -> #RRGGBB / #RRGGBBAA / 'transparent' color map for pixel-art block grids" },
@@ -1002,7 +1002,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_list_mods",
+            "name": "ouranix_list_mods",
             "description": "List all currently loaded Minecraft mods (mod_id, name, version, loader, namespaces, block_count, texture_count) and composite atlas stats so AI knows which modded namespaces are available to mix with vanilla blocks.",
             "inputSchema": {
                 "type": "object",
@@ -1010,7 +1010,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_list_mod_blocks",
+            "name": "ouranix_list_mod_blocks",
             "description": "Unified Block Catalog & Level-1 Multi-Dimensional Tree Visual Affordance Search (covers BOTH all ~860+ Minecraft Vanilla blocks AND all imported Mod blocks!). Supports progressive 2-3 level tree drill-down via `tree_path=''` (returns compact ~300-token TOC across `by_role/`, `by_shape/`, `by_face/`, `by_color/`, `by_scale/`), single-face hidden-texture lookup (`exposed_face='top'|'bottom'|'side'|'back'|'front'|'any_distinct'`, e.g. loom side=empty bookshelf, barrel bottom=dark wood panel, blast_furnace side=riveted steel vent), scale-tagged architectural role lookup (`scale='micro'|'standard'|'grand'`, `role='corbel_bracket'|'wheel_pulley'|'column_base'|...`), AND legacy mod filtering (`namespace`, `query`, `shape`, `color`). Each entry includes scale-invariant geometry + per-face hex/pattern (`top`/`side`/`bottom`), `luma`, `roughness`, 3D `bbox`, `hollow_pct`, `exposed_face_tips`, and scale-tagged `metaphors`. Hot-loads optional VLM enrichments from `custom_affordances.json`.",
             "inputSchema": {
                 "type": "object",
@@ -1039,7 +1039,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_spawn_display_entities",
+            "name": "ouranix_spawn_display_entities",
             "description": "[STRICTLY OPT-IN ONLY] Spawn authentic MC 1.21.11 Display Entities (`block_display`, `text_display`, `item_display`) with arbitrary floating-point coordinates, non-uniform 3D `scale`, Euler `yaw`/`pitch`/`roll` rotation, `billboard`, full-bright glow, and grouping `tag`. Exported natively to MC 1.21.11 `entities/r.*.mca`, `.litematic`, and Sponge v3 `.schem`! IMPORTANT POLICY: DO NOT call this tool by default! ONLY invoke it when the user EXPLICITLY authorizes Display Entities (e.g. '必要情况下可以使用展示实体' or explicitly asks for display-entity effects), and use them sparingly as high-impact special accents (angled micro-carvings, floating holographic signs, levitating artifacts, curved halos) rather than replacing normal block architecture.",
             "inputSchema": {
                 "type": "object",
@@ -1068,7 +1068,7 @@ pub fn tools_manifest() -> Value {
                                 "bright": { "type": "boolean", "default": true },
                                 "view_range": { "type": "number", "default": 2.5 },
                                 "glow_color": { "type": "integer", "description": "Optional RGB outline glow color (e.g. 16766720 for gold)" },
-                                "tag": { "type": "string", "description": "Grouping tag for easy cleanup via ouranos_clear_display_entities" }
+                                "tag": { "type": "string", "description": "Grouping tag for easy cleanup via ouranix_clear_display_entities" }
                             }
                         }
                     },
@@ -1094,7 +1094,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_list_display_entities",
+            "name": "ouranix_list_display_entities",
             "description": "List all Display Entities currently placed in the workflow world (optionally filtered by `tag`).",
             "inputSchema": {
                 "type": "object",
@@ -1105,7 +1105,7 @@ pub fn tools_manifest() -> Value {
             }
         },
         {
-            "name": "ouranos_clear_display_entities",
+            "name": "ouranix_clear_display_entities",
             "description": "Remove Display Entities from the workflow world by specific `id`, grouping `tag`, 3D `bounds` `[x0,y0,z0,x1,y1,z1]`, or `all: true`.",
             "inputSchema": {
                 "type": "object",
@@ -1363,7 +1363,7 @@ pub async fn handle_mcp_jsonrpc_with_profile(
             let instr: &str = if is_weak {
                 crate::weak_mode::weak_server_instructions()
             } else {
-                concat!("Ouranos v", env!("CARGO_PKG_VERSION"), " Creator Edition (Windows & macOS) is a Hardware GPU-Offloaded unlimited-scale real-time Rust Minecraft Java map editor synced live to Artismix (http://127.0.0.1:7860) with 49 MCP tools: (1) Pro Cinematic GPU Render Studio (`ouranos_capture_camera` with `quality='cinematic'` for volumetric fog/Tyndall god rays, soft penumbra shadows, animated water ripples & raytraced reflections, warm interior GI, 2x SSAA & ACES up to 4K `3840x2160`, plus `preset='studio_poster'|'studio_orbit'|'studio_timelapse'` for 1-click 4K posters and 60fps orbit/build-growth timelapse MP4s); (2) Unified Level-1/2/3 Tree + 368-dim Bilingual Hybrid Vector Retrieval (`ouranos_list_mod_blocks` & `ouranos_template` covering 1,100+ blocks, 306+ multi-civilization micro-details, and persistent 3D `<root>/library/` asset trees) + NeoForge/Fabric/Forge Mod `.jar` Mixed Building (`ouranos_import_mod`, `ouranos_list_mods`, `ouranos_resolve_world`); (3) Full Multi-Version MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 (`DataVersion 5023`, `dimensions/minecraft/overworld/`) & Litematica v6/v7 support alongside Non-Destructive In-Place Anvil World Patching (`ouranos_export_world` with `patch_world_dir`), Pure Void Superflat `.mca` export, and full-state atomic Undo/Redo + crash-safe atomic auto-save; (4) STRICTLY OPT-IN Display Entities (`ouranos_spawn_display_entities`), STRICTLY OPT-IN AI-Paintable 3D-Layered Custom Decorative Player Heads (`ouranos_set_block_entity` with `faces`/`hat_faces`/`head_id`/`texture_hash`/`skin_png_path`, ZERO hardcoded presets), AND STRICTLY OPT-IN AI-Paintable Resource Pack Block Textures (`ouranos_import_mod` with `action='paint_resource_pack'`, compiling a real exportable Minecraft Java `.zip` resource pack with live hot-reload) — NEVER use Display Entities, Custom Player Heads, OR AI-Painted Resource Pack Textures unless explicitly permitted/requested by the user.")
+                concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " Creator Edition (Windows & macOS) is a Hardware GPU-Offloaded unlimited-scale real-time Rust Minecraft Java map editor synced live to Ouranix Studio (http://127.0.0.1:7860) with 49 MCP tools: (1) Pro Cinematic GPU Render Studio (`ouranix_capture_camera` with `quality='cinematic'` for volumetric fog/Tyndall god rays, soft penumbra shadows, animated water ripples & raytraced reflections, warm interior GI, 2x SSAA & ACES up to 4K `3840x2160`, plus `preset='studio_poster'|'studio_orbit'|'studio_timelapse'` for 1-click 4K posters and 60fps orbit/build-growth timelapse MP4s); (2) Unified Level-1/2/3 Tree + 368-dim Bilingual Hybrid Vector Retrieval (`ouranix_list_mod_blocks` & `ouranix_template` covering 1,100+ blocks, 306+ multi-civilization micro-details, and persistent 3D `<root>/library/` asset trees) + NeoForge/Fabric/Forge Mod `.jar` Mixed Building (`ouranix_import_mod`, `ouranix_list_mods`, `ouranix_resolve_world`); (3) Full Multi-Version MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 (`DataVersion 5023`, `dimensions/minecraft/overworld/`) & Litematica v6/v7 support alongside Non-Destructive In-Place Anvil World Patching (`ouranix_export_world` with `patch_world_dir`), Pure Void Superflat `.mca` export, and full-state atomic Undo/Redo + crash-safe atomic auto-save; (4) STRICTLY OPT-IN Display Entities (`ouranix_spawn_display_entities`), STRICTLY OPT-IN AI-Paintable 3D-Layered Custom Decorative Player Heads (`ouranix_set_block_entity` with `faces`/`hat_faces`/`head_id`/`texture_hash`/`skin_png_path`, ZERO hardcoded presets), AND STRICTLY OPT-IN AI-Paintable Resource Pack Block Textures (`ouranix_import_mod` with `action='paint_resource_pack'`, compiling a real exportable Minecraft Java `.zip` resource pack with live hot-reload) — NEVER use Display Entities, Custom Player Heads, OR AI-Painted Resource Pack Textures unless explicitly permitted/requested by the user.")
             };
             Ok(json!({
                 "protocolVersion": negotiated,
@@ -1374,7 +1374,7 @@ pub async fn handle_mcp_jsonrpc_with_profile(
                     "logging": {}
                 },
                 "serverInfo": {
-                    "name": "ouranos",
+                    "name": "ouranix",
                     "version": env!("CARGO_PKG_VERSION"),
                     "profile": profile.as_str()
                 },
@@ -1598,30 +1598,30 @@ fn edit_distance(a: &str, b: &str) -> usize {
 fn suggest_similar_tools(raw_tool: &str) -> String {
     let q = raw_tool.trim().to_ascii_lowercase();
     let alias_hint: Option<&str> = match q.as_str() {
-        "fill_box" | "box" | "edit_box" | "ouranos_edit_box" => Some("`ouranos_fill_box`"),
-        "set_blocks" | "place_blocks" | "set_block" => Some("`ouranos_set_blocks`"),
-        "replace_blocks" | "replace" | "weather" => Some("`ouranos_replace_blocks`"),
-        "build_tree" | "tree" | "custom_tree" | "ouranos_build_tree" | "ouranos_tree" => {
-            Some("`ouranos_build_structure` with `kind='tree'` (and `species='bonsai_pine'|'willow'|'cherry'|'maple'|'ginkgo'|...`)")
+        "fill_box" | "box" | "edit_box" | "ouranix_edit_box" => Some("`ouranix_fill_box`"),
+        "set_blocks" | "place_blocks" | "set_block" => Some("`ouranix_set_blocks`"),
+        "replace_blocks" | "replace" | "weather" => Some("`ouranix_replace_blocks`"),
+        "build_tree" | "tree" | "custom_tree" | "ouranix_build_tree" | "ouranix_tree" => {
+            Some("`ouranix_build_structure` with `kind='tree'` (and `species='bonsai_pine'|'willow'|'cherry'|'maple'|'ginkgo'|...`)")
         }
         "waterfall" | "garden_rock" | "garden_path" | "garden_bridge" | "interior_structure" | "east_asian_roof" => {
-            Some("`ouranos_build_structure` (pass that name in `kind`)")
+            Some("`ouranix_build_structure` (pass that name in `kind`)")
         }
-        "capture_camera" | "render" | "render_view" | "screenshot" | "camera" | "ouranos_render_view" => {
-            Some("`ouranos_capture_camera`")
+        "capture_camera" | "render" | "render_view" | "screenshot" | "camera" | "ouranix_render_view" => {
+            Some("`ouranix_capture_camera`")
         }
         "audit" | "audit_enclosure" | "audit_floating" | "audit_interior" | "inspect" | "inspect_region" => {
-            Some("`ouranos_inspect_region`")
+            Some("`ouranix_inspect_region`")
         }
-        "export" | "export_world" | "export_litematic" | "litematic" => Some("`ouranos_export_world`"),
-        "undo" => Some("`ouranos_undo`"),
-        "redo" => Some("`ouranos_redo`"),
-        "terrain" | "sculpt_terrain" => Some("`ouranos_sculpt_terrain`"),
-        "resolve" | "resolve_world" | "auto_seal" => Some("`ouranos_resolve_world`"),
+        "export" | "export_world" | "export_litematic" | "litematic" => Some("`ouranix_export_world`"),
+        "undo" => Some("`ouranix_undo`"),
+        "redo" => Some("`ouranix_redo`"),
+        "terrain" | "sculpt_terrain" => Some("`ouranix_sculpt_terrain`"),
+        "resolve" | "resolve_world" | "auto_seal" => Some("`ouranix_resolve_world`"),
         _ => None,
     };
     if let Some(h) = alias_hint {
-        return format!("Unknown Ouranos tool '{}'. Did you mean {}? Call `tools/list` for all 49 tools.", raw_tool, h);
+        return format!("Unknown Ouranix tool '{}'. Did you mean {}? Call `tools/list` for all 49 tools.", raw_tool, h);
     }
     let manifest = tools_manifest();
     let mut scored: Vec<(f64, String)> = manifest
@@ -1631,8 +1631,8 @@ fn suggest_similar_tools(raw_tool: &str) -> String {
                 .filter_map(|t| t.get("name").and_then(|v| v.as_str()))
                 .map(|name| {
                     let nl = name.to_ascii_lowercase();
-                    let stripped = nl.strip_prefix("ouranos_").unwrap_or(&nl);
-                    let q_stripped = q.strip_prefix("ouranos_").unwrap_or(&q);
+                    let stripped = nl.strip_prefix("ouranix_").unwrap_or(&nl);
+                    let q_stripped = q.strip_prefix("ouranix_").unwrap_or(&q);
                     let d = edit_distance(q_stripped, stripped).min(edit_distance(&q, &nl)) as f64;
                     let max_len = q_stripped.len().max(stripped.len()).max(1) as f64;
                     let mut score = 1.0 - (d / max_len);
@@ -1647,10 +1647,10 @@ fn suggest_similar_tools(raw_tool: &str) -> String {
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     let top: Vec<String> = scored.into_iter().take(3).filter(|(s, _)| *s > 0.25).map(|(_, n)| format!("`{}`", n)).collect();
     if top.is_empty() {
-        format!("Unknown Ouranos tool '{}'. Call `tools/list` to inspect all 49 valid tool names.", raw_tool)
+        format!("Unknown Ouranix tool '{}'. Call `tools/list` to inspect all 49 valid tool names.", raw_tool)
     } else {
         format!(
-            "Unknown Ouranos tool '{}'. Did you mean: {}? Call `tools/list` for all 49 tools.",
+            "Unknown Ouranix tool '{}'. Did you mean: {}? Call `tools/list` for all 49 tools.",
             raw_tool,
             top.join(", ")
         )
@@ -1667,7 +1667,7 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
         ));
     };
     match tool {
-        "ouranos_fill_box" => {
+        "ouranix_fill_box" => {
             let missing_corners: Vec<&str> = ["x0", "y0", "z0", "x1", "y1", "z1"]
                 .into_iter()
                 .filter(|k| !obj.contains_key(*k))
@@ -1683,7 +1683,7 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
                     format!(" (unsupported coordinate keys: {:?})", bad_keys)
                 };
                 return Err(format!(
-                    "Invalid args for 'ouranos_fill_box': missing required corner keys {:?}{}. Example: {{\"x0\": -6, \"y0\": 64, \"z0\": -6, \"x1\": 6, \"y1\": 70, \"z1\": 6, \"block\": \"stone_bricks\"}}",
+                    "Invalid args for 'ouranix_fill_box': missing required corner keys {:?}{}. Example: {{\"x0\": -6, \"y0\": 64, \"z0\": -6, \"x1\": 6, \"y1\": 70, \"z1\": 6, \"block\": \"stone_bricks\"}}",
                     missing_corners, extra
                 ));
             }
@@ -1698,12 +1698,12 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
                     format!(" (use 'block' instead of {:?})", bad_blk)
                 };
                 return Err(format!(
-                    "Invalid args for 'ouranos_fill_box': missing required 'block'{}. Example: {{\"x0\": 0, \"y0\": 64, \"z0\": 0, \"x1\": 4, \"y1\": 68, \"z1\": 4, \"block\": \"oak_planks\"}}",
+                    "Invalid args for 'ouranix_fill_box': missing required 'block'{}. Example: {{\"x0\": 0, \"y0\": 64, \"z0\": 0, \"x1\": 4, \"y1\": 68, \"z1\": 4, \"block\": \"oak_planks\"}}",
                     extra
                 ));
             }
         }
-        "ouranos_set_blocks" => {
+        "ouranix_set_blocks" => {
             if !obj.contains_key("blocks") && !obj.contains_key("layers") {
                 let bad: Vec<&str> = ["voxels", "placements", "edits", "cells", "block"]
                     .into_iter()
@@ -1715,12 +1715,12 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
                     format!(" (found unsupported keys {:?})", bad)
                 };
                 return Err(format!(
-                    "Invalid args for 'ouranos_set_blocks': provide either 'blocks' or ASCII 'layers'{}. Example: {{\"blocks\": [{{\"x\": 0, \"y\": 64, \"z\": 0, \"block\": \"lantern\"}}]}}",
+                    "Invalid args for 'ouranix_set_blocks': provide either 'blocks' or ASCII 'layers'{}. Example: {{\"blocks\": [{{\"x\": 0, \"y\": 64, \"z\": 0, \"block\": \"lantern\"}}]}}",
                     extra
                 ));
             }
         }
-        "ouranos_build_structure" => {
+        "ouranix_build_structure" => {
             if obj.get("kind").and_then(|v| v.as_str()).map(|s| s.trim().is_empty()).unwrap_or(true) {
                 let bad: Vec<&str> = ["type", "structure", "structure_type", "preset", "mode"]
                     .into_iter()
@@ -1732,20 +1732,20 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
                     format!(" (use 'kind' instead of {:?})", bad)
                 };
                 return Err(format!(
-                    "Invalid args for 'ouranos_build_structure': missing required 'kind'{}. Popular kinds: east_asian_roof, parametric_roof, interior_structure, tree, garden_rock, waterfall, garden_path, garden_bridge, morphogen_spec, site_grounding, cga_facade. Example: {{\"kind\": \"tree\", \"species\": \"bonsai_pine\", \"x\": 0, \"y\": 64, \"z\": 0}}",
+                    "Invalid args for 'ouranix_build_structure': missing required 'kind'{}. Popular kinds: east_asian_roof, parametric_roof, interior_structure, tree, garden_rock, waterfall, garden_path, garden_bridge, morphogen_spec, site_grounding, cga_facade. Example: {{\"kind\": \"tree\", \"species\": \"bonsai_pine\", \"x\": 0, \"y\": 64, \"z\": 0}}",
                     extra
                 ));
             }
         }
-        "ouranos_build_blueprint" => {
+        "ouranix_build_blueprint" => {
             if !obj.contains_key("ops") {
                 return Err(
-                    "Invalid args for 'ouranos_build_blueprint': missing required 'ops' array. Example: {\"ops\": [{\"kind\": \"plinth\", \"cx\": 0, \"y\": 64, \"cz\": 0, \"rx\": 8, \"rz\": 8, \"h\": 2}]}"
+                    "Invalid args for 'ouranix_build_blueprint': missing required 'ops' array. Example: {\"ops\": [{\"kind\": \"plinth\", \"cx\": 0, \"y\": 64, \"cz\": 0, \"rx\": 8, \"rz\": 8, \"h\": 2}]}"
                         .to_string(),
                 );
             }
         }
-        "ouranos_replace_blocks" => {
+        "ouranix_replace_blocks" => {
             let solve_only = obj.get("solve_palette_only").and_then(|v| v.as_bool()).unwrap_or(false);
             let has_grad_mode = obj.contains_key("gradient_mode") || obj.contains_key("gradient_stops");
             let has_to = obj.contains_key("to") || obj.contains_key("to_palette");
@@ -1754,12 +1754,12 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
                 .any(|k| obj.contains_key(k));
             if !solve_only && !has_grad_mode && !has_to && has_bad {
                 return Err(
-                    "Invalid args for 'ouranos_replace_blocks': use 'from' and 'to' (or 'to_palette') instead of old/new/source/target. Example: {\"bounds\": [-10, 64, -10, 10, 80, 10], \"from\": \"stone_bricks\", \"to_palette\": [\"stone_bricks\", \"mossy_stone_bricks\", \"cracked_stone_bricks\"]}"
+                    "Invalid args for 'ouranix_replace_blocks': use 'from' and 'to' (or 'to_palette') instead of old/new/source/target. Example: {\"bounds\": [-10, 64, -10, 10, 80, 10], \"from\": \"stone_bricks\", \"to_palette\": [\"stone_bricks\", \"mossy_stone_bricks\", \"cracked_stone_bricks\"]}"
                         .to_string(),
                 );
             }
         }
-        "ouranos_inspect_region" => {
+        "ouranix_inspect_region" => {
             if !obj.contains_key("mode") {
                 let bad: Vec<&str> = ["action", "type", "audit", "kind"]
                     .into_iter()
@@ -1767,7 +1767,7 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
                     .collect();
                 if !bad.is_empty() {
                     return Err(format!(
-                        "Invalid args for 'ouranos_inspect_region': use 'mode' instead of {:?}. Valid modes: palette_stats, blocks, slice_2d, audit_floating, audit_micro, audit_interior, audit_enclosure, audit_chinese, audit_macro, audit_perception, text_audit, material_list. Example: {{\"mode\": \"audit_enclosure\"}}",
+                        "Invalid args for 'ouranix_inspect_region': use 'mode' instead of {:?}. Valid modes: palette_stats, blocks, slice_2d, audit_floating, audit_micro, audit_interior, audit_enclosure, audit_chinese, audit_macro, audit_perception, text_audit, material_list. Example: {{\"mode\": \"audit_enclosure\"}}",
                         bad
                     ));
                 }
@@ -1807,6 +1807,15 @@ fn enrich_tool_error(tool: &str, err: String) -> String {
     err
 }
 
+/// Normalize incoming MCP tool names: silently accepts legacy `ouranos_*` aliases as `ouranix_*`.
+pub fn canonical_tool_name(tool: &str) -> std::borrow::Cow<'_, str> {
+    if let Some(rest) = tool.strip_prefix("ouranos_") {
+        std::borrow::Cow::Owned(format!("ouranix_{}", rest))
+    } else {
+        std::borrow::Cow::Borrowed(tool)
+    }
+}
+
 pub async fn execute_tool_with_profile(
     state: Arc<AppState>,
     tool: &str,
@@ -1814,6 +1823,8 @@ pub async fn execute_tool_with_profile(
     query_world: Option<&str>,
     profile: crate::weak_mode::McpProfile,
 ) -> Result<Value, String> {
+    let canon = canonical_tool_name(tool);
+    let tool = canon.as_ref();
     if profile == crate::weak_mode::McpProfile::Full {
         return execute_tool(state, tool, args, query_world).await;
     }
@@ -1824,8 +1835,8 @@ pub async fn execute_tool_with_profile(
     let eff_args = crate::weak_mode::augment_weak_args(tool, args);
     let arg_world = eff_args.get("world_id").and_then(|v| v.as_str()).or(query_world);
 
-    // 2. Hard craft gate BEFORE `ouranos_export_world` (blocks flat grey boxes & floating caps!)
-    if tool == "ouranos_export_world" {
+    // 2. Hard craft gate BEFORE `ouranix_export_world` (blocks flat grey boxes & floating caps!)
+    if tool == "ouranix_export_world" {
         let wf = state.workflows.get_or_create(arg_world, None);
         let gate_res = {
             let w = wf.world.read();
@@ -1836,7 +1847,7 @@ pub async fn execute_tool_with_profile(
         }
     }
 
-    // 3. Execute standard tool cleanly through Ouranos core
+    // 3. Execute standard tool cleanly through Ouranix core
     let mut res = execute_tool(state.clone(), tool, &eff_args, query_world).await?;
 
     // 4. Record 6-stage craft progress & piggyback compact `_weak_coach` with live `bounds` + next call!
@@ -1844,7 +1855,7 @@ pub async fn execute_tool_with_profile(
     {
         let w = wf.world.read();
         crate::weak_mode::record_weak_progress(&w, &wf.id, tool, &eff_args, &res);
-        if tool != "ouranos_list_worlds" && tool != "ouranos_delete_world" {
+        if tool != "ouranix_list_worlds" && tool != "ouranix_delete_world" {
             crate::weak_mode::attach_weak_coach(&w, &wf.id, &mut res);
         }
     }
@@ -1857,12 +1868,14 @@ pub async fn execute_tool(
     args: &Value,
     query_world: Option<&str>,
 ) -> Result<Value, String> {
+    let canon = canonical_tool_name(tool);
+    let tool = canon.as_ref();
     if let Err(pitfall_err) = validate_common_arg_pitfalls(tool, args) {
         return Err(pitfall_err);
     }
 
     let arg_world = args.get("world_id").and_then(|v| v.as_str()).or(query_world);
-    if tool == "ouranos_capture_camera" {
+    if tool == "ouranix_capture_camera" {
         if let Some((wid, rev, saved_path)) = check_capture_dedup(&state, arg_world, args) {
             return Ok(json!({
                 "content": [{
@@ -1885,7 +1898,7 @@ pub async fn execute_tool(
 
     match execute_tool_inner(state.clone(), tool, args, query_world).await {
         Ok(res) => {
-            if tool == "ouranos_capture_camera" {
+            if tool == "ouranix_capture_camera" {
                 record_capture_dedup(&state, arg_world, args, &res);
             }
             Ok(res)
@@ -1910,20 +1923,20 @@ async fn execute_tool_inner(
     let agent_id = args.get("agent_id").and_then(|v| v.as_str());
 
     match tool {
-        "ouranos_list_worlds" => {
+        "ouranix_list_worlds" => {
             let list = state.workflows.list_summaries();
             let active = state.workflows.active_id.read().clone();
             Ok(text_ok(json!({
                 "active_id": active,
-                "artismix_url": format!("http://127.0.0.1:{}", state.port),
+                "ouranix_url": format!("http://127.0.0.1:{}", state.port),
                 "workflows": list
             })))
         }
-        "ouranos_save_world" => {
+        "ouranix_save_world" => {
             let meta = state.workflows.save_workflow(arg_world)?;
             Ok(text_ok(json!({ "ok": true, "saved": meta })))
         }
-        "ouranos_load_world" => {
+        "ouranix_load_world" => {
             let wid = arg_world.ok_or("Missing required 'world_id'")?;
             let (wf, dirty) = state.workflows.load_workflow(wid)?;
             let _ = state.workflows.set_active(&wf.id);
@@ -1935,22 +1948,22 @@ async fn execute_tool_inner(
             broadcast_workflow_dirty(&state, &wf, dirty, "已加载保存快照");
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "world": info })))
         }
-        "ouranos_delete_world" => {
+        "ouranix_delete_world" => {
             let wid = arg_world.ok_or("Missing required 'world_id'")?;
             state.workflows.delete_workflow(wid)?;
             Ok(text_ok(json!({ "ok": true, "deleted": wid })))
         }
-        "ouranos_world_info" => {
+        "ouranix_world_info" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let w = wf.world.read();
             let mut info = serde_json::to_value(w.info()).unwrap();
             info["world_id"] = json!(wf.id);
-            info["artismix_url"] = json!(format!("http://127.0.0.1:{}", state.port));
+            info["ouranix_url"] = json!(format!("http://127.0.0.1:{}", state.port));
             info["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap();
             Ok(text_ok(info))
         }
-        "ouranos_new_world" => {
-            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("Ouranos_Realm").to_string();
+        "ouranix_new_world" => {
+            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("Ouranix_Realm").to_string();
             let min_y = args.get("min_y").and_then(|v| v.as_i64()).unwrap_or(-64) as i32;
             let max_y = args.get("max_y").and_then(|v| v.as_i64()).unwrap_or(1023) as i32;
             let activate = args.get("activate").and_then(|v| v.as_bool()).unwrap_or(true);
@@ -1992,7 +2005,7 @@ async fn execute_tool_inner(
             out["world_id"] = json!(wf.id);
             Ok(text_ok(out))
         }
-        "ouranos_sculpt_terrain" => {
+        "ouranix_sculpt_terrain" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let dirty = {
                 let mut w = wf.world.write();
@@ -2004,7 +2017,7 @@ async fn execute_tool_inner(
             let info = wf.world.read().info();
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "world": info })))
         }
-        "ouranos_erode_terrain" => {
+        "ouranix_erode_terrain" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (rep, dirty) = {
                 let mut w = wf.world.write();
@@ -2016,7 +2029,7 @@ async fn execute_tool_inner(
             }
             Ok(text_ok(rep))
         }
-        "ouranos_get_annotations" => {
+        "ouranix_get_annotations" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let inc_res = args.get("include_resolved").and_then(|v| v.as_bool()).unwrap_or(false);
             let w = wf.world.read();
@@ -2050,7 +2063,7 @@ async fn execute_tool_inner(
                 .collect();
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "count": items.len(), "annotations": items })))
         }
-        "ouranos_resolve_annotation" => {
+        "ouranix_resolve_annotation" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let target_id = args.get("id").and_then(|v| v.as_str());
             let resolve_all = args.get("resolve_all").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -2083,7 +2096,7 @@ async fn execute_tool_inner(
             ));
             Ok(text_ok(json!({ "ok": true, "updated": changed, "remaining_unresolved": all.iter().filter(|a| !a.resolved).count() })))
         }
-        "ouranos_terrain_brush" => {
+        "ouranix_terrain_brush" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("raise");
             let dirty = {
@@ -2095,7 +2108,7 @@ async fn execute_tool_inner(
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("地形笔刷 {}", mode));
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "mode": mode, "dirty_chunks": n })))
         }
-        "ouranos_sculpt_curve" => {
+        "ouranix_sculpt_curve" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let ct = args.get("curve_type").and_then(|v| v.as_str()).unwrap_or("catmull_rom");
             let dirty = {
@@ -2107,7 +2120,7 @@ async fn execute_tool_inner(
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("参数曲线雕刻 {}", ct));
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "curve_type": ct, "dirty_chunks": n })))
         }
-        "ouranos_build_rotated" => {
+        "ouranix_build_rotated" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("hollow_box");
             let dirty = {
@@ -2119,7 +2132,7 @@ async fn execute_tool_inner(
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("旋转构筑 {}", kind));
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "kind": kind, "dirty_chunks": n })))
         }
-        "ouranos_template" => {
+        "ouranix_template" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let act = args
                 .get("action")
@@ -2383,7 +2396,7 @@ async fn execute_tool_inner(
                         Some(used_seed),
                     );
 
-                    // v1.1.2 Default-ON zero-word-pool prompt chunk slot perturbation (override via `perturb_prompt=false` or Artismix slider)
+                    // v1.1.2 Default-ON zero-word-pool prompt chunk slot perturbation (override via `perturb_prompt=false` or Ouranix Studio slider)
                     let mut p_cfg = state.prompt_perturb.read().clone();
                     if let Some(en) = args.get("perturb_prompt").and_then(|v| v.as_bool()) {
                         p_cfg.enabled = en;
@@ -2852,7 +2865,7 @@ async fn execute_tool_inner(
                         .get("pack_name")
                         .or_else(|| args.get("name"))
                         .and_then(|v| v.as_str())
-                        .unwrap_or("ouranos_assets");
+                        .unwrap_or("ouranix_assets");
                     let cat = args
                         .get("tree_path")
                         .or_else(|| args.get("category"))
@@ -3521,7 +3534,7 @@ async fn execute_tool_inner(
                 }
             }
         }
-        "ouranos_eval_sculpt" => {
+        "ouranix_eval_sculpt" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (rep, dirty) = ops_geom::op_eval_sculpt(&wf.world, args, agent_id)?;
             if !dirty.is_empty() {
@@ -3529,7 +3542,7 @@ async fn execute_tool_inner(
             }
             Ok(text_ok(serde_json::to_value(rep).unwrap()))
         }
-        "ouranos_set_biome" => {
+        "ouranix_set_biome" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (rep, dirty) = {
                 let mut w = wf.world.write();
@@ -3540,7 +3553,7 @@ async fn execute_tool_inner(
             }
             Ok(text_ok(rep))
         }
-        "ouranos_resolve_world" => {
+        "ouranix_resolve_world" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let bounds = args.get("bounds").and_then(|v| v.as_array()).and_then(|a| {
                 if a.len() == 6 {
@@ -3580,7 +3593,7 @@ async fn execute_tool_inner(
             }
             Ok(text_ok(serde_json::to_value(rep).unwrap()))
         }
-        "ouranos_claim_region" => {
+        "ouranix_claim_region" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (lock, all_locks) = {
                 let mut w = wf.world.write();
@@ -3593,7 +3606,7 @@ async fn execute_tool_inner(
             ));
             Ok(text_ok(json!({ "ok": true, "region": lock })))
         }
-        "ouranos_release_region" => {
+        "ouranix_release_region" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let rid = args.get("region_id").and_then(|v| v.as_str());
             let (removed, all_locks) = {
@@ -3616,12 +3629,12 @@ async fn execute_tool_inner(
             ));
             Ok(text_ok(json!({ "ok": true, "released": removed, "remaining": all_locks.len() })))
         }
-        "ouranos_list_regions" => {
+        "ouranix_list_regions" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let locks: Vec<_> = wf.world.read().region_locks.values().cloned().collect();
             Ok(text_ok(json!({ "world_id": wf.id, "regions": locks })))
         }
-        "ouranos_sky_island" => {
+        "ouranix_sky_island" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let dirty = {
                 let mut w = wf.world.write();
@@ -3633,7 +3646,7 @@ async fn execute_tool_inner(
             let info = wf.world.read().info();
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "world": info })))
         }
-        "ouranos_fill_box" => {
+        "ouranix_fill_box" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let dirty = {
                 let mut w = wf.world.write();
@@ -3644,7 +3657,7 @@ async fn execute_tool_inner(
             broadcast_workflow_dirty(&state, &wf, dirty, "区域体块编辑");
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n })))
         }
-        "ouranos_set_blocks" => {
+        "ouranix_set_blocks" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (dirty, sv_stats) = {
                 let mut w = wf.world.write();
@@ -3659,7 +3672,7 @@ async fn execute_tool_inner(
             }
             Ok(text_ok(out))
         }
-        "ouranos_replace_blocks" => {
+        "ouranix_replace_blocks" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (rep, dirty) = {
                 let mut w = wf.world.write();
@@ -3671,7 +3684,7 @@ async fn execute_tool_inner(
             }
             Ok(text_ok(rep))
         }
-        "ouranos_inspect_region" => {
+        "ouranix_inspect_region" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             if args.get("mode").and_then(|v| v.as_str()).map(|s| s.eq_ignore_ascii_case("audit_craft")).unwrap_or(false) {
                 let rep = {
@@ -3704,7 +3717,7 @@ async fn execute_tool_inner(
             }
             Ok(text_ok(rep))
         }
-        "ouranos_set_block_entity" => {
+        "ouranix_set_block_entity" => {
             // Action 1: List all saved/registered custom heads (zero hardcoded presets!) + 2-layer craft guide
             if args.get("action").and_then(|v| v.as_str()).map(|s| s.trim().eq_ignore_ascii_case("list_heads")).unwrap_or(false) {
                 let saved: Vec<Value> = {
@@ -3774,7 +3787,7 @@ async fn execute_tool_inner(
 
             let raw_entries: Vec<&Value> = if let Some(arr) = args.get("entries").and_then(|v| v.as_array()) {
                 if arr.is_empty() {
-                    return Err("ouranos_set_block_entity 'entries' array cannot be empty".into());
+                    return Err("ouranix_set_block_entity 'entries' array cannot be empty".into());
                 }
                 arr.iter().collect()
             } else {
@@ -3978,7 +3991,7 @@ async fn execute_tool_inner(
                     }
                 }
 
-                // 2. Sync dynamic atlas + custom heads into ALL worlds & Artismix WebGL2!
+                // 2. Sync dynamic atlas + custom heads into ALL worlds & Ouranix Studio WebGL2!
                 let (grid_cols, atlas_version) = if atlas_changed {
                     state.workflows.sync_all_worlds_with_mods()
                 } else {
@@ -4005,9 +4018,9 @@ async fn execute_tool_inner(
                     w.begin_tx("custom_head", false);
                     for pl in &placements {
                         let spec = if pl.is_wall {
-                            format!("minecraft:player_wall_head[facing={},ouranos_head={}]", pl.facing, pl.head_id)
+                            format!("minecraft:player_wall_head[facing={},ouranix_head={}]", pl.facing, pl.head_id)
                         } else {
-                            format!("minecraft:player_head[rotation={},ouranos_head={}]", pl.rotation & 15, pl.head_id)
+                            format!("minecraft:player_head[rotation={},ouranix_head={}]", pl.rotation & 15, pl.head_id)
                         };
                         let bid = w.palette.get_or_insert(&spec);
                         w.set_id(pl.x, pl.y, pl.z, bid);
@@ -4087,7 +4100,7 @@ async fn execute_tool_inner(
                 Ok(text_ok(rep))
             }
         }
-        "ouranos_build_structure" => {
+        "ouranix_build_structure" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("hall_box").to_string();
             let (dirty, details) = {
@@ -4104,7 +4117,7 @@ async fn execute_tool_inner(
             }
             Ok(text_ok(out))
         }
-        "ouranos_build_blueprint" => {
+        "ouranix_build_blueprint" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("蓝图建筑").to_string();
             let dirty = {
@@ -4116,7 +4129,7 @@ async fn execute_tool_inner(
             let info = wf.world.read().info();
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "title": title, "dirty_chunks": n, "world": info })))
         }
-        "ouranos_scatter_forest" => {
+        "ouranix_scatter_forest" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let dirty = {
                 let mut w = wf.world.write();
@@ -4127,7 +4140,7 @@ async fn execute_tool_inner(
             broadcast_workflow_dirty(&state, &wf, dirty, "种植定制生态林");
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n })))
         }
-        "ouranos_query_surface" => {
+        "ouranix_query_surface" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let cx = args.get("cx").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             let cz = args.get("cz").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
@@ -4148,7 +4161,7 @@ async fn execute_tool_inner(
             }
             Ok(text_ok(json!({ "world_id": wf.id, "center_y": w.surface_y(cx, cz, None), "samples": samples })))
         }
-        "ouranos_undo" => {
+        "ouranix_undo" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (res, all_displays, info) = {
                 let mut w = wf.world.write();
@@ -4173,7 +4186,7 @@ async fn execute_tool_inner(
                 None => Ok(text_ok(json!({ "ok": false, "message": "Nothing to undo" }))),
             }
         }
-        "ouranos_redo" => {
+        "ouranix_redo" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (res, all_displays, info) = {
                 let mut w = wf.world.write();
@@ -4198,7 +4211,7 @@ async fn execute_tool_inner(
                 None => Ok(text_ok(json!({ "ok": false, "message": "Nothing to redo" }))),
             }
         }
-        "ouranos_capture_camera" => {
+        "ouranix_capture_camera" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let fov = args.get("fov").and_then(|v| v.as_f64()).unwrap_or(54.0) as f32;
             let width = args.get("width").and_then(|v| v.as_u64()).unwrap_or(960) as u32;
@@ -5100,7 +5113,7 @@ async fn execute_tool_inner(
                         "world_id": wf.id,
                         "job_id": jid,
                         "job": init_status,
-                        "next_step": "Poll ouranos_capture_camera(preset='studio_status', job_id=...) until job.status == 'done' (or 'error')."
+                        "next_step": "Poll ouranix_capture_camera(preset='studio_status', job_id=...) until job.status == 'done' (or 'error')."
                     })));
                 }
 
@@ -5370,7 +5383,7 @@ async fn execute_tool_inner(
                 ]
             }))
         }
-        "ouranos_apply_voxel_bin" => {
+        "ouranix_apply_voxel_bin" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let path_s = args.get("path").and_then(|v| v.as_str()).ok_or("Missing required 'path'")?;
             let label = args.get("label").and_then(|v| v.as_str()).unwrap_or("高精程序化雕刻");
@@ -5383,7 +5396,7 @@ async fn execute_tool_inner(
             let info = wf.world.read().info();
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "report": rep, "world": info })))
         }
-        "ouranos_import_world" => {
+        "ouranix_import_world" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let path_s = args.get("path").and_then(|v| v.as_str()).ok_or("Missing required 'path'")?;
             let clear_first = args.get("clear_first").and_then(|v| v.as_bool()).unwrap_or(true);
@@ -5441,7 +5454,7 @@ async fn execute_tool_inner(
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("导入 {}", rep.format));
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "report": rep, "world": info })))
         }
-        "ouranos_focus_viewport" => {
+        "ouranix_focus_viewport" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let cam = args.get("cam").cloned().unwrap_or(json!([80, 110, 80]));
             let look_at = args.get("look_at").cloned().unwrap_or(json!([0, 72, 0]));
@@ -5450,7 +5463,7 @@ async fn execute_tool_inner(
             ));
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "cam": cam, "look_at": look_at })))
         }
-        "ouranos_survey_map" => {
+        "ouranix_survey_map" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let rep = {
                 let w = wf.world.read();
@@ -5458,7 +5471,7 @@ async fn execute_tool_inner(
             };
             Ok(text_ok(rep))
         }
-        "ouranos_set_mc_version" => {
+        "ouranix_set_mc_version" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let ver_s = args
                 .get("mc_version")
@@ -5501,7 +5514,7 @@ async fn execute_tool_inner(
                 "world": info
             })))
         }
-        "ouranos_build_mapart" => {
+        "ouranix_build_mapart" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let path_s = args.get("path").and_then(|v| v.as_str()).ok_or("Missing required 'path'")?;
             let img_bytes = fs::read(path_s).map_err(|e| format!("Failed to read image {}: {}", path_s, e))?;
@@ -5579,7 +5592,7 @@ async fn execute_tool_inner(
                 ]
             }))
         }
-        "ouranos_export_schem" => {
+        "ouranix_export_schem" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let name_ov = args.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ver_ov = match args.get("mc_version").and_then(|v| v.as_str()) {
@@ -5616,7 +5629,7 @@ async fn execute_tool_inner(
             };
             Ok(text_ok(serde_json::to_value(res).unwrap()))
         }
-        "ouranos_export_litematic" => {
+        "ouranix_export_litematic" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let name_ov = args.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ver_ov = match args.get("mc_version").and_then(|v| v.as_str()) {
@@ -5654,7 +5667,7 @@ async fn execute_tool_inner(
             };
             Ok(text_ok(serde_json::to_value(res).unwrap()))
         }
-        "ouranos_export_schematic" => {
+        "ouranix_export_schematic" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let name_ov = args.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
             let bounds = args.get("bounds").and_then(|v| v.as_array()).and_then(|a| {
@@ -5677,7 +5690,7 @@ async fn execute_tool_inner(
             };
             Ok(text_ok(serde_json::to_value(res).unwrap()))
         }
-        "ouranos_export_world" => {
+        "ouranix_export_world" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let name_ov = args.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ver_ov = match args.get("mc_version").and_then(|v| v.as_str()) {
@@ -5860,7 +5873,7 @@ async fn execute_tool_inner(
             ));
             Ok(text_ok(serde_json::to_value(res).unwrap()))
         }
-        "ouranos_import_mod" => {
+        "ouranix_import_mod" => {
             let action = args
                 .get("action")
                 .and_then(|v| v.as_str())
@@ -5964,7 +5977,7 @@ async fn execute_tool_inner(
                         "download_url": format!("/api/resource_pack/download/{}", report.pack_filename),
                         "atlas_grid_cols": grid_cols,
                         "atlas_version": atlas_version,
-                        "tip": "Hot-reloaded live across Artismix WebGL2, GPU Render Studio, and GLB/HTML! Drop the saved `.zip` into `.minecraft/resourcepacks/` to see the exact same AI-painted textures in Minecraft Java Edition. Call `ouranos_import_mod(action='activate_resource_pack', filename='')` anytime to restore pure vanilla 16×."
+                        "tip": "Hot-reloaded live across Ouranix Studio WebGL2, GPU Render Studio, and GLB/HTML! Drop the saved `.zip` into `.minecraft/resourcepacks/` to see the exact same AI-painted textures in Minecraft Java Edition. Call `ouranix_import_mod(action='activate_resource_pack', filename='')` anytime to restore pure vanilla 16×."
                     });
 
                     let want_preview = args.get("preview").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -6028,10 +6041,10 @@ async fn execute_tool_inner(
                 "total_mod_blocks": total_mod_blocks,
                 "atlas_grid_cols": grid_cols,
                 "atlas_version": atlas_version,
-                "tip": "Use `ouranos_list_mod_blocks` to search exact modded block IDs & valid blockstate properties, then visually inspect 1..32 candidate blocks BEFORE placing them via `ouranos_capture_camera(preset='render_block_states', states=[...])`!"
+                "tip": "Use `ouranix_list_mod_blocks` to search exact modded block IDs & valid blockstate properties, then visually inspect 1..32 candidate blocks BEFORE placing them via `ouranix_capture_camera(preset='render_block_states', states=[...])`!"
             })))
         }
-        "ouranos_list_mods" => {
+        "ouranix_list_mods" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let cur_ver = wf.world.read().mc_version.as_str().to_string();
             let m = state.mods.read();
@@ -6071,7 +6084,7 @@ async fn execute_tool_inner(
                 "mods": mods_view,
             })))
         }
-        "ouranos_list_mod_blocks" => {
+        "ouranix_list_mod_blocks" => {
             let ns = args.get("namespace").and_then(|v| v.as_str());
             let q = args.get("query").and_then(|v| v.as_str());
             let sh = args.get("shape").and_then(|v| v.as_str());
@@ -6220,7 +6233,7 @@ async fn execute_tool_inner(
                 Ok(text_ok(res))
             }
         }
-        "ouranos_spawn_display_entities" => {
+        "ouranix_spawn_display_entities" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let raw_list: Vec<&Value> = if let Some(arr) = args.get("entries").and_then(|v| v.as_array()) {
                 arr.iter().take(500).collect()
@@ -6294,7 +6307,7 @@ async fn execute_tool_inner(
                             .and_then(|v| v.as_str())
                             .unwrap_or("minecraft:gold_block");
                         let (norm, _) = w.palette.normalize_spec(raw_b);
-                        // Ensure block is registered in world palette so raycast & Artismix can look up its exact tile!
+                        // Ensure block is registered in world palette so raycast & Ouranix Studio can look up its exact tile!
                         let _ = w.palette.get_or_insert(&norm);
                         norm
                     } else {
@@ -6413,7 +6426,7 @@ async fn execute_tool_inner(
                 "spawned_ids": spawned.iter().map(|d| d.id.clone()).collect::<Vec<_>>(),
             })))
         }
-        "ouranos_list_display_entities" => {
+        "ouranix_list_display_entities" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let tag_f = args.get("tag").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
             let w = wf.world.read();
@@ -6430,7 +6443,7 @@ async fn execute_tool_inner(
                 "display_entities": list,
             })))
         }
-        "ouranos_clear_display_entities" => {
+        "ouranix_clear_display_entities" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let id_f = args.get("id").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
             let tag_f = args.get("tag").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
@@ -6521,7 +6534,7 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
-            let tmp = std::env::temp_dir().join("ouranos_test_mcp_universal");
+            let tmp = std::env::temp_dir().join("ouranix_test_mcp_universal");
             let _ = std::fs::remove_dir_all(&tmp);
             let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
@@ -6538,8 +6551,8 @@ mod tests {
                 mods,
                 library: lib,
                 prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranosUserConfig::default())),
-                config_path: tmp.join("ouranos_config.json"),
+                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranixUserConfig::default())),
+                config_path: tmp.join("ouranix_config.json"),
                 sse_sessions: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 studio_jobs: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 assets_dir: assets,
@@ -6610,7 +6623,7 @@ mod tests {
                 s.read_to_end(&mut raw).await.unwrap();
                 let txt = String::from_utf8_lossy(&raw);
                 assert!(txt.contains("200 OK"));
-                assert!(txt.to_lowercase().contains("mcp-session-id: ouranos-"), "Missing Mcp-Session-Id header: {}", txt);
+                assert!(txt.to_lowercase().contains("mcp-session-id: ouranix-"), "Missing Mcp-Session-Id header: {}", txt);
                 assert!(txt.to_lowercase().contains("mcp-protocol-version: 2025-06-18"), "Missing negotiated protocol header: {}", txt);
             }
             // 3c. Legacy SSE GET /sse -> receives `endpoint` -> POST /messages?sessionId=... -> receives `message` on SSE!
@@ -6669,7 +6682,7 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
-            let tmp = std::env::temp_dir().join("ouranos_test_v114_dx_upgrades");
+            let tmp = std::env::temp_dir().join("ouranix_test_v114_dx_upgrades");
             let _ = std::fs::remove_dir_all(&tmp);
             let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
@@ -6686,8 +6699,8 @@ mod tests {
                 mods,
                 library: lib,
                 prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranosUserConfig::default())),
-                config_path: tmp.join("ouranos_config.json"),
+                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranixUserConfig::default())),
+                config_path: tmp.join("ouranix_config.json"),
                 sse_sessions: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 studio_jobs: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 assets_dir: assets,
@@ -6701,14 +6714,14 @@ mod tests {
 
             // 1. Unknown tool -> actionable suggestion
             let e_unk = execute_tool(st.clone(), "fill_box", &json!({}), None).await.unwrap_err();
-            assert!(e_unk.contains("ouranos_fill_box"), "Should suggest ouranos_fill_box: {}", e_unk);
+            assert!(e_unk.contains("ouranix_fill_box"), "Should suggest ouranix_fill_box: {}", e_unk);
             let e_tree = execute_tool(st.clone(), "build_tree", &json!({}), None).await.unwrap_err();
-            assert!(e_tree.contains("ouranos_build_structure") && e_tree.contains("tree"), "Got: {}", e_tree);
+            assert!(e_tree.contains("ouranix_build_structure") && e_tree.contains("tree"), "Got: {}", e_tree);
 
             // 2. Hallucinated fill_box min/max -> caught with copy-pasteable Example (instead of silent 1x1 at origin!)
             let e_box = execute_tool(
                 st.clone(),
-                "ouranos_fill_box",
+                "ouranix_fill_box",
                 &json!({ "world_id": "dx_test", "min": [0, 64, 0], "max": [4, 68, 4], "material": "oak_planks" }),
                 None,
             )
@@ -6719,7 +6732,7 @@ mod tests {
             // 3. Valid fill_box succeeds normally
             let ok_box = execute_tool(
                 st.clone(),
-                "ouranos_fill_box",
+                "ouranix_fill_box",
                 &json!({ "world_id": "dx_test", "x0": -3, "y0": 64, "z0": -3, "x1": 3, "y1": 68, "z1": 3, "block": "stone_bricks" }),
                 None,
             )
@@ -6730,7 +6743,7 @@ mod tests {
             // 4. First capture returns real PNG; immediate identical repeat returns deduplicated JSON!
             let c1 = execute_tool(
                 st.clone(),
-                "ouranos_capture_camera",
+                "ouranix_capture_camera",
                 &json!({ "world_id": "dx_test", "preset": "auto", "width": 160, "height": 120 }),
                 None,
             )
@@ -6740,7 +6753,7 @@ mod tests {
 
             let c2 = execute_tool(
                 st.clone(),
-                "ouranos_capture_camera",
+                "ouranix_capture_camera",
                 &json!({ "world_id": "dx_test", "width": 120 + 40, "height": 120, "preset": "auto", "label": "second_try" }),
                 None,
             )
@@ -6752,7 +6765,7 @@ mod tests {
             // 5. force_render=true bypasses deduplication
             let c3 = execute_tool(
                 st.clone(),
-                "ouranos_capture_camera",
+                "ouranix_capture_camera",
                 &json!({ "world_id": "dx_test", "preset": "auto", "width": 160, "height": 120, "force_render": true }),
                 None,
             )
@@ -6763,7 +6776,7 @@ mod tests {
             // 6. Editing 1 block bumps world.revision -> automatically invalidates dedup cache!
             let _ = execute_tool(
                 st.clone(),
-                "ouranos_set_blocks",
+                "ouranix_set_blocks",
                 &json!({ "world_id": "dx_test", "blocks": [{ "x": 0, "y": 69, "z": 0, "block": "lantern" }] }),
                 None,
             )
@@ -6771,7 +6784,7 @@ mod tests {
             .unwrap();
             let c4 = execute_tool(
                 st.clone(),
-                "ouranos_capture_camera",
+                "ouranix_capture_camera",
                 &json!({ "world_id": "dx_test", "preset": "auto", "width": 160, "height": 120 }),
                 None,
             )
@@ -6788,7 +6801,7 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
-            let tmp = std::env::temp_dir().join("ouranos_test_v120_weak_profile");
+            let tmp = std::env::temp_dir().join("ouranix_test_v120_weak_profile");
             let _ = std::fs::remove_dir_all(&tmp);
             let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
@@ -6805,8 +6818,8 @@ mod tests {
                 mods,
                 library: lib,
                 prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranosUserConfig::default())),
-                config_path: tmp.join("ouranos_config.json"),
+                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranixUserConfig::default())),
+                config_path: tmp.join("ouranix_config.json"),
                 sse_sessions: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 studio_jobs: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 assets_dir: assets,
@@ -6844,7 +6857,7 @@ mod tests {
             // 3. In Weak profile, building only a flat box gets `_weak_coach` AND blocks export!
             let r_box = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_fill_box",
+                "ouranix_fill_box",
                 &json!({ "world_id": "wk1", "x0": -6, "y0": 64, "z0": -6, "x1": 6, "y1": 74, "z1": 6, "block": "stone_bricks", "hollow": true }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6855,7 +6868,7 @@ mod tests {
 
             let r_exp_blocked = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_export_world",
+                "ouranix_export_world",
                 &json!({ "world_id": "wk1", "format": "litematic", "name": "blocked_box" }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6871,7 +6884,7 @@ mod tests {
             // 4. Full profile export on same world is NEVER blocked (zero interference with flagship!)
             let r_exp_full = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_export_world",
+                "ouranix_export_world",
                 &json!({ "world_id": "wk1", "format": "litematic", "name": "flagship_ok" }),
                 None,
                 crate::weak_mode::McpProfile::Full,
@@ -6886,7 +6899,7 @@ mod tests {
             // 5. Completing all 6 Weak Mode stages -> audit_craft PASS -> export ALLOWED!
             let _ = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_new_world",
+                "ouranix_new_world",
                 &json!({ "world_id": "wk2", "name": "WeakCastle" }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6895,7 +6908,7 @@ mod tests {
             .unwrap();
             let _ = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_sculpt_terrain",
+                "ouranix_sculpt_terrain",
                 &json!({ "world_id": "wk2", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63 }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6904,7 +6917,7 @@ mod tests {
             .unwrap();
             let _ = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_build_structure",
+                "ouranix_build_structure",
                 &json!({ "world_id": "wk2", "kind": "hall_box", "style": "medieval", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 13, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks" }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6913,7 +6926,7 @@ mod tests {
             .unwrap();
             let _ = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_replace_blocks",
+                "ouranix_replace_blocks",
                 &json!({ "world_id": "wk2", "from": "stone_bricks", "to_palette": ["deepslate_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "stone_bricks", "andesite"], "gradient_mode": "macro_tripartite", "only_exposed": true, "exclude_gravity": true, "bounds": [-12, 64, -12, 12, 82, 12] }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6922,7 +6935,7 @@ mod tests {
             .unwrap();
             let _ = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_build_structure",
+                "ouranix_build_structure",
                 &json!({ "world_id": "wk2", "kind": "tree", "species": "oak", "x": -14, "y": 64, "z": 12, "h": 10 }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6931,7 +6944,7 @@ mod tests {
             .unwrap();
             let _ = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_resolve_world",
+                "ouranix_resolve_world",
                 &json!({ "world_id": "wk2" }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6940,7 +6953,7 @@ mod tests {
             .unwrap();
             let _ = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_inspect_region",
+                "ouranix_inspect_region",
                 &json!({ "world_id": "wk2", "mode": "audit_floating", "auto_remove_max_size": 12 }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6949,7 +6962,7 @@ mod tests {
             .unwrap();
             let r_audit = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_inspect_region",
+                "ouranix_inspect_region",
                 &json!({ "world_id": "wk2" }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6963,7 +6976,7 @@ mod tests {
             );
             let r_exp_ok = execute_tool_with_profile(
                 st.clone(),
-                "ouranos_export_world",
+                "ouranix_export_world",
                 &json!({ "world_id": "wk2", "format": "litematic", "name": "weak_castle_ok" }),
                 None,
                 crate::weak_mode::McpProfile::Weak,
@@ -6985,7 +6998,7 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
             let tmp = std::env::temp_dir().join(format!(
-                "ouranos_abba_test_{}",
+                "ouranix_abba_test_{}",
                 crate::projects::now_unix()
             ));
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
@@ -7004,8 +7017,8 @@ mod tests {
                 mods,
                 library: lib,
                 prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranosUserConfig::default())),
-                config_path: tmp.join("ouranos_config.json"),
+                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranixUserConfig::default())),
+                config_path: tmp.join("ouranix_config.json"),
                 sse_sessions: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 studio_jobs: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 assets_dir: assets,
@@ -7020,7 +7033,7 @@ mod tests {
             // Seed world with a small solid block and save initial asset so paste/scatter has a real target
             execute_tool(
                 st.clone(),
-                "ouranos_fill_box",
+                "ouranix_fill_box",
                 &json!({ "world_id": "abba_w", "x0": 0, "y0": 64, "z0": 0, "x1": 3, "y1": 67, "z1": 3, "block": "stone_bricks" }),
                 None,
             )
@@ -7028,7 +7041,7 @@ mod tests {
             .unwrap();
             execute_tool(
                 st.clone(),
-                "ouranos_template",
+                "ouranix_template",
                 &json!({ "world_id": "abba_w", "action": "save", "id": "abba_cube", "bounds": [0, 64, 0, 3, 67, 3] }),
                 None,
             )
@@ -7043,7 +7056,7 @@ mod tests {
                     handles.push(tokio::spawn(async move {
                         let _ = execute_tool(
                             s1,
-                            "ouranos_template",
+                            "ouranix_template",
                             &json!({ "world_id": "abba_w", "action": "save", "id": format!("abba_s_{}", i), "bounds": [0, 64, 0, 3, 67, 3] }),
                             None,
                         )
@@ -7053,7 +7066,7 @@ mod tests {
                     handles.push(tokio::spawn(async move {
                         let _ = execute_tool(
                             s2,
-                            "ouranos_template",
+                            "ouranix_template",
                             &json!({ "world_id": "abba_w", "action": "paste", "id": "abba_cube", "x": 10 + i * 5, "y": 64, "z": 0 }),
                             None,
                         )

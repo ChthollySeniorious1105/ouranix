@@ -547,7 +547,7 @@ fn cpu_erode_heightmap(heights: &mut [f32], w: usize, d: usize, droplets: u32, s
     deposit_map
 }
 
-/// Import any grayscale / WorldPainter / real-world DEM heightmap image into Ouranos as stratified 3D terrain!
+/// Import any grayscale / WorldPainter / real-world DEM heightmap image into Ouranix as stratified 3D terrain!
 pub fn import_heightmap_png_to_world(
     w: &mut World,
     img_bytes: &[u8],

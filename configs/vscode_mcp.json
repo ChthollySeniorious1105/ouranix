@@ -1,6 +1,6 @@
 {
   "servers": {
-    "ouranos": {
+    "ouranix": {
       "type": "http",
       "url": "http://127.0.0.1:7860/mcp"
     }

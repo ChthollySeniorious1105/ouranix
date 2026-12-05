@@ -1,11 +1,11 @@
 [package]
-name = "ouranos"
+name = "ouranix"
 version = "1.2.4"
 edition = "2024"
-description = "Ouranos v1.2.4 Pro — Flagship 49-Tool MCP + Alive-Silhouette Pure-TCP Weak Engine (`:7861`) + Local-Only Security Guard (`--allow-remote` / `--auth-token`) + Mojang 3D Baked Block Models (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
+description = "Ouranix v1.2.4 Pro — Flagship 49-Tool MCP + Alive-Silhouette Pure-TCP Weak Engine (`:7861`) + Local-Only Security Guard (`--allow-remote` / `--auth-token`) + Mojang 3D Baked Block Models (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
 
 [[bin]]
-name = "ouranos"
+name = "ouranix"
 path = "src/main.rs"
 
 [dependencies]

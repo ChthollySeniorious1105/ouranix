@@ -1,7 +1,7 @@
 """
 Extract official Minecraft Java 1.21.11 16x16 block textures from local minecraft-client.jar
 into a crisp power-of-2 texture atlas (`assets/atlas.png`) + `assets/atlas_meta.json`
-for BOTH the Rust real-time raycast camera AND Artismix WebGL2 real-texture viewport!
+for BOTH the Rust real-time raycast camera AND Ouranix Studio WebGL2 real-texture viewport!
 """
 
 from __future__ import annotations
@@ -17,13 +17,13 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 from PIL import Image
 
-OURANOS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSETS_DIR = os.path.join(OURANOS_ROOT, "assets")
+OURANIX_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSETS_DIR = os.path.join(OURANIX_ROOT, "assets")
 DEFAULT_MC_JAR = os.environ.get(
-    "OURANOS_MC_JAR",
+    "OURANIX_MC_JAR",
     os.path.join(os.path.expanduser("~"), ".gradle", "caches", "fabric-loom", "1.21.11", "minecraft-client.jar"),
 )
-DEFAULT_OVERWORLD_TMPL = os.environ.get("OURANOS_OVERWORLD_TMPL", "")
+DEFAULT_OVERWORLD_TMPL = os.environ.get("OURANIX_OVERWORLD_TMPL", "")
 
 
 # Explicit top/side/bottom texture mapping + biome tint + transparency for rich MC 1.21.11 craft
@@ -164,8 +164,8 @@ def _tint_tile(im: Image.Image, tint: Optional[Tuple[int, int, int]], is_grass_s
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Extract official Minecraft Java 1.21.11 16x16 texture atlas for Ouranos")
-    parser.add_argument("--mc-jar", default=DEFAULT_MC_JAR, help="Path to official MC 1.21.11 client .jar (or set OURANOS_MC_JAR)")
+    parser = argparse.ArgumentParser(description="Extract official Minecraft Java 1.21.11 16x16 texture atlas for Ouranix")
+    parser.add_argument("--mc-jar", default=DEFAULT_MC_JAR, help="Path to official MC 1.21.11 client .jar (or set OURANIX_MC_JAR)")
     parser.add_argument("--overworld-tmpl", default=DEFAULT_OVERWORLD_TMPL, help="Optional overworld_1.21.11_template.json source")
     args = parser.parse_args()
 
@@ -173,7 +173,7 @@ def main() -> None:
     if args.overworld_tmpl and os.path.isfile(args.overworld_tmpl):
         shutil.copy2(args.overworld_tmpl, os.path.join(ASSETS_DIR, "overworld_1.21.11_template.json"))
 
-    assert os.path.isfile(args.mc_jar), f"Missing MC 1.21.11 client JAR: {args.mc_jar} (pass --mc-jar or set OURANOS_MC_JAR)"
+    assert os.path.isfile(args.mc_jar), f"Missing MC 1.21.11 client JAR: {args.mc_jar} (pass --mc-jar or set OURANIX_MC_JAR)"
     with zipfile.ZipFile(args.mc_jar, "r") as zf:
         # Authoritative official MC 1.21.11 vanilla block registry directly from blockstates/*.json!
         valid_mc_blocks: List[str] = sorted(

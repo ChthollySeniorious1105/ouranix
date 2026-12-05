@@ -171,7 +171,8 @@ impl WorkflowEntry {
         } else {
             (*self.cached_chunks.read(), *self.cached_blocks.read())
         };
-        let has_saved = projects_dir.join(format!("{}.ouranos", self.id)).is_file();
+        let has_saved = projects_dir.join(format!("{}.ouranix", self.id)).is_file()
+            || projects_dir.join(format!("{}.ouranos", self.id)).is_file();
         WorkflowSummary {
             id: self.id.clone(),
             title: self.title.read().clone(),
@@ -257,7 +258,7 @@ impl WorkflowManager {
         if map.is_empty() {
             let def = Arc::new(WorkflowEntry::new(
                 "default".to_string(),
-                "Ouranos_Realm".to_string(),
+                "Ouranix_Realm".to_string(),
                 &assets_dir,
                 Some(&mods),
                 true,
@@ -380,9 +381,9 @@ impl WorkflowManager {
     }
 
     fn read_best_snapshot_bytes(&self, id: &str, prefer_autosave: bool) -> Result<Vec<Vec<u8>>, String> {
-        let primary = self.projects_dir.join(format!("{}.ouranos", id));
-        let bak = self.projects_dir.join(format!("{}.ouranos.bak", id));
-        let autosave = self.projects_dir.join(format!("{}.autosave.ouranos", id));
+        let primary = self.projects_dir.join(format!("{}.ouranix", id));
+        let bak = self.projects_dir.join(format!("{}.ouranix.bak", id));
+        let autosave = self.projects_dir.join(format!("{}.autosave.ouranix", id));
 
         let mtime = |p: &Path| -> u64 {
             fs::metadata(p)
@@ -405,6 +406,13 @@ impl WorkflowManager {
         }
         if bak.is_file() {
             candidates.push(bak);
+        }
+        // Backward-compatibility: silently load legacy `.ouranos` snapshots created before the Ouranix rename!
+        for legacy_suffix in [".ouranos", ".autosave.ouranos", ".ouranos.bak"] {
+            let lp = self.projects_dir.join(format!("{}{}", id, legacy_suffix));
+            if lp.is_file() {
+                candidates.push(lp);
+            }
         }
         let mut blobs = Vec::new();
         for p in candidates {
@@ -558,16 +566,16 @@ impl WorkflowManager {
             (bytes, meta, w.revision)
         };
         fs::create_dir_all(&self.projects_dir).map_err(|e| e.to_string())?;
-        let bin_path = self.projects_dir.join(format!("{}.ouranos", wf.id));
+        let bin_path = self.projects_dir.join(format!("{}.ouranix", wf.id));
         let meta_path = self.projects_dir.join(format!("{}.json", wf.id));
         write_file_atomic(&bin_path, &bytes, true)
-            .map_err(|e| format!("Save .ouranos failed: {}", e))?;
+            .map_err(|e| format!("Save .ouranix failed: {}", e))?;
         let meta_str = serde_json::to_string_pretty(&meta).unwrap_or_default();
         write_file_atomic(&meta_path, meta_str.as_bytes(), true)
             .map_err(|e| format!("Save metadata failed: {}", e))?;
 
         // Manual save supersedes any temporary crash-recovery autosave snapshot
-        let _ = fs::remove_file(self.projects_dir.join(format!("{}.autosave.ouranos", wf.id)));
+        let _ = fs::remove_file(self.projects_dir.join(format!("{}.autosave.ouranix", wf.id)));
         let _ = fs::remove_file(self.projects_dir.join(format!("{}.autosave.json", wf.id)));
 
         *wf.last_saved_rev.write() = saved_rev;
@@ -581,7 +589,7 @@ impl WorkflowManager {
     }
 
     /// Background idle crash-recovery autosave pass:
-    /// Atomically writes `<id>.autosave.ouranos` for any loaded workflow with unsaved edits
+    /// Atomically writes `<id>.autosave.ouranix` for any loaded workflow with unsaved edits
     /// that has been idle for at least `idle_secs`, without overwriting the user's explicit save!
     pub fn run_idle_autosave_pass(&self, idle_secs: u64) -> usize {
         let now = now_unix();
@@ -621,7 +629,7 @@ impl WorkflowManager {
                 }
             };
             if let Some((bytes, meta, rev)) = snap_opt {
-                let bin_path = self.projects_dir.join(format!("{}.autosave.ouranos", wf.id));
+                let bin_path = self.projects_dir.join(format!("{}.autosave.ouranix", wf.id));
                 let meta_path = self.projects_dir.join(format!("{}.autosave.json", wf.id));
                 let meta_str = serde_json::to_string_pretty(&meta).unwrap_or_default();
                 if write_file_atomic(&bin_path, &bytes, false).is_ok()
@@ -668,11 +676,14 @@ impl WorkflowManager {
         let mut entries = self.entries.write();
         entries.remove(&clean);
         for suffix in [
+            ".ouranix",
+            ".ouranix.bak",
+            ".autosave.ouranix",
             ".ouranos",
             ".ouranos.bak",
+            ".autosave.ouranos",
             ".json",
             ".json.bak",
-            ".autosave.ouranos",
             ".autosave.json",
         ] {
             let _ = fs::remove_file(self.projects_dir.join(format!("{}{}", clean, suffix)));
@@ -681,7 +692,7 @@ impl WorkflowManager {
         if entries.is_empty() {
             let def = Arc::new(WorkflowEntry::new(
                 "default".to_string(),
-                "Ouranos_Realm".to_string(),
+                "Ouranix_Realm".to_string(),
                 &self.assets_dir,
                 Some(&self.mods),
                 true,
@@ -795,11 +806,11 @@ pub fn encode_world_ovz_with_mods(
     raw.extend_from_slice(&(vm_json.len() as u32).to_le_bytes());
     raw.extend_from_slice(&vm_json);
 
-    // Optional Embedded Custom Player Head definitions tail (v1.0.10, 100% self-contained `.ouranos` snapshots!)
+    // Optional Embedded Custom Player Head definitions tail (v1.0.10, 100% self-contained `.ouranix` snapshots!)
     // Ensures custom heads NEVER turn into blank fallback cubes when `library/custom_heads/` is empty or moved!
     let mut head_ids: std::collections::BTreeSet<String> = world.embedded_custom_heads.keys().cloned().collect();
     for vis in &world.palette.id_to_vis {
-        if let Some(after) = vis.full_spec.split("ouranos_head=").nth(1) {
+        if let Some(after) = vis.full_spec.split("ouranix_head=").nth(1) {
             let hid = after
                 .split(|c| c == ',' || c == ']')
                 .next()
@@ -846,12 +857,12 @@ pub fn encode_world_ovz_with_mods(
 
 pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String> {
     if data.len() < 8 {
-        return Err("Invalid .ouranos snapshot header".to_string());
+        return Err("Invalid .ouranix snapshot header".to_string());
     }
     let is_v3 = match &data[0..4] {
         b"OUR2" => false,
         b"OUR3" => true,
-        _ => return Err("Invalid .ouranos snapshot magic (expected OUR2 or OUR3)".to_string()),
+        _ => return Err("Invalid .ouranix snapshot magic (expected OUR2 or OUR3)".to_string()),
     };
     let mut dec = ZlibDecoder::new(&data[4..]);
     let mut raw = Vec::new();
@@ -1128,8 +1139,8 @@ mod tests {
     #[test]
     fn test_atomic_save_bak_recovery_and_idle_autosave() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp_proj = std::env::temp_dir().join("ouranos_test_v010_projects");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_v010_mods");
+        let tmp_proj = std::env::temp_dir().join("ouranix_test_v010_projects");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_v010_mods");
         let _ = fs::remove_dir_all(&tmp_proj);
         let _ = fs::remove_dir_all(&tmp_mods);
         fs::create_dir_all(&tmp_proj).unwrap();
@@ -1143,21 +1154,21 @@ mod tests {
             let b = w.palette.get_or_insert("gold_block");
             w.set_id(1, 64, 1, b);
         }
-        // Save #1 -> creates alpha.ouranos
+        // Save #1 -> creates alpha.ouranix
         mgr.save_workflow(Some("alpha")).unwrap();
-        assert!(tmp_proj.join("alpha.ouranos").is_file());
+        assert!(tmp_proj.join("alpha.ouranix").is_file());
 
-        // Modify + Save #2 -> creates alpha.ouranos.bak containing Save #1!
+        // Modify + Save #2 -> creates alpha.ouranix.bak containing Save #1!
         {
             let mut w = wf.world.write();
             let b2 = w.palette.get_or_insert("emerald_block");
             w.set_id(2, 64, 2, b2);
         }
         mgr.save_workflow(Some("alpha")).unwrap();
-        assert!(tmp_proj.join("alpha.ouranos.bak").is_file());
+        assert!(tmp_proj.join("alpha.ouranix.bak").is_file());
 
         // Simulate corrupt primary file -> load_workflow MUST recover cleanly from .bak!
-        fs::write(tmp_proj.join("alpha.ouranos"), b"CORRUPTED_BYTES").unwrap();
+        fs::write(tmp_proj.join("alpha.ouranix"), b"CORRUPTED_BYTES").unwrap();
         let (wf_rec, _) = mgr.load_workflow("alpha").unwrap();
         {
             let w = wf_rec.world.read();
@@ -1172,7 +1183,7 @@ mod tests {
         }
         let auto_n = mgr.run_idle_autosave_pass(0);
         assert_eq!(auto_n, 1);
-        assert!(tmp_proj.join("alpha.autosave.ouranos").is_file());
+        assert!(tmp_proj.join("alpha.autosave.ouranix").is_file());
 
         // Fresh WorkflowManager restart MUST recover the autosave snapshot cleanly!
         let mgr2 = WorkflowManager::init(assets, tmp_proj.clone(), mods);
@@ -1189,8 +1200,8 @@ mod tests {
     #[test]
     fn test_our3_embedded_custom_heads_survive_empty_library_and_mesh_for_webgl() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp_root_a = std::env::temp_dir().join("ouranos_test_heads_a");
-        let tmp_root_b = std::env::temp_dir().join("ouranos_test_heads_b");
+        let tmp_root_a = std::env::temp_dir().join("ouranix_test_heads_a");
+        let tmp_root_b = std::env::temp_dir().join("ouranix_test_heads_b");
         let _ = fs::remove_dir_all(&tmp_root_a);
         let _ = fs::remove_dir_all(&tmp_root_b);
         let proj_a = tmp_root_a.join("projects");
@@ -1200,7 +1211,7 @@ mod tests {
         fs::create_dir_all(&mods_a).unwrap();
         fs::create_dir_all(&mods_b).unwrap();
 
-        // 1. Machine A: paint a 2-layer 3D custom head, place it, and save `.ouranos`
+        // 1. Machine A: paint a 2-layer 3D custom head, place it, and save `.ouranix`
         let reg_a = Arc::new(RwLock::new(crate::mods::ModRegistry::init(assets.clone(), mods_a)));
         let head_def = crate::custom_heads::parse_custom_head_from_args(&serde_json::json!({
             "head_id": "test_jade_lantern",
@@ -1222,12 +1233,12 @@ mod tests {
             let m = reg_a.read();
             let mut w = wf_a.world.write();
             w.palette.sync_from_mods(&m);
-            let bid = w.palette.get_or_insert("minecraft:player_head[rotation=2,ouranos_head=test_jade_lantern]");
+            let bid = w.palette.get_or_insert("minecraft:player_head[rotation=2,ouranix_head=test_jade_lantern]");
             w.set_id(2, 65, 2, bid);
         }
         mgr_a.save_workflow(Some("head_room")).expect("save head_room");
 
-        // 2. Machine B: brand-new empty `library/custom_heads/` (0 persisted heads on disk!), open same `.ouranos`!
+        // 2. Machine B: brand-new empty `library/custom_heads/` (0 persisted heads on disk!), open same `.ouranix`!
         let reg_b = Arc::new(RwLock::new(crate::mods::ModRegistry::init(assets.clone(), mods_b)));
         assert_eq!(reg_b.read().custom_heads.len(), 0);
         let mgr_b = WorkflowManager::init(assets, proj_a.clone(), reg_b.clone());

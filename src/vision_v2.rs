@@ -835,7 +835,7 @@ pub fn overlay_semantic_diff_on_render(ref_panel: &RgbaImage, ren_panel: &mut Rg
 
 /// Depth-Unprojected 3D Actionable Repair Radar:
 /// Maps the worst 2D visual errors (COLOR_MISMATCH, EXCESS_MASS, MISSING_MASS) directly through
-/// Ouranos's Z-buffer raycaster into exact 3D world-space `[x0,y0,z0,x1,y1,z1]` fix boxes!
+/// Ouranix's Z-buffer raycaster into exact 3D world-space `[x0,y0,z0,x1,y1,z1]` fix boxes!
 pub fn compute_3d_fix_boxes(
     world: &World,
     ref_panel: &RgbaImage,

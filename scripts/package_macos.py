@@ -1,9 +1,9 @@
 """
 Package a clean, 100% offline, portable macOS Universal (Apple Silicon arm64 + Intel x86_64)
-DRM-Free Release bundle of Ouranos + Artismix with Apple Metal GPU offload.
+DRM-Free Release bundle of Ouranix Studio with Apple Metal GPU offload.
 Produces:
-  - release/Ouranos-v<ver>-macos-universal-drmfree/
-  - release/Ouranos-v<ver>-macos-universal-drmfree.zip
+  - release/Ouranix-v<ver>-macos-universal-drmfree/
+  - release/Ouranix-v<ver>-macos-universal-drmfree.zip
   - release/SHA256SUMS-macos-drmfree.txt
 """
 
@@ -43,7 +43,7 @@ def audit_macos_binary_clean(bin_path: str) -> None:
 
 
 def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879) -> None:
-    bin_path = os.path.join(bundle_dir, "ouranos")
+    bin_path = os.path.join(bundle_dir, "ouranix")
     assert os.path.isfile(bin_path), f"Missing binary: {bin_path}"
 
     # 1. Verify Universal architectures (arm64 + x86_64) & valid codesign!
@@ -100,7 +100,7 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
             )
             return json.loads(urllib.request.urlopen(req, timeout=20).read().decode("utf-8"))
 
-        res_mcp = mcp_call({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "ouranos_world_info", "arguments": {}}})
+        res_mcp = mcp_call({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "ouranix_world_info", "arguments": {}}})
         assert "result" in res_mcp and "error" not in res_mcp, f"Expected unlocked MCP call to succeed, got {res_mcp}"
 
         init_res = mcp_call({"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "mac-smoke", "version": "1"}}})
@@ -111,15 +111,15 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
 
         weak_tools_res = mcp_call({"jsonrpc": "2.0", "id": 30, "method": "tools/list", "params": {}}, q="?profile=weak")
         assert len(weak_tools_res["result"]["tools"]) == 13, f"Expected 13 Weak Mode tools, got {len(weak_tools_res['result']['tools'])}"
-        mcp_call({"jsonrpc": "2.0", "id": 31, "method": "tools/call", "params": {"name": "ouranos_fill_box", "arguments": {"world_id": "mac_wk", "x0": -4, "y0": 64, "z0": -4, "x1": 4, "y1": 72, "z1": 4, "block": "stone_bricks", "hollow": True}}}, q="?profile=weak")
-        blk_res = mcp_call({"jsonrpc": "2.0", "id": 32, "method": "tools/call", "params": {"name": "ouranos_export_world", "arguments": {"world_id": "mac_wk", "format": "litematic", "name": "blocked"}}}, q="?profile=weak")
+        mcp_call({"jsonrpc": "2.0", "id": 31, "method": "tools/call", "params": {"name": "ouranix_fill_box", "arguments": {"world_id": "mac_wk", "x0": -4, "y0": 64, "z0": -4, "x1": 4, "y1": 72, "z1": 4, "block": "stone_bricks", "hollow": True}}}, q="?profile=weak")
+        blk_res = mcp_call({"jsonrpc": "2.0", "id": 32, "method": "tools/call", "params": {"name": "ouranix_export_world", "arguments": {"world_id": "mac_wk", "format": "litematic", "name": "blocked"}}}, q="?profile=weak")
         assert "INCOMPLETE_CRAFT" in blk_res["result"]["content"][0]["text"], f"Weak Mode gate should block flat box export: {blk_res}"
 
-        cat_res = mcp_call({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "ouranos_build_structure", "arguments": {"kind": "morphogen_spec", "mode": "catalog"}}})
+        cat_res = mcp_call({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "ouranix_build_structure", "arguments": {"kind": "morphogen_spec", "mode": "catalog"}}})
         cat_j = json.loads(cat_res["result"]["content"][0]["text"])["details"]
         assert cat_j.get("prototype_count", 0) >= 16, f"Morphogen catalog failed: {cat_j}"
 
-        seed_res = mcp_call({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "ouranos_template", "arguments": {"action": "seed_starter_library", "overwrite": True}}})
+        seed_res = mcp_call({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "ouranix_template", "arguments": {"action": "seed_starter_library", "overwrite": True}}})
         seed_j = json.loads(seed_res["result"]["content"][0]["text"])
         assert seed_j.get("ok") is True and seed_j.get("installed_count", 0) == 6, f"seed_starter_library failed: {seed_j}"
 
@@ -161,7 +161,7 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
                     fp = os.path.join(sp, fn)
                     if os.path.isfile(fp):
                         os.remove(fp)
-        cfg_p = os.path.join(bundle_dir, "ouranos_config.json")
+        cfg_p = os.path.join(bundle_dir, "ouranix_config.json")
         if os.path.isfile(cfg_p):
             os.remove(cfg_p)
 
@@ -183,7 +183,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
                 zi = zipfile.ZipInfo(arc)
                 zi.compress_type = zipfile.ZIP_DEFLATED
                 mode = stat.S_IMODE(st.st_mode)
-                if fn in ("ouranos", "start_artismix.command", "start_artismix_weak.command", "ouranos_tcp.py"):
+                if fn in ("ouranix", "start_ouranix.command", "start_ouranix_weak.command", "ouranix_tcp.py"):
                     mode = 0o755
                 zi.external_attr = ((stat.S_IFREG | mode) << 16)
                 with open(fp, "rb") as f:
@@ -191,39 +191,39 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Package portable Ouranos macOS Universal DRM-Free Release")
+    parser = argparse.ArgumentParser(description="Package portable Ouranix macOS Universal DRM-Free Release")
     parser.add_argument("--version", default="1.2.4")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 
-    arm_bin = os.path.join(ROOT, "target", "aarch64-apple-darwin", "release", "ouranos")
-    x64_bin = os.path.join(ROOT, "target", "x86_64-apple-darwin", "release", "ouranos")
+    arm_bin = os.path.join(ROOT, "target", "aarch64-apple-darwin", "release", "ouranix")
+    x64_bin = os.path.join(ROOT, "target", "x86_64-apple-darwin", "release", "ouranix")
     assert os.path.isfile(arm_bin), f"Missing arm64 binary: {arm_bin}"
     assert os.path.isfile(x64_bin), f"Missing x86_64 binary: {x64_bin}"
 
     rel_root = os.path.join(ROOT, "release")
-    bundle_name = f"Ouranos-v{args.version}-macos-universal-drmfree"
+    bundle_name = f"Ouranix-v{args.version}-macos-universal-drmfree"
     bundle_dir = os.path.join(rel_root, bundle_name)
     if os.path.exists(bundle_dir):
         shutil.rmtree(bundle_dir)
     os.makedirs(os.path.join(bundle_dir, "assets"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "web", "vendor"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "configs"), exist_ok=True)
-    os.makedirs(os.path.join(bundle_dir, "skills", "ouranos_weak"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "skills", "ouranix_weak"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "projects"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "exports"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "mods"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "library"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "resourcepacks"), exist_ok=True)
 
-    arm_stripped = os.path.join(rel_root, "_ouranos_arm64")
-    x64_stripped = os.path.join(rel_root, "_ouranos_x86_64")
+    arm_stripped = os.path.join(rel_root, "_ouranix_arm64")
+    x64_stripped = os.path.join(rel_root, "_ouranix_x86_64")
     shutil.copy2(arm_bin, arm_stripped)
     shutil.copy2(x64_bin, x64_stripped)
     subprocess.check_call(["strip", "-S", "-x", arm_stripped])
     subprocess.check_call(["strip", "-S", "-x", x64_stripped])
 
-    univ_bin = os.path.join(bundle_dir, "ouranos")
+    univ_bin = os.path.join(bundle_dir, "ouranix")
     subprocess.check_call(["lipo", "-create", arm_stripped, x64_stripped, "-output", univ_bin])
     os.remove(arm_stripped)
     os.remove(x64_stripped)
@@ -231,7 +231,7 @@ def main() -> None:
     os.chmod(univ_bin, 0o755)
     subprocess.check_call(["codesign", "--force", "--sign", "-", univ_bin])
 
-    for cmd_fn in ("start_artismix.command", "start_artismix_weak.command"):
+    for cmd_fn in ("start_ouranix.command", "start_ouranix_weak.command"):
         src_cmd = os.path.join(ROOT, cmd_fn)
         if os.path.isfile(src_cmd):
             cmd_dst = os.path.join(bundle_dir, cmd_fn)
@@ -239,14 +239,14 @@ def main() -> None:
             with open(cmd_dst, "wb") as f:
                 f.write(raw_cmd)
             os.chmod(cmd_dst, 0o755)
-    weak_skill_src = os.path.join(ROOT, "skills", "ouranos_weak", "SKILL.md")
+    weak_skill_src = os.path.join(ROOT, "skills", "ouranix_weak", "SKILL.md")
     if os.path.isfile(weak_skill_src):
-        shutil.copy2(weak_skill_src, os.path.join(bundle_dir, "skills", "ouranos_weak", "SKILL.md"))
-    tcp_sdk_src = os.path.join(ROOT, "scripts", "ouranos_tcp.py")
+        shutil.copy2(weak_skill_src, os.path.join(bundle_dir, "skills", "ouranix_weak", "SKILL.md"))
+    tcp_sdk_src = os.path.join(ROOT, "scripts", "ouranix_tcp.py")
     if os.path.isfile(tcp_sdk_src):
         for dst in (
-            os.path.join(bundle_dir, "ouranos_tcp.py"),
-            os.path.join(bundle_dir, "skills", "ouranos_weak", "ouranos_tcp.py"),
+            os.path.join(bundle_dir, "ouranix_tcp.py"),
+            os.path.join(bundle_dir, "skills", "ouranix_weak", "ouranix_tcp.py"),
         ):
             raw_py = open(tcp_sdk_src, "rb").read().replace(b"\r\n", b"\n")
             with open(dst, "wb") as f:
@@ -260,16 +260,16 @@ def main() -> None:
             shutil.copy2(doc_src, os.path.join(bundle_dir, doc_fn))
     with open(os.path.join(bundle_dir, "README_MACOS.txt"), "w", encoding="utf-8") as f:
         f.write(
-            f"Ouranos v{args.version} DRM-Free — macOS 通用版 (Apple Silicon M1-M4 + Intel)\n"
+            f"Ouranix v{args.version} DRM-Free — macOS 通用版 (Apple Silicon M1-M4 + Intel)\n"
             "========================================================================\n\n"
             "1. 首次启动若 macOS 提示“无法验证开发者”，请在终端进入本目录执行一次：\n"
             "     xattr -dr com.apple.quarantine .\n"
-            "     chmod +x ouranos start_artismix.command start_artismix_weak.command ouranos_tcp.py\n\n"
-            "2. 旗舰模型（完整 49 工具）：双击 `start_artismix.command`，连接 http://127.0.0.1:7860/mcp 。\n\n"
+            "     chmod +x ouranix start_ouranix.command start_ouranix_weak.command ouranix_tcp.py\n\n"
+            "2. 旗舰模型（完整 49 工具）：双击 `start_ouranix.command`，连接 http://127.0.0.1:7860/mcp 。\n\n"
             "3. 弱模型引导版（DeepSeek-Flash / Qwen / GLM / Lite，零硬编码样本）：\n"
-            "   - 推荐 Pure-TCP 代码直连（零 MCP 开销）：tcp://127.0.0.1:7861（内置 `ouranos_tcp.py` 或 `./ouranos tcp`）\n"
-            "   - 或 HTTP MCP 回退：http://127.0.0.1:7860/mcp?profile=weak（或双击 `start_artismix_weak.command`）\n"
-            "   - 挂载 `skills/ouranos_weak/SKILL.md` 即可自动按 Pure-TCP 优先流程施工！\n"
+            "   - 推荐 Pure-TCP 代码直连（零 MCP 开销）：tcp://127.0.0.1:7861（内置 `ouranix_tcp.py` 或 `./ouranix tcp`）\n"
+            "   - 或 HTTP MCP 回退：http://127.0.0.1:7860/mcp?profile=weak（或双击 `start_ouranix_weak.command`）\n"
+            "   - 挂载 `skills/ouranix_weak/SKILL.md` 即可自动按 Pure-TCP 优先流程施工！\n"
         )
 
     for fn in os.listdir(os.path.join(ROOT, "configs")):
@@ -292,7 +292,7 @@ def main() -> None:
     zip_sha = sha256_file(zip_path)
     with open(sums_path, "w", encoding="utf-8") as f:
         f.write(f"{zip_sha}  {bundle_name}.zip\n")
-        f.write(f"{bin_sha}  {bundle_name}/ouranos\n")
+        f.write(f"{bin_sha}  {bundle_name}/ouranix\n")
 
     bin_mb = os.path.getsize(univ_bin) / (1024 * 1024)
     zip_mb = os.path.getsize(zip_path) / (1024 * 1024)

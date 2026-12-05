@@ -95,7 +95,7 @@ pub enum BlockstateRule {
 pub struct ModBlockModelDef {
     pub models: Vec<CompiledModel>,
     pub rule: BlockstateRule,
-    /// Representative box count of the default state (surfaced in `ouranos_list_mod_blocks`).
+    /// Representative box count of the default state (surfaced in `ouranix_list_mod_blocks`).
     pub default_box_count: usize,
 }
 
@@ -1501,7 +1501,7 @@ mod tests {
     #[test]
     fn test_tier2_mod_3d_models_mesher_gpu_and_cpu_raycast() {
         let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_tier2_mod_models");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_tier2_mod_models");
         let _ = std::fs::remove_dir_all(&tmp_mods);
 
         let mut reg = ModRegistry::init(assets.clone(), tmp_mods.clone());
@@ -1785,8 +1785,8 @@ mod tests {
             pn
         );
 
-        // Optional visual inspection showcase (ONLY writes when OURANOS_WRITE_MOD3D_PREVIEW is explicitly set!)
-        if let Ok(out_path) = std::env::var("OURANOS_WRITE_MOD3D_PREVIEW") {
+        // Optional visual inspection showcase (ONLY writes when OURANIX_WRITE_MOD3D_PREVIEW is explicitly set!)
+        if let Ok(out_path) = std::env::var("OURANIX_WRITE_MOD3D_PREVIEW") {
             let floor_id = world.palette.get_or_insert("minecraft:polished_deepslate");
             for x in -2..=15 {
                 for z in -3..=3 {

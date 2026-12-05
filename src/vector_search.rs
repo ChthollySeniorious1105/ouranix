@@ -13,7 +13,7 @@
 //!                   (CIELAB L*/a*/b*, 3D bbox w/h/d, hollow_pct, emissive, transparent, scale_tier, distinct_faces)
 //!
 //! When optional precomputed neural embeddings (`custom_embeddings.json`) AND/OR an optional
-//! query embedding endpoint (`OURANOS_EMBED_URL`, e.g. local Ollama `http://127.0.0.1:11434/v1/embeddings`)
+//! query embedding endpoint (`OURANIX_EMBED_URL`, e.g. local Ollama `http://127.0.0.1:11434/v1/embeddings`)
 //! are available, blends neural cosine similarity with the built-in 336-dim hybrid architectural vector!
 
 use crate::affordance::{check_version_compat, resolve_tree_path, AffordanceEntry, AffordanceIndex};
@@ -350,9 +350,9 @@ pub fn embed_text_hybrid(text: &str, phys: Option<&PhysicalEmbedHints>) -> ([f32
     (vec, matched_concepts)
 }
 
-/// Hot-load optional precomputed neural embeddings (`assets/ouranos_embeddings.json` + `library/custom_embeddings.json`).
+/// Hot-load optional precomputed neural embeddings (`assets/ouranix_embeddings.json` + `library/custom_embeddings.json`).
 pub fn load_external_embeddings(assets_dir: &Path, library_dir: &Path) -> Option<ExternalEmbeddingCache> {
-    let p1 = assets_dir.join("ouranos_embeddings.json");
+    let p1 = assets_dir.join("ouranix_embeddings.json");
     let p2 = library_dir.join("custom_embeddings.json");
     let stamp = file_mtime_stamp(&p1) ^ file_mtime_stamp(&p2).rotate_left(9);
     if stamp == 0 {
@@ -966,7 +966,7 @@ pub fn semantic_search_details(
         "total_matched": total_matched,
         "returned": details_json.len(),
         "details": details_json,
-        "tip": "Preview top semantic matches with `ouranos_template(action='preview_details', ids=[...])` or pass `preview=true` directly!",
+        "tip": "Preview top semantic matches with `ouranix_template(action='preview_details', ids=[...])` or pass `preview=true` directly!",
     });
     if tp_corrected {
         if let Some(ref rtp) = resolved_tp {
@@ -1075,8 +1075,8 @@ mod tests {
     fn test_bilingual_hybrid_vector_search_blocks_and_windows() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_vec_mods");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_vec_lib");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_vec_mods");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_vec_lib");
         let _ = fs::create_dir_all(&tmp_mods);
         let _ = fs::create_dir_all(&tmp_lib);
 

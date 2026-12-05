@@ -849,7 +849,7 @@ fn silhouette_summary_json(s: &SilhouetteSummary) -> Value {
     })
 }
 
-/// Overlay Reference Sobel structural edges in vivid translucent cyan/amber directly onto an Ouranos render!
+/// Overlay Reference Sobel structural edges in vivid translucent cyan/amber directly onto an Ouranix render!
 pub fn overlay_reference_edges_on_render(ref_panel: &RgbaImage, ren_panel: &mut RgbaImage) {
     let w = ren_panel.width().min(ref_panel.width());
     let h = ren_panel.height().min(ref_panel.height());
@@ -1275,7 +1275,7 @@ pub fn analyze_reference_image(
 // Side-by-Side Visual Diff + Ghost Edge Overlay + Quantitative Error Radar!
 // ============================================================================
 
-/// Compose a 1:1 Side-by-Side Visual Diff Sheet (LEFT = Reference Image, RIGHT = Live Ouranos Render)
+/// Compose a 1:1 Side-by-Side Visual Diff Sheet (LEFT = Reference Image, RIGHT = Live Ouranix Render)
 /// with optional matching A1-C3 grids, Sobel `edge_overlay`, Semantic Diff overlay (Cyan/Magenta/Amber),
 /// optional Z-buffer 3D `fix_boxes_world`, and quantitative Oklab/silhouette `diff_metrics`!
 pub fn compose_side_by_side_diff_with_metrics_ex(
@@ -1324,7 +1324,7 @@ pub fn compose_side_by_side_diff_with_metrics_ex(
         (true, true) => "RENDER + SEMANTIC + EDGES",
         (true, false) => "RENDER + SEMANTIC DIFF",
         (false, true) => "RENDER + REF EDGES",
-        (false, false) => "OURANOS RENDER",
+        (false, false) => "OURANIX RENDER",
     };
     draw_text_badge(&mut left_panel, 8, 8, "REFERENCE", sc, [254, 240, 138], [10, 16, 28], 0.84);
     draw_text_badge(&mut ren_img, 8, 8, r_tag, sc, [125, 245, 255], [10, 16, 28], 0.84);
@@ -1375,7 +1375,7 @@ pub fn compose_side_by_side_diff(
     }
     let sc = if pw >= 720 { 2 } else { 1 };
     draw_text_badge(&mut left_panel, 8, 8, "REFERENCE", sc, [254, 240, 138], [10, 16, 28], 0.84);
-    draw_text_badge(&mut ren_img, 8, 8, "OURANOS RENDER", sc, [125, 245, 255], [10, 16, 28], 0.84);
+    draw_text_badge(&mut ren_img, 8, 8, "OURANIX RENDER", sc, [125, 245, 255], [10, 16, 28], 0.84);
 
     let div = 4u32;
     let mut canvas: RgbaImage = ImageBuffer::from_pixel(pw * 2 + div, ph, Rgba([22, 30, 44, 255]));
@@ -1909,7 +1909,7 @@ pub fn compute_visual_hull(
         "ascii_plan_base_xz": plan_lo,
         "ascii_plan_mid_xz": plan_mid,
         "ascii_plan_upper_xz": plan_hi,
-        "tip": "Use derived_dims_whd and ascii_front_elevation_xy / ascii_side_elevation_zy directly as proportion guides with ouranos_set_blocks(plane='xy'|'zy')!"
+        "tip": "Use derived_dims_whd and ascii_front_elevation_xy / ascii_side_elevation_zy directly as proportion guides with ouranix_set_blocks(plane='xy'|'zy')!"
     });
     Ok((encode_png(&canvas), meta, filled))
 }
@@ -1950,7 +1950,7 @@ mod tests {
                 ref_img.put_pixel(x, y, Rgba([255, 255, 255, 255]));
             }
         }
-        let tmp_ref = std::env::temp_dir().join("ouranos_test_vision_ref.png");
+        let tmp_ref = std::env::temp_dir().join("ouranix_test_vision_ref.png");
         ref_img.save(&tmp_ref).unwrap();
 
         // 2. Analyze single image in `all` mode (grid + crops_2x2 + sobel_edges + salient_crops + structure + albedo + depth!)

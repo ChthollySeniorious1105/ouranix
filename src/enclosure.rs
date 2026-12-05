@@ -1,4 +1,4 @@
-//! Ouranos v1.0.10 Pro — Airtightness & Enclosure Leak Auditor (`audit_enclosure`),
+//! Ouranix v1.0.10 Pro — Airtightness & Enclosure Leak Auditor (`audit_enclosure`),
 //! Deterministic Watertight Roof/Seam Sealer (`seal_world_enclosure`),
 //! and Watertight East-Asian Curved Roof & Calligraphic Feiyan (`飞檐`) Compiler (`build_east_asian_roof`).
 //!
@@ -566,7 +566,7 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             "count": roof_pinhole_count,
             "detail": format!("{} steep-slope roof pinhole/diagonal gap(s) where partial stairs/slabs leak sky into interior — add continuous vertical sheathing (min_neighbor_y-1 .. y-1)", roof_pinhole_count),
             "sample_coords": roof_pinholes.iter().take(6).collect::<Vec<_>>(),
-            "suggested_tool": "ouranos_resolve_world(auto_seal_roof=true) or ouranos_build_structure(kind='east_asian_roof', watertight=true)"
+            "suggested_tool": "ouranix_resolve_world(auto_seal_roof=true) or ouranix_build_structure(kind='east_asian_roof', watertight=true)"
         }));
     }
     if eave_gap_count > 0 {
@@ -577,7 +577,7 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             "count": eave_gap_count,
             "detail": format!("{} eave-to-roof horizontal gap(s) where a lifted curved eave hovers over a flat Dougong/cornice deck, leaking daylight into upper chambers — synchronize curving soffit rafters or seal inner eave wedge", eave_gap_count),
             "sample_coords": eave_gaps.iter().take(6).collect::<Vec<_>>(),
-            "suggested_tool": "ouranos_build_structure(kind='east_asian_roof', watertight=true, coffered_ceiling=true)"
+            "suggested_tool": "ouranix_build_structure(kind='east_asian_roof', watertight=true, coffered_ceiling=true)"
         }));
     }
     if wall_ceiling_seam_count > 0 {
@@ -588,7 +588,7 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             "count": wall_ceiling_seam_count,
             "detail": format!("{} thin horizontal wall-to-ceiling setback slit(s) where lower wall terminates without horizontal ceiling ring bridging to the recessed upper wall", wall_ceiling_seam_count),
             "sample_coords": wall_ceiling_seams.iter().take(6).collect::<Vec<_>>(),
-            "suggested_tool": "ouranos_resolve_world(auto_seal_seams=true)"
+            "suggested_tool": "ouranix_resolve_world(auto_seal_seams=true)"
         }));
     }
     if partial_shell_gap_count > 0 {
@@ -599,7 +599,7 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             "count": partial_shell_gap_count,
             "detail": format!("{} single-layer stair/slab enclosure cell(s) without opaque interior backing", partial_shell_gap_count),
             "sample_coords": partial_shell_gaps.iter().take(6).collect::<Vec<_>>(),
-            "suggested_tool": "ouranos_resolve_world(auto_seal_roof=true)"
+            "suggested_tool": "ouranix_resolve_world(auto_seal_roof=true)"
         }));
     }
 
@@ -635,7 +635,7 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
     }))
 }
 
-/// Deterministic Watertight Roof & Wall-Ceiling Seam Auto-Sealer (`ouranos_resolve_world(auto_seal_roof=true, auto_seal_seams=true)`).
+/// Deterministic Watertight Roof & Wall-Ceiling Seam Auto-Sealer (`ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)`).
 ///
 /// 100% preserves every exterior visible tile while eliminating diagonal roof pinholes
 /// and thin horizontal setback slits with opaque interior timber sheathing (`seal_block`).
@@ -2119,7 +2119,7 @@ fn is_timber_rafter_mat(world: &World, id: u16) -> bool {
         || bn.contains("quartz")
 }
 
-/// Comprehensive Chinese Classical Architecture Tectonic Auditor (`ouranos_inspect_region(mode="audit_chinese")`).
+/// Comprehensive Chinese Classical Architecture Tectonic Auditor (`ouranix_inspect_region(mode="audit_chinese")`).
 ///
 /// Audits all 4 critical Chinese-architecture craft pillars + airtightness in 1 call:
 /// 1. `ROOF_COLOR_NOISE_ZEBRA`: Catches flat-level high-contrast dark/light color mixing inside the
@@ -2593,7 +2593,7 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
             "flat_zebra_ratio_pct": (flat_zebra_ratio * 1000.0).round() / 10.0,
             "detail": format!("{:.1}% of same-height roof-field tiles mix high-contrast dark/light blocks (ΔE>=15) to fake lighting! Use ONE unified tile material + physical 3D geometric `筒瓦/板瓦` height relief (`tile_mode='geometric_rib'`), keeping color contrast strictly on structural `剪边`/ridges.", flat_zebra_ratio * 100.0),
             "sample_coords": zebra_samples,
-            "suggested_tool": "ouranos_build_structure(kind='east_asian_roof', tile_mode='geometric_rib', rib_relief=0.45)"
+            "suggested_tool": "ouranix_build_structure(kind='east_asian_roof', tile_mode='geometric_rib', rib_relief=0.45)"
         }));
     }
 
@@ -2616,7 +2616,7 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
             "wangban_coverage_pct": (wangban_pct * 10.0).round() / 10.0,
             "detail": format!("Only {:.1}% of roof tiles have continuous opaque `望板` sheathing directly underneath (min {:.0}% for `{}`) — seal interior roof underside to prevent leaks/see-through without thickening outer eave tips.", wangban_pct, wangban_min_pct, scale_tier),
             "sample_coords": missing_wangban_samples,
-            "suggested_tool": "ouranos_resolve_world(auto_seal_roof=true)"
+            "suggested_tool": "ouranix_resolve_world(auto_seal_roof=true)"
         }));
     }
 
@@ -2629,9 +2629,9 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
             "detail": format!("Eave underside lacks rhythmic timber `檐椽` rafter articulation beneath `望板` ({:.1}% timber articulation, {} rafter gaps) for `{}` scale — consider single rafters for medium halls or double rafters for monumental halls.", rafter_coverage_pct, eave_rafter_gaps, scale_tier),
             "sample_coords": missing_rafter_samples,
             "suggested_tool": if scale_tier == "large_five_layer" {
-                "ouranos_build_structure(kind='east_asian_roof', rafter_structure=true, double_rafter=true)"
+                "ouranix_build_structure(kind='east_asian_roof', rafter_structure=true, double_rafter=true)"
             } else {
-                "ouranos_build_structure(kind='east_asian_roof', rafter_structure=true, double_rafter=false)"
+                "ouranix_build_structure(kind='east_asian_roof', rafter_structure=true, double_rafter=false)"
             }
         }));
     }
@@ -2651,7 +2651,7 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
             "closest_dynasty": closest_dynasty,
             "detail": format!("Roof curve deviates from authentic Chinese concave `举折/举架` smoothness (concavity={:.3}, max_eave_kink={}, H/span={:.3}) — use `era_profile` (`tang_liao`|`song_jin`|`yuan`|`ming_qing_official`|`jiangnan_southern`|`vernacular_shanxi`) with C² purlin spline!", concavity, max_eave_kink, rise_to_span),
             "sample_coord": kink_coord,
-            "suggested_tool": "ouranos_build_structure(kind='east_asian_roof', era_profile='song_jin'|'ming_qing_official'|'tang_liao'|'jiangnan_southern')"
+            "suggested_tool": "ouranix_build_structure(kind='east_asian_roof', era_profile='song_jin'|'ming_qing_official'|'tang_liao'|'jiangnan_southern')"
         }));
     }
 
@@ -2670,7 +2670,7 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
                 "off_axis_strays": off_axis_strays.iter().take(6).collect::<Vec<_>>(),
                 "orphan_stubs": orphan_stubs.iter().take(6).collect::<Vec<_>>()
             },
-            "suggested_tool": "ouranos_build_structure(kind='chinese_column_grid', clear_stale_columns=true)"
+            "suggested_tool": "ouranix_build_structure(kind='chinese_column_grid', clear_stale_columns=true)"
         }));
     }
 

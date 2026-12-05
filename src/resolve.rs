@@ -1300,7 +1300,7 @@ mod tests {
     #[test]
     fn test_mod_block_connections_and_real_mcw_ultramarine_quark() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_resolve_mods");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_resolve_mods");
         let _ = fs::remove_dir_all(&tmp_mods);
         fs::create_dir_all(&tmp_mods).unwrap();
         let mut reg = ModRegistry::init(assets.clone(), tmp_mods.clone());

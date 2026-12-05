@@ -28,7 +28,7 @@ fn sanitize_stem(raw: &str) -> String {
         .chars()
         .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
-    if s.is_empty() { "Ouranos_Showcase".to_string() } else { s }
+    if s.is_empty() { "Ouranix_Showcase".to_string() } else { s }
 }
 
 fn esc_html(s: &str) -> String {
@@ -40,7 +40,7 @@ fn esc_html(s: &str) -> String {
 
 /// Export a 100% offline, zero-CDN, double-click-ready Single-File Interactive 3D Showcase `.html`!
 /// Embeds gzip-compressed glTF 2.0 `.glb` + pure WebGL2 interactive PBR/Day-Night/ACES viewer with
-/// subtle `Built with Ouranos Pro` branding pill — opens instantaneously via `file:///` on Windows/macOS/Mobile!
+/// subtle `Built with Ouranix Pro` branding pill — opens instantaneously via `file:///` on Windows/macOS/Mobile!
 pub fn export_showcase_html(
     world: &World,
     exports_dir: &Path,
@@ -102,7 +102,7 @@ fn build_showcase_template(
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-<title>{title} — 3D Interactive Showcase · Built with Ouranos Pro</title>
+<title>{title} — 3D Interactive Showcase · Built with Ouranix Pro</title>
 <style>
   *{{box-sizing:border-box;margin:0;padding:0}}
   html,body{{width:100%;height:100%;overflow:hidden;background:#090d16;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:#eef2ff;user-select:none}}
@@ -141,8 +141,8 @@ fn build_showcase_template(
   <button class="pill active" id="btnSpin" onclick="toggleSpin()">🔄 巡航</button>
   <button class="pill" onclick="resetCam()">🎯 复位</button>
 </div>
-<div class="brand-pill"><span class="brand-gem"></span><span>Built with <b>Ouranos Pro</b></span></div>
-<script id="ouranos-glb-gz" type="text/plain">{glb_gz_b64}</script>
+<div class="brand-pill"><span class="brand-gem"></span><span>Built with <b>Ouranix Pro</b></span></div>
+<script id="ouranix-glb-gz" type="text/plain">{glb_gz_b64}</script>
 <script>
 (async function(){{
   const canvas = document.getElementById('gl');
@@ -150,7 +150,7 @@ fn build_showcase_template(
   if(!gl){{ document.getElementById('loader').innerText='当前浏览器不支持 WebGL2'; return; }}
 
   // Decode embedded gzip-compressed GLB completely offline (zero CDN, file:/// safe!)
-  const b64 = document.getElementById('ouranos-glb-gz').textContent.trim();
+  const b64 = document.getElementById('ouranix-glb-gz').textContent.trim();
   const binStr = atob(b64);
   const gzBytes = new Uint8Array(binStr.length);
   for(let i=0;i<binStr.length;i++) gzBytes[i]=binStr.charCodeAt(i);
@@ -416,7 +416,7 @@ mod tests {
     #[test]
     fn test_single_file_html_showcase_export() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join("ouranos_test_v012_html");
+        let tmp = std::env::temp_dir().join("ouranix_test_v012_html");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -434,7 +434,7 @@ mod tests {
         let res = export_showcase_html(&w, &tmp, "SkyPavilion", None, None).unwrap();
         assert!(res.triangles > 0 && res.glb_gzip_bytes < res.glb_raw_bytes);
         let html = fs::read_to_string(&res.path).unwrap();
-        assert!(html.contains("Built with <b>Ouranos Pro</b>"));
+        assert!(html.contains("Built with <b>Ouranix Pro</b>"));
         assert!(html.contains("DecompressionStream('gzip')"));
         assert!(!html.contains("cdn.jsdelivr.net"), "Showcase HTML must be 100% offline zero-CDN!");
         let _ = fs::remove_dir_all(&tmp);

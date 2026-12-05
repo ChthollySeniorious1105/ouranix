@@ -57,9 +57,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 #[derive(Parser)]
 #[command(
-    name = "ouranos",
+    name = "ouranix",
     version,
-    about = concat!("Ouranos v", env!("CARGO_PKG_VERSION"), " Pro — Cinematic GPU Render Studio Pro Max + MC 1.20.1/1.21.1/1.21.11/26.3 & Litematica v7 + GLB 3D Mesh + Survival BOM + 3D Voxel Brush + Auto-Build Datapack + 49-Tool MCP + Artismix (Windows & macOS)")
+    about = concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " Pro — Cinematic GPU Render Studio Pro Max + MC 1.20.1/1.21.1/1.21.11/26.3 & Litematica v7 + GLB 3D Mesh + Survival BOM + 3D Voxel Brush + Auto-Build Datapack + 49-Tool MCP + Ouranix Studio (Windows & macOS)")
 )]
 struct Cli {
     #[command(subcommand)]
@@ -68,7 +68,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Run live Ouranos multi-workflow Rust engine + Hardware GPU Offload + Artismix 3D viewport + MCP HTTP (/mcp)
+    /// Run live Ouranix multi-workflow Rust engine + Hardware GPU Offload + Ouranix Studio 3D viewport + MCP HTTP (/mcp)
     Serve {
         #[arg(long, default_value_t = 7860)]
         port: u16,
@@ -80,13 +80,13 @@ enum Commands {
         /// Default MCP tool profile: `full` (49 tools for flagship models) or `weak` (13-tool zero-sample guided 6-stage mode for DeepSeek-Flash / Qwen-Flash / weak models). Always overridable per-URL via ?profile=full|weak.
         #[arg(long, default_value = "full")]
         profile: String,
-        /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Artismix 3D state.
+        /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Ouranix Studio 3D state.
         #[arg(long, default_value_t = 7861)]
         tcp_port: u16,
         /// Explicitly allow non-local (LAN/WAN) access: relaxes Host/Origin local-only guard and auto-binds `0.0.0.0` when `--host` is default `127.0.0.1`. Combine with `--auth-token` for protected remote access.
         #[arg(long, default_value_t = false)]
         allow_remote: bool,
-        /// Optional bearer/query/header secret token (`OURANOS_AUTH_TOKEN` env also supported) required on `/mcp`, `/sse`, `/api/*`, `/ws` and Pure-TCP `:7861`.
+        /// Optional bearer/query/header secret token (`OURANIX_AUTH_TOKEN` env also supported) required on `/mcp`, `/sse`, `/api/*`, `/ws` and Pure-TCP `:7861`.
         #[arg(long)]
         auth_token: Option<String>,
     },
@@ -99,7 +99,7 @@ enum Commands {
         /// Optional default world/workflow ID injected into requests missing `world`
         #[arg(long)]
         world: Option<String>,
-        /// Optional auth token (or env `OURANOS_AUTH_TOKEN`) when connecting to a `--auth-token` protected server
+        /// Optional auth token (or env `OURANIX_AUTH_TOKEN`) when connecting to a `--auth-token` protected server
         #[arg(long)]
         token: Option<String>,
         /// Optional path to an NDJSON file to execute over one persistent TCP session
@@ -151,7 +151,7 @@ fn resolve_root_dir() -> PathBuf {
 }
 
 fn print_setup(client: &str, port: u16, world: Option<&str>) {
-    let default_exe = if cfg!(windows) { "ouranos.exe" } else { "./ouranos" };
+    let default_exe = if cfg!(windows) { "ouranix.exe" } else { "./ouranix" };
     let exe_s = std::env::current_exe()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| default_exe.to_string());
@@ -178,25 +178,25 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
             world.map(|w| format!(" --world {}", w)).unwrap_or_default()
         );
         println!(
-            "  Pure-TCP Weak   (弱模型零MCP纯TCP直连 / Python SDK):      tcp://127.0.0.1:7861 (NDJSON | {} tcp | python ouranos_tcp.py)",
+            "  Pure-TCP Weak   (弱模型零MCP纯TCP直连 / Python SDK):      tcp://127.0.0.1:7861 (NDJSON | {} tcp | python ouranix_tcp.py)",
             exe_s
         );
     }
     if show_all || c == "claude" || c == "claudecode" || c == "claude-code" {
         matched = true;
         println!("\n=== Claude Code (CLI / .mcp.json) ===");
-        println!("HTTP 一键挂载: claude mcp add --transport http ouranos {}", http_url);
+        println!("HTTP 一键挂载: claude mcp add --transport http ouranix {}", http_url);
         println!(
-            "或项目 .mcp.json (Stdio):\n{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"command\": \"{}\",\n      \"args\": [\"mcp-stdio\", \"--port\", \"{}\"{}]\n    }}\n  }}\n}}",
+            "或项目 .mcp.json (Stdio):\n{{\n  \"mcpServers\": {{\n    \"ouranix\": {{\n      \"command\": \"{}\",\n      \"args\": [\"mcp-stdio\", \"--port\", \"{}\"{}]\n    }}\n  }}\n}}",
             exe_esc, port, w_arg
         );
     }
     if show_all || c == "codex" || c == "openai-codex" {
         matched = true;
         println!("\n=== OpenAI Codex CLI (~/.codex/config.toml) ===");
-        println!("[mcp_servers.ouranos]\nurl = \"{}\"", http_url);
+        println!("[mcp_servers.ouranix]\nurl = \"{}\"", http_url);
         println!(
-            "\n# 或 Stdio 方式:\n[mcp_servers.ouranos]\ncommand = \"{}\"\nargs = [\"mcp-stdio\", \"--port\", \"{}\"{}]",
+            "\n# 或 Stdio 方式:\n[mcp_servers.ouranix]\ncommand = \"{}\"\nargs = [\"mcp-stdio\", \"--port\", \"{}\"{}]",
             exe_esc, port, w_arg
         );
     }
@@ -204,7 +204,7 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
         matched = true;
         println!("\n=== Cursor (~/.cursor/mcp.json) / Windsurf / Trae ===");
         println!(
-            "{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            "{{\n  \"mcpServers\": {{\n    \"ouranix\": {{\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
             http_url
         );
         println!("# 若旧版本仅支持 SSE，将 url 改为: {}", sse_url);
@@ -213,7 +213,7 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
         matched = true;
         println!("\n=== Gemini CLI (~/.gemini/settings.json) ===");
         println!(
-            "{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"httpUrl\": \"{}\"\n    }}\n  }}\n}}",
+            "{{\n  \"mcpServers\": {{\n    \"ouranix\": {{\n      \"httpUrl\": \"{}\"\n    }}\n  }}\n}}",
             http_url
         );
     }
@@ -221,7 +221,7 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
         matched = true;
         println!("\n=== OpenCode (opencode.json) ===");
         println!(
-            "{{\n  \"mcp\": {{\n    \"ouranos\": {{\n      \"type\": \"remote\",\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            "{{\n  \"mcp\": {{\n    \"ouranix\": {{\n      \"type\": \"remote\",\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
             http_url
         );
     }
@@ -229,7 +229,7 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
         matched = true;
         println!("\n=== VS Code / GitHub Copilot (.vscode/mcp.json) ===");
         println!(
-            "{{\n  \"servers\": {{\n    \"ouranos\": {{\n      \"type\": \"http\",\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            "{{\n  \"servers\": {{\n    \"ouranix\": {{\n      \"type\": \"http\",\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
             http_url
         );
     }
@@ -237,7 +237,7 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
         matched = true;
         println!("\n=== Cline / Roo Code / Kilo Code ===");
         println!(
-            "{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"type\": \"streamableHttp\",\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            "{{\n  \"mcpServers\": {{\n    \"ouranix\": {{\n      \"type\": \"streamableHttp\",\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
             http_url
         );
         println!("# 若选择 SSE 类型，使用 url: {}", sse_url);
@@ -246,7 +246,7 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
         matched = true;
         println!("\n=== Claude Desktop / Zed / Continue (Stdio Bridge) ===");
         println!(
-            "{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"command\": \"{}\",\n      \"args\": [\"mcp-stdio\", \"--port\", \"{}\"{}]\n    }}\n  }}\n}}",
+            "{{\n  \"mcpServers\": {{\n    \"ouranix\": {{\n      \"command\": \"{}\",\n      \"args\": [\"mcp-stdio\", \"--port\", \"{}\"{}]\n    }}\n  }}\n}}",
             exe_esc, port, w_arg
         );
     }
@@ -260,7 +260,7 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
         matched = true;
         println!("\n=== Antigravity (~/.gemini/config/mcp_config.json) ===");
         println!(
-            "{{\n  \"mcpServers\": {{\n    \"ouranos\": {{\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            "{{\n  \"mcpServers\": {{\n    \"ouranix\": {{\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
             http_url
         );
     }
@@ -301,6 +301,7 @@ async fn main() {
                 host
             };
             let resolved_token = auth_token
+                .or_else(|| std::env::var("OURANIX_AUTH_TOKEN").ok())
                 .or_else(|| std::env::var("OURANOS_AUTH_TOKEN").ok())
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty());
@@ -330,8 +331,15 @@ async fn main() {
             let mods = Arc::new(RwLock::new(mod_reg));
             let library = Arc::new(RwLock::new(lib_mgr));
             let workflows = WorkflowManager::init(assets_dir.clone(), projects_dir, mods.clone());
-            let config_path = root.join("ouranos_config.json");
-            let loaded_cfg = server::OuranosUserConfig::load(&config_path);
+            let config_path = root.join("ouranix_config.json");
+            let legacy_config_path = root.join("ouranos_config.json");
+            let loaded_cfg = if config_path.is_file() {
+                server::OuranixUserConfig::load(&config_path)
+            } else if legacy_config_path.is_file() {
+                server::OuranixUserConfig::load(&legacy_config_path)
+            } else {
+                server::OuranixUserConfig::default()
+            };
             let initial_perturb = loaded_cfg.prompt_perturbation.clone();
             let state = Arc::new(AppState {
                 workflows,
@@ -357,7 +365,7 @@ async fn main() {
                 let host_tcp = effective_host.clone();
                 tokio::spawn(async move {
                     if let Err(e) = tcp_weak::serve_tcp_weak(state_tcp, host_tcp, tcp_port).await {
-                        eprintln!("[Ouranos TCP] warning: {}", e);
+                        eprintln!("[Ouranix TCP] warning: {}", e);
                     }
                 });
             }
@@ -396,7 +404,7 @@ async fn main() {
                 (true, true) => "REMOTE ENABLED (--allow-remote + Auth-Token)".to_string(),
             };
             println!(
-                "Ouranos v{} Source-Available + Artismix running at http://{}/ (Access: {} | MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
+                "Ouranix v{} Source-Available running at http://{}/ (Access: {} | MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
                 env!("CARGO_PKG_VERSION"),
                 addr,
                 access_label,
@@ -414,11 +422,12 @@ async fn main() {
         }
         Commands::Tcp { host, port, world, token, file, cmd } => {
             let tok = token
+                .or_else(|| std::env::var("OURANIX_AUTH_TOKEN").ok())
                 .or_else(|| std::env::var("OURANOS_AUTH_TOKEN").ok())
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty());
             if let Err(e) = run_tcp_cli(&host, port, world.as_deref(), tok.as_deref(), file.as_deref(), cmd.as_deref()).await {
-                eprintln!("[Ouranos TCP CLI] {}", e);
+                eprintln!("[Ouranix TCP CLI] {}", e);
                 std::process::exit(1);
             }
         }
@@ -497,7 +506,7 @@ async fn main() {
                                     "error": {
                                         "code": -32002,
                                         "message": format!(
-                                            "Cannot reach Ouranos engine at {}:{}{}: {}. Please start Ouranos first (start_artismix.bat / start_artismix.command / ouranos serve --port {}).",
+                                            "Cannot reach Ouranix engine at {}:{}{}: {}. Please start Ouranix first (start_ouranix.bat / start_ouranix.command / ouranix serve --port {}).",
                                             host, port, path, e, port
                                         )
                                     }
@@ -541,7 +550,7 @@ async fn run_tcp_cli(
 ) -> Result<(), String> {
     let stream = tokio::net::TcpStream::connect((host, port)).await.map_err(|e| {
         format!(
-            "Cannot connect to Ouranos Pure-TCP Weak engine at {}:{}: {}. Please start Ouranos first (start_artismix_weak.bat / ouranos serve).",
+            "Cannot connect to Ouranix Pure-TCP Weak engine at {}:{}: {}. Please start Ouranix first (start_ouranix_weak.bat / ouranix serve).",
             host, port, e
         )
     })?;

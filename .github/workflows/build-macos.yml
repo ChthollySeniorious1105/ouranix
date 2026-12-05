@@ -1,4 +1,4 @@
-name: Build Ouranos macOS Universal (Metal · DRM-Free)
+name: Build Ouranix macOS Universal (Metal · DRM-Free)
 
 on:
   workflow_dispatch:
@@ -31,26 +31,26 @@ jobs:
           cargo --version
 
       - name: Run native macOS unit tests
-        run: cargo test --bin ouranos -- --nocapture
+        run: cargo test --bin ouranix -- --nocapture
 
       - name: Build Apple Silicon (aarch64-apple-darwin) release
         env:
           CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS: "--remap-path-prefix=/Users/runner=/u --remap-path-prefix=${{ env.HOME }}=/u --remap-path-prefix=${{ github.workspace }}=/o -C symbol-mangling-version=v0 -C debuginfo=0 -C strip=symbols -C link-arg=-Wl,-oso_prefix,${{ github.workspace }}/"
-        run: cargo build --release --bin ouranos --target aarch64-apple-darwin
+        run: cargo build --release --bin ouranix --target aarch64-apple-darwin
 
       - name: Build Intel Mac (x86_64-apple-darwin) release
         env:
           CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: "--remap-path-prefix=/Users/runner=/u --remap-path-prefix=${{ env.HOME }}=/u --remap-path-prefix=${{ github.workspace }}=/o -C symbol-mangling-version=v0 -C debuginfo=0 -C strip=symbols -C link-arg=-Wl,-oso_prefix,${{ github.workspace }}/"
-        run: cargo build --release --bin ouranos --target x86_64-apple-darwin
+        run: cargo build --release --bin ouranix --target x86_64-apple-darwin
 
       - name: Package, sign & smoke-test macOS Universal DRM-Free bundle
-        run: python3 scripts/package_macos.py --version "${{ inputs.version || '1.1.4' }}"
+        run: python3 scripts/package_macos.py --version "${{ inputs.version || '1.2.4' }}"
 
       - name: Upload macOS Universal DRM-Free release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ouranos-v${{ inputs.version || '1.1.4' }}-macos-universal-drmfree
+          name: Ouranix-v${{ inputs.version || '1.2.4' }}-macos-universal-drmfree
           path: |
-            release/Ouranos-v${{ inputs.version || '1.1.4' }}-macos-universal-drmfree.zip
+            release/Ouranix-v${{ inputs.version || '1.2.4' }}-macos-universal-drmfree.zip
             release/SHA256SUMS-macos-drmfree.txt
           retention-days: 14

@@ -882,7 +882,7 @@
         {
           "face": "front",
           "state": "chiseled_bookshelf[facing=north,slot_0_occupied=true,slot_2_occupied=true,slot_4_occupied=true]",
-          "metaphor_zh": "错落开启 0/2/4 槽位制造自然读后感，搭配 ouranos_set_block_entity 可存真书！",
+          "metaphor_zh": "错落开启 0/2/4 槽位制造自然读后感，搭配 ouranix_set_block_entity 可存真书！",
           "metaphor_en": "varied_occupied_bookshelf",
           "fits_scale": "micro|standard"
         }

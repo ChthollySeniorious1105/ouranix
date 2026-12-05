@@ -2534,7 +2534,7 @@ fn parse_details_json_str_tolerant(
     let root: Value = match serde_json::from_str(raw) {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("[ouranos][micro_details] warning: failed to parse {}: {}", source_label, e);
+            eprintln!("[ouranix][micro_details] warning: failed to parse {}: {}", source_label, e);
             return;
         }
     };
@@ -2561,7 +2561,7 @@ fn parse_details_json_str_tolerant(
             Err(e) => {
                 let bad_id = item.get("id").and_then(|v| v.as_str()).unwrap_or("<unknown>");
                 eprintln!(
-                    "[ouranos][micro_details] warning: skipping invalid detail #{} ('{}') in {}: {}",
+                    "[ouranix][micro_details] warning: skipping invalid detail #{} ('{}') in {}: {}",
                     idx, bad_id, source_label, e
                 );
             }
@@ -3084,11 +3084,11 @@ pub fn search_detail_tree_over(all: &[MicroDetailRecipe], params: &DetailSearchP
     }
     if params.scale.as_deref() == Some("grand") {
         resp["subvoxel_tip"] = json!(
-            "For monumental >4-block grand-scale capitals, arches, moldings & ornate reliefs, pair these recipes with `ouranos_eval_sculpt(subvoxel_scale=2|4)` for continuous curved geometry!"
+            "For monumental >4-block grand-scale capitals, arches, moldings & ornate reliefs, pair these recipes with `ouranix_eval_sculpt(subvoxel_scale=2|4)` for continuous curved geometry!"
         );
     }
     resp["tip"] = json!(
-        "Preview any matching ids via `ouranos_template(action='preview_details', ids=[...])` (numbered 3x3 Contact Sheet PNG), or place directly with `ouranos_template(action='place_detail', id='...', x=..., y=..., z=..., palette_remap={...})`. For bespoke inventions, use `action='assemble_detail'` or `action='discover_combos'`!"
+        "Preview any matching ids via `ouranix_template(action='preview_details', ids=[...])` (numbered 3x3 Contact Sheet PNG), or place directly with `ouranix_template(action='place_detail', id='...', x=..., y=..., z=..., palette_remap={...})`. For bespoke inventions, use `action='assemble_detail'` or `action='discover_combos'`!"
     );
     resp
 }
@@ -3426,7 +3426,7 @@ pub fn build_grand_subvoxel_handoff(query: &str, scale: &str, max_size: Option<[
     Some(json!({
         "reason": "Target scale is 'grand' or exceeds 4 blocks: combine Level-1/2 details with continuous 2x Sub-Voxel curved geometry or parametric vault/roof solvers for museum-grade sculptural relief.",
         "recommended_eval_sculpt": {
-            "tool": "ouranos_eval_sculpt",
+            "tool": "ouranix_eval_sculpt",
             "arguments": {
                 "subvoxel_scale": 2,
                 "label": format!("Grand sculpted detail: {}", if query.trim().is_empty() { "arch_molding" } else { query.trim() }),
@@ -3437,7 +3437,7 @@ pub fn build_grand_subvoxel_handoff(query: &str, scale: &str, max_size: Option<[
             }
         },
         "recommended_parametric_structure": {
-            "tool": "ouranos_build_structure",
+            "tool": "ouranix_build_structure",
             "arguments": {
                 "type": "parametric_vault",
                 "width": span,
@@ -4646,7 +4646,7 @@ pub fn study_detail_cluster_with_seed(
 // v1.1.2 Stochastic Prompt Chunk Perturbation ("词块拆解 + 冲突屏蔽 + 概率硬修饰 / 留白")
 // Breaks LLM semantic mode collapse on identical/repeated prompts while strictly
 // preserving 100% of original prompt intent & user-locked constraints.
-// Default ON (`enabled: true, intensity: 0.45`); controllable via Artismix slider
+// Default ON (`enabled: true, intensity: 0.45`); controllable via Ouranix Studio slider
 // or per-call `perturb_prompt=false` / `intensity=0.0..1.0`.
 // ============================================================================
 
@@ -5183,8 +5183,8 @@ mod tests {
     fn test_level2_micro_detail_tree_remap_assembly_and_discovery() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_md_mods");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_md_lib");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_md_mods");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_md_lib");
         let _ = std::fs::create_dir_all(&tmp_mods);
         let _ = std::fs::create_dir_all(&tmp_lib);
 
@@ -5282,8 +5282,8 @@ mod tests {
         use crate::affordance::{block_has_gravity, get_or_build_index};
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp_mods = std::env::temp_dir().join("ouranos_test_v107_md_mods");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_v107_md_lib");
+        let tmp_mods = std::env::temp_dir().join("ouranix_test_v107_md_mods");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_v107_md_lib");
         let _ = std::fs::create_dir_all(&tmp_mods);
         let _ = std::fs::create_dir_all(&tmp_lib);
         let mods = ModRegistry::init(assets.clone(), tmp_mods.clone());
@@ -5444,7 +5444,7 @@ mod tests {
     fn test_v108_mega_details_300_integrity_aliases_and_camera() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_v108_md_lib");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_v108_md_lib");
         let _ = std::fs::remove_dir_all(&tmp_lib);
         let _ = std::fs::create_dir_all(&tmp_lib);
 
@@ -5514,7 +5514,7 @@ mod tests {
     fn test_v111_l2_study_cluster_one_to_many_omits_voxels_and_induces_invariants() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_study_cluster_lib");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_study_cluster_lib");
         let _ = std::fs::create_dir_all(&tmp_lib);
         let all = all_detail_recipes_with_assets(Some(&assets), &tmp_lib);
         let ea_pool: Vec<MicroDetailRecipe> = all
@@ -5635,7 +5635,7 @@ mod tests {
         // 6. Seeded study_detail_cluster rotates starting anchor across seeds
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let tmp_lib = std::env::temp_dir().join("ouranos_test_v112_seeded_cluster");
+        let tmp_lib = std::env::temp_dir().join("ouranix_test_v112_seeded_cluster");
         let _ = std::fs::create_dir_all(&tmp_lib);
         let all = all_detail_recipes_with_assets(Some(&assets), &tmp_lib);
         let ea_pool: Vec<MicroDetailRecipe> = all

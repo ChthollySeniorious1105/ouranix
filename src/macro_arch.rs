@@ -1,4 +1,4 @@
-//! Ouranos v1.0.9 Pro — Macro/Meso Architectural Engine & L0.5 Terrain-Constraint Solver
+//! Ouranix v1.0.9 Pro — Macro/Meso Architectural Engine & L0.5 Terrain-Constraint Solver
 //!
 //! Solves the large-scale voxel architecture gap while keeping strictly 49 MCP tools:
 //! 1. L0.5 Terrain Constraint Analyzer (`analyze_site_constraints`) & 18-technique Hillside
@@ -831,7 +831,7 @@ pub fn analyze_site_constraints(world: &World, x0: i32, z0: i32, x1: i32, z1: i3
             "drain_direction": drain_dir,
             "contour_angle_deg": contour_deg,
             "recommended_orientation": if p50_slope >= 10.0 { "parallel_contour" } else { "free" },
-            "anti_flat_pedestal_rule": "NEVER fill solid stone cubes on slopes >= 10%; use ouranos_build_structure(kind='site_grounding', technique='auto'|'tai'|'tiao'|'diao'|'po'|'tuo'|'suo'|'kao'|'kua'|'jia'|'cuo'|'fen'|'lian'|'zhuan'|'zuan'|'tui'|'rang'|'diao_layer'|'pa')"
+            "anti_flat_pedestal_rule": "NEVER fill solid stone cubes on slopes >= 10%; use ouranix_build_structure(kind='site_grounding', technique='auto'|'tai'|'tiao'|'diao'|'po'|'tuo'|'suo'|'kao'|'kua'|'jia'|'cuo'|'fen'|'lian'|'zhuan'|'zuan'|'tui'|'rang'|'diao_layer'|'pa')"
         },
         "usable_terraces": terraces
     })
@@ -2908,7 +2908,7 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
             "phase": "greybox",
             "wings_built": solid_wings.len(),
             "courtyards_carved": voids.len(),
-            "next_step": "Inspect greybox via ouranos_capture_camera(preset='multiscale'), then re-run with phase='meso' or 'detailed'!"
+            "next_step": "Inspect greybox via ouranix_capture_camera(preset='multiscale'), then re-run with phase='meso' or 'detailed'!"
         });
     }
 
@@ -3922,7 +3922,7 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
             "severity": "error",
             "code": "SHALLOW_MACRO_RELIEF",
             "detail": format!("Wide facade(s) {:?} have shallow relief (<3.5% of width or <2 blocks) — rebuild with 4..7-block Giant-Order pilasters, recessed arches & projecting cornices", shallow_facades),
-            "suggested_tool": "ouranos_build_structure(kind='cga_facade', relief_depth=5)"
+            "suggested_tool": "ouranix_build_structure(kind='cga_facade', relief_depth=5)"
         }));
     }
     if !has_tripartite {
@@ -3931,7 +3931,7 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
             "severity": "warn",
             "code": "MISSING_TRIPARTITE_HIERARCHY",
             "detail": format!("Tall volume (h={}) lacks distinct Base/Shaft/Crown stratification (base-shaft sim={:.2}, shaft-crown sim={:.2})", h, sim_bs, sim_sc),
-            "suggested_tool": "ouranos_build_structure(kind='cga_facade') + ouranos_replace_blocks(macro_painting=true)"
+            "suggested_tool": "ouranix_build_structure(kind='cga_facade') + ouranix_replace_blocks(macro_painting=true)"
         }));
     }
     if !monotonous_facades.is_empty() {
@@ -3940,7 +3940,7 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
             "severity": "warn",
             "code": "MONOTONOUS_WALL_GRID",
             "detail": format!("Facade(s) {:?} repeat an identical 2..4-block tile >=7 times in a row — break rhythm with A-B-C-B-A bays, focal portal, or corner pavilions", monotonous_facades),
-            "suggested_tool": "ouranos_build_structure(kind='cga_facade', bay_rhythm='abcba')"
+            "suggested_tool": "ouranix_build_structure(kind='cga_facade', bay_rhythm='abcba')"
         }));
     }
     if flat_fifth_facade {
@@ -3949,7 +3949,7 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
             "severity": "warn",
             "code": "FLAT_FIFTH_FACADE",
             "detail": format!("{:.1}% of roof area lies on a single flat plane ({} height tiers) — add multi-wing intersecting pitched/curved roofs, dormers, towers, or stepped roof gardens", dominant_plane_pct, distinct_roof_tiers),
-            "suggested_tool": "ouranos_build_structure(kind='multi_wing_roof', dormer_every=10)"
+            "suggested_tool": "ouranix_build_structure(kind='multi_wing_roof', dormer_every=10)"
         }));
     }
     if let Some(de) = delta_e {
@@ -3959,7 +3959,7 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
                 "severity": "warn",
                 "code": "LOW_FIGURE_GROUND_CONTRAST",
                 "detail": format!("Building-vs-terrain CIELAB contrast ΔE={:.1} (<12.0) — silhouette blends into terrain; strengthen contrast or dark cornice trim", de),
-                "suggested_tool": "ouranos_replace_blocks(gradient_mode='baked_ao', macro_painting=true)"
+                "suggested_tool": "ouranix_replace_blocks(gradient_mode='baked_ao', macro_painting=true)"
             }));
         }
     }
@@ -3969,7 +3969,7 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
             "severity": "warn",
             "code": "OVER_SOLID_BLOCK_MASS",
             "detail": format!("Void ratio is only {:.1}% — add open courtyards, recessed loggias, arched porticos, or stepped setbacks for spatial breathing room", void_ratio_pct),
-            "suggested_tool": "ouranos_build_structure(kind='macro_massing')"
+            "suggested_tool": "ouranix_build_structure(kind='macro_massing')"
         }));
     }
 

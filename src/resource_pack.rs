@@ -630,7 +630,7 @@ pub fn parse_resource_pack_zip(
         }
     }
 
-    // Encode crisp 48x48 pack icon thumbnail for Artismix UI
+    // Encode crisp 48x48 pack icon thumbnail for Ouranix Studio UI
     let icon_data_url = icon_bytes
         .and_then(|ib| image::load_from_memory(&ib).ok())
         .map(|im| {
@@ -871,7 +871,7 @@ pub fn parse_resource_pack_zip(
 // procedural PNGs, multi-face top/side/bottom overrides, or animated `.png.mcmeta`
 // strips), compile an authentic exportable Minecraft Java Edition `.zip` resource
 // pack (`pack.mcmeta` + `pack.png` + `assets/minecraft/textures/block/*.png`),
-// incrementally merge into existing packs, and hot-swap live across Artismix
+// incrementally merge into existing packs, and hot-swap live across Ouranix Studio
 // WebGL2 + GPU Render Studio + GLB/HTML!
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1348,7 +1348,7 @@ pub fn paint_ai_resource_pack_zip(
         .and_then(|v| v.as_str())
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
-        .unwrap_or("ouranos_ai_custom_pack");
+        .unwrap_or("ouranix_ai_custom_pack");
     let pack_filename = sanitize_rp_filename(raw_name);
     let pack_display = pack_filename
         .strip_suffix(".zip")
@@ -1361,7 +1361,7 @@ pub fn paint_ai_resource_pack_zip(
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| format!("Ouranos AI 自绘方块材质包 · {}", pack_display));
+        .unwrap_or_else(|| format!("Ouranix AI 自绘方块材质包 · {}", pack_display));
 
     let raw_res = args.get("resolution").and_then(|v| v.as_u64()).unwrap_or(16) as u32;
     let resolution: u32 = if raw_res >= 48 {
@@ -1754,7 +1754,7 @@ mod tests {
         let zip_bytes = zbuf.into_inner();
 
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join("ouranos_test_rp_32x");
+        let tmp = std::env::temp_dir().join("ouranix_test_rp_32x");
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
@@ -1793,7 +1793,7 @@ mod tests {
     #[test]
     fn test_ai_paint_resource_pack_blocks_merge_hd_anim_and_hot_reload() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join("ouranos_test_ai_paint_rp");
+        let tmp = std::env::temp_dir().join("ouranix_test_ai_paint_rp");
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 

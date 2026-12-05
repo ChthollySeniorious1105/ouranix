@@ -1,11 +1,11 @@
 """
-Package a clean, 100% offline, portable Windows x64 Release bundle of Ouranos v0.3.0 + Artismix.
+Package a clean, 100% offline, portable Windows x64 Release bundle of Ouranix v0.3.0 + Ouranix Studio.
 Produces:
-  - release/Ouranos-v<ver>-win64/
-  - release/Ouranos-v<ver>-win64.zip
+  - release/Ouranix-v<ver>-win64/
+  - release/Ouranix-v<ver>-win64.zip
   - release/SHA256SUMS.txt
 And deeply smoke-tests the packaged standalone exe on an ephemeral port:
-  - Offline Artismix UI (0 CDN, greedy OCH2/OLOD shader, collapsible satellite minimap)
+  - Offline Ouranix Studio UI (0 CDN, greedy OCH2/OLOD shader, collapsible satellite minimap)
   - Portable root isolation (`resolve_root_dir` writes inside bundle_dir, never dev root!)
   - All 32 MCP tools: sculpt_curve, build_rotated, terrain_brush, template, eval_sculpt (Rhai),
     set_biome, resolve_world, claim_region conflict enforcement, export_schem + re-import roundtrip
@@ -199,7 +199,7 @@ def audit_binary_clean(exe_path: str) -> None:
         b"D:\\Server\\Others",
         b"Users\\Lenovo",
     ):
-        assert forbidden not in raw, f"BUILD AUDIT FAILURE: dev path {forbidden!r} leaked in ouranos.exe!"
+        assert forbidden not in raw, f"BUILD AUDIT FAILURE: dev path {forbidden!r} leaked in ouranix.exe!"
     # 2. Verify ZERO dynamic MSVC runtime DLL dependency (+crt-static -> runs on ANY clean Windows PC!)
     raw_lower = raw.lower()
     for bad_dll in (b"vcruntime140.dll", b"vcruntime140_1.dll", b"msvcp140.dll"):
@@ -208,7 +208,7 @@ def audit_binary_clean(exe_path: str) -> None:
 
 
 def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int = 7879) -> None:
-    exe = os.path.join(bundle_dir, "ouranos.exe")
+    exe = os.path.join(bundle_dir, "ouranix.exe")
     audit_binary_clean(exe)
     tcp_port = port + 1
 
@@ -227,7 +227,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
             except Exception:
                 time.sleep(0.15)
 
-        # 1. Verify offline Artismix UI + local vendor JS + atlas present!
+        # 1. Verify offline Ouranix Studio UI + local vendor JS + atlas present!
         for ep in ("/", "/vendor/three.module.min.js", "/vendor/OrbitControls.js", "/assets/atlas.png", "/assets/atlas_meta.json", "/api/atlas/animations", "/assets/atlas_anim_strip.png"):
             resp = urllib.request.urlopen(f"http://127.0.0.1:{port}{ep}", timeout=5)
             body = resp.read()
@@ -266,9 +266,9 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         tools = mcp("tools/list", {})["result"]["tools"]
         assert len(tools) == 49, f"Expected 49 MCP tools in v{expected_ver}, got {len(tools)}"
         tool_names = {t["name"] for t in tools}
-        assert "ouranos_voxelize_mesh" not in tool_names, f"3D mesh voxelizer tool should be removed in v{expected_ver}!"
-        for req_t in ("ouranos_set_mc_version", "ouranos_import_mod", "ouranos_list_mods", "ouranos_list_mod_blocks",
-                      "ouranos_spawn_display_entities", "ouranos_list_display_entities", "ouranos_clear_display_entities"):
+        assert "ouranix_voxelize_mesh" not in tool_names, f"3D mesh voxelizer tool should be removed in v{expected_ver}!"
+        for req_t in ("ouranix_set_mc_version", "ouranix_import_mod", "ouranix_list_mods", "ouranix_list_mod_blocks",
+                      "ouranix_spawn_display_entities", "ouranix_list_display_entities", "ouranix_clear_display_entities"):
             assert req_t in tool_names, f"Missing v{expected_ver} MCP tool: {req_t}"
         # Verify MCP tool schemas are de-templated (zero hardcoded Arcaea/Gothic stamps nudging models!)
         tools_blob = json.dumps(tools)
@@ -281,12 +281,12 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         print(f"  [GPU DETECT] enabled={gpu_before['enabled']} adapter={gpu_before['adapter_name']} backend={gpu_before['backend']} type={gpu_before['device_type']}")
 
         # Exercise GPU terrain heightmap + GPU physical hydraulic erosion dispatch!
-        r_terr = mcp("tools/call", {"name": "ouranos_sculpt_terrain", "arguments": {
+        r_terr = mcp("tools/call", {"name": "ouranix_sculpt_terrain", "arguments": {
             "profile": "eroded_mountains", "cx": 0, "cz": 0, "rx": 48, "rz": 48, "base_y": 64, "water_y": 62, "peak_height": 48, "erosion_droplets": 18000
         }}, world="wf-a")
         assert "error" not in r_terr
 
-        r_ero = mcp("tools/call", {"name": "ouranos_erode_terrain", "arguments": {
+        r_ero = mcp("tools/call", {"name": "ouranix_erode_terrain", "arguments": {
             "cx": 0, "cz": 0, "rx": 40, "rz": 40, "droplets": 12000, "strength": 1.1
         }}, world="wf-a")
         assert "error" not in r_ero
@@ -294,7 +294,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert ero_obj["carved_columns"] > 0, f"Expected hydraulic erosion carving, got {ero_obj}"
 
         # Verify v0.5.0 Rhai 3D math/noise/primitives (atan2, noise3, cone, arch, fill()->get() overlay sync!) + new BlockShapes (trapdoor/door/bed)!
-        r_rhai5 = mcp("tools/call", {"name": "ouranos_eval_sculpt", "arguments": {
+        r_rhai5 = mcp("tools/call", {"name": "ouranix_eval_sculpt", "arguments": {
             "label": "v050_rhai_check",
             "code": """
             let ang = atan2(1.0, 1.0);
@@ -312,7 +312,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         }}, world="wf-a")
         assert "error" not in r_rhai5 and "stone_bricks|13" in json.dumps(r_rhai5), f"v0.5.0 Rhai check failed: {r_rhai5}"
 
-        # Verify v0.5.0 3D Spatial Annotations (REST POST -> MCP ouranos_get_annotations -> ouranos_resolve_annotation)!
+        # Verify v0.5.0 3D Spatial Annotations (REST POST -> MCP ouranix_get_annotations -> ouranix_resolve_annotation)!
         req_pin = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/annotations",
             data=json.dumps({"world_id": "wf-a", "x": 15, "y": 65, "z": 15, "x1": 18, "y1": 70, "z1": 18, "note": "Carve waterfall here"}).encode("utf-8"),
@@ -322,27 +322,27 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         pin_res = json.loads(urllib.request.urlopen(req_pin, timeout=5).read().decode("utf-8"))
         assert pin_res["ok"] is True
         pin_id = pin_res["annotation"]["id"]
-        r_ga = mcp("tools/call", {"name": "ouranos_get_annotations", "arguments": {}}, world="wf-a")
+        r_ga = mcp("tools/call", {"name": "ouranix_get_annotations", "arguments": {}}, world="wf-a")
         ga_obj = json.loads(r_ga["result"]["content"][0]["text"])
         assert ga_obj["count"] == 1 and ga_obj["annotations"][0]["note"] == "Carve waterfall here", f"Get annotations failed: {ga_obj}"
-        r_ra = mcp("tools/call", {"name": "ouranos_resolve_annotation", "arguments": {"id": pin_id}}, world="wf-a")
+        r_ra = mcp("tools/call", {"name": "ouranix_resolve_annotation", "arguments": {"id": pin_id}}, world="wf-a")
         assert json.loads(r_ra["result"]["content"][0]["text"])["remaining_unresolved"] == 0
         print("  [v0.5.0 CREATOR] PASS! GPU hydraulic erosion + Rhai atan2/noise3/cone/arch/fill-overlay + 3D spatial pins MCP roundtrip!")
 
         # 3. Test ALL P1/P2/P3 tools on wf-a!
-        r_curve = mcp("tools/call", {"name": "ouranos_sculpt_curve", "arguments": {
+        r_curve = mcp("tools/call", {"name": "ouranix_sculpt_curve", "arguments": {
             "curve_type": "catenary", "points": [[0, 72, 0], [28, 72, 24]], "sag": -8.0,
             "r_start": 2.2, "r_end": 1.6, "cross_section": "arch_rib",
             "palette": ["smooth_quartz", "calcite", "prismarine_bricks"], "support_pillars_every": 12
         }}, world="wf-a")
         assert "error" not in r_curve
 
-        r_rot = mcp("tools/call", {"name": "ouranos_build_rotated", "arguments": {
+        r_rot = mcp("tools/call", {"name": "ouranix_build_rotated", "arguments": {
             "kind": "hollow_box", "cx": 16, "y": 64, "cz": 16, "yaw": 37.5, "w": 12, "h": 10, "d": 10
         }}, world="wf-a")
         assert "error" not in r_rot
 
-        r_brush = mcp("tools/call", {"name": "ouranos_terrain_brush", "arguments": {
+        r_brush = mcp("tools/call", {"name": "ouranix_terrain_brush", "arguments": {
             "mode": "ridge", "cx": 8, "cz": 8, "radius": 18, "strength": 8.0, "biome": "cherry_grove"
         }}, world="wf-a")
         assert "error" not in r_brush
@@ -366,42 +366,42 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         log("Rhai crown sculpted!");
         "rhai_ok"
         """
-        r_rhai = mcp("tools/call", {"name": "ouranos_eval_sculpt", "arguments": {
+        r_rhai = mcp("tools/call", {"name": "ouranix_eval_sculpt", "arguments": {
             "label": "crystal_crown", "code": rhai_code
         }}, world="wf-a")
         assert "error" not in r_rhai and "rhai_ok" in json.dumps(r_rhai)
 
         # Verify Template copy & paste
-        r_cp = mcp("tools/call", {"name": "ouranos_template", "arguments": {
+        r_cp = mcp("tools/call", {"name": "ouranix_template", "arguments": {
             "action": "copy", "name": "crown_unit", "x0": 0, "y0": 64, "z0": 0, "x1": 10, "y1": 76, "z1": 10
         }}, world="wf-a")
         assert "error" not in r_cp
-        r_ps = mcp("tools/call", {"name": "ouranos_template", "arguments": {
+        r_ps = mcp("tools/call", {"name": "ouranix_template", "arguments": {
             "action": "paste", "name": "crown_unit", "x": 36, "y": 64, "z": 4, "rotate_y": 90, "mirror_x": True
         }}, world="wf-a")
         assert "error" not in r_ps
 
         # Verify Biome painter
-        r_bio = mcp("tools/call", {"name": "ouranos_set_biome", "arguments": {
+        r_bio = mcp("tools/call", {"name": "ouranix_set_biome", "arguments": {
             "biome": "snowy_peaks", "shape": "circle", "cx": 40, "cz": 10, "radius": 16
         }}, world="wf-a")
         assert "error" not in r_bio
 
         # Verify Multi-Agent Region Lock enforcement!
-        r_cl = mcp("tools/call", {"name": "ouranos_claim_region", "arguments": {
+        r_cl = mcp("tools/call", {"name": "ouranix_claim_region", "arguments": {
             "agent_id": "agent-alpha", "region_id": "zone-1", "label": "North Citadel",
             "min_x": 0, "max_x": 32, "min_z": 0, "max_z": 32
         }}, world="wf-a")
         assert "error" not in r_cl
-        r_conflict = mcp("tools/call", {"name": "ouranos_fill_box", "arguments": {
+        r_conflict = mcp("tools/call", {"name": "ouranix_fill_box", "arguments": {
             "agent_id": "agent-beta", "x0": 2, "y0": 65, "z0": 2, "x1": 6, "y1": 68, "z1": 6, "block": "stone"
         }}, world="wf-a")
         assert "error" in r_conflict, f"Expected region conflict error for agent-beta, got {r_conflict}"
-        r_rel = mcp("tools/call", {"name": "ouranos_release_region", "arguments": {"region_id": "zone-1"}}, world="wf-a")
+        r_rel = mcp("tools/call", {"name": "ouranix_release_region", "arguments": {"region_id": "zone-1"}}, world="wf-a")
         assert "error" not in r_rel
 
         # Verify Auto-Resolve (stair corner + waterlogging + persistent leaves!)
-        r_res = mcp("tools/call", {"name": "ouranos_resolve_world", "arguments": {}}, world="wf-a")
+        r_res = mcp("tools/call", {"name": "ouranix_resolve_world", "arguments": {}}, world="wf-a")
         assert "error" not in r_res
         res_txt = r_res["result"]["content"][0]["text"]
         res_obj = json.loads(res_txt)
@@ -411,7 +411,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
 
         # 4. Verify v0.4.1 Surgical Tools: replace_blocks, inspect_region, set_block_entity!
         # 4a) replace_blocks with preserve_properties=True on resolved oak_stairs -> spruce_stairs
-        r_rep = mcp("tools/call", {"name": "ouranos_replace_blocks", "arguments": {
+        r_rep = mcp("tools/call", {"name": "ouranix_replace_blocks", "arguments": {
             "shape": "box", "x0": 0, "y0": 63, "z0": 0, "x1": 12, "y1": 78, "z1": 12,
             "from": "oak_stairs", "to": "spruce_stairs", "preserve_properties": True
         }}, world="wf-a")
@@ -420,7 +420,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert rep_obj["replaced_blocks"] >= 2, f"Expected >=2 replaced oak_stairs, got {rep_obj}"
 
         # Weighted organic weathering brush with only_exposed + noise_scale
-        r_weath = mcp("tools/call", {"name": "ouranos_replace_blocks", "arguments": {
+        r_weath = mcp("tools/call", {"name": "ouranix_replace_blocks", "arguments": {
             "shape": "sphere", "cx": 4, "cy": 69, "cz": 4, "radius": 10,
             "from": "amethyst_block",
             "to_palette": [{"block": "budding_amethyst", "weight": 0.5}, {"block": "purpur_block", "weight": 0.5}],
@@ -429,7 +429,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert "error" not in r_weath
 
         # 4b) inspect_region: blocks (verify stair facing/half preserved!), palette_stats, slice_2d
-        r_ins_b = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {
+        r_ins_b = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {
             "mode": "blocks", "x0": 5, "y0": 65, "z0": 2, "x1": 7, "y1": 66, "z1": 5, "filter": "spruce_stairs"
         }}, world="wf-a")
         assert "error" not in r_ins_b
@@ -439,14 +439,14 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
             f"Stair properties were not preserved! {ins_b['blocks']}"
         )
 
-        r_ins_p = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {
+        r_ins_p = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {
             "mode": "palette_stats", "x0": 0, "y0": 63, "z0": 0, "x1": 12, "y1": 78, "z1": 12
         }}, world="wf-a")
         assert "error" not in r_ins_p
         ins_p = json.loads(r_ins_p["result"]["content"][0]["text"])
         assert ins_p["non_air_blocks"] > 20 and len(ins_p["top_blocks"]) >= 3
 
-        r_ins_s = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {
+        r_ins_s = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {
             "mode": "slice_2d", "x0": 0, "y0": 63, "z0": 0, "x1": 12, "y1": 78, "z1": 12, "y": 65
         }}, world="wf-a")
         assert "error" not in r_ins_s
@@ -454,27 +454,27 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert len(ins_s["rows"]) == 13 and len(ins_s["legend"]) >= 2
 
         # 4c) audit_floating: place detached 2-block gold_block cluster high in sky, detect & auto-clean it!
-        r_flt_put = mcp("tools/call", {"name": "ouranos_set_blocks", "arguments": {
+        r_flt_put = mcp("tools/call", {"name": "ouranix_set_blocks", "arguments": {
             "blocks": [
                 {"x": 20, "y": 145, "z": 20, "block": "gold_block"},
                 {"x": 21, "y": 145, "z": 20, "block": "gold_block"}
             ]
         }}, world="wf-a")
         assert "error" not in r_flt_put
-        r_flt_chk = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {
+        r_flt_chk = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {
             "mode": "audit_floating", "x0": 0, "y0": 50, "z0": 0, "x1": 32, "y1": 155, "z1": 32,
             "auto_remove_max_size": 4
         }}, world="wf-a")
         assert "error" not in r_flt_chk
         flt_obj = json.loads(r_flt_chk["result"]["content"][0]["text"])
         assert flt_obj["floating_clusters"] >= 1 and flt_obj["removed_voxels"] >= 2, f"Floating audit failed: {flt_obj}"
-        r_flt_ver = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {
+        r_flt_ver = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {
             "mode": "blocks", "x0": 19, "y0": 144, "z0": 19, "x1": 22, "y1": 146, "z1": 22, "filter": "gold_block"
         }}, world="wf-a")
         assert json.loads(r_flt_ver["result"]["content"][0]["text"])["total_matched"] == 0, "Floating gold_block was not removed!"
 
         # 4d) set_block_entity: glowing sign + heraldry wall banner + populated chiseled_bookshelf!
-        r_be = mcp("tools/call", {"name": "ouranos_set_block_entity", "arguments": {
+        r_be = mcp("tools/call", {"name": "ouranix_set_block_entity", "arguments": {
             "entries": [
                 {
                     "x": 3, "y": 66, "z": 4, "block": "oak_sign[rotation=8]",
@@ -499,7 +499,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert be_obj["configured"] == 3 and be_obj["total_custom_block_entities"] >= 3, f"BE set failed: {be_obj}"
 
         # Confirm chiseled_bookshelf blockstate auto-synced slot_0_occupied & slot_3_occupied!
-        r_bs_chk = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {
+        r_bs_chk = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {
             "mode": "blocks", "x0": 5, "y0": 65, "z0": 4, "x1": 5, "y1": 65, "z1": 4
         }}, world="wf-a")
         bs_blk = json.loads(r_bs_chk["result"]["content"][0]["text"])["blocks"][0]["block"]
@@ -509,7 +509,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
 
         # 4e) MC 1.21.11 Vanilla Block Canonicalization Regression Guard:
         #     Non-existent walls/stairs (e.g. polished_andesite_wall) MUST auto-map to real MC 1.21.11 blocks!
-        r_canon = mcp("tools/call", {"name": "ouranos_set_blocks", "arguments": {
+        r_canon = mcp("tools/call", {"name": "ouranix_set_blocks", "arguments": {
             "blocks": [
                 {"x": 10, "y": 66, "z": 10, "block": "polished_andesite_wall"},
                 {"x": 11, "y": 66, "z": 10, "block": "polished_diorite_wall"},
@@ -520,7 +520,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
             ]
         }}, world="wf-a")
         assert "error" not in r_canon
-        r_canon_chk = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {
+        r_canon_chk = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {
             "mode": "blocks", "x0": 10, "y0": 66, "z0": 10, "x1": 15, "y1": 66, "z1": 10, "detailed_states": True
         }}, world="wf-a")
         canon_map = {b["x"]: b["block"] for b in json.loads(r_canon_chk["result"]["content"][0]["text"])["blocks"]}
@@ -534,7 +534,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         print("  [v0.4.1 TOOLS] PASS! replace_blocks (state-preserving) + inspect_region (stats/blocks/slice_2d/audit_floating) + set_block_entity (sign/banner/bookshelf)")
 
         # Verify GPU/CPU Camera Raycast + Satellite Minimap endpoint!
-        r_cam = mcp("tools/call", {"name": "ouranos_capture_camera", "arguments": {
+        r_cam = mcp("tools/call", {"name": "ouranix_capture_camera", "arguments": {
             "preset": "auto", "width": 640, "height": 360, "max_dist": 600, "label": "smoke_gpu_cam"
         }}, world="wf-a")
         assert "error" not in r_cam
@@ -551,24 +551,24 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
             print(f"  [GPU OFFLOAD] PASS! terrain={gpu_after['terrain_dispatches_gpu']}, erosion={gpu_after['erosion_dispatches_gpu']}, raycast={gpu_after['raycast_frames_gpu']}, minimap={gpu_after['minimap_renders_gpu']}, vram={gpu_after['vram_world_mb']} MB")
 
         # Verify Portable Root Isolation on Save/Load (OUR3)!
-        sv = mcp("tools/call", {"name": "ouranos_save_world", "arguments": {"world_id": "wf-a"}})
+        sv = mcp("tools/call", {"name": "ouranix_save_world", "arguments": {"world_id": "wf-a"}})
         assert "error" not in sv
-        saved_in_bundle = os.path.join(bundle_dir, "projects", "wf-a.ouranos")
+        saved_in_bundle = os.path.join(bundle_dir, "projects", "wf-a.ouranix")
         assert os.path.isfile(saved_in_bundle), f"Root isolation failed! Expected {saved_in_bundle}"
         assert open(saved_in_bundle, "rb").read(4) == b"OUR3", "Expected OUR3 snapshot format!"
-        ld = mcp("tools/call", {"name": "ouranos_load_world", "arguments": {"world_id": "wf-a"}})
+        ld = mcp("tools/call", {"name": "ouranix_load_world", "arguments": {"world_id": "wf-a"}})
         assert "error" not in ld
         ld_world = json.loads(ld["result"]["content"][0]["text"])["world"]
         assert ld_world["custom_block_entities"] >= 3, f"OUR3 roundtrip lost custom block_entities: {ld_world}"
 
         # Verify Sponge v3 .schem export + re-import roundtrip into wf-b!
-        r_sch = mcp("tools/call", {"name": "ouranos_export_schem", "arguments": {
+        r_sch = mcp("tools/call", {"name": "ouranix_export_schem", "arguments": {
             "name": "Smoke_Crown", "bounds": [0, 63, 0, 12, 78, 12]
         }}, world="wf-a")
         assert "error" not in r_sch
         sch_path = json.loads(r_sch["result"]["content"][0]["text"])["path"]
         assert os.path.isfile(sch_path)
-        r_imp = mcp("tools/call", {"name": "ouranos_import_world", "arguments": {
+        r_imp = mcp("tools/call", {"name": "ouranix_import_world", "arguments": {
             "path": sch_path, "offset": [0, 64, 0], "clear_first": True
         }}, world="wf-b")
         assert "error" not in r_imp
@@ -643,7 +643,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
             ])),
         ]))
         litematic_gz = gzip.compress(litematic_raw)
-        # Upload directly via Artismix REST endpoint /api/import_schematic with rotate_y=90!
+        # Upload directly via Ouranix Studio REST endpoint /api/import_schematic with rotate_y=90!
         req_lit = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/import_schematic?world=wf-b&filename=test_castle.litematic&ox=50&oy=70&oz=50&rotate_y=90&clear_first=true",
             data=litematic_gz,
@@ -654,7 +654,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert lit_res["ok"] is True and lit_res["report"]["format"] == "litematic", f"Litematic upload failed: {lit_res}"
         assert lit_res["report"]["blocks_placed"] == 7, f"Expected 7 blocks from 2 regions, got {lit_res['report']}"
         # Verify stair rotated 90 CW: north -> east, and emerald_block across 64-bit word boundary decoded cleanly!
-        r_lit_chk = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {
+        r_lit_chk = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {
             "mode": "blocks", "x0": 48, "y0": 69, "z0": 48, "x1": 60, "y1": 75, "z1": 60
         }}, world="wf-b")
         lit_blks = json.loads(r_lit_chk["result"]["content"][0]["text"])["blocks"]
@@ -662,7 +662,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert any("emerald_block" in b["block"] for b in lit_blks), f"Litematic cross-u64 3-bit decode failed: {lit_blks}"
         assert sum(1 for b in lit_blks if "gold_block" in b["block"]) == 4, f"Litematic negative-size region failed: {lit_blks}"
 
-        # (2) Build Legacy MC 1.12.2 MCEdit .schematic (numeric Blocks + Data) & OVERLAY (clear_first=False) via MCP ouranos_import_world!
+        # (2) Build Legacy MC 1.12.2 MCEdit .schematic (numeric Blocks + Data) & OVERLAY (clear_first=False) via MCP ouranix_import_world!
         leg_blocks = bytes([98, 134, 17, 35]) # stone_bricks, spruce_stairs, oak_log, wool
         leg_data = bytes([0, 7, 4, 9])        # normal, facing=north+half=top (3|4=7), axis=x (4), cyan (9)
         legacy_raw = nbt_tag(10, "Schematic", nbt_compound([
@@ -676,13 +676,13 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         legacy_path = os.path.join(bundle_dir, "exports", "legacy_test.schematic")
         with open(legacy_path, "wb") as lf:
             lf.write(gzip.compress(legacy_raw))
-        r_leg = mcp("tools/call", {"name": "ouranos_import_world", "arguments": {
+        r_leg = mcp("tools/call", {"name": "ouranix_import_world", "arguments": {
             "path": legacy_path, "offset": [80, 70, 80], "clear_first": False, "skip_air": True
         }}, world="wf-b")
         assert "error" not in r_leg, f"Legacy .schematic import failed: {r_leg}"
         leg_rep = json.loads(r_leg["result"]["content"][0]["text"])["report"]
         assert leg_rep["format"] == "legacy_schematic" and leg_rep["blocks_placed"] == 4
-        r_leg_chk = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {
+        r_leg_chk = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {
             "mode": "blocks", "x0": 80, "y0": 70, "z0": 80, "x1": 81, "y1": 70, "z1": 81
         }}, world="wf-b")
         leg_strs = [b["block"] for b in json.loads(r_leg_chk["result"]["content"][0]["text"])["blocks"]]
@@ -714,7 +714,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         )
         nbt_res = json.loads(urllib.request.urlopen(req_nbt, timeout=10).read().decode("utf-8"))
         assert nbt_res["ok"] is True and nbt_res["report"]["format"] == "vanilla_structure_nbt"
-        r_nbt_chk = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {
+        r_nbt_chk = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {
             "mode": "blocks", "x0": 90, "y0": 70, "z0": 90, "x1": 91, "y1": 70, "z1": 90
         }}, world="wf-b")
         nbt_blks = json.loads(r_nbt_chk["result"]["content"][0]["text"])["blocks"]
@@ -761,11 +761,11 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert mpv["noobline_blocks"] == 128 and mpv["support_blocks"] > 0, f"Expected noobline + carpet support: {mpv}"
         assert base64.b64decode(mpv["preview_png_b64"])[:4] == b"\x89PNG"
 
-        # (2) MCP ouranos_build_mapart into dedicated world `wf-mapart`
+        # (2) MCP ouranix_build_mapart into dedicated world `wf-mapart`
         sample_png_path = os.path.join(bundle_dir, "exports", "mapart_sample.png")
         with open(sample_png_path, "wb") as pf:
             pf.write(sample_png)
-        r_ma = mcp("tools/call", {"name": "ouranos_build_mapart", "arguments": {
+        r_ma = mcp("tools/call", {"name": "ouranix_build_mapart", "arguments": {
             "path": sample_png_path, "maps_x": 1, "maps_z": 1, "mode": "valley",
             "dither": "floyd_steinberg", "preset": "full", "origin": [10, 64, 10], "align_grid": True, "clear_first": True
         }}, world="wf-mapart")
@@ -776,10 +776,10 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert ma_meta["total_blocks"] == 128 * 128 + 128, f"Expected exact 16512 blocks for full solid preset, got {ma_meta}"
 
         # (3) Native Litematica `.litematic` export (MCP + REST download) + PIXEL-TIGHT default bounds check + 100% lossless roundtrip!
-        r_ex_lit = mcp("tools/call", {"name": "ouranos_export_litematic", "arguments": {
+        r_ex_lit = mcp("tools/call", {"name": "ouranix_export_litematic", "arguments": {
             "name": "Smoke_MapArt"
         }}, world="wf-mapart")
-        assert "error" not in r_ex_lit, f"ouranos_export_litematic failed: {r_ex_lit}"
+        assert "error" not in r_ex_lit, f"ouranix_export_litematic failed: {r_ex_lit}"
         ex_lit = json.loads(r_ex_lit["result"]["content"][0]["text"])
         assert os.path.isfile(ex_lit["path"]) and ex_lit["non_air_blocks"] == 128 * 128 + 128
         # Verify v0.6.0 default tight occupied bounds (exact 128 x H x 129 with ZERO 16-chunk air padding!)
@@ -807,7 +807,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         dl_lit = urllib.request.urlopen(f"http://127.0.0.1:{port}{rlit_res['download_url']}", timeout=10).read()
         assert dl_lit[:2] == b"\x1f\x8b" and len(dl_lit) > 200
         # Re-import exported .litematic into fresh world -> assert 100% lossless block count!
-        r_re_lit = mcp("tools/call", {"name": "ouranos_import_world", "arguments": {
+        r_re_lit = mcp("tools/call", {"name": "ouranix_import_world", "arguments": {
             "path": ex_lit["path"], "offset": [0, 64, 0], "clear_first": True
         }}, world="wf-reimp-lit")
         assert "error" not in r_re_lit
@@ -815,10 +815,10 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert re_lit["format"] in ("litematic", "litematic_v7") and ex_lit.get("litematic_version") == 7 and re_lit["blocks_placed"] == ex_lit["non_air_blocks"], f"Litematic roundtrip mismatch: {re_lit} vs {ex_lit}"
 
         # (4) Classic MCEdit `.schematic` export (MCP + REST download) + 100% lossless re-import roundtrip!
-        r_ex_leg = mcp("tools/call", {"name": "ouranos_export_schematic", "arguments": {
+        r_ex_leg = mcp("tools/call", {"name": "ouranix_export_schematic", "arguments": {
             "name": "Smoke_MapArt_Legacy"
         }}, world="wf-mapart")
-        assert "error" not in r_ex_leg, f"ouranos_export_schematic failed: {r_ex_leg}"
+        assert "error" not in r_ex_leg, f"ouranix_export_schematic failed: {r_ex_leg}"
         ex_leg = json.loads(r_ex_leg["result"]["content"][0]["text"])
         assert os.path.isfile(ex_leg["path"]) and ex_leg["non_air_blocks"] == 128 * 128 + 128
         req_rleg = urllib.request.Request(
@@ -831,7 +831,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert rleg_res["ok"] is True
         dl_leg = urllib.request.urlopen(f"http://127.0.0.1:{port}{rleg_res['download_url']}", timeout=10).read()
         assert dl_leg[:2] == b"\x1f\x8b" and len(dl_leg) > 200
-        r_re_leg = mcp("tools/call", {"name": "ouranos_import_world", "arguments": {
+        r_re_leg = mcp("tools/call", {"name": "ouranix_import_world", "arguments": {
             "path": ex_leg["path"], "offset": [0, 64, 0], "clear_first": True
         }}, world="wf-reimp-leg")
         assert "error" not in r_re_leg
@@ -839,9 +839,9 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert re_leg["format"] == "legacy_schematic" and re_leg["blocks_placed"] == ex_leg["non_air_blocks"], f"Legacy .schematic roundtrip mismatch: {re_leg} vs {ex_leg}"
         print(f"  [MAPART & UNIVERSAL EXPORT] PASS! 3D Valley MapArt ({mpv['width_blocks']}x{mpv['depth_blocks']}, span={mpv['height_span']} blocks, tight={ex_lit['dimensions']}) + .litematic & .schematic 100% lossless roundtrip verified!")
 
-        # 4g. Verify v0.6.0 Global Semantic Radar Survey (`ouranos_survey_map` + REST `/api/survey`)!
-        r_surv = mcp("tools/call", {"name": "ouranos_survey_map", "arguments": {"grid": 24}}, world="wf-a")
-        assert "error" not in r_surv, f"ouranos_survey_map failed: {r_surv}"
+        # 4g. Verify v0.6.0 Global Semantic Radar Survey (`ouranix_survey_map` + REST `/api/survey`)!
+        r_surv = mcp("tools/call", {"name": "ouranix_survey_map", "arguments": {"grid": 24}}, world="wf-a")
+        assert "error" not in r_surv, f"ouranix_survey_map failed: {r_surv}"
         surv = json.loads(r_surv["result"]["content"][0]["text"])
         assert surv["ok"] is True and len(surv["radar_rows"]) == 24 and len(surv["elevation_rows"]) == 24
         assert len(surv["highest_peaks"]) >= 1 and len(surv["occupied_bounds"]) == 6
@@ -850,11 +850,11 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         print(f"  [SEMANTIC SURVEY] PASS! 24x24 radar + elevation heatmap + {len(surv['dominant_open_zones'])} open zones + {len(surv['highest_peaks'])} peaks in {surv['elapsed_ms']}ms!")
 
         # 4h. Verify Multi-Version (1.20.1 / 1.21.1 / 1.21.11, default 1.21.11) + Mod .jar + Opt-In Display Entities!
-        r_mv_new = mcp("tools/call", {"name": "ouranos_new_world", "arguments": {"world_id": "wf-mv", "name": "MultiVerCheck"}})
+        r_mv_new = mcp("tools/call", {"name": "ouranix_new_world", "arguments": {"world_id": "wf-mv", "name": "MultiVerCheck"}})
         assert "error" not in r_mv_new
         mv_info = json.loads(r_mv_new["result"]["content"][0]["text"])
         assert mv_info["mc_version"] == "1.21.11", f"Expected default 1.21.11, got {mv_info}"
-        r_mv_blk = mcp("tools/call", {"name": "ouranos_set_blocks", "arguments": {
+        r_mv_blk = mcp("tools/call", {"name": "ouranix_set_blocks", "arguments": {
             "blocks": [
                 {"x": 0, "y": 64, "z": 0, "block": "tuff_bricks"},
                 {"x": 1, "y": 64, "z": 0, "block": "pale_oak_planks"},
@@ -863,25 +863,25 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
             ]
         }}, world="wf-mv")
         assert "error" not in r_mv_blk
-        r_de_sp = mcp("tools/call", {"name": "ouranos_spawn_display_entities", "arguments": {
+        r_de_sp = mcp("tools/call", {"name": "ouranix_spawn_display_entities", "arguments": {
             "entries": [
                 {"kind": "block_display", "pos": [0.5, 65.5, 0.5], "block": "pale_oak_planks", "scale": [0.5, 1.5, 0.5], "yaw": 45, "tag": "qa"},
-                {"kind": "text_display", "pos": [1.5, 67.0, 0.5], "text": f"Ouranos v{expected_ver}", "text_color": "gold", "bold": True, "tag": "qa"},
+                {"kind": "text_display", "pos": [1.5, 67.0, 0.5], "text": f"Ouranix v{expected_ver}", "text_color": "gold", "bold": True, "tag": "qa"},
             ]
         }}, world="wf-mv")
         assert "error" not in r_de_sp
-        r_sw201 = mcp("tools/call", {"name": "ouranos_set_mc_version", "arguments": {"mc_version": "1.20.1", "convert_existing": True}}, world="wf-mv")
+        r_sw201 = mcp("tools/call", {"name": "ouranix_set_mc_version", "arguments": {"mc_version": "1.20.1", "convert_existing": True}}, world="wf-mv")
         assert "error" not in r_sw201
         sw201 = json.loads(r_sw201["result"]["content"][0]["text"])
         assert sw201["mc_version"] == "1.20.1" and sw201["converted_blocks"] >= 4, f"Expected 1.20.1 vanilla substitutions: {sw201}"
         print(f"  [MULTI-VERSION & DISPLAY ENTITIES] PASS! Default 1.21.11 -> 1.20.1 auto-substituted {sw201['converted_blocks']} vanilla blocks + Display Entities verified!")
 
         # 4i. Verify v0.10.0 Persistent 3D Asset Library Workshop (save/thumb/search/preview/reskin-paste/socket-snap/export-pack + Full-State DisplayEntity Undo!)
-        r_lib_bld = mcp("tools/call", {"name": "ouranos_fill_box", "arguments": {
+        r_lib_bld = mcp("tools/call", {"name": "ouranix_fill_box", "arguments": {
             "x0": 0, "y0": 64, "z0": 0, "x1": 4, "y1": 66, "z1": 1, "block": "oak_planks"
         }}, world="wf-lib")
         assert "error" not in r_lib_bld
-        r_lib_save = mcp("tools/call", {"name": "ouranos_template", "arguments": {
+        r_lib_save = mcp("tools/call", {"name": "ouranix_template", "arguments": {
             "action": "save", "id": "qa_wall", "name": "QA Wall Module", "category": "modular",
             "tags": ["qa", "wall"], "bounds": [0, 64, 0, 4, 66, 1],
             "sockets": [
@@ -894,31 +894,31 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert lib_saved["ok"] is True and lib_saved["saved"] == "qa_wall" and lib_saved["asset"]["has_thumbnail"] is True
         thumb_bytes = urllib.request.urlopen(f"http://127.0.0.1:{port}/api/library/thumb/qa_wall", timeout=5).read()
         assert thumb_bytes[:4] == b"\x89PNG" and len(thumb_bytes) > 500, "Asset library thumbnail missing/corrupt!"
-        r_lib_prev = mcp("tools/call", {"name": "ouranos_template", "arguments": {"action": "preview", "ids": ["qa_wall"]}}, world="wf-lib")
+        r_lib_prev = mcp("tools/call", {"name": "ouranix_template", "arguments": {"action": "preview", "ids": ["qa_wall"]}}, world="wf-lib")
         assert "error" not in r_lib_prev
         prev_png = base64.b64decode(r_lib_prev["result"]["content"][0]["data"])
         assert prev_png[:4] == b"\x89PNG", "Asset library contact sheet preview invalid!"
-        r_lib_snap = mcp("tools/call", {"name": "ouranos_template", "arguments": {
+        r_lib_snap = mcp("tools/call", {"name": "ouranix_template", "arguments": {
             "action": "snap", "id": "qa_wall", "target_pos": [4, 64, 0], "target_dir": "east",
             "socket_name": "west", "palette_remap": {"wood:oak": "spruce"}
         }}, world="wf-lib")
         assert "error" not in r_lib_snap, f"Library socket snap failed: {r_lib_snap}"
         snap_res = json.loads(r_lib_snap["result"]["content"][0]["text"])
         assert snap_res["bounds"][0] == 5 and snap_res["bounds"][3] == 9, f"Unexpected socket snap bounds: {snap_res}"
-        r_lib_pack = mcp("tools/call", {"name": "ouranos_template", "arguments": {"action": "export_pack", "pack_name": "qa_pack", "category": "modular"}}, world="wf-lib")
+        r_lib_pack = mcp("tools/call", {"name": "ouranix_template", "arguments": {"action": "export_pack", "pack_name": "qa_pack", "category": "modular"}}, world="wf-lib")
         assert "error" not in r_lib_pack
         pack_res = json.loads(r_lib_pack["result"]["content"][0]["text"])
         assert pack_res["ok"] is True and pack_res["asset_count"] == 1
         print("  [ASSET LIBRARY WORKSHOP] PASS! Persistent save + 256px thumb + Contact Sheet + wood-family reskin + modular socket snap + .zip pack verified!")
 
         # Verify MC 1.21.11 World Export + Adaptive Height (<=319 => pure Vanilla 384 with ZERO datapack!) + Deep NBT Verification + In-Place Patch!
-        exp = mcp("tools/call", {"name": "ouranos_export_world", "arguments": {"name": "SmokeTest_v050", "world_id": "wf-a"}})
+        exp = mcp("tools/call", {"name": "ouranix_export_world", "arguments": {"name": "SmokeTest_v050", "world_id": "wf-a"}})
         assert "error" not in exp
         exp_meta = json.loads(exp["result"]["content"][0]["text"])
         assert exp_meta["world_height"] == 384 and exp_meta["datapack_enabled"] is False, f"Expected adaptive pure-vanilla 384 export (no datapack), got {exp_meta}"
         exp_dir = exp_meta["world_dir"]
         inspect_exported_mc12111(exp_dir)
-        r_patch = mcp("tools/call", {"name": "ouranos_export_world", "arguments": {
+        r_patch = mcp("tools/call", {"name": "ouranix_export_world", "arguments": {
             "world_id": "wf-lib", "patch_world_dir": exp_dir, "backup": True
         }})
         assert "error" not in r_patch, f"In-place Anvil patch failed: {r_patch}"
@@ -927,16 +927,16 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         print(f"  [ADAPTIVE HEIGHT & IN-PLACE PATCH] PASS! Pure Vanilla 384 + Non-Destructive In-Place Anvil Patch (patched={patch_meta['chunks_patched']}, preserved={patch_meta['chunks_preserved_in_touched_regions']}) verified!")
 
         # 5. Verify v0.4.2 Long-Range Rendering Boundary Fixes (auto max_dist > 1200 + WS stream_bounds near_box/lod1_box + far OCH2/OLOD!)
-        r_far1 = mcp("tools/call", {"name": "ouranos_fill_box", "arguments": {
+        r_far1 = mcp("tools/call", {"name": "ouranix_fill_box", "arguments": {
             "x0": -16, "y0": 64, "z0": -16, "x1": 16, "y1": 120, "z1": 16, "block": "gold_block"
         }}, world="wf-far")
         assert "error" not in r_far1
-        r_far2 = mcp("tools/call", {"name": "ouranos_fill_box", "arguments": {
+        r_far2 = mcp("tools/call", {"name": "ouranix_fill_box", "arguments": {
             "x0": 1100, "y0": 64, "z0": 1100, "x1": 1140, "y1": 240, "z1": 1140, "block": "crimson_nylium"
         }}, world="wf-far")
         assert "error" not in r_far2
         # preset="auto" without max_dist on a 1156+ span world (camera > 1600 blocks away!) MUST auto-expand max_dist and render blocks!
-        r_fcam = mcp("tools/call", {"name": "ouranos_capture_camera", "arguments": {
+        r_fcam = mcp("tools/call", {"name": "ouranix_capture_camera", "arguments": {
             "preset": "auto", "width": 320, "height": 180, "label": "far_bounds_check"
         }}, world="wf-far")
         assert "error" not in r_fcam
@@ -1041,7 +1041,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         html_res = json.loads(urllib.request.urlopen(req_html, timeout=20).read().decode("utf-8"))
         assert html_res.get("ok") and html_res["filename"].endswith(".html") and html_res["result"]["file_size_bytes"] > 5000, f"HTML showcase export failed: {html_res}"
         html_inline = urllib.request.urlopen(f"http://127.0.0.1:{port}{html_res['download_url']}?inline=1", timeout=10).read()
-        assert b"Built with Ouranos Pro" in html_inline and b"DecompressionStream" in html_inline, "Exported 3D showcase HTML missing expected offline viewer!"
+        assert b"Built with Ouranix Pro" in html_inline and b"DecompressionStream" in html_inline, "Exported 3D showcase HTML missing expected offline viewer!"
 
         req_sym = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/brush/apply?world=wf-far",
@@ -1086,7 +1086,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         bp_res = json.loads(urllib.request.urlopen(req_bp, timeout=20).read().decode("utf-8"))
         assert bp_res.get("ok") and bp_res["filename"].endswith(".html") and bp_res["result"]["layer_count"] >= 2, f"Blueprint HTML failed: {bp_res}"
         bp_inline = urllib.request.urlopen(f"http://127.0.0.1:{port}{bp_res['download_url']}?inline=1", timeout=10).read()
-        assert b"Built with <b>Ouranos Pro</b>" in bp_inline and b"DecompressionStream('gzip')" in bp_inline, "Blueprint HTML missing offline viewer!"
+        assert b"Built with <b>Ouranix Pro</b>" in bp_inline and b"DecompressionStream('gzip')" in bp_inline, "Blueprint HTML missing offline viewer!"
 
         # Build minimal valid 32x32 PNG in pure stdlib (zlib + struct) & zip into a synthetic HD Resource Pack!
         import io as _io, struct as _st, zlib as _zl
@@ -1157,8 +1157,8 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
             time.sleep(0.15)
         assert van_done and van_done["status"] == "done" and "_vanilla_" in van_done["filename"], f"Vanilla Studio render failed: {van_done}"
 
-        # 17. Ouranos v1.0.0 Milestone Audit:
-        #     (1) CIELAB Hex Gradient Solver & Baked-AO Painter (REST + MCP ouranos_replace_blocks)
+        # 17. Ouranix v1.0.0 Milestone Audit:
+        #     (1) CIELAB Hex Gradient Solver & Baked-AO Painter (REST + MCP ouranix_replace_blocks)
         #     (2) Axiom-Grade BrushMask + 3D Smooth/Melt Brush
         #     (3) Display Entity Micro-Sculpt Studio (update/mirror/mcfunction)
         #     (4) Region Design Variants A/B Save -> Switch -> Commit!
@@ -1177,7 +1177,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         cg_res = json.loads(urllib.request.urlopen(req_cg, timeout=15).read().decode("utf-8"))
         assert cg_res.get("ok") and len(cg_res["result"]["palette"]) == 6, f"CIELAB solve failed: {cg_res}"
         mcp_cg = mcp("tools/call", {
-            "name": "ouranos_replace_blocks",
+            "name": "ouranix_replace_blocks",
             "arguments": {"solve_palette_only": True, "gradient_stops": ["#1E293B", "#F8FAFC"], "gradient_steps": 5},
         })
         mcp_cg_data = json.loads(mcp_cg["result"]["content"][0]["text"])
@@ -1290,16 +1290,16 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
 
         print(f"  [PRO v1.0.0 AUDIT] PASS! CIELAB Gradient ({len(cg_res['result']['palette'])} stops, {pr_res['result']['blocks_painted']} baked-AO blocks) + BrushMask & 3D Smooth + Display Entity Studio & mcfunction + Design Variants A/B + Vanilla MC Shader ({van_done['filename']}) + Lego Blueprint Manual ({bp_res['result']['layer_count']} layers) verified!")
 
-        # 18. Ouranos v1.0.8 Milestone Audit (306+ Micro-Details, Level-1 Envelope & Filters, 3D Layered Custom Heads No-Preset):
-        r_det = mcp("tools/call", {"name": "ouranos_template", "arguments": {"action": "search_details", "tree_path": "", "depth": 2}})
+        # 18. Ouranix v1.0.8 Milestone Audit (306+ Micro-Details, Level-1 Envelope & Filters, 3D Layered Custom Heads No-Preset):
+        r_det = mcp("tools/call", {"name": "ouranix_template", "arguments": {"action": "search_details", "tree_path": "", "depth": 2}})
         det_j = json.loads(r_det["result"]["content"][0]["text"])
         assert det_j["total_catalog"] >= 295, f"Expected >=295 micro-details in release bundle, got {det_j['total_catalog']}"
-        r_wall = mcp("tools/call", {"name": "ouranos_list_mod_blocks", "arguments": {"scope": "vanilla", "tree_path": "by_role/wall_cladding", "exclude_gravity": True, "limit": 20}})
+        r_wall = mcp("tools/call", {"name": "ouranix_list_mod_blocks", "arguments": {"scope": "vanilla", "tree_path": "by_role/wall_cladding", "exclude_gravity": True, "limit": 20}})
         wall_j = json.loads(r_wall["result"]["content"][0]["text"])
         assert wall_j["total_matched"] >= 50, f"Expected >=50 wall_cladding blocks, got {wall_j['total_matched']}"
-        r_head_rej = mcp("tools/call", {"name": "ouranos_set_block_entity", "arguments": {"world_id": "default", "x": 0, "y": 64, "z": 0, "kind": "skull", "preset": "plush_cat"}})
+        r_head_rej = mcp("tools/call", {"name": "ouranix_set_block_entity", "arguments": {"world_id": "default", "x": 0, "y": 64, "z": 0, "kind": "skull", "preset": "plush_cat"}})
         assert "error" in r_head_rej, f"Expected preset to be rejected in v1.0.8, got {r_head_rej}"
-        r_head_ok = mcp("tools/call", {"name": "ouranos_set_block_entity", "arguments": {
+        r_head_ok = mcp("tools/call", {"name": "ouranix_set_block_entity", "arguments": {
             "world_id": "default", "x": 1, "y": 64, "z": 1, "kind": "skull",
             "head_id": "smoke_gold_lantern", "material": "metal", "preview": True,
             "palette": {"G": "#D9A441", "L": "#FFF0A0", "B": "#3A281A"},
@@ -1309,15 +1309,15 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert "result" in r_head_ok and len(r_head_ok["result"]["content"]) >= 2, f"3D layered custom head smoke test failed: {r_head_ok}"
         print(f"  [PRO v1.0.8 AUDIT] PASS! Micro-details={det_j['total_catalog']} + Level-1 wall_cladding={wall_j['total_matched']} + 3D Layered Head (Zero-Preset Enforced) verified!")
 
-        # 19. Ouranos v1.0.9 Milestone Audit (L0.5 Site Constraints + Multi-Wing Macro Massing + Valley Roof + Urban Parcel Fabric + Macro Audit + 4-Scale Multiscale Camera + Macro Painting):
-        r_mnew = mcp("tools/call", {"name": "ouranos_new_world", "arguments": {"world_id": "wf-v109", "name": "QA_v109_Macro", "mc_version": "1.21.11", "activate": False}})
+        # 19. Ouranix v1.0.9 Milestone Audit (L0.5 Site Constraints + Multi-Wing Macro Massing + Valley Roof + Urban Parcel Fabric + Macro Audit + 4-Scale Multiscale Camera + Macro Painting):
+        r_mnew = mcp("tools/call", {"name": "ouranix_new_world", "arguments": {"world_id": "wf-v109", "name": "QA_v109_Macro", "mc_version": "1.21.11", "activate": False}})
         assert "error" not in r_mnew
-        r_mter = mcp("tools/call", {"name": "ouranos_sculpt_terrain", "arguments": {"world_id": "wf-v109", "x0": -36, "z0": -36, "x1": 36, "z1": 36, "base_y": 64, "amplitude": 10, "preset": "hills"}})
+        r_mter = mcp("tools/call", {"name": "ouranix_sculpt_terrain", "arguments": {"world_id": "wf-v109", "x0": -36, "z0": -36, "x1": 36, "z1": 36, "base_y": 64, "amplitude": 10, "preset": "hills"}})
         assert "error" not in r_mter
-        r_msurv = mcp("tools/call", {"name": "ouranos_survey_map", "arguments": {"world_id": "wf-v109", "include_constraints": True}})
+        r_msurv = mcp("tools/call", {"name": "ouranix_survey_map", "arguments": {"world_id": "wf-v109", "include_constraints": True}})
         msurv_j = json.loads(r_msurv["result"]["content"][0]["text"])
         assert msurv_j.get("site_constraints", {}).get("ok") is True and "slope_zone" in msurv_j["site_constraints"]["constraint_set"], f"L0.5 site_constraints missing: {msurv_j}"
-        r_mmass = mcp("tools/call", {"name": "ouranos_build_structure", "arguments": {
+        r_mmass = mcp("tools/call", {"name": "ouranix_build_structure", "arguments": {
             "world_id": "wf-v109", "kind": "macro_massing", "phase": "detailed", "style": "gothic", "base_y": 72, "auto_ground": True,
             "wings": [
                 {"id": "main", "cx": 0, "cz": 0, "w": 36, "d": 18, "floors": 3, "role": "main", "ridge_axis": "x"},
@@ -1327,31 +1327,31 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         }})
         mmass_j = json.loads(r_mmass["result"]["content"][0]["text"])
         assert mmass_j.get("ok") is True and mmass_j["details"]["unified_roof"]["valley_gutter_cells"] > 0, f"macro_massing failed: {mmass_j}"
-        r_mpar = mcp("tools/call", {"name": "ouranos_build_structure", "arguments": {
+        r_mpar = mcp("tools/call", {"name": "ouranix_build_structure", "arguments": {
             "world_id": "wf-v109", "kind": "urban_parcel_fabric", "style": "medieval_timber",
             "road_points": [[-30, 24], [0, 28], [30, 22]], "road_width": 5, "side": "right", "seed": 109
         }})
         mpar_j = json.loads(r_mpar["result"]["content"][0]["text"])
         assert mpar_j.get("ok") is True and mpar_j["details"]["parcels_built"] >= 3, f"urban_parcel_fabric failed: {mpar_j}"
-        r_maud = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {"world_id": "wf-v109", "mode": "audit_macro", "bounds": [-24, 68, -20, 24, 130, 22]}})
+        r_maud = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {"world_id": "wf-v109", "mode": "audit_macro", "bounds": [-24, 68, -20, 24, 130, 22]}})
         maud_j = json.loads(r_maud["result"]["content"][0]["text"])
         assert maud_j["macro_score"] >= 80, f"Expected macro_score >= 80 on CGA complex, got {maud_j}"
-        r_mcam = mcp("tools/call", {"name": "ouranos_capture_camera", "arguments": {"world_id": "wf-v109", "preset": "multiscale", "bounds": [-24, 64, -20, 24, 124, 22], "width": 640, "height": 360}})
+        r_mcam = mcp("tools/call", {"name": "ouranix_capture_camera", "arguments": {"world_id": "wf-v109", "preset": "multiscale", "bounds": [-24, 64, -20, 24, 124, 22], "width": 640, "height": 360}})
         assert "result" in r_mcam and base64.b64decode(r_mcam["result"]["content"][0]["data"])[:4] == b"\x89PNG", f"multiscale camera failed: {r_mcam}"
         print(f"  [PRO v1.0.9 AUDIT] PASS! L0.5 Constraints ({msurv_j['site_constraints']['constraint_set']['slope_zone']}) + Macro Massing (valleys={mmass_j['details']['unified_roof']['valley_gutter_cells']}) + Urban Parcel Fabric ({mpar_j['details']['parcels_built']} attached houses) + Macro Audit ({maud_j['macro_score']}/{maud_j['macro_grade']}) + 4-Scale Multiscale Camera verified!")
 
-        # 20. Ouranos v1.0.10 Milestone Audit (Cross-Dynasty Chinese Timber Column Grid + 5-Layer Rafter/Wangban 3D-Rib East-Asian Roof + audit_chinese + audit_enclosure + auto_seal_roof!)
-        r_v10 = mcp("tools/call", {"name": "ouranos_new_world", "arguments": {"world_id": "wf-v1010", "name": "V1010 Chinese & Airtightness QA", "activate": False}})
+        # 20. Ouranix v1.0.10 Milestone Audit (Cross-Dynasty Chinese Timber Column Grid + 5-Layer Rafter/Wangban 3D-Rib East-Asian Roof + audit_chinese + audit_enclosure + auto_seal_roof!)
+        r_v10 = mcp("tools/call", {"name": "ouranix_new_world", "arguments": {"world_id": "wf-v1010", "name": "V1010 Chinese & Airtightness QA", "activate": False}})
         assert "result" in r_v10, f"wf-v1010 create failed: {r_v10}"
-        mcp("tools/call", {"name": "ouranos_fill_box", "arguments": {"world_id": "wf-v1010", "x0": -18, "y0": 10, "z0": -12, "x1": 18, "y1": 10, "z1": 12, "block": "stone_bricks"}})
-        r_col = mcp("tools/call", {"name": "ouranos_build_structure", "arguments": {
+        mcp("tools/call", {"name": "ouranix_fill_box", "arguments": {"world_id": "wf-v1010", "x0": -18, "y0": 10, "z0": -12, "x1": 18, "y1": 10, "z1": 12, "block": "stone_bricks"}})
+        r_col = mcp("tools/call", {"name": "ouranix_build_structure", "arguments": {
             "world_id": "wf-v1010", "kind": "chinese_column_grid", "era_profile": "song_jin",
             "cx": 0, "cz": 0, "y_floor": 10, "col_height": 10, "bays_x": 5, "mingjian_w": 8, "cijian_w": 6, "shaojian_w": 6,
             "bays_z": 3, "bay_depth": 6, "radius_mode": 1, "clear_stale_columns": True, "add_lintels": True
         }})
         col_j = json.loads(r_col["result"]["content"][0]["text"])
         assert col_j.get("ok") is True and col_j["details"]["odd_bay_verified"] is True, f"chinese_column_grid failed: {col_j}"
-        r_ear = mcp("tools/call", {"name": "ouranos_build_structure", "arguments": {
+        r_ear = mcp("tools/call", {"name": "ouranix_build_structure", "arguments": {
             "world_id": "wf-v1010", "kind": "east_asian_roof", "era_profile": "song_jin", "cx": 0, "y": 22, "cz": 0,
             "rx": 22, "rz": 14, "roof_style": "xieshan", "palette_preset": "song_grey_green_trim",
             "tile_mode": "geometric_rib", "rafter_structure": True, "double_rafter": True,
@@ -1359,13 +1359,13 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         }})
         ear_j = json.loads(r_ear["result"]["content"][0]["text"])
         assert ear_j.get("ok") is True and ear_j["details"]["wangban_sheathing_voxels"] > 300 and ear_j["details"]["rafter_voxels"] > 80 and ear_j["details"]["fly_rafter_voxels"] > 30, f"east_asian_roof failed: {ear_j}"
-        r_ch = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {"world_id": "wf-v1010", "mode": "audit_chinese", "bounds": [-28, 10, -22, 28, 46, 22]}})
+        r_ch = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {"world_id": "wf-v1010", "mode": "audit_chinese", "bounds": [-28, 10, -22, 28, 46, 22]}})
         ch_j = json.loads(r_ch["result"]["content"][0]["text"])
         assert ch_j["chinese_score"] >= 85 and ch_j["roof_tiling"]["flat_zebra_ratio_pct"] < 2.0 and ch_j["roof_carpentry"]["rafter_rhythm_ok"] is True and ch_j["column_grid"]["clean"] is True, f"audit_chinese failed: {ch_j}"
-        r_enc = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {"world_id": "wf-v1010", "mode": "audit_enclosure", "bounds": [-28, 10, -22, 28, 46, 22]}})
+        r_enc = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {"world_id": "wf-v1010", "mode": "audit_enclosure", "bounds": [-28, 10, -22, 28, 46, 22]}})
         enc_j = json.loads(r_enc["result"]["content"][0]["text"])
         assert enc_j["roof_pinhole_leaks"] == 0, f"Expected 0 roof pinholes on watertight east_asian_roof, got: {enc_j}"
-        r_seal = mcp("tools/call", {"name": "ouranos_resolve_world", "arguments": {"world_id": "wf-v1010", "auto_seal_roof": True, "auto_seal_seams": True}})
+        r_seal = mcp("tools/call", {"name": "ouranix_resolve_world", "arguments": {"world_id": "wf-v1010", "auto_seal_roof": True, "auto_seal_seams": True}})
         seal_j = json.loads(r_seal["result"]["content"][0]["text"])
         assert "roof_leaks_sealed" in seal_j and "seam_leaks_sealed" in seal_j, f"auto_seal fields missing: {seal_j}"
 
@@ -1374,7 +1374,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
             assert "no-store" in r_at.headers.get("Cache-Control", ""), f"Expected no-store on atlas.png: {dict(r_at.headers)}"
         ch_api = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/custom_heads", timeout=10).read().decode("utf-8"))
         assert ch_api.get("ok") and ch_api.get("count", 0) >= 1, f"/api/custom_heads failed: {ch_api}"
-        r_airp = mcp("tools/call", {"name": "ouranos_import_mod", "arguments": {
+        r_airp = mcp("tools/call", {"name": "ouranix_import_mod", "arguments": {
             "action": "paint_resource_pack",
             "pack_name": "smoke_ai_pack",
             "description": "Smoke AI Block Paint",
@@ -1390,27 +1390,27 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert airp_j.get("ok") and airp_j["resource_pack"]["tile_px"] == 32, f"AI paint_resource_pack report error: {airp_j}"
         dl_rp = urllib.request.urlopen(f"http://127.0.0.1:{port}{airp_j['download_url']}", timeout=10).read()
         assert len(dl_rp) > 200 and dl_rp[:2] == b"PK", "Downloaded AI resource pack .zip invalid!"
-        r_airp_del = mcp("tools/call", {"name": "ouranos_import_mod", "arguments": {"action": "delete_resource_pack", "filename": "smoke_ai_pack.zip"}})
+        r_airp_del = mcp("tools/call", {"name": "ouranix_import_mod", "arguments": {"action": "delete_resource_pack", "filename": "smoke_ai_pack.zip"}})
         airp_del_j = json.loads(r_airp_del["result"]["content"][0]["text"])
         assert airp_del_j.get("ok") and airp_del_j["data"]["tile_px"] == 16, f"AI resource pack delete/restore failed: {airp_del_j}"
 
         print(f"  [PRO v1.0.10 AUDIT] PASS! Chinese Specialization (column_grid={col_j['details']['columns_placed']}, wangban={ear_j['details']['wangban_sheathing_voxels']}, rafters={ear_j['details']['rafter_voxels']}+{ear_j['details']['fly_rafter_voxels']}, audit_chinese={ch_j['chinese_score']}/{ch_j['chinese_grade']}) + Enclosure Leak Audit ({enc_j['enclosure_score']}/{enc_j['enclosure_grade']}, roof_pinholes=0) + Auto-Seal + Zero-Cache Web Custom Heads (/api/custom_heads={ch_api['count']}) + Opt-In AI Resource Pack Paint (32x .zip + 3D preview) verified!")
 
-        # 21. Ouranos v1.1.0 Milestone Audit (Morphogen BuildingSpec JSON Schema + 16-Prototype Pure Geometry + 18 Hillside Grounding + audit_perception Closure/Occlusion + Lynch 5-Elements + 7-Dim L1 / 357-Atom L2 / Starter-Seed L3 Trees!)
-        r_l1_v11 = mcp("tools/call", {"name": "ouranos_list_mod_blocks", "arguments": {"scope": "vanilla", "tree_path": "", "depth": 1}})
+        # 21. Ouranix v1.1.0 Milestone Audit (Morphogen BuildingSpec JSON Schema + 16-Prototype Pure Geometry + 18 Hillside Grounding + audit_perception Closure/Occlusion + Lynch 5-Elements + 7-Dim L1 / 357-Atom L2 / Starter-Seed L3 Trees!)
+        r_l1_v11 = mcp("tools/call", {"name": "ouranix_list_mod_blocks", "arguments": {"scope": "vanilla", "tree_path": "", "depth": 1}})
         l1_v11_j = json.loads(r_l1_v11["result"]["content"][0]["text"])
         l1_dims = [n["path"] for n in l1_v11_j.get("tree", [])]
         assert "by_terrain" in l1_dims and "by_culture" in l1_dims, f"v1.1.0 L1 missing by_terrain/by_culture: {l1_dims}"
 
-        r_l2_v11 = mcp("tools/call", {"name": "ouranos_template", "arguments": {"action": "search_details", "tree_path": "pragmatic_cues"}})
+        r_l2_v11 = mcp("tools/call", {"name": "ouranix_template", "arguments": {"action": "search_details", "tree_path": "pragmatic_cues"}})
         l2_v11_j = json.loads(r_l2_v11["result"]["content"][0]["text"])
         assert l2_v11_j.get("total_catalog", 0) >= 350 and l2_v11_j.get("total_matched", 0) >= 9, f"v1.1.0 L2 pragmatic_cues check failed: {l2_v11_j}"
 
-        r_cat = mcp("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v1010", "kind": "morphogen_spec", "mode": "catalog"}})
+        r_cat = mcp("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v1010", "kind": "morphogen_spec", "mode": "catalog"}})
         cat_j = json.loads(r_cat["result"]["content"][0]["text"])["details"]
         assert cat_j.get("prototype_count", 0) >= 16, f"Morphogen catalog failed: {cat_j}"
 
-        r_ms = mcp("tools/call", {"name": "ouranos_build_structure", "arguments": {
+        r_ms = mcp("tools/call", {"name": "ouranix_build_structure", "arguments": {
             "world_id": "wf-v1010", "kind": "morphogen_spec", "mode": "build",
             "target": {"origin": [60, 12, 0]},
             "spec": {
@@ -1430,7 +1430,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         }})
         ms_j = json.loads(r_ms["result"]["content"][0]["text"])["details"]
         assert ms_j.get("ok") is True and len(ms_j.get("deterministic_hash", "")) == 16, f"morphogen_spec build failed: {ms_j}"
-        r_perc = mcp("tools/call", {"name": "ouranos_inspect_region", "arguments": {"world_id": "wf-v1010", "mode": "audit_perception", "bounds": [42, 10, -20, 78, 42, 20]}})
+        r_perc = mcp("tools/call", {"name": "ouranix_inspect_region", "arguments": {"world_id": "wf-v1010", "mode": "audit_perception", "bounds": [42, 10, -20, 78, 42, 20]}})
         perc_j = json.loads(r_perc["result"]["content"][0]["text"])
         assert "gestalt_metrics" in perc_j and "silhouette" in perc_j and "scale_anchors" in perc_j, f"audit_perception failed: {perc_j}"
         print(f"  [PRO v1.1.0 MORPHOGEN AUDIT] PASS! 7-Dim L1 (by_terrain+by_culture) + {l2_v11_j['total_catalog']} L2 Atoms (pragmatic_cues={l2_v11_j['total_matched']}) + 16 Prototypes + Morphogen Schema Build (hash={ms_j['deterministic_hash']}) + audit_perception ({perc_j['perception_score']}/{perc_j['perception_grade']}, closure={perc_j['gestalt_metrics']['closure_ratio']}, occ={perc_j['gestalt_metrics']['occlusion_ratio']}, IoU={perc_j['silhouette']['silhouette_iou']}) verified!")
@@ -1451,24 +1451,24 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
         assert len(wk_tools) == 13 and wk_chars < 12500, f"Expected 13 compact weak tools <12500 chars, got {len(wk_tools)} ({wk_chars})"
 
         # Flat grey box MUST be blocked on export in ?profile=weak!
-        mcp_weak("tools/call", {"name": "ouranos_fill_box", "arguments": {"world_id": "wf-v120-bad", "x0": -6, "y0": 64, "z0": -6, "x1": 6, "y1": 74, "z1": 6, "block": "stone_bricks", "hollow": True}}, 902)
-        r_blk = mcp_weak("tools/call", {"name": "ouranos_export_world", "arguments": {"world_id": "wf-v120-bad", "format": "litematic", "name": "must_block"}}, 903)
+        mcp_weak("tools/call", {"name": "ouranix_fill_box", "arguments": {"world_id": "wf-v120-bad", "x0": -6, "y0": 64, "z0": -6, "x1": 6, "y1": 74, "z1": 6, "block": "stone_bricks", "hollow": True}}, 902)
+        r_blk = mcp_weak("tools/call", {"name": "ouranix_export_world", "arguments": {"world_id": "wf-v120-bad", "format": "litematic", "name": "must_block"}}, 903)
         assert "INCOMPLETE_CRAFT" in r_blk["result"]["content"][0]["text"], f"Weak Mode must block flat box export: {r_blk}"
 
         # 6-stage sculpted build via ?profile=weak MUST pass audit_craft & allow export!
-        mcp_weak("tools/call", {"name": "ouranos_new_world", "arguments": {"world_id": "wf-v120-ok", "name": "WeakSmokeBuild"}}, 904)
-        mcp_weak("tools/call", {"name": "ouranos_sculpt_terrain", "arguments": {"world_id": "wf-v120-ok", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63}}, 905)
-        r_hb = mcp_weak("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks", "porch_side": "south", "jetty": True}}, 906)
+        mcp_weak("tools/call", {"name": "ouranix_new_world", "arguments": {"world_id": "wf-v120-ok", "name": "WeakSmokeBuild"}}, 904)
+        mcp_weak("tools/call", {"name": "ouranix_sculpt_terrain", "arguments": {"world_id": "wf-v120-ok", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63}}, 905)
+        r_hb = mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks", "porch_side": "south", "jetty": True}}, 906)
         assert "_weak_coach" in r_hb["result"]["content"][0]["text"]
-        mcp_weak("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "parametric_roof", "cx": 0, "y": 75, "cz": 0, "w": 17, "d": 15, "h": 7, "roof": "deepslate_tiles", "trim": "polished_andesite", "profile": "concave", "overhang": 2.0}}, 9061)
-        mcp_weak("tools/call", {"name": "ouranos_replace_blocks", "arguments": {"world_id": "wf-v120-ok", "from": "stone_bricks", "to_palette": ["deepslate_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "stone_bricks", "andesite"], "gradient_mode": "macro_tripartite", "only_exposed": True, "exclude_gravity": True, "bounds": [-12, 64, -12, 12, 82, 12]}}, 907)
-        mcp_weak("tools/call", {"name": "ouranos_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "tree", "species": "oak", "x": -14, "y": 64, "z": 12, "h": 10}}, 908)
-        mcp_weak("tools/call", {"name": "ouranos_resolve_world", "arguments": {"world_id": "wf-v120-ok"}}, 909)
-        mcp_weak("tools/call", {"name": "ouranos_inspect_region", "arguments": {"world_id": "wf-v120-ok", "mode": "audit_floating", "auto_remove_max_size": 12}}, 910)
-        r_craft = mcp_weak("tools/call", {"name": "ouranos_inspect_region", "arguments": {"world_id": "wf-v120-ok"}}, 911)
+        mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "parametric_roof", "cx": 0, "y": 75, "cz": 0, "w": 17, "d": 15, "h": 7, "roof": "deepslate_tiles", "trim": "polished_andesite", "profile": "concave", "overhang": 2.0}}, 9061)
+        mcp_weak("tools/call", {"name": "ouranix_replace_blocks", "arguments": {"world_id": "wf-v120-ok", "from": "stone_bricks", "to_palette": ["deepslate_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "stone_bricks", "andesite"], "gradient_mode": "macro_tripartite", "only_exposed": True, "exclude_gravity": True, "bounds": [-12, 64, -12, 12, 82, 12]}}, 907)
+        mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "tree", "species": "oak", "x": -14, "y": 64, "z": 12, "h": 10}}, 908)
+        mcp_weak("tools/call", {"name": "ouranix_resolve_world", "arguments": {"world_id": "wf-v120-ok"}}, 909)
+        mcp_weak("tools/call", {"name": "ouranix_inspect_region", "arguments": {"world_id": "wf-v120-ok", "mode": "audit_floating", "auto_remove_max_size": 12}}, 910)
+        r_craft = mcp_weak("tools/call", {"name": "ouranix_inspect_region", "arguments": {"world_id": "wf-v120-ok"}}, 911)
         craft_j = json.loads(r_craft["result"]["content"][0]["text"])
         assert craft_j["verdict"] == "PASS", f"6-stage weak build must PASS audit_craft: {craft_j}"
-        r_ok_exp = mcp_weak("tools/call", {"name": "ouranos_export_world", "arguments": {"world_id": "wf-v120-ok", "format": "litematic", "name": "weak_smoke_ok"}}, 912)
+        r_ok_exp = mcp_weak("tools/call", {"name": "ouranix_export_world", "arguments": {"world_id": "wf-v120-ok", "format": "litematic", "name": "weak_smoke_ok"}}, 912)
         assert "INCOMPLETE_CRAFT" not in r_ok_exp["result"]["content"][0]["text"], f"Weak export should pass after 6 stages: {r_ok_exp}"
         print(f"  [PRO v1.2.2 WEAK-MODE HTTP AUDIT] PASS! ?profile=weak (13 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({craft_j['craft_score']}/{craft_j['craft_grade']}) verified!")
 
@@ -1516,11 +1516,11 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
             if os.path.isdir(sub_dir):
                 shutil.rmtree(sub_dir)
                 os.makedirs(sub_dir, exist_ok=True)
-        r_seed = mcp("tools/call", {"name": "ouranos_template", "arguments": {"action": "seed_starter_library", "overwrite": True}})
+        r_seed = mcp("tools/call", {"name": "ouranix_template", "arguments": {"action": "seed_starter_library", "overwrite": True}})
         seed_j = json.loads(r_seed["result"]["content"][0]["text"])
         assert seed_j.get("ok") is True and seed_j.get("installed_count", 0) == 6, f"seed_starter_library failed: {seed_j}"
         print(f"  [L3 STARTER SEEDS] Pre-populated {seed_j['installed_count']} modular 3-level starter assets into release library/!")
-        print(f"  [SMOKE TEST] PASS! Standalone Ouranos v{expected_ver} DRM-Free Edition verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 49 MCP Tools + Static CRT!)")
+        print(f"  [SMOKE TEST] PASS! Standalone Ouranix v{expected_ver} DRM-Free Edition verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 49 MCP Tools + Static CRT!)")
     finally:
         proc.terminate()
         try:
@@ -1530,42 +1530,42 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Package portable Ouranos DRM-Free Release")
+    parser = argparse.ArgumentParser(description="Package portable Ouranix DRM-Free Release")
     parser.add_argument("--version", default="1.2.4")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 
     rel_root = os.path.join(ROOT, "release")
-    bundle_name = f"Ouranos-v{args.version}-win64-drmfree"
+    bundle_name = f"Ouranix-v{args.version}-win64-drmfree"
     bundle_dir = os.path.join(rel_root, bundle_name)
     if os.path.exists(bundle_dir):
         shutil.rmtree(bundle_dir)
     os.makedirs(os.path.join(bundle_dir, "assets"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "web", "vendor"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "configs"), exist_ok=True)
-    os.makedirs(os.path.join(bundle_dir, "skills", "ouranos_weak"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "skills", "ouranix_weak"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "projects"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "exports"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "mods"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "library"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "resourcepacks"), exist_ok=True)
 
-    exe_src = os.path.join(ROOT, "target", "release", "ouranos.exe")
+    exe_src = os.path.join(ROOT, "target", "release", "ouranix.exe")
     assert os.path.isfile(exe_src), f"Missing release binary: {exe_src} (run cargo build --release first)"
 
-    shutil.copy2(exe_src, os.path.join(bundle_dir, "ouranos.exe"))
-    shutil.copy2(os.path.join(ROOT, "start_artismix.bat"), os.path.join(bundle_dir, "start_artismix.bat"))
-    if os.path.isfile(os.path.join(ROOT, "start_artismix_weak.bat")):
-        shutil.copy2(os.path.join(ROOT, "start_artismix_weak.bat"), os.path.join(bundle_dir, "start_artismix_weak.bat"))
-    if os.path.isfile(os.path.join(ROOT, "skills", "ouranos_weak", "SKILL.md")):
+    shutil.copy2(exe_src, os.path.join(bundle_dir, "ouranix.exe"))
+    shutil.copy2(os.path.join(ROOT, "start_ouranix.bat"), os.path.join(bundle_dir, "start_ouranix.bat"))
+    if os.path.isfile(os.path.join(ROOT, "start_ouranix_weak.bat")):
+        shutil.copy2(os.path.join(ROOT, "start_ouranix_weak.bat"), os.path.join(bundle_dir, "start_ouranix_weak.bat"))
+    if os.path.isfile(os.path.join(ROOT, "skills", "ouranix_weak", "SKILL.md")):
         shutil.copy2(
-            os.path.join(ROOT, "skills", "ouranos_weak", "SKILL.md"),
-            os.path.join(bundle_dir, "skills", "ouranos_weak", "SKILL.md"),
+            os.path.join(ROOT, "skills", "ouranix_weak", "SKILL.md"),
+            os.path.join(bundle_dir, "skills", "ouranix_weak", "SKILL.md"),
         )
-    tcp_sdk_src = os.path.join(ROOT, "scripts", "ouranos_tcp.py")
+    tcp_sdk_src = os.path.join(ROOT, "scripts", "ouranix_tcp.py")
     if os.path.isfile(tcp_sdk_src):
-        shutil.copy2(tcp_sdk_src, os.path.join(bundle_dir, "ouranos_tcp.py"))
-        shutil.copy2(tcp_sdk_src, os.path.join(bundle_dir, "skills", "ouranos_weak", "ouranos_tcp.py"))
+        shutil.copy2(tcp_sdk_src, os.path.join(bundle_dir, "ouranix_tcp.py"))
+        shutil.copy2(tcp_sdk_src, os.path.join(bundle_dir, "skills", "ouranix_weak", "ouranix_tcp.py"))
     shutil.copy2(os.path.join(ROOT, "README.md"), os.path.join(bundle_dir, "README.md"))
     for doc_fn in ("LICENSE", "SECURITY.md", "CHANGELOG.md"):
         doc_src = os.path.join(ROOT, doc_fn)
@@ -1600,35 +1600,35 @@ def main() -> None:
                 arc = os.path.relpath(fp, rel_root).replace("\\", "/")
                 zf.write(fp, arc)
 
-    # Standalone Weak-Model Skill ZIP (`Ouranos-v<ver>-Skill-Weak.zip`)
-    weak_skill_zip = os.path.join(rel_root, f"Ouranos-v{args.version}-Skill-Weak.zip")
-    weak_skill_md = os.path.join(ROOT, "skills", "ouranos_weak", "SKILL.md")
+    # Standalone Weak-Model Skill ZIP (`Ouranix-v<ver>-Skill-Weak.zip`)
+    weak_skill_zip = os.path.join(rel_root, f"Ouranix-v{args.version}-Skill-Weak.zip")
+    weak_skill_md = os.path.join(ROOT, "skills", "ouranix_weak", "SKILL.md")
     if os.path.isfile(weak_skill_md):
         if os.path.exists(weak_skill_zip):
             os.remove(weak_skill_zip)
         with zipfile.ZipFile(weak_skill_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-            zf.write(weak_skill_md, "ouranos_weak/SKILL.md")
+            zf.write(weak_skill_md, "ouranix_weak/SKILL.md")
             if os.path.isfile(tcp_sdk_src):
-                zf.write(tcp_sdk_src, "ouranos_weak/ouranos_tcp.py")
+                zf.write(tcp_sdk_src, "ouranix_weak/ouranix_tcp.py")
 
     sums_path = os.path.join(rel_root, f"SHA256SUMS-v{args.version}.txt")
-    exe_sha = sha256_file(os.path.join(bundle_dir, "ouranos.exe"))
+    exe_sha = sha256_file(os.path.join(bundle_dir, "ouranix.exe"))
     zip_sha = sha256_file(zip_path)
     lines = [
         f"{zip_sha}  {bundle_name}.zip",
-        f"{exe_sha}  {bundle_name}/ouranos.exe",
+        f"{exe_sha}  {bundle_name}/ouranix.exe",
     ]
     if os.path.isfile(weak_skill_zip):
-        lines.append(f"{sha256_file(weak_skill_zip)}  Ouranos-v{args.version}-Skill-Weak.zip")
+        lines.append(f"{sha256_file(weak_skill_zip)}  Ouranix-v{args.version}-Skill-Weak.zip")
     with open(sums_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     with open(os.path.join(rel_root, "SHA256SUMS.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
-    exe_mb = os.path.getsize(os.path.join(bundle_dir, "ouranos.exe")) / (1024 * 1024)
+    exe_mb = os.path.getsize(os.path.join(bundle_dir, "ouranix.exe")) / (1024 * 1024)
     zip_mb = os.path.getsize(zip_path) / (1024 * 1024)
     print("\nDRM-FREE RELEASE PACKAGED SUCCESSFULLY!")
-    print(f"  Public Binary : {exe_mb:.2f} MB (ouranos.exe, Fat LTO + stripped + static CRT)")
+    print(f"  Public Binary : {exe_mb:.2f} MB (ouranix.exe, Fat LTO + stripped + static CRT)")
     print(f"  Public ZIP    : {zip_mb:.2f} MB -> {zip_path}")
     print(f"  SHA256 (zip)  : {zip_sha}")
     print("  Public ZIP Contents:")

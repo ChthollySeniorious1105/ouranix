@@ -2,7 +2,10 @@ use crate::export_mca::{
     export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
     patch_world_mc_inplace,
 };
-use crate::import_world::{apply_ovox_bytes, import_schematic_bytes, inspect_schematic_header, ImportOptions};
+use crate::import_world::{
+    apply_parsed_ovox, apply_parsed_schematic, inspect_schematic_header, parse_ovox_bytes,
+    parse_schematic_bytes_offlock, ImportOptions,
+};
 use crate::mapart::{build_mapart_in_world, preview_mapart, MapArtConfig};
 use crate::mc_version::{normalize_mod_loader, McVersion};
 use crate::mcp::{execute_tool, handle_mcp_payload_with_profile};
@@ -103,13 +106,13 @@ impl OuranosUserConfig {
 
 pub struct AppState {
     pub workflows: WorkflowManager,
-    pub mods: Arc<std::sync::RwLock<crate::mods::ModRegistry>>,
-    pub library: Arc<std::sync::RwLock<crate::library::AssetLibrary>>,
-    pub prompt_perturb: Arc<std::sync::RwLock<crate::micro_details::PromptPerturbConfig>>,
-    pub user_config: Arc<std::sync::RwLock<OuranosUserConfig>>,
+    pub mods: Arc<parking_lot::RwLock<crate::mods::ModRegistry>>,
+    pub library: Arc<parking_lot::RwLock<crate::library::AssetLibrary>>,
+    pub prompt_perturb: Arc<parking_lot::RwLock<crate::micro_details::PromptPerturbConfig>>,
+    pub user_config: Arc<parking_lot::RwLock<OuranosUserConfig>>,
     pub config_path: PathBuf,
-    pub sse_sessions: Arc<std::sync::RwLock<HashMap<String, mpsc::UnboundedSender<String>>>>,
-    pub studio_jobs: Arc<std::sync::RwLock<HashMap<String, crate::studio_render::StudioJobStatus>>>,
+    pub sse_sessions: Arc<parking_lot::RwLock<HashMap<String, mpsc::UnboundedSender<String>>>>,
+    pub studio_jobs: Arc<parking_lot::RwLock<HashMap<String, crate::studio_render::StudioJobStatus>>>,
     pub assets_dir: PathBuf,
     pub exports_dir: PathBuf,
     pub web_dir: PathBuf,
@@ -128,13 +131,13 @@ pub fn broadcast_workflow_dirty(
     dirty: HashSet<(i32, i32)>,
     activity: &str,
 ) {
-    *wf.status.write().unwrap() = "building".to_string();
-    *wf.last_activity.write().unwrap() = activity.to_string();
-    *wf.updated_at.write().unwrap() = now_unix();
+    *wf.status.write() = "building".to_string();
+    *wf.last_activity.write() = activity.to_string();
+    *wf.updated_at.write() = now_unix();
 
-    let info = wf.world.read().unwrap().info();
+    let info = wf.world.read().info();
     let (atlas_ver, atlas_cols, mod_cnt, mod_blk_cnt, head_cnt) = {
-        let m = state.mods.read().unwrap();
+        let m = state.mods.read();
         (m.atlas_version, m.grid_cols, m.mods.len(), m.blocks.len(), m.custom_heads.len())
     };
     let info_json = json!({
@@ -195,7 +198,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/custom_heads", get(api_list_custom_heads))
         .route(
             "/api/mods/import",
-            post(api_import_mod).layer(DefaultBodyLimit::max(1024 * 1024 * 1024)),
+            post(api_import_mod).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
         )
         .route("/api/mods/blocks", get(api_search_mod_blocks))
         .route("/api/mods/{id}", delete(api_delete_mod))
@@ -269,15 +272,15 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/voxel_bin",
-            post(api_voxel_bin).layer(DefaultBodyLimit::max(1024 * 1024 * 1024)),
+            post(api_voxel_bin).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
         )
         .route(
             "/api/import_schematic",
-            post(api_import_schematic).layer(DefaultBodyLimit::max(1024 * 1024 * 1024)),
+            post(api_import_schematic).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
         )
         .route(
             "/api/inspect_schematic_header",
-            post(api_inspect_schematic_header).layer(DefaultBodyLimit::max(1024 * 1024 * 1024)),
+            post(api_inspect_schematic_header).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
         )
         .route("/api/survey", get(api_survey))
         .route(
@@ -575,7 +578,7 @@ async fn serve_vendor(State(st): State<Arc<AppState>>, AxumPath(filename): AxumP
 }
 
 async fn serve_atlas_png(State(st): State<Arc<AppState>>) -> Response {
-    let bytes = st.mods.read().unwrap().atlas_png_bytes.clone();
+    let bytes = st.mods.read().atlas_png_bytes.clone();
     if !bytes.is_empty() {
         return (
             [
@@ -602,7 +605,7 @@ async fn serve_atlas_png(State(st): State<Arc<AppState>>) -> Response {
 }
 
 async fn serve_atlas_meta(State(st): State<Arc<AppState>>) -> Response {
-    let bytes = st.mods.read().unwrap().atlas_meta_bytes.clone();
+    let bytes = st.mods.read().atlas_meta_bytes.clone();
     if !bytes.is_empty() {
         return (
             [
@@ -663,11 +666,11 @@ async fn serve_atlas_anim_strip() -> Response {
 async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Json<Value> {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let (info, display_entities) = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         (w.info(), w.display_entities.clone())
     };
     let (mod_count, mod_blocks, atlas_version, atlas_grid_cols) = {
-        let m = st.mods.read().unwrap();
+        let m = st.mods.read();
         (m.mods.len(), m.blocks.len(), m.atlas_version, m.grid_cols)
     };
     let mut v = serde_json::to_value(info).unwrap();
@@ -692,7 +695,7 @@ async fn api_minimap_png(State(st): State<Arc<AppState>>, Query(q): Query<WorldQ
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let size = q.size.unwrap_or(240).clamp(96, 512);
     let (png, bounds) = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         render_minimap_png(&w, size)
     };
     let mut h = HeaderMap::new();
@@ -706,13 +709,13 @@ async fn api_minimap_png(State(st): State<Arc<AppState>>, Query(q): Query<WorldQ
 
 async fn api_regions(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let locks: Vec<_> = wf.world.read().unwrap().region_locks.values().cloned().collect();
+    let locks: Vec<_> = wf.world.read().region_locks.values().cloned().collect();
     Json(json!({ "world_id": wf.id, "regions": locks })).into_response()
 }
 
 async fn api_get_annotations(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let anns = wf.world.read().unwrap().annotations.clone();
+    let anns = wf.world.read().annotations.clone();
     Json(json!({ "world_id": wf.id, "annotations": anns })).into_response()
 }
 
@@ -743,7 +746,7 @@ async fn api_add_annotation(
     });
 
     let (ann, all) = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         let id = format!("pin-{}-{}", now_unix() % 100000, w.annotations.len() + 1);
         let a = crate::world::SpatialAnnotation {
             id,
@@ -775,7 +778,7 @@ async fn api_delete_annotation(
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let all = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         w.annotations.retain(|a| a.id != id);
         w.annotations.clone()
     };
@@ -788,7 +791,7 @@ async fn api_delete_annotation(
 async fn api_clear_annotations(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         w.annotations.clear();
     }
     let _ = wf.tx_ws.send(WsEvent::Text(
@@ -817,7 +820,7 @@ struct ModBlocksQuery {
 }
 
 async fn api_list_mods(State(st): State<Arc<AppState>>) -> Response {
-    let m = st.mods.read().unwrap();
+    let m = st.mods.read();
     Json(json!({
         "ok": true,
         "mods": m.mods,
@@ -833,7 +836,7 @@ async fn api_list_mods(State(st): State<Arc<AppState>>) -> Response {
 }
 
 async fn api_list_custom_heads(State(st): State<Arc<AppState>>) -> Response {
-    let m = st.mods.read().unwrap();
+    let m = st.mods.read();
     let heads: Vec<Value> = m
         .custom_heads
         .values()
@@ -872,7 +875,7 @@ async fn api_import_mod(
     let fname = q.filename.clone().unwrap_or_else(|| "mod.jar".to_string());
 
     let res = tokio::task::spawn_blocking(move || {
-        let mut reg = mods_arc.write().unwrap();
+        let mut reg = mods_arc.write();
         if let Some(lp) = local_path {
             reg.import_from_local_path(&lp)
         } else if !body.is_empty() {
@@ -887,7 +890,7 @@ async fn api_import_mod(
         Ok(Ok(reports)) => {
             let (grid_cols, version) = st.workflows.sync_all_worlds_with_mods();
             let (total_mods, total_blocks) = {
-                let m = st.mods.read().unwrap();
+                let m = st.mods.read();
                 (m.mods.len(), m.blocks.len())
             };
             Json(json!({
@@ -913,7 +916,7 @@ async fn api_search_mod_blocks(
     State(st): State<Arc<AppState>>,
     Query(q): Query<ModBlocksQuery>,
 ) -> Response {
-    let m = st.mods.read().unwrap();
+    let m = st.mods.read();
     let res = m.search_blocks(
         q.namespace.as_deref(),
         q.query.as_deref(),
@@ -932,7 +935,7 @@ async fn api_delete_mod(
     let mods_arc = st.mods.clone();
     let target = id.clone();
     let res = tokio::task::spawn_blocking(move || {
-        let mut reg = mods_arc.write().unwrap();
+        let mut reg = mods_arc.write();
         reg.remove_mod(&target)
     })
     .await;
@@ -940,7 +943,7 @@ async fn api_delete_mod(
     match res {
         Ok(Ok(true)) => {
             let (grid_cols, version) = st.workflows.sync_all_worlds_with_mods();
-            let m = st.mods.read().unwrap();
+            let m = st.mods.read();
             Json(json!({
                 "ok": true,
                 "removed": id,
@@ -973,7 +976,7 @@ async fn api_list_display_entities(
     Query(q): Query<WorldQuery>,
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let list = wf.world.read().unwrap().display_entities.clone();
+    let list = wf.world.read().display_entities.clone();
     Json(json!({
         "ok": true,
         "world_id": wf.id,
@@ -1017,7 +1020,7 @@ async fn api_update_display_entity(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         match crate::variants::update_display_entity(&mut w, &req) {
             Ok(ent) => Ok((ent, w.info(), w.display_entities.clone())),
             Err(e) => Err(e),
@@ -1052,7 +1055,7 @@ async fn api_delete_display_entity(
     }
     let wf = st.workflows.get_or_create(wid, None);
     let (removed, info, displays) = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         w.begin_tx("删除展示实体", false);
         let rm = w.retain_display_entities(|d| d.id != id);
         w.commit_tx();
@@ -1078,7 +1081,7 @@ async fn api_mirror_display_entities(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         match crate::variants::mirror_or_duplicate_display_entities(&mut w, &req) {
             Ok(created) => Ok((created, w.info(), w.display_entities.clone())),
             Err(e) => Err(e),
@@ -1116,7 +1119,7 @@ async fn api_display_entities_mcfunction(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let (commands, mc_ver) = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         (crate::variants::generate_creative_mcfunction(&w, &req), w.mc_version.as_str().to_string())
     };
     Json(json!({
@@ -1139,7 +1142,7 @@ async fn api_color_solve_gradient(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         crate::color_gradient::solve_color_gradient(&w, &req)
     };
     match res {
@@ -1156,7 +1159,7 @@ async fn api_color_paint_region(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         match crate::color_gradient::paint_gradient_region(&mut w, &req) {
             Ok((rep, dirty)) => Ok((rep, dirty, w.info())),
             Err(e) => Err(e),
@@ -1182,7 +1185,7 @@ async fn api_variants_list(
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let (list, active_id) = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         (crate::variants::list_variants(&w), w.active_variant_id.clone())
     };
     Json(json!({
@@ -1203,7 +1206,7 @@ async fn api_variants_save(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         match crate::variants::save_variant(&mut w, &req) {
             Ok(summary) => Ok((summary, crate::variants::list_variants(&w))),
             Err(e) => Err(e),
@@ -1228,7 +1231,7 @@ async fn api_variants_apply(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         match crate::variants::apply_variant(&mut w, &req.id) {
             Ok((summary, dirty)) => Ok((
                 summary,
@@ -1278,7 +1281,7 @@ async fn api_variants_rename(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         match crate::variants::rename_variant(&mut w, &req.id, &req.name) {
             Ok(summary) => Ok((summary, crate::variants::list_variants(&w))),
             Err(e) => Err(e),
@@ -1299,7 +1302,7 @@ async fn api_variants_delete(
     let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         match crate::variants::delete_variant(&mut w, &id) {
             Ok(rem) => Ok((rem, crate::variants::list_variants(&w))),
             Err(e) => Err(e),
@@ -1319,7 +1322,7 @@ async fn api_variants_commit(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         match crate::variants::commit_variant(&mut w, &req) {
             Ok((summary, dirty, pruned)) => Ok((
                 summary,
@@ -1378,7 +1381,7 @@ struct LibraryQuery {
 }
 
 pub fn notify_library_updated(st: &AppState) {
-    let cnt = st.library.read().map(|l| l.index.len()).unwrap_or(0);
+    let cnt = st.library.read().index.len();
     if let Ok(msg) = serde_json::to_string(&json!({
         "type": "library_updated",
         "count": cnt,
@@ -1391,7 +1394,7 @@ async fn api_list_library(
     State(st): State<Arc<AppState>>,
     Query(q): Query<LibraryQuery>,
 ) -> Response {
-    let lib = st.library.read().unwrap();
+    let lib = st.library.read();
     let tags: Vec<String> = q
         .tags
         .as_deref()
@@ -1431,7 +1434,7 @@ async fn api_library_thumb(
     AxumPath(id): AxumPath<String>,
 ) -> Response {
     let clean = crate::library::sanitize_asset_id(&id);
-    let path = st.library.read().unwrap().thumb_path(&clean);
+    let path = st.library.read().thumb_path(&clean);
     match fs::read(&path) {
         Ok(bytes) => (
             [
@@ -1533,8 +1536,8 @@ async fn api_library_import(
         trim_air: true,
     };
     let res = tokio::task::spawn_blocking(move || {
-        let mreg = mods_arc.read().unwrap();
-        let mut lib = lib_arc.write().unwrap();
+        let mreg = mods_arc.read();
+        let mut lib = lib_arc.write();
         if is_zip {
             lib.import_pack_zip(&raw, Some(&mreg))
         } else {
@@ -1608,7 +1611,7 @@ async fn api_library_delete(
     AxumPath(id): AxumPath<String>,
 ) -> Response {
     let deleted = {
-        let mut lib = st.library.write().unwrap();
+        let mut lib = st.library.write();
         lib.delete(&id)
     };
     match deleted {
@@ -1638,7 +1641,7 @@ async fn api_set_mc_version(
 
     let wf = st.workflows.get_or_create(wid, None);
     let (converted, subs, dirty, info, displays) = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         if let Some(ref ld) = loader_opt {
             w.mod_loader = ld.clone();
         }
@@ -1661,7 +1664,7 @@ async fn api_set_mc_version(
         .to_string(),
     ));
     {
-        let mut uc = st.user_config.write().unwrap();
+        let mut uc = st.user_config.write();
         uc.default_mc_version = ver.as_str().to_string();
         let _ = uc.save_atomic(&st.config_path);
     }
@@ -1680,7 +1683,7 @@ async fn api_set_mc_version(
 
 async fn api_list_workflows(State(st): State<Arc<AppState>>) -> Json<Value> {
     Json(json!({
-        "active_id": *st.workflows.active_id.read().unwrap(),
+        "active_id": *st.workflows.active_id.read(),
         "port": st.port,
         "workflows": st.workflows.list_summaries(),
     }))
@@ -1708,8 +1711,8 @@ async fn api_create_workflow(State(st): State<Arc<AppState>>, Json(body): Json<V
             }
         });
     let wf = st.workflows.get_or_create(Some(&raw_id), Some(&title));
-    *wf.title.write().unwrap() = title.clone();
-    wf.world.write().unwrap().name = title;
+    *wf.title.write() = title.clone();
+    wf.world.write().name = title;
     let _ = st.workflows.set_active(&wf.id);
     Json(json!({
         "ok": true,
@@ -1724,7 +1727,7 @@ async fn api_select_workflow(State(st): State<Arc<AppState>>, AxumPath(id): Axum
     match st.workflows.set_active(&id) {
         Ok(wf) => {
             {
-                let mut uc = st.user_config.write().unwrap();
+                let mut uc = st.user_config.write();
                 uc.last_world_id = Some(wf.id.clone());
                 let _ = uc.save_atomic(&st.config_path);
             }
@@ -1755,7 +1758,7 @@ async fn api_load_workflow(State(st): State<Arc<AppState>>, AxumPath(id): AxumPa
     match st.workflows.load_workflow(&id) {
         Ok((wf, dirty)) => {
             let _ = st.workflows.set_active(&wf.id);
-            let info = wf.world.read().unwrap().info();
+            let info = wf.world.read().info();
             let _ = wf.tx_ws.send(WsEvent::Text(
                 json!({ "type": "world_reset", "world_id": wf.id, "info": info, "activity": "已重新加载保存进度" })
                     .to_string(),
@@ -1776,7 +1779,7 @@ async fn api_delete_workflow(State(st): State<Arc<AppState>>, AxumPath(id): Axum
     match st.workflows.delete_workflow(&id) {
         Ok(()) => Json(json!({
             "ok": true,
-            "active_id": *st.workflows.active_id.read().unwrap(),
+            "active_id": *st.workflows.active_id.read(),
             "workflows": st.workflows.list_summaries(),
         }))
         .into_response(),
@@ -1830,7 +1833,7 @@ async fn api_export(
     let wf = st.workflows.get_or_create(wid, None);
     if auto_resolve {
         let (_, dirty) = {
-            let mut w = wf.world.write().unwrap();
+            let mut w = wf.world.write();
             resolve_world(&mut w, None, true, true, true)
         };
         if !dirty.is_empty() {
@@ -1850,7 +1853,7 @@ async fn api_export(
             .and_then(|v| v.as_bool())
             .unwrap_or(true);
         let res = {
-            let w = wf.world.read().unwrap();
+            let w = wf.world.read();
             patch_world_mc_inplace(&w, std::path::Path::new(patch_dir), ver_ov, backup)
         };
         return match res {
@@ -1859,7 +1862,7 @@ async fn api_export(
         };
     }
     let res = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         export_world_mc12111(&w, &st.exports_dir, &st.assets_dir, name_ov.as_deref(), ver_ov)
     };
     match res {
@@ -1894,7 +1897,7 @@ async fn api_export_schem(
     let wf = st.workflows.get_or_create(wid, None);
     if auto_resolve {
         let (_, dirty) = {
-            let mut w = wf.world.write().unwrap();
+            let mut w = wf.world.write();
             resolve_world(&mut w, bounds, true, true, true)
         };
         if !dirty.is_empty() {
@@ -1902,7 +1905,7 @@ async fn api_export_schem(
         }
     }
     let res = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         export_schem_v3(&w, bounds, &st.exports_dir, name_ov.as_deref(), ver_ov)
     };
     match res {
@@ -1958,7 +1961,7 @@ async fn api_export_litematic(
     let wf = st.workflows.get_or_create(wid, None);
     if auto_resolve {
         let (_, dirty) = {
-            let mut w = wf.world.write().unwrap();
+            let mut w = wf.world.write();
             resolve_world(&mut w, bounds, true, true, true)
         };
         if !dirty.is_empty() {
@@ -1966,7 +1969,7 @@ async fn api_export_litematic(
         }
     }
     let res = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         export_litematic_with_version(&w, bounds, &st.exports_dir, name_ov.as_deref(), ver_ov, lit_ver_ov)
     };
     match res {
@@ -1992,7 +1995,7 @@ async fn api_export_schematic(
     let bounds = parse_bounds_opt(&body_v);
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         export_legacy_schematic(&w, bounds, &st.exports_dir, name_ov.as_deref())
     };
     match res {
@@ -2089,7 +2092,7 @@ async fn api_mapart_build(
         .to_string();
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         match build_mapart_in_world(&mut w, &body, &cfg, &label) {
             Ok((rep, dirty, removed)) => Ok((rep, dirty, removed, w.info())),
             Err(e) => Err(e),
@@ -2098,7 +2101,7 @@ async fn api_mapart_build(
     match res {
         Ok((rep, dirty, removed, info)) => {
             if cfg.clear_first {
-                *wf.title.write().unwrap() = info.name.clone();
+                *wf.title.write() = info.name.clone();
                 let _ = wf.tx_ws.send(WsEvent::Text(
                     json!({
                         "type": "world_reset",
@@ -2135,17 +2138,24 @@ async fn api_voxel_bin(
 ) -> Response {
     let label = q.label.unwrap_or_else(|| "程序化高精雕刻流".to_string());
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let res = {
-        let mut w = wf.world.write().unwrap();
-        apply_ovox_bytes(&mut w, &body, &label)
-    };
+    let wf_bg = wf.clone();
+    let label_bg = label.clone();
+    // Parse & validate OVOX payload completely off-lock on a blocking worker before touching `world.write()`!
+    let res = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        let parsed = parse_ovox_bytes(&body)?;
+        let mut w = wf_bg.world.write();
+        let (rep, dirty) = apply_parsed_ovox(&mut w, &parsed, &label_bg);
+        let info = w.info();
+        Ok((rep, dirty, info))
+    })
+    .await;
     match res {
-        Ok((rep, dirty)) => {
+        Ok(Ok((rep, dirty, info))) => {
             broadcast_workflow_dirty(&st, &wf, dirty, &format!("Ouranos AI · {}", label));
-            let info = wf.world.read().unwrap().info();
             Json(json!({ "ok": true, "world_id": wf.id, "report": rep, "world": info })).into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("OVOX task failed: {}", e) }))).into_response(),
     }
 }
 
@@ -2188,17 +2198,21 @@ async fn api_import_schematic(
         region: q.region.clone().filter(|s| !s.trim().is_empty()),
     };
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let res = {
-        let mut w = wf.world.write().unwrap();
-        match import_schematic_bytes(&mut w, &body, &fname, &opts) {
-            Ok((rep, dirty, removed)) => Ok((rep, dirty, removed, w.info(), w.display_entities.clone())),
-            Err(e) => Err(e),
-        }
-    };
+    let wf_bg = wf.clone();
+    let fname_bg = fname.clone();
+    let opts_bg = opts.clone();
+    // Decompress gzip/zlib & parse full NBT off-lock on a blocking worker before taking `world.write()`!
+    let res = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        let parsed = parse_schematic_bytes_offlock(&body, &fname_bg)?;
+        let mut w = wf_bg.world.write();
+        let (rep, dirty, removed) = apply_parsed_schematic(&mut w, parsed, &opts_bg)?;
+        Ok((rep, dirty, removed, w.info(), w.display_entities.clone()))
+    })
+    .await;
     match res {
-        Ok((rep, dirty, removed, info, displays)) => {
+        Ok(Ok((rep, dirty, removed, info, displays))) => {
             if opts.clear_first {
-                *wf.title.write().unwrap() = info.name.clone();
+                *wf.title.write() = info.name.clone();
                 let _ = wf.tx_ws.send(WsEvent::Text(
                     json!({
                         "type": "world_reset",
@@ -2230,7 +2244,8 @@ async fn api_import_schematic(
             }))
             .into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("Schematic import task failed: {}", e) }))).into_response(),
     }
 }
 
@@ -2242,10 +2257,12 @@ async fn api_inspect_schematic_header(
     if body.is_empty() {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Empty schematic file" }))).into_response();
     }
-    let fname = q.filename.as_deref().unwrap_or("schematic.litematic");
-    match inspect_schematic_header(&body, fname) {
-        Ok(hdr) => Json(json!({ "ok": true, "header": hdr })).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+    let fname = q.filename.unwrap_or_else(|| "schematic.litematic".to_string());
+    let res = tokio::task::spawn_blocking(move || inspect_schematic_header(&body, &fname)).await;
+    match res {
+        Ok(Ok(hdr)) => Json(json!({ "ok": true, "header": hdr })).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("Header inspect task failed: {}", e) }))).into_response(),
     }
 }
 
@@ -2259,7 +2276,7 @@ async fn api_survey(State(st): State<Arc<AppState>>, Query(q): Query<SurveyQuery
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let args = json!({ "grid": q.grid.unwrap_or(32) });
     let res = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         crate::ops_geom::op_survey_map(&w, &args)
     };
     match res {
@@ -2307,7 +2324,7 @@ async fn api_studio_render(
         || req.mode.trim().eq_ignore_ascii_case("growth");
 
     let (scratch, hist_steps, is_empty) = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         let empty = w.chunks.values().all(|c| c.non_air == 0);
         (w.clone_for_studio(include_hist), w.undo_stack.len(), empty)
     };
@@ -2346,7 +2363,8 @@ async fn api_studio_render(
         error: None,
     };
 
-    if let Ok(mut map) = st.studio_jobs.write() {
+    {
+        let mut map = st.studio_jobs.write();
         // Keep last 24 jobs in memory
         if map.len() > 24 {
             if let Some(oldest) = map.keys().next().cloned() {
@@ -2367,12 +2385,11 @@ async fn api_studio_render(
             &jid_bg,
             Some(jobs_arc.clone()),
         ) {
-            if let Ok(mut map) = jobs_arc.write() {
-                if let Some(s) = map.get_mut(&jid_bg) {
-                    s.status = "error".to_string();
-                    s.stage = "渲染失败".to_string();
-                    s.error = Some(err);
-                }
+            let mut map = jobs_arc.write();
+            if let Some(s) = map.get_mut(&jid_bg) {
+                s.status = "error".to_string();
+                s.stage = "渲染失败".to_string();
+                s.error = Some(err);
             }
         }
     });
@@ -2384,7 +2401,7 @@ async fn api_studio_job(
     State(st): State<Arc<AppState>>,
     AxumPath(job_id): AxumPath<String>,
 ) -> Response {
-    let found = st.studio_jobs.read().ok().and_then(|m| m.get(&job_id).cloned());
+    let found = st.studio_jobs.read().get(&job_id).cloned();
     match found {
         Some(job) => Json(json!({ "ok": true, "job": job })).into_response(),
         None => (StatusCode::NOT_FOUND, Json(json!({ "error": "Render job not found" }))).into_response(),
@@ -2406,11 +2423,11 @@ async fn api_export_glb(
     let center_origin = body_v.get("center_origin").and_then(|v| v.as_bool()).unwrap_or(true);
     let bounds = parse_bounds_opt(&body_v);
     let wf = st.workflows.get_or_create(wid, None);
-    let atlas_bytes = st.mods.read().unwrap().atlas_png_bytes.clone();
+    let atlas_bytes = st.mods.read().atlas_png_bytes.clone();
     let exports_dir = st.exports_dir.clone();
 
     let world_clone = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         w.clone_for_studio(false)
     };
     let export_name = name_ov.unwrap_or_else(|| world_clone.name.clone());
@@ -2445,7 +2462,7 @@ async fn api_material_list(
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let rep = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         crate::export_glb::compute_material_list(&w, None)
     };
     Json(json!({ "ok": true, "report": rep })).into_response()
@@ -2461,7 +2478,7 @@ async fn api_export_bom(
     let format = body_v.get("format").and_then(|v| v.as_str()).unwrap_or("md");
     let bounds = parse_bounds_opt(&body_v);
     let wf = st.workflows.get_or_create(wid, None);
-    let w = wf.world.read().unwrap();
+    let w = wf.world.read();
     let name = body_v
         .get("name")
         .and_then(|v| v.as_str())
@@ -2516,7 +2533,7 @@ async fn api_export_datapack(
     let wf = st.workflows.get_or_create(wid, None);
     let exports_dir = st.exports_dir.clone();
     let (world_clone, target_ver, export_name) = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         let tv = ver_ov.unwrap_or(w.mc_version);
         let nm = name_ov.unwrap_or_else(|| w.name.clone());
         let need_hist = order.eq_ignore_ascii_case("auto") || order.eq_ignore_ascii_case("history");
@@ -2563,7 +2580,7 @@ async fn api_block_at(
     Query(q): Query<BlockAtQuery>,
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let w = wf.world.read().unwrap();
+    let w = wf.world.read();
     let id = w.get_id(q.x, q.y, q.z);
     let vis = w.palette.vis(id);
     Json(json!({
@@ -2589,7 +2606,7 @@ async fn api_blocks_search(
     Query(q): Query<BlockSearchQuery>,
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let w = wf.world.read().unwrap();
+    let w = wf.world.read();
     let rows = w.palette.search_blocks(q.q.as_deref().unwrap_or(""), q.limit.unwrap_or(48));
     let items: Vec<Value> = rows
         .into_iter()
@@ -2606,7 +2623,7 @@ async fn api_brush_apply(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let result = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         crate::sculpt_tools::apply_voxel_brush_ex(&mut w, &req)
             .map(|(changed, dirty, resolved)| (changed, dirty, resolved, w.undo_stack.len()))
     };
@@ -2639,7 +2656,7 @@ async fn api_selection_transform(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         crate::sculpt_tools::apply_selection_transform(&mut w, &req)
     };
     match res {
@@ -2666,7 +2683,7 @@ async fn api_debug_stick_inspect(
     Query(q): Query<PosWorldQuery>,
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let w = wf.world.read().unwrap();
+    let w = wf.world.read();
     match crate::sculpt_tools::inspect_debug_stick(&w, [q.x, q.y, q.z]) {
         Ok(info) => Json(json!({ "ok": true, "info": info })).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
@@ -2681,7 +2698,7 @@ async fn api_debug_stick_cycle(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         crate::sculpt_tools::apply_debug_stick(&mut w, &req)
     };
     match res {
@@ -2703,7 +2720,7 @@ async fn api_sculpt_loft(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         crate::sculpt_tools::apply_path_loft(&mut w, &req)
     };
     match res {
@@ -2726,7 +2743,7 @@ async fn api_arch_build(
     let wf = st.workflows.get_or_create(wid, None);
     let mode = body.get("mode").and_then(|v| v.as_str()).unwrap_or("parametric_roof").trim().to_lowercase();
     let res: Result<(String, HashSet<(i32, i32)>, usize), String> = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         if mode == "rotated" || mode == "build_rotated" {
             crate::ops_geom::op_build_rotated(&mut w, &body).map(|d| ("斜向无破洞构筑".to_string(), d, w.undo_stack.len()))
         } else {
@@ -2744,7 +2761,7 @@ async fn api_arch_build(
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(&st, &wf, dirty, &label);
             }
-            let info = wf.world.read().unwrap().info();
+            let info = wf.world.read().info();
             Json(json!({ "ok": true, "label": label, "dirty_chunks": n, "undo_depth": undo_depth, "world": info })).into_response()
         }
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
@@ -2761,10 +2778,10 @@ async fn api_export_html(
     let name_ov = body_v.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
     let bounds = parse_bounds_opt(&body_v);
     let wf = st.workflows.get_or_create(wid, None);
-    let atlas_bytes = st.mods.read().unwrap().atlas_png_bytes.clone();
+    let atlas_bytes = st.mods.read().atlas_png_bytes.clone();
     let exports_dir = st.exports_dir.clone();
     let world_clone = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         w.clone_for_studio(false)
     };
     let export_name = name_ov.unwrap_or_else(|| world_clone.name.clone());
@@ -2804,7 +2821,7 @@ async fn api_export_blueprint_html(
     let wf = st.workflows.get_or_create(wid, None);
     let exports_dir = st.exports_dir.clone();
     let world_clone = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         w.clone_for_studio(false)
     };
     let res = tokio::task::spawn_blocking(move || {
@@ -2837,7 +2854,7 @@ struct ResourcePackUploadQuery {
 }
 
 async fn api_list_resource_packs(State(st): State<Arc<AppState>>) -> Response {
-    let v = st.mods.read().unwrap().list_resource_packs();
+    let v = st.mods.read().list_resource_packs();
     Json(json!({ "ok": true, "data": v })).into_response()
 }
 
@@ -2850,7 +2867,7 @@ async fn api_upload_resource_pack(
     let local_path = q.local_path.clone().filter(|s| !s.trim().is_empty());
     let fname = q.filename.clone().unwrap_or_else(|| "resourcepack.zip".to_string());
     let res = tokio::task::spawn_blocking(move || {
-        let mut reg = mods_arc.write().unwrap();
+        let mut reg = mods_arc.write();
         if let Some(lp) = local_path {
             let clean = lp.trim().trim_matches('"').trim_matches('\'');
             let p = std::path::Path::new(clean);
@@ -2868,7 +2885,7 @@ async fn api_upload_resource_pack(
     match res {
         Ok(Ok(info)) => {
             let (grid_cols, version) = st.workflows.sync_all_worlds_with_mods();
-            let list_v = st.mods.read().unwrap().list_resource_packs();
+            let list_v = st.mods.read().list_resource_packs();
             Json(json!({
                 "ok": true,
                 "resource_pack": info,
@@ -2894,7 +2911,7 @@ async fn api_activate_resource_pack(
         .to_string();
     let mods_arc = st.mods.clone();
     let res = tokio::task::spawn_blocking(move || {
-        let mut reg = mods_arc.write().unwrap();
+        let mut reg = mods_arc.write();
         reg.activate_saved_resource_pack(&fname)
     })
     .await;
@@ -2902,7 +2919,7 @@ async fn api_activate_resource_pack(
     match res {
         Ok(Ok(info_opt)) => {
             let (grid_cols, version) = st.workflows.sync_all_worlds_with_mods();
-            let list_v = st.mods.read().unwrap().list_resource_packs();
+            let list_v = st.mods.read().list_resource_packs();
             Json(json!({
                 "ok": true,
                 "resource_pack": info_opt,
@@ -2923,7 +2940,7 @@ async fn api_delete_resource_pack(
 ) -> Response {
     let mods_arc = st.mods.clone();
     let res = tokio::task::spawn_blocking(move || {
-        let mut reg = mods_arc.write().unwrap();
+        let mut reg = mods_arc.write();
         reg.delete_saved_resource_pack(&filename)
     })
     .await;
@@ -2931,7 +2948,7 @@ async fn api_delete_resource_pack(
     match res {
         Ok(Ok(removed)) => {
             let (grid_cols, version) = st.workflows.sync_all_worlds_with_mods();
-            let list_v = st.mods.read().unwrap().list_resource_packs();
+            let list_v = st.mods.read().list_resource_packs();
             Json(json!({
                 "ok": true,
                 "removed": removed,
@@ -2956,12 +2973,12 @@ async fn api_paint_resource_pack(
         .map(|s| s.to_string())
         .unwrap_or_else(|| {
             let wf = st.workflows.get_or_create(body.get("world_id").and_then(|v| v.as_str()), None);
-            let ver = wf.world.read().unwrap().mc_version.as_str().to_string();
+            let ver = wf.world.read().mc_version.as_str().to_string();
             ver
         });
     let mods_arc = st.mods.clone();
     let res = tokio::task::spawn_blocking(move || {
-        let mut reg = mods_arc.write().unwrap();
+        let mut reg = mods_arc.write();
         reg.paint_ai_resource_pack(&body, &mc_ver)
     })
     .await;
@@ -2969,7 +2986,7 @@ async fn api_paint_resource_pack(
     match res {
         Ok(Ok((info, report, saved_path))) => {
             let (grid_cols, version) = st.workflows.sync_all_worlds_with_mods();
-            let list_v = st.mods.read().unwrap().list_resource_packs();
+            let list_v = st.mods.read().list_resource_packs();
             Json(json!({
                 "ok": true,
                 "resource_pack": info,
@@ -2992,7 +3009,7 @@ async fn api_download_resource_pack(
     AxumPath(filename): AxumPath<String>,
 ) -> Response {
     let safe_fn = crate::resource_pack::sanitize_rp_filename(&filename);
-    let path = st.mods.read().unwrap().resourcepacks_dir.join(&safe_fn);
+    let path = st.mods.read().resourcepacks_dir.join(&safe_fn);
     match fs::read(&path) {
         Ok(bytes) => {
             let mut h = HeaderMap::new();
@@ -3015,7 +3032,7 @@ async fn api_plan_apply(
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         crate::plan_terrain::apply_plan_sketch_to_world(&mut w, &req)
             .map(|(info, dirty)| (info, dirty, w.annotations.clone()))
     };
@@ -3075,7 +3092,7 @@ async fn api_terrain_heightmap(
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let raw = body.to_vec();
     let res = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         crate::plan_terrain::import_heightmap_png_to_world(&mut w, &raw, &cfg)
     };
     match res {
@@ -3214,14 +3231,12 @@ fn cors_headers_for(st: &AppState, req_headers: &HeaderMap) -> HeaderMap {
 
 struct SseSessionGuard {
     sid: String,
-    sessions: Arc<std::sync::RwLock<HashMap<String, mpsc::UnboundedSender<String>>>>,
+    sessions: Arc<parking_lot::RwLock<HashMap<String, mpsc::UnboundedSender<String>>>>,
 }
 
 impl Drop for SseSessionGuard {
     fn drop(&mut self) {
-        if let Ok(mut map) = self.sessions.write() {
-            map.remove(&self.sid);
-        }
+        self.sessions.write().remove(&self.sid);
     }
 }
 
@@ -3286,9 +3301,7 @@ async fn mcp_delete_handler(State(st): State<Arc<AppState>>, headers: HeaderMap)
         .get("mcp-session-id")
         .and_then(|v| v.to_str().ok())
     {
-        if let Ok(mut map) = st.sse_sessions.write() {
-            map.remove(sid);
-        }
+        st.sse_sessions.write().remove(sid);
     }
     (StatusCode::NO_CONTENT, cors_headers_for(&st, &headers)).into_response()
 }
@@ -3368,9 +3381,7 @@ async fn mcp_sse_handler(
     let ch = cors_headers_for(&st, &headers);
     let sid = next_mcp_session_id();
     let (tx, rx) = mpsc::unbounded_channel::<String>();
-    if let Ok(mut map) = st.sse_sessions.write() {
-        map.insert(sid.clone(), tx);
-    }
+    st.sse_sessions.write().insert(sid.clone(), tx);
     let mut ep_qs = format!("sessionId={}", sid);
     if let Some(w) = q.world.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         ep_qs.push_str(&format!("&world={}", w));
@@ -3417,7 +3428,7 @@ async fn mcp_messages_handler(
     let resp_opt = handle_mcp_payload_with_profile(st.clone(), req, q.world.as_deref(), eff_profile).await;
     if let Some(resp) = resp_opt {
         if let Some(ref s) = sid {
-            let tx_opt = st.sse_sessions.read().ok().and_then(|m| m.get(s).cloned());
+            let tx_opt = st.sse_sessions.read().get(s).cloned();
             if let Some(tx) = tx_opt {
                 if tx.send(serde_json::to_string(&resp).unwrap_or_default()).is_ok() {
                     return (StatusCode::ACCEPTED, h).into_response();
@@ -3474,7 +3485,7 @@ async fn sync_client_view(
     view: &mut ClientView,
 ) -> bool {
     let (to_near, to_evict_near, to_evict_lod1, to_lod1, to_lod2, eff_r, lod1_r) = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         let total = w.chunks.len();
         let eff_r = effective_near_r(total, view.near_r);
         let lod1_r = eff_r + 44;
@@ -3542,7 +3553,7 @@ async fn sync_client_view(
     if !to_lod2.is_empty() {
         for batch in to_lod2.chunks(16) {
             let bins: Vec<Vec<u8>> = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 batch
                     .par_iter()
                     .map(|&(sx, sz)| mesh_lod_superchunk_binary(&w, sx, sz, 2))
@@ -3560,7 +3571,7 @@ async fn sync_client_view(
     if !to_lod1.is_empty() {
         for batch in to_lod1.chunks(16) {
             let bins: Vec<Vec<u8>> = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 batch
                     .par_iter()
                     .map(|&(sx, sz)| mesh_lod_superchunk_binary(&w, sx, sz, 1))
@@ -3628,7 +3639,7 @@ async fn sync_client_view(
     // 3. Stream Crisp Near Greedy OCH2 Chunks center-outward around camera!
     for batch in to_near.chunks(24) {
         let bins = {
-            let w = wf.world.read().unwrap();
+            let w = wf.world.read();
             mesh_chunks_parallel(&w, batch)
         };
         for (&k, bin) in batch.iter().zip(bins.into_iter()) {
@@ -3654,7 +3665,7 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
             json!({
                 "type": "workflows_updated",
                 "workflows": roster,
-                "active_id": *st.workflows.active_id.read().unwrap(),
+                "active_id": *st.workflows.active_id.read(),
                 "viewing_id": wf.id,
                 "port": st.port,
                 "gpu": crate::gpu::gpu_status(),
@@ -3665,7 +3676,7 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
         .await;
 
     let (info, anns, displays) = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         (w.info(), w.annotations.clone(), w.display_entities.clone())
     };
     let (init_cx, init_cz) = match &info.bounds {
@@ -3673,7 +3684,7 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
         None => (0, 0),
     };
     let (atlas_ver, atlas_cols, mod_cnt, mod_blk_cnt, head_cnt) = {
-        let m = st.mods.read().unwrap();
+        let m = st.mods.read();
         (m.atlas_version, m.grid_cols, m.mods.len(), m.blocks.len(), m.custom_heads.len())
     };
     let _ = sender
@@ -3757,7 +3768,7 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
                     }
                     Ok(WsEvent::DirtyChunks { chunks, info_json }) => {
                         if sender.send(Message::Text(info_json.into())).await.is_err() { break; }
-                        let total_chunks = wf.world.read().unwrap().chunks.len();
+                        let total_chunks = wf.world.read().chunks.len();
                         let eff_r = effective_near_r(total_chunks, view.near_r);
                         let lod1_r = eff_r + 44;
 
@@ -3807,7 +3818,7 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
                         near_dirty.sort_by_key(|&(cx, cz)| dist_sq_i64(cx, cz, view.cam_cx, view.cam_cz));
                         for batch in near_dirty.chunks(24) {
                             let bins = {
-                                let w = wf.world.read().unwrap();
+                                let w = wf.world.read();
                                 mesh_chunks_parallel(&w, batch)
                             };
                             for (&k, bin) in batch.iter().zip(bins.into_iter()) {
@@ -3821,7 +3832,7 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
                         if !lod1_dirty.is_empty() {
                             let l1: Vec<(i32, i32)> = lod1_dirty.into_iter().collect();
                             let bins: Vec<Vec<u8>> = {
-                                let w = wf.world.read().unwrap();
+                                let w = wf.world.read();
                                 l1.par_iter().map(|&(sx, sz)| mesh_lod_superchunk_binary(&w, sx, sz, 1)).collect()
                             };
                             for (&k, bin) in l1.iter().zip(bins.into_iter()) {
@@ -3835,7 +3846,7 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
                         if !lod2_dirty.is_empty() {
                             let l2: Vec<(i32, i32)> = lod2_dirty.into_iter().collect();
                             let bins: Vec<Vec<u8>> = {
-                                let w = wf.world.read().unwrap();
+                                let w = wf.world.read();
                                 l2.par_iter().map(|&(sx, sz)| mesh_lod_superchunk_binary(&w, sx, sz, 2)).collect()
                             };
                             for (&k, bin) in l2.iter().zip(bins.into_iter()) {
@@ -3875,7 +3886,7 @@ async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Optio
 // ============================================================================
 
 async fn api_get_prompt_perturbation(State(st): State<Arc<AppState>>) -> Json<Value> {
-    let cfg = st.prompt_perturb.read().unwrap().clone();
+    let cfg = st.prompt_perturb.read().clone();
     let mut obj = cfg.to_json();
     if let Some(m) = obj.as_object_mut() {
         m.insert("ok".into(), Value::Bool(true));
@@ -3894,7 +3905,7 @@ async fn api_set_prompt_perturbation(
     Json(req): Json<PromptPerturbUpdateReq>,
 ) -> Json<Value> {
     let snapshot = {
-        let mut cfg = st.prompt_perturb.write().unwrap();
+        let mut cfg = st.prompt_perturb.write();
         if let Some(en) = req.enabled {
             cfg.enabled = en;
         }
@@ -3904,7 +3915,7 @@ async fn api_set_prompt_perturbation(
         cfg.clone()
     };
     {
-        let mut uc = st.user_config.write().unwrap();
+        let mut uc = st.user_config.write();
         uc.prompt_perturbation = snapshot.clone();
         let _ = uc.save_atomic(&st.config_path);
     }
@@ -3930,7 +3941,7 @@ async fn api_preview_prompt_perturbation(
     State(st): State<Arc<AppState>>,
     Json(req): Json<PromptPerturbPreviewReq>,
 ) -> Json<Value> {
-    let mut cfg = st.prompt_perturb.read().unwrap().clone();
+    let mut cfg = st.prompt_perturb.read().clone();
     if let Some(en) = req.enabled {
         cfg.enabled = en;
     }
@@ -3955,8 +3966,8 @@ async fn api_preview_prompt_perturbation(
 // ============================================================================
 
 async fn api_get_config(State(st): State<Arc<AppState>>) -> Json<Value> {
-    let uc = st.user_config.read().unwrap().clone();
-    let pp = st.prompt_perturb.read().unwrap().clone();
+    let uc = st.user_config.read().clone();
+    let pp = st.prompt_perturb.read().clone();
     Json(json!({
         "ok": true,
         "config_path": st.config_path.to_string_lossy(),
@@ -3983,7 +3994,7 @@ async fn api_set_config(
     Json(req): Json<ConfigUpdateReq>,
 ) -> Json<Value> {
     if req.perturb_enabled.is_some() || req.perturb_intensity.is_some() {
-        let mut pp = st.prompt_perturb.write().unwrap();
+        let mut pp = st.prompt_perturb.write();
         if let Some(en) = req.perturb_enabled {
             pp.enabled = en;
         }
@@ -3991,9 +4002,9 @@ async fn api_set_config(
             pp.intensity = inten.clamp(0.0, 1.0);
         }
     }
-    let pp_snap = st.prompt_perturb.read().unwrap().clone();
+    let pp_snap = st.prompt_perturb.read().clone();
     let uc_snap = {
-        let mut uc = st.user_config.write().unwrap();
+        let mut uc = st.user_config.write();
         uc.prompt_perturbation = pp_snap.clone();
         if let Some(v) = req.default_mc_version {
             if !v.trim().is_empty() {
@@ -4418,18 +4429,18 @@ mod brush_tests {
     fn make_security_state(allow_remote: bool, auth_token: Option<String>, tmp: &std::path::Path) -> Arc<AppState> {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
-        let mods = Arc::new(std::sync::RwLock::new(crate::mods::ModRegistry::init(assets.clone(), tmp.join("mods"))));
-        let lib = Arc::new(std::sync::RwLock::new(crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None)));
+        let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(assets.clone(), tmp.join("mods"))));
+        let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None)));
         let wf = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
         Arc::new(AppState {
             workflows: wf,
             mods,
             library: lib,
-            prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-            user_config: Arc::new(std::sync::RwLock::new(OuranosUserConfig::default())),
+            prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+            user_config: Arc::new(parking_lot::RwLock::new(OuranosUserConfig::default())),
             config_path: tmp.join("ouranos_config.json"),
-            sse_sessions: Arc::new(std::sync::RwLock::new(HashMap::new())),
-            studio_jobs: Arc::new(std::sync::RwLock::new(HashMap::new())),
+            sse_sessions: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            studio_jobs: Arc::new(parking_lot::RwLock::new(HashMap::new())),
             assets_dir: assets,
             exports_dir: tmp.join("exports"),
             web_dir: root.join("web"),
@@ -4499,6 +4510,36 @@ mod brush_tests {
         assert!(r_ui.to_lowercase().contains("set-cookie: ouranos_token=s3cr3t-tok"), "Must set auth cookie: {}", r_ui);
 
         srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_parking_lot_locks_never_poison_after_panic_unwind() {
+        let tmp = std::env::temp_dir().join(format!("ouranos_nopoison_{}", now_unix()));
+        let st = make_security_state(false, None, &tmp);
+        let wf = st.workflows.get_or_create(Some("poison_test"), None);
+        let world_arc = wf.world.clone();
+
+        // Simulate a request panicking while holding `world.write()`!
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            let mut w = world_arc.write();
+            let sid = w.palette.get_or_insert("stone");
+            w.set_id(0, 64, 0, sid);
+            panic!("simulated handler panic while holding write lock");
+        }));
+        assert!(panicked.is_err(), "Simulated panic must unwind cleanly");
+
+        // Subsequent reads & writes on the SAME world lock MUST succeed (no PoisonError cascade!)
+        {
+            let w = wf.world.read();
+            assert_ne!(w.get_id(0, 64, 0), 0);
+        }
+        {
+            let mut w = wf.world.write();
+            let bid = w.palette.get_or_insert("bricks");
+            w.set_id(1, 64, 0, bid);
+            assert_eq!(w.get_id(1, 64, 0), bid);
+        }
         let _ = fs::remove_dir_all(&tmp);
     }
 }

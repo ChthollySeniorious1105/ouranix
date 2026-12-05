@@ -25,7 +25,8 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
-use std::sync::{OnceLock, RwLock};
+use parking_lot::RwLock;
+use std::sync::OnceLock;
 use std::time::UNIX_EPOCH;
 
 pub const CONCEPT_DIMS: usize = 96;
@@ -358,7 +359,8 @@ pub fn load_external_embeddings(assets_dir: &Path, library_dir: &Path) -> Option
         return None;
     }
     let cell = EXT_EMBED_CACHE.get_or_init(|| RwLock::new(None));
-    if let Ok(g) = cell.read() {
+    {
+        let g = cell.read();
         if let Some(ref c) = *g {
             if c.stamp == stamp {
                 return Some(c.clone());
@@ -398,9 +400,7 @@ pub fn load_external_embeddings(assets_dir: &Path, library_dir: &Path) -> Option
         vectors: merged,
         stamp,
     };
-    if let Ok(mut w) = cell.write() {
-        *w = Some(built.clone());
-    }
+    *cell.write() = Some(built.clone());
     Some(built)
 }
 
@@ -490,13 +490,15 @@ pub fn embed_detail_recipe(r: &MicroDetailRecipe) -> ([f32; TOTAL_DIMS], Vec<Str
 fn cached_embed_detail_recipe(r: &MicroDetailRecipe) -> ([f32; TOTAL_DIMS], Vec<String>) {
     let key = format!("{}|{}|{}|{}", r.id, r.tree_path, r.mount, r.voxels.len());
     let cell = DETAIL_VEC_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
-    if let Ok(g) = cell.read() {
+    {
+        let g = cell.read();
         if let Some(hit) = g.get(&key) {
             return hit.clone();
         }
     }
     let val = embed_detail_recipe(r);
-    if let Ok(mut w) = cell.write() {
+    {
+        let mut w = cell.write();
         if w.len() > 4096 {
             w.clear();
         }

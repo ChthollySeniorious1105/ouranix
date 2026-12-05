@@ -19,7 +19,8 @@ use crate::weak_mode::{run_craft_audit, McpProfile};
 use futures_util::FutureExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use parking_lot::Mutex;
+use std::sync::{Arc, OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -89,13 +90,12 @@ fn ensure_world_state<'a>(
 }
 
 fn clear_world_parts(wf_id: &str, world_uid: u64) {
-    if let Ok(mut g) = part_ledger().lock() {
-        let st = g.entry(wf_id.to_string()).or_default();
-        st.world_uid = world_uid;
-        st.parts.clear();
-        st.auto_seq = 0;
-        st.marks.clear();
-    }
+    let mut g = part_ledger().lock();
+    let st = g.entry(wf_id.to_string()).or_default();
+    st.world_uid = world_uid;
+    st.parts.clear();
+    st.auto_seq = 0;
+    st.marks.clear();
 }
 
 fn record_part(
@@ -108,7 +108,7 @@ fn record_part(
     blocks: usize,
     revision: u64,
 ) -> PartRecord {
-    let mut g = part_ledger().lock().unwrap();
+    let mut g = part_ledger().lock();
     let st = ensure_world_state(&mut g, wf_id, world_uid);
     let pid = match explicit_id.map(|s| s.trim()).filter(|s| !s.is_empty()) {
         Some(s) => s.to_string(),
@@ -135,10 +135,67 @@ fn record_part(
 }
 
 fn list_parts(wf_id: &str, world_uid: u64) -> Vec<PartRecord> {
-    let Ok(mut g) = part_ledger().lock() else {
-        return Vec::new();
-    };
+    let mut g = part_ledger().lock();
     ensure_world_state(&mut g, wf_id, world_uid).parts.clone()
+}
+
+const MAX_TCP_LINE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_TCP_CONNECTIONS: usize = 64;
+const TCP_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+const TCP_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+enum BoundedLine {
+    Line(String),
+    Eof,
+    TooLarge,
+    TimedOut,
+    IoErr,
+}
+
+/// Read a single NDJSON line bounded strictly to `max_bytes` payload bytes BEFORE allocating
+/// unbounded memory, guarded by an idle/read timeout (`take(max_bytes + 2)` + `timeout`).
+async fn read_bounded_line<R: tokio::io::AsyncBufRead + Unpin>(
+    reader: &mut R,
+    max_bytes: usize,
+    timeout: std::time::Duration,
+) -> BoundedLine {
+    use tokio::io::AsyncReadExt;
+    let mut buf: Vec<u8> = Vec::new();
+    let limit = (max_bytes + 2) as u64;
+    let fut = async {
+        let mut limited = reader.take(limit);
+        limited.read_until(b'\n', &mut buf).await
+    };
+    match tokio::time::timeout(timeout, fut).await {
+        Err(_) => BoundedLine::TimedOut,
+        Ok(Err(_)) => BoundedLine::IoErr,
+        Ok(Ok(0)) => BoundedLine::Eof,
+        Ok(Ok(_)) => {
+            let ends_nl = buf.ends_with(b"\n");
+            if ends_nl {
+                buf.pop();
+                if buf.ends_with(b"\r") {
+                    buf.pop();
+                }
+            }
+            if buf.len() > max_bytes {
+                BoundedLine::TooLarge
+            } else {
+                BoundedLine::Line(String::from_utf8_lossy(&buf).into_owned())
+            }
+        }
+    }
+}
+
+async fn write_tcp_frame(writer: &mut tokio::net::tcp::OwnedWriteHalf, frame: &Value) -> bool {
+    let mut out = serde_json::to_string(frame)
+        .unwrap_or_else(|_| "{\"ok\":false,\"verdict\":\"fail\"}".to_string());
+    out.push('\n');
+    let fut = async {
+        writer.write_all(out.as_bytes()).await?;
+        writer.flush().await
+    };
+    matches!(tokio::time::timeout(TCP_WRITE_TIMEOUT, fut).await, Ok(Ok(())))
 }
 
 /// Bind and serve the pure TCP NDJSON Weak-Mode daemon sharing `Arc<AppState>` with Artismix HTTP `:7860`.
@@ -147,13 +204,48 @@ pub async fn serve_tcp_weak(state: Arc<AppState>, host: String, tcp_port: u16) -
     let listener = TcpListener::bind(&addr)
         .await
         .map_err(|e| format!("Failed to bind TCP Weak-Mode port {}: {}", addr, e))?;
+    serve_tcp_weak_listener(state, listener, MAX_TCP_CONNECTIONS, TCP_IDLE_TIMEOUT).await
+}
+
+async fn serve_tcp_weak_listener(
+    state: Arc<AppState>,
+    listener: TcpListener,
+    max_connections: usize,
+    idle_timeout: std::time::Duration,
+) -> Result<(), String> {
+    let conn_sem = Arc::new(tokio::sync::Semaphore::new(max_connections.max(1)));
     loop {
         match listener.accept().await {
-            Ok((stream, _peer)) => {
-                let st = state.clone();
-                tokio::spawn(async move {
-                    handle_tcp_connection(st, stream).await;
-                });
+            Ok((mut stream, _peer)) => {
+                match conn_sem.clone().try_acquire_owned() {
+                    Ok(permit) => {
+                        let st = state.clone();
+                        tokio::spawn(async move {
+                            let _permit = permit;
+                            handle_tcp_connection_with_limits(st, stream, MAX_TCP_LINE_BYTES, idle_timeout).await;
+                        });
+                    }
+                    Err(_) => {
+                        let busy = json!({
+                            "contract": "receipt.v2",
+                            "ok": false,
+                            "verdict": "fail",
+                            "summary": format!("Too many concurrent TCP connections (limit = {}).", max_connections),
+                            "top_defects": [{"code": "TOO_MANY_CONNECTIONS", "fix_hint": "Close idle TCP sessions or retry shortly."}],
+                            "next": []
+                        });
+                        let mut out = serde_json::to_string(&busy).unwrap_or_default();
+                        out.push('\n');
+                        let _ = tokio::time::timeout(
+                            std::time::Duration::from_secs(2),
+                            async {
+                                let _ = stream.write_all(out.as_bytes()).await;
+                                let _ = stream.flush().await;
+                            },
+                        )
+                        .await;
+                    }
+                }
             }
             Err(e) => {
                 eprintln!("[Ouranos TCP] accept error: {}", e);
@@ -163,10 +255,20 @@ pub async fn serve_tcp_weak(state: Arc<AppState>, host: String, tcp_port: u16) -
     }
 }
 
+#[cfg(test)]
 async fn handle_tcp_connection(state: Arc<AppState>, stream: TcpStream) {
+    handle_tcp_connection_with_limits(state, stream, MAX_TCP_LINE_BYTES, TCP_IDLE_TIMEOUT).await;
+}
+
+async fn handle_tcp_connection_with_limits(
+    state: Arc<AppState>,
+    stream: TcpStream,
+    max_line_bytes: usize,
+    idle_timeout: std::time::Duration,
+) {
     let _ = stream.set_nodelay(true);
     let (reader, mut writer) = stream.into_split();
-    let mut lines = BufReader::new(reader).lines();
+    let mut buf_reader = BufReader::new(reader);
     let mut session_world: Option<String> = None;
     let mut last_preview_hash: Option<String> = None;
     let mut session_authed = state
@@ -175,22 +277,37 @@ async fn handle_tcp_connection(state: Arc<AppState>, stream: TcpStream) {
         .map(|t| t.is_empty())
         .unwrap_or(true);
 
-    while let Ok(Some(raw_line)) = lines.next_line().await {
+    loop {
+        let raw_line = match read_bounded_line(&mut buf_reader, max_line_bytes, idle_timeout).await {
+            BoundedLine::Line(s) => s,
+            BoundedLine::Eof | BoundedLine::IoErr => break,
+            BoundedLine::TooLarge => {
+                let err = json!({
+                    "contract": "receipt.v2",
+                    "ok": false,
+                    "verdict": "fail",
+                    "summary": format!("Request line exceeded {} byte TCP frame limit; closing connection.", max_line_bytes),
+                    "top_defects": [{"code": "FRAME_TOO_LARGE", "fix_hint": "Split huge batch into smaller steps or use pipe."}],
+                    "next": []
+                });
+                let _ = write_tcp_frame(&mut writer, &err).await;
+                break;
+            }
+            BoundedLine::TimedOut => {
+                let err = json!({
+                    "contract": "receipt.v2",
+                    "ok": false,
+                    "verdict": "fail",
+                    "summary": format!("TCP session timed out after {}s of inactivity.", idle_timeout.as_secs()),
+                    "top_defects": [{"code": "IDLE_TIMEOUT", "fix_hint": "Reconnect and send a new NDJSON frame."}],
+                    "next": []
+                });
+                let _ = write_tcp_frame(&mut writer, &err).await;
+                break;
+            }
+        };
         let trimmed = raw_line.trim();
         if trimmed.is_empty() {
-            continue;
-        }
-        if trimmed.len() > 4 * 1024 * 1024 {
-            let err = json!({
-                "contract": "receipt.v2",
-                "ok": false,
-                "verdict": "fail",
-                "summary": "Request line exceeded 4 MB TCP frame limit.",
-                "top_defects": [{"code": "FRAME_TOO_LARGE", "fix_hint": "Split huge batch into smaller steps or use pipe."}],
-                "next": []
-            });
-            let _ = writer.write_all(format!("{}\n", err).as_bytes()).await;
-            let _ = writer.flush().await;
             continue;
         }
         let resp = match serde_json::from_str::<Value>(trimmed) {
@@ -219,8 +336,9 @@ async fn handle_tcp_connection(state: Arc<AppState>, stream: TcpStream) {
                                 "top_defects": [],
                                 "next": []
                             });
-                            let _ = writer.write_all(format!("{}\n", ok_resp).as_bytes()).await;
-                            let _ = writer.flush().await;
+                            if !write_tcp_frame(&mut writer, &ok_resp).await {
+                                break;
+                            }
                             continue;
                         }
                     } else {
@@ -234,8 +352,9 @@ async fn handle_tcp_connection(state: Arc<AppState>, stream: TcpStream) {
                             "top_defects": [{"code": "UNAUTHORIZED", "fix_hint": "Supply valid --auth-token."}],
                             "next": []
                         });
-                        let _ = writer.write_all(format!("{}\n", unauth).as_bytes()).await;
-                        let _ = writer.flush().await;
+                        if !write_tcp_frame(&mut writer, &unauth).await {
+                            break;
+                        }
                         continue;
                     }
                 }
@@ -276,12 +395,7 @@ async fn handle_tcp_connection(state: Arc<AppState>, stream: TcpStream) {
                 "next": [{"op": "catalog", "why": "Inspect valid ops and minimal argument skeletons"}]
             }),
         };
-        let mut out = serde_json::to_string(&resp).unwrap_or_else(|_| "{\"ok\":false,\"verdict\":\"fail\"}".to_string());
-        out.push('\n');
-        if writer.write_all(out.as_bytes()).await.is_err() {
-            break;
-        }
-        if writer.flush().await.is_err() {
+        if !write_tcp_frame(&mut writer, &resp).await {
             break;
         }
     }
@@ -512,7 +626,7 @@ fn render_tcp_see(
     let mut legend = Vec::new();
     let png_bytes = if is_parts_color {
         let (mut cloned, uid) = {
-            let w = wf.world.read().unwrap();
+            let w = wf.world.read();
             (w.clone_for_studio(false), w.uid)
         };
         let parts = list_parts(&wf.id, uid);
@@ -593,7 +707,7 @@ fn render_tcp_see(
         } else {
             crate::gpu::RenderSettings::standard()
         };
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         let bounds = w
             .info()
             .bounds
@@ -919,7 +1033,7 @@ pub async fn handle_tcp_request(
         "status" => {
             let wf = state.workflows.get_or_create(session_world.as_deref(), None);
             let (info, uid, rev) = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 (w.info(), w.uid, w.revision)
             };
             let parts = list_parts(&wf.id, uid);
@@ -971,7 +1085,7 @@ pub async fn handle_tcp_request(
         }
         "parts" => {
             let wf = state.workflows.get_or_create(session_world.as_deref(), None);
-            let uid = wf.world.read().unwrap().uid;
+            let uid = wf.world.read().uid;
             let parts = list_parts(&wf.id, uid);
             let rows: Vec<Value> = parts.iter().map(|p| p.to_anchor_json()).collect();
             return pack_receipt_v2(
@@ -991,7 +1105,7 @@ pub async fn handle_tcp_request(
         "measure_parts" => {
             let wf = state.workflows.get_or_create(session_world.as_deref(), None);
             let (uid, min_y) = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 let my = w.info().bounds.map(|b| b.min_y).unwrap_or(64);
                 (w.uid, my)
             };
@@ -1069,10 +1183,11 @@ pub async fn handle_tcp_request(
             let wf = state.workflows.get_or_create(session_world.as_deref(), None);
             let label = args.get("label").and_then(|v| v.as_str()).unwrap_or("checkpoint").to_string();
             let (uid, depth) = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 (w.uid, w.undo_stack.len())
             };
-            if let Ok(mut g) = part_ledger().lock() {
+            {
+                let mut g = part_ledger().lock();
                 let st = ensure_world_state(&mut g, &wf.id, uid);
                 st.marks.insert(label.clone(), depth);
             }
@@ -1093,11 +1208,11 @@ pub async fn handle_tcp_request(
         "txn_revert" => {
             let wf = state.workflows.get_or_create(session_world.as_deref(), None);
             let label = args.get("label").and_then(|v| v.as_str()).unwrap_or("checkpoint");
-            let uid = wf.world.read().unwrap().uid;
-            let target_depth = part_ledger()
-                .lock()
-                .ok()
-                .and_then(|mut g| ensure_world_state(&mut g, &wf.id, uid).marks.get(label).copied());
+            let uid = wf.world.read().uid;
+            let target_depth = {
+                let mut g = part_ledger().lock();
+                ensure_world_state(&mut g, &wf.id, uid).marks.get(label).copied()
+            };
             let Some(target) = target_depth else {
                 return pack_receipt_v2(
                     id,
@@ -1116,7 +1231,7 @@ pub async fn handle_tcp_request(
             let mut reverted = 0usize;
             let mut all_dirty = std::collections::HashSet::new();
             {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 while w.undo_stack.len() > target {
                     if let Some((_lbl, dirty)) = w.undo() {
                         all_dirty.extend(dirty);
@@ -1148,7 +1263,7 @@ pub async fn handle_tcp_request(
             let max_float = args.get("max_float_size").and_then(|v| v.as_u64()).unwrap_or(4);
             let wf = state.workflows.get_or_create(session_world.as_deref(), None);
             let before = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 run_craft_audit(&w, &json!({})).unwrap_or_else(|_| json!({}))
             };
             let b_float = before["metrics"]["floating_clusters"].as_u64().unwrap_or(0);
@@ -1177,7 +1292,7 @@ pub async fn handle_tcp_request(
             }
 
             let after = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 run_craft_audit(&w, &json!({})).unwrap_or_else(|_| json!({}))
             };
             let a_float = after["metrics"]["floating_clusters"].as_u64().unwrap_or(0);
@@ -1239,7 +1354,7 @@ pub async fn handle_tcp_request(
         "palette_harmony" => {
             let wf = state.workflows.get_or_create(session_world.as_deref(), None);
             let res = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 crate::color_gradient::solve_palette_harmony(&w, &args)
             };
             match res {
@@ -1523,7 +1638,7 @@ pub async fn handle_tcp_request(
     ) {
         let wf = state.workflows.get_or_create(session_world.as_deref(), None);
         let gate_res = {
-            let w = wf.world.read().unwrap();
+            let w = wf.world.read();
             crate::weak_mode::enforce_weak_export_gate(&w, &wf.id, &args)
         };
         if let Err(blocked) = gate_res {
@@ -1552,7 +1667,7 @@ pub async fn handle_tcp_request(
 
     let prev_rev_and_uid = {
         let wf = state.workflows.get_or_create(session_world.as_deref(), None);
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         (wf.id.clone(), w.uid, w.revision)
     };
 
@@ -1586,7 +1701,7 @@ pub async fn handle_tcp_request(
                 None,
             );
             let (uid, rev, last_bounds, last_blocks) = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 (w.uid, w.revision, w.last_tx_bounds, w.last_tx_blocks)
             };
 
@@ -1824,7 +1939,7 @@ fn run_tcp_sculpt_stream(
     }
 
     let (dirty, part_rec, water_voxels, bank_voxels, flora_voxels, water_y) = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         // Pick water_y cleanly as min terrain surface along the curve (so water sits naturally IN the terrain, never buried!)
         let mut min_curve_surf = i32::MAX;
         for idx in (0..curve_pts.len()).step_by((curve_pts.len() / 12).max(1)) {
@@ -2056,7 +2171,7 @@ fn run_tcp_soften_edges(
         .filter(|s| !s.is_empty());
 
     let (dirty, part_rec, junctions, foliage_cnt, accent_cnt, vine_cnt) = {
-        let mut w = wf.world.write().unwrap();
+        let mut w = wf.world.write();
         let bounds = crate::text_vision::resolve_query_bounds(&w, args)?;
         let [x0, y0, z0, x1, y1, z1] = bounds;
 
@@ -2236,7 +2351,7 @@ mod tests {
     use crate::projects::WorkflowManager;
     use crate::server::OuranosUserConfig;
     use std::path::PathBuf;
-    use std::sync::RwLock;
+    use parking_lot::RwLock;
 
     fn make_test_state() -> Arc<AppState> {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -2455,5 +2570,83 @@ mod tests {
         drop(w);
         let _ = srv.await;
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_tcp_weak_bounded_line_timeout_and_connection_semaphore() {
+        let st = make_test_state();
+
+        // 1. Oversized frame WITHOUT newline must fail immediately via `take()` cap without buffering unbounded bytes
+        {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let st_srv = st.clone();
+            let srv = tokio::spawn(async move {
+                if let Ok((stream, _)) = listener.accept().await {
+                    handle_tcp_connection_with_limits(st_srv, stream, 256, std::time::Duration::from_secs(5)).await;
+                }
+            });
+            let client = TcpStream::connect(addr).await.unwrap();
+            let (r, mut w) = client.into_split();
+            let mut lines = BufReader::new(r).lines();
+            // Send 1024 bytes with NO newline!
+            let _ = w.write_all(&vec![b'A'; 1024]).await;
+            let _ = w.flush().await;
+            let resp_line = lines.next_line().await.unwrap().expect("must receive FRAME_TOO_LARGE");
+            let v: Value = serde_json::from_str(&resp_line).unwrap();
+            assert_eq!(v["top_defects"][0]["code"], "FRAME_TOO_LARGE");
+            drop(w);
+            let _ = srv.await;
+        }
+
+        // 2. Idle timeout must disconnect stalled clients cleanly
+        {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let st_srv = st.clone();
+            let srv = tokio::spawn(async move {
+                if let Ok((stream, _)) = listener.accept().await {
+                    handle_tcp_connection_with_limits(st_srv, stream, 4096, std::time::Duration::from_millis(80)).await;
+                }
+            });
+            let client = TcpStream::connect(addr).await.unwrap();
+            let (r, _w) = client.into_split();
+            let mut lines = BufReader::new(r).lines();
+            let resp_line = lines.next_line().await.unwrap().expect("must receive IDLE_TIMEOUT");
+            let v: Value = serde_json::from_str(&resp_line).unwrap();
+            assert_eq!(v["top_defects"][0]["code"], "IDLE_TIMEOUT");
+            let _ = srv.await;
+        }
+
+        // 3. Connection Semaphore must cap concurrent sessions and emit TOO_MANY_CONNECTIONS
+        {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let st_srv = st.clone();
+            let srv = tokio::spawn(async move {
+                let _ = serve_tcp_weak_listener(st_srv, listener, 1, std::time::Duration::from_secs(5)).await;
+            });
+
+            // Hold slot #1 open with an active ping
+            let c1 = TcpStream::connect(addr).await.unwrap();
+            let (r1, mut w1) = c1.into_split();
+            let mut l1 = BufReader::new(r1).lines();
+            w1.write_all(b"{\"id\":1,\"op\":\"ping\"}\n").await.unwrap();
+            w1.flush().await.unwrap();
+            let p1: Value = serde_json::from_str(&l1.next_line().await.unwrap().unwrap()).unwrap();
+            assert_eq!(p1["ok"], true);
+
+            // Second concurrent connection must be rejected with TOO_MANY_CONNECTIONS
+            let c2 = TcpStream::connect(addr).await.unwrap();
+            let (r2, _w2) = c2.into_split();
+            let mut l2 = BufReader::new(r2).lines();
+            let busy_line = l2.next_line().await.unwrap().expect("must receive TOO_MANY_CONNECTIONS");
+            let v2: Value = serde_json::from_str(&busy_line).unwrap();
+            assert_eq!(v2["top_defects"][0]["code"], "TOO_MANY_CONNECTIONS");
+
+            drop(w1);
+            drop(l1);
+            srv.abort();
+        }
     }
 }

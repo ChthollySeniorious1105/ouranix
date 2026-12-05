@@ -7,8 +7,8 @@ Ouranos runs a local HTTP/MCP server (`:7860`) and an optional Pure-TCP NDJSON s
 1. **Loopback Binding**: `ouranos serve` binds to `127.0.0.1` by default.
 2. **Host Header Verification (Anti-DNS-Rebinding)**: Requests whose `Host` header is not a loopback address (`127.0.0.1`, `localhost`, `::1`, or `*.localhost`) are rejected with `403 Forbidden`.
 3. **Origin Verification & Non-Wildcard CORS (Anti-CSRF)**: Ouranos never returns `Access-Control-Allow-Origin: *`. Browser requests from non-local origins are rejected with `403 Forbidden`.
-4. **Operation & Resource Limits**: Destructive or high-volume voxel operations (`fill_box`, `voxel_box`, `replace_blocks`, `voxel_ring`) validate coordinate overflow and cap maximum per-call volumes so malformed inputs cannot hang the server or exhaust memory.
-5. **Panic Isolation**: Release builds use `panic = "unwind"` with global panic-recovery boundaries on HTTP/MCP and Pure-TCP handlers so a single faulty request returns a structured error (`500` / `INTERNAL_PANIC_RECOVERED`) instead of aborting the process.
+4. **Operation, Upload & TCP Resource Limits**: Destructive or high-volume voxel operations (`fill_box`, `voxel_box`, `replace_blocks`, `voxel_ring`, OVOX streams) validate coordinate overflow and cap maximum per-call volumes; heavy upload endpoints (`api_voxel_bin`, `api_import_schematic`, `api_inspect_schematic_header`, `api_import_mod`) enforce 256 MiB caps and parse payloads off-lock in `spawn_blocking`; Pure-TCP (`:7861`) enforces bounded `take(4 MiB)` line reading, `300s` idle / `30s` write timeouts, and a `Semaphore(64)` concurrent connection limit.
+5. **Panic Isolation & Poison-Free Locks**: Release builds use `panic = "unwind"` with global panic-recovery boundaries on HTTP/MCP and Pure-TCP handlers, and all shared engine locks use `parking_lot::{RwLock, Mutex}` (non-poisoning) so a recovered handler panic returns a clean error (`500` / `INTERNAL_PANIC_RECOVERED`) without aborting or cascading into lock-poisoning failures.
 
 ## Enabling Non-Local / Remote Access Safely
 

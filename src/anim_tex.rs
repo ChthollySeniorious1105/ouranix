@@ -10,7 +10,8 @@ use image::{ColorType, ImageBuffer, ImageEncoder, Rgba};
 use image::codecs::png::PngEncoder;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, OnceLock, RwLock};
+use parking_lot::RwLock;
+use std::sync::{Arc, OnceLock};
 
 #[derive(Debug, Clone)]
 pub struct AnimFrameStep {
@@ -127,13 +128,11 @@ fn anim_store() -> &'static RwLock<Option<Arc<AnimAtlasPack>>> {
 }
 
 pub fn set_active_anim_pack(pack: AnimAtlasPack) {
-    if let Ok(mut g) = anim_store().write() {
-        *g = Some(Arc::new(pack));
-    }
+    *anim_store().write() = Some(Arc::new(pack));
 }
 
 pub fn get_active_anim_pack() -> Option<Arc<AnimAtlasPack>> {
-    anim_store().read().ok().and_then(|g| g.clone())
+    anim_store().read().clone()
 }
 
 /// Parse a Minecraft Java `.png` vertical sprite strip + optional `.png.mcmeta` JSON into a `RawAnimStrip`.

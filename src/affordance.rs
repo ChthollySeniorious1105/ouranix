@@ -17,7 +17,8 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
-use std::sync::{OnceLock, RwLock};
+use parking_lot::RwLock;
+use std::sync::OnceLock;
 use std::time::UNIX_EPOCH;
 
 /// Real-world architectural reuse tip when exposing a specific face of a block ("单面露出").
@@ -2487,7 +2488,8 @@ pub fn get_or_build_index(
 ) -> AffordanceIndex {
     let stamp = external_patches_stamp(assets_dir, library_dir);
     let cell = CACHED_INDEX.get_or_init(|| RwLock::new(None));
-    if let Ok(g) = cell.read() {
+    {
+        let g = cell.read();
         if let Some(ref idx) = *g {
             if idx.atlas_version == mods.atlas_version && idx.custom_stamp == stamp {
                 return idx.clone();
@@ -3090,9 +3092,7 @@ pub fn get_or_build_index(
         atlas_version: mods.atlas_version,
         custom_stamp: ext_stamp,
     };
-    if let Ok(mut w) = cell.write() {
-        *w = Some(built.clone());
-    }
+    *cell.write() = Some(built.clone());
     built
 }
 

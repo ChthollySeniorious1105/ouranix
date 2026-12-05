@@ -139,12 +139,17 @@ impl Default for ImportOptions {
 }
 
 /// Apply compact OVOX binary voxel stream directly into live Ouranos World in milliseconds!
-pub fn apply_ovox_bytes(
-    world: &mut World,
-    data: &[u8],
-    label: &str,
-) -> Result<(VoxelBinReport, HashSet<(i32, i32)>), String> {
-    let t0 = Instant::now();
+pub const MAX_OVOX_BOX_VOXELS: u64 = 32_000_000;
+
+/// Pre-parsed, volume-validated OVOX stream that can be decoded completely off-lock
+/// inside `spawn_blocking` before acquiring `world.write()`.
+pub struct ParsedOvox {
+    pub palette: Vec<String>,
+    pub boxes: Vec<([i32; 6], u16)>,
+    pub voxels: Vec<([i32; 3], u16)>,
+}
+
+pub fn parse_ovox_bytes(data: &[u8]) -> Result<ParsedOvox, String> {
     if data.len() < 12 || &data[0..4] != b"OVOX" {
         return Err("Invalid OVOX header (expected magic 'OVOX')".to_string());
     }
@@ -176,7 +181,10 @@ pub fn apply_ovox_bytes(
     };
 
     let pal_count = read_u32(data, &mut off)? as usize;
-    let mut local_to_world: Vec<u16> = Vec::with_capacity(pal_count);
+    if pal_count > 65_536 {
+        return Err(format!("OVOX palette too large: {} entries (max 65536)", pal_count));
+    }
+    let mut palette: Vec<String> = Vec::with_capacity(pal_count);
     for _ in 0..pal_count {
         let slen = read_u16(data, &mut off)? as usize;
         if off + slen > data.len() {
@@ -185,7 +193,7 @@ pub fn apply_ovox_bytes(
         let s = std::str::from_utf8(&data[off..off + slen])
             .map_err(|e| format!("Invalid UTF-8 palette string: {}", e))?;
         off += slen;
-        local_to_world.push(world.palette.get_or_insert(s));
+        palette.push(s.to_string());
     }
 
     let box_count = read_u32(data, &mut off)? as usize;
@@ -202,22 +210,64 @@ pub fn apply_ovox_bytes(
         return Err("Truncated OVOX voxel section".to_string());
     }
 
-    let expect_massive = box_count > 24 || voxel_count > 80_000;
-    world.begin_tx(label, expect_massive);
-
+    let mut boxes = Vec::with_capacity(box_count);
+    let mut cum_box_voxels: u64 = 0;
     let mut bo = boxes_start;
-    for _ in 0..box_count {
+    for i in 0..box_count {
         let x0 = read_i32(data, &mut bo)?;
         let y0 = read_i32(data, &mut bo)?;
         let z0 = read_i32(data, &mut bo)?;
         let x1 = read_i32(data, &mut bo)?;
         let y1 = read_i32(data, &mut bo)?;
         let z1 = read_i32(data, &mut bo)?;
-        let pi = read_u16(data, &mut bo)? as usize;
-        let bid = *local_to_world.get(pi).unwrap_or(&0);
+        let pi = read_u16(data, &mut bo)?;
         let (xa, xb) = (x0.min(x1), x0.max(x1));
         let (ya, yb) = (y0.min(y1), y0.max(y1));
         let (za, zb) = (z0.min(z1), z0.max(z1));
+        let dx = (xb as i64 - xa as i64 + 1) as u64;
+        let dy = (yb as i64 - ya as i64 + 1) as u64;
+        let dz = (zb as i64 - za as i64 + 1) as u64;
+        let vol = dx.saturating_mul(dy).saturating_mul(dz);
+        cum_box_voxels = cum_box_voxels.saturating_add(vol);
+        if cum_box_voxels > MAX_OVOX_BOX_VOXELS {
+            return Err(format!(
+                "OVOX box #{} cumulative volume {} exceeds safety cap of {} voxels",
+                i, cum_box_voxels, MAX_OVOX_BOX_VOXELS
+            ));
+        }
+        boxes.push(([xa, ya, za, xb, yb, zb], pi));
+    }
+
+    let mut voxels = Vec::with_capacity(voxel_count);
+    let mut vo = voxels_start;
+    for _ in 0..voxel_count {
+        let x = read_i32(data, &mut vo)?;
+        let y = read_i32(data, &mut vo)?;
+        let z = read_i32(data, &mut vo)?;
+        let pi = read_u16(data, &mut vo)?;
+        voxels.push(([x, y, z], pi));
+    }
+
+    Ok(ParsedOvox { palette, boxes, voxels })
+}
+
+pub fn apply_parsed_ovox(
+    world: &mut World,
+    parsed: &ParsedOvox,
+    label: &str,
+) -> (VoxelBinReport, HashSet<(i32, i32)>) {
+    let t0 = Instant::now();
+    let local_to_world: Vec<u16> = parsed
+        .palette
+        .iter()
+        .map(|s| world.palette.get_or_insert(s))
+        .collect();
+
+    let expect_massive = parsed.boxes.len() > 24 || parsed.voxels.len() > 80_000;
+    world.begin_tx(label, expect_massive);
+
+    for &([xa, ya, za, xb, yb, zb], pi) in &parsed.boxes {
+        let bid = *local_to_world.get(pi as usize).unwrap_or(&0);
         for y in ya..=yb {
             for z in za..=zb {
                 for x in xa..=xb {
@@ -227,25 +277,29 @@ pub fn apply_ovox_bytes(
         }
     }
 
-    let mut vo = voxels_start;
-    for _ in 0..voxel_count {
-        let x = read_i32(data, &mut vo)?;
-        let y = read_i32(data, &mut vo)?;
-        let z = read_i32(data, &mut vo)?;
-        let pi = read_u16(data, &mut vo)? as usize;
-        let bid = *local_to_world.get(pi).unwrap_or(&0);
+    for &([x, y, z], pi) in &parsed.voxels {
+        let bid = *local_to_world.get(pi as usize).unwrap_or(&0);
         world.set_id(x, y, z, bid);
     }
 
     let dirty = world.commit_tx();
     let rep = VoxelBinReport {
-        palette_entries: pal_count,
-        boxes_applied: box_count,
-        voxels_applied: voxel_count,
+        palette_entries: parsed.palette.len(),
+        boxes_applied: parsed.boxes.len(),
+        voxels_applied: parsed.voxels.len(),
         dirty_chunks: dirty.len(),
         elapsed_ms: t0.elapsed().as_millis() as u64,
     };
-    Ok((rep, dirty))
+    (rep, dirty)
+}
+
+pub fn apply_ovox_bytes(
+    world: &mut World,
+    data: &[u8],
+    label: &str,
+) -> Result<(VoxelBinReport, HashSet<(i32, i32)>), String> {
+    let parsed = parse_ovox_bytes(data)?;
+    Ok(apply_parsed_ovox(world, &parsed, label))
 }
 
 // ============================================================================
@@ -1595,15 +1649,46 @@ impl PlacedTracker {
 ///   2. Sponge `.schem` v3 (`Schematic.Blocks.Palette` + `Blocks.Data`) & v2 (`Palette` + `BlockData`)
 ///   3. Legacy MCEdit / WorldEdit `.schematic` (`Blocks` ByteArray + `Data` ByteArray + optional `AddBlocks`)
 ///   4. Vanilla Minecraft Structure `.nbt` (`size` + `palette`/`palettes` + `blocks`)
+/// Decompressed & parsed schematic NBT ready to apply to a `World`.
+/// Decoding runs completely off-lock in `spawn_blocking` before acquiring `world.write()`.
+pub struct ParsedSchematicNbt {
+    root: HashMap<String, NbtVal>,
+    source_name: String,
+    started_at: Instant,
+}
+
+pub fn parse_schematic_bytes_offlock(
+    raw_bytes: &[u8],
+    source_name: &str,
+) -> Result<ParsedSchematicNbt, String> {
+    let started_at = Instant::now();
+    let nbt_bytes = decompress_nbt_auto(raw_bytes)?;
+    let root = NbtCur::new(&nbt_bytes).parse_root()?;
+    Ok(ParsedSchematicNbt {
+        root,
+        source_name: source_name.to_string(),
+        started_at,
+    })
+}
+
 pub fn import_schematic_bytes(
     world: &mut World,
     raw_bytes: &[u8],
     source_name: &str,
     opts: &ImportOptions,
 ) -> Result<(ImportWorldReport, HashSet<(i32, i32)>, Vec<(i32, i32)>), String> {
-    let t0 = Instant::now();
-    let nbt_bytes = decompress_nbt_auto(raw_bytes)?;
-    let root = NbtCur::new(&nbt_bytes).parse_root()?;
+    let parsed = parse_schematic_bytes_offlock(raw_bytes, source_name)?;
+    apply_parsed_schematic(world, parsed, opts)
+}
+
+pub fn apply_parsed_schematic(
+    world: &mut World,
+    parsed: ParsedSchematicNbt,
+    opts: &ImportOptions,
+) -> Result<(ImportWorldReport, HashSet<(i32, i32)>, Vec<(i32, i32)>), String> {
+    let t0 = parsed.started_at;
+    let root = parsed.root;
+    let source_name = parsed.source_name.as_str();
 
     let mut removed_chunks = Vec::new();
     let label = format!("导入 {}", source_name);

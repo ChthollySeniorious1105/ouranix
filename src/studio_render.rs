@@ -8,7 +8,8 @@ use std::fs::{self, File};
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, RwLock};
+use parking_lot::RwLock;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -723,10 +724,9 @@ fn update_job(
     f: impl FnOnce(&mut StudioJobStatus),
 ) {
     if let Some(map_arc) = store {
-        if let Ok(mut map) = map_arc.write() {
-            if let Some(st) = map.get_mut(job_id) {
-                f(st);
-            }
+        let mut map = map_arc.write();
+        if let Some(st) = map.get_mut(job_id) {
+            f(st);
         }
     }
 }

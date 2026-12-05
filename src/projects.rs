@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use parking_lot::RwLock;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast;
 
@@ -137,9 +138,8 @@ impl WorkflowEntry {
     ) -> Self {
         let mut w = World::new(assets_dir);
         if let Some(m) = mods {
-            if let Ok(reg) = m.read() {
-                w.palette.sync_from_mods(&reg);
-            }
+            let reg = m.read();
+            w.palette.sync_from_mods(&reg);
         }
         w.name = title.clone();
         let init_rev = w.revision;
@@ -162,27 +162,27 @@ impl WorkflowEntry {
     }
 
     pub fn summary(&self, projects_dir: &Path, active_id: &str) -> WorkflowSummary {
-        let is_loaded = *self.loaded.read().unwrap();
+        let is_loaded = *self.loaded.read();
         let (chunks, blocks) = if is_loaded {
-            let info = self.world.read().unwrap().info();
-            *self.cached_chunks.write().unwrap() = info.chunk_count;
-            *self.cached_blocks.write().unwrap() = info.non_air_blocks;
+            let info = self.world.read().info();
+            *self.cached_chunks.write() = info.chunk_count;
+            *self.cached_blocks.write() = info.non_air_blocks;
             (info.chunk_count, info.non_air_blocks)
         } else {
-            (*self.cached_chunks.read().unwrap(), *self.cached_blocks.read().unwrap())
+            (*self.cached_chunks.read(), *self.cached_blocks.read())
         };
         let has_saved = projects_dir.join(format!("{}.ouranos", self.id)).is_file();
         WorkflowSummary {
             id: self.id.clone(),
-            title: self.title.read().unwrap().clone(),
-            status: self.status.read().unwrap().clone(),
-            last_activity: self.last_activity.read().unwrap().clone(),
+            title: self.title.read().clone(),
+            status: self.status.read().clone(),
+            last_activity: self.last_activity.read().clone(),
             chunk_count: chunks,
             non_air_blocks: blocks,
             loaded: is_loaded,
             has_saved_file: has_saved,
-            updated_at: *self.updated_at.read().unwrap(),
-            saved_at: *self.saved_at.read().unwrap(),
+            updated_at: *self.updated_at.read(),
+            saved_at: *self.saved_at.read(),
             active: self.id == active_id,
         }
     }
@@ -222,12 +222,12 @@ impl WorkflowManager {
                     if let Ok(meta) = serde_json::from_str::<SavedProjectMeta>(&txt) {
                         if let Some(existing) = map.get(&meta.id) {
                             // If an autosave is strictly newer than the primary saved meta, surface its fresher stats!
-                            let prev_ts = existing.saved_at.read().unwrap().unwrap_or(0);
+                            let prev_ts = existing.saved_at.read().unwrap_or(0);
                             if is_autosave && meta.saved_at > prev_ts {
-                                *existing.updated_at.write().unwrap() = meta.saved_at;
-                                *existing.cached_chunks.write().unwrap() = meta.chunk_count;
-                                *existing.cached_blocks.write().unwrap() = meta.non_air_blocks;
-                                *existing.last_activity.write().unwrap() = "发现自动恢复快照（点击加载继续编辑）".to_string();
+                                *existing.updated_at.write() = meta.saved_at;
+                                *existing.cached_chunks.write() = meta.chunk_count;
+                                *existing.cached_blocks.write() = meta.non_air_blocks;
+                                *existing.last_activity.write() = "发现自动恢复快照（点击加载继续编辑）".to_string();
                             }
                             continue;
                         }
@@ -238,11 +238,11 @@ impl WorkflowManager {
                             Some(&mods),
                             false,
                         ));
-                        *wf.saved_at.write().unwrap() = Some(meta.saved_at);
-                        *wf.updated_at.write().unwrap() = meta.saved_at;
-                        *wf.cached_chunks.write().unwrap() = meta.chunk_count;
-                        *wf.cached_blocks.write().unwrap() = meta.non_air_blocks;
-                        *wf.last_activity.write().unwrap() = if is_autosave {
+                        *wf.saved_at.write() = Some(meta.saved_at);
+                        *wf.updated_at.write() = meta.saved_at;
+                        *wf.cached_chunks.write() = meta.chunk_count;
+                        *wf.cached_blocks.write() = meta.non_air_blocks;
+                        *wf.last_activity.write() = if is_autosave {
                             "自动备份恢复快照（点击加载继续编辑）".to_string()
                         } else {
                             "已保存存档（点击加载继续编辑）".to_string()
@@ -278,16 +278,16 @@ impl WorkflowManager {
 
     /// Sync all loaded workflows with the latest ModRegistry composite atlas and notify connected viewports!
     pub fn sync_all_worlds_with_mods(&self) -> (u32, u64) {
-        let reg = self.mods.read().unwrap();
+        let reg = self.mods.read();
         let grid_cols = reg.grid_cols;
         let version = reg.atlas_version;
         let mod_count = reg.mods.len();
         let mod_blocks = reg.blocks.len();
         let custom_head_count = reg.custom_heads.len();
-        let entries: Vec<Arc<WorkflowEntry>> = self.entries.read().unwrap().values().cloned().collect();
+        let entries: Vec<Arc<WorkflowEntry>> = self.entries.read().values().cloned().collect();
         let mut remesh_jobs: Vec<(Arc<WorkflowEntry>, Vec<(i32, i32)>, String)> = Vec::new();
         for wf in entries {
-            let mut w = wf.world.write().unwrap();
+            let mut w = wf.world.write();
             let refreshed = w.palette.sync_from_mods(&reg);
             if refreshed {
                 w.revision = w.revision.wrapping_add(1);
@@ -333,15 +333,15 @@ impl WorkflowManager {
         if let Ok(s) = serde_json::to_string(&serde_json::json!({
             "type": "workflows_updated",
             "workflows": list,
-            "active_id": *self.active_id.read().unwrap(),
+            "active_id": *self.active_id.read(),
         })) {
             let _ = self.tx_global.send(s);
         }
     }
 
     pub fn list_summaries(&self) -> Vec<WorkflowSummary> {
-        let active = self.active_id.read().unwrap().clone();
-        let entries = self.entries.read().unwrap();
+        let active = self.active_id.read().clone();
+        let entries = self.entries.read();
         let mut out: Vec<WorkflowSummary> = entries
             .values()
             .map(|e| e.summary(&self.projects_dir, &active))
@@ -354,10 +354,10 @@ impl WorkflowManager {
     pub fn get_or_create(&self, world_id_opt: Option<&str>, title_hint: Option<&str>) -> Arc<WorkflowEntry> {
         let target_id = match world_id_opt {
             Some(raw) if !raw.trim().is_empty() => sanitize_world_id(raw),
-            _ => self.active_id.read().unwrap().clone(),
+            _ => self.active_id.read().clone(),
         };
 
-        let existing = { self.entries.read().unwrap().get(&target_id).cloned() };
+        let existing = { self.entries.read().get(&target_id).cloned() };
         if let Some(wf) = existing {
             self.ensure_loaded(&wf);
             return wf;
@@ -374,7 +374,7 @@ impl WorkflowManager {
             Some(&self.mods),
             true,
         ));
-        self.entries.write().unwrap().insert(target_id, wf.clone());
+        self.entries.write().insert(target_id, wf.clone());
         self.notify_list_changed();
         wf
     }
@@ -424,7 +424,7 @@ impl WorkflowManager {
     fn rehydrate_and_sync_world_heads(&self, wf: &Arc<WorkflowEntry>) {
         // 1. Collect embedded heads + skull profiles while holding only `wf.world.read()`
         let (embedded, skulls) = {
-            let w = wf.world.read().unwrap();
+            let w = wf.world.read();
             let emb: Vec<crate::custom_heads::CustomHeadDef> =
                 w.embedded_custom_heads.values().cloned().collect();
             let sk: Vec<(crate::custom_heads::SkullProfileData, Option<String>)> = w
@@ -437,7 +437,7 @@ impl WorkflowManager {
 
         // 2. Determine which heads are missing from `ModRegistry` and rehydrate them without holding `world` lock
         let (missing_ids_present, lib_dir, existing_ids): (bool, PathBuf, HashSet<String>) = {
-            let reg = self.mods.read().unwrap();
+            let reg = self.mods.read();
             let ex: HashSet<String> = reg.custom_heads.keys().cloned().collect();
             let need_emb = embedded.iter().any(|d| !ex.contains(&d.id));
             let need_sk = skulls
@@ -470,15 +470,15 @@ impl WorkflowManager {
                 }
             }
             if !to_load.is_empty() {
-                let mut reg = self.mods.write().unwrap();
+                let mut reg = self.mods.write();
                 atlas_changed = reg.ensure_custom_heads_loaded(to_load, false);
             }
         }
 
         // 3. ALWAYS sync this world's palette against `ModRegistry` (takes `mods.read()` BEFORE `world.write()`)
         let broadcast_msg = {
-            let reg = self.mods.read().unwrap();
-            let mut w = wf.world.write().unwrap();
+            let reg = self.mods.read();
+            let mut w = wf.world.write();
             w.palette.sync_from_mods(&reg);
             if atlas_changed {
                 serde_json::to_string(&serde_json::json!({
@@ -500,17 +500,17 @@ impl WorkflowManager {
     }
 
     pub fn ensure_loaded(&self, wf: &Arc<WorkflowEntry>) {
-        if *wf.loaded.read().unwrap() {
+        if *wf.loaded.read() {
             return;
         }
         let mut decoded_ok = false;
         if let Ok(blobs) = self.read_best_snapshot_bytes(&wf.id, true) {
-            let mut w = wf.world.write().unwrap();
+            let mut w = wf.world.write();
             for bytes in blobs {
                 if decode_world_ovz(&mut w, &bytes).is_ok() {
                     let rev = w.revision;
-                    *wf.last_saved_rev.write().unwrap() = rev;
-                    *wf.last_autosave_rev.write().unwrap() = rev;
+                    *wf.last_saved_rev.write() = rev;
+                    *wf.last_autosave_rev.write() = rev;
                     decoded_ok = true;
                     break;
                 }
@@ -519,7 +519,7 @@ impl WorkflowManager {
         if decoded_ok {
             self.rehydrate_and_sync_world_heads(wf);
         }
-        *wf.loaded.write().unwrap() = true;
+        *wf.loaded.write() = true;
     }
 
     pub fn set_active(&self, id: &str) -> Result<Arc<WorkflowEntry>, String> {
@@ -527,12 +527,11 @@ impl WorkflowManager {
         let wf = self
             .entries
             .read()
-            .unwrap()
             .get(&clean)
             .cloned()
             .ok_or_else(|| format!("Workflow '{}' not found", clean))?;
         self.ensure_loaded(&wf);
-        *self.active_id.write().unwrap() = clean;
+        *self.active_id.write() = clean;
         self.notify_list_changed();
         Ok(wf)
     }
@@ -540,10 +539,10 @@ impl WorkflowManager {
     pub fn save_workflow(&self, id_opt: Option<&str>) -> Result<SavedProjectMeta, String> {
         let wf = self.get_or_create(id_opt, None);
         let (bytes, meta, saved_rev) = {
-            let reg = self.mods.read().unwrap();
-            let w = wf.world.read().unwrap();
+            let reg = self.mods.read();
+            let w = wf.world.read();
             let info = w.info();
-            let title = wf.title.read().unwrap().clone();
+            let title = wf.title.read().clone();
             let ts = now_unix();
             let bytes = encode_world_ovz_with_mods(&w, Some(&reg))?;
             let meta = SavedProjectMeta {
@@ -571,12 +570,12 @@ impl WorkflowManager {
         let _ = fs::remove_file(self.projects_dir.join(format!("{}.autosave.ouranos", wf.id)));
         let _ = fs::remove_file(self.projects_dir.join(format!("{}.autosave.json", wf.id)));
 
-        *wf.last_saved_rev.write().unwrap() = saved_rev;
-        *wf.last_autosave_rev.write().unwrap() = saved_rev;
-        *wf.saved_at.write().unwrap() = Some(meta.saved_at);
-        *wf.updated_at.write().unwrap() = meta.saved_at;
-        *wf.status.write().unwrap() = "saved".to_string();
-        *wf.last_activity.write().unwrap() = "已原子保存项目快照 (含 .bak 备份)".to_string();
+        *wf.last_saved_rev.write() = saved_rev;
+        *wf.last_autosave_rev.write() = saved_rev;
+        *wf.saved_at.write() = Some(meta.saved_at);
+        *wf.updated_at.write() = meta.saved_at;
+        *wf.status.write() = "saved".to_string();
+        *wf.last_activity.write() = "已原子保存项目快照 (含 .bak 备份)".to_string();
         self.notify_list_changed();
         Ok(meta)
     }
@@ -586,26 +585,26 @@ impl WorkflowManager {
     /// that has been idle for at least `idle_secs`, without overwriting the user's explicit save!
     pub fn run_idle_autosave_pass(&self, idle_secs: u64) -> usize {
         let now = now_unix();
-        let entries: Vec<Arc<WorkflowEntry>> = self.entries.read().unwrap().values().cloned().collect();
+        let entries: Vec<Arc<WorkflowEntry>> = self.entries.read().values().cloned().collect();
         let mut saved_count = 0usize;
         for wf in entries {
-            if !*wf.loaded.read().unwrap() {
+            if !*wf.loaded.read() {
                 continue;
             }
-            let updated_at = *wf.updated_at.read().unwrap();
+            let updated_at = *wf.updated_at.read();
             if now.saturating_sub(updated_at) < idle_secs {
                 continue;
             }
-            let last_saved = *wf.last_saved_rev.read().unwrap();
-            let last_auto = *wf.last_autosave_rev.read().unwrap();
+            let last_saved = *wf.last_saved_rev.read();
+            let last_auto = *wf.last_autosave_rev.read();
             let snap_opt = {
-                let reg = self.mods.read().unwrap();
-                let w = wf.world.read().unwrap();
+                let reg = self.mods.read();
+                let w = wf.world.read();
                 if w.revision == last_saved || w.revision == last_auto || w.chunks.is_empty() {
                     None
                 } else {
                     let info = w.info();
-                    let title = wf.title.read().unwrap().clone();
+                    let title = wf.title.read().clone();
                     encode_world_ovz_with_mods(&w, Some(&reg)).ok().map(|bytes| {
                         let meta = SavedProjectMeta {
                             id: wf.id.clone(),
@@ -628,7 +627,7 @@ impl WorkflowManager {
                 if write_file_atomic(&bin_path, &bytes, false).is_ok()
                     && write_file_atomic(&meta_path, meta_str.as_bytes(), false).is_ok()
                 {
-                    *wf.last_autosave_rev.write().unwrap() = rev;
+                    *wf.last_autosave_rev.write() = rev;
                     saved_count += 1;
                 }
             }
@@ -643,7 +642,7 @@ impl WorkflowManager {
         let mut last_err = String::from("No valid snapshot");
         let mut loaded_dirty: Option<(HashSet<(i32, i32)>, u64)> = None;
         for bytes in blobs {
-            let mut w = wf.world.write().unwrap();
+            let mut w = wf.world.write();
             match decode_world_ovz(&mut w, &bytes) {
                 Ok(_) => {
                     loaded_dirty = Some((w.chunks.keys().copied().collect(), w.revision));
@@ -654,19 +653,19 @@ impl WorkflowManager {
         }
         let (dirty, rev) = loaded_dirty.ok_or(last_err)?;
         self.rehydrate_and_sync_world_heads(&wf);
-        *wf.loaded.write().unwrap() = true;
-        *wf.last_saved_rev.write().unwrap() = rev;
-        *wf.last_autosave_rev.write().unwrap() = rev;
-        *wf.status.write().unwrap() = "saved".to_string();
-        *wf.updated_at.write().unwrap() = now_unix();
-        *wf.last_activity.write().unwrap() = "已从保存快照重新加载".to_string();
+        *wf.loaded.write() = true;
+        *wf.last_saved_rev.write() = rev;
+        *wf.last_autosave_rev.write() = rev;
+        *wf.status.write() = "saved".to_string();
+        *wf.updated_at.write() = now_unix();
+        *wf.last_activity.write() = "已从保存快照重新加载".to_string();
         self.notify_list_changed();
         Ok((wf, dirty))
     }
 
     pub fn delete_workflow(&self, id: &str) -> Result<(), String> {
         let clean = sanitize_world_id(id);
-        let mut entries = self.entries.write().unwrap();
+        let mut entries = self.entries.write();
         entries.remove(&clean);
         for suffix in [
             ".ouranos",
@@ -689,7 +688,7 @@ impl WorkflowManager {
             ));
             entries.insert("default".to_string(), def);
         }
-        let mut act = self.active_id.write().unwrap();
+        let mut act = self.active_id.write();
         if !entries.contains_key(act.as_str()) {
             *act = entries.keys().next().cloned().unwrap_or_else(|| "default".to_string());
         }
@@ -1140,7 +1139,7 @@ mod tests {
         let mgr = WorkflowManager::init(assets.clone(), tmp_proj.clone(), mods.clone());
         let wf = mgr.get_or_create(Some("alpha"), Some("Alpha"));
         {
-            let mut w = wf.world.write().unwrap();
+            let mut w = wf.world.write();
             let b = w.palette.get_or_insert("gold_block");
             w.set_id(1, 64, 1, b);
         }
@@ -1150,7 +1149,7 @@ mod tests {
 
         // Modify + Save #2 -> creates alpha.ouranos.bak containing Save #1!
         {
-            let mut w = wf.world.write().unwrap();
+            let mut w = wf.world.write();
             let b2 = w.palette.get_or_insert("emerald_block");
             w.set_id(2, 64, 2, b2);
         }
@@ -1161,13 +1160,13 @@ mod tests {
         fs::write(tmp_proj.join("alpha.ouranos"), b"CORRUPTED_BYTES").unwrap();
         let (wf_rec, _) = mgr.load_workflow("alpha").unwrap();
         {
-            let w = wf_rec.world.read().unwrap();
+            let w = wf_rec.world.read();
             assert_eq!(w.palette.vis(w.get_id(1, 64, 1)).base_name, "gold_block");
         }
 
         // Modify again and trigger idle autosave pass with idle_secs = 0
         {
-            let mut w = wf_rec.world.write().unwrap();
+            let mut w = wf_rec.world.write();
             let b3 = w.palette.get_or_insert("diamond_block");
             w.set_id(3, 64, 3, b3);
         }
@@ -1179,7 +1178,7 @@ mod tests {
         let mgr2 = WorkflowManager::init(assets, tmp_proj.clone(), mods);
         let wf2 = mgr2.get_or_create(Some("alpha"), None);
         {
-            let w = wf2.world.read().unwrap();
+            let w = wf2.world.read();
             assert_eq!(w.palette.vis(w.get_id(3, 64, 3)).base_name, "diamond_block");
         }
 
@@ -1214,14 +1213,14 @@ mod tests {
         }))
         .expect("parse custom head");
         {
-            let mut m = reg_a.write().unwrap();
+            let mut m = reg_a.write();
             m.register_custom_head(head_def, true).expect("register head");
         }
         let mgr_a = WorkflowManager::init(assets.clone(), proj_a.clone(), reg_a.clone());
         let wf_a = mgr_a.get_or_create(Some("head_room"), Some("Head Room"));
         {
-            let m = reg_a.read().unwrap();
-            let mut w = wf_a.world.write().unwrap();
+            let m = reg_a.read();
+            let mut w = wf_a.world.write();
             w.palette.sync_from_mods(&m);
             let bid = w.palette.get_or_insert("minecraft:player_head[rotation=2,ouranos_head=test_jade_lantern]");
             w.set_id(2, 65, 2, bid);
@@ -1230,13 +1229,13 @@ mod tests {
 
         // 2. Machine B: brand-new empty `library/custom_heads/` (0 persisted heads on disk!), open same `.ouranos`!
         let reg_b = Arc::new(RwLock::new(crate::mods::ModRegistry::init(assets.clone(), mods_b)));
-        assert_eq!(reg_b.read().unwrap().custom_heads.len(), 0);
+        assert_eq!(reg_b.read().custom_heads.len(), 0);
         let mgr_b = WorkflowManager::init(assets, proj_a.clone(), reg_b.clone());
         let wf_b = mgr_b.get_or_create(Some("head_room"), None);
 
         // Embedded custom head MUST auto-rehydrate into ModRegistry & World palette & OCH2 WebGL2 chunk mesh!
         let (head_tiles, atlas_ver) = {
-            let m = reg_b.read().unwrap();
+            let m = reg_b.read();
             let rh = m
                 .custom_heads
                 .get("test_jade_lantern")
@@ -1246,7 +1245,7 @@ mod tests {
         };
         assert!(atlas_ver >= 2, "atlas_version must bump when embedded heads load");
 
-        let w_b = wf_b.world.read().unwrap();
+        let w_b = wf_b.world.read();
         let vis = w_b.palette.vis(w_b.get_id(2, 65, 2));
         assert_eq!(vis.side_tile, head_tiles[crate::custom_heads::HEAD_FRONT]);
         assert!(vis.emissive);

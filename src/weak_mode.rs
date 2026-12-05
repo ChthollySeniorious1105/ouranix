@@ -21,7 +21,8 @@ use crate::world::World;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Mutex, OnceLock};
+use parking_lot::Mutex;
+use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpProfile {
@@ -1263,26 +1264,23 @@ const ALL_STAGES: [&str; 6] = [
 
 pub fn mark_weak_stage(world: &World, world_id: &str, stage: &'static str) {
     let lock = WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Ok(mut map) = lock.lock() {
-        let entry = map.entry(world_id.to_string()).or_insert_with(|| WeakWorldLedger {
+    let mut map = lock.lock();
+    let entry = map.entry(world_id.to_string()).or_insert_with(|| WeakWorldLedger {
+        world_uid: world.uid,
+        ..Default::default()
+    });
+    if entry.world_uid != world.uid {
+        *entry = WeakWorldLedger {
             world_uid: world.uid,
             ..Default::default()
-        });
-        if entry.world_uid != world.uid {
-            *entry = WeakWorldLedger {
-                world_uid: world.uid,
-                ..Default::default()
-            };
-        }
-        entry.stages_triggered.insert(stage);
+        };
     }
+    entry.stages_triggered.insert(stage);
 }
 
 pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Value, res: &Value) {
     let lock = WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new()));
-    let Ok(mut map) = lock.lock() else {
-        return;
-    };
+    let mut map = lock.lock();
     let entry = map.entry(world_id.to_string()).or_insert_with(|| WeakWorldLedger {
         world_uid: world.uid,
         ..Default::default()
@@ -1380,11 +1378,7 @@ pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Va
 /// and the open craft objective for the next missing stage so the model invents 100% of the design!
 pub fn build_weak_coach_hint(world: &World, world_id: &str) -> Value {
     let lock = WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new()));
-    let ledger = lock
-        .lock()
-        .ok()
-        .and_then(|m| m.get(world_id).cloned())
-        .unwrap_or_default();
+    let ledger = lock.lock().get(world_id).cloned().unwrap_or_default();
 
     let mut completed: Vec<&'static str> = Vec::new();
     let mut missing: Vec<&'static str> = Vec::new();

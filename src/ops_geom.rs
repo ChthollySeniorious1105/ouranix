@@ -4,7 +4,8 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::f32::consts::TAU;
-use std::sync::{Arc, Mutex, RwLock};
+use parking_lot::{Mutex, RwLock};
+use std::sync::Arc;
 
 #[inline]
 fn j_i32(v: &Value, k: &str, def: i32) -> i32 {
@@ -1455,7 +1456,7 @@ pub fn op_eval_sculpt(
     {
         let st = state.clone();
         engine.register_fn("set", move |x: i64, y: i64, z: i64, blk: &str| {
-            let mut g = st.lock().unwrap();
+            let mut g = st.lock();
             if g.est_blocks >= MAX_SCRIPT_EST_BLOCKS {
                 g.aborted = Some("Exceeded max 2.5M blocks budget in single eval_sculpt call".into());
                 return;
@@ -1471,7 +1472,7 @@ pub fn op_eval_sculpt(
         engine.register_fn(
             "fill",
             move |x0: i64, y0: i64, z0: i64, x1: i64, y1: i64, z1: i64, blk: &str| {
-                let mut g = st.lock().unwrap();
+                let mut g = st.lock();
                 let vol = ((x1 - x0).abs() + 1) * ((y1 - y0).abs() + 1) * ((z1 - z0).abs() + 1);
                 if g.est_blocks + vol as usize > MAX_SCRIPT_EST_BLOCKS {
                     g.aborted = Some("Exceeded max 4M blocks budget in fill()".into());
@@ -1501,7 +1502,7 @@ pub fn op_eval_sculpt(
     {
         let st = state.clone();
         engine.register_fn("sphere", move |cx: f64, cy: f64, cz: f64, r: f64, blk: &str| {
-            let mut g = st.lock().unwrap();
+            let mut g = st.lock();
             let rf = (r as f32).clamp(0.5, 96.0);
             let vol = (4.2 * rf * rf * rf) as usize;
             if g.est_blocks + vol > MAX_SCRIPT_EST_BLOCKS {
@@ -1517,7 +1518,7 @@ pub fn op_eval_sculpt(
         engine.register_fn(
             "hollow_sphere",
             move |cx: f64, cy: f64, cz: f64, r: f64, blk: &str| {
-                let mut g = st.lock().unwrap();
+                let mut g = st.lock();
                 let rf = (r as f32).clamp(0.5, 96.0);
                 let vol = (14.0 * rf * rf) as usize;
                 if g.est_blocks + vol > MAX_SCRIPT_EST_BLOCKS {
@@ -1534,7 +1535,7 @@ pub fn op_eval_sculpt(
         engine.register_fn(
             "ellipsoid",
             move |cx: f64, cy: f64, cz: f64, rx: f64, ry: f64, rz: f64, blk: &str| {
-                let mut g = st.lock().unwrap();
+                let mut g = st.lock();
                 let (rxf, ryf, rzf) = ((rx as f32).clamp(0.5, 128.0), (ry as f32).clamp(0.5, 128.0), (rz as f32).clamp(0.5, 128.0));
                 let vol = (4.2 * rxf * ryf * rzf) as usize;
                 if g.est_blocks + vol > MAX_SCRIPT_EST_BLOCKS {
@@ -1553,7 +1554,7 @@ pub fn op_eval_sculpt(
         engine.register_fn(
             "line",
             move |x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64, r: f64, blk: &str| {
-                let mut g = st.lock().unwrap();
+                let mut g = st.lock();
                 let dist = (((x1 - x0).powi(2) + (y1 - y0).powi(2) + (z1 - z0).powi(2)).sqrt() as f32).max(1.0);
                 let rf = (r as f32).clamp(0.0, 24.0);
                 let vol = (dist * (rf * 2.0 + 1.0).powi(2)) as usize;
@@ -1571,7 +1572,7 @@ pub fn op_eval_sculpt(
     {
         let st = state.clone();
         engine.register_fn("cylinder", move |cx: f64, y0: i64, cz: f64, r: f64, h: i64, blk: &str| {
-            let mut g = st.lock().unwrap();
+            let mut g = st.lock();
             let rf = (r as f32).clamp(0.5, 96.0);
             let hi = h.clamp(1, 512) as i32;
             let vol = (std::f32::consts::PI * rf * rf * hi as f32) as usize;
@@ -1586,7 +1587,7 @@ pub fn op_eval_sculpt(
     {
         let st = state.clone();
         engine.register_fn("hollow_cylinder", move |cx: f64, y0: i64, cz: f64, r: f64, h: i64, blk: &str| {
-            let mut g = st.lock().unwrap();
+            let mut g = st.lock();
             let rf = (r as f32).clamp(1.0, 96.0);
             let hi = h.clamp(1, 512) as i32;
             let vol = (TAU * rf * hi as f32 * 1.5) as usize;
@@ -1601,7 +1602,7 @@ pub fn op_eval_sculpt(
     {
         let st = state.clone();
         engine.register_fn("cone", move |cx: f64, y0: i64, cz: f64, r_bot: f64, r_top: f64, h: i64, blk: &str| {
-            let mut g = st.lock().unwrap();
+            let mut g = st.lock();
             let rb = (r_bot as f32).clamp(0.5, 96.0);
             let rt = (r_top as f32).clamp(0.0, 96.0);
             let hi = h.clamp(1, 512) as i32;
@@ -1617,7 +1618,7 @@ pub fn op_eval_sculpt(
     {
         let st = state.clone();
         engine.register_fn("hollow_cone", move |cx: f64, y0: i64, cz: f64, r_bot: f64, r_top: f64, h: i64, blk: &str| {
-            let mut g = st.lock().unwrap();
+            let mut g = st.lock();
             let rb = (r_bot as f32).clamp(0.5, 96.0);
             let rt = (r_top as f32).clamp(0.0, 96.0);
             let hi = h.clamp(1, 512) as i32;
@@ -1635,7 +1636,7 @@ pub fn op_eval_sculpt(
         engine.register_fn(
             "arch",
             move |x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64, peak_h: f64, r: f64, blk: &str| {
-                let mut g = st.lock().unwrap();
+                let mut g = st.lock();
                 let dist = (((x1 - x0).powi(2) + (y1 - y0).powi(2) + (z1 - z0).powi(2)).sqrt() as f32 + (peak_h.abs() as f32) * 1.5).max(1.0);
                 let rf = (r as f32).clamp(0.0, 16.0);
                 let vol = (dist * (rf * 2.0 + 1.0).powi(2)) as usize;
@@ -1653,7 +1654,7 @@ pub fn op_eval_sculpt(
     {
         let st = state.clone();
         engine.register_fn("ground_down", move |x: i64, y: i64, z: i64, blk: &str, max_drop: i64| {
-            let mut g = st.lock().unwrap();
+            let mut g = st.lock();
             let drop = max_drop.clamp(1, 256) as i32;
             g.est_blocks += drop as usize;
             g.cmds.push(ScriptCmd::GroundDown(x as i32, y as i32, z as i32, blk.to_string(), drop));
@@ -1662,14 +1663,14 @@ pub fn op_eval_sculpt(
     {
         let st = state.clone();
         engine.register_fn("set_biome", move |x: i64, z: i64, biome: &str| {
-            let mut g = st.lock().unwrap();
+            let mut g = st.lock();
             g.cmds.push(ScriptCmd::SetBiome(x as i32, z as i32, biome.to_string()));
         });
     }
     {
         let st = state.clone();
         engine.register_fn("log", move |msg: &str| {
-            let mut g = st.lock().unwrap();
+            let mut g = st.lock();
             if g.logs.len() < 64 {
                 g.logs.push(msg.to_string());
             }
@@ -1681,10 +1682,10 @@ pub fn op_eval_sculpt(
         let wa = world_arc.clone();
         let st = state.clone();
         engine.register_fn("get", move |x: i64, y: i64, z: i64| -> String {
-            if let Some(s) = st.lock().unwrap().overlay.get(&(x as i32, y as i32, z as i32)) {
+            if let Some(s) = st.lock().overlay.get(&(x as i32, y as i32, z as i32)) {
                 return s.clone();
             }
-            let w = wa.read().unwrap();
+            let w = wa.read();
             let id = w.get_id(x as i32, y as i32, z as i32);
             w.palette.vis(id).base_name.clone()
         });
@@ -1692,7 +1693,7 @@ pub fn op_eval_sculpt(
     {
         let wa = world_arc.clone();
         engine.register_fn("surface_y", move |x: i64, z: i64| -> i64 {
-            wa.read().unwrap().surface_y(x as i32, z as i32, None) as i64
+            wa.read().surface_y(x as i32, z as i32, None) as i64
         });
     }
 
@@ -1752,7 +1753,7 @@ pub fn op_eval_sculpt(
         .map_err(|e| format!("Rhai sculpt script error: {}", e))?;
 
     let (cmds, logs, est, aborted) = {
-        let mut g = state.lock().unwrap();
+        let mut g = state.lock();
         (
             std::mem::take(&mut g.cmds),
             std::mem::take(&mut g.logs),
@@ -1765,7 +1766,7 @@ pub fn op_eval_sculpt(
     }
 
     // Check region lock bounds & commit atomically inside ONE Undo transaction!
-    let mut w = world_arc.write().unwrap();
+    let mut w = world_arc.write();
     if let Some(agent) = caller_agent {
         if !agent.is_empty() && !w.region_locks.is_empty() {
             // Compute XZ span of script commands

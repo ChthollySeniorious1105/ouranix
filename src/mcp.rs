@@ -1425,7 +1425,7 @@ struct CaptureDedupState {
     entries: Vec<(String, Option<String>)>,
 }
 
-static CAPTURE_DEDUP_CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, CaptureDedupState>>> =
+static CAPTURE_DEDUP_CACHE: std::sync::OnceLock<parking_lot::Mutex<std::collections::HashMap<String, CaptureDedupState>>> =
     std::sync::OnceLock::new();
 
 fn is_dedup_eligible_preset(preset: &str) -> bool {
@@ -1500,12 +1500,12 @@ fn check_capture_dedup(
     }
     let wf = state.workflows.get_or_create(arg_world, None);
     let (uid, rev, atlas_ptr, atlas_px) = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         (w.uid, w.revision, Arc::as_ptr(&w.palette.atlas_rgba) as usize, w.palette.atlas_px)
     };
     let sig = capture_args_signature(args);
-    let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-    let guard = cache.lock().ok()?;
+    let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::new()));
+    let guard = cache.lock();
     let st = guard.get(&wf.id)?;
     if st.world_uid == uid && st.revision == rev && st.atlas_ptr == atlas_ptr && st.atlas_px == atlas_px {
         if let Some((_, saved)) = st.entries.iter().find(|(k, _)| k == &sig) {
@@ -1545,12 +1545,13 @@ fn record_capture_dedup(state: &AppState, arg_world: Option<&str>, args: &Value,
         });
     let wf = state.workflows.get_or_create(arg_world, None);
     let (uid, rev, atlas_ptr, atlas_px) = {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         (w.uid, w.revision, Arc::as_ptr(&w.palette.atlas_rgba) as usize, w.palette.atlas_px)
     };
     let sig = capture_args_signature(args);
-    let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-    if let Ok(mut guard) = cache.lock() {
+    let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::new()));
+    let mut guard = cache.lock();
+    {
         let entry = guard.entry(wf.id.clone()).or_insert_with(|| CaptureDedupState {
             world_uid: uid,
             revision: rev,
@@ -1827,7 +1828,7 @@ pub async fn execute_tool_with_profile(
     if tool == "ouranos_export_world" {
         let wf = state.workflows.get_or_create(arg_world, None);
         let gate_res = {
-            let w = wf.world.read().unwrap();
+            let w = wf.world.read();
             crate::weak_mode::enforce_weak_export_gate(&w, &wf.id, &eff_args)
         };
         if let Err(blocked_resp) = gate_res {
@@ -1841,7 +1842,7 @@ pub async fn execute_tool_with_profile(
     // 4. Record 6-stage craft progress & piggyback compact `_weak_coach` with live `bounds` + next call!
     let wf = state.workflows.get_or_create(arg_world, None);
     {
-        let w = wf.world.read().unwrap();
+        let w = wf.world.read();
         crate::weak_mode::record_weak_progress(&w, &wf.id, tool, &eff_args, &res);
         if tool != "ouranos_list_worlds" && tool != "ouranos_delete_world" {
             crate::weak_mode::attach_weak_coach(&w, &wf.id, &mut res);
@@ -1911,7 +1912,7 @@ async fn execute_tool_inner(
     match tool {
         "ouranos_list_worlds" => {
             let list = state.workflows.list_summaries();
-            let active = state.workflows.active_id.read().unwrap().clone();
+            let active = state.workflows.active_id.read().clone();
             Ok(text_ok(json!({
                 "active_id": active,
                 "artismix_url": format!("http://127.0.0.1:{}", state.port),
@@ -1926,7 +1927,7 @@ async fn execute_tool_inner(
             let wid = arg_world.ok_or("Missing required 'world_id'")?;
             let (wf, dirty) = state.workflows.load_workflow(wid)?;
             let _ = state.workflows.set_active(&wf.id);
-            let info = wf.world.read().unwrap().info();
+            let info = wf.world.read().info();
             let _ = wf.tx_ws.send(WsEvent::Text(
                 json!({ "type": "world_reset", "world_id": wf.id, "info": info, "activity": "已加载保存快照" })
                     .to_string(),
@@ -1941,7 +1942,7 @@ async fn execute_tool_inner(
         }
         "ouranos_world_info" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let w = wf.world.read().unwrap();
+            let w = wf.world.read();
             let mut info = serde_json::to_value(w.info()).unwrap();
             info["world_id"] = json!(wf.id);
             info["artismix_url"] = json!(format!("http://127.0.0.1:{}", state.port));
@@ -1967,18 +1968,18 @@ async fn execute_tool_inner(
                 .unwrap_or_else(|| sanitize_world_id(&name));
 
             let wf = state.workflows.get_or_create(Some(&derived_id), Some(&name));
-            *wf.title.write().unwrap() = name.clone();
+            *wf.title.write() = name.clone();
             let (removed, info) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 let rem = w.reset(name.clone(), min_y, max_y);
                 w.mc_version = mc_ver;
                 w.palette.target_version = mc_ver;
                 w.mod_loader = mod_loader;
                 (rem, w.info())
             };
-            *wf.status.write().unwrap() = "building".to_string();
-            *wf.last_activity.write().unwrap() = format!("新建 MC {} 世界 {}", mc_ver.as_str(), name);
-            *wf.updated_at.write().unwrap() = now_unix();
+            *wf.status.write() = "building".to_string();
+            *wf.last_activity.write() = format!("新建 MC {} 世界 {}", mc_ver.as_str(), name);
+            *wf.updated_at.write() = now_unix();
             if activate {
                 let _ = state.workflows.set_active(&wf.id);
             } else {
@@ -1994,19 +1995,19 @@ async fn execute_tool_inner(
         "ouranos_sculpt_terrain" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let dirty = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops::op_sculpt_terrain(&mut w, args)
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, "雕刻实时地形");
-            let info = wf.world.read().unwrap().info();
+            let info = wf.world.read().info();
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "world": info })))
         }
         "ouranos_erode_terrain" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (rep, dirty) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops_geom::op_erode_terrain(&mut w, args)?
             };
@@ -2018,7 +2019,7 @@ async fn execute_tool_inner(
         "ouranos_get_annotations" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let inc_res = args.get("include_resolved").and_then(|v| v.as_bool()).unwrap_or(false);
-            let w = wf.world.read().unwrap();
+            let w = wf.world.read();
             let items: Vec<Value> = w
                 .annotations
                 .iter()
@@ -2055,7 +2056,7 @@ async fn execute_tool_inner(
             let resolve_all = args.get("resolve_all").and_then(|v| v.as_bool()).unwrap_or(false);
             let do_delete = args.get("delete").and_then(|v| v.as_bool()).unwrap_or(false);
             let (changed, all) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 let mut cnt = 0usize;
                 if do_delete {
                     let before = w.annotations.len();
@@ -2086,7 +2087,7 @@ async fn execute_tool_inner(
             let wf = state.workflows.get_or_create(arg_world, None);
             let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("raise");
             let dirty = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops_geom::op_terrain_brush(&mut w, args)?
             };
@@ -2098,7 +2099,7 @@ async fn execute_tool_inner(
             let wf = state.workflows.get_or_create(arg_world, None);
             let ct = args.get("curve_type").and_then(|v| v.as_str()).unwrap_or("catmull_rom");
             let dirty = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops_geom::op_sculpt_curve(&mut w, args)?
             };
@@ -2110,7 +2111,7 @@ async fn execute_tool_inner(
             let wf = state.workflows.get_or_create(arg_world, None);
             let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("hollow_box");
             let dirty = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops_geom::op_build_rotated(&mut w, args)?
             };
@@ -2157,7 +2158,7 @@ async fn execute_tool_inner(
                 }
             };
             let loaded_mod_ns = || -> std::collections::HashSet<String> {
-                let m = state.mods.read().unwrap();
+                let m = state.mods.read();
                 m.mods.iter().flat_map(|md| md.namespaces.iter().cloned()).collect()
             };
             let parse_tags = |a: &Value| -> Vec<String> {
@@ -2199,8 +2200,8 @@ async fn execute_tool_inner(
                 "seed_starter_library" | "install_starter_pack" => {
                     let overwrite = args.get("overwrite").and_then(|v| v.as_bool()).unwrap_or(false);
                     let installed = {
-                        let m = state.mods.read().unwrap();
-                        let mut lib = state.library.write().unwrap();
+                        let m = state.mods.read();
+                        let mut lib = state.library.write();
                         lib.install_starter_seeds(Some(&m), overwrite)?
                     };
                     let ids: Vec<String> = installed.iter().map(|a| a.id.clone()).collect();
@@ -2238,11 +2239,11 @@ async fn execute_tool_inner(
                         offset: 0,
                     };
                     let (ids, rep) = {
-                        let lib = state.library.read().unwrap();
+                        let lib = state.library.read();
                         lib.study_library_cluster(&sq, target_k)
                     };
                     if want_preview && !ids.is_empty() {
-                        let lib = state.library.read().unwrap();
+                        let lib = state.library.read();
                         let (png_bytes, legend) = lib.render_contact_sheet(&ids)?;
                         let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
                         return Ok(json!({
@@ -2261,7 +2262,7 @@ async fn execute_tool_inner(
                         .or_else(|| args.get("semantic_query"))
                         .and_then(|v| v.as_str())
                         .unwrap_or("");
-                    let mut cfg = state.prompt_perturb.read().unwrap().clone();
+                    let mut cfg = state.prompt_perturb.read().clone();
                     if let Some(en) = args.get("perturb_prompt").and_then(|v| v.as_bool()) {
                         cfg.enabled = en;
                     }
@@ -2281,7 +2282,7 @@ async fn execute_tool_inner(
                     Ok(text_ok(res))
                 }
                 "study_cluster" | "induce_invariants" => {
-                    let lib_dir = state.library.read().unwrap().library_dir.clone();
+                    let lib_dir = state.library.read().library_dir.clone();
                     let all_recipes = crate::micro_details::all_detail_recipes_with_assets(
                         Some(&state.assets_dir),
                         &lib_dir,
@@ -2305,7 +2306,7 @@ async fn execute_tool_inner(
                         .unwrap_or_else(crate::micro_details::next_entropy_seed);
                     let eff_mc_ver = match args.get("mc_version").and_then(|v| v.as_str()) {
                         Some(raw) => McVersion::parse(raw).ok(),
-                        None => Some(wf.world.read().unwrap().mc_version),
+                        None => Some(wf.world.read().mc_version),
                     };
 
                     let mut pool: Vec<crate::micro_details::MicroDetailRecipe> = if let Some(q_str) = sem_q.or(prompt_opt) {
@@ -2383,7 +2384,7 @@ async fn execute_tool_inner(
                     );
 
                     // v1.1.2 Default-ON zero-word-pool prompt chunk slot perturbation (override via `perturb_prompt=false` or Artismix slider)
-                    let mut p_cfg = state.prompt_perturb.read().unwrap().clone();
+                    let mut p_cfg = state.prompt_perturb.read().clone();
                     if let Some(en) = args.get("perturb_prompt").and_then(|v| v.as_bool()) {
                         p_cfg.enabled = en;
                     }
@@ -2409,7 +2410,7 @@ async fn execute_tool_inner(
 
                     if want_preview && !chosen_recs.is_empty() {
                         let remap = parse_remap(args);
-                        let mods_g = state.mods.read().unwrap();
+                        let mods_g = state.mods.read();
                         let (png_bytes, legend) = crate::micro_details::render_details_contact_sheet(
                             &chosen_recs,
                             &state.assets_dir,
@@ -2450,7 +2451,7 @@ async fn execute_tool_inner(
                             args.get("z1").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
                         ]
                     } else {
-                        let w = wf.world.read().unwrap();
+                        let w = wf.world.read();
                         w.occupied_bounds().ok_or("World is empty and no bounds were specified")?
                     };
                     let anchor = args.get("anchor").and_then(|v| v.as_array()).and_then(|a| {
@@ -2487,8 +2488,8 @@ async fn execute_tool_inner(
                     };
                     // Lock-order safe (no ABBA deadlock with library->world paths) & disk I/O off world lock!
                     let (staging, staged_params) = {
-                        let w = wf.world.read().unwrap();
-                        let mreg = state.mods.read().unwrap();
+                        let w = wf.world.read();
+                        let mreg = state.mods.read();
                         crate::library::AssetLibrary::extract_staged_from_world(
                             &state.assets_dir,
                             &w,
@@ -2498,7 +2499,7 @@ async fn execute_tool_inner(
                         )?
                     };
                     let meta = {
-                        let mut lib = state.library.write().unwrap();
+                        let mut lib = state.library.write();
                         lib.persist_staged_world(&staging, staged_params)?
                     };
                     notify_library_updated(&state);
@@ -2531,8 +2532,8 @@ async fn execute_tool_inner(
                     let lib_arc = state.library.clone();
                     let mods_arc = state.mods.clone();
                     let imported = tokio::task::spawn_blocking(move || {
-                        let mreg = mods_arc.read().unwrap();
-                        let mut lib = lib_arc.write().unwrap();
+                        let mreg = mods_arc.read();
+                        let mut lib = lib_arc.write();
                         lib.import_from_path(Path::new(&path_s), params, Some(&mreg))
                     })
                     .await
@@ -2561,7 +2562,7 @@ async fn execute_tool_inner(
                     let sem_q = args.get("semantic_query").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
                     let use_emb = args.get("use_embedding").and_then(|v| v.as_bool()).unwrap_or(false);
                     let raw_q = args.get("query").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
-                    let lib = state.library.read().unwrap();
+                    let lib = state.library.read();
                     let tp_arg = args.get("tree_path").and_then(|v| v.as_str());
                     let (resolved_tp, tp_corrected) = match tp_arg {
                         Some(raw) if !raw.trim().is_empty() => {
@@ -2655,7 +2656,7 @@ async fn execute_tool_inner(
                         .or_else(|| args.get("name"))
                         .and_then(|v| v.as_str())
                         .ok_or("inspect requires 'id' or 'name'")?;
-                    let lib = state.library.read().unwrap();
+                    let lib = state.library.read();
                     let meta = lib
                         .get(key)
                         .cloned()
@@ -2667,7 +2668,7 @@ async fn execute_tool_inner(
                     })))
                 }
                 "preview" => {
-                    let lib = state.library.read().unwrap();
+                    let lib = state.library.read();
                     let ids: Vec<String> = if let Some(arr) = args.get("ids").and_then(|v| v.as_array()) {
                         arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()
                     } else if let Some(single) = args.get("id").or_else(|| args.get("name")).and_then(|v| v.as_str()) {
@@ -2726,8 +2727,8 @@ async fn execute_tool_inner(
                     let opts = parse_paste_opts(args);
                     let avail_ns = loaded_mod_ns();
                     let (rep, dirty, all_de, info) = {
-                        let lib = state.library.read().unwrap();
-                        let mut w = wf.world.write().unwrap();
+                        let lib = state.library.read();
+                        let mut w = wf.world.write();
                         check_agent_region_for_args(&w, args)?;
                         let (r, d) = lib.snap_asset_to_socket(
                             &mut w,
@@ -2761,7 +2762,7 @@ async fn execute_tool_inner(
                     let asset_ids: Vec<String> = if let Some(arr) = args.get("assets").or_else(|| args.get("ids")).and_then(|v| v.as_array()) {
                         arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()
                     } else if args.get("category").is_some() || args.get("tree_path").is_some() {
-                        let lib = state.library.read().unwrap();
+                        let lib = state.library.read();
                         lib.search(&crate::library::AssetSearchQuery {
                             category: args.get("category").and_then(|v| v.as_str()).map(|s| s.to_string()),
                             tree_path: args.get("tree_path").and_then(|v| v.as_str()).map(|s| s.to_string()),
@@ -2810,8 +2811,8 @@ async fn execute_tool_inner(
                     let avail_ns = loaded_mod_ns();
 
                     let (rep, dirty, all_de, info) = {
-                        let lib = state.library.read().unwrap();
-                        let mut w = wf.world.write().unwrap();
+                        let lib = state.library.read();
+                        let mut w = wf.world.write();
                         check_agent_region_for_args(&w, args)?;
                         let (r, d) = lib.scatter_assets_in_world(
                             &mut w,
@@ -2861,7 +2862,7 @@ async fn execute_tool_inner(
                         .and_then(|v| v.as_array())
                         .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect());
                     let (filename, path, cnt) = {
-                        let lib = state.library.read().unwrap();
+                        let lib = state.library.read();
                         lib.export_pack_zip(pack_name, cat, ids_opt.as_deref(), &state.exports_dir)?
                     };
                     Ok(text_ok(json!({
@@ -2878,7 +2879,7 @@ async fn execute_tool_inner(
                         .or_else(|| args.get("name"))
                         .and_then(|v| v.as_str())
                         .ok_or("delete_asset requires 'id' or 'name'")?;
-                    let ok = state.library.write().unwrap().delete(key)?;
+                    let ok = state.library.write().delete(key)?;
                     if ok {
                         notify_library_updated(&state);
                     }
@@ -2894,7 +2895,7 @@ async fn execute_tool_inner(
                             a[1].as_i64().unwrap_or(99) as i32,
                             a[2].as_i64().unwrap_or(99) as i32,
                         ]);
-                    let lib_dir = state.library.read().unwrap().library_dir.clone();
+                    let lib_dir = state.library.read().library_dir.clone();
                     let all_recipes = crate::micro_details::all_detail_recipes_with_assets(
                         Some(&state.assets_dir),
                         &lib_dir,
@@ -2911,7 +2912,7 @@ async fn execute_tool_inner(
                     let mt = args.get("mount").and_then(|v| v.as_str());
                     let eff_mc_ver = match args.get("mc_version").and_then(|v| v.as_str()) {
                         Some(raw) => McVersion::parse(raw).ok(),
-                        None => Some(wf.world.read().unwrap().mc_version),
+                        None => Some(wf.world.read().mc_version),
                     };
 
                     if let Some(emb_q) = sem_q.or_else(|| if use_emb { raw_q } else { None }) {
@@ -2934,7 +2935,7 @@ async fn execute_tool_inner(
                         }
                         if want_preview && !top_recs.is_empty() {
                             let remap = parse_remap(args);
-                            let mods_g = state.mods.read().unwrap();
+                            let mods_g = state.mods.read();
                             let (png_bytes, legend) = crate::micro_details::render_details_contact_sheet(
                                 &top_recs,
                                 &state.assets_dir,
@@ -3014,7 +3015,7 @@ async fn execute_tool_inner(
                             .collect();
                         if !top_recs.is_empty() {
                             let remap = parse_remap(args);
-                            let mods_g = state.mods.read().unwrap();
+                            let mods_g = state.mods.read();
                             let (png_bytes, legend) = crate::micro_details::render_details_contact_sheet(
                                 &top_recs,
                                 &state.assets_dir,
@@ -3033,7 +3034,7 @@ async fn execute_tool_inner(
                     Ok(text_ok(res))
                 }
                 "preview_details" => {
-                    let lib_dir = state.library.read().unwrap().library_dir.clone();
+                    let lib_dir = state.library.read().library_dir.clone();
                     let all = crate::micro_details::all_detail_recipes_with_assets(
                         Some(&state.assets_dir),
                         &lib_dir,
@@ -3043,7 +3044,7 @@ async fn execute_tool_inner(
                     let mt = args.get("mount").and_then(|v| v.as_str());
                     let eff_mc_ver = match args.get("mc_version").and_then(|v| v.as_str()) {
                         Some(raw) => McVersion::parse(raw).ok(),
-                        None => Some(wf.world.read().unwrap().mc_version),
+                        None => Some(wf.world.read().mc_version),
                     };
                     let chosen: Vec<crate::micro_details::MicroDetailRecipe> = if let Some(arr) = args.get("ids").and_then(|v| v.as_array()) {
                         let req_ids: Vec<String> = arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
@@ -3097,7 +3098,7 @@ async fn execute_tool_inner(
                                 .collect()
                         }
                     };
-                    let mods_g = state.mods.read().unwrap();
+                    let mods_g = state.mods.read();
                     let (png_bytes, legend) = crate::micro_details::render_details_contact_sheet(
                         &chosen,
                         &state.assets_dir,
@@ -3170,7 +3171,7 @@ async fn execute_tool_inner(
                             .or_else(|| args.get("name"))
                             .and_then(|v| v.as_str())
                             .ok_or("place_detail requires 'id' (from search_details) or custom 'voxels'")?;
-                        let lib_dir = state.library.read().unwrap().library_dir.clone();
+                        let lib_dir = state.library.read().library_dir.clone();
                         let rec = crate::micro_details::all_detail_recipes_with_assets(
                             Some(&state.assets_dir),
                             &lib_dir,
@@ -3197,7 +3198,7 @@ async fn execute_tool_inner(
                     };
 
                     let (rep, dirty) = {
-                        let mut w = wf.world.write().unwrap();
+                        let mut w = wf.world.write();
                         check_agent_region_for_args(&w, args)?;
                         crate::micro_details::place_detail_voxels(
                             &mut w,
@@ -3239,11 +3240,11 @@ async fn execute_tool_inner(
                         ]);
                     let wf_mc_ver = match args.get("mc_version").and_then(|v| v.as_str()) {
                         Some(raw) => McVersion::parse(raw).ok(),
-                        None => Some(wf.world.read().unwrap().mc_version),
+                        None => Some(wf.world.read().mc_version),
                     };
 
                     let (lib_dir, user_lib_hits) = {
-                        let lib_g = state.library.read().unwrap();
+                        let lib_g = state.library.read();
                         let dir = lib_g.library_dir.clone();
                         let mut lib_recs: Vec<Value> = Vec::new();
                         if !query.trim().is_empty() {
@@ -3293,7 +3294,7 @@ async fn execute_tool_inner(
                         }
                     }
 
-                    let mods_g = state.mods.read().unwrap();
+                    let mods_g = state.mods.read();
                     let aff = crate::affordance::get_or_build_index(&*mods_g, &state.assets_dir, &lib_dir);
                     let (candidates, mut meta) = crate::micro_details::assemble_detail_candidates(
                         &aff,
@@ -3353,11 +3354,11 @@ async fn execute_tool_inner(
                     let remap = parse_remap(args);
                     let wf_mc_ver = match args.get("mc_version").and_then(|v| v.as_str()) {
                         Some(raw) => McVersion::parse(raw).ok(),
-                        None => Some(wf.world.read().unwrap().mc_version),
+                        None => Some(wf.world.read().mc_version),
                     };
 
-                    let lib_dir = state.library.read().unwrap().library_dir.clone();
-                    let mods_g = state.mods.read().unwrap();
+                    let lib_dir = state.library.read().library_dir.clone();
+                    let mods_g = state.mods.read();
                     let aff = crate::affordance::get_or_build_index(&*mods_g, &state.assets_dir, &lib_dir);
                     let combos = crate::micro_details::discover_constrained_combos(&aff, mode, color, count, seed, wf_mc_ver);
                     if want_preview && !combos.is_empty() {
@@ -3405,9 +3406,9 @@ async fn execute_tool_inner(
                     let in_session_exists = if force_lib {
                         false
                     } else {
-                        wf.world.read().unwrap().templates.contains_key(key)
+                        wf.world.read().templates.contains_key(key)
                     };
-                    let in_lib_exists = !key.is_empty() && state.library.read().unwrap().get(key).is_some();
+                    let in_lib_exists = !key.is_empty() && state.library.read().get(key).is_some();
 
                     if !in_session_exists && in_lib_exists {
                         let rot_deg = args.get("rotate_y").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
@@ -3449,8 +3450,8 @@ async fn execute_tool_inner(
                         let opts = parse_paste_opts(args);
                         let avail_ns = loaded_mod_ns();
                         let (rep, dirty, all_de, info) = {
-                            let lib = state.library.read().unwrap();
-                            let mut w = wf.world.write().unwrap();
+                            let lib = state.library.read();
+                            let mut w = wf.world.write();
                             check_agent_region_for_args(&w, args)?;
                             let (r, d) = lib.paste_asset_into_world(&mut w, key, &targets, &opts, Some(&avail_ns), None)?;
                             (r, d, w.display_entities.clone(), w.info())
@@ -3472,7 +3473,7 @@ async fn execute_tool_inner(
                         Ok(text_ok(serde_json::to_value(rep).unwrap()))
                     } else {
                         let (rep, dirty) = {
-                            let mut w = wf.world.write().unwrap();
+                            let mut w = wf.world.write();
                             check_agent_region_for_args(&w, args)?;
                             ops_geom::op_template(&mut w, args)?
                         };
@@ -3488,7 +3489,7 @@ async fn execute_tool_inner(
                         .or_else(|| args.get("name"))
                         .and_then(|v| v.as_str())
                         .ok_or("delete requires 'id' or 'name'")?;
-                    let ok = state.library.write().unwrap().delete(key)?;
+                    let ok = state.library.write().delete(key)?;
                     if ok {
                         notify_library_updated(&state);
                     }
@@ -3496,10 +3497,10 @@ async fn execute_tool_inner(
                 }
                 "list" => {
                     let (mut rep, _) = {
-                        let mut w = wf.world.write().unwrap();
+                        let mut w = wf.world.write();
                         ops_geom::op_template(&mut w, args)?
                     };
-                    let lib = state.library.read().unwrap();
+                    let lib = state.library.read();
                     let lib_items = lib.list_all();
                     if let Some(obj) = rep.as_object_mut() {
                         obj.insert("library_count".into(), json!(lib_items.len()));
@@ -3510,7 +3511,7 @@ async fn execute_tool_inner(
                 }
                 _ => {
                     let (rep, dirty) = {
-                        let mut w = wf.world.write().unwrap();
+                        let mut w = wf.world.write();
                         ops_geom::op_template(&mut w, args)?
                     };
                     if !dirty.is_empty() {
@@ -3531,7 +3532,7 @@ async fn execute_tool_inner(
         "ouranos_set_biome" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (rep, dirty) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 ops_geom::op_set_biome(&mut w, args)?
             };
             if !dirty.is_empty() {
@@ -3562,7 +3563,7 @@ async fn execute_tool_inner(
             let auto_seal_seams = args.get("auto_seal_seams").and_then(|v| v.as_bool()).unwrap_or(false);
             let seal_block = args.get("seal_block").and_then(|v| v.as_str()).unwrap_or("dark_oak_planks");
             let (rep, dirty) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 crate::resolve::resolve_world_v1010(
                     &mut w,
                     bounds,
@@ -3582,7 +3583,7 @@ async fn execute_tool_inner(
         "ouranos_claim_region" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (lock, all_locks) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 let l = ops_geom::claim_region(&mut w, args, now_unix())?;
                 let all: Vec<_> = w.region_locks.values().cloned().collect();
                 (l, all)
@@ -3596,7 +3597,7 @@ async fn execute_tool_inner(
             let wf = state.workflows.get_or_create(arg_world, None);
             let rid = args.get("region_id").and_then(|v| v.as_str());
             let (removed, all_locks) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 let mut cnt = 0usize;
                 if let Some(id) = rid {
                     if w.region_locks.remove(id).is_some() {
@@ -3617,25 +3618,25 @@ async fn execute_tool_inner(
         }
         "ouranos_list_regions" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let locks: Vec<_> = wf.world.read().unwrap().region_locks.values().cloned().collect();
+            let locks: Vec<_> = wf.world.read().region_locks.values().cloned().collect();
             Ok(text_ok(json!({ "world_id": wf.id, "regions": locks })))
         }
         "ouranos_sky_island" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let dirty = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops::op_sky_island(&mut w, args)
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, "雕刻浮空悬崖岛");
-            let info = wf.world.read().unwrap().info();
+            let info = wf.world.read().info();
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "world": info })))
         }
         "ouranos_fill_box" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let dirty = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops::op_fill_box(&mut w, args)?
             };
@@ -3646,7 +3647,7 @@ async fn execute_tool_inner(
         "ouranos_set_blocks" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (dirty, sv_stats) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops::op_set_blocks_with_stats(&mut w, args)
             };
@@ -3661,7 +3662,7 @@ async fn execute_tool_inner(
         "ouranos_replace_blocks" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (rep, dirty) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops_geom::op_replace_blocks(&mut w, args)?
             };
@@ -3674,7 +3675,7 @@ async fn execute_tool_inner(
             let wf = state.workflows.get_or_create(arg_world, None);
             if args.get("mode").and_then(|v| v.as_str()).map(|s| s.eq_ignore_ascii_case("audit_craft")).unwrap_or(false) {
                 let rep = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     crate::weak_mode::run_craft_audit(&w, args)?
                 };
                 return Ok(text_ok(rep));
@@ -3689,13 +3690,13 @@ async fn execute_tool_inner(
                     } else { None }
                 });
                 let rep = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     crate::export_glb::compute_material_list(&w, bounds_opt)
                 };
                 return Ok(text_ok(serde_json::to_value(rep).unwrap()));
             }
             let (rep, dirty) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 ops_geom::op_inspect_region(&mut w, args)?
             };
             if !dirty.is_empty() {
@@ -3707,7 +3708,7 @@ async fn execute_tool_inner(
             // Action 1: List all saved/registered custom heads (zero hardcoded presets!) + 2-layer craft guide
             if args.get("action").and_then(|v| v.as_str()).map(|s| s.trim().eq_ignore_ascii_case("list_heads")).unwrap_or(false) {
                 let saved: Vec<Value> = {
-                    let m = state.mods.read().unwrap();
+                    let m = state.mods.read();
                     m.custom_heads
                         .values()
                         .map(|rh| {
@@ -3785,7 +3786,7 @@ async fn execute_tool_inner(
 
             if !any_head {
                 let (rep, dirty) = {
-                    let mut w = wf.world.write().unwrap();
+                    let mut w = wf.world.write();
                     check_agent_region_for_args(&w, args)?;
                     ops_geom::op_set_block_entity(&mut w, args)?
                 };
@@ -3832,19 +3833,19 @@ async fn execute_tool_inner(
                         .map(crate::custom_heads::sanitize_head_id);
 
                     let reg_head = if let (Some(hid), false) = (&explicit_hid, has_paint_payload(entry)) {
-                        let existing = state.mods.read().unwrap().custom_heads.get(hid).cloned();
+                        let existing = state.mods.read().custom_heads.get(hid).cloned();
                         if let Some(ex) = existing {
                             ex
                         } else {
                             let def = crate::custom_heads::parse_custom_head_from_args(entry)?;
-                            let mut mg = state.mods.write().unwrap();
+                            let mut mg = state.mods.write();
                             let rh = mg.register_custom_head(def, true)?;
                             atlas_changed = true;
                             rh
                         }
                     } else {
                         let def = crate::custom_heads::parse_custom_head_from_args(entry)?;
-                        let mut mg = state.mods.write().unwrap();
+                        let mut mg = state.mods.write();
                         let rh = mg.register_custom_head(def, true)?;
                         atlas_changed = true;
                         rh
@@ -3981,7 +3982,7 @@ async fn execute_tool_inner(
                 let (grid_cols, atlas_version) = if atlas_changed {
                     state.workflows.sync_all_worlds_with_mods()
                 } else {
-                    let m = state.mods.read().unwrap();
+                    let m = state.mods.read();
                     (m.grid_cols, m.atlas_version)
                 };
 
@@ -3989,10 +3990,10 @@ async fn execute_tool_inner(
                 let mut total_dirty: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
                 let mut placed_summary: Vec<Value> = Vec::new();
                 if !placements.is_empty() {
-                    let mut w = wf.world.write().unwrap();
+                    let mut w = wf.world.write();
                     // Ensure this world's palette has latest custom heads even if atlas wasn't modified this call
                     {
-                        let m = state.mods.read().unwrap();
+                        let m = state.mods.read();
                         w.palette.sync_from_mods(&m);
                         for pl in &placements {
                             if let Some(rh) = m.custom_heads.get(&pl.head_id) {
@@ -4043,7 +4044,7 @@ async fn execute_tool_inner(
                 if !other_entries.is_empty() {
                     let sub_args = json!({ "entries": other_entries });
                     let (orep, od) = {
-                        let mut w = wf.world.write().unwrap();
+                        let mut w = wf.world.write();
                         check_agent_region_for_args(&w, args)?;
                         ops_geom::op_set_block_entity(&mut w, &sub_args)?
                     };
@@ -4071,7 +4072,7 @@ async fn execute_tool_inner(
                 let want_preview = args.get("preview").and_then(|v| v.as_bool()).unwrap_or(false);
                 if want_preview {
                     if let Some(ref hid) = last_head_id {
-                        let mods_guard = state.mods.read().unwrap();
+                        let mods_guard = state.mods.read();
                         if let Ok(png_bytes) = crate::custom_heads::render_custom_head_preview_png(hid, &state.assets_dir, &mods_guard) {
                             let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
                             return Ok(json!({
@@ -4090,13 +4091,13 @@ async fn execute_tool_inner(
             let wf = state.workflows.get_or_create(arg_world, None);
             let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("hall_box").to_string();
             let (dirty, details) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops::op_build_structure_with_report(&mut w, args)?
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", kind));
-            let info = wf.world.read().unwrap().info();
+            let info = wf.world.read().info();
             let mut out = json!({ "ok": true, "world_id": wf.id, "kind": kind, "dirty_chunks": n, "world": info });
             if let Some(rep) = details {
                 out["details"] = rep;
@@ -4107,18 +4108,18 @@ async fn execute_tool_inner(
             let wf = state.workflows.get_or_create(arg_world, None);
             let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("蓝图建筑").to_string();
             let dirty = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 ops::op_build_blueprint(&mut w, args)?
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", title));
-            let info = wf.world.read().unwrap().info();
+            let info = wf.world.read().info();
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "title": title, "dirty_chunks": n, "world": info })))
         }
         "ouranos_scatter_forest" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let dirty = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops::op_scatter_forest(&mut w, args)
             };
@@ -4132,7 +4133,7 @@ async fn execute_tool_inner(
             let cz = args.get("cz").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             let radius = args.get("radius").and_then(|v| v.as_i64()).unwrap_or(40).clamp(4, 256) as i32;
             let step = args.get("step").and_then(|v| v.as_i64()).unwrap_or(10).clamp(1, 64) as i32;
-            let w = wf.world.read().unwrap();
+            let w = wf.world.read();
             let mut samples = Vec::new();
             let mut z = cz - radius;
             while z <= cz + radius {
@@ -4150,7 +4151,7 @@ async fn execute_tool_inner(
         "ouranos_undo" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (res, all_displays, info) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 let r = w.undo();
                 (r, w.display_entities.clone(), w.info())
             };
@@ -4175,7 +4176,7 @@ async fn execute_tool_inner(
         "ouranos_redo" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let (res, all_displays, info) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 let r = w.redo();
                 (r, w.display_entities.clone(), w.info())
             };
@@ -4285,7 +4286,7 @@ async fn execute_tool_inner(
                 || preset.eq_ignore_ascii_case("ascii_blueprint")
             {
                 let mut rep = {
-                    let mut w = wf.world.write().unwrap();
+                    let mut w = wf.world.write();
                     crate::text_vision::render_ascii_views(&mut w, args)?
                 };
                 rep["world_id"] = json!(wf.id);
@@ -4327,7 +4328,7 @@ async fn execute_tool_inner(
                     (views_in, None)
                 };
                 let (png_bytes, mut meta) = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     crate::vision::analyze_multiview_references(&w.palette, &selected_views, width.max(1280), height.max(760))?
                 };
                 if let Some(cm) = curation_meta {
@@ -4363,7 +4364,7 @@ async fn execute_tool_inner(
                     meta["derived_dims_whd"][2].as_u64().unwrap_or(16) as usize,
                 ];
                 let colorized_opt = if colorize_hull && !voxels.is_empty() {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     let (cvox, cpng, cmeta) = crate::vision_v2::colorize_visual_hull(&w.palette, &views_in, &voxels, dims)?;
                     meta["colorized_hull"] = cmeta;
                     Some((cvox, cpng))
@@ -4383,7 +4384,7 @@ async fn execute_tool_inner(
                     };
                     let (dirty, placed_cnt) = if let Some((ref cvox, _)) = colorized_opt {
                         let d = {
-                            let mut w = wf.world.write().unwrap();
+                            let mut w = wf.world.write();
                             w.begin_tx("visual_hull_colorized_guide", cvox.len() > 60_000);
                             for ([vx, vy, vz], bname) in cvox {
                                 let bid = w.palette.get_or_insert(bname);
@@ -4394,7 +4395,7 @@ async fn execute_tool_inner(
                         (d, cvox.len())
                     } else {
                         let d = {
-                            let mut w = wf.world.write().unwrap();
+                            let mut w = wf.world.write();
                             let gid = w.palette.get_or_insert("light_gray_stained_glass");
                             w.begin_tx("visual_hull_guide", voxels.len() > 60_000);
                             for [vx, vy, vz] in &voxels {
@@ -4444,7 +4445,7 @@ async fn execute_tool_inner(
                 let aspect = pw as f32 / ph as f32;
 
                 let (final_png, mut meta) = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     let b = user_bounds
                         .or_else(|| w.occupied_bounds())
                         .unwrap_or([-12, 64, -12, 12, 80, 12]);
@@ -4582,7 +4583,7 @@ async fn execute_tool_inner(
                     }
                 });
                 let (imgs, mut meta) = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     crate::vision::analyze_reference_image(
                         &w.palette,
                         Path::new(ref_s),
@@ -4644,7 +4645,7 @@ async fn execute_tool_inner(
                     });
                 let explicit_tod = args.get("time_of_day").and_then(|v| v.as_str()).unwrap_or("");
                 let (final_png, mut meta) = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     let b = user_bounds
                         .or_else(|| w.occupied_bounds())
                         .unwrap_or([-12, 64, -12, 12, 80, 12]);
@@ -4701,7 +4702,7 @@ async fn execute_tool_inner(
                 let is_multiscale = preset.eq_ignore_ascii_case("multiscale");
                 let req_quality = args.get("quality").and_then(|v| v.as_str()).unwrap_or("standard");
                 let (final_png, mut meta) = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     let b = user_bounds
                         .or_else(|| w.occupied_bounds())
                         .unwrap_or([-8, 64, -8, 8, 76, 8]);
@@ -4753,7 +4754,7 @@ async fn execute_tool_inner(
                     .map(|s| s.trim())
                     .filter(|s| !s.is_empty());
                 if let Some(jid) = job_id_opt {
-                    let found = state.studio_jobs.read().ok().and_then(|m| m.get(jid).cloned());
+                    let found = state.studio_jobs.read().get(jid).cloned();
                     return match found {
                         Some(job) => Ok(text_ok(json!({
                             "ok": true,
@@ -4767,11 +4768,8 @@ async fn execute_tool_inner(
                         }))),
                     };
                 } else {
-                    let mut jobs: Vec<crate::studio_render::StudioJobStatus> = state
-                        .studio_jobs
-                        .read()
-                        .map(|m| m.values().cloned().collect())
-                        .unwrap_or_default();
+                    let mut jobs: Vec<crate::studio_render::StudioJobStatus> =
+                        state.studio_jobs.read().values().cloned().collect();
                     jobs.sort_by(|a, b| b.job_id.cmp(&a.job_id));
                     let caps = crate::studio_render::studio_capabilities();
                     return Ok(text_ok(json!({
@@ -4866,7 +4864,7 @@ async fn execute_tool_inner(
                     .to_lowercase();
 
                 let items = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     crate::raycast::render_block_states_preview(
                         &w,
                         &parsed_specs,
@@ -5034,7 +5032,7 @@ async fn execute_tool_inner(
                     name: args.get("label").and_then(|v| v.as_str()).map(|s| s.to_string()),
                 };
                 let (scratch, hist_steps) = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     (w.clone_for_studio(s_mode == "timelapse"), w.undo_stack.len())
                 };
                 let exp_dir = state.exports_dir.clone();
@@ -5067,7 +5065,8 @@ async fn execute_tool_inner(
                     gpu_renderer: crate::gpu::gpu_status().adapter_name,
                     error: None,
                 };
-                if let Ok(mut map) = state.studio_jobs.write() {
+                {
+                    let mut map = state.studio_jobs.write();
                     if map.len() > 24 {
                         if let Some(oldest) = map.keys().next().cloned() {
                             map.remove(&oldest);
@@ -5087,12 +5086,11 @@ async fn execute_tool_inner(
                             &jid_bg,
                             Some(jobs_arc.clone()),
                         ) {
-                            if let Ok(mut map) = jobs_arc.write() {
-                                if let Some(s) = map.get_mut(&jid_bg) {
-                                    s.status = "error".to_string();
-                                    s.stage = "渲染失败".to_string();
-                                    s.error = Some(err);
-                                }
+                            let mut map = jobs_arc.write();
+                            if let Some(s) = map.get_mut(&jid_bg) {
+                                s.status = "error".to_string();
+                                s.stage = "渲染失败".to_string();
+                                s.error = Some(err);
                             }
                         }
                     });
@@ -5117,12 +5115,11 @@ async fn execute_tool_inner(
                     ) {
                         Ok(res) => Ok(res),
                         Err(err) => {
-                            if let Ok(mut map) = jobs_arc.write() {
-                                if let Some(s) = map.get_mut(&jid_sync) {
-                                    s.status = "error".to_string();
-                                    s.stage = "渲染失败".to_string();
-                                    s.error = Some(err.clone());
-                                }
+                            let mut map = jobs_arc.write();
+                            if let Some(s) = map.get_mut(&jid_sync) {
+                                s.status = "error".to_string();
+                                s.stage = "渲染失败".to_string();
+                                s.error = Some(err.clone());
                             }
                             Err(err)
                         }
@@ -5189,7 +5186,7 @@ async fn execute_tool_inner(
             };
             render_cfg.transparent_bg = is_transparent_req;
             let (cam, look_at, used_max_dist, occ_bounds, final_png, diff_metrics_opt) = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 let bounds_opt = w.info().bounds;
                 let occ_b = parse_user_bounds().or_else(|| w.occupied_bounds());
                 let max_w = if is_cinematic_req || is_vanilla_req { 3840 } else { 1920 };
@@ -5379,11 +5376,11 @@ async fn execute_tool_inner(
             let label = args.get("label").and_then(|v| v.as_str()).unwrap_or("高精程序化雕刻");
             let bytes = fs::read(path_s).map_err(|e| format!("Failed to read {}: {}", path_s, e))?;
             let (rep, dirty) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 apply_ovox_bytes(&mut w, &bytes, label)?
             };
             broadcast_workflow_dirty(&state, &wf, dirty, label);
-            let info = wf.world.read().unwrap().info();
+            let info = wf.world.read().info();
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "report": rep, "world": info })))
         }
         "ouranos_import_world" => {
@@ -5426,12 +5423,12 @@ async fn execute_tool_inner(
                 region: args.get("region").and_then(|v| v.as_str()).map(|s| s.to_string()).filter(|s| !s.trim().is_empty()),
             };
             let (rep, dirty, removed, info, displays) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 let (r, d, rem) = import_world_or_schem(&mut w, Path::new(path_s), &opts)?;
                 (r, d, rem, w.info(), w.display_entities.clone())
             };
             if clear_first {
-                *wf.title.write().unwrap() = info.name.clone();
+                *wf.title.write() = info.name.clone();
                 let _ = wf.tx_ws.send(WsEvent::Text(
                     json!({ "type": "world_reset", "world_id": wf.id, "removed": removed, "info": info, "activity": format!("已导入 {}", rep.format) }).to_string(),
                 ));
@@ -5456,7 +5453,7 @@ async fn execute_tool_inner(
         "ouranos_survey_map" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let rep = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 ops_geom::op_survey_map(&w, args)?
             };
             Ok(text_ok(rep))
@@ -5471,7 +5468,7 @@ async fn execute_tool_inner(
             let convert_existing = args.get("convert_existing").and_then(|v| v.as_bool()).unwrap_or(true);
             let loader_opt = args.get("mod_loader").and_then(|v| v.as_str()).map(normalize_mod_loader);
             let (converted, subs, dirty, info, displays) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 if let Some(ref ld) = loader_opt {
                     w.mod_loader = ld.clone();
                 }
@@ -5541,12 +5538,12 @@ async fn execute_tool_inner(
             };
             let stem = Path::new(path_s).file_stem().and_then(|s| s.to_str()).unwrap_or("MapArt");
             let (rep, dirty, removed, info) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 let (r, d, rem) = build_mapart_in_world(&mut w, &img_bytes, &cfg, stem)?;
                 (r, d, rem, w.info())
             };
             if cfg.clear_first {
-                *wf.title.write().unwrap() = info.name.clone();
+                *wf.title.write() = info.name.clone();
                 let _ = wf.tx_ws.send(WsEvent::Text(
                     json!({ "type": "world_reset", "world_id": wf.id, "removed": removed, "info": info, "activity": format!("已生成立体地图画 {}", stem) }).to_string(),
                 ));
@@ -5606,7 +5603,7 @@ async fn execute_tool_inner(
             let auto_resolve = args.get("auto_resolve").and_then(|v| v.as_bool()).unwrap_or(true);
             if auto_resolve {
                 let (_, dirty) = {
-                    let mut w = wf.world.write().unwrap();
+                    let mut w = wf.world.write();
                     resolve_world(&mut w, bounds, true, true, true)
                 };
                 if !dirty.is_empty() {
@@ -5614,7 +5611,7 @@ async fn execute_tool_inner(
                 }
             }
             let res = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 export_schem_v3(&w, bounds, &state.exports_dir, name_ov.as_deref(), ver_ov)?
             };
             Ok(text_ok(serde_json::to_value(res).unwrap()))
@@ -5643,7 +5640,7 @@ async fn execute_tool_inner(
             let auto_resolve = args.get("auto_resolve").and_then(|v| v.as_bool()).unwrap_or(true);
             if auto_resolve {
                 let (_, dirty) = {
-                    let mut w = wf.world.write().unwrap();
+                    let mut w = wf.world.write();
                     resolve_world(&mut w, bounds, true, true, true)
                 };
                 if !dirty.is_empty() {
@@ -5652,7 +5649,7 @@ async fn execute_tool_inner(
             }
             let lit_ver_ov = args.get("litematic_version").and_then(|v| v.as_i64()).map(|v| v as i32);
             let res = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 export_litematic_with_version(&w, bounds, &state.exports_dir, name_ov.as_deref(), ver_ov, lit_ver_ov)?
             };
             Ok(text_ok(serde_json::to_value(res).unwrap()))
@@ -5675,7 +5672,7 @@ async fn execute_tool_inner(
                 }
             });
             let res = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 export_legacy_schematic(&w, bounds, &state.exports_dir, name_ov.as_deref())?
             };
             Ok(text_ok(serde_json::to_value(res).unwrap()))
@@ -5704,7 +5701,7 @@ async fn execute_tool_inner(
             let auto_resolve = args.get("auto_resolve").and_then(|v| v.as_bool()).unwrap_or(true);
             if let Some(sp) = args.get("spawn").and_then(|v| v.as_array()) {
                 if sp.len() == 3 {
-                    let mut w = wf.world.write().unwrap();
+                    let mut w = wf.world.write();
                     w.spawn = [
                         sp[0].as_i64().unwrap_or(0) as i32,
                         sp[1].as_i64().unwrap_or(72) as i32,
@@ -5714,7 +5711,7 @@ async fn execute_tool_inner(
             }
             if auto_resolve {
                 let (_, dirty) = {
-                    let mut w = wf.world.write().unwrap();
+                    let mut w = wf.world.write();
                     resolve_world(&mut w, bounds_opt, true, true, true)
                 };
                 if !dirty.is_empty() {
@@ -5723,10 +5720,10 @@ async fn execute_tool_inner(
             }
             if fmt == "glb" {
                 let center_origin = args.get("center_origin").and_then(|v| v.as_bool()).unwrap_or(true);
-                let atlas_bytes = state.mods.read().unwrap().atlas_png_bytes.clone();
+                let atlas_bytes = state.mods.read().atlas_png_bytes.clone();
                 let exp_dir = state.exports_dir.clone();
                 let (wc, ename) = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     (w.clone_for_studio(false), name_ov.unwrap_or_else(|| w.name.clone()))
                 };
                 let res = tokio::task::spawn_blocking(move || {
@@ -5749,10 +5746,10 @@ async fn execute_tool_inner(
                 })));
             }
             if fmt == "html" {
-                let atlas_bytes = state.mods.read().unwrap().atlas_png_bytes.clone();
+                let atlas_bytes = state.mods.read().atlas_png_bytes.clone();
                 let exp_dir = state.exports_dir.clone();
                 let (wc, ename) = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     (w.clone_for_studio(false), name_ov.unwrap_or_else(|| w.name.clone()))
                 };
                 let res = tokio::task::spawn_blocking(move || {
@@ -5776,7 +5773,7 @@ async fn execute_tool_inner(
             if fmt == "blueprint_html" {
                 let exp_dir = state.exports_dir.clone();
                 let (wc, ename) = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     (w.clone_for_studio(false), name_ov.clone())
                 };
                 let res = tokio::task::spawn_blocking(move || {
@@ -5802,7 +5799,7 @@ async fn execute_tool_inner(
                 let sound_fx = args.get("sound_fx").and_then(|v| v.as_bool()).unwrap_or(true);
                 let exp_dir = state.exports_dir.clone();
                 let (wc, tv, ename) = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     let need_hist = order.eq_ignore_ascii_case("auto") || order.eq_ignore_ascii_case("history");
                     (w.clone_for_studio(need_hist), ver_ov.unwrap_or(w.mc_version), name_ov.unwrap_or_else(|| w.name.clone()))
                 };
@@ -5820,7 +5817,7 @@ async fn execute_tool_inner(
             }
             if fmt == "bom_md" || fmt == "bom_csv" {
                 let bom_fmt = if fmt == "bom_csv" { "csv" } else { "md" };
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 let ename = name_ov.unwrap_or_else(|| w.name.clone());
                 let (path, filename, rep) = crate::export_glb::export_bom_file(&w, &state.exports_dir, &ename, bom_fmt, bounds_opt)?;
                 return Ok(text_ok(json!({
@@ -5841,14 +5838,14 @@ async fn execute_tool_inner(
             if let Some(patch_dir_s) = args.get("patch_world_dir").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
                 let create_backup = args.get("backup").and_then(|v| v.as_bool()).unwrap_or(true);
                 let res = {
-                    let w = wf.world.read().unwrap();
+                    let w = wf.world.read();
                     patch_world_mc_inplace(&w, Path::new(patch_dir_s), ver_ov, create_backup)
                         .map_err(|e| format!("In-place patch failed: {}", e))?
                 };
                 return Ok(text_ok(serde_json::to_value(res).unwrap()));
             }
             let res = {
-                let w = wf.world.read().unwrap();
+                let w = wf.world.read();
                 export_world_mc12111(&w, &state.exports_dir, &state.assets_dir, name_ov.as_deref(), ver_ov)
                     .map_err(|e| format!("Export failed: {}", e))?
             };
@@ -5882,7 +5879,7 @@ async fn execute_tool_inner(
 
             match action.as_str() {
                 "list_resource_packs" => {
-                    let list_v = state.mods.read().unwrap().list_resource_packs();
+                    let list_v = state.mods.read().list_resource_packs();
                     return Ok(text_ok(json!({
                         "ok": true,
                         "action": "list_resource_packs",
@@ -5899,13 +5896,13 @@ async fn execute_tool_inner(
                         .to_string();
                     let mods_arc = state.mods.clone();
                     let info_opt = tokio::task::spawn_blocking(move || {
-                        let mut reg = mods_arc.write().unwrap();
+                        let mut reg = mods_arc.write();
                         reg.activate_saved_resource_pack(&fname)
                     })
                     .await
                     .map_err(|e| format!("Resource pack worker error: {}", e))??;
                     let (grid_cols, atlas_version) = state.workflows.sync_all_worlds_with_mods();
-                    let list_v = state.mods.read().unwrap().list_resource_packs();
+                    let list_v = state.mods.read().list_resource_packs();
                     return Ok(text_ok(json!({
                         "ok": true,
                         "action": "activate_resource_pack",
@@ -5924,13 +5921,13 @@ async fn execute_tool_inner(
                         .to_string();
                     let mods_arc = state.mods.clone();
                     let removed = tokio::task::spawn_blocking(move || {
-                        let mut reg = mods_arc.write().unwrap();
+                        let mut reg = mods_arc.write();
                         reg.delete_saved_resource_pack(&fname)
                     })
                     .await
                     .map_err(|e| format!("Resource pack worker error: {}", e))??;
                     let (grid_cols, atlas_version) = state.workflows.sync_all_worlds_with_mods();
-                    let list_v = state.mods.read().unwrap().list_resource_packs();
+                    let list_v = state.mods.read().list_resource_packs();
                     return Ok(text_ok(json!({
                         "ok": true,
                         "action": "delete_resource_pack",
@@ -5946,11 +5943,11 @@ async fn execute_tool_inner(
                         .get("mc_version")
                         .and_then(|v| v.as_str())
                         .map(|s| s.to_string())
-                        .unwrap_or_else(|| wf.world.read().unwrap().mc_version.as_str().to_string());
+                        .unwrap_or_else(|| wf.world.read().mc_version.as_str().to_string());
                     let mods_arc = state.mods.clone();
                     let args_cloned = args.clone();
                     let (info, report, saved_path) = tokio::task::spawn_blocking(move || {
-                        let mut reg = mods_arc.write().unwrap();
+                        let mut reg = mods_arc.write();
                         reg.paint_ai_resource_pack(&args_cloned, &mc_ver)
                     })
                     .await
@@ -5982,7 +5979,7 @@ async fn execute_tool_inner(
                             })
                             .collect();
                         let sheet_png = {
-                            let w = wf.world.read().unwrap();
+                            let w = wf.world.read();
                             let items = crate::raycast::render_block_states_preview(
                                 &w,
                                 &preview_specs,
@@ -6014,14 +6011,14 @@ async fn execute_tool_inner(
                 .to_string();
             let mods_arc = state.mods.clone();
             let reports = tokio::task::spawn_blocking(move || {
-                let mut reg = mods_arc.write().unwrap();
+                let mut reg = mods_arc.write();
                 reg.import_from_local_path(&path_s)
             })
             .await
             .map_err(|e| format!("Mod import worker error: {}", e))??;
             let (grid_cols, atlas_version) = state.workflows.sync_all_worlds_with_mods();
             let (total_mods, total_mod_blocks) = {
-                let m = state.mods.read().unwrap();
+                let m = state.mods.read();
                 (m.mods.len(), m.blocks.len())
             };
             Ok(text_ok(json!({
@@ -6036,8 +6033,8 @@ async fn execute_tool_inner(
         }
         "ouranos_list_mods" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let cur_ver = wf.world.read().unwrap().mc_version.as_str().to_string();
-            let m = state.mods.read().unwrap();
+            let cur_ver = wf.world.read().mc_version.as_str().to_string();
+            let m = state.mods.read();
             let mods_view: Vec<Value> = m
                 .mods
                 .iter()
@@ -6107,16 +6104,16 @@ async fn execute_tool_inner(
                 || use_emb
                 || matches!(ns.map(|s| s.trim().to_lowercase()).as_deref(), Some("minecraft") | Some("all"));
 
-            let m = state.mods.read().unwrap();
+            let m = state.mods.read();
             if use_tree_engine {
                 let eff_mc_ver: Option<McVersion> = match args.get("mc_version").and_then(|v| v.as_str()) {
                     Some(raw) => McVersion::parse(raw).ok(),
                     None => {
                         let wf = state.workflows.get_or_create(arg_world, None);
-                        Some(wf.world.read().unwrap().mc_version)
+                        Some(wf.world.read().mc_version)
                     }
                 };
-                let lib_dir = state.library.read().unwrap().library_dir.clone();
+                let lib_dir = state.library.read().library_dir.clone();
                 let aff = crate::affordance::get_or_build_index(&*m, &state.assets_dir, &lib_dir);
                 let eff_scope = scope_arg
                     .map(|s| s.trim().to_lowercase())
@@ -6234,7 +6231,7 @@ async fn execute_tool_inner(
                 return Err("entries must contain at least one Display Entity spec".into());
             }
             let (spawned, all_displays, info) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 let mut added: Vec<crate::world::DisplayEntity> = Vec::with_capacity(raw_list.len());
                 let base_ts = now_unix() % 100000;
                 for (i, item) in raw_list.iter().enumerate() {
@@ -6419,7 +6416,7 @@ async fn execute_tool_inner(
         "ouranos_list_display_entities" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let tag_f = args.get("tag").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
-            let w = wf.world.read().unwrap();
+            let w = wf.world.read();
             let list: Vec<&crate::world::DisplayEntity> = w
                 .display_entities
                 .iter()
@@ -6452,7 +6449,7 @@ async fn execute_tool_inner(
                 }
             });
             let (removed, remaining, info) = {
-                let mut w = wf.world.write().unwrap();
+                let mut w = wf.world.write();
                 w.begin_tx("clear_display_entities", false);
                 let rem = if all_flag {
                     w.clear_display_entities()
@@ -6526,11 +6523,11 @@ mod tests {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranos_test_mcp_universal");
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(std::sync::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(std::sync::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -6540,11 +6537,11 @@ mod tests {
                 workflows: wf,
                 mods,
                 library: lib,
-                prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-                user_config: Arc::new(std::sync::RwLock::new(crate::server::OuranosUserConfig::default())),
+                prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranosUserConfig::default())),
                 config_path: tmp.join("ouranos_config.json"),
-                sse_sessions: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
-                studio_jobs: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
+                sse_sessions: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+                studio_jobs: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 assets_dir: assets,
                 exports_dir: tmp.join("exports"),
                 web_dir: tmp.join("web"),
@@ -6674,11 +6671,11 @@ mod tests {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranos_test_v114_dx_upgrades");
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(std::sync::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(std::sync::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -6688,11 +6685,11 @@ mod tests {
                 workflows: wf,
                 mods,
                 library: lib,
-                prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-                user_config: Arc::new(std::sync::RwLock::new(crate::server::OuranosUserConfig::default())),
+                prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranosUserConfig::default())),
                 config_path: tmp.join("ouranos_config.json"),
-                sse_sessions: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
-                studio_jobs: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
+                sse_sessions: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+                studio_jobs: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 assets_dir: assets,
                 exports_dir: tmp.join("exports"),
                 web_dir: tmp.join("web"),
@@ -6793,11 +6790,11 @@ mod tests {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranos_test_v120_weak_profile");
             let _ = std::fs::remove_dir_all(&tmp);
-            let mods = Arc::new(std::sync::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(std::sync::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -6807,11 +6804,11 @@ mod tests {
                 workflows: wf,
                 mods,
                 library: lib,
-                prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-                user_config: Arc::new(std::sync::RwLock::new(crate::server::OuranosUserConfig::default())),
+                prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranosUserConfig::default())),
                 config_path: tmp.join("ouranos_config.json"),
-                sse_sessions: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
-                studio_jobs: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
+                sse_sessions: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+                studio_jobs: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 assets_dir: assets,
                 exports_dir: tmp.join("exports"),
                 web_dir: tmp.join("web"),
@@ -6992,11 +6989,11 @@ mod tests {
                 crate::projects::now_unix()
             ));
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
-            let mods = Arc::new(std::sync::RwLock::new(crate::mods::ModRegistry::init(
+            let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
                 assets.clone(),
                 tmp.join("mods"),
             )));
-            let lib = Arc::new(std::sync::RwLock::new(crate::library::AssetLibrary::init(
+            let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
                 tmp.join("library"),
                 assets.clone(),
                 None,
@@ -7006,11 +7003,11 @@ mod tests {
                 workflows: wf,
                 mods,
                 library: lib,
-                prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
-                user_config: Arc::new(std::sync::RwLock::new(crate::server::OuranosUserConfig::default())),
+                prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+                user_config: Arc::new(parking_lot::RwLock::new(crate::server::OuranosUserConfig::default())),
                 config_path: tmp.join("ouranos_config.json"),
-                sse_sessions: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
-                studio_jobs: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
+                sse_sessions: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+                studio_jobs: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
                 assets_dir: assets,
                 exports_dir: tmp.join("exports"),
                 web_dir: tmp.join("web"),

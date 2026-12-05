@@ -7,7 +7,8 @@ use serde::Serialize;
 use std::io::Cursor;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use parking_lot::Mutex;
+use std::sync::OnceLock;
 use wgpu::util::DeviceExt;
 
 #[derive(Debug, Clone, Serialize)]
@@ -252,7 +253,7 @@ struct GpuEngine {
     max_storage_bytes: u64,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    atlas: std::sync::RwLock<GpuAtlasState>,
+    atlas: parking_lot::RwLock<GpuAtlasState>,
     // Pipelines
     raycast_bgl: wgpu::BindGroupLayout,
     raycast_pipeline: wgpu::ComputePipeline,
@@ -363,9 +364,7 @@ pub fn patch_gpu_atlas_tiles(patches: &[(u16, &[u8])]) {
     let Some(eng) = GPU_SINGLETON.get().and_then(|o| o.as_ref()) else {
         return;
     };
-    let Ok(g) = eng.atlas.read() else {
-        return;
-    };
+    let g = eng.atlas.read();
     let cols = g.grid_cols as usize;
     let tpx = g.tile_px as usize;
     let apx = g.atlas_px as usize;
@@ -398,8 +397,8 @@ fn status_from_opt(eng_opt: Option<&GpuEngine>) -> GpuStatus {
             let vram_mb = e
                 .world_cache
                 .lock()
-                .ok()
-                .and_then(|g| g.as_ref().map(|c| c.vram_bytes as f64 / (1024.0 * 1024.0)))
+                .as_ref()
+                .map(|c| c.vram_bytes as f64 / (1024.0 * 1024.0))
                 .unwrap_or(0.0);
             GpuStatus {
                 enabled: true,
@@ -655,7 +654,7 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
         max_storage_bytes: cap_storage as u64,
         device,
         queue,
-        atlas: std::sync::RwLock::new(GpuAtlasState {
+        atlas: parking_lot::RwLock::new(GpuAtlasState {
             buf: atlas_buf,
             grid_cols: atlas_grid_cols,
             tile_px: atlas_tile_px,
@@ -692,23 +691,22 @@ impl GpuEngine {
             contents: bytemuck::cast_slice(&atlas_u32),
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         });
-        if let Ok(mut g) = self.atlas.write() {
+        {
+            let mut g = self.atlas.write();
             g.buf = new_buf;
             g.grid_cols = grid_cols;
             g.tile_px = tile_px;
             g.atlas_px = atlas_px;
         }
-        if let Ok(mut wc) = self.world_cache.lock() {
-            *wc = None; // Force re-upload of refreshed palette tile indices on next capture
-        }
+        *self.world_cache.lock() = None; // Force re-upload of refreshed palette tile indices on next capture
     }
 
     /// Ensure this World's exact revision is resident in VRAM (0 bytes uploaded on cache hit!).
-    fn ensure_world_uploaded(&self, world: &World) -> Option<std::sync::MutexGuard<'_, Option<CachedWorldVram>>> {
+    fn ensure_world_uploaded(&self, world: &World) -> Option<parking_lot::MutexGuard<'_, Option<CachedWorldVram>>> {
         let wkey = world.uid;
         let chunk_count = world.chunks.len();
         let non_air_total: usize = world.chunks.values().map(|c| c.non_air).sum();
-        let mut guard = self.world_cache.lock().ok()?;
+        let mut guard = self.world_cache.lock();
         if let Some(ref c) = *guard {
             if c.world_key == wkey
                 && c.revision == world.revision
@@ -1143,7 +1141,7 @@ pub fn gpu_render_camera_rgba_ex(
         if settings.transparent_bg { 1.0 } else { 0.0 },
     ];
 
-    let atlas_guard = eng.atlas.read().ok()?;
+    let atlas_guard = eng.atlas.read();
     let out_bytes = (w as u64) * (h as u64) * 4;
     if out_bytes > eng.max_storage_bytes {
         return None;

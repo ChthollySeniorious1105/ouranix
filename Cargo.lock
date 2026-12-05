@@ -1151,6 +1151,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "image",
+ "parking_lot",
  "pollster",
  "rayon",
  "rhai",

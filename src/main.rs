@@ -51,7 +51,8 @@ use clap::{Parser, Subcommand};
 use projects::WorkflowManager;
 use server::{build_router, AppState};
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use parking_lot::RwLock;
+use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 #[derive(Parser)]

@@ -28,7 +28,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{OnceLock, RwLock};
+use parking_lot::RwLock;
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2599,7 +2600,8 @@ pub fn all_detail_recipes_with_assets(assets_dir: Option<&Path>, library_dir: &P
     let stamp = pack_stamp ^ custom_stamp.rotate_left(11) ^ path_hash.rotate_left(23);
 
     let cell = DETAILS_CACHE.get_or_init(|| RwLock::new(None));
-    if let Ok(g) = cell.read() {
+    {
+        let g = cell.read();
         if let Some(ref c) = *g {
             if c.stamp == stamp {
                 return c.recipes.clone();
@@ -2628,12 +2630,10 @@ pub fn all_detail_recipes_with_assets(assets_dir: Option<&Path>, library_dir: &P
         enrich_atom_metadata(rec);
     }
 
-    if let Ok(mut w) = cell.write() {
-        *w = Some(CachedDetailsPack {
-            stamp,
-            recipes: out.clone(),
-        });
-    }
+    *cell.write() = Some(CachedDetailsPack {
+        stamp,
+        recipes: out.clone(),
+    });
     out
 }
 

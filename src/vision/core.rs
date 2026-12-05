@@ -692,7 +692,7 @@ pub fn extract_foreground_mask(img: &RgbaImage, grid_w: u32, grid_h: u32) -> Vec
     let w = grid_w.max(16) as usize;
     let h = grid_h.max(16) as usize;
     let raw = extract_foreground_mask_raw(img, w as u32, h as u32);
-    crate::vision_v2::clean_foreground_mask_components(&raw, w, h)
+    crate::vision::arch::clean_foreground_mask_components(&raw, w, h)
 }
 
 pub(crate) struct SilhouetteSummary {
@@ -898,8 +898,8 @@ pub fn compute_visual_diff_metrics(
     };
 
     let (aligned_iou_pct, framing_offset_pct, framing_scale_ratio) =
-        crate::vision_v2::compute_aligned_silhouette_metrics(&m_ref, &m_ren, gw as usize, gh as usize);
-    let ref_lp = crate::vision_v2::estimate_lighting_and_wb(ref_panel, &m_ref);
+        crate::vision::arch::compute_aligned_silhouette_metrics(&m_ref, &m_ren, gw as usize, gh as usize);
+    let ref_lp = crate::vision::arch::estimate_lighting_and_wb(ref_panel, &m_ref);
 
     let s_ref = analyze_silhouette_geometry(ref_panel);
     let s_ren = analyze_silhouette_geometry(ren_panel);
@@ -1021,7 +1021,7 @@ pub fn compute_visual_diff_metrics(
         "aligned_silhouette_iou_pct": aligned_iou_pct,
         "framing_offset_pct": framing_offset_pct,
         "framing_scale_ratio": framing_scale_ratio,
-        "ref_lighting": crate::vision_v2::lighting_profile_json(&ref_lp),
+        "ref_lighting": crate::vision::arch::lighting_profile_json(&ref_lp),
         "ref_aspect_wh": s_ref.aspect_wh,
         "render_aspect_wh": s_ren.aspect_wh,
         "aspect_verdict": aspect_verdict,
@@ -1156,18 +1156,18 @@ pub fn analyze_reference_image(
     let want_salient = mode == "salient_crops" || mode == "salient" || mode == "all";
 
     let fg_mask = extract_foreground_mask(&src, 96, 72);
-    let lp = crate::vision_v2::estimate_lighting_and_wb(&src, &fg_mask);
-    let albedo_img = crate::vision_v2::apply_chromatic_adaptation(&src, lp.wb_gains);
-    let salient_rois = crate::vision_v2::detect_salient_detail_regions(&src, &fg_mask);
-    let structure_meta = crate::vision_v2::analyze_architectural_structure(&src, &geom);
-    let depth_meta = crate::vision_v2::estimate_25d_depth_layers(&src, &geom);
+    let lp = crate::vision::arch::estimate_lighting_and_wb(&src, &fg_mask);
+    let albedo_img = crate::vision::arch::apply_chromatic_adaptation(&src, lp.wb_gains);
+    let salient_rois = crate::vision::arch::detect_salient_detail_regions(&src, &fg_mask);
+    let structure_meta = crate::vision::arch::analyze_architectural_structure(&src, &geom);
+    let depth_meta = crate::vision::arch::estimate_25d_depth_layers(&src, &geom);
 
     let mut images: Vec<(String, Vec<u8>)> = Vec::new();
     if want_grid {
         let mut grid_img = resize_fit(&src, out_w, out_h);
         overlay_a1_c3_grid(&mut grid_img, true);
         if want_salient {
-            crate::vision_v2::draw_salient_boxes_overlay(&mut grid_img, &salient_rois);
+            crate::vision::arch::draw_salient_boxes_overlay(&mut grid_img, &salient_rois);
         }
         let gh = grid_img.height() as i32;
         draw_text_badge(&mut grid_img, 10, gh - 26, "REF A1-C3 GRID + 15% EDGE GUIDES", 1, [241, 245, 249], [10, 16, 28], 0.80);
@@ -1216,7 +1216,7 @@ pub fn analyze_reference_image(
         images.push(("sobel_edges".into(), encode_png(&edge_img)));
     }
     let salient_details = if want_salient {
-        let (sal_sheet, det) = crate::vision_v2::render_salient_crops_sheet(&src, &albedo_img, &salient_rois, &swatches, out_w, out_h);
+        let (sal_sheet, det) = crate::vision::arch::render_salient_crops_sheet(&src, &albedo_img, &salient_rois, &swatches, out_w, out_h);
         images.push(("salient_crops".into(), encode_png(&sal_sheet)));
         det
     } else {
@@ -1236,9 +1236,9 @@ pub fn analyze_reference_image(
     });
 
     let albedo_bands = json!({
-        "top_roof_band": crate::vision_v2::extract_albedo_paired_band_palette(&albedo_img, [0.10, 0.02, 0.90, 0.36], 3, &swatches),
-        "mid_facade_band": crate::vision_v2::extract_albedo_paired_band_palette(&albedo_img, [0.12, 0.32, 0.88, 0.72], 3, &swatches),
-        "base_ground_band": crate::vision_v2::extract_albedo_paired_band_palette(&albedo_img, [0.05, 0.68, 0.95, 0.98], 2, &swatches),
+        "top_roof_band": crate::vision::arch::extract_albedo_paired_band_palette(&albedo_img, [0.10, 0.02, 0.90, 0.36], 3, &swatches),
+        "mid_facade_band": crate::vision::arch::extract_albedo_paired_band_palette(&albedo_img, [0.12, 0.32, 0.88, 0.72], 3, &swatches),
+        "base_ground_band": crate::vision::arch::extract_albedo_paired_band_palette(&albedo_img, [0.05, 0.68, 0.95, 0.98], 2, &swatches),
     });
 
     let mut grid_palette = serde_json::Map::new();
@@ -1260,7 +1260,7 @@ pub fn analyze_reference_image(
         "images_returned": images.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>(),
         "single_view_geometry": silhouette_summary_json(&geom),
         "architectural_structure": structure_meta,
-        "lighting_profile": crate::vision_v2::lighting_profile_json(&lp),
+        "lighting_profile": crate::vision::arch::lighting_profile_json(&lp),
         "depth_layers": depth_meta,
         "salient_regions": salient_details,
         "albedo_debiased_palette": albedo_bands,
@@ -1303,14 +1303,14 @@ pub fn compose_side_by_side_diff_with_metrics_ex(
     // Compute quantitative error radar + Z-buffer 3D fix boxes BEFORE drawing overlays/badges!
     let mut metrics = compute_visual_diff_metrics(palette, &left_panel, &ren_img);
     if let Some((w, cam, look_at, fov_deg, max_dist, clip_y)) = world_cam {
-        let fix_boxes = crate::vision_v2::compute_3d_fix_boxes(w, &left_panel, &ren_img, cam, look_at, fov_deg, max_dist, clip_y);
+        let fix_boxes = crate::vision::arch::compute_3d_fix_boxes(w, &left_panel, &ren_img, cam, look_at, fov_deg, max_dist, clip_y);
         if !fix_boxes.is_empty() {
             metrics["fix_boxes_world"] = json!(fix_boxes);
         }
     }
 
     if semantic_overlay {
-        crate::vision_v2::overlay_semantic_diff_on_render(&left_panel, &mut ren_img);
+        crate::vision::arch::overlay_semantic_diff_on_render(&left_panel, &mut ren_img);
     }
     if edge_overlay {
         overlay_reference_edges_on_render(&left_panel, &mut ren_img);
@@ -1443,11 +1443,11 @@ pub fn analyze_multiview_references(
             .to_rgba8();
 
         let fg_mask = extract_foreground_mask(&src, 96, 72);
-        let lp = crate::vision_v2::estimate_lighting_and_wb(&src, &fg_mask);
+        let lp = crate::vision::arch::estimate_lighting_and_wb(&src, &fg_mask);
         if idx == 0 {
             inferred_tod = lp.inferred_time_of_day.clone();
         }
-        let albedo = crate::vision_v2::apply_chromatic_adaptation(&src, lp.wb_gains);
+        let albedo = crate::vision::arch::apply_chromatic_adaptation(&src, lp.wb_gains);
 
         collect_roi_lab_samples(&src, [0.10, 0.02, 0.90, 0.36], &mut roof_samples);
         collect_roi_lab_samples(&src, [0.12, 0.32, 0.88, 0.72], &mut wall_samples);
@@ -1457,7 +1457,7 @@ pub fn analyze_multiview_references(
         collect_roi_lab_samples(&albedo, [0.05, 0.68, 0.95, 0.98], &mut alb_base);
 
         let geom = analyze_silhouette_geometry(&src);
-        let structure = crate::vision_v2::analyze_architectural_structure(&src, &geom);
+        let structure = crate::vision::arch::analyze_architectural_structure(&src, &geom);
         let vn = v.view.to_ascii_lowercase();
         if vn.contains("front") || vn.contains("back") {
             front_w = front_w.max(geom.recommended_dims[0]);
@@ -1473,7 +1473,7 @@ pub fn analyze_multiview_references(
             "view": v.view,
             "label": v.label,
             "source_resolution": [src.width(), src.height()],
-            "lighting": crate::vision_v2::lighting_profile_json(&lp),
+            "lighting": crate::vision::arch::lighting_profile_json(&lp),
             "geometry": silhouette_summary_json(&geom),
             "structure": structure,
         }));
@@ -1574,7 +1574,7 @@ pub fn compose_multiview_diff_ex(
         aligned_iou_sum += m["aligned_silhouette_iou_pct"].as_f64().unwrap_or(0.0);
 
         if let (Some(w), Some((vc, vl, vf, vmax, cy))) = (world_opt, item.cam) {
-            let fix_boxes = crate::vision_v2::compute_3d_fix_boxes(w, &left, &ren_im, vc, vl, vf, vmax, cy);
+            let fix_boxes = crate::vision::arch::compute_3d_fix_boxes(w, &left, &ren_im, vc, vl, vf, vmax, cy);
             if !fix_boxes.is_empty() {
                 m["fix_boxes_world"] = json!(fix_boxes);
             }
@@ -1584,7 +1584,7 @@ pub fn compose_multiview_diff_ex(
         }
 
         if semantic_overlay {
-            crate::vision_v2::overlay_semantic_diff_on_render(&left, &mut ren_im);
+            crate::vision::arch::overlay_semantic_diff_on_render(&left, &mut ren_im);
         }
         if edge_overlay {
             overlay_reference_edges_on_render(&left, &mut ren_im);
@@ -1989,7 +1989,7 @@ mod tests {
             MultiViewInput { view: "front".into(), path: tmp_ref.to_string_lossy().into(), label: "Front".into() },
             MultiViewInput { view: "right".into(), path: tmp_ref.to_string_lossy().into(), label: "Right".into() },
         ];
-        let (curated, cur_meta) = crate::vision_v2::curate_multiview_candidates(&mv_views, 4).unwrap();
+        let (curated, cur_meta) = crate::vision::arch::curate_multiview_candidates(&mv_views, 4).unwrap();
         assert!(!curated.is_empty());
         assert_eq!(cur_meta["candidates_scanned"], 2);
 
@@ -2008,7 +2008,7 @@ mod tests {
         ];
         assert_eq!(dims[0], 16);
         assert!(!hull_meta["ascii_front_elevation_xy"].as_array().unwrap().is_empty());
-        let (col_vox, col_png, col_meta) = crate::vision_v2::colorize_visual_hull(&w.palette, &mv_views, &hull_vox, dims).unwrap();
+        let (col_vox, col_png, col_meta) = crate::vision::arch::colorize_visual_hull(&w.palette, &mv_views, &hull_vox, dims).unwrap();
         assert!(col_png.starts_with(b"\x89PNG"));
         assert!(!col_vox.is_empty());
         assert_eq!(col_meta["colorized"], true);
@@ -2038,7 +2038,7 @@ mod tests {
         assert!(close_png.starts_with(b"\x89PNG"));
         assert_eq!(close_meta["preset"], "closeups");
 
-        let (matched_cam, matched_fov, match_rep) = crate::vision_v2::auto_match_camera_pose(
+        let (matched_cam, matched_fov, match_rep) = crate::vision::arch::auto_match_camera_pose(
             &w, &tmp_ref, [3.5, 66.0, 14.0], [3.5, 65.5, 1.0], 54.0, 128.0, "day", None,
         ).unwrap();
         assert!(match_rep["iou_after_pct"].as_f64().is_some());

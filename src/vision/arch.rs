@@ -1614,7 +1614,7 @@ pub fn colorize_visual_hull(
 }
 
 #[cfg(test)]
-mod vision_v2_tests {
+mod vision_arch_tests {
     use super::*;
 
     #[test]

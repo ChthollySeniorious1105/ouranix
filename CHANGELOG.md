@@ -44,3 +44,25 @@ All notable changes to **Ouranix** are documented in this file.
 
 ## [1.1.2] — Zero-Word-Pool Stochastic Prompt Perturbation & Orthogonal Physical Dice
 - Added default-ON `perturb_prompt` chunk slots, 4D physical coordinate dice with conflict locks, Ouranix Studio intensity slider, and seeded MMR `study_cluster`.
+
+## [1.1.1] — Three-Tier Tree One-to-Many Invariant Induction & Scale-Proportional Chinese Eaves
+- Added `study_cluster`, `study_library_cluster`, and `family_cluster_summary` (MMR diverse exemplars with `raw_voxels_omitted: true`, inducing `shared_invariants` & `variation_axes`).
+- Built engine-native scale-proportional eave tiers (`small_thin_eave` / `medium_single_rafter` / `large_five_layer`) into `east_asian_roof` and `cruciform_xieshan`.
+
+## [1.1.0] — Morphogen Interdisciplinary Cognitive Engine & Complete 3-Tier Catalog
+- Added declarative `morphogen_spec` compiler, 16 cross-civilization prototypes, `audit_perception` (Gestalt metrics, silhouette IoU, scale anchors), Kevin Lynch 5-elements `survey_map`, and complete 7-dim L1 (246 affordances) + 357-atom L2 tree.
+
+## [1.0.10] — Airtightness Enclosure Auditor, Self-Contained Custom Heads & Opt-In AI Resource Pack
+- Added `audit_enclosure` / `audit_leaks` + `auto_seal_roof` / `auto_seal_seams`, watertight East-Asian curved roofs, zero-cache WebGL2 custom player head hot-reload, and opt-in AI-painted HD resource pack block textures.
+
+## [1.0.9] — Macro / Meso Large-Building Compiler & 18-Technique Hillside Grounding
+- Added L0.5 site slope constraints & 18-technique hillside grounding solver, greybox-to-detailed `macro_massing` / `cga_facade` / `multi_wing_roof`, curved urban parcel fabric, macro audit, and 4-scale multiscale camera.
+
+## [1.0.8] — 3D Layered Custom Player Heads & 368-Dim Bilingual Hybrid Vector Search
+- Added zero-preset opt-in 3D layered custom player heads (`faces` + `hat_faces`), 300+ multi-civilization micro-details, and 368-dim bilingual hybrid vector search.
+
+## [1.0.0 – 1.0.4] — CIELAB Gradient Painter, Display Entities, Design Variants, Fluids & Text Audit
+- Added perceptual CIELAB hex gradient solver & baked-AO painter, Axiom-grade brush masking & 3D smooth/melt, opt-in Display Entity studio, A/B design variants with wipe compare, sloped fluids, animated `.mcmeta` textures, `text_audit` + ASCII views, and vanilla baked 3D block models.
+
+## [0.10.0 – 0.13.1] — Render Studio Pro, Multi-Version MC 26.3, Resource Packs, GLB, BOM & Lego Blueprints
+- Added MC 1.20.1/1.21.1/1.21.11/26.3 + Litematica v7 multi-version support, Mod `.jar` (NeoForge/Fabric/Forge) 3D models, persistent Asset Library, in-place Anvil patching, offline 3D Showcase `.html`, Lego-style Layer-by-Layer Blueprint `.html`, GLB export, Survival BOM, Auto-Build Datapack, real-time 3D Clipping Plane, Custom Resource Pack hot-swap, Vanilla MC Shader verification, and 1.62 first-person interior walkability auditing.

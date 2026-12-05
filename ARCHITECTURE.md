@@ -21,9 +21,9 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
                          │        │                 │
             Full (49)    │        │ Weak (13)       │
           ┌──────────────▼──┐   ┌─▼─────────────────▼─┐
-          │   src/mcp.rs    │   │   src/weak_mode.rs  │
-          │  JSON-RPC 2.0   │   │  Alive-Silhouette & │
-          │  Tool Dispatch  │   │  Hard Craft Gates   │
+          │   src/mcp/      │   │   src/weak_mode.rs  │
+          │ manifest/proto/ │   │  Alive-Silhouette & │
+          │ build/io/cam/.. │   │  Hard Craft Gates   │
           └────────┬────────┘   └──────────┬──────────┘
                    └───────────┬───────────┘
                                ▼
@@ -39,11 +39,11 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
    │ ops.rs          │ │ enclosure.rs   │ │ mesher.rs / gpu.rs │
    │ ops_geom.rs     │ │ interior.rs    │ │ raycast.rs         │
    │ ops_gothic.rs   │ │ text_vision.rs │ │ studio_render.rs   │
-   │ arch_geom.rs    │ │ vision.rs / v2 │ │ export_mca.rs      │
-   │ macro_arch.rs   │ │ morphogen.rs   │ │ export_glb.rs      │
-   │ botanical.rs    │ │ plan_terrain.rs│ │ export_html.rs     │
-   │ sculpt_tools.rs │ │ color_gradient │ │ export_blueprint.. │
-   │ subvoxel.rs     │ │ vector_search  │ │ export_datapack.rs │
+   │ arch_geom.rs    │ │ vision/{core,  │ │ export_mca.rs      │
+   │ macro_arch.rs   │ │   arch}.rs     │ │ export_glb.rs      │
+   │ botanical.rs    │ │ morphogen.rs   │ │ export_html.rs     │
+   │ sculpt_tools.rs │ │ plan_terrain.rs│ │ export_blueprint.. │
+   │ subvoxel.rs     │ │ color_gradient │ │ export_datapack.rs │
    └─────────────────┘ └────────────────┘ └────────────────────┘
 ```
 

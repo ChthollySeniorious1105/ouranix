@@ -38,6 +38,7 @@ SYNC_DIRS = [
     "scripts",
     "skills",
     "src",
+    "tests",
     "web",
 ]
 
@@ -60,7 +61,6 @@ LEGACY_ROOT_CLEANUP = [
     "start_artismix_weak.bat",
     "start_artismix_weak.command",
 ]
-NO_PRUNE_DIRS = {"skills"}
 
 
 def file_sha256(path: Path) -> str:
@@ -121,8 +121,6 @@ def sync(src_root: Path, dst_root: Path, dry_run: bool = False) -> tuple[int, in
 
     # Prune stale files inside synced directories that no longer exist in src_root
     for dname in SYNC_DIRS:
-        if dname in NO_PRUNE_DIRS:
-            continue
         dst_dir = dst_root / dname
         if not dst_dir.is_dir():
             continue

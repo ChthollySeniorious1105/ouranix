@@ -43,7 +43,6 @@ mod text_vision;
 mod variants;
 mod vector_search;
 mod vision;
-mod vision_v2;
 mod weak_mode;
 mod world;
 

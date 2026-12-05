@@ -43,8 +43,10 @@ jobs:
       - name: Cargo clippy (correctness lints)
         run: cargo clippy --bin ouranix --tests -- -A clippy::all -W clippy::correctness -D clippy::correctness
 
-      - name: Run full Rust test suite
-        run: cargo test --bin ouranix -- --nocapture
+      - name: Run full Rust unit & integration test suite
+        run: cargo test -- --nocapture
 
-      - name: Check Python scripts syntax
-        run: python3 -m py_compile scripts/ouranix_tcp.py scripts/sync_public_mirror.py || python -m py_compile scripts/ouranix_tcp.py scripts/sync_public_mirror.py
+      - name: Check Python scripts & skill single-source-of-truth integrity
+        run: |
+          python3 -m py_compile scripts/ouranix_tcp.py scripts/sync_public_mirror.py scripts/build_skills.py scripts/package_release.py scripts/e2e_smoke.py || python -m py_compile scripts/ouranix_tcp.py scripts/sync_public_mirror.py scripts/build_skills.py scripts/package_release.py scripts/e2e_smoke.py
+          python3 scripts/build_skills.py --check || python scripts/build_skills.py --check

@@ -1,0 +1,58 @@
+//! Ouranix MCP Server & 49-Tool Dispatch Engine
+//!
+//! Modularized into cohesive sub-modules:
+//! - `manifest`: 49-tool JSON Schema definitions
+//! - `protocol`: JSON-RPC 2.0 single/batch transport, version negotiation, capture dedup & pitfall guards
+//! - `dispatch_build`: world lifecycle, terrain, structures, block entities, annotations & undo/redo
+//! - `tool_template`: 3-tier asset/detail library, invariant clustering & prompt perturbation
+//! - `tool_camera`: camera views, Render Studio, multi-view vision & block-state previews
+//! - `dispatch_io`: OVOX/world/schematic import-export, MapArt, mods & display entities
+
+mod dispatch_build;
+mod dispatch_io;
+mod manifest;
+mod protocol;
+mod tool_camera;
+mod tool_template;
+
+#[cfg(test)]
+mod tests;
+
+pub use manifest::tools_manifest;
+#[allow(unused_imports)]
+pub use protocol::{
+    canonical_tool_name, execute_tool, execute_tool_with_profile, handle_mcp_jsonrpc_with_profile,
+    handle_mcp_payload, handle_mcp_payload_with_profile, negotiate_protocol_version,
+};
+
+use crate::server::AppState;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+pub(super) fn text_ok(v: Value) -> Value {
+    json!({
+        "content": [{ "type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_default() }]
+    })
+}
+
+pub(super) async fn execute_tool_inner(
+    state: Arc<AppState>,
+    tool: &str,
+    args: &Value,
+    query_world: Option<&str>,
+) -> Result<Value, String> {
+    let arg_world = args.get("world_id").and_then(|v| v.as_str()).or(query_world);
+    let agent_id = args.get("agent_id").and_then(|v| v.as_str());
+
+    match tool {
+        "ouranix_template" => tool_template::handle_template(state, args, arg_world, agent_id).await,
+        "ouranix_capture_camera" => tool_camera::handle_capture_camera(state, args, arg_world).await,
+        _ if dispatch_build::handles(tool) => {
+            dispatch_build::dispatch(state, tool, args, arg_world, agent_id).await
+        }
+        _ if dispatch_io::handles(tool) => {
+            dispatch_io::dispatch(state, tool, args, arg_world, agent_id).await
+        }
+        _ => Err(protocol::suggest_similar_tools(tool)),
+    }
+}

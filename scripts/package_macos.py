@@ -254,6 +254,10 @@ def main() -> None:
             os.chmod(dst, 0o755)
 
     shutil.copy2(os.path.join(ROOT, "README.md"), os.path.join(bundle_dir, "README.md"))
+    for doc_fn in ("LICENSE", "SECURITY.md", "CHANGELOG.md"):
+        doc_src = os.path.join(ROOT, doc_fn)
+        if os.path.isfile(doc_src):
+            shutil.copy2(doc_src, os.path.join(bundle_dir, doc_fn))
     with open(os.path.join(bundle_dir, "README_MACOS.txt"), "w", encoding="utf-8") as f:
         f.write(
             f"Ouranos v{args.version} DRM-Free — macOS 通用版 (Apple Silicon M1-M4 + Intel)\n"

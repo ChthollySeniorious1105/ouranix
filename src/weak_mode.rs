@@ -293,8 +293,7 @@ pub fn weak_tools_manifest() -> Value {
                     "world_id": { "type": "string" },
                     "format": { "type": "string", "enum": ["litematic", "world", "mca", "schem", "glb", "html", "blueprint_html"], "default": "litematic" },
                     "name": { "type": "string" },
-                    "mc_version": { "type": "string", "default": "1.21.11" },
-                    "bypass_craft_gate": { "type": "boolean", "default": false }
+                    "mc_version": { "type": "string", "default": "1.21.11" }
                 }
             }
         },
@@ -1489,10 +1488,9 @@ pub fn attach_weak_coach(world: &World, world_id: &str, res: &mut Value) {
     }
 }
 
-pub fn enforce_weak_export_gate(world: &World, world_id: &str, args: &Value) -> Result<(), Value> {
-    if args.get("bypass_craft_gate").and_then(|v| v.as_bool()).unwrap_or(false) {
-        return Ok(());
-    }
+pub fn enforce_weak_export_gate(world: &World, world_id: &str, _args: &Value) -> Result<(), Value> {
+    // Hard quality gate: AI models in Weak Mode CANNOT bypass `audit_craft` via tool parameters.
+    // Human users can always export directly from Artismix Web UI (`/api/export*`) at any time.
     let audit = run_craft_audit(world, &json!({})).unwrap_or_else(|e| json!({ "verdict": "FAIL", "error": e }));
     let verdict = audit.get("verdict").and_then(|v| v.as_str()).unwrap_or("FAIL");
     let coach = build_weak_coach_hint(world, world_id);
@@ -1603,17 +1601,17 @@ mod tests {
                 w.set_id(x, 63, z, grass);
             }
         }
-        let _ = crate::ops::op_build_structure(&mut w, &json!({
+        crate::ops::op_build_structure(&mut w, &json!({
             "kind": "courtyard_wall", "detail_level": "high",
             "cx": 0, "y": 64, "cz": 0, "w": 36, "d": 34, "h": 5,
             "wall": "white_concrete", "pillar": "stripped_spruce_log", "cap": "deepslate_tiles", "foundation": "deepslate_bricks",
             "crenellated": false
-        }));
-        let _ = crate::ops::op_build_structure(&mut w, &json!({
+        })).unwrap();
+        crate::ops::op_build_structure(&mut w, &json!({
             "kind": "hall_box", "detail_level": "high",
             "cx": 0, "y": 64, "cz": -2, "w": 15, "h": 11, "d": 13,
             "wall": "white_concrete", "trim": "stripped_spruce_log", "foundation": "deepslate_bricks"
-        }));
+        })).unwrap();
         let _ = crate::enclosure::build_east_asian_roof(&mut w, &json!({
             "era_profile": "jiangnan_southern", "roof_style": "xieshan",
             "cx": 0, "y": 75, "cz": -2, "rx": 10, "rz": 9, "watertight": true
@@ -1655,5 +1653,20 @@ mod tests {
         }));
         assert_eq!(wh.surface_y(0, 0, None), 64, "Center plaza surface must sit cleanly at y=64");
         assert!(wh.surface_y(24, 0, None) <= 66, "Outer hill slope must slope down from the hilltop plaza, never form a tall volcano rim");
+    }
+
+    #[test]
+    fn test_weak_export_gate_cannot_be_bypassed_by_model_arg() {
+        let manifest_txt = serde_json::to_string(&weak_tools_manifest()).unwrap();
+        assert!(
+            !manifest_txt.contains("bypass_craft_gate"),
+            "Weak tools manifest must NOT expose bypass_craft_gate to AI models!"
+        );
+        let w = test_world();
+        let res = enforce_weak_export_gate(&w, "bypass_attempt_world", &json!({ "bypass_craft_gate": true }));
+        assert!(
+            res.is_err(),
+            "Passing bypass_craft_gate=true must NEVER bypass Weak Mode quality gate!"
+        );
     }
 }

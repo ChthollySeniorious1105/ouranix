@@ -11,5 +11,5 @@ echo   Flagship Override     : http://127.0.0.1:7860/mcp?profile=full
 echo ====================================================================
 echo.
 start "" "http://127.0.0.1:7860/"
-ouranos.exe serve --port 7860 --tcp-port 7861 --profile weak
+ouranos.exe serve --port 7860 --tcp-port 7861 --profile weak %*
 pause

@@ -787,7 +787,7 @@ impl AssetLibrary {
 
     /// Persist a staged World (normalized to origin `[0, 0, 0]`) as a complete library asset:
     /// `<id>.litematic` + `<id>.meta.json` + `<id>.png` isometric thumbnail.
-    fn persist_staged_world(&mut self, staging: &World, params: SaveAssetParams) -> Result<AssetMeta, String> {
+    pub fn persist_staged_world(&mut self, staging: &World, params: SaveAssetParams) -> Result<AssetMeta, String> {
         let occ = staging
             .occupied_bounds()
             .ok_or_else(|| "Cannot save empty asset (zero non-air blocks)".to_string())?;
@@ -928,21 +928,26 @@ impl AssetLibrary {
         Ok(meta)
     }
 
-    /// Save a 3D bounding box `[x0, y0, z0, x1, y1, z1]` directly from a live `World` into the persistent library!
-    pub fn save_from_world(
-        &mut self,
+    /// Extract a 3D bounding box `[x0, y0, z0, x1, y1, z1]` from a live `World` into a self-contained
+    /// staged `World` WITHOUT acquiring any `AssetLibrary` lock! Callers can then drop `world.read()`
+    /// before taking `library.write()` and calling `persist_staged_world(...)` — eliminating ABBA deadlocks
+    /// and keeping disk/thumbnail I/O completely off the world lock.
+    pub fn extract_staged_from_world(
+        assets_dir: &Path,
         world: &World,
         bounds: [i32; 6],
         mut params: SaveAssetParams,
         mods: Option<&ModRegistry>,
-    ) -> Result<AssetMeta, String> {
+    ) -> Result<(World, SaveAssetParams), String> {
         let xa = bounds[0].min(bounds[3]);
         let xb = bounds[0].max(bounds[3]);
         let ya = bounds[1].min(bounds[4]);
         let yb = bounds[1].max(bounds[4]);
         let za = bounds[2].min(bounds[5]);
         let zb = bounds[2].max(bounds[5]);
-        let vol = ((xb - xa + 1) as i64) * ((yb - ya + 1) as i64) * ((zb - za + 1) as i64);
+        let vol = ((xb as i64) - (xa as i64) + 1)
+            .saturating_mul((yb as i64) - (ya as i64) + 1)
+            .saturating_mul((zb as i64) - (za as i64) + 1);
         if vol <= 0 || vol > 4_000_000 {
             return Err(format!("Asset selection volume invalid or too large ({} voxels; max 4M)", vol));
         }
@@ -992,7 +997,7 @@ impl AssetLibrary {
             s.pos[2] -= dz_trim;
         }
 
-        let mut staging = World::new(&self.assets_dir);
+        let mut staging = World::new(assets_dir);
         staging.mc_version = world.mc_version;
         staging.palette.target_version = world.mc_version;
         staging.mod_loader = world.mod_loader.clone();
@@ -1037,7 +1042,20 @@ impl AssetLibrary {
             }
         }
 
-        self.persist_staged_world(&staging, params)
+        Ok((staging, params))
+    }
+
+    /// Save a 3D bounding box `[x0, y0, z0, x1, y1, z1]` directly from a live `World` into the persistent library!
+    pub fn save_from_world(
+        &mut self,
+        world: &World,
+        bounds: [i32; 6],
+        params: SaveAssetParams,
+        mods: Option<&ModRegistry>,
+    ) -> Result<AssetMeta, String> {
+        let (staging, staged_params) =
+            Self::extract_staged_from_world(&self.assets_dir, world, bounds, params, mods)?;
+        self.persist_staged_world(&staging, staged_params)
     }
 
     /// Import raw schematic bytes (`.litematic` / `.schem` / `.schematic` / `.nbt`) into the persistent asset library!

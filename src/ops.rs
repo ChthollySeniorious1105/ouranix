@@ -445,23 +445,57 @@ pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
     crate::ops_gothic::sculpt_organic_sky_crag(world, args)
 }
 
-pub fn op_fill_box(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
+/// Hard safety cap on a single `fill_box` volume to prevent accidental OOM / write-lock freezes
+/// from malformed LLM coordinates (e.g. `x1 = 100_000`). 16M voxels covers a 256×256×244 solid cube.
+pub const MAX_FILL_BOX_VOLUME: i64 = 16_000_000;
+
+fn validate_box_bounds(
+    x0: i32,
+    y0: i32,
+    z0: i32,
+    x1: i32,
+    y1: i32,
+    z1: i32,
+    min_y: i32,
+    max_y: i32,
+) -> Result<(i32, i32, i32, i32, i32, i32, i64), String> {
+    let (ax0, ax1) = (x0.min(x1), x0.max(x1));
+    let (ay0, ay1) = (y0.min(y1), y0.max(y1));
+    let (az0, az1) = (z0.min(z1), z0.max(z1));
+    if ay0 < min_y || ay1 > max_y {
+        return Err(format!(
+            "fill_box Y range [{}..={}] exceeds world vertical limits [{}..={}]",
+            ay0, ay1, min_y, max_y
+        ));
+    }
+    let dx = (ax1 as i64) - (ax0 as i64) + 1;
+    let dy = (ay1 as i64) - (ay0 as i64) + 1;
+    let dz = (az1 as i64) - (az0 as i64) + 1;
+    let vol = dx.saturating_mul(dy).saturating_mul(dz);
+    if vol <= 0 || vol > MAX_FILL_BOX_VOLUME {
+        return Err(format!(
+            "fill_box volume {} ({}×{}×{}) exceeds safety cap of {} blocks; split into smaller regions or check coordinates.",
+            vol, dx, dy, dz, MAX_FILL_BOX_VOLUME
+        ));
+    }
+    Ok((ax0, ax1, ay0, ay1, az0, az1, vol))
+}
+
+pub fn op_fill_box(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)>, String> {
     let x0 = j_i32(args, "x0", 0);
     let y0 = j_i32(args, "y0", 64);
     let z0 = j_i32(args, "z0", 0);
     let x1 = j_i32(args, "x1", x0);
     let y1 = j_i32(args, "y1", y0);
     let z1 = j_i32(args, "z1", z0);
+    let (ax0, ax1, ay0, ay1, az0, az1, vol) =
+        validate_box_bounds(x0, y0, z0, x1, y1, z1, world.min_y_limit, world.max_y_limit)?;
+
     let hollow = j_bool(args, "hollow", false);
     let blk = world.palette.get_or_insert(j_str(args, "block", "stone_bricks"));
     let alt_spec = args.get("alt_block").and_then(|v| v.as_str());
     let alt_id = alt_spec.map(|s| world.palette.get_or_insert(s)).unwrap_or(blk);
     let alt_p = j_f32(args, "alt_prob", 0.0);
-
-    let (ax0, ax1) = (x0.min(x1), x0.max(x1));
-    let (ay0, ay1) = (y0.min(y1), y0.max(y1));
-    let (az0, az1) = (z0.min(z1), z0.max(z1));
-    let vol = ((ax1 - ax0 + 1) as i64 * (ay1 - ay0 + 1) as i64 * (az1 - az0 + 1) as i64).max(0);
 
     world.begin_tx("fill_box", vol > 120_000);
     for x in ax0..=ax1 {
@@ -475,7 +509,7 @@ pub fn op_fill_box(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
             }
         }
     }
-    world.commit_tx()
+    Ok(world.commit_tx())
 }
 
 #[allow(dead_code)]
@@ -762,15 +796,74 @@ pub fn op_set_blocks_with_stats(
 }
 
 /// High-Craft Architectural Structure Builder in Rust!
-/// Supports: plinth, hall_box, cyl_tower, roof_gable, roof_hip, roof_pagoda, roof_dome,
-///           roof_spire, roof_mound, arch_bridge, colonnade, staircase, chimney, gear_wheel,
-///           tree, waterfall, courtyard_wall, mega_spire!
-pub fn op_build_structure(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
-    op_build_structure_with_report(world, args).0
+pub const VALID_BUILD_STRUCTURE_KINDS: &[&str] = &[
+    "site_grounding", "grounding", "cga_facade", "meso_facade", "multi_wing_roof", "valley_roof",
+    "east_asian_roof", "feiyan_roof", "cruciform_xieshan", "chinese_column_grid", "timber_column_grid", "zhuwang",
+    "macro_massing", "greybox_massing", "urban_parcel_fabric", "parcel_fabric", "morphogen_spec", "morphogen",
+    "interior_structure", "auto_interior", "tree", "custom_tree", "botanical_tree",
+    "garden_rock", "taihu_rock", "rockery", "boulder", "waterfall", "cascade_waterfall", "garden_waterfall",
+    "garden_path", "stepping_stones", "winding_path", "garden_bridge", "zigzag_bridge", "timber_bridge",
+    "plinth", "hall_box", "cyl_tower", "roof_gable", "roof_hip", "roof_pagoda", "roof_dome", "roof_spire",
+    "roof_mound", "arch_bridge", "colonnade", "staircase", "chimney", "gear_wheel", "courtyard_wall", "mega_spire",
+    "parametric_roof", "curved_roof", "parametric_vault", "vault", "rose_tracery",
+    "interior_staircase", "spiral_staircase", "switchback_staircase", "roof_truss", "roof_trusses",
+    "lace_spire", "flying_buttress", "gothic_nave", "gothic_portal_facade", "crown_rotunda", "choir_apse",
+    "palace_wing", "rhythm_viaduct", "resonance_plaza", "sky_arc", "glass_shard", "belvedere_shrine",
+    "gondola", "courtyard_planter", "lotus_ring", "winged_finial", "fill_box", "voxel_box", "voxel_ring",
+];
+
+fn edit_distance_str(a: &str, b: &str) -> usize {
+    let ab: Vec<char> = a.chars().collect();
+    let bb: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=bb.len()).collect();
+    let mut curr = vec![0usize; bb.len() + 1];
+    for (i, &ac) in ab.iter().enumerate() {
+        curr[0] = i + 1;
+        for (j, &bc) in bb.iter().enumerate() {
+            let cost = if ac == bc { 0 } else { 1 };
+            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[bb.len()]
 }
 
-pub fn op_build_structure_with_report(world: &mut World, args: &Value) -> (HashSet<(i32, i32)>, Option<Value>) {
-    let kind = j_str(args, "kind", j_str(args, "op", "hall_box")).to_lowercase();
+fn suggest_structure_kind(raw: &str) -> Option<&'static str> {
+    let mut best: Option<(&'static str, usize)> = None;
+    for &cand in VALID_BUILD_STRUCTURE_KINDS {
+        let d = edit_distance_str(raw, cand);
+        if d <= 5 && best.map(|(_, bd)| d < bd).unwrap_or(true) {
+            best = Some((cand, d));
+        }
+    }
+    best.map(|(k, _)| k)
+}
+
+fn unknown_kind_error(kind: &str) -> String {
+    let hint = suggest_structure_kind(kind)
+        .map(|s| format!(" Did you mean '{}'?", s))
+        .unwrap_or_default();
+    format!(
+        "Unknown build_structure kind '{}'.{} Supported primary kinds: hall_box, cyl_tower, plinth, courtyard_wall, colonnade, arch_bridge, staircase, roof_gable, roof_hip, roof_pagoda, roof_dome, roof_spire, parametric_roof, parametric_vault, east_asian_roof, chinese_column_grid, multi_wing_roof, cga_facade, macro_massing, site_grounding, urban_parcel_fabric, morphogen_spec, interior_structure, interior_staircase, roof_truss, tree, garden_rock, waterfall, garden_path, garden_bridge.",
+        kind, hint
+    )
+}
+
+/// Supports: plinth, hall_box, cyl_tower, roof_gable, roof_hip, roof_pagoda, roof_dome,
+///           roof_spire, roof_mound, arch_bridge, colonnade, staircase, chimney, gear_wheel,
+///           tree, waterfall, courtyard_wall, mega_spire, parametric/macro/botanical compilers!
+pub fn op_build_structure(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)>, String> {
+    op_build_structure_with_report(world, args).map(|(dirty, _)| dirty)
+}
+
+pub fn op_build_structure_with_report(
+    world: &mut World,
+    args: &Value,
+) -> Result<(HashSet<(i32, i32)>, Option<Value>), String> {
+    let kind = j_str(args, "kind", j_str(args, "op", "hall_box")).trim().to_lowercase();
+    if !VALID_BUILD_STRUCTURE_KINDS.contains(&kind.as_str()) {
+        return Err(unknown_kind_error(&kind));
+    }
     let massive = matches!(
         kind.as_str(),
         "mega_spire" | "crown_rotunda" | "gothic_nave" | "gothic_portal_facade"
@@ -781,43 +874,60 @@ pub fn op_build_structure_with_report(world: &mut World, args: &Value) -> (HashS
         | "morphogen_spec" | "morphogen"
     );
     world.begin_tx(&format!("build_{}", kind), massive);
-    let report = execute_structure_inner(world, &kind, args);
-    (world.commit_tx(), report)
+    let report = match execute_structure_inner(world, &kind, args) {
+        Ok(rep) => rep,
+        Err(e) => {
+            let _ = world.commit_tx();
+            return Err(e);
+        }
+    };
+    Ok((world.commit_tx(), report))
 }
 
 /// Batch-execute a complete multi-op architectural blueprint in ONE atomic Undo/Redo transaction!
-pub fn op_build_blueprint(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
+pub fn op_build_blueprint(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)>, String> {
     let ops = match args.get("ops").and_then(|v| v.as_array()) {
         Some(a) => a,
-        None => return HashSet::new(),
+        None => return Err("Missing required 'ops' array for ouranos_build_blueprint".to_string()),
     };
-    let title = j_str(args, "title", "blueprint");
-    world.begin_tx(title, ops.len() > 15);
-    for op in ops {
-        let kind = j_str(op, "op", j_str(op, "kind", "")).to_lowercase();
-        if !kind.is_empty() {
-            let _ = execute_structure_inner(world, &kind, op);
+    // Pre-validate every non-empty kind before opening a transaction so unknown kinds fail loudly!
+    for (idx, op) in ops.iter().enumerate() {
+        let kind = j_str(op, "op", j_str(op, "kind", "")).trim().to_lowercase();
+        if kind.is_empty() {
+            return Err(format!("Blueprint ops[{}] is missing 'op'/'kind'", idx));
+        }
+        if !VALID_BUILD_STRUCTURE_KINDS.contains(&kind.as_str()) {
+            return Err(format!("Blueprint ops[{}]: {}", idx, unknown_kind_error(&kind)));
         }
     }
-    world.commit_tx()
+    let title = j_str(args, "title", "blueprint");
+    world.begin_tx(title, ops.len() > 15);
+    for (idx, op) in ops.iter().enumerate() {
+        let kind = j_str(op, "op", j_str(op, "kind", "")).trim().to_lowercase();
+        if let Err(e) = execute_structure_inner(world, &kind, op) {
+            let _ = world.commit_tx();
+            return Err(format!("Blueprint ops[{}] ('{}') failed: {}", idx, kind, e));
+        }
+    }
+    Ok(world.commit_tx())
 }
 
-fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Option<Value> {
+fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Result<Option<Value>, String> {
     match kind {
-        "site_grounding" | "grounding" => return Some(crate::macro_arch::build_site_grounding(world, args)),
-        "cga_facade" | "meso_facade" => return Some(crate::macro_arch::build_cga_facade(world, args)),
-        "multi_wing_roof" | "valley_roof" => return Some(crate::macro_arch::build_multi_wing_roof(world, args)),
-        "east_asian_roof" | "feiyan_roof" | "cruciform_xieshan" => return Some(crate::enclosure::build_east_asian_roof(world, args)),
-        "chinese_column_grid" | "timber_column_grid" | "zhuwang" => return Some(crate::enclosure::build_chinese_column_grid(world, args)),
-        "macro_massing" | "greybox_massing" => return Some(crate::macro_arch::build_macro_massing(world, args)),
-        "urban_parcel_fabric" | "parcel_fabric" => return Some(crate::macro_arch::build_urban_parcel_fabric(world, args)),
-        "morphogen_spec" | "morphogen" => return Some(crate::morphogen::run_morphogen_spec(world, args)),
-        "interior_structure" | "auto_interior" => return Some(crate::arch_geom::build_interior_structure_with_report(world, args)),
-        "tree" | "custom_tree" | "botanical_tree" => return Some(crate::botanical::build_custom_tree_with_report(world, args)),
-        "garden_rock" | "taihu_rock" | "rockery" | "boulder" => return Some(crate::botanical::build_garden_rock_with_report(world, args)),
-        "waterfall" | "cascade_waterfall" | "garden_waterfall" => return Some(crate::botanical::build_waterfall_with_report(world, args)),
-        "garden_path" | "stepping_stones" | "winding_path" => return Some(crate::botanical::build_garden_path_with_report(world, args)),
-        "garden_bridge" | "zigzag_bridge" | "timber_bridge" => return Some(crate::botanical::build_garden_bridge_with_report(world, args)),
+        "site_grounding" | "grounding" => return Ok(Some(crate::macro_arch::build_site_grounding(world, args))),
+        "cga_facade" | "meso_facade" => return Ok(Some(crate::macro_arch::build_cga_facade(world, args))),
+        "multi_wing_roof" | "valley_roof" => return Ok(Some(crate::macro_arch::build_multi_wing_roof(world, args))),
+        "east_asian_roof" | "feiyan_roof" | "cruciform_xieshan" => return Ok(Some(crate::enclosure::build_east_asian_roof(world, args))),
+        "chinese_column_grid" | "timber_column_grid" | "zhuwang" => return Ok(Some(crate::enclosure::build_chinese_column_grid(world, args))),
+        "macro_massing" | "greybox_massing" => return Ok(Some(crate::macro_arch::build_macro_massing(world, args))),
+        "urban_parcel_fabric" | "parcel_fabric" => return Ok(Some(crate::macro_arch::build_urban_parcel_fabric(world, args))),
+        "morphogen_spec" | "morphogen" => return Ok(Some(crate::morphogen::run_morphogen_spec(world, args))),
+        "interior_structure" | "auto_interior" => return Ok(Some(crate::arch_geom::build_interior_structure_with_report(world, args))),
+        "tree" | "custom_tree" | "botanical_tree" => return Ok(Some(crate::botanical::build_custom_tree_with_report(world, args))),
+        "garden_rock" | "taihu_rock" | "rockery" | "boulder" => return Ok(Some(crate::botanical::build_garden_rock_with_report(world, args))),
+        "waterfall" | "cascade_waterfall" | "garden_waterfall" => return Ok(Some(crate::botanical::build_waterfall_with_report(world, args))),
+        "garden_path" | "stepping_stones" | "winding_path" => return Ok(Some(crate::botanical::build_garden_path_with_report(world, args))),
+        "garden_bridge" | "zigzag_bridge" | "timber_bridge" => return Ok(Some(crate::botanical::build_garden_bridge_with_report(world, args))),
         _ => {}
     }
     match kind {
@@ -873,10 +983,12 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Optio
             let x1 = j_i32(args, "x1", x0);
             let y1 = j_i32(args, "y1", y0);
             let z1 = j_i32(args, "z1", z0);
+            let (ax0, ax1, ay0, ay1, az0, az1, _) =
+                validate_box_bounds(x0, y0, z0, x1, y1, z1, world.min_y_limit, world.max_y_limit)?;
             let bid = world.palette.get_or_insert(j_str(args, "block", "stone_bricks"));
-            for x in x0.min(x1)..=x0.max(x1) {
-                for y in y0.min(y1)..=y0.max(y1) {
-                    for z in z0.min(z1)..=z0.max(z1) {
+            for x in ax0..=ax1 {
+                for y in ay0..=ay1 {
+                    for z in az0..=az1 {
                         world.set_id(x, y, z, bid);
                     }
                 }
@@ -884,10 +996,10 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Optio
         }
         "voxel_ring" => {
             let cx = j_i32(args, "cx", 0);
-            let cy = j_i32(args, "cy", 80);
+            let cy = j_i32(args, "cy", 80).clamp(world.min_y_limit, world.max_y_limit);
             let cz = j_i32(args, "cz", 0);
-            let r = j_f32(args, "r", 10.0).max(2.0);
-            let th = j_f32(args, "thickness", 1.2);
+            let r = j_f32(args, "r", 10.0).clamp(2.0, 256.0);
+            let th = j_f32(args, "thickness", 1.2).clamp(0.5, 32.0);
             let bid = world.palette.get_or_insert(j_str(args, "block", "sea_lantern"));
             let ri = (r + th).ceil() as i32 + 1;
             for dx in -ri..=ri {
@@ -898,9 +1010,9 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Optio
                 }
             }
         }
-        _ => {}
+        _ => return Err(unknown_kind_error(kind)),
     }
-    None
+    Ok(None)
 }
 
 fn build_plinth(world: &mut World, args: &Value) {
@@ -2633,4 +2745,106 @@ pub fn op_scatter_forest(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
         placed += 1;
     }
     world.commit_tx()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::path::Path;
+
+    fn test_world() -> World {
+        World::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").as_path())
+    }
+
+    #[test]
+    fn test_fill_box_valid_solid_and_hollow() {
+        let mut w = test_world();
+        let dirty = op_fill_box(
+            &mut w,
+            &json!({ "x0": 0, "y0": 64, "z0": 0, "x1": 4, "y1": 68, "z1": 4, "block": "stone_bricks", "hollow": true }),
+        )
+        .unwrap();
+        assert!(!dirty.is_empty());
+        assert_eq!(w.palette.vis(w.get_id(0, 64, 0)).base_name, "stone_bricks");
+        assert_eq!(w.get_id(2, 66, 2), 0, "Hollow box interior must remain air");
+    }
+
+    #[test]
+    fn test_fill_box_rejects_excessive_volume_and_overflow() {
+        let mut w = test_world();
+        let err_big = op_fill_box(
+            &mut w,
+            &json!({ "x0": 0, "y0": 64, "z0": 0, "x1": 10000, "y1": 100, "z1": 10000, "block": "stone" }),
+        )
+        .unwrap_err();
+        assert!(err_big.contains("exceeds safety cap"), "Unexpected error: {}", err_big);
+
+        let err_ovf = op_fill_box(
+            &mut w,
+            &json!({ "x0": i32::MIN, "y0": 64, "z0": 0, "x1": i32::MAX, "y1": 70, "z1": 10, "block": "stone" }),
+        )
+        .unwrap_err();
+        assert!(err_ovf.contains("exceeds safety cap"), "Unexpected overflow error: {}", err_ovf);
+
+        let err_y = op_fill_box(
+            &mut w,
+            &json!({ "x0": 0, "y0": 64, "z0": 0, "x1": 2, "y1": 5000, "z1": 2, "block": "stone" }),
+        )
+        .unwrap_err();
+        assert!(err_y.contains("vertical limits"), "Unexpected vertical error: {}", err_y);
+        assert_eq!(w.info().non_air_blocks, 0, "Rejected fill_box must not mutate world");
+    }
+
+    #[test]
+    fn test_build_structure_unknown_kind_returns_error_with_suggestion() {
+        let mut w = test_world();
+        let err = op_build_structure(&mut w, &json!({ "kind": "hal_box", "cx": 0, "y": 64, "cz": 0 })).unwrap_err();
+        assert!(err.contains("Unknown build_structure kind 'hal_box'"), "Err: {}", err);
+        assert!(err.contains("Did you mean 'hall_box'"), "Expected typo suggestion in: {}", err);
+        assert_eq!(w.undo_stack.len(), 0, "Unknown kind must fail before opening an Undo tx");
+
+        // build_structure(kind="fill_box") must also enforce the volume cap!
+        let err_box = op_build_structure(
+            &mut w,
+            &json!({ "kind": "fill_box", "x0": 0, "y0": 64, "z0": 0, "x1": 5000, "y1": 100, "z1": 5000 }),
+        )
+        .unwrap_err();
+        assert!(err_box.contains("exceeds safety cap"), "Err: {}", err_box);
+    }
+
+    #[test]
+    fn test_build_blueprint_rejects_unknown_kind_atomically() {
+        let mut w = test_world();
+        let err = op_build_blueprint(
+            &mut w,
+            &json!({
+                "title": "bad_bp",
+                "ops": [
+                    { "kind": "plinth", "cx": 0, "y": 64, "cz": 0, "w": 8, "d": 8, "h": 2 },
+                    { "kind": "nonexistent_cathedral_xyz", "cx": 0, "y": 66, "cz": 0 }
+                ]
+            }),
+        )
+        .unwrap_err();
+        assert!(err.contains("Unknown build_structure kind"), "Err: {}", err);
+        assert_eq!(w.info().non_air_blocks, 0, "Pre-validation must prevent partial blueprint writes");
+    }
+
+    #[test]
+    fn test_core_ops_structures_build_geometry() {
+        let mut w = test_world();
+        for spec in [
+            json!({ "kind": "plinth", "cx": 0, "y": 60, "cz": 0, "w": 14, "d": 14, "h": 4 }),
+            json!({ "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 12, "h": 8, "d": 10 }),
+            json!({ "kind": "roof_hip", "cx": 0, "y": 72, "cz": 0, "w": 12, "d": 10, "h": 5 }),
+            json!({ "kind": "cyl_tower", "cx": 14, "y": 64, "cz": 0, "r": 4, "h": 12 }),
+            json!({ "kind": "arch_bridge", "cx": 0, "y": 64, "cz": 14, "len": 14, "w": 5, "arch_h": 4 }),
+            json!({ "kind": "courtyard_wall", "cx": 0, "y": 64, "cz": 0, "w": 24, "d": 24, "h": 4 }),
+        ] {
+            let dirty = op_build_structure(&mut w, &spec).unwrap();
+            assert!(!dirty.is_empty(), "Expected non-empty dirty chunks for {}", spec);
+        }
+        assert!(w.info().non_air_blocks > 500);
+    }
 }

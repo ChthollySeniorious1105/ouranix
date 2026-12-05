@@ -2392,3 +2392,43 @@ pub fn build_lotus_ring(world: &mut World, args: &Value) {
         }
     }
 }
+
+#[cfg(test)]
+mod ops_gothic_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn test_world() -> World {
+        let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        World::new(&assets)
+    }
+
+    #[test]
+    fn test_ops_gothic_core_generators_place_geometry() {
+        let mut w = test_world();
+        build_gondola(&mut w, &json!({"cx": 0, "y": 64, "cz": 0, "dir": "x"}));
+        let gondola_blocks = w.info().non_air_blocks;
+        assert!(gondola_blocks > 10, "gondola should place hull & canopy blocks");
+
+        build_courtyard_planter(&mut w, &json!({"cx": 24, "y": 64, "cz": 0, "radius": 4, "scale": 0.8}));
+        let after_planter = w.info().non_air_blocks;
+        assert!(after_planter > gondola_blocks, "courtyard planter should place rim & cherry tree");
+
+        build_lace_spire(&mut w, &json!({"cx": -24, "y_base": 64, "cz": 0, "base_r": 4, "height": 20}));
+        assert!(w.info().non_air_blocks > after_planter + 50, "lace spire should construct tapered tower geometry");
+    }
+
+    #[test]
+    fn test_ops_gothic_lotus_ring_requires_water_surface() {
+        let mut w = test_world();
+        let bw = w.palette.get_or_insert("water");
+        for x in -15..=15 {
+            for z in -15..=15 {
+                w.set_id(x, 62, z, bw);
+            }
+        }
+        let before = w.info().non_air_blocks;
+        build_lotus_ring(&mut w, &json!({"cx": 0, "cz": 0, "water_y": 62, "r_min": 6.0, "count": 8}));
+        assert!(w.info().non_air_blocks > before, "lotus ring should place glowing lotus pads on water");
+    }
+}

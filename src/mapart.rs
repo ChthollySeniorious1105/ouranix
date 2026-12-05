@@ -254,7 +254,7 @@ fn nearest_entry(pal: &[ActiveEntry], r: f32, g: f32, b: f32) -> usize {
 }
 
 const BAYER4: [[f32; 4]; 4] = [
-    [0.0 / 16.0 - 0.5, 8.0 / 16.0 - 0.5, 2.0 / 16.0 - 0.5, 10.0 / 16.0 - 0.5],
+    [0.0 / 16.0 - 0.5, 0.0, 2.0 / 16.0 - 0.5, 10.0 / 16.0 - 0.5],
     [12.0 / 16.0 - 0.5, 4.0 / 16.0 - 0.5, 14.0 / 16.0 - 0.5, 6.0 / 16.0 - 0.5],
     [3.0 / 16.0 - 0.5, 11.0 / 16.0 - 0.5, 1.0 / 16.0 - 0.5, 9.0 / 16.0 - 0.5],
     [15.0 / 16.0 - 0.5, 7.0 / 16.0 - 0.5, 13.0 / 16.0 - 0.5, 5.0 / 16.0 - 0.5],
@@ -716,4 +716,59 @@ pub fn build_mapart_in_world(
         elapsed_ms: t0.elapsed().as_millis() as u64,
     };
     Ok((rep, dirty, removed_chunks))
+}
+
+#[cfg(test)]
+mod mapart_tests {
+    use super::*;
+
+    fn make_test_png_bytes() -> Vec<u8> {
+        let mut img: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::new(16, 16);
+        for y in 0..16 {
+            for x in 0..16 {
+                let r = if x < 8 { 220 } else { 40 };
+                let g = if y < 8 { 180 } else { 80 };
+                let b = 120;
+                img.put_pixel(x, y, Rgba([r, g, b, 255]));
+            }
+        }
+        let mut out = Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(img)
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn test_snap_map_grid_aligns_to_vanilla_128_stride() {
+        assert_eq!(snap_map_grid(0), -64);
+        assert_eq!(snap_map_grid(-64), -64);
+        assert_eq!(snap_map_grid(64), 64);
+        assert_eq!(snap_map_grid(127), 64);
+        assert_eq!(snap_map_grid(-65), -192);
+    }
+
+    #[test]
+    fn test_mapart_preview_and_world_build_flat() {
+        let png = make_test_png_bytes();
+        let cfg = MapArtConfig {
+            maps_x: 1,
+            maps_z: 1,
+            mode: "flat".to_string(),
+            dither: "none".to_string(),
+            preset: "concrete_terracotta".to_string(),
+            ..MapArtConfig::default()
+        };
+        let preview = preview_mapart(&png, &cfg).expect("preview_mapart should succeed");
+        assert_eq!(preview.width_blocks, 128);
+        assert_eq!(preview.depth_blocks, 128);
+        assert!(preview.total_blocks >= 128 * 128);
+        assert!(!preview.preview_png_b64.is_empty());
+
+        let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        let (rep, dirty, _) = build_mapart_in_world(&mut w, &png, &cfg, "mapart_test").expect("build_mapart should succeed");
+        assert!(rep.dirty_chunks > 0 && !dirty.is_empty());
+        assert!(w.info().non_air_blocks >= 128 * 128);
+    }
 }

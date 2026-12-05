@@ -11,13 +11,14 @@ use crate::projects::{now_unix, sanitize_world_id, WorkflowEntry, WorkflowManage
 use crate::resolve::resolve_world;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{FutureExt, SinkExt, StreamExt};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -114,6 +115,11 @@ pub struct AppState {
     pub web_dir: PathBuf,
     pub port: u16,
     pub tcp_port: u16,
+    /// Explicit opt-in switch (`--allow-remote`) for non-local LAN/WAN access.
+    /// Default `false`: strictly rejects non-local `Host` (DNS rebinding) & cross-site browser `Origin` headers.
+    pub allow_remote: bool,
+    /// Optional shared secret (`--auth-token` / `OURANOS_AUTH_TOKEN`) required for HTTP/MCP/WS/TCP when set.
+    pub auth_token: Option<String>,
 }
 
 pub fn broadcast_workflow_dirty(
@@ -294,7 +300,243 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/config", get(api_get_config).post(api_set_config))
         .route("/api/audit/run", post(api_audit_run))
         .route("/api/download/{filename}", get(api_download))
+        .layer(middleware::from_fn_with_state(state.clone(), security_and_cors_middleware))
+        .layer(middleware::from_fn(catch_panic_middleware))
         .with_state(state)
+}
+
+/// Extract bare hostname from a `Host` header value (handles `127.0.0.1:7860`, `localhost`, `[::1]:7860`).
+pub(crate) fn extract_host_name(raw_host: &str) -> String {
+    let trimmed = raw_host.trim();
+    if let Some(rest) = trimmed.strip_prefix('[') {
+        if let Some(end) = rest.find(']') {
+            return rest[..end].to_ascii_lowercase();
+        }
+    }
+    trimmed
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+}
+
+/// Extract bare hostname from an HTTP `Origin` header value (`http://localhost:7860` -> `localhost`).
+pub(crate) fn extract_origin_host(raw_origin: &str) -> Option<String> {
+    let trimmed = raw_origin.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("null") {
+        return None;
+    }
+    let after_scheme = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))?;
+    let authority = after_scheme.split('/').next().unwrap_or("");
+    let host = extract_host_name(authority);
+    if host.is_empty() {
+        None
+    } else {
+        Some(host)
+    }
+}
+
+pub(crate) fn is_local_hostname(host: &str) -> bool {
+    matches!(host, "127.0.0.1" | "localhost" | "::1")
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (&x, &y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn extract_query_param(query: &str, key: &str) -> Option<String> {
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == key && !v.is_empty() {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn extract_cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
+    for part in raw.split(';') {
+        if let Some((k, v)) = part.trim().split_once('=') {
+            if k.trim() == name && !v.trim().is_empty() {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+fn request_has_valid_token(headers: &HeaderMap, query: Option<&str>, expected: &str) -> bool {
+    if let Some(auth) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
+        if let Some(tok) = auth.trim().strip_prefix("Bearer ").or_else(|| auth.trim().strip_prefix("bearer ")) {
+            if constant_time_eq(tok.trim(), expected) {
+                return true;
+            }
+        }
+    }
+    if let Some(tok) = headers.get("x-ouranos-token").and_then(|v| v.to_str().ok()) {
+        if constant_time_eq(tok.trim(), expected) {
+            return true;
+        }
+    }
+    if let Some(q) = query {
+        if let Some(tok) = extract_query_param(q, "token") {
+            if constant_time_eq(&tok, expected) {
+                return true;
+            }
+        }
+    }
+    if let Some(tok) = extract_cookie_value(headers, "ouranos_token") {
+        if constant_time_eq(&tok, expected) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Global panic-isolation middleware: converts any unexpected handler panic into HTTP 500 JSON
+/// instead of terminating the entire Ouranos server process.
+async fn catch_panic_middleware(req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_string();
+    match std::panic::AssertUnwindSafe(next.run(req)).catch_unwind().await {
+        Ok(resp) => resp,
+        Err(payload) => {
+            let msg = if let Some(s) = payload.downcast_ref::<&str>() {
+                (*s).to_string()
+            } else if let Some(s) = payload.downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "unknown panic payload".to_string()
+            };
+            eprintln!("[Ouranos HTTP PANIC] recovered on {}: {}", path, msg);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({
+                    "ok": false,
+                    "error": format!("Internal server error (recovered from panic): {}", msg)
+                })),
+            )
+                .into_response()
+        }
+    }
+}
+
+async fn drain_small_body(req: Request) {
+    // Drain small request bodies (up to 4 KiB) before returning an early 401/403 so Hyper closes
+    // cleanly with TCP FIN instead of TCP RST on Windows (which can drop the error payload).
+    let _ = axum::body::to_bytes(req.into_body(), 4096).await;
+}
+
+/// Local-only security guard (Host anti-DNS-rebinding + Origin anti-CSRF + dynamic non-wildcard CORS
+/// + optional `--auth-token` gate). Remote access is ONLY permitted when `--allow-remote` is enabled.
+async fn security_and_cors_middleware(
+    State(st): State<Arc<AppState>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let method = req.method().clone();
+    let path = req.uri().path().to_string();
+    let query = req.uri().query().map(|s| s.to_string());
+    let headers = req.headers().clone();
+
+    // 1. Host header check (prevents DNS rebinding attacks against local 127.0.0.1 engine)
+    if !st.allow_remote {
+        if let Some(raw_host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) {
+            let host = extract_host_name(raw_host);
+            if !host.is_empty() && !is_local_hostname(&host) {
+                drain_small_body(req).await;
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({
+                        "ok": false,
+                        "error": format!(
+                            "Blocked non-local Host '{}'. Ouranos defaults to local-only mode; restart with `--allow-remote` to permit remote access.",
+                            raw_host
+                        )
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    // 2. Origin header check (blocks arbitrary external websites from calling local /mcp or /api/*)
+    let incoming_origin = headers
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim().to_string());
+    if let Some(ref orig) = incoming_origin {
+        if !st.allow_remote {
+            let ok_local = extract_origin_host(orig)
+                .map(|h| is_local_hostname(&h))
+                .unwrap_or(false);
+            if !ok_local {
+                drain_small_body(req).await;
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({
+                        "ok": false,
+                        "error": format!(
+                            "Blocked cross-origin browser request from '{}'. Restart with `--allow-remote` to allow non-local origins.",
+                            orig
+                        )
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    // 3. Optional `--auth-token` enforcement on protected routes (preflight OPTIONS passes cleanly)
+    let mut set_auth_cookie: Option<String> = None;
+    if let Some(ref expected_token) = st.auth_token {
+        if !expected_token.is_empty() && method != Method::OPTIONS {
+            let is_public_static = path == "/"
+                || path == "/manual"
+                || path.starts_with("/vendor/")
+                || path.starts_with("/assets/");
+            if is_public_static {
+                if let Some(ref q) = query {
+                    if let Some(tok) = extract_query_param(q, "token") {
+                        if constant_time_eq(&tok, expected_token) {
+                            set_auth_cookie = Some(tok);
+                        }
+                    }
+                }
+            } else if !request_has_valid_token(&headers, query.as_deref(), expected_token) {
+                drain_small_body(req).await;
+                return (
+                    StatusCode::UNAUTHORIZED,
+                    Json(json!({
+                        "ok": false,
+                        "error": "Unauthorized: missing or invalid Ouranos auth token (supply `Authorization: Bearer <token>`, `X-Ouranos-Token`, or `?token=<token>`)."
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    let mut resp = next.run(req).await;
+    if let Some(tok) = set_auth_cookie {
+        let cookie_val = format!("ouranos_token={}; Path=/; HttpOnly; SameSite=Lax", tok);
+        if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
+            resp.headers_mut().append(header::SET_COOKIE, hv);
+        }
+    }
+    resp
 }
 
 #[derive(Deserialize, Default)]
@@ -2492,8 +2734,8 @@ async fn api_arch_build(
             if args.get("kind").is_none() {
                 args["kind"] = json!(mode);
             }
-            let dirty = crate::ops::op_build_structure(&mut w, &args);
-            Ok((format!("建筑几何求解 {}", mode), dirty, w.undo_stack.len()))
+            crate::ops::op_build_structure(&mut w, &args)
+                .map(|dirty| (format!("建筑几何求解 {}", mode), dirty, w.undo_stack.len()))
         }
     };
     match res {
@@ -2935,16 +3177,33 @@ fn next_mcp_session_id() -> String {
     format!("ouranos-{:x}-{:x}", now_unix(), seq)
 }
 
-fn cors_headers() -> HeaderMap {
+fn cors_headers_for(st: &AppState, req_headers: &HeaderMap) -> HeaderMap {
     let mut h = HeaderMap::new();
-    h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    let incoming_origin = req_headers
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    if let Some(orig) = incoming_origin {
+        let allowed = st.allow_remote
+            || extract_origin_host(orig)
+                .map(|host| is_local_hostname(&host))
+                .unwrap_or(false);
+        if allowed {
+            if let Ok(hv) = HeaderValue::from_str(orig) {
+                h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, hv);
+                h.insert(header::VARY, HeaderValue::from_static("Origin"));
+            }
+        }
+    }
     h.insert(
         header::ACCESS_CONTROL_ALLOW_METHODS,
         HeaderValue::from_static("GET, POST, DELETE, OPTIONS"),
     );
     h.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static("Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, Authorization"),
+        HeaderValue::from_static("Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, Authorization, X-Ouranos-Token"),
     );
     h.insert(
         header::ACCESS_CONTROL_EXPOSE_HEADERS,
@@ -2966,8 +3225,8 @@ impl Drop for SseSessionGuard {
     }
 }
 
-async fn mcp_options_handler() -> Response {
-    (StatusCode::NO_CONTENT, cors_headers()).into_response()
+async fn mcp_options_handler(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    (StatusCode::NO_CONTENT, cors_headers_for(&st, &headers)).into_response()
 }
 
 /// Streamable HTTP `GET /mcp`:
@@ -2975,6 +3234,7 @@ async fn mcp_options_handler() -> Response {
 ///   keep it cleanly alive so strict Streamable HTTP harnesses never log 405 errors.
 /// - Otherwise return human-friendly JSON endpoint discovery listing all 3 transports (`/mcp`, `/sse`, `mcp-stdio`).
 async fn mcp_get_handler(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let ch = cors_headers_for(&st, &headers);
     let accept = headers
         .get(header::ACCEPT)
         .and_then(|v| v.to_str().ok())
@@ -2994,11 +3254,11 @@ async fn mcp_get_handler(State(st): State<Arc<AppState>>, headers: HeaderMap) ->
                 .interval(std::time::Duration::from_secs(15))
                 .text("ping"),
         );
-        return (cors_headers(), sse).into_response();
+        return (ch, sse).into_response();
     }
     (
         StatusCode::OK,
-        cors_headers(),
+        ch,
         Json(json!({
             "name": "ouranos",
             "version": env!("CARGO_PKG_VERSION"),
@@ -3012,6 +3272,8 @@ async fn mcp_get_handler(State(st): State<Arc<AppState>>, headers: HeaderMap) ->
             },
             "protocolVersions": ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"],
             "defaultProfile": crate::weak_mode::default_profile().as_str(),
+            "allowRemote": st.allow_remote,
+            "authRequired": st.auth_token.as_ref().map(|t| !t.is_empty()).unwrap_or(false),
             "toolsCount": 49,
             "weakToolsCount": 13
         })),
@@ -3028,7 +3290,7 @@ async fn mcp_delete_handler(State(st): State<Arc<AppState>>, headers: HeaderMap)
             map.remove(sid);
         }
     }
-    (StatusCode::NO_CONTENT, cors_headers()).into_response()
+    (StatusCode::NO_CONTENT, cors_headers_for(&st, &headers)).into_response()
 }
 
 /// Universal MCP Streamable HTTP (`2025-03-26` / `2025-06-18` / `2025-11-25`) JSON-RPC endpoint
@@ -3040,7 +3302,7 @@ async fn mcp_http_handler(
     headers: HeaderMap,
     Json(req): Json<Value>,
 ) -> Response {
-    let mut h = cors_headers();
+    let mut h = cors_headers_for(&st, &headers);
     let incoming_sid = headers
         .get("mcp-session-id")
         .and_then(|v| v.to_str().ok())
@@ -3101,7 +3363,9 @@ async fn mcp_http_handler(
 async fn mcp_sse_handler(
     State(st): State<Arc<AppState>>,
     Query(q): Query<WorldQuery>,
+    headers: HeaderMap,
 ) -> Response {
+    let ch = cors_headers_for(&st, &headers);
     let sid = next_mcp_session_id();
     let (tx, rx) = mpsc::unbounded_channel::<String>();
     if let Ok(mut map) = st.sse_sessions.write() {
@@ -3136,16 +3400,17 @@ async fn mcp_sse_handler(
             .interval(std::time::Duration::from_secs(15))
             .text("ping"),
     );
-    (cors_headers(), sse).into_response()
+    (ch, sse).into_response()
 }
 
 /// Legacy MCP HTTP+SSE (`2024-11-05`) JSON-RPC POST endpoint (`POST /messages?sessionId=<sid>`).
 async fn mcp_messages_handler(
     State(st): State<Arc<AppState>>,
     Query(q): Query<WorldQuery>,
+    headers: HeaderMap,
     Json(req): Json<Value>,
 ) -> Response {
-    let h = cors_headers();
+    let h = cors_headers_for(&st, &headers);
     let sid = q.session_id.clone();
     let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
         .unwrap_or_else(crate::weak_mode::default_profile);
@@ -4087,6 +4352,7 @@ mod config_tests {
 
 #[cfg(test)]
 mod brush_tests {
+    use super::*;
     #[test]
     fn test_voxel_brush_atomic_undo_and_connected_replace() {
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
@@ -4136,5 +4402,103 @@ mod brush_tests {
         assert_eq!(w.palette.vis(w.get_id(0, 10, 0)).full_spec, "minecraft:oak_stairs[facing=north,half=bottom]");
         assert!(w.redo().is_some());
         assert_eq!(w.palette.vis(w.get_id(0, 10, 0)).full_spec, "minecraft:deepslate_tile_stairs[facing=north,half=bottom]");
+    }
+
+    async fn send_raw_http(addr: std::net::SocketAddr, req: &str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s.write_all(req.as_bytes()).await.unwrap();
+        s.flush().await.unwrap();
+        let mut buf = Vec::new();
+        // On Windows, Hyper may send TCP RST after writing an early 403 response to a POST without draining body.
+        let _ = s.read_to_end(&mut buf).await;
+        String::from_utf8_lossy(&buf).into_owned()
+    }
+
+    fn make_security_state(allow_remote: bool, auth_token: Option<String>, tmp: &std::path::Path) -> Arc<AppState> {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let mods = Arc::new(std::sync::RwLock::new(crate::mods::ModRegistry::init(assets.clone(), tmp.join("mods"))));
+        let lib = Arc::new(std::sync::RwLock::new(crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None)));
+        let wf = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+        Arc::new(AppState {
+            workflows: wf,
+            mods,
+            library: lib,
+            prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+            user_config: Arc::new(std::sync::RwLock::new(OuranosUserConfig::default())),
+            config_path: tmp.join("ouranos_config.json"),
+            sse_sessions: Arc::new(std::sync::RwLock::new(HashMap::new())),
+            studio_jobs: Arc::new(std::sync::RwLock::new(HashMap::new())),
+            assets_dir: assets,
+            exports_dir: tmp.join("exports"),
+            web_dir: root.join("web"),
+            port: 7860,
+            tcp_port: 0,
+            allow_remote,
+            auth_token,
+        })
+    }
+
+    #[tokio::test]
+    async fn test_security_local_only_blocks_cross_origin_and_dns_rebinding_and_no_wildcard_cors() {
+        let tmp = std::env::temp_dir().join(format!("ouranos_sec_local_{}", now_unix()));
+        let st = make_security_state(false, None, &tmp);
+        let app = build_router(st);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        // 1. DNS Rebinding Host header -> 403 Forbidden
+        let r_host = send_raw_http(addr, "GET /mcp HTTP/1.1\r\nHost: evil.attacker.example:7860\r\nConnection: close\r\n\r\n").await;
+        assert!(r_host.starts_with("HTTP/1.1 403"), "Non-local Host must be 403: {}", r_host);
+
+        // 2. Cross-site browser Origin header -> 403 Forbidden
+        let r_orig = send_raw_http(addr, &format!("POST /mcp HTTP/1.1\r\nHost: {}\r\nOrigin: https://evil.example\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}", addr)).await;
+        assert!(r_orig.starts_with("HTTP/1.1 403"), "Cross-site Origin must be 403: {}", r_orig);
+
+        // 3. Legitimate local non-browser MCP client (no Origin) -> 200 OK and NO wildcard `*` CORS!
+        let r_ok = send_raw_http(addr, &format!("GET /mcp HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr)).await;
+        assert!(r_ok.starts_with("HTTP/1.1 200"), "Local GET /mcp must succeed: {}", r_ok);
+        assert!(!r_ok.to_lowercase().contains("access-control-allow-origin: *"), "Must NEVER return wildcard CORS *: {}", r_ok);
+
+        // 4. Local browser Origin preflight -> 204 No Content reflecting exact localhost origin
+        let r_opt = send_raw_http(addr, &format!("OPTIONS /mcp HTTP/1.1\r\nHost: {}\r\nOrigin: http://localhost:7860\r\nConnection: close\r\n\r\n", addr)).await;
+        assert!(r_opt.starts_with("HTTP/1.1 204"), "Local OPTIONS must succeed: {}", r_opt);
+        assert!(r_opt.to_lowercase().contains("access-control-allow-origin: http://localhost:7860"), "Must reflect exact local origin: {}", r_opt);
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_security_allow_remote_and_auth_token_switch() {
+        let tmp = std::env::temp_dir().join(format!("ouranos_sec_remote_{}", now_unix()));
+        let st = make_security_state(true, Some("s3cr3t-tok".to_string()), &tmp);
+        let app = build_router(st);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        // 1. Remote Host + Origin WITHOUT token -> 401 Unauthorized
+        let r_unauth = send_raw_http(addr, "GET /mcp HTTP/1.1\r\nHost: lan-box.internal:7860\r\nOrigin: https://studio.internal\r\nConnection: close\r\n\r\n").await;
+        assert!(r_unauth.starts_with("HTTP/1.1 401"), "Remote without token must be 401: {}", r_unauth);
+
+        // 2. Remote Host + Origin WITH Bearer token -> 200 OK + reflected Origin
+        let r_auth = send_raw_http(addr, "GET /mcp HTTP/1.1\r\nHost: lan-box.internal:7860\r\nOrigin: https://studio.internal\r\nAuthorization: Bearer s3cr3t-tok\r\nConnection: close\r\n\r\n").await;
+        assert!(r_auth.starts_with("HTTP/1.1 200"), "Remote with valid Bearer token must succeed: {}", r_auth);
+        assert!(r_auth.to_lowercase().contains("access-control-allow-origin: https://studio.internal"), "Must reflect allowed remote origin: {}", r_auth);
+
+        // 3. Static `/` with `?token=` sets HttpOnly cookie for seamless browser UI auth
+        let r_ui = send_raw_http(addr, "GET /?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
+        assert!(r_ui.starts_with("HTTP/1.1 200"), "Static / with token must succeed: {}", r_ui);
+        assert!(r_ui.to_lowercase().contains("set-cookie: ouranos_token=s3cr3t-tok"), "Must set auth cookie: {}", r_ui);
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

@@ -16,6 +16,7 @@ use crate::mcp::{execute_tool_with_profile, tools_manifest};
 use crate::raycast::{camera_for_named_view, render_camera_png_ex};
 use crate::server::{broadcast_workflow_dirty, AppState};
 use crate::weak_mode::{run_craft_audit, McpProfile};
+use futures_util::FutureExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -168,6 +169,11 @@ async fn handle_tcp_connection(state: Arc<AppState>, stream: TcpStream) {
     let mut lines = BufReader::new(reader).lines();
     let mut session_world: Option<String> = None;
     let mut last_preview_hash: Option<String> = None;
+    let mut session_authed = state
+        .auth_token
+        .as_ref()
+        .map(|t| t.is_empty())
+        .unwrap_or(true);
 
     while let Ok(Some(raw_line)) = lines.next_line().await {
         let trimmed = raw_line.trim();
@@ -188,7 +194,79 @@ async fn handle_tcp_connection(state: Arc<AppState>, stream: TcpStream) {
             continue;
         }
         let resp = match serde_json::from_str::<Value>(trimmed) {
-            Ok(req) => handle_tcp_request(state.clone(), req, &mut session_world, &mut last_preview_hash).await,
+            Ok(req) => {
+                // Enforce optional `--auth-token` on Pure-TCP sessions!
+                if !session_authed {
+                    let expected = state.auth_token.as_deref().unwrap_or("");
+                    let supplied = req
+                        .get("token")
+                        .and_then(|v| v.as_str())
+                        .or_else(|| req.get("args").and_then(|a| a.get("token")).and_then(|v| v.as_str()))
+                        .unwrap_or("");
+                    let ok_tok = !expected.is_empty()
+                        && supplied.len() == expected.len()
+                        && supplied.bytes().zip(expected.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0;
+                    if ok_tok {
+                        session_authed = true;
+                        if req.get("op").and_then(|v| v.as_str()) == Some("auth") {
+                            let ok_resp = json!({
+                                "contract": "receipt.v2",
+                                "id": req.get("id").cloned().unwrap_or(Value::Null),
+                                "op": "auth",
+                                "ok": true,
+                                "verdict": "pass",
+                                "summary": "TCP session authenticated.",
+                                "top_defects": [],
+                                "next": []
+                            });
+                            let _ = writer.write_all(format!("{}\n", ok_resp).as_bytes()).await;
+                            let _ = writer.flush().await;
+                            continue;
+                        }
+                    } else {
+                        let unauth = json!({
+                            "contract": "receipt.v2",
+                            "id": req.get("id").cloned().unwrap_or(Value::Null),
+                            "op": req.get("op").and_then(|v| v.as_str()).unwrap_or("unknown"),
+                            "ok": false,
+                            "verdict": "fail",
+                            "summary": "Unauthorized TCP frame: send `{\"op\":\"auth\",\"token\":\"<OURANOS_AUTH_TOKEN>\"}` or include `\"token\"` in your frame.",
+                            "top_defects": [{"code": "UNAUTHORIZED", "fix_hint": "Supply valid --auth-token."}],
+                            "next": []
+                        });
+                        let _ = writer.write_all(format!("{}\n", unauth).as_bytes()).await;
+                        let _ = writer.flush().await;
+                        continue;
+                    }
+                }
+                // Panic isolation: catch any unexpected panic inside a TCP op instead of terminating the daemon!
+                let req_id = req.get("id").cloned().unwrap_or(Value::Null);
+                let req_op = req.get("op").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
+                let fut = handle_tcp_request(state.clone(), req, &mut session_world, &mut last_preview_hash);
+                match std::panic::AssertUnwindSafe(fut).catch_unwind().await {
+                    Ok(v) => v,
+                    Err(payload) => {
+                        let msg = if let Some(s) = payload.downcast_ref::<&str>() {
+                            (*s).to_string()
+                        } else if let Some(s) = payload.downcast_ref::<String>() {
+                            s.clone()
+                        } else {
+                            "unknown panic payload".to_string()
+                        };
+                        eprintln!("[Ouranos TCP PANIC] recovered on op '{}': {}", req_op, msg);
+                        json!({
+                            "contract": "receipt.v2",
+                            "id": req_id,
+                            "op": req_op,
+                            "ok": false,
+                            "verdict": "fail",
+                            "summary": format!("Internal error (recovered from panic): {}", msg),
+                            "top_defects": [{"code": "INTERNAL_PANIC_RECOVERED", "fix_hint": "Check arguments and retry."}],
+                            "next": []
+                        })
+                    }
+                }
+            }
             Err(e) => json!({
                 "contract": "receipt.v2",
                 "ok": false,
@@ -2187,6 +2265,8 @@ mod tests {
             web_dir: root.join("web"),
             port: 7860,
             tcp_port: 7861,
+            allow_remote: false,
+            auth_token: None,
         })
     }
 
@@ -2307,5 +2387,73 @@ mod tests {
 
         drop(w);
         let _ = srv.await;
+    }
+
+    #[tokio::test]
+    async fn test_tcp_weak_auth_token_enforcement() {
+        let tmp = std::env::temp_dir().join(format!("ouranos_tcp_auth_{}", crate::projects::now_unix()));
+        let base = make_test_state();
+        let st = Arc::new(AppState {
+            workflows: crate::projects::WorkflowManager::init(base.assets_dir.clone(), tmp.join("projects"), base.mods.clone()),
+            mods: base.mods.clone(),
+            library: base.library.clone(),
+            prompt_perturb: base.prompt_perturb.clone(),
+            user_config: base.user_config.clone(),
+            config_path: tmp.join("config.json"),
+            sse_sessions: base.sse_sessions.clone(),
+            studio_jobs: base.studio_jobs.clone(),
+            assets_dir: base.assets_dir.clone(),
+            exports_dir: tmp.join("exports"),
+            web_dir: base.web_dir.clone(),
+            port: 7860,
+            tcp_port: 7861,
+            allow_remote: true,
+            auth_token: Some("tcp-s3cr3t".to_string()),
+        });
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let st_srv = st.clone();
+        let srv = tokio::spawn(async move {
+            if let Ok((stream, _)) = listener.accept().await {
+                handle_tcp_connection(st_srv, stream).await;
+            }
+        });
+
+        let client = TcpStream::connect(addr).await.unwrap();
+        let (r, mut w) = client.into_split();
+        let mut lines = BufReader::new(r).lines();
+
+        async fn send(
+            w: &mut tokio::net::tcp::OwnedWriteHalf,
+            lines: &mut tokio::io::Lines<BufReader<tokio::net::tcp::OwnedReadHalf>>,
+            v: Value,
+        ) -> Value {
+            let mut s = serde_json::to_string(&v).unwrap();
+            s.push('\n');
+            w.write_all(s.as_bytes()).await.unwrap();
+            w.flush().await.unwrap();
+            let line = lines.next_line().await.unwrap().unwrap();
+            serde_json::from_str(&line).unwrap()
+        }
+
+        // 1. Unauthenticated frame -> UNAUTHORIZED
+        let r1 = send(&mut w, &mut lines, json!({"id": 1, "op": "status"})).await;
+        assert_eq!(r1["ok"], false);
+        assert_eq!(r1["top_defects"][0]["code"], "UNAUTHORIZED");
+
+        // 2. Wrong token -> UNAUTHORIZED
+        let r2 = send(&mut w, &mut lines, json!({"id": 2, "op": "auth", "token": "wrong"})).await;
+        assert_eq!(r2["ok"], false);
+        assert_eq!(r2["top_defects"][0]["code"], "UNAUTHORIZED");
+
+        // 3. Correct token -> pass, then subsequent ops succeed cleanly
+        let r3 = send(&mut w, &mut lines, json!({"id": 3, "op": "auth", "token": "tcp-s3cr3t"})).await;
+        assert_eq!(r3["ok"], true);
+        let r4 = send(&mut w, &mut lines, json!({"id": 4, "op": "ping"})).await;
+        assert_eq!(r4["ok"], true);
+
+        drop(w);
+        let _ = srv.await;
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

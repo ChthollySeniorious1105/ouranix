@@ -1,46 +1,117 @@
-Ouranos Source-Available License
+Ouranos Source-Available No-Sale License (v1.0)
 
 Copyright (c) 2026 ChthollySeniorious1105. All rights reserved.
 
-1. Grant of License (Personal & Educational Use)
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this source code and associated documentation files (the "Software"), to:
-  (a) View, study, and modify the source code;
-  (b) Compile and build the Software from source code solely for your own
-      personal, non-commercial, or educational use;
-  (c) Submit bug reports, patches, and pull requests to the official repository.
+0. Definitions
+For the purposes of this License:
+  (a) "Software" means the Ouranos source code, compiled binaries, scripts,
+      and accompanying documentation created by the copyright holder and
+      distributed under this License, excluding Third-Party Materials (§4)
+      and Output (§3).
+  (b) "Output" means any Minecraft worlds, region files (`.mca`), schematics
+      (`.litematic`, `.schem`), 3D models (`.glb`), blueprint manuals, images,
+      videos, bills of materials, or other creative works generated or edited
+      by a user using the Software.
+  (c) "Free of Charge" means that no mandatory payment, fee, purchase price,
+      subscription, paid membership gate (including paid Discord/community
+      access gates), paid download mirror, or paid bundle/modpack fee is
+      required to obtain, download, or access the Software itself. Optional
+      voluntary donations not tied to obtaining or unlocking access to the
+      Software, and standard non-gating advertising displayed on the same
+      web page, are permitted and do not violate "Free of Charge".
+  (d) "Competing Product or Service" means any standalone or hosted product,
+      software tool, API, cloud/SaaS platform, or managed service whose
+      primary or substantial functionality replicates or directly competes
+      with the Software itself as a voxel/Minecraft map editor, AI MCP/TCP
+      building engine, or 3D architectural studio. Operating a Minecraft
+      server, fulfilling paid architectural or map-building commissions for
+      clients, creating monetized videos/content, or using the Software
+      internally at a studio or company does NOT constitute a Competing
+      Product or Service.
 
-2. Restrictions
-Unless you have obtained a separate written commercial license or purchased an
-official distribution license from the copyright holder, you may NOT:
-  (a) Except as permitted for paid supporters under Section 3, redistribute,
-      sell, rent, lease, sublicense, or otherwise make available publicly any
-      pre-compiled binaries, installers, or executable packages built from
-      this Software (whether built by you or by a third party) to others;
-  (b) Use the Software, or any derivative work based on it, to build or offer
-      a competing commercial product or paid service;
-  (c) Remove, alter, or obscure any copyright, trademark, or license notices
+1. Grant of License (Free Use, Modification & Free Redistribution)
+Subject to the terms and conditions of this License, permission is hereby
+granted, free of charge, to any person or organization obtaining a copy of
+the Software, to:
+  (a) View, study, compile, modify, and use the Software for any lawful
+      purpose — including personal, educational, studio, Minecraft server,
+      and commercial project workflows;
+  (b) Redistribute and share the Software (in source code or compiled binary
+      form, modified or unmodified) strictly Free of Charge, provided that:
+        (i)   You include a copy of this License and keep all original
+              copyright and attribution notices intact in every copy;
+        (ii)  Access to the Software is provided strictly Free of Charge as
+              defined in §0(c); and
+        (iii) If you redistribute modified versions, you clearly state that
+              the files have been modified and do not misrepresent them as
+              official releases from the copyright holder.
+
+2. Restrictions (No Sale & No Competing Offerings)
+Unless you have obtained a separate written commercial license from the
+copyright holder, you may NOT:
+  (a) Sell, resell, rent, lease, sublicense, paywall, or otherwise distribute
+      the Software (in source code, pre-compiled binary, installer, or
+      bundled/packaged form) other than strictly Free of Charge — including
+      selling access via paid mirrors, paid bundles/modpacks, or paid
+      membership gates where payment is required to obtain the Software;
+  (b) Use the Software, or any derivative work based on it, to build, operate,
+      or offer a Competing Product or Service (as defined in §0(d));
+  (c) Remove, alter, or obscure any copyright, license, or attribution notices
       included in the Software.
 
-3. Official Pre-Built Releases
-Official pre-compiled binaries, installers, signed packages, and related
-services are distributed exclusively by the copyright holder through official
-channels under separate purchase terms. Purchasing an official release grants
-you a license to use the pre-built binary in accordance with the purchase terms
-and supports the ongoing development of the Software.
+3. Ownership of Output
+Output created or edited using the Software is NOT part of the Software and
+is NOT governed by this License. As between you and the copyright holder,
+you retain all rights, title, and ownership in your Output (subject to any
+third-party rights in inputs, mods, or assets you supply). You may freely
+use, share, license, or monetize your Output — including for paid building
+commissions, Minecraft servers, media, and commercial projects.
 
-Notwithstanding Section 2(a), paid supporters who have legitimately purchased
-an official release are permitted to privately share that official release
-within a small personal circle of friends for non-commercial personal use
-(no public redistribution, public posting, resale, or commercial use).
+4. Third-Party Materials & Minecraft / Mojang Notice
+This License applies solely to original works authored by the copyright
+holder and does NOT grant any rights to third-party libraries, models, mods,
+resource packs, or game-derived assets (including any Minecraft-derived
+texture atlases or visual assets such as `assets/atlas.png`, which remain
+the property of their respective owners).
 
-4. Contributions
-By submitting a pull request or other contribution to this repository, you
-agree that your contribution is licensed to the copyright holder under the
-terms of this License and may be included in both the source repository and
-official paid releases.
+Ouranos is an independent third-party tool. It is NOT an official Minecraft
+product and is NOT approved by, endorsed by, or associated with Mojang AB or
+Microsoft Corporation. You are solely responsible for complying with the
+Minecraft EULA, Mojang usage guidelines, and all applicable third-party
+licenses when using, compiling, or redistributing any third-party assets.
 
-5. Disclaimer of Warranty & Limitation of Liability
+5. Trademarks
+This License does NOT grant permission to use the trade names, trademarks,
+service marks, or product names of the copyright holder — including "Ouranos"
+and "Artismix" — except as required for reasonable and customary use in
+describing the origin of the Software and reproducing copyright and license
+notices. Modified versions or forks must use a distinct name and must not
+imply official endorsement or affiliation with the copyright holder.
+
+6. Termination & Cure Period
+Your rights under this License terminate automatically if you fail to comply
+with any of its material terms. However, if you cease all violations within
+thirty (30) days after receiving written notice of a first-time breach from
+the copyright holder, your rights under this License are reinstated
+automatically. Termination of your rights does not terminate the licenses
+of downstream third parties who received copies of the Software from you and
+remain in full compliance with this License.
+
+7. Official Releases & Support
+Official pre-compiled releases, packages, and optional support services may
+be distributed by the copyright holder through official channels. Purchasing
+or sponsoring an official release supports ongoing development and does not
+grant rights to resell or commercially redistribute the Software.
+
+8. Contributions
+By submitting a pull request, patch, or other contribution to the official
+repository, you represent that you have the right to submit it and you grant
+the copyright holder a perpetual, worldwide, non-exclusive, royalty-free,
+irrevocable, and sublicensable license to use, reproduce, modify, prepare
+derivative works of, distribute, and relicense your contribution under this
+License as well as under separate commercial or official release licenses.
+
+9. Disclaimer of Warranty & Limitation of Liability
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE

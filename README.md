@@ -1,6 +1,25 @@
-# Ouranos v1.1.4 Pro + Artismix
+# Ouranos v1.2.4 Pro + Artismix
 
-纯原生 Rust + **自动硬件显卡加速（`wgpu` Vulkan/DX12/Metal · Windows & macOS 双端适配）** + **静态 CRT 零运行库依赖** + **DRM-Free 开箱即用完整版**的无限尺寸 Minecraft Java Edition（**`1.20.1` / `1.21.1` / `1.21.11` / `26.3` 多版本适配 + Litematica v7，默认 `1.21.11`**）实时地图编辑器、49 工具多 Agent 并行 MCP 服务端、电影级/原版 GPU 离线渲染工坊与 Artismix 实时 3D 协同视口。
+纯原生 Rust + **自动硬件显卡加速（`wgpu` Vulkan/DX12/Metal · Windows & macOS 双端适配）** + **静态 CRT 零运行库依赖** + **DRM-Free 开箱即用完整版**的无限尺寸 Minecraft Java Edition（**`1.20.1` / `1.21.1` / `1.21.11` / `26.3` 多版本适配 + Litematica v7，默认 `1.21.11`**）实时地图编辑器、49 工具满血 MCP 服务端、弱模型 Pure-TCP 直连引擎（`:7861`）、电影级/原版 GPU 离线渲染工坊与 Artismix 实时 3D 协同视口。
+
+> 📖 **完整使用手册与工程文档**：[Markdown 使用手册 (`docs/Ouranos_v1.2.4_使用手册.md`)](docs/Ouranos_v1.2.4_使用手册.md) ｜ [离线交互 Ore UI 手册 (`docs/Ouranos_v1.2.4_使用手册_OreUI.html`)](docs/Ouranos_v1.2.4_使用手册_OreUI.html) ｜ [安全策略 (`SECURITY.md`)](SECURITY.md) ｜ [架构说明 (`ARCHITECTURE.md`)](ARCHITECTURE.md) ｜ [贡献指南 (`CONTRIBUTING.md`)](CONTRIBUTING.md) ｜ [更新日志 (`CHANGELOG.md`)](CHANGELOG.md)
+>
+> 📜 **许可协议（Source-Available No-Sale）**：本项目采用 [`Ouranos Source-Available No-Sale License`](LICENSE) —— **自由使用（含商业接单、MC 服主与工作室工作流，输出建筑/存档版权归创作者所有）且允许严格免费分发源码与二进制；禁止收费分发/付费门禁/倒卖及用本软件运营竞品服务**。第三方贴图/游戏资产受原权利方与 Minecraft EULA 约束（非 Mojang/Microsoft 官方产品）。
+
+## v1.2.4 Pro 安全与可靠性全面加固 + 弱模型纯 TCP 灵动轮廓引擎（`src/tcp_weak.rs` · `src/weak_mode.rs`）
+- **🛡️ 默认仅限本机访问（防跨站 / DNS Rebinding）+ 显式远程访问开关（`--allow-remote` / `--auth-token`）**：
+  - 默认严格校验 HTTP `Host`（仅允许 `127.0.0.1` / `localhost` / `::1`）与浏览器 `Origin`，移除 `Access-Control-Allow-Origin: *` 通配头，彻底阻断恶意网页跨站驱动本地 MCP；
+  - 需要局域网或远程访问时，启动显式开启 **`ouranos serve --allow-remote`**（默认 `--host 127.0.0.1` 自动升级绑定 `0.0.0.0`），并强烈建议搭配 **`--auth-token <SECRET>`**（或环境变量 `OURANOS_AUTH_TOKEN`），同步保护 `/mcp`、`/sse`、`/api/*`、`/ws` 与 Pure-TCP `:7861`（浏览器访问 `/?token=<SECRET>` 自动种植 `HttpOnly` Cookie 无缝鉴权）。
+- **🔒 内核稳定性与防错加固**：
+  - `fill_box` / `voxel_box` / `replace_blocks` 增加溢出安全体积上限（防异常坐标锁死写锁与 OOM）；
+  - 彻底消除资产库 `save` 与 `paste/scatter` 之间的 `world <-> library` ABBA 锁序反转死锁（磁盘与缩略图 I/O 移出世界锁）；
+  - 切换为 `panic = "unwind"` 并在 HTTP/MCP 与 Pure-TCP 最外层接入全局 Panic 隔离恢复，单次异常绝不导致整服退出；
+  - 未知 `build_structure` `kind` 由静默忽略改为显式报错并附拼写纠偏建议（`Did you mean ...?`）；
+  - 弱模式彻底移除给 AI 暴露的 `bypass_craft_gate` 绕过参数（人工随时可在 Artismix 网页导出）。
+- **🚀 弱模型零 MCP 纯 TCP 灵动轮廓引擎（`tcp://127.0.0.1:7861` + 13 工具 `?profile=weak`）**：
+  - 零硬编码任何建筑风格与样本！提供标准库零依赖 Python SDK（`scripts/ouranos_tcp.py` · `OuranosTCP`）与 `ouranos tcp` CLI，共享实时 Artismix 视口；
+  - 内置纯 CIELAB 色彩和谐求解 `palette_harmony`、`hall_box` 门廊/挑层/阳台灰空间、`sculpt_stream` 贝塞尔水系、`soften_edges` 边缘柔化、修复 `hill` 山顶平台防火山坑、新增 `TERRAIN_OCCLUDING_BUILD` 防埋屋硬门禁与 5 大灵动度指标、3 面板 ASCII 天际线及强抛错 `assert_craft_pass()` + `export(check=True)`。
+- **🧱 Artismix WebGL2 原生 Mojang 3D 烘焙方块模型（v1.2.2+）**：精确渲染砂轮（`grindstone`）、梯子（`ladder`）、甘蔗（`sugar_cane`）、竹子（`bamboo`）等复杂非整块 3D 模型并消除贴面阴影伪影。
 
 ## v1.1.4 Pro 定制树木与自然生态造景引擎（`src/botanical.rs` · 严格保持 49 工具）
 彻底告别传统体素“直棍+球形棒棒糖树”和“矩形直墙瀑布”，全面升级自然配景成片质感：

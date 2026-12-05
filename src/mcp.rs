@@ -2485,11 +2485,21 @@ async fn execute_tool_inner(
                         sockets: parse_sockets(args),
                         trim_air: args.get("trim_air").and_then(|v| v.as_bool()).unwrap_or(true),
                     };
-                    let meta = {
+                    // Lock-order safe (no ABBA deadlock with library->world paths) & disk I/O off world lock!
+                    let (staging, staged_params) = {
                         let w = wf.world.read().unwrap();
                         let mreg = state.mods.read().unwrap();
+                        crate::library::AssetLibrary::extract_staged_from_world(
+                            &state.assets_dir,
+                            &w,
+                            bounds,
+                            params,
+                            Some(&mreg),
+                        )?
+                    };
+                    let meta = {
                         let mut lib = state.library.write().unwrap();
-                        lib.save_from_world(&w, bounds, params, Some(&mreg))?
+                        lib.persist_staged_world(&staging, staged_params)?
                     };
                     notify_library_updated(&state);
                     Ok(text_ok(json!({
@@ -3627,7 +3637,7 @@ async fn execute_tool_inner(
             let dirty = {
                 let mut w = wf.world.write().unwrap();
                 check_agent_region_for_args(&w, args)?;
-                ops::op_fill_box(&mut w, args)
+                ops::op_fill_box(&mut w, args)?
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, "区域体块编辑");
@@ -4078,11 +4088,11 @@ async fn execute_tool_inner(
         }
         "ouranos_build_structure" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("structure").to_string();
+            let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("hall_box").to_string();
             let (dirty, details) = {
                 let mut w = wf.world.write().unwrap();
                 check_agent_region_for_args(&w, args)?;
-                ops::op_build_structure_with_report(&mut w, args)
+                ops::op_build_structure_with_report(&mut w, args)?
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", kind));
@@ -4098,7 +4108,7 @@ async fn execute_tool_inner(
             let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("蓝图建筑").to_string();
             let dirty = {
                 let mut w = wf.world.write().unwrap();
-                ops::op_build_blueprint(&mut w, args)
+                ops::op_build_blueprint(&mut w, args)?
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", title));
@@ -6540,6 +6550,8 @@ mod tests {
                 web_dir: tmp.join("web"),
                 port: 7860,
                 tcp_port: 0,
+                allow_remote: false,
+                auth_token: None,
             });
 
             // 1. Batch JSON-RPC containing notification + initialize (2024-11-05) + resources/list + prompts/list + ping
@@ -6686,6 +6698,8 @@ mod tests {
                 web_dir: tmp.join("web"),
                 port: 7860,
                 tcp_port: 0,
+                allow_remote: false,
+                auth_token: None,
             });
 
             // 1. Unknown tool -> actionable suggestion
@@ -6803,6 +6817,8 @@ mod tests {
                 web_dir: tmp.join("web"),
                 port: 7860,
                 tcp_port: 0,
+                allow_remote: false,
+                auth_token: None,
             });
 
             // 1. Flagship Full profile still returns exact 49 tools & zero _weak_coach!
@@ -6963,6 +6979,96 @@ mod tests {
                 r_exp_ok
             );
 
+            let _ = std::fs::remove_dir_all(&tmp);
+        });
+    }
+
+    #[test]
+    fn test_no_abba_deadlock_concurrent_library_save_and_paste_scatter() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let tmp = std::env::temp_dir().join(format!(
+                "ouranos_abba_test_{}",
+                crate::projects::now_unix()
+            ));
+            let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+            let mods = Arc::new(std::sync::RwLock::new(crate::mods::ModRegistry::init(
+                assets.clone(),
+                tmp.join("mods"),
+            )));
+            let lib = Arc::new(std::sync::RwLock::new(crate::library::AssetLibrary::init(
+                tmp.join("library"),
+                assets.clone(),
+                None,
+            )));
+            let wf = crate::projects::WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+            let st = Arc::new(AppState {
+                workflows: wf,
+                mods,
+                library: lib,
+                prompt_perturb: Arc::new(std::sync::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+                user_config: Arc::new(std::sync::RwLock::new(crate::server::OuranosUserConfig::default())),
+                config_path: tmp.join("ouranos_config.json"),
+                sse_sessions: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
+                studio_jobs: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),
+                assets_dir: assets,
+                exports_dir: tmp.join("exports"),
+                web_dir: tmp.join("web"),
+                port: 7860,
+                tcp_port: 0,
+                allow_remote: false,
+                auth_token: None,
+            });
+
+            // Seed world with a small solid block and save initial asset so paste/scatter has a real target
+            execute_tool(
+                st.clone(),
+                "ouranos_fill_box",
+                &json!({ "world_id": "abba_w", "x0": 0, "y0": 64, "z0": 0, "x1": 3, "y1": 67, "z1": 3, "block": "stone_bricks" }),
+                None,
+            )
+            .await
+            .unwrap();
+            execute_tool(
+                st.clone(),
+                "ouranos_template",
+                &json!({ "world_id": "abba_w", "action": "save", "id": "abba_cube", "bounds": [0, 64, 0, 3, 67, 3] }),
+                None,
+            )
+            .await
+            .unwrap();
+
+            // Hammer save (world.read -> drop -> library.write) AND paste (library.read -> world.write) concurrently!
+            let res = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+                let mut handles = Vec::new();
+                for i in 0..8 {
+                    let s1 = st.clone();
+                    handles.push(tokio::spawn(async move {
+                        let _ = execute_tool(
+                            s1,
+                            "ouranos_template",
+                            &json!({ "world_id": "abba_w", "action": "save", "id": format!("abba_s_{}", i), "bounds": [0, 64, 0, 3, 67, 3] }),
+                            None,
+                        )
+                        .await;
+                    }));
+                    let s2 = st.clone();
+                    handles.push(tokio::spawn(async move {
+                        let _ = execute_tool(
+                            s2,
+                            "ouranos_template",
+                            &json!({ "world_id": "abba_w", "action": "paste", "id": "abba_cube", "x": 10 + i * 5, "y": 64, "z": 0 }),
+                            None,
+                        )
+                        .await;
+                    }));
+                }
+                for h in handles {
+                    h.await.unwrap();
+                }
+            })
+            .await;
+            assert!(res.is_ok(), "Concurrent save + paste timed out (ABBA deadlock regression!)");
             let _ = std::fs::remove_dir_all(&tmp);
         });
     }

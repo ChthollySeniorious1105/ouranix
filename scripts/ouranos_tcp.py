@@ -32,11 +32,13 @@ class OuranosTCP:
         port: int = 7861,
         world: Optional[str] = None,
         timeout: float = 120.0,
+        token: Optional[str] = None,
     ):
         self.host = host
         self.port = int(port)
         self.world = world
         self.timeout = float(timeout)
+        self.token = token
         self._sock: Optional[socket.socket] = None
         self._rfile = None
         self._req_id = 0
@@ -48,6 +50,8 @@ class OuranosTCP:
         s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self._sock = s
         self._rfile = s.makefile("r", encoding="utf-8", newline="\n")
+        if self.token:
+            self.call("auth", {"token": self.token}, check=True)
 
     def close(self) -> None:
         if self._rfile is not None:

@@ -2337,8 +2337,10 @@ fn matches_any_pattern(patterns: &[String], full_spec: &str, base_name: &str) ->
     false
 }
 
+const MAX_BOUNDS_SCAN_VOLUME: i64 = 64_000_000;
+
 fn parse_bounds_args(world: &World, args: &Value) -> Result<(i32, i32, i32, i32, i32, i32), String> {
-    if let Some(arr) = args.get("bounds").and_then(|v| v.as_array()) {
+    let raw = if let Some(arr) = args.get("bounds").and_then(|v| v.as_array()) {
         if arr.len() == 6 {
             let x0 = arr[0].as_i64().unwrap_or(0) as i32;
             let y0 = arr[1].as_i64().unwrap_or(0) as i32;
@@ -2346,23 +2348,35 @@ fn parse_bounds_args(world: &World, args: &Value) -> Result<(i32, i32, i32, i32,
             let x1 = arr[3].as_i64().unwrap_or(0) as i32;
             let y1 = arr[4].as_i64().unwrap_or(0) as i32;
             let z1 = arr[5].as_i64().unwrap_or(0) as i32;
-            return Ok((x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1), z0.min(z1), z0.max(z1)));
+            Some((x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1), z0.min(z1), z0.max(z1)))
+        } else {
+            None
         }
-    }
-    if args.get("x0").is_some() || args.get("x1").is_some() {
+    } else if args.get("x0").is_some() || args.get("x1").is_some() {
         let x0 = j_i32(args, "x0", -32);
         let x1 = j_i32(args, "x1", 32);
         let y0 = j_i32(args, "y0", world.min_y_limit);
         let y1 = j_i32(args, "y1", world.max_y_limit);
         let z0 = j_i32(args, "z0", -32);
         let z1 = j_i32(args, "z1", 32);
-        return Ok((x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1), z0.min(z1), z0.max(z1)));
-    }
-    if let Some(b) = world.info().bounds {
-        Ok((b.min_x, b.max_x, b.min_y, b.max_y, b.min_z, b.max_z))
+        Some((x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1), z0.min(z1), z0.max(z1)))
+    } else if let Some(b) = world.info().bounds {
+        Some((b.min_x, b.max_x, b.min_y, b.max_y, b.min_z, b.max_z))
     } else {
-        Err("World is empty and no bounds (x0..z1) were provided".into())
+        None
+    };
+    let (ax0, ax1, ay0, ay1, az0, az1) =
+        raw.ok_or_else(|| "World is empty and no bounds (x0..z1) were provided".to_string())?;
+    let vol = ((ax1 as i64) - (ax0 as i64) + 1)
+        .saturating_mul((ay1 as i64) - (ay0 as i64) + 1)
+        .saturating_mul((az1 as i64) - (az0 as i64) + 1);
+    if vol <= 0 || vol > MAX_BOUNDS_SCAN_VOLUME {
+        return Err(format!(
+            "Operation bounds volume {} exceeds safety cap of {} voxels; pass smaller explicit bounds.",
+            vol, MAX_BOUNDS_SCAN_VOLUME
+        ));
     }
+    Ok((ax0, ax1, ay0, ay1, az0, az1))
 }
 
 pub fn op_replace_blocks(
@@ -4137,7 +4151,7 @@ pub fn op_survey_map(world: &World, args: &Value) -> Result<Value, String> {
     let mut max_surf_y = i32::MIN;
 
     for gz in 0..grid {
-        let wz = x0 * 0 + z0 + ((gz as f64 + 0.5) * cell_z).floor() as i32;
+        let wz = z0 + ((gz as f64 + 0.5) * cell_z).floor() as i32;
         let wz = wz.clamp(z0, z1);
         for gx in 0..grid {
             let wx = x0 + ((gx as f64 + 0.5) * cell_x).floor() as i32;

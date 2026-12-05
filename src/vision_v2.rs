@@ -1612,3 +1612,45 @@ pub fn colorize_visual_hull(
         }),
     ))
 }
+
+#[cfg(test)]
+mod vision_v2_tests {
+    use super::*;
+
+    #[test]
+    fn test_clean_foreground_mask_removes_small_corner_speckle() {
+        let (w, h) = (32usize, 32usize);
+        let mut raw = vec![false; w * h];
+        // Main architectural silhouette in center (12x16 = 192 px)
+        for y in 8..24 {
+            for x in 10..22 {
+                raw[y * w + x] = true;
+            }
+        }
+        // Tiny 2x2 corner watermark speckle at top-left (4 px)
+        raw[0] = true;
+        raw[1] = true;
+        raw[w] = true;
+        raw[w + 1] = true;
+
+        let cleaned = clean_foreground_mask_components(&raw, w, h);
+        assert!(!cleaned[0] && !cleaned[1], "corner watermark speckle must be removed");
+        assert!(cleaned[16 * w + 16], "main architectural body must be preserved");
+        assert_eq!(mask_bbox(&cleaned, w, h), [10, 8, 21, 23]);
+    }
+
+    #[test]
+    fn test_apply_chromatic_adaptation_preserves_size_and_clamps_rgb() {
+        let mut img = RgbaImage::new(8, 6);
+        for p in img.pixels_mut() {
+            *p = Rgba([100, 120, 200, 255]);
+        }
+        let adapted = apply_chromatic_adaptation(&img, [1.5, 0.5, 2.0]);
+        assert_eq!(adapted.dimensions(), (8, 6));
+        let px = adapted.get_pixel(0, 0).0;
+        assert_eq!(px[0], 150);
+        assert_eq!(px[1], 60);
+        assert_eq!(px[2], 255);
+        assert_eq!(px[3], 255);
+    }
+}

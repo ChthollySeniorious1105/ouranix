@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to **Ouranos** are documented in this file.
+
+## [1.2.4] — Security & Reliability Hardening + Universal Hill-Crest Weak Engine
+
+### Security & Access Control
+- **Local-Only Default Security Guard (`src/server.rs`)**: Added strict `Host` anti-DNS-rebinding verification, cross-site browser `Origin` anti-CSRF blocking, and dynamic non-wildcard CORS (completely removed `Access-Control-Allow-Origin: *`).
+- **Explicit Remote Access Switch (`--allow-remote` & `--auth-token`)**: Added `--allow-remote` (auto-upgrades default `127.0.0.1` bind to `0.0.0.0`) and `--auth-token` / `OURANOS_AUTH_TOKEN` protecting `/mcp`, `/sse`, `/api/*`, `/ws`, and Pure-TCP `:7861` (plus `/?token=` `HttpOnly` cookie convenience for Artismix UI and `token` parameter in `scripts/ouranos_tcp.py` / `ouranos tcp --token`).
+- **Source-Available No-Sale License**: Updated `LICENSE` to `Ouranos Source-Available No-Sale License (v1.0)` — permitting unrestricted use (including commercial commissions & servers with full Output ownership) and strictly free redistribution of source/binaries while prohibiting paid distribution, competing products/services, and trademark misuse, with explicit Minecraft/third-party asset exclusion, 30-day termination cure, and sublicensable contributor grant. Unified all `"Open Source"` branding in startup logs and UI badges to `"Source-Available"`.
+
+### Reliability & Correctness
+- **Bounded Voxel Operations (`src/ops.rs`, `src/ops_geom.rs`)**: Added overflow-safe coordinate validation and volume caps on `fill_box`, `voxel_box`, `voxel_ring`, and `replace_blocks`.
+- **ABBA Deadlock Elimination (`src/library.rs`, `src/mcp.rs`)**: Eliminated lock-order inversion between `ouranos_template(action="save")` and `paste`/`scatter` by snapshotting the staged world and releasing `world`/`mods` locks before acquiring `library.write`.
+- **Panic Isolation (`Cargo.toml`, `src/server.rs`, `src/tcp_weak.rs`)**: Switched release profile from `panic = "abort"` to `panic = "unwind"` and added global panic-recovery middleware on HTTP/MCP and Pure-TCP request handlers.
+- **No Silent Unknown Structure Kinds (`src/ops.rs`)**: Unknown `build_structure` `kind` values now fail loudly before opening an Undo transaction and include Levenshtein typo suggestions (`Did you mean ...?`).
+- **Hardened Weak Export Gate (`src/weak_mode.rs`)**: Removed `bypass_craft_gate` from AI tool schemas and gate enforcement (humans can always export directly from Artismix UI).
+
+### Weak Mode & Geometry
+- **Universal Hill-Crest Terrain & Occlusion Gate**: Fixed `hill` plateau crest depressions, added `TERRAIN_OCCLUDING_BUILD` hard gate, `assert_craft_pass()`, and fail-loud `export(check=True)` in Pure-TCP Weak SDK (`scripts/ouranos_tcp.py`).
+
+### Documentation, CI & Tests
+- Added cross-platform GitHub Actions CI (`.github/workflows/ci.yml`: Windows + macOS `check`, `test`, `clippy`, Python syntax check).
+- Added `SECURITY.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, updated `README.md` to v1.2.4, and shipped full Markdown + Ore UI HTML manuals under `docs/`.
+- Expanded unit & integration test coverage across `server`, `ops`, `ops_gothic`, `mcp`, `weak_mode`, `tcp_weak`, `mapart`, and `vision_v2`.
+
+## [1.2.3] — Alive-Silhouette Weak Engine
+- Added CIELAB `palette_harmony`, `hall_box` porch/jetty/balcony gray-space builders, `sculpt_stream`, `soften_edges`, 5 Liveliness Gates, and 3-panel ASCII skyline preview.
+
+## [1.2.2] — Mojang 3D Baked Models & Pure-TCP Weak Engine (`:7861`)
+- Fixed WebGL2 & raycast rendering for `grindstone`, `ladder`, `sugar_cane`, `bamboo`, and complex non-full blocks.
+- Launched zero-MCP Pure-TCP NDJSON Weak engine (`:7861`) sharing live Artismix 3D viewport state.
+
+## [1.2.1] — Zero-Sample Weak Mode & Material-Neutral Builders
+- Introduced 13-tool Weak Mode (`?profile=weak`), harmonized roof palettes, roof poke-through guard, and `garden_path` roof-protection.
+
+## [1.1.4] — Custom Botanical Trees & Organic Landscape Engine (`src/botanical.rs`)
+- Added 16 true-skeleton tree species, Taihu rockeries, multi-tier waterfalls, garden paths, and bridges while strictly preserving the 49-tool flagship MCP surface.
+
+## [1.1.3] — Semantic Interior Furnishing, Artismix 3D Audit Overlay & Persistent Config
+- Added 6 semantic room furnishing groups, 3D audit defect wireframes with one-click auto-seal, atomic `ouranos_config.json`, and built-in offline Ore UI `/manual`.
+
+## [1.1.2] — Zero-Word-Pool Stochastic Prompt Perturbation & Orthogonal Physical Dice
+- Added default-ON `perturb_prompt` chunk slots, 4D physical coordinate dice with conflict locks, Artismix intensity slider, and seeded MMR `study_cluster`.

@@ -82,6 +82,12 @@ enum Commands {
         /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Artismix 3D state.
         #[arg(long, default_value_t = 7861)]
         tcp_port: u16,
+        /// Explicitly allow non-local (LAN/WAN) access: relaxes Host/Origin local-only guard and auto-binds `0.0.0.0` when `--host` is default `127.0.0.1`. Combine with `--auth-token` for protected remote access.
+        #[arg(long, default_value_t = false)]
+        allow_remote: bool,
+        /// Optional bearer/query/header secret token (`OURANOS_AUTH_TOKEN` env also supported) required on `/mcp`, `/sse`, `/api/*`, `/ws` and Pure-TCP `:7861`.
+        #[arg(long)]
+        auth_token: Option<String>,
     },
     /// Send NDJSON commands directly to the Pure-TCP Weak-Mode engine (default 127.0.0.1:7861) with zero MCP overhead
     Tcp {
@@ -92,6 +98,9 @@ enum Commands {
         /// Optional default world/workflow ID injected into requests missing `world`
         #[arg(long)]
         world: Option<String>,
+        /// Optional auth token (or env `OURANOS_AUTH_TOKEN`) when connecting to a `--auth-token` protected server
+        #[arg(long)]
+        token: Option<String>,
         /// Optional path to an NDJSON file to execute over one persistent TCP session
         #[arg(long)]
         file: Option<PathBuf>,
@@ -273,8 +282,27 @@ async fn main() {
         no_gpu: false,
         profile: "full".to_string(),
         tcp_port: 7861,
+        allow_remote: false,
+        auth_token: None,
     }) {
-        Commands::Serve { port, host, no_gpu, profile, tcp_port } => {
+        Commands::Serve {
+            port,
+            host,
+            no_gpu,
+            profile,
+            tcp_port,
+            allow_remote,
+            auth_token,
+        } => {
+            let effective_host = if allow_remote && host == "127.0.0.1" {
+                "0.0.0.0".to_string()
+            } else {
+                host
+            };
+            let resolved_token = auth_token
+                .or_else(|| std::env::var("OURANOS_AUTH_TOKEN").ok())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
             let def_prof = weak_mode::McpProfile::parse(Some(&profile)).unwrap_or(weak_mode::McpProfile::Full);
             weak_mode::set_default_profile(def_prof);
             let assets_dir = root.join("assets");
@@ -318,12 +346,14 @@ async fn main() {
                 web_dir,
                 port,
                 tcp_port,
+                allow_remote,
+                auth_token: resolved_token.clone(),
             });
 
             // Background Pure-TCP Weak-Mode NDJSON server (shares live AppState & WebSocket 3D viewport)
             if tcp_port > 0 {
                 let state_tcp = state.clone();
-                let host_tcp = host.clone();
+                let host_tcp = effective_host.clone();
                 tokio::spawn(async move {
                     if let Err(e) = tcp_weak::serve_tcp_weak(state_tcp, host_tcp, tcp_port).await {
                         eprintln!("[Ouranos TCP] warning: {}", e);
@@ -344,7 +374,7 @@ async fn main() {
             });
 
             let app = build_router(state);
-            let addr = format!("{}:{}", host, port);
+            let addr = format!("{}:{}", effective_host, port);
             let listener = tokio::net::TcpListener::bind(&addr)
                 .await
                 .unwrap_or_else(|e| panic!("Failed to bind {}: {}", addr, e));
@@ -354,14 +384,21 @@ async fn main() {
                 "CPU Rayon Fallback".to_string()
             };
             let tcp_label = if tcp_port > 0 {
-                format!("tcp://{}:{}", host, tcp_port)
+                format!("tcp://{}:{}", effective_host, tcp_port)
             } else {
                 "DISABLED".to_string()
             };
+            let access_label = match (allow_remote, resolved_token.is_some()) {
+                (false, false) => "Local-Only (strict Host/Origin guard)".to_string(),
+                (false, true) => "Local-Only + Auth-Token".to_string(),
+                (true, false) => "REMOTE ENABLED (--allow-remote, no auth token!)".to_string(),
+                (true, true) => "REMOTE ENABLED (--allow-remote + Auth-Token)".to_string(),
+            };
             println!(
-                "Ouranos v{} Open Source + Artismix running at http://{}/ (MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
+                "Ouranos v{} Source-Available + Artismix running at http://{}/ (Access: {} | MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
                 env!("CARGO_PKG_VERSION"),
                 addr,
+                access_label,
                 addr,
                 addr,
                 tcp_label,
@@ -374,8 +411,12 @@ async fn main() {
             );
             axum::serve(listener, app).await.unwrap();
         }
-        Commands::Tcp { host, port, world, file, cmd } => {
-            if let Err(e) = run_tcp_cli(&host, port, world.as_deref(), file.as_deref(), cmd.as_deref()).await {
+        Commands::Tcp { host, port, world, token, file, cmd } => {
+            let tok = token
+                .or_else(|| std::env::var("OURANOS_AUTH_TOKEN").ok())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            if let Err(e) = run_tcp_cli(&host, port, world.as_deref(), tok.as_deref(), file.as_deref(), cmd.as_deref()).await {
                 eprintln!("[Ouranos TCP CLI] {}", e);
                 std::process::exit(1);
             }
@@ -493,6 +534,7 @@ async fn run_tcp_cli(
     host: &str,
     port: u16,
     world: Option<&str>,
+    token: Option<&str>,
     file: Option<&std::path::Path>,
     cmd: Option<&str>,
 ) -> Result<(), String> {
@@ -506,6 +548,18 @@ async fn run_tcp_cli(
     let (r, mut w) = stream.into_split();
     let mut r_lines = BufReader::new(r).lines();
     let mut stdout = tokio::io::stdout();
+
+    if let Some(tok) = token {
+        let auth_frame = serde_json::json!({ "op": "auth", "token": tok }).to_string();
+        w.write_all(auth_frame.as_bytes()).await.map_err(|e| e.to_string())?;
+        w.write_all(b"\n").await.map_err(|e| e.to_string())?;
+        w.flush().await.map_err(|e| e.to_string())?;
+        if let Ok(Some(resp)) = r_lines.next_line().await {
+            if !resp.contains("\"ok\":true") {
+                return Err(format!("TCP authentication failed: {}", resp));
+            }
+        }
+    }
 
     let send_one = |raw_line: String| {
         let world_opt = world.map(|s| s.to_string());

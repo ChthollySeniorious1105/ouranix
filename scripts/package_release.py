@@ -1567,6 +1567,10 @@ def main() -> None:
         shutil.copy2(tcp_sdk_src, os.path.join(bundle_dir, "ouranos_tcp.py"))
         shutil.copy2(tcp_sdk_src, os.path.join(bundle_dir, "skills", "ouranos_weak", "ouranos_tcp.py"))
     shutil.copy2(os.path.join(ROOT, "README.md"), os.path.join(bundle_dir, "README.md"))
+    for doc_fn in ("LICENSE", "SECURITY.md", "CHANGELOG.md"):
+        doc_src = os.path.join(ROOT, doc_fn)
+        if os.path.isfile(doc_src):
+            shutil.copy2(doc_src, os.path.join(bundle_dir, doc_fn))
 
     for fn in os.listdir(os.path.join(ROOT, "configs")):
         shutil.copy2(os.path.join(ROOT, "configs", fn), os.path.join(bundle_dir, "configs", fn))

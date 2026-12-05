@@ -20,4 +20,4 @@ chmod +x ./ouranos 2>/dev/null || true
   open "http://127.0.0.1:${PORT}/" 2>/dev/null || true
 ) &
 
-exec ./ouranos serve --port "${PORT}" --tcp-port "${TCP_PORT}"
+exec ./ouranos serve --port "${PORT}" --tcp-port "${TCP_PORT}" "$@"

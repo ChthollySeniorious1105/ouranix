@@ -38,11 +38,10 @@ use super::AppState;
 /// Extract bare hostname from a `Host` header value (handles `127.0.0.1:7860`, `localhost`, `[::1]:7860`).
 pub(crate) fn extract_host_name(raw_host: &str) -> String {
     let trimmed = raw_host.trim();
-    if let Some(rest) = trimmed.strip_prefix('[') {
-        if let Some(end) = rest.find(']') {
+    if let Some(rest) = trimmed.strip_prefix('[')
+        && let Some(end) = rest.find(']') {
             return rest[..end].to_ascii_lowercase();
         }
-    }
     trimmed
         .split(':')
         .next()
@@ -87,11 +86,10 @@ pub(super) fn constant_time_eq(a: &str, b: &str) -> bool {
 
 pub(super) fn extract_query_param(query: &str, key: &str) -> Option<String> {
     for pair in query.split('&') {
-        if let Some((k, v)) = pair.split_once('=') {
-            if k == key && !v.is_empty() {
+        if let Some((k, v)) = pair.split_once('=')
+            && k == key && !v.is_empty() {
                 return Some(v.to_string());
             }
-        }
     }
     None
 }
@@ -99,46 +97,37 @@ pub(super) fn extract_query_param(query: &str, key: &str) -> Option<String> {
 pub(super) fn extract_cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
     let raw = headers.get(header::COOKIE)?.to_str().ok()?;
     for part in raw.split(';') {
-        if let Some((k, v)) = part.trim().split_once('=') {
-            if k.trim() == name && !v.trim().is_empty() {
+        if let Some((k, v)) = part.trim().split_once('=')
+            && k.trim() == name && !v.trim().is_empty() {
                 return Some(v.trim().to_string());
             }
-        }
     }
     None
 }
 
 pub(super) fn request_has_valid_token(headers: &HeaderMap, query: Option<&str>, expected: &str) -> bool {
-    if let Some(auth) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
-        if let Some(tok) = auth.trim().strip_prefix("Bearer ").or_else(|| auth.trim().strip_prefix("bearer ")) {
-            if constant_time_eq(tok.trim(), expected) {
+    if let Some(auth) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok())
+        && let Some(tok) = auth.trim().strip_prefix("Bearer ").or_else(|| auth.trim().strip_prefix("bearer "))
+            && constant_time_eq(tok.trim(), expected) {
                 return true;
             }
-        }
-    }
     if let Some(tok) = headers
         .get("x-ouranix-token")
         .or_else(|| headers.get("x-ouranos-token"))
         .and_then(|v| v.to_str().ok())
-    {
-        if constant_time_eq(tok.trim(), expected) {
+        && constant_time_eq(tok.trim(), expected) {
             return true;
         }
-    }
-    if let Some(q) = query {
-        if let Some(tok) = extract_query_param(q, "token") {
-            if constant_time_eq(&tok, expected) {
+    if let Some(q) = query
+        && let Some(tok) = extract_query_param(q, "token")
+            && constant_time_eq(&tok, expected) {
                 return true;
             }
-        }
-    }
     if let Some(tok) = extract_cookie_value(headers, "ouranix_token")
         .or_else(|| extract_cookie_value(headers, "ouranos_token"))
-    {
-        if constant_time_eq(&tok, expected) {
+        && constant_time_eq(&tok, expected) {
             return true;
         }
-    }
     false
 }
 
@@ -197,8 +186,8 @@ pub(super) async fn security_and_cors_middleware(
     let headers = req.headers().clone();
 
     // 1. Host header check (prevents DNS rebinding attacks against local 127.0.0.1 engine)
-    if !st.allow_remote {
-        if let Some(raw_host_val) = headers.get(header::HOST) {
+    if !st.allow_remote
+        && let Some(raw_host_val) = headers.get(header::HOST) {
             let raw_host_opt = raw_host_val.to_str().ok();
             let is_valid_local = raw_host_opt
                 .map(|s| {
@@ -222,7 +211,6 @@ pub(super) async fn security_and_cors_middleware(
                     .into_response();
             }
         }
-    }
 
     // 2. Origin header check (blocks arbitrary external websites from calling /mcp or /api/*)
     // Even with `--allow-remote`, if no `--auth-token` is set we STILL block arbitrary third-party
@@ -271,8 +259,8 @@ pub(super) async fn security_and_cors_middleware(
     }
 
     // 3. Optional `--auth-token` enforcement on protected routes (preflight OPTIONS passes cleanly)
-    if let Some(ref expected_token) = st.auth_token {
-        if !expected_token.is_empty() && method != Method::OPTIONS {
+    if let Some(ref expected_token) = st.auth_token
+        && !expected_token.is_empty() && method != Method::OPTIONS {
             let is_public_static = path == "/"
                 || path == "/manual"
                 || path == "/studio.css"
@@ -284,10 +272,10 @@ pub(super) async fn security_and_cors_middleware(
                 // If user visits `/?token=<SECRET>` (or `/manual?token=<SECRET>`), immediately set
                 // the HttpOnly cookie and issue a 303 redirect stripping `?token=` from the URL bar,
                 // browser history, and Referer header.
-                if (path == "/" || path == "/manual") && method == Method::GET {
-                    if let Some(ref q) = query {
-                        if let Some(tok) = extract_query_param(q, "token") {
-                            if constant_time_eq(&tok, expected_token) {
+                if (path == "/" || path == "/manual") && method == Method::GET
+                    && let Some(ref q) = query
+                        && let Some(tok) = extract_query_param(q, "token")
+                            && constant_time_eq(&tok, expected_token) {
                                 let cookie_val = format!(
                                     "ouranix_token={}; Path=/; HttpOnly; SameSite=Lax",
                                     tok
@@ -306,9 +294,6 @@ pub(super) async fn security_and_cors_middleware(
                                 apply_security_headers(resp.headers_mut());
                                 return resp;
                             }
-                        }
-                    }
-                }
             } else if !request_has_valid_token(&headers, query.as_deref(), expected_token) {
                 drain_small_body(req).await;
                 let mut resp = (
@@ -323,7 +308,6 @@ pub(super) async fn security_and_cors_middleware(
                 return resp;
             }
         }
-    }
 
     let mut resp = next.run(req).await;
     apply_security_headers(resp.headers_mut());
@@ -368,12 +352,11 @@ pub(super) fn cors_headers_for(st: &AppState, req_headers: &HeaderMap) -> Header
                     || (st.allow_remote && !req_host.is_empty() && orig_host == req_host)
             })
             .unwrap_or(false);
-        if allowed {
-            if let Ok(hv) = HeaderValue::from_str(orig) {
+        if allowed
+            && let Ok(hv) = HeaderValue::from_str(orig) {
                 h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, hv);
                 h.insert(header::VARY, HeaderValue::from_static("Origin"));
             }
-        }
     }
     h.insert(
         header::ACCESS_CONTROL_ALLOW_METHODS,

@@ -1,10 +1,10 @@
 """
 Package a clean, 100% offline, portable macOS Universal (Apple Silicon arm64 + Intel x86_64)
-DRM-Free Release bundle of Ouranix Studio with Apple Metal GPU offload.
+Release bundle of Ouranix Studio with Apple Metal GPU offload.
 Produces:
-  - release/Ouranix-v<ver>-macos-universal-drmfree/
-  - release/Ouranix-v<ver>-macos-universal-drmfree.zip
-  - release/SHA256SUMS-macos-drmfree.txt
+  - release/Ouranix-v<ver>-macos-universal/
+  - release/Ouranix-v<ver>-macos-universal.zip
+  - release/SHA256SUMS-macos.txt
 """
 
 from __future__ import annotations
@@ -153,7 +153,7 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
             assert ph["verdict"] == "pass" and len(ph["data"]["wall_ramp"]) == 3
             tf.close()
 
-        print(f"  [MACOS SMOKE TEST] PASS! Universal Metal binary + DRM-FREE UNLOCKED + v{expected_ver} Pure-TCP Weak Engine (:{tcp_port}) + HTTP ?profile=weak (13 tools) + 6 Starter Seeds + 49 MCP tools verified!")
+        print(f"  [MACOS SMOKE TEST] PASS! Universal Metal binary + v{expected_ver} Pure-TCP Weak Engine (:{tcp_port}) + HTTP ?profile=weak (13 tools) + 6 Starter Seeds + 49 MCP tools verified!")
     finally:
         proc.terminate()
         try:
@@ -197,9 +197,8 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Package portable Ouranix macOS Universal DRM-Free Release")
+    parser = argparse.ArgumentParser(description="Package portable Ouranix macOS Universal Release")
     parser.add_argument("--version", default="1.2.6")
-    parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 
     arm_bin = os.path.join(ROOT, "target", "aarch64-apple-darwin", "release", "ouranix")
@@ -208,7 +207,7 @@ def main() -> None:
     assert os.path.isfile(x64_bin), f"Missing x86_64 binary: {x64_bin}"
 
     rel_root = os.path.join(ROOT, "release")
-    bundle_name = f"Ouranix-v{args.version}-macos-universal-drmfree"
+    bundle_name = f"Ouranix-v{args.version}-macos-universal"
     bundle_dir = os.path.join(rel_root, bundle_name)
     if os.path.exists(bundle_dir):
         shutil.rmtree(bundle_dir)
@@ -282,7 +281,7 @@ def main() -> None:
             shutil.copy2(doc_src, os.path.join(bundle_dir, doc_fn))
     with open(os.path.join(bundle_dir, "README_MACOS.txt"), "w", encoding="utf-8") as f:
         f.write(
-            f"Ouranix v{args.version} DRM-Free — macOS 通用版 (Apple Silicon M1-M4 + Intel)\n"
+            f"Ouranix v{args.version} — macOS 通用版 (Apple Silicon M1-M4 + Intel)\n"
             "========================================================================\n\n"
             "1. 首次启动若 macOS 提示“无法验证开发者”，请在终端进入本目录执行一次：\n"
             "     xattr -dr com.apple.quarantine .\n"
@@ -316,7 +315,7 @@ def main() -> None:
     zip_path = os.path.join(rel_root, f"{bundle_name}.zip")
     write_zip_preserving_perms(bundle_dir, rel_root, zip_path)
 
-    sums_path = os.path.join(rel_root, "SHA256SUMS-macos-drmfree.txt")
+    sums_path = os.path.join(rel_root, "SHA256SUMS-macos.txt")
     bin_sha = sha256_file(univ_bin)
     zip_sha = sha256_file(zip_path)
     with open(sums_path, "w", encoding="utf-8") as f:
@@ -325,7 +324,7 @@ def main() -> None:
 
     bin_mb = os.path.getsize(univ_bin) / (1024 * 1024)
     zip_mb = os.path.getsize(zip_path) / (1024 * 1024)
-    print("\nMACOS UNIVERSAL DRM-FREE RELEASE PACKAGED SUCCESSFULLY!")
+    print("\nMACOS UNIVERSAL RELEASE PACKAGED SUCCESSFULLY!")
     print(f"  Universal Bin : {bin_mb:.2f} MB (arm64 + x86_64, Metal + signed)")
     print(f"  Archive ZIP   : {zip_mb:.2f} MB -> {zip_path}")
     print(f"  SHA256 (zip)  : {zip_sha}")

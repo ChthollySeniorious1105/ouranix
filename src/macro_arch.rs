@@ -1355,7 +1355,7 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
         }
         "terrace" => {
             // Multi-tier stepped battered retaining terrace with projecting buttresses & molding
-            let tiers = ((drop / 4).clamp(1, 4)) as i32;
+            let tiers = (drop / 4).clamp(1, 4);
             for t in (0..tiers).rev() {
                 let expand = t; // lower tiers step outward by +1 block per tier!
                 let ty_top = floor_y - t * 4;
@@ -1425,7 +1425,7 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                                 put(world, x, y, z, &pal.wood);
                                 fill_blocks += 1;
                             }
-                            if floor_y - 2 > gy && x + 1 <= x1 {
+                            if floor_y - 2 > gy && x < x1 {
                                 put(world, x + 1, floor_y - 2, z, &pal.fence);
                                 fill_blocks += 1;
                             }
@@ -1702,7 +1702,7 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
         }
         "pa" => {
             // 爬 (Hillside climbing cascade): stepped modular platforms climbing directly up the slope!
-            let steps = ((drop / 3).clamp(2, 5)) as i32;
+            let steps = (drop / 3).clamp(2, 5);
             for s in 0..steps {
                 let sz0 = z0 + (s * d) / steps;
                 let sz1 = if s == steps - 1 { z1 } else { z0 + ((s + 1) * d) / steps - 1 };
@@ -2185,9 +2185,7 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                     for d in d_cur..inner_wall_d {
                         let mat = if vy < base_h {
                             &pal.dark_stone
-                        } else if vy == base_h || vy == base_h + shaft_h - 1 {
-                            &pal.trim
-                        } else if is_outer_corner && (vy % 2 == 0) {
+                        } else if vy == base_h || vy == base_h + shaft_h - 1 || (is_outer_corner && (vy % 2 == 0)) {
                             &pal.trim
                         } else {
                             &pal.pillar
@@ -2225,7 +2223,7 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                             for d in mid_wall_d..inner_wall_d {
                                 set_local(world, u, vy, d, "air");
                             }
-                            if vy >= portal_y0 + 1 && vy <= portal_y0 + portal_h - 2 && glazing_density > 0.15 {
+                            if vy > portal_y0 && vy <= portal_y0 + portal_h - 2 && glazing_density > 0.15 {
                                 set_local(world, u, vy, inner_wall_d, &pal.glass);
                             }
                         }
@@ -2558,13 +2556,12 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
             let mut best_i = usize::MAX;
             let mut best_r = false;
             for (wi, rw) in wings.iter().enumerate() {
-                if let Some((h, is_r)) = rw.eval_height(wx, wz) {
-                    if h > best_h {
+                if let Some((h, is_r)) = rw.eval_height(wx, wz)
+                    && h > best_h {
                         best_h = h;
                         best_i = wi;
                         best_r = is_r;
                     }
-                }
             }
             let idx = gz * gw + gx;
             env_h[idx] = best_h;
@@ -2703,14 +2700,14 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
                 while dx <= rw.x1 - step {
                     for &side_s in &[-1i32, 1i32] {
                         let dz = (rw.z0 + rw.z1) / 2 + side_s * ((rw.z1 - rw.z0) / 3).max(3);
-                        if dz >= min_z + 1 && dz <= max_z - 1 {
+                        if dz > min_z && dz < max_z {
                             let idx = ((dz - min_z) as usize) * gw + (dx - min_x) as usize;
                             if env_wing[idx] == wi && env_h[idx].is_finite() {
                                 let dy = env_h[idx].floor() as i32;
                                 // Compact 3-wide dormer box + pointed cap
                                 for ox in -1..=1 {
                                     for oy in 0..=3 {
-                                        let m = if ox == 0 && oy >= 1 && oy <= 2 { &pal.glass } else { &pal.trim };
+                                        let m = if ox == 0 && (1..=2).contains(&oy) { &pal.glass } else { &pal.trim };
                                         put(world, dx + ox, dy + oy, dz, m);
                                         put(world, dx + ox, dy + oy, dz - side_s, &pal.wall);
                                     }
@@ -3172,13 +3169,12 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
     let mut rng = Rng64::new(seed);
 
     let parse_range = |key: &str, d0: i32, d1: i32| -> (i32, i32) {
-        if let Some(arr) = args.get(key).and_then(|v| v.as_array()) {
-            if arr.len() >= 2 {
+        if let Some(arr) = args.get(key).and_then(|v| v.as_array())
+            && arr.len() >= 2 {
                 let a = arr[0].as_i64().unwrap_or(d0 as i64) as i32;
                 let b = arr[1].as_i64().unwrap_or(d1 as i64) as i32;
                 return (a.min(b), a.max(b));
             }
-        }
         (d0, d1)
     };
     let (pw_min, pw_max) = parse_range("parcel_width_range", 7, 13);
@@ -3190,13 +3186,12 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
     let mut pts: Vec<(f32, f32)> = Vec::new();
     if let Some(arr) = args.get("road_points").and_then(|v| v.as_array()) {
         for p in arr {
-            if let Some(pa) = p.as_array() {
-                if pa.len() >= 2 {
+            if let Some(pa) = p.as_array()
+                && pa.len() >= 2 {
                     let x = pa[0].as_f64().unwrap_or(0.0) as f32;
                     let z = pa[1].as_f64().unwrap_or(0.0) as f32;
                     pts.push((x, z));
                 }
-            }
         }
     }
     if pts.len() < 2 {
@@ -3261,9 +3256,9 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
             while off <= half_rw + 0.01 {
                 let wx = (rx + nx * off).round() as i32;
                 let wz = (rz + nz * off).round() as i32;
-                if paved_xz.insert((wx, wz)) {
-                    if let Some((gy, wat)) = terrain_ground_y(world, wx, wz, None) {
-                        if !wat {
+                if paved_xz.insert((wx, wz))
+                    && let Some((gy, wat)) = terrain_ground_y(world, wx, wz, None)
+                        && !wat {
                             let is_curb = off.abs() >= half_rw - 0.65;
                             let mat = if is_curb {
                                 &base_pal.trim
@@ -3278,8 +3273,6 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                                 put(world, wx, gy + ay, wz, "air");
                             }
                         }
-                    }
-                }
                 off += 0.5;
             }
             // Streetlamp along alternate curbs every 13 blocks
@@ -3425,7 +3418,7 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                             let is_ground = vy <= floor_h;
                             if is_ground && !(in_base_u && in_base_v) {
                                 // Ground floor shop awning overhanging street at vy == floor_h!
-                                if vy == floor_h && in_base_u && lv >= -1.2 && lv < 0.0 {
+                                if vy == floor_h && in_base_u && (-1.2..0.0).contains(&lv) {
                                     let stripe = (lu.floor() as i32) & 1 == 0;
                                     put(world, wx, wy, wz, if stripe { awning_mat } else { &base_pal.awning_b });
                                 }
@@ -3719,7 +3712,7 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
 
     let top_set = |m: &HashMap<u16, usize>| -> HashSet<u16> {
         let mut v: Vec<(u16, usize)> = m.iter().map(|(&k, &c)| (k, c)).collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.sort_by_key(|b| std::cmp::Reverse(b.1));
         v.into_iter().take(4).map(|(k, _)| k).collect()
     };
     let s_base = top_set(&band_mats[0]);
@@ -3873,7 +3866,7 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
     let mut top_mat_set: HashSet<u16> = HashSet::new();
     let roof_y_thresh = oy0 + (h * 45) / 100;
     let mut roof_cells = 0usize;
-    for (_xz, &(ty, tid)) in &top_y_map {
+    for &(ty, tid) in top_y_map.values() {
         if ty >= roof_y_thresh {
             *top_y_hist.entry(ty).or_insert(0) += 1;
             top_mat_set.insert(tid);
@@ -3952,8 +3945,8 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
             "suggested_tool": "ouranix_build_structure(kind='multi_wing_roof', dormer_every=10)"
         }));
     }
-    if let Some(de) = delta_e {
-        if de < 12.0 {
+    if let Some(de) = delta_e
+        && de < 12.0 {
             score -= 8;
             fixes.push(json!({
                 "severity": "warn",
@@ -3962,7 +3955,6 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
                 "suggested_tool": "ouranix_replace_blocks(gradient_mode='baked_ao', macro_painting=true)"
             }));
         }
-    }
     if void_ratio_pct < 18.0 && w.max(d) >= 24 {
         score -= 8;
         fixes.push(json!({

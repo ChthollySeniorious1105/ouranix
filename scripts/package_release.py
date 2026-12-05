@@ -6,8 +6,8 @@ Delegates E2E binary/NBT/MCP/TCP verification to `scripts/e2e_release_suite.py` 
 Agent Skill bundling to `scripts/build_skills.py`.
 
 Produces:
-  - release/Ouranix-v<ver>-win64-drmfree/
-  - release/Ouranix-v<ver>-win64-drmfree.zip
+  - release/Ouranix-v<ver>-win64/
+  - release/Ouranix-v<ver>-win64.zip
   - release/Ouranix-v<ver>-Skill-*.zip / Ouranix-v<ver>-Skills-*.zip
   - release/SHA256SUMS-v<ver>.txt & release/SHA256SUMS.txt
 """
@@ -131,16 +131,15 @@ def write_bundle_zip(bundle_dir: str, rel_root: str, zip_path: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Package portable Ouranix Windows x64 DRM-Free Release")
+    parser = argparse.ArgumentParser(description="Package portable Ouranix Windows x64 Release")
     parser.add_argument("--version", default="1.2.6")
-    parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     parser.add_argument("--skip-smoke", action="store_true", help="Skip E2E smoke test (not recommended for releases)")
     args = parser.parse_args()
 
     assert run_check() == 0, "Skill single-source-of-truth check failed!"
 
     rel_root = os.path.join(ROOT, "release")
-    bundle_name = f"Ouranix-v{args.version}-win64-drmfree"
+    bundle_name = f"Ouranix-v{args.version}-win64"
     bundle_dir = os.path.join(rel_root, bundle_name)
     copy_bundle_files(bundle_dir, args.version)
 
@@ -169,7 +168,7 @@ def main() -> None:
 
     exe_mb = os.path.getsize(os.path.join(bundle_dir, "ouranix.exe")) / (1024 * 1024)
     zip_mb = os.path.getsize(zip_path) / (1024 * 1024)
-    print("\nDRM-FREE RELEASE PACKAGED SUCCESSFULLY!")
+    print("\nWINDOWS RELEASE PACKAGED SUCCESSFULLY!")
     print(f"  Public Binary : {exe_mb:.2f} MB (ouranix.exe, Fat LTO + stripped + static CRT)")
     print(f"  Public ZIP    : {zip_mb:.2f} MB -> {zip_path}")
     print(f"  SHA256 (zip)  : {zip_sha}")

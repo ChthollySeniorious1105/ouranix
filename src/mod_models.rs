@@ -496,7 +496,7 @@ fn parse_elements_array(
                 };
                 let rot_deg = fo.get("rotation").and_then(|v| v.as_i64()).unwrap_or(0);
                 let uv_rot = (((rot_deg / 90) % 4 + 4) % 4) as u8;
-                let tint = fo.get("tintindex").and_then(|v| v.as_i64()).map_or(false, |t| t >= 0);
+                let tint = fo.get("tintindex").and_then(|v| v.as_i64()).is_some_and(|t| t >= 0);
                 let cullface = fo
                     .get("cullface")
                     .and_then(|v| v.as_str())
@@ -885,11 +885,10 @@ pub fn resolve_raw_model(
                 }
             }
         }
-        if elements_json.is_none() {
-            if let Some(arr) = mval.get("elements").and_then(|v| v.as_array()) {
+        if elements_json.is_none()
+            && let Some(arr) = mval.get("elements").and_then(|v| v.as_array()) {
                 elements_json = Some(arr.clone());
             }
-        }
         match mval.get("parent").and_then(|v| v.as_str()) {
             Some(par) => {
                 let (pns, pp) = normalize_res_loc(par, start_ns);
@@ -929,11 +928,10 @@ pub fn resolve_raw_model(
                 }
             }
         }
-    } else if let Some(ref vp) = vanilla_parent {
-        if let Some(syn) = synthesize_vanilla_parent_elements(vp, &merged_tex, start_ns) {
+    } else if let Some(ref vp) = vanilla_parent
+        && let Some(syn) = synthesize_vanilla_parent_elements(vp, &merged_tex, start_ns) {
             all_elements.extend(syn);
         }
-    }
 
     if all_elements.is_empty() && !matches!(vanilla_parent.as_deref(), Some(s) if s.contains("noside")) {
         return None;
@@ -984,11 +982,10 @@ fn resolve_raw_model_with_overrides(
                 }
             }
         }
-        if elements_json.is_none() {
-            if let Some(arr) = mval.get("elements").and_then(|v| v.as_array()) {
+        if elements_json.is_none()
+            && let Some(arr) = mval.get("elements").and_then(|v| v.as_array()) {
                 elements_json = Some(arr.clone());
             }
-        }
         match mval.get("parent").and_then(|v| v.as_str()) {
             Some(par) => {
                 let (pns, pp) = normalize_res_loc(par, start_ns);
@@ -1371,13 +1368,11 @@ impl ModBlockModelDef {
         // Fast-path check: single unrotated uniform FullCube -> let Pass 1 Greedy Meshing handle it!
         if chosen.len() == 1 {
             let mref = chosen[0];
-            if mref.rot_x == 0 && mref.rot_y == 0 {
-                if let Some(cm) = self.models.get(mref.model_idx) {
-                    if cm.is_uniform_full_cube {
+            if mref.rot_x == 0 && mref.rot_y == 0
+                && let Some(cm) = self.models.get(mref.model_idx)
+                    && cm.is_uniform_full_cube {
                         return None;
                     }
-                }
-            }
         }
 
         let mut boxes: Vec<BakedBox> = Vec::new();
@@ -1443,7 +1438,7 @@ mod tests {
 
     fn make_solid_png(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
         let mut buf = vec![0u8; (w * h * 4) as usize];
-        for px in buf.chunks_exact_mut(4) {
+        for px in buf.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&rgba);
         }
         let mut out = Vec::new();
@@ -1481,7 +1476,7 @@ mod tests {
         let mut buf = vec![0u8; 16 * 16 * 4];
         for y in 0..16usize {
             for x in 0..16usize {
-                let border = x < 2 || x >= 14 || y < 2 || y >= 14;
+                let border = !(2..14).contains(&x) || !(2..14).contains(&y);
                 let c = if border {
                     [235, 195, 50, 255]
                 } else {

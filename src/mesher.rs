@@ -23,6 +23,7 @@ fn pack_meta(light: f32, normal_id: u8, is_water: bool, is_emissive: bool) -> u1
 }
 
 #[inline]
+#[allow(clippy::too_many_arguments)]
 fn push_vert16(
     dst: &mut Vec<u16>,
     x_q: u16,
@@ -564,7 +565,8 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                             }
 
                             // 3. Tapered side walls matching exact edge corner heights (h_a, h_b -> 0.0)
-                            let side_defs: [(bool, u8, f32, [[f32; 3]; 4], [[f32; 2]; 4]); 4] = [
+                            type FluidSideDef = (bool, u8, f32, [[f32; 3]; 4], [[f32; 2]; 4]);
+                            let side_defs: [FluidSideDef; 4] = [
                                 (
                                     same_xp || occ_xp, 2, 0.86,
                                     [[1.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, h10, 0.0], [1.0, h11, 1.0]],
@@ -695,7 +697,8 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
 
                         for b in &sub_boxes[..n_boxes] {
                             let [x0, y0, z0, x1, y1, z1] = *b;
-                            let sub_faces: [(bool, u8, u8, f32, [[f32; 3]; 4], [[f32; 2]; 4]); 6] = [
+                            type MeshSubFace = (bool, u8, u8, f32, [[f32; 3]; 4], [[f32; 2]; 4]);
+                            let sub_faces: [MeshSubFace; 6] = [
                                 (y1 >= 0.999 && occ_yp, 0, 0, 1.00, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]),
                                 (y0 <= 0.001 && occ_yn, 1, 2, 0.58, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]),
                                 (x1 >= 0.999 && occ_xp, 2, 1, 0.86, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [[1.0 - z1, 1.0 - y0], [1.0 - z0, 1.0 - y0], [1.0 - z0, 1.0 - y1], [1.0 - z1, 1.0 - y1]]),

@@ -2,7 +2,12 @@
 name = "ouranix"
 version = "1.2.6"
 edition = "2024"
-description = "Ouranix v1.2.6 Pro — Flagship 49-Tool MCP + Alive-Silhouette Pure-TCP Weak Engine (`:7861`) + Local-Only Security & I/O Guard + Priority `client_jars/` & Fallback Studio Modal + Clean-Room Procedural Atlas + Mojang 3D Baked Block Models (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
+license = "AGPL-3.0-or-later"
+description = "Native Rust + wgpu Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7) 3D architectural studio, 49-tool MCP server, Pure-TCP weak-model engine, and local offline renderer"
+
+[lib]
+name = "ouranix"
+path = "src/lib.rs"
 
 [[bin]]
 name = "ouranix"

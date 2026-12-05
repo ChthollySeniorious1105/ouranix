@@ -173,11 +173,10 @@ pub fn block_has_gravity(raw_name: &str) -> bool {
 /// return `(true, Some("chain"))`; genuinely newer blocks (e.g. `chiseled_tuff`, `copper_grate`, `crafter`,
 /// `heavy_core`, `pale_oak_*` in `1.20.1`) return `(false, Some(substitute))`.
 pub fn check_version_compat(id: &str, ver: McVersion) -> (bool, Option<&'static str>) {
-    if let Some((ns, _)) = id.split_once(':') {
-        if ns != "minecraft" {
+    if let Some((ns, _)) = id.split_once(':')
+        && ns != "minecraft" {
             return (true, None);
         }
-    }
     let base = id
         .split('[')
         .next()
@@ -218,11 +217,10 @@ fn file_mtime_stamp(path: &Path) -> u64 {
     }
     if let Ok(m) = fs::metadata(path) {
         h ^= m.len().rotate_left(13);
-        if let Ok(t) = m.modified() {
-            if let Ok(d) = t.duration_since(UNIX_EPOCH) {
+        if let Ok(t) = m.modified()
+            && let Ok(d) = t.duration_since(UNIX_EPOCH) {
                 h ^= d.as_secs().wrapping_mul(0x9e3779b97f4a7c15) ^ (d.subsec_nanos() as u64);
             }
-        }
     }
     h
 }
@@ -402,7 +400,7 @@ fn analyze_tile_rgba(tile: Option<&[u8; 1024]>, fallback_rgb: [u8; 3]) -> (Strin
                 if px == 0 || px == 15 || py == 0 || py == 15 {
                     border_sum += y;
                     border_n += 1;
-                } else if px >= 3 && px <= 12 && py >= 3 && py <= 12 {
+                } else if (3..=12).contains(&px) && (3..=12).contains(&py) {
                     inner_sum += y;
                     inner_n += 1;
                 }
@@ -714,7 +712,7 @@ fn classify_color_tree_path(rgb: [u8; 3], luma: u8, name: &str) -> String {
         } else {
             60.0 * (((rf[0] - rf[1]) / delta) + 4.0)
         };
-        if h >= 18.0 && h < 45.0 {
+        if (18.0..45.0).contains(&h) {
             if sat >= 0.72 && luma >= 55 {
                 "by_color/accent_vivid/yellow_amber".to_string()
             } else if luma >= 66 {
@@ -724,19 +722,19 @@ fn classify_color_tree_path(rgb: [u8; 3], luma: u8, name: &str) -> String {
             } else {
                 "by_color/warm_wood/dark".to_string()
             }
-        } else if h >= 45.0 && h < 72.0 {
+        } else if (45.0..72.0).contains(&h) {
             if name.contains("yellow") || name.contains("amber") || name.contains("honey") || name.contains("sulfur") || name.contains("dandelion") {
                 "by_color/accent_vivid/yellow_amber".to_string()
             } else {
                 "by_color/copper_metal/gold_brass".to_string()
             }
-        } else if h >= 72.0 && h < 155.0 {
+        } else if (72.0..155.0).contains(&h) {
             "by_color/foliage_green".to_string()
-        } else if h >= 155.0 && h < 205.0 {
+        } else if (155.0..205.0).contains(&h) {
             "by_color/copper_metal/oxidized_teal".to_string()
-        } else if h >= 205.0 && h < 258.0 {
+        } else if (205.0..258.0).contains(&h) {
             "by_color/accent_vivid/blue_indigo".to_string()
-        } else if h >= 258.0 && h < 318.0 {
+        } else if (258.0..318.0).contains(&h) {
             "by_color/accent_vivid/purple_magenta".to_string()
         } else if (h < 18.0 || h >= 340.0) && sat < 0.62 {
             "by_color/terracotta_brick".to_string()
@@ -764,17 +762,17 @@ fn color_bucket_matches_rgb(rgb: [u8; 3], bucket: &str) -> bool {
     };
     match bucket {
         "white" | "ivory" => sat < 0.18 && luma >= 0.76,
-        "gray" | "grey" | "silver" | "stone" => sat < 0.20 && luma >= 0.22 && luma < 0.78,
+        "gray" | "grey" | "silver" | "stone" => sat < 0.20 && (0.22..0.78).contains(&luma),
         "black" | "dark" | "obsidian" => luma < 0.24,
-        "brown" | "wood" => sat >= 0.15 && h >= 12.0 && h <= 48.0 && luma < 0.68,
+        "brown" | "wood" => sat >= 0.15 && (12.0..=48.0).contains(&h) && luma < 0.68,
         "red" | "crimson" => sat >= 0.22 && (h < 18.0 || h >= 335.0),
-        "orange" | "copper" => sat >= 0.24 && h >= 16.0 && h < 42.0 && luma >= 0.35,
-        "yellow" | "gold" | "brass" => sat >= 0.24 && h >= 40.0 && h < 72.0 && luma >= 0.45,
-        "green" | "moss" => sat >= 0.18 && h >= 72.0 && h < 158.0,
-        "cyan" | "teal" | "oxidized" => sat >= 0.16 && h >= 152.0 && h < 210.0,
-        "blue" => sat >= 0.20 && h >= 205.0 && h < 260.0,
-        "purple" | "violet" => sat >= 0.18 && h >= 258.0 && h < 305.0,
-        "pink" | "magenta" => sat >= 0.18 && h >= 302.0 && h < 345.0,
+        "orange" | "copper" => sat >= 0.24 && (16.0..42.0).contains(&h) && luma >= 0.35,
+        "yellow" | "gold" | "brass" => sat >= 0.24 && (40.0..72.0).contains(&h) && luma >= 0.45,
+        "green" | "moss" => sat >= 0.18 && (72.0..158.0).contains(&h),
+        "cyan" | "teal" | "oxidized" => sat >= 0.16 && (152.0..210.0).contains(&h),
+        "blue" => sat >= 0.20 && (205.0..260.0).contains(&h),
+        "purple" | "violet" => sat >= 0.18 && (258.0..305.0).contains(&h),
+        "pink" | "magenta" => sat >= 0.18 && (302.0..345.0).contains(&h),
         _ => true,
     }
 }
@@ -908,11 +906,10 @@ pub fn get_or_build_index(
     let cell = CACHED_INDEX.get_or_init(|| RwLock::new(None));
     {
         let g = cell.read();
-        if let Some(ref idx) = *g {
-            if idx.atlas_version == mods.atlas_version && idx.custom_stamp == stamp {
+        if let Some(ref idx) = *g
+            && idx.atlas_version == mods.atlas_version && idx.custom_stamp == stamp {
                 return idx.clone();
             }
-        }
     }
 
     let (ext_patches, ext_stamp) = load_external_patches(assets_dir, library_dir);
@@ -1109,11 +1106,10 @@ pub fn get_or_build_index(
         let mut final_arch = arch.to_string();
         let mut final_non_full = is_non_full_detail;
         if let Some(patch) = ext_patches.get(&full_id) {
-            if let Some(ref nz) = patch.name_zh {
-                if !nz.trim().is_empty() {
+            if let Some(ref nz) = patch.name_zh
+                && !nz.trim().is_empty() {
                     name_zh = nz.clone();
                 }
-            }
             if let Some(ref sa) = patch.shape_archetype {
                 let sa_trim = sa.trim();
                 if !sa_trim.is_empty() && sa_trim != final_arch {
@@ -1635,16 +1631,15 @@ const ARCH_SYNONYM_GROUPS: &[&[&str]] = &[
 pub(crate) fn expand_token_synonyms(tok: &str) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     let is_ascii = tok.is_ascii();
-    if is_ascii {
-        if tok.len() <= 2
+    if is_ascii
+        && (tok.len() <= 2
             || matches!(
                 tok,
                 "the" | "and" | "for" | "with" | "from" | "into" | "onto" | "this" | "that" | "not"
-            )
+            ))
         {
             return out;
         }
-    }
     let tok_stem = if is_ascii && tok.len() >= 4 && tok.ends_with('s') && !tok.ends_with("ss") {
         &tok[..tok.len() - 1]
     } else {
@@ -1735,11 +1730,10 @@ fn entry_matches_non_query_filters(e: &AffordanceEntry, q: &AffordanceQuery) -> 
                 return false;
             }
         }
-        "mod" => {
-            if e.is_vanilla {
+        "mod"
+            if e.is_vanilla => {
                 return false;
             }
-        }
         _ => {}
     }
     if let Some(ref ns) = q.namespace {
@@ -1893,11 +1887,10 @@ fn build_tree_toc(
     };
     let mut children: BTreeMap<String, usize> = BTreeMap::new();
     for (k, vec_ids) in &idx.tree_index {
-        if !prefix.is_empty() {
-            if !k.starts_with(prefix) || k.len() <= prefix.len() || k.as_bytes()[prefix.len()] != b'/' {
+        if !prefix.is_empty()
+            && (!k.starts_with(prefix) || k.len() <= prefix.len() || k.as_bytes()[prefix.len()] != b'/') {
                 continue;
             }
-        }
         let d = k.split('/').filter(|s| !s.is_empty()).count();
         if d == base_depth + 1 {
             let cnt = vec_ids.iter().filter(|i| matched_set.contains(i)).count();
@@ -1963,15 +1956,14 @@ fn run_affordance_pass(
         if let Some(ver) = q.mc_version {
             let (is_compat, sub_opt) = check_version_compat(&e.id, ver);
             if !is_compat {
-                if version_fallbacks.len() < 12 {
-                    if let Some(sub) = sub_opt {
+                if version_fallbacks.len() < 12
+                    && let Some(sub) = sub_opt {
                         version_fallbacks.push(json!({
                             "filtered_block": e.id,
                             "mc_version": ver.as_str(),
                             "version_fallback": format!("minecraft:{}", sub),
                         }));
                     }
-                }
                 continue;
             }
         }
@@ -2450,7 +2442,7 @@ mod tests {
             "Expected progressive relaxation to recover non-empty results"
         );
         assert!(
-            relaxed["relaxed_filters"].as_array().map_or(false, |a| !a.is_empty()),
+            relaxed["relaxed_filters"].as_array().is_some_and(|a| !a.is_empty()),
             "Expected relaxed_filters to report relaxed constraints, got {:?}",
             relaxed
         );
@@ -2532,7 +2524,7 @@ mod tests {
             "MC 1.20.1 query must not recommend copper_grate!"
         );
         assert!(
-            v120["version_fallbacks"].as_array().map_or(false, |a| !a.is_empty()),
+            v120["version_fallbacks"].as_array().is_some_and(|a| !a.is_empty()),
             "Expected version_fallbacks when post-1.20.1 blocks were filtered"
         );
 
@@ -2652,7 +2644,7 @@ mod tests {
         });
         assert!(q_em["returned"].as_u64().unwrap_or(0) >= 10);
         for b in q_em["blocks"].as_array().unwrap() {
-            assert_eq!(b["has_gravity"].as_bool().unwrap_or(true), false);
+            assert!(!b["has_gravity"].as_bool().unwrap_or(true));
         }
 
         // 7. English short stopword guard in expand_token_synonyms ("in" must NOT match railing/window!)

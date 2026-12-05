@@ -107,16 +107,14 @@ impl BrushMask {
 
     /// Evaluate all active mask conditions at voxel `(x, y, z)` with current palette ID `cur_id`.
     pub fn matches(&self, w: &World, x: i32, y: i32, z: i32, cur_id: u16) -> bool {
-        if let Some(lo) = self.min_y {
-            if y < lo {
+        if let Some(lo) = self.min_y
+            && y < lo {
                 return false;
             }
-        }
-        if let Some(hi) = self.max_y {
-            if y > hi {
+        if let Some(hi) = self.max_y
+            && y > hi {
                 return false;
             }
-        }
         if !self.include_blocks.is_empty() {
             if cur_id == 0 {
                 if !self.include_blocks.iter().any(|p| p.trim().eq_ignore_ascii_case("air") || p.trim() == "*") {
@@ -174,16 +172,14 @@ impl BrushMask {
         if (self.min_slope_deg.is_some() || self.max_slope_deg.is_some()) && cur_id != 0 {
             let n = estimate_surface_normal(w, x, y, z);
             let slope_deg = n[1].clamp(-1.0, 1.0).acos().to_degrees();
-            if let Some(lo) = self.min_slope_deg {
-                if slope_deg < lo {
+            if let Some(lo) = self.min_slope_deg
+                && slope_deg < lo {
                     return false;
                 }
-            }
-            if let Some(hi) = self.max_slope_deg {
-                if slope_deg > hi {
+            if let Some(hi) = self.max_slope_deg
+                && slope_deg > hi {
                     return false;
                 }
-            }
         }
         true
     }
@@ -369,11 +365,13 @@ pub(crate) fn place_preserving_state(w: &mut World, cur_id: u16, target_id: u16)
     target_id
 }
 
+pub type BrushApplyOutput = (usize, HashSet<(i32, i32)>, String);
+
 /// Apply an Axiom-Lite 3D Voxel Brush stroke atomically inside a `TxRecord` transaction.
 pub fn apply_voxel_brush_ex(
     w: &mut World,
     req: &BrushApplyReq,
-) -> Result<(usize, HashSet<(i32, i32)>, String), String> {
+) -> Result<BrushApplyOutput, String> {
     let tool_l = req.tool.trim().to_lowercase();
     let mode_l = req.mode.trim().to_lowercase();
     let sym_l = req.symmetry.trim().to_lowercase();
@@ -432,9 +430,8 @@ pub fn apply_voxel_brush_ex(
                     _ => true,
                 };
                 if !allow { continue; }
-                if let Some(m) = mask_ref {
-                    if !m.matches(w, sx, sy, sz, cur) { continue; }
-                }
+                if let Some(m) = mask_ref
+                    && !m.matches(w, sx, sy, sz, cur) { continue; }
                 let tid = if base_target_id == 0 {
                     0
                 } else if turns != 0 || mx || mz {
@@ -475,9 +472,8 @@ pub fn apply_voxel_brush_ex(
                                 _ => true,
                             };
                             if !allow { continue; }
-                            if let Some(m) = mask_ref {
-                                if !m.matches(w, sx, sy, sz, cur) { continue; }
-                            }
+                            if let Some(m) = mask_ref
+                                && !m.matches(w, sx, sy, sz, cur) { continue; }
                             let tid = if base_target_id == 0 {
                                 0
                             } else if turns != 0 || mx || mz {
@@ -543,9 +539,8 @@ pub fn apply_voxel_brush_ex(
                         for (sx, sy, sz, _, _, _) in expand_symmetry(px + dx, wy, pz + dz, &sym_l, sym_origin) {
                             let cur = w.get_id(sx, sy, sz);
                             if cur == 0 || w.palette.vis(cur).is_water { continue; }
-                            if let Some(m) = mask_ref {
-                                if !m.matches(w, sx, sy, sz, cur) { continue; }
-                            }
+                            if let Some(m) = mask_ref
+                                && !m.matches(w, sx, sy, sz, cur) { continue; }
                             let n1 = value_noise_3d(sx as f32 * ns, sy as f32 * ns, sz as f32 * ns);
                             let n2 = hash3(sx, sy, sz);
                             let chosen = if matches!(gmode.as_str(), "vertical" | "directional_light" | "baked_ao") {
@@ -639,9 +634,8 @@ pub fn apply_voxel_brush_ex(
                         for (sx, sy, sz, _, _, _) in expand_symmetry(px + dx, wy, pz + dz, &sym_l, sym_origin) {
                             let cur = w.get_id(sx, sy, sz);
                             if cur == 0 || !w.palette.vis(cur).is_full_cube { continue; }
-                            if let Some(m) = mask_ref {
-                                if !m.matches(w, sx, sy, sz, cur) { continue; }
-                            }
+                            if let Some(m) = mask_ref
+                                && !m.matches(w, sx, sy, sz, cur) { continue; }
                             let rnd = hash3(sx, sy, sz);
                             match style.as_str() {
                                 "snow" => {
@@ -753,8 +747,8 @@ pub fn apply_voxel_brush_ex(
                                     if cur_solid {
                                         if !m.matches(w, wx, wy, wz, cur) { continue; }
                                     } else {
-                                        if let Some(lo) = m.min_y { if wy < lo { continue; } }
-                                        if let Some(hi) = m.max_y { if wy > hi { continue; } }
+                                        if let Some(lo) = m.min_y && wy < lo { continue; }
+                                        if let Some(hi) = m.max_y && wy > hi { continue; }
                                     }
                                 }
 
@@ -901,9 +895,8 @@ pub fn apply_voxel_brush_ex(
                                 let (wx, wz) = (cx + dx, cz + dz);
                                 let cur = get_v(w, &scratch, wx, wy, wz);
                                 let cur_solid = cur != 0 && !w.palette.vis(cur).is_water;
-                                if let Some(m) = mask_ref {
-                                    if cur_solid && !m.matches(w, wx, wy, wz, cur) { continue; }
-                                }
+                                if let Some(m) = mask_ref
+                                    && cur_solid && !m.matches(w, wx, wy, wz, cur) { continue; }
                                 if cur_solid {
                                     // Exposed thin spire/crest with air on top and <=2 horizontal neighbors melts downward!
                                     let top_air = !is_sol(w, &scratch, wx, wy + 1, wz);
@@ -987,9 +980,8 @@ pub fn apply_voxel_brush_ex(
                 if matched.len() >= lim { break; }
                 let id = w.get_id(cx, cy, cz);
                 if id == 0 || w.palette.vis(id).base_name != seed_base { continue; }
-                if let Some(m) = mask_ref {
-                    if !m.matches(w, cx, cy, cz, id) { continue; }
-                }
+                if let Some(m) = mask_ref
+                    && !m.matches(w, cx, cy, cz, id) { continue; }
                 matched.push((cx, cy, cz));
                 for (dx, dy, dz) in [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)] {
                     let np = (cx + dx, cy + dy, cz + dz);
@@ -1315,7 +1307,7 @@ fn format_spec_parts(base: &str, props: &[(String, String)]) -> String {
 
 /// Infer authentic editable MC blockstate properties & option domains for ANY vanilla or modded block!
 fn infer_debug_properties(base_name: &str, existing: &[(String, String)]) -> Vec<DebugStickProp> {
-    let short = base_name.split(':').last().unwrap_or(base_name);
+    let short = base_name.split(':').next_back().unwrap_or(base_name);
     let mut specs: Vec<(&str, Vec<&str>, &str)> = Vec::new();
     let cardinals = vec!["north", "east", "south", "west"];
     let bools = vec!["false", "true"];

@@ -88,6 +88,7 @@ fn mark_dirty_xz(dirty: &mut HashSet<(i32, i32)>, x: i32, z: i32) {
     if lz == 15 { dirty.insert((cx, cz + 1)); }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn place_mini_tree(
     w: &mut World,
     dirty: &mut HashSet<(i32, i32)>,
@@ -105,7 +106,7 @@ fn place_mini_tree(
     }
     let top = ty + h;
     for dy in -1..=2i32 {
-        let rad: i32 = if dy == 2 { 1 } else if dy == -1 { 1 } else { 2 };
+        let rad: i32 = if dy == 2 || dy == -1 { 1 } else { 2 };
         for dz in -rad..=rad {
             for dx in -rad..=rad {
                 if dx == 0 && dz == 0 && dy <= 0 { continue; }
@@ -238,7 +239,7 @@ pub fn apply_plan_sketch_to_world(
                     if is_edge {
                         let corner_post = (bx % 4 == 0) && (bz % 4 == 0);
                         for dy in 3..=11 {
-                            let is_open = !corner_post && dy >= 4 && dy <= 7 && ((bx + bz) % 4 == 2);
+                            let is_open = !corner_post && (4..=7).contains(&dy) && ((bx + bz) % 4 == 2);
                             if !is_open {
                                 let mat = if corner_post || dy == 11 { pd } else if dy == 3 { sb } else { calcite };
                                 w.set_id(wx, oy + dy, wz, mat);
@@ -252,9 +253,9 @@ pub fn apply_plan_sketch_to_world(
                     for dy in 0..=5 {
                         let mat = if dy == 0 || dy == 5 {
                             pd
-                        } else if h % 7 == 0 {
+                        } else if h.is_multiple_of(7) {
                             csb
-                        } else if h % 11 == 0 {
+                        } else if h.is_multiple_of(11) {
                             msb
                         } else {
                             sb
@@ -269,7 +270,7 @@ pub fn apply_plan_sketch_to_world(
                 }
                 // 3: River / Moat — carved 3-deep water channel + sand/gravel bed!
                 3 => {
-                    w.set_id(wx, oy - 3, wz, if h % 3 == 0 { gravel } else { sand });
+                    w.set_id(wx, oy - 3, wz, if h.is_multiple_of(3) { gravel } else { sand });
                     for dy in -2..=0 {
                         w.set_id(wx, oy + dy, wz, water);
                         blocks_written += 1;
@@ -279,13 +280,13 @@ pub fn apply_plan_sketch_to_world(
                 }
                 // 4: Forest / Courtyard — lush grass + moss patches + spaced trees + wildflowers!
                 4 => {
-                    w.set_id(wx, oy, wz, if h % 5 == 0 { moss } else { grass });
+                    w.set_id(wx, oy, wz, if h.is_multiple_of(5) { moss } else { grass });
                     blocks_written += 1;
                     let b_mdw = w.get_or_insert_biome("minecraft:meadow");
                     w.set_biome(wx, wz, b_mdw);
                     if !is_edge && (bx % 6 == 3) && (bz % 6 == 3) && (h % 10 < 7) {
                         tree_candidates.push((wx, oy + 1, wz));
-                    } else if h % 9 == 0 {
+                    } else if h.is_multiple_of(9) {
                         let fl = match h % 27 {
                             0 => poppy,
                             9 => dandelion,
@@ -299,14 +300,14 @@ pub fn apply_plan_sketch_to_world(
                 5 => {
                     let mat = if (bx + bz) % 4 == 0 {
                         pa
-                    } else if h % 5 == 0 {
+                    } else if h.is_multiple_of(5) {
                         cobble
                     } else {
                         sb
                     };
                     w.set_id(wx, oy, wz, mat);
                     blocks_written += 1;
-                    if is_edge && (bx % 8 == 0 || bz % 8 == 0) && (h % 3 == 0) {
+                    if is_edge && (bx % 8 == 0 || bz % 8 == 0) && h.is_multiple_of(3) {
                         w.set_id(wx, oy + 1, wz, oak_fence);
                         w.set_id(wx, oy + 2, wz, oak_fence);
                         w.set_id(wx, oy + 3, wz, lantern);
@@ -334,7 +335,7 @@ pub fn apply_plan_sketch_to_world(
     for (tx, ty, tz) in tree_candidates {
         let h = det_hash_2d(tx, tz, 913);
         let th = 4 + (h % 3) as i32;
-        if h % 3 == 0 {
+        if h.is_multiple_of(3) {
             place_mini_tree(w, &mut dirty, tx, ty, tz, spruce_log, spruce_leaves, th + 1, &mut blocks_written);
         } else {
             place_mini_tree(w, &mut dirty, tx, ty, tz, oak_log, oak_leaves, th, &mut blocks_written);
@@ -383,7 +384,7 @@ pub fn apply_plan_sketch_to_world(
             });
         }
     }
-    zones.sort_by(|a, b| b.area_blocks.cmp(&a.area_blocks));
+    zones.sort_by_key(|b| std::cmp::Reverse(b.area_blocks));
 
     let mut pins_created = 0usize;
     if req.create_pins {
@@ -664,9 +665,9 @@ pub fn import_heightmap_png_to_world(
             let h = det_hash_2d(wx, wz, 551);
 
             let (top_blk, sub_blk, biome_id) = if hy < water_y - 1 {
-                (if h % 3 == 0 { gravel } else { sand }, stone, "minecraft:river")
+                (if h.is_multiple_of(3) { gravel } else { sand }, stone, "minecraft:river")
             } else if hy <= water_y + 1 && slope < 1.1 && theme_l != "volcanic" {
-                (if h % 4 == 0 { gravel } else { sand }, sandstone, "minecraft:beach")
+                (if h.is_multiple_of(4) { gravel } else { sand }, sandstone, "minecraft:beach")
             } else if theme_l == "desert" {
                 if slope > 1.35 { (sandstone, sandstone, "minecraft:badlands") } else { (sand, sandstone, "minecraft:desert") }
             } else if theme_l == "volcanic" {
@@ -674,13 +675,13 @@ pub fn import_heightmap_png_to_world(
             } else if hy >= snow_line && slope < 1.6 {
                 (snow, stone, "minecraft:snowy_peaks")
             } else if slope > 1.30 {
-                (if dep < -0.2 || h % 3 == 0 { andesite } else { stone }, deepslate, "minecraft:stony_peaks")
+                (if dep < -0.2 || h.is_multiple_of(3) { andesite } else { stone }, deepslate, "minecraft:stony_peaks")
             } else if dep > 0.25 {
-                (if h % 2 == 0 { coarse_dirt } else { gravel }, dirt, "minecraft:meadow")
+                (if h.is_multiple_of(2) { coarse_dirt } else { gravel }, dirt, "minecraft:meadow")
             } else if theme_l == "cherry" {
-                (if h % 6 == 0 { moss } else { grass }, dirt, "minecraft:cherry_grove")
+                (if h.is_multiple_of(6) { moss } else { grass }, dirt, "minecraft:cherry_grove")
             } else {
-                (if h % 7 == 0 { moss } else { grass }, dirt, if theme_l == "alpine" { "minecraft:taiga" } else { "minecraft:plains" })
+                (if h.is_multiple_of(7) { moss } else { grass }, dirt, if theme_l == "alpine" { "minecraft:taiga" } else { "minecraft:plains" })
             };
 
             let col_bottom = floor_y.min(hy - 4);

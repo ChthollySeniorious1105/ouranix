@@ -1,5 +1,5 @@
 use crate::server::WsEvent;
-use crate::world::{ChunkCol, Section16, World, SECTION_LEN};
+use crate::world::{Section16, World, SECTION_LEN};
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
@@ -209,6 +209,8 @@ impl WorkflowEntry {
     }
 }
 
+pub type LoadedWorkflow = (Arc<WorkflowEntry>, HashSet<(i32, i32)>);
+
 pub struct WorkflowManager {
     pub entries: RwLock<BTreeMap<String, Arc<WorkflowEntry>>>,
     pub active_id: RwLock<String>,
@@ -239,8 +241,8 @@ impl WorkflowManager {
                 }
                 let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
                 let is_autosave = fname.ends_with(".autosave.json");
-                if let Ok(txt) = fs::read_to_string(&p) {
-                    if let Ok(meta) = serde_json::from_str::<SavedProjectMeta>(&txt) {
+                if let Ok(txt) = fs::read_to_string(&p)
+                    && let Ok(meta) = serde_json::from_str::<SavedProjectMeta>(&txt) {
                         if let Some(existing) = map.get(&meta.id) {
                             // If an autosave is strictly newer than the primary saved meta, surface its fresher stats!
                             let prev_ts = existing.saved_at.read().unwrap_or(0);
@@ -270,7 +272,6 @@ impl WorkflowManager {
                         };
                         map.insert(meta.id, wf);
                     }
-                }
             }
         }
 
@@ -336,8 +337,9 @@ impl WorkflowManager {
         let mod_count = reg.mods.len();
         let mod_blocks = reg.blocks.len();
         let custom_head_count = reg.custom_heads.len();
+        type RemeshJob = (Arc<WorkflowEntry>, Vec<(i32, i32)>, String);
         let entries: Vec<Arc<WorkflowEntry>> = self.entries.read().values().cloned().collect();
-        let mut remesh_jobs: Vec<(Arc<WorkflowEntry>, Vec<(i32, i32)>, String)> = Vec::new();
+        let mut remesh_jobs: Vec<RemeshJob> = Vec::new();
         for wf in entries {
             let mut w = wf.world.write();
             let refreshed = w.palette.sync_from_mods(&reg);
@@ -694,7 +696,7 @@ impl WorkflowManager {
         saved_count
     }
 
-    pub fn load_workflow(&self, id: &str) -> Result<(Arc<WorkflowEntry>, HashSet<(i32, i32)>), String> {
+    pub fn load_workflow(&self, id: &str) -> Result<LoadedWorkflow, String> {
         let clean = sanitize_world_id(id);
         let blobs = self.read_best_snapshot_bytes(&clean, false)?;
         let wf = self.get_or_create(Some(&clean), None);
@@ -863,7 +865,7 @@ pub fn encode_world_ovz_with_mods(
     for vis in &world.palette.id_to_vis {
         if let Some(after) = vis.full_spec.split("ouranix_head=").nth(1) {
             let hid = after
-                .split(|c| c == ',' || c == ']')
+                .split([',', ']'])
                 .next()
                 .unwrap_or("")
                 .trim();
@@ -873,11 +875,10 @@ pub fn encode_world_ovz_with_mods(
         }
     }
     for be in world.block_entities.values() {
-        if let Some(ref sk) = be.skull {
-            if !sk.head_id.trim().is_empty() {
+        if let Some(ref sk) = be.skull
+            && !sk.head_id.trim().is_empty() {
                 head_ids.insert(crate::custom_heads::sanitize_head_id(&sk.head_id));
             }
-        }
     }
     let mut embedded_defs: Vec<&crate::custom_heads::CustomHeadDef> = Vec::new();
     for hid in &head_ids {
@@ -966,7 +967,7 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
     let sec_bytes = sec_count
         .checked_mul(sec_stride)
         .ok_or_else(|| "Section byte size overflow".to_string())?;
-    if off.checked_add(sec_bytes).map_or(true, |end| end > raw.len()) {
+    if off.checked_add(sec_bytes).is_none_or(|end| end > raw.len()) {
         return Err("EOF section data".into());
     }
 
@@ -976,8 +977,8 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
     let mut target_loader = "vanilla".to_string();
     if is_v3 {
         let mut p = off + sec_bytes;
-        if p + 2 <= raw.len() {
-            if let Ok(bcount) = ru16(&raw, &mut p) {
+        if p + 2 <= raw.len()
+            && let Ok(bcount) = ru16(&raw, &mut p) {
                 let mut ok = true;
                 for _ in 0..bcount {
                     match ru16(&raw, &mut p) {
@@ -985,10 +986,10 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
                         _ => { ok = false; break; }
                     }
                 }
-                if ok && p + 4 <= raw.len() {
-                    if let Ok(ccount) = ru32(&raw, &mut p) {
+                if ok && p + 4 <= raw.len()
+                    && let Ok(ccount) = ru32(&raw, &mut p) {
                         let cbytes = (ccount as usize).saturating_mul(24);
-                        if p.checked_add(cbytes).map_or(false, |end| end <= raw.len()) {
+                        if p.checked_add(cbytes).is_some_and(|end| end <= raw.len()) {
                             p += cbytes;
                             // Skip 3 optional JSON tails: block_entities, annotations, display_entities
                             for _ in 0..3 {
@@ -1004,28 +1005,23 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
                                     break;
                                 }
                             }
-                            if ok && p + 4 <= raw.len() {
-                                if let Ok(vm_len) = ru32(&raw, &mut p) {
+                            if ok && p + 4 <= raw.len()
+                                && let Ok(vm_len) = ru32(&raw, &mut p) {
                                     let vlen = vm_len as usize;
-                                    if vlen > 0 && p + vlen <= raw.len() {
-                                        if let Ok(vm) = serde_json::from_slice::<serde_json::Value>(&raw[p..p + vlen]) {
-                                            if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str()) {
-                                                if let Ok(parsed) = crate::mc_version::McVersion::parse(vs) {
+                                    if vlen > 0 && p + vlen <= raw.len()
+                                        && let Ok(vm) = serde_json::from_slice::<serde_json::Value>(&raw[p..p + vlen]) {
+                                            if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str())
+                                                && let Ok(parsed) = crate::mc_version::McVersion::parse(vs) {
                                                     target_ver = parsed;
                                                 }
-                                            }
                                             if let Some(ld) = vm.get("mod_loader").and_then(|v| v.as_str()) {
                                                 target_loader = crate::mc_version::normalize_mod_loader(ld);
                                             }
                                         }
-                                    }
                                 }
-                            }
                         }
                     }
-                }
             }
-        }
     }
     world.mc_version = target_ver;
     world.palette.target_version = target_ver;
@@ -1056,7 +1052,7 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
             }
         }
         if sec.non_air > 0 {
-            let col = world.chunks.entry((cx, cz)).or_insert_with(ChunkCol::new);
+            let col = world.chunks.entry((cx, cz)).or_default();
             col.non_air += sec.non_air as usize;
             col.sections.insert(sy, sec);
         }
@@ -1091,61 +1087,55 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
         }
         if off + 4 <= raw.len() {
             let be_len = ru32(&raw, &mut off)? as usize;
-            if be_len > 0 && off + be_len <= raw.len() {
-                if let Ok(list) = serde_json::from_slice::<Vec<([i32; 3], crate::world::BlockEntityData)>>(&raw[off..off + be_len]) {
+            if be_len > 0 && off + be_len <= raw.len()
+                && let Ok(list) = serde_json::from_slice::<Vec<([i32; 3], crate::world::BlockEntityData)>>(&raw[off..off + be_len]) {
                     for (p, data) in list {
                         world.block_entities.insert((p[0], p[1], p[2]), data);
                     }
                 }
-            }
             off = (off + be_len).min(raw.len());
         }
         if off + 4 <= raw.len() {
             let ann_len = ru32(&raw, &mut off)? as usize;
-            if ann_len > 0 && off + ann_len <= raw.len() {
-                if let Ok(anns) = serde_json::from_slice::<Vec<crate::world::SpatialAnnotation>>(&raw[off..off + ann_len]) {
+            if ann_len > 0 && off + ann_len <= raw.len()
+                && let Ok(anns) = serde_json::from_slice::<Vec<crate::world::SpatialAnnotation>>(&raw[off..off + ann_len]) {
                     world.annotations = anns;
                 }
-            }
             off = (off + ann_len).min(raw.len());
         }
         if off + 4 <= raw.len() {
             let disp_len = ru32(&raw, &mut off)? as usize;
-            if disp_len > 0 && off + disp_len <= raw.len() {
-                if let Ok(disps) = serde_json::from_slice::<Vec<crate::world::DisplayEntity>>(&raw[off..off + disp_len]) {
+            if disp_len > 0 && off + disp_len <= raw.len()
+                && let Ok(disps) = serde_json::from_slice::<Vec<crate::world::DisplayEntity>>(&raw[off..off + disp_len]) {
                     world.display_entities = disps;
                 }
-            }
             off = (off + disp_len).min(raw.len());
         }
         if off + 4 <= raw.len() {
             let vm_len = ru32(&raw, &mut off)? as usize;
-            if vm_len > 0 && off + vm_len <= raw.len() {
-                if let Ok(vm) = serde_json::from_slice::<serde_json::Value>(&raw[off..off + vm_len]) {
-                    if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str()) {
-                        if let Ok(parsed) = crate::mc_version::McVersion::parse(vs) {
+            if vm_len > 0 && off + vm_len <= raw.len()
+                && let Ok(vm) = serde_json::from_slice::<serde_json::Value>(&raw[off..off + vm_len]) {
+                    if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str())
+                        && let Ok(parsed) = crate::mc_version::McVersion::parse(vs) {
                             world.mc_version = parsed;
                             world.palette.target_version = parsed;
                         }
-                    }
                     if let Some(ld) = vm.get("mod_loader").and_then(|v| v.as_str()) {
                         world.mod_loader = crate::mc_version::normalize_mod_loader(ld);
                     }
                 }
-            }
             off = (off + vm_len).min(raw.len());
         }
         if off + 4 <= raw.len() {
             let heads_len = ru32(&raw, &mut off)? as usize;
-            if heads_len > 0 && off + heads_len <= raw.len() {
-                if let Ok(defs) = serde_json::from_slice::<Vec<crate::custom_heads::CustomHeadDef>>(&raw[off..off + heads_len]) {
+            if heads_len > 0 && off + heads_len <= raw.len()
+                && let Ok(defs) = serde_json::from_slice::<Vec<crate::custom_heads::CustomHeadDef>>(&raw[off..off + heads_len]) {
                     for def in defs {
                         if !def.id.is_empty() && def.decode_faces().is_ok() {
                             world.embedded_custom_heads.insert(def.id.clone(), def);
                         }
                     }
                 }
-            }
         }
     }
     world.revision = world.revision.wrapping_add(1);

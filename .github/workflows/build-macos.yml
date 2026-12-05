@@ -1,4 +1,4 @@
-name: Build Ouranix macOS Universal (Metal · DRM-Free)
+name: Build Ouranix macOS Universal (Metal)
 
 on:
   workflow_dispatch:
@@ -33,10 +33,13 @@ jobs:
       - name: Run docs/assets/security sync guard
         run: python3 scripts/check_docs_sync.py
 
-      - name: Run native macOS unit tests (zero-Mojang clean-room mode)
+      - name: Run full Clippy lints (deny warnings)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run native macOS unit & integration tests (zero-Mojang clean-room mode)
         env:
           OURANIX_NO_AUTO_MC_JAR: "1"
-        run: cargo test --bin ouranix -- --nocapture
+        run: cargo test --lib --bin ouranix -- --nocapture
 
       - name: Compile & smoke-test fuzz harnesses (NBT / schem / ZIP)
         run: cargo test --manifest-path fuzz/Cargo.toml --lib -- --nocapture
@@ -51,16 +54,16 @@ jobs:
           CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: "--remap-path-prefix=/Users/runner=/u --remap-path-prefix=${{ env.HOME }}=/u --remap-path-prefix=${{ github.workspace }}=/o -C symbol-mangling-version=v0 -C debuginfo=0 -C strip=symbols -C link-arg=-Wl,-oso_prefix,${{ github.workspace }}/"
         run: cargo build --release --bin ouranix --target x86_64-apple-darwin
 
-      - name: Package, sign & smoke-test macOS Universal DRM-Free bundle
+      - name: Package, sign & smoke-test macOS Universal bundle
         env:
           OURANIX_NO_AUTO_MC_JAR: "1"
         run: python3 scripts/package_macos.py --version "${{ inputs.version || '1.2.6' }}"
 
-      - name: Upload macOS Universal DRM-Free release artifact
+      - name: Upload macOS Universal release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ouranix-v${{ inputs.version || '1.2.6' }}-macos-universal-drmfree
+          name: Ouranix-v${{ inputs.version || '1.2.6' }}-macos-universal
           path: |
-            release/Ouranix-v${{ inputs.version || '1.2.6' }}-macos-universal-drmfree.zip
-            release/SHA256SUMS-macos-drmfree.txt
+            release/Ouranix-v${{ inputs.version || '1.2.6' }}-macos-universal.zip
+            release/SHA256SUMS-macos.txt
           retention-days: 14

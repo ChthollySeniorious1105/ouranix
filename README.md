@@ -1,10 +1,10 @@
 # Ouranix — Native Rust + GPU Minecraft Architectural Studio & AI Engine
 
-**Ouranix**（原 *Ouranos + Artismix*）是纯原生 Rust + 硬件显卡加速（`wgpu` Vulkan / DX12 / Metal · Windows & macOS 双端适配）+ 静态 CRT 零运行库依赖的无限尺寸 **Minecraft Java Edition**（`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7，默认 `1.21.11`）实时 3D 建筑工坊（**Ouranix Studio**）、**49 工具旗舰 MCP 服务端**、**弱模型零 MCP 纯 TCP 引擎（`:7861`）**与电影级/原版 GPU 离线渲染引擎。
+**Ouranix**（原 *Ouranos + Artismix*）是纯原生 Rust + 硬件显卡加速（`wgpu` Vulkan / DX12 / Metal · Windows & macOS 双端适配）+ 静态 CRT 零运行库依赖的 **Minecraft Java Edition**（`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7，默认 `1.21.11`）实时 3D 建筑工坊（**Ouranix Studio**）、**49 工具 MCP 服务端**、**弱模型零 MCP 纯 TCP 引擎（`:7861`）**与本地 GPU 离线渲染引擎。
 
 > 📖 **使用手册与工程文档**：[完整中文使用手册 (`docs/MANUAL.md`)](docs/MANUAL.md) ｜ [交互式 Ore UI 手册 (`web/manual.html`，启动后访问 `/manual`)](web/manual.html) ｜ [常见问题 (FAQ)](#常见问题-faq) ｜ [架构说明 (`ARCHITECTURE.md`)](ARCHITECTURE.md) ｜ [安全策略 (`SECURITY.md`)](SECURITY.md) ｜ [贡献指南 (`CONTRIBUTING.md`)](CONTRIBUTING.md)
 >
-> 📜 **许可协议**：[`Ouranix Source-Available No-Sale License (v1.0)`](LICENSE) —— **自由使用（含商业接单、MC 服主与工作室流程，生成建筑与导出存档版权 100% 归创作者所有）且允许严格免费分发源码与二进制；禁止收费分发、付费门禁/倒卖及用本软件运营竞品服务**。本软件非 Minecraft 官方产品，与 Mojang AB / Microsoft 无关。
+> 📜 **开源协议**：[`GNU AGPL-3.0-or-later`](LICENSE) —— **自由使用、修改与分发（含个人、MC 服务器、工作室与商业接单流程，用户生成的建筑与导出存档版权 100% 归创作者所有）；若修改本软件并对外提供网络/托管服务，须按 AGPL-3.0 §13 开源修改后的对应源码**。本软件非 Minecraft 官方产品，与 Mojang AB / Microsoft 无关。
 
 ---
 
@@ -14,7 +14,7 @@
 |---|---|
 | **Ouranix Studio 3D 视口** | 零构建原生 WebGL2 实时流式网格（`OCH2`/`OLOD`）、Mojang 3D 烘焙方块模型、动态纹理帧、实时 `X/Y/Z` 剖切面、3D 体检缺陷红框高亮、3D 标点抠图、笔刷手修与设计方案 A/B 分屏对比 |
 | **旗舰 MCP（49 工具）** | 全生态适配 Claude Code / Codex / Cursor / Windsurf / Gemini CLI / OpenCode / VS Code / Antigravity；支持 Streamable HTTP（`/mcp`）、SSE（`/sse`）与 Stdio 桥接；静默兼容旧版 `ouranos_*` 工具别名 |
-| **弱模型 Pure-TCP（`:7861`）** | 零硬编码建筑样本、零 MCP Schema 负担，提供零依赖 Python SDK（[`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py)）与 `ouranix tcp` CLI；内置 CIELAB 配色求解、`hall_box` 灰空间、`sculpt_stream`、`soften_edges`、硬门禁体检与 3 面板 ASCII 天际线 |
+| **弱模型 Pure-TCP（`:7861`）** | 零硬编码建筑样本、零 MCP Schema 负担，提供零依赖 Python SDK（[`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py)）与 `ouranix tcp` CLI；内置 CIELAB 配色求解、`hall_box` 灰空间、`sculpt_stream`、`soften_edges`、客观结构门禁（零悬空/零漏风）+ 防火柴盒几何启发式体检与 3 面板 ASCII 天际线 |
 | **建筑与地形内核** | 18 手法坡地接地、宏观白模 → CGA 中观建筑编译、弹性比例中式曲檐与气密零漏风审计、16 树种真骨架定制树与园林水石桥径、6 语义室内软装组团、246 词条 7 维视觉树 + 357 全文明微结构树 + 持久化资产库 |
 | **渲染与全格式导出** | RTX/Metal GPU 电影级与原版着色器渲染（60fps MP4 / 透明抠图 / 延时光影）、MC 存档 `.zip` & 原存档非破坏写回、`Litematica v7` / `Sponge v3 .schem` / `.schematic` / `.glb` / 离线 3D 展厅 `.html` / 乐高逐层建造说明书 `.html` / 生存 BOM / 游戏内自动生长数据包 |
 | **安全与可靠性加固** | 默认仅限本机访问（严格 `Host` 防 DNS Rebinding + `Origin` 防跨站 CSRF，零通配 CORS `*`）；支持 `--allow-remote` + `--auth-token`；全局 `parking_lot` 无锁中毒架构 + `panic = "unwind"` 隔离恢复 + Pure-TCP `take(4 MiB)` / 超时 / `Semaphore(64)` 防护 |
@@ -25,9 +25,9 @@
 
 ### 方式一：下载预编译便携包（推荐）
 
-前往 [GitHub Releases](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载对应平台压缩包：
-- **Windows x64**：解压 `Ouranix-v1.2.6-win64-drmfree.zip`，双击 **`start_ouranix.bat`**（弱模型引导模式双击 **`start_ouranix_weak.bat`**）。
-- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.2.6-macos-universal-drmfree.zip`，首次在终端执行一次：
+前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载对应平台最新压缩包：
+- **Windows x64**：解压 `Ouranix-v<版本>-win64.zip`，双击 **`start_ouranix.bat`**（弱模型引导模式双击 **`start_ouranix_weak.bat`**）。
+- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v<版本>-macos-universal.zip`，首次在终端执行一次：
   ```bash
   xattr -dr com.apple.quarantine .
   chmod +x ouranix start_ouranix.command start_ouranix_weak.command ouranix_tcp.py
@@ -45,9 +45,9 @@ cargo build --release --bin ouranix
 # 启动服务（默认本机 127.0.0.1:7860 + Pure-TCP :7861）
 ./target/release/ouranix serve --port 7860 --tcp-port 7861
 
-# 运行全部 108 项单元测试、集成测试与静态检查
+# 运行全部单元测试、集成测试与严格 Clippy 检查
 cargo test
-cargo clippy --bin ouranix --tests -- -A clippy::all -W clippy::correctness -D clippy::correctness
+cargo clippy --all-targets -- -D warnings
 ```
 
 ---
@@ -74,14 +74,16 @@ cargo clippy --bin ouranix --tests -- -A clippy::all -W clippy::correctness -D c
 from scripts.ouranix_tcp import OuranixTCP
 
 with OuranixTCP("127.0.0.1", 7861, world="my_build") as c:
-    pal = c.palette_harmony("#8C5A3C", harmony="analogous")
+    pal = c.palette_harmony("#8C5A3C", harmony="analogous")["data"]
     c.pipe([
         {"op": "sculpt_terrain", "part_id": "site", "args": {"cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 64}},
-        {"op": "build_structure", "part_id": "hall", "args": {"kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "porch_side": "south", "jetty": True}},
-        {"op": "build_structure", "part_id": "roof", "args": {"kind": "parametric_roof", "cx": 0, "y": "@hall.roof_y", "cz": 0, "w": 17, "d": 15, "h": 7, "profile": "concave"}},
+        {"op": "build_structure", "part_id": "hall", "args": {"kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "wall": pal["wall_ramp"][0], "trim": pal["trim"], "porch_side": "south", "jetty": True}},
+        {"op": "build_structure", "part_id": "roof", "args": {"kind": "parametric_roof", "cx": 0, "y": "@hall.roof_y", "cz": 0, "w": 17, "d": 15, "h": 7, "block": pal["roof"], "profile": "concave"}},
+        {"op": "build_structure", "part_id": "tree_e", "args": {"kind": "tree", "x": 14, "y": 65, "z": 10, "species": "oak", "height": 9}},
+        {"op": "build_structure", "part_id": "tree_w", "args": {"kind": "tree", "x": -14, "y": 65, "z": -8, "species": "birch", "height": 8}},
     ])
     c.assert_craft_pass()
-    c.export("litematic", name="my_build", check=True)
+    c.export("my_build", "litematic", check=True)
 ```
 
 需要 HTTP MCP 引导模式时，连接 `http://127.0.0.1:7860/mcp?profile=weak`（仅暴露 13 个精简工具 + 硬门禁体检）。
@@ -127,7 +129,7 @@ python scripts/build_skills.py --dist release --version 1.2.6
 - [`tests/`](tests/) — 端到端二进制黑盒集成测试
 - [`web/`](web/) — 零构建原生模块化 Ouranix Studio（`index.html` + `studio.css` + `js/studio.js`）与离线 Ore UI 手册（`manual.html`）
 - [`docs/MANUAL.md`](docs/MANUAL.md) — 完整中文操作、49 工具参数与工作流手册
-- [`scripts/`](scripts/) — `ouranix_canvas.py`、`ouranix_tcp.py`、`build_skills.py`、`check_docs_sync.py`、`package_release.py`、`e2e_release_suite.py`、`package_macos.py`、`sync_public_mirror.py`
+- [`scripts/`](scripts/) — `ouranix_canvas.py`、`ouranix_tcp.py`、`build_skills.py`、`check_docs_sync.py`、`package_release.py`、`e2e_release_suite.py`、`package_macos.py`
 - [`skills/`](skills/) — 11 套官方建筑/风格/弱模型 Agent Skill 源码与 `_shared/` 公共规范
 - [`configs/`](configs/) — 主流 CLI / IDE / Agent Harness 的 MCP 配置模板
 
@@ -155,10 +157,10 @@ python scripts/build_skills.py --dist release --version 1.2.6
 本地端口直接暴露给局域网容易遭浏览器跨站 CSRF 或 DNS Rebinding 攻击，因此 Ouranix 默认仅绑定 `127.0.0.1` 且只放行 `127.0.0.1` / `localhost` / `::1`。需要局域网或远程访问时，启动参数加上 `--allow-remote --auth-token "<强密钥>"`（详见 [`SECURITY.md`](SECURITY.md)）。
 
 ### Q6：可以商用或用来接单吗？作品版权归谁？
-可以。本软件采用 [`Ouranix Source-Available No-Sale License (v1.0)`](LICENSE)：**个人、服务器、商业接单与工作室均可免费使用，你生成的建筑与导出文件版权 100% 归你所有**；源码与二进制允许严格免费分发，但禁止付费转售、设付费门禁或基于本软件搭建竞品商业服务。
+可以。本软件采用 OSI 认证开源协议 [`GNU AGPL-3.0-or-later`](LICENSE)：**个人、MC 服务器、商业接单与工作室均可自由使用，你生成的建筑与导出存档/蓝图/视频版权 100% 归你所有（AGPL 仅约束软件源码本身，不传染用户产出的建筑作品）**；若你修改 Ouranix 源码并对外提供网络/托管服务或分发修改版，须按 AGPL-3.0 条款公开对应源码。
 
 ### Q7：为什么仓库和发布包里不内置 Minecraft 原版贴图 `atlas.png`？怎么加载原版材质？
-为严格遵守 Mojang 的 Minecraft EULA、避免再分发任何官方版权素材，**Ouranix 仓库与所有 Release 压缩包均零内置官方贴图**：
+为严格遵守 Mojang 的 Minecraft EULA、避免再分发任何官方版权素材，**Ouranix 仓库与所有 Release 压缩包均零内置官方贴图（完整原版质感需自备本机正版客户端 `.jar`）**：
 - **优先扫描专属 `client_jars/` 目录**：程序根目录自动创建 `client_jars/` 文件夹（已加入 `.gitignore`），只需将你本机正版 Minecraft Java 客户端 `.jar`（如 `1.21.11.jar`）放入该目录，启动时即以最高优先级提取并热更新原版贴图；
 - **自动读取本机正版贴图**：若 `client_jars/` 为空且本机已安装 Minecraft（官方启动器 / PrismLauncher / Modrinth App 等），启动时自动从你本机的客户端 `.jar` 本地提取原版贴图并缓存至本地（不联网下载、不回传）；
 - **开箱即用 + Fallback 弹窗引导**：若未检测到任何本地客户端 `.jar`，内置纯 Rust 净室程序化 16×16 材质图集会自动兜底，并在终端与 Ouranix Studio 弹出引导提示，支持直接一键选择 `.jar` 导入到 `client_jars/`、重新扫描目录、或启动时传 `--mc-jar <客户端.jar路径>` / `OURANIX_MC_JAR`（也可随时在材质包面板热切换自定义资源包 `.zip`）。
@@ -170,4 +172,4 @@ python scripts/build_skills.py --dist release --version 1.2.6
 
 ## 许可证
 
-- 许可条款请见 [`LICENSE`](LICENSE)（**Ouranix Source-Available No-Sale License v1.0**）。
+- 本项目源码采用 **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** 开源发布。

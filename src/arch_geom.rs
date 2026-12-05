@@ -72,20 +72,17 @@ fn auto_join_stairs_in_tx(world: &mut World, bounds: [i32; 6]) {
                 let Some((facing, half)) = get_stair_fh(world, x, y, z) else { continue; };
                 let (fx, fz) = dir_vec(&facing);
                 let mut shape = "straight";
-                if let Some((bf, bh)) = get_stair_fh(world, x + fx, y, z + fz) {
-                    if bh == half {
+                if let Some((bf, bh)) = get_stair_fh(world, x + fx, y, z + fz)
+                    && bh == half {
                         if bf == left_of(&facing) { shape = "outer_left"; }
                         else if bf == right_of(&facing) { shape = "outer_right"; }
                     }
-                }
-                if shape == "straight" {
-                    if let Some((ff, fh)) = get_stair_fh(world, x - fx, y, z - fz) {
-                        if fh == half {
+                if shape == "straight"
+                    && let Some((ff, fh)) = get_stair_fh(world, x - fx, y, z - fz)
+                        && fh == half {
                             if ff == left_of(&facing) { shape = "inner_left"; }
                             else if ff == right_of(&facing) { shape = "inner_right"; }
                         }
-                    }
-                }
                 if shape != "straight" {
                     let base = world.palette.vis(world.get_id(x, y, z)).base_name.clone();
                     let spec = format!("{}[facing={},half={},shape={}]", base, facing, half, shape);
@@ -122,11 +119,10 @@ fn resolve_y(world: &World, v: &Value, key: &str, cx: i32, cz: i32, def: i32) ->
         if let Some(n) = yv.as_i64() {
             return n as i32;
         }
-        if let Some(s) = yv.as_str() {
-            if matches!(s.trim().to_lowercase().as_str(), "auto_ground" | "auto" | "ground" | "surface") {
+        if let Some(s) = yv.as_str()
+            && matches!(s.trim().to_lowercase().as_str(), "auto_ground" | "auto" | "ground" | "surface") {
                 return world.surface_y(cx, cz, None);
             }
-        }
     }
     def
 }
@@ -145,10 +141,8 @@ pub fn derive_subblock_name(base: &str, suffix: &str) -> Option<String> {
     // Common vanilla architectural material stems
     let stem_opt = if short.ends_with("_planks") {
         Some(short.trim_end_matches("_planks").to_string())
-    } else if short.ends_with("_bricks") {
-        Some(short.trim_end_matches('s').to_string()) // stone_bricks -> stone_brick
-    } else if short.ends_with("_tiles") {
-        Some(short.trim_end_matches('s').to_string()) // deepslate_tiles -> deepslate_tile
+    } else if short.ends_with("_bricks") || short.ends_with("_tiles") {
+        Some(short.trim_end_matches('s').to_string()) // stone_bricks -> stone_brick, deepslate_tiles -> deepslate_tile
     } else if short.ends_with("_block") && short.starts_with("quartz") {
         Some("quartz".to_string())
     } else if matches!(
@@ -255,6 +249,7 @@ fn eval_roof_profile(u_in: f32, profile: &str, curvature: f32, inflection: f32) 
 
 /// Evaluate footprint distance ratio `d_edge in [0..∞)` (`0 = center/ridge`, `1 = outer eave perimeter`)
 /// and a smooth corner proximity factor `corner_w in [0..1]` for optional upturned corner flare.
+#[allow(clippy::too_many_arguments)]
 fn eval_roof_footprint(
     dx: f32,
     dz: f32,
@@ -622,6 +617,18 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
                     b_roof
                 };
 
+                // Watertight roof sheathing: whenever a sky-exposed stair/slab caps an interior roof cell,
+                // back `y_floor - 1` with a solid sheathing block so there are zero roof pinhole leaks.
+                let cap_is_partial = cap_id != b_roof && cap_id != b_trim && cap_id != b_ridge;
+                if cap_is_partial
+                    && (dx.abs() as f32) <= core_hw + 0.5
+                    && (dz.abs() as f32) <= core_hd + 0.5
+                    && y_floor > (y0 - 1).max(world.min_y_limit)
+                    && world.get_id(wx, y_floor - 1, wz) == 0
+                {
+                    world.set_id(wx, y_floor - 1, wz, b_soffit.unwrap_or(b_roof));
+                }
+
                 world.set_id(wx, y_floor, wz, cap_id);
                 min_wy = min_wy.min(y_floor);
                 max_wy = max_wy.max(y_floor);
@@ -814,7 +821,7 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                         "barrel" => if axis_x { on_z } else { on_x },
                         "dome" => {
                             let rn = ((dx as f32 / hw).powi(2) + (dz as f32 / hd).powi(2)).sqrt();
-                            rn >= 0.86 && rn <= 1.04
+                            (0.86..=1.04).contains(&rn)
                         }
                         _ => on_x && on_z, // 4 corner piers for groin / ribbed / fan vaults!
                     };
@@ -1345,13 +1352,12 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
                     break;
                 }
             }
-            if let Some(uy) = underside_y {
-                if uy > y0 + 1 {
+            if let Some(uy) = underside_y
+                && uy > y0 + 1 {
                     ceil_map.insert((wx, wz), uy);
                     min_ceil = min_ceil.min(uy);
                     max_ceil = max_ceil.max(uy);
                 }
-            }
         }
     }
     if ceil_map.is_empty() || max_ceil <= min_ceil {
@@ -1383,12 +1389,11 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
         let mut best_c = (across0 + across1) / 2;
         for c in across0..=across1 {
             let (wx, wz) = if truss_spans_x { (c, a) } else { (a, c) };
-            if let Some(&uy) = ceil_map.get(&(wx, wz)) {
-                if uy > best_y {
+            if let Some(&uy) = ceil_map.get(&(wx, wz))
+                && uy > best_y {
                     best_y = uy;
                     best_c = c;
                 }
-            }
         }
         if best_y > tie_y + 1 {
             let (wx, wz) = if truss_spans_x { (best_c, a) } else { (a, best_c) };
@@ -1399,7 +1404,7 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
 
     // Place rhythmic structural trusses along the ridge axis!
     let mut a = along0 + 1;
-    while a <= along1 - 1 {
+    while a < along1 {
         // Find actual roofed span `[c_min..=c_max]` and apex at this slice `a`
         let mut c_min = i32::MAX;
         let mut c_max = i32::MIN;
@@ -1407,8 +1412,8 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
         let mut apex_c = (across0 + across1) / 2;
         for c in across0..=across1 {
             let (wx, wz) = if truss_spans_x { (c, a) } else { (a, c) };
-            if let Some(&uy) = ceil_map.get(&(wx, wz)) {
-                if uy >= tie_y {
+            if let Some(&uy) = ceil_map.get(&(wx, wz))
+                && uy >= tie_y {
                     c_min = c_min.min(c);
                     c_max = c_max.max(c);
                     if uy > apex_y {
@@ -1416,7 +1421,6 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
                         apex_c = c;
                     }
                 }
-            }
         }
         if c_min < c_max && apex_y >= tie_y + 2 {
             let half_s = ((c_max - c_min) as f32 * 0.5).max(1.0);
@@ -1504,8 +1508,8 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
 }
 
 fn parse_bounds_from_args(args: &Value) -> [i32; 6] {
-    if let Some(arr) = args.get("bounds").and_then(|v| v.as_array()) {
-        if arr.len() >= 6 {
+    if let Some(arr) = args.get("bounds").and_then(|v| v.as_array())
+        && arr.len() >= 6 {
             let x0 = arr[0].as_i64().unwrap_or(0) as i32;
             let y0 = arr[1].as_i64().unwrap_or(64) as i32;
             let z0 = arr[2].as_i64().unwrap_or(0) as i32;
@@ -1514,7 +1518,6 @@ fn parse_bounds_from_args(args: &Value) -> [i32; 6] {
             let z1 = arr[5].as_i64().unwrap_or(z0 as i64 + 14) as i32;
             return [x0.min(x1), y0.min(y1), z0.min(z1), x0.max(x1), y0.max(y1), z0.max(z1)];
         }
-    }
     let cx = j_i32(args, "cx", 0);
     let cz = j_i32(args, "cz", 0);
     let y0 = j_i32(args, "y", 64);
@@ -1966,15 +1969,14 @@ fn furnish_story_room(
                         }
                     }
                 }
-                if span_z >= 7 && can_place_furniture(world, x, fy, bar_z, layer_fp, protected) {
-                    if try_set(world, x, fy + 1, bar_z, pal.stairs_top_n, &mut placed) {
+                if span_z >= 7 && can_place_furniture(world, x, fy, bar_z, layer_fp, protected)
+                    && try_set(world, x, fy + 1, bar_z, pal.stairs_top_n, &mut placed) {
                         occupied.insert((x, bar_z));
                         bar_ok += 1;
                         if (x - bar_x0) % 2 == 0 {
                             try_set(world, x, fy + 2, bar_z, if x == bar_x0 { pal.decorated_pot } else { pal.candle_1 }, &mut placed);
                         }
                     }
-                }
             }
             if bar_ok > 0 {
                 features.push("tea_service_counter_and_shelf".into());
@@ -2230,7 +2232,7 @@ fn furnish_story_room(
             let stations = [pal.furnace_lit_s, pal.smoker_lit_s, pal.cauldron_water, pal.crafting_table, pal.anvil];
             for (idx, &st_blk) in stations.iter().enumerate() {
                 let x = min_x + 1 + idx as i32;
-                if x <= max_x - 1 && can_place_furniture(world, x, fy, min_z, layer_fp, protected) {
+                if x < max_x && can_place_furniture(world, x, fy, min_z, layer_fp, protected) {
                     try_set(world, x, fy + 1, min_z, st_blk, &mut placed);
                     if idx < 2 && headroom >= 3 {
                         try_set(world, x, fy + 2, min_z, pal.brick_stairs_top_s, &mut placed);
@@ -2303,9 +2305,9 @@ fn furnish_story_room(
     let light_step = 4;
     let mut lights = 0usize;
     let mut lx = min_x + 2;
-    while lx <= max_x - 1 {
+    while lx < max_x {
         let mut lz = min_z + 2;
-        while lz <= max_z - 1 {
+        while lz < max_z {
             if layer_fp.contains(&(lx, lz)) {
                 // Find actual solid ceiling above (lx, lz) within [fy + 4 ..= ceil_y + 6]
                 let mut found_ceil: Option<i32> = None;
@@ -2320,7 +2322,7 @@ fn furnish_story_room(
                     let ly = sy - 1;
                     if ly >= fy + 3 && world.get_id(lx, ly, lz) == 0 {
                         let gap = sy - fy - 1;
-                        if gap >= 5 && ly - 1 >= fy + 3 && world.get_id(lx, ly - 1, lz) == 0 {
+                        if gap >= 5 && ly > fy + 3 && world.get_id(lx, ly - 1, lz) == 0 {
                             try_set(world, lx, ly, lz, pal.chain_y, &mut placed);
                             try_set(world, lx, ly - 1, lz, pal.lantern_hang, &mut placed);
                         } else {
@@ -2825,7 +2827,7 @@ mod tests {
         q.push_back((0, 67, 0));
         let mut escaped = false;
         while let Some((x, y, z)) = q.pop_front() {
-            if x.abs() > 12 || z.abs() > 12 || y > 82 || y < 62 {
+            if x.abs() > 12 || z.abs() > 12 || !(62..=82).contains(&y) {
                 escaped = true;
                 break;
             }

@@ -201,8 +201,8 @@ pub(super) async fn api_atlas_animations() -> Response {
 }
 
 pub(super) async fn serve_atlas_anim_strip() -> Response {
-    if let Some(pack) = crate::anim_tex::get_active_anim_pack() {
-        if !pack.strip_png.is_empty() {
+    if let Some(pack) = crate::anim_tex::get_active_anim_pack()
+        && !pack.strip_png.is_empty() {
             return (
                 [
                     (header::CONTENT_TYPE, "image/png"),
@@ -213,7 +213,6 @@ pub(super) async fn serve_atlas_anim_strip() -> Response {
             )
                 .into_response();
         }
-    }
     StatusCode::NOT_FOUND.into_response()
 }
 
@@ -1042,11 +1041,10 @@ pub(super) async fn api_library_save(
     }
     match execute_tool(st, "ouranix_template", &args, q.world.as_deref()).await {
         Ok(v) => {
-            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
-                if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
+            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str())
+                && let Ok(parsed) = serde_json::from_str::<Value>(txt) {
                     return Json(parsed).into_response();
                 }
-            }
             Json(json!({ "ok": true, "result": v })).into_response()
         }
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
@@ -1084,11 +1082,10 @@ pub(super) async fn api_library_import(
         }
         return match execute_tool(st, "ouranix_template", &args, None).await {
             Ok(v) => {
-                if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
-                    if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
+                if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str())
+                    && let Ok(parsed) = serde_json::from_str::<Value>(txt) {
                         return Json(parsed).into_response();
                     }
-                }
                 Json(json!({ "ok": true, "result": v })).into_response()
             }
             Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
@@ -1158,11 +1155,10 @@ pub(super) async fn api_library_paste(
     }
     match execute_tool(st, "ouranix_template", &body, q.world.as_deref()).await {
         Ok(v) => {
-            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
-                if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
+            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str())
+                && let Ok(parsed) = serde_json::from_str::<Value>(txt) {
                     return Json(parsed).into_response();
                 }
-            }
             Json(json!({ "ok": true, "result": v })).into_response()
         }
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
@@ -1178,11 +1174,10 @@ pub(super) async fn api_library_export_pack(
     }
     match execute_tool(st, "ouranix_template", &body, None).await {
         Ok(v) => {
-            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
-                if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
+            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str())
+                && let Ok(parsed) = serde_json::from_str::<Value>(txt) {
                     return Json(parsed).into_response();
                 }
-            }
             Json(json!({ "ok": true, "result": v })).into_response()
         }
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),

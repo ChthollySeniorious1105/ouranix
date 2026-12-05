@@ -200,7 +200,8 @@ pub fn build_glb_bytes(
 
     // Full-cube 6 faces: (dir, normal, face_slot, corners, local_uvs, ua, va)
     // CCW winding looking from outside each face (matches glTF 2.0 standard!).
-    const CUBE_FACES: [([i32; 3], [f32; 3], u8, [[f32; 3]; 4], [[f32; 2]; 4], [i32; 3], [i32; 3]); 6] = [
+    type GlbCubeFace = ([i32; 3], [f32; 3], u8, [[f32; 3]; 4], [[f32; 2]; 4], [i32; 3], [i32; 3]);
+    const CUBE_FACES: [GlbCubeFace; 6] = [
         // +Y Top
         (
             [0, 1, 0], [0.0, 1.0, 0.0], 0,
@@ -442,7 +443,8 @@ pub fn build_glb_bytes(
                         let (sub_boxes, n_boxes) = build_sub_boxes(vis.shape, cxn, cxp, czn, czp);
                         for b in &sub_boxes[..n_boxes] {
                             let [x0, y0, z0, x1, y1, z1] = *b;
-                            let sub_faces: [(bool, [f32; 3], u8, [[f32; 3]; 4], [[f32; 2]; 4]); 6] = [
+                            type GlbSubFace = (bool, [f32; 3], u8, [[f32; 3]; 4], [[f32; 2]; 4]);
+                            let sub_faces: [GlbSubFace; 6] = [
                                 (y1 >= 0.999 && occ_yp, [0.0, 1.0, 0.0], 0, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]),
                                 (y0 <= 0.001 && occ_yn, [0.0, -1.0, 0.0], 2, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]),
                                 (x1 >= 0.999 && occ_xp, [1.0, 0.0, 0.0], 1, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [[1.0 - z1, 1.0 - y0], [1.0 - z0, 1.0 - y0], [1.0 - z0, 1.0 - y1], [1.0 - z1, 1.0 - y1]]),
@@ -507,7 +509,7 @@ pub fn build_glb_bytes(
     let mut primitives: Vec<serde_json::Value> = Vec::new();
 
     let align4 = |b: &mut Vec<u8>| {
-        while b.len() % 4 != 0 {
+        while !b.len().is_multiple_of(4) {
             b.push(0);
         }
     };
@@ -563,8 +565,8 @@ pub fn build_glb_bytes(
         align4(&mut bin);
         let nrm_off = bin.len();
         for n in &pb.normals {
-            for k in 0..3 {
-                bin.extend_from_slice(&n[k].to_le_bytes());
+            for &comp in n {
+                bin.extend_from_slice(&comp.to_le_bytes());
             }
         }
         let nrm_bv = buffer_views.len();
@@ -843,11 +845,10 @@ fn extract_state_prop<'a>(spec: &'a str, key: &str) -> Option<&'a str> {
     let lb = spec.find('[')?;
     let inner = spec[lb + 1..].trim_end_matches(']');
     for kv in inner.split(',') {
-        if let Some(eq) = kv.find('=') {
-            if kv[..eq].trim() == key {
+        if let Some(eq) = kv.find('=')
+            && kv[..eq].trim() == key {
                 return Some(kv[eq + 1..].trim());
             }
-        }
     }
     None
 }
@@ -903,14 +904,13 @@ fn normalize_survival_items(full_spec: &str) -> Vec<(String, u64)> {
     }
 
     // Potted plants decompose into Flower Pot + the planted flower/sapling!
-    if ns == "minecraft" {
-        if let Some(plant) = raw_name.strip_prefix("potted_") {
+    if ns == "minecraft"
+        && let Some(plant) = raw_name.strip_prefix("potted_") {
             return vec![
                 ("minecraft:flower_pot".to_string(), 1),
                 (format!("minecraft:{}", plant), 1),
             ];
         }
-    }
 
     // Merge wall-mounted blockstates back into their inventory item ID
     let item_name = match raw_name {
@@ -957,42 +957,37 @@ pub fn compute_material_list(world: &World, bounds: Option<[i32; 6]>) -> Materia
         }
         let bx0 = cx * 16;
         let bz0 = cz * 16;
-        if let Some((x0, _, z0, x1, _, z1)) = clip {
-            if bx0 + 15 < x0 || bx0 > x1 || bz0 + 15 < z0 || bz0 > z1 {
+        if let Some((x0, _, z0, x1, _, z1)) = clip
+            && (bx0 + 15 < x0 || bx0 > x1 || bz0 + 15 < z0 || bz0 > z1) {
                 continue;
             }
-        }
         for (&sy, sec) in &col.sections {
             if sec.non_air == 0 {
                 continue;
             }
             let by0 = sy * 16;
-            if let Some((_, y0, _, _, y1, _)) = clip {
-                if by0 + 15 < y0 || by0 > y1 {
+            if let Some((_, y0, _, _, y1, _)) = clip
+                && (by0 + 15 < y0 || by0 > y1) {
                     continue;
                 }
-            }
             for ly in 0..16usize {
                 let wy = by0 + ly as i32;
-                if let Some((_, y0, _, _, y1, _)) = clip {
-                    if wy < y0 || wy > y1 {
+                if let Some((_, y0, _, _, y1, _)) = clip
+                    && (wy < y0 || wy > y1) {
                         continue;
                     }
-                }
                 for lz in 0..16usize {
                     let wz = bz0 + lz as i32;
-                    if let Some((_, _, z0, _, _, z1)) = clip {
-                        if wz < z0 || wz > z1 {
+                    if let Some((_, _, z0, _, _, z1)) = clip
+                        && (wz < z0 || wz > z1) {
                             continue;
                         }
-                    }
                     for lx in 0..16usize {
                         let wx = bx0 + lx as i32;
-                        if let Some((x0, _, _, x1, _, _)) = clip {
-                            if wx < x0 || wx > x1 {
+                        if let Some((x0, _, _, x1, _, _)) = clip
+                            && (wx < x0 || wx > x1) {
                                 continue;
                             }
-                        }
                         let id = sec.blocks[sec_idx(lx, ly, lz)];
                         if id != 0 {
                             *id_counts.entry(id).or_insert(0) += 1;
@@ -1023,7 +1018,7 @@ pub fn compute_material_list(world: &World, bounds: Option<[i32; 6]>) -> Materia
             let rem_after_sh = count % 1728;
             let stacks = rem_after_sh / 64;
             let remainder = rem_after_sh % 64;
-            let total_stacks = (count + 63) / 64;
+            let total_stacks = count.div_ceil(64);
             let shulker_exact = ((count as f64 / 1728.0) * 100.0).round() / 100.0;
             let note = if item_id == "minecraft:water" || item_id == "minecraft:lava" {
                 "流体源方块 (桶装)".to_string()
@@ -1052,7 +1047,7 @@ pub fn compute_material_list(world: &World, bounds: Option<[i32; 6]>) -> Materia
 
     let total_items: u64 = items.iter().map(|i| i.count).sum();
     let total_stacks: u64 = items.iter().map(|i| i.total_stacks).sum();
-    let total_shulker_boxes: u64 = (total_stacks + 26) / 27; // 27 stacks per Shulker Box!
+    let total_shulker_boxes: u64 = total_stacks.div_ceil(27); // 27 stacks per Shulker Box!
     let modded_materials = items.iter().filter(|i| i.is_modded).count();
 
     MaterialListReport {

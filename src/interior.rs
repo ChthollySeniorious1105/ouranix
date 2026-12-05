@@ -188,11 +188,10 @@ fn prop_val<'a>(spec: &'a str, key: &str) -> Option<&'a str> {
     let start = spec.find('[')?;
     let inner = spec[start + 1..].trim_end_matches(']');
     for kv in inner.split(',') {
-        if let Some(eq) = kv.find('=') {
-            if kv[..eq].trim() == key {
+        if let Some(eq) = kv.find('=')
+            && kv[..eq].trim() == key {
                 return Some(kv[eq + 1..].trim());
             }
-        }
     }
     None
 }
@@ -654,8 +653,9 @@ pub fn analyze_interior(
     }
 
     // Group standing floor cells on the same horizontal floor level (ignoring archway throats & portals)
+    type RawRoomCells = (usize, Vec<(usize, usize, usize)>);
     let mut floor_label = vec![0usize; total_cells];
-    let mut raw_rooms: Vec<(usize, Vec<(usize, usize, usize)>)> = Vec::new();
+    let mut raw_rooms: Vec<RawRoomCells> = Vec::new();
     let mut next_rid = 1usize;
 
     for y in 1..ny.saturating_sub(2) {
@@ -715,8 +715,8 @@ pub fn analyze_interior(
     let mut wq: VecDeque<(usize, usize, usize)> = VecDeque::new();
     let mut walk_seeds_used = 0usize;
 
-    if let Some([sx, sy, sz]) = walk_start {
-        if sx >= gx0 && sx <= gx1 && sy >= gy0 && sy <= gy1 && sz >= gz0 && sz <= gz1 {
+    if let Some([sx, sy, sz]) = walk_start
+        && sx >= gx0 && sx <= gx1 && sy >= gy0 && sy <= gy1 && sz >= gz0 && sz <= gz1 {
             let lx = (sx - gx0) as usize;
             let ly = (sy - gy0) as usize;
             let lz = (sz - gz0) as usize;
@@ -734,7 +734,6 @@ pub fn analyze_interior(
                 }
             }
         }
-    }
 
     // Default seeds: all exterior walkable standing spots around the building perimeter!
     if walk_seeds_used == 0 {
@@ -1362,6 +1361,7 @@ pub fn analyze_interior(
 ///   discovered room from its unobstructed corner-to-diagonal wide-angle camera!
 /// - `room_index = Some(k)`: 2x2 360-degree N / E / S / W interior panorama from Room `#k`'s
 ///   guaranteed-unobstructed eye point!
+#[allow(clippy::too_many_arguments)]
 pub fn render_interior_rooms_png(
     world: &World,
     bounds: [i32; 6],
@@ -1633,6 +1633,7 @@ mod tests {
         w.set_id(x, y, z, id);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn fill(w: &mut World, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32, spec: &str) {
         let id = w.palette.get_or_insert(spec);
         for y in y0..=y1 {

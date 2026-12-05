@@ -299,8 +299,9 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
         if air_below < 2 {
             return false;
         }
-        // Verify we are not purely outside the building perimeter: at least 2 opposite/adjacent rays
-        // within 14 blocks at (y - 3) hit architectural walls/floors or roofed columns
+        // Verify we are actually inside an enclosed chamber (NOT outside on an exterior eave overhang
+        // or open porch lip): at least 3 of 4 cardinal rays (i.e. at least one opposite wall pair plus
+        // a flanking wall) within 16 blocks at (y - 3) must hit architectural walls/columns!
         let check_y = (y - 3).max(oy0);
         let mut enclosed_dirs = 0usize;
         for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
@@ -311,13 +312,13 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                     break;
                 }
                 let nid = world.get_id(nx, check_y, nz);
-                if nid != 0 && !is_terrain_or_foliage(world, nid) {
+                if nid != 0 && !is_terrain_or_foliage(world, nid) && !is_tree_canopy_context(world, nx, check_y, nz) {
                     enclosed_dirs += 1;
                     break;
                 }
             }
         }
-        enclosed_dirs >= 2
+        enclosed_dirs >= 3
     };
 
     // Helper: does an air cell `(x, y, z)` have an unobstructed horizontal escape to exterior bbox edge?
@@ -391,8 +392,8 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             // Case 2: Steep slope jump (|ty - ny| >= 2) where horizontal diagonal bridge at ty-1 is air!
             let mut steep_leak = false;
             for &(dx, dz) in &[(stride, 0), (-stride, 0), (0, stride), (0, -stride)] {
-                if let Some(&ny) = top_any.get(&(x + dx, z + dz)) {
-                    if ty - ny >= 2 && ty - ny <= 4 {
+                if let Some(&ny) = top_any.get(&(x + dx, z + dz))
+                    && ty - ny >= 2 && ty - ny <= 4 {
                         // Between ny (solid) and ty (solid), check intermediate levels (ny+1..ty)
                         for ym in (ny + 1)..ty {
                             let id_here = world.get_id(x, ym, z);
@@ -406,7 +407,6 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                             }
                         }
                     }
-                }
                 if steep_leak {
                     break;
                 }
@@ -433,7 +433,7 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             let bid = world.get_id(x, yy, z);
             if bid == 0 {
                 gap_air += 1;
-            } else if gap_air >= 1 && gap_air <= 4 && !is_intentional_opening_decor(world, bid) {
+            } else if (1..=4).contains(&gap_air) && !is_intentional_opening_decor(world, bid) {
                 lower_deck_y = Some(yy);
                 break;
             } else {
@@ -449,8 +449,8 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                     deck_nbs += 1;
                 }
             }
-            if deck_nbs >= 2 {
-                if let Some((edx, edz)) = escapes_horizontally(x, y_gap, z) {
+            if deck_nbs >= 2
+                && let Some((edx, edz)) = escapes_horizontally(x, y_gap, z) {
                     // Check opposite direction leads into an enclosed roofed space (at least 3 blocks inward is air under roof)
                     let ix = x - edx * 3;
                     let iz = z - edz * 3;
@@ -464,7 +464,6 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                         }
                     }
                 }
-            }
         }
     }
 
@@ -709,14 +708,13 @@ pub fn seal_world_enclosure(
             let mut nb_count = 0usize;
             let mut min_nb = ty;
             for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                if let Some(&ny) = top_any.get(&(x + dx, z + dz)) {
-                    if (ty - ny).abs() <= 3 {
+                if let Some(&ny) = top_any.get(&(x + dx, z + dz))
+                    && (ty - ny).abs() <= 3 {
                         nb_count += 1;
                         if ny < min_nb {
                             min_nb = ny;
                         }
                     }
-                }
             }
             if nb_count < 3 {
                 continue;
@@ -1318,8 +1316,9 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
 
     // 1. Evaluate exact C²-continuous heightfield:
     //    `surf[(lx, lz)] = (yf, in_dir, ed, lift, t_eff, nx, nz)`
+    type RoofSurfaceSample = (f32, &'static str, f32, f32, f32, f32, f32);
     let pad = (wing_flare.ceil() as i32) + 2;
-    let mut surf: HashMap<(i32, i32), (f32, &'static str, f32, f32, f32, f32, f32)> = HashMap::new();
+    let mut surf: HashMap<(i32, i32), RoofSurfaceSample> = HashMap::new();
 
     for lx in -(rx + pad)..=(rx + pad) {
         for lz in -(rz + pad)..=(rz + pad) {
@@ -1860,13 +1859,11 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
     let mut omit_set: HashSet<(i32, i32)> = HashSet::new();
     if let Some(arr) = args.get("jianzhu_omit").and_then(|v| v.as_array()) {
         for item in arr {
-            if let Some(pair) = item.as_array() {
-                if pair.len() >= 2 {
-                    if let (Some(ox), Some(oz)) = (pair[0].as_i64(), pair[1].as_i64()) {
+            if let Some(pair) = item.as_array()
+                && pair.len() >= 2
+                    && let (Some(ox), Some(oz)) = (pair[0].as_i64(), pair[1].as_i64()) {
                         omit_set.insert((ox as i32, oz as i32));
                     }
-                }
-            }
         }
     }
 
@@ -2297,7 +2294,7 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
                 missing_wangban_samples.push([x, ty - 1, z]);
             }
         }
-        if ed >= 1 && ed <= 4 {
+        if (1..=4).contains(&ed) {
             eave_cells += 1;
             // Check beneath sheathing (ty-2 or ty-3) for timber rafter/beam articulation!
             let b1 = world.get_id(x, ty - 1, z);
@@ -2776,7 +2773,7 @@ mod tests {
             "Expected unbacked steep stair roof to trigger ROOF_PINHOLE_LEAK, got: {}",
             rep_before
         );
-        assert_eq!(rep_before["passed"].as_bool().unwrap(), false);
+        assert!(!rep_before["passed"].as_bool().unwrap());
 
         // Now run v1.0.10 auto_seal_roof -> should seal every pinhole!
         let (r_sealed, _s_sealed, _) = seal_world_enclosure(&mut w, Some([-7, 10, -7, 7, 32, 7]), true, true, "dark_oak_planks");

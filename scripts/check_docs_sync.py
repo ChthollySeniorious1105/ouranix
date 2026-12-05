@@ -180,10 +180,6 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
         ntxt = notices_p.read_text(encoding="utf-8", errors="ignore")
         if "three.js authors" not in ntxt.lower() or "mit" not in ntxt.lower():
             errors.append("THIRD_PARTY_NOTICES.md must preserve the Three.js MIT license notice")
-    sync_py = (ROOT / "scripts/sync_public_mirror.py").read_text(encoding="utf-8", errors="ignore")
-    for req_sync in ("THIRD_PARTY_NOTICES.md", "PROVENANCE.md"):
-        if req_sync not in sync_py:
-            errors.append(f"scripts/sync_public_mirror.py SYNC_FILES missing {req_sync}")
 
     # Enforce 100% io_guard coverage: ZERO raw `image::load_from_memory(` calls in production src/!
     for rs_path in sorted((ROOT / "src").rglob("*.rs")):

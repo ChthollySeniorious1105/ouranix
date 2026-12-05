@@ -1,6 +1,6 @@
-# Ouranix v1.2.4 Pro 完整使用手册
+# Ouranix 完整使用手册
 
-> **适用版本**：Ouranix `v1.2.4`（DRM-Free · Windows x64 & macOS Universal）  
+> **适用平台**：Windows x64 & macOS Universal（Apple Silicon + Intel）  
 > **支持 MC Java 版本**：`1.20.1` / `1.21.1` / **`1.21.11`（默认）** / `26.3` + Litematica `v6` / `v7`  
 > **离线网页版 Ore UI 手册**：启动引擎后访问 `http://127.0.0.1:7860/manual`
 
@@ -38,9 +38,9 @@
 ## 2. 安装、目录结构与启动命令
 
 ### 2.1 免安装解压即用
-Ouranix 采用静态 CRT 编译、DRM-Free 绿色便携打包，无需安装任何运行库：
-- **Windows**：解压 `Ouranix-v1.2.4-win64-drmfree.zip` 至任意无权限限制目录（避免放入 `Program Files`）。
-- **macOS**：解压 `Ouranix-v1.2.4-macos-universal-drmfree.zip`（同时原生支持 Apple Silicon M1–M4 与 Intel）。如首次双击被 Gatekeeper 拦截，在终端执行一次：
+Ouranix 采用静态 CRT 编译、绿色便携打包，无需安装任何运行库：
+- **Windows**：解压 `Ouranix-v<版本>-win64.zip` 至任意无权限限制目录（避免放入 `Program Files`）。
+- **macOS**：解压 `Ouranix-v<版本>-macos-universal.zip`（同时原生支持 Apple Silicon M1–M4 与 Intel）。如首次双击被 Gatekeeper 拦截，在终端执行一次：
   ```bash
   xattr -dr com.apple.quarantine ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
   ```
@@ -172,7 +172,7 @@ url = "http://127.0.0.1:7860/mcp"
 {
   "mcpServers": {
     "ouranix": {
-      "command": "C:\\Path\\To\\Ouranix-v1.2.4-win64-drmfree\\ouranix.exe",
+      "command": "C:\\Path\\To\\Ouranix\\ouranix.exe",
       "args": ["mcp-stdio", "--port", "7860"]
     }
   }

@@ -290,7 +290,7 @@ pub fn save_variant(w: &mut World, req: &SaveVariantReq) -> Result<VariantSummar
         .variants
         .iter()
         .find(|v| v.id == id)
-        .unwrap()
+        .ok_or_else(|| format!("保存后未找到设计方案分支 '{}'", id))?
         .summary(Some(&id));
     Ok(summary)
 }
@@ -360,13 +360,12 @@ pub fn apply_variant(w: &mut World, id: &str) -> Result<(VariantSummary, HashSet
     }
     // 2) Restore variant voxels
     for &(dx, dy, dz, pidx) in &var.voxels {
-        if let Some(&pid) = resolved_ids.get(pidx as usize) {
-            if pid != 0 {
+        if let Some(&pid) = resolved_ids.get(pidx as usize)
+            && pid != 0 {
                 let (wx, wy, wz) = (x0 + dx, y0 + dy, z0 + dz);
                 w.set_id(wx, wy, wz, pid);
                 mark_dirty_with_neighbors(&mut dirty, wx, wz);
             }
-        }
     }
     // 3) Clear & restore block entities inside bounds
     let be_to_rm: Vec<(i32, i32, i32)> = w
@@ -421,10 +420,12 @@ pub fn rename_variant(w: &mut World, id: &str, name: &str) -> Result<VariantSumm
     Ok(v.summary(act.as_deref()))
 }
 
+pub type CommitVariantOutput = (VariantSummary, HashSet<(i32, i32)>, usize);
+
 pub fn commit_variant(
     w: &mut World,
     req: &CommitVariantReq,
-) -> Result<(VariantSummary, HashSet<(i32, i32)>, usize), String> {
+) -> Result<CommitVariantOutput, String> {
     let target_group = w
         .variants
         .iter()
@@ -439,7 +440,7 @@ pub fn commit_variant(
             .variants
             .iter()
             .find(|v| v.id == req.id)
-            .unwrap()
+            .ok_or_else(|| format!("未找到设计方案分支 '{}'", req.id))?
             .summary(Some(&req.id));
         (s, HashSet::new())
     };
@@ -564,16 +565,16 @@ pub fn mirror_or_duplicate_display_entities(
     w: &mut World,
     req: &DisplayMirrorReq,
 ) -> Result<Vec<DisplayEntity>, String> {
-    let sources: Vec<DisplayEntity> = if let Some(ref id) = req.id.as_deref().filter(|s| !s.trim().is_empty()) {
+    let sources: Vec<DisplayEntity> = if let Some(id) = req.id.as_deref().filter(|s| !s.trim().is_empty()) {
         w.display_entities
             .iter()
-            .filter(|d| d.id == *id)
+            .filter(|d| d.id == id)
             .cloned()
             .collect()
-    } else if let Some(ref tag) = req.tag.as_deref().filter(|s| !s.trim().is_empty()) {
+    } else if let Some(tag) = req.tag.as_deref().filter(|s| !s.trim().is_empty()) {
         w.display_entities
             .iter()
-            .filter(|d| d.tag == *tag)
+            .filter(|d| d.tag == tag)
             .cloned()
             .collect()
     } else {

@@ -290,7 +290,8 @@ pub(super) async fn handle_capture_camera(
                     let b = user_bounds
                         .or_else(|| w.occupied_bounds())
                         .unwrap_or([-12, 64, -12, 12, 80, 12]);
-                    let mut rendered: Vec<(String, String, Vec<u8>, ([f32; 3], [f32; 3], f32, f32, Option<i32>), Option<Value>)> =
+                    type RenderedCamEntry = (String, String, Vec<u8>, crate::vision::CamPoseTuple, Option<Value>);
+                    let mut rendered: Vec<RenderedCamEntry> =
                         Vec::with_capacity(raw_views.len().min(6));
                     for item in raw_views.iter().take(6) {
                         let ref_p = item
@@ -908,11 +909,10 @@ pub(super) async fn handle_capture_camera(
                 };
                 {
                     let mut map = state.studio_jobs.write();
-                    if map.len() > 24 {
-                        if let Some(oldest) = map.keys().next().cloned() {
+                    if map.len() > 24
+                        && let Some(oldest) = map.keys().next().cloned() {
                             map.remove(&oldest);
                         }
-                    }
                     map.insert(jid.clone(), init_status.clone());
                 }
                 let jobs_arc = state.studio_jobs.clone();
@@ -971,9 +971,9 @@ pub(super) async fn handle_capture_camera(
 
                 let mut content: Vec<Value> = Vec::new();
                 // For PNG poster <= 6 MB, also attach a compact visual preview for the AI!
-                if s_mode == "poster" {
-                    if let Ok(raw_png) = fs::read(&job_res.path) {
-                        if let Ok(im) = crate::io_guard::decode_image_standard(&raw_png) {
+                if s_mode == "poster"
+                    && let Ok(raw_png) = fs::read(&job_res.path)
+                        && let Ok(im) = crate::io_guard::decode_image_standard(&raw_png) {
                             let thumb = im.thumbnail(1280, 720);
                             let mut tbuf = std::io::Cursor::new(Vec::new());
                             if thumb.write_to(&mut tbuf, image::ImageFormat::Png).is_ok() {
@@ -981,8 +981,6 @@ pub(super) async fn handle_capture_camera(
                                 content.push(json!({ "type": "image", "data": b64, "mimeType": "image/png" }));
                             }
                         }
-                    }
-                }
                 content.push(json!({
                     "type": "text",
                     "text": serde_json::to_string_pretty(&json!({
@@ -1055,11 +1053,10 @@ pub(super) async fn handle_capture_camera(
                 ) {
                     let bb = occ_b.unwrap_or([-12, 64, -12, 12, 80, 12]);
                     let (c0, l0, mut f0, md0) = crate::raycast::camera_for_named_view(bb, preset, front_axis, is_ortho_req, fov, aspect);
-                    if is_ortho_req {
-                        if let Some(os) = ortho_scale_opt {
+                    if is_ortho_req
+                        && let Some(os) = ortho_scale_opt {
                             f0 = -os.abs();
                         }
-                    }
                     (c0, l0, f0, md0)
                 } else if let Some(ref b) = bounds_opt {
                     let cx = (b.min_x + b.max_x) as f32 * 0.5;

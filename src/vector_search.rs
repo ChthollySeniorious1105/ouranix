@@ -6,11 +6,11 @@
 //!
 //! Vector Space (336 dims, L2-normalized):
 //! - Dims   0..64  : 64 Bilingual ZH+EN Architectural Concept & Style & Material & Scale Axes
-//!                   (maps synonyms like "大窗"/"落地窗"/"rose window"/"lancet"/"哥特尖拱" to shared axes!)
+//!   (maps synonyms like "大窗"/"落地窗"/"rose window"/"lancet"/"哥特尖拱" to shared axes!)
 //! - Dims  64..320 : 256-dim Signed Feature-Hashed Char Bigram/Trigram + Token Projection
-//!                   (captures exact Chinese bigrams, English subwords, block IDs & mod names!)
+//!   (captures exact Chinese bigrams, English subwords, block IDs & mod names!)
 //! - Dims 320..336 : 16-dim Continuous Physical Vector
-//!                   (CIELAB L*/a*/b*, 3D bbox w/h/d, hollow_pct, emissive, transparent, scale_tier, distinct_faces)
+//!   (CIELAB L*/a*/b*, 3D bbox w/h/d, hollow_pct, emissive, transparent, scale_tier, distinct_faces)
 //!
 //! When optional precomputed neural embeddings (`custom_embeddings.json`) AND/OR an optional
 //! query embedding endpoint (`OURANIX_EMBED_URL`, e.g. local Ollama `http://127.0.0.1:11434/v1/embeddings`)
@@ -165,8 +165,10 @@ pub struct ExternalEmbeddingCache {
     pub stamp: u64,
 }
 
+type DetailVecCacheMap = HashMap<String, ([f32; TOTAL_DIMS], Vec<String>)>;
+
 static EXT_EMBED_CACHE: OnceLock<RwLock<Option<ExternalEmbeddingCache>>> = OnceLock::new();
-static DETAIL_VEC_CACHE: OnceLock<RwLock<HashMap<String, ([f32; TOTAL_DIMS], Vec<String>)>>> = OnceLock::new();
+static DETAIL_VEC_CACHE: OnceLock<RwLock<DetailVecCacheMap>> = OnceLock::new();
 
 fn file_mtime_stamp(path: &Path) -> u64 {
     let mut h = 0xcbf29ce484222325u64;
@@ -176,11 +178,10 @@ fn file_mtime_stamp(path: &Path) -> u64 {
     }
     if let Ok(m) = fs::metadata(path) {
         h ^= m.len().rotate_left(13);
-        if let Ok(t) = m.modified() {
-            if let Ok(d) = t.duration_since(UNIX_EPOCH) {
+        if let Ok(t) = m.modified()
+            && let Ok(d) = t.duration_since(UNIX_EPOCH) {
                 return h ^ d.as_secs().wrapping_mul(0x9e3779b97f4a7c15) ^ (d.subsec_nanos() as u64);
             }
-        }
     }
     0
 }
@@ -361,19 +362,18 @@ pub fn load_external_embeddings(assets_dir: &Path, library_dir: &Path) -> Option
     let cell = EXT_EMBED_CACHE.get_or_init(|| RwLock::new(None));
     {
         let g = cell.read();
-        if let Some(ref c) = *g {
-            if c.stamp == stamp {
+        if let Some(ref c) = *g
+            && c.stamp == stamp {
                 return Some(c.clone());
             }
-        }
     }
 
     let mut merged: HashMap<String, Vec<f32>> = HashMap::new();
     let mut model = String::new();
     let mut dim = 0usize;
     for p in [&p1, &p2] {
-        if let Ok(raw) = fs::read_to_string(p) {
-            if let Ok(parsed) = serde_json::from_str::<ExternalEmbeddingFile>(&raw) {
+        if let Ok(raw) = fs::read_to_string(p)
+            && let Ok(parsed) = serde_json::from_str::<ExternalEmbeddingFile>(&raw) {
                 if !parsed.model.is_empty() {
                     model = parsed.model;
                 }
@@ -389,7 +389,6 @@ pub fn load_external_embeddings(assets_dir: &Path, library_dir: &Path) -> Option
                     }
                 }
             }
-        }
     }
     if merged.is_empty() {
         return None;
@@ -613,15 +612,14 @@ pub fn semantic_search_affordances(
         if let Some(ver) = mc_version {
             let (compat, sub) = check_version_compat(&e.id, ver);
             if !compat {
-                if version_fallbacks.len() < 8 {
-                    if let Some(s) = sub {
+                if version_fallbacks.len() < 8
+                    && let Some(s) = sub {
                         version_fallbacks.push(json!({
                             "filtered_block": e.id,
                             "mc_version": ver.as_str(),
                             "version_fallback": format!("minecraft:{}", s),
                         }));
                     }
-                }
                 continue;
             }
         }
@@ -648,34 +646,31 @@ pub fn semantic_search_affordances(
 
     // If precomputed neural embeddings (`custom_embeddings.json`) are hot-loaded, perform
     // zero-latency neural centroid reranking using the top-3 hybrid anchors!
-    if let Some(ref ext_c) = ext {
-        if ext_c.dim > 0 && !ext_c.vectors.is_empty() && scored.len() >= 2 {
+    if let Some(ref ext_c) = ext
+        && ext_c.dim > 0 && !ext_c.vectors.is_empty() && scored.len() >= 2 {
             let mut centroid = vec![0.0f32; ext_c.dim];
             let mut n_seeds = 0usize;
             for &(_, idx_i, _) in scored.iter().take(3) {
-                if let Some(v) = ext_c.vectors.get(&idx.entries[idx_i].id) {
-                    if v.len() == ext_c.dim {
+                if let Some(v) = ext_c.vectors.get(&idx.entries[idx_i].id)
+                    && v.len() == ext_c.dim {
                         for (c, &x) in centroid.iter_mut().zip(v.iter()) {
                             *c += x;
                         }
                         n_seeds += 1;
                     }
-                }
             }
             if n_seeds > 0 {
                 l2_normalize(&mut centroid);
                 for (sim, idx_i, _) in scored.iter_mut() {
-                    if let Some(v) = ext_c.vectors.get(&idx.entries[*idx_i].id) {
-                        if v.len() == ext_c.dim {
+                    if let Some(v) = ext_c.vectors.get(&idx.entries[*idx_i].id)
+                        && v.len() == ext_c.dim {
                             let nsim = dot(&centroid, v).clamp(0.0, 1.0);
                             *sim = (*sim * 0.65 + nsim * 0.35).min(1.0);
                         }
-                    }
                 }
                 scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
             }
         }
-    }
 
     let lim = limit.clamp(1, 100);
     let total_matched = scored.len();
@@ -731,11 +726,10 @@ pub fn semantic_search_affordances(
     if let Some(ver) = mc_version {
         out["mc_version"] = json!(ver.as_str());
     }
-    if tp_corrected {
-        if let Some(ref rtp) = resolved_tp {
+    if tp_corrected
+        && let Some(ref rtp) = resolved_tp {
             out["resolved_path"] = json!(rtp);
         }
-    }
     if !version_fallbacks.is_empty() {
         out["version_fallbacks"] = json!(version_fallbacks);
     }
@@ -783,16 +777,14 @@ pub fn semantic_search_details(
     let run_pass = |tp_opt: Option<&str>, sc_opt: Option<&str>, st_opt: Option<&str>, mt_opt: Option<&str>, ms_opt: Option<[i32; 3]>| -> Vec<(f32, usize, Vec<String>)> {
         let mut out = Vec::new();
         for (i, r) in recipes.iter().enumerate() {
-            if let Some(tp) = tp_opt {
-                if !tp.is_empty() && !(r.tree_path == tp || r.tree_path.starts_with(&format!("{}/", tp))) {
+            if let Some(tp) = tp_opt
+                && !tp.is_empty() && !(r.tree_path == tp || r.tree_path.starts_with(&format!("{}/", tp))) {
                     continue;
                 }
-            }
-            if let Some(sc) = sc_opt {
-                if r.scale != sc {
+            if let Some(sc) = sc_opt
+                && r.scale != sc {
                     continue;
                 }
-            }
             if let Some(st) = st_opt {
                 let st_syns = crate::affordance::expand_token_synonyms(st);
                 let ok = r.styles.iter().any(|x| {
@@ -803,19 +795,17 @@ pub fn semantic_search_details(
                     continue;
                 }
             }
-            if let Some(mt) = mt_opt {
-                if r.mount != mt {
+            if let Some(mt) = mt_opt
+                && r.mount != mt {
                     continue;
                 }
-            }
-            if let Some(ms) = ms_opt {
-                if (ms[0] > 0 && r.size[0] > ms[0])
+            if let Some(ms) = ms_opt
+                && ((ms[0] > 0 && r.size[0] > ms[0])
                     || (ms[1] > 0 && r.size[1] > ms[1])
-                    || (ms[2] > 0 && r.size[2] > ms[2])
+                    || (ms[2] > 0 && r.size[2] > ms[2]))
                 {
                     continue;
                 }
-            }
             let (rvec, r_concepts) = cached_embed_detail_recipe(r);
             let sim = dot(&qvec, &rvec);
             let shared: Vec<String> = q_concepts
@@ -872,8 +862,8 @@ pub fn semantic_search_details(
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
     // Optional external neural centroid reranking for Level-2 details (`detail:<id>` or `<id>`)!
-    if let Some(ref ext_c) = ext {
-        if ext_c.dim > 0 && !ext_c.vectors.is_empty() && scored.len() >= 2 {
+    if let Some(ref ext_c) = ext
+        && ext_c.dim > 0 && !ext_c.vectors.is_empty() && scored.len() >= 2 {
             let lookup = |id: &str| {
                 ext_c
                     .vectors
@@ -883,29 +873,26 @@ pub fn semantic_search_details(
             let mut centroid = vec![0.0f32; ext_c.dim];
             let mut n_seeds = 0usize;
             for &(_, ri, _) in scored.iter().take(3) {
-                if let Some(v) = lookup(&recipes[ri].id) {
-                    if v.len() == ext_c.dim {
+                if let Some(v) = lookup(&recipes[ri].id)
+                    && v.len() == ext_c.dim {
                         for (c, &x) in centroid.iter_mut().zip(v.iter()) {
                             *c += x;
                         }
                         n_seeds += 1;
                     }
-                }
             }
             if n_seeds > 0 {
                 l2_normalize(&mut centroid);
                 for (sim, ri, _) in scored.iter_mut() {
-                    if let Some(v) = lookup(&recipes[*ri].id) {
-                        if v.len() == ext_c.dim {
+                    if let Some(v) = lookup(&recipes[*ri].id)
+                        && v.len() == ext_c.dim {
                             let nsim = dot(&centroid, v).clamp(0.0, 1.0);
                             *sim = (*sim * 0.65 + nsim * 0.35).min(1.0);
                         }
-                    }
                 }
                 scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
             }
         }
-    }
 
     let lim = limit.clamp(1, 50);
     let total_matched = scored.len();
@@ -937,14 +924,13 @@ pub fn semantic_search_details(
             for v in &r.voxels {
                 let base = v.block.split('[').next().unwrap_or(&v.block);
                 let (compat, sub) = check_version_compat(base, ver);
-                if !compat {
-                    if let Some(s) = sub {
+                if !compat
+                    && let Some(s) = sub {
                         let msg = format!("{}->{}", base.strip_prefix("minecraft:").unwrap_or(base), s);
                         if seen.insert(msg.clone()) && subs.len() < 6 {
                             subs.push(msg);
                         }
                     }
-                }
             }
             obj["mc_version_compatible"] = json!(subs.is_empty());
             if !subs.is_empty() {
@@ -968,11 +954,10 @@ pub fn semantic_search_details(
         "details": details_json,
         "tip": "Preview top semantic matches with `ouranix_template(action='preview_details', ids=[...])` or pass `preview=true` directly!",
     });
-    if tp_corrected {
-        if let Some(ref rtp) = resolved_tp {
+    if tp_corrected
+        && let Some(ref rtp) = resolved_tp {
             report["resolved_path"] = json!(rtp);
         }
-    }
     if !relaxed_filters.is_empty() {
         report["relaxed_filters"] = json!(relaxed_filters);
     }
@@ -1011,8 +996,8 @@ pub fn semantic_search_library_assets(
     }
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
-    if let Some(ref ext_c) = ext {
-        if ext_c.dim > 0 && !ext_c.vectors.is_empty() && scored.len() >= 2 {
+    if let Some(ref ext_c) = ext
+        && ext_c.dim > 0 && !ext_c.vectors.is_empty() && scored.len() >= 2 {
             let lookup = |id: &str| {
                 ext_c
                     .vectors
@@ -1022,29 +1007,26 @@ pub fn semantic_search_library_assets(
             let mut centroid = vec![0.0f32; ext_c.dim];
             let mut n_seeds = 0usize;
             for &(_, ai, _) in scored.iter().take(3) {
-                if let Some(v) = lookup(&assets[ai].id) {
-                    if v.len() == ext_c.dim {
+                if let Some(v) = lookup(&assets[ai].id)
+                    && v.len() == ext_c.dim {
                         for (c, &x) in centroid.iter_mut().zip(v.iter()) {
                             *c += x;
                         }
                         n_seeds += 1;
                     }
-                }
             }
             if n_seeds > 0 {
                 l2_normalize(&mut centroid);
                 for (sim, ai, _) in scored.iter_mut() {
-                    if let Some(v) = lookup(&assets[*ai].id) {
-                        if v.len() == ext_c.dim {
+                    if let Some(v) = lookup(&assets[*ai].id)
+                        && v.len() == ext_c.dim {
                             let nsim = dot(&centroid, v).clamp(0.0, 1.0);
                             *sim = (*sim * 0.65 + nsim * 0.35).min(1.0);
                         }
-                    }
                 }
                 scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
             }
         }
-    }
 
     scored
         .into_iter()

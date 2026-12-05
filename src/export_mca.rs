@@ -104,7 +104,7 @@ impl NbtBuf {
 /// Pack arbitrary palette / heightmap indices into MC 1.16+ non-spanning 64-bit long array
 fn pack_indices_be(indices: &[u32], bits: usize) -> Vec<i64> {
     let per_long = 64 / bits;
-    let num_longs = (indices.len() + per_long - 1) / per_long;
+    let num_longs = indices.len().div_ceil(per_long);
     let mut out = vec![0i64; num_longs];
     for (i, &val) in indices.iter().enumerate() {
         let li = i / per_long;
@@ -276,8 +276,8 @@ fn write_custom_be_fields(
     ver: McVersion,
 ) {
     if let Some(cd) = custom {
-        if let Some(ref cname) = cd.custom_name {
-            if !cname.is_empty() {
+        if let Some(ref cname) = cd.custom_name
+            && !cname.is_empty() {
                 if ver.uses_json_text_components() {
                     let j = serde_json::to_string(&serde_json::json!({ "text": cname })).unwrap_or_else(|_| "\"\"".into());
                     b.string("CustomName", &j);
@@ -285,7 +285,6 @@ fn write_custom_be_fields(
                     b.string("CustomName", cname);
                 }
             }
-        }
         match be_id {
             "minecraft:sign" | "minecraft:hanging_sign" => {
                 let col = if cd.text_color.is_empty() { "black" } else { cd.text_color.as_str() };
@@ -366,31 +365,28 @@ fn write_custom_be_fields(
             }
             "minecraft:skull" => {
                 if let Some(ref sk) = cd.skull {
-                    if let Some(ref nbs) = sk.note_block_sound {
-                        if !nbs.is_empty() {
+                    if let Some(ref nbs) = sk.note_block_sound
+                        && !nbs.is_empty() {
                             b.string("note_block_sound", nbs);
                         }
-                    }
                     if ver.uses_legacy_item_count() {
                         // MC 1.20.1 authentic `SkullOwner` compound
                         b.start_compound("SkullOwner");
                         if sk.uuid != [0, 0, 0, 0] {
                             b.int_array("Id", &sk.uuid);
                         }
-                        if let Some(ref pname) = sk.player_name {
-                            if !pname.is_empty() {
+                        if let Some(ref pname) = sk.player_name
+                            && !pname.is_empty() {
                                 b.string("Name", pname);
                             }
-                        }
-                        if let Some(ref tv) = sk.texture_value {
-                            if !tv.is_empty() {
+                        if let Some(ref tv) = sk.texture_value
+                            && !tv.is_empty() {
                                 b.start_compound("Properties");
                                 b.start_list("textures", 10, 1);
                                 b.string("Value", tv);
                                 b.end_compound(); // texture list item
                                 b.end_compound(); // Properties
                             }
-                        }
                         b.end_compound(); // SkullOwner
                     } else {
                         // MC 1.20.5+ (1.21.1 / 1.21.11 / 26.3) authentic `profile` compound
@@ -398,19 +394,17 @@ fn write_custom_be_fields(
                         if sk.uuid != [0, 0, 0, 0] {
                             b.int_array("id", &sk.uuid);
                         }
-                        if let Some(ref pname) = sk.player_name {
-                            if !pname.is_empty() {
+                        if let Some(ref pname) = sk.player_name
+                            && !pname.is_empty() {
                                 b.string("name", pname);
                             }
-                        }
-                        if let Some(ref tv) = sk.texture_value {
-                            if !tv.is_empty() {
+                        if let Some(ref tv) = sk.texture_value
+                            && !tv.is_empty() {
                                 b.start_list("properties", 10, 1);
                                 b.string("name", "textures");
                                 b.string("value", tv);
                                 b.end_compound(); // property list item
                             }
-                        }
                         b.end_compound(); // profile
                     }
                 }
@@ -631,7 +625,7 @@ fn write_anvil_region_file(mca_path: &Path, encoded: Vec<((i32, i32), Vec<u8>)>)
 
         let payload_len = comp.len() + 1; // +1 for compression type byte (2=zlib)
         let total_bytes = payload_len + 4;
-        let sectors = ((total_bytes + 4095) / 4096) as u32;
+        let sectors = total_bytes.div_ceil(4096) as u32;
         let pad = (sectors as usize) * 4096 - total_bytes;
 
         locs[slot] = ((cur_sector >> 16) & 0xFF) as u8;
@@ -703,14 +697,14 @@ fn write_anvil_region_raw_slots(
     let mut body: Vec<u8> = Vec::with_capacity(slots.len() * 4096);
     let mut cur_sector: u32 = 2;
 
-    let mut ordered: Vec<(&(usize, usize), &(u8, Vec<u8>, u32))> = slots.iter().collect();
+    let mut ordered: Vec<_> = slots.iter().collect();
     ordered.sort_by_key(|&(&(lx, lz), _)| lz * 32 + lx);
 
     for (&(lx, lz), (comp_type, comp, ts)) in ordered {
         let slot = (lx + lz * 32) * 4;
         let payload_len = comp.len() + 1;
         let total_bytes = payload_len + 4;
-        let sectors = ((total_bytes + 4095) / 4096) as u32;
+        let sectors = total_bytes.div_ceil(4096) as u32;
         if sectors > 255 {
             continue;
         }
@@ -734,7 +728,7 @@ fn write_anvil_region_raw_slots(
     full.extend_from_slice(&times);
     full.extend_from_slice(&body);
     crate::projects::write_file_atomic(mca_path, &full, true)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
+        .map_err(std::io::Error::other)
 }
 
 /// Best-effort DataVersion sniffer on an existing save's `level.dat` so in-place patching
@@ -769,7 +763,7 @@ fn sniff_level_dat_version(world_dir: &Path) -> Option<McVersion> {
 fn encode_chunk_nbt(world: &World, cx: i32, cz: i32, min_y: i32, max_y: i32, ver: McVersion) -> Vec<u8> {
     let sy_min = min_y.div_euclid(16);
     let sy_max = (max_y + 1).div_euclid(16);
-    let n_sections = (sy_max - sy_min) as i32;
+    let n_sections = sy_max - sy_min;
     let world_h = (max_y - min_y + 1) as u32;
     let col = world.chunks.get(&(cx, cz));
     let biomes_4x4 = col.map(|c| c.biomes).unwrap_or([0u8; 16]);
@@ -1191,12 +1185,16 @@ fn zip_directory(src_dir: &Path, zip_path: &Path, root_folder_name: &str) -> std
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
             let path = entry.path();
-            let rel = path.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
+            let rel = path
+                .strip_prefix(base)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?
+                .to_string_lossy()
+                .replace('\\', "/");
             let arc = format!("{}/{}", prefix, rel);
             if path.is_dir() {
                 walk(&path, base, prefix, zw, opts)?;
             } else {
-                zw.start_file(arc, opts).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+                zw.start_file(arc, opts).map_err(std::io::Error::other)?;
                 let bytes = fs::read(&path)?;
                 zw.write_all(&bytes)?;
             }
@@ -1205,7 +1203,7 @@ fn zip_directory(src_dir: &Path, zip_path: &Path, root_folder_name: &str) -> std
     }
 
     walk(src_dir, src_dir, root_folder_name, &mut zw, opts)?;
-    zw.finish().map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    zw.finish().map_err(std::io::Error::other)?;
     let sz = fs::metadata(zip_path)?.len() as f64 / (1024.0 * 1024.0);
     Ok((sz * 100.0).round() / 100.0)
 }
@@ -1296,7 +1294,7 @@ pub fn export_world_mc12111(
         by_region.entry((rx, rz)).or_default().push((cx, cz));
     }
 
-    let regions_vec: Vec<((i32, i32), Vec<(i32, i32)>)> = by_region.into_iter().collect();
+    let regions_vec: Vec<_> = by_region.into_iter().collect();
     let regions_written = regions_vec.len();
     let chunks_written = world.chunks.len();
 
@@ -1320,9 +1318,9 @@ pub fn export_world_mc12111(
     // Write Display Entities into `<world_dir>/entities/r.<rx>.<rz>.mca` if present (1.20.1 / 1.21.1 / 1.21.11)!
     let display_entities_written = world.display_entities.len();
     if !world.display_entities.is_empty() {
+        type RegionEntityMap<'a> = BTreeMap<(i32, i32), BTreeMap<(i32, i32), Vec<&'a crate::world::DisplayEntity>>>;
         fs::create_dir_all(&ent_dir)?;
-        let mut ent_by_region: BTreeMap<(i32, i32), BTreeMap<(i32, i32), Vec<&crate::world::DisplayEntity>>> =
-            BTreeMap::new();
+        let mut ent_by_region: RegionEntityMap<'_> = BTreeMap::new();
         for de in &world.display_entities {
             let cx = (de.pos[0].floor() as i32).div_euclid(16);
             let cz = (de.pos[2].floor() as i32).div_euclid(16);
@@ -1487,11 +1485,10 @@ pub fn patch_world_mc_inplace(
     for ((rx, rz), chunk_list) in &by_region {
         let fname = format!("r.{}.{}.mca", rx, rz);
         let mca_path = reg_dir.join(&fname);
-        if let Some(ref bdir) = backup_dir_opt {
-            if mca_path.is_file() {
+        if let Some(ref bdir) = backup_dir_opt
+            && mca_path.is_file() {
                 fs::copy(&mca_path, bdir.join("region").join(&fname))?;
             }
-        }
         let mut slots = read_anvil_region_raw_slots(&mca_path);
         let patched_local: std::collections::HashSet<(usize, usize)> = chunk_list
             .iter()
@@ -1523,9 +1520,9 @@ pub fn patch_world_mc_inplace(
     let display_entities_written = world.display_entities.len();
     let mut entity_regions_patched = 0usize;
     if !world.display_entities.is_empty() {
+        type RegionEntityMap<'a> = BTreeMap<(i32, i32), BTreeMap<(i32, i32), Vec<&'a crate::world::DisplayEntity>>>;
         fs::create_dir_all(&ent_dir)?;
-        let mut ent_by_region: BTreeMap<(i32, i32), BTreeMap<(i32, i32), Vec<&crate::world::DisplayEntity>>> =
-            BTreeMap::new();
+        let mut ent_by_region: RegionEntityMap<'_> = BTreeMap::new();
         for de in &world.display_entities {
             let cx = (de.pos[0].floor() as i32).div_euclid(16);
             let cz = (de.pos[2].floor() as i32).div_euclid(16);
@@ -1542,12 +1539,11 @@ pub fn patch_world_mc_inplace(
         for ((rx, rz), chunk_map) in ent_by_region {
             let fname = format!("r.{}.{}.mca", rx, rz);
             let ent_mca = ent_dir.join(&fname);
-            if let Some(ref bdir) = backup_dir_opt {
-                if ent_mca.is_file() {
+            if let Some(ref bdir) = backup_dir_opt
+                && ent_mca.is_file() {
                     fs::create_dir_all(bdir.join("entities"))?;
                     fs::copy(&ent_mca, bdir.join("entities").join(&fname))?;
                 }
-            }
             let mut slots = read_anvil_region_raw_slots(&ent_mca);
             for ((cx, cz), list) in chunk_map {
                 let raw_nbt = encode_entity_chunk_nbt(cx, cz, &list, ver, &world.palette);
@@ -1648,11 +1644,10 @@ pub fn export_schem_v3(
                     let (raw_spec, base) = world.palette.normalize_spec_for(&world.palette.vis(gid).full_spec, ver);
                     (strip_internal_props(&raw_spec), base)
                 };
-                if gid != 0 {
-                    if let Some(be_id) = block_entity_id_for(&base) {
+                if gid != 0
+                    && let Some(be_id) = block_entity_id_for(&base) {
                         block_entities.push((lx, ly, lz, be_id));
                     }
-                }
                 let pid = *pal_map.entry(spec.clone()).or_insert_with(|| {
                     let idx = pal_specs.len() as i32;
                     pal_specs.push((spec, idx));
@@ -1884,11 +1879,10 @@ pub fn export_litematic_with_version(
                     let (raw_spec, base) = world.palette.normalize_spec_for(&world.palette.vis(gid).full_spec, ver);
                     (strip_internal_props(&raw_spec), base)
                 };
-                if gid != 0 {
-                    if let Some(be_id) = block_entity_id_for(&base) {
+                if gid != 0
+                    && let Some(be_id) = block_entity_id_for(&base) {
                         block_entities.push((lx, ly, lz, be_id));
                     }
-                }
                 let pid = *pal_map.entry(spec.clone()).or_insert_with(|| {
                     let idx = pal_specs.len() as u32;
                     pal_specs.push(spec);
@@ -1903,7 +1897,7 @@ pub fn export_litematic_with_version(
     while (1usize << bits) < pal_specs.len() {
         bits += 1;
     }
-    let total_longs = ((vol * bits) + 63) / 64;
+    let total_longs = (vol * bits).div_ceil(64);
     let mut packed_u64 = vec![0u64; total_longs.max(1)];
     for (i, &val) in raw_indices.iter().enumerate() {
         let start_bit = i * bits;

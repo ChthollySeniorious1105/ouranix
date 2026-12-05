@@ -92,7 +92,7 @@ url = "http://127.0.0.1:7860/mcp"
 {
   "mcpServers": {
     "ouranix": {
-      "command": "C:\\Path\\To\\Ouranix-v1.2.4-win64-drmfree\\ouranix.exe",
+      "command": "C:\\Path\\To\\Ouranix\\ouranix.exe",
       "args": ["mcp-stdio", "--port", "7860"]
     }
   }

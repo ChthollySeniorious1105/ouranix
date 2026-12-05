@@ -70,7 +70,7 @@ def main() -> int:
         "",
         "This file documents third-party open-source software bundled with or linked into **Ouranix**.",
         "Each third-party component remains licensed under its own original license terms independently of",
-        "Ouranix's Source-Available No-Sale `LICENSE`.",
+        "Ouranix's GNU AGPL-3.0-or-later `LICENSE`.",
         "",
         "> Auto-generated from `Cargo.lock` via `python scripts/generate_notices.py` (`cargo metadata --locked`).",
         "",

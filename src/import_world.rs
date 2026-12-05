@@ -76,8 +76,8 @@ pub fn inspect_schematic_header(raw_bytes: &[u8], source_name: &str) -> Result<S
         });
     }
 
-    if let Some(sz_list) = root.get("size").and_then(|v| v.as_list()) {
-        if root.contains_key("blocks") && (root.contains_key("palette") || root.contains_key("palettes")) {
+    if let Some(sz_list) = root.get("size").and_then(|v| v.as_list())
+        && root.contains_key("blocks") && (root.contains_key("palette") || root.contains_key("palettes")) {
             let sw = sz_list.first().and_then(|v| v.as_i32()).unwrap_or(1).max(1);
             let sh = sz_list.get(1).and_then(|v| v.as_i32()).unwrap_or(1).max(1);
             let sd = sz_list.get(2).and_then(|v| v.as_i32()).unwrap_or(1).max(1);
@@ -88,7 +88,6 @@ pub fn inspect_schematic_header(raw_bytes: &[u8], source_name: &str) -> Result<S
                 regions: vec!["Structure".to_string()],
             });
         }
-    }
 
     let body = root.get("Schematic").and_then(|v| v.as_compound()).unwrap_or(&root);
     let sw = body.get("Width").and_then(|v| v.as_i32()).ok_or("Missing schematic Width")?;
@@ -498,7 +497,7 @@ impl<'a> NbtCur<'a> {
     }
     fn str_raw(&mut self) -> Result<String, String> {
         let len = self.u16()? as usize;
-        if self.pos.checked_add(len).map_or(true, |end| end > self.data.len()) {
+        if self.pos.checked_add(len).is_none_or(|end| end > self.data.len()) {
             return Err("NBT EOF string".to_string());
         }
         self.charge(1, len.saturating_add(24))?;
@@ -578,7 +577,7 @@ impl<'a> NbtCur<'a> {
             6 => Ok(NbtVal::Double(f64::from_bits(self.i64()? as u64))),
             7 => {
                 let n = self.non_neg_len(MAX_NBT_ARRAY_LEN, "ByteArray")?;
-                if self.pos.checked_add(n).map_or(true, |end| end > self.data.len()) {
+                if self.pos.checked_add(n).is_none_or(|end| end > self.data.len()) {
                     return Err("NBT EOF bytearray".to_string());
                 }
                 self.charge(0, n)?;
@@ -625,7 +624,7 @@ impl<'a> NbtCur<'a> {
             11 => {
                 let n = self.non_neg_len(MAX_NBT_ARRAY_LEN / 4, "IntArray")?;
                 let bytes = n.checked_mul(4).ok_or_else(|| "NBT IntArray overflow".to_string())?;
-                if self.pos.checked_add(bytes).map_or(true, |end| end > self.data.len()) {
+                if self.pos.checked_add(bytes).is_none_or(|end| end > self.data.len()) {
                     return Err("NBT EOF IntArray".to_string());
                 }
                 self.charge(0, bytes)?;
@@ -636,7 +635,7 @@ impl<'a> NbtCur<'a> {
             12 => {
                 let n = self.non_neg_len(MAX_NBT_ARRAY_LEN / 8, "LongArray")?;
                 let bytes = n.checked_mul(8).ok_or_else(|| "NBT LongArray overflow".to_string())?;
-                if self.pos.checked_add(bytes).map_or(true, |end| end > self.data.len()) {
+                if self.pos.checked_add(bytes).is_none_or(|end| end > self.data.len()) {
                     return Err("NBT EOF LongArray".to_string());
                 }
                 self.charge(0, bytes)?;
@@ -688,8 +687,8 @@ fn palette_entry_to_spec(entry: &HashMap<String, NbtVal>) -> String {
         .get("Name")
         .and_then(|v| v.as_str())
         .unwrap_or("minecraft:air");
-    if let Some(props) = entry.get("Properties").and_then(|v| v.as_compound()) {
-        if !props.is_empty() {
+    if let Some(props) = entry.get("Properties").and_then(|v| v.as_compound())
+        && !props.is_empty() {
             let mut kvs: Vec<(&str, &str)> = props
                 .iter()
                 .filter_map(|(k, v)| v.as_str().map(|s| (k.as_str(), s)))
@@ -698,7 +697,6 @@ fn palette_entry_to_spec(entry: &HashMap<String, NbtVal>) -> String {
             let joined: Vec<String> = kvs.into_iter().map(|(k, v)| format!("{}={}", k, v)).collect();
             return format!("{}[{}]", name, joined.join(","));
         }
-    }
     name.to_string()
 }
 
@@ -886,11 +884,10 @@ fn decode_nbt_text(val: &NbtVal) -> (String, Option<String>, bool) {
                     let bold = jv.get("bold").and_then(|x| x.as_bool()).unwrap_or(false);
                     return (txt, col, bold);
                 }
-            } else if trimmed.starts_with('"') && trimmed.ends_with('"') && trimmed.len() >= 2 {
-                if let Ok(unq) = serde_json::from_str::<String>(trimmed) {
+            } else if trimmed.starts_with('"') && trimmed.ends_with('"') && trimmed.len() >= 2
+                && let Ok(unq) = serde_json::from_str::<String>(trimmed) {
                     return (unq, None, false);
                 }
-            }
             (s.clone(), None, false)
         }
         NbtVal::Compound(c) => {
@@ -948,13 +945,12 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
                     }
                 }
             }
-            if let Some(bt) = data.get("back_text").and_then(|v| v.as_compound()) {
-                if let Some(msgs) = bt.get("messages").and_then(|v| v.as_list()) {
+            if let Some(bt) = data.get("back_text").and_then(|v| v.as_compound())
+                && let Some(msgs) = bt.get("messages").and_then(|v| v.as_list()) {
                     for m in msgs.iter().take(4) {
                         back_lines.push(decode_nbt_text(m).0);
                     }
                 }
-            }
         }
         "banner" => {
             if let Some(plist) = data.get("patterns").and_then(|v| v.as_list()) {
@@ -1020,40 +1016,34 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
             };
             if let Some(prof) = data.get("profile").and_then(|v| v.as_compound()) {
                 sp.player_name = prof.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
-                if let Some(id_arr) = prof.get("id").and_then(|v| v.as_int_array()) {
-                    if id_arr.len() == 4 {
+                if let Some(id_arr) = prof.get("id").and_then(|v| v.as_int_array())
+                    && id_arr.len() == 4 {
                         sp.uuid = [id_arr[0], id_arr[1], id_arr[2], id_arr[3]];
                     }
-                }
                 if let Some(props) = prof.get("properties").and_then(|v| v.as_list()) {
                     for pr in props {
-                        if let Some(pc) = pr.as_compound() {
-                            if pc.get("name").and_then(|v| v.as_str()) == Some("textures") {
-                                if let Some(val) = pc.get("value").and_then(|v| v.as_str()) {
+                        if let Some(pc) = pr.as_compound()
+                            && pc.get("name").and_then(|v| v.as_str()) == Some("textures")
+                                && let Some(val) = pc.get("value").and_then(|v| v.as_str()) {
                                     sp.texture_value = Some(val.to_string());
                                 }
-                            }
-                        }
                     }
                 }
             } else if let Some(owner) = data.get("SkullOwner").and_then(|v| v.as_compound()) {
                 sp.player_name = owner.get("Name").and_then(|v| v.as_str()).map(|s| s.to_string());
-                if let Some(id_arr) = owner.get("Id").and_then(|v| v.as_int_array()) {
-                    if id_arr.len() == 4 {
+                if let Some(id_arr) = owner.get("Id").and_then(|v| v.as_int_array())
+                    && id_arr.len() == 4 {
                         sp.uuid = [id_arr[0], id_arr[1], id_arr[2], id_arr[3]];
                     }
-                }
-                if let Some(props) = owner.get("Properties").and_then(|v| v.as_compound()) {
-                    if let Some(texs) = props.get("textures").and_then(|v| v.as_list()) {
+                if let Some(props) = owner.get("Properties").and_then(|v| v.as_compound())
+                    && let Some(texs) = props.get("textures").and_then(|v| v.as_list()) {
                         for t in texs {
-                            if let Some(tc) = t.as_compound() {
-                                if let Some(val) = tc.get("Value").and_then(|v| v.as_str()) {
+                            if let Some(tc) = t.as_compound()
+                                && let Some(val) = tc.get("Value").and_then(|v| v.as_str()) {
                                     sp.texture_value = Some(val.to_string());
                                 }
-                            }
                         }
                     }
-                }
             }
             if sp.player_name.is_some()
                 || sp.texture_value.is_some()
@@ -1114,26 +1104,24 @@ fn parse_display_entity_nbt(
     let mut roll = 0.0f32;
 
     if let Some(tr) = data.get("transformation").and_then(|v| v.as_compound()) {
-        if let Some(sc) = tr.get("scale").and_then(|v| v.as_list()) {
-            if sc.len() >= 3 {
+        if let Some(sc) = tr.get("scale").and_then(|v| v.as_list())
+            && sc.len() >= 3 {
                 scale = [
                     sc[0].as_f32().unwrap_or(1.0),
                     sc[1].as_f32().unwrap_or(1.0),
                     sc[2].as_f32().unwrap_or(1.0),
                 ];
             }
-        }
-        if let Some(tl) = tr.get("translation").and_then(|v| v.as_list()) {
-            if tl.len() >= 3 {
+        if let Some(tl) = tr.get("translation").and_then(|v| v.as_list())
+            && tl.len() >= 3 {
                 translation = [
                     tl[0].as_f32().unwrap_or(0.0),
                     tl[1].as_f32().unwrap_or(0.0),
                     tl[2].as_f32().unwrap_or(0.0),
                 ];
             }
-        }
-        if let Some(lr) = tr.get("left_rotation").and_then(|v| v.as_list()) {
-            if lr.len() >= 4 {
+        if let Some(lr) = tr.get("left_rotation").and_then(|v| v.as_list())
+            && lr.len() >= 4 {
                 let q = [
                     lr[0].as_f32().unwrap_or(0.0),
                     lr[1].as_f32().unwrap_or(0.0),
@@ -1145,7 +1133,6 @@ fn parse_display_entity_nbt(
                 pitch = p_d;
                 roll = r_d;
             }
-        }
     }
 
     let billboard = data
@@ -1252,11 +1239,10 @@ fn apply_section_biomes(
             for bx in 0..4 {
                 let wx = base_x + bx * 4;
                 let wz = base_z + bz * 4;
-                if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = crop {
-                    if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+                if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = crop
+                    && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                         continue;
                     }
-                }
                 world.set_biome(wx, wz, bid);
             }
         }
@@ -1281,11 +1267,10 @@ fn apply_section_biomes(
             let bid = *pal_ids.get(pi).unwrap_or(&0);
             let wx = base_x + (bx as i32) * 4;
             let wz = base_z + (bz as i32) * 4;
-            if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = crop {
-                if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+            if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = crop
+                && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                     continue;
                 }
-            }
             world.set_biome(wx, wz, bid);
         }
     }
@@ -1724,6 +1709,7 @@ impl PlacedTracker {
 ///   2. Sponge `.schem` v3 (`Schematic.Blocks.Palette` + `Blocks.Data`) & v2 (`Palette` + `BlockData`)
 ///   3. Legacy MCEdit / WorldEdit `.schematic` (`Blocks` ByteArray + `Data` ByteArray + optional `AddBlocks`)
 ///   4. Vanilla Minecraft Structure `.nbt` (`size` + `palette`/`palettes` + `blocks`)
+///
 /// Decompressed & parsed schematic NBT ready to apply to a `World`.
 /// Decoding runs completely off-lock in `spawn_blocking` before acquiring `world.write()`.
 pub struct ParsedSchematicNbt {
@@ -1746,12 +1732,14 @@ pub fn parse_schematic_bytes_offlock(
     })
 }
 
+pub type ImportWorldOutput = (ImportWorldReport, HashSet<(i32, i32)>, Vec<(i32, i32)>);
+
 pub fn import_schematic_bytes(
     world: &mut World,
     raw_bytes: &[u8],
     source_name: &str,
     opts: &ImportOptions,
-) -> Result<(ImportWorldReport, HashSet<(i32, i32)>, Vec<(i32, i32)>), String> {
+) -> Result<ImportWorldOutput, String> {
     let parsed = parse_schematic_bytes_offlock(raw_bytes, source_name)?;
     apply_parsed_schematic(world, parsed, opts)
 }
@@ -1760,7 +1748,7 @@ pub fn apply_parsed_schematic(
     world: &mut World,
     parsed: ParsedSchematicNbt,
     opts: &ImportOptions,
-) -> Result<(ImportWorldReport, HashSet<(i32, i32)>, Vec<(i32, i32)>), String> {
+) -> Result<ImportWorldOutput, String> {
     let t0 = parsed.started_at;
     let root = parsed.root;
     let source_name = parsed.source_name.as_str();
@@ -1807,11 +1795,10 @@ pub fn apply_parsed_schematic(
         let mut reg_names: Vec<&String> = regions_map.keys().collect();
         reg_names.sort();
         for rname in reg_names {
-            if let Some(ref want) = opts.region {
-                if !want.is_empty() && rname != want {
+            if let Some(ref want) = opts.region
+                && !want.is_empty() && rname != want {
                     continue;
                 }
-            }
             let Some(rc) = regions_map.get(rname).and_then(|v| v.as_compound()) else {
                 continue;
             };
@@ -1934,11 +1921,10 @@ pub fn apply_parsed_schematic(
                         let (tx, tz) = transform_local_xz(lx, lz, total_w, total_d, turns, opts.mirror_x, opts.mirror_z);
                         let wx = ox + tx;
                         let wz = oz + tz;
-                        if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                            if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+                        if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                            && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                                 continue;
                             }
-                        }
                         world.set_id(wx, wy, wz, bid);
                         tracker.record(wx, wy, wz);
                     }
@@ -1956,11 +1942,10 @@ pub fn apply_parsed_schematic(
                     let wx = ox + tx;
                     let wy = oy + base_ly + ry;
                     let wz = oz + tz;
-                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                        if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                             continue;
                         }
-                    }
                     // Litematica v7 may omit explicit `id` inside TileEntities; infer from placed block!
                     let inferred_id: Option<&str> = tc
                         .get("id")
@@ -2005,13 +1990,12 @@ pub fn apply_parsed_schematic(
                     let pz = base_lz as f64 + pl[2].as_f64().unwrap_or(0.0);
                     let (tx, tz) = transform_local_xz_f64(px, pz, total_w, total_d, turns, opts.mirror_x, opts.mirror_z);
                     let wpos = [ox as f64 + tx, oy as f64 + py, oz as f64 + tz];
-                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                        if (wpos[0].floor() as i32) < cmin_x || (wpos[0].floor() as i32) > cmax_x
-                            || (wpos[2].floor() as i32) < cmin_z || (wpos[2].floor() as i32) > cmax_z
+                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                        && ((wpos[0].floor() as i32) < cmin_x || (wpos[0].floor() as i32) > cmax_x
+                            || (wpos[2].floor() as i32) < cmin_z || (wpos[2].floor() as i32) > cmax_z)
                         {
                             continue;
                         }
-                    }
                     let seq = world.display_entities.len() + 1;
                     if let Some(mut de) = parse_display_entity_nbt(eid, ec, wpos, seq) {
                         de.yaw = (de.yaw - (turns as f32) * 90.0).rem_euclid(360.0);
@@ -2067,13 +2051,12 @@ pub fn apply_parsed_schematic(
         };
         // Ensure size covers all block positions
         for bv in blocks_list {
-            if let Some(pos) = bv.as_compound().and_then(|c| c.get("pos")).and_then(|v| v.as_list()) {
-                if pos.len() == 3 {
+            if let Some(pos) = bv.as_compound().and_then(|c| c.get("pos")).and_then(|v| v.as_list())
+                && pos.len() == 3 {
                     sw = sw.max(pos[0].as_i32().unwrap_or(0) + 1);
                     sh = sh.max(pos[1].as_i32().unwrap_or(0) + 1);
                     sd = sd.max(pos[2].as_i32().unwrap_or(0) + 1);
                 }
-            }
         }
         ensure_world_y_bounds(world, oy, oy + sh - 1);
 
@@ -2108,11 +2091,10 @@ pub fn apply_parsed_schematic(
             let wx = ox + tx;
             let wy = oy + ly;
             let wz = oz + tz;
-            if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+            if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                     continue;
                 }
-            }
             world.set_id(wx, wy, wz, bid);
             tracker.record(wx, wy, wz);
         }
@@ -2199,11 +2181,10 @@ pub fn apply_parsed_schematic(
                     let (tx, tz) = transform_local_xz(x as i32, z as i32, width as i32, length as i32, turns, opts.mirror_x, opts.mirror_z);
                     let wx = ox + tx;
                     let wz = oz + tz;
-                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                        if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                             continue;
                         }
-                    }
                     world.set_id(wx, wy, wz, bid);
                     tracker.record(wx, wy, wz);
                 }
@@ -2221,11 +2202,10 @@ pub fn apply_parsed_schematic(
                 let wx = ox + tx;
                 let wy = oy + pos_arr[1];
                 let wz = oz + tz;
-                if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                    if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+                if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                    && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                         continue;
                     }
-                }
                 let data_map = if is_v3 {
                     bc.get("Data").and_then(|v| v.as_compound()).unwrap_or(bc)
                 } else {
@@ -2249,13 +2229,12 @@ pub fn apply_parsed_schematic(
                 let pz = pl[2].as_f64().unwrap_or(0.0);
                 let (tx, tz) = transform_local_xz_f64(px, pz, width as i32, length as i32, turns, opts.mirror_x, opts.mirror_z);
                 let wpos = [ox as f64 + tx, oy as f64 + py, oz as f64 + tz];
-                if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                    if (wpos[0].floor() as i32) < cmin_x || (wpos[0].floor() as i32) > cmax_x
-                        || (wpos[2].floor() as i32) < cmin_z || (wpos[2].floor() as i32) > cmax_z
+                if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                    && ((wpos[0].floor() as i32) < cmin_x || (wpos[0].floor() as i32) > cmax_x
+                        || (wpos[2].floor() as i32) < cmin_z || (wpos[2].floor() as i32) > cmax_z)
                     {
                         continue;
                     }
-                }
                 let data_map = if is_v3 {
                     ec.get("Data").and_then(|v| v.as_compound()).unwrap_or(ec)
                 } else {
@@ -2340,11 +2319,10 @@ pub fn apply_parsed_schematic(
                     let (tx, tz) = transform_local_xz(x as i32, z as i32, width as i32, length as i32, turns, opts.mirror_x, opts.mirror_z);
                     let wx = ox + tx;
                     let wz = oz + tz;
-                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                        if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                             continue;
                         }
-                    }
                     world.set_id(wx, wy, wz, bid);
                     tracker.record(wx, wy, wz);
                 }
@@ -2375,7 +2353,7 @@ pub fn import_world_or_schem(
     world: &mut World,
     src_path: &Path,
     opts: &ImportOptions,
-) -> Result<(ImportWorldReport, HashSet<(i32, i32)>, Vec<(i32, i32)>), String> {
+) -> Result<ImportWorldOutput, String> {
     let t0 = Instant::now();
     if !src_path.exists() {
         return Err(format!("Path does not exist: {}", src_path.display()));
@@ -2449,8 +2427,8 @@ pub fn import_world_or_schem(
             (opts.crop, mca.file_stem().and_then(|s| s.to_str()))
         {
             let parts: Vec<&str> = stem.split('.').collect();
-            if parts.len() == 3 && parts[0] == "r" {
-                if let (Ok(rx), Ok(rz)) = (parts[1].parse::<i32>(), parts[2].parse::<i32>()) {
+            if parts.len() == 3 && parts[0] == "r"
+                && let (Ok(rx), Ok(rz)) = (parts[1].parse::<i32>(), parts[2].parse::<i32>()) {
                     let r_min_x = rx * 512 + ox;
                     let r_max_x = r_min_x + 511;
                     let r_min_z = rz * 512 + oz;
@@ -2459,7 +2437,6 @@ pub fn import_world_or_schem(
                         continue;
                     }
                 }
-            }
         }
 
         let bytes = match fs::read(mca) {
@@ -2522,11 +2499,10 @@ pub fn import_world_or_schem(
             };
             let base_x = cx * 16 + ox;
             let base_z = cz * 16 + oz;
-            if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                if base_x + 15 < cmin_x || base_x > cmax_x || base_z + 15 < cmin_z || base_z > cmax_z {
+            if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                && (base_x + 15 < cmin_x || base_x > cmax_x || base_z + 15 < cmin_z || base_z > cmax_z) {
                     continue;
                 }
-            }
 
             let sections = match root.get("sections").and_then(|v| v.as_list()) {
                 Some(s) => s,
@@ -2541,11 +2517,10 @@ pub fn import_world_or_schem(
                     Some(c) => c,
                     None => continue,
                 };
-                if chunk_biomes_compound.is_none() {
-                    if let Some(bc) = sec.get("biomes").and_then(|v| v.as_compound()) {
+                if chunk_biomes_compound.is_none()
+                    && let Some(bc) = sec.get("biomes").and_then(|v| v.as_compound()) {
                         chunk_biomes_compound = Some(bc);
                     }
-                }
                 let sy = match sec.get("Y").and_then(|v| v.as_i32()) {
                     Some(y) => y,
                     None => continue,
@@ -2582,11 +2557,10 @@ pub fn import_world_or_schem(
                                 for lx in 0..16i32 {
                                     let wx = base_x + lx;
                                     let wz = base_z + lz;
-                                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                                        if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+                                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                                             continue;
                                         }
-                                    }
                                     world.set_id(wx, base_y + ly, wz, bid);
                                     tracker.record(wx, base_y + ly, wz);
                                 }
@@ -2623,11 +2597,10 @@ pub fn import_world_or_schem(
                     let lx = (idx & 0xF) as i32;
                     let wx = base_x + lx;
                     let wz = base_z + lz;
-                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                        if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                             continue;
                         }
-                    }
                     world.set_id(wx, base_y + ly, wz, bid);
                     tracker.record(wx, base_y + ly, wz);
                 }
@@ -2649,11 +2622,10 @@ pub fn import_world_or_schem(
                     let wx = bx + ox;
                     let wy = by + oy;
                     let wz = bz + oz;
-                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                        if wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z {
+                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
                             continue;
                         }
-                    }
                     if let Some(be_data) = parse_block_entity_fields(be_id, bc) {
                         world.set_block_entity(wx, wy, wz, be_data);
                     }
@@ -2670,14 +2642,14 @@ pub fn import_world_or_schem(
         Some(src_path.join("entities"))
     } else if src_path.is_dir()
         && src_path.file_name().and_then(|s| s.to_str()) == Some("region")
-        && src_path.parent().map_or(false, |p| p.join("entities").is_dir())
+        && src_path.parent().is_some_and(|p| p.join("entities").is_dir())
     {
         src_path.parent().map(|p| p.join("entities"))
     } else {
         None
     };
-    if let Some(ent_dir) = ent_dir_opt {
-        if let Ok(rd) = fs::read_dir(&ent_dir) {
+    if let Some(ent_dir) = ent_dir_opt
+        && let Ok(rd) = fs::read_dir(&ent_dir) {
             for ent in rd.flatten() {
                 let ep = ent.path();
                 if ep.extension().and_then(|s| s.to_str()) != Some("mca") {
@@ -2730,13 +2702,12 @@ pub fn import_world_or_schem(
                             pl[1].as_f64().unwrap_or(0.0) + oy as f64,
                             pl[2].as_f64().unwrap_or(0.0) + oz as f64,
                         ];
-                        if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop {
-                            if (wpos[0].floor() as i32) < cmin_x || (wpos[0].floor() as i32) > cmax_x
-                                || (wpos[2].floor() as i32) < cmin_z || (wpos[2].floor() as i32) > cmax_z
+                        if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                            && ((wpos[0].floor() as i32) < cmin_x || (wpos[0].floor() as i32) > cmax_x
+                                || (wpos[2].floor() as i32) < cmin_z || (wpos[2].floor() as i32) > cmax_z)
                             {
                                 continue;
                             }
-                        }
                         let seq = world.display_entities.len() + 1;
                         if let Some(mut de) = parse_display_entity_nbt(eid, ec, wpos, seq) {
                             if de.kind == "block_display" && !de.block_spec.is_empty() {
@@ -2750,7 +2721,6 @@ pub fn import_world_or_schem(
                 }
             }
         }
-    }
 
     let dirty = world.commit_tx();
     let bounds = tracker.bounds();

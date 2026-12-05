@@ -94,12 +94,11 @@ impl Default for OuranixUserConfig {
 
 impl OuranixUserConfig {
     pub fn load(path: &std::path::Path) -> Self {
-        if let Ok(raw) = fs::read_to_string(path) {
-            if let Ok(mut cfg) = serde_json::from_str::<OuranixUserConfig>(&raw) {
+        if let Ok(raw) = fs::read_to_string(path)
+            && let Ok(mut cfg) = serde_json::from_str::<OuranixUserConfig>(&raw) {
                 cfg.prompt_perturbation.intensity = cfg.prompt_perturbation.intensity.clamp(0.0, 1.0);
                 return cfg;
             }
-        }
         Self::default()
     }
 
@@ -110,7 +109,7 @@ impl OuranixUserConfig {
         let tmp = path.with_extension("json.tmp");
         let body = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
         fs::write(&tmp, body).map_err(|e| e.to_string())?;
-        if let Err(_) = fs::rename(&tmp, path) {
+        if fs::rename(&tmp, path).is_err() {
             // Fallback copy+remove on Windows when target exists
             fs::copy(&tmp, path).map_err(|e| e.to_string())?;
             let _ = fs::remove_file(&tmp);

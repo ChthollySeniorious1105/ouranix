@@ -154,11 +154,10 @@ pub fn sanitize_asset_id(raw: &str) -> String {
     for ch in raw.trim().to_lowercase().chars() {
         if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
             out.push(ch);
-        } else if ch.is_whitespace() || ch == '.' || ch == '/' || ch == '\\' || ch == ':' {
-            if !out.ends_with('_') {
+        } else if (ch.is_whitespace() || ch == '.' || ch == '/' || ch == '\\' || ch == ':')
+            && !out.ends_with('_') {
                 out.push('_');
             }
-        }
     }
     let clean = out.trim_matches(|c| c == '_' || c == '-').to_string();
     if clean.is_empty() {
@@ -492,17 +491,15 @@ impl AssetLibrary {
             }
             let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
             if fname.ends_with(".meta.json") {
-                if let Ok(txt) = fs::read_to_string(&p) {
-                    if let Ok(mut meta) = serde_json::from_str::<AssetMeta>(&txt) {
-                        if self.litematic_path(&meta.id).is_file() {
+                if let Ok(txt) = fs::read_to_string(&p)
+                    && let Ok(mut meta) = serde_json::from_str::<AssetMeta>(&txt)
+                        && self.litematic_path(&meta.id).is_file() {
                             meta.has_thumbnail = self.thumb_path(&meta.id).is_file();
                             if meta.tree_path.trim().is_empty() {
                                 meta.tree_path = normalize_tree_path(&meta.category, "general");
                             }
                             self.index.insert(meta.id.clone(), meta);
                         }
-                    }
-                }
             } else if let Some(ext) = p.extension().and_then(|s| s.to_str()) {
                 let ext_l = ext.to_lowercase();
                 if matches!(ext_l.as_str(), "litematic" | "schem" | "schematic" | "nbt") {
@@ -601,14 +598,13 @@ impl AssetLibrary {
             };
             let mut out = Vec::new();
             for (path, &cnt) in counts {
-                if !pref.is_empty() {
-                    if !path.starts_with(pref)
+                if !pref.is_empty()
+                    && (!path.starts_with(pref)
                         || path.len() <= pref.len()
-                        || path.as_bytes()[pref.len()] != b'/'
+                        || path.as_bytes()[pref.len()] != b'/')
                     {
                         continue;
                     }
-                }
                 let d = path.split('/').filter(|s| !s.is_empty()).count();
                 if d == base_d + 1 {
                     let seg = path.rsplit('/').next().unwrap_or(path);
@@ -675,7 +671,7 @@ impl AssetLibrary {
                     continue;
                 }
             };
-            if best.as_ref().map_or(true, |(bs, _)| sc < *bs) {
+            if best.as_ref().is_none_or(|(bs, _)| sc < *bs) {
                 best = Some((sc, k.clone()));
             }
         }
@@ -723,21 +719,18 @@ impl AssetLibrary {
                 if q.has_sockets && a.sockets.is_empty() {
                     return false;
                 }
-                if let Some(ref sk) = sk_need {
-                    if !a.sockets.iter().any(|s| s.kind.to_lowercase() == *sk) {
+                if let Some(ref sk) = sk_need
+                    && !a.sockets.iter().any(|s| s.kind.to_lowercase() == *sk) {
                         return false;
                     }
-                }
-                if let Some([mx, my, mz]) = q.max_size {
-                    if (mx > 0 && a.size[0] > mx) || (my > 0 && a.size[1] > my) || (mz > 0 && a.size[2] > mz) {
+                if let Some([mx, my, mz]) = q.max_size
+                    && ((mx > 0 && a.size[0] > mx) || (my > 0 && a.size[1] > my) || (mz > 0 && a.size[2] > mz)) {
                         return false;
                     }
-                }
-                if let Some([mnx, mny, mnz]) = q.min_size {
-                    if a.size[0] < mnx || a.size[1] < mny || a.size[2] < mnz {
+                if let Some([mnx, mny, mnz]) = q.min_size
+                    && (a.size[0] < mnx || a.size[1] < mny || a.size[2] < mnz) {
                         return false;
                     }
-                }
                 for tn in &tag_needs {
                     if !a.tags.iter().any(|t| t.to_lowercase() == *tn || t.to_lowercase().contains(tn)) {
                         return false;
@@ -816,11 +809,10 @@ impl AssetLibrary {
                     block_count += 1;
                     let vis = staging.palette.vis(id);
                     let head = vis.full_spec.split('[').next().unwrap_or(&vis.full_spec);
-                    if let Some((ns, _)) = head.split_once(':') {
-                        if ns != "minecraft" {
+                    if let Some((ns, _)) = head.split_once(':')
+                        && ns != "minecraft" {
                             mod_ns.insert(ns.to_string());
                         }
-                    }
                     let key = if head.starts_with("minecraft:") {
                         vis.base_name.clone()
                     } else {
@@ -833,11 +825,10 @@ impl AssetLibrary {
         for de in &staging.display_entities {
             if de.kind == "block_display" && !de.block_spec.is_empty() {
                 let head = de.block_spec.split('[').next().unwrap_or(&de.block_spec);
-                if let Some((ns, _)) = head.split_once(':') {
-                    if ns != "minecraft" {
+                if let Some((ns, _)) = head.split_once(':')
+                    && ns != "minecraft" {
                         mod_ns.insert(ns.to_string());
                     }
-                }
             }
         }
         let mut pal_vec: Vec<(String, usize)> = counts.into_iter().collect();
@@ -1142,8 +1133,8 @@ impl AssetLibrary {
                     stack.push((p, sub_cat, sub_tp));
                 } else if p.is_file() {
                     let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
-                    if matches!(ext.as_str(), "litematic" | "schem" | "schematic" | "nbt") {
-                        if let Ok(raw) = fs::read(&p) {
+                    if matches!(ext.as_str(), "litematic" | "schem" | "schematic" | "nbt")
+                        && let Ok(raw) = fs::read(&p) {
                             let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("asset");
                             let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("asset.litematic");
                             let mut pr = SaveAssetParams {
@@ -1165,7 +1156,6 @@ impl AssetLibrary {
                                 imported.push(m);
                             }
                         }
-                    }
                 }
             }
         }
@@ -1196,7 +1186,7 @@ impl AssetLibrary {
         } else {
             3
         };
-        let rows: u32 = ((chosen.len() as u32) + cols - 1) / cols;
+        let rows: u32 = (chosen.len() as u32).div_ceil(cols);
         let cell: u32 = 256;
         let pad: u32 = 8;
         let out_w = cols * cell + (cols + 1) * pad;
@@ -1211,8 +1201,8 @@ impl AssetLibrary {
             let ox = pad + gx * (cell + pad);
             let oy = pad + gy * (cell + pad);
 
-            if let Ok(png_bytes) = fs::read(self.thumb_path(&meta.id)) {
-                if let Ok(dyn_im) = crate::io_guard::decode_image_texture(&png_bytes) {
+            if let Ok(png_bytes) = fs::read(self.thumb_path(&meta.id))
+                && let Ok(dyn_im) = crate::io_guard::decode_image_texture(&png_bytes) {
                     let rgba = dyn_im.resize_exact(cell, cell, image::imageops::FilterType::Triangle).to_rgba8();
                     for py in 0..cell {
                         for px in 0..cell {
@@ -1220,7 +1210,6 @@ impl AssetLibrary {
                         }
                     }
                 }
-            }
             // Draw crisp high-contrast corner index badge (#1..#9)
             for by in 6..34u32 {
                 for bx in 6..52u32 {
@@ -1490,7 +1479,7 @@ impl AssetLibrary {
                         pos: wpos,
                         dir: wdir,
                         next_attach_pos: [wpos[0] + step[0], wpos[1] + step[1], wpos[2] + step[2]],
-                        connected: connected_socket_name.map_or(false, |cn| cn == s.name),
+                        connected: connected_socket_name.is_some_and(|cn| cn == s.name),
                     }
                 })
                 .collect();
@@ -1521,6 +1510,7 @@ impl AssetLibrary {
 
     /// Modular Socket Snapping: automatically rotates & positions `asset_id` so its chosen socket
     /// mates flush face-to-face against `(target_pos, target_dir)`!
+    #[allow(clippy::too_many_arguments)]
     pub fn snap_asset_to_socket(
         &self,
         world: &mut World,
@@ -1553,12 +1543,13 @@ impl AssetLibrary {
                 .iter()
                 .find(|s| s.kind.eq_ignore_ascii_case(sk.trim()))
                 .or_else(|| meta.sockets.first())
-                .unwrap()
+                .ok_or_else(|| format!("Asset '{}' has no sockets", meta.id))?
         } else {
             meta.sockets
                 .iter()
                 .find(|s| dir_cw_index(&s.dir).is_some() == dir_cw_index(want_dir).is_some())
-                .unwrap_or(&meta.sockets[0])
+                .or_else(|| meta.sockets.first())
+                .ok_or_else(|| format!("Asset '{}' has no sockets", meta.id))?
         };
 
         let turns_cw = if let (Some(src_i), Some(dst_i)) = (dir_cw_index(&chosen.dir), dir_cw_index(want_dir)) {
@@ -1595,6 +1586,7 @@ impl AssetLibrary {
     }
 
     /// Multi-variant Poisson-disk natural scattering across a terrain region in ONE atomic Undo/Redo transaction!
+    #[allow(clippy::too_many_arguments)]
     pub fn scatter_assets_in_world(
         &self,
         world: &mut World,
@@ -1651,7 +1643,7 @@ impl AssetLibrary {
 
         // Poisson-disk candidate selection
         let mut accepted: Vec<(i32, i32, i32, usize, i32, bool)> = Vec::new();
-        let max_attempts = (target_n * 24).max(200).min(12_000);
+        let max_attempts = (target_n * 24).clamp(200, 12_000);
         for _ in 0..max_attempts {
             if accepted.len() >= target_n {
                 break;

@@ -48,7 +48,7 @@ fn now_unix() -> u64 {
 
 pub fn sanitize_rp_filename(raw: &str) -> String {
     let base = raw
-        .rsplit(|c| c == '/' || c == '\\')
+        .rsplit(['/', '\\'])
         .next()
         .unwrap_or("resourcepack.zip")
         .trim();
@@ -167,7 +167,7 @@ fn avg_opaque_rgb(rgba: &[u8]) -> [u8; 3] {
     let mut g = 0u64;
     let mut b = 0u64;
     let mut n = 0u64;
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         if px[3] >= 32 {
             r += px[0] as u64;
             g += px[1] as u64;
@@ -175,17 +175,16 @@ fn avg_opaque_rgb(rgba: &[u8]) -> [u8; 3] {
             n += 1;
         }
     }
-    if n == 0 {
-        [140, 140, 140]
-    } else {
-        [(r / n) as u8, (g / n) as u8, (b / n) as u8]
+    match (r.checked_div(n), g.checked_div(n), b.checked_div(n)) {
+        (Some(rv), Some(gv), Some(bv)) => [rv as u8, gv as u8, bv as u8],
+        _ => [140, 140, 140],
     }
 }
 
 fn is_nearly_grayscale(rgba: &[u8]) -> bool {
     let mut max_diff = 0i32;
     let mut n = 0usize;
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         if px[3] >= 48 {
             let mx = px[0].max(px[1]).max(px[2]) as i32;
             let mn = px[0].min(px[1]).min(px[2]) as i32;
@@ -200,7 +199,7 @@ fn apply_tint_rgba(rgba: &mut [u8], tint: [u8; 3]) {
     let tr = tint[0] as f32 / 255.0;
     let tg = tint[1] as f32 / 255.0;
     let tb = tint[2] as f32 / 255.0;
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         px[0] = ((px[0] as f32) * tr).clamp(0.0, 255.0) as u8;
         px[1] = ((px[1] as f32) * tg).clamp(0.0, 255.0) as u8;
         px[2] = ((px[2] as f32) * tb).clamp(0.0, 255.0) as u8;
@@ -211,7 +210,7 @@ fn composite_overlay_rgba(base: &mut [u8], overlay: &[u8], overlay_tint: Option<
     let (tr, tg, tb) = overlay_tint
         .map(|t| (t[0] as f32 / 255.0, t[1] as f32 / 255.0, t[2] as f32 / 255.0))
         .unwrap_or((1.0, 1.0, 1.0));
-    for (bpx, opx) in base.chunks_exact_mut(4).zip(overlay.chunks_exact(4)) {
+    for (bpx, opx) in base.as_chunks_mut::<4>().0.iter_mut().zip(overlay.as_chunks::<4>().0) {
         let a = opx[3] as f32 / 255.0;
         if a > 0.01 {
             let inv = 1.0 - a;
@@ -596,18 +595,16 @@ pub fn parse_resource_pack_zip(
                 .or_else(|| low.strip_prefix("assets/minecraft/textures/blocks/"))
                 .unwrap_or("");
             let stem = rest.strip_suffix(".png.mcmeta").unwrap_or(rest);
-            if !stem.is_empty() && !stem.contains('/') {
-                if let Ok(b) = crate::io_guard::read_zip_entry_bounded(
+            if !stem.is_empty() && !stem.contains('/')
+                && let Ok(b) = crate::io_guard::read_zip_entry_bounded(
                     &mut f,
                     1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                ) {
-                    if !b.is_empty() {
+                )
+                    && !b.is_empty() {
                         raw_block_mcmetas.insert(stem.to_string(), b);
                     }
-                }
-            }
         } else if (low.starts_with("assets/minecraft/textures/block/")
             || low.starts_with("assets/minecraft/textures/blocks/"))
             && low.ends_with(".png")
@@ -631,11 +628,10 @@ pub fn parse_resource_pack_zip(
                 16 * 1024 * 1024,
                 &mut zip_total_bytes,
                 crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-            ) {
-                if b.len() >= 16 {
+            )
+                && b.len() >= 16 {
                     raw_block_pngs.push((stem.to_string(), b));
                 }
-            }
         }
     }
 
@@ -649,10 +645,10 @@ pub fn parse_resource_pack_zip(
     // Parse pack.mcmeta metadata
     let mut description = String::new();
     let mut pack_format = 0i64;
-    if let Some(mb) = mcmeta_bytes {
-        if let Ok(txt) = String::from_utf8(mb) {
-            if let Ok(v) = serde_json::from_str::<Value>(txt.trim_start_matches('\u{feff}')) {
-                if let Some(p) = v.get("pack") {
+    if let Some(mb) = mcmeta_bytes
+        && let Ok(txt) = String::from_utf8(mb)
+            && let Ok(v) = serde_json::from_str::<Value>(txt.trim_start_matches('\u{feff}'))
+                && let Some(p) = v.get("pack") {
                     if let Some(d) = p.get("description") {
                         description = extract_mcmeta_description(d);
                     }
@@ -662,9 +658,6 @@ pub fn parse_resource_pack_zip(
                         .or_else(|| p.get("min_format").and_then(|x| x.as_i64()))
                         .unwrap_or(0);
                 }
-            }
-        }
-    }
 
     // Encode crisp 48x48 pack icon thumbnail for Ouranix Studio UI
     let icon_data_url = icon_bytes
@@ -763,7 +756,7 @@ pub fn parse_resource_pack_zip(
     let mut matched_blocks = 0usize;
 
     // Sort block keys deterministically so base blocks (e.g. stone_bricks) populate before derived stairs/slabs!
-    let mut block_keys: Vec<(&String, &(u16, u16, u16, [u8; 3]))> = vanilla_block_tiles.iter().collect();
+    let mut block_keys: Vec<_> = vanilla_block_tiles.iter().collect();
     block_keys.sort_by_key(|(k, _)| (k.len(), k.as_str()));
 
     for (block, &(top_t, side_t, bot_t, _orig_rgb)) in block_keys {
@@ -1248,7 +1241,7 @@ fn parse_texture_source_to_rgba(
     // 1. Object form: { png_base64 | png_path | pixels | color }
     if let Some(obj) = val.as_object() {
         if let Some(b64) = obj.get("png_base64").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
-            let clean = b64.trim().split(',').last().unwrap_or(b64.trim());
+            let clean = b64.trim().split(',').next_back().unwrap_or(b64.trim());
             let raw = base64::engine::general_purpose::STANDARD
                 .decode(clean)
                 .map_err(|e| format!("无效的 png_base64: {}", e))?;
@@ -1309,7 +1302,7 @@ fn parse_texture_source_to_rgba(
             }
             let mut row = Vec::with_capacity(chars.len());
             for ch in chars {
-                let col = palette.get(&ch).copied().unwrap_or_else(|| {
+                let col = palette.get(&ch).copied().unwrap_or({
                     if ch == '.' || ch == '_' {
                         [0, 0, 0, 0]
                     } else {
@@ -1412,9 +1405,9 @@ pub fn paint_ai_resource_pack_zip(
     // Load existing zip files if merging incrementally into the same resource pack!
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut merged_existing_pack = false;
-    if !replace_pack {
-        if let Some(ex_bytes) = existing_zip {
-            if let Ok(mut zf) = ZipArchive::new(Cursor::new(ex_bytes)) {
+    if !replace_pack
+        && let Some(ex_bytes) = existing_zip
+            && let Ok(mut zf) = ZipArchive::new(Cursor::new(ex_bytes)) {
                 let mut zip_total_bytes: u64 = 0;
                 for i in 0..zf.len() {
                     if let Ok(mut f) = zf.by_index(i) {
@@ -1439,18 +1432,15 @@ pub fn paint_ai_resource_pack_zip(
                     merged_existing_pack = true;
                 }
             }
-        }
-    }
 
     // Parse optional top-level shared palette
     let mut root_palette: HashMap<char, [u8; 4]> = HashMap::new();
     if let Some(pobj) = args.get("palette").and_then(|v| v.as_object()) {
         for (k, v) in pobj {
-            if let (Some(ch), Some(vs)) = (k.chars().next(), v.as_str()) {
-                if let Some(rgba) = parse_rgba_hex_rp(vs) {
+            if let (Some(ch), Some(vs)) = (k.chars().next(), v.as_str())
+                && let Some(rgba) = parse_rgba_hex_rp(vs) {
                     root_palette.insert(ch, rgba);
                 }
-            }
         }
     }
 
@@ -1495,11 +1485,10 @@ pub fn paint_ai_resource_pack_zip(
         let mut pal = root_palette.clone();
         if let Some(pobj) = entry.get("palette").and_then(|v| v.as_object()) {
             for (k, v) in pobj {
-                if let (Some(ch), Some(vs)) = (k.chars().next(), v.as_str()) {
-                    if let Some(rgba) = parse_rgba_hex_rp(vs) {
+                if let (Some(ch), Some(vs)) = (k.chars().next(), v.as_str())
+                    && let Some(rgba) = parse_rgba_hex_rp(vs) {
                         pal.insert(ch, rgba);
                     }
-                }
             }
         }
 
@@ -1662,11 +1651,10 @@ pub fn paint_ai_resource_pack_zip(
             .as_ref()
             .map(|im| avg_opaque_rgb(im.as_raw()))
             .unwrap_or([160, 160, 160]);
-        if let Some(im) = sample_img {
-            if icon_samples.len() < 4 {
+        if let Some(im) = sample_img
+            && icon_samples.len() < 4 {
                 icon_samples.push(im);
             }
-        }
 
         painted_blocks.push(PaintBlockResult {
             block: raw_block.to_string(),
@@ -1695,7 +1683,7 @@ pub fn paint_ai_resource_pack_zip(
 
     // Optional explicit `pack_icon_base64`, OR crisp 64×64 2×2 mosaic `pack.png` from painted textures!
     if let Some(ib64) = args.get("pack_icon_base64").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
-        let clean = ib64.trim().split(',').last().unwrap_or(ib64.trim());
+        let clean = ib64.trim().split(',').next_back().unwrap_or(ib64.trim());
         if let Ok(raw) = base64::engine::general_purpose::STANDARD.decode(clean) {
             files.insert("pack.png".to_string(), raw);
         }

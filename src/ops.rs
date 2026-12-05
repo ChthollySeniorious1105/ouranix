@@ -108,8 +108,8 @@ pub fn erode_heightmap_gpu_or_cpu(
     let min_slope = 0.02f32;
 
     let rng_u32 = |mut x: u32| -> u32 {
-        x = (x ^ (x >> 16)).wrapping_mul(0x45d9_f3b);
-        x = (x ^ (x >> 16)).wrapping_mul(0x45d9_f3b);
+        x = (x ^ (x >> 16)).wrapping_mul(0x045d_9f3b);
+        x = (x ^ (x >> 16)).wrapping_mul(0x045d_9f3b);
         x ^ (x >> 16)
     };
 
@@ -392,9 +392,7 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                 let bid = if y == h {
                     if h >= snow_y && slope <= 3 && wear_v > -0.75 {
                         id_snow
-                    } else if profile == "archipelago" && h <= water_y + 2 {
-                        id_sand
-                    } else if h < water_y {
+                    } else if (profile == "archipelago" && h <= water_y + 2) || h < water_y {
                         id_sand
                     } else if wear_v < -0.65 {
                         // Carved hydraulic gully exposed rock strata!
@@ -524,8 +522,8 @@ pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
         }
     }
 
-    if let Some((wdx, wdz)) = wf_dir {
-        if wdx != 0 || wdz != 0 {
+    if let Some((wdx, wdz)) = wf_dir
+        && (wdx != 0 || wdz != 0) {
             let wf_x = cx + wdx * (rx * 0.72) as i32;
             let wf_z = cz + wdz * (rz * 0.72) as i32;
             for ox in -4..=4 {
@@ -558,7 +556,6 @@ pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
                 }
             }
         }
-    }
     world.commit_tx()
 }
 
@@ -566,6 +563,9 @@ pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
 /// from malformed LLM coordinates (e.g. `x1 = 100_000`). 16M voxels covers a 256×256×244 solid cube.
 pub const MAX_FILL_BOX_VOLUME: i64 = 16_000_000;
 
+type ValidatedBoxBounds = (i32, i32, i32, i32, i32, i32, i64);
+
+#[allow(clippy::too_many_arguments)]
 fn validate_box_bounds(
     x0: i32,
     y0: i32,
@@ -575,7 +575,7 @@ fn validate_box_bounds(
     z1: i32,
     min_y: i32,
     max_y: i32,
-) -> Result<(i32, i32, i32, i32, i32, i32, i64), String> {
+) -> Result<ValidatedBoxBounds, String> {
     let (ax0, ax1) = (x0.min(x1), x0.max(x1));
     let (ay0, ay1) = (y0.min(y1), y0.max(y1));
     let (az0, az1) = (z0.min(z1), z0.max(z1));
@@ -663,7 +663,7 @@ pub fn op_set_blocks_with_stats(
             || args.get("oz").is_some();
         let origin = if let Some(oa) = args.get("origin").and_then(|v| v.as_array()) {
             [
-                oa.get(0).and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                oa.first().and_then(|v| v.as_i64()).unwrap_or(0) as i32,
                 oa.get(1).and_then(|v| v.as_i64()).unwrap_or(64) as i32,
                 oa.get(2).and_then(|v| v.as_i64()).unwrap_or(0) as i32,
             ]
@@ -783,7 +783,7 @@ pub fn op_set_blocks_with_stats(
     if let Some(layers) = layers_arr {
         let (ox, oy, oz) = if let Some(oa) = args.get("origin").and_then(|v| v.as_array()) {
             (
-                oa.get(0).and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                oa.first().and_then(|v| v.as_i64()).unwrap_or(0) as i32,
                 oa.get(1).and_then(|v| v.as_i64()).unwrap_or(64) as i32,
                 oa.get(2).and_then(|v| v.as_i64()).unwrap_or(0) as i32,
             )
@@ -804,8 +804,8 @@ pub fn op_set_blocks_with_stats(
         if let Some(leg) = args.get("legend").and_then(|v| v.as_object()) {
             for (k, v) in leg {
                 let mut chars = k.chars();
-                if let Some(ch) = chars.next() {
-                    if let Some(spec) = v.as_str() {
+                if let Some(ch) = chars.next()
+                    && let Some(spec) = v.as_str() {
                         let st = spec.trim();
                         if st.eq_ignore_ascii_case("skip") || st.is_empty() {
                             char_to_id.insert(ch, None);
@@ -814,7 +814,6 @@ pub fn op_set_blocks_with_stats(
                             char_to_id.insert(ch, Some(bid));
                         }
                     }
-                }
             }
         }
 
@@ -971,10 +970,12 @@ pub fn op_build_structure(world: &mut World, args: &Value) -> Result<HashSet<(i3
     op_build_structure_with_report(world, args).map(|(dirty, _)| dirty)
 }
 
+pub type StructureBuildResult = (HashSet<(i32, i32)>, Option<Value>);
+
 pub fn op_build_structure_with_report(
     world: &mut World,
     args: &Value,
-) -> Result<(HashSet<(i32, i32)>, Option<Value>), String> {
+) -> Result<StructureBuildResult, String> {
     let kind = j_str(args, "kind", j_str(args, "op", "hall_box")).trim().to_lowercase();
     if !VALID_BUILD_STRUCTURE_KINDS.contains(&kind.as_str()) {
         return Err(unknown_kind_error(&kind));
@@ -1244,9 +1245,10 @@ fn build_hall_box(world: &mut World, args: &Value) {
             }
         }
     }
-    for &fy in &floor_ys {
-        let ly = (fy + floor_h - 2).min(y1 - 1);
-        if ly > fy {
+    for (fi, &fy) in floor_ys.iter().enumerate() {
+        let ceil_y = floor_ys.get(fi + 1).copied().unwrap_or(y1).min(y1);
+        let ly = ceil_y - 1;
+        if ly > fy + 1 {
             let mut lx = x0 + 3;
             while lx < x1 - 1 {
                 let mut lz = z0 + 3;
@@ -1357,8 +1359,13 @@ fn build_hall_box(world: &mut World, args: &Value) {
                             put(world, wu, wy, 0, 0);
                             put(world, wu, wy, -1, win);
                         }
+                        // Inner sill & lintel frame connecting recessed glass (dep=-1) to wall (dep=0) -> zero floating blocks!
+                        put(world, wu, wy0 - 1, -1, trim);
+                        if wy1 < y1 {
+                            put(world, wu, wy1 + 1, -1, trim);
+                        }
                         put(world, wu, wy0 - 1, 1, tsl_top);
-                        if wy1 + 1 <= y1 {
+                        if wy1 < y1 {
                             put(world, wu, wy1 + 1, 1, corbel_st);
                         }
                     }
@@ -1416,6 +1423,7 @@ fn build_hall_box(world: &mut World, args: &Value) {
                     if ok {
                         put(world, uc + du, yy, 1, 0);
                         put(world, uc + du, yy, 0, 0);
+                        put(world, uc + du, yy, -1, 0);
                     } else if du.abs() == dw + 1 || yy == y0 + dh + 1 {
                         put(world, uc + du, yy, 1, pil);
                     }
@@ -2532,7 +2540,7 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
                 for du in -4i32..=4i32 {
                     for dep in -1i32..=3i32 {
                         let (gx, gz) = if is_z { (uc + du, fc + in_d * dep) } else { (fc + in_d * dep, uc + du) };
-                        if du.abs() <= 2 && dep >= 0 && dep <= 2 {
+                        if du.abs() <= 2 && (0..=2).contains(&dep) {
                             for dy in 0..gh {
                                 if dy == gh - 1 && du.abs() == 2 {
                                     world.set_id(gx, y0 + dy, gz, pil);
@@ -2540,7 +2548,7 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
                                     world.set_id(gx, y0 + dy, gz, 0);
                                 }
                             }
-                        } else if (du.abs() == 3 || du.abs() == 4) && dep >= -1 && dep <= 2 {
+                        } else if (du.abs() == 3 || du.abs() == 4) && (-1..=2).contains(&dep) {
                             for dy in 0..(h + 3) {
                                 world.set_id(gx, y0 + dy, gz, if dy <= 1 { fnd } else if du.abs() == 3 { pil } else { wall });
                             }
@@ -2788,7 +2796,7 @@ pub fn op_scatter_forest(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                 _ => "oak",
             },
             "alpine" | "nordic" => match placed % 4 {
-                0 | 1 | 2 => "alpine_spruce",
+                0..=2 => "alpine_spruce",
                 _ => "bonsai_pine",
             },
             "tropical" | "coastal" => match placed % 3 {

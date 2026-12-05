@@ -325,8 +325,8 @@ impl MaterialFamily {
         }
 
         // Modded namespace family detection (e.g. `create:limestone` -> `create:limestone_slab` / `_stairs` / `_wall`!)
-        if let Some((ns, local)) = norm_full.split_once(':') {
-            if ns != "minecraft" {
+        if let Some((ns, local)) = norm_full.split_once(':')
+            && ns != "minecraft" {
                 let stem = local
                     .strip_suffix("_planks")
                     .or_else(|| local.strip_suffix("_bricks"))
@@ -341,12 +341,13 @@ impl MaterialFamily {
                     stem.to_string()
                 };
                 let probe_mod = |suffix: &str| -> Option<String> {
-                    for cand in [format!("{}:{}{}", ns, local, suffix), format!("{}:{}{}", ns, stem_sing, suffix), format!("{}:{}{}", ns, stem, suffix)] {
-                        if palette.inspect_block_spec(&cand).4 {
-                            return Some(cand);
-                        }
-                    }
-                    None
+                    [
+                        format!("{}:{}{}", ns, local, suffix),
+                        format!("{}:{}{}", ns, stem_sing, suffix),
+                        format!("{}:{}{}", ns, stem, suffix),
+                    ]
+                    .into_iter()
+                    .find(|cand| palette.inspect_block_spec(cand).4)
                 };
                 return Self {
                     full: norm_full.clone(),
@@ -362,7 +363,6 @@ impl MaterialFamily {
                     passthrough_verbatim: false,
                 };
             }
-        }
 
         let has_vanilla = |name: &str| -> Option<String> {
             let (_, _, _, _, known, _) = palette.inspect_block_spec(name);
@@ -705,9 +705,9 @@ impl SubVoxelGrid {
             } else {
                 rasterize_shape_4(vis.shape, false, false, false, false, false)
             };
-            for i in 0..64 {
+            for (i, slot) in cell.vox.iter_mut().enumerate().take(64) {
                 if (mask & (1u64 << i)) != 0 {
-                    cell.vox[i] = mid;
+                    *slot = mid;
                 }
             }
         }
@@ -774,8 +774,9 @@ impl SubVoxelGrid {
             .map(|m| MaterialFamily::resolve(m, &world.palette, ver))
             .collect();
 
+        type CompiledSubvoxelSpec = ((i32, i32, i32), String, &'static str, f32);
         let pm = masks();
-        let mut compiled_specs: Vec<((i32, i32, i32), String, &'static str, f32)> =
+        let mut compiled_specs: Vec<CompiledSubvoxelSpec> =
             Vec::with_capacity(self.cells.len());
 
         // Helper: check if neighbor block cell has solid occupancy (either in grid or existing world)
@@ -865,16 +866,15 @@ impl SubVoxelGrid {
             };
 
             // 1. Slabs (Bottom / Top)
-            if opts.allow_slabs {
-                if let Some(ref sl) = fam.slab {
+            if opts.allow_slabs
+                && let Some(ref sl) = fam.slab {
                     consider(format!("{}[type=bottom]", sl), "slab", pm.slab_bottom, 0.003);
                     consider(format!("{}[type=top]", sl), "slab", pm.slab_top, 0.003);
                 }
-            }
 
             // 2. All 40 Stair states (exact 2×2×2 isomorphism!)
-            if opts.allow_stairs {
-                if let Some(ref st) = fam.stairs {
+            if opts.allow_stairs
+                && let Some(ref st) = fam.stairs {
                     for e in &pm.stairs {
                         // Slightly prefer straight stairs over corner stairs on exact ties
                         let bias = if e.shape_kind == 0 { 0.0025 } else { 0.0020 };
@@ -892,11 +892,10 @@ impl SubVoxelGrid {
                         );
                     }
                 }
-            }
 
             // 3. Trapdoors (all 6 poses — solves vertical thin half-slabs / shutters / mullions!)
-            if opts.allow_trapdoors {
-                if let Some(ref td) = fam.trapdoor {
+            if opts.allow_trapdoors
+                && let Some(ref td) = fam.trapdoor {
                     for e in &pm.trapdoors {
                         // Slight boost when target is strictly a one-sided thin vertical/horizontal sheet
                         let pure_subset = (occ_mask & !e.mask) == 0 || (e.mask & !occ_mask) == 0;
@@ -915,11 +914,10 @@ impl SubVoxelGrid {
                         );
                     }
                 }
-            }
 
             // 4. Stone Walls (context-aware horizontal connections!)
-            if opts.allow_walls {
-                if let Some(ref wl) = fam.wall {
+            if opts.allow_walls
+                && let Some(ref wl) = fam.wall {
                     let cxn = is_nb_occupied(wx - 1, wy, wz);
                     let cxp = is_nb_occupied(wx + 1, wy, wz);
                     let czn = is_nb_occupied(wx, wy, wz - 1);
@@ -932,22 +930,20 @@ impl SubVoxelGrid {
                         .unwrap_or(pm.wall_center);
                     consider(wl.clone(), "wall", best_wall_m, 0.004);
                 }
-            }
 
             // 5. Fences (center post + rails)
-            if opts.allow_fences {
-                if let Some(ref fn_b) = fam.fence {
+            if opts.allow_fences
+                && let Some(ref fn_b) = fam.fence {
                     let best_fn_m = [pm.fence_center, pm.fence_x, pm.fence_z]
                         .into_iter()
                         .max_by(|a, b| mask_iou(occ_mask, *a).total_cmp(&mask_iou(occ_mask, *b)))
                         .unwrap_or(pm.fence_center);
                     consider(fn_b.clone(), "fence", best_fn_m, 0.002);
                 }
-            }
 
             // 6. Glass Panes & Iron/Copper Bars
-            if opts.allow_panes {
-                if let Some(ref pn) = fam.pane {
+            if opts.allow_panes
+                && let Some(ref pn) = fam.pane {
                     let best_pn_m = [pm.pane_x_lo, pm.pane_x_hi, pm.pane_z_lo, pm.pane_z_hi]
                         .into_iter()
                         .max_by(|a, b| mask_iou(occ_mask, *a).total_cmp(&mask_iou(occ_mask, *b)))
@@ -956,11 +952,10 @@ impl SubVoxelGrid {
                     let bias = if fam.full.contains("glass") && filled <= 32 { 0.02 } else { 0.003 };
                     consider(pn.clone(), "pane", best_pn_m, bias);
                 }
-            }
 
             // 7. Iron / Copper Chains (X / Y / Z ultra-slim 1×4 rods at ANY local (gx,gz) offset!)
-            if opts.allow_chains {
-                if let Some(ref ch) = fam.chain {
+            if opts.allow_chains
+                && let Some(ref ch) = fam.chain {
                     let (mut min_x, mut max_x, mut min_y, mut max_y, mut min_z, mut max_z) = (4u32, 0u32, 4u32, 0u32, 4u32, 0u32);
                     for bit in 0..64u32 {
                         if (occ_mask & (1u64 << bit)) != 0 {
@@ -993,7 +988,6 @@ impl SubVoxelGrid {
                         consider(format!("{}[axis=z]", ch), "chain", pm.chain_z, 0.003);
                     }
                 }
-            }
 
             // 8. Carpets & Pressure Plates (ultra-thin bottom sheet)
             if opts.allow_carpets {

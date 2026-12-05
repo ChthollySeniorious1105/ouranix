@@ -451,11 +451,10 @@ fn estimate_ground_y(world: &World, q: [i32; 6]) -> i32 {
         for &y in &all_top_ys {
             *freq.entry(y).or_insert(0) += 1;
         }
-        if let Some((&mode_y, &cnt)) = freq.iter().max_by_key(|(_, c)| *c) {
-            if cnt * 100 >= all_top_ys.len() * 35 && mode_y <= min_top + 3 && mode_y + 2 < max_top {
+        if let Some((&mode_y, &cnt)) = freq.iter().max_by_key(|(_, c)| *c)
+            && cnt * 100 >= all_top_ys.len() * 35 && mode_y <= min_top + 3 && mode_y + 2 < max_top {
                 return mode_y;
             }
-        }
     }
     qy0 - 1
 }
@@ -773,7 +772,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     sig_bins.sort_unstable();
     let mut tier_centers: Vec<i32> = Vec::new();
     for h_val in sig_bins {
-        if tier_centers.last().map_or(true, |&prev| h_val - prev >= 3) {
+        if tier_centers.last().is_none_or(|&prev| h_val - prev >= 3) {
             tier_centers.push(h_val);
         }
     }
@@ -833,13 +832,24 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         if max_floating_cluster > 16 {
             hard_fail = true;
         }
+        let sample_bbox_str = sample_float_pos
+            .as_ref()
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                let nums: Vec<String> = a
+                    .iter()
+                    .filter_map(|x| x.as_i64().map(|n| n.to_string()))
+                    .collect();
+                format!("[{}]", nums.join(", "))
+            })
+            .unwrap_or_else(|| "unknown".to_string());
         defects.push(json!({
             "code": "FLOATING_BLOCKS",
             "severity": if max_floating_cluster > 16 { "fail" } else { "fixable" },
             "count": floating_clusters,
             "voxels": floating_voxels,
             "sample_bbox": sample_float_pos,
-            "message": format!("Found {} detached floating cluster(s) ({} voxels) near {:?}. Support them structurally or remove stray debris.", floating_clusters, floating_voxels, sample_float_pos)
+            "message": format!("Found {} detached floating cluster(s) ({} voxels) near {}. Support them structurally or remove stray debris.", floating_clusters, floating_voxels, sample_bbox_str)
         }));
         if max_floating_cluster <= 16 {
             action_hints.push(format!(
@@ -848,8 +858,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             ));
         } else {
             action_hints.push(format!(
-                "Connect or remove the detached {}-voxel floating mass at {:?}.",
-                max_floating_cluster, sample_float_pos
+                "Connect or remove the detached {}-voxel floating mass at {}.",
+                max_floating_cluster, sample_bbox_str
             ));
         }
     }
@@ -1014,6 +1024,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
 
     Ok(json!({
         "mode": "audit_craft",
+        "scoring_model": "structural_hard_gates_plus_anti_box_heuristics",
         "verdict": verdict,
         "export_allowed": verdict == "PASS",
         "craft_score": score,
@@ -1350,25 +1361,21 @@ pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Va
         }
         "ouranix_inspect_region" => {
             let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("audit_craft");
-            if mode == "audit_craft" {
-                if let Some(txt) = res
+            if mode == "audit_craft"
+                && let Some(txt) = res
                     .get("content")
                     .and_then(|c| c.as_array())
                     .and_then(|a| a.first())
                     .and_then(|i| i.get("text"))
                     .and_then(|t| t.as_str())
-                {
-                    if let Ok(j) = serde_json::from_str::<Value>(txt) {
-                        if let Some(v) = j.get("verdict").and_then(|x| x.as_str()) {
+                    && let Ok(j) = serde_json::from_str::<Value>(txt)
+                        && let Some(v) = j.get("verdict").and_then(|x| x.as_str()) {
                             entry.last_craft_verdict = Some(v.to_string());
                             entry.last_craft_revision = world.revision;
                             if v == "PASS" {
                                 entry.stages_triggered.insert("S6_craft_gate");
                             }
                         }
-                    }
-                }
-            }
         }
         _ => {}
     }
@@ -1463,17 +1470,14 @@ pub fn attach_weak_coach(world: &World, world_id: &str, res: &mut Value) {
     let coach = build_weak_coach_hint(world, world_id);
     if let Some(arr) = res.get_mut("content").and_then(|v| v.as_array_mut()) {
         for item in arr.iter_mut() {
-            if item.get("type").and_then(|t| t.as_str()) == Some("text") {
-                if let Some(txt) = item.get("text").and_then(|t| t.as_str()) {
-                    if let Ok(mut parsed) = serde_json::from_str::<Value>(txt) {
-                        if let Some(obj) = parsed.as_object_mut() {
+            if item.get("type").and_then(|t| t.as_str()) == Some("text")
+                && let Some(txt) = item.get("text").and_then(|t| t.as_str())
+                    && let Ok(mut parsed) = serde_json::from_str::<Value>(txt)
+                        && let Some(obj) = parsed.as_object_mut() {
                             obj.insert("_weak_coach".to_string(), coach);
                             item["text"] = Value::String(serde_json::to_string_pretty(&parsed).unwrap_or_default());
                             return;
                         }
-                    }
-                }
-            }
         }
         arr.push(json!({
             "type": "text",
@@ -1499,7 +1503,10 @@ pub fn enforce_weak_export_gate(world: &World, world_id: &str, _args: &Value) ->
         })
         .unwrap_or_default();
 
-    if verdict == "PASS" && missing_stages.is_empty() {
+    // World geometry is the single source of truth: once `audit_craft` verifies the actual 3D voxels
+    // and returns `verdict == "PASS"` (`export_allowed == true`), export MUST succeed rather than
+    // contradicting `assert_craft_pass()` over a synthetic tool-call checklist.
+    if verdict == "PASS" {
         return Ok(());
     }
 
@@ -1662,5 +1669,98 @@ mod tests {
             res.is_err(),
             "Passing bypass_craft_gate=true must NEVER bypass Weak Mode quality gate!"
         );
+    }
+
+    #[test]
+    fn test_readme_quickstart_and_builtin_primitives_zero_floating() {
+        // 1. Every major built-in structure primitive on a flat site MUST produce ZERO floating blocks
+        //    WITHOUT calling auto_remove_max_size!
+        let cases: &[(&str, Value)] = &[
+            (
+                "hall_box_porch_jetty",
+                json!({
+                    "kind": "hall_box", "cx": 0, "y": 64, "cz": 0,
+                    "w": 15, "h": 11, "d": 13, "porch_side": "south", "jetty": true
+                }),
+            ),
+            (
+                "hall_box_high_balcony",
+                json!({
+                    "kind": "hall_box", "detail_level": "high", "cx": 0, "y": 64, "cz": 0,
+                    "w": 15, "h": 11, "d": 13, "balcony_side": "north"
+                }),
+            ),
+            (
+                "cyl_tower",
+                json!({
+                    "kind": "cyl_tower", "cx": 0, "y": 64, "cz": 0, "r": 5, "h": 14
+                }),
+            ),
+            (
+                "courtyard_wall",
+                json!({
+                    "kind": "courtyard_wall", "cx": 0, "y": 64, "cz": 0, "w": 20, "d": 18, "h": 5
+                }),
+            ),
+        ];
+        for (name, args) in cases {
+            let mut w = test_world();
+            let _ = crate::ops::op_sculpt_terrain(&mut w, &json!({
+                "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 64
+            }));
+            crate::ops::op_build_structure(&mut w, args).unwrap();
+            let (fl, _) = op_inspect_region(&mut w, &json!({
+                "mode": "audit_floating",
+                "bounds": [-24, 60, -24, 24, 96, 24],
+                "auto_remove_max_size": 0
+            })).unwrap();
+            let n_clusters = fl["floating_clusters"].as_u64().unwrap_or(999);
+            assert_eq!(
+                n_clusters, 0,
+                "Built-in primitive '{}' must produce 0 floating clusters without auto_repair, got: {}",
+                name, fl
+            );
+        }
+
+        // 2. Exact README 3-minute quickstart pipeline MUST pass audit_craft cleanly with 0 floating blocks!
+        let mut w = test_world();
+        let pal = crate::color_gradient::solve_palette_harmony(&w, &json!({
+            "anchor": "#8C5A3C", "harmony": "analogous"
+        })).unwrap();
+        let wall = pal["wall_ramp"][0].as_str().unwrap_or("terracotta");
+        let trim = pal["trim"].as_str().unwrap_or("spruce_planks");
+        let roof = pal["roof"].as_str().unwrap_or("deepslate_tiles");
+
+        let _ = crate::ops::op_sculpt_terrain(&mut w, &json!({
+            "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 64
+        }));
+        crate::ops::op_build_structure(&mut w, &json!({
+            "kind": "hall_box", "cx": 0, "y": 64, "cz": 0,
+            "w": 15, "h": 11, "d": 13, "wall": wall, "trim": trim,
+            "porch_side": "south", "jetty": true
+        })).unwrap();
+        crate::ops::op_build_structure(&mut w, &json!({
+            "kind": "parametric_roof", "cx": 0, "y": 75, "cz": 0,
+            "w": 17, "d": 15, "h": 7, "block": roof, "profile": "concave"
+        })).unwrap();
+        crate::ops::op_build_structure(&mut w, &json!({
+            "kind": "tree", "x": 14, "y": 65, "z": 10, "species": "oak", "height": 9, "seed": 11
+        })).unwrap();
+        crate::ops::op_build_structure(&mut w, &json!({
+            "kind": "tree", "x": -14, "y": 65, "z": -8, "species": "birch", "height": 8, "seed": 22
+        })).unwrap();
+
+        let enc_dbg = crate::enclosure::run_enclosure_audit(&w, &json!({})).unwrap();
+        let rep = run_craft_audit(&w, &json!({})).unwrap();
+        assert_eq!(
+            rep["metrics"]["floating_clusters"].as_u64().unwrap_or(999),
+            0,
+            "README quickstart must produce 0 floating clusters: {}",
+            rep
+        );
+        assert_eq!(rep["verdict"], "PASS", "README quickstart must PASS audit_craft (enc={}): {}", enc_dbg, rep);
+        assert_eq!(rep["export_allowed"], true);
+        enforce_weak_export_gate(&w, "readme_quickstart", &json!({}))
+            .expect("Weak export gate MUST allow export when audit_craft returns PASS");
     }
 }

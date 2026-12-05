@@ -352,6 +352,7 @@ fn build_tree_palette(world: &mut World, species: &str, args: &Value) -> TreePal
 }
 
 /// Draw a smooth, organic, 6-connected tapered 3D Bezier wood limb (zero diagonal floating wood!).
+#[allow(clippy::too_many_arguments)]
 fn draw_wood_curve(
     world: &mut World,
     p0: Vec3,
@@ -460,10 +461,9 @@ fn place_foliage_pad(
     let iz0 = (cz - rz - 1.0).floor() as i32;
     let iz1 = (cz + rz + 1.0).ceil() as i32;
 
-    let mut placed = 0usize;
+    let mut candidates: std::collections::HashMap<(i32, i32, i32), u16> = std::collections::HashMap::new();
     for wx in ix0..=ix1 {
         for wz in iz0..=iz1 {
-            let mut top_leaf_y: Option<i32> = None;
             for wy in iy0..=iy1 {
                 if wy < world.min_y_limit || wy > world.max_y_limit {
                     continue;
@@ -492,32 +492,78 @@ fn place_foliage_pad(
                 // Height-graded multi-tone botanical palette: shaded bottom -> lush core -> sunlit crown highlight
                 let blk = if ny > 0.34 && h < 0.38 {
                     pal.leaf_hi
-                } else if ny < -0.15 && h < 0.45 {
-                    pal.leaf_alt
-                } else if h < 0.22 {
+                } else if (ny < -0.15 && h < 0.45) || h < 0.22 {
                     pal.leaf_alt
                 } else {
                     pal.leaf_main
                 };
                 if world.get_id(wx, wy, wz) == 0 {
-                    world.set_id(wx, wy, wz, blk);
-                    placed += 1;
-                    top_leaf_y = Some(top_leaf_y.map_or(wy, |prev| prev.max(wy)));
-                    drip_bounds[0] = drip_bounds[0].min(wx);
-                    drip_bounds[1] = drip_bounds[1].max(wx);
-                    drip_bounds[2] = drip_bounds[2].min(wz);
-                    drip_bounds[3] = drip_bounds[3].max(wz);
+                    candidates.insert((wx, wy, wz), blk);
                 }
             }
-            if snow_cap {
-                if let Some(ty) = top_leaf_y {
-                    if ty + 1 <= world.max_y_limit
-                        && world.get_id(wx, ty + 1, wz) == 0
-                        && hash2(wx, wz, seed.wrapping_add(991)) < 0.72
-                    {
-                        world.set_id(wx, ty + 1, wz, pal.snow);
-                    }
-                }
+        }
+    }
+    if candidates.is_empty() {
+        return 0;
+    }
+
+    // Keep only leaves 6-connected to tree wood / existing canopy so outer porosity never orphans a floating leaf!
+    let dirs = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
+    let mut anchored: HashSet<(i32, i32, i32)> = HashSet::with_capacity(candidates.len());
+    let mut queue: std::collections::VecDeque<(i32, i32, i32)> = std::collections::VecDeque::new();
+    for &(wx, wy, wz) in candidates.keys() {
+        let touches_anchor = dirs.iter().any(|&(dx, dy, dz)| {
+            let np = (wx + dx, wy + dy, wz + dz);
+            wood_cells.contains(&np) || world.get_id(np.0, np.1, np.2) != 0
+        });
+        if touches_anchor && anchored.insert((wx, wy, wz)) {
+            queue.push_back((wx, wy, wz));
+        }
+    }
+    if queue.is_empty() {
+        // Fallback when pad sits slightly above a bough tip: keep only the single main connected component closest to center
+        if let Some(&seed_pos) = candidates.keys().min_by(|a, b| {
+            let da = (a.0 as f32 - cx).powi(2) + (a.1 as f32 - cy).powi(2) + (a.2 as f32 - cz).powi(2);
+            let db = (b.0 as f32 - cx).powi(2) + (b.1 as f32 - cy).powi(2) + (b.2 as f32 - cz).powi(2);
+            da.total_cmp(&db)
+        }) {
+            anchored.insert(seed_pos);
+            queue.push_back(seed_pos);
+        }
+    }
+    while let Some((wx, wy, wz)) = queue.pop_front() {
+        for &(dx, dy, dz) in &dirs {
+            let np = (wx + dx, wy + dy, wz + dz);
+            if candidates.contains_key(&np) && anchored.insert(np) {
+                queue.push_back(np);
+            }
+        }
+    }
+
+    let mut placed = 0usize;
+    let mut col_top: std::collections::HashMap<(i32, i32), i32> = std::collections::HashMap::new();
+    for pos in anchored {
+        if let Some(&blk) = candidates.get(&pos) {
+            let (wx, wy, wz) = pos;
+            world.set_id(wx, wy, wz, blk);
+            placed += 1;
+            col_top
+                .entry((wx, wz))
+                .and_modify(|prev| *prev = (*prev).max(wy))
+                .or_insert(wy);
+            drip_bounds[0] = drip_bounds[0].min(wx);
+            drip_bounds[1] = drip_bounds[1].max(wx);
+            drip_bounds[2] = drip_bounds[2].min(wz);
+            drip_bounds[3] = drip_bounds[3].max(wz);
+        }
+    }
+    if snow_cap {
+        for ((wx, wz), ty) in col_top {
+            if ty < world.max_y_limit
+                && world.get_id(wx, ty + 1, wz) == 0
+                && hash2(wx, wz, seed.wrapping_add(991)) < 0.72
+            {
+                world.set_id(wx, ty + 1, wz, pal.snow);
             }
         }
     }
@@ -525,6 +571,7 @@ fn place_foliage_pad(
 }
 
 /// Scatter organic fallen petals, autumn leaves, or mossy understory beneath a tree's drip line.
+#[allow(clippy::too_many_arguments)]
 fn scatter_ground_litter(
     world: &mut World,
     cx: i32,
@@ -570,15 +617,14 @@ fn scatter_ground_litter(
                     break;
                 }
             }
-            if let Some(sy) = surf_y {
-                if sy + 1 <= world.max_y_limit && world.get_id(wx, sy + 1, wz) == 0 {
+            if let Some(sy) = surf_y
+                && sy < world.max_y_limit && world.get_id(wx, sy + 1, wz) == 0 {
                     let blk = if h < prob * 0.65 { pal.litter_a } else { pal.litter_b };
                     if blk != 0 {
                         world.set_id(wx, sy + 1, wz, blk);
                         placed += 1;
                     }
                 }
-            }
         }
     }
     placed
@@ -869,7 +915,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                     2 => 1.75,
                     3 => -0.65,
                     _ => 0.1,
-                } + (hash2(ti as i32, cx, seed.wrapping_add(149)) - 0.5) * 0.45;
+                } + (hash2(ti, cx, seed.wrapping_add(149)) - 0.5) * 0.45;
                 let reach = if ti == 0 {
                     (h as f32 * 0.58).clamp(3.8, 8.5)
                 } else if ti == pad_tiers - 1 {
@@ -892,7 +938,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                 // Wide, crisp, flat-bottomed pine needle cloud pad sitting cleanly atop the bough tip!
                 let prx = (reach * 0.62).clamp(2.4, 4.8);
                 let pry = (prx * 0.42).clamp(1.3, 2.2);
-                let prz = (prx * (0.78 + hash2(ti as i32, cz, seed.wrapping_add(211)) * 0.35)).clamp(2.2, 4.6);
+                let prz = (prx * (0.78 + hash2(ti, cz, seed.wrapping_add(211)) * 0.35)).clamp(2.2, 4.6);
                 leaf_blocks += place_foliage_pad(
                     world, b_end.x, b_end.y + 0.9, b_end.z, prx, pry, prz,
                     0.18, true, snow_cap, &pal, &wood_cells, seed.wrapping_add(ti as u32 * 73), &mut drip_bounds,
@@ -1040,7 +1086,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                         }
                     }
                 }
-                y += if t < 0.5 { 2 } else { 2 };
+                y += 2;
                 tier += 1;
             }
             // Crisp spire tip
@@ -1602,7 +1648,7 @@ pub fn build_waterfall_with_report(world: &mut World, args: &Value) -> Value {
                     world.set_id(wx, y, wz, blk);
                     blocks += 1;
                     // Add lush cliff-shoulder shrubs & ferns on top ledges
-                    if is_cap && y + 1 <= world.max_y_limit && world.get_id(wx, y + 1, wz) == 0 {
+                    if is_cap && y < world.max_y_limit && world.get_id(wx, y + 1, wz) == 0 {
                         let hc = hash2(wx, wz, seed.wrapping_add(811));
                         if hc < 0.24 {
                             world.set_id(wx, y + 1, wz, moss_carp);
@@ -1816,7 +1862,7 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
                 continue;
             }
             // Must have walkable air/foliage directly above (so we never burrow through solid plinth/wall cores)
-            if wy + 1 <= world.max_y_limit {
+            if wy < world.max_y_limit {
                 let above = world.get_id(wx, wy + 1, wz);
                 if above != 0 {
                     let abn = world.palette.vis(above).base_name.as_str();
@@ -1889,15 +1935,14 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
                     if let Some(sy) = find_path_ground_y(world, ix, iz, py_hint) {
                         let is_water = world.get_id(ix, sy, iz) == water_id;
                         for (dx, dz) in [(0, 0), (1, 0), (0, 1)] {
-                            if dx + dz == 0 || hash2(ix + dx, iz + dz, seed) < 0.45 {
-                                if let Some(ty) = find_path_ground_y(world, ix + dx, iz + dz, Some(sy as f32)) {
+                            if (dx + dz == 0 || hash2(ix + dx, iz + dz, seed) < 0.45)
+                                && let Some(ty) = find_path_ground_y(world, ix + dx, iz + dz, Some(sy as f32)) {
                                     world.set_id(ix + dx, ty, iz + dz, if is_water { msb } else { andesite });
                                     if is_water {
                                         world.ground_down(ix + dx, ty, iz + dz, mcob, 6);
                                     }
                                     blocks += 1;
                                 }
-                            }
                         }
                     }
                     next_step_dist = accum_dist + 2.1 + hash2(ix, iz, seed.wrapping_add(13)) * 0.7;
@@ -1958,7 +2003,7 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
                             };
                             world.set_id(wx, sy, wz, blk);
                             // Clear wild grass right on the paved path surface
-                            if sy + 1 <= world.max_y_limit {
+                            if sy < world.max_y_limit {
                                 let above_bn = world.palette.vis(world.get_id(wx, sy + 1, wz)).base_name.as_str();
                                 if matches!(above_bn, "short_grass" | "tall_grass" | "fern" | "dandelion" | "poppy") {
                                     world.set_id(wx, sy + 1, wz, 0);
@@ -1972,11 +2017,11 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
 
             // Border stone lanterns & mossy roadside accents every ~9 blocks (ONLY on open natural terrain!)
             if lanterns && accum_dist >= next_lantern_dist {
-                let side = if lantern_count % 2 == 0 { 1.0 } else { -1.0 };
+                let side = if lantern_count.is_multiple_of(2) { 1.0 } else { -1.0 };
                 let lx = (px + nx * (half_w + 1.4) * side).round() as i32;
                 let lz = (pz + nz * (half_w + 1.4) * side).round() as i32;
-                if let Some(lsy) = find_path_ground_y(world, lx, lz, py_hint) {
-                    if world.get_id(lx, lsy, lz) != water_id
+                if let Some(lsy) = find_path_ground_y(world, lx, lz, py_hint)
+                    && world.get_id(lx, lsy, lz) != water_id
                         && world.get_id(lx, lsy + 1, lz) == 0
                         && world.get_id(lx, lsy + 2, lz) == 0
                         && world.get_id(lx, lsy + 3, lz) == 0
@@ -1984,12 +2029,11 @@ pub fn build_garden_path_with_report(world: &mut World, args: &Value) -> Value {
                         world.set_id(lx, lsy + 1, lz, if style == "wooden_boardwalk" { post } else { wall_lan });
                         world.set_id(lx, lsy + 2, lz, lan);
                         if world.get_id(lx + 1, lsy + 1, lz) == 0 && is_paveable_terrain(world, world.get_id(lx + 1, lsy, lz)) {
-                            world.set_id(lx + 1, lsy + 1, lz, if lantern_count % 2 == 0 { fern } else { moss_carp });
+                            world.set_id(lx + 1, lsy + 1, lz, if lantern_count.is_multiple_of(2) { fern } else { moss_carp });
                         }
                         blocks += 2;
                         lantern_count += 1;
                     }
-                }
                 next_lantern_dist = accum_dist + 9.0;
             }
         }
@@ -2117,7 +2161,7 @@ pub fn build_garden_bridge_with_report(world: &mut World, args: &Value) -> Value
                 let is_edge = w_off.abs() == half_w;
 
                 // Structural parabolic arch rib underneath deck
-                world.set_id(bx, yi, bz, if is_edge { deck_blk } else if frac >= 0.45 { deck_blk } else { sb_slab_top });
+                world.set_id(bx, yi, bz, if is_edge || frac >= 0.45 { deck_blk } else { sb_slab_top });
                 if frac >= 0.5 && !is_edge {
                     world.set_id(bx, yi + 1, bz, slab_blk);
                     blocks += 1;

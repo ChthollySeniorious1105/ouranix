@@ -135,7 +135,7 @@ fn is_waterloggable(base: &str, props: &[(String, String)], mod_props: Option<&B
 fn vals_has(props: &BTreeMap<String, Vec<String>>, key: &str, val: &str) -> bool {
     props
         .get(key)
-        .map_or(false, |vs| vs.iter().any(|v| v == val))
+        .is_some_and(|vs| vs.iter().any(|v| v == val))
 }
 
 fn is_multiface_attach_block(base: &str) -> bool {
@@ -418,7 +418,7 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
             }
         } else if vals_has(mp, "part", "top")
             && vals_has(mp, "part", "bottom")
-            && mp.get("part").map_or(false, |v| v.len() == 2)
+            && mp.get("part").is_some_and(|v| v.len() == 2)
         {
             ConnKind::VertStack {
                 prop_name: "part",
@@ -570,7 +570,8 @@ pub fn resolve_world(
             }
         }
 
-        let sections_copy: Vec<(i32, Vec<(usize, usize, usize, u16)>)> = {
+        type SectionSnapshot = (i32, Vec<(usize, usize, usize, u16)>);
+        let sections_copy: Vec<SectionSnapshot> = {
             let col = match world.chunks.get(&(cx, cz)) {
                 Some(c) => c,
                 None => continue,
@@ -610,11 +611,10 @@ pub fn resolve_world(
                 let wx = cx * 16 + lx as i32;
                 let wy = sy * 16 + ly as i32;
                 let wz = cz * 16 + lz as i32;
-                if let Some([x0, y0, z0, x1, y1, z1]) = bounds {
-                    if wx < x0 || wx > x1 || wy < y0 || wy > y1 || wz < z0 || wz > z1 {
+                if let Some([x0, y0, z0, x1, y1, z1]) = bounds
+                    && (wx < x0 || wx > x1 || wy < y0 || wy > y1 || wz < z0 || wz > z1) {
                         continue;
                     }
-                }
 
                 // 1. Leaves persistent=true
                 if let Some(&nid) = leaf_remap.get(&id) {
@@ -672,8 +672,8 @@ pub fn resolve_world(
                                 }
                             }
                         }
-                        if new_shape == "straight" {
-                            if let ConnKind::StairCorner { has_half: bh, facing: bf, top: bt, family: bfam } = back_p.conn {
+                        if new_shape == "straight"
+                            && let ConnKind::StairCorner { has_half: bh, facing: bf, top: bt, family: bfam } = back_p.conn {
                                 let half_ok = !has_half || !bh || bt == top;
                                 if bfam == family && half_ok && bf != facing && bf != dir_opp(facing) {
                                     let (sdx, sdz) = dir_vec(bf);
@@ -688,7 +688,6 @@ pub fn resolve_world(
                                     }
                                 }
                             }
-                        }
 
                         let cur_shape = get_prop(&props, "shape").unwrap_or("straight");
                         if cur_shape != new_shape {
@@ -1042,15 +1041,14 @@ pub fn resolve_world(
                         if has_corners && (new_val == single_val || new_val == "left" || new_val == "right") {
                             let (fdx, fdz) = dir_vec(facing);
                             let fid = world.get_id(wx + fdx, wy, wz + fdz);
-                            if fid != 0 && get_plan(fid).head == plan.head {
-                                if let ConnKind::HorizRow { facing: ff, .. } = get_plan(fid).conn {
+                            if fid != 0 && get_plan(fid).head == plan.head
+                                && let ConnKind::HorizRow { facing: ff, .. } = get_plan(fid).conn {
                                     if ff == dir_ccw(facing) {
                                         new_val = "left_corner";
                                     } else if ff == dir_cw(facing) {
                                         new_val = "right_corner";
                                     }
                                 }
-                            }
                         }
                         if get_prop(&props, prop_name) != Some(new_val) {
                             set_prop(&mut props, prop_name, new_val);
@@ -1265,6 +1263,7 @@ pub fn resolve_world(
 }
 
 /// v1.0.10 Extended Auto-Resolve + Optional Watertight Roof/Seam Enclosure Sealing!
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_world_v1010(
     world: &mut World,
     bounds: Option<[i32; 6]>,

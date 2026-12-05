@@ -24,8 +24,8 @@ fn j_bool(v: &Value, k: &str, def: bool) -> bool {
 
 /// Resolve query bounds from `bounds: [x0,y0,z0,x1,y1,z1]` or `x0..z1` or tight world bounds.
 pub fn resolve_query_bounds(world: &World, args: &Value) -> Result<[i32; 6], String> {
-    if let Some(arr) = args.get("bounds").and_then(|v| v.as_array()) {
-        if arr.len() == 6 {
+    if let Some(arr) = args.get("bounds").and_then(|v| v.as_array())
+        && arr.len() == 6 {
             let x0 = arr[0].as_i64().unwrap_or(0) as i32;
             let y0 = arr[1].as_i64().unwrap_or(0) as i32;
             let z0 = arr[2].as_i64().unwrap_or(0) as i32;
@@ -34,7 +34,6 @@ pub fn resolve_query_bounds(world: &World, args: &Value) -> Result<[i32; 6], Str
             let z1 = arr[5].as_i64().unwrap_or(0) as i32;
             return Ok([x0.min(x1), y0.min(y1), z0.min(z1), x0.max(x1), y0.max(y1), z0.max(z1)]);
         }
-    }
     if args.get("x0").is_some() && args.get("x1").is_some() {
         let x0 = j_i32(args, "x0", 0);
         let y0 = j_i32(args, "y0", world.min_y_limit);
@@ -50,11 +49,13 @@ pub fn resolve_query_bounds(world: &World, args: &Value) -> Result<[i32; 6], Str
     Err("World is empty; nothing to inspect or render".to_string())
 }
 
+type OccupiedRegionScan = ([i32; 6], usize, usize, HashMap<String, usize>);
+
 /// Find tight occupied non-air bounds inside `[xa..=xb, ya..=yb, za..=zb]` plus material histogram.
 fn scan_occupied(
     world: &World,
     q: [i32; 6],
-) -> Option<([i32; 6], usize, usize, HashMap<String, usize>)> {
+) -> Option<OccupiedRegionScan> {
     let [xa, ya, za, xb, yb, zb] = q;
     let cx0 = xa.div_euclid(16);
     let cx1 = xb.div_euclid(16);
@@ -338,11 +339,10 @@ fn analyze_facades(world: &World, occ: [i32; 6]) -> (i32, i32, Vec<FacadeAudit>)
                             asym_samples.push(ca);
                         }
                     }
-                    (_, Some((_, _, cb))) => {
-                        if asym_samples.len() < 4 {
+                    (_, Some((_, _, cb)))
+                        if asym_samples.len() < 4 => {
                             asym_samples.push(cb);
                         }
-                    }
                     _ => {}
                 }
             }
@@ -865,8 +865,8 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
     } else {
         None
     };
-    if let Some(ref ma) = macro_audit_opt {
-        if let Some(mfixes) = ma.get("fixes").and_then(|v| v.as_array()) {
+    if let Some(ref ma) = macro_audit_opt
+        && let Some(mfixes) = ma.get("fixes").and_then(|v| v.as_array()) {
             for mf in mfixes {
                 let code = mf.get("code").and_then(|v| v.as_str()).unwrap_or("MACRO_ISSUE");
                 let sev = mf.get("severity").and_then(|v| v.as_str()).unwrap_or("warn");
@@ -880,7 +880,6 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
                 push_fix(&mut fixes, sev, code, det.to_string(), json!([]), tool);
             }
         }
-    }
 
     score = score.clamp(0, 100);
     let grade = match score {

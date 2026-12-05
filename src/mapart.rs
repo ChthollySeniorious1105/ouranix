@@ -188,14 +188,14 @@ fn rgb_f_to_oklab(r: f32, g: f32, b: f32) -> [f32; 3] {
     let lg = srgb_to_linear(g.clamp(0.0, 1.0));
     let lb = srgb_to_linear(b.clamp(0.0, 1.0));
 
-    let l = (0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb).max(0.0).cbrt();
-    let m = (0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb).max(0.0).cbrt();
-    let s = (0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb).max(0.0).cbrt();
+    let l = (0.412_221_46 * lr + 0.536_332_55 * lg + 0.051_445_995 * lb).max(0.0).cbrt();
+    let m = (0.211_903_5 * lr + 0.680_699_5 * lg + 0.107_396_96 * lb).max(0.0).cbrt();
+    let s = (0.088_302_46 * lr + 0.281_718_85 * lg + 0.629_978_7 * lb).max(0.0).cbrt();
 
     [
-        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
     ]
 }
 
@@ -567,7 +567,7 @@ fn solve_mapart(img_bytes: &[u8], cfg: &MapArtConfig) -> Result<SolvedMapArt, St
             stacks: ((count as f64 / 64.0) * 10.0).round() / 10.0,
         })
         .collect();
-    materials.sort_by(|a, b| b.count.cmp(&a.count));
+    materials.sort_by_key(|b| std::cmp::Reverse(b.count));
 
     Ok(SolvedMapArt {
         width,
@@ -612,12 +612,14 @@ pub fn preview_mapart(img_bytes: &[u8], cfg: &MapArtConfig) -> Result<MapArtPrev
     })
 }
 
+pub type MapArtBuildOutput = (MapArtBuildReport, HashSet<(i32, i32)>, Vec<(i32, i32)>);
+
 pub fn build_mapart_in_world(
     world: &mut World,
     img_bytes: &[u8],
     cfg: &MapArtConfig,
     label_name: &str,
-) -> Result<(MapArtBuildReport, HashSet<(i32, i32)>, Vec<(i32, i32)>), String> {
+) -> Result<MapArtBuildOutput, String> {
     let t0 = Instant::now();
     let solved = solve_mapart(img_bytes, cfg)?;
 

@@ -34,18 +34,16 @@ pub fn collect_emissive_lights(
                 continue;
             }
             let by0 = sy * 16;
-            if let Some(cy) = clip_y {
-                if by0 > cy {
+            if let Some(cy) = clip_y
+                && by0 > cy {
                     continue;
                 }
-            }
             for ly in 0..16 {
                 let wy = by0 + ly as i32;
-                if let Some(cy) = clip_y {
-                    if wy > cy {
+                if let Some(cy) = clip_y
+                    && wy > cy {
                         continue;
                     }
-                }
                 for lz in 0..16 {
                     let wz = bz0 + lz as i32;
                     for lx in 0..16 {
@@ -110,7 +108,7 @@ fn apply_camera_tint_cpu(rgb: [f32; 3], tint_c: u8, hit_axis: u8, hit_sign: i8) 
 
 #[inline]
 fn is_ao_occ_cpu(world: &World, x: i32, y: i32, z: i32, clip_y: Option<i32>) -> bool {
-    if clip_y.map_or(false, |cy| y > cy) {
+    if clip_y.is_some_and(|cy| y > cy) {
         return false;
     }
     let id = world.get_id(x, y, z);
@@ -118,6 +116,7 @@ fn is_ao_occ_cpu(world: &World, x: i32, y: i32, z: i32, clip_y: Option<i32>) -> 
 }
 
 #[inline]
+#[allow(clippy::too_many_arguments)]
 fn compute_voxel_ao_cpu(
     world: &World,
     ix: i32,
@@ -273,7 +272,7 @@ fn trace_shadow(world: &World, ox: f32, oy: f32, oz: f32, sun: [f32; 3], max_dis
             let v = world.palette.vis(id);
             if v.is_full_cube
                 || matches!(v.shape, BlockShape::SlabBottom | BlockShape::SlabTop | BlockShape::Stair { .. })
-                || v.baked_model.as_ref().map_or(false, |b| b.casts_shadow)
+                || v.baked_model.as_ref().is_some_and(|b| b.casts_shadow)
             {
                 return 0.58;
             }
@@ -388,6 +387,7 @@ fn shade_from_normal_cpu(n: [f32; 3]) -> f32 {
 /// Closed-form quadratic intersection between ray `(local_o + t*rd)` inside `[t_min, t_max]` and a
 /// 4-corner bilinear sloped fluid volume (`y <= h(x, z)` where corners are `[h00, h10, h11, h01]`).
 /// Returns `(hit_t, hit_axis, hit_sign, analytical_normal)`.
+#[allow(clippy::too_many_arguments)]
 fn intersect_fluid_sloped_cpu(
     local_o: [f32; 3],
     rd: [f32; 3],
@@ -467,12 +467,11 @@ fn intersect_fluid_sloped_cpu(
         }
     }
 
-    for i in 0..n_roots {
-        let tc = roots[i];
+    for &tc in &roots[..n_roots] {
         if tc >= t_min - 1e-4 && tc <= t_max + 1e-4 {
             let hx = local_o[0] + rd[0] * tc;
             let hz = local_o[2] + rd[2] * tc;
-            if hx >= -1e-3 && hx <= 1.001 && hz >= -1e-3 && hz <= 1.001 {
+            if (-1e-3..=1.001).contains(&hx) && (-1e-3..=1.001).contains(&hz) {
                 let n = eval_n(hx.clamp(0.0, 1.0), hz.clamp(0.0, 1.0));
                 return Some((tc.max(t_min), 1, 1, n));
             }
@@ -615,6 +614,7 @@ fn next_cell16_t(o: f32, d: f32, cell: i32) -> f32 {
 
 /// Multi-threaded 3D DDA Renderer: automatically offloads to Hardware GPU (`wgpu` DX12/Vulkan/Metal) when detected,
 /// transparently falling back to 2-Level Empty-Skipping CPU Rayon DDA on headless/CPU-only systems!
+#[allow(clippy::too_many_arguments)]
 pub fn render_camera_png(
     world: &World,
     cam: [f32; 3],
@@ -642,6 +642,7 @@ pub fn render_camera_png(
 }
 
 /// Extended camera renderer returning PNG bytes (supports up to 4K `3840x2160` + Pro Cinematic Studio effects!).
+#[allow(clippy::too_many_arguments)]
 pub fn render_camera_png_ex(
     world: &World,
     cam: [f32; 3],
@@ -684,6 +685,7 @@ pub fn render_camera_png_ex(
 }
 
 /// Extended camera renderer returning tightly-packed RGBA8 bytes (zero PNG roundtrip overhead for 60fps MP4 piping!).
+#[allow(clippy::too_many_arguments)]
 pub fn render_camera_rgba_ex(
     world: &World,
     cam: [f32; 3],
@@ -946,7 +948,7 @@ pub fn render_camera_rgba_ex(
                     };
 
                     let next_t = tmx.min(tmy).min(tmz);
-                    let id = if clip_y.map_or(false, |cy| iy > cy) {
+                    let id = if clip_y.is_some_and(|cy| iy > cy) {
                         0
                     } else {
                         sec.get(ix.rem_euclid(16) as usize, iy.rem_euclid(16) as usize, iz.rem_euclid(16) as usize)
@@ -954,7 +956,8 @@ pub fn render_camera_rgba_ex(
                     if id != 0 && !(id == prev_id && world.palette.vis(id).transparent) {
                         let vis = world.palette.vis(id);
 
-                        let resolved_hit: Option<(f32, u8, i8, [u8; 4], f32, [f32; 3], bool)> = if let Some(ref baked) = vis.baked_model {
+                        type ResolvedRayHit = (f32, u8, i8, [u8; 4], f32, [f32; 3], bool);
+                        let resolved_hit: Option<ResolvedRayHit> = if let Some(ref baked) = vis.baked_model {
                             let local_o = [ox - ix as f32, oy - iy as f32, oz - iz as f32];
                             intersect_custom_model_cpu(world, baked, local_o, rd, cur_t.max(0.0), next_t + 1e-4).map(|ch| {
                                 (ch.t, ch.axis, ch.sgn, ch.tex, shade_from_normal_cpu(ch.nrm), ch.nrm, ch.tint)
@@ -962,7 +965,7 @@ pub fn render_camera_rgba_ex(
                         } else if let BlockShape::Fluid { is_lava, .. } = vis.shape {
                             let sample_nb = |dx: i32, dy: i32, dz: i32| -> (bool, bool, u8) {
                                 let ny = iy + dy;
-                                if clip_y.map_or(false, |cy| ny > cy) {
+                                if clip_y.is_some_and(|cy| ny > cy) {
                                     return (false, false, 0);
                                 }
                                 let nid = world.get_id(ix + dx, ny, iz + dz);
@@ -1044,11 +1047,10 @@ pub fn render_camera_rgba_ex(
                                 let local_o = [ox - ix as f32, oy - iy as f32, oz - iz as f32];
                                 let mut best: Option<(f32, u8, i8)> = None;
                                 for b in &boxes[..n_boxes] {
-                                    if let Some((th, ax, sg)) = intersect_sub_box(local_o, rd, *b, cur_t.max(0.0), next_t + 1e-4) {
-                                        if best.map_or(true, |(bt, _, _)| th < bt) {
+                                    if let Some((th, ax, sg)) = intersect_sub_box(local_o, rd, *b, cur_t.max(0.0), next_t + 1e-4)
+                                        && best.is_none_or(|(bt, _, _)| th < bt) {
                                             best = Some((th, ax, sg));
                                         }
-                                    }
                                 }
                                 best
                             };
@@ -1699,6 +1701,7 @@ pub fn camera_for_named_view(
 /// One-shot 2x2 True Orthographic Architectural Elevations Sheet (ZERO perspective distortion!):
 ///   TL = Front Ortho | TR = Right Ortho
 ///   BL = Back Ortho  | BR = Left Ortho (or Top Plan when `include_top=true`)
+#[allow(clippy::too_many_arguments)]
 pub fn render_ortho_elevations_png(
     world: &World,
     bounds: [i32; 6],
@@ -1796,17 +1799,15 @@ fn rotate_vec3_quat(v: [f32; 3], q: [f32; 4]) -> [f32; 3] {
 
 fn parse_mc_color_rgb(name: &str) -> [u8; 3] {
     let s = name.trim().to_lowercase();
-    if let Some(hex) = s.strip_prefix('#') {
-        if hex.len() == 6 {
-            if let (Ok(r), Ok(g), Ok(b)) = (
+    if let Some(hex) = s.strip_prefix('#')
+        && hex.len() == 6
+            && let (Ok(r), Ok(g), Ok(b)) = (
                 u8::from_str_radix(&hex[0..2], 16),
                 u8::from_str_radix(&hex[2..4], 16),
                 u8::from_str_radix(&hex[4..6], 16),
             ) {
                 return [r, g, b];
             }
-        }
-    }
     match s.as_str() {
         "gold" => [255, 198, 66],
         "yellow" => [255, 255, 92],
@@ -1963,6 +1964,7 @@ fn is_occluded_by_world(world: &World, cam: [f32; 3], target: [f32; 3]) -> bool 
 
 /// Composite 3D-projected MC 1.21.11 Display Entities (`block_display`, `text_display`, `item_display`)
 /// over either GPU or CPU raycast PNG captures with true block RGB lookup, voxel occlusion & crisp 5x7 glyphs!
+#[allow(clippy::too_many_arguments)]
 fn composite_display_entities_overlay(
     png_bytes: Vec<u8>,
     world: &World,
@@ -2196,6 +2198,7 @@ fn composite_display_entities_overlay(
 
 /// Fast 2-level empty-skipping Rayon DDA primary-hit Z-buffer sampler (works identically for Perspective & True Ortho!).
 /// Returns `grid_w * grid_h` cells of `Option<([ix, iy, iz], block_state_id)>` in ~2ms for 3D visual-diff unprojection!
+#[allow(clippy::too_many_arguments)]
 pub fn sample_camera_depth_grid(
     world: &World,
     cam: [f32; 3],
@@ -2247,7 +2250,7 @@ pub fn sample_camera_depth_grid(
     };
     let bmax = [bounds.max_x as f32 + 2.0, bmax_y, bounds.max_z as f32 + 2.0];
 
-    let rows: Vec<Vec<Option<([i32; 3], u16)>>> = (0..h)
+    let rows: Vec<Vec<_>> = (0..h)
         .into_par_iter()
         .map(|py| {
             let ndc_y = 1.0 - 2.0 * ((py as f32 + 0.5) / h as f32);
@@ -2356,7 +2359,7 @@ pub fn sample_camera_depth_grid(
                             continue;
                         }
                     };
-                    let id = if clip_y.map_or(false, |cy| iy > cy) {
+                    let id = if clip_y.is_some_and(|cy| iy > cy) {
                         0
                     } else {
                         sec.get(ix.rem_euclid(16) as usize, iy.rem_euclid(16) as usize, iz.rem_euclid(16) as usize)
@@ -2569,8 +2572,8 @@ fn eval_single_block_ray(
     }
     if is_missing || vis_opt.is_none() {
         // Classic unmistakable purple-black 4x4 missing-texture checkerboard cube
-        if let Some((t_en, ax, sg, _, _, _)) = intersect_aabb_both(ro, rd, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]) {
-            if t_en >= 0.0 {
+        if let Some((t_en, ax, sg, _, _, _)) = intersect_aabb_both(ro, rd, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+            && t_en >= 0.0 {
                 let hp = [ro[0] + rd[0] * t_en, ro[1] + rd[1] * t_en, ro[2] + rd[2] * t_en];
                 let (u, v) = match ax {
                     1 => (hp[0], hp[2]),
@@ -2592,7 +2595,6 @@ fn eval_single_block_ray(
                 let sh = preview_face_shade(n, false);
                 return [base[0] * sh, base[1] * sh, base[2] * sh, 1.0];
             }
-        }
         return [0.0, 0.0, 0.0, 0.0];
     }
 
@@ -2779,6 +2781,7 @@ fn eval_single_block_ray(
     [acc_rgb[0], acc_rgb[1], acc_rgb[2], acc_a.clamp(0.0, 1.0)]
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_single_block_tile_rgba(
     palette: &crate::palette::Palette,
     vis_opt: Option<&crate::palette::BlockVisual>,
@@ -3061,7 +3064,7 @@ pub fn compose_block_states_contact_sheet(
     }
     let tile_sz = items[0].tile_size;
     let cols = items.len().min(4) as u32;
-    let rows = ((items.len() as u32) + cols - 1) / cols;
+    let rows = (items.len() as u32).div_ceil(cols);
     let pad = 8u32;
     let header_h = 34u32;
     let caption_h = 34u32;
@@ -3256,10 +3259,10 @@ mod preview_tests {
         assert!(glass_a > 20 && glass_a < 250, "Expected translucent glass alpha, got {}", glass_a);
         assert!(items[1].rgba[c] > items[1].rgba[c + 1]);
         // Poppy cross plant must have non-empty pixels
-        let poppy_nonempty = items[2].rgba.chunks_exact(4).filter(|p| p[3] > 20).count();
+        let poppy_nonempty = items[2].rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 20).count();
         assert!(poppy_nonempty > 300, "Poppy cross-plant rendered too few pixels: {}", poppy_nonempty);
         // Air must be 100% transparent
-        assert!(items[4].is_air && items[4].rgba.chunks_exact(4).all(|p| p[3] == 0));
+        assert!(items[4].is_air && items[4].rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 0));
         // Unknown modded block must flag is_known=false and draw purple-black missing cube
         assert!(!items[5].is_known && items[5].is_modded);
         assert!(items[5].rgba[c + 3] == 255);

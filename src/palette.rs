@@ -66,11 +66,10 @@ fn extract_prop<'a>(full_spec: &'a str, key: &str) -> Option<&'a str> {
     let start = full_spec.find('[')?;
     let inner = full_spec[start + 1..].trim_end_matches(']');
     for kv in inner.split(',') {
-        if let Some(eq) = kv.find('=') {
-            if kv[..eq].trim() == key {
+        if let Some(eq) = kv.find('=')
+            && kv[..eq].trim() == key {
                 return Some(kv[eq + 1..].trim());
             }
-        }
     }
     None
 }
@@ -318,6 +317,7 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
 /// for vanilla blocks whose textures use packed Mojang sprite sheets (Brewing Stand, Lanterns, Hanging Lanterns,
 /// Iron/Copper Chains, End Rods, All Copper Lightning Rods, Candles, Flower Pots, Conduit, Heavy Core, Lever).
 /// Shared automatically across Ouranix Studio WebGL2, GPU/CPU Raytracer, `render_block_states`, HTML Showcase & GLB!
+#[allow(clippy::too_many_arguments)]
 fn build_vanilla_baked_model(
     base: &str,
     full_spec: &str,
@@ -1282,6 +1282,9 @@ pub struct ModBlockVisual {
     pub model_def: Option<Arc<crate::mod_models::ModBlockModelDef>>,
 }
 
+pub type BlockSpecInspection = (String, String, bool, bool, bool, Option<BTreeMap<String, Vec<String>>>);
+pub type CatalogColorEntry = (String, u16, u16, [u8; 3], bool, bool, bool);
+
 #[derive(Clone)]
 pub struct Palette {
     pub target_version: crate::mc_version::McVersion,
@@ -1473,11 +1476,10 @@ impl Palette {
                 if self.is_valid_mc_block(rest) {
                     return rest.to_string();
                 }
-                if let Some(al) = self.aliases.get(rest) {
-                    if self.is_valid_mc_block(al) {
+                if let Some(al) = self.aliases.get(rest)
+                    && self.is_valid_mc_block(al) {
                         return al.clone();
                     }
-                }
             }
         }
         // 2. Simple plural / _block / _planks forms (only when valid in official MC 1.21.11!)
@@ -1605,9 +1607,9 @@ impl Palette {
             "short_grass".to_string()
         } else if has_mc_ns && base_clean == "chain" {
             "iron_chain".to_string()
-        } else if crate::mc_version::McVersion::is_26_3_vanilla_block(base_clean) {
-            base_clean.to_string()
-        } else if has_mc_ns && self.is_valid_mc_block(base_clean) {
+        } else if crate::mc_version::McVersion::is_26_3_vanilla_block(base_clean)
+            || (has_mc_ns && self.is_valid_mc_block(base_clean))
+        {
             base_clean.to_string()
         } else if let Some(al) = self.aliases.get(base_clean) {
             al.clone()
@@ -1639,14 +1641,13 @@ impl Palette {
 
         // 3. Keep blockstate properties ONLY when compatible with the final resolved block!
         if resolved_canonical.ends_with("_shelf") && resolved == "chiseled_bookshelf" {
-            if let Some(p) = props_part {
-                if let Some(facing) = extract_prop(p, "facing") {
+            if let Some(p) = props_part
+                && let Some(facing) = extract_prop(p, "facing") {
                     return (
                         format!("minecraft:chiseled_bookshelf[facing={}]", facing),
                         resolved,
                     );
                 }
-            }
             return ("minecraft:chiseled_bookshelf".to_string(), resolved);
         }
 
@@ -1780,9 +1781,9 @@ impl Palette {
             let block_key = vis.full_spec.split('[').next().unwrap_or(&vis.full_spec);
             if block_key.starts_with("minecraft:") {
                 let short = block_key.strip_prefix("minecraft:").unwrap_or(block_key);
-                if matches!(short, "player_head" | "player_wall_head") {
-                    if let Some(hid) = extract_prop(&vis.full_spec, "ouranix_head") {
-                        if let Some(ch) = self.custom_heads.get(hid) {
+                if matches!(short, "player_head" | "player_wall_head")
+                    && let Some(hid) = extract_prop(&vis.full_spec, "ouranix_head")
+                        && let Some(ch) = self.custom_heads.get(hid) {
                             let is_wall = short.contains("_wall_");
                             let rotation = extract_prop(&vis.full_spec, "rotation")
                                 .and_then(|s| s.parse::<u8>().ok())
@@ -1812,8 +1813,6 @@ impl Palette {
                             refreshed_any = true;
                             continue;
                         }
-                    }
-                }
                 if let Some(ov_rgb) = rp_rgb.and_then(|m| m.get(short)) {
                     vis.rgb = *ov_rgb;
                 } else if let Some(mb) = self.meta_blocks.get(short) {
@@ -1906,7 +1905,7 @@ impl Palette {
     pub fn inspect_block_spec(
         &self,
         raw: &str,
-    ) -> (String, String, bool, bool, bool, Option<BTreeMap<String, Vec<String>>>) {
+    ) -> BlockSpecInspection {
         let (full, base) = self.normalize_spec(raw);
         let block_key = full.split('[').next().unwrap_or(&full);
         if full == "minecraft:air"
@@ -1926,14 +1925,14 @@ impl Palette {
         let known_vanilla = self.meta_blocks.contains_key(&base)
             || base
                 .strip_prefix("waxed_")
-                .map_or(false, |u| self.meta_blocks.contains_key(u))
+                .is_some_and(|u| self.meta_blocks.contains_key(u))
             || matches!(base.as_str(), "chain" | "grass")
             || base
                 .strip_suffix("_stairs")
                 .or_else(|| base.strip_suffix("_slab"))
-                .map_or(false, |stem| self.meta_blocks.contains_key(stem))
+                .is_some_and(|stem| self.meta_blocks.contains_key(stem))
             || crate::mc_version::McVersion::sub_post_12111(&base)
-                .map_or(false, |sub| self.meta_blocks.contains_key(sub));
+                .is_some_and(|sub| self.meta_blocks.contains_key(sub));
         (full, base, false, false, known_vanilla, None)
     }
 
@@ -2164,11 +2163,10 @@ impl Palette {
                         return self.meta_blocks.get("white_wool");
                     }
                     // MC 26.3 wool/concrete stairs & slabs: pull exact colored wool/concrete texture from atlas!
-                    if let Some(stem) = other.strip_suffix("_stairs").or_else(|| other.strip_suffix("_slab")) {
-                        if let Some(found) = self.meta_blocks.get(stem) {
+                    if let Some(stem) = other.strip_suffix("_stairs").or_else(|| other.strip_suffix("_slab"))
+                        && let Some(found) = self.meta_blocks.get(stem) {
                             return Some(found);
                         }
-                    }
                     crate::mc_version::McVersion::sub_post_12111(other)
                         .and_then(|sub| self.meta_blocks.get(sub))
                 }
@@ -2465,7 +2463,7 @@ impl Palette {
 
     /// Return all vanilla + loaded mod blocks with `(name, side_tile, top_tile, fallback_rgb, transparent, emissive, is_mod)`
     /// for the Ouranix v1.0.0 Perceptual CIELAB Color Gradient Engine!
-    pub fn catalog_color_entries(&self) -> Vec<(String, u16, u16, [u8; 3], bool, bool, bool)> {
+    pub fn catalog_color_entries(&self) -> Vec<CatalogColorEntry> {
         let mut out = Vec::with_capacity(self.meta_blocks.len() + self.mod_blocks.len());
         for (name, e) in &self.meta_blocks {
             out.push((
@@ -2566,11 +2564,10 @@ impl Palette {
         if let Some(e) = self.meta_blocks.get(short) {
             return (e.rgb, e.transparent);
         }
-        if let Some(al) = self.aliases.get(short) {
-            if let Some(e) = self.meta_blocks.get(al.as_str()) {
+        if let Some(al) = self.aliases.get(short)
+            && let Some(e) = self.meta_blocks.get(al.as_str()) {
                 return (e.rgb, e.transparent);
             }
-        }
         ([200, 196, 188], false)
     }
 }

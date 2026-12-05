@@ -19,18 +19,19 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use zip::ZipArchive;
 
+type ProceduralCacheKey = (u32, u32, usize, u64, u64);
+type ProceduralCacheVal = (Vec<[u8; 1024]>, Vec<u8>, Vec<u8>);
+type ProceduralCacheMap = HashMap<ProceduralCacheKey, ProceduralCacheVal>;
+
 static OVERRIDE_MC_JAR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
 static AUTO_MC_JAR_CACHE: OnceLock<Option<PathBuf>> = OnceLock::new();
-static PROCEDURAL_ATLAS_CACHE: OnceLock<
-    RwLock<HashMap<(u32, u32, usize, u64, u64), (Vec<[u8; 1024]>, Vec<u8>, Vec<u8>)>>,
-> = OnceLock::new();
+static PROCEDURAL_ATLAS_CACHE: OnceLock<RwLock<ProceduralCacheMap>> = OnceLock::new();
 
 fn jar_override_lock() -> &'static RwLock<Option<PathBuf>> {
     OVERRIDE_MC_JAR.get_or_init(|| RwLock::new(None))
 }
 
-fn procedural_cache_lock(
-) -> &'static RwLock<HashMap<(u32, u32, usize, u64, u64), (Vec<[u8; 1024]>, Vec<u8>, Vec<u8>)>> {
+fn procedural_cache_lock() -> &'static RwLock<ProceduralCacheMap> {
     PROCEDURAL_ATLAS_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
@@ -200,9 +201,9 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                 (scale_rgb(base, 0.92 + n * 0.16), 255u8)
             } else if is_glass {
                 let border = x == 0 || x == 15 || y == 0 || y == 15;
-                let inner_glint = (x + y == 6 && x >= 2 && x <= 4)
-                    || (x + y == 7 && x >= 3 && x <= 4)
-                    || (x + y == 23 && x >= 11 && x <= 13);
+                let inner_glint = (x + y == 6 && (2..=4).contains(&x))
+                    || (x + y == 7 && (3..=4).contains(&x))
+                    || (x + y == 23 && (11..=13).contains(&x));
                 if border {
                     (scale_rgb(h.rgb, 1.08), 215u8)
                 } else if inner_glint {
@@ -220,14 +221,14 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
             } else if is_flower_or_plant {
                 let dx = (x as i32 - 8).abs();
                 let stem = dx <= 1 && y >= 6;
-                let crown = y >= 2 && y <= 9 && (dx * dx + (y as i32 - 6) * (y as i32 - 6)) <= 20 && n > 0.22;
+                let crown = (2..=9).contains(&y) && (dx * dx + (y as i32 - 6) * (y as i32 - 6)) <= 20 && n > 0.22;
                 if stem || crown {
                     (scale_rgb(h.rgb, 0.86 + n * 0.26), 255u8)
                 } else {
                     ([0, 0, 0], 0u8)
                 }
             } else if is_grass_side {
-                let fringe = 3 + ((hash_u32(seed ^ x.wrapping_mul(19)) & 3) as u32);
+                let fringe = 3 + (hash_u32(seed ^ x.wrapping_mul(19)) & 3);
                 if y < fringe {
                     let gcol = [86, 134, 68];
                     (scale_rgb(gcol, 0.84 + n * 0.28), 255u8)
@@ -307,7 +308,7 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                     if outer_bark {
                         (scale_rgb(h.rgb, 0.76 + n * 0.12), 255u8)
                     } else {
-                        let band = if (ring as u32) % 2 == 0 { 1.14 } else { 0.96 };
+                        let band = if (ring as u32).is_multiple_of(2) { 1.14 } else { 0.96 };
                         (scale_rgb(h.rgb, band + (n - 0.5) * 0.08), 255u8)
                     }
                 } else {
@@ -394,7 +395,7 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
         let mut sg = 0.0f32;
         let mut sb = 0.0f32;
         let mut cnt = 0.0f32;
-        for px in tile.chunks_exact(4) {
+        for px in tile.as_chunks::<4>().0 {
             if px[3] > 32 {
                 sr += px[0] as f32;
                 sg += px[1] as f32;
@@ -407,7 +408,7 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
             let tgt_lum = h.rgb[0] as f32 * 0.299 + h.rgb[1] as f32 * 0.587 + h.rgb[2] as f32 * 0.114;
             if cur_lum > 4.0 && tgt_lum > 4.0 {
                 let gain = (tgt_lum / cur_lum).clamp(0.85, 1.24);
-                for px in tile.chunks_exact_mut(4) {
+                for px in tile.as_chunks_mut::<4>().0 {
                     if px[3] > 32 {
                         px[0] = clamp_u8(px[0] as f32 * gain);
                         px[1] = clamp_u8(px[1] as f32 * gain);
@@ -558,8 +559,8 @@ pub fn scan_client_jars_dir(dir: &Path) -> Option<PathBuf> {
                 .unwrap_or(false)
         {
             candidates.push(p);
-        } else if p.is_dir() {
-            if let Ok(sub) = fs::read_dir(&p) {
+        } else if p.is_dir()
+            && let Ok(sub) = fs::read_dir(&p) {
                 for se in sub.flatten() {
                     let sp = se.path();
                     if sp.is_file()
@@ -573,7 +574,6 @@ pub fn scan_client_jars_dir(dir: &Path) -> Option<PathBuf> {
                     }
                 }
             }
-        }
     }
     candidates.sort_by(|a, b| {
         let ma = fs::metadata(a).and_then(|m| m.modified()).ok();
@@ -583,12 +583,10 @@ pub fn scan_client_jars_dir(dir: &Path) -> Option<PathBuf> {
             .then_with(|| mb.cmp(&ma))
             .then_with(|| b.cmp(a))
     });
-    for cand in candidates.into_iter().take(24) {
-        if jar_contains_vanilla_block_textures(&cand) {
-            return Some(cand);
-        }
-    }
-    None
+    candidates
+        .into_iter()
+        .take(24)
+        .find(|cand| jar_contains_vanilla_block_textures(cand))
 }
 
 fn jar_stamp(path: &Path) -> String {
@@ -604,11 +602,10 @@ fn jar_stamp(path: &Path) -> String {
 }
 
 fn discover_explicit_or_folder_mc_jar(client_jars_dir: &Path) -> Option<(PathBuf, &'static str)> {
-    if let Some(ref p) = *jar_override_lock().read() {
-        if p.is_file() && jar_contains_vanilla_block_textures(p) {
+    if let Some(ref p) = *jar_override_lock().read()
+        && p.is_file() && jar_contains_vanilla_block_textures(p) {
             return Some((p.clone(), "CLI --mc-jar"));
         }
-    }
     if let Ok(env_p) = std::env::var("OURANIX_MC_JAR") {
         let p = PathBuf::from(env_p.trim());
         if p.is_file() && jar_contains_vanilla_block_textures(&p) {
@@ -639,11 +636,10 @@ fn jar_version_score(path: &Path) -> u32 {
 /// Discover a legitimately installed local Minecraft client `.jar` on the user's own machine.
 /// Never downloads anything from the internet; only reads local launcher caches or explicit `--mc-jar`.
 pub fn discover_local_mc_jar() -> Option<PathBuf> {
-    if let Some(ref p) = *jar_override_lock().read() {
-        if p.is_file() && jar_contains_vanilla_block_textures(p) {
+    if let Some(ref p) = *jar_override_lock().read()
+        && p.is_file() && jar_contains_vanilla_block_textures(p) {
             return Some(p.clone());
         }
-    }
     if let Ok(env_p) = std::env::var("OURANIX_MC_JAR") {
         let p = PathBuf::from(env_p.trim());
         if p.is_file() && jar_contains_vanilla_block_textures(&p) {
@@ -694,8 +690,8 @@ fn scan_launcher_mc_jars() -> Option<PathBuf> {
             let p = entry.path();
             if p.is_file() && p.extension().and_then(|s| s.to_str()).map(|e| e.eq_ignore_ascii_case("jar")).unwrap_or(false) {
                 candidates.push(p);
-            } else if p.is_dir() {
-                if let Ok(sub) = fs::read_dir(&p) {
+            } else if p.is_dir()
+                && let Ok(sub) = fs::read_dir(&p) {
                     for se in sub.flatten() {
                         let sp = se.path();
                         if sp.is_file()
@@ -709,17 +705,14 @@ fn scan_launcher_mc_jars() -> Option<PathBuf> {
                         }
                     }
                 }
-            }
         }
     }
 
     candidates.sort_by(|a, b| jar_version_score(b).cmp(&jar_version_score(a)).then_with(|| b.cmp(a)));
-    for cand in candidates.into_iter().take(24) {
-        if jar_contains_vanilla_block_textures(&cand) {
-            return Some(cand);
-        }
-    }
-    None
+    candidates
+        .into_iter()
+        .take(24)
+        .find(|cand| jar_contains_vanilla_block_textures(cand))
 }
 
 /// Load the base 16x16 texture atlas from local cache (`assets/atlas.png`), or auto-extract from
@@ -795,9 +788,9 @@ fn load_or_synthesize_base_atlas_inner(
     };
 
     // Fast path: reuse local gitignored `assets/atlas.png` cache if no newer/different priority `.jar` is waiting!
-    if cache_matches_preferred {
-        if let Ok(raw_png) = fs::read(&atlas_path) {
-            if let Ok(dyn_img) = crate::io_guard::decode_image_standard(&raw_png) {
+    if cache_matches_preferred
+        && let Ok(raw_png) = fs::read(&atlas_path)
+            && let Ok(dyn_img) = crate::io_guard::decode_image_standard(&raw_png) {
                 let img = dyn_img.to_rgba8();
                 let (aw, ah) = img.dimensions();
                 if aw >= atlas_px && ah >= atlas_px {
@@ -841,8 +834,6 @@ fn load_or_synthesize_base_atlas_inner(
                     };
                 }
             }
-        }
-    }
 
     // Cached 100% clean-room procedural 16x16 material pixel-art base tiles (O(1) repeat loads!)
     assert_eq!(tile_px, 16, "atlas_meta.json tile_px must be 16 for base atlas synthesis");
@@ -875,8 +866,8 @@ fn load_or_synthesize_base_atlas_inner(
         }
     });
 
-    if let Some((jar_path, origin_label)) = chosen_jar {
-        if let Ok(jar_bytes) = crate::io_guard::read_file_bounded(
+    if let Some((jar_path, origin_label)) = chosen_jar
+        && let Ok(jar_bytes) = crate::io_guard::read_file_bounded(
             &jar_path,
             crate::io_guard::MAX_MC_JAR_BYTES,
             "local Minecraft client jar",
@@ -892,8 +883,8 @@ fn load_or_synthesize_base_atlas_inner(
                 &vanilla_block_tiles,
                 base_tile_count,
                 16,
-            ) {
-                if overlay.info.replaced_tiles >= 64 {
+            )
+                && overlay.info.replaced_tiles >= 64 {
                     for (&tidx, px) in &overlay.tile_overrides {
                         let idx = tidx as usize;
                         if idx < base_tiles.len() && px.len() == 1024 {
@@ -929,9 +920,7 @@ fn load_or_synthesize_base_atlas_inner(
                         client_jars_dir,
                     };
                 }
-            }
         }
-    }
 
     LoadedBaseAtlas {
         grid_cols: base_grid,
@@ -997,7 +986,7 @@ mod tests {
         // Verify distinct material textures: stone_bricks opaque, glass translucent, grass_block top green
         let &(sb_top, _, _, _) = loaded.vanilla_block_tiles.get("stone_bricks").unwrap();
         let sb_tile = &loaded.base_tiles[sb_top as usize];
-        assert!(sb_tile.chunks_exact(4).all(|px| px[3] == 255), "stone_bricks must be opaque");
+        assert!(sb_tile.as_chunks::<4>().0.iter().all(|px| px[3] == 255), "stone_bricks must be opaque");
 
         let &(gl_top, _, _, _) = loaded.vanilla_block_tiles.get("glass").unwrap();
         let gl_tile = &loaded.base_tiles[gl_top as usize];
@@ -1038,7 +1027,7 @@ mod tests {
         // Synthesize a minimal client .jar with 72 valid 16x16 block PNGs (including stone = [42,173,211])
         let make_solid_png = |rgba: [u8; 4]| -> Vec<u8> {
             let mut raw = [0u8; 16 * 16 * 4];
-            for px in raw.chunks_exact_mut(4) {
+            for px in raw.as_chunks_mut::<4>().0 {
                 px.copy_from_slice(&rgba);
             }
             let mut png = Vec::new();

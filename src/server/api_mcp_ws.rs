@@ -143,11 +143,10 @@ pub(super) async fn mcp_http_handler(
             String::new()
         }
     });
-    if !sid.is_empty() {
-        if let Ok(hv) = HeaderValue::from_str(&sid) {
+    if !sid.is_empty()
+        && let Ok(hv) = HeaderValue::from_str(&sid) {
             h.insert(HeaderName::from_static("mcp-session-id"), hv);
         }
-    }
 
     let accept = headers
         .get(header::ACCEPT)
@@ -165,11 +164,9 @@ pub(super) async fn mcp_http_handler(
                 .get("result")
                 .and_then(|r| r.get("protocolVersion"))
                 .and_then(|v| v.as_str())
-            {
-                if let Ok(hv) = HeaderValue::from_str(pv) {
+                && let Ok(hv) = HeaderValue::from_str(pv) {
                     h.insert(HeaderName::from_static("mcp-protocol-version"), hv);
                 }
-            }
             if wants_sse_only {
                 let body = format!(
                     "event: message\ndata: {}\n\n",
@@ -244,11 +241,10 @@ pub(super) async fn mcp_messages_handler(
     if let Some(resp) = resp_opt {
         if let Some(ref s) = sid {
             let tx_opt = st.sse_sessions.read().get(s).cloned();
-            if let Some(tx) = tx_opt {
-                if tx.send(serde_json::to_string(&resp).unwrap_or_default()).is_ok() {
+            if let Some(tx) = tx_opt
+                && tx.send(serde_json::to_string(&resp).unwrap_or_default()).is_ok() {
                     return (StatusCode::ACCEPTED, h).into_response();
                 }
-            }
         }
         return (StatusCode::OK, h, Json(resp)).into_response();
     }
@@ -374,7 +370,7 @@ pub(super) async fn sync_client_view(
                     .map(|&(sx, sz)| mesh_lod_superchunk_binary(&w, sx, sz, 2))
                     .collect()
             };
-            for (&k, bin) in batch.iter().zip(bins.into_iter()) {
+            for (&k, bin) in batch.iter().zip(bins) {
                 view.sent_lod2.insert(k);
                 if sender.send(Message::Binary(bin.into())).await.is_err() {
                     return false;
@@ -392,7 +388,7 @@ pub(super) async fn sync_client_view(
                     .map(|&(sx, sz)| mesh_lod_superchunk_binary(&w, sx, sz, 1))
                     .collect()
             };
-            for (&k, bin) in batch.iter().zip(bins.into_iter()) {
+            for (&k, bin) in batch.iter().zip(bins) {
                 view.sent_lod1.insert(k);
                 if sender.send(Message::Binary(bin.into())).await.is_err() {
                     return false;
@@ -457,7 +453,7 @@ pub(super) async fn sync_client_view(
             let w = wf.world.read();
             mesh_chunks_parallel(&w, batch)
         };
-        for (&k, bin) in batch.iter().zip(bins.into_iter()) {
+        for (&k, bin) in batch.iter().zip(bins) {
             view.sent_near.insert(k);
             if sender.send(Message::Binary(bin.into())).await.is_err() {
                 return false;
@@ -541,16 +537,14 @@ pub(super) async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world
     let (tx_cam, mut rx_cam) = mpsc::channel::<(i32, i32, i32)>(16);
     let recv_task = tokio::spawn(async move {
         while let Some(Ok(msg)) = receiver.next().await {
-            if let Message::Text(txt) = msg {
-                if let Ok(v) = serde_json::from_str::<Value>(&txt) {
-                    if v.get("type").and_then(|t| t.as_str()) == Some("cam_pos") {
+            if let Message::Text(txt) = msg
+                && let Ok(v) = serde_json::from_str::<Value>(&txt)
+                    && v.get("type").and_then(|t| t.as_str()) == Some("cam_pos") {
                         let x = v.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0) as i32;
                         let z = v.get("z").and_then(|n| n.as_f64()).unwrap_or(0.0) as i32;
                         let r = v.get("near_r").and_then(|n| n.as_i64()).unwrap_or(36).clamp(12, 64) as i32;
                         let _ = tx_cam.try_send((x.div_euclid(16), z.div_euclid(16), r));
                     }
-                }
-            }
         }
     });
 
@@ -821,21 +815,18 @@ pub(super) async fn api_set_config(
     let uc_snap = {
         let mut uc = st.user_config.write();
         uc.prompt_perturbation = pp_snap.clone();
-        if let Some(v) = req.default_mc_version {
-            if !v.trim().is_empty() {
+        if let Some(v) = req.default_mc_version
+            && !v.trim().is_empty() {
                 uc.default_mc_version = v;
             }
-        }
-        if let Some(t) = req.time_of_day {
-            if !t.trim().is_empty() {
+        if let Some(t) = req.time_of_day
+            && !t.trim().is_empty() {
                 uc.time_of_day = t;
             }
-        }
-        if let Some(q) = req.render_quality {
-            if !q.trim().is_empty() {
+        if let Some(q) = req.render_quality
+            && !q.trim().is_empty() {
                 uc.render_quality = q;
             }
-        }
         if let Some(w) = req.last_world_id {
             uc.last_world_id = if w.trim().is_empty() { None } else { Some(w) };
         }
@@ -889,15 +880,14 @@ pub(super) fn push_point_marker(
 }
 
 pub(super) fn parse_xyz_val(v: &Value) -> Option<[i32; 3]> {
-    if let Some(a) = v.as_array() {
-        if a.len() >= 3 {
+    if let Some(a) = v.as_array()
+        && a.len() >= 3 {
             return Some([
                 a[0].as_i64()? as i32,
                 a[1].as_i64()? as i32,
                 a[2].as_i64()? as i32,
             ]);
         }
-    }
     if let Some(o) = v.as_object() {
         if let (Some(x), Some(y), Some(z)) = (
             o.get("x").and_then(|n| n.as_i64()),
@@ -978,8 +968,8 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
                 for r in rooms.iter().take(24) {
                     let reach = r.get("reachable_by_player").and_then(|v| v.as_bool()).unwrap_or(true);
                     let flags: Vec<&str> = r.get("flags").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
-                    if !reach || !flags.is_empty() {
-                        if let Some(b) = r.get("bounds").and_then(|v| v.as_array()).filter(|a| a.len() == 6) {
+                    if (!reach || !flags.is_empty())
+                        && let Some(b) = r.get("bounds").and_then(|v| v.as_array()).filter(|a| a.len() == 6) {
                             let x0 = b[0].as_i64().unwrap_or(0) as i32;
                             let y0 = b[1].as_i64().unwrap_or(0) as i32;
                             let z0 = b[2].as_i64().unwrap_or(0) as i32;
@@ -999,7 +989,6 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
                                 "fix_hint": "检查门洞连通性、室内暖光灯具或使用 interior_structure(furnish=true) 自动陈设"
                             }));
                         }
-                    }
                 }
             }
         }
@@ -1090,11 +1079,10 @@ pub(super) async fn api_audit_run(
         if let Some(b) = req.bounds {
             seal_args["bounds"] = json!(b);
         }
-        if let Ok(res) = crate::mcp::execute_tool(st.clone(), "ouranix_resolve_world", &seal_args, Some(&wf.id)).await {
-            if let Some(txt) = res.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|v| v.as_str()) {
+        if let Ok(res) = crate::mcp::execute_tool(st.clone(), "ouranix_resolve_world", &seal_args, Some(&wf.id)).await
+            && let Some(txt) = res.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|v| v.as_str()) {
                 sealed_info = serde_json::from_str::<Value>(txt).ok();
             }
-        }
     }
 
     let mut args = json!({

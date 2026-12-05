@@ -239,12 +239,11 @@ pub(super) async fn dispatch(
                     cnt = before - w.annotations.len();
                 } else {
                     for a in &mut w.annotations {
-                        if resolve_all || target_id == Some(a.id.as_str()) {
-                            if !a.resolved {
+                        if (resolve_all || target_id == Some(a.id.as_str()))
+                            && !a.resolved {
                                 a.resolved = true;
                                 cnt += 1;
                             }
-                        }
                     }
                 }
                 (cnt, w.annotations.clone())
@@ -649,7 +648,7 @@ pub(super) async fn dispatch(
                             blk_str
                                 .split("rotation=")
                                 .nth(1)
-                                .and_then(|s| s.split(|c| c == ',' || c == ']').next())
+                                .and_then(|s| s.split([',', ']']).next())
                                 .and_then(|n| n.trim().parse::<i64>().ok())
                                 .map(|r| r.rem_euclid(16) as u8)
                                 .unwrap_or(0)
@@ -670,7 +669,7 @@ pub(super) async fn dispatch(
                             blk_str
                                 .split("facing=")
                                 .nth(1)
-                                .and_then(|s| s.split(|c| c == ',' || c == ']').next())
+                                .and_then(|s| s.split([',', ']']).next())
                                 .map(&norm_facing)
                                 .unwrap_or_else(|| "south".to_string())
                         });
@@ -839,8 +838,8 @@ pub(super) async fn dispatch(
                 });
 
                 let want_preview = args.get("preview").and_then(|v| v.as_bool()).unwrap_or(false);
-                if want_preview {
-                    if let Some(ref hid) = last_head_id {
+                if want_preview
+                    && let Some(ref hid) = last_head_id {
                         let mods_guard = state.mods.read();
                         if let Ok(png_bytes) = crate::custom_heads::render_custom_head_preview_png(hid, &state.assets_dir, &mods_guard) {
                             let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
@@ -852,7 +851,6 @@ pub(super) async fn dispatch(
                             }));
                         }
                     }
-                }
                 Ok(text_ok(rep))
             }
         }

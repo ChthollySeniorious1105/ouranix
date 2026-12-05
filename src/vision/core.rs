@@ -106,6 +106,7 @@ pub fn draw_line_blend(img: &mut RgbaImage, x0: i32, y0: i32, x1: i32, y1: i32, 
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn draw_text_badge(
     img: &mut RgbaImage,
     x: i32,
@@ -341,13 +342,13 @@ pub fn rgb_to_oklab(rgb: [u8; 3]) -> [f32; 3] {
     let r = srgb_to_linear(rgb[0]);
     let g = srgb_to_linear(rgb[1]);
     let b = srgb_to_linear(rgb[2]);
-    let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).max(0.0).cbrt();
-    let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).max(0.0).cbrt();
-    let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).max(0.0).cbrt();
+    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).max(0.0).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).max(0.0).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).max(0.0).cbrt();
     [
-        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
     ]
 }
 
@@ -363,16 +364,16 @@ fn linear_to_srgb_u8(v: f32) -> u8 {
 }
 
 pub(crate) fn oklab_to_rgb(lab: [f32; 3]) -> [u8; 3] {
-    let l_ = lab[0] + 0.3963377774 * lab[1] + 0.2158037573 * lab[2];
-    let m_ = lab[0] - 0.1055613458 * lab[1] - 0.0638541728 * lab[2];
-    let s_ = lab[0] - 0.0894841775 * lab[1] - 1.2914855480 * lab[2];
+    let l_ = lab[0] + 0.396_337_78 * lab[1] + 0.215_803_76 * lab[2];
+    let m_ = lab[0] - 0.105_561_346 * lab[1] - 0.063_854_17 * lab[2];
+    let s_ = lab[0] - 0.089_484_18 * lab[1] - 1.291_485_5 * lab[2];
     let l = l_ * l_ * l_;
     let m = m_ * m_ * m_;
     let s = s_ * s_ * s_;
     [
-        linear_to_srgb_u8(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
-        linear_to_srgb_u8(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
-        linear_to_srgb_u8(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s),
+        linear_to_srgb_u8(4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s),
+        linear_to_srgb_u8(-1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s),
+        linear_to_srgb_u8(-0.0041960863 * l - 0.703_418_6 * m + 1.707_614_7 * s),
     ]
 }
 
@@ -424,7 +425,7 @@ impl VanillaSwatchIndex {
 }
 
 fn kmeans_oklab_swatches(
-    samples: &mut Vec<[f32; 3]>,
+    samples: &mut [[f32; 3]],
     k_clusters: usize,
     swatches: &VanillaSwatchIndex,
     top_blocks_per_swatch: usize,
@@ -474,7 +475,7 @@ fn kmeans_oklab_swatches(
         .zip(centers)
         .filter(|(c, _)| *c > 0)
         .collect();
-    clusters.sort_by(|a, b| b.0.cmp(&a.0));
+    clusters.sort_by_key(|b| std::cmp::Reverse(b.0));
 
     clusters
         .into_iter()
@@ -782,7 +783,7 @@ fn analyze_silhouette_geometry(img: &RgbaImage) -> SilhouetteSummary {
     let mut cell_scores: Vec<(f32, String)> = Vec::with_capacity(9);
     let cols = ['A', 'B', 'C'];
     for r in 0..3 {
-        for c in 0..3 {
+        for (c, &col_ch) in cols.iter().enumerate() {
             let cx0 = (sw * c) / 3;
             let cx1 = (sw * (c + 1)) / 3;
             let cy0 = (sh * r) / 3;
@@ -799,7 +800,7 @@ fn analyze_silhouette_geometry(img: &RgbaImage) -> SilhouetteSummary {
                     cnt += 1;
                 }
             }
-            cell_scores.push((sum / cnt.max(1) as f32, format!("{}{}", cols[c], r + 1)));
+            cell_scores.push((sum / cnt.max(1) as f32, format!("{}{}", col_ch, r + 1)));
         }
     }
     cell_scores.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -928,7 +929,7 @@ pub fn compute_visual_diff_metrics(
     let cols = ['A', 'B', 'C'];
     let mut cell_drifts: Vec<(f32, Value)> = Vec::with_capacity(9);
     for r in 0..3 {
-        for c in 0..3 {
+        for (c, &col_ch) in cols.iter().enumerate() {
             let roi = [c as f32 / 3.0, r as f32 / 3.0, (c + 1) as f32 / 3.0, (r + 1) as f32 / 3.0];
             let mut s1 = Vec::new();
             let mut s2 = Vec::new();
@@ -952,7 +953,7 @@ pub fn compute_visual_diff_metrics(
             let delta = (lab_dist2(l1, l2).sqrt() * 100.0).round() / 100.0;
             let rgb1 = oklab_to_rgb(l1);
             let rgb2 = oklab_to_rgb(l2);
-            let cell_name = format!("{}{}", cols[c], r + 1);
+            let cell_name = format!("{}{}", col_ch, r + 1);
             let suggested: Vec<String> = swatches
                 .top_matches(l1, 2)
                 .into_iter()
@@ -993,8 +994,8 @@ pub fn compute_visual_diff_metrics(
             sky_mae
         ));
     }
-    if let Some(wc) = worst_cells.first() {
-        if wc["oklab_delta"].as_f64().unwrap_or(0.0) > 0.14 {
+    if let Some(wc) = worst_cells.first()
+        && wc["oklab_delta"].as_f64().unwrap_or(0.0) > 0.14 {
             let block_list = wc["ref_vanilla_hints"]
                 .as_array()
                 .map(|arr| {
@@ -1014,7 +1015,6 @@ pub fn compute_visual_diff_metrics(
                 block_list
             ));
         }
-    }
 
     json!({
         "silhouette_iou_pct": iou_pct,
@@ -1100,6 +1100,11 @@ pub(crate) fn crop_region_rgba(img: &RgbaImage, roi: [f32; 4], target_w: u32, ta
 ///   `"grid"`, `"crops"`, `"edges"` (high-contrast Sobel structural blueprint!), or `"all"` (grid + crops + edges!).
 /// - `tile="A1".."C3"` or `crop=[x0,y0,x1,y1]` returns full-resolution zoomed crop + dedicated ROI Oklab palette.
 /// - Always includes `single_view_geometry` (silhouette bbox, aspect ratio, skyline profile, high-detail tiles, recommended voxel scale!).
+pub type ReferenceAnalysisOutput = (Vec<(String, Vec<u8>)>, Value);
+pub type CamPoseTuple = ([f32; 3], [f32; 3], f32, f32, Option<i32>);
+pub type WorldCamPose<'a> = (&'a crate::world::World, [f32; 3], [f32; 3], f32, f32, Option<i32>);
+pub type VisualHullOutput = (Vec<u8>, Value, Vec<[i32; 3]>);
+
 pub fn analyze_reference_image(
     palette: &Palette,
     ref_path: &Path,
@@ -1108,7 +1113,7 @@ pub fn analyze_reference_image(
     tile_opt: Option<&str>,
     width: u32,
     height: u32,
-) -> Result<(Vec<(String, Vec<u8>)>, Value), String> {
+) -> Result<ReferenceAnalysisOutput, String> {
     let raw_bytes = std::fs::read(ref_path)
         .map_err(|e| format!("Failed to read reference_image {:?}: {}", ref_path, e))?;
     let src = crate::io_guard::decode_image_standard(&raw_bytes)
@@ -1244,8 +1249,8 @@ pub fn analyze_reference_image(
     let mut grid_palette = serde_json::Map::new();
     let cols = ['A', 'B', 'C'];
     for r in 0..3 {
-        for c in 0..3 {
-            let key = format!("{}{}", cols[c], r + 1);
+        for (c, &col_ch) in cols.iter().enumerate() {
+            let key = format!("{}{}", col_ch, r + 1);
             let roi = [c as f32 / 3.0, r as f32 / 3.0, (c + 1) as f32 / 3.0, (r + 1) as f32 / 3.0];
             grid_palette.insert(key, json!(extract_roi_swatches(&src, roi, 2, &swatches, 2)));
         }
@@ -1279,7 +1284,7 @@ pub fn analyze_reference_image(
 /// with optional matching A1-C3 grids, Sobel `edge_overlay`, Semantic Diff overlay (Cyan/Magenta/Amber),
 /// optional Z-buffer 3D `fix_boxes_world`, and quantitative Oklab/silhouette `diff_metrics`!
 pub fn compose_side_by_side_diff_with_metrics_ex(
-    world_cam: Option<(&crate::world::World, [f32; 3], [f32; 3], f32, f32, Option<i32>)>,
+    world_cam: Option<WorldCamPose<'_>>,
     palette: &Palette,
     ref_path: &Path,
     render_png_bytes: &[u8],
@@ -1415,7 +1420,7 @@ pub fn analyze_multiview_references(
     let swatches = VanillaSwatchIndex::from_palette(palette);
     let n = views.len().min(12);
     let cols_grid = if n == 1 { 1u32 } else if n <= 6 { 2u32 } else { 3u32 };
-    let rows_grid = ((n as u32) + cols_grid - 1) / cols_grid;
+    let rows_grid = (n as u32).div_ceil(cols_grid);
     let pw = (width / cols_grid).clamp(320, 760);
     let ph = (height / rows_grid.max(1)).clamp(200, 480);
     let div = 4u32;
@@ -1532,7 +1537,7 @@ pub struct MultiViewDiffItem<'a> {
     pub view: &'a str,
     pub ref_path: &'a Path,
     pub render_png: &'a [u8],
-    pub cam: Option<([f32; 3], [f32; 3], f32, f32, Option<i32>)>,
+    pub cam: Option<CamPoseTuple>,
     pub matched_pose: Option<Value>,
 }
 
@@ -1746,7 +1751,7 @@ impl HullViewMask {
 pub fn compute_visual_hull(
     views: &[MultiViewInput],
     target_width: i32,
-) -> Result<(Vec<u8>, Value, Vec<[i32; 3]>), String> {
+) -> Result<VisualHullOutput, String> {
     if views.len() < 2 {
         return Err("preset='visual_hull' requires at least 2 views (e.g. front + left/right, or front + side + top)".into());
     }
@@ -1970,7 +1975,7 @@ mod tests {
         assert!(meta["architectural_structure"]["symmetry_score_pct"].as_f64().unwrap() >= 75.0);
         assert!(meta["architectural_structure"]["roof_pitch_deg"].as_f64().unwrap() > 15.0);
         assert!(meta["lighting_profile"]["inferred_time_of_day"].as_str().is_some());
-        assert!(meta["albedo_debiased_palette"]["mid_facade_band"].as_array().unwrap().len() >= 1);
+        assert!(!meta["albedo_debiased_palette"]["mid_facade_band"].as_array().unwrap().is_empty());
         assert!(meta["depth_layers"]["recommended_depth_relief_blocks"].is_object());
         assert_eq!(meta["salient_regions"].as_array().unwrap().len(), 4);
 
@@ -1996,7 +2001,7 @@ mod tests {
         let (mv_png, mv_meta) = analyze_multiview_references(&w.palette, &mv_views, 960, 540).unwrap();
         assert!(mv_png.starts_with(b"\x89PNG"));
         assert_eq!(mv_meta["view_count"], 2);
-        assert!(mv_meta["fused_albedo_vanilla_palette"]["mid_facade_band"].as_array().unwrap().len() >= 1);
+        assert!(!mv_meta["fused_albedo_vanilla_palette"]["mid_facade_band"].as_array().unwrap().is_empty());
 
         let (hull_png, hull_meta, hull_vox) = compute_visual_hull(&mv_views, 16).unwrap();
         assert!(hull_png.starts_with(b"\x89PNG"));
@@ -2050,7 +2055,7 @@ mod tests {
         ).unwrap();
         assert!(diff_png.starts_with(b"\x89PNG"));
         assert!(diff_metrics["aligned_silhouette_iou_pct"].as_f64().is_some());
-        assert!(diff_metrics["worst_cells"].as_array().unwrap().len() >= 1);
+        assert!(!diff_metrics["worst_cells"].as_array().unwrap().is_empty());
 
         let (mvd_png, mvd_meta) = compose_multiview_diff_ex(
             Some(&w),

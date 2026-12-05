@@ -346,6 +346,7 @@ fn default_anchor_for_mount(mount: &str, w: i32, h: i32, d: i32) -> [i32; 3] {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn make_recipe(
     id: &str,
     name_zh: &str,
@@ -508,7 +509,7 @@ fn enrich_atom_metadata(r: &mut MicroDetailRecipe) {
     }
 }
 
-/// Complete built-in curated catalog of 48+ high-craft, scale-tiered, survival-legal MC micro-details!
+// Complete built-in curated catalog of 48+ high-craft, scale-tiered, survival-legal MC micro-details!
 
 /// Optional user/community JSON pack file (`assets/builtin_details_pack.json` or `<root>/library/custom_details.json`)
 /// hot-loaded into the Level-2 tree & vector search with per-entry fault tolerance!
@@ -535,11 +536,10 @@ fn file_mtime_stamp(path: &Path) -> u64 {
     }
     if let Ok(m) = std::fs::metadata(path) {
         h ^= m.len().rotate_left(13);
-        if let Ok(t) = m.modified() {
-            if let Ok(d) = t.duration_since(UNIX_EPOCH) {
+        if let Ok(t) = m.modified()
+            && let Ok(d) = t.duration_since(UNIX_EPOCH) {
                 h ^= d.as_secs().wrapping_mul(0x9e3779b97f4a7c15) ^ (d.subsec_nanos() as u64);
             }
-        }
     }
     h
 }
@@ -713,11 +713,10 @@ pub fn all_detail_recipes_with_assets(assets_dir: Option<&Path>, library_dir: &P
     let cell = DETAILS_CACHE.get_or_init(|| RwLock::new(None));
     {
         let g = cell.read();
-        if let Some(ref c) = *g {
-            if c.stamp == stamp {
+        if let Some(ref c) = *g
+            && c.stamp == stamp {
                 return c.recipes.clone();
             }
-        }
     }
 
     let mut out = builtin_detail_recipes();
@@ -758,14 +757,13 @@ fn recipe_version_compat(r: &MicroDetailRecipe, ver: McVersion) -> (bool, Vec<St
     for v in &r.voxels {
         let base = v.block.split('[').next().unwrap_or(&v.block);
         let (compat, sub) = check_version_compat(base, ver);
-        if !compat {
-            if let Some(s) = sub {
+        if !compat
+            && let Some(s) = sub {
                 let msg = format!("{}->{}", base.strip_prefix("minecraft:").unwrap_or(base), s);
                 if seen.insert(msg.clone()) && subs.len() < 6 {
                     subs.push(msg);
                 }
             }
-        }
     }
     (subs.is_empty(), subs)
 }
@@ -904,14 +902,13 @@ fn build_detail_tree_toc(matched: &[&MicroDetailRecipe], prefix: &str, max_depth
         };
         let mut out = Vec::new();
         for (path, (cnt, scales)) in counts {
-            if !pref.is_empty() {
-                if !path.starts_with(pref)
+            if !pref.is_empty()
+                && (!path.starts_with(pref)
                     || path.len() <= pref.len()
-                    || path.as_bytes()[pref.len()] != b'/'
+                    || path.as_bytes()[pref.len()] != b'/')
                 {
                     continue;
                 }
-            }
             let d = path.split('/').filter(|s| !s.is_empty()).count();
             if d == base_d + 1 {
                 let (lzh, len) = detail_taxonomy_label(path);
@@ -964,16 +961,14 @@ fn run_detail_pass<'a>(
     let mut or_hits: Vec<(&'a MicroDetailRecipe, usize, usize)> = Vec::new();
 
     for r in all {
-        if let Some(tp) = tp_opt {
-            if !tp.is_empty() && !(r.tree_path == tp || r.tree_path.starts_with(&format!("{}/", tp))) {
+        if let Some(tp) = tp_opt
+            && !tp.is_empty() && !(r.tree_path == tp || r.tree_path.starts_with(&format!("{}/", tp))) {
                 continue;
             }
-        }
-        if let Some(sc) = scale_f {
-            if r.scale != sc {
+        if let Some(sc) = scale_f
+            && r.scale != sc {
                 continue;
             }
-        }
         if let Some(st) = style_f {
             let st_syns = crate::affordance::expand_token_synonyms(st);
             let ok = r.styles.iter().any(|x| {
@@ -984,19 +979,17 @@ fn run_detail_pass<'a>(
                 continue;
             }
         }
-        if let Some(mt) = mount_f {
-            if r.mount != mt {
+        if let Some(mt) = mount_f
+            && r.mount != mt {
                 continue;
             }
-        }
-        if let Some(ms) = max_size {
-            if (ms[0] > 0 && r.size[0] > ms[0])
+        if let Some(ms) = max_size
+            && ((ms[0] > 0 && r.size[0] > ms[0])
                 || (ms[1] > 0 && r.size[1] > ms[1])
-                || (ms[2] > 0 && r.size[2] > ms[2])
+                || (ms[2] > 0 && r.size[2] > ms[2]))
             {
                 continue;
             }
-        }
         if q_tokens.is_empty() {
             and_hits.push((r, 0, 0));
         } else {
@@ -1207,6 +1200,7 @@ pub fn search_detail_tree_over(all: &[MicroDetailRecipe], params: &DetailSearchP
 /// Place a MicroDetailRecipe (or custom voxel list from `assemble_detail` / `discover_combos`) into `world`
 /// with full `palette_remap`, `rotate_y`, `mirror_x/z`, mount-aware `auto_ground` (`floor | ceiling | wall`),
 /// MC version canonicalization, transparent `remapped_fallbacks` reporting, and atomic Undo!
+#[allow(clippy::too_many_arguments)]
 pub fn place_detail_voxels(
     world: &mut World,
     detail_id: &str,
@@ -1567,6 +1561,7 @@ pub fn build_grand_subvoxel_handoff(query: &str, scale: &str, max_size: Option<[
 /// - Survival gravity anti-collapse guard (hard-forbids gravity blocks in non-floor/upper/hanging/wall slots)
 /// - MC multi-version compatibility filtering (`mc_version`)
 /// - Executable grand-scale / >4-block `subvoxel_handoff` guidance
+#[allow(clippy::too_many_arguments)]
 pub fn assemble_detail_candidates(
     idx: &AffordanceIndex,
     query: &str,
@@ -1584,7 +1579,8 @@ pub fn assemble_detail_candidates(
 
     // Determine assembly topology + per-slot Level-1 tree branches!
     // Each slot = (dx, dy, dz, role_hint, tree_branch_path)
-    let (archetype_name, slot_specs): (&str, Vec<(i32, i32, i32, &str, String)>) = if !explicit_slots.is_empty() {
+    type AssemblySlotSpec<'a> = (i32, i32, i32, &'a str, String);
+    let (archetype_name, slot_specs): (&str, Vec<AssemblySlotSpec<'_>>) = if !explicit_slots.is_empty() {
         let mut parsed = Vec::new();
         for (i, raw) in explicit_slots.iter().enumerate() {
             let (role_lbl, branch) = match raw.split_once(':') {
@@ -1896,11 +1892,10 @@ pub fn assemble_detail_candidates(
             if forbid_gravity && e.has_gravity {
                 return false;
             }
-            if let Some(ver) = mc_version {
-                if !check_version_compat(&e.id, ver).0 {
+            if let Some(ver) = mc_version
+                && !check_version_compat(&e.id, ver).0 {
                     return false;
                 }
-            }
             true
         };
 
@@ -1948,9 +1943,9 @@ pub fn assemble_detail_candidates(
         let mut anchor_lab = [50.0f32, 0.0, 0.0];
 
         for (si, pool) in pools.iter().enumerate() {
-            let top_k = pool.len().min(18).max(1);
+            let top_k = pool.len().clamp(1, 18);
             let pick = if si == 0 {
-                let idx_p = (attempt + next_rand(&mut rng_state) % top_k.min(6).max(1)) % top_k;
+                let idx_p = (attempt + next_rand(&mut rng_state) % top_k.clamp(1, 6)) % top_k;
                 let e = pool[idx_p];
                 anchor_lab = e.lab;
                 e
@@ -2056,7 +2051,7 @@ pub fn discover_constrained_combos(
                 e.is_non_full_detail
                     && arches.contains(&e.shape_archetype.as_str())
                     && (!forbid_gravity || !e.has_gravity)
-                    && mc_version.map_or(true, |ver| check_version_compat(&e.id, ver).0)
+                    && mc_version.is_none_or(|ver| check_version_compat(&e.id, ver).0)
             })
             .collect();
         if let Some(ch) = color_hint {
@@ -2234,7 +2229,7 @@ pub fn render_details_contact_sheet(
     } else {
         3
     };
-    let rows: u32 = ((chosen.len() as u32) + cols - 1) / cols;
+    let rows: u32 = (chosen.len() as u32).div_ceil(cols);
     let cell: u32 = 256;
     let pad: u32 = 8;
     let out_w = cols * cell + (cols + 1) * pad;

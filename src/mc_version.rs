@@ -4,22 +4,19 @@ use std::collections::HashSet;
 /// Supported Minecraft Java Edition target versions in Ouranix.
 /// Default is `1.21.11` unless the player explicitly chooses `1.20.1`, `1.21.1`, or `26.3`!
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default)]
 pub enum McVersion {
     #[serde(rename = "1.20.1")]
     V1_20_1,
     #[serde(rename = "1.21.1")]
     V1_21_1,
     #[serde(rename = "1.21.11")]
+    #[default]
     V1_21_11,
     #[serde(rename = "26.3")]
     V26_3,
 }
 
-impl Default for McVersion {
-    fn default() -> Self {
-        McVersion::V1_21_11
-    }
-}
 
 impl McVersion {
     pub fn parse(raw: &str) -> Result<Self, String> {
@@ -253,20 +250,18 @@ impl McVersion {
 
         // ---- Phase 1: Blocks added/renamed AFTER 1.21.1 (absent in BOTH 1.21.1 and 1.20.1) ----
         if let Some(sub1) = Self::sub_post_1211(cur_name) {
-            if matches!(self, McVersion::V1_20_1) {
-                if let Some(sub2) = Self::sub_post_1201(sub1) {
+            if matches!(self, McVersion::V1_20_1)
+                && let Some(sub2) = Self::sub_post_1201(sub1) {
                     return Some(sub2);
                 }
-            }
             return Some(sub1);
         }
 
         // ---- Phase 2: Blocks added/renamed AFTER 1.20.1 (absent ONLY in 1.20.1) ----
-        if matches!(self, McVersion::V1_20_1) {
-            if let Some(sub2) = Self::sub_post_1201(cur_name) {
+        if matches!(self, McVersion::V1_20_1)
+            && let Some(sub2) = Self::sub_post_1201(cur_name) {
                 return Some(sub2);
             }
-        }
 
         cur_opt
     }

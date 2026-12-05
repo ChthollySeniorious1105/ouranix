@@ -631,11 +631,10 @@ pub fn validate_building_spec(spec: &Value) -> Result<ValidatedSpec, Vec<BuildEr
         biome = req_enum(st, "biome", "/site", VALID_BIOMES, &mut errs);
         slope_pct = req_num(st, "slope_pct", "/site", 0.0, 100.0, &mut errs);
         slope_shape = req_enum(st, "slope_shape", "/site", VALID_SLOPE_SHAPES, &mut errs);
-        if let Some(w) = st.get("prevailing_wind").and_then(|v| v.as_str()) {
-            if !VALID_WINDS.contains(&w) {
+        if let Some(w) = st.get("prevailing_wind").and_then(|v| v.as_str())
+            && !VALID_WINDS.contains(&w) {
                 errs.push(spec_err("/site/prevailing_wind", format!("'{}' is not one of {:?}", w, VALID_WINDS), "Use compass N/NE/E/SE/S/SW/W/NW"));
             }
-        }
         if let Some(ov) = st.get("terrain_overrides").filter(|v| v.is_object()) {
             if let Some(kv) = ov.get("keep_volume").and_then(|v| v.as_bool()) {
                 keep_volume = kv;
@@ -853,7 +852,7 @@ fn prototype_silhouette_mask(kind: &str) -> [bool; 256] {
                 }
                 "arch_bridge" => {
                     if ny < 0.38 {
-                        nx >= 0.48 && nx <= 0.96
+                        (0.48..=0.96).contains(&nx)
                     } else if ny < 0.72 {
                         nx <= 0.96
                     } else {
@@ -1527,11 +1526,10 @@ pub fn analyze_lynch_five_elements(world: &World, x0: i32, z0: i32, x1: i32, z1:
                     for dx in -1isize..=1 {
                         let nx = gx as isize + dx;
                         let nz = gz as isize + dz;
-                        if nx >= 0 && nz >= 0 && nx < grid as isize && nz < grid as isize {
-                            if hy[(nz as usize) * grid + (nx as usize)] > hy[i] {
+                        if nx >= 0 && nz >= 0 && nx < grid as isize && nz < grid as isize
+                            && hy[(nz as usize) * grid + (nx as usize)] > hy[i] {
                                 is_peak = false;
                             }
-                        }
                     }
                 }
                 if is_peak {

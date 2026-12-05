@@ -108,11 +108,10 @@ pub fn sanitize_head_id(raw: &str) -> String {
     for ch in raw.trim().to_lowercase().chars() {
         if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
             out.push(ch);
-        } else if ch.is_whitespace() || ch == ':' || ch == '/' || ch == '.' {
-            if !out.ends_with('_') && !out.is_empty() {
+        } else if (ch.is_whitespace() || ch == ':' || ch == '/' || ch == '.')
+            && !out.ends_with('_') && !out.is_empty() {
                 out.push('_');
             }
-        }
     }
     let clean = out.trim_matches('_').to_string();
     if clean.is_empty() {
@@ -319,8 +318,8 @@ fn det_noise(seed: u64, fi: usize, x: usize, y: usize) -> f32 {
     h ^= h >> 30;
     h = h.wrapping_mul(0xbf58476d1ce4e5b9);
     h ^= h >> 27;
-    let u = ((h & 0xFFFF) as f32) / 32767.5 - 1.0;
-    u
+    
+    ((h & 0xFFFF) as f32) / 32767.5 - 1.0
 }
 
 /// Apply master-artist **Minecraft-Heads Depth & Layering Pass** to AI-painted base & hat faces:
@@ -436,14 +435,14 @@ pub fn apply_minecraft_heads_craft_shading(
                         "metal" | "brass" | "gold" | "iron" | "copper" => {
                             // Crisp diagonal metallic sheen + brushed reflection
                             let diag = (x + y) as i32;
-                            let sheen = if diag == 3 || diag == 4 {
+                            
+                            if diag == 3 || diag == 4 {
                                 0.075
                             } else if diag == 9 || diag == 10 {
                                 -0.050
                             } else {
                                 n * 0.020
-                            };
-                            sheen
+                            }
                         }
                         "ceramic" | "porcelain" | "jade" | "pottery" => {
                             // Smooth curved glaze highlight on upper-left & subtle depth on lower-right
@@ -486,7 +485,7 @@ pub fn apply_minecraft_heads_craft_shading(
 
     // 4. Sculpted 3D Edge Beveling on outer `hat_faces`!
     //    Exposed upper rims catch crisp sky highlights; exposed underside rims gain cool bevel shade!
-    if let (Some(ref mut hf_out), Some(ref hf_orig)) = (hat_faces.as_mut(), orig_hats.as_ref()) {
+    if let (Some(ref mut hf_out), Some(hf_orig)) = (hat_faces.as_mut(), orig_hats.as_ref()) {
         for fi in 0..6usize {
             let is_top = fi == HEAD_TOP;
             let is_bot = fi == HEAD_BOTTOM;
@@ -568,7 +567,7 @@ fn parse_face_value(
             }
             let mut row = Vec::with_capacity(chars.len());
             for ch in chars {
-                let col = palette.get(&ch).copied().unwrap_or_else(|| {
+                let col = palette.get(&ch).copied().unwrap_or({
                     if ch == '.' || ch == '_' || ch == ' ' {
                         [0, 0, 0, if default_alpha == 0 { 0 } else { 255 }]
                     } else {
@@ -666,10 +665,9 @@ pub fn compute_avg_rgb(faces: &[[u8; 256]; 6]) -> [u8; 3] {
             }
         }
     }
-    if n == 0 {
-        [180, 150, 120]
-    } else {
-        [(r / n) as u8, (g / n) as u8, (b / n) as u8]
+    match (r.checked_div(n), g.checked_div(n), b.checked_div(n)) {
+        (Some(rv), Some(gv), Some(bv)) => [rv as u8, gv as u8, bv as u8],
+        _ => [180, 150, 120],
     }
 }
 
@@ -716,8 +714,11 @@ pub fn encode_mc_skin_png_64x64(
     Ok(bytes)
 }
 
+/// 6 base faces plus optional 6 hat overlay faces extracted from a Minecraft skin PNG.
+pub type DecodedSkinFaces = ([[u8; 256]; 6], Option<[[u8; 256]; 6]>);
+
 /// Extract 6 base faces (+ optional 6 hat overlay faces if non-empty) from an official 64×64 or 64×32 Minecraft skin PNG!
-pub fn decode_mc_skin_png(png_bytes: &[u8]) -> Result<([[u8; 256]; 6], Option<[[u8; 256]; 6]>), String> {
+pub fn decode_mc_skin_png(png_bytes: &[u8]) -> Result<DecodedSkinFaces, String> {
     let dyn_img = crate::io_guard::decode_image_skin(png_bytes)
         .map_err(|e| format!("Failed to decode skin PNG: {}", e))?;
     let rgba = dyn_img.to_rgba8();
@@ -790,6 +791,7 @@ impl CustomHeadDef {
         Some(out)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn from_raw_faces(
         id: String,
         name: String,
@@ -1250,22 +1252,17 @@ pub fn try_rehydrate_head_from_skull(
 ) -> Option<CustomHeadDef> {
     let hid = if !skull.head_id.trim().is_empty() {
         sanitize_head_id(&skull.head_id)
-    } else if let Some(ref pn) = skull.player_name {
-        sanitize_head_id(pn)
     } else {
-        return None;
+        sanitize_head_id(skull.player_name.as_deref()?)
     };
     let dir = library_dir.join("custom_heads");
     let json_p = dir.join(format!("{}.json", hid));
-    if json_p.is_file() {
-        if let Ok(raw) = fs::read_to_string(&json_p) {
-            if let Ok(def) = serde_json::from_str::<CustomHeadDef>(&raw) {
-                if !def.id.is_empty() && def.decode_faces().is_ok() {
+    if json_p.is_file()
+        && let Ok(raw) = fs::read_to_string(&json_p)
+            && let Ok(def) = serde_json::from_str::<CustomHeadDef>(&raw)
+                && !def.id.is_empty() && def.decode_faces().is_ok() {
                     return Some(def);
                 }
-            }
-        }
-    }
 
     let png_bytes: Option<Vec<u8>> = {
         let lib_png = dir.join(format!("{}.png", hid));
@@ -1418,7 +1415,7 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
     // Start from imported 64×64 skin PNG, Mojang texture URL, OR clean neutral canvas
     let (mut faces, mut hat_faces): ([[u8; 256]; 6], Option<[[u8; 256]; 6]>) =
         if let Some(b64) = args.get("skin_png_base64").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
-            let clean_b64 = b64.trim().split(',').last().unwrap_or(b64.trim());
+            let clean_b64 = b64.trim().split(',').next_back().unwrap_or(b64.trim());
             let raw = base64::engine::general_purpose::STANDARD
                 .decode(clean_b64)
                 .map_err(|e| format!("Invalid skin_png_base64: {}", e))?;
@@ -1438,9 +1435,9 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
                         .and_then(parse_rgba_hex)
                         .unwrap_or([186, 158, 128, 255]);
                     let mut f = [[0u8; 256]; 6];
-                    for fi in 0..6 {
-                        for i in 0..64 {
-                            f[fi][i * 4..i * 4 + 4].copy_from_slice(&[fill_col[0], fill_col[1], fill_col[2], 255]);
+                    for face in &mut f {
+                        for px in face.as_chunks_mut::<4>().0 {
+                            px.copy_from_slice(&[fill_col[0], fill_col[1], fill_col[2], 255]);
                         }
                     }
                     (f, None)
@@ -1452,9 +1449,9 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
                     .and_then(parse_rgba_hex)
                     .unwrap_or([186, 158, 128, 255]);
                 let mut f = [[0u8; 256]; 6];
-                for fi in 0..6 {
-                    for i in 0..64 {
-                        f[fi][i * 4..i * 4 + 4].copy_from_slice(&[fill_col[0], fill_col[1], fill_col[2], 255]);
+                for face in &mut f {
+                    for px in face.as_chunks_mut::<4>().0 {
+                        px.copy_from_slice(&[fill_col[0], fill_col[1], fill_col[2], 255]);
                     }
                 }
                 (f, None)
@@ -1466,9 +1463,9 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
                 .and_then(parse_rgba_hex)
                 .unwrap_or([186, 158, 128, 255]);
             let mut f = [[0u8; 256]; 6];
-            for fi in 0..6 {
-                for i in 0..64 {
-                    f[fi][i * 4..i * 4 + 4].copy_from_slice(&[fill_col[0], fill_col[1], fill_col[2], 255]);
+            for face in &mut f {
+                for px in face.as_chunks_mut::<4>().0 {
+                    px.copy_from_slice(&[fill_col[0], fill_col[1], fill_col[2], 255]);
                 }
             }
             (f, None)
@@ -1478,11 +1475,10 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
     let mut pal: HashMap<char, [u8; 4]> = HashMap::new();
     if let Some(pobj) = args.get("palette").and_then(|v| v.as_object()) {
         for (k, v) in pobj {
-            if let (Some(ch), Some(vs)) = (k.chars().next(), v.as_str()) {
-                if let Some(rgba) = parse_rgba_hex(vs) {
+            if let (Some(ch), Some(vs)) = (k.chars().next(), v.as_str())
+                && let Some(rgba) = parse_rgba_hex(vs) {
                     pal.insert(ch, rgba);
                 }
-            }
         }
     }
 
@@ -1491,9 +1487,7 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
         ai_painted_faces = true;
         if let Some(all_v) = fobj.get("all") {
             let f = parse_face_value(all_v, &pal, 255)?;
-            for i in 0..6 {
-                faces[i] = f;
-            }
+            faces.fill(f);
         }
         if let Some(side_v) = fobj.get("side").or_else(|| fobj.get("sides")) {
             let f = parse_face_value(side_v, &pal, 255)?;
@@ -1538,9 +1532,7 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
     } else if let Some(px_v) = args.get("pixels") {
         ai_painted_faces = true;
         let f = parse_face_value(px_v, &pal, 255)?;
-        for i in 0..6 {
-            faces[i] = f;
-        }
+        faces.fill(f);
     }
 
     // Optional outer 3D extruded hat layer (`hat_faces` with transparent cutout pixels!)
@@ -1549,9 +1541,7 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
         let mut hf = hat_faces.unwrap_or([[0u8; 256]; 6]);
         if let Some(all_v) = hobj.get("all") {
             let f = parse_face_value(all_v, &pal, 0)?;
-            for i in 0..6 {
-                hf[i] = f;
-            }
+            hf.fill(f);
         }
         if let Some(side_v) = hobj.get("side").or_else(|| hobj.get("sides")) {
             let f = parse_face_value(side_v, &pal, 0)?;

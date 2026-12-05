@@ -475,7 +475,7 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
             if sc > 0 { Some((sc, ad)) } else { None }
         })
         .collect();
-    candidates.sort_by(|a, b| b.0.cmp(&a.0));
+    candidates.sort_by_key(|b| std::cmp::Reverse(b.0));
 
     let (_, adapter) = candidates.into_iter().next()?;
     let info = adapter.get_info();
@@ -513,7 +513,7 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
     let atlas_px = loaded.atlas_px;
     let atlas_raw = loaded.atlas_rgba;
     let atlas_u32: Vec<u32> = atlas_raw
-        .chunks_exact(4)
+        .as_chunks::<4>().0.iter()
         .map(|c| (c[0] as u32) | ((c[1] as u32) << 8) | ((c[2] as u32) << 16) | ((c[3] as u32) << 24))
         .collect();
     let atlas_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -681,7 +681,7 @@ impl GpuEngine {
     /// Hot-swap the GPU VRAM texture atlas buffer whenever a Mod JAR is imported or removed!
     fn update_atlas(&self, atlas_rgba: &[u8], grid_cols: u32, tile_px: u32, atlas_px: u32) {
         let atlas_u32: Vec<u32> = atlas_rgba
-            .chunks_exact(4)
+            .as_chunks::<4>().0.iter()
             .map(|c| (c[0] as u32) | ((c[1] as u32) << 8) | ((c[2] as u32) << 16) | ((c[3] as u32) << 24))
             .collect();
         if atlas_u32.is_empty() {
@@ -708,15 +708,14 @@ impl GpuEngine {
         let chunk_count = world.chunks.len();
         let non_air_total: usize = world.chunks.values().map(|c| c.non_air).sum();
         let mut guard = self.world_cache.lock();
-        if let Some(ref c) = *guard {
-            if c.world_key == wkey
+        if let Some(ref c) = *guard
+            && c.world_key == wkey
                 && c.revision == world.revision
                 && c.chunk_count == chunk_count
                 && c.non_air_total == non_air_total
             {
                 return Some(guard);
             }
-        }
 
         // Compute tight bounding section grid of non-empty sections
         let mut min_cx = i32::MAX;
@@ -780,7 +779,7 @@ impl GpuEngine {
                 page_table[pidx] = pool_idx;
                 pool_idx += 1;
                 // Pack 2 x u16 block IDs per u32 (4096 blocks = 2048 u32 = 8 KB/section!)
-                for pair in sec.blocks.chunks_exact(2) {
+                for pair in sec.blocks.as_chunks::<2>().0 {
                     section_blocks.push((pair[0] as u32) | ((pair[1] as u32) << 16));
                 }
             }
@@ -930,6 +929,7 @@ impl GpuEngine {
 
 /// GPU-Accelerated 3D DDA Camera Raycaster (Standard Preview — returns `Some(png_bytes)` on GPU, or `None` for CPU fallback).
 #[allow(dead_code)]
+#[allow(clippy::too_many_arguments)]
 pub fn gpu_render_camera_png(
     world: &World,
     cam: [f32; 3],
@@ -958,6 +958,7 @@ pub fn gpu_render_camera_png(
 
 /// Extended GPU Raycaster returning PNG bytes (supports up to 4K `3840x2160` + Pro Cinematic Studio effects!).
 #[allow(dead_code)]
+#[allow(clippy::too_many_arguments)]
 pub fn gpu_render_camera_png_ex(
     world: &World,
     cam: [f32; 3],
@@ -994,6 +995,7 @@ pub fn gpu_render_camera_png_ex(
 
 /// Extended GPU Raycaster returning raw tightly-packed RGBA8 bytes (zero PNG overhead for 60fps MP4 video piping!).
 /// Automatically tiles heavy 4K / Cinematic frames into scanline bands to stay 100% immune to GPU TDR watchdogs.
+#[allow(clippy::too_many_arguments)]
 pub fn gpu_render_camera_rgba_ex(
     world: &World,
     cam: [f32; 3],
@@ -1229,7 +1231,7 @@ pub fn gpu_render_camera_rgba_ex(
             });
             cpass.set_pipeline(&eng.raycast_pipeline);
             cpass.set_bind_group(0, &bg, &[]);
-            cpass.dispatch_workgroups((w + 7) / 8, (th + 7) / 8, 1);
+            cpass.dispatch_workgroups(w.div_ceil(8), th.div_ceil(8), 1);
         }
         eng.queue.submit(Some(enc.finish()));
         if band_h < h {
@@ -1261,14 +1263,14 @@ fn apply_hdr_rgbe_bloom_and_aces(rgbe: &[u8], w: usize, h: usize, strength: f32)
     let mut hdr: Vec<[f32; 3]> = vec![[0.0; 3]; n];
     hdr.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
         let base = y * w * 4;
-        for x in 0..w {
+        for (x, slot) in row.iter_mut().enumerate().take(w) {
             let i = base + x * 4;
             let e = rgbe[i + 3];
             if e == 0 {
-                row[x] = [0.0, 0.0, 0.0];
+                *slot = [0.0, 0.0, 0.0];
             } else {
                 let scale = f32::from_bits(((e as i32 - 128 + 127).clamp(1, 254) as u32) << 23) * (1.0 / 256.0);
-                row[x] = [
+                *slot = [
                     rgbe[i] as f32 * scale,
                     rgbe[i + 1] as f32 * scale,
                     rgbe[i + 2] as f32 * scale,
@@ -1286,7 +1288,7 @@ fn apply_hdr_rgbe_bloom_and_aces(rgbe: &[u8], w: usize, h: usize, strength: f32)
     mip1.par_chunks_mut(qw).enumerate().for_each(|(qy, row)| {
         let sy0 = (qy * h) / qh;
         let sy1 = (((qy + 1) * h) / qh).max(sy0 + 1).min(h);
-        for qx in 0..qw {
+        for (qx, slot) in row.iter_mut().enumerate().take(qw) {
             let sx0 = (qx * w) / qw;
             let sx1 = (((qx + 1) * w) / qw).max(sx0 + 1).min(w);
             let mut acc = [0.0f32; 3];
@@ -1309,7 +1311,7 @@ fn apply_hdr_rgbe_bloom_and_aces(rgbe: &[u8], w: usize, h: usize, strength: f32)
                 }
             }
             let inv = 1.0 / cnt.max(1.0);
-            row[qx] = [acc[0] * inv, acc[1] * inv, acc[2] * inv];
+            *slot = [acc[0] * inv, acc[1] * inv, acc[2] * inv];
         }
     });
 
@@ -1400,7 +1402,7 @@ fn apply_hdr_rgbe_bloom_and_aces(rgbe: &[u8], w: usize, h: usize, strength: f32)
     out
 }
 
-fn separable_box_blur_rgb(buf: &mut Vec<[f32; 3]>, w: usize, h: usize, radius: usize, passes: usize) {
+fn separable_box_blur_rgb(buf: &mut [[f32; 3]], w: usize, h: usize, radius: usize, passes: usize) {
     if radius == 0 || w < 2 || h < 2 {
         return;
     }
@@ -1458,14 +1460,12 @@ pub fn gpu_render_minimap_png(world: &World, size: u32) -> Option<(Vec<u8>, [i32
     let eng = GPU_SINGLETON.get()?.as_ref()?;
     let sz = size.clamp(64, 512);
     let info = world.info();
-    let (min_x, max_x, min_z, max_z) = match info.bounds {
-        Some(b) => {
-            let span = (b.max_x - b.min_x + 1).max(b.max_z - b.min_z + 1).max(64);
-            let cx = (b.min_x + b.max_x) / 2;
-            let cz = (b.min_z + b.max_z) / 2;
-            (cx - span / 2, cx + span / 2, cz - span / 2, cz + span / 2)
-        }
-        None => return None,
+    let (min_x, max_x, min_z, max_z) = {
+        let b = info.bounds?;
+        let span = (b.max_x - b.min_x + 1).max(b.max_z - b.min_z + 1).max(64);
+        let cx = (b.min_x + b.max_x) / 2;
+        let cz = (b.min_z + b.max_z) / 2;
+        (cx - span / 2, cx + span / 2, cz - span / 2, cz + span / 2)
     };
 
     let guard = eng.ensure_world_uploaded(world)?;
@@ -1511,7 +1511,7 @@ pub fn gpu_render_minimap_png(world: &World, size: u32) -> Option<(Vec<u8>, [i32
         });
         cpass.set_pipeline(&eng.minimap_pipeline);
         cpass.set_bind_group(0, &bg, &[]);
-        cpass.dispatch_workgroups((sz + 15) / 16, (sz + 15) / 16, 1);
+        cpass.dispatch_workgroups(sz.div_ceil(16), sz.div_ceil(16), 1);
     }
     eng.queue.submit(Some(enc.finish()));
     drop(guard);
@@ -1526,6 +1526,7 @@ pub fn gpu_render_minimap_png(world: &World, size: u32) -> Option<(Vec<u8>, [i32
 }
 
 /// GPU-Accelerated Multi-Octave Procedural Terrain Heightmap Evaluation (up to 4096x4096 in ~1-3 ms!).
+#[allow(clippy::too_many_arguments)]
 pub fn gpu_compute_terrain_heightmap(
     profile: &str,
     x0: i32,
@@ -1599,7 +1600,7 @@ pub fn gpu_compute_terrain_heightmap(
         });
         cpass.set_pipeline(&eng.terrain_pipeline);
         cpass.set_bind_group(0, &bg, &[]);
-        cpass.dispatch_workgroups((w_span as u32 + 15) / 16, (d_span as u32 + 15) / 16, 1);
+        cpass.dispatch_workgroups((w_span as u32).div_ceil(16), (d_span as u32).div_ceil(16), 1);
     }
     eng.queue.submit(Some(enc.finish()));
 
@@ -1649,8 +1650,8 @@ pub fn gpu_erode_heightmap(
     // Run in low-contention rainfall waves (~1 droplet per 8 cells per wave) so droplets
     // realistically follow gullies carved by earlier waves without parallel atomic overshoot!
     let max_concurrent = ((total / 8).clamp(256, 8192)) as u32;
-    let waves: u32 = ((droplets + max_concurrent - 1) / max_concurrent).clamp(4, 32);
-    let per_wave = (droplets + waves - 1) / waves;
+    let waves: u32 = droplets.div_ceil(max_concurrent).clamp(4, 32);
+    let per_wave = droplets.div_ceil(waves);
     let str_c = strength.clamp(0.15, 3.0);
 
     for wave in 0..waves {
@@ -1684,7 +1685,7 @@ pub fn gpu_erode_heightmap(
             });
             cpass.set_pipeline(&eng.erosion_pipeline);
             cpass.set_bind_group(0, &bg, &[]);
-            cpass.dispatch_workgroups((per_wave + 63) / 64, 1, 1);
+            cpass.dispatch_workgroups(per_wave.div_ceil(64), 1, 1);
         }
         eng.queue.submit(Some(enc.finish()));
     }

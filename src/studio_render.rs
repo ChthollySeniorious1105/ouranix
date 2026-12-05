@@ -197,11 +197,10 @@ pub struct StudioCapabilities {
 /// Discover `ffmpeg` on PATH or common Windows WinGet / macOS Homebrew install locations.
 pub fn find_ffmpeg() -> Option<PathBuf> {
     let exe_name = if cfg!(target_os = "windows") { "ffmpeg.exe" } else { "ffmpeg" };
-    if let Ok(out) = Command::new(exe_name).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status() {
-        if out.success() {
+    if let Ok(out) = Command::new(exe_name).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status()
+        && out.success() {
             return Some(PathBuf::from(exe_name));
         }
-    }
     let mut candidates: Vec<PathBuf> = Vec::new();
     if cfg!(target_os = "windows") {
         if let Ok(local) = std::env::var("LOCALAPPDATA") {
@@ -214,12 +213,7 @@ pub fn find_ffmpeg() -> Option<PathBuf> {
         candidates.push(PathBuf::from("/usr/local/bin/ffmpeg"));
         candidates.push(PathBuf::from("/usr/bin/ffmpeg"));
     }
-    for p in candidates {
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    None
+    candidates.into_iter().find(|p| p.is_file())
 }
 
 /// Probe best H.264 encoder supported by this machine's `ffmpeg` + GPU (`h264_nvenc` / `h264_videotoolbox` / `libx264`).
@@ -386,13 +380,15 @@ fn build_render_settings(req: &StudioRenderRequest, default_ssaa: u32, time_sec:
     cfg
 }
 
+type TimelapseStep = (String, Vec<(i32, i32, i32, u16)>);
+
 /// Extract block-level chronological growth steps from a cloned `World` (`undo_stack` replay OR layer/radial assembly).
 struct TimelapseTimeline {
     strategy_used: String,
     history_steps: usize,
     use_clip_y_fastpath: bool,
     /// Ordered list of (step_label, blocks_in_step) where each block is (x, y, z, block_id)
-    steps: Vec<(String, Vec<(i32, i32, i32, u16)>)>,
+    steps: Vec<TimelapseStep>,
     /// Exact starting chunks at step 0 (before step 1)
     base_chunks: HashMap<(i32, i32), crate::world::ChunkCol>,
 }
@@ -417,7 +413,7 @@ fn prepare_timelapse_timeline(
         // Rewind scratch world cleanly back to step 0 (before the recorded build steps)
         while scratch.undo().is_some() {}
         let base_chunks = scratch.chunks.clone();
-        let mut steps: Vec<(String, Vec<(i32, i32, i32, u16)>)> = Vec::with_capacity(hist_len);
+        let mut steps: Vec<TimelapseStep> = Vec::with_capacity(hist_len);
 
         while !scratch.redo_stack.is_empty() {
             let step_label = scratch
@@ -643,6 +639,7 @@ fn write_phase_subtitles_ass(
     Ok(full_p)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_ffmpeg_pipe(
     ffmpeg: &Path,
     encoder: &str,
@@ -1261,7 +1258,7 @@ pub fn execute_studio_render(
             }
             // Flatten blocks & compute cumulative block index for each frame!
             let mut offset = 0usize;
-            for ((label, mut step_blocks), n_fr) in tl.steps.into_iter().zip(alloc.into_iter()) {
+            for ((label, mut step_blocks), n_fr) in tl.steps.into_iter().zip(alloc) {
                 let cnt = step_blocks.len();
                 flat_blocks.append(&mut step_blocks);
                 for fi in 0..n_fr {
@@ -1431,23 +1428,20 @@ pub fn execute_studio_render(
         }
 
         if let Some(ref mut child) = ff_child {
-            if let Some(ref mut stdin) = child.stdin {
-                if let Err(e) = stdin.write_all(&rgba) {
+            if let Some(ref mut stdin) = child.stdin
+                && let Err(e) = stdin.write_all(&rgba) {
                     let _ = child.kill();
                     return Err(format!("写入 ffmpeg 帧数据失败 (frame {}): {}", fi, e));
                 }
-            }
-        } else if let Some(ref mut zw) = zip_writer {
-            if fi % zip_stride == 0 || fi + 1 == total_frames {
-                if let Some(img) = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(w, h, rgba) {
+        } else if let Some(ref mut zw) = zip_writer
+            && (fi % zip_stride == 0 || fi + 1 == total_frames)
+                && let Some(img) = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(w, h, rgba) {
                     let mut pbuf = Cursor::new(Vec::new());
                     let _ = img.write_to(&mut pbuf, image::ImageFormat::Png);
                     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
                     let _ = zw.start_file(format!("frame_{:04}.png", fi), opts);
                     let _ = zw.write_all(&pbuf.into_inner());
                 }
-            }
-        }
 
         if fi % 4 == 0 || fi + 1 == total_frames {
             let p = ((fi + 1) as f32 / total_frames as f32 * 0.96).clamp(0.0, 0.96);
@@ -2026,13 +2020,11 @@ mod tests {
                 &res_v.path,
             ])
             .output()
-        {
-            if out.status.success() {
+            && out.status.success() {
                 let txt = String::from_utf8_lossy(&out.stdout);
                 assert!(txt.contains("codec_type=video") && txt.contains("width=360") && txt.contains("height=640"), "Missing 9:16 video stream: {}", txt);
                 assert!(txt.contains("codec_type=audio") && txt.contains("codec_name=aac"), "Missing muxed AAC BGM audio stream: {}", txt);
             }
-        }
 
         let _ = fs::remove_dir_all(&tmp);
     }

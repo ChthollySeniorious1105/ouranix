@@ -217,11 +217,11 @@ pub fn export_blueprint_html(
         }
         if layer_non_air > 0 {
             debug_assert_eq!(
-                rle.chunks_exact(2).map(|c| c[1] as usize).sum::<usize>(),
+                rle.as_chunks::<2>().0.iter().map(|c| c[1] as usize).sum::<usize>(),
                 layer_cells
             );
             let mut mats: Vec<(u16, usize)> = layer_counts.into_iter().collect();
-            mats.sort_by(|a, b| b.1.cmp(&a.1));
+            mats.sort_by_key(|b| std::cmp::Reverse(b.1));
             layers_json.push(json!({
                 "y": y,
                 "count": layer_non_air,

@@ -47,7 +47,7 @@ pub fn rgb_to_lab(rgb: [f32; 3]) -> [f32; 3] {
     // D65 reference white: Xn=0.95047, Yn=1.00000, Zn=1.08883
     let x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
     let y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
-    let z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883;
+    let z = (0.0193339 * r + 0.119_192 * g + 0.9503041 * b) / 1.08883;
     let f = |t: f32| -> f32 {
         if t > 0.008856 {
             t.cbrt()
@@ -77,7 +77,7 @@ pub fn lab_to_rgb(lab: [f32; 3]) -> [f32; 3] {
     let y = inv(fy);
     let z = inv(fz) * 1.08883;
     let r = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z;
-    let g = -0.9692660 * x + 1.8760108 * y + 0.0415560 * z;
+    let g = -0.969_266 * x + 1.8760108 * y + 0.0415560 * z;
     let b = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z;
     [lin_to_srgb(r), lin_to_srgb(g), lin_to_srgb(b)]
 }
@@ -205,10 +205,7 @@ fn is_architectural_gradient_block(short: &str, exclude_gravity: bool) -> bool {
             return false;
         }
     }
-    if exclude_gravity && (short.ends_with("_concrete_powder") || short == "sand" || short == "red_sand" || short == "gravel" || short == "dragon_egg") {
-        return false;
-    }
-    true
+    !(exclude_gravity && (short.ends_with("_concrete_powder") || short == "sand" || short == "red_sand" || short == "gravel" || short == "dragon_egg"))
 }
 
 struct CandidateBlock {
@@ -233,7 +230,7 @@ fn build_gradient_candidates(world: &World, req: &SolveGradientReq) -> Vec<Candi
         if req.exclude_emissive && emissive {
             continue;
         }
-        let short = name.split(':').last().unwrap_or(&name);
+        let short = name.split(':').next_back().unwrap_or(&name);
         if req.full_cubes_only {
             if classify_shape(short, &name) != BlockShape::FullCube {
                 continue;
@@ -602,11 +599,10 @@ pub fn paint_gradient_region(
                 if req.only_exposed && !is_voxel_exposed(w, wx, wy, wz) {
                     continue;
                 }
-                if let Some(ref mask) = req.mask {
-                    if !mask.matches(w, wx, wy, wz, cur) {
+                if let Some(ref mask) = req.mask
+                    && !mask.matches(w, wx, wy, wz, cur) {
                         continue;
                     }
-                }
                 let mut t = match mode_l.as_str() {
                     "radial" => {
                         let d = (((wx as f32 - cx).powi(2) + (wz as f32 - cz).powi(2)).sqrt() / max_r).clamp(0.0, 1.0);
@@ -707,7 +703,7 @@ fn hue_diff_deg(a: f32, b: f32) -> f32 {
 
 /// Check if a candidate block has a real matching stairs/slab family in MC (not just generic stone/stone_brick fallback).
 fn has_native_stair_slab(world: &World, block: &str) -> bool {
-    let short = block.split(':').last().unwrap_or(block);
+    let short = block.split(':').next_back().unwrap_or(block);
     if matches!(short, "stone" | "cobblestone" | "stone_bricks" | "mossy_stone_bricks" | "mossy_cobblestone" | "smooth_stone") {
         return true;
     }
@@ -718,7 +714,7 @@ fn has_native_stair_slab(world: &World, block: &str) -> bool {
 /// Filter out non-architectural raw-ore/cave/organic-food/fabric blocks from automated palette harmony selection
 /// (keeps 100% of real masonry, bricks, stone, wood planks/logs, terracotta, concrete, copper, quartz, slate, sandstone!).
 fn is_refined_palette_block(block: &str, role: &str) -> bool {
-    let short = block.split(':').last().unwrap_or(block);
+    let short = block.split(':').next_back().unwrap_or(block);
     const EXCLUDE_ANY: &[&str] = &[
         "raw_iron", "raw_gold", "raw_copper", "dripstone_block", "coal_block", "diamond_block",
         "emerald_block", "lapis_block", "iron_block", "gold_block", "netherite_block",
@@ -1011,7 +1007,7 @@ pub fn audit_palette_harmony_lab(
         }
     }
 
-    loud_blocks.sort_by(|a, b| b.3.cmp(&a.3));
+    loud_blocks.sort_by_key(|b| std::cmp::Reverse(b.3));
     let loud_json: Vec<serde_json::Value> = loud_blocks
         .iter()
         .take(4)

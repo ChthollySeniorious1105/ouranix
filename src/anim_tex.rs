@@ -155,10 +155,10 @@ pub fn parse_mcmeta_strip(
     let mut custom_h: Option<u32> = None;
     let mut custom_frames: Option<Vec<(u16, u32)>> = None;
 
-    if let Some(mb) = mcmeta_bytes {
-        if let Ok(txt) = std::str::from_utf8(mb) {
-            if let Ok(val) = serde_json::from_str::<Value>(txt.trim_start_matches('\u{feff}')) {
-                if let Some(anim) = val.get("animation").and_then(|v| v.as_object()) {
+    if let Some(mb) = mcmeta_bytes
+        && let Ok(txt) = std::str::from_utf8(mb)
+            && let Ok(val) = serde_json::from_str::<Value>(txt.trim_start_matches('\u{feff}'))
+                && let Some(anim) = val.get("animation").and_then(|v| v.as_object()) {
                     frametime = anim
                         .get("frametime")
                         .and_then(|v| v.as_u64())
@@ -175,8 +175,8 @@ pub fn parse_mcmeta_strip(
                         for it in arr {
                             if let Some(idx) = it.as_u64() {
                                 parsed.push((idx as u16, frametime));
-                            } else if let Some(obj) = it.as_object() {
-                                if let Some(idx) = obj.get("index").and_then(|v| v.as_u64()) {
+                            } else if let Some(obj) = it.as_object()
+                                && let Some(idx) = obj.get("index").and_then(|v| v.as_u64()) {
                                     let t = obj
                                         .get("time")
                                         .and_then(|v| v.as_u64())
@@ -184,16 +184,12 @@ pub fn parse_mcmeta_strip(
                                         .clamp(1, 200) as u32;
                                     parsed.push((idx as u16, t));
                                 }
-                            }
                         }
                         if !parsed.is_empty() {
                             custom_frames = Some(parsed);
                         }
                     }
                 }
-            }
-        }
-    }
 
     // Determine single-frame slice dimensions (standard MC strip: frame_h = w, or ratio height/width * w)
     let (frame_w, frame_h) = match (custom_w, custom_h) {
@@ -277,6 +273,7 @@ fn scale_rgb_u8(v: u8, mult: f32, add: f32) -> u8 {
     (v as f32 * mult + add).round().clamp(0.0, 255.0) as u8
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_anim_tile(
     out: &mut Vec<AnimatedTile>,
     claimed: &mut HashSet<u16>,
@@ -357,8 +354,8 @@ pub fn build_builtin_vanilla_animations(
 
     // 2. Lava — molten top convection pulse + glowing downward flow on side/bottom
     if let Some(&(top_t, side_t, bot_t, _)) = vanilla_blocks.get("lava") {
-        if !claimed.contains(&top_t) {
-            if let Some(base) = extract_atlas_tile(atlas_rgba, grid_cols, tile_px, top_t) {
+        if !claimed.contains(&top_t)
+            && let Some(base) = extract_atlas_tile(atlas_rgba, grid_cols, tile_px, top_t) {
                 let n_frames = 16usize;
                 let mut frames = Vec::with_capacity(n_frames);
                 for f in 0..n_frames {
@@ -383,7 +380,6 @@ pub fn build_builtin_vanilla_animations(
                 }
                 push_anim_tile(&mut out, &mut claimed, tile_px, top_t, "minecraft:lava_still", 3, true, frames);
             }
-        }
         for (ti, nm) in [(side_t, "minecraft:lava_flow"), (bot_t, "minecraft:lava_bottom")] {
             if claimed.contains(&ti) {
                 continue;
@@ -449,9 +445,9 @@ pub fn build_builtin_vanilla_animations(
     }
 
     // 4. Prismarine — authentic slow teal -> emerald -> aqua-indigo mineral color shift
-    if let Some(&(top_t, _, _, _)) = vanilla_blocks.get("prismarine") {
-        if !claimed.contains(&top_t) {
-            if let Some(base) = extract_atlas_tile(atlas_rgba, grid_cols, tile_px, top_t) {
+    if let Some(&(top_t, _, _, _)) = vanilla_blocks.get("prismarine")
+        && !claimed.contains(&top_t)
+            && let Some(base) = extract_atlas_tile(atlas_rgba, grid_cols, tile_px, top_t) {
                 let n_frames = 12usize;
                 let mut frames = Vec::with_capacity(n_frames);
                 for f in 0..n_frames {
@@ -470,8 +466,6 @@ pub fn build_builtin_vanilla_animations(
                 }
                 push_anim_tile(&mut out, &mut claimed, tile_px, top_t, "minecraft:prismarine", 10, true, frames);
             }
-        }
-    }
 
     // 5. Magma Block — pulsing glowing hot cracks while dark basalt crust stays steady
     if let Some(&(top_t, side_t, bot_t, _)) = vanilla_blocks.get("magma_block") {

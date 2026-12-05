@@ -269,8 +269,8 @@ pub(super) async fn handle_template(
                             .into_iter()
                             .filter_map(|rid| all_recipes.iter().find(|r| r.id == rid).cloned())
                             .collect();
-                        if recs.len() < 2 {
-                            if let Some(q_str) = raw_q.or(st).or(tp).filter(|s| !s.is_empty()) {
+                        if recs.len() < 2
+                            && let Some(q_str) = raw_q.or(st).or(tp).filter(|s| !s.is_empty()) {
                                 recs = crate::vector_search::semantic_search_details(
                                     &all_recipes,
                                     q_str,
@@ -286,7 +286,6 @@ pub(super) async fn handle_template(
                                 )
                                 .0;
                             }
-                        }
                         recs
                     };
                     if pool.is_empty() {
@@ -497,7 +496,7 @@ pub(super) async fn handle_template(
                     };
                     let depth = args.get("depth").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
                     let tree_toc = lib.build_asset_tree(resolved_tp.as_deref().unwrap_or(""), depth);
-                    if let Some(emb_q) = sem_q.or_else(|| if use_emb { raw_q } else { None }) {
+                    if let Some(emb_q) = sem_q.or(if use_emb { raw_q } else { None }) {
                         let all_meta: Vec<&crate::library::AssetMeta> = lib.index.values().collect();
                         let lim = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
                         let hits = crate::vector_search::semantic_search_library_assets(
@@ -533,8 +532,8 @@ pub(super) async fn handle_template(
                         offset: args.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
                     };
                     let items = lib.search(&sq);
-                    if items.is_empty() {
-                        if let Some(q_str) = raw_q {
+                    if items.is_empty()
+                        && let Some(q_str) = raw_q {
                             let all_meta: Vec<&crate::library::AssetMeta> = lib.index.values().collect();
                             let hits = crate::vector_search::semantic_search_library_assets(
                                 &all_meta,
@@ -557,7 +556,6 @@ pub(super) async fn handle_template(
                                 })));
                             }
                         }
-                    }
                     let mut out_json = json!({
                         "ok": true,
                         "total_library": lib.index.len(),
@@ -566,11 +564,10 @@ pub(super) async fn handle_template(
                         "tree": tree_toc,
                         "assets": items,
                     });
-                    if tp_corrected {
-                        if let Some(ref rtp) = resolved_tp {
+                    if tp_corrected
+                        && let Some(ref rtp) = resolved_tp {
                             out_json["resolved_path"] = json!(rtp);
                         }
-                    }
                     Ok(text_ok(out_json))
                 }
                 "inspect" => {
@@ -838,7 +835,7 @@ pub(super) async fn handle_template(
                         None => Some(wf.world.read().mc_version),
                     };
 
-                    if let Some(emb_q) = sem_q.or_else(|| if use_emb { raw_q } else { None }) {
+                    if let Some(emb_q) = sem_q.or(if use_emb { raw_q } else { None }) {
                         let (top_recs, mut rep) = crate::vector_search::semantic_search_details(
                             &all_recipes,
                             emb_q,
@@ -890,8 +887,8 @@ pub(super) async fn handle_template(
                     };
                     let mut res = crate::micro_details::search_detail_tree_over(&all_recipes, &params);
                     // Automatic zero-hit semantic vector rescue (built-in progressive relaxation avoids strict-filter deadlock!)
-                    if res["total_matched"].as_u64().unwrap_or(0) == 0 {
-                        if let Some(q_str) = raw_q {
+                    if res["total_matched"].as_u64().unwrap_or(0) == 0
+                        && let Some(q_str) = raw_q {
                             let (_, vrep) = crate::vector_search::semantic_search_details(
                                 &all_recipes,
                                 q_str,
@@ -909,7 +906,6 @@ pub(super) async fn handle_template(
                                 res = vrep;
                             }
                         }
-                    }
                     let want_induce = args.get("induce_invariants").and_then(|v| v.as_bool()).unwrap_or(false);
                     if want_induce {
                         let matched_ids: Vec<String> = res["details"]
@@ -1048,8 +1044,8 @@ pub(super) async fn handle_template(
                     let mut targets: Vec<(i32, i32, i32, i32)> = Vec::new();
                     if let Some(arr) = args.get("positions").and_then(|v| v.as_array()) {
                         for it in arr {
-                            if let Some(a) = it.as_array() {
-                                if a.len() >= 3 {
+                            if let Some(a) = it.as_array()
+                                && a.len() >= 3 {
                                     let ex_r = a.get(3).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
                                     targets.push((
                                         a[0].as_i64().unwrap_or(0) as i32,
@@ -1058,7 +1054,6 @@ pub(super) async fn handle_template(
                                         ex_r,
                                     ));
                                 }
-                            }
                         }
                     }
                     if targets.is_empty() {
@@ -1218,7 +1213,7 @@ pub(super) async fn handle_template(
                     }
 
                     let mods_g = state.mods.read();
-                    let aff = crate::affordance::get_or_build_index(&*mods_g, &state.assets_dir, &lib_dir);
+                    let aff = crate::affordance::get_or_build_index(&mods_g, &state.assets_dir, &lib_dir);
                     let (candidates, mut meta) = crate::micro_details::assemble_detail_candidates(
                         &aff,
                         query,
@@ -1282,7 +1277,7 @@ pub(super) async fn handle_template(
 
                     let lib_dir = state.library.read().library_dir.clone();
                     let mods_g = state.mods.read();
-                    let aff = crate::affordance::get_or_build_index(&*mods_g, &state.assets_dir, &lib_dir);
+                    let aff = crate::affordance::get_or_build_index(&mods_g, &state.assets_dir, &lib_dir);
                     let combos = crate::micro_details::discover_constrained_combos(&aff, mode, color, count, seed, wf_mc_ver);
                     if want_preview && !combos.is_empty() {
                         let (png_bytes, legend) = crate::micro_details::render_details_contact_sheet(

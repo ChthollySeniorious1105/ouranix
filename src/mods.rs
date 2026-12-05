@@ -83,7 +83,8 @@ pub struct RegisteredCustomHead {
 }
 
 /// Shared runtime registry holding the vanilla base atlas + all dynamically imported Minecraft mod JARs
-/// + persistent AI-painted custom player heads (`<root>/library/custom_heads/`)!
+/// and persistent AI-painted custom player heads (`<root>/library/custom_heads/`)!
+///
 /// Invariant: Vanilla tiles ALWAYS keep their exact original indices `0..base_tiles.len()`.
 /// When `grid_cols` grows (32 -> 64 -> 128 -> 256), every tile index stays valid in OCH2/OLOD & GPU shaders!
 pub struct ModRegistry {
@@ -163,11 +164,13 @@ fn sanitize_jar_filename(raw: &str) -> String {
 /// Decode arbitrary mod PNG texture bytes into a crisp 16×16 RGBA tile (crops animated strip top frame when `.mcmeta`
 /// is present or 16px-wide strip; preserves non-animated `>=32px` UV sprite sheets for crisp sub-tile cropping!).
 /// Returns `(tile_1024, avg_rgb, has_cutout, has_semi_trans, hi_res_img_opt)`.
+type DecodedModTile = ([u8; 1024], [u8; 3], bool, bool, Option<image::RgbaImage>);
+
 fn decode_mod_png_tile(
     bytes: &[u8],
     is_icon: bool,
     has_mcmeta: bool,
-) -> Option<([u8; 1024], [u8; 3], bool, bool, Option<image::RgbaImage>)> {
+) -> Option<DecodedModTile> {
     let img = crate::io_guard::decode_image_texture(bytes).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
@@ -210,7 +213,7 @@ fn analyze_tile_rgba(tile: &[u8; 1024]) -> ([u8; 3], bool, bool) {
     let mut opaque_cnt = 0u64;
     let mut low_alpha_cnt = 0u64;
     let mut semi_alpha_cnt = 0u64;
-    for px in tile.chunks_exact(4) {
+    for px in tile.as_chunks::<4>().0 {
         if px[3] >= 32 {
             sr += px[0] as u64;
             sg += px[1] as u64;
@@ -223,14 +226,9 @@ fn analyze_tile_rgba(tile: &[u8; 1024]) -> ([u8; 3], bool, bool) {
             low_alpha_cnt += 1;
         }
     }
-    let rgb = if opaque_cnt > 0 {
-        [
-            (sr / opaque_cnt) as u8,
-            (sg / opaque_cnt) as u8,
-            (sb / opaque_cnt) as u8,
-        ]
-    } else {
-        [160, 160, 160]
+    let rgb = match (sr.checked_div(opaque_cnt), sg.checked_div(opaque_cnt), sb.checked_div(opaque_cnt)) {
+        (Some(r), Some(g), Some(b)) => [r as u8, g as u8, b as u8],
+        _ => [160, 160, 160],
     };
     let has_cutout = low_alpha_cnt >= 8;
     let has_semi_trans = semi_alpha_cnt >= 16;
@@ -358,10 +356,12 @@ fn normalize_res_loc(raw: &str, default_ns: &str) -> (String, String) {
 }
 
 /// Parse valid blockstate properties & default model reference from MC blockstate JSON.
+type ParsedBlockstate = (BTreeMap<String, Vec<String>>, Option<(String, String)>);
+
 fn parse_blockstate_json(
     val: &Value,
     default_ns: &str,
-) -> (BTreeMap<String, Vec<String>>, Option<(String, String)>) {
+) -> ParsedBlockstate {
     let mut prop_sets: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut first_model: Option<(String, String)> = None;
 
@@ -385,11 +385,10 @@ fn parse_blockstate_json(
             first_model = extract_model(v0);
         }
         for (k, v) in vars {
-            if first_model.is_none() || k == "facing=north" || k.contains("half=bottom,shape=straight") {
-                if let Some(m) = extract_model(v) {
+            if (first_model.is_none() || k == "facing=north" || k.contains("half=bottom,shape=straight"))
+                && let Some(m) = extract_model(v) {
                     first_model = Some(m);
                 }
-            }
             if !k.is_empty() {
                 for kv in k.split(',') {
                     if let Some(eq) = kv.find('=') {
@@ -409,11 +408,10 @@ fn parse_blockstate_json(
 
     if let Some(mp) = val.get("multipart").and_then(|v| v.as_array()) {
         for part in mp {
-            if first_model.is_none() {
-                if let Some(app) = part.get("apply") {
+            if first_model.is_none()
+                && let Some(app) = part.get("apply") {
                     first_model = extract_model(app);
                 }
-            }
             if let Some(when) = part.get("when").and_then(|w| w.as_object()) {
                 for (k, v) in when {
                     if k == "OR" || k == "AND" {
@@ -457,9 +455,9 @@ fn parse_blockstate_json(
         let has_false = vals.contains("false");
         if has_true && !has_false && vals.len() == 1 {
             vals.insert("false".to_string());
-        } else if (vals.contains("low") || vals.contains("tall")) && !vals.contains("none") {
-            vals.insert("none".to_string());
-        } else if (vals.contains("chain") || vals.contains("other_post")) && !vals.contains("none") {
+        } else if (vals.contains("low") || vals.contains("tall") || vals.contains("chain") || vals.contains("other_post"))
+            && !vals.contains("none")
+        {
             vals.insert("none".to_string());
         }
     }
@@ -484,11 +482,11 @@ fn infer_shape_hint(
         && props.contains_key("west");
     let has_wall_vals = props
         .get("north")
-        .map_or(false, |v| v.iter().any(|s| s == "low" || s == "tall"));
+        .is_some_and(|v| v.iter().any(|s| s == "low" || s == "tall"));
     let has_stair_shape = props.contains_key("facing")
         && props
             .get("shape")
-            .map_or(false, |v| v.iter().any(|s| s == "inner_left") && v.iter().any(|s| s == "outer_left"));
+            .is_some_and(|v| v.iter().any(|s| s == "inner_left") && v.iter().any(|s| s == "outer_left"));
 
     if local.ends_with("_stairs") || all_p.contains("stairs") || (has_stair_shape && (local.contains("roof") || all_p.contains("roof"))) {
         "stairs".into()
@@ -553,12 +551,12 @@ fn color_bucket_matches(rgb: [u8; 3], bucket: &str) -> bool {
     let sat = if max_c > 1.0 { (max_c - min_c) / max_c } else { 0.0 };
     match bucket.trim().to_lowercase().as_str() {
         "white" | "light" | "pale" => lum >= 185.0 && sat < 0.25,
-        "gray" | "grey" | "stone" => lum >= 75.0 && lum < 185.0 && sat < 0.22,
+        "gray" | "grey" | "stone" => (75.0..185.0).contains(&lum) && sat < 0.22,
         "dark" | "black" => lum < 75.0,
         "red" | "crimson" => r > g * 1.25 && r > b * 1.25 && r >= 80.0,
         "orange" | "copper" => r > 130.0 && g >= 65.0 && g < r * 0.85 && b < g * 0.75,
         "yellow" | "gold" | "brass" => r > 140.0 && g > 120.0 && b < g * 0.72 && (r - g).abs() < 65.0,
-        "brown" | "wood" => r > g && g >= b && lum >= 45.0 && lum < 155.0 && sat >= 0.18,
+        "brown" | "wood" => r > g && g >= b && (45.0..155.0).contains(&lum) && sat >= 0.18,
         "green" => g > r * 1.1 && g > b * 1.1 && g >= 60.0,
         "cyan" | "teal" | "turquoise" => g > r * 1.15 && b > r * 1.15 && (g - b).abs() < 60.0,
         "blue" => b > r * 1.2 && b > g * 1.05 && b >= 70.0,
@@ -1147,29 +1145,26 @@ impl ModRegistry {
                     4 * 1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                ) {
-                    if let Ok(v) = serde_json::from_str::<Value>(&s) {
+                )
+                    && let Ok(v) = serde_json::from_str::<Value>(&s) {
                         loaders_seen.insert("fabric".into());
                         if loader == "resource" {
                             loader = "fabric".into();
                         }
-                        if mod_id.is_none() {
-                            if let Some(id) = v.get("id").and_then(|x| x.as_str()) {
+                        if mod_id.is_none()
+                            && let Some(id) = v.get("id").and_then(|x| x.as_str()) {
                                 mod_id = Some(id.to_lowercase());
                             }
-                        }
-                        if mod_name.is_none() {
-                            if let Some(nm) = v.get("name").and_then(|x| x.as_str()) {
+                        if mod_name.is_none()
+                            && let Some(nm) = v.get("name").and_then(|x| x.as_str()) {
                                 mod_name = Some(nm.to_string());
                             }
-                        }
-                        if mod_ver.is_none() {
-                            if let Some(vr) = v.get("version").and_then(|x| x.as_str()) {
+                        if mod_ver.is_none()
+                            && let Some(vr) = v.get("version").and_then(|x| x.as_str()) {
                                 mod_ver = Some(vr.to_string());
                             }
-                        }
-                        if mc_ver_range.is_empty() {
-                            if let Some(dep_mc) = v.get("depends").and_then(|d| d.get("minecraft")) {
+                        if mc_ver_range.is_empty()
+                            && let Some(dep_mc) = v.get("depends").and_then(|d| d.get("minecraft")) {
                                 if let Some(ms) = dep_mc.as_str() {
                                     mc_ver_range = ms.to_string();
                                 } else if let Some(arr) = dep_mc.as_array() {
@@ -1177,9 +1172,7 @@ impl ModRegistry {
                                     mc_ver_range = joined.join(" ");
                                 }
                             }
-                        }
                     }
-                }
                 continue;
             }
             if name == "quilt.mod.json" {
@@ -1188,8 +1181,8 @@ impl ModRegistry {
                     4 * 1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                ) {
-                    if let Ok(v) = serde_json::from_str::<Value>(&s) {
+                )
+                    && let Ok(v) = serde_json::from_str::<Value>(&s) {
                         loaders_seen.insert("quilt".into());
                         if loader == "resource" {
                             loader = "quilt".into();
@@ -1210,7 +1203,6 @@ impl ModRegistry {
                             }
                         }
                     }
-                }
                 continue;
             }
             if name == "META-INF/neoforge.mods.toml" || name == "META-INF/mods.toml" {
@@ -1228,11 +1220,10 @@ impl ModRegistry {
                     if mod_id.is_none() && id.is_some() { mod_id = id.map(|x| x.to_lowercase()); }
                     if mod_name.is_none() && nm.is_some() { mod_name = nm; }
                     if mod_ver.is_none() && vr.is_some() { mod_ver = vr; }
-                    if mc_ver_range.is_empty() {
-                        if let Some(r) = mcr {
+                    if mc_ver_range.is_empty()
+                        && let Some(r) = mcr {
                             mc_ver_range = r;
                         }
-                    }
                 }
                 continue;
             }
@@ -1256,15 +1247,15 @@ impl ModRegistry {
                     .and_then(|s| s.to_str())
                     .unwrap_or("")
                     .to_lowercase();
-                if !tag_name.is_empty() {
-                    if let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
+                if !tag_name.is_empty()
+                    && let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
                         &mut file,
                         4 * 1024 * 1024,
                         &mut zip_total_bytes,
                         crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                    ) {
-                        if let Ok(v) = serde_json::from_str::<Value>(&s) {
-                            if let Some(arr) = v.get("values").and_then(|x| x.as_array()) {
+                    )
+                        && let Ok(v) = serde_json::from_str::<Value>(&s)
+                            && let Some(arr) = v.get("values").and_then(|x| x.as_array()) {
                                 for item in arr {
                                     let id_s = item
                                         .as_str()
@@ -1275,9 +1266,6 @@ impl ModRegistry {
                                     }
                                 }
                             }
-                        }
-                    }
-                }
                 continue;
             }
 
@@ -1302,8 +1290,8 @@ impl ModRegistry {
                     16 * 1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                ) {
-                    if let Ok(map) = serde_json::from_str::<HashMap<String, Value>>(&s) {
+                )
+                    && let Ok(map) = serde_json::from_str::<HashMap<String, Value>>(&s) {
                         let dst = if sub.ends_with("zh_cn.json") { &mut lang_zh } else { &mut lang_en };
                         for (k, v) in map {
                             if let Some(st) = v.as_str() {
@@ -1311,7 +1299,6 @@ impl ModRegistry {
                             }
                         }
                     }
-                }
                 continue;
             }
 
@@ -1336,11 +1323,10 @@ impl ModRegistry {
                     4 * 1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                ) {
-                    if let Ok(v) = serde_json::from_str::<Value>(&s) {
+                )
+                    && let Ok(v) = serde_json::from_str::<Value>(&s) {
                         model_files.insert(format!("{}:{}", ns.to_lowercase(), m_rel.to_lowercase()), v);
                     }
-                }
                 continue;
             }
 
@@ -1367,8 +1353,8 @@ impl ModRegistry {
                     || low.starts_with("map/")
                     || low.starts_with("painting/")
                     || low.starts_with("trims/");
-                if !skip {
-                    if let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
+                if !skip
+                    && let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
                         &mut file,
                         8 * 1024 * 1024,
                         &mut zip_total_bytes,
@@ -1376,20 +1362,19 @@ impl ModRegistry {
                     ) {
                         tex_files.insert(format!("{}:{}", ns.to_lowercase(), low), buf);
                     }
-                }
                 continue;
             }
 
             // 7. Custom descriptor JSONs (e.g. Decocraft `lighting.json`, `medieval.json`, `shops.json`, `beds.json`)
-            if !sub.contains('/') && sub.ends_with(".json") && sub != "groups.json" && sub != "bbs.json" && sub != "sounds.json" {
-                if let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
+            if !sub.contains('/') && sub.ends_with(".json") && sub != "groups.json" && sub != "bbs.json" && sub != "sounds.json"
+                && let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
                     &mut file,
                     8 * 1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                ) {
-                    if let Ok(v) = serde_json::from_str::<Value>(&s) {
-                        if let Some(arr) = v.get("models").and_then(|x| x.as_array()) {
+                )
+                    && let Ok(v) = serde_json::from_str::<Value>(&s)
+                        && let Some(arr) = v.get("models").and_then(|x| x.as_array()) {
                             let file_cat = sub.trim_end_matches(".json").to_lowercase();
                             for item in arr {
                                 let ref_name = item
@@ -1417,9 +1402,6 @@ impl ModRegistry {
                                 }
                             }
                         }
-                    }
-                }
-            }
         }
 
         if blockstate_files.is_empty() {
@@ -1493,12 +1475,11 @@ impl ModRegistry {
                         custom_loader = true;
                     }
                 }
-                if material_ref.is_none() {
-                    if let Some(mat) = mval.get("material").and_then(|x| x.as_str()) {
+                if material_ref.is_none()
+                    && let Some(mat) = mval.get("material").and_then(|x| x.as_str()) {
                         let (mns, mp) = normalize_res_loc(mat, start_ns);
                         material_ref = Some(format!("{}:{}", mns, mp));
                     }
-                }
                 if let Some(txs) = mval.get("textures").and_then(|x| x.as_object()) {
                     for (k, v) in txs {
                         if let Some(vs) = v.as_str() {
@@ -1550,11 +1531,10 @@ impl ModRegistry {
                     }
                 }
                 for k in merged.keys() {
-                    if k != "particle" {
-                        if let Some(r) = deref(k) {
+                    if k != "particle"
+                        && let Some(r) = deref(k) {
                             return Some(r);
                         }
-                    }
                 }
                 deref("particle")
             };
@@ -1675,23 +1655,21 @@ impl ModRegistry {
                     needed_tex.entry(tk.clone()).or_insert(p.is_icon_tex);
                 }
             }
-            for rm_opt in &p.raw_models {
-                if let Some(rm) = rm_opt {
-                    for el in &rm.elements {
-                        for f in el.faces.iter().flatten() {
-                            if !f.tex_key.starts_with("minecraft:")
-                                && !self.tex_key_to_tile.contains_key(&f.tex_key)
-                                && tex_files.contains_key(&f.tex_key)
-                            {
-                                needed_tex.entry(f.tex_key.clone()).or_insert(false);
-                            }
+            for rm in p.raw_models.iter().flatten() {
+                for el in &rm.elements {
+                    for f in el.faces.iter().flatten() {
+                        if !f.tex_key.starts_with("minecraft:")
+                            && !self.tex_key_to_tile.contains_key(&f.tex_key)
+                            && tex_files.contains_key(&f.tex_key)
+                        {
+                            needed_tex.entry(f.tex_key.clone()).or_insert(false);
                         }
                     }
                 }
             }
         }
         let needed_vec: Vec<(String, bool)> = needed_tex.into_iter().collect();
-        let decoded: Vec<(String, [u8; 1024], [u8; 3], bool, bool, Option<image::RgbaImage>, Option<crate::anim_tex::RawAnimStrip>)> = needed_vec
+        let decoded: Vec<_> = needed_vec
             .par_iter()
             .filter_map(|(tk, is_icon)| {
                 let raw = tex_files.get(tk)?;
@@ -1736,7 +1714,7 @@ impl ModRegistry {
             .unwrap_or((1, 1, 1, [145, 145, 145]));
 
         let mut tile_rgb_cache: HashMap<u16, [u8; 3]> = HashMap::new();
-        for (_, &(tidx, rgb, _, _)) in &decoded_meta {
+        for &(tidx, rgb, _, _) in decoded_meta.values() {
             tile_rgb_cache.insert(tidx, rgb);
         }
 
@@ -1750,26 +1728,24 @@ impl ModRegistry {
             if let Some(&(t, s, _, rgb)) = vanilla_tiles.get(short) {
                 return Some((s.max(t), rgb, is_cut, is_semi));
             }
-            if let Some(stem) = short.strip_suffix("_top").or_else(|| short.strip_suffix("_end")) {
-                if let Some(&(t, _, _, rgb)) = vanilla_tiles.get(stem) {
+            if let Some(stem) = short.strip_suffix("_top").or_else(|| short.strip_suffix("_end"))
+                && let Some(&(t, _, _, rgb)) = vanilla_tiles.get(stem) {
                     return Some((t, rgb, is_cut, is_semi));
                 }
-            }
-            if let Some(stem) = short.strip_suffix("_bottom") {
-                if let Some(&(_, _, b, rgb)) = vanilla_tiles.get(stem) {
+            if let Some(stem) = short.strip_suffix("_bottom")
+                && let Some(&(_, _, b, rgb)) = vanilla_tiles.get(stem) {
                     return Some((b, rgb, is_cut, is_semi));
                 }
-            }
-            if let Some(stem) = short.strip_suffix("_side").or_else(|| short.strip_suffix("_front")) {
-                if let Some(&(_, s, _, rgb)) = vanilla_tiles.get(stem) {
+            if let Some(stem) = short.strip_suffix("_side").or_else(|| short.strip_suffix("_front"))
+                && let Some(&(_, s, _, rgb)) = vanilla_tiles.get(stem) {
                     return Some((s, rgb, is_cut, is_semi));
                 }
-            }
             None
         };
 
         // Deduplicated high-res (>=32px) UV sprite-sheet sub-tile crop cache (capped safely to avoid atlas bloat!)
-        let mut subtile_cache: HashMap<(String, u16, u16, u16, u16), (u16, bool, bool)> = HashMap::new();
+        type SubtileCropKey = (String, u16, u16, u16, u16);
+        let mut subtile_cache: HashMap<SubtileCropKey, (u16, bool, bool)> = HashMap::new();
         let mut subtile_crops_added = 0usize;
 
         // Phase D: Compile 3D models (with hi-res UV sub-tile cropping) & register all ModBlockEntry records!
@@ -1789,11 +1765,10 @@ impl ModRegistry {
                         let rgb = tile_rgb_cache.get(&tidx).copied().unwrap_or([150, 150, 150]);
                         return (tidx, rgb, false, false);
                     }
-                    if let Some(mc_rest) = tk.strip_prefix("minecraft:") {
-                        if let Some(hit) = resolve_vanilla_tex(vanilla_tiles, mc_rest) {
+                    if let Some(mc_rest) = tk.strip_prefix("minecraft:")
+                        && let Some(hit) = resolve_vanilla_tex(vanilla_tiles, mc_rest) {
                             return hit;
                         }
-                    }
                 }
                 (fallback_tile.1, fallback_tile.3, false, false)
             };
@@ -2277,11 +2252,10 @@ impl ModRegistry {
 
         let mut matched: Vec<&ModBlockEntry> = Vec::new();
         for b in self.blocks.values() {
-            if let Some(ref ns) = ns_f {
-                if &b.namespace != ns && &b.mod_id != ns {
+            if let Some(ref ns) = ns_f
+                && &b.namespace != ns && &b.mod_id != ns {
                     continue;
                 }
-            }
             if let Some(ref sf) = shape_f {
                 let ok = match sf.as_str() {
                     "emissive" | "light" => b.emissive,
@@ -2293,11 +2267,10 @@ impl ModRegistry {
                     continue;
                 }
             }
-            if let Some(ref cf) = color_f {
-                if !color_bucket_matches(b.rgb, cf) {
+            if let Some(ref cf) = color_f
+                && !color_bucket_matches(b.rgb, cf) {
                     continue;
                 }
-            }
             if !q_tokens.is_empty() {
                 let hay = format!(
                     "{} {} {} {}",
@@ -2372,7 +2345,7 @@ impl ModRegistry {
             let mut sum_y = 0.0f32;
             let mut sum_y2 = 0.0f32;
             let mut opaque_n = 0u32;
-            for px in tile.chunks_exact(4) {
+            for px in tile.as_chunks::<4>().0 {
                 if px[3] >= 128 {
                     let y = 0.299 * px[0] as f32 + 0.587 * px[1] as f32 + 0.114 * px[2] as f32;
                     sum_y += y;
@@ -2476,7 +2449,7 @@ mod tests {
 
     fn make_solid_png(r: u8, g: u8, b: u8, a: u8) -> Vec<u8> {
         let mut rgba = vec![0u8; 16 * 16 * 4];
-        for px in rgba.chunks_exact_mut(4) {
+        for px in rgba.as_chunks_mut::<4>().0 {
             px[0] = r; px[1] = g; px[2] = b; px[3] = a;
         }
         let mut out = Vec::new();

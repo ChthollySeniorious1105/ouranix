@@ -146,15 +146,14 @@ fn parse_points(v: &Value, key: &str) -> Vec<[f32; 3]> {
     let mut out = Vec::new();
     if let Some(arr) = v.get(key).and_then(|x| x.as_array()) {
         for item in arr {
-            if let Some(a) = item.as_array() {
-                if a.len() >= 3 {
+            if let Some(a) = item.as_array()
+                && a.len() >= 3 {
                     out.push([
                         a[0].as_f64().unwrap_or(0.0) as f32,
                         a[1].as_f64().unwrap_or(64.0) as f32,
                         a[2].as_f64().unwrap_or(0.0) as f32,
                     ]);
                 }
-            }
         }
     }
     out
@@ -212,8 +211,8 @@ fn eval_catmull_rom(pts: &[[f32; 3]], t_global: f32) -> [f32; 3] {
 /// --------------------------------------------------------------------------
 pub fn op_sculpt_curve(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)>, String> {
     // Custom 3D Cross-Section Path Loft / Extrude mode when `loft_bounds: [x0,y0,z0,x1,y1,z1]` is provided!
-    if let Some(arr) = args.get("loft_bounds").and_then(|v| v.as_array()) {
-        if arr.len() >= 6 {
+    if let Some(arr) = args.get("loft_bounds").and_then(|v| v.as_array())
+        && arr.len() >= 6 {
             let bounds = [
                 arr[0].as_i64().unwrap_or(0) as i32,
                 arr[1].as_i64().unwrap_or(64) as i32,
@@ -236,7 +235,6 @@ pub fn op_sculpt_curve(world: &mut World, args: &Value) -> Result<HashSet<(i32, 
             let (_, dirty) = crate::sculpt_tools::apply_path_loft(world, &req)?;
             return Ok(dirty);
         }
-    }
 
     let curve_type = j_str(args, "curve_type", "catmull_rom").to_lowercase();
     let cross_section = j_str(args, "cross_section", "circle").to_lowercase();
@@ -859,15 +857,14 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
                     let mut chosen = 0u16;
                     for &[ox, oy, oz] in &SUB_OFFSETS[1..] {
                         let sp = inv_rot(wx as f32 + ox, wy as f32 + oy, wz as f32 + oz);
-                        if let Some(id) = eval_local(sp[0], sp[1], sp[2]) {
-                            if id != 0 {
+                        if let Some(id) = eval_local(sp[0], sp[1], sp[2])
+                            && id != 0 {
                                 solid_hits += 1;
                                 // Prefer structural trim/wall/roof over glass on seam overlaps
                                 if chosen == 0 || id == b_trim || (chosen == b_win && id != b_win) {
                                     chosen = id;
                                 }
                             }
-                        }
                     }
                     // 2+ sub-samples hitting solid guarantees continuous 6-connected angled wall/roof!
                     if solid_hits >= 2 {
@@ -1767,8 +1764,8 @@ pub fn op_eval_sculpt(
 
     // Check region lock bounds & commit atomically inside ONE Undo transaction!
     let mut w = world_arc.write();
-    if let Some(agent) = caller_agent {
-        if !agent.is_empty() && !w.region_locks.is_empty() {
+    if let Some(agent) = caller_agent
+        && !agent.is_empty() && !w.region_locks.is_empty() {
             // Compute XZ span of script commands
             let mut min_x = i32::MAX;
             let mut max_x = i32::MIN;
@@ -1825,7 +1822,6 @@ pub fn op_eval_sculpt(
                 }
             }
         }
-    }
 
     let cmd_count = cmds.len();
     if subvoxel_scale > 1 {
@@ -2218,15 +2214,15 @@ pub fn claim_region(world: &mut World, args: &Value, now_ts: u64) -> Result<Regi
     Ok(lock)
 }
 
-/// --------------------------------------------------------------------------
-/// v0.4.1 Surgical Tools:
-///   1) `ouranix_replace_blocks` — Region/sphere/world material swap & weathering
-///      with automatic blockstate property preservation (stairs/slabs/logs/walls).
-///   2) `ouranix_inspect_region` — 3D reader & auditor (`palette_stats`, `blocks`,
-///      `slice_2d` ASCII cross-section, and `audit_floating` 3D BFS debris detector).
-///   3) `ouranix_set_block_entity` — MC 1.21.11 signs, heraldry banners, chests,
-///      barrels, chiseled bookshelves (auto-syncing slot_N_occupied), shelves & beacons.
-/// --------------------------------------------------------------------------
+// --------------------------------------------------------------------------
+// v0.4.1 Surgical Tools:
+//   1) `ouranix_replace_blocks` — Region/sphere/world material swap & weathering
+//      with automatic blockstate property preservation (stairs/slabs/logs/walls).
+//   2) `ouranix_inspect_region` — 3D reader & auditor (`palette_stats`, `blocks`,
+//      `slice_2d` ASCII cross-section, and `audit_floating` 3D BFS debris detector).
+//   3) `ouranix_set_block_entity` — MC 1.21.11 signs, heraldry banners, chests,
+//      barrels, chiseled bookshelves (auto-syncing slot_N_occupied), shelves & beacons.
+// --------------------------------------------------------------------------
 
 #[inline]
 fn hash3(x: i32, y: i32, z: i32, seed: u32) -> f32 {
@@ -2361,11 +2357,7 @@ fn parse_bounds_args(world: &World, args: &Value) -> Result<(i32, i32, i32, i32,
         let z0 = j_i32(args, "z0", -32);
         let z1 = j_i32(args, "z1", 32);
         Some((x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1), z0.min(z1), z0.max(z1)))
-    } else if let Some(b) = world.info().bounds {
-        Some((b.min_x, b.max_x, b.min_y, b.max_y, b.min_z, b.max_z))
-    } else {
-        None
-    };
+    } else { world.info().bounds.map(|b| (b.min_x, b.max_x, b.min_y, b.max_y, b.min_z, b.max_z)) };
     let (ax0, ax1, ay0, ay1, az0, az1) =
         raw.ok_or_else(|| "World is empty and no bounds (x0..z1) were provided".to_string())?;
     let vol = ((ax1 as i64) - (ax0 as i64) + 1)
@@ -2456,11 +2448,10 @@ pub fn op_replace_blocks(
             Some(Value::String(s)) if !s.trim().is_empty() && s.trim() != "*" => from_list.push(s.trim().to_string()),
             Some(Value::Array(arr)) => {
                 for it in arr {
-                    if let Some(s) = it.as_str() {
-                        if !s.trim().is_empty() && s.trim() != "*" {
+                    if let Some(s) = it.as_str()
+                        && !s.trim().is_empty() && s.trim() != "*" {
                             from_list.push(s.trim().to_string());
                         }
-                    }
                 }
             }
             _ => {}
@@ -2538,23 +2529,20 @@ pub fn op_replace_blocks(
                 if !s.trim().is_empty() {
                     targets.push((s.trim().to_string(), 1.0));
                 }
-            } else if let Some(obj) = item.as_object() {
-                if let Some(b) = obj.get("block").and_then(|v| v.as_str()) {
+            } else if let Some(obj) = item.as_object()
+                && let Some(b) = obj.get("block").and_then(|v| v.as_str()) {
                     let w = obj.get("weight").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
                     if !b.trim().is_empty() && w > 0.0 {
                         targets.push((b.trim().to_string(), w));
                     }
                 }
-            }
         }
     }
-    if targets.is_empty() {
-        if let Some(to_s) = args.get("to").and_then(|v| v.as_str()) {
-            if !to_s.trim().is_empty() {
+    if targets.is_empty()
+        && let Some(to_s) = args.get("to").and_then(|v| v.as_str())
+            && !to_s.trim().is_empty() {
                 targets.push((to_s.trim().to_string(), 1.0));
             }
-        }
-    }
     if targets.is_empty() {
         return Err("ouranix_replace_blocks requires 'to' (string) or 'to_palette' (array)".into());
     }
@@ -3208,8 +3196,9 @@ pub fn op_inspect_region(
                 bn != "water" && bn != "lava"
             };
 
+            type ConnectedComponent = (bool, Vec<(i32, i32, i32)>);
             let mut visited: HashSet<(i32, i32, i32)> = HashSet::with_capacity(solids.len());
-            let mut comps: Vec<(bool, Vec<(i32, i32, i32)>)> = Vec::new();
+            let mut comps: Vec<ConnectedComponent> = Vec::new();
             let dirs = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
 
             for &start in &solids {
@@ -3246,11 +3235,10 @@ pub fn op_inspect_region(
             }
 
             // Treat the single largest connected component as grounded anchor (works even for sky islands!)
-            if largest_is_grounded && !comps.is_empty() {
-                if let Some((best_i, _)) = comps.iter().enumerate().max_by_key(|(_, c)| c.1.len()) {
+            if largest_is_grounded && !comps.is_empty()
+                && let Some((best_i, _)) = comps.iter().enumerate().max_by_key(|(_, c)| c.1.len()) {
                     comps[best_i].0 = true;
                 }
-            }
 
             let mut floating_clusters: Vec<Value> = Vec::new();
             let mut floating_voxels = 0usize;
@@ -3323,11 +3311,10 @@ pub fn op_inspect_region(
                 let start = spec.find('[')?;
                 let inner = spec[start + 1..].trim_end_matches(']');
                 for kv in inner.split(',') {
-                    if let Some(eq) = kv.find('=') {
-                        if kv[..eq].trim() == key {
+                    if let Some(eq) = kv.find('=')
+                        && kv[..eq].trim() == key {
                             return Some(kv[eq + 1..].trim());
                         }
-                    }
                 }
                 None
             }
@@ -3425,17 +3412,15 @@ pub fn op_inspect_region(
                                     let half = prop_val(spec, "half").unwrap_or("lower");
                                     if half == "lower" {
                                         let abv = world.palette.vis(world.get_id(wx, wy + 1, wz));
-                                        if !abv.base_name.ends_with("_door")
-                                            || prop_val(&abv.full_spec, "half") != Some("upper")
-                                        {
-                                            if incomplete_doors.len() < MAX_PER_CAT {
+                                        if (!abv.base_name.ends_with("_door")
+                                            || prop_val(&abv.full_spec, "half") != Some("upper"))
+                                            && incomplete_doors.len() < MAX_PER_CAT {
                                                 incomplete_doors.push(serde_json::json!({
                                                     "pos": [wx, wy, wz],
                                                     "block": spec,
                                                     "reason": "lower door missing matching half=upper above"
                                                 }));
                                             }
-                                        }
                                         let facing = prop_val(spec, "facing").unwrap_or("north");
                                         let (bdx, bdz) = back_dir(facing);
                                         let front_blocked = world.palette.vis(world.get_id(wx - bdx, wy, wz - bdz)).is_full_cube
@@ -3451,15 +3436,14 @@ pub fn op_inspect_region(
                                         }
                                     } else if half == "upper" {
                                         let blw = world.palette.vis(world.get_id(wx, wy - 1, wz));
-                                        if !blw.base_name.ends_with("_door") {
-                                            if incomplete_doors.len() < MAX_PER_CAT {
+                                        if !blw.base_name.ends_with("_door")
+                                            && incomplete_doors.len() < MAX_PER_CAT {
                                                 incomplete_doors.push(serde_json::json!({
                                                     "pos": [wx, wy, wz],
                                                     "block": spec,
                                                     "reason": "upper door missing half=lower below"
                                                 }));
                                             }
-                                        }
                                     }
                                 }
 
@@ -3512,15 +3496,14 @@ pub fn op_inspect_region(
                                                 "reason": "hanging=true lantern has air above"
                                             }));
                                         }
-                                    } else if !hanging && is_air_or_water(world, wx, wy - 1, wz) {
-                                        if unsupported_decor.len() < MAX_PER_CAT {
+                                    } else if !hanging && is_air_or_water(world, wx, wy - 1, wz)
+                                        && unsupported_decor.len() < MAX_PER_CAT {
                                             unsupported_decor.push(serde_json::json!({
                                                 "pos": [wx, wy, wz],
                                                 "block": spec,
                                                 "reason": "standing lantern has air below (set hanging=true or place support)"
                                             }));
                                         }
-                                    }
                                 } else if base.ends_with("_hanging_sign") && !base.ends_with("_wall_hanging_sign") {
                                     if is_air_or_water(world, wx, wy + 1, wz) && unsupported_decor.len() < MAX_PER_CAT {
                                         unsupported_decor.push(serde_json::json!({
@@ -3574,8 +3557,8 @@ pub fn op_inspect_region(
                                 }
 
                                 // 5. Unjoined perpendicular stair corners (hint to run ouranix_resolve_world)
-                                if let crate::palette::BlockShape::Stair { facing, top, shape_kind } = vis.shape {
-                                    if shape_kind == 0 && unjoined_stair_corners.len() < MAX_PER_CAT {
+                                if let crate::palette::BlockShape::Stair { facing, top, shape_kind } = vis.shape
+                                    && shape_kind == 0 && unjoined_stair_corners.len() < MAX_PER_CAT {
                                         let (fdx, fdz) = match facing {
                                             0 => (0, -1),
                                             1 => (0, 1),
@@ -3598,7 +3581,6 @@ pub fn op_inspect_region(
                                             }));
                                         }
                                     }
-                                }
                             }
                         }
                     }
@@ -3730,11 +3712,10 @@ fn extract_facing(full_spec: &str) -> String {
     if let Some(br) = full_spec.find('[') {
         let inner = full_spec[br + 1..].trim_end_matches(']');
         for kv in inner.split(',') {
-            if let Some(rest) = kv.trim().strip_prefix("facing=") {
-                if matches!(rest, "north" | "south" | "east" | "west") {
+            if let Some(rest) = kv.trim().strip_prefix("facing=")
+                && matches!(rest, "north" | "south" | "east" | "west") {
                     return rest.to_string();
                 }
-            }
         }
     }
     "north".to_string()
@@ -4297,7 +4278,7 @@ pub fn op_survey_map(world: &World, args: &Value) -> Result<Value, String> {
             }
         }
     }
-    cand_peaks.sort_by(|a, b| b.0.cmp(&a.0));
+    cand_peaks.sort_by_key(|b| std::cmp::Reverse(b.0));
     let mut peaks: Vec<Value> = Vec::new();
     let mut chosen_p: Vec<(usize, usize)> = Vec::new();
     for (py, gx, gz) in cand_peaks {
@@ -4466,12 +4447,12 @@ mod tests {
         });
         let (rep, _) = op_inspect_region(&mut w, &args).unwrap();
         assert_eq!(rep["mode"], "audit_micro");
-        assert!(rep["incomplete_doors"].as_array().unwrap().len() >= 1, "Expected incomplete_doors: {}", rep);
-        assert!(rep["blocked_doorways"].as_array().unwrap().len() >= 1, "Expected blocked_doorways: {}", rep);
-        assert!(rep["incomplete_beds"].as_array().unwrap().len() >= 1, "Expected incomplete_beds: {}", rep);
+        assert!(!rep["incomplete_doors"].as_array().unwrap().is_empty(), "Expected incomplete_doors: {}", rep);
+        assert!(!rep["blocked_doorways"].as_array().unwrap().is_empty(), "Expected blocked_doorways: {}", rep);
+        assert!(!rep["incomplete_beds"].as_array().unwrap().is_empty(), "Expected incomplete_beds: {}", rep);
         assert!(rep["unsupported_decor"].as_array().unwrap().len() >= 3, "Expected >=3 unsupported_decor: {}", rep);
-        assert!(rep["floating_open_trapdoors"].as_array().unwrap().len() >= 1, "Expected floating_open_trapdoors: {}", rep);
-        assert!(rep["unjoined_stair_corners"].as_array().unwrap().len() >= 1, "Expected unjoined_stair_corners: {}", rep);
+        assert!(!rep["floating_open_trapdoors"].as_array().unwrap().is_empty(), "Expected floating_open_trapdoors: {}", rep);
+        assert!(!rep["unjoined_stair_corners"].as_array().unwrap().is_empty(), "Expected unjoined_stair_corners: {}", rep);
         assert!(rep["sub_voxel_ratio_pct"].as_f64().unwrap() > 0.0);
 
         // 3. Verify GPU WGSL shader compiles cleanly + clip_y cutaway visibly exposes gold floor under red roof!

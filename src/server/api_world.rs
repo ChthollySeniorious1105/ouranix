@@ -55,7 +55,7 @@ pub(super) async fn api_create_workflow(State(st): State<Arc<AppState>>, Json(bo
         .get("id")
         .and_then(|v| v.as_str())
         .filter(|s| !s.trim().is_empty())
-        .map(|s| sanitize_world_id(s))
+        .map(sanitize_world_id)
         .unwrap_or_else(|| {
             let base = sanitize_world_id(&title);
             if base == "default" {
@@ -720,11 +720,10 @@ pub(super) async fn api_studio_render(
     {
         let mut map = st.studio_jobs.write();
         // Keep last 24 jobs in memory
-        if map.len() > 24 {
-            if let Some(oldest) = map.keys().next().cloned() {
+        if map.len() > 24
+            && let Some(oldest) = map.keys().next().cloned() {
                 map.remove(&oldest);
             }
-        }
         map.insert(job_id.clone(), init_status.clone());
     }
 
@@ -1095,8 +1094,9 @@ pub(super) async fn api_arch_build(
 ) -> Response {
     let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
+    type ArchOpOutcome = (String, HashSet<(i32, i32)>, usize);
     let mode = body.get("mode").and_then(|v| v.as_str()).unwrap_or("parametric_roof").trim().to_lowercase();
-    let res: Result<(String, HashSet<(i32, i32)>, usize), String> = {
+    let res: Result<ArchOpOutcome, String> = {
         let mut w = wf.world.write();
         if mode == "rotated" || mode == "build_rotated" {
             crate::ops_geom::op_build_rotated(&mut w, &body).map(|d| ("斜向无破洞构筑".to_string(), d, w.undo_stack.len()))
@@ -1327,8 +1327,8 @@ pub(super) async fn api_paint_resource_pack(
         .map(|s| s.to_string())
         .unwrap_or_else(|| {
             let wf = st.workflows.get_or_create(body.get("world_id").and_then(|v| v.as_str()), None);
-            let ver = wf.world.read().mc_version.as_str().to_string();
-            ver
+            
+            wf.world.read().mc_version.as_str().to_string()
         });
     let mods_arc = st.mods.clone();
     let res = tokio::task::spawn_blocking(move || {

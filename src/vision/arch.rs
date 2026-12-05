@@ -255,13 +255,13 @@ pub(crate) fn analyze_architectural_structure(img: &RgbaImage, geom: &Silhouette
 
     // 2B. Horizontal Edge-Projection (H-Profile) -> Exact Architectural Datum Lines & Y-Table!
     let mut h_prof = vec![0.0f32; fh];
-    for dy in 0..fh {
+    for (dy, slot) in h_prof.iter_mut().enumerate().take(fh) {
         let y = y0 + dy;
         let mut s = 0.0f32;
         for x in x0..x1 {
             s += gy_buf[y * w + x].abs();
         }
-        h_prof[dy] = s / fw as f32;
+        *slot = s / fw as f32;
     }
     // 3-tap smooth
     let mut h_sm = h_prof.clone();
@@ -311,13 +311,13 @@ pub(crate) fn analyze_architectural_structure(img: &RgbaImage, geom: &Silhouette
     let mid_y0 = y0 + (fh * 30 / 100);
     let mid_y1 = (y0 + (fh * 84 / 100)).max(mid_y0 + 2).min(y1);
     let mut v_prof = vec![0.0f32; fw];
-    for dx in 0..fw {
+    for (dx, slot) in v_prof.iter_mut().enumerate().take(fw) {
         let x = x0 + dx;
         let mut s = 0.0f32;
         for y in mid_y0..mid_y1 {
             s += gx_buf[y * w + x].abs();
         }
-        v_prof[dx] = s / (mid_y1 - mid_y0).max(1) as f32;
+        *slot = s / (mid_y1 - mid_y0).max(1) as f32;
     }
     let v_mean = v_prof.iter().sum::<f32>() / fw as f32;
     let v_zero: Vec<f32> = v_prof.iter().map(|&v| v - v_mean).collect();
@@ -604,7 +604,7 @@ pub(crate) fn extract_albedo_paired_band_palette(
     }
     let total = samples.len() as f32;
     let mut clusters: Vec<(usize, [f32; 3])> = counts.into_iter().zip(centers).filter(|(c, _)| *c > 0).collect();
-    clusters.sort_by(|a, b| b.0.cmp(&a.0));
+    clusters.sort_by_key(|b| std::cmp::Reverse(b.0));
     clusters
         .into_iter()
         .map(|(cnt, lab)| {
@@ -635,6 +635,7 @@ pub(crate) fn lighting_profile_json(lp: &LightingProfile) -> Value {
 
 /// Fast 2-stage coarse-to-fine coordinate descent refining `(cam, fov)` against `ref_img`
 /// by maximizing Foreground Silhouette IoU + Edge Overlap on fast low-res renders!
+#[allow(clippy::too_many_arguments)]
 pub fn auto_match_camera_pose(
     world: &World,
     ref_path: &Path,
@@ -836,6 +837,7 @@ pub fn overlay_semantic_diff_on_render(ref_panel: &RgbaImage, ren_panel: &mut Rg
 /// Depth-Unprojected 3D Actionable Repair Radar:
 /// Maps the worst 2D visual errors (COLOR_MISMATCH, EXCESS_MASS, MISSING_MASS) directly through
 /// Ouranix's Z-buffer raycaster into exact 3D world-space `[x0,y0,z0,x1,y1,z1]` fix boxes!
+#[allow(clippy::too_many_arguments)]
 pub fn compute_3d_fix_boxes(
     world: &World,
     ref_panel: &RgbaImage,
@@ -863,12 +865,12 @@ pub fn compute_3d_fix_boxes(
     let gh_u = gh as usize;
 
     for r in 0..3usize {
-        for c in 0..3usize {
+        for (c, &col_ch) in cols.iter().enumerate() {
             let x0 = (gw_u * c) / 3;
             let x1 = (gw_u * (c + 1)) / 3;
             let y0 = (gh_u * r) / 3;
             let y1 = (gh_u * (r + 1)) / 3;
-            let cell_name = format!("{}{}", cols[c], r + 1);
+            let cell_name = format!("{}{}", col_ch, r + 1);
 
             let mut color_pts: Vec<([i32; 3], u16)> = Vec::new();
             let mut color_ref_lab = [0.0f32; 3];
@@ -895,15 +897,14 @@ pub fn compute_3d_fix_boxes(
                         let l1 = rgb_to_oklab([p1[0], p1[1], p1[2]]);
                         let l2 = rgb_to_oklab([p2[0], p2[1], p2[2]]);
                         let d = lab_dist2(l1, l2).sqrt();
-                        if d > 0.14 {
-                            if let Some(hit) = hits[idx] {
+                        if d > 0.14
+                            && let Some(hit) = hits[idx] {
                                 color_pts.push(hit);
                                 color_ref_lab[0] += l1[0];
                                 color_ref_lab[1] += l1[1];
                                 color_ref_lab[2] += l1[2];
                                 color_delta_sum += d;
                             }
-                        }
                     }
                 }
             }
@@ -923,7 +924,7 @@ pub fn compute_3d_fix_boxes(
                     *freq.entry(bn).or_insert(0) += 1;
                 }
                 let mut pairs: Vec<(&str, usize)> = freq.into_iter().collect();
-                pairs.sort_by(|a, b| b.1.cmp(&a.1));
+                pairs.sort_by_key(|b| std::cmp::Reverse(b.1));
                 let top_cur: Vec<String> = pairs.into_iter().take(2).map(|(s, _)| s.to_string()).collect();
                 ([bx0, by0, bz0, bx1, by1, bz1], top_cur)
             };
@@ -1446,6 +1447,8 @@ pub(crate) fn estimate_25d_depth_layers(img: &RgbaImage, geom: &SilhouetteSummar
     })
 }
 
+pub type ColorizedVisualHullOutput = (Vec<([i32; 3], String)>, Vec<u8>, Value);
+
 /// Color-Projected Multi-View Visual Hull:
 /// Projects Albedo-normalized colors from every visible reference view onto the carved 3D Visual Hull surface
 /// and maps each surface voxel directly to its nearest pure-Vanilla MC 1.21.11 architectural block!
@@ -1454,7 +1457,7 @@ pub fn colorize_visual_hull(
     views: &[MultiViewInput],
     voxels: &[[i32; 3]],
     dims: [usize; 3],
-) -> Result<(Vec<([i32; 3], String)>, Vec<u8>, Value), String> {
+) -> Result<ColorizedVisualHullOutput, String> {
     let [dim_w, dim_h, dim_d] = dims;
     if voxels.is_empty() || dim_w == 0 || dim_h == 0 || dim_d == 0 {
         return Err("colorize_visual_hull requires non-empty voxels".into());
@@ -1595,7 +1598,7 @@ pub fn colorize_visual_hull(
     draw_rgb_grid(&mut canvas, pw + 4, dim_d, dim_h, &side_rgb, "2 COLORIZED SIDE HULL");
 
     let mut top_pal: Vec<(String, usize)> = block_counts.into_iter().collect();
-    top_pal.sort_by(|a, b| b.1.cmp(&a.1));
+    top_pal.sort_by_key(|b| std::cmp::Reverse(b.1));
     let pal_json: Vec<Value> = top_pal
         .into_iter()
         .take(12)

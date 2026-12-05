@@ -3,7 +3,7 @@ Standalone End-to-End Smoke Test & MC 1.21.11 Binary NBT Audit for Ouranix Relea
 
 Extracted from `scripts/package_release.py` so packaging stays lean and E2E verification
 can also be invoked independently:
-    python scripts/e2e_release_suite.py --bundle release/Ouranix-v1.2.6-win64-drmfree --version 1.2.6
+    python scripts/e2e_release_suite.py --bundle release/Ouranix-v1.2.6-win64 --version 1.2.6
 """
 
 
@@ -260,7 +260,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.6", port: int =
             )
             return json.loads(urllib.request.urlopen(req, timeout=45).read().decode("utf-8"))
 
-        print("  [DRM-FREE] PASS! Pure unlocked edition out-of-the-box!")
+        print("  [STANDALONE] PASS! Portable release bundle ready out-of-the-box!")
 
         init = mcp("initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "9"}})
         assert init["result"]["serverInfo"]["version"] == expected_ver, f"Expected version {expected_ver}, got {init['result']['serverInfo']}"
@@ -1559,7 +1559,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.6", port: int =
         seed_j = json.loads(r_seed["result"]["content"][0]["text"])
         assert seed_j.get("ok") is True and seed_j.get("installed_count", 0) == 6, f"seed_starter_library failed: {seed_j}"
         print(f"  [L3 STARTER SEEDS] Pre-populated {seed_j['installed_count']} modular 3-level starter assets into release library/!")
-        print(f"  [SMOKE TEST] PASS! Standalone Ouranix v{expected_ver} DRM-Free Edition verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 49 MCP Tools + Static CRT!)")
+        print(f"  [SMOKE TEST] PASS! Standalone Ouranix v{expected_ver} verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 49 MCP Tools + Static CRT!)")
     finally:
         proc.terminate()
         try:

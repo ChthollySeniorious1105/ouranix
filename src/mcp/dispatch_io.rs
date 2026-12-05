@@ -395,8 +395,8 @@ pub(super) async fn dispatch(
                 } else { None }
             });
             let auto_resolve = args.get("auto_resolve").and_then(|v| v.as_bool()).unwrap_or(true);
-            if let Some(sp) = args.get("spawn").and_then(|v| v.as_array()) {
-                if sp.len() == 3 {
+            if let Some(sp) = args.get("spawn").and_then(|v| v.as_array())
+                && sp.len() == 3 {
                     let mut w = wf.world.write();
                     w.spawn = [
                         sp[0].as_i64().unwrap_or(0) as i32,
@@ -404,7 +404,6 @@ pub(super) async fn dispatch(
                         sp[2].as_i64().unwrap_or(0) as i32,
                     ];
                 }
-            }
             if auto_resolve {
                 let (_, dirty) = {
                     let mut w = wf.world.write();
@@ -529,6 +528,46 @@ pub(super) async fn dispatch(
                         "total_stacks": rep.total_stacks,
                         "total_shulker_boxes": rep.total_shulker_boxes
                     }
+                })));
+            }
+            if fmt == "litematic" {
+                let lit_ver_ov = args
+                    .get("litematic_version")
+                    .and_then(|v| v.as_i64())
+                    .map(|n| n as i32);
+                let res = {
+                    let w = wf.world.read();
+                    export_litematic_with_version(&w, bounds_opt, &state.exports_dir, name_ov.as_deref(), ver_ov, lit_ver_ov)?
+                };
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "format": "litematic",
+                    "download_url": format!("/api/download/{}", res.filename),
+                    "result": res
+                })));
+            }
+            if fmt == "schem" {
+                let res = {
+                    let w = wf.world.read();
+                    export_schem_v3(&w, bounds_opt, &state.exports_dir, name_ov.as_deref(), ver_ov)?
+                };
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "format": "schem",
+                    "download_url": format!("/api/download/{}", res.filename),
+                    "result": res
+                })));
+            }
+            if fmt == "schematic" {
+                let res = {
+                    let w = wf.world.read();
+                    export_legacy_schematic(&w, bounds_opt, &state.exports_dir, name_ov.as_deref())?
+                };
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "format": "schematic",
+                    "download_url": format!("/api/download/{}", res.filename),
+                    "result": res
                 })));
             }
             if let Some(patch_dir_s) = args.get("patch_world_dir").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
@@ -810,7 +849,7 @@ pub(super) async fn dispatch(
                     }
                 };
                 let lib_dir = state.library.read().library_dir.clone();
-                let aff = crate::affordance::get_or_build_index(&*m, &state.assets_dir, &lib_dir);
+                let aff = crate::affordance::get_or_build_index(&m, &state.assets_dir, &lib_dir);
                 let eff_scope = scope_arg
                     .map(|s| s.trim().to_lowercase())
                     .unwrap_or_else(|| {
@@ -820,7 +859,7 @@ pub(super) async fn dispatch(
                             "all".to_string()
                         }
                     });
-                if let Some(emb_q) = sem_q.or_else(|| if use_emb { q } else { None }) {
+                if let Some(emb_q) = sem_q.or(if use_emb { q } else { None }) {
                     let mut res = crate::vector_search::semantic_search_affordances(
                         &aff,
                         emb_q,
@@ -869,8 +908,8 @@ pub(super) async fn dispatch(
                     offset: off,
                 };
                 let mut res = crate::affordance::query_affordance_tree(&aff, &aq);
-                if res["total_matched"].as_u64().unwrap_or(0) == 0 {
-                    if let Some(q_str) = q.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                if res["total_matched"].as_u64().unwrap_or(0) == 0
+                    && let Some(q_str) = q.map(|s| s.trim()).filter(|s| !s.is_empty()) {
                         let mut vres = crate::vector_search::semantic_search_affordances(
                             &aff,
                             q_str,
@@ -909,7 +948,6 @@ pub(super) async fn dispatch(
                             res = vres;
                         }
                     }
-                }
                 Ok(text_ok(res))
             } else {
                 let res = m.search_blocks(ns, q, sh, col, lim, off);
@@ -1116,7 +1154,7 @@ pub(super) async fn dispatch(
             let list: Vec<&crate::world::DisplayEntity> = w
                 .display_entities
                 .iter()
-                .filter(|d| tag_f.map_or(true, |t| d.tag == t))
+                .filter(|d| tag_f.is_none_or(|t| d.tag == t))
                 .collect();
             Ok(text_ok(json!({
                 "ok": true,
@@ -1151,20 +1189,17 @@ pub(super) async fn dispatch(
                     w.clear_display_entities()
                 } else {
                     w.retain_display_entities(|d| {
-                        if let Some(tid) = id_f {
-                            if d.id == tid { return false; }
-                        }
-                        if let Some(tg) = tag_f {
-                            if d.tag == tg { return false; }
-                        }
-                        if let Some(b) = bounds_f {
-                            if d.pos[0] >= b[0] && d.pos[0] <= b[3]
+                        if let Some(tid) = id_f
+                            && d.id == tid { return false; }
+                        if let Some(tg) = tag_f
+                            && d.tag == tg { return false; }
+                        if let Some(b) = bounds_f
+                            && d.pos[0] >= b[0] && d.pos[0] <= b[3]
                                 && d.pos[1] >= b[1] && d.pos[1] <= b[4]
                                 && d.pos[2] >= b[2] && d.pos[2] <= b[5]
                             {
                                 return false;
                             }
-                        }
                         true
                     })
                 };

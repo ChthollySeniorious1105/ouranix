@@ -24,10 +24,6 @@ ouranos_config.json
 *.ouranix
 *.ouranos
 
-# Local secrets (never commit)
-/keys/
-*.key
-
 # Python / OS / IDE noise
 __pycache__/
 *.pyc

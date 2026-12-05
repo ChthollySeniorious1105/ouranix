@@ -110,12 +110,12 @@ pub fn fuzz_nbt_bytes(data: &[u8]) {
 
     if payload.len() >= 3 && payload[0] == 10 {
         let nlen = u16::from_be_bytes([payload[1], payload[2]]) as usize;
-        if let Some(next) = 3usize.checked_add(nlen) {
-            if next <= payload.len() {
-                let mut off = next;
-                let mut nodes = 0usize;
-                let _ = walk_nbt_payload(&payload, &mut off, 10, 0, &mut nodes);
-            }
+        if let Some(next) = 3usize.checked_add(nlen)
+            && next <= payload.len()
+        {
+            let mut off = next;
+            let mut nodes = 0usize;
+            let _ = walk_nbt_payload(&payload, &mut off, 10, 0, &mut nodes);
         }
     }
 }

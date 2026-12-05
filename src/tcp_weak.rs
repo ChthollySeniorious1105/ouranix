@@ -98,6 +98,7 @@ fn clear_world_parts(wf_id: &str, world_uid: u64) {
     st.marks.clear();
 }
 
+#[allow(clippy::too_many_arguments)]
 fn record_part(
     wf_id: &str,
     world_uid: u64,
@@ -547,7 +548,7 @@ fn suggest_tcp_op(raw_op: &str) -> Option<String> {
     let mut best: Option<(usize, String)> = None;
     for cand in candidates {
         let d = simple_edit_distance(q_clean, &cand);
-        if best.as_ref().map_or(true, |(bd, _)| d < *bd) {
+        if best.as_ref().is_none_or(|(bd, _)| d < *bd) {
             best = Some((d, cand));
         }
     }
@@ -581,11 +582,10 @@ fn canonicalize_tool_name(raw_op: &str) -> Option<String> {
     } else {
         format!("ouranix_{}", trimmed)
     };
-    if let Some(arr) = tools_manifest().as_array() {
-        if arr.iter().any(|t| t.get("name").and_then(|v| v.as_str()) == Some(with_prefix.as_str())) {
+    if let Some(arr) = tools_manifest().as_array()
+        && arr.iter().any(|t| t.get("name").and_then(|v| v.as_str()) == Some(with_prefix.as_str())) {
             return Some(with_prefix);
         }
-    }
     None
 }
 
@@ -611,6 +611,7 @@ fn is_write_tool(tool: &str) -> bool {
 }
 
 /// Render a fast low-token preview PNG (vanilla | cinematic | parts_color) straight to `exports/` with hash dedup!
+#[allow(clippy::too_many_arguments)]
 fn render_tcp_see(
     state: &Arc<AppState>,
     wf_id: &str,
@@ -858,15 +859,14 @@ fn interpolate_pipe_value(val: &Value, ctx: &HashMap<String, Value>) -> Value {
         Value::String(s) => {
             if let Some(expr) = s.strip_prefix('@') {
                 let mut parts = expr.split('.');
-                if let Some(root) = parts.next() {
-                    if let Some(mut cur) = ctx.get(root) {
+                if let Some(root) = parts.next()
+                    && let Some(mut cur) = ctx.get(root) {
                         for seg in parts {
-                            if let Ok(idx) = seg.parse::<usize>() {
-                                if let Some(arr) = cur.as_array().and_then(|a| a.get(idx)) {
+                            if let Ok(idx) = seg.parse::<usize>()
+                                && let Some(arr) = cur.as_array().and_then(|a| a.get(idx)) {
                                     cur = arr;
                                     continue;
                                 }
-                            }
                             if let Some(next) = cur.get(seg) {
                                 cur = next;
                             } else {
@@ -875,7 +875,6 @@ fn interpolate_pipe_value(val: &Value, ctx: &HashMap<String, Value>) -> Value {
                         }
                         return cur.clone();
                     }
-                }
             }
             val.clone()
         }
@@ -892,6 +891,7 @@ fn interpolate_pipe_value(val: &Value, ctx: &HashMap<String, Value>) -> Value {
 }
 
 /// Extract compact `receipt.v2` envelope from any MCP tool response (`Result<Value, String>`).
+#[allow(clippy::too_many_arguments)]
 fn pack_receipt_v2(
     id: Value,
     op: &str,
@@ -995,11 +995,10 @@ pub async fn handle_tcp_request(
         json!({})
     };
 
-    if let Some(w) = session_world.as_deref() {
-        if let Some(obj) = args.as_object_mut() {
+    if let Some(w) = session_world.as_deref()
+        && let Some(obj) = args.as_object_mut() {
             obj.entry("world_id".to_string()).or_insert_with(|| json!(w));
         }
-    }
 
     let part_id_req = req
         .get("part_id")
@@ -1761,14 +1760,13 @@ pub async fn handle_tcp_request(
 
             let coach = parsed.get("_weak_coach").cloned();
             let mut next_actions = Vec::new();
-            if let Some(ns) = coach.as_ref().and_then(|c| c.get("next_stage")) {
-                if let Some(rt) = ns.get("recommended_tool").and_then(|v| v.as_str()) {
+            if let Some(ns) = coach.as_ref().and_then(|c| c.get("next_stage"))
+                && let Some(rt) = ns.get("recommended_tool").and_then(|v| v.as_str()) {
                     next_actions.push(json!({
                         "op": rt.strip_prefix("ouranix_").unwrap_or(rt),
                         "why": ns.get("objective").and_then(|v| v.as_str()).unwrap_or(""),
                     }));
                 }
-            }
 
             let summary = if let Some(ref pj) = part_json {
                 format!(

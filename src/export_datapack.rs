@@ -91,12 +91,14 @@ fn adapt_block_cmd(full_spec: &str, ver: McVersion) -> String {
     crate::io_guard::sanitize_mc_block_spec(&raw_cmd)
 }
 
+type DatapackVoxelPlan = (Vec<(i32, i32, i32, u16)>, String, [i32; 3]);
+
 /// Collect ordered block placement stream `(x, y, z, block_id)` using TxRecord history OR architectural Y-rise/radial growth.
 fn collect_ordered_placements(
     world: &World,
     bounds: Option<[i32; 6]>,
     requested_order: &str,
-) -> Result<(Vec<(i32, i32, i32, u16)>, String, [i32; 3]), String> {
+) -> Result<DatapackVoxelPlan, String> {
     let info = world.info();
     let wb = info
         .bounds
@@ -355,6 +357,7 @@ fn write_dispatch_tree(
 
 /// Export a pure-vanilla Minecraft Java Auto-Build Animation Datapack (`.zip`),
 /// compatible with MC `1.20.1` (`functions/`), `1.21.1`, `1.21.11`, and `26.3` (`function/`).
+#[allow(clippy::too_many_arguments)]
 pub fn export_build_datapack(
     world: &World,
     exports_dir: &Path,
@@ -376,10 +379,10 @@ pub fn export_build_datapack(
     let mut id_to_cmd: HashMap<u16, String> = HashMap::new();
     id_to_cmd.insert(0, "minecraft:air".to_string());
     for &(_, _, _, id) in &placements {
-        if !id_to_cmd.contains_key(&id) {
+        id_to_cmd.entry(id).or_insert_with(|| {
             let vis = world.palette.vis(id);
-            id_to_cmd.insert(id, adapt_block_cmd(&vis.full_spec, mc_version));
-        }
+            adapt_block_cmd(&vis.full_spec, mc_version)
+        });
     }
 
     // MC 1.20.1 uses plural `functions/`, whereas 1.21.1 / 1.21.11 / 26.3 use singular `function/`!

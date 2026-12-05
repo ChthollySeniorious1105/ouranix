@@ -1,57 +1,9 @@
-#![recursion_limit = "512"]
-
-mod affordance;
-mod anim_tex;
-mod arch_geom;
-mod base_atlas;
-mod botanical;
-mod color_gradient;
-mod custom_heads;
-mod enclosure;
-mod export_blueprint_html;
-mod export_datapack;
-mod export_glb;
-mod export_html;
-mod export_mca;
-mod gpu;
-mod import_world;
-mod interior;
-mod io_guard;
-mod library;
-mod macro_arch;
-mod mapart;
-mod mc_version;
-mod mcp;
-mod mesher;
-mod micro_details;
-mod mod_models;
-mod mods;
-mod morphogen;
-mod ops;
-mod ops_geom;
-mod palette;
-mod plan_terrain;
-mod projects;
-mod raycast;
-mod resolve;
-mod resource_pack;
-mod sculpt_tools;
-mod server;
-mod studio_render;
-mod subvoxel;
-mod tcp_weak;
-mod text_vision;
-mod variants;
-mod vector_search;
-mod vision;
-mod weak_mode;
-mod world;
-
 use clap::{Parser, Subcommand};
-use projects::WorkflowManager;
-use server::{build_router, AppState};
-use std::path::PathBuf;
+use ouranix::projects::WorkflowManager;
+use ouranix::server::{build_router, AppState};
+use ouranix::{base_atlas, gpu, library, mods, server, tcp_weak, weak_mode};
 use parking_lot::RwLock;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
@@ -59,7 +11,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 #[command(
     name = "ouranix",
     version,
-    about = concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " Pro — Cinematic GPU Render Studio Pro Max + MC 1.20.1/1.21.1/1.21.11/26.3 & Litematica v7 + GLB 3D Mesh + Survival BOM + 3D Voxel Brush + Auto-Build Datapack + 49-Tool MCP + Ouranix Studio (Windows & macOS)")
+    about = concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " (AGPL-3.0) — Native Rust + wgpu Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7) 3D Studio, 49-Tool MCP Server, Pure-TCP Engine, and Offline Renderer")
 )]
 struct Cli {
     #[command(subcommand)]
@@ -139,16 +91,14 @@ enum Commands {
 /// ALWAYS prefer `exe.parent()` first so portable release bundles stay 100% self-contained!
 fn resolve_root_dir() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
-        if let Some(p0) = exe.parent() {
-            if p0.join("assets").is_dir() {
+        if let Some(p0) = exe.parent()
+            && p0.join("assets").is_dir() {
                 return p0.to_path_buf();
             }
-        }
-        if let Some(p2) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
-            if p2.join("assets").is_dir() {
+        if let Some(p2) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent())
+            && p2.join("assets").is_dir() {
                 return p2.to_path_buf();
             }
-        }
     }
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
@@ -433,7 +383,7 @@ async fn main() {
                 eprintln!("==========================================================================");
             }
             println!(
-                "Ouranix v{} Source-Available running at http://{}/ (Access: {} | Textures: {} | MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
+                "Ouranix v{} (AGPL-3.0) running at http://{}/ (Access: {} | Textures: {} | MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
                 env!("CARGO_PKG_VERSION"),
                 addr,
                 access_label,
@@ -448,7 +398,10 @@ async fn main() {
                 boot_mod_blocks,
                 boot_lib_count
             );
-            axum::serve(listener, app).await.unwrap();
+            if let Err(e) = axum::serve(listener, app).await {
+                eprintln!("[Ouranix] HTTP server error: {}", e);
+                std::process::exit(1);
+            }
         }
         Commands::Tcp { host, port, world, token, file, cmd } => {
             let tok = token
@@ -466,16 +419,14 @@ async fn main() {
             let mut reader = BufReader::new(tokio::io::stdin());
             let mut stdout = tokio::io::stdout();
             let mut qparts: Vec<String> = Vec::new();
-            if let Some(ref w) = world {
-                if !w.trim().is_empty() {
+            if let Some(ref w) = world
+                && !w.trim().is_empty() {
                     qparts.push(format!("world={}", w.trim()));
                 }
-            }
-            if let Some(ref p) = profile {
-                if !p.trim().is_empty() {
+            if let Some(ref p) = profile
+                && !p.trim().is_empty() {
                     qparts.push(format!("profile={}", p.trim()));
                 }
-            }
             let path = if qparts.is_empty() {
                 "/mcp".to_string()
             } else {
@@ -594,11 +545,10 @@ async fn run_tcp_cli(
         w.write_all(auth_frame.as_bytes()).await.map_err(|e| e.to_string())?;
         w.write_all(b"\n").await.map_err(|e| e.to_string())?;
         w.flush().await.map_err(|e| e.to_string())?;
-        if let Ok(Some(resp)) = r_lines.next_line().await {
-            if !resp.contains("\"ok\":true") {
+        if let Ok(Some(resp)) = r_lines.next_line().await
+            && !resp.contains("\"ok\":true") {
                 return Err(format!("TCP authentication failed: {}", resp));
             }
-        }
     }
 
     let send_one = |raw_line: String| {
@@ -610,11 +560,10 @@ async fn run_tcp_cli(
             }
             let payload = if let Some(ref wid) = world_opt {
                 if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(trimmed) {
-                    if let Some(obj) = v.as_object_mut() {
-                        if !obj.contains_key("world") {
+                    if let Some(obj) = v.as_object_mut()
+                        && !obj.contains_key("world") {
                             obj.insert("world".to_string(), serde_json::Value::String(wid.clone()));
                         }
-                    }
                     v.to_string()
                 } else {
                     trimmed.to_string()

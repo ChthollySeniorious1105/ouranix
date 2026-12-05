@@ -56,8 +56,8 @@ pub(super) fn check_agent_region_for_args(w: &World, args: &Value) -> Result<(),
         let mut z0 = i32::MAX;
         let mut z1 = i32::MIN;
         for p in pts {
-            if let Some(a) = p.as_array() {
-                if a.len() >= 3 {
+            if let Some(a) = p.as_array()
+                && a.len() >= 3 {
                     let x = a[0].as_f64().unwrap_or(0.0) as i32;
                     let z = a[2].as_f64().unwrap_or(0.0) as i32;
                     x0 = x0.min(x);
@@ -65,7 +65,6 @@ pub(super) fn check_agent_region_for_args(w: &World, args: &Value) -> Result<(),
                     z0 = z0.min(z);
                     z1 = z1.max(z);
                 }
-            }
         }
         if x0 <= x1 { Some((x0, x1, z0, z1)) } else { None }
     } else if let Some(blks) = args.get("blocks").and_then(|v| v.as_array()) {
@@ -164,11 +163,10 @@ pub(super) fn check_agent_region_for_args(w: &World, args: &Value) -> Result<(),
         None
     };
 
-    if let Some((x0, x1, z0, z1)) = bounds_opt {
-        if let Some(err) = w.check_region_conflict(Some(agent), x0, x1, z0, z1) {
+    if let Some((x0, x1, z0, z1)) = bounds_opt
+        && let Some(err) = w.check_region_conflict(Some(agent), x0, x1, z0, z1) {
             return Err(err);
         }
-    }
     Ok(())
 }
 
@@ -358,17 +356,13 @@ fn capture_args_signature(args: &Value) -> String {
         }
         _ => args.clone(),
     };
-    if let Some(cmp) = args.get("compare_image").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
-        if let Ok(md) = fs::metadata(cmp) {
-            if let Ok(mt) = md.modified() {
-                if let Ok(dur) = mt.duration_since(UNIX_EPOCH) {
-                    if let Some(obj) = cleaned.as_object_mut() {
+    if let Some(cmp) = args.get("compare_image").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+        && let Ok(md) = fs::metadata(cmp)
+            && let Ok(mt) = md.modified()
+                && let Ok(dur) = mt.duration_since(UNIX_EPOCH)
+                    && let Some(obj) = cleaned.as_object_mut() {
                         obj.insert("__compare_mtime_ns".to_string(), json!(dur.as_nanos().to_string()));
                     }
-                }
-            }
-        }
-    }
     serde_json::to_string(&canonicalize_json(&cleaned)).unwrap_or_default()
 }
 
@@ -393,11 +387,10 @@ fn check_capture_dedup(
     let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::new()));
     let guard = cache.lock();
     let st = guard.get(&wf.id)?;
-    if st.world_uid == uid && st.revision == rev && st.atlas_ptr == atlas_ptr && st.atlas_px == atlas_px {
-        if let Some((_, saved)) = st.entries.iter().find(|(k, _)| k == &sig) {
+    if st.world_uid == uid && st.revision == rev && st.atlas_ptr == atlas_ptr && st.atlas_px == atlas_px
+        && let Some((_, saved)) = st.entries.iter().find(|(k, _)| k == &sig) {
             return Some((wf.id.clone(), rev, saved.clone()));
         }
-    }
     None
 }
 
@@ -645,8 +638,8 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
                 );
             }
         }
-        "ouranix_inspect_region" => {
-            if !obj.contains_key("mode") {
+        "ouranix_inspect_region"
+            if !obj.contains_key("mode") => {
                 let bad: Vec<&str> = ["action", "type", "audit", "kind"]
                     .into_iter()
                     .filter(|k| obj.contains_key(*k))
@@ -658,7 +651,6 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
                     ));
                 }
             }
-        }
         _ => {}
     }
     Ok(())
@@ -669,8 +661,8 @@ fn enrich_tool_error(tool: &str, err: String) -> String {
         return err;
     }
     let manifest = tools_manifest();
-    if let Some(arr) = manifest.as_array() {
-        if let Some(tdef) = arr.iter().find(|t| t.get("name").and_then(|v| v.as_str()) == Some(tool)) {
+    if let Some(arr) = manifest.as_array()
+        && let Some(tdef) = arr.iter().find(|t| t.get("name").and_then(|v| v.as_str()) == Some(tool)) {
             let schema = tdef.get("inputSchema");
             let req: Vec<&str> = schema
                 .and_then(|s| s.get("required"))
@@ -689,7 +681,6 @@ fn enrich_tool_error(tool: &str, err: String) -> String {
                 );
             }
         }
-    }
     err
 }
 
@@ -756,13 +747,11 @@ pub async fn execute_tool(
 ) -> Result<Value, String> {
     let canon = canonical_tool_name(tool);
     let tool = canon.as_ref();
-    if let Err(pitfall_err) = validate_common_arg_pitfalls(tool, args) {
-        return Err(pitfall_err);
-    }
+    validate_common_arg_pitfalls(tool, args)?;
 
     let arg_world = args.get("world_id").and_then(|v| v.as_str()).or(query_world);
-    if tool == "ouranix_capture_camera" {
-        if let Some((wid, rev, saved_path)) = check_capture_dedup(&state, arg_world, args) {
+    if tool == "ouranix_capture_camera"
+        && let Some((wid, rev, saved_path)) = check_capture_dedup(&state, arg_world, args) {
             return Ok(json!({
                 "content": [{
                     "type": "text",
@@ -780,7 +769,6 @@ pub async fn execute_tool(
                 }]
             }));
         }
-    }
 
     match execute_tool_inner(state.clone(), tool, args, query_world).await {
         Ok(res) => {

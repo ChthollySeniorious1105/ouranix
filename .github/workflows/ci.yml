@@ -40,8 +40,8 @@ jobs:
       - name: Cargo check (bin + tests)
         run: cargo check --tests
 
-      - name: Cargo clippy (correctness lints)
-        run: cargo clippy --bin ouranix --tests -- -A clippy::all -W clippy::correctness -D clippy::correctness
+      - name: Cargo clippy (full default lints, deny warnings)
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: Run full Rust unit & integration test suite (zero-Mojang clean-room mode)
         env:
@@ -53,5 +53,5 @@ jobs:
 
       - name: Check Python scripts, skills single-source-of-truth & docs/security sync
         run: |
-          python3 -m py_compile scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/sync_public_mirror.py scripts/build_skills.py scripts/check_docs_sync.py scripts/package_release.py scripts/e2e_release_suite.py || python -m py_compile scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/sync_public_mirror.py scripts/build_skills.py scripts/check_docs_sync.py scripts/package_release.py scripts/e2e_release_suite.py
+          python3 -m py_compile scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/build_skills.py scripts/check_docs_sync.py scripts/package_release.py scripts/e2e_release_suite.py || python -m py_compile scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/build_skills.py scripts/check_docs_sync.py scripts/package_release.py scripts/e2e_release_suite.py
           python3 scripts/check_docs_sync.py || python scripts/check_docs_sync.py

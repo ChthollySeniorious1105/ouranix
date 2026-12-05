@@ -131,6 +131,12 @@ impl ChunkCol {
     }
 }
 
+impl Default for ChunkCol {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Compact Zlib compression for chunk snapshots so Undo RAM stays 15x-40x leaner on 2048x2048 worlds!
 fn compress_chunk_map(map: &HashMap<(i32, i32), Option<ChunkCol>>) -> Vec<u8> {
     let mut raw = Vec::with_capacity(map.len() * 256);
@@ -218,13 +224,15 @@ fn decompress_chunk_map(data: &[u8]) -> HashMap<(i32, i32), Option<ChunkCol>> {
     out
 }
 
+pub type BlockEntityDelta = ((i32, i32, i32), Option<BlockEntityData>, Option<BlockEntityData>);
+
 /// Atomic Undo/Redo Transaction with Zlib-compressed massive snapshots, block-entity, biome & Display Entity tracking!
 #[derive(Clone)]
 pub enum TxRecord {
     BlockDeltas {
         label: String,
         deltas: Vec<(i32, i32, i32, u16, u16)>,
-        be_deltas: Vec<((i32, i32, i32), Option<BlockEntityData>, Option<BlockEntityData>)>,
+        be_deltas: Vec<BlockEntityDelta>,
         biome_deltas: Vec<((i32, i32), usize, u8, u8)>,
         de_snapshot: Option<(Vec<DisplayEntity>, Vec<DisplayEntity>)>,
     },
@@ -232,7 +240,7 @@ pub enum TxRecord {
         label: String,
         before_z: Vec<u8>,
         after_z: Vec<u8>,
-        be_deltas: Vec<((i32, i32, i32), Option<BlockEntityData>, Option<BlockEntityData>)>,
+        be_deltas: Vec<BlockEntityDelta>,
         biome_deltas: Vec<((i32, i32), usize, u8, u8)>,
         de_snapshot: Option<(Vec<DisplayEntity>, Vec<DisplayEntity>)>,
     },
@@ -470,7 +478,7 @@ pub struct World {
     tx_active: bool,
     tx_label: String,
     tx_deltas: Vec<(i32, i32, i32, u16, u16)>,
-    tx_be_deltas: Vec<((i32, i32, i32), Option<BlockEntityData>, Option<BlockEntityData>)>,
+    tx_be_deltas: Vec<BlockEntityDelta>,
     tx_biome_deltas: Vec<((i32, i32), usize, u8, u8)>,
     tx_de_before: Option<Vec<DisplayEntity>>,
     tx_use_snapshots: bool,
@@ -766,12 +774,11 @@ impl World {
         }
         let biome_deltas = std::mem::take(&mut self.tx_biome_deltas);
         for &(ck, idx, old_b, _) in biome_deltas.iter().rev() {
-            if let Some(col) = self.chunks.get_mut(&ck) {
-                if idx < 16 {
+            if let Some(col) = self.chunks.get_mut(&ck)
+                && idx < 16 {
                     col.biomes[idx] = old_b;
                     dirty.insert(ck);
                 }
-            }
         }
         let be_deltas = std::mem::take(&mut self.tx_be_deltas);
         for (pos, old_be, _) in be_deltas.iter().rev() {
@@ -1038,13 +1045,11 @@ impl World {
         }
 
         let old = if val == 0 {
-            if !self.block_entities.is_empty() {
-                if let Some(old_be) = self.block_entities.remove(&(x, y, z)) {
-                    if self.tx_active {
+            if !self.block_entities.is_empty()
+                && let Some(old_be) = self.block_entities.remove(&(x, y, z))
+                    && self.tx_active {
                         self.tx_be_deltas.push(((x, y, z), Some(old_be), None));
                     }
-                }
-            }
             if let Some(col) = self.chunks.get_mut(&(cx, cz)) {
                 let o = col.set(lx, y, lz, 0);
                 if col.non_air == 0 {
@@ -1055,7 +1060,7 @@ impl World {
                 0
             }
         } else {
-            let col = self.chunks.entry((cx, cz)).or_insert_with(ChunkCol::new);
+            let col = self.chunks.entry((cx, cz)).or_default();
             col.set(lx, y, lz, val)
         };
 
@@ -1095,11 +1100,10 @@ impl World {
         let cx = x.div_euclid(16);
         let cz = z.div_euclid(16);
         let hi = max_y.unwrap_or(self.max_y_limit);
-        if let Some(col) = self.chunks.get(&(cx, cz)) {
-            if let Some(ty) = col.top_solid_y(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize, hi) {
+        if let Some(col) = self.chunks.get(&(cx, cz))
+            && let Some(ty) = col.top_solid_y(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize, hi) {
                 return ty;
             }
-        }
         0
     }
 
@@ -1125,12 +1129,11 @@ impl World {
                     dirty.insert((x.div_euclid(16), z.div_euclid(16)));
                 }
                 for &(ck, idx, old_b, _) in biome_deltas.iter().rev() {
-                    if let Some(col) = self.chunks.get_mut(&ck) {
-                        if idx < 16 {
+                    if let Some(col) = self.chunks.get_mut(&ck)
+                        && idx < 16 {
                             col.biomes[idx] = old_b;
                             dirty.insert(ck);
                         }
-                    }
                 }
                 for (pos, old_be, _) in be_deltas.iter().rev() {
                     match old_be {
@@ -1157,12 +1160,11 @@ impl World {
                     dirty.insert(ck);
                 }
                 for &(ck, idx, old_b, _) in biome_deltas.iter().rev() {
-                    if let Some(col) = self.chunks.get_mut(&ck) {
-                        if idx < 16 {
+                    if let Some(col) = self.chunks.get_mut(&ck)
+                        && idx < 16 {
                             col.biomes[idx] = old_b;
                             dirty.insert(ck);
                         }
-                    }
                 }
                 for (pos, old_be, _) in be_deltas.iter().rev() {
                     match old_be {
@@ -1191,12 +1193,11 @@ impl World {
                     dirty.insert((x.div_euclid(16), z.div_euclid(16)));
                 }
                 for &(ck, idx, _, new_b) in biome_deltas.iter() {
-                    if let Some(col) = self.chunks.get_mut(&ck) {
-                        if idx < 16 {
+                    if let Some(col) = self.chunks.get_mut(&ck)
+                        && idx < 16 {
                             col.biomes[idx] = new_b;
                             dirty.insert(ck);
                         }
-                    }
                 }
                 for (pos, _, new_be) in be_deltas.iter() {
                     match new_be {
@@ -1223,12 +1224,11 @@ impl World {
                     dirty.insert(ck);
                 }
                 for &(ck, idx, _, new_b) in biome_deltas.iter() {
-                    if let Some(col) = self.chunks.get_mut(&ck) {
-                        if idx < 16 {
+                    if let Some(col) = self.chunks.get_mut(&ck)
+                        && idx < 16 {
                             col.biomes[idx] = new_b;
                             dirty.insert(ck);
                         }
-                    }
                 }
                 for (pos, _, new_be) in be_deltas.iter() {
                     match new_be {
@@ -1262,7 +1262,7 @@ impl World {
         } else {
             self.chunks
                 .entry((cx, cz))
-                .or_insert_with(ChunkCol::new)
+                .or_default()
                 .set(lx, y, lz, val);
         }
     }
@@ -1574,7 +1574,7 @@ mod tests {
 
         assert_eq!(w.get_id(0, 64, 0), gold);
         assert_eq!(w.get_id(1, 64, 0), 0);
-        assert!(w.block_entities.get(&(1, 64, 0)).is_none());
+        assert!(!w.block_entities.contains_key(&(1, 64, 0)));
         assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().custom_name.as_deref(), Some("NewSign"));
         assert_eq!(w.get_id(10, 10, 10), gold);
         assert_eq!(w.get_id(54, 89, 54), gold);
@@ -1588,7 +1588,7 @@ mod tests {
         assert_eq!(w.get_id(10, 10, 10), 0);
         assert_eq!(w.get_id(54, 89, 54), 0);
         assert_eq!(w.block_entities.get(&(1, 64, 0)).unwrap().front_lines[0], "Before");
-        assert!(w.block_entities.get(&(2, 64, 0)).is_none());
+        assert!(!w.block_entities.contains_key(&(2, 64, 0)));
 
         // Redo MUST restore exact post-tx state
         let redone = w.redo();
@@ -1596,7 +1596,7 @@ mod tests {
         assert_eq!(w.get_id(0, 64, 0), gold);
         assert_eq!(w.get_id(1, 64, 0), 0);
         assert_eq!(w.get_id(54, 89, 54), gold);
-        assert!(w.block_entities.get(&(1, 64, 0)).is_none());
+        assert!(!w.block_entities.contains_key(&(1, 64, 0)));
         assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0], "After");
 
         // Block-entity-only delta transaction (no block ID change) must also Undo/Redo cleanly

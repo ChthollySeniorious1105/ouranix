@@ -1,9 +1,7 @@
 use crate::world::{BannerPattern, BlockEntityData, DisplayEntity, SlotItem, World};
-use flate2::read::{GzDecoder, ZlibDecoder};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -592,17 +590,22 @@ impl<'a> NbtCur<'a> {
 
 fn decompress_nbt_auto(raw: &[u8]) -> Result<Vec<u8>, String> {
     if raw.len() >= 2 && raw[0] == 0x1F && raw[1] == 0x8B {
-        let mut dec = GzDecoder::new(raw);
-        let mut out = Vec::new();
-        dec.read_to_end(&mut out)
-            .map_err(|e| format!("Gzip decode failed: {}", e))?;
-        Ok(out)
+        crate::io_guard::read_gzip_bounded(
+            raw,
+            crate::io_guard::MAX_DECOMPRESSED_NBT_BYTES,
+            "NBT gzip stream",
+        )
     } else if raw.len() >= 2 && raw[0] == 0x78 && matches!(raw[1], 0x01 | 0x5E | 0x9C | 0xDA) {
-        let mut dec = ZlibDecoder::new(raw);
-        let mut out = Vec::new();
-        dec.read_to_end(&mut out)
-            .map_err(|e| format!("Zlib decode failed: {}", e))?;
-        Ok(out)
+        crate::io_guard::read_zlib_bounded(
+            raw,
+            crate::io_guard::MAX_DECOMPRESSED_NBT_BYTES,
+            "NBT zlib stream",
+        )
+    } else if (raw.len() as u64) > crate::io_guard::MAX_DECOMPRESSED_NBT_BYTES {
+        Err(format!(
+            "Uncompressed NBT payload exceeded maximum allowed size ({} MiB limit)",
+            crate::io_guard::MAX_DECOMPRESSED_NBT_BYTES / (1024 * 1024)
+        ))
     } else {
         Ok(raw.to_vec())
     }
@@ -2410,16 +2413,28 @@ pub fn import_world_or_schem(
                 continue;
             }
             let payload = &bytes[pos + 5..pos + 4 + clen];
-            let mut nbt_raw = Vec::new();
-            let ok = match comp_type {
-                1 => GzDecoder::new(payload).read_to_end(&mut nbt_raw).is_ok(),
-                2 => ZlibDecoder::new(payload).read_to_end(&mut nbt_raw).is_ok(),
-                3 => { nbt_raw.extend_from_slice(payload); true }
-                _ => false,
+            let nbt_raw = match comp_type {
+                1 => match crate::io_guard::read_gzip_bounded(
+                    payload,
+                    crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES,
+                    "MCA chunk gzip",
+                ) {
+                    Ok(v) => v,
+                    Err(_) => continue,
+                },
+                2 => match crate::io_guard::read_zlib_bounded(
+                    payload,
+                    crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES,
+                    "MCA chunk zlib",
+                ) {
+                    Ok(v) => v,
+                    Err(_) => continue,
+                },
+                3 if (payload.len() as u64) <= crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES => {
+                    payload.to_vec()
+                }
+                _ => continue,
             };
-            if !ok {
-                continue;
-            }
             let root = match NbtCur::new(&nbt_raw).parse_root() {
                 Ok(r) => r,
                 Err(_) => continue,
@@ -2609,14 +2624,28 @@ pub fn import_world_or_schem(
                     let comp_type = bytes[pos + 4];
                     if clen < 2 || pos + 4 + clen > bytes.len() { continue; }
                     let payload = &bytes[pos + 5..pos + 4 + clen];
-                    let mut nbt_raw = Vec::new();
-                    let ok = match comp_type {
-                        1 => GzDecoder::new(payload).read_to_end(&mut nbt_raw).is_ok(),
-                        2 => ZlibDecoder::new(payload).read_to_end(&mut nbt_raw).is_ok(),
-                        3 => { nbt_raw.extend_from_slice(payload); true }
-                        _ => false,
+                    let nbt_raw = match comp_type {
+                        1 => match crate::io_guard::read_gzip_bounded(
+                            payload,
+                            crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES,
+                            "MCA entity chunk gzip",
+                        ) {
+                            Ok(v) => v,
+                            Err(_) => continue,
+                        },
+                        2 => match crate::io_guard::read_zlib_bounded(
+                            payload,
+                            crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES,
+                            "MCA entity chunk zlib",
+                        ) {
+                            Ok(v) => v,
+                            Err(_) => continue,
+                        },
+                        3 if (payload.len() as u64) <= crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES => {
+                            payload.to_vec()
+                        }
+                        _ => continue,
                     };
-                    if !ok { continue; }
                     let Ok(root) = NbtCur::new(&nbt_raw).parse_root() else { continue };
                     let Some(ents) = root.get("Entities").and_then(|v| v.as_list()) else { continue };
                     for ev in ents {
@@ -2837,15 +2866,30 @@ mod tests {
         assert_eq!(dst_sch.block_entities.get(&(4, 64, 2)).unwrap().items.len(), 1);
         assert_eq!(dst_sch.display_entities.len(), 3);
 
-        // 4. Corrupt / deeply nested / bogus-length NBT MUST return Err without panicking!
+        // 4. Corrupt / deeply nested (including 10,000-level adversarial nesting) / bogus-length NBT MUST return Err without panicking!
         let mut deep_nbt = vec![10u8, 0, 0];
-        for _ in 0..80 {
+        for _ in 0..10_000 {
             deep_nbt.extend_from_slice(&[10, 0, 1, b'a']);
         }
         assert!(NbtCur::new(&deep_nbt).parse_root().is_err());
 
         let huge_int_arr = vec![10, 0, 0, 11, 0, 1, b'x', 0x7F, 0xFF, 0xFF, 0xFF];
         assert!(NbtCur::new(&huge_int_arr).parse_root().is_err());
+
+        // 5. Adversarial gzip bomb (> MAX_DECOMPRESSED_NBT_BYTES) must be rejected cleanly by decompress_nbt_auto
+        {
+            use flate2::write::GzEncoder;
+            use flate2::Compression;
+            use std::io::Write;
+            let mut enc = GzEncoder::new(Vec::new(), Compression::fast());
+            let zeros = vec![0u8; 1024 * 1024];
+            for _ in 0..130 {
+                // 130 MiB of zeros > 128 MiB MAX_DECOMPRESSED_NBT_BYTES, compresses to ~130 KiB!
+                enc.write_all(&zeros).unwrap();
+            }
+            let bomb = enc.finish().unwrap();
+            assert!(decompress_nbt_auto(&bomb).is_err(), "130 MiB zero-byte gzip bomb MUST be rejected!");
+        }
 
         let _ = fs::remove_dir_all(&tmp);
     }

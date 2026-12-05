@@ -61,10 +61,13 @@ pub(super) async fn serve_manual(State(st): State<Arc<AppState>>) -> impl IntoRe
 }
 
 pub(super) async fn serve_vendor(State(st): State<Arc<AppState>>, AxumPath(filename): AxumPath<String>) -> Response {
-    if filename.contains("..") || filename.contains('/') || filename.contains('\\') || !filename.ends_with(".js") {
+    if !filename.ends_with(".js") || crate::io_guard::validate_single_filename(&filename).is_err() {
         return (StatusCode::BAD_REQUEST, "Invalid vendor path").into_response();
     }
-    let p = st.web_dir.join("vendor").join(&filename);
+    let vendor_dir = st.web_dir.join("vendor");
+    let Ok(p) = crate::io_guard::resolve_confined_existing_file(&vendor_dir, &filename) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
     match fs::read(&p) {
         Ok(bytes) => ([(header::CONTENT_TYPE, "application/javascript; charset=utf-8")], bytes).into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
@@ -110,10 +113,13 @@ pub(super) async fn serve_js_module(
     State(st): State<Arc<AppState>>,
     AxumPath(filename): AxumPath<String>,
 ) -> Response {
-    if filename.contains("..") || filename.contains('/') || filename.contains('\\') || !filename.ends_with(".js") {
+    if !filename.ends_with(".js") || crate::io_guard::validate_single_filename(&filename).is_err() {
         return (StatusCode::BAD_REQUEST, "Invalid JS path").into_response();
     }
-    let p = st.web_dir.join("js").join(&filename);
+    let js_dir = st.web_dir.join("js");
+    let Ok(p) = crate::io_guard::resolve_confined_existing_file(&js_dir, &filename) else {
+        return (StatusCode::NOT_FOUND, "Not found").into_response();
+    };
     match fs::read(&p) {
         Ok(bytes) => (
             [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
@@ -137,18 +143,19 @@ pub(super) async fn serve_atlas_png(State(st): State<Arc<AppState>>) -> Response
         )
             .into_response();
     }
-    match fs::read(st.assets_dir.join("atlas.png")) {
-        Ok(bytes) => (
+    let fallback = crate::base_atlas::load_or_synthesize_base_atlas(&st.assets_dir).atlas_png_bytes;
+    if !fallback.is_empty() {
+        return (
             [
                 (header::CONTENT_TYPE, "image/png"),
                 (header::CACHE_CONTROL, "no-store, no-cache, must-revalidate"),
                 (header::PRAGMA, "no-cache"),
             ],
-            bytes,
+            fallback,
         )
-            .into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
+            .into_response();
     }
+    StatusCode::NOT_FOUND.into_response()
 }
 
 pub(super) async fn serve_atlas_meta(State(st): State<Arc<AppState>>) -> Response {
@@ -981,7 +988,11 @@ pub(super) async fn api_library_thumb(
     AxumPath(id): AxumPath<String>,
 ) -> Response {
     let clean = crate::library::sanitize_asset_id(&id);
-    let path = st.library.read().thumb_path(&clean);
+    let lib_dir = st.library.read().library_dir.clone();
+    let thumb_name = format!("{}.png", clean);
+    let Ok(path) = crate::io_guard::resolve_confined_existing_file(&lib_dir, &thumb_name) else {
+        return (StatusCode::NOT_FOUND, "Thumbnail not found").into_response();
+    };
     match fs::read(&path) {
         Ok(bytes) => (
             [

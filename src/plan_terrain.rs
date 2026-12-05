@@ -554,7 +554,7 @@ pub fn import_heightmap_png_to_world(
     cfg: &HeightmapImportConfig,
 ) -> Result<(HeightmapImportResult, HashSet<(i32, i32)>), String> {
     let t0 = Instant::now();
-    let img = image::load_from_memory(img_bytes)
+    let img = crate::io_guard::decode_image_standard(img_bytes)
         .map_err(|e| format!("无法解码高度图图片 (支持 PNG/JPG/WebP): {}", e))?
         .to_luma16();
     let (iw, ih) = img.dimensions();

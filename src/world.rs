@@ -1,10 +1,9 @@
 use crate::palette::Palette;
-use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
 pub const SECTION_LEN: usize = 4096; // 16 * 16 * 16
@@ -161,9 +160,14 @@ fn compress_chunk_map(map: &HashMap<(i32, i32), Option<ChunkCol>>) -> Vec<u8> {
 }
 
 fn decompress_chunk_map(data: &[u8]) -> HashMap<(i32, i32), Option<ChunkCol>> {
-    let mut dec = ZlibDecoder::new(data);
-    let mut raw = Vec::new();
-    if dec.read_to_end(&mut raw).is_err() || raw.len() < 4 {
+    let Ok(raw) = crate::io_guard::read_zlib_bounded(
+        data,
+        crate::io_guard::MAX_DECOMPRESSED_WORLD_SNAP_BYTES,
+        "undo_chunk_map",
+    ) else {
+        return HashMap::new();
+    };
+    if raw.len() < 4 {
         return HashMap::new();
     }
     let mut off = 0usize;
@@ -728,7 +732,73 @@ impl World {
         old_keys
     }
 
+    pub fn has_active_tx(&self) -> bool {
+        self.tx_active
+    }
+
+    /// Roll back an uncommitted active transaction (e.g. after a recovered panic), restoring
+    /// blocks, biomes, block entities, and display entities without touching `undo_stack`.
+    pub fn rollback_active_tx(&mut self) -> HashSet<(i32, i32)> {
+        if !self.tx_active {
+            return HashSet::new();
+        }
+        self.tx_active = false;
+        let mut dirty = std::mem::take(&mut self.tx_dirty);
+        if self.tx_use_snapshots {
+            let before = std::mem::take(&mut self.tx_before_chunks);
+            for (ck, col_opt) in before {
+                match col_opt {
+                    Some(col) => {
+                        self.chunks.insert(ck, col);
+                    }
+                    None => {
+                        self.chunks.remove(&ck);
+                    }
+                }
+                dirty.insert(ck);
+            }
+        } else {
+            let deltas = std::mem::take(&mut self.tx_deltas);
+            for &(x, y, z, old, _) in deltas.iter().rev() {
+                self.set_id_raw_no_tx(x, y, z, old);
+                dirty.insert((x.div_euclid(16), z.div_euclid(16)));
+            }
+        }
+        let biome_deltas = std::mem::take(&mut self.tx_biome_deltas);
+        for &(ck, idx, old_b, _) in biome_deltas.iter().rev() {
+            if let Some(col) = self.chunks.get_mut(&ck) {
+                if idx < 16 {
+                    col.biomes[idx] = old_b;
+                    dirty.insert(ck);
+                }
+            }
+        }
+        let be_deltas = std::mem::take(&mut self.tx_be_deltas);
+        for (pos, old_be, _) in be_deltas.iter().rev() {
+            match old_be {
+                Some(d) => {
+                    self.block_entities.insert(*pos, d.clone());
+                }
+                None => {
+                    self.block_entities.remove(pos);
+                }
+            }
+        }
+        if let Some(before_de) = self.tx_de_before.take() {
+            self.display_entities = before_de;
+        }
+        self.tx_label.clear();
+        self.tx_use_snapshots = false;
+        self.tx_bounds = None;
+        self.tx_written = 0;
+        self.revision = self.revision.wrapping_add(1);
+        self.expand_dirty(dirty)
+    }
+
     pub fn begin_tx(&mut self, label: &str, expect_massive: bool) {
+        if self.tx_active {
+            let _ = self.rollback_active_tx();
+        }
         self.tx_active = true;
         self.tx_label = label.to_string();
         self.tx_deltas.clear();
@@ -1580,5 +1650,65 @@ mod tests {
         assert!(w.redo().is_some());
         assert_eq!(w.display_entities.len(), 1, "Display Entity must redo cleanly");
         assert_eq!(w.chunks.get(&(0, 0)).unwrap().get_biome_local(0, 0), cherry, "Biome must redo cleanly");
+    }
+
+    #[test]
+    fn test_world_tx_rollback_after_simulated_panic() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        let stone = w.palette.get_or_insert("stone");
+        let gold = w.palette.get_or_insert("gold_block");
+
+        // Committed baseline transaction
+        w.begin_tx("baseline", false);
+        w.set_id(0, 64, 0, stone);
+        w.commit_tx();
+        let undo_before = w.undo_stack.len();
+        assert_eq!(undo_before, 1);
+
+        // Simulated mid-op panic inside delta transaction (never calls commit_tx)
+        w.begin_tx("panicked_delta_op", false);
+        w.set_id(0, 64, 0, gold);
+        w.set_id(5, 70, 5, gold);
+        w.push_display_entity(DisplayEntity {
+            id: "panic-de".into(),
+            kind: "block_display".into(),
+            pos: [1.0, 65.0, 1.0],
+            scale: [1.0, 1.0, 1.0],
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            translation: [0.0, 0.0, 0.0],
+            block_spec: "minecraft:gold_block".into(),
+            item_id: String::new(),
+            text: String::new(),
+            text_color: "white".into(),
+            bold: false,
+            background: 0,
+            billboard: "fixed".into(),
+            bright: true,
+            view_range: 1.0,
+            glow_color: None,
+            tag: String::new(),
+        });
+        assert!(w.has_active_tx());
+
+        let dirty = w.rollback_active_tx();
+        assert!(!dirty.is_empty());
+        assert!(!w.has_active_tx());
+        assert_eq!(w.get_id(0, 64, 0), stone, "Original block must be restored");
+        assert_eq!(w.get_id(5, 70, 5), 0, "Partial block must be removed");
+        assert!(w.display_entities.is_empty(), "Partial display entity must be removed");
+        assert_eq!(w.undo_stack.len(), undo_before, "Undo stack must remain uncorrupted");
+
+        // Simulated mid-op panic inside massive snapshot transaction
+        w.begin_tx("panicked_snapshot_op", true);
+        w.set_id(0, 64, 0, gold);
+        w.set_id(32, 64, 32, gold);
+        assert!(w.has_active_tx());
+        let _ = w.rollback_active_tx();
+        assert_eq!(w.get_id(0, 64, 0), stone);
+        assert_eq!(w.get_id(32, 64, 32), 0);
+        assert_eq!(w.undo_stack.len(), undo_before);
     }
 }

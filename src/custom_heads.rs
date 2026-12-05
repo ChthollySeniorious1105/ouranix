@@ -117,10 +117,16 @@ pub fn sanitize_head_id(raw: &str) -> String {
     let clean = out.trim_matches('_').to_string();
     if clean.is_empty() {
         "custom_head".to_string()
-    } else if clean.len() > 48 {
-        clean[..48].to_string()
     } else {
-        clean
+        let mut s = if clean.len() > 48 {
+            clean[..48].to_string()
+        } else {
+            clean
+        };
+        if crate::io_guard::is_windows_reserved_name(&s) {
+            s = format!("_{}", s);
+        }
+        s
     }
 }
 
@@ -712,7 +718,7 @@ pub fn encode_mc_skin_png_64x64(
 
 /// Extract 6 base faces (+ optional 6 hat overlay faces if non-empty) from an official 64×64 or 64×32 Minecraft skin PNG!
 pub fn decode_mc_skin_png(png_bytes: &[u8]) -> Result<([[u8; 256]; 6], Option<[[u8; 256]; 6]>), String> {
-    let dyn_img = image::load_from_memory(png_bytes)
+    let dyn_img = crate::io_guard::decode_image_skin(png_bytes)
         .map_err(|e| format!("Failed to decode skin PNG: {}", e))?;
     let rgba = dyn_img.to_rgba8();
     let (w, h) = rgba.dimensions();
@@ -796,6 +802,29 @@ impl CustomHeadDef {
         texture_url: Option<String>,
         player_name: Option<String>,
     ) -> Self {
+        let id = sanitize_head_id(&id);
+        let strip_ctl = |s: String| -> String {
+            s.chars()
+                .map(|c| if matches!(c, '\r' | '\n' | '\t') { ' ' } else { c })
+                .filter(|c| !c.is_control())
+                .collect::<String>()
+                .trim()
+                .to_string()
+        };
+        let name = strip_ctl(name);
+        let category = strip_ctl(category);
+        let material = strip_ctl(material);
+        let player_name = player_name
+            .map(|p| {
+                p.chars()
+                    .filter(|&c| c.is_ascii_alphanumeric() || c == '_')
+                    .take(32)
+                    .collect::<String>()
+            })
+            .filter(|s| !s.is_empty());
+        let texture_url = texture_url
+            .map(strip_ctl)
+            .filter(|u| !u.is_empty() && !u.contains('"') && !u.contains('\\'));
         let avg_rgb = compute_avg_rgb(&faces);
         let faces_b64 = std::array::from_fn(|i| base64::engine::general_purpose::STANDARD.encode(faces[i]));
         let hat_faces_b64 = hat_faces
@@ -1996,5 +2025,28 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
+    fn test_adversarial_custom_head_strings_sanitized() {
+        let faces = [[200u8; 256]; 6];
+        let def = CustomHeadDef::from_raw_faces(
+            "CON\\..\\evil\nhead".into(),
+            "Bad\"Head\r\nop @a".into(),
+            "cat\ninj".into(),
+            "wood\0".into(),
+            false,
+            faces,
+            None,
+            None,
+            Some("https://textures.minecraft.net/texture/abc\"}\nop @a".into()),
+            Some("Player\"}\nop @a".into()),
+        );
+        assert!(!def.id.contains('/') && !def.id.contains('\\') && !def.id.contains('\n'));
+        assert!(!def.name.contains('\n') && !def.name.contains('\r'));
+        assert!(!def.category.contains('\n'));
+        assert!(!def.material.contains('\0'));
+        assert!(def.texture_url.is_none(), "URL containing quotes/newlines must be rejected");
+        assert_eq!(def.player_name.as_deref(), Some("Playeropa"));
     }
 }

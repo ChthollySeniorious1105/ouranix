@@ -1363,13 +1363,17 @@ pub(super) async fn api_download_resource_pack(
     AxumPath(filename): AxumPath<String>,
 ) -> Response {
     let safe_fn = crate::resource_pack::sanitize_rp_filename(&filename);
-    let path = st.mods.read().resourcepacks_dir.join(&safe_fn);
+    let rp_dir = st.mods.read().resourcepacks_dir.clone();
+    let Ok(path) = crate::io_guard::resolve_confined_existing_file(&rp_dir, &safe_fn) else {
+        return (StatusCode::NOT_FOUND, format!("未找到资源包 {}", safe_fn)).into_response();
+    };
     match fs::read(&path) {
         Ok(bytes) => {
             let mut h = HeaderMap::new();
             h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
             h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            if let Ok(cd) = HeaderValue::from_str(&format!("attachment; filename=\"{}\"", safe_fn)) {
+            let hdr_name = crate::io_guard::sanitize_header_filename(&safe_fn);
+            if let Ok(cd) = HeaderValue::from_str(&format!("attachment; filename=\"{}\"", hdr_name)) {
                 h.insert(header::CONTENT_DISPOSITION, cd);
             }
             (StatusCode::OK, h, bytes).into_response()
@@ -1501,8 +1505,13 @@ pub(super) async fn api_download(
     AxumPath(filename): AxumPath<String>,
     Query(dq): Query<DownloadQuery>,
 ) -> Response {
-    let clean = filename.replace("..", "").replace('/', "").replace('\\', "");
-    let p = st.exports_dir.join(&clean);
+    if crate::io_guard::validate_single_filename(&filename).is_err() {
+        return (StatusCode::BAD_REQUEST, "Invalid download filename").into_response();
+    }
+    let Ok(p) = crate::io_guard::resolve_confined_existing_file(&st.exports_dir, &filename) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let clean = crate::io_guard::sanitize_header_filename(&filename);
     match fs::read(&p) {
         Ok(bytes) => {
             let low = clean.to_lowercase();

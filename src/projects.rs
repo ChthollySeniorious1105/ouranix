@@ -1,12 +1,11 @@
 use crate::server::WsEvent;
 use crate::world::{ChunkCol, Section16, World, SECTION_LEN};
-use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use parking_lot::RwLock;
 use std::sync::Arc;
@@ -36,7 +35,8 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8], keep_bak: bool) -> Result<()
             .map_err(|e| format!("Create temp file {} failed: {}", tmp_path.display(), e))?;
         f.write_all(bytes)
             .map_err(|e| format!("Write temp file {} failed: {}", tmp_path.display(), e))?;
-        let _ = f.sync_all();
+        f.sync_all()
+            .map_err(|e| format!("fsync temp file {} failed: {}", tmp_path.display(), e))?;
     }
     if keep_bak && path.is_file() {
         let bak_path = path.with_file_name(format!("{}.bak", fname));
@@ -81,7 +81,11 @@ pub fn sanitize_world_id(raw: &str) -> String {
     if trimmed.is_empty() {
         "default".to_string()
     } else {
-        trimmed.chars().take(48).collect()
+        let mut id: String = trimmed.chars().take(48).collect();
+        if crate::io_guard::is_windows_reserved_name(&id) {
+            id = format!("_{}", id);
+        }
+        id
     }
 }
 
@@ -275,6 +279,37 @@ impl WorkflowManager {
             projects_dir,
             mods,
         }
+    }
+
+    /// Recover from any caught handler panic by rolling back dangling uncommitted world transactions
+    /// so partial mutations never leak into the world or desync the undo/redo stack.
+    pub fn rollback_dangling_transactions(&self) -> usize {
+        let entries: Vec<Arc<WorkflowEntry>> = self.entries.read().values().cloned().collect();
+        let mut rolled_back = 0usize;
+        for wf in entries {
+            let mut w = wf.world.write();
+            if w.has_active_tx() {
+                let dirty = w.rollback_active_tx();
+                rolled_back += 1;
+                if !dirty.is_empty() {
+                    let mut chunk_list: Vec<(i32, i32)> = dirty.into_iter().collect();
+                    chunk_list.sort_by_key(|&(cx, cz)| (cx as i64) * (cx as i64) + (cz as i64) * (cz as i64));
+                    let info = w.info();
+                    let info_json = serde_json::json!({
+                        "type": "world_info",
+                        "world_id": wf.id,
+                        "info": info,
+                        "activity": "事务回滚恢复",
+                    })
+                    .to_string();
+                    let _ = wf.tx_ws.send(WsEvent::DirtyChunks {
+                        chunks: chunk_list,
+                        info_json,
+                    });
+                }
+            }
+        }
+        rolled_back
     }
 
     /// Sync all loaded workflows with the latest ModRegistry composite atlas and notify connected viewports!
@@ -864,9 +899,11 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
         b"OUR3" => true,
         _ => return Err("Invalid .ouranix snapshot magic (expected OUR2 or OUR3)".to_string()),
     };
-    let mut dec = ZlibDecoder::new(&data[4..]);
-    let mut raw = Vec::new();
-    dec.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+    let raw = crate::io_guard::read_zlib_bounded(
+        &data[4..],
+        crate::io_guard::MAX_DECOMPRESSED_WORLD_SNAP_BYTES,
+        "ouranix_snapshot",
+    )?;
 
     let mut off = 0usize;
     let ru16 = |b: &[u8], o: &mut usize| -> Result<u16, String> {

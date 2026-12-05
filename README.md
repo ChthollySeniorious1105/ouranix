@@ -26,8 +26,8 @@
 ### 方式一：下载预编译便携包（推荐）
 
 前往 [GitHub Releases](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载对应平台压缩包：
-- **Windows x64**：解压 `Ouranix-v1.2.4-win64-drmfree.zip`，双击 **`start_ouranix.bat`**（弱模型引导模式双击 **`start_ouranix_weak.bat`**）。
-- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.2.4-macos-universal-drmfree.zip`，首次在终端执行一次：
+- **Windows x64**：解压 `Ouranix-v1.2.5-win64-drmfree.zip`，双击 **`start_ouranix.bat`**（弱模型引导模式双击 **`start_ouranix_weak.bat`**）。
+- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.2.5-macos-universal-drmfree.zip`，首次在终端执行一次：
   ```bash
   xattr -dr com.apple.quarantine .
   chmod +x ouranix start_ouranix.command start_ouranix_weak.command ouranix_tcp.py
@@ -116,7 +116,7 @@ python scripts/check_docs_sync.py
 python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
 
 # 打包全部自包含 Skill ZIP 到 release/
-python scripts/build_skills.py --dist release --version 1.2.4
+python scripts/build_skills.py --dist release --version 1.2.5
 ```
 
 ---

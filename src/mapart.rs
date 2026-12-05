@@ -360,7 +360,7 @@ fn solve_mapart(img_bytes: &[u8], cfg: &MapArtConfig) -> Result<SolvedMapArt, St
     let width = (maps_x * 128) as usize;
     let depth = (maps_z * 128) as usize;
 
-    let dyn_img = image::load_from_memory(img_bytes)
+    let dyn_img = crate::io_guard::decode_image_standard(img_bytes)
         .map_err(|e| format!("无法解码图片（支持 PNG/JPG/WebP/BMP）: {}", e))?;
     let src_rgba = dyn_img.to_rgba8();
     let (sw, sh) = src_rgba.dimensions();

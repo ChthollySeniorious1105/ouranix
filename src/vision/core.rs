@@ -1111,7 +1111,7 @@ pub fn analyze_reference_image(
 ) -> Result<(Vec<(String, Vec<u8>)>, Value), String> {
     let raw_bytes = std::fs::read(ref_path)
         .map_err(|e| format!("Failed to read reference_image {:?}: {}", ref_path, e))?;
-    let src = image::load_from_memory(&raw_bytes)
+    let src = crate::io_guard::decode_image_standard(&raw_bytes)
         .map_err(|e| format!("Failed to decode reference_image {:?}: {}", ref_path, e))?
         .to_rgba8();
     let (sw, sh) = (src.width(), src.height());
@@ -1289,7 +1289,7 @@ pub fn compose_side_by_side_diff_with_metrics_ex(
 ) -> Result<(Vec<u8>, Value), String> {
     let ref_raw = std::fs::read(ref_path)
         .map_err(|e| format!("Failed to read compare_image {:?}: {}", ref_path, e))?;
-    let ref_img = image::load_from_memory(&ref_raw)
+    let ref_img = crate::io_guard::decode_image_standard(&ref_raw)
         .map_err(|e| format!("Failed to decode compare_image {:?}: {}", ref_path, e))?
         .to_rgba8();
     let mut ren_img = image::load_from_memory(render_png_bytes)
@@ -1359,7 +1359,7 @@ pub fn compose_side_by_side_diff(
 ) -> Result<Vec<u8>, String> {
     let ref_raw = std::fs::read(ref_path)
         .map_err(|e| format!("Failed to read compare_image {:?}: {}", ref_path, e))?;
-    let ref_img = image::load_from_memory(&ref_raw)
+    let ref_img = crate::io_guard::decode_image_standard(&ref_raw)
         .map_err(|e| format!("Failed to decode compare_image {:?}: {}", ref_path, e))?
         .to_rgba8();
     let mut ren_img = image::load_from_memory(render_png_bytes)
@@ -1438,7 +1438,7 @@ pub fn analyze_multiview_references(
     for (idx, v) in views.iter().take(n).enumerate() {
         let raw = std::fs::read(&v.path)
             .map_err(|e| format!("Failed to read view '{}' ({}): {}", v.view, v.path, e))?;
-        let src = image::load_from_memory(&raw)
+        let src = crate::io_guard::decode_image_standard(&raw)
             .map_err(|e| format!("Failed to decode view '{}' ({}): {}", v.view, v.path, e))?
             .to_rgba8();
 
@@ -1559,7 +1559,7 @@ pub fn compose_multiview_diff_ex(
         let vname = item.view;
         let ref_raw = std::fs::read(item.ref_path)
             .map_err(|e| format!("Failed to read view '{}' ref {:?}: {}", vname, item.ref_path, e))?;
-        let ref_im = image::load_from_memory(&ref_raw)
+        let ref_im = crate::io_guard::decode_image_standard(&ref_raw)
             .map_err(|e| format!("Failed to decode view '{}' ref {:?}: {}", vname, item.ref_path, e))?
             .to_rgba8();
         let mut ren_im = image::load_from_memory(item.render_png)
@@ -1682,7 +1682,7 @@ struct HullViewMask {
 
 fn load_cropped_silhouette_mask(path: &str, view: &str) -> Result<HullViewMask, String> {
     let raw = std::fs::read(path).map_err(|e| format!("Failed to read view '{}' ({}): {}", view, path, e))?;
-    let src = image::load_from_memory(&raw)
+    let src = crate::io_guard::decode_image_standard(&raw)
         .map_err(|e| format!("Failed to decode view '{}' ({}): {}", view, path, e))?
         .to_rgba8();
     let gw = 96u32;

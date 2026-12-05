@@ -29,16 +29,7 @@ pub struct BlueprintHtmlExportResult {
 }
 
 fn sanitize_stem(raw: &str) -> String {
-    let s: String = raw
-        .trim()
-        .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
-        .collect();
-    if s.is_empty() {
-        "Ouranix_Blueprint".to_string()
-    } else {
-        s
-    }
+    crate::io_guard::sanitize_safe_stem(raw, "Ouranix_Blueprint")
 }
 
 fn extract_dir_hint(spec: &str) -> (&'static str, &'static str) {
@@ -273,11 +264,7 @@ pub fn export_blueprint_html(
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
         .unwrap_or(&world.name);
-    let title_safe = title_raw
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;");
+    let title_safe = crate::io_guard::escape_html_strict(title_raw);
 
     let payload = json!({
         "title": title_raw,
@@ -689,6 +676,10 @@ function doneKey(layerY, palIdx) {
   return `ouranix_bp_${BP.title}_${layerY}_${palIdx}`;
 }
 
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function renderSidebar() {
   const list = document.getElementById('matList');
   const sum = document.getElementById('sideSummary');
@@ -704,12 +695,12 @@ function renderSidebar() {
       row.className = 'mat-row' + (highlightPalIdx === pid ? ' hl' : '') + (isDone ? ' done' : '');
       row.innerHTML = `
         <input type="checkbox" ${isDone ? 'checked' : ''} title="标记已搭完" />
-        <img class="mat-spr" src="data:image/png;base64,${e.spr}" alt=""/>
+        <img class="mat-spr" src="data:image/png;base64,${escHtml(e.spr)}" alt=""/>
         <div class="mat-info">
-          <div class="mat-lbl">${e.base}</div>
-          <div class="mat-prop">${e.props || '标准方块'}</div>
+          <div class="mat-lbl">${escHtml(e.base)}</div>
+          <div class="mat-prop">${escHtml(e.props || '标准方块')}</div>
         </div>
-        <span class="mat-cnt">${fmtStacks(cnt)}</span>
+        <span class="mat-cnt">${escHtml(fmtStacks(cnt))}</span>
       `;
       row.querySelector('input').addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -731,10 +722,10 @@ function renderSidebar() {
       row.className = 'mat-row';
       row.innerHTML = `
         <div class="mat-info">
-          <div class="mat-lbl">${it.item}</div>
-          <div class="mat-prop">${it.stacks} · ${it.shulkers} 潜影盒</div>
+          <div class="mat-lbl">${escHtml(it.item)}</div>
+          <div class="mat-prop">${escHtml(it.stacks)} · ${escHtml(it.shulkers)} 潜影盒</div>
         </div>
-        <span class="mat-cnt">${it.count.toLocaleString()}</span>
+        <span class="mat-cnt">${escHtml(it.count.toLocaleString())}</span>
       `;
       list.appendChild(row);
     }
@@ -874,6 +865,13 @@ mod tests {
         assert!(html.contains("Built with <b>Ouranix Pro</b>"));
         assert!(!html.contains("cdn.jsdelivr.net"));
         assert!(!html.contains("https://"));
+
+        // Adversarial XSS payload in title MUST be strictly escaped & JS sidebar must use escHtml!
+        let xss = export_blueprint_html(&w, &tmp, Some("<img src=x onerror='alert(1)'>"), None).unwrap();
+        let xhtml = fs::read_to_string(&xss.path).unwrap();
+        assert!(!xhtml.contains("<img src=x onerror='alert(1)'>"));
+        assert!(xhtml.contains("&lt;img src=x onerror=&#39;alert(1)&#39;&gt;"));
+        assert!(xhtml.contains("escHtml(e.base)") && xhtml.contains("escHtml(it.item)"));
 
         let _ = fs::remove_dir_all(&tmp);
     }

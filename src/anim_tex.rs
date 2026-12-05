@@ -143,7 +143,7 @@ pub fn parse_mcmeta_strip(
     target_px: u32,
     name: &str,
 ) -> Option<RawAnimStrip> {
-    let img = image::load_from_memory(png_bytes).ok()?.to_rgba8();
+    let img = crate::io_guard::decode_image_texture(png_bytes).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
         return None;

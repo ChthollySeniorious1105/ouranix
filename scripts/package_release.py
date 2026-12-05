@@ -50,7 +50,15 @@ def copy_bundle_files(bundle_dir: str, version: str) -> None:
     assert os.path.isfile(exe_src), f"Missing release binary: {exe_src} (run cargo build --release --bin ouranix first)"
 
     shutil.copy2(exe_src, os.path.join(bundle_dir, "ouranix.exe"))
-    for fn in ("start_ouranix.bat", "start_ouranix_weak.bat", "README.md", "LICENSE", "SECURITY.md"):
+    for fn in (
+        "start_ouranix.bat",
+        "start_ouranix_weak.bat",
+        "README.md",
+        "LICENSE",
+        "SECURITY.md",
+        "PROVENANCE.md",
+        "THIRD_PARTY_NOTICES.md",
+    ):
         src = os.path.join(ROOT, fn)
         if os.path.isfile(src):
             shutil.copy2(src, os.path.join(bundle_dir, fn))
@@ -108,7 +116,7 @@ def write_bundle_zip(bundle_dir: str, rel_root: str, zip_path: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix Windows x64 DRM-Free Release")
-    parser.add_argument("--version", default="1.2.4")
+    parser.add_argument("--version", default="1.2.5")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     parser.add_argument("--skip-smoke", action="store_true", help="Skip E2E smoke test (not recommended for releases)")
     args = parser.parse_args()

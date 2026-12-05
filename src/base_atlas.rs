@@ -146,6 +146,8 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
         || blk.contains("quartz_block");
     let is_wool = blk.contains("wool") || blk.contains("carpet") || blk.contains("bed");
     let is_cobble = blk.contains("cobble") || blk.contains("cobbled") || blk.contains("gravel");
+    let is_prismarine = blk.contains("prismarine");
+    let is_red_brick = blk == "bricks" || blk.starts_with("brick_");
     let is_bars_or_chain = blk.contains("bars") || blk.contains("chain") || blk.contains("grate");
     let is_flower_or_plant = h.transparent
         && !is_glass
@@ -209,15 +211,16 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
             } else if is_grass_side {
                 let fringe = 3 + ((hash_u32(seed ^ x.wrapping_mul(19)) & 3) as u32);
                 if y < fringe {
-                    let gcol = [110, 174, 86];
-                    (scale_rgb(gcol, 0.88 + n * 0.22), 255u8)
+                    let gcol = [86, 134, 68];
+                    (scale_rgb(gcol, 0.84 + n * 0.28), 255u8)
                 } else {
                     let dirt = [132, 94, 65];
-                    (scale_rgb(dirt, 0.86 + n * 0.24), 255u8)
+                    (scale_rgb(dirt, 0.84 + n * 0.28), 255u8)
                 }
             } else if is_grass_top {
-                let gcol = [114, 178, 90];
-                (scale_rgb(gcol, 0.86 + n * 0.24 + (n_coarse - 0.5) * 0.08), 255u8)
+                let gcol = [72, 110, 62];
+                let blade = 0.84 + n * 0.26 + (n_coarse - 0.5) * 0.14;
+                (scale_rgb(gcol, blade), 255u8)
             } else if is_bookshelf {
                 if y <= 1 || y >= 14 || y == 7 || y == 8 {
                     (scale_rgb(h.rgb, 0.90 + n * 0.14), 255u8)
@@ -237,22 +240,46 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                 let shift = if row % 2 == 0 { 0 } else { 4 };
                 let mortar_v = (x + shift) % 8 == 0;
                 if mortar_h || mortar_v {
-                    (scale_rgb(h.rgb, 0.72), 255u8)
+                    if is_red_brick {
+                        (blend_rgb(h.rgb, [196, 188, 180], 0.36), 255u8)
+                    } else {
+                        (scale_rgb(h.rgb, 0.64), 255u8)
+                    }
                 } else {
                     let brick_id = row * 4 + ((x + shift) / 8);
-                    let shade = 0.90 + ((hash_u32(seed ^ brick_id) & 255) as f32 / 255.0) * 0.18;
-                    (scale_rgb(h.rgb, shade + (n - 0.5) * 0.08), 255u8)
+                    let bevel_hi = if y % 4 == 1 { 0.11 } else if y % 4 == 3 { -0.08 } else { 0.0 };
+                    let shade = 0.96 + ((hash_u32(seed ^ brick_id) & 255) as f32 / 255.0) * 0.20 + bevel_hi;
+                    let base = if is_red_brick {
+                        blend_rgb(h.rgb, [164, 78, 60], 0.24)
+                    } else {
+                        h.rgb
+                    };
+                    (scale_rgb(base, shade + (n - 0.5) * 0.12), 255u8)
                 }
             } else if is_planks {
                 let seam_h = y % 4 == 0;
                 let plank_row = y / 4;
                 let joint_x = (plank_row * 5 + 3) % 16;
                 if seam_h || x == joint_x {
-                    (scale_rgb(h.rgb, 0.76), 255u8)
+                    (scale_rgb(h.rgb, 0.72), 255u8)
                 } else {
-                    let grain = 0.93 + hash_pixel(seed ^ plank_row, x / 3, y) * 0.14;
+                    let bevel_hi = if y % 4 == 1 { 0.10 } else if y % 4 == 3 { -0.06 } else { 0.0 };
+                    let grain = 0.98 + hash_pixel(seed ^ plank_row, x / 3, y) * 0.18 + (n - 0.5) * 0.08 + bevel_hi;
                     (scale_rgb(h.rgb, grain), 255u8)
                 }
+            } else if is_prismarine {
+                let cell_x = x % 4;
+                let cell_y = y % 4;
+                let checker = ((x / 4) + (y / 4)) % 2 == 0;
+                let seam = cell_x == 0 || cell_y == 0;
+                let f = if seam {
+                    0.66
+                } else if checker {
+                    1.14 + (n - 0.5) * 0.14
+                } else {
+                    0.94 + (n - 0.5) * 0.14
+                };
+                (scale_rgb(h.rgb, f), 255u8)
             } else if is_log {
                 if h.role == FaceRole::Top || h.role == FaceRole::Bottom {
                     let dx = (x as f32 - 7.5).abs();
@@ -291,13 +318,22 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                 }
             } else if is_metal {
                 let border = x == 0 || x == 15 || y == 0 || y == 15;
-                let bevel = (x == 1 || y == 1) && !border;
+                let bevel_hi = (x == 1 || y == 1) && !border;
+                let bevel_lo = (x == 14 || y == 14) && !border && !bevel_hi;
+                let diag = (((x as f32 + y as f32) / 30.0) - 0.5).abs();
+                let sheen = (1.0 - diag * 2.0).max(0.0) * 0.22;
+                let rivet = blk.contains("copper")
+                    && ((x == 3 || x == 12) && (y == 3 || y == 12));
                 let f = if border {
                     0.78
-                } else if bevel {
-                    1.14
+                } else if rivet {
+                    0.82
+                } else if bevel_hi {
+                    1.22
+                } else if bevel_lo {
+                    0.86
                 } else {
-                    0.96 + (n - 0.5) * 0.08
+                    0.96 + sheen + (n - 0.5) * 0.10
                 };
                 (scale_rgb(h.rgb, f), 255u8)
             } else if is_wool {
@@ -319,9 +355,9 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                     1.0
                 };
                 let jitter = if blk.contains("concrete") && !blk.contains("powder") {
-                    (n - 0.5) * 0.05
+                    (n - 0.5) * 0.06
                 } else {
-                    (n - 0.5) * 0.14 + (n_coarse - 0.5) * 0.08
+                    (n - 0.5) * 0.18 + (n_coarse - 0.5) * 0.12
                 };
                 (scale_rgb(h.rgb, strata + jitter), 255u8)
             };
@@ -330,6 +366,37 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
             tile[off + 1] = rgb[1];
             tile[off + 2] = rgb[2];
             tile[off + 3] = alpha;
+        }
+    }
+
+    // Calibrate mean luminance of opaque procedural tiles back to `h.rgb` so mortar/seams
+    // add tactile depth without systematically darkening or desaturating the palette!
+    if !h.transparent && !is_grass_side && !is_grass_top && !is_bookshelf && !is_lava && !h.emissive {
+        let mut sr = 0.0f32;
+        let mut sg = 0.0f32;
+        let mut sb = 0.0f32;
+        let mut cnt = 0.0f32;
+        for px in tile.chunks_exact(4) {
+            if px[3] > 32 {
+                sr += px[0] as f32;
+                sg += px[1] as f32;
+                sb += px[2] as f32;
+                cnt += 1.0;
+            }
+        }
+        if cnt > 0.0 {
+            let cur_lum = (sr * 0.299 + sg * 0.587 + sb * 0.114) / cnt;
+            let tgt_lum = h.rgb[0] as f32 * 0.299 + h.rgb[1] as f32 * 0.587 + h.rgb[2] as f32 * 0.114;
+            if cur_lum > 4.0 && tgt_lum > 4.0 {
+                let gain = (tgt_lum / cur_lum).clamp(0.85, 1.24);
+                for px in tile.chunks_exact_mut(4) {
+                    if px[3] > 32 {
+                        px[0] = clamp_u8(px[0] as f32 * gain);
+                        px[1] = clamp_u8(px[1] as f32 * gain);
+                        px[2] = clamp_u8(px[2] as f32 * gain);
+                    }
+                }
+            }
         }
     }
     tile
@@ -579,7 +646,7 @@ pub fn load_or_synthesize_base_atlas_ex(
     // Priority 1: Local user-cached `assets/atlas.png` (strictly local, never tracked in Git/Releases)
     if atlas_path.is_file() {
         if let Ok(raw_png) = fs::read(&atlas_path) {
-            if let Ok(dyn_img) = image::load_from_memory(&raw_png) {
+            if let Ok(dyn_img) = crate::io_guard::decode_image_standard(&raw_png) {
                 let img = dyn_img.to_rgba8();
                 let (aw, ah) = img.dimensions();
                 if aw >= atlas_px && ah >= atlas_px {
@@ -760,6 +827,94 @@ mod tests {
         assert!(pal.atlas_rgba.len() == loaded.atlas_rgba.len());
         let reg = crate::mods::ModRegistry::init(tmp_assets.clone(), tmp_mods);
         assert!(is_valid_png_bytes(&reg.atlas_png_bytes));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_extracts_from_synthetic_minimal_mc_jar() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        use zip::ZipWriter;
+
+        let src_meta = Path::new("assets").join("atlas_meta.json");
+        let meta_str = fs::read_to_string(&src_meta).unwrap();
+        let meta_json: Value = serde_json::from_str(&meta_str).unwrap();
+        let blocks = meta_json["blocks"].as_object().unwrap();
+
+        let tmp = std::env::temp_dir().join(format!(
+            "ouranix_synth_jar_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let tmp_assets = tmp.join("assets");
+        fs::create_dir_all(&tmp_assets).unwrap();
+        fs::copy(&src_meta, tmp_assets.join("atlas_meta.json")).unwrap();
+
+        // Synthesize a minimal client .jar with 72 valid 16x16 block PNGs (including stone = [42,173,211])
+        let make_solid_png = |rgba: [u8; 4]| -> Vec<u8> {
+            let mut raw = [0u8; 16 * 16 * 4];
+            for px in raw.chunks_exact_mut(4) {
+                px.copy_from_slice(&rgba);
+            }
+            let mut png = Vec::new();
+            let enc = PngEncoder::new(&mut png);
+            enc.write_image(&raw, 16, 16, ColorType::Rgba8.into()).unwrap();
+            png
+        };
+        let stone_png = make_solid_png([42, 173, 211, 255]);
+        let other_png = make_solid_png([120, 140, 160, 255]);
+
+        let jar_path = tmp.join("synthetic-1.21.11.jar");
+        {
+            let f = fs::File::create(&jar_path).unwrap();
+            let mut zw = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            zw.start_file("assets/minecraft/textures/block/stone.png", opts).unwrap();
+            zw.write_all(&stone_png).unwrap();
+            let mut added = 1usize;
+            for (k, v) in blocks {
+                let top = v["top"].as_u64().unwrap_or(0);
+                let side = v["side"].as_u64().unwrap_or(1);
+                let bot = v["bottom"].as_u64().unwrap_or(2);
+                if k == "stone" || top != side || side != bot || added >= 160 {
+                    continue;
+                }
+                if k.ends_with("_stairs")
+                    || k.ends_with("_slab")
+                    || k.ends_with("_wall")
+                    || k.ends_with("_fence")
+                    || k.ends_with("_gate")
+                    || k.ends_with("_button")
+                    || k.ends_with("_pressure_plate")
+                    || k.ends_with("_carpet")
+                    || k.ends_with("_pane")
+                {
+                    continue;
+                }
+                let entry_name = format!("assets/minecraft/textures/block/{}.png", k);
+                zw.start_file(entry_name, opts).unwrap();
+                zw.write_all(&other_png).unwrap();
+                added += 1;
+            }
+            zw.finish().unwrap();
+        }
+
+        set_mc_jar_override(Some(jar_path.clone()));
+        let loaded = load_or_synthesize_base_atlas_ex(&tmp_assets, true);
+        set_mc_jar_override(None);
+
+        assert!(
+            loaded.source_label.contains("Local Minecraft JAR"),
+            "Expected local JAR extraction, got: {}",
+            loaded.source_label
+        );
+        let &(st_top, _, _, _) = loaded.vanilla_block_tiles.get("stone").unwrap();
+        let st_px = &loaded.base_tiles[st_top as usize][0..4];
+        assert_eq!(st_px, &[42, 173, 211, 255], "Extracted stone tile must reflect local JAR pixel!");
+        assert!(tmp_assets.join("atlas.png").is_file(), "Local cache should be written under tmp assets");
 
         let _ = fs::remove_dir_all(&tmp);
     }

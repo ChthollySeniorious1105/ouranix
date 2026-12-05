@@ -143,8 +143,13 @@ pub(super) fn request_has_valid_token(headers: &HeaderMap, query: Option<&str>, 
 }
 
 /// Global panic-isolation middleware: converts any unexpected handler panic into HTTP 500 JSON
-/// instead of terminating the entire Ouranix server process.
-pub(super) async fn catch_panic_middleware(req: Request, next: Next) -> Response {
+/// instead of terminating the entire Ouranix server process, and rolls back any dangling
+/// uncommitted world transactions left behind by the unwound task.
+pub(super) async fn catch_panic_middleware(
+    State(st): State<Arc<AppState>>,
+    req: Request,
+    next: Next,
+) -> Response {
     let path = req.uri().path().to_string();
     match std::panic::AssertUnwindSafe(next.run(req)).catch_unwind().await {
         Ok(resp) => resp,
@@ -156,7 +161,11 @@ pub(super) async fn catch_panic_middleware(req: Request, next: Next) -> Response
             } else {
                 "unknown panic payload".to_string()
             };
-            eprintln!("[Ouranix HTTP PANIC] recovered on {}: {}", path, msg);
+            let rolled = st.workflows.rollback_dangling_transactions();
+            eprintln!(
+                "[Ouranix HTTP PANIC] recovered on {} (rolled_back_tx={}): {}",
+                path, rolled, msg
+            );
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({

@@ -6,7 +6,7 @@ on:
       version:
         description: "Release version tag"
         required: true
-        default: "1.2.4"
+        default: "1.2.5"
       runner:
         description: "macOS runner label (fallback to macos-15-intel if arm64 pool is congested)"
         required: false
@@ -30,7 +30,12 @@ jobs:
           rustc --version
           cargo --version
 
-      - name: Run native macOS unit tests
+      - name: Run docs/assets/security sync guard
+        run: python3 scripts/check_docs_sync.py
+
+      - name: Run native macOS unit tests (zero-Mojang clean-room mode)
+        env:
+          OURANIX_NO_AUTO_MC_JAR: "1"
         run: cargo test --bin ouranix -- --nocapture
 
       - name: Build Apple Silicon (aarch64-apple-darwin) release
@@ -44,13 +49,15 @@ jobs:
         run: cargo build --release --bin ouranix --target x86_64-apple-darwin
 
       - name: Package, sign & smoke-test macOS Universal DRM-Free bundle
-        run: python3 scripts/package_macos.py --version "${{ inputs.version || '1.2.4' }}"
+        env:
+          OURANIX_NO_AUTO_MC_JAR: "1"
+        run: python3 scripts/package_macos.py --version "${{ inputs.version || '1.2.5' }}"
 
       - name: Upload macOS Universal DRM-Free release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ouranix-v${{ inputs.version || '1.2.4' }}-macos-universal-drmfree
+          name: Ouranix-v${{ inputs.version || '1.2.5' }}-macos-universal-drmfree
           path: |
-            release/Ouranix-v${{ inputs.version || '1.2.4' }}-macos-universal-drmfree.zip
+            release/Ouranix-v${{ inputs.version || '1.2.5' }}-macos-universal-drmfree.zip
             release/SHA256SUMS-macos-drmfree.txt
           retention-days: 14

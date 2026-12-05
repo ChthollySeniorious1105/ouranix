@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
@@ -62,9 +62,15 @@ pub fn sanitize_rp_filename(raw: &str) -> String {
             }
         })
         .collect();
-    clean = clean.trim().to_string();
+    while clean.contains("..") {
+        clean = clean.replace("..", "_");
+    }
+    clean = clean.trim_matches(|c| c == ' ' || c == '.').to_string();
     if clean.is_empty() || clean == ".zip" || clean == ".jar" {
         clean = "resourcepack.zip".to_string();
+    }
+    if crate::io_guard::is_windows_reserved_name(&clean) {
+        clean = format!("_{}", clean);
     }
     let low = clean.to_lowercase();
     if !low.ends_with(".zip") && !low.ends_with(".jar") {
@@ -218,7 +224,7 @@ fn composite_overlay_rgba(base: &mut [u8], overlay: &[u8], overlay_tint: Option<
 }
 
 fn sample_colormap_temperate(png_bytes: &[u8]) -> Option<[u8; 3]> {
-    let img = image::load_from_memory(png_bytes).ok()?.to_rgba8();
+    let img = crate::io_guard::decode_image_texture(png_bytes).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
         return None;
@@ -532,6 +538,7 @@ pub fn parse_resource_pack_zip(
     let mut raw_block_pngs: Vec<(String, Vec<u8>)> = Vec::new();
     let mut raw_block_mcmetas: HashMap<String, Vec<u8>> = HashMap::new();
 
+    let mut zip_total_bytes: u64 = 0;
     for i in 0..zf.len() {
         let Ok(mut f) = zf.by_index(i) else { continue };
         if f.is_dir() {
@@ -545,23 +552,39 @@ pub fn parse_resource_pack_zip(
         let low = rel.to_lowercase();
 
         if low == "pack.mcmeta" {
-            let mut b = Vec::new();
-            if f.read_to_end(&mut b).is_ok() {
+            if let Ok(b) = crate::io_guard::read_zip_entry_bounded(
+                &mut f,
+                2 * 1024 * 1024,
+                &mut zip_total_bytes,
+                crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+            ) {
                 mcmeta_bytes = Some(b);
             }
         } else if low == "pack.png" {
-            let mut b = Vec::new();
-            if f.read_to_end(&mut b).is_ok() {
+            if let Ok(b) = crate::io_guard::read_zip_entry_bounded(
+                &mut f,
+                16 * 1024 * 1024,
+                &mut zip_total_bytes,
+                crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+            ) {
                 icon_bytes = Some(b);
             }
         } else if low == "assets/minecraft/textures/colormap/grass.png" {
-            let mut b = Vec::new();
-            if f.read_to_end(&mut b).is_ok() {
+            if let Ok(b) = crate::io_guard::read_zip_entry_bounded(
+                &mut f,
+                8 * 1024 * 1024,
+                &mut zip_total_bytes,
+                crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+            ) {
                 grass_cmap_bytes = Some(b);
             }
         } else if low == "assets/minecraft/textures/colormap/foliage.png" {
-            let mut b = Vec::new();
-            if f.read_to_end(&mut b).is_ok() {
+            if let Ok(b) = crate::io_guard::read_zip_entry_bounded(
+                &mut f,
+                8 * 1024 * 1024,
+                &mut zip_total_bytes,
+                crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+            ) {
                 foliage_cmap_bytes = Some(b);
             }
         } else if (low.starts_with("assets/minecraft/textures/block/")
@@ -574,9 +597,15 @@ pub fn parse_resource_pack_zip(
                 .unwrap_or("");
             let stem = rest.strip_suffix(".png.mcmeta").unwrap_or(rest);
             if !stem.is_empty() && !stem.contains('/') {
-                let mut b = Vec::new();
-                if f.read_to_end(&mut b).is_ok() && !b.is_empty() {
-                    raw_block_mcmetas.insert(stem.to_string(), b);
+                if let Ok(b) = crate::io_guard::read_zip_entry_bounded(
+                    &mut f,
+                    1024 * 1024,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
+                    if !b.is_empty() {
+                        raw_block_mcmetas.insert(stem.to_string(), b);
+                    }
                 }
             }
         } else if (low.starts_with("assets/minecraft/textures/block/")
@@ -597,9 +626,15 @@ pub fn parse_resource_pack_zip(
             {
                 continue;
             }
-            let mut b = Vec::new();
-            if f.read_to_end(&mut b).is_ok() && b.len() >= 16 {
-                raw_block_pngs.push((stem.to_string(), b));
+            if let Ok(b) = crate::io_guard::read_zip_entry_bounded(
+                &mut f,
+                16 * 1024 * 1024,
+                &mut zip_total_bytes,
+                crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+            ) {
+                if b.len() >= 16 {
+                    raw_block_pngs.push((stem.to_string(), b));
+                }
             }
         }
     }
@@ -633,7 +668,7 @@ pub fn parse_resource_pack_zip(
 
     // Encode crisp 48x48 pack icon thumbnail for Ouranix Studio UI
     let icon_data_url = icon_bytes
-        .and_then(|ib| image::load_from_memory(&ib).ok())
+        .and_then(|ib| crate::io_guard::decode_image_texture(&ib).ok())
         .map(|im| {
             let thumb = image::imageops::resize(&im.to_rgba8(), 48, 48, FilterType::Triangle);
             let mut png = Vec::new();
@@ -661,7 +696,7 @@ pub fn parse_resource_pack_zip(
     let decoded: Vec<(String, RgbaImage)> = raw_block_pngs
         .par_iter()
         .filter_map(|(stem, data)| {
-            let img = image::load_from_memory(data).ok()?.to_rgba8();
+            let img = crate::io_guard::decode_image_texture(data).ok()?.to_rgba8();
             let (w, h) = img.dimensions();
             if w == 0 || h == 0 {
                 return None;
@@ -1217,7 +1252,7 @@ fn parse_texture_source_to_rgba(
             let raw = base64::engine::general_purpose::STANDARD
                 .decode(clean)
                 .map_err(|e| format!("无效的 png_base64: {}", e))?;
-            let im = image::load_from_memory(&raw)
+            let im = crate::io_guard::decode_image_texture(&raw)
                 .map_err(|e| format!("无法解码 png_base64: {}", e))?
                 .to_rgba8();
             let resized = if im.width() == target_px && im.height() == target_px {
@@ -1229,7 +1264,7 @@ fn parse_texture_source_to_rgba(
         }
         if let Some(p) = obj.get("png_path").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
             let raw = std::fs::read(p).map_err(|e| format!("无法读取 png_path '{}': {}", p, e))?;
-            let im = image::load_from_memory(&raw)
+            let im = crate::io_guard::decode_image_texture(&raw)
                 .map_err(|e| format!("无法解码 PNG '{}': {}", p, e))?
                 .to_rgba8();
             let resized = if im.width() == target_px && im.height() == target_px {
@@ -1380,17 +1415,22 @@ pub fn paint_ai_resource_pack_zip(
     if !replace_pack {
         if let Some(ex_bytes) = existing_zip {
             if let Ok(mut zf) = ZipArchive::new(Cursor::new(ex_bytes)) {
+                let mut zip_total_bytes: u64 = 0;
                 for i in 0..zf.len() {
                     if let Ok(mut f) = zf.by_index(i) {
                         if f.is_dir() {
                             continue;
                         }
                         let name = f.name().replace('\\', "/");
-                        if name.starts_with("__MACOSX/") {
+                        if name.starts_with("__MACOSX/") || name.contains("..") {
                             continue;
                         }
-                        let mut buf = Vec::new();
-                        if f.read_to_end(&mut buf).is_ok() {
+                        if let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
+                            &mut f,
+                            16 * 1024 * 1024,
+                            &mut zip_total_bytes,
+                            crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                        ) {
                             files.insert(name, buf);
                         }
                     }

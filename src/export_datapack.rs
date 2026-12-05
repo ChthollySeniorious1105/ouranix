@@ -29,16 +29,7 @@ pub struct DatapackExportResult {
 }
 
 fn sanitize_stem(raw: &str) -> String {
-    let s: String = raw
-        .trim()
-        .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
-        .collect();
-    if s.is_empty() {
-        "Ouranix_Build".to_string()
-    } else {
-        s
-    }
+    crate::io_guard::sanitize_safe_stem(raw, "Ouranix_Build")
 }
 
 /// Adapt a block spec (`minecraft:poplar_planks[axis=y]` etc.) for target `McVersion`
@@ -67,13 +58,12 @@ fn adapt_block_cmd(full_spec: &str, ver: McVersion) -> String {
     });
     let props_part = clean_props.as_deref();
     let (ns, raw) = base_part.split_once(':').unwrap_or(("minecraft", base_part));
-    if ns != "minecraft" {
-        return match props_part {
+    let raw_cmd = if ns != "minecraft" {
+        match props_part {
             Some(p) => format!("{}:{}{}", ns, raw, p),
             None => format!("{}:{}", ns, raw),
-        };
-    }
-    if let Some(sub) = ver.substitute_vanilla_block(raw) {
+        }
+    } else if let Some(sub) = ver.substitute_vanilla_block(raw) {
         // Keep properties only if they're generic directional/slab/stair states likely compatible with replacement;
         // if block class changed completely, omit properties cleanly so Minecraft command parser never rejects it!
         let same_family = (raw.ends_with("_stairs") && sub.ends_with("_stairs"))
@@ -85,16 +75,20 @@ fn adapt_block_cmd(full_spec: &str, ver: McVersion) -> String {
             || (raw.ends_with("_log") && sub.ends_with("_log"));
         if same_family {
             if let Some(p) = props_part {
-                return format!("minecraft:{}{}", sub, p);
+                format!("minecraft:{}{}", sub, p)
+            } else {
+                format!("minecraft:{}", sub)
             }
+        } else {
+            format!("minecraft:{}", sub)
         }
-        format!("minecraft:{}", sub)
     } else {
         match props_part {
             Some(p) => format!("minecraft:{}{}", raw, p),
             None => format!("minecraft:{}", raw),
         }
-    }
+    };
+    crate::io_guard::sanitize_mc_block_spec(&raw_cmd)
 }
 
 /// Collect ordered block placement stream `(x, y, z, block_id)` using TxRecord history OR architectural Y-rise/radial growth.
@@ -483,14 +477,20 @@ pub fn export_build_datapack(
     write_dispatch_tree(&mut zw, opts, fn_dir, 0, total_batches - 1, true)?;
 
     // 5) Core controller functions: load, tick, step, build_start, build_pause, build_stop, build_instant
+    let load_tellraw = json!({
+        "text": format!(
+            "[Ouranix Pro] 自动生长数据包已加载: {} ({} 方块, MC {}) · 输入 /function ouranix:build_start 开始建造！",
+            stem, total_blocks, mc_version.as_str()
+        ),
+        "color": "aqua"
+    })
+    .to_string();
     let load_fn = format!(
         "scoreboard objectives add ouranix_step dummy\n\
          scoreboard objectives add ouranix_run dummy\n\
          scoreboard objectives add ouranix_turbo dummy\n\
-         tellraw @a {{\"text\":\"[Ouranix Pro] 自动生长数据包已加载: {} ({} 方块, MC {}) · 输入 /function ouranix:build_start 开始建造！\",\"color\":\"aqua\"}}\n",
-        stem,
-        total_blocks,
-        mc_version.as_str()
+         tellraw @a {}\n",
+        load_tellraw
     );
     zw.start_file(format!("{}/load.mcfunction", fn_dir), opts)
         .map_err(|e| format!("写入 load.mcfunction 失败: {}", e))?;
@@ -539,14 +539,22 @@ tellraw @a {\"text\":\"[Ouranix Pro] 全部方块建造完成！\",\"color\":\"g
         .map_err(|e| format!("写入 build_done 内容失败: {}", e))?;
 
     let est_sec = ((total_batches as f32 / 20.0) * 10.0).round() / 10.0;
+    let start_tellraw = json!({
+        "text": format!(
+            "[Ouranix Pro] 开始逐帧生长建造 {} ({} 方块, 预计 ~{} 秒) · 暂停: /function ouranix:build_pause · 停止: /function ouranix:build_stop",
+            stem, total_blocks, est_sec
+        ),
+        "color": "gold"
+    })
+    .to_string();
     let start_fn = format!(
         "kill @e[type=minecraft:marker,tag=ouranix_anchor]\n\
          summon minecraft:marker ~ ~ ~ {{Tags:[\"ouranix_anchor\"]}}\n\
          scoreboard players set #state ouranix_step 0\n\
          scoreboard players set #state ouranix_turbo 0\n\
          scoreboard players set #state ouranix_run 1\n\
-         tellraw @a {{\"text\":\"[Ouranix Pro] 开始逐帧生长建造 {} ({} 方块, 预计 ~{} 秒) · 暂停: /function ouranix:build_pause · 停止: /function ouranix:build_stop\",\"color\":\"gold\"}}\n",
-        stem, total_blocks, est_sec
+         tellraw @a {}\n",
+        start_tellraw
     );
     zw.start_file(format!("{}/build_start.mcfunction", fn_dir), opts)
         .map_err(|e| format!("写入 build_start.mcfunction 失败: {}", e))?;
@@ -728,6 +736,19 @@ mod tests {
         }
         assert!(!all_b20.contains("poplar_planks"), "1.20.1 datapack must substitute 26.3 blocks!");
         assert!(all_b20.contains("birch_planks"), "poplar_planks should downgrade cleanly to birch_planks");
+
+        // 3) Adversarial newline & Windows-reserved-name injection in build name and modded block spec!
+        let evil_blk = w.palette.get_or_insert("evilmod:brick\nop @a");
+        w.set_id(0, 66, 0, evil_blk);
+        let r_evil = export_build_datapack(&w, &tmp, "CON\"}\nop @a", McVersion::V1_21_11, 32, "layer_rise", false, None).unwrap();
+        let f_evil = File::open(&r_evil.path).unwrap();
+        let mut z_evil = zip::ZipArchive::new(f_evil).unwrap();
+        let mut load_txt = String::new();
+        z_evil.by_name("data/ouranix/function/load.mcfunction").unwrap().read_to_string(&mut load_txt).unwrap();
+        assert!(!load_txt.lines().any(|l| l.trim() == "op @a"), "Newline command injection leaked into load.mcfunction!");
+        let mut b0_txt = String::new();
+        z_evil.by_name("data/ouranix/function/b_0000.mcfunction").unwrap().read_to_string(&mut b0_txt).unwrap();
+        assert!(!b0_txt.lines().any(|l| l.trim() == "op @a"), "Newline command injection leaked into batch mcfunction!");
 
         let _ = fs::remove_dir_all(&tmp);
     }

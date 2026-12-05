@@ -16,6 +16,7 @@ mod export_mca;
 mod gpu;
 mod import_world;
 mod interior;
+mod io_guard;
 mod library;
 mod macro_arch;
 mod mapart;

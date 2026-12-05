@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
@@ -164,7 +164,11 @@ pub fn sanitize_asset_id(raw: &str) -> String {
     if clean.is_empty() {
         format!("asset_{}", now_unix())
     } else {
-        clean.chars().take(64).collect()
+        let mut trimmed: String = clean.chars().take(64).collect();
+        if crate::io_guard::is_windows_reserved_name(&trimmed) {
+            trimmed = format!("_{}", trimmed);
+        }
+        trimmed
     }
 }
 
@@ -1208,7 +1212,7 @@ impl AssetLibrary {
             let oy = pad + gy * (cell + pad);
 
             if let Ok(png_bytes) = fs::read(self.thumb_path(&meta.id)) {
-                if let Ok(dyn_im) = image::load_from_memory(&png_bytes) {
+                if let Ok(dyn_im) = crate::io_guard::decode_image_texture(&png_bytes) {
                     let rgba = dyn_im.resize_exact(cell, cell, image::imageops::FilterType::Triangle).to_rgba8();
                     for py in 0..cell {
                         for px in 0..cell {
@@ -1942,6 +1946,7 @@ impl AssetLibrary {
         let mut thumb_map: HashMap<String, Vec<u8>> = HashMap::new();
         let mut schem_entries: Vec<(String, String, Vec<u8>)> = Vec::new(); // (id_hint, file_name, bytes)
 
+        let mut zip_total_bytes: u64 = 0;
         for i in 0..za.len() {
             let Ok(mut f) = za.by_index(i) else { continue };
             if f.is_dir() {
@@ -1956,10 +1961,14 @@ impl AssetLibrary {
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
                 .to_string();
-            let mut buf = Vec::new();
-            if f.read_to_end(&mut buf).is_err() {
+            let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
+                &mut f,
+                crate::io_guard::MAX_ZIP_ENTRY_BYTES,
+                &mut zip_total_bytes,
+                crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+            ) else {
                 continue;
-            }
+            };
             if let Some(id_raw) = fname.strip_suffix(".meta.json") {
                 if let Ok(m) = serde_json::from_slice::<AssetMeta>(&buf) {
                     meta_map.insert(sanitize_asset_id(id_raw), m);

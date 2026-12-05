@@ -372,7 +372,11 @@ async fn handle_tcp_connection_with_limits(
                         } else {
                             "unknown panic payload".to_string()
                         };
-                        eprintln!("[Ouranix TCP PANIC] recovered on op '{}': {}", req_op, msg);
+                        let rolled = state.workflows.rollback_dangling_transactions();
+                        eprintln!(
+                            "[Ouranix TCP PANIC] recovered on op '{}' (rolled_back_tx={}): {}",
+                            req_op, rolled, msg
+                        );
                         json!({
                             "contract": "receipt.v2",
                             "id": req_id,

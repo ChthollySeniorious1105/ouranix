@@ -195,7 +195,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix macOS Universal DRM-Free Release")
-    parser.add_argument("--version", default="1.2.4")
+    parser.add_argument("--version", default="1.2.5")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 
@@ -258,7 +258,7 @@ def main() -> None:
             os.chmod(dst, 0o755)
 
     shutil.copy2(os.path.join(ROOT, "README.md"), os.path.join(bundle_dir, "README.md"))
-    for doc_fn in ("LICENSE", "SECURITY.md"):
+    for doc_fn in ("LICENSE", "SECURITY.md", "PROVENANCE.md", "THIRD_PARTY_NOTICES.md"):
         doc_src = os.path.join(ROOT, doc_fn)
         if os.path.isfile(doc_src):
             shutil.copy2(doc_src, os.path.join(bundle_dir, doc_fn))

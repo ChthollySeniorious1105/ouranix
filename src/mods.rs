@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::io::{Cursor, Read};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -165,7 +165,7 @@ fn decode_mod_png_tile(
     is_icon: bool,
     has_mcmeta: bool,
 ) -> Option<([u8; 1024], [u8; 3], bool, bool, Option<image::RgbaImage>)> {
-    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let img = crate::io_guard::decode_image_texture(bytes).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
         return None;
@@ -1112,6 +1112,7 @@ impl ModRegistry {
         let mut block_tags: HashMap<String, BTreeSet<String>> = HashMap::new(); // "ns:block" -> tags
         let mut block_emissive_hint: HashSet<String> = HashSet::new(); // "ns:block" -> light > 0
         let mut namespaces_seen: BTreeSet<String> = BTreeSet::new();
+        let mut zip_total_bytes: u64 = 0;
 
         for i in 0..zf.len() {
             let mut file = match zf.by_index(i) {
@@ -1125,8 +1126,12 @@ impl ModRegistry {
 
             // 1. Mod metadata discovery (Fabric / Quilt / NeoForge / Forge across MC 1.20.1, 1.21.1, 1.21.11!)
             if name == "fabric.mod.json" {
-                let mut s = String::new();
-                if file.read_to_string(&mut s).is_ok() {
+                if let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
+                    &mut file,
+                    4 * 1024 * 1024,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
                     if let Ok(v) = serde_json::from_str::<Value>(&s) {
                         loaders_seen.insert("fabric".into());
                         if loader == "resource" {
@@ -1162,8 +1167,12 @@ impl ModRegistry {
                 continue;
             }
             if name == "quilt.mod.json" {
-                let mut s = String::new();
-                if file.read_to_string(&mut s).is_ok() {
+                if let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
+                    &mut file,
+                    4 * 1024 * 1024,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
                     if let Ok(v) = serde_json::from_str::<Value>(&s) {
                         loaders_seen.insert("quilt".into());
                         if loader == "resource" {
@@ -1189,8 +1198,12 @@ impl ModRegistry {
                 continue;
             }
             if name == "META-INF/neoforge.mods.toml" || name == "META-INF/mods.toml" {
-                let mut s = String::new();
-                if file.read_to_string(&mut s).is_ok() {
+                if let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
+                    &mut file,
+                    4 * 1024 * 1024,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
                     let (id, nm, vr, ld, mcr) = parse_mods_toml_meta(&s, name.contains("neoforge"));
                     loaders_seen.insert(ld.clone());
                     if loader == "resource" || ld == "neoforge" {
@@ -1209,11 +1222,13 @@ impl ModRegistry {
             }
             // Capture small Jar-in-Jar candidates (Forge/NeoForge/Fabric multiloader wrappers) just in case top-level has 0 blockstates
             if (name.starts_with("META-INF/jars/") || name.starts_with("META-INF/jarjar/")) && name.ends_with(".jar") {
-                if file.size() <= 64 * 1024 * 1024 {
-                    let mut buf = Vec::new();
-                    if file.read_to_end(&mut buf).is_ok() {
-                        nested_jars.push((name, buf));
-                    }
+                if let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
+                    &mut file,
+                    crate::io_guard::MAX_ZIP_ENTRY_BYTES,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
+                    nested_jars.push((name, buf));
                 }
                 continue;
             }
@@ -1226,8 +1241,12 @@ impl ModRegistry {
                     .unwrap_or("")
                     .to_lowercase();
                 if !tag_name.is_empty() {
-                    let mut s = String::new();
-                    if file.read_to_string(&mut s).is_ok() {
+                    if let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
+                        &mut file,
+                        4 * 1024 * 1024,
+                        &mut zip_total_bytes,
+                        crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                    ) {
                         if let Ok(v) = serde_json::from_str::<Value>(&s) {
                             if let Some(arr) = v.get("values").and_then(|x| x.as_array()) {
                                 for item in arr {
@@ -1262,8 +1281,12 @@ impl ModRegistry {
 
             // 3. Language files (`lang/en_us.json`, `lang/zh_cn.json`)
             if sub == "lang/en_us.json" || sub == "lang/zh_cn.json" {
-                let mut s = String::new();
-                if file.read_to_string(&mut s).is_ok() {
+                if let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
+                    &mut file,
+                    16 * 1024 * 1024,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
                     if let Ok(map) = serde_json::from_str::<HashMap<String, Value>>(&s) {
                         let dst = if sub.ends_with("zh_cn.json") { &mut lang_zh } else { &mut lang_en };
                         for (k, v) in map {
@@ -1278,8 +1301,12 @@ impl ModRegistry {
 
             // 4. Blockstates (`assets/<ns>/blockstates/<block>.json`)
             if let Some(bs_rel) = sub.strip_prefix("blockstates/").and_then(|s| s.strip_suffix(".json")) {
-                let mut buf = Vec::new();
-                if file.read_to_end(&mut buf).is_ok() {
+                if let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
+                    &mut file,
+                    4 * 1024 * 1024,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
                     namespaces_seen.insert(ns.to_lowercase());
                     blockstate_files.push((ns.to_lowercase(), bs_rel.to_lowercase(), buf));
                 }
@@ -1288,8 +1315,12 @@ impl ModRegistry {
 
             // 5. Block models (`assets/<ns>/models/<path>.json`)
             if let Some(m_rel) = sub.strip_prefix("models/").and_then(|s| s.strip_suffix(".json")) {
-                let mut s = String::new();
-                if file.read_to_string(&mut s).is_ok() {
+                if let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
+                    &mut file,
+                    4 * 1024 * 1024,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
                     if let Ok(v) = serde_json::from_str::<Value>(&s) {
                         model_files.insert(format!("{}:{}", ns.to_lowercase(), m_rel.to_lowercase()), v);
                     }
@@ -1299,9 +1330,14 @@ impl ModRegistry {
 
             // 6. Block, item & custom-model PNG textures (`assets/<ns>/textures/<path>.png` + `.png.mcmeta`)
             if let Some(m_rel) = sub.strip_prefix("textures/").and_then(|s| s.strip_suffix(".png.mcmeta")) {
-                let mut mbuf = Vec::new();
-                let _ = file.read_to_end(&mut mbuf);
-                tex_mcmeta.insert(format!("{}:{}", ns.to_lowercase(), m_rel.to_lowercase()), mbuf);
+                if let Ok(mbuf) = crate::io_guard::read_zip_entry_bounded(
+                    &mut file,
+                    1024 * 1024,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
+                    tex_mcmeta.insert(format!("{}:{}", ns.to_lowercase(), m_rel.to_lowercase()), mbuf);
+                }
                 continue;
             }
             if let Some(t_rel) = sub.strip_prefix("textures/").and_then(|s| s.strip_suffix(".png")) {
@@ -1316,8 +1352,12 @@ impl ModRegistry {
                     || low.starts_with("painting/")
                     || low.starts_with("trims/");
                 if !skip {
-                    let mut buf = Vec::new();
-                    if file.read_to_end(&mut buf).is_ok() && buf.len() <= 8 * 1024 * 1024 {
+                    if let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
+                        &mut file,
+                        8 * 1024 * 1024,
+                        &mut zip_total_bytes,
+                        crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                    ) {
                         tex_files.insert(format!("{}:{}", ns.to_lowercase(), low), buf);
                     }
                 }
@@ -1326,8 +1366,12 @@ impl ModRegistry {
 
             // 7. Custom descriptor JSONs (e.g. Decocraft `lighting.json`, `medieval.json`, `shops.json`, `beds.json`)
             if !sub.contains('/') && sub.ends_with(".json") && sub != "groups.json" && sub != "bbs.json" && sub != "sounds.json" {
-                let mut s = String::new();
-                if file.read_to_string(&mut s).is_ok() {
+                if let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
+                    &mut file,
+                    8 * 1024 * 1024,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
                     if let Ok(v) = serde_json::from_str::<Value>(&s) {
                         if let Some(arr) = v.get("models").and_then(|x| x.as_array()) {
                             let file_cat = sub.trim_end_matches(".json").to_lowercase();

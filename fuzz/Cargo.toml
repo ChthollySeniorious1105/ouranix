@@ -1,0 +1,46 @@
+[package]
+name = "ouranix-fuzz"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+flate2 = "1.0"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(fuzzing)'.dependencies]
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "fuzz_nbt"
+path = "fuzz_targets/fuzz_nbt.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[[bin]]
+name = "fuzz_schem"
+path = "fuzz_targets/fuzz_schem.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[[bin]]
+name = "fuzz_zip"
+path = "fuzz_targets/fuzz_zip.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[features]
+default = []
+libfuzzer = []

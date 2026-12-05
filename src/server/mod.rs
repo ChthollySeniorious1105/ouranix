@@ -322,6 +322,6 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/audit/run", post(api_audit_run))
         .route("/api/download/{filename}", get(api_download))
         .layer(middleware::from_fn_with_state(state.clone(), security_and_cors_middleware))
-        .layer(middleware::from_fn(catch_panic_middleware))
+        .layer(middleware::from_fn_with_state(state.clone(), catch_panic_middleware))
         .with_state(state)
 }

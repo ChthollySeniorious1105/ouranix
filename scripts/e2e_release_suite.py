@@ -3,7 +3,7 @@ Standalone End-to-End Smoke Test & MC 1.21.11 Binary NBT Audit for Ouranix Relea
 
 Extracted from `scripts/package_release.py` so packaging stays lean and E2E verification
 can also be invoked independently:
-    python scripts/e2e_release_suite.py --bundle release/Ouranix-v1.2.4-win64-drmfree --version 1.2.4
+    python scripts/e2e_release_suite.py --bundle release/Ouranix-v1.2.5-win64-drmfree --version 1.2.5
 """
 
 
@@ -199,7 +199,7 @@ def audit_binary_clean(exe_path: str) -> None:
     print("  [BINARY & STATIC-CRT AUDIT] PASS! 0 dev paths, 0 VCRUNTIME140.dll dependency!")
 
 
-def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int = 7879) -> None:
+def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.5", port: int = 7879) -> None:
     exe = os.path.join(bundle_dir, "ouranix.exe")
     audit_binary_clean(exe)
     tcp_port = port + 1
@@ -1503,7 +1503,45 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
             se = tcp_req({"id": 13, "op": "soften_edges", "part_id": "soft", "args": {"foliage": ["oak_leaves[persistent=true]", "moss_carpet", "fern"], "density": 0.6}})
             assert se["verdict"] == "pass" and se["data"]["foliage_placed"] > 0, f"TCP soften_edges failed: {se}"
             tf.close()
-        print(f"  [PRO v1.2.4 PURE-TCP ALIVE AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + CIELAB palette_harmony + sculpt_stream + soften_edges + porch/jetty + ASCII Skyline + parts_color & auto_repair verified!")
+        print(f"  [PRO v1.2.5 PURE-TCP ALIVE AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + CIELAB palette_harmony + sculpt_stream + soften_edges + porch/jetty + ASCII Skyline + parts_color & auto_repair verified!")
+
+        # 25. Zero-Mojang-Atlas + Adversarial HTTP Security Audit (Host DNS-rebinding, Origin CSRF, CSP, Windows path/ADS/device-name guard)
+        assert not os.path.exists(os.path.join(bundle_dir, "assets", "atlas.png")), (
+            "Release bundle MUST NOT ship Mojang assets/atlas.png on disk!"
+        )
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as r_root:
+            csp = r_root.headers.get("Content-Security-Policy", "")
+            assert "default-src 'self'" in csp, f"Missing strict CSP header on /: {dict(r_root.headers)}"
+            assert r_root.headers.get("X-Content-Type-Options") == "nosniff"
+            assert r_root.headers.get("X-Frame-Options") == "DENY"
+
+        # Malicious Host header (DNS rebinding) -> MUST be 403
+        bad_host_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/info", headers={"Host": "evil.example.com"})
+        try:
+            urllib.request.urlopen(bad_host_req, timeout=5)
+            raise AssertionError("Malicious Host header was NOT rejected!")
+        except urllib.error.HTTPError as e:
+            assert e.code == 403, f"Expected 403 for malicious Host, got {e.code}"
+
+        # Malicious cross-site Origin header -> MUST be 403
+        bad_orig_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/info",
+            headers={"Origin": "https://evil.example.com"},
+        )
+        try:
+            urllib.request.urlopen(bad_orig_req, timeout=5)
+            raise AssertionError("Malicious Origin header was NOT rejected!")
+        except urllib.error.HTTPError as e:
+            assert e.code == 403, f"Expected 403 for malicious Origin, got {e.code}"
+
+        # Adversarial Windows reserved device name & NTFS ADS download probes -> MUST be 400/404
+        for bad_ep in ("/api/download/CON", "/api/download/evil.zip:ads", "/vendor/..%5Cindex.html"):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}{bad_ep}", timeout=5)
+                raise AssertionError(f"Adversarial download endpoint {bad_ep} was NOT rejected!")
+            except urllib.error.HTTPError as e:
+                assert e.code in (400, 404), f"Expected 400/404 for {bad_ep}, got {e.code}"
+        print("  [SECURITY AUDIT] PASS! Zero Mojang atlas.png on disk + CSP/nosniff/DENY + Host/Origin 403 + Windows device/ADS/traversal path guards verified!")
 
         # Clean up smoke test exports, projects, mods, library, resourcepacks, then seed the 6 clean Level-3 Starter Assets!
         for sub in ("exports", "projects", "mods", "library", "resourcepacks"):
@@ -1526,7 +1564,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
 def main() -> None:
     ap = argparse.ArgumentParser(description="Run standalone Ouranix E2E smoke test suite against a packaged bundle")
     ap.add_argument("--bundle", required=True, help="Path to extracted Ouranix bundle directory containing ouranix.exe")
-    ap.add_argument("--version", default="1.2.4", help="Expected Ouranix version string")
+    ap.add_argument("--version", default="1.2.5", help="Expected Ouranix version string")
     ap.add_argument("--port", type=int, default=7879, help="Ephemeral HTTP port (TCP uses port+1)")
     args = ap.parse_args()
     smoke_test_release(args.bundle, expected_ver=args.version, port=args.port)

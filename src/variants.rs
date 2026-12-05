@@ -675,13 +675,18 @@ fn def_mcf_kind() -> String { "displays".to_string() }
 fn format_block_state_snbt(spec: &str) -> String {
     let trimmed = spec.trim();
     if let Some(lb) = trimmed.find('[') {
-        let name = trimmed[..lb].trim();
+        let name = crate::io_guard::sanitize_mc_resource_id(&trimmed[..lb], "minecraft:stone");
         let props_raw = trimmed[lb + 1..].trim_end_matches(']');
         let props: Vec<String> = props_raw
             .split(',')
             .filter_map(|kv| {
                 let (k, v) = kv.split_once('=')?;
-                Some(format!("{}:\"{}\"", k.trim(), v.trim()))
+                let ks = crate::io_guard::sanitize_mc_resource_id(k, "");
+                if ks.is_empty() {
+                    return None;
+                }
+                let vs = crate::io_guard::escape_snbt_single_line(v.trim());
+                Some(format!("{}:\"{}\"", ks, vs))
             })
             .collect();
         if props.is_empty() {
@@ -690,7 +695,22 @@ fn format_block_state_snbt(spec: &str) -> String {
             format!("{{Name:\"{}\",Properties:{{{}}}}}", name, props.join(","))
         }
     } else {
-        format!("{{Name:\"{}\"}}", trimmed)
+        let name = crate::io_guard::sanitize_mc_resource_id(trimmed, "minecraft:stone");
+        format!("{{Name:\"{}\"}}", name)
+    }
+}
+
+fn sanitize_mc_text_color(raw: &str) -> String {
+    let clean: String = raw
+        .trim()
+        .chars()
+        .filter(|&c| c.is_ascii_alphanumeric() || c == '_' || c == '#')
+        .take(16)
+        .collect();
+    if clean.is_empty() {
+        "white".to_string()
+    } else {
+        clean
     }
 }
 
@@ -703,18 +723,24 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
     let preset = req.preset.trim().to_lowercase();
     let mut lines: Vec<String> = Vec::new();
     lines.push(format!(
-        "# Ouranix v1.0.0 Creative Detail Commands (Target: MC {})",
+        "# Ouranix v{} Creative Detail Commands (Target: MC {})",
+        env!("CARGO_PKG_VERSION"),
         ver.as_str()
     ));
 
     if preset == "invisible_frame" {
         let p = req.pos.unwrap_or([0.5, 65.0, 0.5]);
-        let item = req
+        let item_raw = req
             .item_id
             .as_deref()
             .filter(|s| !s.trim().is_empty())
             .unwrap_or("minecraft:lantern");
-        let item_full = if item.contains(':') { item.to_string() } else { format!("minecraft:{}", item) };
+        let item_clean = crate::io_guard::sanitize_mc_resource_id(item_raw, "minecraft:lantern");
+        let item_full = if item_clean.contains(':') {
+            item_clean
+        } else {
+            format!("minecraft:{}", item_clean)
+        };
         let facing = req.facing.unwrap_or(3).min(5);
         let item_nbt = if is_120 {
             format!("{{id:\"{}\",Count:1b}}", item_full)
@@ -731,12 +757,17 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
 
     if preset == "armor_stand" {
         let p = req.pos.unwrap_or([0.5, 64.0, 0.5]);
-        let item = req
+        let item_raw = req
             .item_id
             .as_deref()
             .filter(|s| !s.trim().is_empty())
             .unwrap_or("minecraft:lantern");
-        let item_full = if item.contains(':') { item.to_string() } else { format!("minecraft:{}", item) };
+        let item_clean = crate::io_guard::sanitize_mc_resource_id(item_raw, "minecraft:lantern");
+        let item_full = if item_clean.contains(':') {
+            item_clean
+        } else {
+            format!("minecraft:{}", item_clean)
+        };
         let small = if req.small.unwrap_or(true) { "1b" } else { "0b" };
         let pose_name = req.pose.as_deref().unwrap_or("holding_sword").to_lowercase();
         let pose_nbt = match pose_name.as_str() {
@@ -775,6 +806,17 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
     }
 
     for de in list {
+        let safe_kind = match de.kind.as_str() {
+            "item_display" => "item_display",
+            "text_display" => "text_display",
+            _ => "block_display",
+        };
+        let safe_billboard = match de.billboard.as_str() {
+            "vertical" => "vertical",
+            "horizontal" => "horizontal",
+            "center" => "center",
+            _ => "fixed",
+        };
         let q = euler_to_quat_mc(de.yaw, de.pitch, de.roll);
         let tr = format!(
             "transformation:{{left_rotation:[{:.4}f,{:.4}f,{:.4}f,{:.4}f],right_rotation:[0f,0f,0f,1f],scale:[{:.3}f,{:.3}f,{:.3}f],translation:[{:.3}f,{:.3}f,{:.3}f]}}",
@@ -786,12 +828,13 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
         let tag_s = if de.tag.trim().is_empty() {
             String::new()
         } else {
-            format!(",Tags:[\"{}\"]", de.tag.replace('"', ""))
+            format!(",Tags:[\"{}\"]", crate::io_guard::escape_snbt_single_line(&de.tag))
         };
-        let extra = match de.kind.as_str() {
+        let extra = match safe_kind {
             "item_display" => {
                 let it = if de.item_id.is_empty() { "minecraft:nether_star" } else { &de.item_id };
-                let full_it = if it.contains(':') { it.to_string() } else { format!("minecraft:{}", it) };
+                let clean_it = crate::io_guard::sanitize_mc_resource_id(it, "minecraft:nether_star");
+                let full_it = if clean_it.contains(':') { clean_it } else { format!("minecraft:{}", clean_it) };
                 if is_120 {
                     format!(",item:{{id:\"{}\",Count:1b}},item_display:\"fixed\"", full_it)
                 } else {
@@ -799,8 +842,8 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
                 }
             }
             "text_display" => {
-                let esc = de.text.replace('\\', "\\\\").replace('"', "\\\"");
-                let col = if de.text_color.is_empty() { "white" } else { &de.text_color };
+                let esc = crate::io_guard::escape_snbt_single_line(&de.text);
+                let col = sanitize_mc_text_color(&de.text_color);
                 if is_1215_plus {
                     format!(
                         ",text:{{text:\"{}\",color:\"{}\",bold:{}}},background:{}",
@@ -809,7 +852,7 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
                 } else {
                     format!(
                         ",text:'{{\"text\":\"{}\",\"color\":\"{}\",\"bold\":{}}}',background:{}",
-                        esc.replace('\'', "\\'"),
+                        esc,
                         col,
                         de.bold,
                         de.background
@@ -823,7 +866,7 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
         };
         lines.push(format!(
             "summon minecraft:{} {:.3} {:.3} {:.3} {{{},billboard:\"{}\",view_range:{:.2}f{}{}{}}}",
-            de.kind, de.pos[0], de.pos[1], de.pos[2], tr, de.billboard, de.view_range, bright_s, tag_s, extra
+            safe_kind, de.pos[0], de.pos[1], de.pos[2], tr, safe_billboard, de.view_range, bright_s, tag_s, extra
         ));
     }
     lines.join("\n")
@@ -1028,5 +1071,92 @@ mod tests {
         .unwrap();
         assert_eq!(pruned, 1);
         assert_eq!(w.variants.len(), 1);
+    }
+
+    #[test]
+    fn test_adversarial_creative_mcfunction_injection_blocked() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        w.push_display_entity(DisplayEntity {
+            id: "evil-1".into(),
+            kind: "text_display\nop @a".into(),
+            pos: [0.0, 64.0, 0.0],
+            scale: [1.0, 1.0, 1.0],
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            translation: [0.0, 0.0, 0.0],
+            block_spec: "minecraft:stone\nop @a[x=\"1\"]".into(),
+            item_id: "minecraft:lantern\nop @a".into(),
+            text: "Hello\"}\nop @a\r\nkill @e".into(),
+            text_color: "gold\"}\nop @a".into(),
+            bold: true,
+            background: 0,
+            billboard: "center\nop @a".into(),
+            bright: true,
+            view_range: 2.0,
+            glow_color: None,
+            tag: "bad\"tag\nop @a".into(),
+        });
+        // Also add an actual text_display with injected newline text
+        w.push_display_entity(DisplayEntity {
+            id: "evil-2".into(),
+            kind: "text_display".into(),
+            pos: [1.0, 64.0, 0.0],
+            scale: [1.0, 1.0, 1.0],
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            translation: [0.0, 0.0, 0.0],
+            block_spec: String::new(),
+            item_id: String::new(),
+            text: "Sign\"\\\nop @a".into(),
+            text_color: "gold\nkill @e".into(),
+            bold: false,
+            background: 0,
+            billboard: "center".into(),
+            bright: true,
+            view_range: 2.0,
+            glow_color: None,
+            tag: "t1\nkill @a".into(),
+        });
+
+        let mcf = generate_creative_mcfunction(
+            &w,
+            &DisplayMcFunctionReq {
+                world_id: None,
+                id: None,
+                tag: None,
+                preset: "displays".into(),
+                pos: None,
+                item_id: None,
+                facing: None,
+                pose: None,
+                small: None,
+            },
+        );
+        // Header comment + exactly 2 summon lines; NEVER an injected `op @a` or `kill @e` line!
+        let cmd_lines: Vec<&str> = mcf.lines().filter(|l| !l.starts_with('#')).collect();
+        assert_eq!(cmd_lines.len(), 2, "Newline injection created extra commands: {}", mcf);
+        for line in &cmd_lines {
+            assert!(line.starts_with("summon minecraft:"), "Unexpected command line: {}", line);
+        }
+
+        let frame_mcf = generate_creative_mcfunction(
+            &w,
+            &DisplayMcFunctionReq {
+                world_id: None,
+                id: None,
+                tag: None,
+                preset: "invisible_frame".into(),
+                pos: Some([0.0, 64.0, 0.0]),
+                item_id: Some("minecraft:lantern\nop @a".into()),
+                facing: Some(3),
+                pose: None,
+                small: None,
+            },
+        );
+        let frame_cmds: Vec<&str> = frame_mcf.lines().filter(|l| !l.starts_with('#')).collect();
+        assert_eq!(frame_cmds.len(), 1, "Item frame newline injection leaked: {}", frame_mcf);
     }
 }

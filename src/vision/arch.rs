@@ -647,7 +647,7 @@ pub fn auto_match_camera_pose(
 ) -> Result<([f32; 3], f32, Value), String> {
     let raw = std::fs::read(ref_path)
         .map_err(|e| format!("auto_match_camera failed reading {:?}: {}", ref_path, e))?;
-    let ref_img = image::load_from_memory(&raw)
+    let ref_img = crate::io_guard::decode_image_standard(&raw)
         .map_err(|e| format!("auto_match_camera failed decoding {:?}: {}", ref_path, e))?
         .to_rgba8();
 
@@ -1195,7 +1195,7 @@ pub fn curate_multiview_candidates(
         .take(240)
         .filter_map(|inp| {
             let raw = std::fs::read(&inp.path).ok()?;
-            let img = image::load_from_memory(&raw).ok()?.to_rgba8();
+            let img = crate::io_guard::decode_image_standard(&raw).ok()?.to_rgba8();
             let sharp = compute_sharpness_score(&img);
             let dhash = compute_dhash64(&img);
             let m_raw = extract_foreground_mask_raw(&img, 96, 72);
@@ -1470,7 +1470,7 @@ pub fn colorize_visual_hull(
     let mut projs: Vec<ViewColorProj> = Vec::new();
     for v in views.iter().take(6) {
         let raw = std::fs::read(&v.path).map_err(|e| format!("Failed to read '{}': {}", v.path, e))?;
-        let src = image::load_from_memory(&raw)
+        let src = crate::io_guard::decode_image_standard(&raw)
             .map_err(|e| format!("Failed to decode '{}': {}", v.path, e))?
             .to_rgba8();
         let m_raw = extract_foreground_mask_raw(&src, 96, 72);

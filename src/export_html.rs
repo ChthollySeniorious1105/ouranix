@@ -23,19 +23,11 @@ pub struct HtmlShowcaseExportResult {
 }
 
 fn sanitize_stem(raw: &str) -> String {
-    let s: String = raw
-        .trim()
-        .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
-        .collect();
-    if s.is_empty() { "Ouranix_Showcase".to_string() } else { s }
+    crate::io_guard::sanitize_safe_stem(raw, "Ouranix_Showcase")
 }
 
 fn esc_html(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
+    crate::io_guard::escape_html_strict(s)
 }
 
 /// Export a 100% offline, zero-CDN, double-click-ready Single-File Interactive 3D Showcase `.html`!
@@ -437,6 +429,13 @@ mod tests {
         assert!(html.contains("Built with <b>Ouranix Pro</b>"));
         assert!(html.contains("DecompressionStream('gzip')"));
         assert!(!html.contains("cdn.jsdelivr.net"), "Showcase HTML must be 100% offline zero-CDN!");
+
+        // Adversarial XSS payload in title MUST be strictly escaped!
+        let xss = export_showcase_html(&w, &tmp, "</title><script>alert('xss')</script>", None, None).unwrap();
+        let xhtml = fs::read_to_string(&xss.path).unwrap();
+        assert!(!xhtml.contains("<script>alert('xss')</script>"), "Raw XSS script leaked into showcase HTML!");
+        assert!(xhtml.contains("&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt;"));
+
         let _ = fs::remove_dir_all(&tmp);
     }
 }

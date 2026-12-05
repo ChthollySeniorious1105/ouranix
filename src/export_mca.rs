@@ -733,7 +733,7 @@ fn write_anvil_region_raw_slots(
     full.extend_from_slice(&locs);
     full.extend_from_slice(&times);
     full.extend_from_slice(&body);
-    crate::projects::write_file_atomic(mca_path, &full, false)
+    crate::projects::write_file_atomic(mca_path, &full, true)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
 }
 
@@ -741,9 +741,12 @@ fn write_anvil_region_raw_slots(
 /// automatically matches the target world's Minecraft version when `ver_override` is omitted.
 fn sniff_level_dat_version(world_dir: &Path) -> Option<McVersion> {
     let raw = fs::read(world_dir.join("level.dat")).ok()?;
-    let mut nbt = Vec::new();
-    let mut gz = flate2::read::GzDecoder::new(raw.as_slice());
-    std::io::Read::read_to_end(&mut gz, &mut nbt).ok()?;
+    let nbt = crate::io_guard::read_gzip_bounded(
+        &raw,
+        crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES,
+        "level.dat",
+    )
+    .ok()?;
     // Search for NBT TAG_Int (0x03) named "DataVersion" (0x00, 0x0B, "DataVersion") + 4-byte BE i32
     const NEEDLE: &[u8] = b"\x03\x00\x0bDataVersion";
     let pos = nbt.windows(NEEDLE.len()).position(|w| w == NEEDLE)?;
@@ -1417,9 +1420,33 @@ pub fn patch_world_mc_inplace(
             ),
         ));
     }
-    let ver = ver_override
-        .or_else(|| sniff_level_dat_version(target_world_dir))
-        .unwrap_or(world.mc_version);
+    let detected = sniff_level_dat_version(target_world_dir);
+    let ver = match (ver_override, detected) {
+        (Some(ov), Some(det)) if ov != det => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!(
+                    "Refusing cross-version save write-back: target save '{}' is Minecraft {} (level.dat DataVersion), \
+                     but explicit version override requested {}. Omit version override to auto-match, or target a matching save.",
+                    target_world_dir.display(),
+                    det.as_str(),
+                    ov.as_str(),
+                ),
+            ));
+        }
+        (Some(ov), _) => ov,
+        (None, Some(det)) => det,
+        (None, None) => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!(
+                    "Refusing in-place save write-back: could not sniff Minecraft DataVersion from '{}/level.dat'. \
+                     Save may be corrupt or unsupported; pass an explicit mc_version override only if you are certain.",
+                    target_world_dir.display()
+                ),
+            ));
+        }
+    };
 
     let dim_26_root = target_world_dir.join("dimensions").join("minecraft").join("overworld");
     let use_26_dir = ver.uses_26_world_layout() || dim_26_root.join("region").is_dir();
@@ -2593,6 +2620,47 @@ mod tests {
         assert!(lhay6.contains("minecraft:birch_planks"));
         assert!(lhay6.contains("minecraft:smooth_quartz_stairs"));
         assert!(lhay6.contains("minecraft:chiseled_bookshelf"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_inplace_patch_rejects_cross_version_mismatch() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!(
+            "ouranix_test_cross_ver_{}",
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut base = World::new(&assets);
+        base.set_mc_version(McVersion::V1_20_1, false);
+        let stone = base.palette.get_or_insert("stone_bricks");
+        base.set_id(0, 64, 0, stone);
+        let exp20 = export_world_mc12111(&base, &tmp, &assets, Some("Save_1201"), Some(McVersion::V1_20_1)).unwrap();
+        let save_dir = Path::new(&exp20.world_dir);
+        let orig_mca = fs::read(save_dir.join("region").join("r.0.0.mca")).unwrap();
+
+        let mut patch_w = World::new(&assets);
+        patch_w.set_mc_version(McVersion::V1_21_11, false);
+        let tuff = patch_w.palette.get_or_insert("tuff_bricks");
+        patch_w.set_id(1, 64, 1, tuff);
+
+        // 1. Explicit 1.21.11 override into a 1.20.1 save MUST be rejected cleanly without touching r.0.0.mca!
+        let err = patch_world_mc_inplace(&patch_w, save_dir, Some(McVersion::V1_21_11), true).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(err.to_string().contains("Refusing cross-version save write-back"));
+        assert_eq!(fs::read(save_dir.join("region").join("r.0.0.mca")).unwrap(), orig_mca);
+
+        // 2. Corrupt level.dat (unreadable DataVersion) with no explicit override MUST be rejected!
+        fs::write(save_dir.join("level.dat"), b"not-a-valid-gzip-level-dat").unwrap();
+        let err_corrupt = patch_world_mc_inplace(&patch_w, save_dir, None, true).unwrap_err();
+        assert_eq!(err_corrupt.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(err_corrupt.to_string().contains("could not sniff Minecraft DataVersion"));
 
         let _ = fs::remove_dir_all(&tmp);
     }

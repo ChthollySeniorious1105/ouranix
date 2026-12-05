@@ -538,7 +538,8 @@ use std::sync::Arc;
             .unwrap();
 
             // Hammer save (world.read -> drop -> library.write) AND paste (library.read -> world.write) concurrently!
-            let res = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            // Allow 45s headroom for 3-core macOS CI runners doing 24x APFS fsync + debug raycasts under full test load.
+            let res = tokio::time::timeout(std::time::Duration::from_secs(45), async {
                 let mut handles = Vec::new();
                 for i in 0..8 {
                     let s1 = st.clone();

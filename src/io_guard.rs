@@ -558,5 +558,11 @@ mod tests {
         let evil_html = "<img src=x onerror='alert(\"1\")'>&";
         let safe_html = escape_html_strict(evil_html);
         assert!(!safe_html.contains('<') && !safe_html.contains('>') && !safe_html.contains('\'') && !safe_html.contains('"'));
+
+        // Resource ID single-colon edge cases
+        assert_eq!(sanitize_mc_resource_id("a:b:c", "minecraft:stone"), "a:bc");
+        assert_eq!(sanitize_mc_resource_id(":foo", "minecraft:stone"), "foo");
+        assert_eq!(sanitize_mc_resource_id("foo:", "minecraft:stone"), "foo");
+        assert_eq!(sanitize_mc_resource_id("", "minecraft:stone"), "minecraft:stone");
     }
 }

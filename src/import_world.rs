@@ -389,12 +389,10 @@ impl NbtVal {
     }
 }
 
-const MAX_NBT_DEPTH: u32 = 64;
-const MAX_NBT_LIST_LEN: usize = 512_000;
-const MAX_NBT_COMPOUND_KEYS: usize = 131_072;
-const MAX_NBT_ARRAY_LEN: usize = 64 * 1024 * 1024;
-const MAX_NBT_TOTAL_NODES: usize = 4_000_000;
-const MAX_NBT_TOTAL_ALLOC_BYTES: usize = 256 * 1024 * 1024;
+use crate::io_guard::{
+    MAX_NBT_ARRAY_LEN, MAX_NBT_COMPOUND_KEYS, MAX_NBT_DEPTH, MAX_NBT_LIST_LEN,
+    MAX_NBT_TOTAL_ALLOC_BYTES, MAX_NBT_TOTAL_NODES,
+};
 
 struct NbtCur<'a> {
     data: &'a [u8],

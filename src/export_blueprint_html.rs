@@ -285,13 +285,16 @@ pub fn export_blueprint_html(
     let gz_bytes = gz.finish().map_err(|e| format!("完成压缩失败: {}", e))?;
     let gz_b64 = base64::engine::general_purpose::STANDARD.encode(&gz_bytes);
 
+    // Replace all fixed/Base64 tokens BEFORE user-controlled `__TITLE__` so a build titled
+    // e.g. "__DATA_GZ_B64__" can never trigger secondary template substitution.
+    // Note: `gz_b64` is pure Base64 ([A-Za-z0-9+/=]) so `<script>` breakout is structurally impossible.
     let html = BLUEPRINT_HTML_TEMPLATE
-        .replace("__TITLE__", &title_safe)
+        .replace("__DATA_GZ_B64__", &gz_b64)
         .replace("__MC_VER__", world.mc_version.as_str())
         .replace("__DIMS__", &format!("{} × {} × {}", w, h, d))
         .replace("__BLOCKS__", &total_blocks.to_string())
         .replace("__LAYERS__", &layers_json.len().to_string())
-        .replace("__DATA_GZ_B64__", &gz_b64);
+        .replace("__TITLE__", &title_safe);
 
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -867,11 +870,11 @@ mod tests {
         assert!(!html.contains("cdn.jsdelivr.net"));
         assert!(!html.contains("https://"));
 
-        // Adversarial XSS payload in title MUST be strictly escaped & JS sidebar must use escHtml!
-        let xss = export_blueprint_html(&w, &tmp, Some("<img src=x onerror='alert(1)'>"), None).unwrap();
+        // Adversarial XSS payload + placeholder-collision token in title MUST be strictly escaped & never double-replaced!
+        let xss = export_blueprint_html(&w, &tmp, Some("<img src=x onerror='alert(1)'>__DATA_GZ_B64__"), None).unwrap();
         let xhtml = fs::read_to_string(&xss.path).unwrap();
         assert!(!xhtml.contains("<img src=x onerror='alert(1)'>"));
-        assert!(xhtml.contains("&lt;img src=x onerror=&#39;alert(1)&#39;&gt;"));
+        assert!(xhtml.contains("&lt;img src=x onerror=&#39;alert(1)&#39;&gt;__DATA_GZ_B64__"));
         assert!(xhtml.contains("escHtml(e.base)") && xhtml.contains("escHtml(it.item)"));
 
         let _ = fs::remove_dir_all(&tmp);

@@ -19,8 +19,9 @@ pub fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
-/// Crash-safe atomic file writer: writes to `<path>.tmp`, flushes & fsyncs,
-/// optionally preserves the previous version as `<path>.bak`, and atomically swaps into place.
+/// Crash-safe atomic file writer: writes to `<path>.tmp`, flushes & `sync_all()`s,
+/// optionally preserves and fsyncs the previous version as `<path>.bak`, and atomically renames
+/// into place with short retry backoff for transient Windows Defender / indexer locks.
 pub fn write_file_atomic(path: &Path, bytes: &[u8], keep_bak: bool) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Create dir failed: {}", e))?;
@@ -42,26 +43,40 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8], keep_bak: bool) -> Result<()
         let bak_path = path.with_file_name(format!("{}.bak", fname));
         let bak_tmp = path.with_file_name(format!("{}.bak.tmp", fname));
         if fs::copy(path, &bak_tmp).is_ok() {
+            if let Ok(bf) = fs::OpenOptions::new().write(true).open(&bak_tmp) {
+                let _ = bf.sync_all();
+            }
             if fs::rename(&bak_tmp, &bak_path).is_err() {
                 let _ = fs::remove_file(&bak_path);
                 let _ = fs::rename(&bak_tmp, &bak_path);
             }
         }
     }
-    if let Err(first_err) = fs::rename(&tmp_path, path) {
-        // On Windows, replacing an existing file via fs::rename may fail; remove destination after .bak is safe.
-        if path.is_file() {
-            let _ = fs::remove_file(path);
-            fs::rename(&tmp_path, path).map_err(|e| {
-                let _ = fs::remove_file(&tmp_path);
-                format!("Atomic replace {} failed: {} (initial: {})", path.display(), e, first_err)
-            })?;
-        } else {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!("Atomic rename {} failed: {}", path.display(), first_err));
+    let mut last_err: Option<std::io::Error> = None;
+    for attempt in 0..4u32 {
+        match fs::rename(&tmp_path, path) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                // On Windows, replacing an existing file via fs::rename may fail (or hit transient AV lock).
+                if path.is_file() {
+                    let _ = fs::remove_file(path);
+                    if fs::rename(&tmp_path, path).is_ok() {
+                        return Ok(());
+                    }
+                }
+                last_err = Some(e);
+                if attempt + 1 < 4 {
+                    std::thread::sleep(std::time::Duration::from_millis(15 * (attempt as u64 + 1)));
+                }
+            }
         }
     }
-    Ok(())
+    let _ = fs::remove_file(&tmp_path);
+    Err(format!(
+        "Atomic rename {} failed after retry: {}",
+        path.display(),
+        last_err.map(|e| e.to_string()).unwrap_or_else(|| "unknown".into())
+    ))
 }
 
 pub fn sanitize_world_id(raw: &str) -> String {

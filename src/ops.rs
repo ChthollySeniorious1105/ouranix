@@ -214,10 +214,6 @@ pub fn erode_heightmap_gpu_or_cpu(
 
 /// Sculpt terrain across ANY arbitrary X/Z bounds (supports 64x64 up to 2048x2048+!)
 pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
-    let profile_check = j_str(args, "profile", "alpine_peaks").to_lowercase();
-    if profile_check == "mirror_lake_amphitheater" || profile_check == "arcaea_mirror_basin" {
-        return crate::ops_gothic::sculpt_mirror_lake_amphitheater(world, args);
-    }
     let cx = j_i32(args, "cx", 0);
     let cz = j_i32(args, "cz", 0);
     let rx = j_i32(args, "rx", 128).clamp(8, 2048);
@@ -440,9 +436,130 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     world.commit_tx()
 }
 
-/// Organic Multi-Lobed Fractured Floating Sky Island Crag (with optional waterfall & belvedere!)
+/// Multi-lobed organic fractured floating sky island terrain with optional waterfall cascade.
 pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
-    crate::ops_gothic::sculpt_organic_sky_crag(world, args)
+    let cx = j_i32(args, "cx", 0);
+    let cz = j_i32(args, "cz", 0);
+    let top_y = j_i32(args, "top_y", 134);
+    let rx = j_f32(args, "rx", 26.0).clamp(8.0, 120.0);
+    let rz = j_f32(args, "rz", rx * 0.85).clamp(8.0, 120.0);
+    let depth = j_i32(args, "depth", 42).clamp(12, 160);
+    let water_y = j_i32(args, "water_y", 62);
+    let seed = j_i32(args, "seed", 701) as u32;
+    let has_crystals = args.get("crystals").and_then(|v| v.as_bool()).unwrap_or(false);
+    let wf_dir = args.get("waterfall_dir").and_then(|v| v.as_array()).and_then(|a| {
+        if a.len() == 2 {
+            Some((a[0].as_i64().unwrap_or(0) as i32, a[1].as_i64().unwrap_or(0) as i32))
+        } else {
+            None
+        }
+    });
+
+    let bstone = world.palette.get_or_insert(j_str(args, "rock", "stone"));
+    let band = world.palette.get_or_insert(j_str(args, "cliff", "andesite"));
+    let bds = world.palette.get_or_insert(j_str(args, "deep", "deepslate"));
+    let bdirt = world.palette.get_or_insert(j_str(args, "sub", "dirt"));
+    let bgrass = world.palette.get_or_insert(j_str(args, "top", "grass_block"));
+    let bmoss = world.palette.get_or_insert(j_str(args, "top_alt", "moss_block"));
+    let bwater = world.palette.get_or_insert("water");
+    let bwglass = world.palette.get_or_insert("white_stained_glass");
+    let bq = world.palette.get_or_insert(j_str(args, "rim", "stone_bricks"));
+    let bcrys = world.palette.get_or_insert(j_str(args, "crystal", "packed_ice"));
+    let bglow = world.palette.get_or_insert(j_str(args, "glow", "sea_lantern"));
+
+    let vnoise_2d = |x: f32, z: f32, scale: f32, s: u32| -> f32 {
+        let h2 = |ix: i32, iz: i32| -> f32 {
+            let mut h = ix.wrapping_mul(374761393)
+                .wrapping_add(iz.wrapping_mul(668265263))
+                .wrapping_add((s as i32).wrapping_mul(1274126177)) as u32;
+            h = (h ^ (h >> 13)).wrapping_mul(1274126177);
+            ((h ^ (h >> 16)) & 0xFFFF) as f32 / 65535.0
+        };
+        let (sx, sz) = (x / scale, z / scale);
+        let (ix, iz) = (sx.floor() as i32, sz.floor() as i32);
+        let (fx, fz) = (sx - ix as f32, sz - iz as f32);
+        let (ux, uz) = (fx * fx * (3.0 - 2.0 * fx), fz * fz * (3.0 - 2.0 * fz));
+        let a = h2(ix, iz) + (h2(ix + 1, iz) - h2(ix, iz)) * ux;
+        let b = h2(ix, iz + 1) + (h2(ix + 1, iz + 1) - h2(ix, iz + 1)) * ux;
+        a + (b - a) * uz
+    };
+
+    world.begin_tx("sky_island", (rx * rz) > 500.0);
+    let irx = rx.ceil() as i32 + 5;
+    let irz = rz.ceil() as i32 + 5;
+    for dz in -irz..=irz {
+        for dx in -irx..=irx {
+            let ang = (dz as f32).atan2(dx as f32);
+            let lobe = 1.0 + 0.18 * (ang * 3.0 + seed as f32).sin() + 0.11 * (ang * 5.0 - seed as f32 * 0.5).cos();
+            let rn = ((dx as f32 / (rx * lobe)).powi(2) + (dz as f32 / (rz * lobe)).powi(2)).sqrt();
+            if rn > 1.0 {
+                continue;
+            }
+            let wx = cx + dx;
+            let wz = cz + dz;
+            let nb = vnoise_2d(wx as f32, wz as f32, 16.0, seed) * 2.0 - 1.0;
+            let nc = (vnoise_2d(wx as f32, wz as f32, 8.5, seed + 77) * 2.0 - 1.0).abs();
+            let under = (depth as f32 * (1.0 - rn * rn).max(0.0).powf(0.78) * (0.68 + 0.52 * (0.5 + 0.5 * nb))
+                + nc * 12.0 * (1.0 - rn))
+                .round() as i32;
+            let top_bump = (2.0 * (1.0 - rn * 1.2).max(0.0) + nb * 1.5).round() as i32;
+            let y_hi = top_y + top_bump;
+            let y_lo = (top_y - under.max(3)).max(world.min_y_limit + 1);
+            for wy in y_lo..=y_hi {
+                let blk = if wy == y_hi {
+                    if nb > -0.25 || rn > 0.6 { bgrass } else { bmoss }
+                } else if wy >= y_hi - 2 {
+                    if rn < 0.82 { bdirt } else { band }
+                } else if has_crystals && wy <= y_lo + 4 && nc > 0.36 {
+                    if wy == y_lo && (dx + dz).rem_euclid(3) == 0 { bglow } else { bcrys }
+                } else if wy < top_y - depth / 2 {
+                    bds
+                } else if (wy + (nb * 5.0) as i32).rem_euclid(7) < 2 {
+                    band
+                } else {
+                    bstone
+                };
+                world.set_id(wx, wy, wz, blk);
+            }
+        }
+    }
+
+    if let Some((wdx, wdz)) = wf_dir {
+        if wdx != 0 || wdz != 0 {
+            let wf_x = cx + wdx * (rx * 0.72) as i32;
+            let wf_z = cz + wdz * (rz * 0.72) as i32;
+            for ox in -4..=4 {
+                for oz in -4..=4 {
+                    if ox * ox + oz * oz <= 15 {
+                        world.set_id(wf_x + ox, top_y, wf_z + oz, if ox * ox + oz * oz <= 2 { bglow } else { bq });
+                        world.set_id(wf_x + ox, top_y + 1, wf_z + oz, bwater);
+                        world.set_id(wf_x + ox, top_y + 2, wf_z + oz, 0);
+                    }
+                }
+            }
+            let fx = cx + wdx * (rx as i32 + 1);
+            let fz = cz + wdz * (rz as i32 + 1);
+            let steps = ((fx - wf_x).abs().max((fz - wf_z).abs()) * 2).max(1);
+            for s in 0..=steps {
+                let t = s as f32 / steps as f32;
+                let px = (wf_x as f32 + (fx - wf_x) as f32 * t).round() as i32;
+                let pz = (wf_z as f32 + (fz - wf_z) as f32 * t).round() as i32;
+                for ox in -1..=1 {
+                    for oz in -1..=1 {
+                        world.set_id(px + ox, top_y + 1, pz + oz, bwater);
+                    }
+                }
+            }
+            for wy in water_y..=top_y + 1 {
+                for wo in -2..=2 {
+                    let px = fx + (-wdz) * wo;
+                    let pz = fz + wdx * wo;
+                    world.set_id(px, wy, pz, if wo.abs() <= 1 || wy.rem_euclid(3) != 0 { bwater } else { bwglass });
+                }
+            }
+        }
+    }
+    world.commit_tx()
 }
 
 /// Hard safety cap on a single `fill_box` volume to prevent accidental OOM / write-lock freezes
@@ -807,9 +924,7 @@ pub const VALID_BUILD_STRUCTURE_KINDS: &[&str] = &[
     "roof_mound", "arch_bridge", "colonnade", "staircase", "chimney", "gear_wheel", "courtyard_wall", "mega_spire",
     "parametric_roof", "curved_roof", "parametric_vault", "vault", "rose_tracery",
     "interior_staircase", "spiral_staircase", "switchback_staircase", "roof_truss", "roof_trusses",
-    "lace_spire", "flying_buttress", "gothic_nave", "gothic_portal_facade", "crown_rotunda", "choir_apse",
-    "palace_wing", "rhythm_viaduct", "resonance_plaza", "sky_arc", "glass_shard", "belvedere_shrine",
-    "gondola", "courtyard_planter", "lotus_ring", "winged_finial", "fill_box", "voxel_box", "voxel_ring",
+    "fill_box", "voxel_box", "voxel_ring",
 ];
 
 fn edit_distance_str(a: &str, b: &str) -> usize {
@@ -952,30 +1067,6 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Resul
         "parametric_vault" | "vault" | "rose_tracery" => crate::arch_geom::build_parametric_vault(world, args),
         "interior_staircase" | "spiral_staircase" | "switchback_staircase" => crate::arch_geom::build_interior_staircase(world, args),
         "roof_truss" | "roof_trusses" => crate::arch_geom::build_roof_truss(world, args),
-        // Master-Architect A05-Grade Gothic & Arcaea Sculptural Primitives!
-        "lace_spire" => crate::ops_gothic::build_lace_spire(world, args),
-        "flying_buttress" => crate::ops_gothic::build_flying_buttress(world, args),
-        "gothic_nave" => crate::ops_gothic::build_gothic_nave(world, args),
-        "gothic_portal_facade" => crate::ops_gothic::build_gothic_portal_facade(world, args),
-        "crown_rotunda" => crate::ops_gothic::build_crown_rotunda(world, args),
-        "choir_apse" => crate::ops_gothic::build_choir_apse(world, args),
-        "palace_wing" => crate::ops_gothic::build_palace_wing(world, args),
-        "rhythm_viaduct" => crate::ops_gothic::build_rhythm_viaduct(world, args),
-        "resonance_plaza" => crate::ops_gothic::build_resonance_plaza(world, args),
-        "sky_arc" => crate::ops_gothic::build_sky_arc(world, args),
-        "glass_shard" => crate::ops_gothic::build_glass_shard(world, args),
-        "belvedere_shrine" => crate::ops_gothic::build_belvedere_shrine(world, args),
-        "gondola" => crate::ops_gothic::build_gondola(world, args),
-        "courtyard_planter" => crate::ops_gothic::build_courtyard_planter(world, args),
-        "lotus_ring" => crate::ops_gothic::build_lotus_ring(world, args),
-        "winged_finial" => {
-            let cx = j_i32(args, "cx", 0);
-            let y = j_i32(args, "y", 100);
-            let cz = j_i32(args, "cz", 0);
-            let deg = j_f32(args, "facing_deg", 0.0);
-            let sc = j_f32(args, "scale", 1.0);
-            crate::ops_gothic::build_winged_seraph_finial(world, cx, y, cz, deg, sc);
-        }
         "fill_box" | "voxel_box" => {
             let x0 = j_i32(args, "x0", 0);
             let y0 = j_i32(args, "y0", 64);

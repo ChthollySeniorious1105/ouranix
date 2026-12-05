@@ -1,0 +1,326 @@
+#![allow(unused_imports)]
+use crate::export_mca::{
+    export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
+    patch_world_mc_inplace,
+};
+use crate::import_world::{
+    apply_parsed_ovox, apply_parsed_schematic, inspect_schematic_header, parse_ovox_bytes,
+    parse_schematic_bytes_offlock, ImportOptions,
+};
+use crate::mapart::{build_mapart_in_world, preview_mapart, MapArtConfig};
+use crate::mc_version::{normalize_mod_loader, McVersion};
+use crate::mcp::{execute_tool, handle_mcp_payload_with_profile};
+use crate::mesher::{mesh_chunks_parallel, mesh_lod_superchunk_binary, render_minimap_png};
+use crate::projects::{now_unix, sanitize_world_id, WorkflowEntry, WorkflowManager};
+use crate::resolve::resolve_world;
+use axum::body::Bytes;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use futures_util::{FutureExt, SinkExt, StreamExt};
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::convert::Infallible;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use tokio::sync::mpsc;
+
+mod api_assets;
+mod api_mcp_ws;
+mod api_world;
+mod security;
+#[cfg(test)]
+mod tests;
+
+pub use api_assets::notify_library_updated;
+use api_assets::*;
+use api_mcp_ws::*;
+use api_world::*;
+use security::{catch_panic_middleware, security_and_cors_middleware};
+
+
+/// Zero-Backpressure WebSocket event channel!
+/// Instead of broadcasting 16,384 raw mesh blobs into RAM, we broadcast compact dirty chunk coordinates
+/// and each connected Ouranix Studio viewport streams ONLY its view-distance near `OCH2` + far `OLOD`!
+#[derive(Clone)]
+pub enum WsEvent {
+    Text(String),
+    DirtyChunks {
+        chunks: Vec<(i32, i32)>,
+        info_json: String,
+    },
+}
+
+fn default_cfg_mc_ver() -> String { "1.21.11".to_string() }
+fn default_cfg_time_of_day() -> String { "day".to_string() }
+fn default_cfg_render_quality() -> String { "cinematic".to_string() }
+
+/// Local persistent user configuration stored atomically at `<root>/ouranix_config.json` (v1.1.3).
+/// Survives restarts so Ouranix Studio slider intensity, MC version, viewport preferences, and last workflow stick!
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OuranixUserConfig {
+    #[serde(default)]
+    pub prompt_perturbation: crate::micro_details::PromptPerturbConfig,
+    #[serde(default = "default_cfg_mc_ver")]
+    pub default_mc_version: String,
+    #[serde(default = "default_cfg_time_of_day")]
+    pub time_of_day: String,
+    #[serde(default = "default_cfg_render_quality")]
+    pub render_quality: String,
+    #[serde(default)]
+    pub last_world_id: Option<String>,
+}
+
+impl Default for OuranixUserConfig {
+    fn default() -> Self {
+        Self {
+            prompt_perturbation: crate::micro_details::PromptPerturbConfig::default(),
+            default_mc_version: default_cfg_mc_ver(),
+            time_of_day: default_cfg_time_of_day(),
+            render_quality: default_cfg_render_quality(),
+            last_world_id: None,
+        }
+    }
+}
+
+impl OuranixUserConfig {
+    pub fn load(path: &std::path::Path) -> Self {
+        if let Ok(raw) = fs::read_to_string(path) {
+            if let Ok(mut cfg) = serde_json::from_str::<OuranixUserConfig>(&raw) {
+                cfg.prompt_perturbation.intensity = cfg.prompt_perturbation.intensity.clamp(0.0, 1.0);
+                return cfg;
+            }
+        }
+        Self::default()
+    }
+
+    pub fn save_atomic(&self, path: &std::path::Path) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let tmp = path.with_extension("json.tmp");
+        let body = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        fs::write(&tmp, body).map_err(|e| e.to_string())?;
+        if let Err(_) = fs::rename(&tmp, path) {
+            // Fallback copy+remove on Windows when target exists
+            fs::copy(&tmp, path).map_err(|e| e.to_string())?;
+            let _ = fs::remove_file(&tmp);
+        }
+        Ok(())
+    }
+}
+
+pub struct AppState {
+    pub workflows: WorkflowManager,
+    pub mods: Arc<parking_lot::RwLock<crate::mods::ModRegistry>>,
+    pub library: Arc<parking_lot::RwLock<crate::library::AssetLibrary>>,
+    pub prompt_perturb: Arc<parking_lot::RwLock<crate::micro_details::PromptPerturbConfig>>,
+    pub user_config: Arc<parking_lot::RwLock<OuranixUserConfig>>,
+    pub config_path: PathBuf,
+    pub sse_sessions: Arc<parking_lot::RwLock<HashMap<String, mpsc::UnboundedSender<String>>>>,
+    pub studio_jobs: Arc<parking_lot::RwLock<HashMap<String, crate::studio_render::StudioJobStatus>>>,
+    pub assets_dir: PathBuf,
+    pub exports_dir: PathBuf,
+    pub web_dir: PathBuf,
+    pub port: u16,
+    pub tcp_port: u16,
+    /// Explicit opt-in switch (`--allow-remote`) for non-local LAN/WAN access.
+    /// Default `false`: strictly rejects non-local `Host` (DNS rebinding) & cross-site browser `Origin` headers.
+    pub allow_remote: bool,
+    /// Optional shared secret (`--auth-token` / `OURANIX_AUTH_TOKEN`) required for HTTP/MCP/WS/TCP when set.
+    pub auth_token: Option<String>,
+}
+
+pub fn broadcast_workflow_dirty(
+    state: &Arc<AppState>,
+    wf: &Arc<WorkflowEntry>,
+    dirty: HashSet<(i32, i32)>,
+    activity: &str,
+) {
+    *wf.status.write() = "building".to_string();
+    *wf.last_activity.write() = activity.to_string();
+    *wf.updated_at.write() = now_unix();
+
+    let info = wf.world.read().info();
+    let (atlas_ver, atlas_cols, mod_cnt, mod_blk_cnt, head_cnt) = {
+        let m = state.mods.read();
+        (m.atlas_version, m.grid_cols, m.mods.len(), m.blocks.len(), m.custom_heads.len())
+    };
+    let info_json = json!({
+        "type": "world_info",
+        "world_id": wf.id,
+        "info": info,
+        "activity": activity,
+        "mods": {
+            "atlas_version": atlas_ver,
+            "atlas_grid_cols": atlas_cols,
+            "mod_count": mod_cnt,
+            "mod_blocks": mod_blk_cnt,
+            "custom_head_count": head_cnt,
+        }
+    })
+    .to_string();
+
+    if !dirty.is_empty() {
+        let mut chunk_list: Vec<(i32, i32)> = dirty.into_iter().collect();
+        chunk_list.sort_by_key(|&(cx, cz)| (cx as i64) * (cx as i64) + (cz as i64) * (cz as i64));
+        let _ = wf.tx_ws.send(WsEvent::DirtyChunks {
+            chunks: chunk_list,
+            info_json,
+        });
+    } else {
+        let _ = wf.tx_ws.send(WsEvent::Text(info_json));
+    }
+    state.workflows.notify_list_changed();
+}
+
+pub fn build_router(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/", get(serve_index))
+        .route("/manual", get(serve_manual))
+        .route("/studio.css", get(serve_studio_css))
+        .route("/js/{filename}", get(serve_js_module))
+        .route("/vendor/{filename}", get(serve_vendor))
+        .route("/assets/atlas.png", get(serve_atlas_png))
+        .route("/assets/atlas_meta.json", get(serve_atlas_meta))
+        .route("/assets/atlas_anim_strip.png", get(serve_atlas_anim_strip))
+        .route("/api/atlas/animations", get(api_atlas_animations))
+        .route("/ws", get(ws_handler))
+        .route(
+            "/mcp",
+            post(mcp_http_handler)
+                .get(mcp_get_handler)
+                .delete(mcp_delete_handler)
+                .options(mcp_options_handler),
+        )
+        .route("/sse", get(mcp_sse_handler).options(mcp_options_handler))
+        .route("/messages", post(mcp_messages_handler).options(mcp_options_handler))
+        .route("/api/info", get(api_info))
+        .route("/api/gpu", get(api_gpu))
+        .route("/api/minimap.png", get(api_minimap_png))
+        .route("/api/regions", get(api_regions))
+        .route("/api/annotations", get(api_get_annotations).post(api_add_annotation))
+        .route("/api/annotations/clear", post(api_clear_annotations))
+        .route("/api/annotations/{id}", delete(api_delete_annotation))
+        .route("/api/mods", get(api_list_mods))
+        .route("/api/custom_heads", get(api_list_custom_heads))
+        .route(
+            "/api/mods/import",
+            post(api_import_mod).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
+        )
+        .route("/api/mods/blocks", get(api_search_mod_blocks))
+        .route("/api/mods/{id}", delete(api_delete_mod))
+        .route("/api/library", get(api_list_library))
+        .route("/api/library/thumb/{id}", get(api_library_thumb))
+        .route("/api/library/save", post(api_library_save))
+        .route(
+            "/api/library/import",
+            post(api_library_import).layer(DefaultBodyLimit::max(512 * 1024 * 1024)),
+        )
+        .route("/api/library/paste", post(api_library_paste))
+        .route("/api/library/export_pack", post(api_library_export_pack))
+        .route("/api/library/{id}", delete(api_library_delete))
+        .route("/api/display_entities", get(api_list_display_entities).post(api_spawn_display_entities))
+        .route("/api/display_entities/clear", post(api_clear_display_entities))
+        .route("/api/display_entities/update", post(api_update_display_entity))
+        .route("/api/display_entities/delete", post(api_delete_display_entity))
+        .route("/api/display_entities/mirror", post(api_mirror_display_entities))
+        .route("/api/display_entities/mcfunction", post(api_display_entities_mcfunction))
+        .route("/api/color/solve_gradient", post(api_color_solve_gradient))
+        .route("/api/color/paint_region", post(api_color_paint_region))
+        .route("/api/variants/list", get(api_variants_list))
+        .route("/api/variants/save", post(api_variants_save))
+        .route("/api/variants/apply", post(api_variants_apply))
+        .route("/api/variants/rename", post(api_variants_rename))
+        .route("/api/variants/delete", post(api_variants_delete))
+        .route("/api/variants/commit", post(api_variants_commit))
+        .route("/api/mc_version", post(api_set_mc_version))
+        .route("/api/workflows", get(api_list_workflows).post(api_create_workflow))
+        .route("/api/workflows/{id}/select", post(api_select_workflow))
+        .route("/api/workflows/{id}/save", post(api_save_workflow))
+        .route("/api/workflows/{id}/load", post(api_load_workflow))
+        .route("/api/workflows/{id}", delete(api_delete_workflow))
+        .route("/api/undo", post(api_undo))
+        .route("/api/redo", post(api_redo))
+        .route("/api/export", post(api_export))
+        .route("/api/export_schem", post(api_export_schem))
+        .route("/api/export_litematic", post(api_export_litematic))
+        .route("/api/export_schematic", post(api_export_schematic))
+        .route("/api/export_glb", post(api_export_glb))
+        .route("/api/export_html", post(api_export_html))
+        .route("/api/export_blueprint_html", post(api_export_blueprint_html))
+        .route("/api/export_datapack", post(api_export_datapack))
+        .route("/api/resource_packs", get(api_list_resource_packs))
+        .route(
+            "/api/resource_pack/upload",
+            post(api_upload_resource_pack).layer(DefaultBodyLimit::max(512 * 1024 * 1024)),
+        )
+        .route("/api/resource_pack/activate", post(api_activate_resource_pack))
+        .route("/api/resource_pack/paint", post(api_paint_resource_pack))
+        .route("/api/resource_pack/download/{filename}", get(api_download_resource_pack))
+        .route("/api/resource_pack/{filename}", delete(api_delete_resource_pack))
+        .route("/api/material_list", get(api_material_list))
+        .route("/api/export_bom", post(api_export_bom))
+        .route("/api/block_at", get(api_block_at))
+        .route("/api/blocks/search", get(api_blocks_search))
+        .route("/api/brush/apply", post(api_brush_apply))
+        .route("/api/selection/transform", post(api_selection_transform))
+        .route("/api/debug_stick/inspect", get(api_debug_stick_inspect))
+        .route("/api/debug_stick/cycle", post(api_debug_stick_cycle))
+        .route("/api/sculpt/loft", post(api_sculpt_loft))
+        .route("/api/arch/build", post(api_arch_build))
+        .route("/api/plan/apply", post(api_plan_apply))
+        .route(
+            "/api/terrain/heightmap",
+            post(api_terrain_heightmap).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route(
+            "/api/studio/upload_bgm",
+            post(api_studio_upload_bgm).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route(
+            "/api/voxel_bin",
+            post(api_voxel_bin).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
+        )
+        .route(
+            "/api/import_schematic",
+            post(api_import_schematic).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
+        )
+        .route(
+            "/api/inspect_schematic_header",
+            post(api_inspect_schematic_header).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
+        )
+        .route("/api/survey", get(api_survey))
+        .route(
+            "/api/mapart/preview",
+            post(api_mapart_preview).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route(
+            "/api/mapart/build",
+            post(api_mapart_build).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route("/api/tool/{name}", post(api_tool_direct))
+        .route("/api/studio/capabilities", get(api_studio_capabilities))
+        .route("/api/studio/render", post(api_studio_render))
+        .route("/api/studio/job/{id}", get(api_studio_job))
+        .route(
+            "/api/prompt_perturbation",
+            get(api_get_prompt_perturbation).post(api_set_prompt_perturbation),
+        )
+        .route("/api/prompt_perturbation/preview", post(api_preview_prompt_perturbation))
+        .route("/api/config", get(api_get_config).post(api_set_config))
+        .route("/api/audit/run", post(api_audit_run))
+        .route("/api/download/{filename}", get(api_download))
+        .layer(middleware::from_fn_with_state(state.clone(), security_and_cors_middleware))
+        .layer(middleware::from_fn(catch_panic_middleware))
+        .with_state(state)
+}

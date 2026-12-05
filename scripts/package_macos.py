@@ -73,20 +73,23 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
             except Exception:
                 time.sleep(0.15)
 
-        for ep in ("/", "/vendor/three.module.min.js", "/vendor/OrbitControls.js", "/assets/atlas.png", "/assets/atlas_meta.json", "/api/atlas/animations", "/assets/atlas_anim_strip.png"):
+        web_blobs = {}
+        for ep in ("/", "/studio.css", "/js/studio.js", "/vendor/three.module.min.js", "/vendor/OrbitControls.js", "/assets/atlas.png", "/assets/atlas_meta.json", "/api/atlas/animations", "/assets/atlas_anim_strip.png"):
             resp = urllib.request.urlopen(f"http://127.0.0.1:{port}{ep}", timeout=5)
             body = resp.read()
             assert resp.status == 200 and len(body) > 100, f"Endpoint failed: {ep}"
-            if ep == "/":
-                assert b"cdn.jsdelivr.net" not in body, "CDN leak!"
-                assert b"OCH2" in body and b"OLOD" in body
-                assert b"modCard" in body and b"mapartCard" in body and b"mcVerSel" in body and b"pinCropRow" in body and b"libCard" in body and b"btnLibrary" in body
-                assert b"studioBackdrop" in body and b"brushDock" in body and b"bomBackdrop" in body and b"dpBackdrop" in body
-                assert b"planBackdrop" in body and b"studioToolRail" in body and b"studioWeatherSel" in body and b"exportShowcaseHtml" in body
-                assert b"clipDock" in body and b"rpCard" in body and b"btnClip" in body and b"btnRp" in body and b"exportBlueprintHtml" in body
-                assert b"btnVanilla" in body and b"btnWalkMode" in body and b"btnArch" in body and b"btnMeasure" in body and b"btabDebug" in body and b"btabLoft" in body
-                assert b"btnDisplay" in body and b"btnVariants" in body and b"displayDock" in body and b"variantDock" in body and b"variantCompareOverlay" in body and b"btSmooth" in body and b"brushMaskBox" in body and b"btabGradient" in body
-                assert b"tickAtlasAnimations" in body and b"texSubImage2D" in body
+            web_blobs[ep] = body
+        html_b, js_b = web_blobs["/"], web_blobs["/js/studio.js"]
+        assert b"cdn.jsdelivr.net" not in html_b and b"cdn.jsdelivr.net" not in js_b, "CDN leak!"
+        assert b"/studio.css" in html_b and b"/js/studio.js" in html_b
+        assert b"OCH2" in js_b and b"OLOD" in js_b
+        assert b"modCard" in html_b and b"mapartCard" in html_b and b"mcVerSel" in html_b and b"pinCropRow" in html_b and b"libCard" in html_b and b"btnLibrary" in html_b
+        assert b"studioBackdrop" in html_b and b"brushDock" in html_b and b"bomBackdrop" in html_b and b"dpBackdrop" in html_b
+        assert b"planBackdrop" in html_b and b"studioToolRail" in html_b and b"studioWeatherSel" in html_b and b"exportShowcaseHtml" in html_b
+        assert b"clipDock" in html_b and b"rpCard" in html_b and b"btnClip" in html_b and b"btnRp" in html_b and b"exportBlueprintHtml" in html_b
+        assert b"btnVanilla" in html_b and b"btnWalkMode" in html_b and b"btnArch" in html_b and b"btnMeasure" in html_b and b"btabDebug" in html_b and b"btabLoft" in html_b
+        assert b"btnDisplay" in html_b and b"btnVariants" in html_b and b"displayDock" in html_b and b"variantDock" in html_b and b"variantCompareOverlay" in html_b and b"btSmooth" in html_b and b"brushMaskBox" in html_b and b"btabGradient" in html_b
+        assert b"tickAtlasAnimations" in js_b and b"texSubImage2D" in js_b
 
         gpu = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/gpu", timeout=5).read().decode("utf-8"))
         print(f"  [MACOS GPU] enabled={gpu['enabled']} adapter={gpu['adapter_name']} backend={gpu['backend']} type={gpu['device_type']}")
@@ -208,6 +211,7 @@ def main() -> None:
         shutil.rmtree(bundle_dir)
     os.makedirs(os.path.join(bundle_dir, "assets"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "web", "vendor"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "web", "js"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "configs"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "skills", "ouranix_weak"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "projects"), exist_ok=True)
@@ -276,9 +280,15 @@ def main() -> None:
         shutil.copy2(os.path.join(ROOT, "configs", fn), os.path.join(bundle_dir, "configs", fn))
     for fn in ("atlas.png", "atlas_meta.json", "overworld_1.21.11_template.json", "block_affordances.json", "builtin_details_pack.json"):
         shutil.copy2(os.path.join(ROOT, "assets", fn), os.path.join(bundle_dir, "assets", fn))
-    shutil.copy2(os.path.join(ROOT, "web", "index.html"), os.path.join(bundle_dir, "web", "index.html"))
-    if os.path.isfile(os.path.join(ROOT, "web", "manual.html")):
-        shutil.copy2(os.path.join(ROOT, "web", "manual.html"), os.path.join(bundle_dir, "web", "manual.html"))
+    for web_fn in ("index.html", "manual.html", "studio.css"):
+        src = os.path.join(ROOT, "web", web_fn)
+        if os.path.isfile(src):
+            shutil.copy2(src, os.path.join(bundle_dir, "web", web_fn))
+    js_src_dir = os.path.join(ROOT, "web", "js")
+    if os.path.isdir(js_src_dir):
+        for fn in os.listdir(js_src_dir):
+            if fn.endswith(".js"):
+                shutil.copy2(os.path.join(js_src_dir, fn), os.path.join(bundle_dir, "web", "js", fn))
     for fn in ("three.module.min.js", "OrbitControls.js"):
         shutil.copy2(os.path.join(ROOT, "web", "vendor", fn), os.path.join(bundle_dir, "web", "vendor", fn))
 

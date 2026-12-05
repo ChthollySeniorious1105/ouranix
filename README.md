@@ -125,9 +125,9 @@ python scripts/build_skills.py --dist release --version 1.2.4
 
 - [`src/`](src/) — 原生 Rust 引擎核心（`mcp/`、`vision/`、`server.rs`、`tcp_weak.rs`、`weak_mode.rs`、`ops*.rs`、`gpu.rs`、`export_*.rs` 等，详见 [`ARCHITECTURE.md`](ARCHITECTURE.md)）
 - [`tests/`](tests/) — 端到端二进制黑盒集成测试
-- [`web/`](web/) — 零构建单文件 Ouranix Studio（`index.html`）与离线 Ore UI 手册（`manual.html`）
+- [`web/`](web/) — 零构建原生模块化 Ouranix Studio（`index.html` + `studio.css` + `js/studio.js`）与离线 Ore UI 手册（`manual.html`）
 - [`docs/MANUAL.md`](docs/MANUAL.md) — 完整中文操作、49 工具参数与工作流手册
-- [`scripts/`](scripts/) — `ouranix_tcp.py`、`ovox_studio.py`、`build_skills.py`、`package_release.py`、`e2e_smoke.py`、`package_macos.py`、`sync_public_mirror.py`
+- [`scripts/`](scripts/) — `ouranix_tcp.py`、`ovox_studio.py`、`build_skills.py`、`package_release.py`、`e2e_release_suite.py`、`package_macos.py`、`sync_public_mirror.py`
 - [`skills/`](skills/) — 11 套官方建筑/风格/弱模型 Agent Skill 源码与 `_shared/` 公共规范
 - [`configs/`](configs/) — 主流 CLI / IDE / Agent Harness 的 MCP 配置模板
 

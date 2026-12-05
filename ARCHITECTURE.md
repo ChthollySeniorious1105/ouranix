@@ -13,17 +13,16 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
            HTTP / SSE / WebSocket (:7860)     Pure-TCP NDJSON (:7861)
                                   │                 │
                   ┌───────────────▼───────┐  ┌──────▼──────────────┐
-                  │     src/server.rs     │  │   src/tcp_weak.rs   │
-                  │  Security & CORS Guard│  │  Token Auth + Panic │
-                  │  Panic Unwind Layer   │  │  Recovery + Receipt │
-                  │  Ouranix Studio Static/API  │  └──────┬──────────────┘
-                  └──────┬────────┬───────┘         │
+                  │     src/server/       │  │   src/tcp_weak.rs   │
+                  │ mod / security / api_ │  │  Token Auth + Panic │
+                  │ assets / world / mcp  │  │  Recovery + Receipt │
+                  └──────┬────────┬───────┘  └──────┬──────────────┘
                          │        │                 │
             Full (49)    │        │ Weak (13)       │
           ┌──────────────▼──┐   ┌─▼─────────────────▼─┐
           │   src/mcp/      │   │   src/weak_mode.rs  │
-          │ manifest/proto/ │   │  Alive-Silhouette & │
-          │ build/io/cam/.. │   │  Hard Craft Gates   │
+          │ manifest.json / │   │  Alive-Silhouette & │
+          │ proto/build/io/ │   │  Hard Craft Gates   │
           └────────┬────────┘   └──────────┬──────────┘
                    └───────────┬───────────┘
                                ▼
@@ -31,25 +30,25 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
     │                    Core Engine State                     │
     │  WorkflowManager (src/projects.rs) -> World (world.rs)   │
     │  AssetLibrary (library.rs)  |  ModRegistry (mods.rs)     │
-    │  Palette & Vanilla/Mod Models (palette.rs, mod_models.rs)│
+    │  affordance/{mod,hero_data} |  micro_details/{mod,...}   │
     └───────┬──────────────────┬───────────────────┬───────────┘
             │                  │                   │
    ┌────────▼────────┐ ┌───────▼────────┐ ┌────────▼───────────┐
    │ Geometry & Ops  │ │ Audit & Vision │ │ Render & Exporters │
-   │ ops.rs          │ │ enclosure.rs   │ │ mesher.rs / gpu.rs │
-   │ ops_geom.rs     │ │ interior.rs    │ │ raycast.rs         │
-   │ ops_gothic.rs   │ │ text_vision.rs │ │ studio_render.rs   │
-   │ arch_geom.rs    │ │ vision/{core,  │ │ export_mca.rs      │
-   │ macro_arch.rs   │ │   arch}.rs     │ │ export_glb.rs      │
-   │ botanical.rs    │ │ morphogen.rs   │ │ export_html.rs     │
-   │ sculpt_tools.rs │ │ plan_terrain.rs│ │ export_blueprint.. │
-   │ subvoxel.rs     │ │ color_gradient │ │ export_datapack.rs │
+   │ ops.rs          │ │ enclosure.rs   │ │ mesher.rs          │
+   │ ops_geom.rs     │ │ interior.rs    │ │ gpu/{mod,shaders/} │
+   │ arch_geom.rs    │ │ text_vision.rs │ │ raycast.rs         │
+   │ macro_arch.rs   │ │ vision/{core,  │ │ studio_render.rs   │
+   │ botanical.rs    │ │   arch}.rs     │ │ export_mca.rs      │
+   │ sculpt_tools.rs │ │ morphogen.rs   │ │ export_glb.rs      │
+   │ subvoxel.rs     │ │ plan_terrain.rs│ │ export_html.rs     │
+   │                 │ │ color_gradient │ │ export_blueprint.. │
    └─────────────────┘ └────────────────┘ └────────────────────┘
 ```
 
 ## Concurrency & Locking Discipline
 
-Shared engine state lives in `Arc<AppState>` (`src/server.rs`) using **`parking_lot::{RwLock, Mutex}`** (poison-free by design, so recovering from a handler panic via `catch_unwind` can never trigger a lock-poisoning 500 cascade):
+Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`parking_lot::{RwLock, Mutex}`** (poison-free by design, so recovering from a handler panic via `catch_unwind` can never trigger a lock-poisoning 500 cascade):
 - `workflows: WorkflowManager` — holds per-workflow `Arc<parking_lot::RwLock<World>>` + undo/redo stacks + disk persistence.
 - `library: Arc<parking_lot::RwLock<AssetLibrary>>` — persistent Level-3 3D building library & vector index.
 - `mods: Arc<parking_lot::RwLock<ModRegistry>>` — loaded NeoForge/Fabric/Forge `.jar` block/model definitions.
@@ -61,7 +60,7 @@ Shared engine state lives in `Arc<AppState>` (`src/server.rs`) using **`parking_
 
 ## Security & Reliability Boundaries
 
-- **HTTP Layer (`src/server.rs`)**:
+- **HTTP Layer (`src/server/security.rs`)**:
   - `security_and_cors_middleware`: rejects non-local `Host` and cross-origin browser `Origin` by default; dynamically reflects allowed origins without `*`; enforces `--auth-token` when configured (supporting `Bearer`, `X-Ouranix-Token`, `?token=`, and `HttpOnly` cookie on `/`).
   - `catch_panic_middleware`: catches unwindable panics per-request and returns JSON `500` (with zero lock poisoning thanks to `parking_lot`).
 - **Pure-TCP Layer (`src/tcp_weak.rs`)**:
@@ -73,5 +72,8 @@ Shared engine state lives in `Arc<AppState>` (`src/server.rs`) using **`parking_
 
 ## Frontend (`web/`)
 
-- `web/index.html`: Self-contained zero-build Ouranix Studio WebGL2 3D viewport (chunk meshing streamed via WebSocket, Mojang 3D baked block models, 3D audit wireframes, annotation pins, Render Studio controls).
+Zero-build native web modules (no Node.js / Vite / npm required):
+- `web/index.html`: Studio DOM shell, import map for offline `web/vendor/three.module.min.js` & `OrbitControls.js`, and links to `/studio.css` & `/js/studio.js`.
+- `web/studio.css`: Ouranix Studio layout, dark theme, viewport overlays, and responsive panels.
+- `web/js/studio.js`: Native ES module WebGL2 3D viewport (chunk meshing streamed via WebSocket, Mojang 3D baked block models, 3D audit wireframes, annotation pins, Render Studio controls).
 - `web/manual.html`: Offline interactive Ore UI manual served directly at `/manual`.

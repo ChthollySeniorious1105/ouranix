@@ -132,6 +132,16 @@ fn test_live_binary_local_only_security_mcp_alias_and_tcp_bounds() {
     assert!(!r_init.to_lowercase().contains("access-control-allow-origin: *"));
     assert!(r_init.contains("\"name\":\"ouranix\"") || r_init.contains("\"name\": \"ouranix\""));
 
+    // 3b. Split zero-build frontend assets (`/`, `/studio.css`, `/js/studio.js`) serve cleanly with 200 OK
+    for (ep, ct) in [("/", "text/html"), ("/studio.css", "text/css"), ("/js/studio.js", "application/javascript")] {
+        let r_web = send_http(
+            http_port,
+            &format!("GET {} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n", ep, http_port),
+        );
+        assert!(r_web.starts_with("HTTP/1.1 200"), "Expected 200 for {}, got:\n{}", ep, &r_web[..r_web.len().min(200)]);
+        assert!(r_web.to_lowercase().contains(ct), "Expected {} for {}", ct, ep);
+    }
+
     // 4. Legacy `ouranos_world_info` MCP tool alias seamlessly dispatches to `ouranix_world_info`
     let alias_body = r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ouranos_world_info","arguments":{}}}"#;
     let r_alias = send_http(

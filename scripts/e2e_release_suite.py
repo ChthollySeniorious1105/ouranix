@@ -1,9 +1,9 @@
 """
-Standalone End-to-End Smoke Test & MC 1.21.11 Binary NBT Audit for Ouranix Releases (`scripts/e2e_smoke.py`).
+Standalone End-to-End Smoke Test & MC 1.21.11 Binary NBT Audit for Ouranix Releases (`scripts/e2e_release_suite.py`).
 
 Extracted from `scripts/package_release.py` so packaging stays lean and E2E verification
 can also be invoked independently:
-    python scripts/e2e_smoke.py --bundle release/Ouranix-v1.2.4-win64-drmfree --version 1.2.4
+    python scripts/e2e_release_suite.py --bundle release/Ouranix-v1.2.4-win64-drmfree --version 1.2.4
 """
 
 
@@ -220,25 +220,28 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.4", port: int =
                 time.sleep(0.15)
 
         # 1. Verify offline Ouranix Studio UI + local vendor JS + atlas present!
-        for ep in ("/", "/vendor/three.module.min.js", "/vendor/OrbitControls.js", "/assets/atlas.png", "/assets/atlas_meta.json", "/api/atlas/animations", "/assets/atlas_anim_strip.png"):
+        web_blobs = {}
+        for ep in ("/", "/studio.css", "/js/studio.js", "/vendor/three.module.min.js", "/vendor/OrbitControls.js", "/assets/atlas.png", "/assets/atlas_meta.json", "/api/atlas/animations", "/assets/atlas_anim_strip.png"):
             resp = urllib.request.urlopen(f"http://127.0.0.1:{port}{ep}", timeout=5)
             body = resp.read()
             assert resp.status == 200 and len(body) > 100, f"Endpoint failed: {ep}"
-            if ep == "/":
-                assert b"cdn.jsdelivr.net" not in body, "Found CDN leak in offline index.html!"
-                assert b"timeSlider" in body and b"wfDrawer" in body and b"minimapCard" in body
-                assert b"pinCard" in body and b"btnShadow" in body and b"importCard" in body and b"dropOverlay" in body
-                assert b"mapartCard" in body and b"exportMenu" in body and b"btnMapart" in body
-                assert b"modCard" in body and b"btnMods" in body and b"mcVerSel" in body and b"pinCropRow" in body and b"ghostGroup" in body
-                assert b"libCard" in body and b"btnLibrary" in body and b"libPlaceHud" in body
-                assert b"studioBackdrop" in body and b"brushDock" in body and b"bomBackdrop" in body and b"dpBackdrop" in body
-                assert b"planBackdrop" in body and b"studioToolRail" in body and b"studioWeatherSel" in body and b"exportShowcaseHtml" in body
-                assert b"clipDock" in body and b"rpCard" in body and b"btnClip" in body and b"btnRp" in body and b"exportBlueprintHtml" in body
-                assert b"btnDisplay" in body and b"btnVariants" in body and b"displayDock" in body and b"variantDock" in body and b"variantCompareOverlay" in body and b"btSmooth" in body and b"brushMaskBox" in body and b"btabGradient" in body
-                assert b"tickAtlasAnimations" in body and b"texSubImage2D" in body
-                assert b"modLocalPath" in body and b"diagnoseFetchError" in body
-                assert b"OCH2" in body and b"OLOD" in body
-                assert b"doUndo" not in body and b"fitWorld" not in body
+            web_blobs[ep] = body
+        html_b, css_b, js_b = web_blobs["/"], web_blobs["/studio.css"], web_blobs["/js/studio.js"]
+        assert b"cdn.jsdelivr.net" not in html_b and b"cdn.jsdelivr.net" not in js_b, "Found CDN leak in offline web UI!"
+        assert b"/studio.css" in html_b and b"/js/studio.js" in html_b
+        assert b"timeSlider" in html_b and b"wfDrawer" in html_b and b"minimapCard" in html_b
+        assert b"pinCard" in html_b and b"btnShadow" in html_b and b"importCard" in html_b and b"dropOverlay" in html_b
+        assert b"mapartCard" in html_b and b"exportMenu" in html_b and b"btnMapart" in html_b
+        assert b"modCard" in html_b and b"btnMods" in html_b and b"mcVerSel" in html_b and b"pinCropRow" in html_b
+        assert b"libCard" in html_b and b"btnLibrary" in html_b and b"libPlaceHud" in html_b
+        assert b"studioBackdrop" in html_b and b"brushDock" in html_b and b"bomBackdrop" in html_b and b"dpBackdrop" in html_b
+        assert b"planBackdrop" in html_b and b"studioToolRail" in html_b and b"studioWeatherSel" in html_b and b"exportShowcaseHtml" in html_b
+        assert b"clipDock" in html_b and b"rpCard" in html_b and b"btnClip" in html_b and b"btnRp" in html_b and b"exportBlueprintHtml" in html_b
+        assert b"btnDisplay" in html_b and b"btnVariants" in html_b and b"displayDock" in html_b and b"variantDock" in html_b and b"variantCompareOverlay" in html_b and b"btSmooth" in html_b and b"brushMaskBox" in html_b and b"btabGradient" in html_b
+        assert b"modLocalPath" in html_b and b"ghostGroup" in js_b and b"diagnoseFetchError" in js_b
+        assert b"tickAtlasAnimations" in js_b and b"texSubImage2D" in js_b
+        assert b"OCH2" in js_b and b"OLOD" in js_b
+        assert b"doUndo" not in html_b and b"fitWorld" not in html_b
 
         # 2. MCP helper
         def mcp(method: str, params: dict, world: str | None = None) -> dict:

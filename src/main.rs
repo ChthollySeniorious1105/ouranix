@@ -27,7 +27,6 @@ mod mods;
 mod morphogen;
 mod ops;
 mod ops_geom;
-mod ops_gothic;
 mod palette;
 mod plan_terrain;
 mod projects;

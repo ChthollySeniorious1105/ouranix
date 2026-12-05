@@ -2,7 +2,7 @@
 """
 Package a clean, 100% offline, portable Windows x64 Release bundle of Ouranix + Ouranix Studio.
 
-Delegates E2E binary/NBT/MCP/TCP verification to `scripts/e2e_smoke.py` and single-source-of-truth
+Delegates E2E binary/NBT/MCP/TCP verification to `scripts/e2e_release_suite.py` and single-source-of-truth
 Agent Skill bundling to `scripts/build_skills.py`.
 
 Produces:
@@ -26,7 +26,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from build_skills import build_dist, run_check
-from e2e_smoke import ROOT, sha256_file, smoke_test_release
+from e2e_release_suite import ROOT, sha256_file, smoke_test_release
 
 
 def copy_bundle_files(bundle_dir: str, version: str) -> None:
@@ -35,6 +35,7 @@ def copy_bundle_files(bundle_dir: str, version: str) -> None:
     for rel in (
         "assets",
         os.path.join("web", "vendor"),
+        os.path.join("web", "js"),
         "configs",
         os.path.join("skills", "ouranix_weak"),
         "projects",
@@ -75,10 +76,15 @@ def copy_bundle_files(bundle_dir: str, version: str) -> None:
     ):
         shutil.copy2(os.path.join(ROOT, "assets", fn), os.path.join(bundle_dir, "assets", fn))
 
-    shutil.copy2(os.path.join(ROOT, "web", "index.html"), os.path.join(bundle_dir, "web", "index.html"))
-    manual_src = os.path.join(ROOT, "web", "manual.html")
-    if os.path.isfile(manual_src):
-        shutil.copy2(manual_src, os.path.join(bundle_dir, "web", "manual.html"))
+    for web_fn in ("index.html", "manual.html", "studio.css"):
+        src = os.path.join(ROOT, "web", web_fn)
+        if os.path.isfile(src):
+            shutil.copy2(src, os.path.join(bundle_dir, "web", web_fn))
+    js_src_dir = os.path.join(ROOT, "web", "js")
+    if os.path.isdir(js_src_dir):
+        for fn in os.listdir(js_src_dir):
+            if fn.endswith(".js"):
+                shutil.copy2(os.path.join(js_src_dir, fn), os.path.join(bundle_dir, "web", "js", fn))
     for fn in ("three.module.min.js", "OrbitControls.js"):
         shutil.copy2(os.path.join(ROOT, "web", "vendor", fn), os.path.join(bundle_dir, "web", "vendor", fn))
 

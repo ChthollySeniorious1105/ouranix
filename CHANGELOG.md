@@ -21,10 +21,17 @@ All notable changes to **Ouranix** are documented in this file.
 ### Weak Mode & Geometry
 - **Universal Hill-Crest Terrain & Occlusion Gate**: Fixed `hill` plateau crest depressions, added `TERRAIN_OCCLUDING_BUILD` hard gate, `assert_craft_pass()`, and fail-loud `export(check=True)` in Pure-TCP Weak SDK (`scripts/ouranix_tcp.py`).
 
+### Modularity, Token Efficiency & Frontend Split
+- **MCP Tool Schema Compression (`src/mcp/manifest.json`)**: Replaced 114 KB Rust JSON-macro source with a cached `OnceLock` 54 KB compact `manifest.json` (`-52%` source, `-41%` wire schema tokens across all 49 tools without dropping any tool or parameter).
+- **Removed Hardcoded Gothic Preset Relic (`src/ops_gothic.rs`)**: Deleted 109 KB of banned cathedral presets, retaining only generic `op_sky_island` inside `src/ops.rs`.
+- **Rust Subsystem Modularization**: Split monolithic files into clean module trees: `src/mcp/` (7 modules), `src/vision/` (`core.rs` + `arch.rs`), `src/gpu/` (`mod.rs` + 4 external `.wgsl` shaders), `src/server/` (`mod`, `security`, `api_assets`, `api_world`, `api_mcp_ws`, `tests`), `src/affordance/` (`mod` + `hero_data`), and `src/micro_details/` (`mod`, `catalog_data`, `cluster_perturb`).
+- **Zero-Build Native Frontend Split (`web/`)**: Split 421 KB single-file `web/index.html` into pure HTML (`web/index.html`, 112 KB), `web/studio.css` (44 KB), and native ES module `web/js/studio.js` (256 KB) with zero Node.js / Vite / npm build overhead.
+- **Single-Source-of-Truth & Slimmed Skills (`skills/`)**: Deduplicated 18 copied skill scripts/refs via `skills/_shared/` + `scripts/build_skills.py --check`, and trimmed flagship & style `SKILL.md` + playbook prompts by `43.5%` (183 KB → 103 KB) with zero lost craft rules or safety redlines.
+
 ### Documentation, CI & Tests
-- Added cross-platform GitHub Actions CI (`.github/workflows/ci.yml`: Windows + macOS `check`, `test`, `clippy`, Python syntax check).
-- Added `SECURITY.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, updated `README.md` to v1.2.4, and shipped full Markdown + Ore UI HTML manuals under `docs/`.
-- Expanded unit & integration test coverage across `server`, `ops`, `ops_gothic`, `mcp`, `weak_mode`, `tcp_weak`, `mapart`, and `vision_v2`.
+- Added cross-platform GitHub Actions CI (`.github/workflows/ci.yml`: Windows + macOS `check`, `test`, `clippy`, `build_skills.py --check`, Python syntax check).
+- Added `SECURITY.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, slimmed `README.md`, and deduplicated offline Ore UI manual (`web/manual.html` + `docs/MANUAL.md`).
+- Expanded unit & black-box integration test coverage (`104` unit + `3` live-binary integration tests in `tests/cli_and_server_integration.rs` plus `scripts/e2e_release_suite.py`).
 
 ## [1.2.3] — Alive-Silhouette Weak Engine
 - Added CIELAB `palette_harmony`, `hall_box` porch/jetty/balcony gray-space builders, `sculpt_stream`, `soften_edges`, 5 Liveliness Gates, and 3-panel ASCII skyline preview.

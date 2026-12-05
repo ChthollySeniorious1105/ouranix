@@ -1,0 +1,1202 @@
+#![allow(unused_imports)]
+use crate::export_mca::{
+    export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
+    patch_world_mc_inplace,
+};
+use crate::import_world::{
+    apply_parsed_ovox, apply_parsed_schematic, inspect_schematic_header, parse_ovox_bytes,
+    parse_schematic_bytes_offlock, ImportOptions,
+};
+use crate::mapart::{build_mapart_in_world, preview_mapart, MapArtConfig};
+use crate::mc_version::{normalize_mod_loader, McVersion};
+use crate::mcp::{execute_tool, handle_mcp_payload_with_profile};
+use crate::mesher::{mesh_chunks_parallel, mesh_lod_superchunk_binary, render_minimap_png};
+use crate::projects::{now_unix, sanitize_world_id, WorkflowEntry, WorkflowManager};
+use crate::resolve::resolve_world;
+use axum::body::Bytes;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use futures_util::{FutureExt, SinkExt, StreamExt};
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::convert::Infallible;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use super::{broadcast_workflow_dirty, AppState, WsEvent};
+
+#[derive(Deserialize, Default)]
+pub(super) struct WorldQuery {
+    pub(super) world: Option<String>,
+    pub(super) label: Option<String>,
+    pub(super) size: Option<u32>,
+    pub(super) profile: Option<String>,
+    #[serde(rename = "sessionId")]
+    pub(super) session_id: Option<String>,
+}
+
+pub(super) async fn serve_index(State(st): State<Arc<AppState>>) -> impl IntoResponse {
+    let p = st.web_dir.join("index.html");
+    match fs::read_to_string(&p) {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => (StatusCode::NOT_FOUND, format!("Missing Ouranix Studio index.html: {}", e)).into_response(),
+    }
+}
+
+pub(super) async fn serve_manual(State(st): State<Arc<AppState>>) -> impl IntoResponse {
+    let p = st.web_dir.join("manual.html");
+    match fs::read_to_string(&p) {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => (StatusCode::NOT_FOUND, format!("Missing built-in Ore UI manual.html: {}", e)).into_response(),
+    }
+}
+
+pub(super) async fn serve_vendor(State(st): State<Arc<AppState>>, AxumPath(filename): AxumPath<String>) -> Response {
+    let clean = filename.replace("..", "").replace('/', "").replace('\\', "");
+    let p = st.web_dir.join("vendor").join(&clean);
+    match fs::read(&p) {
+        Ok(bytes) => ([(header::CONTENT_TYPE, "application/javascript; charset=utf-8")], bytes).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+
+pub(super) async fn serve_studio_css(State(st): State<Arc<AppState>>) -> Response {
+    let p = st.web_dir.join("studio.css");
+    match fs::read(&p) {
+        Ok(bytes) => ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], bytes).into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "Not found").into_response(),
+    }
+}
+
+pub(super) async fn serve_js_module(
+    State(st): State<Arc<AppState>>,
+    AxumPath(filename): AxumPath<String>,
+) -> Response {
+    if filename.contains("..") || filename.contains('/') || filename.contains('\\') || !filename.ends_with(".js") {
+        return (StatusCode::BAD_REQUEST, "Invalid JS path").into_response();
+    }
+    let p = st.web_dir.join("js").join(&filename);
+    match fs::read(&p) {
+        Ok(bytes) => (
+            [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "Not found").into_response(),
+    }
+}
+
+pub(super) async fn serve_atlas_png(State(st): State<Arc<AppState>>) -> Response {
+    let bytes = st.mods.read().atlas_png_bytes.clone();
+    if !bytes.is_empty() {
+        return (
+            [
+                (header::CONTENT_TYPE, "image/png"),
+                (header::CACHE_CONTROL, "no-store, no-cache, must-revalidate"),
+                (header::PRAGMA, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response();
+    }
+    match fs::read(st.assets_dir.join("atlas.png")) {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, "image/png"),
+                (header::CACHE_CONTROL, "no-store, no-cache, must-revalidate"),
+                (header::PRAGMA, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+pub(super) async fn serve_atlas_meta(State(st): State<Arc<AppState>>) -> Response {
+    let bytes = st.mods.read().atlas_meta_bytes.clone();
+    if !bytes.is_empty() {
+        return (
+            [
+                (header::CONTENT_TYPE, "application/json"),
+                (header::CACHE_CONTROL, "no-store, no-cache, must-revalidate"),
+                (header::PRAGMA, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response();
+    }
+    match fs::read(st.assets_dir.join("atlas_meta.json")) {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, "application/json"),
+                (header::CACHE_CONTROL, "no-store, no-cache, must-revalidate"),
+                (header::PRAGMA, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+pub(super) async fn api_atlas_animations() -> Response {
+    if let Some(pack) = crate::anim_tex::get_active_anim_pack() {
+        return (
+            [
+                (header::CONTENT_TYPE, "application/json"),
+                (header::CACHE_CONTROL, "no-store, no-cache, must-revalidate"),
+                (header::PRAGMA, "no-cache"),
+            ],
+            pack.manifest_json.clone(),
+        )
+            .into_response();
+    }
+    Json(json!({ "atlas_version": 0, "count": 0, "tiles": [] })).into_response()
+}
+
+pub(super) async fn serve_atlas_anim_strip() -> Response {
+    if let Some(pack) = crate::anim_tex::get_active_anim_pack() {
+        if !pack.strip_png.is_empty() {
+            return (
+                [
+                    (header::CONTENT_TYPE, "image/png"),
+                    (header::CACHE_CONTROL, "no-store, no-cache, must-revalidate"),
+                    (header::PRAGMA, "no-cache"),
+                ],
+                pack.strip_png.clone(),
+            )
+                .into_response();
+        }
+    }
+    StatusCode::NOT_FOUND.into_response()
+}
+
+pub(super) async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Json<Value> {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    let (info, display_entities) = {
+        let w = wf.world.read();
+        (w.info(), w.display_entities.clone())
+    };
+    let (mod_count, mod_blocks, atlas_version, atlas_grid_cols) = {
+        let m = st.mods.read();
+        (m.mods.len(), m.blocks.len(), m.atlas_version, m.grid_cols)
+    };
+    let mut v = serde_json::to_value(info).unwrap();
+    v["world_id"] = json!(wf.id);
+    v["display_entities"] = serde_json::to_value(display_entities).unwrap();
+    v["mods"] = json!({
+        "mod_count": mod_count,
+        "mod_blocks": mod_blocks,
+        "atlas_version": atlas_version,
+        "atlas_grid_cols": atlas_grid_cols,
+    });
+    v["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap();
+    v["tcp_weak_port"] = json!(st.tcp_port);
+    Json(v)
+}
+
+pub(super) async fn api_gpu() -> Json<Value> {
+    Json(serde_json::to_value(crate::gpu::gpu_status()).unwrap())
+}
+
+pub(super) async fn api_minimap_png(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    let size = q.size.unwrap_or(240).clamp(96, 512);
+    let (png, bounds) = {
+        let w = wf.world.read();
+        render_minimap_png(&w, size)
+    };
+    let mut h = HeaderMap::new();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if let Ok(hv) = HeaderValue::from_str(&format!("{},{},{},{}", bounds[0], bounds[1], bounds[2], bounds[3])) {
+        h.insert("X-Minimap-Bounds", hv);
+    }
+    (StatusCode::OK, h, png).into_response()
+}
+
+pub(super) async fn api_regions(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    let locks: Vec<_> = wf.world.read().region_locks.values().cloned().collect();
+    Json(json!({ "world_id": wf.id, "regions": locks })).into_response()
+}
+
+pub(super) async fn api_get_annotations(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    let anns = wf.world.read().annotations.clone();
+    Json(json!({ "world_id": wf.id, "annotations": anns })).into_response()
+}
+
+pub(super) async fn api_add_annotation(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(body): Json<Value>,
+) -> Response {
+    let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let x = body.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+    let y = body.get("y").and_then(|v| v.as_i64()).unwrap_or(64) as i32;
+    let z = body.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+    let x1 = body.get("x1").and_then(|v| v.as_i64()).map(|v| v as i32);
+    let y1 = body.get("y1").and_then(|v| v.as_i64()).map(|v| v as i32);
+    let z1 = body.get("z1").and_then(|v| v.as_i64()).map(|v| v as i32);
+    let note = body.get("note").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let cam = body.get("camera_pos").and_then(|v| v.as_array()).and_then(|a| {
+        if a.len() == 3 {
+            Some([
+                a[0].as_f64().unwrap_or(0.0) as f32,
+                a[1].as_f64().unwrap_or(100.0) as f32,
+                a[2].as_f64().unwrap_or(0.0) as f32,
+            ])
+        } else {
+            None
+        }
+    });
+
+    let (ann, all) = {
+        let mut w = wf.world.write();
+        let id = format!("pin-{}-{}", now_unix() % 100000, w.annotations.len() + 1);
+        let a = crate::world::SpatialAnnotation {
+            id,
+            x,
+            y,
+            z,
+            x1,
+            y1,
+            z1,
+            note,
+            camera_pos: cam,
+            created_at: now_unix(),
+            resolved: false,
+        };
+        w.annotations.push(a.clone());
+        w.revision = w.revision.wrapping_add(1);
+        (a, w.annotations.clone())
+    };
+    let _ = wf.tx_ws.send(WsEvent::Text(
+        json!({ "type": "annotations_updated", "world_id": wf.id, "annotations": all }).to_string(),
+    ));
+    Json(json!({ "ok": true, "world_id": wf.id, "annotation": ann, "annotations": all })).into_response()
+}
+
+pub(super) async fn api_delete_annotation(
+    State(st): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    let all = {
+        let mut w = wf.world.write();
+        w.annotations.retain(|a| a.id != id);
+        w.annotations.clone()
+    };
+    let _ = wf.tx_ws.send(WsEvent::Text(
+        json!({ "type": "annotations_updated", "world_id": wf.id, "annotations": all }).to_string(),
+    ));
+    Json(json!({ "ok": true, "annotations": all })).into_response()
+}
+
+pub(super) async fn api_clear_annotations(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    {
+        let mut w = wf.world.write();
+        w.annotations.clear();
+    }
+    let _ = wf.tx_ws.send(WsEvent::Text(
+        json!({ "type": "annotations_updated", "world_id": wf.id, "annotations": [] }).to_string(),
+    ));
+    Json(json!({ "ok": true })).into_response()
+}
+
+// ---------------------------------------------------------------------------
+// v0.8.0 Mod .jar Management & Mixed Vanilla+Mod Block Catalog Endpoints
+// ---------------------------------------------------------------------------
+#[derive(Deserialize, Default)]
+pub(super) struct ModImportQuery {
+    filename: Option<String>,
+    local_path: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct ModBlocksQuery {
+    namespace: Option<String>,
+    query: Option<String>,
+    shape: Option<String>,
+    color: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+pub(super) async fn api_list_mods(State(st): State<Arc<AppState>>) -> Response {
+    let m = st.mods.read();
+    Json(json!({
+        "ok": true,
+        "mods": m.mods,
+        "total_mods": m.mods.len(),
+        "total_mod_blocks": m.blocks.len(),
+        "custom_head_count": m.custom_heads.len(),
+        "atlas_grid_cols": m.grid_cols,
+        "atlas_px": m.atlas_px,
+        "atlas_version": m.atlas_version,
+        "mods_dir": m.mods_dir.to_string_lossy(),
+    }))
+    .into_response()
+}
+
+pub(super) async fn api_list_custom_heads(State(st): State<Arc<AppState>>) -> Response {
+    let m = st.mods.read();
+    let heads: Vec<Value> = m
+        .custom_heads
+        .values()
+        .map(|rh| {
+            json!({
+                "id": rh.def.id,
+                "name": rh.def.name,
+                "category": rh.def.category,
+                "material": rh.def.material,
+                "emissive": rh.def.emissive,
+                "has_hat": rh.hat_tiles.is_some(),
+                "avg_rgb": rh.def.avg_rgb,
+                "face_tiles": rh.face_tiles,
+                "hat_tiles": rh.hat_tiles,
+            })
+        })
+        .collect();
+    Json(json!({
+        "ok": true,
+        "count": heads.len(),
+        "atlas_version": m.atlas_version,
+        "atlas_grid_cols": m.grid_cols,
+        "atlas_px": m.atlas_px,
+        "heads": heads,
+    }))
+    .into_response()
+}
+
+pub(super) async fn api_import_mod(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<ModImportQuery>,
+    body: Bytes,
+) -> Response {
+    let mods_arc = st.mods.clone();
+    let local_path = q.local_path.clone().filter(|s| !s.trim().is_empty());
+    let fname = q.filename.clone().unwrap_or_else(|| "mod.jar".to_string());
+
+    let res = tokio::task::spawn_blocking(move || {
+        let mut reg = mods_arc.write();
+        if let Some(lp) = local_path {
+            reg.import_from_local_path(&lp)
+        } else if !body.is_empty() {
+            reg.import_jar_bytes(&body, &fname).map(|r| vec![r])
+        } else {
+            Err("未收到 .jar 模组数据（请拖入 .jar 文件或提供 local_path）".to_string())
+        }
+    })
+    .await;
+
+    match res {
+        Ok(Ok(reports)) => {
+            let (grid_cols, version) = st.workflows.sync_all_worlds_with_mods();
+            let (total_mods, total_blocks) = {
+                let m = st.mods.read();
+                (m.mods.len(), m.blocks.len())
+            };
+            Json(json!({
+                "ok": true,
+                "imported": reports,
+                "total_mods": total_mods,
+                "total_mod_blocks": total_blocks,
+                "atlas_grid_cols": grid_cols,
+                "atlas_version": version,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("模组解析任务异常: {}", e) })),
+        )
+            .into_response(),
+    }
+}
+
+pub(super) async fn api_search_mod_blocks(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<ModBlocksQuery>,
+) -> Response {
+    let m = st.mods.read();
+    let res = m.search_blocks(
+        q.namespace.as_deref(),
+        q.query.as_deref(),
+        q.shape.as_deref(),
+        q.color.as_deref(),
+        q.limit.unwrap_or(60),
+        q.offset.unwrap_or(0),
+    );
+    Json(res).into_response()
+}
+
+pub(super) async fn api_delete_mod(
+    State(st): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let mods_arc = st.mods.clone();
+    let target = id.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let mut reg = mods_arc.write();
+        reg.remove_mod(&target)
+    })
+    .await;
+
+    match res {
+        Ok(Ok(true)) => {
+            let (grid_cols, version) = st.workflows.sync_all_worlds_with_mods();
+            let m = st.mods.read();
+            Json(json!({
+                "ok": true,
+                "removed": id,
+                "mods": m.mods,
+                "total_mod_blocks": m.blocks.len(),
+                "atlas_grid_cols": grid_cols,
+                "atlas_version": version,
+            }))
+            .into_response()
+        }
+        Ok(Ok(false)) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "ok": false, "error": format!("未找到模组 '{}'", id) })),
+        )
+            .into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("移除模组异常: {}", e) })),
+        )
+            .into_response(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// v0.8.0 Display Entities REST Endpoints (MC 1.21.11 Opt-In Special Effects!)
+// ---------------------------------------------------------------------------
+pub(super) async fn api_list_display_entities(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    let list = wf.world.read().display_entities.clone();
+    Json(json!({
+        "ok": true,
+        "world_id": wf.id,
+        "count": list.len(),
+        "display_entities": list,
+    }))
+    .into_response()
+}
+
+pub(super) async fn api_spawn_display_entities(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(body): Json<Value>,
+) -> Response {
+    match execute_tool(st, "ouranix_spawn_display_entities", &body, q.world.as_deref()).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_clear_display_entities(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    body: Option<Json<Value>>,
+) -> Response {
+    let args = body.map(|b| b.0).unwrap_or_else(|| json!({ "all": true }));
+    match execute_tool(st, "ouranix_clear_display_entities", &args, q.world.as_deref()).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// v1.0.0 Interactive Display Entity Micro-Sculpt Studio Endpoints
+// ---------------------------------------------------------------------------
+pub(super) async fn api_update_display_entity(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::variants::DisplayUpdateReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let res = {
+        let mut w = wf.world.write();
+        match crate::variants::update_display_entity(&mut w, &req) {
+            Ok(ent) => Ok((ent, w.info(), w.display_entities.clone())),
+            Err(e) => Err(e),
+        }
+    };
+    match res {
+        Ok((ent, info, displays)) => {
+            let _ = wf.tx_ws.send(WsEvent::Text(
+                json!({
+                    "type": "display_entities_updated",
+                    "world_id": wf.id,
+                    "display_entities": displays,
+                    "info": info,
+                })
+                .to_string(),
+            ));
+            Json(json!({ "ok": true, "entity": ent, "display_entities": displays, "info": info })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_delete_display_entity(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(body): Json<Value>,
+) -> Response {
+    let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
+    let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    if id.is_empty() {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": "缺少展示实体 id" }))).into_response();
+    }
+    let wf = st.workflows.get_or_create(wid, None);
+    let (removed, info, displays) = {
+        let mut w = wf.world.write();
+        w.begin_tx("删除展示实体", false);
+        let rm = w.retain_display_entities(|d| d.id != id);
+        w.commit_tx();
+        (rm, w.info(), w.display_entities.clone())
+    };
+    let _ = wf.tx_ws.send(WsEvent::Text(
+        json!({
+            "type": "display_entities_updated",
+            "world_id": wf.id,
+            "display_entities": displays,
+            "info": info,
+        })
+        .to_string(),
+    ));
+    Json(json!({ "ok": true, "removed": removed, "display_entities": displays, "info": info })).into_response()
+}
+
+pub(super) async fn api_mirror_display_entities(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::variants::DisplayMirrorReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let res = {
+        let mut w = wf.world.write();
+        match crate::variants::mirror_or_duplicate_display_entities(&mut w, &req) {
+            Ok(created) => Ok((created, w.info(), w.display_entities.clone())),
+            Err(e) => Err(e),
+        }
+    };
+    match res {
+        Ok((created, info, displays)) => {
+            let _ = wf.tx_ws.send(WsEvent::Text(
+                json!({
+                    "type": "display_entities_updated",
+                    "world_id": wf.id,
+                    "display_entities": displays,
+                    "info": info,
+                })
+                .to_string(),
+            ));
+            Json(json!({
+                "ok": true,
+                "created_count": created.len(),
+                "created": created,
+                "display_entities": displays,
+                "info": info
+            }))
+            .into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_display_entities_mcfunction(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::variants::DisplayMcFunctionReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let (commands, mc_ver) = {
+        let w = wf.world.read();
+        (crate::variants::generate_creative_mcfunction(&w, &req), w.mc_version.as_str().to_string())
+    };
+    Json(json!({
+        "ok": true,
+        "mc_version": mc_ver,
+        "commands": commands,
+        "line_count": commands.lines().count(),
+    }))
+    .into_response()
+}
+
+// ---------------------------------------------------------------------------
+// v1.0.0 Perceptual CIELAB Hex Color Gradient Engine & Painterly Region Paint
+// ---------------------------------------------------------------------------
+pub(super) async fn api_color_solve_gradient(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::color_gradient::SolveGradientReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let res = {
+        let w = wf.world.read();
+        crate::color_gradient::solve_color_gradient(&w, &req)
+    };
+    match res {
+        Ok(solved) => Json(json!({ "ok": true, "result": solved })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_color_paint_region(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::color_gradient::PaintGradientReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let res = {
+        let mut w = wf.world.write();
+        match crate::color_gradient::paint_gradient_region(&mut w, &req) {
+            Ok((rep, dirty)) => Ok((rep, dirty, w.info())),
+            Err(e) => Err(e),
+        }
+    };
+    match res {
+        Ok((rep, dirty, info)) => {
+            if !dirty.is_empty() {
+                broadcast_workflow_dirty(&st, &wf, dirty, "CIELAB 色号渐变涂装");
+            }
+            Json(json!({ "ok": true, "result": rep, "info": info })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// v1.0.0 Region Design Variants (Branch Snapshots & Lossless Switching!)
+// ---------------------------------------------------------------------------
+pub(super) async fn api_variants_list(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    let (list, active_id) = {
+        let w = wf.world.read();
+        (crate::variants::list_variants(&w), w.active_variant_id.clone())
+    };
+    Json(json!({
+        "ok": true,
+        "world_id": wf.id,
+        "active_id": active_id,
+        "count": list.len(),
+        "variants": list,
+    }))
+    .into_response()
+}
+
+pub(super) async fn api_variants_save(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::variants::SaveVariantReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let res = {
+        let mut w = wf.world.write();
+        match crate::variants::save_variant(&mut w, &req) {
+            Ok(summary) => Ok((summary, crate::variants::list_variants(&w))),
+            Err(e) => Err(e),
+        }
+    };
+    match res {
+        Ok((summary, list)) => {
+            let _ = wf.tx_ws.send(WsEvent::Text(
+                json!({ "type": "variants_updated", "world_id": wf.id, "variants": list }).to_string(),
+            ));
+            Json(json!({ "ok": true, "variant": summary, "variants": list })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_variants_apply(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::variants::ApplyVariantReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let res = {
+        let mut w = wf.world.write();
+        match crate::variants::apply_variant(&mut w, &req.id) {
+            Ok((summary, dirty)) => Ok((
+                summary,
+                dirty,
+                w.info(),
+                w.display_entities.clone(),
+                crate::variants::list_variants(&w),
+            )),
+            Err(e) => Err(e),
+        }
+    };
+    match res {
+        Ok((summary, dirty, info, displays, list)) => {
+            if !dirty.is_empty() {
+                broadcast_workflow_dirty(&st, &wf, dirty, &format!("切换设计方案: {}", summary.name));
+            }
+            let _ = wf.tx_ws.send(WsEvent::Text(
+                json!({
+                    "type": "display_entities_updated",
+                    "world_id": wf.id,
+                    "display_entities": displays,
+                    "info": info,
+                })
+                .to_string(),
+            ));
+            let _ = wf.tx_ws.send(WsEvent::Text(
+                json!({ "type": "variants_updated", "world_id": wf.id, "variants": list }).to_string(),
+            ));
+            Json(json!({
+                "ok": true,
+                "variant": summary,
+                "variants": list,
+                "display_entities": displays,
+                "info": info
+            }))
+            .into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_variants_rename(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::variants::RenameVariantReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let res = {
+        let mut w = wf.world.write();
+        match crate::variants::rename_variant(&mut w, &req.id, &req.name) {
+            Ok(summary) => Ok((summary, crate::variants::list_variants(&w))),
+            Err(e) => Err(e),
+        }
+    };
+    match res {
+        Ok((summary, list)) => Json(json!({ "ok": true, "variant": summary, "variants": list })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_variants_delete(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(body): Json<Value>,
+) -> Response {
+    let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
+    let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let wf = st.workflows.get_or_create(wid, None);
+    let res = {
+        let mut w = wf.world.write();
+        match crate::variants::delete_variant(&mut w, &id) {
+            Ok(rem) => Ok((rem, crate::variants::list_variants(&w))),
+            Err(e) => Err(e),
+        }
+    };
+    match res {
+        Ok((remaining, list)) => Json(json!({ "ok": true, "remaining": remaining, "variants": list })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_variants_commit(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::variants::CommitVariantReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let res = {
+        let mut w = wf.world.write();
+        match crate::variants::commit_variant(&mut w, &req) {
+            Ok((summary, dirty, pruned)) => Ok((
+                summary,
+                dirty,
+                pruned,
+                w.info(),
+                w.display_entities.clone(),
+                crate::variants::list_variants(&w),
+            )),
+            Err(e) => Err(e),
+        }
+    };
+    match res {
+        Ok((summary, dirty, pruned, info, displays, list)) => {
+            if !dirty.is_empty() {
+                broadcast_workflow_dirty(&st, &wf, dirty, &format!("敲定设计方案: {}", summary.name));
+            }
+            let _ = wf.tx_ws.send(WsEvent::Text(
+                json!({
+                    "type": "display_entities_updated",
+                    "world_id": wf.id,
+                    "display_entities": displays,
+                    "info": info,
+                })
+                .to_string(),
+            ));
+            let _ = wf.tx_ws.send(WsEvent::Text(
+                json!({ "type": "variants_updated", "world_id": wf.id, "variants": list }).to_string(),
+            ));
+            Json(json!({
+                "ok": true,
+                "variant": summary,
+                "pruned": pruned,
+                "variants": list,
+                "info": info
+            }))
+            .into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+// ============================================================================
+// v0.10.0 Persistent 3D Structure Asset Library REST Endpoints (<root>/library/)
+// ============================================================================
+#[derive(Deserialize, Default)]
+pub(super) struct LibraryQuery {
+    q: Option<String>,
+    category: Option<String>,
+    tree_path: Option<String>,
+    depth: Option<usize>,
+    tags: Option<String>,
+    vanilla_only: Option<bool>,
+    has_sockets: Option<bool>,
+    limit: Option<usize>,
+}
+
+pub fn notify_library_updated(st: &AppState) {
+    let cnt = st.library.read().index.len();
+    if let Ok(msg) = serde_json::to_string(&json!({
+        "type": "library_updated",
+        "count": cnt,
+    })) {
+        let _ = st.workflows.tx_global.send(msg);
+    }
+}
+
+pub(super) async fn api_list_library(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<LibraryQuery>,
+) -> Response {
+    let lib = st.library.read();
+    let tags: Vec<String> = q
+        .tags
+        .as_deref()
+        .unwrap_or("")
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let tp_prefix = q.tree_path.as_deref().unwrap_or("").to_string();
+    let sq = crate::library::AssetSearchQuery {
+        query: q.q,
+        category: q.category,
+        tree_path: q.tree_path,
+        tags,
+        vanilla_only: q.vanilla_only.unwrap_or(false),
+        has_sockets: q.has_sockets.unwrap_or(false),
+        limit: q.limit.unwrap_or(100),
+        ..Default::default()
+    };
+    let items = lib.search(&sq);
+    let categories = lib.categories();
+    let tree = lib.build_asset_tree(&tp_prefix, q.depth.unwrap_or(3));
+    Json(json!({
+        "ok": true,
+        "total": lib.index.len(),
+        "matched": items.len(),
+        "categories": categories,
+        "tree": tree,
+        "library_dir": lib.library_dir.to_string_lossy(),
+        "assets": items,
+    }))
+    .into_response()
+}
+
+pub(super) async fn api_library_thumb(
+    State(st): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let clean = crate::library::sanitize_asset_id(&id);
+    let path = st.library.read().thumb_path(&clean);
+    match fs::read(&path) {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, "image/png"),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "Thumbnail not found").into_response(),
+    }
+}
+
+pub(super) async fn api_library_save(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(body): Json<Value>,
+) -> Response {
+    let mut args = body.clone();
+    if let Some(obj) = args.as_object_mut() {
+        obj.insert("action".into(), json!("save"));
+    }
+    match execute_tool(st, "ouranix_template", &args, q.world.as_deref()).await {
+        Ok(v) => {
+            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
+                if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
+                    return Json(parsed).into_response();
+                }
+            }
+            Json(json!({ "ok": true, "result": v })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct LibImportQuery {
+    filename: Option<String>,
+    name: Option<String>,
+    category: Option<String>,
+    tree_path: Option<String>,
+    tags: Option<String>,
+}
+
+pub(super) async fn api_library_import(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<LibImportQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let ct = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_lowercase();
+
+    if ct.contains("application/json") {
+        let Ok(jv) = serde_json::from_slice::<Value>(&body) else {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": "Invalid JSON body" }))).into_response();
+        };
+        let mut args = jv;
+        if let Some(obj) = args.as_object_mut() {
+            obj.insert("action".into(), json!("import_file"));
+        }
+        return match execute_tool(st, "ouranix_template", &args, None).await {
+            Ok(v) => {
+                if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
+                    if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
+                        return Json(parsed).into_response();
+                    }
+                }
+                Json(json!({ "ok": true, "result": v })).into_response()
+            }
+            Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        };
+    }
+
+    let fname = q.filename.unwrap_or_else(|| "uploaded.litematic".to_string());
+    let is_zip = fname.to_lowercase().ends_with(".zip");
+    let raw = body.to_vec();
+    let lib_arc = st.library.clone();
+    let mods_arc = st.mods.clone();
+    let params = crate::library::SaveAssetParams {
+        id: None,
+        name: q.name.unwrap_or_default(),
+        category: q.category.unwrap_or_else(|| "imported".to_string()),
+        tree_path: q.tree_path,
+        tags: q
+            .tags
+            .unwrap_or_default()
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
+        description: format!("Imported via Ouranix Studio ({})", fname),
+        anchor: None,
+        facing: Some("north".to_string()),
+        sockets: Vec::new(),
+        trim_air: true,
+    };
+    let res = tokio::task::spawn_blocking(move || {
+        let mreg = mods_arc.read();
+        let mut lib = lib_arc.write();
+        if is_zip {
+            lib.import_pack_zip(&raw, Some(&mreg))
+        } else {
+            lib.import_schematic_bytes_as_asset(&raw, &fname, params, Some(&mreg))
+                .map(|m| vec![m])
+        }
+    })
+    .await;
+
+    match res {
+        Ok(Ok(imported)) => {
+            notify_library_updated(&st);
+            Json(json!({
+                "ok": true,
+                "imported_count": imported.len(),
+                "assets": imported,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "ok": false, "error": e.to_string() }))).into_response(),
+    }
+}
+
+pub(super) async fn api_library_paste(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(mut body): Json<Value>,
+) -> Response {
+    if let Some(obj) = body.as_object_mut() {
+        if !obj.contains_key("action") {
+            obj.insert("action".into(), json!("paste"));
+        }
+        obj.insert("library".into(), json!(true));
+    }
+    match execute_tool(st, "ouranix_template", &body, q.world.as_deref()).await {
+        Ok(v) => {
+            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
+                if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
+                    return Json(parsed).into_response();
+                }
+            }
+            Json(json!({ "ok": true, "result": v })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_library_export_pack(
+    State(st): State<Arc<AppState>>,
+    Json(mut body): Json<Value>,
+) -> Response {
+    if let Some(obj) = body.as_object_mut() {
+        obj.insert("action".into(), json!("export_pack"));
+    }
+    match execute_tool(st, "ouranix_template", &body, None).await {
+        Ok(v) => {
+            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str()) {
+                if let Ok(parsed) = serde_json::from_str::<Value>(txt) {
+                    return Json(parsed).into_response();
+                }
+            }
+            Json(json!({ "ok": true, "result": v })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_library_delete(
+    State(st): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let deleted = {
+        let mut lib = st.library.write();
+        lib.delete(&id)
+    };
+    match deleted {
+        Ok(ok) => {
+            if ok {
+                notify_library_updated(&st);
+            }
+            Json(json!({ "ok": ok, "deleted": id })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
+pub(super) async fn api_set_mc_version(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(body): Json<Value>,
+) -> Response {
+    let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
+    let ver_raw = body.get("mc_version").and_then(|v| v.as_str()).unwrap_or("1.21.11");
+    let ver = match McVersion::parse(ver_raw) {
+        Ok(v) => v,
+        Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    };
+    let convert_existing = body.get("convert_existing").and_then(|v| v.as_bool()).unwrap_or(true);
+    let loader_opt = body.get("mod_loader").and_then(|v| v.as_str()).map(normalize_mod_loader);
+
+    let wf = st.workflows.get_or_create(wid, None);
+    let (converted, subs, dirty, info, displays) = {
+        let mut w = wf.world.write();
+        if let Some(ref ld) = loader_opt {
+            w.mod_loader = ld.clone();
+        }
+        let (c, s, d) = w.set_mc_version(ver, convert_existing);
+        (c, s, d, w.info(), w.display_entities.clone())
+    };
+    let act = if converted > 0 {
+        format!("已切换至 MC {}（自动替换 {} 个不兼容方块）", ver.as_str(), converted)
+    } else {
+        format!("已切换目标版本为 MC {}", ver.as_str())
+    };
+    broadcast_workflow_dirty(&st, &wf, dirty, &act);
+    let _ = wf.tx_ws.send(WsEvent::Text(
+        json!({
+            "type": "display_entities_updated",
+            "world_id": wf.id,
+            "display_entities": displays,
+            "info": info,
+        })
+        .to_string(),
+    ));
+    {
+        let mut uc = st.user_config.write();
+        uc.default_mc_version = ver.as_str().to_string();
+        let _ = uc.save_atomic(&st.config_path);
+    }
+    Json(json!({
+        "ok": true,
+        "world_id": wf.id,
+        "mc_version": ver.as_str(),
+        "data_version": ver.data_version(),
+        "mod_loader": info.mod_loader,
+        "converted_blocks": converted,
+        "substitutions": subs,
+        "world": info,
+    }))
+    .into_response()
+}
+

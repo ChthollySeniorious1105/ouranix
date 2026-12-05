@@ -48,5 +48,5 @@ jobs:
 
       - name: Check Python scripts & skill single-source-of-truth integrity
         run: |
-          python3 -m py_compile scripts/ouranix_tcp.py scripts/sync_public_mirror.py scripts/build_skills.py scripts/package_release.py scripts/e2e_smoke.py || python -m py_compile scripts/ouranix_tcp.py scripts/sync_public_mirror.py scripts/build_skills.py scripts/package_release.py scripts/e2e_smoke.py
+          python3 -m py_compile scripts/ouranix_tcp.py scripts/sync_public_mirror.py scripts/build_skills.py scripts/package_release.py scripts/e2e_release_suite.py || python -m py_compile scripts/ouranix_tcp.py scripts/sync_public_mirror.py scripts/build_skills.py scripts/package_release.py scripts/e2e_release_suite.py
           python3 scripts/build_skills.py --check || python scripts/build_skills.py --check

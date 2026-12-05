@@ -2,7 +2,7 @@
 
 **Ouranix**（原 *Ouranos + Artismix*）是纯原生 Rust + 硬件显卡加速（`wgpu` Vulkan / DX12 / Metal · Windows & macOS 双端适配）+ 静态 CRT 零运行库依赖的无限尺寸 **Minecraft Java Edition**（`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7，默认 `1.21.11`）实时 3D 建筑工坊（**Ouranix Studio**）、**49 工具旗舰 MCP 服务端**、**弱模型零 MCP 纯 TCP 引擎（`:7861`）**与电影级/原版 GPU 离线渲染引擎。
 
-> 📖 **使用手册与工程文档**：[完整中文使用手册 (`docs/MANUAL.md`)](docs/MANUAL.md) ｜ [交互式 Ore UI 手册 (`web/manual.html`，启动后访问 `/manual`)](web/manual.html) ｜ [架构说明 (`ARCHITECTURE.md`)](ARCHITECTURE.md) ｜ [安全策略 (`SECURITY.md`)](SECURITY.md) ｜ [更新日志 (`CHANGELOG.md`)](CHANGELOG.md) ｜ [贡献指南 (`CONTRIBUTING.md`)](CONTRIBUTING.md)
+> 📖 **使用手册与工程文档**：[完整中文使用手册 (`docs/MANUAL.md`)](docs/MANUAL.md) ｜ [交互式 Ore UI 手册 (`web/manual.html`，启动后访问 `/manual`)](web/manual.html) ｜ [常见问题 (FAQ)](#常见问题-faq) ｜ [架构说明 (`ARCHITECTURE.md`)](ARCHITECTURE.md) ｜ [安全策略 (`SECURITY.md`)](SECURITY.md) ｜ [贡献指南 (`CONTRIBUTING.md`)](CONTRIBUTING.md)
 >
 > 📜 **许可协议**：[`Ouranix Source-Available No-Sale License (v1.0)`](LICENSE) —— **自由使用（含商业接单、MC 服主与工作室流程，生成建筑与导出存档版权 100% 归创作者所有）且允许严格免费分发源码与二进制；禁止收费分发、付费门禁/倒卖及用本软件运营竞品服务**。本软件非 Minecraft 官方产品，与 Mojang AB / Microsoft 无关。
 
@@ -45,7 +45,7 @@ cargo build --release --bin ouranix
 # 启动服务（默认本机 127.0.0.1:7860 + Pure-TCP :7861）
 ./target/release/ouranix serve --port 7860 --tcp-port 7861
 
-# 运行全部 106+ 项单元测试、集成测试与静态检查
+# 运行全部 107 项单元测试、集成测试与静态检查
 cargo test
 cargo clippy --bin ouranix --tests -- -A clippy::all -W clippy::correctness -D clippy::correctness
 ```
@@ -133,7 +133,35 @@ python scripts/build_skills.py --dist release --version 1.2.4
 
 ---
 
-## 版本历史与许可证
+## 常见问题（FAQ）
 
-- 完整历史版本记录（v0.5 → v1.2.4）请见 [`CHANGELOG.md`](CHANGELOG.md)。
+### Q1：这是模型能力强，而不是 MCP / Skill 能力强吧？
+**您可以自己做对照试验看看不用 MCP 和 Skill 是什么效果。**
+同一个旗舰模型，裸写原生命令或手拼坐标时，没有实时 3D 视口与原版/光影离线相机回环、没有 CIELAB 图集配色求解、没有参数化曲檐/拱顶/坡地接地与气密/可通行审计，也缺乏多版本方块 ID 护栏和系统化建筑法式约束，很容易盖出大平墙、浮空块或不存在的方块 ID；接入 Ouranix MCP 与 Skill 之后，即便是轻量/快模型通过 Pure-TCP（`:7861`）也能稳定产出带轮廓层次、接地自然、通过结构与视觉门禁的建筑。直接跑一次同提示词对照实验，差异肉眼可见。
+
+### Q2：旗舰模式（49 工具）和弱模型模式（`:7861` / `?profile=weak`）怎么选？
+- **旗舰 / 强推理模型**（Claude、GPT、Gemini Pro 等）：直接连 `http://127.0.0.1:7860/mcp`，搭配 `ouranix_architect_survival` / `ouranix_architect_color` 或 8 大建筑流派 Skill 发挥全部 49 工具能力。
+- **快模型 / 轻量模型 / 低成本模型**（Flash、Lite、Mini、本地小参数等）：优先用 Pure-TCP 代码直连 `127.0.0.1:7861`（[`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py) + `skills/ouranix_weak/SKILL.md`），零 MCP Schema 负担且内置硬质量门禁；无法执行本地 Python 时再回退 `http://127.0.0.1:7860/mcp?profile=weak`（13 工具）。
+
+### Q3：没有独立显卡、或者电脑上没装 Node.js 能用吗？
+都可以。硬件渲染（DX12 / Vulkan / Metal）不可用时自动无缝回退至 **CPU Rayon 多线程渲染**；Ouranix Studio 前端采用原生零构建静态资源，**完全离线运行、零 Node.js / npm / Vite 依赖**。
+
+### Q4：支持哪些 Minecraft 版本、模组与导出格式？
+- **原版版本**：`1.20.1`、`1.21.1`、`1.21.11`（默认）、`26.3`，跨版本切换自动处理方块与 NBT 映射。
+- **模组**：支持导入 **NeoForge / Fabric / Forge `.jar`** 读取真实 3D 模型与贴图，并支持自定义高清资源包热切换。
+- **导出格式**：完整 MC 存档 `.zip`、原存档非破坏原地写回、`Litematica v7 (.litematic)`、`Sponge v3 (.schem)`、旧版 `.schematic`、`.glb` 3D 模型、离线 3D 展厅 `.html`、乐高式逐层建造说明书 `.html`、生存材料总账 BOM（含潜影盒统计）及游戏内自动生长数据包。
+
+### Q5：为什么默认不能从局域网访问？怎么安全开启远程访问？
+本地端口直接暴露给局域网容易遭浏览器跨站 CSRF 或 DNS Rebinding 攻击，因此 Ouranix 默认仅绑定 `127.0.0.1` 且只放行 `127.0.0.1` / `localhost` / `::1`。需要局域网或远程访问时，启动参数加上 `--allow-remote --auth-token "<强密钥>"`（详见 [`SECURITY.md`](SECURITY.md)）。
+
+### Q6：可以商用或用来接单吗？作品版权归谁？
+可以。本软件采用 [`Ouranix Source-Available No-Sale License (v1.0)`](LICENSE)：**个人、服务器、商业接单与工作室均可免费使用，你生成的建筑与导出文件版权 100% 归你所有**；源码与二进制允许严格免费分发，但禁止付费转售、设付费门禁或基于本软件搭建竞品商业服务。
+
+### Q7：以前旧版 `Ouranos` 的存档、脚本或配置还能直接用吗？
+可以。现有 `.ouranos` 世界快照、`ouranos_*` MCP 工具别名、`ouranos_config.json`、`X-Ouranos-Token` 以及 `ovox_studio.py`（`.ovox` 为 Ouranix 二进制体素流格式）均保持静默向后兼容。
+
+---
+
+## 许可证
+
 - 许可条款请见 [`LICENSE`](LICENSE)（**Ouranix Source-Available No-Sale License v1.0**）。

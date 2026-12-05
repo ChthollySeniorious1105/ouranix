@@ -22,7 +22,6 @@ SYNC_FILES = [
     "SECURITY.md",
     "CONTRIBUTING.md",
     "ARCHITECTURE.md",
-    "CHANGELOG.md",
     "mcp_config.example.json",
     "start_ouranix.bat",
     "start_ouranix.command",
@@ -56,6 +55,7 @@ EXCLUDE_FILE_NAMES = {
     "test_ouranos_mcp_e2e.py",
 }
 LEGACY_ROOT_CLEANUP = [
+    "CHANGELOG.md",
     "start_artismix.bat",
     "start_artismix.command",
     "start_artismix_weak.bat",

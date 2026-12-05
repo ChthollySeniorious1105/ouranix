@@ -50,7 +50,7 @@ def copy_bundle_files(bundle_dir: str, version: str) -> None:
     assert os.path.isfile(exe_src), f"Missing release binary: {exe_src} (run cargo build --release --bin ouranix first)"
 
     shutil.copy2(exe_src, os.path.join(bundle_dir, "ouranix.exe"))
-    for fn in ("start_ouranix.bat", "start_ouranix_weak.bat", "README.md", "LICENSE", "SECURITY.md", "CHANGELOG.md"):
+    for fn in ("start_ouranix.bat", "start_ouranix_weak.bat", "README.md", "LICENSE", "SECURITY.md"):
         src = os.path.join(ROOT, fn)
         if os.path.isfile(src):
             shutil.copy2(src, os.path.join(bundle_dir, fn))

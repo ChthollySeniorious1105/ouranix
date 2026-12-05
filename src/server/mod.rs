@@ -269,6 +269,11 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/resource_pack/paint", post(api_paint_resource_pack))
         .route("/api/resource_pack/download/{filename}", get(api_download_resource_pack))
         .route("/api/resource_pack/{filename}", delete(api_delete_resource_pack))
+        .route(
+            "/api/client_jar/upload",
+            post(api_upload_client_jar).layer(DefaultBodyLimit::max(128 * 1024 * 1024)),
+        )
+        .route("/api/client_jar/rescan", post(api_rescan_client_jar))
         .route("/api/material_list", get(api_material_list))
         .route("/api/export_bom", post(api_export_bom))
         .route("/api/block_at", get(api_block_at))

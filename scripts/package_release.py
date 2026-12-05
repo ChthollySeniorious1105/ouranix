@@ -43,8 +43,24 @@ def copy_bundle_files(bundle_dir: str, version: str) -> None:
         "mods",
         "library",
         "resourcepacks",
+        "client_jars",
     ):
         os.makedirs(os.path.join(bundle_dir, rel), exist_ok=True)
+
+    with open(os.path.join(bundle_dir, "client_jars", "README.txt"), "w", encoding="utf-8") as f:
+        f.write(
+            "Ouranix Priority Client JAR Folder (client_jars/)\n"
+            "=================================================\n\n"
+            "Drop your legitimately owned Minecraft Java Edition client .jar (e.g. 1.21.11.jar)\n"
+            "into this folder to load official vanilla block textures with highest priority.\n\n"
+            "Where to find your Minecraft client .jar:\n"
+            "  - Windows : %APPDATA%\\.minecraft\\versions\\<version>\\<version>.jar\n"
+            "  - macOS   : ~/Library/Application Support/minecraft/versions/<version>/<version>.jar\n"
+            "  - Linux   : ~/.minecraft/versions/<version>/<version>.jar\n"
+            "  - Prism / Modrinth launchers are also supported.\n\n"
+            "Or pass --mc-jar <path> when launching Ouranix, or upload directly from the Studio popup.\n"
+            "Note: Ouranix never distributes Mojang textures; all extracted pixels stay strictly local.\n"
+        )
 
     exe_src = os.path.join(ROOT, "target", "release", "ouranix.exe")
     assert os.path.isfile(exe_src), f"Missing release binary: {exe_src} (run cargo build --release --bin ouranix first)"
@@ -102,7 +118,7 @@ def copy_bundle_files(bundle_dir: str, version: str) -> None:
 def write_bundle_zip(bundle_dir: str, rel_root: str, zip_path: str) -> None:
     if os.path.exists(zip_path):
         os.remove(zip_path)
-    empty_dirs = ("exports", "projects", "mods", "library", "resourcepacks")
+    empty_dirs = ("exports", "projects", "mods", "library", "resourcepacks", "client_jars")
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for dirpath, _, filenames in os.walk(bundle_dir):
             rel_dir = os.path.relpath(dirpath, rel_root).replace("\\", "/")
@@ -116,7 +132,7 @@ def write_bundle_zip(bundle_dir: str, rel_root: str, zip_path: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix Windows x64 DRM-Free Release")
-    parser.add_argument("--version", default="1.2.5")
+    parser.add_argument("--version", default="1.2.6")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     parser.add_argument("--skip-smoke", action="store_true", help="Skip E2E smoke test (not recommended for releases)")
     args = parser.parse_args()

@@ -26,8 +26,8 @@
 ### 方式一：下载预编译便携包（推荐）
 
 前往 [GitHub Releases](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载对应平台压缩包：
-- **Windows x64**：解压 `Ouranix-v1.2.5-win64-drmfree.zip`，双击 **`start_ouranix.bat`**（弱模型引导模式双击 **`start_ouranix_weak.bat`**）。
-- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.2.5-macos-universal-drmfree.zip`，首次在终端执行一次：
+- **Windows x64**：解压 `Ouranix-v1.2.6-win64-drmfree.zip`，双击 **`start_ouranix.bat`**（弱模型引导模式双击 **`start_ouranix_weak.bat`**）。
+- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.2.6-macos-universal-drmfree.zip`，首次在终端执行一次：
   ```bash
   xattr -dr com.apple.quarantine .
   chmod +x ouranix start_ouranix.command start_ouranix_weak.command ouranix_tcp.py
@@ -116,7 +116,7 @@ python scripts/check_docs_sync.py
 python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
 
 # 打包全部自包含 Skill ZIP 到 release/
-python scripts/build_skills.py --dist release --version 1.2.5
+python scripts/build_skills.py --dist release --version 1.2.6
 ```
 
 ---
@@ -159,9 +159,9 @@ python scripts/build_skills.py --dist release --version 1.2.5
 
 ### Q7：为什么仓库和发布包里不内置 Minecraft 原版贴图 `atlas.png`？怎么加载原版材质？
 为严格遵守 Mojang 的 Minecraft EULA、避免再分发任何官方版权素材，**Ouranix 仓库与所有 Release 压缩包均零内置官方贴图**：
-- **开箱即用**：内置纯 Rust 净室程序化 16×16 材质图集，无需任何外部文件即可直接运行 3D 视口、GPU 渲染与全部 MCP 工具；
-- **自动读取本机正版贴图**：若本机已安装 Minecraft（官方启动器 / PrismLauncher / Modrinth App 等），启动时自动从你本机的客户端 `.jar` 本地提取原版贴图并缓存至本地（不联网下载、不回传）；
-- **手动指定 / 热切换**：支持启动时传 `--mc-jar <客户端.jar路径>`（或环境变量 `OURANIX_MC_JAR`），也可在 Ouranix Studio 的材质包面板直接拖入本机 Minecraft `.jar` 或任意资源包 `.zip` 实时切换。
+- **优先扫描专属 `client_jars/` 目录**：程序根目录自动创建 `client_jars/` 文件夹（已加入 `.gitignore`），只需将你本机正版 Minecraft Java 客户端 `.jar`（如 `1.21.11.jar`）放入该目录，启动时即以最高优先级提取并热更新原版贴图；
+- **自动读取本机正版贴图**：若 `client_jars/` 为空且本机已安装 Minecraft（官方启动器 / PrismLauncher / Modrinth App 等），启动时自动从你本机的客户端 `.jar` 本地提取原版贴图并缓存至本地（不联网下载、不回传）；
+- **开箱即用 + Fallback 弹窗引导**：若未检测到任何本地客户端 `.jar`，内置纯 Rust 净室程序化 16×16 材质图集会自动兜底，并在终端与 Ouranix Studio 弹出引导提示，支持直接一键选择 `.jar` 导入到 `client_jars/`、重新扫描目录、或启动时传 `--mc-jar <客户端.jar路径>` / `OURANIX_MC_JAR`（也可随时在材质包面板热切换自定义资源包 `.zip`）。
 
 ### Q8：以前旧版 `Ouranos` 的存档、脚本或配置还能直接用吗？
 可以。现有 `.ouranos` 世界快照、`ouranos_*` MCP 工具别名、`ouranos_config.json`、`X-Ouranos-Token` 以及 `ovox_studio.py`（`.ovox` 为 Ouranix 二进制体素流格式）均保持静默向后兼容。

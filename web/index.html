@@ -497,6 +497,10 @@
     </div>
     <button class="mini-btn" id="btnRpVanilla" style="display:none;flex-shrink:0;" onclick="activateResourcePack('')">↩ 原版</button>
   </div>
+  <div id="clientJarBanner" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.34);font-size:11px;color:#fde68a;">
+    <span id="clientJarBannerText" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🧩 正在检查 client_jars/ 原版贴图状态...</span>
+    <button class="mini-btn" id="btnOpenClientJarModal" style="flex-shrink:0;">📂 客户端 .jar 目录</button>
+  </div>
   <div class="import-drop" onclick="document.getElementById('rpFileInput').click()">
     <strong>🧶 点击选择或拖入 MC 资源包 (.zip) / 客户端 (.jar)</strong><br/>
     <span>支持本机原版客户端 .jar 及 16× / 32× / 64× HD 资源包、动画条与草叶色图</span>
@@ -1511,6 +1515,47 @@
     <div class="studio-foot">
       <span style="font-size:11px;color:var(--ink-3);">内置 RLE /fill 压缩与 O(log N) 二叉树调度 · 零服务器卡顿</span>
       <button class="btn primary" id="btnExportDp" onclick="runExportDatapack()">⚡ 生成并下载数据包 (.zip)</button>
+    </div>
+  </div>
+</div>
+
+<!-- Client JAR Fallback Reminder Modal -->
+<div class="studio-backdrop" id="clientJarBackdrop">
+  <div class="studio-modal" style="width:min(620px,95vw);border-color:rgba(245,158,11,0.48);">
+    <div class="studio-head">
+      <div class="studio-title" style="color:#fde68a;">
+        <span>🧩 未检测到本机 Minecraft 客户端贴图</span>
+        <span class="studio-pro-tag" style="background:linear-gradient(135deg,#f59e0b,#ea580c);">FALLBACK 提示</span>
+      </div>
+      <button class="mini-btn" id="btnCloseClientJarModal">✕ 关闭</button>
+    </div>
+    <div style="font-size:12.5px;color:var(--ink-2);line-height:1.6;">
+      未在优先目录 <code style="color:#fde68a;">client_jars/</code> 或常见本机启动器中发现原版 Minecraft Java 客户端 <code>.jar</code>，当前已自动回退至<strong style="color:#fef3c7;">内置程序化兼容贴图</strong>（零 Mojang 像素分发，可正常建造，但材质细节与游戏原版不同）。
+      <br/>请将您的正版客户端 <code>.jar</code>（如 <code>1.21.11.jar</code>）放入下方指定文件夹，或直接点底部按钮一键导入并热重载：
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:10px;background:rgba(0,0,0,0.34);border:1px solid rgba(245,158,11,0.28);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span style="font-size:11.5px;font-weight:700;color:#fde68a;">📁 指定优先扫描文件夹（放入即生效）</span>
+        <button class="mini-btn" id="btnCopyClientJarDir">📋 复制目录路径</button>
+      </div>
+      <code id="clientJarDirPath" style="display:block;font-family:var(--mono);font-size:11.5px;color:#e0f2fe;background:rgba(15,23,42,0.72);padding:7px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.22);word-break:break-all;user-select:all;">client_jars/</code>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;">
+        <span style="font-size:11px;color:var(--ink-2);">💻 或在启动 CLI 时手动指定客户端 <code>.jar</code>：</span>
+        <button class="mini-btn" id="btnCopyClientJarCli">📋 复制 CLI 命令</button>
+      </div>
+      <code id="clientJarCliCmd" style="display:block;font-family:var(--mono);font-size:11px;color:#cbd5e1;background:rgba(15,23,42,0.62);padding:6px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.18);word-break:break-all;user-select:all;">ouranix serve --mc-jar "&lt;路径&gt;/1.21.11.jar"</code>
+      <div style="font-size:11px;color:var(--ink-3);line-height:1.5;">
+        客户端 <code>.jar</code> 常见位置：Windows <code>%APPDATA%\.minecraft\versions\&lt;版本&gt;\&lt;版本&gt;.jar</code> · macOS <code>~/Library/Application Support/minecraft/versions/&lt;版本&gt;/&lt;版本&gt;.jar</code>（亦支持 Prism / Modrinth 客户端）
+      </div>
+    </div>
+    <div id="clientJarStatusBox" style="display:none;padding:9px 11px;border-radius:9px;font-size:11.5px;line-height:1.5;"></div>
+    <input type="file" id="clientJarFileInput" accept=".jar" style="display:none;" />
+    <div class="studio-foot" style="flex-wrap:wrap;gap:8px;">
+      <button class="mini-btn" id="btnDismissClientJar">暂不导入，继续使用</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">
+        <button class="mini-btn" id="btnRescanClientJar">🔄 我已放入目录，重新扫描</button>
+        <button class="btn primary" id="btnPickClientJar">📂 选择客户端 .jar 直接导入</button>
+      </div>
     </div>
   </div>
 </div>

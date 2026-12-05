@@ -311,4 +311,183 @@ mod brush_tests {
 
         let _ = fs::remove_dir_all(&tmp);
     }
+
+    #[tokio::test]
+    async fn test_client_jar_fallback_api_upload_and_rescan() {
+        use std::io::Write;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use zip::write::SimpleFileOptions;
+        use zip::ZipWriter;
+
+        let tmp = std::env::temp_dir().join(format!(
+            "ouranix_cj_api_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let tmp_assets = tmp.join("assets");
+        fs::create_dir_all(&tmp_assets).unwrap();
+        let src_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        fs::copy(src_root.join("assets").join("atlas_meta.json"), tmp_assets.join("atlas_meta.json")).unwrap();
+
+        // Build an isolated ModRegistry backed ONLY by tmp/assets + tmp/client_jars (empty, OS auto-scan off!)
+        let mods = Arc::new(parking_lot::RwLock::new(
+            crate::mods::ModRegistry::init_with_auto_mc_jar(tmp_assets.clone(), tmp.join("mods"), false),
+        ));
+        let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            tmp.join("library"),
+            tmp_assets.clone(),
+            None,
+        )));
+        let wf = WorkflowManager::init(tmp_assets.clone(), tmp.join("projects"), mods.clone());
+        let st = Arc::new(AppState {
+            workflows: wf,
+            mods,
+            library: lib,
+            prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+            user_config: Arc::new(parking_lot::RwLock::new(OuranixUserConfig::default())),
+            config_path: tmp.join("ouranix_config.json"),
+            sse_sessions: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            studio_jobs: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            assets_dir: tmp_assets.clone(),
+            exports_dir: tmp.join("exports"),
+            web_dir: src_root.join("web"),
+            port: 0,
+            tcp_port: 0,
+            allow_remote: false,
+            auth_token: None,
+        });
+        let app = build_router(st.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let parse_http_json = |raw: &str| -> (u16, Value) {
+            let (head, body) = raw.split_once("\r\n\r\n").unwrap_or((raw, "{}"));
+            let status = head
+                .lines()
+                .next()
+                .and_then(|l| l.split_whitespace().nth(1))
+                .and_then(|s| s.parse::<u16>().ok())
+                .unwrap_or(0);
+            let v = serde_json::from_str::<Value>(body).unwrap_or(json!({}));
+            (status, v)
+        };
+
+        // 1) Initial GET /api/info MUST report procedural fallback + client_jars_dir!
+        let r1 = send_raw_http(addr, "GET /api/info HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").await;
+        let (st1, j1) = parse_http_json(&r1);
+        assert_eq!(st1, 200, "GET /api/info failed: {}", r1);
+        assert_eq!(j1["atlas"]["is_fallback"], json!(true), "Expected procedural fallback before JAR import: {}", j1);
+        assert!(
+            j1["atlas"]["client_jars_dir"]
+                .as_str()
+                .unwrap_or("")
+                .ends_with("client_jars"),
+            "Expected client_jars_dir to end with client_jars: {}",
+            j1["atlas"]
+        );
+
+        // 2) POST /api/client_jar/rescan on empty client_jars/ stays in fallback cleanly
+        let r2 = send_raw_http(
+            addr,
+            "POST /api/client_jar/rescan HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        let (st2, j2) = parse_http_json(&r2);
+        assert_eq!(st2, 200);
+        assert_eq!(j2["ok"], json!(true));
+        assert_eq!(j2["is_fallback"], json!(true));
+
+        // 3) POST invalid bytes to /api/client_jar/upload -> HTTP 400 and does NOT save garbage
+        let bad_body = b"not-a-minecraft-jar";
+        let r_bad = send_raw_http(
+            addr,
+            &format!(
+                "POST /api/client_jar/upload?name=bad.jar HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                bad_body.len(),
+                std::str::from_utf8(bad_body).unwrap()
+            ),
+        )
+        .await;
+        let (st_bad, j_bad) = parse_http_json(&r_bad);
+        assert_eq!(st_bad, 400, "Invalid JAR must be rejected: {}", r_bad);
+        assert_eq!(j_bad["ok"], json!(false));
+        assert!(!tmp.join("client_jars").join("bad.jar").exists());
+
+        // 4) Build a valid synthetic minimal Minecraft client JAR (>= 64 matched 16x16 block PNGs including stone.png)
+        let meta_json: Value = serde_json::from_str(&fs::read_to_string(tmp_assets.join("atlas_meta.json")).unwrap()).unwrap();
+        let blocks = meta_json["blocks"].as_object().unwrap();
+        let mut png_buf = Vec::new();
+        let mut img = image::RgbaImage::new(16, 16);
+        for p in img.pixels_mut() {
+            *p = image::Rgba([0x44, 0x88, 0xCC, 0xFF]);
+        }
+        image::DynamicImage::ImageRgba8(img)
+            .write_to(&mut std::io::Cursor::new(&mut png_buf), image::ImageFormat::Png)
+            .unwrap();
+        let mut jar_buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut zw = ZipWriter::new(&mut jar_buf);
+            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            zw.start_file("assets/minecraft/textures/block/stone.png", opts).unwrap();
+            zw.write_all(&png_buf).unwrap();
+            let mut added = 1usize;
+            for (k, v) in blocks {
+                let top = v["top"].as_u64().unwrap_or(0);
+                let side = v["side"].as_u64().unwrap_or(1);
+                let bot = v["bottom"].as_u64().unwrap_or(2);
+                if k == "stone" || top != side || side != bot || added >= 160 {
+                    continue;
+                }
+                if k.ends_with("_stairs")
+                    || k.ends_with("_slab")
+                    || k.ends_with("_wall")
+                    || k.ends_with("_fence")
+                    || k.ends_with("_gate")
+                    || k.ends_with("_button")
+                    || k.ends_with("_pressure_plate")
+                    || k.ends_with("_carpet")
+                    || k.ends_with("_pane")
+                {
+                    continue;
+                }
+                zw.start_file(format!("assets/minecraft/textures/block/{}.png", k), opts).unwrap();
+                zw.write_all(&png_buf).unwrap();
+                added += 1;
+            }
+            zw.finish().unwrap();
+        }
+        let jar_bytes = jar_buf.into_inner();
+
+        // 5) POST synthetic client JAR to /api/client_jar/upload?name=1.21.11.jar
+        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let hdr = format!(
+            "POST /api/client_jar/upload?name=1.21.11.jar HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            jar_bytes.len()
+        );
+        s.write_all(hdr.as_bytes()).await.unwrap();
+        s.write_all(&jar_bytes).await.unwrap();
+        s.flush().await.unwrap();
+        let mut resp_bytes = Vec::new();
+        let _ = s.read_to_end(&mut resp_bytes).await;
+        let r3 = String::from_utf8_lossy(&resp_bytes).into_owned();
+        let (st3, j3) = parse_http_json(&r3);
+        assert_eq!(st3, 200, "Valid client JAR upload must succeed: {}", r3);
+        assert_eq!(j3["ok"], json!(true));
+        assert_eq!(j3["is_fallback"], json!(false), "Must leave fallback after JAR upload: {}", j3);
+        assert!(tmp.join("client_jars").join("1.21.11.jar").is_file(), "Uploaded JAR must be saved into client_jars/");
+
+        // 6) Subsequent GET /api/info MUST report atlas.is_fallback == false!
+        let r4 = send_raw_http(addr, "GET /api/info HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").await;
+        let (st4, j4) = parse_http_json(&r4);
+        assert_eq!(st4, 200);
+        assert_eq!(j4["atlas"]["is_fallback"], json!(false), "GET /api/info must reflect loaded client JAR: {}", j4["atlas"]);
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

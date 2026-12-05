@@ -154,14 +154,14 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
     """Enforce zero Mojang copyrighted textures (`assets/atlas.png`) tracked in Git or bundled in packagers."""
     try:
         res = subprocess.run(
-            ["git", "-C", str(ROOT), "ls-files", "assets/atlas.png"],
+            ["git", "-C", str(ROOT), "ls-files", "assets/atlas.png", "assets/.atlas_jar_stamp", "client_jars"],
             capture_output=True,
             text=True,
             check=False,
         )
         if res.returncode == 0 and res.stdout.strip():
             errors.append(
-                "assets/atlas.png MUST NOT be tracked in Git (Mojang EULA compliance — use clean-room procedural atlas + local MC JAR extraction)"
+                f"Mojang/local texture files MUST NOT be tracked in Git: {res.stdout.strip().splitlines()}"
             )
     except OSError:
         pass

@@ -1,11 +1,12 @@
 //! Clean-room base texture atlas loader & procedural synthesizer (`src/base_atlas.rs`).
 //!
 //! Ouranix ships ZERO Mojang copyrighted textures (`assets/atlas.png` is never redistributed).
-//! At runtime, base block textures resolve in three automatic layers:
-//! 1. Local user cache `<assets_dir>/atlas.png` (if previously extracted on this machine).
-//! 2. Automatic local extraction from the user's own legitimately installed Minecraft client `.jar`
-//!    (`--mc-jar <PATH>`, `OURANIX_MC_JAR`, or standard launcher paths on Windows/macOS/Linux).
-//! 3. Built-in 100% clean-room procedural 16x16 material pixel-art fallback synthesized directly
+//! At runtime, base block textures resolve in strict priority order:
+//! 1. Explicit `--mc-jar <PATH>` / `OURANIX_MC_JAR`.
+//! 2. Dedicated local drop-in folder `<ouranix_root>/client_jars/*.jar` (highest automatic priority).
+//! 3. Local user cache `<assets_dir>/atlas.png` (validated against `assets/.atlas_jar_stamp`).
+//! 4. Standard OS Minecraft launcher installations (Windows/macOS/Linux, when auto-scan is enabled).
+//! 5. Built-in 100% clean-room procedural 16x16 material pixel-art fallback synthesized directly
 //!    from `assets/atlas_meta.json` (zero external files or Mojang pixels required).
 
 use image::codecs::png::PngEncoder;
@@ -66,6 +67,8 @@ pub struct LoadedBaseAtlas {
     pub base_meta_json: Value,
     pub vanilla_block_tiles: HashMap<String, (u16, u16, u16, [u8; 3])>,
     pub source_label: String,
+    pub is_procedural_fallback: bool,
+    pub client_jars_dir: PathBuf,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -506,7 +509,16 @@ fn pack_tiles_rgba_and_png(
     (rgba, png_buf)
 }
 
-fn jar_contains_vanilla_block_textures(path: &Path) -> bool {
+/// Resolve the dedicated local drop-in client `.jar` directory (`<ouranix_root>/client_jars`).
+pub fn client_jars_dir_for_assets(assets_dir: &Path) -> PathBuf {
+    let base = assets_dir.parent().unwrap_or_else(|| Path::new("."));
+    let candidate = base.join("client_jars");
+    fs::canonicalize(base)
+        .map(|canon| crate::io_guard::strip_win_verbatim_prefix(&canon).join("client_jars"))
+        .unwrap_or(candidate)
+}
+
+pub fn jar_contains_vanilla_block_textures(path: &Path) -> bool {
     let Ok(meta) = fs::metadata(path) else {
         return false;
     };
@@ -520,6 +532,93 @@ fn jar_contains_vanilla_block_textures(path: &Path) -> bool {
         return false;
     };
     zf.by_name("assets/minecraft/textures/block/stone.png").is_ok()
+}
+
+pub fn jar_bytes_contain_vanilla_block_textures(bytes: &[u8]) -> bool {
+    if bytes.is_empty() || (bytes.len() as u64) > crate::io_guard::MAX_MC_JAR_BYTES {
+        return false;
+    }
+    let Ok(mut zf) = ZipArchive::new(std::io::Cursor::new(bytes)) else {
+        return false;
+    };
+    zf.by_name("assets/minecraft/textures/block/stone.png").is_ok()
+}
+
+/// Scan the dedicated `<ouranix_root>/client_jars/` directory (and immediate 1-level subdirs)
+/// for user-supplied Minecraft client `.jar` files, returning the highest-scoring valid `.jar`.
+pub fn scan_client_jars_dir(dir: &Path) -> Option<PathBuf> {
+    let rd = fs::read_dir(dir).ok()?;
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    for entry in rd.flatten() {
+        let p = entry.path();
+        if p.is_file()
+            && p.extension()
+                .and_then(|s| s.to_str())
+                .map(|e| e.eq_ignore_ascii_case("jar"))
+                .unwrap_or(false)
+        {
+            candidates.push(p);
+        } else if p.is_dir() {
+            if let Ok(sub) = fs::read_dir(&p) {
+                for se in sub.flatten() {
+                    let sp = se.path();
+                    if sp.is_file()
+                        && sp
+                            .extension()
+                            .and_then(|s| s.to_str())
+                            .map(|e| e.eq_ignore_ascii_case("jar"))
+                            .unwrap_or(false)
+                    {
+                        candidates.push(sp);
+                    }
+                }
+            }
+        }
+    }
+    candidates.sort_by(|a, b| {
+        let ma = fs::metadata(a).and_then(|m| m.modified()).ok();
+        let mb = fs::metadata(b).and_then(|m| m.modified()).ok();
+        jar_version_score(b)
+            .cmp(&jar_version_score(a))
+            .then_with(|| mb.cmp(&ma))
+            .then_with(|| b.cmp(a))
+    });
+    for cand in candidates.into_iter().take(24) {
+        if jar_contains_vanilla_block_textures(&cand) {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+fn jar_stamp(path: &Path) -> String {
+    let meta = fs::metadata(path).ok();
+    let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+    let mtime = meta
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("client.jar");
+    format!("{}|{}|{}", name, len, mtime)
+}
+
+fn discover_explicit_or_folder_mc_jar(client_jars_dir: &Path) -> Option<(PathBuf, &'static str)> {
+    if let Some(ref p) = *jar_override_lock().read() {
+        if p.is_file() && jar_contains_vanilla_block_textures(p) {
+            return Some((p.clone(), "CLI --mc-jar"));
+        }
+    }
+    if let Ok(env_p) = std::env::var("OURANIX_MC_JAR") {
+        let p = PathBuf::from(env_p.trim());
+        if p.is_file() && jar_contains_vanilla_block_textures(&p) {
+            return Some((p, "OURANIX_MC_JAR"));
+        }
+    }
+    if let Some(p) = scan_client_jars_dir(client_jars_dir) {
+        return Some((p, "Client JAR Folder"));
+    }
+    None
 }
 
 fn jar_version_score(path: &Path) -> u32 {
@@ -637,8 +736,18 @@ pub fn load_or_synthesize_base_atlas_ex(
     assets_dir: &Path,
     allow_auto_mc_jar: bool,
 ) -> LoadedBaseAtlas {
+    load_or_synthesize_base_atlas_inner(assets_dir, allow_auto_mc_jar, None)
+}
+
+fn load_or_synthesize_base_atlas_inner(
+    assets_dir: &Path,
+    allow_auto_mc_jar: bool,
+    explicit_override: Option<&Path>,
+) -> LoadedBaseAtlas {
     let meta_path = assets_dir.join("atlas_meta.json");
     let atlas_path = assets_dir.join("atlas.png");
+    let stamp_path = assets_dir.join(".atlas_jar_stamp");
+    let client_jars_dir = client_jars_dir_for_assets(assets_dir);
 
     let meta_str = fs::read_to_string(&meta_path)
         .unwrap_or_else(|e| panic!("Failed to read {:?}: {}", meta_path, e));
@@ -665,8 +774,28 @@ pub fn load_or_synthesize_base_atlas_ex(
         }
     }
 
-    // Priority 1: Local user-cached `assets/atlas.png` (strictly local, never tracked in Git/Releases)
-    if atlas_path.is_file() {
+    // Priority 1 & 2: Explicit `--mc-jar` / `OURANIX_MC_JAR` OR dedicated `<root>/client_jars/` folder!
+    let preferred_jar = if let Some(p) = explicit_override {
+        if jar_contains_vanilla_block_textures(p) {
+            Some((p.to_path_buf(), "CLI --mc-jar"))
+        } else {
+            discover_explicit_or_folder_mc_jar(&client_jars_dir)
+        }
+    } else {
+        discover_explicit_or_folder_mc_jar(&client_jars_dir)
+    };
+    let cache_matches_preferred = match &preferred_jar {
+        Some((jp, _)) => {
+            atlas_path.is_file()
+                && fs::read_to_string(&stamp_path)
+                    .map(|s| s.trim() == jar_stamp(jp))
+                    .unwrap_or(false)
+        }
+        None => atlas_path.is_file(),
+    };
+
+    // Fast path: reuse local gitignored `assets/atlas.png` cache if no newer/different priority `.jar` is waiting!
+    if cache_matches_preferred {
         if let Ok(raw_png) = fs::read(&atlas_path) {
             if let Ok(dyn_img) = crate::io_guard::decode_image_standard(&raw_png) {
                 let img = dyn_img.to_rgba8();
@@ -688,6 +817,13 @@ pub fn load_or_synthesize_base_atlas_ex(
                         }
                         base_tiles.push(tile);
                     }
+                    let src_lbl = match &preferred_jar {
+                        Some((jp, origin)) => {
+                            let jn = jp.file_name().and_then(|s| s.to_str()).unwrap_or("client.jar");
+                            format!("{} ({}, cached)", origin, jn)
+                        }
+                        None => "Local Cache (assets/atlas.png)".to_string(),
+                    };
                     return LoadedBaseAtlas {
                         grid_cols: base_grid,
                         tile_px,
@@ -699,14 +835,16 @@ pub fn load_or_synthesize_base_atlas_ex(
                         meta_str,
                         base_meta_json,
                         vanilla_block_tiles,
-                        source_label: "Local Cache (assets/atlas.png)".to_string(),
+                        source_label: src_lbl,
+                        is_procedural_fallback: false,
+                        client_jars_dir,
                     };
                 }
             }
         }
     }
 
-    // Priority 2: Cached 100% clean-room procedural 16x16 material pixel-art tiles (O(1) repeat loads!)
+    // Cached 100% clean-room procedural 16x16 material pixel-art base tiles (O(1) repeat loads!)
     assert_eq!(tile_px, 16, "atlas_meta.json tile_px must be 16 for base atlas synthesis");
     let (meta_h1, meta_h2) = hash_bytes_128(meta_str.as_bytes());
     let cache_key = (base_grid, tile_px, base_tile_count, meta_h1, meta_h2);
@@ -724,60 +862,72 @@ pub fn load_or_synthesize_base_atlas_ex(
             (tiles, rgba, png)
         }
     };
-    let mut source_label =
-        "Clean-Room Procedural Atlas (0 Mojang pixel assets; palette calibrated from block-average RGB metadata; pass --mc-jar or drop MC .jar / Resource Pack .zip in Studio for local client textures)"
+    let source_label =
+        "Clean-Room Procedural Atlas (0 Mojang pixel assets; palette calibrated from block-average RGB metadata; drop a Minecraft client .jar into client_jars/ or pass --mc-jar)"
             .to_string();
 
-    // Priority 3: If the user has a legitimately installed local Minecraft client `.jar`, overlay
-    // its block textures client-side in pure Rust (zero network downloads, zero redistribution!)
-    if allow_auto_mc_jar {
-        if let Some(jar_path) = discover_local_mc_jar() {
-            if let Ok(jar_bytes) = crate::io_guard::read_file_bounded(
-                &jar_path,
-                crate::io_guard::MAX_MC_JAR_BYTES,
-                "local Minecraft client jar",
+    // Extract locally from Priority 1/2 (`--mc-jar` / `OURANIX_MC_JAR` / `client_jars/`) OR Priority 4 (standard launchers)
+    let chosen_jar: Option<(PathBuf, &'static str)> = preferred_jar.or_else(|| {
+        if allow_auto_mc_jar {
+            discover_local_mc_jar().map(|p| (p, "Local Minecraft Launcher JAR"))
+        } else {
+            None
+        }
+    });
+
+    if let Some((jar_path, origin_label)) = chosen_jar {
+        if let Ok(jar_bytes) = crate::io_guard::read_file_bounded(
+            &jar_path,
+            crate::io_guard::MAX_MC_JAR_BYTES,
+            "local Minecraft client jar",
+        ) {
+            let jar_name = jar_path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("minecraft-client.jar")
+                .to_string();
+            if let Ok(overlay) = crate::resource_pack::parse_resource_pack_zip(
+                &jar_bytes,
+                &jar_name,
+                &vanilla_block_tiles,
+                base_tile_count,
+                16,
             ) {
-                let jar_name = jar_path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("minecraft-client.jar")
-                    .to_string();
-                if let Ok(overlay) = crate::resource_pack::parse_resource_pack_zip(
-                    &jar_bytes,
-                    &jar_name,
-                    &vanilla_block_tiles,
-                    base_tile_count,
-                    16,
-                ) {
-                    if overlay.info.replaced_tiles >= 64 {
-                        for (&tidx, px) in &overlay.tile_overrides {
-                            let idx = tidx as usize;
-                            if idx < base_tiles.len() && px.len() == 1024 {
-                                base_tiles[idx].copy_from_slice(px);
-                            }
+                if overlay.info.replaced_tiles >= 64 {
+                    for (&tidx, px) in &overlay.tile_overrides {
+                        let idx = tidx as usize;
+                        if idx < base_tiles.len() && px.len() == 1024 {
+                            base_tiles[idx].copy_from_slice(px);
                         }
-                        let (atlas_rgba, atlas_png_bytes) =
-                            pack_tiles_rgba_and_png(&base_tiles, base_grid, tile_px);
-                        // Best-effort local disk cache (gitignored) so future startups take ~5ms
-                        let _ = fs::write(&atlas_path, &atlas_png_bytes);
-                        source_label = format!(
-                            "Local Minecraft JAR ({}, {} tiles extracted locally)",
-                            jar_name, overlay.info.replaced_tiles
-                        );
-                        return LoadedBaseAtlas {
-                            grid_cols: base_grid,
-                            tile_px,
-                            atlas_px,
-                            tile_count: base_tile_count,
-                            base_tiles,
-                            atlas_rgba,
-                            atlas_png_bytes,
-                            meta_str,
-                            base_meta_json,
-                            vanilla_block_tiles,
-                            source_label,
-                        };
                     }
+                    let (atlas_rgba, atlas_png_bytes) =
+                        pack_tiles_rgba_and_png(&base_tiles, base_grid, tile_px);
+                    // Best-effort local disk cache (gitignored) + jar stamp so future startups take ~5ms
+                    let _ = crate::projects::write_file_atomic(&atlas_path, &atlas_png_bytes, false);
+                    let _ = crate::projects::write_file_atomic(
+                        &stamp_path,
+                        jar_stamp(&jar_path).as_bytes(),
+                        false,
+                    );
+                    let resolved_label = format!(
+                        "{} ({}, {} tiles extracted locally)",
+                        origin_label, jar_name, overlay.info.replaced_tiles
+                    );
+                    return LoadedBaseAtlas {
+                        grid_cols: base_grid,
+                        tile_px,
+                        atlas_px,
+                        tile_count: base_tile_count,
+                        base_tiles,
+                        atlas_rgba,
+                        atlas_png_bytes,
+                        meta_str,
+                        base_meta_json,
+                        vanilla_block_tiles,
+                        source_label: resolved_label,
+                        is_procedural_fallback: false,
+                        client_jars_dir,
+                    };
                 }
             }
         }
@@ -795,6 +945,8 @@ pub fn load_or_synthesize_base_atlas_ex(
         base_meta_json,
         vanilla_block_tiles,
         source_label,
+        is_procedural_fallback: true,
+        client_jars_dir,
     }
 }
 
@@ -932,19 +1084,34 @@ mod tests {
             zw.finish().unwrap();
         }
 
-        set_mc_jar_override(Some(jar_path.clone()));
-        let loaded = load_or_synthesize_base_atlas_ex(&tmp_assets, true);
-        set_mc_jar_override(None);
+        let loaded = load_or_synthesize_base_atlas_inner(&tmp_assets, true, Some(&jar_path));
 
         assert!(
-            loaded.source_label.contains("Local Minecraft JAR"),
-            "Expected local JAR extraction, got: {}",
+            !loaded.is_procedural_fallback && loaded.source_label.contains("CLI --mc-jar"),
+            "Expected CLI --mc-jar extraction, got: {}",
             loaded.source_label
         );
         let &(st_top, _, _, _) = loaded.vanilla_block_tiles.get("stone").unwrap();
         let st_px = &loaded.base_tiles[st_top as usize][0..4];
         assert_eq!(st_px, &[42, 173, 211, 255], "Extracted stone tile must reflect local JAR pixel!");
         assert!(tmp_assets.join("atlas.png").is_file(), "Local cache should be written under tmp assets");
+
+        // Also verify dedicated `<root>/client_jars/` folder takes priority over procedural fallback even when allow_auto_mc_jar=false!
+        let _ = fs::remove_file(tmp_assets.join("atlas.png"));
+        let _ = fs::remove_file(tmp_assets.join(".atlas_jar_stamp"));
+        let fallback_first = load_or_synthesize_base_atlas_ex(&tmp_assets, false);
+        assert!(fallback_first.is_procedural_fallback, "Empty client_jars/ must report is_procedural_fallback=true");
+
+        let cj_dir = tmp.join("client_jars");
+        fs::create_dir_all(&cj_dir).unwrap();
+        fs::copy(&jar_path, cj_dir.join("1.21.11.jar")).unwrap();
+        let loaded_folder = load_or_synthesize_base_atlas_ex(&tmp_assets, false);
+        assert!(
+            !loaded_folder.is_procedural_fallback && loaded_folder.source_label.contains("Client JAR Folder"),
+            "Expected Client JAR Folder priority extraction, got: {}",
+            loaded_folder.source_label
+        );
+        assert_eq!(&loaded_folder.base_tiles[st_top as usize][0..4], &[42, 173, 211, 255]);
 
         let _ = fs::remove_dir_all(&tmp);
     }

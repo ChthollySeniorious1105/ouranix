@@ -1382,6 +1382,87 @@ pub(super) async fn api_download_resource_pack(
     }
 }
 
+#[derive(Deserialize, Default)]
+pub(super) struct ClientJarUploadQuery {
+    name: Option<String>,
+}
+
+pub(super) async fn api_upload_client_jar(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<ClientJarUploadQuery>,
+    body: Bytes,
+) -> Response {
+    if body.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "请上传 Minecraft 客户端 .jar 文件！" })),
+        )
+            .into_response();
+    }
+    let filename = q.name.unwrap_or_else(|| "minecraft-client.jar".to_string());
+    let raw = body.to_vec();
+    let mods_arc = st.mods.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let mut reg = mods_arc.write();
+        reg.import_client_jar_bytes(&raw, &filename)
+    })
+    .await;
+
+    match res {
+        Ok(Ok((saved_fn, source, is_fallback, grid_cols, version))) => {
+            let _ = st.workflows.sync_all_worlds_with_mods();
+            let cj_dir = st.mods.read().client_jars_dir.to_string_lossy().to_string();
+            Json(json!({
+                "ok": true,
+                "filename": saved_fn,
+                "source": source,
+                "is_fallback": is_fallback,
+                "client_jars_dir": cj_dir,
+                "atlas_grid_cols": grid_cols,
+                "atlas_version": version,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("客户端 .jar 导入异常: {}", e) })),
+        )
+            .into_response(),
+    }
+}
+
+pub(super) async fn api_rescan_client_jar(State(st): State<Arc<AppState>>) -> Response {
+    let mods_arc = st.mods.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let mut reg = mods_arc.write();
+        reg.reload_base_atlas_from_client_jars()
+    })
+    .await;
+
+    match res {
+        Ok(Ok((is_fallback, source, grid_cols, version))) => {
+            let _ = st.workflows.sync_all_worlds_with_mods();
+            let cj_dir = st.mods.read().client_jars_dir.to_string_lossy().to_string();
+            Json(json!({
+                "ok": true,
+                "is_fallback": is_fallback,
+                "source": source,
+                "client_jars_dir": cj_dir,
+                "atlas_grid_cols": grid_cols,
+                "atlas_version": version,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("重新扫描客户端目录异常: {}", e) })),
+        )
+            .into_response(),
+    }
+}
+
 pub(super) async fn api_plan_apply(
     State(st): State<Arc<AppState>>,
     Query(q): Query<WorldQuery>,

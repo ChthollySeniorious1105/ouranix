@@ -3,7 +3,7 @@ Standalone End-to-End Smoke Test & MC 1.21.11 Binary NBT Audit for Ouranix Relea
 
 Extracted from `scripts/package_release.py` so packaging stays lean and E2E verification
 can also be invoked independently:
-    python scripts/e2e_release_suite.py --bundle release/Ouranix-v1.2.5-win64-drmfree --version 1.2.5
+    python scripts/e2e_release_suite.py --bundle release/Ouranix-v1.2.6-win64-drmfree --version 1.2.6
 """
 
 
@@ -199,7 +199,7 @@ def audit_binary_clean(exe_path: str) -> None:
     print("  [BINARY & STATIC-CRT AUDIT] PASS! 0 dev paths, 0 VCRUNTIME140.dll dependency!")
 
 
-def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.5", port: int = 7879) -> None:
+def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.6", port: int = 7879) -> None:
     exe = os.path.join(bundle_dir, "ouranix.exe")
     audit_binary_clean(exe)
     tcp_port = port + 1
@@ -237,6 +237,12 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.5", port: int =
         assert b"studioBackdrop" in html_b and b"brushDock" in html_b and b"bomBackdrop" in html_b and b"dpBackdrop" in html_b
         assert b"planBackdrop" in html_b and b"studioToolRail" in html_b and b"studioWeatherSel" in html_b and b"exportShowcaseHtml" in html_b
         assert b"clipDock" in html_b and b"rpCard" in html_b and b"btnClip" in html_b and b"btnRp" in html_b and b"exportBlueprintHtml" in html_b
+        assert b"clientJarBackdrop" in html_b and b"clientJarBanner" in html_b and b"checkClientJarFallback" in js_b
+        info_j = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/info", timeout=5).read().decode("utf-8"))
+        assert isinstance(info_j.get("atlas"), dict) and "is_fallback" in info_j["atlas"] and info_j["atlas"].get("client_jars_dir")
+        rescan_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/client_jar/rescan", data=b"", method="POST")
+        rescan_j = json.loads(urllib.request.urlopen(rescan_req, timeout=10).read().decode("utf-8"))
+        assert rescan_j.get("ok") is True and "is_fallback" in rescan_j, f"Unexpected rescan response: {rescan_j}"
         assert b"btnDisplay" in html_b and b"btnVariants" in html_b and b"displayDock" in html_b and b"variantDock" in html_b and b"variantCompareOverlay" in html_b and b"btSmooth" in html_b and b"brushMaskBox" in html_b and b"btabGradient" in html_b
         assert b"modLocalPath" in html_b and b"ghostGroup" in js_b and b"diagnoseFetchError" in js_b
         assert b"tickAtlasAnimations" in js_b and b"texSubImage2D" in js_b
@@ -1503,7 +1509,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.5", port: int =
             se = tcp_req({"id": 13, "op": "soften_edges", "part_id": "soft", "args": {"foliage": ["oak_leaves[persistent=true]", "moss_carpet", "fern"], "density": 0.6}})
             assert se["verdict"] == "pass" and se["data"]["foliage_placed"] > 0, f"TCP soften_edges failed: {se}"
             tf.close()
-        print(f"  [PRO v1.2.5 PURE-TCP ALIVE AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + CIELAB palette_harmony + sculpt_stream + soften_edges + porch/jetty + ASCII Skyline + parts_color & auto_repair verified!")
+        print(f"  [PRO v{expected_ver} PURE-TCP ALIVE AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + CIELAB palette_harmony + sculpt_stream + soften_edges + porch/jetty + ASCII Skyline + parts_color & auto_repair verified!")
 
         # 25. Zero-Mojang-Atlas + Adversarial HTTP Security Audit (Host DNS-rebinding, Origin CSRF, CSP, Windows path/ADS/device-name guard)
         assert not os.path.exists(os.path.join(bundle_dir, "assets", "atlas.png")), (
@@ -1564,7 +1570,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.5", port: int =
 def main() -> None:
     ap = argparse.ArgumentParser(description="Run standalone Ouranix E2E smoke test suite against a packaged bundle")
     ap.add_argument("--bundle", required=True, help="Path to extracted Ouranix bundle directory containing ouranix.exe")
-    ap.add_argument("--version", default="1.2.5", help="Expected Ouranix version string")
+    ap.add_argument("--version", default="1.2.6", help="Expected Ouranix version string")
     ap.add_argument("--port", type=int, default=7879, help="Ephemeral HTTP port (TCP uses port+1)")
     args = ap.parse_args()
     smoke_test_release(args.bundle, expected_ver=args.version, port=args.port)

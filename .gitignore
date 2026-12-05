@@ -8,6 +8,11 @@
 *.zip
 *.tar.gz
 
+# Local user-extracted vanilla texture atlas cache & drop-in Minecraft client JARs (NEVER commit!)
+assets/atlas.png
+assets/.atlas_jar_stamp
+/client_jars/
+
 # User runtime data & workspaces
 /projects/
 /exports/

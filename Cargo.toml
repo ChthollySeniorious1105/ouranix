@@ -1,8 +1,8 @@
 [package]
 name = "ouranix"
-version = "1.2.5"
+version = "1.2.6"
 edition = "2024"
-description = "Ouranix v1.2.5 Pro — Flagship 49-Tool MCP + Alive-Silhouette Pure-TCP Weak Engine (`:7861`) + Local-Only Security & I/O Guard + Clean-Room Procedural Atlas & Local MC JAR Extraction + Mojang 3D Baked Block Models (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
+description = "Ouranix v1.2.6 Pro — Flagship 49-Tool MCP + Alive-Silhouette Pure-TCP Weak Engine (`:7861`) + Local-Only Security & I/O Guard + Priority `client_jars/` & Fallback Studio Modal + Clean-Room Procedural Atlas + Mojang 3D Baked Block Models (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7)"
 
 [[bin]]
 name = "ouranix"

@@ -87,6 +87,9 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
         assert b"studioBackdrop" in html_b and b"brushDock" in html_b and b"bomBackdrop" in html_b and b"dpBackdrop" in html_b
         assert b"planBackdrop" in html_b and b"studioToolRail" in html_b and b"studioWeatherSel" in html_b and b"exportShowcaseHtml" in html_b
         assert b"clipDock" in html_b and b"rpCard" in html_b and b"btnClip" in html_b and b"btnRp" in html_b and b"exportBlueprintHtml" in html_b
+        assert b"clientJarBackdrop" in html_b and b"clientJarBanner" in html_b and b"checkClientJarFallback" in js_b
+        info_j = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/info", timeout=5).read().decode("utf-8"))
+        assert isinstance(info_j.get("atlas"), dict) and "is_fallback" in info_j["atlas"] and info_j["atlas"].get("client_jars_dir")
         assert b"btnVanilla" in html_b and b"btnWalkMode" in html_b and b"btnArch" in html_b and b"btnMeasure" in html_b and b"btabDebug" in html_b and b"btabLoft" in html_b
         assert b"btnDisplay" in html_b and b"btnVariants" in html_b and b"displayDock" in html_b and b"variantDock" in html_b and b"variantCompareOverlay" in html_b and b"btSmooth" in html_b and b"brushMaskBox" in html_b and b"btabGradient" in html_b
         assert b"tickAtlasAnimations" in js_b and b"texSubImage2D" in js_b
@@ -175,7 +178,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for dirpath, _, filenames in os.walk(bundle_dir):
             rel_dir = os.path.relpath(dirpath, rel_root).replace("\\", "/")
-            if not filenames and (rel_dir.endswith("exports") or rel_dir.endswith("projects") or rel_dir.endswith("mods") or rel_dir.endswith("library") or rel_dir.endswith("resourcepacks")):
+            if not filenames and (rel_dir.endswith("exports") or rel_dir.endswith("projects") or rel_dir.endswith("mods") or rel_dir.endswith("library") or rel_dir.endswith("resourcepacks") or rel_dir.endswith("client_jars")):
                 zi = zipfile.ZipInfo(rel_dir + "/")
                 zi.external_attr = (0o40755 << 16)
                 zf.writestr(zi, "")
@@ -195,7 +198,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix macOS Universal DRM-Free Release")
-    parser.add_argument("--version", default="1.2.5")
+    parser.add_argument("--version", default="1.2.6")
     parser.add_argument("--drm-free", action="store_true", default=True, help="Package unlocked DRM-Free edition (always enabled)")
     args = parser.parse_args()
 
@@ -219,6 +222,21 @@ def main() -> None:
     os.makedirs(os.path.join(bundle_dir, "mods"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "library"), exist_ok=True)
     os.makedirs(os.path.join(bundle_dir, "resourcepacks"), exist_ok=True)
+    os.makedirs(os.path.join(bundle_dir, "client_jars"), exist_ok=True)
+    with open(os.path.join(bundle_dir, "client_jars", "README.txt"), "w", encoding="utf-8") as f:
+        f.write(
+            "Ouranix Priority Client JAR Folder (client_jars/)\n"
+            "=================================================\n\n"
+            "Drop your legitimately owned Minecraft Java Edition client .jar (e.g. 1.21.11.jar)\n"
+            "into this folder to load official vanilla block textures with highest priority.\n\n"
+            "Where to find your Minecraft client .jar:\n"
+            "  - macOS   : ~/Library/Application Support/minecraft/versions/<version>/<version>.jar\n"
+            "  - Windows : %APPDATA%\\.minecraft\\versions\\<version>\\<version>.jar\n"
+            "  - Linux   : ~/.minecraft/versions/<version>/<version>.jar\n"
+            "  - Prism / Modrinth launchers are also supported.\n\n"
+            "Or pass --mc-jar <path> when launching Ouranix, or upload directly from the Studio popup.\n"
+            "Note: Ouranix never distributes Mojang textures; all extracted pixels stay strictly local.\n"
+        )
 
     arm_stripped = os.path.join(rel_root, "_ouranix_arm64")
     x64_stripped = os.path.join(rel_root, "_ouranix_x86_64")

@@ -318,14 +318,18 @@ async fn main() {
             let projects_dir = root.join("projects");
             let mods_dir = root.join("mods");
             let library_dir = root.join("library");
+            let client_jars_dir = root.join("client_jars");
             let web_dir = root.join("web");
             std::fs::create_dir_all(&exports_dir).ok();
             std::fs::create_dir_all(&projects_dir).ok();
             std::fs::create_dir_all(&mods_dir).ok();
             std::fs::create_dir_all(&library_dir).ok();
+            std::fs::create_dir_all(&client_jars_dir).ok();
 
             let mod_reg = mods::ModRegistry::init(assets_dir.clone(), mods_dir);
             let boot_atlas_source = mod_reg.atlas_source.clone();
+            let boot_atlas_fallback = mod_reg.atlas_is_fallback && mod_reg.active_resource_pack.is_none();
+            let boot_client_jars_dir = mod_reg.client_jars_dir.clone();
             let gpu_st = gpu::init_gpu(&assets_dir, !no_gpu);
             let boot_mod_count = mod_reg.mods.len();
             let boot_mod_blocks = mod_reg.blocks.len();
@@ -417,6 +421,15 @@ async fn main() {
                 eprintln!("  Cross-origin browser requests remain blocked to prevent CSRF,");
                 eprintln!("  but any host on your network can call /mcp, /api/*, and TCP :7861.");
                 eprintln!("  STRONGLY RECOMMENDED: pass --auth-token <SECRET> or set OURANIX_AUTH_TOKEN.");
+                eprintln!("==========================================================================");
+            }
+            if boot_atlas_fallback {
+                eprintln!("==========================================================================");
+                eprintln!("[Ouranix 贴图提示] 当前正使用内置程序化兼容贴图（未检测到本地 Minecraft 客户端 .jar）。");
+                eprintln!("  如需加载原版高清方块贴图，请任选其一：");
+                eprintln!("  1. 将你的客户端 .jar（如 1.21.11.jar）放入目录: {}", boot_client_jars_dir.display());
+                eprintln!("  2. 或在浏览器打开 Ouranix Studio (http://{}/) 直接通过弹窗导入 .jar；", addr);
+                eprintln!("  3. 或启动时指定 CLI 参数: ouranix serve --mc-jar \"<客户端.jar路径>\"");
                 eprintln!("==========================================================================");
             }
             println!(

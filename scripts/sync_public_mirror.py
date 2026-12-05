@@ -44,13 +44,14 @@ SYNC_DIRS = [
     "web",
 ]
 
-EXCLUDE_DIR_NAMES = {"__pycache__", ".git", "target", "release", "keys", "projects", "exports", "mods", "library", "resourcepacks"}
+EXCLUDE_DIR_NAMES = {"__pycache__", ".git", "target", "release", "keys", "projects", "exports", "mods", "library", "resourcepacks", "client_jars"}
 EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".exe", ".dll", ".dylib", ".so", ".key", ".ouranix", ".ouranos", ".mp4"}
 EXCLUDE_FILE_PREFIXES = ("me_stage",)
 EXCLUDE_FILE_NAMES = {
     ".DS_Store",
     "Thumbs.db",
     "atlas.png",
+    ".atlas_jar_stamp",
     "ouranix_config.json",
     "ouranos_config.json",
     "license.key",
@@ -60,6 +61,7 @@ EXCLUDE_FILE_NAMES = {
 }
 LEGACY_ROOT_CLEANUP = [
     "assets/atlas.png",
+    "assets/.atlas_jar_stamp",
     "CHANGELOG.md",
     "start_artismix.bat",
     "start_artismix.command",

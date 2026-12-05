@@ -92,6 +92,7 @@ pub struct ModRegistry {
     pub mods_dir: PathBuf,
     pub resourcepacks_dir: PathBuf,
     pub library_dir: PathBuf,
+    pub client_jars_dir: PathBuf,
     pub tile_px: u32,
     base_tiles: Vec<[u8; 1024]>,
     vanilla_block_tiles: HashMap<String, (u16, u16, u16, [u8; 3])>,
@@ -108,6 +109,8 @@ pub struct ModRegistry {
     pub atlas_meta_bytes: Vec<u8>,
     pub atlas_version: u64,
     pub atlas_source: String,
+    pub atlas_is_fallback: bool,
+    allow_auto_mc_jar: bool,
     pub mods: Vec<LoadedModInfo>,
     pub blocks: BTreeMap<String, ModBlockEntry>,
     pub custom_heads: BTreeMap<String, RegisteredCustomHead>,
@@ -568,19 +571,30 @@ impl ModRegistry {
     /// Load base atlas via clean-room procedural synthesis or local user Minecraft `.jar`/cache,
     /// then automatically reload every persisted `.jar` in `<mods_dir>/`!
     pub fn init(assets_dir: PathBuf, mods_dir: PathBuf) -> Self {
+        let allow_auto = std::env::var("OURANIX_NO_AUTO_MC_JAR")
+            .map(|v| v.trim() != "1" && !v.eq_ignore_ascii_case("true"))
+            .unwrap_or(true);
+        Self::init_with_auto_mc_jar(assets_dir, mods_dir, allow_auto)
+    }
+
+    /// Explicit `allow_auto_mc_jar` initializer (allows deterministic unit tests without mutating env vars).
+    pub fn init_with_auto_mc_jar(assets_dir: PathBuf, mods_dir: PathBuf, allow_auto_mc_jar: bool) -> Self {
         let _ = fs::create_dir_all(&mods_dir);
-        let loaded = crate::base_atlas::load_or_synthesize_base_atlas(&assets_dir);
+        let loaded = crate::base_atlas::load_or_synthesize_base_atlas_ex(&assets_dir, allow_auto_mc_jar);
 
         let root_parent = mods_dir.parent().unwrap_or_else(|| Path::new("."));
         let resourcepacks_dir = root_parent.join("resourcepacks");
         let library_dir = root_parent.join("library");
+        let client_jars_dir = loaded.client_jars_dir.clone();
         let _ = fs::create_dir_all(&resourcepacks_dir);
+        let _ = fs::create_dir_all(&client_jars_dir);
 
         let mut reg = Self {
             assets_dir,
             mods_dir: mods_dir.clone(),
             resourcepacks_dir: resourcepacks_dir.clone(),
             library_dir: library_dir.clone(),
+            client_jars_dir,
             tile_px: loaded.tile_px,
             tiles: loaded.base_tiles.clone(),
             base_tiles: loaded.base_tiles,
@@ -596,6 +610,8 @@ impl ModRegistry {
             atlas_meta_bytes: loaded.meta_str.into_bytes(),
             atlas_version: 1,
             atlas_source: loaded.source_label,
+            atlas_is_fallback: loaded.is_procedural_fallback,
+            allow_auto_mc_jar,
             mods: Vec::new(),
             blocks: BTreeMap::new(),
             custom_heads: BTreeMap::new(),
@@ -2091,6 +2107,93 @@ impl ModRegistry {
         meta["resource_pack"] = json!(self.active_resource_pack.as_ref().map(|rp| &rp.info));
         self.atlas_meta_bytes = serde_json::to_vec(&meta).unwrap_or_default();
         self.refresh_anim_pack();
+    }
+
+    /// Hot-reload the vanilla base texture atlas from `client_jars/` (or local MC launchers),
+    /// updating live WebGL2 & GPU textures in-place without restarting Ouranix!
+    pub fn reload_base_atlas_from_client_jars(&mut self) -> Result<(bool, String, u32, u64), String> {
+        let _ = fs::create_dir_all(&self.client_jars_dir);
+        let loaded = crate::base_atlas::load_or_synthesize_base_atlas_ex(&self.assets_dir, self.allow_auto_mc_jar);
+        let base_n = loaded.base_tiles.len();
+        self.base_tiles = loaded.base_tiles;
+        for i in 0..base_n.min(self.tiles.len()) {
+            self.tiles[i] = self.base_tiles[i];
+        }
+        self.atlas_source = loaded.source_label.clone();
+        self.atlas_is_fallback = loaded.is_procedural_fallback;
+        self.rebuild_packed_atlas();
+        crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
+        Ok((
+            self.atlas_is_fallback,
+            self.atlas_source.clone(),
+            self.grid_cols,
+            self.atlas_version,
+        ))
+    }
+
+    /// Validate and store a user-supplied Minecraft Java client `.jar` inside `<root>/client_jars/`
+    /// and immediately hot-reload vanilla block textures!
+    pub fn import_client_jar_bytes(
+        &mut self,
+        bytes: &[u8],
+        raw_filename: &str,
+    ) -> Result<(String, String, bool, u32, u64), String> {
+        if bytes.is_empty() || (bytes.len() as u64) > crate::io_guard::MAX_MC_JAR_BYTES {
+            return Err(format!(
+                "客户端 .jar 体积无效或超过上限（最大 {} MiB）",
+                crate::io_guard::MAX_MC_JAR_BYTES / (1024 * 1024)
+            ));
+        }
+        if !crate::base_atlas::jar_bytes_contain_vanilla_block_textures(bytes) {
+            return Err(
+                "该文件不是有效的 Minecraft Java 客户端 .jar（未找到 assets/minecraft/textures/block/stone.png）；请选择游戏版本目录下的客户端 .jar（如 1.21.11.jar）".to_string(),
+            );
+        }
+        let _ = fs::create_dir_all(&self.client_jars_dir);
+        let stem_raw = Path::new(raw_filename)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("minecraft-client");
+        // Preserve single version dots (e.g. `1.21.11`) while neutralizing traversal/special chars & reserved names
+        let mut clean_stem = String::with_capacity(stem_raw.len().min(96));
+        let mut prev_dot = false;
+        for c in stem_raw.trim().chars() {
+            if clean_stem.chars().count() >= 96 {
+                break;
+            }
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                clean_stem.push(c);
+                prev_dot = false;
+            } else if c == '.' && !prev_dot && !clean_stem.is_empty() {
+                clean_stem.push('.');
+                prev_dot = true;
+            } else {
+                clean_stem.push('_');
+                prev_dot = false;
+            }
+        }
+        let clean_stem = clean_stem.trim_matches(|c| c == '.' || c == ' ' || c == '_');
+        let candidate = if clean_stem.is_empty() {
+            "minecraft-client.jar".to_string()
+        } else {
+            format!("{}.jar", clean_stem)
+        };
+        let safe_name = if crate::io_guard::validate_single_filename(&candidate).is_ok() {
+            candidate
+        } else {
+            format!(
+                "{}.jar",
+                crate::io_guard::sanitize_safe_stem(stem_raw, "minecraft-client")
+            )
+        };
+        let dst = self.client_jars_dir.join(&safe_name);
+        crate::projects::write_file_atomic(&dst, bytes, false)?;
+        let (is_fallback, source, grid_cols, atlas_version) = self.reload_base_atlas_from_client_jars()?;
+        if is_fallback {
+            let _ = fs::remove_file(&dst);
+            return Err("客户端 .jar 贴图数量不足（需 >= 64 张原版方块贴图），请确认选择的是完整 Minecraft 客户端 .jar".to_string());
+        }
+        Ok((safe_name, source, is_fallback, grid_cols, atlas_version))
     }
 
     /// Rebuild and publish the live `.png.mcmeta` + built-in vanilla animated atlas pack for WebGL2 & GPU MP4!

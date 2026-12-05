@@ -223,9 +223,27 @@ pub(super) async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<Wo
         let w = wf.world.read();
         (w.info(), w.display_entities.clone())
     };
-    let (mod_count, mod_blocks, atlas_version, atlas_grid_cols) = {
+    let (
+        mod_count,
+        mod_blocks,
+        atlas_version,
+        atlas_grid_cols,
+        atlas_is_fallback,
+        atlas_source,
+        client_jars_dir,
+        active_rp_name,
+    ) = {
         let m = st.mods.read();
-        (m.mods.len(), m.blocks.len(), m.atlas_version, m.grid_cols)
+        (
+            m.mods.len(),
+            m.blocks.len(),
+            m.atlas_version,
+            m.grid_cols,
+            m.atlas_is_fallback,
+            m.atlas_source.clone(),
+            m.client_jars_dir.to_string_lossy().to_string(),
+            m.active_resource_pack.as_ref().map(|rp| rp.info.name.clone()),
+        )
     };
     let mut v = serde_json::to_value(info).unwrap();
     v["world_id"] = json!(wf.id);
@@ -235,6 +253,13 @@ pub(super) async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<Wo
         "mod_blocks": mod_blocks,
         "atlas_version": atlas_version,
         "atlas_grid_cols": atlas_grid_cols,
+    });
+    v["atlas"] = json!({
+        "is_fallback": atlas_is_fallback && active_rp_name.is_none(),
+        "base_is_fallback": atlas_is_fallback,
+        "source": atlas_source,
+        "client_jars_dir": client_jars_dir,
+        "active_resource_pack": active_rp_name,
     });
     v["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap();
     v["tcp_weak_port"] = json!(st.tcp_port);

@@ -1724,14 +1724,7 @@ mod tests {
 
         let png_cage = render_camera_png(
             &world,
-            [8.5, 64.5, -2.5],
-            [8.5, 64.5, 0.5],
-            50.0,
-            160,
-            120,
-            64.0,
-            "day",
-            None,
+            &crate::raycast::CameraView::new([8.5, 64.5, -2.5], [8.5, 64.5, 0.5], 50.0, [160, 120], 64.0, "day", None),
         );
         let img_cage = image::load_from_memory(&png_cage).unwrap().to_rgba8();
         let cp = img_cage.get_pixel(80, 60);
@@ -1744,14 +1737,7 @@ mod tests {
         // Verify brass_furnace[facing=east]: viewing from +X (East) sees BLUE front, viewing from -Z (North) sees GRAY side!
         let png_east = render_camera_png(
             &world,
-            [15.0, 64.5, 0.5],
-            [12.5, 64.5, 0.5],
-            45.0,
-            160,
-            120,
-            64.0,
-            "day",
-            None,
+            &crate::raycast::CameraView::new([15.0, 64.5, 0.5], [12.5, 64.5, 0.5], 45.0, [160, 120], 64.0, "day", None),
         );
         let img_east = image::load_from_memory(&png_east).unwrap().to_rgba8();
         let pe = img_east.get_pixel(80, 60);
@@ -1763,14 +1749,7 @@ mod tests {
 
         let png_north = render_camera_png(
             &world,
-            [12.5, 64.5, -2.5],
-            [12.5, 64.5, 0.5],
-            45.0,
-            160,
-            120,
-            64.0,
-            "day",
-            None,
+            &crate::raycast::CameraView::new([12.5, 64.5, -2.5], [12.5, 64.5, 0.5], 45.0, [160, 120], 64.0, "day", None),
         );
         let img_north = image::load_from_memory(&png_north).unwrap().to_rgba8();
         let pn = img_north.get_pixel(80, 60);
@@ -1792,14 +1771,7 @@ mod tests {
             world.set_id(6, 64, 0, chair_id);
             let png_show = render_camera_png(
                 &world,
-                [14.5, 68.5, -9.5],
-                [6.0, 64.4, 0.2],
-                42.0,
-                640,
-                360,
-                64.0,
-                "day",
-                None,
+                &crate::raycast::CameraView::new([14.5, 68.5, -9.5], [6.0, 64.4, 0.2], 42.0, [640, 360], 64.0, "day", None),
             );
             let _ = std::fs::write(&out_path, &png_show);
         }

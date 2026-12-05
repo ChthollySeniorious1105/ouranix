@@ -431,7 +431,6 @@ const VALID_SLOPE_SHAPES: &[&str] = &["concave", "straight", "convex"];
 const VALID_WINDS: &[&str] = &["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct ValidatedSpec {
     pub seed: u64,
     pub project_name: String,

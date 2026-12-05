@@ -88,18 +88,16 @@ fn mark_dirty_xz(dirty: &mut HashSet<(i32, i32)>, x: i32, z: i32) {
     if lz == 15 { dirty.insert((cx, cz + 1)); }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn place_mini_tree(
     w: &mut World,
     dirty: &mut HashSet<(i32, i32)>,
-    tx: i32,
-    ty: i32,
-    tz: i32,
+    origin: [i32; 3],
     log_id: u16,
     leaf_id: u16,
     h: i32,
     count: &mut usize,
 ) {
+    let [tx, ty, tz] = origin;
     for dy in 0..h {
         w.set_id(tx, ty + dy, tz, log_id);
         *count += 1;
@@ -336,9 +334,9 @@ pub fn apply_plan_sketch_to_world(
         let h = det_hash_2d(tx, tz, 913);
         let th = 4 + (h % 3) as i32;
         if h.is_multiple_of(3) {
-            place_mini_tree(w, &mut dirty, tx, ty, tz, spruce_log, spruce_leaves, th + 1, &mut blocks_written);
+            place_mini_tree(w, &mut dirty, [tx, ty, tz], spruce_log, spruce_leaves, th + 1, &mut blocks_written);
         } else {
-            place_mini_tree(w, &mut dirty, tx, ty, tz, oak_log, oak_leaves, th, &mut blocks_written);
+            place_mini_tree(w, &mut dirty, [tx, ty, tz], oak_log, oak_leaves, th, &mut blocks_written);
         }
     }
 
@@ -739,7 +737,7 @@ pub fn import_heightmap_png_to_world(
             1 => (spruce_log, spruce_leaves),
             _ => (oak_log, oak_leaves),
         };
-        place_mini_tree(w, &mut dirty, tx, ty, tz, lg, lf, th, &mut blocks_written);
+        place_mini_tree(w, &mut dirty, [tx, ty, tz], lg, lf, th, &mut blocks_written);
         trees_planted += 1;
     }
 

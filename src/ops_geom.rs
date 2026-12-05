@@ -4457,8 +4457,8 @@ mod tests {
 
         // 3. Verify GPU WGSL shader compiles cleanly + clip_y cutaway visibly exposes gold floor under red roof!
         let _ = crate::gpu::init_gpu(&assets, true);
-        let png_full = render_camera_png(&w, [4.5, 76.0, 4.6], [4.5, 64.5, 4.5], 50.0, 160, 120, 128.0, "day", None);
-        let png_cut = render_camera_png(&w, [4.5, 76.0, 4.6], [4.5, 64.5, 4.5], 50.0, 160, 120, 128.0, "day", Some(66));
+        let png_full = render_camera_png(&w, &crate::raycast::CameraView::new([4.5, 76.0, 4.6], [4.5, 64.5, 4.5], 50.0, [160, 120], 128.0, "day", None));
+        let png_cut = render_camera_png(&w, &crate::raycast::CameraView::new([4.5, 76.0, 4.6], [4.5, 64.5, 4.5], 50.0, [160, 120], 128.0, "day", Some(66)));
         assert!(png_full.starts_with(b"\x89PNG") && png_cut.starts_with(b"\x89PNG"));
         assert_ne!(png_full, png_cut, "Cutaway clip_y should visibly remove the roof at y=68!");
         let img_full = image::load_from_memory(&png_full).unwrap().to_rgba8();
@@ -4554,7 +4554,7 @@ mod tests {
                 w.set_id(x, 64, z, grass);
             }
         }
-        let png_grass = render_camera_png(&w, [51.5, 69.0, 51.6], [51.5, 64.5, 51.5], 45.0, 160, 120, 128.0, "day", None);
+        let png_grass = render_camera_png(&w, &crate::raycast::CameraView::new([51.5, 69.0, 51.6], [51.5, 64.5, 51.5], 45.0, [160, 120], 128.0, "day", None));
         let img_grass = image::load_from_memory(&png_grass).unwrap().to_rgba8();
         let pg = img_grass.get_pixel(img_grass.width() / 2, img_grass.height() / 2);
         assert!(
@@ -4576,8 +4576,8 @@ mod tests {
                 w.set_id(k, y, 70, white);
             }
         }
-        let png_ao_corner = render_camera_png(&w, [71.12, 68.5, 71.15], [71.12, 65.0, 71.12], 25.0, 160, 120, 128.0, "day", None);
-        let png_ao_open = render_camera_png(&w, [75.5, 68.5, 75.53], [75.5, 65.0, 75.5], 25.0, 160, 120, 128.0, "day", None);
+        let png_ao_corner = render_camera_png(&w, &crate::raycast::CameraView::new([71.12, 68.5, 71.15], [71.12, 65.0, 71.12], 25.0, [160, 120], 128.0, "day", None));
+        let png_ao_open = render_camera_png(&w, &crate::raycast::CameraView::new([75.5, 68.5, 75.53], [75.5, 65.0, 75.5], 25.0, [160, 120], 128.0, "day", None));
         let img_ao_c = image::load_from_memory(&png_ao_corner).unwrap().to_rgba8();
         let img_ao_o = image::load_from_memory(&png_ao_open).unwrap().to_rgba8();
         let p_corner = img_ao_c.get_pixel(img_ao_c.width() / 2, img_ao_c.height() / 2).0;
@@ -4597,13 +4597,13 @@ mod tests {
                 w.set_id(x, 64, z, sbrick);
             }
         }
-        let png_dark = render_camera_png(&w, [92.5, 69.0, 92.6], [92.5, 65.0, 92.5], 35.0, 160, 120, 128.0, "night", None);
+        let png_dark = render_camera_png(&w, &crate::raycast::CameraView::new([92.5, 69.0, 92.6], [92.5, 65.0, 92.5], 35.0, [160, 120], 128.0, "night", None));
         let img_dark = image::load_from_memory(&png_dark).unwrap().to_rgba8();
         let p_dark = img_dark.get_pixel(img_dark.width() / 2, img_dark.height() / 2).0;
 
         let lantern = w.palette.get_or_insert("lantern[hanging=false]");
         w.set_id(92, 65, 91, lantern);
-        let png_lit = render_camera_png(&w, [92.5, 69.0, 92.6], [92.5, 65.0, 92.5], 35.0, 160, 120, 128.0, "night", None);
+        let png_lit = render_camera_png(&w, &crate::raycast::CameraView::new([92.5, 69.0, 92.6], [92.5, 65.0, 92.5], 35.0, [160, 120], 128.0, "night", None));
         let img_lit = image::load_from_memory(&png_lit).unwrap().to_rgba8();
         let p_lit = img_lit.get_pixel(img_lit.width() / 2, img_lit.height() / 2).0;
         assert!(

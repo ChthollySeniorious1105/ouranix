@@ -1,38 +1,11 @@
-#[allow(unused_imports)]
-use crate::export_mca::{
-    export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
-    patch_world_mc_inplace,
-};
-#[allow(unused_imports)]
-use crate::import_world::{apply_ovox_bytes, import_world_or_schem, ImportOptions};
-#[allow(unused_imports)]
-use crate::mapart::{build_mapart_in_world, MapArtConfig};
-#[allow(unused_imports)]
 use crate::mc_version::{normalize_mod_loader, McVersion};
-#[allow(unused_imports)]
 use crate::ops;
-#[allow(unused_imports)]
 use crate::ops_geom;
-#[allow(unused_imports)]
 use crate::projects::{now_unix, sanitize_world_id};
-#[allow(unused_imports)]
-use crate::raycast::render_camera_png;
-#[allow(unused_imports)]
-use crate::resolve::resolve_world;
-#[allow(unused_imports)]
-use crate::server::{broadcast_workflow_dirty, notify_library_updated, AppState, WsEvent};
-#[allow(unused_imports)]
-use crate::world::World;
-#[allow(unused_imports)]
+use crate::server::{broadcast_workflow_dirty, AppState, WsEvent};
 use base64::Engine;
 use serde_json::{json, Value};
-#[allow(unused_imports)]
-use std::fs;
-#[allow(unused_imports)]
-use std::path::Path;
 use std::sync::Arc;
-#[allow(unused_imports)]
-use std::time::{SystemTime, UNIX_EPOCH};
 use super::protocol::check_agent_region_for_args;
 use super::text_ok;
 
@@ -334,13 +307,15 @@ pub(super) async fn dispatch(
                 let mut w = wf.world.write();
                 crate::resolve::resolve_world_v1010(
                     &mut w,
-                    bounds,
-                    auto_stairs,
-                    auto_waterlog,
-                    auto_leaves,
-                    auto_seal_roof,
-                    auto_seal_seams,
-                    seal_block,
+                    &crate::resolve::ResolveOpts {
+                        bounds,
+                        auto_stairs,
+                        auto_waterlog,
+                        auto_leaves,
+                        auto_seal_roof,
+                        auto_seal_seams,
+                        seal_block,
+                    },
                 )
             };
             if !dirty.is_empty() {

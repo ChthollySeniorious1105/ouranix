@@ -1,37 +1,10 @@
-#[allow(unused_imports)]
-use crate::export_mca::{
-    export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
-    patch_world_mc_inplace,
-};
-#[allow(unused_imports)]
-use crate::import_world::{apply_ovox_bytes, import_world_or_schem, ImportOptions};
-#[allow(unused_imports)]
-use crate::mapart::{build_mapart_in_world, MapArtConfig};
-#[allow(unused_imports)]
-use crate::mc_version::{normalize_mod_loader, McVersion};
-#[allow(unused_imports)]
-use crate::ops;
-#[allow(unused_imports)]
-use crate::ops_geom;
-#[allow(unused_imports)]
-use crate::projects::{now_unix, sanitize_world_id};
-#[allow(unused_imports)]
 use crate::raycast::render_camera_png;
-#[allow(unused_imports)]
-use crate::resolve::resolve_world;
-#[allow(unused_imports)]
-use crate::server::{broadcast_workflow_dirty, notify_library_updated, AppState, WsEvent};
-#[allow(unused_imports)]
-use crate::world::World;
-#[allow(unused_imports)]
+use crate::server::{broadcast_workflow_dirty, AppState};
 use base64::Engine;
 use serde_json::{json, Value};
-#[allow(unused_imports)]
 use std::fs;
-#[allow(unused_imports)]
 use std::path::Path;
 use std::sync::Arc;
-#[allow(unused_imports)]
 use std::time::{SystemTime, UNIX_EPOCH};
 use super::text_ok;
 
@@ -353,7 +326,7 @@ pub(super) async fn handle_capture_camera(
                             crate::raycast::camera_for_named_view(b, vname, front_axis, v_ortho, v_fov, aspect)
                         };
                         let matched_pose = if auto_match_camera {
-                            match crate::vision::arch::auto_match_camera_pose(&w, Path::new(ref_p), vc, vl, vf, vmax, &v_tod_owned, clip_y) {
+                            match crate::vision::arch::auto_match_camera_pose(&w, Path::new(ref_p), &crate::raycast::CameraView::new(vc, vl, vf, [224, 140], vmax, &v_tod_owned, clip_y)) {
                                 Ok((mc, mf, rep)) => {
                                     vc = mc;
                                     vf = mf;
@@ -364,7 +337,7 @@ pub(super) async fn handle_capture_camera(
                         } else {
                             None
                         };
-                        let png = render_camera_png(&w, vc, vl, vf, pw, ph, vmax, &v_tod_owned, clip_y);
+                        let png = render_camera_png(&w, &crate::raycast::CameraView::new(vc, vl, vf, [pw, ph], vmax, &v_tod_owned, clip_y));
                         let png_hud = crate::vision::apply_camera_overlays_png(&png, vc, vl, Some(b), clip_y, overlay_axes, false);
                         rendered.push((vname.to_string(), ref_p.to_string(), png_hud, (vc, vl, vf, vmax, clip_y), matched_pose));
                     }
@@ -505,12 +478,14 @@ pub(super) async fn handle_capture_camera(
                         crate::interior::render_interior_rooms_png(
                             &w,
                             b,
-                            room_index,
-                            max_rooms,
-                            width,
-                            height,
-                            explicit_tod,
-                            walk_start,
+                            &crate::interior::InteriorRenderOpts {
+                                room_index,
+                                max_rooms,
+                                width,
+                                height,
+                                time_of_day: explicit_tod,
+                                walk_start,
+                            },
                         )?
                     }
                 };
@@ -551,7 +526,7 @@ pub(super) async fn handle_capture_camera(
                     let (png_bytes, mut m) = if is_multiscale {
                         crate::raycast::render_multiscale_png(&w, b, fov, width, height, time_of_day, req_quality)
                     } else if is_ortho_sheet {
-                        crate::raycast::render_ortho_elevations_png(&w, b, front_axis, width, height, time_of_day, overlay_grid, overlay_axes)
+                        crate::raycast::render_ortho_elevations_png(&w, b, &crate::raycast::OrthoElevationOpts { front_axis, width, height, time_of_day, overlay_grid, overlay_axes })
                     } else if is_closeups {
                         crate::raycast::render_closeups_png(&w, b, width, height, time_of_day, overlay_axes, overlay_grid)
                     } else {
@@ -1106,7 +1081,7 @@ pub(super) async fn handle_capture_camera(
                 };
                 let matched_pose_opt = if auto_match_camera {
                     if let Some(cmp_s) = compare_image {
-                        match crate::vision::arch::auto_match_camera_pose(&w, Path::new(cmp_s), c, l, eff_fov, max_dist, &eff_tod_owned, clip_y) {
+                        match crate::vision::arch::auto_match_camera_pose(&w, Path::new(cmp_s), &crate::raycast::CameraView::new(c, l, eff_fov, [224, 140], max_dist, &eff_tod_owned, clip_y)) {
                             Ok((mc, mf, rep)) => {
                                 c = mc;
                                 eff_fov = mf;
@@ -1120,27 +1095,24 @@ pub(super) async fn handle_capture_camera(
                 } else {
                     None
                 };
+                let cam_view = crate::raycast::CameraView::new(c, l, eff_fov, [width, height], max_dist, &eff_tod_owned, clip_y);
                 let png = if let Some(at_sec) = anim_time_opt {
                     let mut snap = w.clone_for_studio(false);
                     let mut pkeys = std::collections::HashMap::new();
                     crate::anim_tex::apply_anim_frame_for_render(&mut snap.palette, at_sec, &mut pkeys);
                     let out = if is_cinematic_req || is_vanilla_req || is_transparent_req {
-                        crate::raycast::render_camera_png_ex(
-                            &snap, c, l, eff_fov, width, height, max_dist, &eff_tod_owned, clip_y, &render_cfg, None,
-                        )
+                        crate::raycast::render_camera_png_ex(&snap, &cam_view, &render_cfg, None)
                     } else {
-                        render_camera_png(&snap, c, l, eff_fov, width, height, max_dist, &eff_tod_owned, clip_y)
+                        render_camera_png(&snap, &cam_view)
                     };
                     if !pkeys.is_empty() {
                         crate::anim_tex::restore_gpu_atlas_base_frames();
                     }
                     out
                 } else if is_cinematic_req || is_vanilla_req || is_transparent_req {
-                    crate::raycast::render_camera_png_ex(
-                        &w, c, l, eff_fov, width, height, max_dist, &eff_tod_owned, clip_y, &render_cfg, None,
-                    )
+                    crate::raycast::render_camera_png_ex(&w, &cam_view, &render_cfg, None)
                 } else {
-                    render_camera_png(&w, c, l, eff_fov, width, height, max_dist, &eff_tod_owned, clip_y)
+                    render_camera_png(&w, &cam_view)
                 };
                 let (out_png, dm_opt) = if let Some(cmp_s) = compare_image {
                     let hud_png = crate::vision::apply_camera_overlays_png(

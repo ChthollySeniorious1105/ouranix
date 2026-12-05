@@ -1,38 +1,19 @@
-#[allow(unused_imports)]
 use crate::export_mca::{
     export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
     patch_world_mc_inplace,
 };
-#[allow(unused_imports)]
 use crate::import_world::{apply_ovox_bytes, import_world_or_schem, ImportOptions};
-#[allow(unused_imports)]
 use crate::mapart::{build_mapart_in_world, MapArtConfig};
-#[allow(unused_imports)]
 use crate::mc_version::{normalize_mod_loader, McVersion};
-#[allow(unused_imports)]
-use crate::ops;
-#[allow(unused_imports)]
 use crate::ops_geom;
-#[allow(unused_imports)]
-use crate::projects::{now_unix, sanitize_world_id};
-#[allow(unused_imports)]
-use crate::raycast::render_camera_png;
-#[allow(unused_imports)]
+use crate::projects::now_unix;
 use crate::resolve::resolve_world;
-#[allow(unused_imports)]
-use crate::server::{broadcast_workflow_dirty, notify_library_updated, AppState, WsEvent};
-#[allow(unused_imports)]
-use crate::world::World;
-#[allow(unused_imports)]
+use crate::server::{broadcast_workflow_dirty, AppState, WsEvent};
 use base64::Engine;
 use serde_json::{json, Value};
-#[allow(unused_imports)]
 use std::fs;
-#[allow(unused_imports)]
 use std::path::Path;
 use std::sync::Arc;
-#[allow(unused_imports)]
-use std::time::{SystemTime, UNIX_EPOCH};
 use super::text_ok;
 
 pub(super) fn handles(tool: &str) -> bool {
@@ -499,7 +480,18 @@ pub(super) async fn dispatch(
                     (w.clone_for_studio(need_hist), ver_ov.unwrap_or(w.mc_version), name_ov.unwrap_or_else(|| w.name.clone()))
                 };
                 let res = tokio::task::spawn_blocking(move || {
-                    crate::export_datapack::export_build_datapack(&wc, &exp_dir, &ename, tv, bpt, &order, sound_fx, bounds_opt)
+                    crate::export_datapack::export_build_datapack(
+                        &wc,
+                        &exp_dir,
+                        &ename,
+                        &crate::export_datapack::DatapackExportOpts {
+                            mc_version: tv,
+                            blocks_per_tick: bpt,
+                            order: &order,
+                            sound_fx,
+                            bounds: bounds_opt,
+                        },
+                    )
                 })
                 .await
                 .map_err(|e| format!("Datapack export worker error: {}", e))??;
@@ -862,19 +854,21 @@ pub(super) async fn dispatch(
                 if let Some(emb_q) = sem_q.or(if use_emb { q } else { None }) {
                     let mut res = crate::vector_search::semantic_search_affordances(
                         &aff,
-                        emb_q,
-                        &eff_scope,
-                        tree_path,
-                        scale,
-                        exposed_face,
-                        non_full_only,
-                        exclude_gravity,
-                        emissive_only,
-                        transparent_only,
-                        lim,
+                        &crate::vector_search::SemanticAffordanceQuery {
+                            query_text: emb_q,
+                            scope: &eff_scope,
+                            tree_path,
+                            scale,
+                            exposed_face,
+                            non_full_only,
+                            exclude_gravity,
+                            emissive_only,
+                            transparent_only,
+                            limit: lim,
+                            mc_version: eff_mc_ver,
+                        },
                         &state.assets_dir,
                         &lib_dir,
-                        eff_mc_ver,
                     );
                     if let Some(arr) = res["blocks"].as_array() {
                         let sample_refs: Vec<&crate::affordance::AffordanceEntry> = arr
@@ -912,36 +906,40 @@ pub(super) async fn dispatch(
                     && let Some(q_str) = q.map(|s| s.trim()).filter(|s| !s.is_empty()) {
                         let mut vres = crate::vector_search::semantic_search_affordances(
                             &aff,
-                            q_str,
-                            &eff_scope,
-                            tree_path,
-                            scale,
-                            exposed_face,
-                            non_full_only,
-                            exclude_gravity,
-                            emissive_only,
-                            transparent_only,
-                            lim,
-                            &state.assets_dir,
-                            &lib_dir,
-                            eff_mc_ver,
-                        );
-                        if vres["total_matched"].as_u64().unwrap_or(0) == 0 {
-                            vres = crate::vector_search::semantic_search_affordances(
-                                &aff,
-                                q_str,
-                                &eff_scope,
-                                None,
-                                None,
-                                None,
+                            &crate::vector_search::SemanticAffordanceQuery {
+                                query_text: q_str,
+                                scope: &eff_scope,
+                                tree_path,
+                                scale,
+                                exposed_face,
                                 non_full_only,
                                 exclude_gravity,
                                 emissive_only,
                                 transparent_only,
-                                lim,
+                                limit: lim,
+                                mc_version: eff_mc_ver,
+                            },
+                            &state.assets_dir,
+                            &lib_dir,
+                        );
+                        if vres["total_matched"].as_u64().unwrap_or(0) == 0 {
+                            vres = crate::vector_search::semantic_search_affordances(
+                                &aff,
+                                &crate::vector_search::SemanticAffordanceQuery {
+                                    query_text: q_str,
+                                    scope: &eff_scope,
+                                    tree_path: None,
+                                    scale: None,
+                                    exposed_face: None,
+                                    non_full_only,
+                                    exclude_gravity,
+                                    emissive_only,
+                                    transparent_only,
+                                    limit: lim,
+                                    mc_version: eff_mc_ver,
+                                },
                                 &state.assets_dir,
                                 &lib_dir,
-                                eff_mc_ver,
                             );
                         }
                         if vres["total_matched"].as_u64().unwrap_or(0) > 0 {

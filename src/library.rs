@@ -5,7 +5,7 @@ use crate::import_world::{
 use crate::mods::ModRegistry;
 use crate::projects::{now_unix, write_file_atomic};
 use crate::raycast::render_camera_png;
-use crate::world::{BlockEntityData, DisplayEntity, World};
+use crate::world::World;
 use image::{ImageBuffer, Rgba};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -417,7 +417,7 @@ fn render_asset_thumbnail(staging: &World) -> Vec<u8> {
         cy + dist * pitch.sin(),
         cz + dist * pitch.cos() * yaw.cos(),
     ];
-    render_camera_png(staging, cam, [cx, cy, cz], 42.0, 256, 256, (dist * 3.0).max(96.0), "day", None)
+    render_camera_png(staging, &crate::raycast::CameraView::new(cam, [cx, cy, cz], 42.0, [256, 256], (dist * 3.0).max(96.0), "day", None))
 }
 
 /// Minimal 5x7 pixel bitmap font for contact-sheet index badges (#1..#9) with zero font dependencies!
@@ -1508,20 +1508,45 @@ impl AssetLibrary {
         ))
     }
 
+}
+
+pub struct SnapSocketTarget<'a> {
+    pub pos: [i32; 3],
+    pub dir_raw: &'a str,
+    pub socket_name: Option<&'a str>,
+    pub socket_kind: Option<&'a str>,
+}
+
+pub struct ScatterAssetsOpts<'a> {
+    pub region: [i32; 4], // [x0, z0, x1, z1]
+    pub min_spacing: i32,
+    pub max_count: usize,
+    pub random_rotate: bool,
+    pub random_mirror: bool,
+    pub max_slope: i32,
+    pub exclude_water: bool,
+    pub allowed_biomes: &'a [String],
+    pub base_opts: &'a PasteAssetOptions,
+    pub seed: u64,
+}
+
+impl AssetLibrary {
     /// Modular Socket Snapping: automatically rotates & positions `asset_id` so its chosen socket
     /// mates flush face-to-face against `(target_pos, target_dir)`!
-    #[allow(clippy::too_many_arguments)]
     pub fn snap_asset_to_socket(
         &self,
         world: &mut World,
         id_or_name: &str,
-        target_pos: [i32; 3],
-        target_dir_raw: &str,
-        socket_name: Option<&str>,
-        socket_kind: Option<&str>,
+        target: SnapSocketTarget<'_>,
         mut opts: PasteAssetOptions,
         loaded_mod_namespaces: Option<&HashSet<String>>,
     ) -> Result<(PasteAssetReport, HashSet<(i32, i32)>), String> {
+        let SnapSocketTarget {
+            pos: target_pos,
+            dir_raw: target_dir_raw,
+            socket_name,
+            socket_kind,
+        } = target;
         let meta = self
             .get(id_or_name)
             .cloned()
@@ -1586,23 +1611,25 @@ impl AssetLibrary {
     }
 
     /// Multi-variant Poisson-disk natural scattering across a terrain region in ONE atomic Undo/Redo transaction!
-    #[allow(clippy::too_many_arguments)]
     pub fn scatter_assets_in_world(
         &self,
         world: &mut World,
         asset_ids: &[String],
-        region: [i32; 4], // [x0, z0, x1, z1]
-        min_spacing: i32,
-        max_count: usize,
-        random_rotate: bool,
-        random_mirror: bool,
-        max_slope: i32,
-        exclude_water: bool,
-        allowed_biomes: &[String],
-        base_opts: &PasteAssetOptions,
-        seed: u64,
+        opts: &ScatterAssetsOpts<'_>,
         loaded_mod_namespaces: Option<&HashSet<String>>,
     ) -> Result<(Value, HashSet<(i32, i32)>), String> {
+        let ScatterAssetsOpts {
+            region,
+            min_spacing,
+            max_count,
+            random_rotate,
+            random_mirror,
+            max_slope,
+            exclude_water,
+            allowed_biomes,
+            base_opts,
+            seed,
+        } = *opts;
         let mut metas: Vec<AssetMeta> = Vec::new();
         for id in asset_ids {
             if let Some(m) = self.get(id) {
@@ -2527,12 +2554,6 @@ impl AssetLibrary {
     }
 }
 
-/// Extract BlockEntityData snapshot helper (used by tests/callers).
-#[allow(dead_code)]
-fn _keep_be_type(_: &BlockEntityData) {}
-#[allow(dead_code)]
-fn _keep_de_type(_: &DisplayEntity) {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2680,7 +2701,18 @@ mod tests {
         assert_eq!(east_sock.pos, [4, 64, 0]);
         assert_eq!(east_sock.dir, "east");
         let (seg2, _) = lib
-            .snap_asset_to_socket(&mut dst, "wall_seg", east_sock.pos, &east_sock.dir, Some("west"), None, base_opts, None)
+            .snap_asset_to_socket(
+                &mut dst,
+                "wall_seg",
+                SnapSocketTarget {
+                    pos: east_sock.pos,
+                    dir_raw: &east_sock.dir,
+                    socket_name: Some("west"),
+                    socket_kind: None,
+                },
+                base_opts,
+                None,
+            )
             .unwrap();
         assert_eq!(seg2.bounds.unwrap()[0], 5, "Snapped module must start flush at x=5");
         assert_eq!(seg2.bounds.unwrap()[3], 9, "Snapped module must end at x=9");
@@ -2690,16 +2722,18 @@ mod tests {
             .scatter_assets_in_world(
                 &mut dst,
                 &["wall_seg".into()],
-                [-8, -8, 25, 18],
-                6,
-                5,
-                true,
-                false,
-                4,
-                true,
-                &[],
-                &PasteAssetOptions::default(),
-                42,
+                &ScatterAssetsOpts {
+                    region: [-8, -8, 25, 18],
+                    min_spacing: 6,
+                    max_count: 5,
+                    random_rotate: true,
+                    random_mirror: false,
+                    max_slope: 4,
+                    exclude_water: true,
+                    allowed_biomes: &[],
+                    base_opts: &PasteAssetOptions::default(),
+                    seed: 42,
+                },
                 None,
             )
             .unwrap();

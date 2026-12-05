@@ -113,7 +113,6 @@ pub struct ExternalAffordancePatch {
     pub tags: Vec<String>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExternalAffordanceFile {
     #[serde(default)]
@@ -199,7 +198,6 @@ pub fn check_version_compat(id: &str, ver: McVersion) -> (bool, Option<&'static 
 #[derive(Debug, Clone)]
 pub struct AffordanceIndex {
     pub entries: Vec<AffordanceEntry>,
-    #[allow(dead_code)]
     pub by_id: HashMap<String, usize>,
     pub tree_index: BTreeMap<String, Vec<usize>>,
     pub atlas_version: u64,

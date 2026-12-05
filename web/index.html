@@ -316,8 +316,8 @@
     点击选择或直接拖拽模组 .jar 到视口<br/><span style="font-size:10.5px;color:var(--ink-3);">支持 1.20.1 / 1.21.1 / 1.21.11 NeoForge · Fabric · Forge · Decocraft</span>
   </div>
   <div class="pin-row" style="gap:5px;">
-    <input class="import-inp" id="modLocalPath" style="flex:1;font-size:11px;" placeholder="或粘贴单个 .jar / .minecraft/mods 目录路径直读" onkeydown="if(event.key==='Enter')loadModFromLocalPath()" />
-    <button class="mini-btn" onclick="loadModFromLocalPath()" title="支持单个 .jar 或整个 mods/ 文件夹批量读取">导入路径</button>
+    <input class="import-inp" id="modLocalPath" style="flex:1;font-size:11px;" placeholder="mods/ 目录内的 .jar 文件名（或填 . 重扫 mods/）" onkeydown="if(event.key==='Enter')loadModFromLocalPath()" />
+    <button class="mini-btn" onclick="loadModFromLocalPath()" title="仅读取 mods/ 目录内的单个 .jar 或输入 . 扫描整个 mods/ 目录；外部文件请直接拖拽上传">读取 mods/</button>
   </div>
   <div class="mapart-stats" id="modStats">尚未导入模组 · 导入后 AI 可通过 MCP 直接检索并与原版方块混合建造</div>
   <div class="mod-list" id="modList"></div>
@@ -507,7 +507,7 @@
   </div>
   <input type="file" id="rpFileInput" accept=".zip,.jar" style="display:none;" onchange="uploadResourcePackFiles(this.files)" />
   <div class="pin-row" style="gap:6px;">
-    <input class="import-inp" id="rpLocalPath" style="flex:1;" placeholder="或粘贴本地资源包 .zip / 客户端 .jar 路径..." />
+    <input class="import-inp" id="rpLocalPath" style="flex:1;" placeholder="resourcepacks/ 目录内的 .zip/.jar 文件名..." />
     <button class="mini-btn" onclick="uploadResourcePackLocal()">加载</button>
   </div>
   <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">已持久化保存的资源包（&lt;root&gt;/resourcepacks/）：</div>

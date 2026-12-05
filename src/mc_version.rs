@@ -441,7 +441,6 @@ impl McVersion {
     }
 
     /// Check whether a vanilla block base name is natively valid in `self`.
-    #[allow(dead_code)]
     pub fn is_valid_vanilla_block(&self, base: &str, v12111_valid: &HashSet<String>) -> bool {
         match self {
             McVersion::V26_3 => v12111_valid.contains(base) || Self::is_26_3_vanilla_block(base),

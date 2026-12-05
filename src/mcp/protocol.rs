@@ -183,7 +183,6 @@ pub fn negotiate_protocol_version(requested: Option<&str>) -> &'static str {
 }
 
 /// Handle either a single JSON-RPC 2.0 request/notification OR a JSON-RPC 2.0 batch array `[req1, req2, ...]`.
-#[allow(dead_code)]
 pub async fn handle_mcp_payload(
     state: Arc<AppState>,
     payload: Value,
@@ -700,10 +699,18 @@ pub async fn execute_tool_with_profile(
     query_world: Option<&str>,
     profile: crate::weak_mode::McpProfile,
 ) -> Result<Value, String> {
+    let t0 = std::time::Instant::now();
     let canon = canonical_tool_name(tool);
     let tool = canon.as_ref();
+    let profile_str = match profile {
+        crate::weak_mode::McpProfile::Full => "full",
+        crate::weak_mode::McpProfile::Weak => "weak",
+    };
+
     if profile == crate::weak_mode::McpProfile::Full {
-        return execute_tool(state, tool, args, query_world).await;
+        let res = execute_tool_core(state.clone(), tool, args, query_world).await;
+        record_mcp_audit(&state, McpAuditCtx { tool, args, query_world, profile: profile_str, blocked_by_gate: false }, t0, &res);
+        return res;
     }
 
     // Weak-Model Guided Mode (`?profile=weak`):
@@ -720,12 +727,21 @@ pub async fn execute_tool_with_profile(
             crate::weak_mode::enforce_weak_export_gate(&w, &wf.id, &eff_args)
         };
         if let Err(blocked_resp) = gate_res {
-            return Ok(blocked_resp);
+            let ok_blocked = Ok(blocked_resp);
+            record_mcp_audit(&state, McpAuditCtx { tool, args: &eff_args, query_world, profile: profile_str, blocked_by_gate: true }, t0, &ok_blocked);
+            return ok_blocked;
         }
     }
 
     // 3. Execute standard tool cleanly through Ouranix core
-    let mut res = execute_tool(state.clone(), tool, &eff_args, query_world).await?;
+    let mut res = match execute_tool_core(state.clone(), tool, &eff_args, query_world).await {
+        Ok(v) => v,
+        Err(e) => {
+            let err_res: Result<Value, String> = Err(e);
+            record_mcp_audit(&state, McpAuditCtx { tool, args: &eff_args, query_world, profile: profile_str, blocked_by_gate: false }, t0, &err_res);
+            return err_res;
+        }
+    };
 
     // 4. Record 6-stage craft progress & piggyback compact `_weak_coach` with live `bounds` + next call!
     let wf = state.workflows.get_or_create(arg_world, None);
@@ -736,7 +752,9 @@ pub async fn execute_tool_with_profile(
             crate::weak_mode::attach_weak_coach(&w, &wf.id, &mut res);
         }
     }
-    Ok(res)
+    let out = Ok(res);
+    record_mcp_audit(&state, McpAuditCtx { tool, args: &eff_args, query_world, profile: profile_str, blocked_by_gate: false }, t0, &out);
+    out
 }
 
 pub async fn execute_tool(
@@ -745,30 +763,91 @@ pub async fn execute_tool(
     args: &Value,
     query_world: Option<&str>,
 ) -> Result<Value, String> {
+    let t0 = std::time::Instant::now();
     let canon = canonical_tool_name(tool);
     let tool = canon.as_ref();
+    let res = execute_tool_core(state.clone(), tool, args, query_world).await;
+    record_mcp_audit(&state, McpAuditCtx { tool, args, query_world, profile: "full", blocked_by_gate: false }, t0, &res);
+    res
+}
+
+struct McpAuditCtx<'a> {
+    tool: &'a str,
+    args: &'a Value,
+    query_world: Option<&'a str>,
+    profile: &'a str,
+    blocked_by_gate: bool,
+}
+
+fn record_mcp_audit(
+    state: &AppState,
+    ctx: McpAuditCtx<'_>,
+    t0: std::time::Instant,
+    result: &Result<Value, String>,
+) {
+    let McpAuditCtx { tool, args, query_world, profile, blocked_by_gate } = ctx;
+    let actor = args
+        .get("agent_id")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("mcp")
+        .to_string();
+    let world_id = args
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(query_world)
+        .map(|s| s.to_string());
+    let (status, error) = if blocked_by_gate {
+        ("blocked", Some("Blocked by weak-mode craft export gate".to_string()))
+    } else {
+        match result {
+            Ok(_) => ("ok", None),
+            Err(e) => ("error", Some(crate::audit_log::truncate_audit_text(e, 240))),
+        }
+    };
+    state.audit_log.record(crate::audit_log::AuditRecord {
+        ts_unix_ms: crate::audit_log::now_unix_ms(),
+        channel: "mcp",
+        actor,
+        world_id,
+        op: tool.to_string(),
+        profile: Some(profile.to_string()),
+        status,
+        duration_ms: t0.elapsed().as_millis() as u64,
+        args_summary: crate::audit_log::summarize_args_redacted(args),
+        error,
+    });
+}
+
+async fn execute_tool_core(
+    state: Arc<AppState>,
+    tool: &str,
+    args: &Value,
+    query_world: Option<&str>,
+) -> Result<Value, String> {
     validate_common_arg_pitfalls(tool, args)?;
 
     let arg_world = args.get("world_id").and_then(|v| v.as_str()).or(query_world);
     if tool == "ouranix_capture_camera"
-        && let Some((wid, rev, saved_path)) = check_capture_dedup(&state, arg_world, args) {
-            return Ok(json!({
-                "content": [{
-                    "type": "text",
-                    "text": serde_json::to_string_pretty(&json!({
-                        "ok": true,
-                        "world_id": wid,
-                        "deduplicated": true,
-                        "world_revision": rev,
-                        "saved_path": saved_path,
-                        "message": format!(
-                            "World unchanged (revision {}) since an identical capture was already returned. Skipping redundant PNG to save vision tokens — edit the world first, change camera/preset, or pass `force_render: true` to force a fresh image.",
-                            rev
-                        )
-                    })).unwrap_or_default()
-                }]
-            }));
-        }
+        && let Some((wid, rev, saved_path)) = check_capture_dedup(&state, arg_world, args)
+    {
+        return Ok(json!({
+            "content": [{
+                "type": "text",
+                "text": serde_json::to_string_pretty(&json!({
+                    "ok": true,
+                    "world_id": wid,
+                    "deduplicated": true,
+                    "world_revision": rev,
+                    "saved_path": saved_path,
+                    "message": format!(
+                        "World unchanged (revision {}) since an identical capture was already returned. Skipping redundant PNG to save vision tokens — edit the world first, change camera/preset, or pass `force_render: true` to force a fresh image.",
+                        rev
+                    )
+                })).unwrap_or_default()
+            }]
+        }));
+    }
 
     match execute_tool_inner(state.clone(), tool, args, query_world).await {
         Ok(res) => {

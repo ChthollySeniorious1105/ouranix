@@ -98,17 +98,24 @@ fn clear_world_parts(wf_id: &str, world_uid: u64) {
     st.marks.clear();
 }
 
-#[allow(clippy::too_many_arguments)]
-fn record_part(
-    wf_id: &str,
-    world_uid: u64,
-    explicit_id: Option<&str>,
-    op: &str,
-    kind: &str,
+struct PartRecordSpec<'a> {
+    explicit_id: Option<&'a str>,
+    op: &'a str,
+    kind: &'a str,
     bounds: [i32; 6],
     blocks: usize,
     revision: u64,
-) -> PartRecord {
+}
+
+fn record_part(wf_id: &str, world_uid: u64, spec: PartRecordSpec<'_>) -> PartRecord {
+    let PartRecordSpec {
+        explicit_id,
+        op,
+        kind,
+        bounds,
+        blocks,
+        revision,
+    } = spec;
     let mut g = part_ledger().lock();
     let st = ensure_world_state(&mut g, wf_id, world_uid);
     let pid = match explicit_id.map(|s| s.trim()).filter(|s| !s.is_empty()) {
@@ -217,13 +224,14 @@ async fn serve_tcp_weak_listener(
     let conn_sem = Arc::new(tokio::sync::Semaphore::new(max_connections.max(1)));
     loop {
         match listener.accept().await {
-            Ok((mut stream, _peer)) => {
+            Ok((mut stream, peer)) => {
                 match conn_sem.clone().try_acquire_owned() {
                     Ok(permit) => {
                         let st = state.clone();
+                        let peer_s = peer.to_string();
                         tokio::spawn(async move {
                             let _permit = permit;
-                            handle_tcp_connection_with_limits(st, stream, MAX_TCP_LINE_BYTES, idle_timeout).await;
+                            handle_tcp_connection_with_limits(st, stream, peer_s, MAX_TCP_LINE_BYTES, idle_timeout).await;
                         });
                     }
                     Err(_) => {
@@ -258,12 +266,17 @@ async fn serve_tcp_weak_listener(
 
 #[cfg(test)]
 async fn handle_tcp_connection(state: Arc<AppState>, stream: TcpStream) {
-    handle_tcp_connection_with_limits(state, stream, MAX_TCP_LINE_BYTES, TCP_IDLE_TIMEOUT).await;
+    let peer_s = stream
+        .peer_addr()
+        .map(|a| a.to_string())
+        .unwrap_or_else(|_| "tcp-test".to_string());
+    handle_tcp_connection_with_limits(state, stream, peer_s, MAX_TCP_LINE_BYTES, TCP_IDLE_TIMEOUT).await;
 }
 
 async fn handle_tcp_connection_with_limits(
     state: Arc<AppState>,
     stream: TcpStream,
+    peer_label: String,
     max_line_bytes: usize,
     idle_timeout: std::time::Duration,
 ) {
@@ -311,8 +324,11 @@ async fn handle_tcp_connection_with_limits(
         if trimmed.is_empty() {
             continue;
         }
+        let t_req = std::time::Instant::now();
         let resp = match serde_json::from_str::<Value>(trimmed) {
             Ok(req) => {
+                let req_op = req.get("op").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
+                let req_summary = crate::audit_log::summarize_args_redacted(&req);
                 // Enforce optional `--auth-token` on Pure-TCP sessions!
                 if !session_authed {
                     let expected = state.auth_token.as_deref().unwrap_or("");
@@ -327,6 +343,18 @@ async fn handle_tcp_connection_with_limits(
                     if ok_tok {
                         session_authed = true;
                         if req.get("op").and_then(|v| v.as_str()) == Some("auth") {
+                            state.audit_log.record(crate::audit_log::AuditRecord {
+                                ts_unix_ms: crate::audit_log::now_unix_ms(),
+                                channel: "tcp",
+                                actor: peer_label.clone(),
+                                world_id: session_world.clone(),
+                                op: "auth".to_string(),
+                                profile: Some("weak".to_string()),
+                                status: "ok",
+                                duration_ms: t_req.elapsed().as_millis() as u64,
+                                args_summary: req_summary,
+                                error: None,
+                            });
                             let ok_resp = json!({
                                 "contract": "receipt.v2",
                                 "id": req.get("id").cloned().unwrap_or(Value::Null),
@@ -343,10 +371,22 @@ async fn handle_tcp_connection_with_limits(
                             continue;
                         }
                     } else {
+                        state.audit_log.record(crate::audit_log::AuditRecord {
+                            ts_unix_ms: crate::audit_log::now_unix_ms(),
+                            channel: "tcp",
+                            actor: peer_label.clone(),
+                            world_id: session_world.clone(),
+                            op: req_op.clone(),
+                            profile: Some("weak".to_string()),
+                            status: "unauthorized",
+                            duration_ms: t_req.elapsed().as_millis() as u64,
+                            args_summary: req_summary,
+                            error: Some("Unauthorized TCP frame".to_string()),
+                        });
                         let unauth = json!({
                             "contract": "receipt.v2",
                             "id": req.get("id").cloned().unwrap_or(Value::Null),
-                            "op": req.get("op").and_then(|v| v.as_str()).unwrap_or("unknown"),
+                            "op": req_op,
                             "ok": false,
                             "verdict": "fail",
                             "summary": "Unauthorized TCP frame: send `{\"op\":\"auth\",\"token\":\"<OURANIX_AUTH_TOKEN>\"}` or include `\"token\"` in your frame.",
@@ -361,10 +401,31 @@ async fn handle_tcp_connection_with_limits(
                 }
                 // Panic isolation: catch any unexpected panic inside a TCP op instead of terminating the daemon!
                 let req_id = req.get("id").cloned().unwrap_or(Value::Null);
-                let req_op = req.get("op").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
                 let fut = handle_tcp_request(state.clone(), req, &mut session_world, &mut last_preview_hash);
                 match std::panic::AssertUnwindSafe(fut).catch_unwind().await {
-                    Ok(v) => v,
+                    Ok(v) => {
+                        let ok = v.get("ok").and_then(|x| x.as_bool()).unwrap_or(false);
+                        let err_s = if ok {
+                            None
+                        } else {
+                            v.get("summary")
+                                .and_then(|s| s.as_str())
+                                .map(|s| crate::audit_log::truncate_audit_text(s, 240))
+                        };
+                        state.audit_log.record(crate::audit_log::AuditRecord {
+                            ts_unix_ms: crate::audit_log::now_unix_ms(),
+                            channel: "tcp",
+                            actor: peer_label.clone(),
+                            world_id: session_world.clone(),
+                            op: req_op,
+                            profile: Some("weak".to_string()),
+                            status: if ok { "ok" } else { "error" },
+                            duration_ms: t_req.elapsed().as_millis() as u64,
+                            args_summary: req_summary,
+                            error: err_s,
+                        });
+                        v
+                    }
                     Err(payload) => {
                         let msg = if let Some(s) = payload.downcast_ref::<&str>() {
                             (*s).to_string()
@@ -378,6 +439,18 @@ async fn handle_tcp_connection_with_limits(
                             "[Ouranix TCP PANIC] recovered on op '{}' (rolled_back_tx={}): {}",
                             req_op, rolled, msg
                         );
+                        state.audit_log.record(crate::audit_log::AuditRecord {
+                            ts_unix_ms: crate::audit_log::now_unix_ms(),
+                            channel: "tcp",
+                            actor: peer_label.clone(),
+                            world_id: session_world.clone(),
+                            op: req_op.clone(),
+                            profile: Some("weak".to_string()),
+                            status: "panic",
+                            duration_ms: t_req.elapsed().as_millis() as u64,
+                            args_summary: req_summary,
+                            error: Some(crate::audit_log::truncate_audit_text(&msg, 240)),
+                        });
                         json!({
                             "contract": "receipt.v2",
                             "id": req_id,
@@ -610,18 +683,21 @@ fn is_write_tool(tool: &str) -> bool {
     )
 }
 
+struct TcpSeeReq<'a> {
+    mode: &'a str,
+    preset: &'a str,
+    size: [u32; 2],
+    force: bool,
+}
+
 /// Render a fast low-token preview PNG (vanilla | cinematic | parts_color) straight to `exports/` with hash dedup!
-#[allow(clippy::too_many_arguments)]
 fn render_tcp_see(
     state: &Arc<AppState>,
     wf_id: &str,
-    mode: &str,
-    preset: &str,
-    width: u32,
-    height: u32,
-    force: bool,
+    req: TcpSeeReq<'_>,
     last_preview_hash: &mut Option<String>,
 ) -> Result<Value, String> {
+    let TcpSeeReq { mode, preset, size: [width, height], force } = req;
     let wf = state.workflows.get_or_create(Some(wf_id), None);
     let w_clamped = width.clamp(240, 1280);
     let h_clamped = height.clamp(160, 720);
@@ -688,14 +764,7 @@ fn render_tcp_see(
         let (cam, look_at, fov, max_d) = camera_for_named_view(bounds, view_name, "+z", false, 45.0, aspect);
         render_camera_png_ex(
             &cloned,
-            cam,
-            look_at,
-            fov,
-            w_clamped,
-            h_clamped,
-            max_d,
-            "day",
-            None,
+            &crate::raycast::CameraView::new(cam, look_at, fov, [w_clamped, h_clamped], max_d, "day", None),
             &crate::gpu::RenderSettings::standard(),
             None,
         )
@@ -722,14 +791,7 @@ fn render_tcp_see(
         let (cam, look_at, fov, max_d) = camera_for_named_view(bounds, view_name, "+z", false, 45.0, aspect);
         render_camera_png_ex(
             &w,
-            cam,
-            look_at,
-            fov,
-            w_clamped,
-            h_clamped,
-            max_d,
-            "day",
-            None,
+            &crate::raycast::CameraView::new(cam, look_at, fov, [w_clamped, h_clamped], max_d, "day", None),
             &settings,
             None,
         )
@@ -890,21 +952,33 @@ fn interpolate_pipe_value(val: &Value, ctx: &HashMap<String, Value>) -> Value {
     }
 }
 
-/// Extract compact `receipt.v2` envelope from any MCP tool response (`Result<Value, String>`).
-#[allow(clippy::too_many_arguments)]
-fn pack_receipt_v2(
-    id: Value,
-    op: &str,
-    ok: bool,
-    verdict: &str,
-    summary: String,
+#[derive(Default)]
+struct ReceiptExtras {
     part: Option<Value>,
     top_defects: Vec<Value>,
     next: Vec<Value>,
     coach: Option<Value>,
     preview: Option<Value>,
     data: Option<Value>,
+}
+
+/// Extract compact `receipt.v2` envelope from any MCP tool response (`Result<Value, String>`).
+fn pack_receipt_v2(
+    id: Value,
+    op: &str,
+    ok: bool,
+    verdict: &str,
+    summary: String,
+    extras: ReceiptExtras,
 ) -> Value {
+    let ReceiptExtras {
+        part,
+        top_defects,
+        next,
+        coach,
+        preview,
+        data,
+    } = extras;
     let mut env = json!({
         "id": id,
         "contract": "receipt.v2",
@@ -1021,16 +1095,14 @@ pub async fn handle_tcp_request(
                 true,
                 "pass",
                 format!("Ouranix v{} TCP Weak-Mode engine online", env!("CARGO_PKG_VERSION")),
-                None,
-                vec![],
-                vec![],
-                None,
-                None,
-                Some(json!({
-                    "version": env!("CARGO_PKG_VERSION"),
-                    "http_port": state.port,
-                    "ouranix_url": format!("http://127.0.0.1:{}/", state.port),
-                })),
+                ReceiptExtras {
+                    data: Some(json!({
+                        "version": env!("CARGO_PKG_VERSION"),
+                        "http_port": state.port,
+                        "ouranix_url": format!("http://127.0.0.1:{}/", state.port),
+                    })),
+                    ..Default::default()
+                },
             );
         }
         "status" => {
@@ -1049,20 +1121,18 @@ pub async fn handle_tcp_request(
                     "world='{}' blocks={} chunks={} parts={} rev={}",
                     wf.id, info.non_air_blocks, info.chunk_count, parts.len(), rev
                 ),
-                None,
-                vec![],
-                vec![],
-                None,
-                None,
-                Some(json!({
-                    "world_id": wf.id,
-                    "mc_version": info.mc_version,
-                    "non_air_blocks": info.non_air_blocks,
-                    "chunk_count": info.chunk_count,
-                    "bounds": info.bounds,
-                    "parts_count": parts.len(),
-                    "ouranix_url": format!("http://127.0.0.1:{}/", state.port),
-                })),
+                ReceiptExtras {
+                    data: Some(json!({
+                        "world_id": wf.id,
+                        "mc_version": info.mc_version,
+                        "non_air_blocks": info.non_air_blocks,
+                        "chunk_count": info.chunk_count,
+                        "bounds": info.bounds,
+                        "parts_count": parts.len(),
+                        "ouranix_url": format!("http://127.0.0.1:{}/", state.port),
+                    })),
+                    ..Default::default()
+                },
             );
         }
         "catalog" | "help" => {
@@ -1078,12 +1148,7 @@ pub async fn handle_tcp_request(
                 } else {
                     "Lazy catalog of all 49 Ouranix tools + 10 TCP super-ops".to_string()
                 },
-                None,
-                vec![],
-                vec![],
-                None,
-                None,
-                Some(cat),
+                ReceiptExtras { data: Some(cat), ..Default::default() },
             );
         }
         "parts" => {
@@ -1097,12 +1162,10 @@ pub async fn handle_tcp_request(
                 true,
                 "pass",
                 format!("{} registered spatial part(s) in world '{}'", rows.len(), wf.id),
-                None,
-                vec![],
-                vec![],
-                None,
-                None,
-                Some(json!({ "world_id": wf.id, "parts": rows })),
+                ReceiptExtras {
+                    data: Some(json!({ "world_id": wf.id, "parts": rows })),
+                    ..Default::default()
+                },
             );
         }
         "measure_parts" => {
@@ -1143,12 +1206,7 @@ pub async fn handle_tcp_request(
                 verdict == "pass",
                 &verdict,
                 summary,
-                None,
-                defects,
-                vec![],
-                None,
-                None,
-                Some(report),
+                ReceiptExtras { top_defects: defects, data: Some(report), ..Default::default() },
             );
         }
         "see" => {
@@ -1158,7 +1216,7 @@ pub async fn handle_tcp_request(
             let width = args.get("width").and_then(|v| v.as_u64()).unwrap_or(560) as u32;
             let height = args.get("height").and_then(|v| v.as_u64()).unwrap_or(315) as u32;
             let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
-            return match render_tcp_see(&state, &wf.id, mode, preset, width, height, force, last_preview_hash) {
+            return match render_tcp_see(&state, &wf.id, TcpSeeReq { mode, preset, size: [width, height], force }, last_preview_hash) {
                 Ok(pv) => pack_receipt_v2(
                     id,
                     "see",
@@ -1172,14 +1230,9 @@ pub async fn handle_tcp_request(
                         pv["deduped"],
                         pv["path"].as_str().unwrap_or("")
                     ),
-                    None,
-                    vec![],
-                    vec![],
-                    None,
-                    Some(pv),
-                    None,
+                    ReceiptExtras { preview: Some(pv), ..Default::default() },
                 ),
-                Err(e) => pack_receipt_v2(id, "see", false, "fail", e, None, vec![], vec![], None, None, None),
+                Err(e) => pack_receipt_v2(id, "see", false, "fail", e, ReceiptExtras::default()),
             };
         }
         "txn_mark" => {
@@ -1200,12 +1253,10 @@ pub async fn handle_tcp_request(
                 true,
                 "pass",
                 format!("Saved checkpoint '{}' at undo depth {}", label, depth),
-                None,
-                vec![],
-                vec![],
-                None,
-                None,
-                Some(json!({ "label": label, "undo_depth": depth })),
+                ReceiptExtras {
+                    data: Some(json!({ "label": label, "undo_depth": depth })),
+                    ..Default::default()
+                },
             );
         }
         "txn_revert" => {
@@ -1223,12 +1274,10 @@ pub async fn handle_tcp_request(
                     false,
                     "fail",
                     format!("Unknown checkpoint label '{}'", label),
-                    None,
-                    vec![json!({"code": "UNKNOWN_MARK", "fix_hint": "Create a checkpoint first via txn_mark."})],
-                    vec![],
-                    None,
-                    None,
-                    None,
+                    ReceiptExtras {
+                        top_defects: vec![json!({"code": "UNKNOWN_MARK", "fix_hint": "Create a checkpoint first via txn_mark."})],
+                        ..Default::default()
+                    },
                 );
             };
             let mut reverted = 0usize;
@@ -1253,12 +1302,10 @@ pub async fn handle_tcp_request(
                 true,
                 "pass",
                 format!("Reverted {} transaction(s) back to checkpoint '{}'", reverted, label),
-                None,
-                vec![],
-                vec![],
-                None,
-                None,
-                Some(json!({ "label": label, "reverted_steps": reverted, "undo_depth": target })),
+                ReceiptExtras {
+                    data: Some(json!({ "label": label, "reverted_steps": reverted, "undo_depth": target })),
+                    ..Default::default()
+                },
             );
         }
         "auto_repair" => {
@@ -1318,7 +1365,7 @@ pub async fn handle_tcp_request(
                 .cloned()
                 .unwrap_or_default();
             let pv = if want_see {
-                render_tcp_see(&state, &wf.id, see_mode, see_preset, 560, 315, false, last_preview_hash).ok()
+                render_tcp_see(&state, &wf.id, TcpSeeReq { mode: see_mode, preset: see_preset, size: [560, 315], force: false }, last_preview_hash).ok()
             } else {
                 None
             };
@@ -1339,19 +1386,19 @@ pub async fn handle_tcp_request(
                     after["craft_score"],
                     after["craft_grade"].as_str().unwrap_or("?")
                 ),
-                None,
-                top_defects,
-                vec![],
-                None,
-                pv,
-                Some(json!({
-                    "dry_run": dry_run,
-                    "before": { "floating_clusters": b_float, "roof_pinholes": b_pin, "wall_ceiling_seams": b_seam },
-                    "after": { "floating_clusters": a_float, "roof_pinholes": a_pin, "wall_ceiling_seams": a_seam },
-                    "fixed_total": fixed,
-                    "craft_verdict": after["verdict"],
-                    "craft_score": after["craft_score"],
-                })),
+                ReceiptExtras {
+                    top_defects,
+                    preview: pv,
+                    data: Some(json!({
+                        "dry_run": dry_run,
+                        "before": { "floating_clusters": b_float, "roof_pinholes": b_pin, "wall_ceiling_seams": b_seam },
+                        "after": { "floating_clusters": a_float, "roof_pinholes": a_pin, "wall_ceiling_seams": a_seam },
+                        "fixed_total": fixed,
+                        "craft_verdict": after["verdict"],
+                        "craft_score": after["craft_score"],
+                    })),
+                    ..Default::default()
+                },
             );
         }
         "palette_harmony" => {
@@ -1377,12 +1424,7 @@ pub async fn handle_tcp_request(
                             pal["roof"].as_str().unwrap_or("?"),
                             pal["accent"].as_str().unwrap_or("?")
                         ),
-                        None,
-                        vec![],
-                        vec![],
-                        None,
-                        None,
-                        Some(pal),
+                        ReceiptExtras { data: Some(pal), ..Default::default() },
                     );
                 }
                 Err(e) => {
@@ -1392,12 +1434,10 @@ pub async fn handle_tcp_request(
                         false,
                         "fail",
                         e,
-                        None,
-                        vec![json!({"code": "PALETTE_SOLVE_FAILED", "fix_hint": "Pass a valid Hex color (e.g. '#8C5A3C') or real MC block name in `anchor`."})],
-                        vec![],
-                        None,
-                        None,
-                        None,
+                        ReceiptExtras {
+                            top_defects: vec![json!({"code": "PALETTE_SOLVE_FAILED", "fix_hint": "Pass a valid Hex color (e.g. '#8C5A3C') or real MC block name in `anchor`."})],
+                            ..Default::default()
+                        },
                     );
                 }
             }
@@ -1408,7 +1448,7 @@ pub async fn handle_tcp_request(
             match res {
                 Ok((part_rec, report)) => {
                     let pv = if want_see {
-                        render_tcp_see(&state, &wf.id, see_mode, see_preset, 560, 315, false, last_preview_hash).ok()
+                        render_tcp_see(&state, &wf.id, TcpSeeReq { mode: see_mode, preset: see_preset, size: [560, 315], force: false }, last_preview_hash).ok()
                     } else {
                         None
                     };
@@ -1421,12 +1461,12 @@ pub async fn handle_tcp_request(
                             "Carved organic stream ({} water, {} bank, {} flora voxels) at water_y={}",
                             report["water_voxels"], report["bank_voxels"], report["flora_voxels"], report["water_y"]
                         ),
-                        part_rec.map(|p| p.to_anchor_json()),
-                        vec![],
-                        vec![],
-                        None,
-                        pv,
-                        Some(report),
+                        ReceiptExtras {
+                            part: part_rec.map(|p| p.to_anchor_json()),
+                            preview: pv,
+                            data: Some(report),
+                            ..Default::default()
+                        },
                     );
                 }
                 Err(e) => {
@@ -1436,12 +1476,10 @@ pub async fn handle_tcp_request(
                         false,
                         "fail",
                         e,
-                        None,
-                        vec![json!({"code": "INVALID_STREAM_ARGS", "fix_hint": "Pass `points: [[x0,z0], [x1,z1], ...]` with >=2 control points."})],
-                        vec![],
-                        None,
-                        None,
-                        None,
+                        ReceiptExtras {
+                            top_defects: vec![json!({"code": "INVALID_STREAM_ARGS", "fix_hint": "Pass `points: [[x0,z0], [x1,z1], ...]` with >=2 control points."})],
+                            ..Default::default()
+                        },
                     );
                 }
             }
@@ -1452,7 +1490,7 @@ pub async fn handle_tcp_request(
             match res {
                 Ok((part_rec, report)) => {
                     let pv = if want_see {
-                        render_tcp_see(&state, &wf.id, see_mode, see_preset, 560, 315, false, last_preview_hash).ok()
+                        render_tcp_see(&state, &wf.id, TcpSeeReq { mode: see_mode, preset: see_preset, size: [560, 315], force: false }, last_preview_hash).ok()
                     } else {
                         None
                     };
@@ -1465,12 +1503,12 @@ pub async fn handle_tcp_request(
                             "Softened {} exterior wall-ground junctions ({} foliage, {} accents, {} vines)",
                             report["junctions_softened"], report["foliage_placed"], report["accents_placed"], report["vines_placed"]
                         ),
-                        part_rec.map(|p| p.to_anchor_json()),
-                        vec![],
-                        vec![],
-                        None,
-                        pv,
-                        Some(report),
+                        ReceiptExtras {
+                            part: part_rec.map(|p| p.to_anchor_json()),
+                            preview: pv,
+                            data: Some(report),
+                            ..Default::default()
+                        },
                     );
                 }
                 Err(e) => {
@@ -1480,12 +1518,10 @@ pub async fn handle_tcp_request(
                         false,
                         "fail",
                         e,
-                        None,
-                        vec![json!({"code": "SOFTEN_EDGES_FAILED", "fix_hint": "Build terrain & walls first before calling `soften_edges`."})],
-                        vec![],
-                        None,
-                        None,
-                        None,
+                        ReceiptExtras {
+                            top_defects: vec![json!({"code": "SOFTEN_EDGES_FAILED", "fix_hint": "Build terrain & walls first before calling `soften_edges`."})],
+                            ..Default::default()
+                        },
                     );
                 }
             }
@@ -1503,12 +1539,10 @@ pub async fn handle_tcp_request(
                     false,
                     "fail",
                     "pipe requires a non-empty `steps` array.".to_string(),
-                    None,
-                    vec![json!({"code": "EMPTY_PIPE", "fix_hint": "Pass steps: [{op, part_id?, args}]"})],
-                    vec![],
-                    None,
-                    None,
-                    None,
+                    ReceiptExtras {
+                        top_defects: vec![json!({"code": "EMPTY_PIPE", "fix_hint": "Pass steps: [{op, part_id?, args}]"})],
+                        ..Default::default()
+                    },
                 );
             }
             let mut vars: HashMap<String, Value> = HashMap::new();
@@ -1525,12 +1559,7 @@ pub async fn handle_tcp_request(
                         false,
                         "fail",
                         format!("Nested pipe at step {} is not allowed.", idx),
-                        None,
-                        vec![],
-                        vec![],
-                        None,
-                        None,
-                        None,
+                        ReceiptExtras::default(),
                     );
                 }
                 let res = Box::pin(handle_tcp_request(
@@ -1575,18 +1604,20 @@ pub async fn handle_tcp_request(
                         false,
                         "fail",
                         format!("pipe stopped at step {} ('{}'): {}", idx, step_op, res["summary"].as_str().unwrap_or("")),
-                        last_part,
-                        res.get("top_defects").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
-                        res.get("next").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
-                        last_coach,
-                        None,
-                        Some(json!({ "steps_completed": idx, "steps": step_summaries })),
+                        ReceiptExtras {
+                            part: last_part,
+                            top_defects: res.get("top_defects").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
+                            next: res.get("next").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
+                            coach: last_coach,
+                            preview: None,
+                            data: Some(json!({ "steps_completed": idx, "steps": step_summaries })),
+                        },
                     );
                 }
             }
             let wf = state.workflows.get_or_create(session_world.as_deref(), None);
             let pv = if want_see {
-                render_tcp_see(&state, &wf.id, see_mode, see_preset, 560, 315, false, last_preview_hash).ok()
+                render_tcp_see(&state, &wf.id, TcpSeeReq { mode: see_mode, preset: see_preset, size: [560, 315], force: false }, last_preview_hash).ok()
             } else {
                 None
             };
@@ -1596,12 +1627,13 @@ pub async fn handle_tcp_request(
                 true,
                 "pass",
                 format!("pipe completed all {} step(s) cleanly.", step_summaries.len()),
-                last_part,
-                vec![],
-                vec![],
-                last_coach,
-                pv,
-                Some(json!({ "steps_completed": step_summaries.len(), "steps": step_summaries })),
+                ReceiptExtras {
+                    part: last_part,
+                    coach: last_coach,
+                    preview: pv,
+                    data: Some(json!({ "steps_completed": step_summaries.len(), "steps": step_summaries })),
+                    ..Default::default()
+                },
             );
         }
         _ => {}
@@ -1620,12 +1652,11 @@ pub async fn handle_tcp_request(
             false,
             "fail",
             hint.clone(),
-            None,
-            vec![json!({"code": "UNKNOWN_OP", "did_you_mean": suggestion, "fix_hint": hint})],
-            vec![json!({"op": "catalog", "why": "List valid TCP & Ouranix tool families"})],
-            None,
-            None,
-            None,
+            ReceiptExtras {
+                top_defects: vec![json!({"code": "UNKNOWN_OP", "did_you_mean": suggestion, "fix_hint": hint})],
+                next: vec![json!({"op": "catalog", "why": "List valid TCP & Ouranix tool families"})],
+                ..Default::default()
+            },
         );
     };
 
@@ -1658,12 +1689,13 @@ pub async fn handle_tcp_request(
                 false,
                 "fail",
                 parsed.get("message").and_then(|v| v.as_str()).unwrap_or("Export blocked by Craft Gate").to_string(),
-                None,
-                defects,
-                vec![json!({"op": "auto_repair", "why": "Run deterministic auto-seal + debris cleanup, then re-audit"})],
-                parsed.get("_weak_coach").cloned(),
-                None,
-                Some(parsed),
+                ReceiptExtras {
+                    top_defects: defects,
+                    next: vec![json!({"op": "auto_repair", "why": "Run deterministic auto-seal + debris cleanup, then re-audit"})],
+                    coach: parsed.get("_weak_coach").cloned(),
+                    data: Some(parsed),
+                    ..Default::default()
+                },
             );
         }
     }
@@ -1690,12 +1722,10 @@ pub async fn handle_tcp_request(
             false,
             "fail",
             err_msg.clone(),
-            None,
-            vec![json!({"code": "TOOL_ERROR", "fix_hint": err_msg})],
-            vec![],
-            None,
-            None,
-            None,
+            ReceiptExtras {
+                top_defects: vec![json!({"code": "TOOL_ERROR", "fix_hint": err_msg})],
+                ..Default::default()
+            },
         ),
         Ok(mcp_val) => {
             let parsed = parse_mcp_tool_text(&mcp_val);
@@ -1719,12 +1749,14 @@ pub async fn handle_tcp_request(
                     let rec = record_part(
                         &wf.id,
                         uid,
-                        part_id_req.as_deref(),
-                        op_clean,
-                        kind,
-                        bounds,
-                        last_blocks,
-                        rev,
+                        PartRecordSpec {
+                            explicit_id: part_id_req.as_deref(),
+                            op: op_clean,
+                            kind,
+                            bounds,
+                            blocks: last_blocks,
+                            revision: rev,
+                        },
                     );
                     Some(rec.to_anchor_json())
                 } else {
@@ -1786,7 +1818,7 @@ pub async fn handle_tcp_request(
             };
 
             let preview = if want_see {
-                render_tcp_see(&state, &wf.id, see_mode, see_preset, 560, 315, false, last_preview_hash).ok()
+                render_tcp_see(&state, &wf.id, TcpSeeReq { mode: see_mode, preset: see_preset, size: [560, 315], force: false }, last_preview_hash).ok()
             } else {
                 None
             };
@@ -1803,12 +1835,14 @@ pub async fn handle_tcp_request(
                 !is_err_flag && verdict != "fail",
                 verdict,
                 summary,
-                part_json,
-                defects,
-                next_actions,
-                coach,
-                preview,
-                Some(clean_data),
+                ReceiptExtras {
+                    part: part_json,
+                    top_defects: defects,
+                    next: next_actions,
+                    coach,
+                    preview,
+                    data: Some(clean_data),
+                },
             )
         }
     }
@@ -2126,7 +2160,18 @@ fn run_tcp_sculpt_stream(
         let dirty = w.commit_tx();
         crate::weak_mode::mark_weak_stage(&w, &wf.id, "S5_landscape_life");
         let rec = w.last_tx_bounds.map(|b| {
-            record_part(&wf.id, w.uid, part_id_req, "sculpt_stream", "stream", b, w.last_tx_blocks, w.revision)
+            record_part(
+            &wf.id,
+            w.uid,
+            PartRecordSpec {
+                explicit_id: part_id_req,
+                op: "sculpt_stream",
+                kind: "stream",
+                bounds: b,
+                blocks: w.last_tx_blocks,
+                revision: w.revision,
+            },
+        )
         });
         (dirty, rec, water_cnt, bank_cnt, flora_cnt, water_y)
     };
@@ -2326,7 +2371,18 @@ fn run_tcp_soften_edges(
         let dirty = w.commit_tx();
         crate::weak_mode::mark_weak_stage(&w, &wf.id, "S5_landscape_life");
         let rec = w.last_tx_bounds.map(|b| {
-            record_part(&wf.id, w.uid, part_id_req, "soften_edges", "edge_soften", b, w.last_tx_blocks, w.revision)
+            record_part(
+            &wf.id,
+            w.uid,
+            PartRecordSpec {
+                explicit_id: part_id_req,
+                op: "soften_edges",
+                kind: "edge_soften",
+                bounds: b,
+                blocks: w.last_tx_blocks,
+                revision: w.revision,
+            },
+        )
         });
         (dirty, rec, junc_cnt, fol_cnt, acc_cnt, vin_cnt)
     };
@@ -2384,6 +2440,9 @@ mod tests {
             tcp_port: 7861,
             allow_remote: false,
             auth_token: None,
+            audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
+            http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
+            http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(false))),
         })
     }
 
@@ -2526,6 +2585,9 @@ mod tests {
             tcp_port: 7861,
             allow_remote: true,
             auth_token: Some("tcp-s3cr3t".to_string()),
+            audit_log: Arc::new(crate::audit_log::AuditLogger::new(tmp.join("audit.jsonl"))),
+            http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
+            http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(true))),
         });
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -2571,6 +2633,18 @@ mod tests {
 
         drop(w);
         let _ = srv.await;
+
+        // Verify structured TCP audit log recorded unauthorized + auth + ping AND redacted the secret token!
+        let audit_raw = std::fs::read_to_string(tmp.join("audit.jsonl")).expect("TCP audit.jsonl must exist");
+        assert!(!audit_raw.contains("tcp-s3cr3t"), "TCP secret token must be redacted in audit.jsonl");
+        let entries: Vec<Value> = audit_raw
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(l).expect("Valid JSONL audit entry"))
+            .collect();
+        assert!(entries.iter().any(|e| e["channel"] == "tcp" && e["status"] == "unauthorized"));
+        assert!(entries.iter().any(|e| e["channel"] == "tcp" && e["op"] == "auth" && e["status"] == "ok" && e["args_summary"]["token"] == "[REDACTED]"));
+        assert!(entries.iter().any(|e| e["channel"] == "tcp" && e["op"] == "ping" && e["status"] == "ok"));
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -2585,7 +2659,7 @@ mod tests {
             let st_srv = st.clone();
             let srv = tokio::spawn(async move {
                 if let Ok((stream, _)) = listener.accept().await {
-                    handle_tcp_connection_with_limits(st_srv, stream, 256, std::time::Duration::from_secs(5)).await;
+                    handle_tcp_connection_with_limits(st_srv, stream, "test-peer".to_string(), 256, std::time::Duration::from_secs(5)).await;
                 }
             });
             let client = TcpStream::connect(addr).await.unwrap();
@@ -2608,7 +2682,7 @@ mod tests {
             let st_srv = st.clone();
             let srv = tokio::spawn(async move {
                 if let Ok((stream, _)) = listener.accept().await {
-                    handle_tcp_connection_with_limits(st_srv, stream, 4096, std::time::Duration::from_millis(80)).await;
+                    handle_tcp_connection_with_limits(st_srv, stream, "test-peer".to_string(), 4096, std::time::Duration::from_millis(80)).await;
                 }
             });
             let client = TcpStream::connect(addr).await.unwrap();

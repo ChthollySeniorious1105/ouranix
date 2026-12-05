@@ -100,14 +100,12 @@ impl ChunkCol {
         old
     }
 
-    #[allow(dead_code)]
     #[inline]
     pub fn set_biome_local(&mut self, lx: usize, lz: usize, biome_id: u8) {
         let idx = ((lz >> 2) << 2) | (lx >> 2);
         self.biomes[idx] = biome_id;
     }
 
-    #[allow(dead_code)]
     #[inline]
     pub fn get_biome_local(&self, lx: usize, lz: usize) -> u8 {
         self.biomes[((lz >> 2) << 2) | (lx >> 2)]

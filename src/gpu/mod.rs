@@ -927,66 +927,59 @@ impl GpuEngine {
     }
 }
 
+/// Shared camera framing & viewport specification for GPU/CPU raycasters and vision alignment.
+#[derive(Clone, Copy, Debug)]
+pub struct CameraView<'a> {
+    pub cam: [f32; 3],
+    pub look_at: [f32; 3],
+    pub fov_deg: f32,
+    pub width: u32,
+    pub height: u32,
+    pub max_dist: f32,
+    pub time_of_day: &'a str,
+    pub clip_y: Option<i32>,
+}
+
+impl<'a> CameraView<'a> {
+    #[inline]
+    pub const fn new(
+        cam: [f32; 3],
+        look_at: [f32; 3],
+        fov_deg: f32,
+        size: [u32; 2],
+        max_dist: f32,
+        time_of_day: &'a str,
+        clip_y: Option<i32>,
+    ) -> Self {
+        Self {
+            cam,
+            look_at,
+            fov_deg,
+            width: size[0],
+            height: size[1],
+            max_dist,
+            time_of_day,
+            clip_y,
+        }
+    }
+}
+
 /// GPU-Accelerated 3D DDA Camera Raycaster (Standard Preview — returns `Some(png_bytes)` on GPU, or `None` for CPU fallback).
-#[allow(dead_code)]
-#[allow(clippy::too_many_arguments)]
-pub fn gpu_render_camera_png(
-    world: &World,
-    cam: [f32; 3],
-    look_at: [f32; 3],
-    fov_deg: f32,
-    width: u32,
-    height: u32,
-    max_dist: f32,
-    time_of_day: &str,
-    clip_y: Option<i32>,
-) -> Option<Vec<u8>> {
-    gpu_render_camera_png_ex(
-        world,
-        cam,
-        look_at,
-        fov_deg,
-        width,
-        height,
-        max_dist,
-        time_of_day,
-        clip_y,
-        &RenderSettings::standard(),
-        None,
-    )
+pub fn gpu_render_camera_png(world: &World, view: &CameraView<'_>) -> Option<Vec<u8>> {
+    gpu_render_camera_png_ex(world, view, &RenderSettings::standard(), None)
 }
 
 /// Extended GPU Raycaster returning PNG bytes (supports up to 4K `3840x2160` + Pro Cinematic Studio effects!).
-#[allow(dead_code)]
-#[allow(clippy::too_many_arguments)]
 pub fn gpu_render_camera_png_ex(
     world: &World,
-    cam: [f32; 3],
-    look_at: [f32; 3],
-    fov_deg: f32,
-    width: u32,
-    height: u32,
-    max_dist: f32,
-    time_of_day: &str,
-    clip_y: Option<i32>,
+    view: &CameraView<'_>,
     settings: &RenderSettings,
     on_progress: Option<&mut dyn FnMut(f32)>,
 ) -> Option<Vec<u8>> {
-    let w = width.clamp(160, 3840);
-    let h = height.clamp(120, 2160);
-    let rgba_raw = gpu_render_camera_rgba_ex(
-        world,
-        cam,
-        look_at,
-        fov_deg,
-        w,
-        h,
-        max_dist,
-        time_of_day,
-        clip_y,
-        settings,
-        on_progress,
-    )?;
+    let w = view.width.clamp(160, 3840);
+    let h = view.height.clamp(120, 2160);
+    let clamped = CameraView { width: w, height: h, ..*view };
+    let rgba_raw = gpu_render_camera_rgba_ex(world, &clamped, settings, on_progress)?;
     let img: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::from_raw(w, h, rgba_raw)?;
     let mut out = Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png).ok()?;
@@ -995,20 +988,22 @@ pub fn gpu_render_camera_png_ex(
 
 /// Extended GPU Raycaster returning raw tightly-packed RGBA8 bytes (zero PNG overhead for 60fps MP4 video piping!).
 /// Automatically tiles heavy 4K / Cinematic frames into scanline bands to stay 100% immune to GPU TDR watchdogs.
-#[allow(clippy::too_many_arguments)]
 pub fn gpu_render_camera_rgba_ex(
     world: &World,
-    cam: [f32; 3],
-    look_at: [f32; 3],
-    fov_deg: f32,
-    width: u32,
-    height: u32,
-    max_dist: f32,
-    time_of_day: &str,
-    clip_y: Option<i32>,
+    view: &CameraView<'_>,
     settings: &RenderSettings,
     mut on_progress: Option<&mut dyn FnMut(f32)>,
 ) -> Option<Vec<u8>> {
+    let CameraView {
+        cam,
+        look_at,
+        fov_deg,
+        width,
+        height,
+        max_dist,
+        time_of_day,
+        clip_y,
+    } = *view;
     let eng = GPU_SINGLETON.get()?.as_ref()?;
     let w = width.clamp(160, 3840);
     let h = height.clamp(120, 2160);
@@ -1525,27 +1520,29 @@ pub fn gpu_render_minimap_png(world: &World, size: u32) -> Option<(Vec<u8>, [i32
     Some((out.into_inner(), [min_x, max_x, min_z, max_z]))
 }
 
+/// Parameters for GPU-accelerated procedural terrain heightmap generation.
+pub struct TerrainHeightmapSpec {
+    pub origin: [i32; 2],
+    pub center: [i32; 2],
+    pub radii: [i32; 2],
+    pub span: [usize; 2],
+    pub base_y: i32,
+    pub water_y: i32,
+    pub peak_h: i32,
+    pub plaza_r: f32,
+    pub plaza_y: i32,
+    pub y_clamp: [i32; 2],
+    pub seed: u32,
+}
+
 /// GPU-Accelerated Multi-Octave Procedural Terrain Heightmap Evaluation (up to 4096x4096 in ~1-3 ms!).
-#[allow(clippy::too_many_arguments)]
-pub fn gpu_compute_terrain_heightmap(
-    profile: &str,
-    x0: i32,
-    z0: i32,
-    cx: i32,
-    cz: i32,
-    rx: i32,
-    rz: i32,
-    w_span: usize,
-    d_span: usize,
-    base_y: i32,
-    water_y: i32,
-    peak_h: i32,
-    plaza_r: f32,
-    plaza_y: i32,
-    min_y_clamp: i32,
-    max_y_clamp: i32,
-    seed: u32,
-) -> Option<Vec<i32>> {
+pub fn gpu_compute_terrain_heightmap(profile: &str, spec: &TerrainHeightmapSpec) -> Option<Vec<i32>> {
+    let [x0, z0] = spec.origin;
+    let [cx, cz] = spec.center;
+    let [rx, rz] = spec.radii;
+    let [w_span, d_span] = spec.span;
+    let [min_y_clamp, max_y_clamp] = spec.y_clamp;
+    let TerrainHeightmapSpec { base_y, water_y, peak_h, plaza_r, plaza_y, seed, .. } = *spec;
     let eng = GPU_SINGLETON.get()?.as_ref()?;
     let total = w_span.checked_mul(d_span)?;
     let out_bytes = (total as u64) * 4;
@@ -1802,14 +1799,7 @@ mod tests {
         cfg.time_sec = 1.25;
         let png = crate::raycast::render_camera_png_ex(
             &w,
-            [12.0, 70.0, 14.0],
-            [0.0, 67.0, -2.0],
-            52.0,
-            640,
-            360,
-            256.0,
-            "sunset",
-            None,
+            &CameraView::new([12.0, 70.0, 14.0], [0.0, 67.0, -2.0], 52.0, [640, 360], 256.0, "sunset", None),
             &cfg,
             None,
         );

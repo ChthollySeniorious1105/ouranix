@@ -1,4 +1,3 @@
-#![allow(unused_imports)]
 use crate::export_mca::{
     export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
     patch_world_mc_inplace,
@@ -8,26 +7,18 @@ use crate::import_world::{
     parse_schematic_bytes_offlock, ImportOptions,
 };
 use crate::mapart::{build_mapart_in_world, preview_mapart, MapArtConfig};
-use crate::mc_version::{normalize_mod_loader, McVersion};
-use crate::mcp::{execute_tool, handle_mcp_payload_with_profile};
-use crate::mesher::{mesh_chunks_parallel, mesh_lod_superchunk_binary, render_minimap_png};
-use crate::projects::{now_unix, sanitize_world_id, WorkflowEntry, WorkflowManager};
+use crate::mc_version::McVersion;
+use crate::mcp::execute_tool;
+use crate::projects::{now_unix, sanitize_world_id};
 use crate::resolve::resolve_world;
 use axum::body::Bytes;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, Request, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
-use axum::middleware::{self, Next};
-use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
-use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{delete, get, post};
-use axum::{Json, Router};
-use futures_util::{FutureExt, SinkExt, StreamExt};
-use rayon::prelude::*;
-use serde::{Deserialize, Serialize};
+use axum::extract::{Path as AxumPath, Query, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
-use std::convert::Infallible;
+use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -898,11 +889,13 @@ pub(super) async fn api_export_datapack(
             &world_clone,
             &exports_dir,
             &export_name,
-            target_ver,
-            blocks_per_tick,
-            &order,
-            sound_fx,
-            bounds,
+            &crate::export_datapack::DatapackExportOpts {
+                mc_version: target_ver,
+                blocks_per_tick,
+                order: &order,
+                sound_fx,
+                bounds,
+            },
         )
     })
     .await;
@@ -1223,11 +1216,7 @@ pub(super) async fn api_upload_resource_pack(
     let res = tokio::task::spawn_blocking(move || {
         let mut reg = mods_arc.write();
         if let Some(lp) = local_path {
-            let clean = lp.trim().trim_matches('"').trim_matches('\'');
-            let p = std::path::Path::new(clean);
-            let bytes = fs::read(p).map_err(|e| format!("无法读取资源包 {}: {}", p.display(), e))?;
-            let fn_use = p.file_name().and_then(|s| s.to_str()).unwrap_or(&fname);
-            reg.apply_resource_pack_bytes(&bytes, fn_use)
+            reg.import_resource_pack_from_local_path(&lp)
         } else if !body.is_empty() {
             reg.apply_resource_pack_bytes(&body, &fname)
         } else {

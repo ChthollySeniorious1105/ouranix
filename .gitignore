@@ -21,6 +21,8 @@ assets/.atlas_jar_stamp
 /resourcepacks/
 ouranix_config.json
 ouranos_config.json
+audit.jsonl
+audit.jsonl.*
 *.ouranix
 *.ouranos
 

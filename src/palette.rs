@@ -45,7 +45,6 @@ pub enum BlockShape {
     Fluid { level: u8, is_lava: bool },
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct BlockVisual {
     pub full_spec: String,   // e.g. "minecraft:deepslate_tile_stairs[facing=north,half=bottom]"
@@ -317,17 +316,27 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
 /// for vanilla blocks whose textures use packed Mojang sprite sheets (Brewing Stand, Lanterns, Hanging Lanterns,
 /// Iron/Copper Chains, End Rods, All Copper Lightning Rods, Candles, Flower Pots, Conduit, Heavy Core, Lever).
 /// Shared automatically across Ouranix Studio WebGL2, GPU/CPU Raytracer, `render_block_states`, HTML Showcase & GLB!
-#[allow(clippy::too_many_arguments)]
-fn build_vanilla_baked_model(
-    base: &str,
-    full_spec: &str,
-    shape: BlockShape,
+struct VanillaModelTiles {
     tile: u16,
     cobble_tile: u16,
     dark_oak_tile: u16,
     stone_tile: u16,
     bamboo_stalk_tile: u16,
+}
+
+fn build_vanilla_baked_model(
+    base: &str,
+    full_spec: &str,
+    shape: BlockShape,
+    tiles: VanillaModelTiles,
 ) -> Option<Arc<crate::mod_models::BakedBlockModel>> {
+    let VanillaModelTiles {
+        tile,
+        cobble_tile,
+        dark_oak_tile,
+        stone_tile,
+        bamboo_stalk_tile,
+    } = tiles;
     use crate::mod_models::{
         BakedBlockModel, BakedBox, BakedFace, FACE_DOWN, FACE_EAST, FACE_NORTH, FACE_SOUTH, FACE_UP, FACE_WEST,
     };
@@ -2181,11 +2190,13 @@ impl Palette {
                 &base,
                 &full,
                 shape,
-                e.side,
-                cobble_tile,
-                dark_oak_tile,
-                stone_tile,
-                bamboo_stalk_tile,
+                VanillaModelTiles {
+                    tile: e.side,
+                    cobble_tile,
+                    dark_oak_tile,
+                    stone_tile,
+                    bamboo_stalk_tile,
+                },
             );
             let is_cutout_shape = baked_model.is_some()
                 || matches!(

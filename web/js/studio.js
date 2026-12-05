@@ -2417,10 +2417,10 @@ window.importModJarFiles = async (fileList) => {
 window.loadModFromLocalPath = async () => {
   const inp = document.getElementById('modLocalPath');
   const raw = (inp.value || '').trim().replace(/^["']+|["']+$/g, '').trim();
-  if (!raw) { showToast('请先粘贴本地 .jar 或 mods/ 文件夹路径', 2400); return; }
+  if (!raw) { showToast('请先输入 mods/ 目录内的 .jar 文件名（或输入 . 扫描 mods/）', 2400); return; }
   inp.value = raw;
   const statsEl = document.getElementById('modStats');
-  statsEl.innerText = '⏳ 正在从本地路径解析模组 .jar（支持整个 mods/ 目录）...';
+  statsEl.innerText = '⏳ 正在从受限 mods/ 目录解析模组 .jar...';
   try {
     const res = await fetch(`/api/mods/import?local_path=${encodeURIComponent(raw)}`, { method: 'POST' });
     const data = await parseJsonSafe(res);
@@ -3433,7 +3433,7 @@ window.uploadResourcePackFiles = async (files) => {
 window.uploadResourcePackLocal = async () => {
   const inp = document.getElementById('rpLocalPath');
   const lp = (inp?.value || '').trim();
-  if (!lp) { showToast('请先粘贴本地资源包 .zip 路径', 2200); return; }
+  if (!lp) { showToast('请先输入 resourcepacks/ 目录内的 .zip 文件名', 2200); return; }
   showToast('🧶 正在读取本地资源包并重绘 HD 图集...', 3000);
   try {
     const res = await fetch(`/api/resource_pack/upload?local_path=${encodeURIComponent(lp)}`, { method: 'POST' });

@@ -59,7 +59,6 @@ pub struct LoadedBaseAtlas {
     pub grid_cols: u32,
     pub tile_px: u32,
     pub atlas_px: u32,
-    #[allow(dead_code)]
     pub tile_count: usize,
     pub base_tiles: Vec<[u8; 1024]>,
     pub atlas_rgba: Vec<u8>,
@@ -940,7 +939,6 @@ fn load_or_synthesize_base_atlas_inner(
 }
 
 /// Quick validation check for PNG magic bytes (used in tests & sanity assertions).
-#[allow(dead_code)]
 pub fn is_valid_png_bytes(bytes: &[u8]) -> bool {
     bytes.len() > 24
         && &bytes[..8] == b"\x89PNG\r\n\x1a\n"

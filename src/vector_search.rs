@@ -533,24 +533,40 @@ pub fn embed_library_asset(a: &AssetMeta) -> ([f32; TOTAL_DIMS], Vec<String>) {
     embed_text_hybrid(&doc, Some(&phys))
 }
 
+pub struct SemanticAffordanceQuery<'a> {
+    pub query_text: &'a str,
+    pub scope: &'a str,
+    pub tree_path: Option<&'a str>,
+    pub scale: Option<&'a str>,
+    pub exposed_face: Option<&'a str>,
+    pub non_full_only: bool,
+    pub exclude_gravity: bool,
+    pub emissive_only: bool,
+    pub transparent_only: bool,
+    pub limit: usize,
+    pub mc_version: Option<McVersion>,
+}
+
 /// Semantic vector search over Level-1 Visual Affordance Index (optionally scoped to `tree_path`, `scope`, `scale`, `exposed_face`, `non_full_only`, `exclude_gravity`, `emissive_only`, `transparent_only`)!
-#[allow(clippy::too_many_arguments)]
 pub fn semantic_search_affordances(
     idx: &AffordanceIndex,
-    query_text: &str,
-    scope: &str,
-    tree_path: Option<&str>,
-    scale: Option<&str>,
-    exposed_face: Option<&str>,
-    non_full_only: bool,
-    exclude_gravity: bool,
-    emissive_only: bool,
-    transparent_only: bool,
-    limit: usize,
+    q: &SemanticAffordanceQuery<'_>,
     assets_dir: &Path,
     library_dir: &Path,
-    mc_version: Option<McVersion>,
 ) -> Value {
+    let SemanticAffordanceQuery {
+        query_text,
+        scope,
+        tree_path,
+        scale,
+        exposed_face,
+        non_full_only,
+        exclude_gravity,
+        emissive_only,
+        transparent_only,
+        limit,
+        mc_version,
+    } = *q;
     let (qvec, q_concepts) = embed_text_hybrid(query_text, None);
     let ext = load_external_embeddings(assets_dir, library_dir);
     let orig_tp = tree_path.map(|s| s.trim().trim_matches('/').to_lowercase());
@@ -736,23 +752,36 @@ pub fn semantic_search_affordances(
     out
 }
 
+pub struct SemanticDetailQuery<'a> {
+    pub query_text: &'a str,
+    pub tree_path: Option<&'a str>,
+    pub scale: Option<&'a str>,
+    pub style: Option<&'a str>,
+    pub mount: Option<&'a str>,
+    pub max_size: Option<[i32; 3]>,
+    pub mc_version: Option<McVersion>,
+    pub limit: usize,
+}
+
 /// Semantic vector search over Level-2 Micro-Detail Recipes (built-in + `builtin_details_pack.json` +
 /// hot-loaded `custom_details.json`), with cached 368-dim recipe vectors, fuzzy `resolved_path`,
 /// progressive `relaxed_filters`, `mount` & `mc_version` reporting, and optional external neural reranking!
-#[allow(clippy::too_many_arguments)]
 pub fn semantic_search_details(
     recipes: &[MicroDetailRecipe],
-    query_text: &str,
-    tree_path: Option<&str>,
-    scale: Option<&str>,
-    style: Option<&str>,
-    mount: Option<&str>,
-    max_size: Option<[i32; 3]>,
-    mc_version: Option<McVersion>,
-    limit: usize,
+    q: &SemanticDetailQuery<'_>,
     assets_dir: Option<&Path>,
     library_dir: Option<&Path>,
 ) -> (Vec<MicroDetailRecipe>, Value) {
+    let SemanticDetailQuery {
+        query_text,
+        tree_path,
+        scale,
+        style,
+        mount,
+        max_size,
+        mc_version,
+        limit,
+    } = *q;
     let (qvec, q_concepts) = embed_text_hybrid(query_text, None);
     let ext = match (assets_dir, library_dir) {
         (Some(ad), Some(ld)) => load_external_embeddings(ad, ld),
@@ -1068,19 +1097,21 @@ mod tests {
         // 1. Cross-lingual natural Chinese query finds loom & chiseled_bookshelf even without writing "loom"!
         let r1 = semantic_search_affordances(
             &aff,
-            "能冒充空书架或者壁龛收纳格的单面隐藏纹理木方块",
-            "vanilla",
-            None,
-            None,
-            None,
-            false,
-            false,
-            false,
-            false,
-            10,
+            &SemanticAffordanceQuery {
+                query_text: "能冒充空书架或者壁龛收纳格的单面隐藏纹理木方块",
+                scope: "vanilla",
+                tree_path: None,
+                scale: None,
+                exposed_face: None,
+                non_full_only: false,
+                exclude_gravity: false,
+                emissive_only: false,
+                transparent_only: false,
+                limit: 10,
+                mc_version: None,
+            },
             &assets,
             &tmp_lib,
-            None,
         );
         let top_ids: Vec<&str> = r1["blocks"]
             .as_array()
@@ -1097,19 +1128,21 @@ mod tests {
         // 2. Natural Chinese architectural query finds grindstone for corbel/wheel!
         let r2 = semantic_search_affordances(
             &aff,
-            "中世纪屋檐下做牛腿托架或者马车轮子的小型异形石块",
-            "vanilla",
-            None,
-            Some("micro"),
-            None,
-            true,
-            true,
-            false,
-            false,
-            10,
+            &SemanticAffordanceQuery {
+                query_text: "中世纪屋檐下做牛腿托架或者马车轮子的小型异形石块",
+                scope: "vanilla",
+                tree_path: None,
+                scale: Some("micro"),
+                exposed_face: None,
+                non_full_only: true,
+                exclude_gravity: true,
+                emissive_only: false,
+                transparent_only: false,
+                limit: 10,
+                mc_version: None,
+            },
             &assets,
             &tmp_lib,
-            None,
         );
         let top_ids2: Vec<&str> = r2["blocks"]
             .as_array()
@@ -1127,14 +1160,16 @@ mod tests {
         let recipes = builtin_detail_recipes();
         let (top_win, _) = semantic_search_details(
             &recipes,
-            "欧式教堂高大尖拱彩绘玻璃大窗",
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            5,
+            &SemanticDetailQuery {
+                query_text: "欧式教堂高大尖拱彩绘玻璃大窗",
+                tree_path: None,
+                scale: None,
+                style: None,
+                mount: None,
+                max_size: None,
+                mc_version: None,
+                limit: 5,
+            },
             Some(&assets),
             Some(&tmp_lib),
         );

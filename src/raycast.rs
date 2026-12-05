@@ -116,17 +116,15 @@ fn is_ao_occ_cpu(world: &World, x: i32, y: i32, z: i32, clip_y: Option<i32>) -> 
 }
 
 #[inline]
-#[allow(clippy::too_many_arguments)]
 fn compute_voxel_ao_cpu(
     world: &World,
-    ix: i32,
-    iy: i32,
-    iz: i32,
+    pos: [i32; 3],
     axis: u8,
     sgn: i8,
     fu: [f32; 3],
     clip_y: Option<i32>,
 ) -> f32 {
+    let [ix, iy, iz] = pos;
     let si = if sgn > 0 { 1 } else { -1 };
     let (ox, oy, oz, u, v, t1, t2) = match axis {
         1 => (ix, iy + si, iz, fu[0], fu[2], [1, 0, 0], [0, 0, 1]),
@@ -387,17 +385,15 @@ fn shade_from_normal_cpu(n: [f32; 3]) -> f32 {
 /// Closed-form quadratic intersection between ray `(local_o + t*rd)` inside `[t_min, t_max]` and a
 /// 4-corner bilinear sloped fluid volume (`y <= h(x, z)` where corners are `[h00, h10, h11, h01]`).
 /// Returns `(hit_t, hit_axis, hit_sign, analytical_normal)`.
-#[allow(clippy::too_many_arguments)]
 fn intersect_fluid_sloped_cpu(
     local_o: [f32; 3],
     rd: [f32; 3],
-    t_min: f32,
-    t_max: f32,
-    entry_axis: u8,
-    entry_sgn: i8,
-    skip_entry_side: bool,
+    t_range: (f32, f32),
+    entry: (u8, i8, bool),
     h: [f32; 4], // [h00, h10, h11, h01]
 ) -> Option<(f32, u8, i8, [f32; 3])> {
+    let (t_min, t_max) = t_range;
+    let (entry_axis, entry_sgn, skip_entry_side) = entry;
     let [h00, h10, h11, h01] = h;
     let c0 = h00;
     let cx = h10 - h00;
@@ -612,66 +608,26 @@ fn next_cell16_t(o: f32, d: f32, cell: i32) -> f32 {
     }
 }
 
+pub use crate::gpu::CameraView;
+
 /// Multi-threaded 3D DDA Renderer: automatically offloads to Hardware GPU (`wgpu` DX12/Vulkan/Metal) when detected,
 /// transparently falling back to 2-Level Empty-Skipping CPU Rayon DDA on headless/CPU-only systems!
-#[allow(clippy::too_many_arguments)]
-pub fn render_camera_png(
-    world: &World,
-    cam: [f32; 3],
-    look_at: [f32; 3],
-    fov_deg: f32,
-    width: u32,
-    height: u32,
-    max_dist: f32,
-    time_of_day: &str,
-    clip_y: Option<i32>,
-) -> Vec<u8> {
-    render_camera_png_ex(
-        world,
-        cam,
-        look_at,
-        fov_deg,
-        width,
-        height,
-        max_dist,
-        time_of_day,
-        clip_y,
-        &crate::gpu::RenderSettings::standard(),
-        None,
-    )
+pub fn render_camera_png(world: &World, view: &CameraView<'_>) -> Vec<u8> {
+    render_camera_png_ex(world, view, &crate::gpu::RenderSettings::standard(), None)
 }
 
 /// Extended camera renderer returning PNG bytes (supports up to 4K `3840x2160` + Pro Cinematic Studio effects!).
-#[allow(clippy::too_many_arguments)]
 pub fn render_camera_png_ex(
     world: &World,
-    cam: [f32; 3],
-    look_at: [f32; 3],
-    fov_deg: f32,
-    width: u32,
-    height: u32,
-    max_dist: f32,
-    time_of_day: &str,
-    clip_y: Option<i32>,
+    view: &CameraView<'_>,
     settings: &crate::gpu::RenderSettings,
     on_progress: Option<&mut dyn FnMut(f32)>,
 ) -> Vec<u8> {
-    let w = width.clamp(160, 3840);
-    let h = height.clamp(120, 2160);
-    let max_dist = max_dist.clamp(64.0, 16000.0);
-    let rgba = render_camera_rgba_ex(
-        world,
-        cam,
-        look_at,
-        fov_deg,
-        w,
-        h,
-        max_dist,
-        time_of_day,
-        clip_y,
-        settings,
-        on_progress,
-    );
+    let w = view.width.clamp(160, 3840);
+    let h = view.height.clamp(120, 2160);
+    let max_dist = view.max_dist.clamp(64.0, 16000.0);
+    let eff_view = CameraView { width: w, height: h, max_dist, ..*view };
+    let rgba = render_camera_rgba_ex(world, &eff_view, settings, on_progress);
     let img: ImageBuffer<Rgba<u8>, Vec<u8>> =
         ImageBuffer::from_raw(w, h, rgba).expect("RGBA buffer size mismatch");
     let mut out = Cursor::new(Vec::new());
@@ -680,41 +636,23 @@ pub fn render_camera_png_ex(
     if world.display_entities.is_empty() {
         png
     } else {
-        composite_display_entities_overlay(png, world, cam, look_at, fov_deg, w, h, max_dist)
+        composite_display_entities_overlay(png, world, &eff_view)
     }
 }
 
 /// Extended camera renderer returning tightly-packed RGBA8 bytes (zero PNG roundtrip overhead for 60fps MP4 piping!).
-#[allow(clippy::too_many_arguments)]
 pub fn render_camera_rgba_ex(
     world: &World,
-    cam: [f32; 3],
-    look_at: [f32; 3],
-    fov_deg: f32,
-    width: u32,
-    height: u32,
-    max_dist: f32,
-    time_of_day: &str,
-    clip_y: Option<i32>,
+    view: &CameraView<'_>,
     settings: &crate::gpu::RenderSettings,
     on_progress: Option<&mut dyn FnMut(f32)>,
 ) -> Vec<u8> {
-    let w = width.clamp(160, 3840);
-    let h = height.clamp(120, 2160);
-    let max_dist = max_dist.clamp(64.0, 16000.0);
-    if let Some(gpu_rgba) = crate::gpu::gpu_render_camera_rgba_ex(
-        world,
-        cam,
-        look_at,
-        fov_deg,
-        w,
-        h,
-        max_dist,
-        time_of_day,
-        clip_y,
-        settings,
-        on_progress,
-    ) {
+    let w = view.width.clamp(160, 3840);
+    let h = view.height.clamp(120, 2160);
+    let max_dist = view.max_dist.clamp(64.0, 16000.0);
+    let eff_view = CameraView { width: w, height: h, max_dist, ..*view };
+    let CameraView { cam, look_at, fov_deg, time_of_day, clip_y, .. } = eff_view;
+    if let Some(gpu_rgba) = crate::gpu::gpu_render_camera_rgba_ex(world, &eff_view, settings, on_progress) {
         return gpu_rgba;
     }
     let time_mode: u8 = match time_of_day.to_lowercase().as_str() {
@@ -990,11 +928,8 @@ pub fn render_camera_rgba_ex(
                             intersect_fluid_sloped_cpu(
                                 local_o,
                                 rd,
-                                cur_t.max(0.0),
-                                next_t,
-                                last_axis,
-                                entry_sgn,
-                                prev_same_fluid,
+                                (cur_t.max(0.0), next_t),
+                                (last_axis, entry_sgn, prev_same_fluid),
                                 corners,
                             )
                             .map(|(hit_t, hit_axis, hit_sign, nrm)| {
@@ -1120,9 +1055,7 @@ pub fn render_camera_rgba_ex(
                                 } else {
                                     let ao = compute_voxel_ao_cpu(
                                         world,
-                                        ix,
-                                        iy,
-                                        iz,
+                                        [ix, iy, iz],
                                         hit_axis,
                                         hit_sign,
                                         [fx_u, fy_u, fz_u],
@@ -1307,10 +1240,10 @@ pub fn render_turnaround_png(
     let l_mid = [cx, cy, cz];
     let l_cut = [cx, (y0 as f32 + 1.5).min(cut_y as f32), cz];
 
-    let p1 = render_camera_png(world, c1, l_mid, fov_deg, pw, ph, max_d, "day", None);
-    let p2 = render_camera_png(world, c2, l_mid, fov_deg, pw, ph, max_d, "day", None);
-    let p3 = render_camera_png(world, c3, l_mid, fov_deg, pw, ph, max_d, warm_tod, None);
-    let p4 = render_camera_png(world, c4, l_cut, fov_deg, pw, ph, max_d, "day", Some(cut_y));
+    let p1 = render_camera_png(world, &CameraView::new(c1, l_mid, fov_deg, [pw, ph], max_d, "day", None));
+    let p2 = render_camera_png(world, &CameraView::new(c2, l_mid, fov_deg, [pw, ph], max_d, "day", None));
+    let p3 = render_camera_png(world, &CameraView::new(c3, l_mid, fov_deg, [pw, ph], max_d, warm_tod, None));
+    let p4 = render_camera_png(world, &CameraView::new(c4, l_cut, fov_deg, [pw, ph], max_d, "day", Some(cut_y)));
 
     let full_w = pw * 2;
     let full_h = ph * 2;
@@ -1326,7 +1259,7 @@ pub fn render_turnaround_png(
     for (bytes, ox, oy, tag) in panels {
         if let Ok(im) = crate::io_guard::decode_image_standard(bytes) {
             let mut rgba = im.to_rgba8();
-            crate::vision::draw_text_badge(&mut rgba, 8, 8, tag, 1, [254, 240, 138], [10, 16, 28], 0.80);
+            crate::vision::draw_text_badge(&mut rgba, [8, 8], tag, 1, [254, 240, 138], [10, 16, 28], 0.80);
             for y in 0..ph.min(rgba.height()) {
                 for x in 0..pw.min(rgba.width()) {
                     canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1438,10 +1371,10 @@ pub fn render_multiscale_png(
         time_of_day
     };
 
-    let p1 = render_camera_png_ex(world, c_macro, l_macro, fov_deg, pw, ph, max_d, hero_tod, None, &settings, None);
-    let p2 = render_camera_png_ex(world, c_top, l_top, 46.0, pw, ph, max_d, "day", None, &settings, None);
-    let p3 = render_camera_png_ex(world, c_meso, l_meso, 44.0, pw, ph, max_d, "day", None, &settings, None);
-    let p4 = render_camera_png_ex(world, c_micro, l_micro, 52.0, pw, ph, max_d, hero_tod, None, &settings, None);
+    let p1 = render_camera_png_ex(world, &CameraView::new(c_macro, l_macro, fov_deg, [pw, ph], max_d, hero_tod, None), &settings, None);
+    let p2 = render_camera_png_ex(world, &CameraView::new(c_top, l_top, 46.0, [pw, ph], max_d, "day", None), &settings, None);
+    let p3 = render_camera_png_ex(world, &CameraView::new(c_meso, l_meso, 44.0, [pw, ph], max_d, "day", None), &settings, None);
+    let p4 = render_camera_png_ex(world, &CameraView::new(c_micro, l_micro, 52.0, [pw, ph], max_d, hero_tod, None), &settings, None);
 
     let full_w = pw * 2;
     let full_h = ph * 2;
@@ -1459,7 +1392,7 @@ pub fn render_multiscale_png(
     for (bytes, ox, oy, tag) in panels {
         if let Ok(im) = crate::io_guard::decode_image_standard(bytes) {
             let mut rgba = im.to_rgba8();
-            crate::vision::draw_text_badge(&mut rgba, 8, 8, tag, 1, [167, 243, 208], [10, 16, 28], 0.82);
+            crate::vision::draw_text_badge(&mut rgba, [8, 8], tag, 1, [167, 243, 208], [10, 16, 28], 0.82);
             for y in 0..ph.min(rgba.height()) {
                 for x in 0..pw.min(rgba.width()) {
                     canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1568,7 +1501,7 @@ pub fn render_closeups_png(
     let offsets = [(0u32, 0u32), (pw, 0u32), (0u32, ph), (pw, ph)];
 
     for (idx, ((cam, look, tag, _), &(ox, oy))) in shots.iter().zip(offsets.iter()).enumerate() {
-        let png = render_camera_png(world, *cam, *look, tight_fov, pw, ph, max_d, time_of_day, None);
+        let png = render_camera_png(world, &CameraView::new(*cam, *look, tight_fov, [pw, ph], max_d, time_of_day, None));
         if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
             let mut rgba = im.to_rgba8();
             if overlay_grid {
@@ -1578,7 +1511,7 @@ pub fn render_closeups_png(
                 let b_arg = if idx == 0 { Some([x0, y0, z0, x1, y1, z1]) } else { None };
                 crate::vision::overlay_camera_axes_hud(&mut rgba, *cam, *look, b_arg, None);
             }
-            crate::vision::draw_text_badge(&mut rgba, 8, 8, tag, 1, [254, 240, 138], [10, 16, 28], 0.82);
+            crate::vision::draw_text_badge(&mut rgba, [8, 8], tag, 1, [254, 240, 138], [10, 16, 28], 0.82);
             for y in 0..ph.min(rgba.height()) {
                 for x in 0..pw.min(rgba.width()) {
                     canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1698,20 +1631,31 @@ pub fn camera_for_named_view(
     (cam, look, fov_param, max_d)
 }
 
+pub struct OrthoElevationOpts<'a> {
+    pub front_axis: &'a str,
+    pub width: u32,
+    pub height: u32,
+    pub time_of_day: &'a str,
+    pub overlay_grid: bool,
+    pub overlay_axes: bool,
+}
+
 /// One-shot 2x2 True Orthographic Architectural Elevations Sheet (ZERO perspective distortion!):
 ///   TL = Front Ortho | TR = Right Ortho
 ///   BL = Back Ortho  | BR = Left Ortho (or Top Plan when `include_top=true`)
-#[allow(clippy::too_many_arguments)]
 pub fn render_ortho_elevations_png(
     world: &World,
     bounds: [i32; 6],
-    front_axis: &str,
-    width: u32,
-    height: u32,
-    time_of_day: &str,
-    overlay_grid: bool,
-    overlay_axes: bool,
+    opts: &OrthoElevationOpts<'_>,
 ) -> (Vec<u8>, serde_json::Value) {
+    let OrthoElevationOpts {
+        front_axis,
+        width,
+        height,
+        time_of_day,
+        overlay_grid,
+        overlay_axes,
+    } = *opts;
     let pw = (width / 2).clamp(240, 960);
     let ph = (height / 2).clamp(160, 540);
     let aspect = pw as f32 / ph as f32;
@@ -1736,7 +1680,7 @@ pub fn render_ortho_elevations_png(
     let mut canvas: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::new(full_w, full_h);
     for (idx, &(vname, tag, ox, oy)) in specs.iter().enumerate() {
         let (cam, look, neg_oh, max_d) = camera_for_named_view(norm_b, vname, front_axis, true, 45.0, aspect);
-        let png = render_camera_png(world, cam, look, neg_oh, pw, ph, max_d, time_of_day, None);
+        let png = render_camera_png(world, &CameraView::new(cam, look, neg_oh, [pw, ph], max_d, time_of_day, None));
         if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
             let mut rgba = im.to_rgba8();
             if overlay_grid {
@@ -1746,7 +1690,7 @@ pub fn render_ortho_elevations_png(
                 let b_arg = if idx == 0 { Some(norm_b) } else { None };
                 crate::vision::overlay_camera_axes_hud(&mut rgba, cam, look, b_arg, None);
             }
-            crate::vision::draw_text_badge(&mut rgba, 8, 8, tag, 1, [125, 245, 255], [10, 16, 28], 0.84);
+            crate::vision::draw_text_badge(&mut rgba, [8, 8], tag, 1, [125, 245, 255], [10, 16, 28], 0.84);
             for y in 0..ph.min(rgba.height()) {
                 for x in 0..pw.min(rgba.width()) {
                     canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1964,17 +1908,12 @@ fn is_occluded_by_world(world: &World, cam: [f32; 3], target: [f32; 3]) -> bool 
 
 /// Composite 3D-projected MC 1.21.11 Display Entities (`block_display`, `text_display`, `item_display`)
 /// over either GPU or CPU raycast PNG captures with true block RGB lookup, voxel occlusion & crisp 5x7 glyphs!
-#[allow(clippy::too_many_arguments)]
 fn composite_display_entities_overlay(
     png_bytes: Vec<u8>,
     world: &World,
-    cam: [f32; 3],
-    look_at: [f32; 3],
-    fov_deg: f32,
-    w: u32,
-    h: u32,
-    max_dist: f32,
+    view: &CameraView<'_>,
 ) -> Vec<u8> {
+    let CameraView { cam, look_at, fov_deg, width: w, height: h, max_dist, .. } = *view;
     let mut img = match crate::io_guard::decode_image_standard(&png_bytes) {
         Ok(im) => im.to_rgba8(),
         Err(_) => return png_bytes,
@@ -2198,17 +2137,11 @@ fn composite_display_entities_overlay(
 
 /// Fast 2-level empty-skipping Rayon DDA primary-hit Z-buffer sampler (works identically for Perspective & True Ortho!).
 /// Returns `grid_w * grid_h` cells of `Option<([ix, iy, iz], block_state_id)>` in ~2ms for 3D visual-diff unprojection!
-#[allow(clippy::too_many_arguments)]
 pub fn sample_camera_depth_grid(
     world: &World,
-    cam: [f32; 3],
-    look_at: [f32; 3],
-    fov_deg: f32,
-    grid_w: u32,
-    grid_h: u32,
-    max_dist: f32,
-    clip_y: Option<i32>,
+    view: &CameraView<'_>,
 ) -> Vec<Option<([i32; 3], u16)>> {
+    let CameraView { cam, look_at, fov_deg, width: grid_w, height: grid_h, max_dist, clip_y, .. } = *view;
     let w = grid_w.clamp(16, 256);
     let h = grid_h.clamp(12, 192);
     let max_dist = max_dist.clamp(64.0, 16000.0);
@@ -2781,17 +2714,16 @@ fn eval_single_block_ray(
     [acc_rgb[0], acc_rgb[1], acc_rgb[2], acc_a.clamp(0.0, 1.0)]
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_single_block_tile_rgba(
     palette: &crate::palette::Palette,
     vis_opt: Option<&crate::palette::BlockVisual>,
-    is_air: bool,
-    is_missing: bool,
+    state_flags: (bool, bool),
     tile_size: u32,
     view_from_dir: [f32; 3],
     ortho: bool,
     ssaa: u32,
 ) -> Vec<u8> {
+    let (is_air, is_missing) = state_flags;
     let sz = tile_size.clamp(64, 512);
     if is_air {
         return vec![0u8; (sz * sz * 4) as usize];
@@ -2954,8 +2886,7 @@ pub fn render_block_states_preview(
             let rgba = render_single_block_tile_rgba(
                 palette_ref,
                 vis_opt.as_ref(),
-                is_air,
-                is_missing,
+                (is_air, is_missing),
                 sz,
                 view_from_dir,
                 ortho,
@@ -3153,7 +3084,7 @@ pub fn compose_block_states_contact_sheet(
         } else {
             [125, 211, 252]
         };
-        crate::vision::draw_text_badge(&mut img, (x0 + 6) as i32, (y0 + 6) as i32, &idx_tag, 1, idx_fg, [10, 14, 24], 0.86);
+        crate::vision::draw_text_badge(&mut img, [(x0 + 6) as i32, (y0 + 6) as i32], &idx_tag, 1, idx_fg, [10, 14, 24], 0.86);
 
         // Top-right trait badge (MISSING / AIR / MOD 3D / MOD)
         let trait_tag = if !item.is_known {
@@ -3170,7 +3101,7 @@ pub fn compose_block_states_contact_sheet(
         if let Some((tt, tfg, tbg)) = trait_tag {
             let tw = (tt.len() as u32) * 6 + 10;
             if cell_w > tw + 8 {
-                crate::vision::draw_text_badge(&mut img, (x0 + cell_w - tw - 6) as i32, (y0 + 6) as i32, tt, 1, tfg, tbg, 0.88);
+                crate::vision::draw_text_badge(&mut img, [(x0 + cell_w - tw - 6) as i32, (y0 + 6) as i32], tt, 1, tfg, tbg, 0.88);
             }
         }
 
@@ -3222,14 +3153,7 @@ mod preview_tests {
         cfg.transparent_bg = true;
         let rgba = render_camera_rgba_ex(
             &world,
-            [3.5, 66.5, 3.5],
-            [0.5, 64.5, 0.5],
-            -1.4,
-            160,
-            160,
-            64.0,
-            "day",
-            None,
+            &CameraView::new([3.5, 66.5, 3.5], [0.5, 64.5, 0.5], -1.4, [160, 160], 64.0, "day", None),
             &cfg,
             None,
         );

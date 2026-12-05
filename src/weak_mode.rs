@@ -1626,7 +1626,18 @@ mod tests {
         let _ = crate::botanical::build_custom_tree_with_report(&mut w, &json!({
             "x": -11, "y": 64, "z": 10, "species": "cherry", "h": 10, "seed": 77
         }));
-        let _ = crate::resolve::resolve_world_v1010(&mut w, None, true, true, true, true, true, "spruce_planks");
+        let _ = crate::resolve::resolve_world_v1010(
+            &mut w,
+            &crate::resolve::ResolveOpts {
+                bounds: None,
+                auto_stairs: true,
+                auto_waterlog: true,
+                auto_leaves: true,
+                auto_seal_roof: true,
+                auto_seal_seams: true,
+                seal_block: "spruce_planks",
+            },
+        );
         let _ = op_inspect_region(&mut w, &json!({ "mode": "audit_floating", "auto_remove_max_size": 12 }));
 
         // Verify courtyard_wall did NOT inject any medieval iron_bars or stone_brick_wall!

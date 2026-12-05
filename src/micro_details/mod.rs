@@ -13,6 +13,22 @@
 //! - `rotate_y` / `mirror_x` / `mirror_z` / `auto_ground` / MC `1.20.1..26.3` version canonicalization / atomic Undo
 //! - Crisp GPU-accelerated 2x2 / 3x3 numbered Contact Sheet PNG preview BEFORE placement!
 
+macro_rules! make_recipe {
+    ($id:expr, $name_zh:expr, $name_en:expr, $tree_path:expr, $scale:expr, $styles:expr, $desc_zh:expr, $remap_hints:expr, $raw_voxels:expr $(,)?) => {
+        build_recipe(RawRecipeSpec {
+            id: $id,
+            name_zh: $name_zh,
+            name_en: $name_en,
+            tree_path: $tree_path,
+            scale: $scale,
+            styles: $styles,
+            desc_zh: $desc_zh,
+            remap_hints: $remap_hints,
+            raw_voxels: $raw_voxels,
+        })
+    };
+}
+
 mod cluster_perturb;
 pub use cluster_perturb::*;
 mod catalog_data;
@@ -346,18 +362,30 @@ fn default_anchor_for_mount(mount: &str, w: i32, h: i32, d: i32) -> [i32; 3] {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn make_recipe(
-    id: &str,
-    name_zh: &str,
-    name_en: &str,
-    tree_path: &str,
-    scale: &str,
-    styles: &[&str],
-    desc_zh: &str,
-    remap_hints: &[&str],
-    raw_voxels: &[(i32, i32, i32, &str)],
-) -> MicroDetailRecipe {
+struct RawRecipeSpec<'a> {
+    id: &'a str,
+    name_zh: &'a str,
+    name_en: &'a str,
+    tree_path: &'a str,
+    scale: &'a str,
+    styles: &'a [&'a str],
+    desc_zh: &'a str,
+    remap_hints: &'a [&'a str],
+    raw_voxels: &'a [(i32, i32, i32, &'a str)],
+}
+
+fn build_recipe(spec: RawRecipeSpec<'_>) -> MicroDetailRecipe {
+    let RawRecipeSpec {
+        id,
+        name_zh,
+        name_en,
+        tree_path,
+        scale,
+        styles,
+        desc_zh,
+        remap_hints,
+        raw_voxels,
+    } = spec;
     let mut mnx = i32::MAX;
     let mut mny = i32::MAX;
     let mut mnz = i32::MAX;
@@ -513,7 +541,6 @@ fn enrich_atom_metadata(r: &mut MicroDetailRecipe) {
 
 /// Optional user/community JSON pack file (`assets/builtin_details_pack.json` or `<root>/library/custom_details.json`)
 /// hot-loaded into the Level-2 tree & vector search with per-entry fault tolerance!
-#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CustomDetailsFile {
     #[serde(default)]
@@ -1014,7 +1041,6 @@ fn run_detail_pass<'a>(
 
 /// Level-2 Multi-Level Hierarchical Tree + Fuzzy Fallbacks + Scale/Style/Mount/Size Search
 /// over built-in + `assets/builtin_details_pack.json` + hot-loaded `custom_details.json`!
-#[allow(dead_code)]
 pub fn search_detail_tree(params: &DetailSearchParams) -> Value {
     let all = all_detail_recipes(Path::new("library"));
     search_detail_tree_over(&all, params)
@@ -1197,20 +1223,30 @@ pub fn search_detail_tree_over(all: &[MicroDetailRecipe], params: &DetailSearchP
     resp
 }
 
+pub struct DetailBlueprint<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub voxels: &'a [DetailVoxel],
+    pub size: [i32; 3],
+    pub anchor: [i32; 3],
+}
+
 /// Place a MicroDetailRecipe (or custom voxel list from `assemble_detail` / `discover_combos`) into `world`
 /// with full `palette_remap`, `rotate_y`, `mirror_x/z`, mount-aware `auto_ground` (`floor | ceiling | wall`),
 /// MC version canonicalization, transparent `remapped_fallbacks` reporting, and atomic Undo!
-#[allow(clippy::too_many_arguments)]
 pub fn place_detail_voxels(
     world: &mut World,
-    detail_id: &str,
-    detail_name: &str,
-    voxels: &[DetailVoxel],
-    size: [i32; 3],
-    anchor: [i32; 3],
+    bp: &DetailBlueprint<'_>,
     targets: &[(i32, i32, i32, i32)], // (wx, wy, wz, extra_rotate_y)
     opts: &PlaceDetailOptions,
 ) -> Result<(PlaceDetailReport, HashSet<(i32, i32)>), String> {
+    let DetailBlueprint {
+        id: detail_id,
+        name: detail_name,
+        voxels,
+        size,
+        anchor,
+    } = *bp;
     if voxels.is_empty() {
         return Err("Detail voxel list is empty".into());
     }
@@ -1561,18 +1597,31 @@ pub fn build_grand_subvoxel_handoff(query: &str, scale: &str, max_size: Option<[
 /// - Survival gravity anti-collapse guard (hard-forbids gravity blocks in non-floor/upper/hanging/wall slots)
 /// - MC multi-version compatibility filtering (`mc_version`)
 /// - Executable grand-scale / >4-block `subvoxel_handoff` guidance
-#[allow(clippy::too_many_arguments)]
+pub struct AssembleDetailOpts<'a> {
+    pub query: &'a str,
+    pub scale: &'a str,
+    pub color_hint: Option<&'a str>,
+    pub explicit_slots: &'a [String],
+    pub count: usize,
+    pub seed: u64,
+    pub mc_version: Option<McVersion>,
+    pub max_size: Option<[i32; 3]>,
+}
+
 pub fn assemble_detail_candidates(
     idx: &AffordanceIndex,
-    query: &str,
-    scale: &str,
-    color_hint: Option<&str>,
-    explicit_slots: &[String],
-    count: usize,
-    seed: u64,
-    mc_version: Option<McVersion>,
-    max_size: Option<[i32; 3]>,
+    opts: &AssembleDetailOpts<'_>,
 ) -> (Vec<MicroDetailRecipe>, Value) {
+    let AssembleDetailOpts {
+        query,
+        scale,
+        color_hint,
+        explicit_slots,
+        count,
+        seed,
+        mc_version,
+        max_size,
+    } = *opts;
     let ql = query.trim().to_lowercase();
     let sc = if scale.trim().is_empty() { "micro" } else { scale.trim() };
     let target_n = count.clamp(1, 9);
@@ -1991,7 +2040,7 @@ pub fn assemble_detail_candidates(
         }
         let cid = format!("assembled_{}_{}", archetype_name, candidates.len() + 1);
         let raw_refs: Vec<(i32, i32, i32, &str)> = vox.iter().map(|(x, y, z, s)| (*x, *y, *z, s.as_str())).collect();
-        let rec = make_recipe(
+        let rec = make_recipe!(
             &cid,
             &format!("装配方案 #{}: {}", candidates.len() + 1, part_names.join(" + ")),
             &format!("Assembled #{} ({})", candidates.len() + 1, archetype_name),
@@ -2164,7 +2213,7 @@ pub fn discover_constrained_combos(
         }
         let cid = format!("discovered_{}_{}", m, out.len() + 1);
         let refs: Vec<(i32, i32, i32, &str)> = vox.iter().map(|(x, y, z, s)| (*x, *y, *z, s.as_str())).collect();
-        out.push(make_recipe(
+        out.push(make_recipe!(
             &cid,
             &format!("受约束异形组合 #{}: {}", out.len() + 1, names.join(" + ")),
             &format!("Discovered Combo #{} ({})", out.len() + 1, m),
@@ -2323,23 +2372,17 @@ pub fn render_details_contact_sheet(
             }
         };
 
+        let detail_view = crate::gpu::CameraView::new(cam, [cx, cy, cz], 42.0, [cell, cell], (dist * 4.0).max(48.0), "day", None);
         // Prefer GPU Vanilla 2x RGSS SSAA (ultra-crisp sub-blocks!), fallback to CPU raycaster
         let tile_rgba: Option<ImageBuffer<Rgba<u8>, Vec<u8>>> = crate::gpu::gpu_render_camera_rgba_ex(
             &staging,
-            cam,
-            [cx, cy, cz],
-            42.0,
-            cell,
-            cell,
-            (dist * 4.0).max(48.0),
-            "day",
-            None,
+            &detail_view,
             &crate::gpu::RenderSettings::vanilla(),
             None,
         )
         .and_then(|raw| ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(cell, cell, raw))
         .or_else(|| {
-            let png = render_camera_png(&staging, cam, [cx, cy, cz], 42.0, cell, cell, (dist * 4.0).max(48.0), "day", None);
+            let png = render_camera_png(&staging, &detail_view);
             crate::io_guard::decode_image_standard(&png).ok().map(|im| im.to_rgba8())
         });
 
@@ -2566,11 +2609,13 @@ mod tests {
         };
         let (rep, _) = place_detail_voxels(
             &mut world,
-            &rec.id,
-            &rec.name_zh,
-            &rec.voxels,
-            rec.size,
-            rec.anchor,
+            &DetailBlueprint {
+                id: &rec.id,
+                name: &rec.name_zh,
+                voxels: &rec.voxels,
+                size: rec.size,
+                anchor: rec.anchor,
+            },
             &[(10, 64, 10, 0)],
             &opts,
         )
@@ -2587,7 +2632,10 @@ mod tests {
         // 4. Reverse slot-assembly & constrained discovery using Level-1 tree
         let mods = ModRegistry::init(assets.clone(), tmp_mods.clone());
         let aff = get_or_build_index(&mods, &assets, &tmp_lib);
-        let (assembled, _) = assemble_detail_candidates(&aff, "victorian copper streetlamp", "standard", None, &[], 4, 42, None, None);
+        let (assembled, _) = assemble_detail_candidates(
+            &aff,
+            &AssembleDetailOpts { query: "victorian copper streetlamp", scale: "standard", color_hint: None, explicit_slots: &[], count: 4, seed: 42, mc_version: None, max_size: None },
+        );
         assert!(assembled.len() >= 3, "Expected >=3 assembled streetlamp candidates, got {}", assembled.len());
 
         let discovered = discover_constrained_combos(&aff, "vertical_stack", Some("stone"), 4, 7, None);
@@ -2629,7 +2677,10 @@ mod tests {
                 }
             }
         }
-        let (hang_assembled, _) = assemble_detail_candidates(&aff, "hanging chandelier", "micro", None, &[], 6, 99, None, None);
+        let (hang_assembled, _) = assemble_detail_candidates(
+            &aff,
+            &AssembleDetailOpts { query: "hanging chandelier", scale: "micro", color_hint: None, explicit_slots: &[], count: 6, seed: 99, mc_version: None, max_size: None },
+        );
         for rec in &hang_assembled {
             for v in &rec.voxels {
                 assert!(!block_has_gravity(&v.block), "Gravity block '{}' forbidden in hanging chandelier", v.block);
@@ -2637,7 +2688,10 @@ mod tests {
         }
 
         // Item 4: MC 1.20.1 compatibility in assemble_detail & discover_combos!
-        let (v120_assembled, _) = assemble_detail_candidates(&aff, "industrial balustrade", "standard", None, &[], 6, 7, Some(McVersion::V1_20_1), None);
+        let (v120_assembled, _) = assemble_detail_candidates(
+            &aff,
+            &AssembleDetailOpts { query: "industrial balustrade", scale: "standard", color_hint: None, explicit_slots: &[], count: 6, seed: 7, mc_version: Some(McVersion::V1_20_1), max_size: None },
+        );
         for rec in &v120_assembled {
             for v in &rec.voxels {
                 assert!(
@@ -2660,11 +2714,17 @@ mod tests {
             ("wheeled handcart", "wheeled_cart_chassis"),
         ];
         for (q, expected_arch) in topo_cases {
-            let (cands, meta) = assemble_detail_candidates(&aff, q, "micro", None, &[], 2, 11, None, None);
+            let (cands, meta) = assemble_detail_candidates(
+                &aff,
+                &AssembleDetailOpts { query: q, scale: "micro", color_hint: None, explicit_slots: &[], count: 2, seed: 11, mc_version: None, max_size: None },
+            );
             assert_eq!(meta["archetype"], expected_arch, "Query '{}' mapped to wrong archetype", q);
             assert!(!cands.is_empty());
         }
-        let (_, grand_meta) = assemble_detail_candidates(&aff, "cathedral gothic arch", "grand", None, &[], 2, 5, None, Some([7, 9, 3]));
+        let (_, grand_meta) = assemble_detail_candidates(
+            &aff,
+            &AssembleDetailOpts { query: "cathedral gothic arch", scale: "grand", color_hint: None, explicit_slots: &[], count: 2, seed: 5, mc_version: None, max_size: Some([7, 9, 3]) },
+        );
         assert!(
             grand_meta.get("subvoxel_handoff").is_some(),
             "Expected executable subvoxel_handoff for grand/>4-block assembly"
@@ -2693,11 +2753,13 @@ mod tests {
         assert_eq!(pendant.mount, "ceiling");
         let (ceil_rep, _) = place_detail_voxels(
             &mut world,
-            &pendant.id,
-            &pendant.name_zh,
-            &pendant.voxels,
-            pendant.size,
-            pendant.anchor,
+            &DetailBlueprint {
+                id: &pendant.id,
+                name: &pendant.name_zh,
+                voxels: &pendant.voxels,
+                size: pendant.size,
+                anchor: pendant.anchor,
+            },
             &[(5, 63, 13, 0)],
             &PlaceDetailOptions {
                 auto_ground: true,
@@ -2718,11 +2780,13 @@ mod tests {
         assert_eq!(sconce.mount, "wall");
         let (wall_rep, _) = place_detail_voxels(
             &mut world,
-            &sconce.id,
-            &sconce.name_zh,
-            &sconce.voxels,
-            sconce.size,
-            sconce.anchor,
+            &DetailBlueprint {
+                id: &sconce.id,
+                name: &sconce.name_zh,
+                voxels: &sconce.voxels,
+                size: sconce.size,
+                anchor: sconce.anchor,
+            },
             &[(5, 64, 12, 0)],
             &PlaceDetailOptions {
                 auto_ground: true,
@@ -2744,11 +2808,13 @@ mod tests {
         bad_remap.insert("wood:spruce".to_string(), "quartz".to_string());
         let (fb_rep, _) = place_detail_voxels(
             &mut world,
-            &lamp.id,
-            &lamp.name_zh,
-            &lamp.voxels,
-            lamp.size,
-            lamp.anchor,
+            &DetailBlueprint {
+                id: &lamp.id,
+                name: &lamp.name_zh,
+                voxels: &lamp.voxels,
+                size: lamp.size,
+                anchor: lamp.anchor,
+            },
             &[(2, 61, 14, 0)],
             &PlaceDetailOptions {
                 palette_remap: bad_remap,

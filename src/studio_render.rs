@@ -639,20 +639,34 @@ fn write_phase_subtitles_ass(
     Ok(full_p)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn spawn_ffmpeg_pipe(
-    ffmpeg: &Path,
-    encoder: &str,
+struct FfmpegPipeSpec<'a> {
+    ffmpeg: &'a Path,
+    encoder: &'a str,
     w: u32,
     h: u32,
     fps: u32,
     duration_sec: f32,
-    exports_dir: &Path,
-    out_path: &Path,
-    ass_rel: Option<&str>,
-    bgm_path: Option<&Path>,
+    exports_dir: &'a Path,
+    out_path: &'a Path,
+    ass_rel: Option<&'a str>,
+    bgm_path: Option<&'a Path>,
     bgm_volume: f32,
-) -> Result<std::process::Child, String> {
+}
+
+fn spawn_ffmpeg_pipe(spec: &FfmpegPipeSpec<'_>) -> Result<std::process::Child, String> {
+    let FfmpegPipeSpec {
+        ffmpeg,
+        encoder,
+        w,
+        h,
+        fps,
+        duration_sec,
+        exports_dir,
+        out_path,
+        ass_rel,
+        bgm_path,
+        bgm_volume,
+    } = *spec;
     let mut cmd = Command::new(ffmpeg);
     cmd.current_dir(exports_dir);
     cmd.args([
@@ -1116,14 +1130,7 @@ pub fn execute_studio_render(
 
         let mut rgba = render_camera_rgba_ex(
             &scratch,
-            cam,
-            look_at,
-            req.fov_deg,
-            w,
-            h,
-            rig.max_dist,
-            &req.time_of_day,
-            None,
+            &crate::raycast::CameraView::new(cam, look_at, req.fov_deg, [w, h], rig.max_dist, &req.time_of_day, None),
             &settings,
             Some(&mut progress_cb),
         );
@@ -1322,19 +1329,19 @@ pub fn execute_studio_render(
 
     // Open output sink: hardware/software ffmpeg MP4 pipe OR fallback PNG ZIP sequence!
     let mut ff_child: Option<std::process::Child> = if let Some(ref ff) = ffmpeg_opt {
-        Some(spawn_ffmpeg_pipe(
-            ff,
-            &encoder_name,
+        Some(spawn_ffmpeg_pipe(&FfmpegPipeSpec {
+            ffmpeg: ff,
+            encoder: &encoder_name,
             w,
             h,
             fps,
             duration_sec,
             exports_dir,
-            &out_path,
-            ass_rel_name.as_deref(),
-            bgm_pb.as_deref(),
-            req.bgm_volume,
-        )?)
+            out_path: &out_path,
+            ass_rel: ass_rel_name.as_deref(),
+            bgm_path: bgm_pb.as_deref(),
+            bgm_volume: req.bgm_volume,
+        })?)
     } else {
         None
     };
@@ -1412,14 +1419,7 @@ pub fn execute_studio_render(
 
         let mut rgba = render_camera_rgba_ex(
             &scratch,
-            frame_cam,
-            frame_look,
-            frame_fov,
-            w,
-            h,
-            rig.max_dist,
-            &req.time_of_day,
-            frame_clip_y,
+            &crate::raycast::CameraView::new(frame_cam, frame_look, frame_fov, [w, h], rig.max_dist, &req.time_of_day, frame_clip_y),
             &settings,
             None,
         );
@@ -1722,22 +1722,22 @@ mod tests {
             let cam_hero = [18.0, 72.5, 22.0];
             let look_hero = [0.0, 69.5, -2.0];
             // A) Standard Sunset (before)
-            let std_png = crate::raycast::render_camera_png(&scene, cam_hero, look_hero, 48.0, 1280, 720, 400.0, "sunset", None);
+            let std_png = crate::raycast::render_camera_png(&scene, &crate::raycast::CameraView::new(cam_hero, look_hero, 48.0, [1280, 720], 400.0, "sunset", None));
             fs::write(vdir.join("01_standard_sunset.png"), &std_png).unwrap();
             // B) Cinematic Sunset (2x SSAA, volumetric god rays, soft shadows, water reflections, warm GI)
             let cin_cfg = RenderSettings::cinematic();
-            let cin_sun = crate::raycast::render_camera_png_ex(&scene, cam_hero, look_hero, 48.0, 1280, 720, 400.0, "sunset", None, &cin_cfg, None);
+            let cin_sun = crate::raycast::render_camera_png_ex(&scene, &crate::raycast::CameraView::new(cam_hero, look_hero, 48.0, [1280, 720], 400.0, "sunset", None), &cin_cfg, None);
             fs::write(vdir.join("02_cinematic_sunset.png"), &cin_sun).unwrap();
             // C) Cinematic Bright Day
-            let cin_day = crate::raycast::render_camera_png_ex(&scene, cam_hero, look_hero, 48.0, 1280, 720, 400.0, "day", None, &cin_cfg, None);
+            let cin_day = crate::raycast::render_camera_png_ex(&scene, &crate::raycast::CameraView::new(cam_hero, look_hero, 48.0, [1280, 720], 400.0, "day", None), &cin_cfg, None);
             fs::write(vdir.join("03_cinematic_day.png"), &cin_day).unwrap();
             // D) Cinematic Warm Lantern Night (with True Pre-ACES HDR Bloom!)
-            let cin_night = crate::raycast::render_camera_png_ex(&scene, cam_hero, look_hero, 48.0, 1280, 720, 400.0, "night", None, &cin_cfg, None);
+            let cin_night = crate::raycast::render_camera_png_ex(&scene, &crate::raycast::CameraView::new(cam_hero, look_hero, 48.0, [1280, 720], 400.0, "night", None), &cin_cfg, None);
             fs::write(vdir.join("04_cinematic_night.png"), &cin_night).unwrap();
             // E) Backlit Tyndall God Rays shot looking across the canal & colonnade toward the low golden sun!
             let mut gr_cfg = RenderSettings::cinematic();
             gr_cfg.fog_density = 1.45;
-            let cin_godrays = crate::raycast::render_camera_png_ex(&scene, [-14.0, 67.2, -12.0], [3.0, 69.5, 4.0], 54.0, 1280, 720, 400.0, "sunset", None, &gr_cfg, None);
+            let cin_godrays = crate::raycast::render_camera_png_ex(&scene, &crate::raycast::CameraView::new([-14.0, 67.2, -12.0], [3.0, 69.5, 4.0], 54.0, [1280, 720], 400.0, "sunset", None), &gr_cfg, None);
             fs::write(vdir.join("06_cinematic_godrays.png"), &cin_godrays).unwrap();
             // F) Pro Max Night HDR Bloom (0.85) + Cinema Corner Watermark Pill!
             let wm_req = StudioRenderRequest {

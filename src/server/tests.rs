@@ -1,6 +1,8 @@
 use super::*;
 use super::api_mcp_ws::extract_audit_markers;
 use super::security::request_has_valid_token;
+use axum::http::{header, HeaderMap, HeaderValue};
+use serde_json::Value;
 
 #[cfg(test)]
 mod config_tests {
@@ -133,6 +135,9 @@ mod brush_tests {
             tcp_port: 0,
             allow_remote,
             auth_token,
+            audit_log: Arc::new(crate::audit_log::AuditLogger::new(tmp.join("audit.jsonl"))),
+            http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(DEFAULT_HTTP_MAX_CONCURRENT)),
+            http_rate_limiter: Arc::new(parking_lot::Mutex::new(HttpRateLimiter::for_mode(allow_remote))),
         })
     }
 
@@ -357,6 +362,9 @@ mod brush_tests {
             tcp_port: 0,
             allow_remote: false,
             auth_token: None,
+            audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
+            http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(DEFAULT_HTTP_MAX_CONCURRENT)),
+            http_rate_limiter: Arc::new(parking_lot::Mutex::new(HttpRateLimiter::for_mode(false))),
         });
         let app = build_router(st.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -486,6 +494,126 @@ mod brush_tests {
         let (st4, j4) = parse_http_json(&r4);
         assert_eq!(st4, 200);
         assert_eq!(j4["atlas"]["is_fallback"], json!(false), "GET /api/info must reflect loaded client JAR: {}", j4["atlas"]);
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_http_rate_limit_concurrency_semaphore_audit_log_and_confined_local_path() {
+        let tmp = std::env::temp_dir().join(format!(
+            "ouranix_ops_hardening_{}_{}",
+            std::process::id(),
+            now_unix()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let mods = Arc::new(parking_lot::RwLock::new(
+            crate::mods::ModRegistry::init_with_auto_mc_jar(assets.clone(), tmp.join("mods"), false),
+        ));
+        let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            tmp.join("library"),
+            assets.clone(),
+            None,
+        )));
+        let wf = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+        let audit_path = tmp.join("audit.jsonl");
+
+        // Tight rate limit (burst=4, refill=0.05/s) + tight concurrency semaphore (1 permit) for deterministic testing
+        let sem = Arc::new(tokio::sync::Semaphore::new(1));
+        let st = Arc::new(AppState {
+            workflows: wf,
+            mods,
+            library: lib,
+            prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+            user_config: Arc::new(parking_lot::RwLock::new(OuranixUserConfig::default())),
+            config_path: tmp.join("ouranix_config.json"),
+            sse_sessions: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            studio_jobs: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            assets_dir: assets,
+            exports_dir: tmp.join("exports"),
+            web_dir: root.join("web"),
+            port: 0,
+            tcp_port: 0,
+            allow_remote: false,
+            auth_token: None,
+            audit_log: Arc::new(crate::audit_log::AuditLogger::new(audit_path.clone())),
+            http_inflight_sem: sem.clone(),
+            http_rate_limiter: Arc::new(parking_lot::Mutex::new(HttpRateLimiter::new(0.05, 4.0))),
+        });
+
+        let app = build_router(st.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        // 1. Confined local_path rejection over HTTP (/api/mods/import & /api/resource_pack/upload)
+        let r_mod = send_raw_http(
+            addr,
+            "POST /api/mods/import?local_path=..%2Fescape.jar HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(r_mod.starts_with("HTTP/1.1 400"), "Traversal mod local_path must be 400: {}", r_mod);
+
+        let r_rp = send_raw_http(
+            addr,
+            "POST /api/resource_pack/upload?local_path=..%2Fescape.zip HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(r_rp.starts_with("HTTP/1.1 400"), "Traversal resource_pack local_path must be 400: {}", r_rp);
+
+        // 2. HTTP concurrency Semaphore saturation -> 503 Service Unavailable + Retry-After: 1
+        let held_permit = sem.clone().try_acquire_owned().expect("Must acquire sole permit");
+        let r_busy = send_raw_http(
+            addr,
+            "GET /api/info HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(r_busy.starts_with("HTTP/1.1 503"), "Saturated concurrency semaphore must return 503: {}", r_busy);
+        assert!(r_busy.to_ascii_lowercase().contains("retry-after: 1"), "503 must include Retry-After: {}", r_busy);
+        drop(held_permit);
+
+        // 3. After releasing permit, request succeeds (4th burst token), then 5th request hits 429 Too Many Requests
+        let r_ok = send_raw_http(
+            addr,
+            "GET /api/info HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(r_ok.starts_with("HTTP/1.1 200"), "Request after permit release must return 200: {}", r_ok);
+
+        let r_429 = send_raw_http(
+            addr,
+            "GET /api/info HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(r_429.starts_with("HTTP/1.1 429"), "Exhausted rate limiter must return 429: {}", r_429);
+        assert!(r_429.to_ascii_lowercase().contains("retry-after:"), "429 must include Retry-After: {}", r_429);
+
+        // 4. MCP tool call writes structured audit record with secret redaction
+        let _ = crate::mcp::execute_tool(
+            st.clone(),
+            "ouranix_list_worlds",
+            &json!({ "agent_id": "audit-agent", "secret_token": "leak-me-not" }),
+            None,
+        )
+        .await
+        .unwrap();
+
+        // 5. Inspect audit.jsonl: verify HTTP mutating + busy + rate_limited + MCP tool call!
+        let audit_raw = fs::read_to_string(&audit_path).expect("audit.jsonl must be created");
+        assert!(!audit_raw.contains("leak-me-not"), "MCP secret args must be redacted in audit.jsonl");
+        let entries: Vec<Value> = audit_raw
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(l).expect("Valid JSONL line"))
+            .collect();
+        assert!(entries.iter().any(|e| e["channel"] == "http" && e["op"] == "POST /api/mods/import" && e["status"] == "error"));
+        assert!(entries.iter().any(|e| e["channel"] == "http" && e["op"] == "POST /api/resource_pack/upload" && e["status"] == "error"));
+        assert!(entries.iter().any(|e| e["channel"] == "http" && e["status"] == "busy"));
+        assert!(entries.iter().any(|e| e["channel"] == "http" && e["status"] == "rate_limited"));
+        assert!(entries.iter().any(|e| e["channel"] == "mcp" && e["actor"] == "audit-agent" && e["op"] == "ouranix_list_worlds" && e["status"] == "ok" && e["args_summary"]["secret_token"] == "[REDACTED]"));
 
         srv.abort();
         let _ = fs::remove_dir_all(&tmp);

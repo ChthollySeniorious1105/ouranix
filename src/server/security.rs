@@ -1,38 +1,106 @@
-#![allow(unused_imports)]
-use crate::export_mca::{
-    export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
-    patch_world_mc_inplace,
-};
-use crate::import_world::{
-    apply_parsed_ovox, apply_parsed_schematic, inspect_schematic_header, parse_ovox_bytes,
-    parse_schematic_bytes_offlock, ImportOptions,
-};
-use crate::mapart::{build_mapart_in_world, preview_mapart, MapArtConfig};
-use crate::mc_version::{normalize_mod_loader, McVersion};
-use crate::mcp::{execute_tool, handle_mcp_payload_with_profile};
-use crate::mesher::{mesh_chunks_parallel, mesh_lod_superchunk_binary, render_minimap_png};
-use crate::projects::{now_unix, sanitize_world_id, WorkflowEntry, WorkflowManager};
-use crate::resolve::resolve_world;
-use axum::body::Bytes;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, Request, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
-use axum::middleware::{self, Next};
-use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
-use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{delete, get, post};
-use axum::{Json, Router};
-use futures_util::{FutureExt, SinkExt, StreamExt};
-use rayon::prelude::*;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
-use std::convert::Infallible;
-use std::fs;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use crate::audit_log::{now_unix_ms, sanitize_query_for_audit, AuditRecord};
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use futures_util::FutureExt;
+use serde_json::json;
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Instant;
 use super::AppState;
+
+/// Default maximum concurrent in-flight HTTP requests on `/api/*`, `/mcp`, `/sse`, `/messages`
+/// (matches Pure-TCP `MAX_TCP_CONNECTIONS = 64`).
+pub const DEFAULT_HTTP_MAX_CONCURRENT: usize = 64;
+/// Default token-bucket rate limit in local-only mode (high enough that Studio parallel chunk
+/// fetches never throttle while still bounding runaway scripts).
+pub const DEFAULT_HTTP_RATE_LOCAL_RPS: f64 = 240.0;
+pub const DEFAULT_HTTP_RATE_LOCAL_BURST: f64 = 480.0;
+/// Tighter token-bucket rate limit when `--allow-remote` is enabled.
+pub const DEFAULT_HTTP_RATE_REMOTE_RPS: f64 = 60.0;
+pub const DEFAULT_HTTP_RATE_REMOTE_BURST: f64 = 120.0;
+const MAX_RATE_BUCKETS: usize = 1024;
+
+#[derive(Clone, Debug)]
+struct TokenBucket {
+    tokens: f64,
+    last_refill: Instant,
+}
+
+/// Bounded in-memory token-bucket rate limiter keyed by client identity.
+#[derive(Debug)]
+pub struct HttpRateLimiter {
+    refill_per_sec: f64,
+    burst: f64,
+    buckets: HashMap<String, TokenBucket>,
+}
+
+impl HttpRateLimiter {
+    pub fn new(refill_per_sec: f64, burst: f64) -> Self {
+        Self {
+            refill_per_sec: refill_per_sec.max(0.01),
+            burst: burst.max(1.0),
+            buckets: HashMap::new(),
+        }
+    }
+
+    pub fn for_mode(allow_remote: bool) -> Self {
+        if allow_remote {
+            Self::new(DEFAULT_HTTP_RATE_REMOTE_RPS, DEFAULT_HTTP_RATE_REMOTE_BURST)
+        } else {
+            Self::new(DEFAULT_HTTP_RATE_LOCAL_RPS, DEFAULT_HTTP_RATE_LOCAL_BURST)
+        }
+    }
+
+    /// Consume one token for `client_key`. Returns `Ok(())` or `Err(retry_after_secs)`.
+    pub fn check(&mut self, client_key: &str) -> Result<(), u64> {
+        let now = Instant::now();
+        if !self.buckets.contains_key(client_key) && self.buckets.len() >= MAX_RATE_BUCKETS {
+            // Evict the oldest bucket so untrusted spoofed headers cannot grow memory unboundedly.
+            if let Some(oldest_key) = self
+                .buckets
+                .iter()
+                .min_by_key(|(_, b)| b.last_refill)
+                .map(|(k, _)| k.clone())
+            {
+                self.buckets.remove(&oldest_key);
+            }
+        }
+        let b = self.buckets.entry(client_key.to_string()).or_insert_with(|| TokenBucket {
+            tokens: self.burst,
+            last_refill: now,
+        });
+        let elapsed = now.saturating_duration_since(b.last_refill).as_secs_f64();
+        b.tokens = (b.tokens + elapsed * self.refill_per_sec).min(self.burst);
+        b.last_refill = now;
+        if b.tokens >= 1.0 {
+            b.tokens -= 1.0;
+            Ok(())
+        } else {
+            let needed = (1.0 - b.tokens) / self.refill_per_sec;
+            Err(needed.ceil().max(1.0) as u64)
+        }
+    }
+}
+
+fn rate_limit_client_key(st: &AppState, headers: &HeaderMap) -> String {
+    if st.allow_remote
+        && let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
+        && let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty())
+    {
+        return first.chars().take(64).collect();
+    }
+    if let Some(sid) = headers.get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::trim).filter(|s| !s.is_empty()) {
+        return format!("mcp:{}", sid.chars().take(48).collect::<String>());
+    }
+    "local".to_string()
+}
+
+fn is_rate_and_concurrency_guarded(path: &str) -> bool {
+    path.starts_with("/api/") || path == "/mcp" || path == "/sse" || path == "/messages"
+}
 
 
 /// Extract bare hostname from a `Host` header value (handles `127.0.0.1:7860`, `localhost`, `[::1]:7860`).
@@ -180,37 +248,53 @@ pub(super) async fn security_and_cors_middleware(
     req: Request,
     next: Next,
 ) -> Response {
+    let t0 = Instant::now();
     let method = req.method().clone();
     let path = req.uri().path().to_string();
     let query = req.uri().query().map(|s| s.to_string());
     let headers = req.headers().clone();
+    let client_key = rate_limit_client_key(&st, &headers);
+    let op_label = format!("{} {}", method.as_str(), path);
 
     // 1. Host header check (prevents DNS rebinding attacks against local 127.0.0.1 engine)
     if !st.allow_remote
-        && let Some(raw_host_val) = headers.get(header::HOST) {
-            let raw_host_opt = raw_host_val.to_str().ok();
-            let is_valid_local = raw_host_opt
-                .map(|s| {
-                    let host = extract_host_name(s);
-                    !host.is_empty() && is_local_hostname(&host)
-                })
-                .unwrap_or(false);
-            if !is_valid_local {
-                let raw_disp = raw_host_opt.unwrap_or("<non-utf8>");
-                drain_small_body(req).await;
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({
-                        "ok": false,
-                        "error": format!(
-                            "Blocked non-local Host '{}'. Ouranix defaults to local-only mode (127.0.0.1 / localhost / ::1); restart with `--allow-remote` to permit remote access.",
-                            raw_disp
-                        )
-                    })),
-                )
-                    .into_response();
-            }
+        && let Some(raw_host_val) = headers.get(header::HOST)
+    {
+        let raw_host_opt = raw_host_val.to_str().ok();
+        let is_valid_local = raw_host_opt
+            .map(|s| {
+                let host = extract_host_name(s);
+                !host.is_empty() && is_local_hostname(&host)
+            })
+            .unwrap_or(false);
+        if !is_valid_local {
+            let raw_disp = raw_host_opt.unwrap_or("<non-utf8>");
+            drain_small_body(req).await;
+            st.audit_log.record(AuditRecord {
+                ts_unix_ms: now_unix_ms(),
+                channel: "http",
+                actor: client_key,
+                world_id: None,
+                op: op_label,
+                profile: None,
+                status: "blocked",
+                duration_ms: t0.elapsed().as_millis() as u64,
+                args_summary: sanitize_query_for_audit(query.as_deref()),
+                error: Some(format!("Blocked non-local Host '{}'", raw_disp)),
+            });
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({
+                    "ok": false,
+                    "error": format!(
+                        "Blocked non-local Host '{}'. Ouranix defaults to local-only mode (127.0.0.1 / localhost / ::1); restart with `--allow-remote` to permit remote access.",
+                        raw_disp
+                    )
+                })),
+            )
+                .into_response();
         }
+    }
 
     // 2. Origin header check (blocks arbitrary external websites from calling /mcp or /api/*)
     // Even with `--allow-remote`, if no `--auth-token` is set we STILL block arbitrary third-party
@@ -242,6 +326,18 @@ pub(super) async fn security_and_cors_middleware(
             } else {
                 "Restart with `--allow-remote --auth-token <SECRET>` to allow non-local origins."
             };
+            st.audit_log.record(AuditRecord {
+                ts_unix_ms: now_unix_ms(),
+                channel: "http",
+                actor: client_key,
+                world_id: None,
+                op: op_label,
+                profile: None,
+                status: "blocked",
+                duration_ms: t0.elapsed().as_millis() as u64,
+                args_summary: sanitize_query_for_audit(query.as_deref()),
+                error: Some(format!("Blocked cross-origin request from '{}'", orig_disp)),
+            });
             let mut resp = (
                 StatusCode::FORBIDDEN,
                 Json(json!({
@@ -260,57 +356,164 @@ pub(super) async fn security_and_cors_middleware(
 
     // 3. Optional `--auth-token` enforcement on protected routes (preflight OPTIONS passes cleanly)
     if let Some(ref expected_token) = st.auth_token
-        && !expected_token.is_empty() && method != Method::OPTIONS {
-            let is_public_static = path == "/"
-                || path == "/manual"
-                || path == "/studio.css"
-                || path == "/api/auth/session"
-                || path.starts_with("/js/")
-                || path.starts_with("/vendor/")
-                || path.starts_with("/assets/");
-            if is_public_static {
-                // If user visits `/?token=<SECRET>` (or `/manual?token=<SECRET>`), immediately set
-                // the HttpOnly cookie and issue a 303 redirect stripping `?token=` from the URL bar,
-                // browser history, and Referer header.
-                if (path == "/" || path == "/manual") && method == Method::GET
-                    && let Some(ref q) = query
-                        && let Some(tok) = extract_query_param(q, "token")
-                            && constant_time_eq(&tok, expected_token) {
-                                let cookie_val = format!(
-                                    "ouranix_token={}; Path=/; HttpOnly; SameSite=Lax",
-                                    tok
-                                );
-                                let mut resp = StatusCode::SEE_OTHER.into_response();
-                                if let Ok(loc) = HeaderValue::from_str(&path) {
-                                    resp.headers_mut().insert(header::LOCATION, loc);
-                                }
-                                if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
-                                    resp.headers_mut().append(header::SET_COOKIE, hv);
-                                }
-                                resp.headers_mut().insert(
-                                    header::CACHE_CONTROL,
-                                    HeaderValue::from_static("no-store"),
-                                );
-                                apply_security_headers(resp.headers_mut());
-                                return resp;
-                            }
-            } else if !request_has_valid_token(&headers, query.as_deref(), expected_token) {
+        && !expected_token.is_empty()
+        && method != Method::OPTIONS
+    {
+        let is_public_static = path == "/"
+            || path == "/manual"
+            || path == "/studio.css"
+            || path == "/api/auth/session"
+            || path.starts_with("/js/")
+            || path.starts_with("/vendor/")
+            || path.starts_with("/assets/");
+        if is_public_static {
+            // If user visits `/?token=<SECRET>` (or `/manual?token=<SECRET>`), immediately set
+            // the HttpOnly cookie and issue a 303 redirect stripping `?token=` from the URL bar,
+            // browser history, and Referer header.
+            if (path == "/" || path == "/manual")
+                && method == Method::GET
+                && let Some(ref q) = query
+                && let Some(tok) = extract_query_param(q, "token")
+                && constant_time_eq(&tok, expected_token)
+            {
+                let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", tok);
+                let mut resp = StatusCode::SEE_OTHER.into_response();
+                if let Ok(loc) = HeaderValue::from_str(&path) {
+                    resp.headers_mut().insert(header::LOCATION, loc);
+                }
+                if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
+                    resp.headers_mut().append(header::SET_COOKIE, hv);
+                }
+                resp.headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                apply_security_headers(resp.headers_mut());
+                return resp;
+            }
+        } else if !request_has_valid_token(&headers, query.as_deref(), expected_token) {
+            drain_small_body(req).await;
+            st.audit_log.record(AuditRecord {
+                ts_unix_ms: now_unix_ms(),
+                channel: "http",
+                actor: client_key,
+                world_id: None,
+                op: op_label,
+                profile: None,
+                status: "unauthorized",
+                duration_ms: t0.elapsed().as_millis() as u64,
+                args_summary: sanitize_query_for_audit(query.as_deref()),
+                error: Some("Missing or invalid Ouranix auth token".to_string()),
+            });
+            let mut resp = (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({
+                    "ok": false,
+                    "error": "Unauthorized: missing or invalid Ouranix auth token (supply `Authorization: Bearer <token>`, `X-Ouranix-Token`, or login via `POST /api/auth/session`)."
+                })),
+            )
+                .into_response();
+            apply_security_headers(resp.headers_mut());
+            return resp;
+        }
+    }
+
+    // 4. Token-bucket rate limit + bounded in-flight concurrency semaphore on API / MCP / SSE routes
+    let _inflight_permit = if is_rate_and_concurrency_guarded(&path) && method != Method::OPTIONS {
+        let rate_res = st.http_rate_limiter.lock().check(&client_key);
+        if let Err(retry_after) = rate_res {
+            drain_small_body(req).await;
+            st.audit_log.record(AuditRecord {
+                ts_unix_ms: now_unix_ms(),
+                channel: "http",
+                actor: client_key,
+                world_id: None,
+                op: op_label,
+                profile: None,
+                status: "rate_limited",
+                duration_ms: t0.elapsed().as_millis() as u64,
+                args_summary: sanitize_query_for_audit(query.as_deref()),
+                error: Some(format!("HTTP rate limit exceeded (retry_after={}s)", retry_after)),
+            });
+            let mut resp = (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({
+                    "ok": false,
+                    "error": format!("Rate limit exceeded; retry after {}s.", retry_after),
+                    "retry_after": retry_after
+                })),
+            )
+                .into_response();
+            if let Ok(hv) = HeaderValue::from_str(&retry_after.to_string()) {
+                resp.headers_mut().insert(header::RETRY_AFTER, hv);
+            }
+            apply_security_headers(resp.headers_mut());
+            return resp;
+        }
+        match st.http_inflight_sem.clone().try_acquire_owned() {
+            Ok(permit) => Some(permit),
+            Err(_) => {
                 drain_small_body(req).await;
+                st.audit_log.record(AuditRecord {
+                    ts_unix_ms: now_unix_ms(),
+                    channel: "http",
+                    actor: client_key,
+                    world_id: None,
+                    op: op_label,
+                    profile: None,
+                    status: "busy",
+                    duration_ms: t0.elapsed().as_millis() as u64,
+                    args_summary: sanitize_query_for_audit(query.as_deref()),
+                    error: Some("HTTP concurrency limit saturated".to_string()),
+                });
                 let mut resp = (
-                    StatusCode::UNAUTHORIZED,
+                    StatusCode::SERVICE_UNAVAILABLE,
                     Json(json!({
                         "ok": false,
-                        "error": "Unauthorized: missing or invalid Ouranix auth token (supply `Authorization: Bearer <token>`, `X-Ouranix-Token`, or login via `POST /api/auth/session`)."
+                        "error": "Server busy: too many concurrent HTTP requests in flight; retry shortly."
                     })),
                 )
                     .into_response();
+                resp.headers_mut()
+                    .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
                 apply_security_headers(resp.headers_mut());
                 return resp;
             }
         }
+    } else {
+        None
+    };
 
     let mut resp = next.run(req).await;
     apply_security_headers(resp.headers_mut());
+
+    // 5. Audit mutating HTTP API endpoints (`/mcp` logs per-tool inside `mcp::protocol`)
+    let is_mutating_api = path.starts_with("/api/")
+        && matches!(method, Method::POST | Method::DELETE | Method::PUT | Method::PATCH);
+    if is_mutating_api {
+        let code = resp.status().as_u16();
+        let status_label = if resp.status().is_success() { "ok" } else { "error" };
+        let world_id = query.as_deref().and_then(|q| {
+            extract_query_param(q, "world").or_else(|| extract_query_param(q, "world_id"))
+        });
+        st.audit_log.record(AuditRecord {
+            ts_unix_ms: now_unix_ms(),
+            channel: "http",
+            actor: client_key,
+            world_id,
+            op: op_label,
+            profile: None,
+            status: status_label,
+            duration_ms: t0.elapsed().as_millis() as u64,
+            args_summary: json!({
+                "http_status": code,
+                "query": sanitize_query_for_audit(query.as_deref()),
+            }),
+            error: if resp.status().is_success() {
+                None
+            } else {
+                Some(format!("HTTP {}", code))
+            },
+        });
+    }
     resp
 }
 

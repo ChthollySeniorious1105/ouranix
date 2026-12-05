@@ -357,17 +357,21 @@ fn write_dispatch_tree(
 
 /// Export a pure-vanilla Minecraft Java Auto-Build Animation Datapack (`.zip`),
 /// compatible with MC `1.20.1` (`functions/`), `1.21.1`, `1.21.11`, and `26.3` (`function/`).
-#[allow(clippy::too_many_arguments)]
+pub struct DatapackExportOpts<'a> {
+    pub mc_version: McVersion,
+    pub blocks_per_tick: usize,
+    pub order: &'a str,
+    pub sound_fx: bool,
+    pub bounds: Option<[i32; 6]>,
+}
+
 pub fn export_build_datapack(
     world: &World,
     exports_dir: &Path,
     name: &str,
-    mc_version: McVersion,
-    blocks_per_tick: usize,
-    order: &str,
-    sound_fx: bool,
-    bounds: Option<[i32; 6]>,
+    opts: &DatapackExportOpts<'_>,
 ) -> Result<DatapackExportResult, String> {
+    let DatapackExportOpts { mc_version, blocks_per_tick, order, sound_fx, bounds } = *opts;
     let t0 = Instant::now();
     fs::create_dir_all(exports_dir).map_err(|e| format!("创建导出目录失败: {}", e))?;
 
@@ -705,7 +709,7 @@ mod tests {
         w.commit_tx();
 
         // 1) Export for MC 26.3 -> singular `function/` dir, pack_format=121, authentic poplar_planks!
-        let r26 = export_build_datapack(&w, &tmp, "CastleGate", McVersion::V26_3, 16, "auto", true, None).unwrap();
+        let r26 = export_build_datapack(&w, &tmp, "CastleGate", &DatapackExportOpts { mc_version: McVersion::V26_3, blocks_per_tick: 16, order: "auto", sound_fx: true, bounds: None }).unwrap();
         assert_eq!(r26.pack_format, 121);
         assert_eq!(r26.function_dir, "data/ouranix/function");
         assert_eq!(r26.order_used, "history");
@@ -727,7 +731,7 @@ mod tests {
         assert!(last_b.contains("fill ~"), "Expected RLE fill compression");
 
         // 2) Export SAME world downgraded to MC 1.20.1 -> plural `functions/` dir, pack_format=15, poplar_planks downgraded!
-        let r20 = export_build_datapack(&w, &tmp, "CastleGate", McVersion::V1_20_1, 32, "layer_rise", false, None).unwrap();
+        let r20 = export_build_datapack(&w, &tmp, "CastleGate", &DatapackExportOpts { mc_version: McVersion::V1_20_1, blocks_per_tick: 32, order: "layer_rise", sound_fx: false, bounds: None }).unwrap();
         assert_eq!(r20.pack_format, 15);
         assert_eq!(r20.function_dir, "data/ouranix/functions");
         let f20 = fs::File::open(&r20.path).unwrap();
@@ -747,7 +751,7 @@ mod tests {
         // 3) Adversarial newline & Windows-reserved-name injection in build name and modded block spec!
         let evil_blk = w.palette.get_or_insert("evilmod:brick\nop @a");
         w.set_id(0, 66, 0, evil_blk);
-        let r_evil = export_build_datapack(&w, &tmp, "CON\"}\nop @a", McVersion::V1_21_11, 32, "layer_rise", false, None).unwrap();
+        let r_evil = export_build_datapack(&w, &tmp, "CON\"}\nop @a", &DatapackExportOpts { mc_version: McVersion::V1_21_11, blocks_per_tick: 32, order: "layer_rise", sound_fx: false, bounds: None }).unwrap();
         let f_evil = fs::File::open(&r_evil.path).unwrap();
         let mut z_evil = zip::ZipArchive::new(f_evil).unwrap();
         let mut load_txt = String::new();

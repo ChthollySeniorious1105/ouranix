@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use ouranix::projects::WorkflowManager;
 use ouranix::server::{build_router, AppState};
-use ouranix::{base_atlas, gpu, library, mods, server, tcp_weak, weak_mode};
+use ouranix::{audit_log, base_atlas, gpu, library, mods, server, tcp_weak, weak_mode};
 use parking_lot::RwLock;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -302,6 +302,7 @@ async fn main() {
                 server::OuranixUserConfig::default()
             };
             let initial_perturb = loaded_cfg.prompt_perturbation.clone();
+            let audit_log_path = root.join("audit.jsonl");
             let state = Arc::new(AppState {
                 workflows,
                 mods,
@@ -318,6 +319,9 @@ async fn main() {
                 tcp_port,
                 allow_remote,
                 auth_token: resolved_token.clone(),
+                audit_log: Arc::new(audit_log::AuditLogger::new(audit_log_path)),
+                http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(server::DEFAULT_HTTP_MAX_CONCURRENT)),
+                http_rate_limiter: Arc::new(parking_lot::Mutex::new(server::HttpRateLimiter::for_mode(allow_remote))),
             });
 
             // Background Pure-TCP Weak-Mode NDJSON server (shares live AppState & WebSocket 3D viewport)

@@ -1,38 +1,10 @@
-#[allow(unused_imports)]
-use crate::export_mca::{
-    export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
-    patch_world_mc_inplace,
-};
-#[allow(unused_imports)]
-use crate::import_world::{apply_ovox_bytes, import_world_or_schem, ImportOptions};
-#[allow(unused_imports)]
-use crate::mapart::{build_mapart_in_world, MapArtConfig};
-#[allow(unused_imports)]
-use crate::mc_version::{normalize_mod_loader, McVersion};
-#[allow(unused_imports)]
-use crate::ops;
-#[allow(unused_imports)]
+use crate::mc_version::McVersion;
 use crate::ops_geom;
-#[allow(unused_imports)]
-use crate::projects::{now_unix, sanitize_world_id};
-#[allow(unused_imports)]
-use crate::raycast::render_camera_png;
-#[allow(unused_imports)]
-use crate::resolve::resolve_world;
-#[allow(unused_imports)]
 use crate::server::{broadcast_workflow_dirty, notify_library_updated, AppState, WsEvent};
-#[allow(unused_imports)]
-use crate::world::World;
-#[allow(unused_imports)]
 use base64::Engine;
 use serde_json::{json, Value};
-#[allow(unused_imports)]
-use std::fs;
-#[allow(unused_imports)]
 use std::path::Path;
 use std::sync::Arc;
-#[allow(unused_imports)]
-use std::time::{SystemTime, UNIX_EPOCH};
 use super::protocol::check_agent_region_for_args;
 use super::text_ok;
 
@@ -235,14 +207,16 @@ pub(super) async fn handle_template(
                     let mut pool: Vec<crate::micro_details::MicroDetailRecipe> = if let Some(q_str) = sem_q.or(prompt_opt) {
                         crate::vector_search::semantic_search_details(
                             &all_recipes,
-                            q_str,
-                            tp,
-                            sc,
-                            st,
-                            mt,
-                            None,
-                            eff_mc_ver,
-                            48,
+                            &crate::vector_search::SemanticDetailQuery {
+                                query_text: q_str,
+                                tree_path: tp,
+                                scale: sc,
+                                style: st,
+                                mount: mt,
+                                max_size: None,
+                                mc_version: eff_mc_ver,
+                                limit: 48,
+                            },
                             Some(&state.assets_dir),
                             Some(&lib_dir),
                         )
@@ -273,14 +247,16 @@ pub(super) async fn handle_template(
                             && let Some(q_str) = raw_q.or(st).or(tp).filter(|s| !s.is_empty()) {
                                 recs = crate::vector_search::semantic_search_details(
                                     &all_recipes,
-                                    q_str,
-                                    None,
-                                    sc,
-                                    None,
-                                    mt,
-                                    None,
-                                    eff_mc_ver,
-                                    48,
+                                    &crate::vector_search::SemanticDetailQuery {
+                                        query_text: q_str,
+                                        tree_path: None,
+                                        scale: sc,
+                                        style: None,
+                                        mount: mt,
+                                        max_size: None,
+                                        mc_version: eff_mc_ver,
+                                        limit: 48,
+                                    },
                                     Some(&state.assets_dir),
                                     Some(&lib_dir),
                                 )
@@ -653,10 +629,12 @@ pub(super) async fn handle_template(
                         let (r, d) = lib.snap_asset_to_socket(
                             &mut w,
                             key,
-                            target_pos,
-                            target_dir,
-                            sock_name,
-                            sock_kind,
+                            crate::library::SnapSocketTarget {
+                                pos: target_pos,
+                                dir_raw: target_dir,
+                                socket_name: sock_name,
+                                socket_kind: sock_kind,
+                            },
                             opts,
                             Some(&avail_ns),
                         )?;
@@ -737,16 +715,18 @@ pub(super) async fn handle_template(
                         let (r, d) = lib.scatter_assets_in_world(
                             &mut w,
                             &asset_ids,
-                            region,
-                            min_spacing,
-                            count,
-                            random_rotate,
-                            random_mirror,
-                            max_slope,
-                            exclude_water,
-                            &allowed_biomes,
-                            &opts,
-                            seed,
+                            &crate::library::ScatterAssetsOpts {
+                                region,
+                                min_spacing,
+                                max_count: count,
+                                random_rotate,
+                                random_mirror,
+                                max_slope,
+                                exclude_water,
+                                allowed_biomes: &allowed_biomes,
+                                base_opts: &opts,
+                                seed,
+                            },
                             Some(&avail_ns),
                         )?;
                         (r, d, w.display_entities.clone(), w.info())
@@ -838,14 +818,16 @@ pub(super) async fn handle_template(
                     if let Some(emb_q) = sem_q.or(if use_emb { raw_q } else { None }) {
                         let (top_recs, mut rep) = crate::vector_search::semantic_search_details(
                             &all_recipes,
-                            emb_q,
-                            tp,
-                            sc,
-                            st,
-                            mt,
-                            max_size,
-                            eff_mc_ver,
-                            lim,
+                            &crate::vector_search::SemanticDetailQuery {
+                                query_text: emb_q,
+                                tree_path: tp,
+                                scale: sc,
+                                style: st,
+                                mount: mt,
+                                max_size,
+                                mc_version: eff_mc_ver,
+                                limit: lim,
+                            },
                             Some(&state.assets_dir),
                             Some(&lib_dir),
                         );
@@ -891,14 +873,16 @@ pub(super) async fn handle_template(
                         && let Some(q_str) = raw_q {
                             let (_, vrep) = crate::vector_search::semantic_search_details(
                                 &all_recipes,
-                                q_str,
-                                tp,
-                                sc,
-                                st,
-                                mt,
-                                max_size,
-                                eff_mc_ver,
-                                lim,
+                                &crate::vector_search::SemanticDetailQuery {
+                                    query_text: q_str,
+                                    tree_path: tp,
+                                    scale: sc,
+                                    style: st,
+                                    mount: mt,
+                                    max_size,
+                                    mc_version: eff_mc_ver,
+                                    limit: lim,
+                                },
                                 Some(&state.assets_dir),
                                 Some(&lib_dir),
                             );
@@ -977,14 +961,16 @@ pub(super) async fn handle_template(
                     } else if let Some(sq) = sem_q {
                         crate::vector_search::semantic_search_details(
                             &all,
-                            sq,
-                            args.get("tree_path").and_then(|v| v.as_str()),
-                            args.get("scale").and_then(|v| v.as_str()),
-                            args.get("style").and_then(|v| v.as_str()),
-                            mt,
-                            None,
-                            eff_mc_ver,
-                            args.get("limit").and_then(|v| v.as_u64()).unwrap_or(9).min(9) as usize,
+                            &crate::vector_search::SemanticDetailQuery {
+                                query_text: sq,
+                                tree_path: args.get("tree_path").and_then(|v| v.as_str()),
+                                scale: args.get("scale").and_then(|v| v.as_str()),
+                                style: args.get("style").and_then(|v| v.as_str()),
+                                mount: mt,
+                                max_size: None,
+                                mc_version: eff_mc_ver,
+                                limit: args.get("limit").and_then(|v| v.as_u64()).unwrap_or(9).min(9) as usize,
+                            },
                             Some(&state.assets_dir),
                             Some(&lib_dir),
                         )
@@ -1120,11 +1106,13 @@ pub(super) async fn handle_template(
                         check_agent_region_for_args(&w, args)?;
                         crate::micro_details::place_detail_voxels(
                             &mut w,
-                            &det_id,
-                            &det_name,
-                            &voxels,
-                            size,
-                            anchor,
+                            &crate::micro_details::DetailBlueprint {
+                                id: &det_id,
+                                name: &det_name,
+                                voxels: &voxels,
+                                size,
+                                anchor,
+                            },
                             &targets,
                             &opts,
                         )?
@@ -1192,14 +1180,16 @@ pub(super) async fn handle_template(
                         );
                         let (_top, rep) = crate::vector_search::semantic_search_details(
                             &all_builtin,
-                            query,
-                            None,
-                            None,
-                            None,
-                            None,
-                            max_size,
-                            wf_mc_ver,
-                            3,
+                            &crate::vector_search::SemanticDetailQuery {
+                                query_text: query,
+                                tree_path: None,
+                                scale: None,
+                                style: None,
+                                mount: None,
+                                max_size,
+                                mc_version: wf_mc_ver,
+                                limit: 3,
+                            },
                             Some(&state.assets_dir),
                             Some(&lib_dir),
                         );
@@ -1216,14 +1206,16 @@ pub(super) async fn handle_template(
                     let aff = crate::affordance::get_or_build_index(&mods_g, &state.assets_dir, &lib_dir);
                     let (candidates, mut meta) = crate::micro_details::assemble_detail_candidates(
                         &aff,
-                        query,
-                        scale,
-                        color,
-                        &slots,
-                        count,
-                        seed,
-                        wf_mc_ver,
-                        max_size,
+                        &crate::micro_details::AssembleDetailOpts {
+                            query,
+                            scale,
+                            color_hint: color,
+                            explicit_slots: &slots,
+                            count,
+                            seed,
+                            mc_version: wf_mc_ver,
+                            max_size,
+                        },
                     );
                     if !builtin_recs.is_empty() || !user_lib_hits.is_empty() {
                         meta["recommended_existing"] = json!({

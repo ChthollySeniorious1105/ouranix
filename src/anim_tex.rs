@@ -110,7 +110,6 @@ impl AnimatedTile {
 }
 
 /// Complete packed animation snapshot synced with the current Atlas (`ModRegistry::rebuild_atlas`).
-#[allow(dead_code)]
 pub struct AnimAtlasPack {
     pub atlas_version: u64,
     pub grid_cols: u32,
@@ -273,30 +272,33 @@ fn scale_rgb_u8(v: u8, mult: f32, add: f32) -> u8 {
     (v as f32 * mult + add).round().clamp(0.0, 255.0) as u8
 }
 
-#[allow(clippy::too_many_arguments)]
+struct AnimTileSpec<'a> {
+    tile_px: u32,
+    tile_idx: u16,
+    name: &'a str,
+    frametime: u32,
+    interpolate: bool,
+}
+
 fn push_anim_tile(
     out: &mut Vec<AnimatedTile>,
     claimed: &mut HashSet<u16>,
-    tile_px: u32,
-    tile_idx: u16,
-    name: &str,
-    frametime: u32,
-    interpolate: bool,
+    spec: AnimTileSpec<'_>,
     frames: Vec<Vec<u8>>,
 ) {
-    if claimed.contains(&tile_idx) || frames.len() < 2 {
+    if claimed.contains(&spec.tile_idx) || frames.len() < 2 {
         return;
     }
-    claimed.insert(tile_idx);
+    claimed.insert(spec.tile_idx);
     let schedule: Vec<AnimFrameStep> = (0..frames.len())
-        .map(|i| AnimFrameStep { frame_idx: i as u16, duration_ticks: frametime })
+        .map(|i| AnimFrameStep { frame_idx: i as u16, duration_ticks: spec.frametime })
         .collect();
     let total_ticks = schedule.iter().map(|s| s.duration_ticks).sum();
     out.push(AnimatedTile {
-        tile_idx,
-        name: name.to_string(),
-        tile_px,
-        interpolate,
+        tile_idx: spec.tile_idx,
+        name: spec.name.to_string(),
+        tile_px: spec.tile_px,
+        interpolate: spec.interpolate,
         total_ticks,
         schedule,
         frames_rgba: frames,
@@ -347,7 +349,7 @@ pub fn build_builtin_vanilla_animations(
                     }
                     frames.push(buf);
                 }
-                push_anim_tile(&mut out, &mut claimed, tile_px, ti, nm, 2, true, frames);
+                push_anim_tile(&mut out, &mut claimed, AnimTileSpec { tile_px, tile_idx: ti, name: nm, frametime: 2, interpolate: true }, frames);
             }
         }
     }
@@ -378,7 +380,7 @@ pub fn build_builtin_vanilla_animations(
                     }
                     frames.push(buf);
                 }
-                push_anim_tile(&mut out, &mut claimed, tile_px, top_t, "minecraft:lava_still", 3, true, frames);
+                push_anim_tile(&mut out, &mut claimed, AnimTileSpec { tile_px, tile_idx: top_t, name: "minecraft:lava_still", frametime: 3, interpolate: true }, frames);
             }
         for (ti, nm) in [(side_t, "minecraft:lava_flow"), (bot_t, "minecraft:lava_bottom")] {
             if claimed.contains(&ti) {
@@ -405,7 +407,7 @@ pub fn build_builtin_vanilla_animations(
                     }
                     frames.push(buf);
                 }
-                push_anim_tile(&mut out, &mut claimed, tile_px, ti, nm, 3, true, frames);
+                push_anim_tile(&mut out, &mut claimed, AnimTileSpec { tile_px, tile_idx: ti, name: nm, frametime: 3, interpolate: true }, frames);
             }
         }
     }
@@ -439,7 +441,7 @@ pub fn build_builtin_vanilla_animations(
                     }
                     frames.push(buf);
                 }
-                push_anim_tile(&mut out, &mut claimed, tile_px, ti, nm, 4, true, frames);
+                push_anim_tile(&mut out, &mut claimed, AnimTileSpec { tile_px, tile_idx: ti, name: nm, frametime: 4, interpolate: true }, frames);
             }
         }
     }
@@ -464,7 +466,7 @@ pub fn build_builtin_vanilla_animations(
                     }
                     frames.push(buf);
                 }
-                push_anim_tile(&mut out, &mut claimed, tile_px, top_t, "minecraft:prismarine", 10, true, frames);
+                push_anim_tile(&mut out, &mut claimed, AnimTileSpec { tile_px, tile_idx: top_t, name: "minecraft:prismarine", frametime: 10, interpolate: true }, frames);
             }
 
     // 5. Magma Block — pulsing glowing hot cracks while dark basalt crust stays steady
@@ -493,7 +495,7 @@ pub fn build_builtin_vanilla_animations(
                     }
                     frames.push(buf);
                 }
-                push_anim_tile(&mut out, &mut claimed, tile_px, ti, nm, 4, true, frames);
+                push_anim_tile(&mut out, &mut claimed, AnimTileSpec { tile_px, tile_idx: ti, name: nm, frametime: 4, interpolate: true }, frames);
             }
         }
     }
@@ -526,7 +528,7 @@ pub fn build_builtin_vanilla_animations(
                     }
                     frames.push(buf);
                 }
-                push_anim_tile(&mut out, &mut claimed, tile_px, ti, &format!("minecraft:{}", bname), 2, false, frames);
+                push_anim_tile(&mut out, &mut claimed, AnimTileSpec { tile_px, tile_idx: ti, name: &format!("minecraft:{}", bname), frametime: 2, interpolate: false }, frames);
             }
         }
     }

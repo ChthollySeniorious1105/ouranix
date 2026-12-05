@@ -1262,18 +1262,30 @@ pub fn resolve_world(
     )
 }
 
+pub struct ResolveOpts<'a> {
+    pub bounds: Option<[i32; 6]>,
+    pub auto_stairs: bool,
+    pub auto_waterlog: bool,
+    pub auto_leaves: bool,
+    pub auto_seal_roof: bool,
+    pub auto_seal_seams: bool,
+    pub seal_block: &'a str,
+}
+
 /// v1.0.10 Extended Auto-Resolve + Optional Watertight Roof/Seam Enclosure Sealing!
-#[allow(clippy::too_many_arguments)]
 pub fn resolve_world_v1010(
     world: &mut World,
-    bounds: Option<[i32; 6]>,
-    auto_stairs: bool,
-    auto_waterlog: bool,
-    auto_leaves: bool,
-    auto_seal_roof: bool,
-    auto_seal_seams: bool,
-    seal_block: &str,
+    opts: &ResolveOpts<'_>,
 ) -> (ResolveReport, HashSet<(i32, i32)>) {
+    let ResolveOpts {
+        bounds,
+        auto_stairs,
+        auto_waterlog,
+        auto_leaves,
+        auto_seal_roof,
+        auto_seal_seams,
+        seal_block,
+    } = *opts;
     let (mut rep, mut dirty) = resolve_world(world, bounds, auto_stairs, auto_waterlog, auto_leaves);
     if auto_seal_roof || auto_seal_seams {
         world.begin_tx("auto_seal_enclosure_v1010", false);

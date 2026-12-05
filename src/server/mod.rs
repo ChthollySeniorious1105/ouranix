@@ -1,36 +1,13 @@
-#![allow(unused_imports)]
-use crate::export_mca::{
-    export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
-    patch_world_mc_inplace,
-};
-use crate::import_world::{
-    apply_parsed_ovox, apply_parsed_schematic, inspect_schematic_header, parse_ovox_bytes,
-    parse_schematic_bytes_offlock, ImportOptions,
-};
-use crate::mapart::{build_mapart_in_world, preview_mapart, MapArtConfig};
-use crate::mc_version::{normalize_mod_loader, McVersion};
-use crate::mcp::{execute_tool, handle_mcp_payload_with_profile};
-use crate::mesher::{mesh_chunks_parallel, mesh_lod_superchunk_binary, render_minimap_png};
-use crate::projects::{now_unix, sanitize_world_id, WorkflowEntry, WorkflowManager};
-use crate::resolve::resolve_world;
-use axum::body::Bytes;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, Request, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
-use axum::middleware::{self, Next};
-use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
-use axum::response::{Html, IntoResponse, Response};
+use crate::projects::{now_unix, WorkflowEntry, WorkflowManager};
+use axum::extract::DefaultBodyLimit;
+use axum::middleware;
 use axum::routing::{delete, get, post};
-use axum::{Json, Router};
-use futures_util::{FutureExt, SinkExt, StreamExt};
-use rayon::prelude::*;
+use axum::Router;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::json;
 use std::collections::{HashMap, HashSet};
-use std::convert::Infallible;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
@@ -42,6 +19,7 @@ mod security;
 mod tests;
 
 pub use api_assets::notify_library_updated;
+pub use security::{HttpRateLimiter, DEFAULT_HTTP_MAX_CONCURRENT};
 use api_assets::*;
 use api_mcp_ws::*;
 use api_world::*;
@@ -137,6 +115,12 @@ pub struct AppState {
     pub allow_remote: bool,
     /// Optional shared secret (`--auth-token` / `OURANIX_AUTH_TOKEN`) required for HTTP/MCP/WS/TCP when set.
     pub auth_token: Option<String>,
+    /// Persistent structured JSONL audit log for MCP / TCP / mutating HTTP calls.
+    pub audit_log: Arc<crate::audit_log::AuditLogger>,
+    /// Bounded in-flight concurrency limiter for HTTP `/api/*`, `/mcp`, `/sse`, `/messages`.
+    pub http_inflight_sem: Arc<tokio::sync::Semaphore>,
+    /// Token-bucket HTTP rate limiter keyed by client identity.
+    pub http_rate_limiter: Arc<parking_lot::Mutex<HttpRateLimiter>>,
 }
 
 pub fn broadcast_workflow_dirty(

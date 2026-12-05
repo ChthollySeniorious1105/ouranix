@@ -41,6 +41,10 @@ pub const MAX_IMAGE_ALLOC_SKIN: u64 = 16 * 1024 * 1024;
 
 /// Max size of a local Minecraft client `.jar` read into memory for texture extraction (official client jars are ~25–35 MiB).
 pub const MAX_MC_JAR_BYTES: u64 = 128 * 1024 * 1024;
+/// Max size of an imported Minecraft mod `.jar` / `.zip` archive.
+pub const MAX_MOD_JAR_BYTES: u64 = 128 * 1024 * 1024;
+/// Max size of an imported Minecraft resource pack `.zip` / `.jar` archive.
+pub const MAX_RESOURCE_PACK_BYTES: u64 = 128 * 1024 * 1024;
 
 /// Read a local file with BOTH pre-open metadata size check AND bounded streaming read.
 pub fn read_file_bounded(path: &Path, max_bytes: u64, label: &str) -> Result<Vec<u8>, String> {

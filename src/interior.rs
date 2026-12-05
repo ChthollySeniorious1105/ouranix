@@ -1361,17 +1361,28 @@ pub fn analyze_interior(
 ///   discovered room from its unobstructed corner-to-diagonal wide-angle camera!
 /// - `room_index = Some(k)`: 2x2 360-degree N / E / S / W interior panorama from Room `#k`'s
 ///   guaranteed-unobstructed eye point!
-#[allow(clippy::too_many_arguments)]
+pub struct InteriorRenderOpts<'a> {
+    pub room_index: Option<usize>,
+    pub max_rooms: usize,
+    pub width: u32,
+    pub height: u32,
+    pub time_of_day: &'a str,
+    pub walk_start: Option<[i32; 3]>,
+}
+
 pub fn render_interior_rooms_png(
     world: &World,
     bounds: [i32; 6],
-    room_index: Option<usize>,
-    max_rooms: usize,
-    width: u32,
-    height: u32,
-    time_of_day: &str,
-    walk_start: Option<[i32; 3]>,
+    opts: &InteriorRenderOpts<'_>,
 ) -> Result<(Vec<u8>, Value), String> {
+    let InteriorRenderOpts {
+        room_index,
+        max_rooms,
+        width,
+        height,
+        time_of_day,
+        walk_start,
+    } = *opts;
     let report = analyze_interior(world, bounds, walk_start, max_rooms.clamp(1, 16))?;
     if report.rooms.is_empty() {
         return Err(
@@ -1412,12 +1423,12 @@ pub fn render_interior_rooms_png(
         ];
 
         for &(look, dir_lbl, ox, oy) in &dirs {
-            let png = render_camera_png(world, eye, look, 92.0, pw, ph, 128.0, eff_tod, None);
+            let png = render_camera_png(world, &crate::raycast::CameraView::new(eye, look, 92.0, [pw, ph], 128.0, eff_tod, None));
             if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
                 let mut rgba = im.to_rgba8();
                 let badge = format!("R{} Y:{} {}", room.room_id, room.floor_y, dir_lbl);
                 let fg = if room.reachable_by_player { [125, 245, 255] } else { [255, 140, 120] };
-                crate::vision::draw_text_badge(&mut rgba, 8, 8, &badge, 1, fg, [10, 16, 28], 0.84);
+                crate::vision::draw_text_badge(&mut rgba, [8, 8], &badge, 1, fg, [10, 16, 28], 0.84);
                 for y in 0..ph.min(rgba.height()) {
                     for x in 0..pw.min(rgba.width()) {
                         canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1464,14 +1475,7 @@ pub fn render_interior_rooms_png(
 
         let png = render_camera_png(
             world,
-            room.overview_cam,
-            room.overview_look,
-            84.0,
-            pw,
-            ph,
-            128.0,
-            eff_tod,
-            None,
+            &crate::raycast::CameraView::new(room.overview_cam, room.overview_look, 84.0, [pw, ph], 128.0, eff_tod, None),
         );
         if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
             let mut rgba = im.to_rgba8();
@@ -1503,7 +1507,7 @@ pub fn render_interior_rooms_png(
             } else {
                 [255, 215, 110]
             };
-            crate::vision::draw_text_badge(&mut rgba, 8, 8, &badge, 1, fg, [10, 16, 28], 0.86);
+            crate::vision::draw_text_badge(&mut rgba, [8, 8], &badge, 1, fg, [10, 16, 28], 0.86);
             for y in 0..ph.min(rgba.height()) {
                 for x in 0..pw.min(rgba.width()) {
                     canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1565,7 +1569,7 @@ pub fn render_underside_png(
     let half_h = (sz * 0.58).max((sx * 0.58) / aspect.max(0.5)).max(3.0);
     let max_d = ((y1 - y0) as f32 + 64.0).clamp(64.0, 2048.0);
 
-    let png = render_camera_png(world, cam, look, -half_h, w, h, max_d, time_of_day, None);
+    let png = render_camera_png(world, &crate::raycast::CameraView::new(cam, look, -half_h, [w, h], max_d, time_of_day, None));
     let mut rgba = crate::io_guard::decode_image_standard(&png)
         .map_err(|e| format!("Decode underside render failed: {}", e))?
         .to_rgba8();
@@ -1574,7 +1578,7 @@ pub fn render_underside_png(
     }
     let cut_y = y0 + strip;
     let badge = format!("UNDERSIDE ORTHO Y>={} ({}X{})", cut_y, x1 - x0 + 1, z1 - z0 + 1);
-    crate::vision::draw_text_badge(&mut rgba, 10, 10, &badge, 1, [125, 245, 255], [10, 16, 28], 0.86);
+    crate::vision::draw_text_badge(&mut rgba, [10, 10], &badge, 1, [125, 245, 255], [10, 16, 28], 0.86);
 
     let mut out = Cursor::new(Vec::new());
     rgba.write_to(&mut out, image::ImageFormat::Png)
@@ -1633,12 +1637,11 @@ mod tests {
         w.set_id(x, y, z, id);
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn fill(w: &mut World, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32, spec: &str) {
+    fn fill(w: &mut World, p0: [i32; 3], p1: [i32; 3], spec: &str) {
         let id = w.palette.get_or_insert(spec);
-        for y in y0..=y1 {
-            for z in z0..=z1 {
-                for x in x0..=x1 {
+        for y in p0[1]..=p1[1] {
+            for z in p0[2]..=p1[2] {
+                for x in p0[0]..=p1[0] {
                     w.set_id(x, y, z, id);
                 }
             }
@@ -1649,22 +1652,22 @@ mod tests {
     fn two_story_furnished_house_discovers_two_reachable_rooms_with_zero_issues() {
         let mut w = test_world();
         // Flat grass yard
-        fill(&mut w, -4, 63, -4, 14, 63, 14, "minecraft:grass_block");
+        fill(&mut w, [-4, 63, -4], [14, 63, 14], "minecraft:grass_block");
         // Two-story house shell: X in [0..10], Z in [0..8], Floor 1 at y=64 (air y=65..67),
         // Floor 2 slab at y=68 (air y=69..71), Roof at y=72 with 1-block eaves overhang!
-        fill(&mut w, 0, 64, 0, 10, 64, 8, "minecraft:spruce_planks");
-        fill(&mut w, 0, 65, 0, 10, 71, 8, "minecraft:white_terracotta");
-        fill(&mut w, 1, 65, 1, 9, 67, 7, "minecraft:air");
-        fill(&mut w, 0, 68, 0, 10, 68, 8, "minecraft:oak_planks");
-        fill(&mut w, 1, 69, 1, 9, 71, 7, "minecraft:air");
-        fill(&mut w, -1, 72, -1, 11, 72, 9, "minecraft:dark_oak_planks");
+        fill(&mut w, [0, 64, 0], [10, 64, 8], "minecraft:spruce_planks");
+        fill(&mut w, [0, 65, 0], [10, 71, 8], "minecraft:white_terracotta");
+        fill(&mut w, [1, 65, 1], [9, 67, 7], "minecraft:air");
+        fill(&mut w, [0, 68, 0], [10, 68, 8], "minecraft:oak_planks");
+        fill(&mut w, [1, 69, 1], [9, 71, 7], "minecraft:air");
+        fill(&mut w, [-1, 72, -1], [11, 72, 9], "minecraft:dark_oak_planks");
         // Timber corner pillars & warm windows
         for (px, pz) in [(0, 0), (10, 0), (0, 8), (10, 8)] {
-            fill(&mut w, px, 64, pz, px, 72, pz, "minecraft:spruce_log[axis=y]");
+            fill(&mut w, [px, 64, pz], [px, 72, pz], "minecraft:spruce_log[axis=y]");
         }
-        fill(&mut w, 2, 66, 0, 3, 66, 0, "minecraft:light_gray_stained_glass_pane");
-        fill(&mut w, 7, 66, 0, 8, 66, 0, "minecraft:light_gray_stained_glass_pane");
-        fill(&mut w, 3, 70, 0, 7, 70, 0, "minecraft:light_gray_stained_glass_pane");
+        fill(&mut w, [2, 66, 0], [3, 66, 0], "minecraft:light_gray_stained_glass_pane");
+        fill(&mut w, [7, 66, 0], [8, 66, 0], "minecraft:light_gray_stained_glass_pane");
+        fill(&mut w, [3, 70, 0], [7, 70, 0], "minecraft:light_gray_stained_glass_pane");
 
         // Ground entrance door at (5, 65..66, 0) facing south
         set_blk(&mut w, 5, 65, 0, "minecraft:oak_door[facing=south,half=lower,hinge=left,open=false]");
@@ -1678,10 +1681,10 @@ mod tests {
         set_blk(&mut w, 9, 67, 4, "minecraft:oak_stairs[facing=south,half=bottom]");
         set_blk(&mut w, 9, 68, 5, "minecraft:oak_stairs[facing=south,half=bottom]");
         // Clear stairwell headroom in floor 2 deck
-        fill(&mut w, 9, 68, 2, 9, 68, 4, "minecraft:air");
+        fill(&mut w, [9, 68, 2], [9, 68, 4], "minecraft:air");
 
         // Furnish & light BOTH floors (rugs, bookshelves, workbench, hearth, bed, hanging lanterns)
-        fill(&mut w, 4, 65, 3, 6, 65, 5, "minecraft:red_carpet");
+        fill(&mut w, [4, 65, 3], [6, 65, 5], "minecraft:red_carpet");
         set_blk(&mut w, 5, 67, 4, "minecraft:lantern[hanging=true]");
         set_blk(&mut w, 1, 65, 2, "minecraft:bookshelf");
         set_blk(&mut w, 1, 66, 2, "minecraft:bookshelf");
@@ -1694,7 +1697,7 @@ mod tests {
         set_blk(&mut w, 2, 69, 2, "minecraft:red_bed[facing=east,part=foot]");
         set_blk(&mut w, 3, 69, 2, "minecraft:red_bed[facing=east,part=head]");
         set_blk(&mut w, 1, 69, 5, "minecraft:lectern[facing=east]");
-        fill(&mut w, 4, 69, 3, 6, 69, 5, "minecraft:blue_carpet");
+        fill(&mut w, [4, 69, 3], [6, 69, 5], "minecraft:blue_carpet");
 
         let rep = analyze_interior(&w, [-1, 63, -2, 11, 73, 9], None, 8).expect("analyze_interior");
         assert_eq!(rep.rooms.len(), 2, "expected 2 rooms (ground + upper), got {:?}", rep.rooms);
@@ -1704,15 +1707,21 @@ mod tests {
         assert_eq!(rep.to_json()["issue_count"].as_u64().unwrap(), 0, "expected 0 issues: {}", rep.to_json());
 
         // Verify interior_rooms multi-room board, single-room 360°, and underside renders produce valid PNGs!
-        let (png_board, meta_board) =
-            render_interior_rooms_png(&w, [-1, 63, -2, 11, 73, 9], None, 4, 960, 480, "twilight", None)
-                .expect("render multi-room board");
+        let (png_board, meta_board) = render_interior_rooms_png(
+            &w,
+            [-1, 63, -2, 11, 73, 9],
+            &InteriorRenderOpts { room_index: None, max_rooms: 4, width: 960, height: 480, time_of_day: "twilight", walk_start: None },
+        )
+        .expect("render multi-room board");
         assert!(png_board.starts_with(b"\x89PNG"));
         assert_eq!(meta_board["rooms_photographed"].as_u64().unwrap(), 2);
 
-        let (png_360, meta_360) =
-            render_interior_rooms_png(&w, [-1, 63, -2, 11, 73, 9], Some(1), 4, 960, 540, "twilight", None)
-                .expect("render single room 360");
+        let (png_360, meta_360) = render_interior_rooms_png(
+            &w,
+            [-1, 63, -2, 11, 73, 9],
+            &InteriorRenderOpts { room_index: Some(1), max_rooms: 4, width: 960, height: 540, time_of_day: "twilight", walk_start: None },
+        )
+        .expect("render single room 360");
         assert!(png_360.starts_with(b"\x89PNG"));
         assert_eq!(meta_360["focused_room_id"].as_u64().unwrap(), 1);
 
@@ -1734,15 +1743,15 @@ mod tests {
     #[test]
     fn detects_sealed_dark_bare_rooms_hollow_shaft_and_blocked_door() {
         let mut w = test_world();
-        fill(&mut w, -2, 63, -2, 22, 63, 12, "minecraft:grass_block");
+        fill(&mut w, [-2, 63, -2], [22, 63, 12], "minecraft:grass_block");
 
         // 1. Completely sealed, dark, bare, monochrome stone box: X [0..6], Z [0..6], Y [64..69]
-        fill(&mut w, 0, 64, 0, 6, 69, 6, "minecraft:stone_bricks");
-        fill(&mut w, 1, 65, 1, 5, 68, 5, "minecraft:air");
+        fill(&mut w, [0, 64, 0], [6, 69, 6], "minecraft:stone_bricks");
+        fill(&mut w, [1, 65, 1], [5, 68, 5], "minecraft:air");
 
         // 2. Hollow 16-block tall empty tower shaft: X [10..15], Z [0..5], Y [64..82]
-        fill(&mut w, 10, 64, 0, 15, 82, 5, "minecraft:cobblestone");
-        fill(&mut w, 11, 65, 1, 14, 81, 4, "minecraft:air");
+        fill(&mut w, [10, 64, 0], [15, 82, 5], "minecraft:cobblestone");
+        fill(&mut w, [11, 65, 1], [14, 81, 4], "minecraft:air");
 
         // 3. Doorway blocked immediately behind by stone wall
         set_blk(&mut w, 3, 65, 0, "minecraft:oak_door[facing=south,half=lower]");
@@ -1763,18 +1772,18 @@ mod tests {
     #[test]
     fn open_archway_separates_adjacent_rooms_and_avoids_central_pillar_for_camera() {
         let mut w = test_world();
-        fill(&mut w, -2, 63, -2, 16, 63, 10, "minecraft:grass_block");
+        fill(&mut w, [-2, 63, -2], [16, 63, 10], "minecraft:grass_block");
         // Two rooms side-by-side separated by partition wall at x=7 with 1-wide open archway at z=4
-        fill(&mut w, 0, 64, 0, 14, 64, 8, "minecraft:oak_planks");
-        fill(&mut w, 0, 65, 0, 14, 68, 8, "minecraft:stone_bricks");
-        fill(&mut w, 1, 65, 1, 6, 67, 7, "minecraft:air");
-        fill(&mut w, 8, 65, 1, 13, 67, 7, "minecraft:air");
+        fill(&mut w, [0, 64, 0], [14, 64, 8], "minecraft:oak_planks");
+        fill(&mut w, [0, 65, 0], [14, 68, 8], "minecraft:stone_bricks");
+        fill(&mut w, [1, 65, 1], [6, 67, 7], "minecraft:air");
+        fill(&mut w, [8, 65, 1], [13, 67, 7], "minecraft:air");
         // Open 1-wide archway at x=7, z=4, y=65..66 (lintel at y=67!)
-        fill(&mut w, 7, 65, 4, 7, 66, 4, "minecraft:air");
+        fill(&mut w, [7, 65, 4], [7, 66, 4], "minecraft:air");
         // Open front entrance at x=3, z=0, y=65..66
-        fill(&mut w, 3, 65, 0, 3, 66, 0, "minecraft:air");
+        fill(&mut w, [3, 65, 0], [3, 66, 0], "minecraft:air");
         // Put a central solid pillar right at room 1's geometric center (3, 65..67, 4)
-        fill(&mut w, 3, 65, 4, 3, 67, 4, "minecraft:spruce_log[axis=y]");
+        fill(&mut w, [3, 65, 4], [3, 67, 4], "minecraft:spruce_log[axis=y]");
 
         let rep = analyze_interior(&w, [-1, 63, -1, 15, 69, 9], None, 8).expect("analyze arch");
         assert_eq!(rep.rooms.len(), 2, "open archway should separate into 2 rooms: {:?}", rep.rooms);

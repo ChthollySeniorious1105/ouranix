@@ -352,18 +352,22 @@ fn build_tree_palette(world: &mut World, species: &str, args: &Value) -> TreePal
 }
 
 /// Draw a smooth, organic, 6-connected tapered 3D Bezier wood limb (zero diagonal floating wood!).
-#[allow(clippy::too_many_arguments)]
-fn draw_wood_curve(
-    world: &mut World,
+struct WoodCurve {
     p0: Vec3,
     pc: Vec3,
     p1: Vec3,
     r0: f32,
     r1: f32,
+}
+
+fn draw_wood_curve(
+    world: &mut World,
+    curve: WoodCurve,
     wood_id: u16,
     twig_id: u16,
     wood_cells: &mut HashSet<(i32, i32, i32)>,
 ) -> usize {
+    let WoodCurve { p0, pc, p1, r0, r1 } = curve;
     let approx_len = (p0.dist(pc) + pc.dist(p1)).max(1.0);
     let steps = (approx_len * 3.0).ceil() as i32;
     let mut placed = 0usize;
@@ -431,23 +435,25 @@ fn draw_wood_curve(
 
 /// Sculpt an airy, layered, noise-organic foliage cloud pad (never a dense lollipop sphere!).
 /// Returns number of leaf blocks placed and updates `(min_x, max_x, min_z, max_z)` drip-line bounds.
-#[allow(clippy::too_many_arguments)]
-fn place_foliage_pad(
-    world: &mut World,
-    cx: f32,
-    cy: f32,
-    cz: f32,
-    rx: f32,
-    ry: f32,
-    rz: f32,
+struct FoliagePadSpec {
+    center: [f32; 3],
+    radii: [f32; 3],
     porosity: f32,
     flat_underside: bool,
     snow_cap: bool,
+    seed: u32,
+}
+
+fn place_foliage_pad(
+    world: &mut World,
+    spec: FoliagePadSpec,
     pal: &TreePalette,
     wood_cells: &HashSet<(i32, i32, i32)>,
-    seed: u32,
     drip_bounds: &mut [i32; 4],
 ) -> usize {
+    let [cx, cy, cz] = spec.center;
+    let [rx, ry, rz] = spec.radii;
+    let FoliagePadSpec { porosity, flat_underside, snow_cap, seed, .. } = spec;
     if pal.leaf_main == 0 {
         return 0;
     }
@@ -571,17 +577,15 @@ fn place_foliage_pad(
 }
 
 /// Scatter organic fallen petals, autumn leaves, or mossy understory beneath a tree's drip line.
-#[allow(clippy::too_many_arguments)]
 fn scatter_ground_litter(
     world: &mut World,
-    cx: i32,
-    cz: i32,
-    y_base: i32,
+    origin: [i32; 3],
     drip: [i32; 4],
     density: f32,
     pal: &TreePalette,
     seed: u32,
 ) -> usize {
+    let [cx, y_base, cz] = origin;
     if pal.litter_a == 0 || drip[0] > drip[1] || drip[2] > drip[3] {
         return 0;
     }
@@ -880,7 +884,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
         let p0 = Vec3::new(cx as f32, start_y, cz as f32);
         let pc = Vec3::new(cx as f32 + ang.cos() * reach * 0.55, start_y * 0.4 + y0 as f32 * 0.6 + 0.6, cz as f32 + ang.sin() * reach * 0.55);
         let p1 = Vec3::new(rx, (y0 - 1) as f32, rz);
-        wood_blocks += draw_wood_curve(world, p0, pc, p1, (base_r * 0.62).max(0.5), 0.48, pal.wood, pal.wood, &mut wood_cells);
+        wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: (base_r * 0.62).max(0.5), r1: 0.48 }, pal.wood, pal.wood, &mut wood_cells);
         let irx = rx.round() as i32;
         let irz = rz.round() as i32;
         ground_onto_terrain(world, irx, y0 - 1, irz, pal.wood, 7);
@@ -902,7 +906,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             let p0 = Vec3::new(cx as f32, y0 as f32, cz as f32);
             let pc = Vec3::new(cx as f32 + ldx * 0.15 - ldz * 0.28, y0 as f32 + h as f32 * 0.55, cz as f32 + ldz * 0.15 + ldx * 0.28);
             let p1 = Vec3::new(cx as f32 + ldx, y0 as f32 + h as f32 * 0.92, cz as f32 + ldz);
-            wood_blocks += draw_wood_curve(world, p0, pc, p1, base_r.max(0.95), 0.55, pal.wood, pal.twig, &mut wood_cells);
+            wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: base_r.max(0.95), r1: 0.55 }, pal.wood, pal.twig, &mut wood_cells);
 
             let pad_tiers = if h >= 12 { 5 } else { 4 };
             for ti in 0..pad_tiers {
@@ -933,35 +937,37 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                     b_start.y + 0.9,
                     lerp(b_start.z, b_end.z, 0.55),
                 );
-                wood_blocks += draw_wood_curve(world, b_start, b_ctrl, b_end, 0.62, 0.42, pal.wood, pal.twig, &mut wood_cells);
+                wood_blocks += draw_wood_curve(world, WoodCurve { p0: b_start, pc: b_ctrl, p1: b_end, r0: 0.62, r1: 0.42 }, pal.wood, pal.twig, &mut wood_cells);
 
                 // Wide, crisp, flat-bottomed pine needle cloud pad sitting cleanly atop the bough tip!
                 let prx = (reach * 0.62).clamp(2.4, 4.8);
                 let pry = (prx * 0.42).clamp(1.3, 2.2);
                 let prz = (prx * (0.78 + hash2(ti, cz, seed.wrapping_add(211)) * 0.35)).clamp(2.2, 4.6);
                 leaf_blocks += place_foliage_pad(
-                    world, b_end.x, b_end.y + 0.9, b_end.z, prx, pry, prz,
-                    0.18, true, snow_cap, &pal, &wood_cells, seed.wrapping_add(ti as u32 * 73), &mut drip_bounds,
+                    world,
+                    FoliagePadSpec { center: [b_end.x, b_end.y + 0.9, b_end.z], radii: [prx, pry, prz], porosity: 0.18, flat_underside: true, snow_cap, seed: seed.wrapping_add(ti as u32 * 73) },
+                    &pal, &wood_cells, &mut drip_bounds,
                 );
                 // Secondary offset sub-cloud for natural asymmetric bonsai layering
                 if ti < pad_tiers - 1 {
                     let s_ang = side_ang + 0.85;
                     leaf_blocks += place_foliage_pad(
                         world,
-                        b_end.x + s_ang.cos() * (prx * 0.48),
-                        b_end.y + 1.3,
-                        b_end.z + s_ang.sin() * (prx * 0.48),
-                        prx * 0.65,
-                        pry * 0.82,
-                        prz * 0.65,
-                        0.22, true, snow_cap, &pal, &wood_cells, seed.wrapping_add(ti as u32 * 131 + 17), &mut drip_bounds,
+                        FoliagePadSpec {
+                            center: [b_end.x + s_ang.cos() * (prx * 0.48), b_end.y + 1.3, b_end.z + s_ang.sin() * (prx * 0.48)],
+                            radii: [prx * 0.65, pry * 0.82, prz * 0.65],
+                            porosity: 0.22, flat_underside: true, snow_cap,
+                            seed: seed.wrapping_add(ti as u32 * 131 + 17),
+                        },
+                        &pal, &wood_cells, &mut drip_bounds,
                     );
                 }
             }
             // Crown summit cloud cap
             leaf_blocks += place_foliage_pad(
-                world, p1.x, p1.y + 1.2, p1.z, (h as f32 * 0.30).clamp(2.4, 4.4), 1.6, (h as f32 * 0.28).clamp(2.2, 4.2),
-                0.18, true, snow_cap, &pal, &wood_cells, seed.wrapping_add(509), &mut drip_bounds,
+                world,
+                FoliagePadSpec { center: [p1.x, p1.y + 1.2, p1.z], radii: [(h as f32 * 0.30).clamp(2.4, 4.4), 1.6, (h as f32 * 0.28).clamp(2.2, 4.2)], porosity: 0.18, flat_underside: true, snow_cap, seed: seed.wrapping_add(509) },
+                &pal, &wood_cells, &mut drip_bounds,
             );
         }
 
@@ -970,7 +976,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             let p0 = Vec3::new(cx as f32, y0 as f32, cz as f32);
             let pc = Vec3::new(cx as f32 + ldx * 0.45, y0 as f32 + h as f32 * 0.52, cz as f32 + ldz * 0.45);
             let p1 = Vec3::new(cx as f32 + ldx, y0 as f32 + h as f32 * 0.78, cz as f32 + ldz);
-            wood_blocks += draw_wood_curve(world, p0, pc, p1, base_r.max(1.0), 0.62, pal.wood, pal.twig, &mut wood_cells);
+            wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: base_r.max(1.0), r1: 0.62 }, pal.wood, pal.twig, &mut wood_cells);
 
             let limbs = 7;
             let mut curtain_anchors: Vec<(i32, i32, i32)> = Vec::new();
@@ -980,14 +986,16 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                 let b0 = Vec3::quad_bezier(p0, pc, p1, 0.72 + (li % 3) as f32 * 0.11);
                 let bc = Vec3::new(b0.x + ang.cos() * reach * 0.55, b0.y + 2.4, b0.z + ang.sin() * reach * 0.55);
                 let b1 = Vec3::new(b0.x + ang.cos() * reach, b0.y + 0.6, b0.z + ang.sin() * reach);
-                wood_blocks += draw_wood_curve(world, b0, bc, b1, 0.58, 0.42, pal.wood, pal.twig, &mut wood_cells);
+                wood_blocks += draw_wood_curve(world, WoodCurve { p0: b0, pc: bc, p1: b1, r0: 0.58, r1: 0.42 }, pal.wood, pal.twig, &mut wood_cells);
                 leaf_blocks += place_foliage_pad(
-                    world, bc.x, bc.y + 0.4, bc.z, 2.6, 1.8, 2.6,
-                    0.22, false, snow_cap, &pal, &wood_cells, seed.wrapping_add(li as u32 * 53), &mut drip_bounds,
+                    world,
+                    FoliagePadSpec { center: [bc.x, bc.y + 0.4, bc.z], radii: [2.6, 1.8, 2.6], porosity: 0.22, flat_underside: false, snow_cap, seed: seed.wrapping_add(li as u32 * 53) },
+                    &pal, &wood_cells, &mut drip_bounds,
                 );
                 leaf_blocks += place_foliage_pad(
-                    world, b1.x, b1.y + 0.3, b1.z, 2.3, 1.5, 2.3,
-                    0.20, false, snow_cap, &pal, &wood_cells, seed.wrapping_add(li as u32 * 89 + 7), &mut drip_bounds,
+                    world,
+                    FoliagePadSpec { center: [b1.x, b1.y + 0.3, b1.z], radii: [2.3, 1.5, 2.3], porosity: 0.20, flat_underside: false, snow_cap, seed: seed.wrapping_add(li as u32 * 89 + 7) },
+                    &pal, &wood_cells, &mut drip_bounds,
                 );
                 // Sample weeping curtain drop points along outer rim of each arch limb
                 for k in 0..5 {
@@ -1002,8 +1010,9 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             }
             // Top umbrella dome
             leaf_blocks += place_foliage_pad(
-                world, p1.x, p1.y + 2.0, p1.z, (h as f32 * 0.34).clamp(2.8, 4.6), 2.0, (h as f32 * 0.34).clamp(2.8, 4.6),
-                0.20, false, snow_cap, &pal, &wood_cells, seed.wrapping_add(701), &mut drip_bounds,
+                world,
+                FoliagePadSpec { center: [p1.x, p1.y + 2.0, p1.z], radii: [(h as f32 * 0.34).clamp(2.8, 4.6), 2.0, (h as f32 * 0.34).clamp(2.8, 4.6)], porosity: 0.20, flat_underside: false, snow_cap, seed: seed.wrapping_add(701) },
+                &pal, &wood_cells, &mut drip_bounds,
             );
             // Cascading weeping willow curtains (gracefully stop >=1 block above solid floor/water!)
             for (idx, (ax, ay, az)) in curtain_anchors.into_iter().enumerate() {
@@ -1032,7 +1041,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             let p0 = Vec3::new(cx as f32, y0 as f32, cz as f32);
             let pc = Vec3::new(cx as f32 + ldx * 0.5, y0 as f32 + h as f32 * 0.5, cz as f32 + ldz * 0.5);
             let p1 = Vec3::new(cx as f32 + ldx, y0 as f32 + h as f32, cz as f32 + ldz);
-            wood_blocks += draw_wood_curve(world, p0, pc, p1, base_r.max(0.85), 0.45, pal.wood, pal.twig, &mut wood_cells);
+            wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: base_r.max(0.85), r1: 0.45 }, pal.wood, pal.twig, &mut wood_cells);
 
             let start_dy = (h / 5).clamp(2, 4);
             let mut y = y0 + start_dy;
@@ -1102,7 +1111,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             let p0 = Vec3::new(cx as f32, y0 as f32, cz as f32);
             let pc = Vec3::new(cx as f32 + ldx * 0.25, y0 as f32 + h as f32 * 0.62, cz as f32 + ldz * 0.25);
             let p1 = Vec3::new(cx as f32 + ldx, y0 as f32 + h as f32, cz as f32 + ldz);
-            wood_blocks += draw_wood_curve(world, p0, pc, p1, 0.72, 0.48, pal.wood, pal.wood, &mut wood_cells);
+            wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: 0.72, r1: 0.48 }, pal.wood, pal.wood, &mut wood_cells);
 
             let top_x = p1.x.round() as i32;
             let top_y = p1.y.round() as i32;
@@ -1158,7 +1167,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             // Mediterranean Sculpted Pencil Cypress (tall flame-tapered silhouette!)
             let p0 = Vec3::new(cx as f32, y0 as f32, cz as f32);
             let p1 = Vec3::new(cx as f32, y0 as f32 + (h - 2) as f32, cz as f32);
-            wood_blocks += draw_wood_curve(world, p0, p0, p1, 0.5, 0.45, pal.wood, pal.wood, &mut wood_cells);
+            wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc: p0, p1, r0: 0.5, r1: 0.45 }, pal.wood, pal.wood, &mut wood_cells);
             for dy in 2..=(h + 1) {
                 let t = (dy - 2) as f32 / h.max(1) as f32;
                 let profile = (t * PI).sin().powf(0.55) * (1.15 - 0.35 * t);
@@ -1190,7 +1199,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             let p0 = Vec3::new(cx as f32, y0 as f32, cz as f32);
             let pc = Vec3::new(cx as f32 + ldx * 0.25, y0 as f32 + h as f32 * 0.52, cz as f32 + ldz * 0.25);
             let p1 = Vec3::new(cx as f32 + ldx, y0 as f32 + h as f32 * 0.85, cz as f32 + ldz);
-            wood_blocks += draw_wood_curve(world, p0, pc, p1, base_r.max(0.9), 0.45, pal.wood, pal.twig, &mut wood_cells);
+            wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: base_r.max(0.9), r1: 0.45 }, pal.wood, pal.twig, &mut wood_cells);
             for bi in 0..5 {
                 let frac = 0.48 + bi as f32 * 0.12;
                 let b0 = Vec3::quad_bezier(p0, pc, p1, frac.min(0.95));
@@ -1198,7 +1207,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                 let reach = (h as f32 * (0.34 + hash2(cz, bi, seed.wrapping_add(77)) * 0.22)).clamp(2.5, 5.5);
                 let b1 = Vec3::new(b0.x + ang.cos() * reach, b0.y + 1.8 + (bi % 2) as f32 * 1.4, b0.z + ang.sin() * reach);
                 let bc = Vec3::new(lerp(b0.x, b1.x, 0.5), b0.y + 0.4, lerp(b0.z, b1.z, 0.5));
-                wood_blocks += draw_wood_curve(world, b0, bc, b1, 0.58, 0.36, pal.wood, pal.twig, &mut wood_cells);
+                wood_blocks += draw_wood_curve(world, WoodCurve { p0: b0, pc: bc, p1: b1, r0: 0.58, r1: 0.36 }, pal.wood, pal.twig, &mut wood_cells);
             }
         }
 
@@ -1217,7 +1226,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             );
             let p1 = Vec3::new(cx as f32 + ldx, y0 as f32 + h as f32 * trunk_top_frac, cz as f32 + ldz);
             let trunk_r0 = if is_tall_slender { (base_r * 0.72).max(0.58) } else { base_r };
-            wood_blocks += draw_wood_curve(world, p0, pc, p1, trunk_r0, 0.58, pal.wood, pal.twig, &mut wood_cells);
+            wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: trunk_r0, r1: 0.58 }, pal.wood, pal.twig, &mut wood_cells);
 
             let bough_count = match species {
                 "birch" => 4,
@@ -1252,7 +1261,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                     lerp(b0.y, b1.y, if is_vase { 0.35 } else { 0.62 }),
                     lerp(b0.z, b1.z, 0.52),
                 );
-                wood_blocks += draw_wood_curve(world, b0, bc, b1, 0.62, 0.40, pal.wood, pal.twig, &mut wood_cells);
+                wood_blocks += draw_wood_curve(world, WoodCurve { p0: b0, pc: bc, p1: b1, r0: 0.62, r1: 0.40 }, pal.wood, pal.twig, &mut wood_cells);
 
                 // Sculpted airy foliage pad perched over each primary bough tip!
                 let prx = if is_flat_umbrella { (reach * 0.72).clamp(2.8, 4.8) } else { (reach * 0.62).clamp(2.2, 4.4) };
@@ -1260,9 +1269,16 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                 let prz = (prx * (0.82 + hash2(bi, cx ^ cz, seed.wrapping_add(277)) * 0.32)).clamp(2.0, 4.4);
                 let porosity = if matches!(species, "cherry" | "birch" | "maple" | "ginkgo") { 0.28 } else { 0.18 };
                 leaf_blocks += place_foliage_pad(
-                    world, b1.x, b1.y + if is_flat_umbrella { 0.5 } else { 0.9 }, b1.z,
-                    prx, pry, prz, porosity, is_flat_umbrella || is_vase, snow_cap, &pal, &wood_cells,
-                    seed.wrapping_add(bi as u32 * 97 + 13), &mut drip_bounds,
+                    world,
+                    FoliagePadSpec {
+                        center: [b1.x, b1.y + if is_flat_umbrella { 0.5 } else { 0.9 }, b1.z],
+                        radii: [prx, pry, prz],
+                        porosity,
+                        flat_underside: is_flat_umbrella || is_vase,
+                        snow_cap,
+                        seed: seed.wrapping_add(bi as u32 * 97 + 13),
+                    },
+                    &pal, &wood_cells, &mut drip_bounds,
                 );
 
                 // Secondary sub-twig & smaller offset cloud for rich silhouette break-up
@@ -1270,11 +1286,18 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                     let s_ang = ang + if bi % 2 == 0 { 0.68 } else { -0.68 };
                     let sb0 = Vec3::quad_bezier(b0, bc, b1, 0.58);
                     let sb1 = Vec3::new(sb0.x + s_ang.cos() * (reach * 0.48), sb0.y + 1.3, sb0.z + s_ang.sin() * (reach * 0.48));
-                    wood_blocks += draw_wood_curve(world, sb0, sb0, sb1, 0.45, 0.38, pal.wood, pal.twig, &mut wood_cells);
+                    wood_blocks += draw_wood_curve(world, WoodCurve { p0: sb0, pc: sb0, p1: sb1, r0: 0.45, r1: 0.38 }, pal.wood, pal.twig, &mut wood_cells);
                     leaf_blocks += place_foliage_pad(
-                        world, sb1.x, sb1.y + 0.7, sb1.z, prx * 0.68, pry * 0.78, prz * 0.68,
-                        porosity + 0.04, is_flat_umbrella, snow_cap, &pal, &wood_cells,
-                        seed.wrapping_add(bi as u32 * 151 + 41), &mut drip_bounds,
+                        world,
+                        FoliagePadSpec {
+                            center: [sb1.x, sb1.y + 0.7, sb1.z],
+                            radii: [prx * 0.68, pry * 0.78, prz * 0.68],
+                            porosity: porosity + 0.04,
+                            flat_underside: is_flat_umbrella,
+                            snow_cap,
+                            seed: seed.wrapping_add(bi as u32 * 151 + 41),
+                        },
+                        &pal, &wood_cells, &mut drip_bounds,
                     );
                 }
 
@@ -1304,9 +1327,16 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             if !is_flat_umbrella {
                 let top_r = (h as f32 * if is_tall_slender { 0.24 } else { 0.30 }).clamp(2.2, 4.4);
                 leaf_blocks += place_foliage_pad(
-                    world, p1.x, p1.y + h as f32 * 0.28, p1.z,
-                    top_r, (top_r * 0.62).clamp(1.6, 2.8), top_r,
-                    0.20, is_vase, snow_cap, &pal, &wood_cells, seed.wrapping_add(887), &mut drip_bounds,
+                    world,
+                    FoliagePadSpec {
+                        center: [p1.x, p1.y + h as f32 * 0.28, p1.z],
+                        radii: [top_r, (top_r * 0.62).clamp(1.6, 2.8), top_r],
+                        porosity: 0.20,
+                        flat_underside: is_vase,
+                        snow_cap,
+                        seed: seed.wrapping_add(887),
+                    },
+                    &pal, &wood_cells, &mut drip_bounds,
                 );
             }
         }
@@ -1319,7 +1349,7 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
         _ => 0.20,
     };
     let litter_blocks = if leaf_litter && litter_density > 0.0 {
-        scatter_ground_litter(world, cx, cz, y0, drip_bounds, litter_density, &pal, seed)
+        scatter_ground_litter(world, [cx, y0, cz], drip_bounds, litter_density, &pal, seed)
     } else {
         0
     };

@@ -274,22 +274,19 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     // Precompute heightmap cleanly (automatically offloaded to Hardware GPU compute shader when available!)
     let hm: Vec<i32> = if let Some(gpu_hm) = crate::gpu::gpu_compute_terrain_heightmap(
         &profile,
-        x0,
-        z0,
-        cx,
-        cz,
-        rx,
-        rz,
-        w_span,
-        d_span,
-        eff_base_y,
-        water_y,
-        eff_peak_h,
-        plaza_r,
-        plaza_y,
-        world.min_y_limit + 2,
-        world.max_y_limit - 8,
-        seed,
+        &crate::gpu::TerrainHeightmapSpec {
+            origin: [x0, z0],
+            center: [cx, cz],
+            radii: [rx, rz],
+            span: [w_span, d_span],
+            base_y: eff_base_y,
+            water_y,
+            peak_h: eff_peak_h,
+            plaza_r,
+            plaza_y,
+            y_clamp: [world.min_y_limit + 2, world.max_y_limit - 8],
+            seed,
+        },
     ) {
         gpu_hm
     } else {
@@ -565,20 +562,15 @@ pub const MAX_FILL_BOX_VOLUME: i64 = 16_000_000;
 
 type ValidatedBoxBounds = (i32, i32, i32, i32, i32, i32, i64);
 
-#[allow(clippy::too_many_arguments)]
 fn validate_box_bounds(
-    x0: i32,
-    y0: i32,
-    z0: i32,
-    x1: i32,
-    y1: i32,
-    z1: i32,
+    p0: [i32; 3],
+    p1: [i32; 3],
     min_y: i32,
     max_y: i32,
 ) -> Result<ValidatedBoxBounds, String> {
-    let (ax0, ax1) = (x0.min(x1), x0.max(x1));
-    let (ay0, ay1) = (y0.min(y1), y0.max(y1));
-    let (az0, az1) = (z0.min(z1), z0.max(z1));
+    let (ax0, ax1) = (p0[0].min(p1[0]), p0[0].max(p1[0]));
+    let (ay0, ay1) = (p0[1].min(p1[1]), p0[1].max(p1[1]));
+    let (az0, az1) = (p0[2].min(p1[2]), p0[2].max(p1[2]));
     if ay0 < min_y || ay1 > max_y {
         return Err(format!(
             "fill_box Y range [{}..={}] exceeds world vertical limits [{}..={}]",
@@ -606,7 +598,7 @@ pub fn op_fill_box(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)
     let y1 = j_i32(args, "y1", y0);
     let z1 = j_i32(args, "z1", z0);
     let (ax0, ax1, ay0, ay1, az0, az1, vol) =
-        validate_box_bounds(x0, y0, z0, x1, y1, z1, world.min_y_limit, world.max_y_limit)?;
+        validate_box_bounds([x0, y0, z0], [x1, y1, z1], world.min_y_limit, world.max_y_limit)?;
 
     let hollow = j_bool(args, "hollow", false);
     let blk = world.palette.get_or_insert(j_str(args, "block", "stone_bricks"));
@@ -629,7 +621,6 @@ pub fn op_fill_box(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)
     Ok(world.commit_tx())
 }
 
-#[allow(dead_code)]
 pub fn op_set_blocks(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
     op_set_blocks_with_stats(world, args).0
 }
@@ -1076,7 +1067,7 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Resul
             let y1 = j_i32(args, "y1", y0);
             let z1 = j_i32(args, "z1", z0);
             let (ax0, ax1, ay0, ay1, az0, az1, _) =
-                validate_box_bounds(x0, y0, z0, x1, y1, z1, world.min_y_limit, world.max_y_limit)?;
+                validate_box_bounds([x0, y0, z0], [x1, y1, z1], world.min_y_limit, world.max_y_limit)?;
             let bid = world.palette.get_or_insert(j_str(args, "block", "stone_bricks"));
             for x in ax0..=ax1 {
                 for y in ay0..=ay1 {

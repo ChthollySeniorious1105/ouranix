@@ -13,7 +13,6 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
-#[allow(dead_code)]
 pub const DATA_VERSION_1_21_11: i32 = 4671;
 
 // ---------------------------------------------------------------------------
@@ -52,11 +51,6 @@ impl NbtBuf {
     }
     fn float(&mut self, name: &str, v: f32) {
         self.tag_hdr(5, name);
-        self.0.extend_from_slice(&v.to_be_bytes());
-    }
-    #[allow(dead_code)]
-    fn double(&mut self, name: &str, v: f64) {
-        self.tag_hdr(6, name);
         self.0.extend_from_slice(&v.to_be_bytes());
     }
     fn write_f32_raw(&mut self, v: f32) {

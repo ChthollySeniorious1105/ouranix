@@ -765,7 +765,6 @@ impl WorkflowManager {
 
 /// Fast lossless compressed native world snapshot format ("OUR3" with multi-biomes + Zlib payload;
 /// backward-compatible reader supports BOTH "OUR2" & "OUR3" snapshots!)
-#[allow(dead_code)]
 pub fn encode_world_ovz(world: &World) -> Result<Vec<u8>, String> {
     encode_world_ovz_with_mods(world, None)
 }

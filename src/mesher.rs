@@ -23,23 +23,19 @@ fn pack_meta(light: f32, normal_id: u8, is_water: bool, is_emissive: bool) -> u1
 }
 
 #[inline]
-#[allow(clippy::too_many_arguments)]
 fn push_vert16(
     dst: &mut Vec<u16>,
-    x_q: u16,
-    y_q: u16,
-    z_q: u16,
-    u_q: u16,
-    v_q: u16,
+    pos: [u16; 3],
+    uv: [u16; 2],
     tile: u16,
     meta: u16,
     flags: u16,
 ) {
-    dst.push(x_q);
-    dst.push(y_q);
-    dst.push(z_q);
-    dst.push(u_q);
-    dst.push(v_q);
+    dst.push(pos[0]);
+    dst.push(pos[1]);
+    dst.push(pos[2]);
+    dst.push(uv[0]);
+    dst.push(uv[1]);
     dst.push(tile);
     dst.push(meta);
     dst.push(flags);
@@ -346,7 +342,7 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                             let v_flag = (((cell.flags >> 3) & 7) as u16) << 1; // bit0=0 (greedy UV), bits1..3=biome tint
                             let emit = |dst: &mut Vec<u16>, q: (u16, u16, u16, u16, u16, usize)| {
                                 let meta = pack_meta(base_shade * aos[q.5], nrm_id, is_water, is_emissive);
-                                push_vert16(dst, q.0, q.1, q.2, q.3, q.4, cell.tile, meta, v_flag);
+                                push_vert16(dst, [q.0, q.1, q.2], [q.3, q.4], cell.tile, meta, v_flag);
                             };
 
                             if aos[quad[0].5] + aos[quad[2].5] > aos[quad[1].5] + aos[quad[3].5] {
@@ -475,7 +471,7 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                         let zq = ((lz as f32 + c[2] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
                                         let uq = (uv[0].clamp(0.0, 1.0) * 1024.0).round() as u16;
                                         let vq = (uv[1].clamp(0.0, 1.0) * 1024.0).round() as u16;
-                                        push_vert16(dst, xq, yq, zq, uq, vq, bf.tile, meta, v_flag);
+                                        push_vert16(dst, [xq, yq, zq], [uq, vq], bf.tile, meta, v_flag);
                                     };
                                     push_mv(0);
                                     push_mv(1);
@@ -527,7 +523,7 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                 let uq = (luv[0].clamp(0.0, 1.0) * 16.0).round() as u16;
                                 let vq = (luv[1].clamp(0.0, 1.0) * 16.0).round() as u16;
                                 let meta = pack_meta(if vis.emissive { 1.18 } else { shade }, nrm_id, vis.is_water, vis.emissive);
-                                push_vert16(dst, xq, yq, zq, uq, vq, tile, meta, v_flag);
+                                push_vert16(dst, [xq, yq, zq], [uq, vq], tile, meta, v_flag);
                             };
 
                             // 1. Sloped 4-corner top liquid surface (skipped only when same fluid directly above)
@@ -618,7 +614,7 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                 let zq = ((lz as f32 + c[2] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
                                 let uq = (uv[0] * 16.0).round() as u16;
                                 let vq = (uv[1] * 16.0).round() as u16;
-                                push_vert16(dst, xq, yq, zq, uq, vq, tile, meta, v_flag);
+                                push_vert16(dst, [xq, yq, zq], [uq, vq], tile, meta, v_flag);
                             };
                             const A: f32 = 0.1464;
                             const B: f32 = 0.8536;
@@ -661,7 +657,7 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                 let zq = ((lz as f32 + c[2] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
                                 let uq = (uv[0] * 16.0).round() as u16;
                                 let vq = (uv[1] * 16.0).round() as u16;
-                                push_vert16(dst, xq, yq, zq, uq, vq, tile, m, v_flag);
+                                push_vert16(dst, [xq, yq, zq], [uq, vq], tile, m, v_flag);
                             };
                             let y_plane = 0.0625;
                             let corners = [
@@ -731,7 +727,7 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                     let zq = ((lz as f32 + c[2] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
                                     let uq = (luv[0].clamp(0.0, 1.0) * 16.0).round() as u16;
                                     let vq = (luv[1].clamp(0.0, 1.0) * 16.0).round() as u16;
-                                    push_vert16(dst, xq, yq, zq, uq, vq, tile, meta, v_flag);
+                                    push_vert16(dst, [xq, yq, zq], [uq, vq], tile, meta, v_flag);
                                 };
                                 push_sv(0);
                                 push_sv(1);
@@ -899,12 +895,12 @@ pub fn mesh_lod_superchunk_binary(world: &World, sx: i32, sz: i32, level: u8) ->
                 };
                 let v_flag_top = ((lod_tint & 7) as u16) << 1;
                 let meta_top = pack_meta(if vis.emissive { 1.18 } else { 1.00 }, 0, vis.is_water, vis.emissive);
-                push_vert16(dst, x0, y1, z1, 0, uv_st, vis.top_tile, meta_top, v_flag_top);
-                push_vert16(dst, x1, y1, z1, uv_st, uv_st, vis.top_tile, meta_top, v_flag_top);
-                push_vert16(dst, x1, y1, z0, uv_st, 0, vis.top_tile, meta_top, v_flag_top);
-                push_vert16(dst, x0, y1, z1, 0, uv_st, vis.top_tile, meta_top, v_flag_top);
-                push_vert16(dst, x1, y1, z0, uv_st, 0, vis.top_tile, meta_top, v_flag_top);
-                push_vert16(dst, x0, y1, z0, 0, 0, vis.top_tile, meta_top, v_flag_top);
+                push_vert16(dst, [x0, y1, z1], [0, uv_st], vis.top_tile, meta_top, v_flag_top);
+                push_vert16(dst, [x1, y1, z1], [uv_st, uv_st], vis.top_tile, meta_top, v_flag_top);
+                push_vert16(dst, [x1, y1, z0], [uv_st, 0], vis.top_tile, meta_top, v_flag_top);
+                push_vert16(dst, [x0, y1, z1], [0, uv_st], vis.top_tile, meta_top, v_flag_top);
+                push_vert16(dst, [x1, y1, z0], [uv_st, 0], vis.top_tile, meta_top, v_flag_top);
+                push_vert16(dst, [x0, y1, z0], [0, 0], vis.top_tile, meta_top, v_flag_top);
 
                 // Vertical cliff skirts to neighboring lower cells (prevents any visual cracks on slopes!)
                 let nbs: [(Option<i32>, u8, f32); 4] = [
@@ -937,12 +933,12 @@ pub fn mesh_lod_superchunk_binary(world: &World, sx: i32, sz: i32, level: u8) ->
                         vis
                     };
                     let skirt_tile = skirt_vis.side_tile;
-                    push_vert16(dst, q[0].0, q[0].1, q[0].2, q[0].3, q[0].4, skirt_tile, meta_s, 0);
-                    push_vert16(dst, q[1].0, q[1].1, q[1].2, q[1].3, q[1].4, skirt_tile, meta_s, 0);
-                    push_vert16(dst, q[2].0, q[2].1, q[2].2, q[2].3, q[2].4, skirt_tile, meta_s, 0);
-                    push_vert16(dst, q[0].0, q[0].1, q[0].2, q[0].3, q[0].4, skirt_tile, meta_s, 0);
-                    push_vert16(dst, q[2].0, q[2].1, q[2].2, q[2].3, q[2].4, skirt_tile, meta_s, 0);
-                    push_vert16(dst, q[3].0, q[3].1, q[3].2, q[3].3, q[3].4, skirt_tile, meta_s, 0);
+                    push_vert16(dst, [q[0].0, q[0].1, q[0].2], [q[0].3, q[0].4], skirt_tile, meta_s, 0);
+                    push_vert16(dst, [q[1].0, q[1].1, q[1].2], [q[1].3, q[1].4], skirt_tile, meta_s, 0);
+                    push_vert16(dst, [q[2].0, q[2].1, q[2].2], [q[2].3, q[2].4], skirt_tile, meta_s, 0);
+                    push_vert16(dst, [q[0].0, q[0].1, q[0].2], [q[0].3, q[0].4], skirt_tile, meta_s, 0);
+                    push_vert16(dst, [q[2].0, q[2].1, q[2].2], [q[2].3, q[2].4], skirt_tile, meta_s, 0);
+                    push_vert16(dst, [q[3].0, q[3].1, q[3].2], [q[3].3, q[3].4], skirt_tile, meta_s, 0);
                 }
             }
         }

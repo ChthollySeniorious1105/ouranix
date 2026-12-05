@@ -790,20 +790,35 @@ impl CustomHeadDef {
         }
         Some(out)
     }
+}
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn from_raw_faces(
-        id: String,
-        name: String,
-        category: String,
-        material: String,
-        emissive: bool,
-        faces: [[u8; 256]; 6],
-        hat_faces: Option<[[u8; 256]; 6]>,
-        texture_value: Option<String>,
-        texture_url: Option<String>,
-        player_name: Option<String>,
-    ) -> Self {
+pub struct RawHeadSpec {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub material: String,
+    pub emissive: bool,
+    pub faces: [[u8; 256]; 6],
+    pub hat_faces: Option<[[u8; 256]; 6]>,
+    pub texture_value: Option<String>,
+    pub texture_url: Option<String>,
+    pub player_name: Option<String>,
+}
+
+impl CustomHeadDef {
+    pub fn from_raw_faces(spec: RawHeadSpec) -> Self {
+        let RawHeadSpec {
+            id,
+            name,
+            category,
+            material,
+            emissive,
+            faces,
+            hat_faces,
+            texture_value,
+            texture_url,
+            player_name,
+        } = spec;
         let id = sanitize_head_id(&id);
         let strip_ctl = |s: String| -> String {
             s.chars()
@@ -1301,18 +1316,18 @@ pub fn try_rehydrate_head_from_skull(
         .map(|s| s.to_string())
         .or_else(|| skull.player_name.clone())
         .unwrap_or_else(|| hid.replace('_', " "));
-    Some(CustomHeadDef::from_raw_faces(
-        hid,
-        display_name,
-        "rehydrated".to_string(),
-        "raw".to_string(),
-        false,
+    Some(CustomHeadDef::from_raw_faces(RawHeadSpec {
+        id: hid,
+        name: display_name,
+        category: "rehydrated".to_string(),
+        material: "raw".to_string(),
+        emissive: false,
         faces,
-        hats,
-        skull.texture_value.clone(),
-        skull.texture_url.clone(),
-        skull.player_name.clone(),
-    ))
+        hat_faces: hats,
+        texture_value: skull.texture_value.clone(),
+        texture_url: skull.texture_url.clone(),
+        player_name: skull.player_name.clone(),
+    }))
 }
 
 /// Parse an AI/user JSON specification into a richly layered `CustomHeadDef`!
@@ -1595,8 +1610,8 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
         );
     }
 
-    Ok(CustomHeadDef::from_raw_faces(
-        head_id,
+    Ok(CustomHeadDef::from_raw_faces(RawHeadSpec {
+        id: head_id,
         name,
         category,
         material,
@@ -1606,7 +1621,7 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
         texture_value,
         texture_url,
         player_name,
-    ))
+    }))
 }
 
 /// Save a `CustomHeadDef` + its official 64×64 Minecraft Skin PNG into `<library_dir>/custom_heads/`.
@@ -1672,22 +1687,11 @@ pub fn render_custom_head_preview_png(
 
     let cam = [1.45f32, 1.85, 1.75];
     let look_at = [0.5f32, 1.26, 0.5];
-    if let Some(png) = crate::gpu::gpu_render_camera_png(
-        &staging,
-        cam,
-        look_at,
-        35.0,
-        320,
-        320,
-        32.0,
-        "day",
-        None,
-    ) {
+    let view = crate::gpu::CameraView::new(cam, look_at, 35.0, [320, 320], 32.0, "day", None);
+    if let Some(png) = crate::gpu::gpu_render_camera_png(&staging, &view) {
         return Ok(png);
     }
-    Ok(crate::raycast::render_camera_png(
-        &staging, cam, look_at, 35.0, 320, 320, 32.0, "day", None,
-    ))
+    Ok(crate::raycast::render_camera_png(&staging, &view))
 }
 
 #[cfg(test)]
@@ -1885,14 +1889,7 @@ mod tests {
 
         let png_out = crate::raycast::render_camera_png(
             &world,
-            [2.2, 2.5, 2.2],
-            [0.5, 1.5, 0.5],
-            45.0,
-            128,
-            96,
-            24.0,
-            "day",
-            None,
+            &crate::raycast::CameraView::new([2.2, 2.5, 2.2], [0.5, 1.5, 0.5], 45.0, [128, 96], 24.0, "day", None),
         );
         assert!(png_out.starts_with(&[0x89, b'P', b'N', b'G']));
 
@@ -2020,18 +2017,18 @@ mod tests {
     #[test]
     fn test_adversarial_custom_head_strings_sanitized() {
         let faces = [[200u8; 256]; 6];
-        let def = CustomHeadDef::from_raw_faces(
-            "CON\\..\\evil\nhead".into(),
-            "Bad\"Head\r\nop @a".into(),
-            "cat\ninj".into(),
-            "wood\0".into(),
-            false,
+        let def = CustomHeadDef::from_raw_faces(RawHeadSpec {
+            id: "CON\\..\\evil\nhead".into(),
+            name: "Bad\"Head\r\nop @a".into(),
+            category: "cat\ninj".into(),
+            material: "wood\0".into(),
+            emissive: false,
             faces,
-            None,
-            None,
-            Some("https://textures.minecraft.net/texture/abc\"}\nop @a".into()),
-            Some("Player\"}\nop @a".into()),
-        );
+            hat_faces: None,
+            texture_value: None,
+            texture_url: Some("https://textures.minecraft.net/texture/abc\"}\nop @a".into()),
+            player_name: Some("Player\"}\nop @a".into()),
+        });
         assert!(!def.id.contains('/') && !def.id.contains('\\') && !def.id.contains('\n'));
         assert!(!def.name.contains('\n') && !def.name.contains('\r'));
         assert!(!def.category.contains('\n'));

@@ -3,7 +3,7 @@ use super::*;
 pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
     vec![
         // ==================== 1. LIGHTING ====================
-        make_recipe(
+        make_recipe!(
             "victorian_streetlamp_micro",
             "微型维多利亚铁艺路灯",
             "Micro Victorian Streetlamp",
@@ -22,7 +22,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 4, 0, "deepslate_brick_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "classic_iron_streetlamp",
             "标准悬臂铁艺街灯",
             "Classic Cantilever Streetlamp",
@@ -42,7 +42,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 5, 0, "stone_brick_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "double_arm_avenue_lamp",
             "大道双臂对称路灯",
             "Double-Arm Avenue Lamppost",
@@ -64,7 +64,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 5, 0, "oxidized_lightning_rod[facing=up]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "grand_plaza_lamppost",
             "宏大广场纪念碑灯柱",
             "Grand Plaza Monumental Lamppost",
@@ -92,7 +92,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 7, 0, "oxidized_lightning_rod[facing=up]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "iron_chain_pendant",
             "微型铁链吊灯",
             "Micro Iron Chain Pendant",
@@ -107,7 +107,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 0, 0, "lantern[hanging=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "medieval_wheel_chandelier",
             "中世纪木轮铁链枝形吊灯",
             "Medieval Wheel Chandelier",
@@ -133,7 +133,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 2, 0, "candle[candles=2,lit=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "cathedral_tiered_chandelier",
             "大教堂双层巨型锻铁吊灯",
             "Cathedral Tiered Chandelier",
@@ -170,7 +170,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 0, 0, "bell[attachment=ceiling]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "wall_grindstone_sconce",
             "砂轮托臂中世纪壁灯",
             "Wall Grindstone Sconce",
@@ -184,7 +184,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 0, 0, "lantern[hanging=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "palace_candelabra_sconce",
             "宫廷多烛壁灯架",
             "Palace Candelabra Sconce",
@@ -200,7 +200,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 0, 1, "stone_brick_stairs[facing=south,half=top]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "japanese_toro_lantern_micro",
             "微型日式石灯笼",
             "Micro Japanese Stone Lantern",
@@ -215,7 +215,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 2, 0, "stone_brick_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "japanese_ishi_doro",
             "标准雪见/春日日式石灯笼",
             "Japanese Ishi-Doro Stone Lantern",
@@ -240,7 +240,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 4, 0, "heavy_core"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "iron_brazier_micro",
             "微型铸铁营火盆",
             "Micro Iron Brazier",
@@ -254,7 +254,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 1, 0, "campfire[lit=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "fortress_watch_brazier",
             "要塞大型石砌烽火盆",
             "Fortress Stone Brazier",
@@ -279,7 +279,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
         ),
 
         // ==================== 2. FACADE & ARCH TRIM ====================
-        make_recipe(
+        make_recipe!(
             "grindstone_eave_corbel",
             "微型砂轮檐下牛腿",
             "Micro Grindstone Eave Corbel",
@@ -293,7 +293,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 1, 0, "spruce_slab[type=top]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "medieval_timber_corbel",
             "标准木构斜撑牛腿",
             "Medieval Timber Corbel",
@@ -311,7 +311,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 0, 0, "spruce_fence_gate[facing=east]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "gothic_stone_corbel_console",
             "宏大石雕哥特牛腿托座",
             "Gothic Stone Corbel Console",
@@ -335,7 +335,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 3, 0, "stone_brick_slab[type=top]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "cottage_flowerbox_micro",
             "农舍窗台活板门花箱",
             "Cottage Window Flowerbox",
@@ -353,7 +353,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 1, 0, "azalea_leaves[persistent=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "french_balcony_flowerbox",
             "法式铁艺窗台花箱阳台",
             "French Balcony Flowerbox",
@@ -376,7 +376,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 2, 1, "iron_bars"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "rustic_shuttered_window",
             "微型百叶窗框组",
             "Micro Shuttered Window",
@@ -398,7 +398,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 3, 0, "spruce_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "baroque_pediment_window",
             "标准巴洛克山花雕窗",
             "Baroque Pediment Window",
@@ -423,7 +423,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 4, 0, "quartz_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "anvil_chimney_cap",
             "微型铁砧烟囱帽",
             "Micro Anvil Chimney Cap",
@@ -438,7 +438,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 2, 0, "anvil[facing=north]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "terracotta_pot_chimney",
             "标准红砖陶罐冒烟烟囱",
             "Standard Terracotta Pot Chimney",
@@ -460,7 +460,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 3, 0, "brick_wall"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "slender_wall_column",
             "微型铁砧-石墙细柱",
             "Micro Waisted Slender Column",
@@ -476,7 +476,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 3, 0, "hopper"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "classical_fluted_column",
             "标准古典凹槽罗马柱",
             "Standard Classical Fluted Column",
@@ -502,7 +502,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 5, 1, "quartz_stairs[facing=north,half=top]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "monumental_corinthian_pier",
             "宏大神殿多立克/科林斯巨柱",
             "Grand Monumental Temple Pier",
@@ -550,7 +550,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 7, 1, "quartz_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "east_asian_dougong_bracket",
             "标准中式斗拱雀替组",
             "East Asian Dougong Eave Bracket",
@@ -572,7 +572,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 2, 0, "dark_oak_slab[type=top]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "copper_downspout_pipe",
             "氧化铜屋檐落水管与雨水桶",
             "Copper Roof Downspout & Rain Barrel",
@@ -591,7 +591,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
         ),
 
         // ==================== 3. INTERIOR FURNITURE ====================
-        make_recipe(
+        make_recipe!(
             "carved_dining_chair",
             "微型雕花扶手木椅",
             "Micro Carved Dining Chair",
@@ -607,7 +607,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 1, 0, "spruce_trapdoor[facing=north,open=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "plush_armchair_sofa",
             "标准客厅绒面三人沙发",
             "Standard Plush 3-Seat Sofa",
@@ -628,7 +628,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (2, 0, 1, "red_carpet"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "banquet_dining_table",
             "标准宴会实木长餐桌",
             "Standard Banquet Dining Table",
@@ -654,7 +654,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (2, 2, 1, "flower_pot"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "scholar_writing_desk",
             "学者书案与墨水台灯",
             "Scholar Writing Desk",
@@ -672,7 +672,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 0, 1, "spruce_stairs[facing=north,half=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "living_bookshelf_wall",
             "虚实错落织布机书架墙",
             "Living Bookshelf Wall (Loom Trick)",
@@ -704,7 +704,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (4, 3, 0, "spruce_stairs[facing=south,half=top]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "cottage_hearth_micro",
             "微型农舍壁炉",
             "Micro Cottage Fireplace",
@@ -726,7 +726,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 2, 1, "spruce_slab[type=top]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "manor_stone_fireplace",
             "标准庄园石砌壁炉",
             "Manor Grand Stone Fireplace",
@@ -756,7 +756,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (3, 3, 0, "flower_pot"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "kitchen_sink_faucet",
             "微型厨房/浴室洗手台",
             "Micro Kitchen Sink & Faucet",
@@ -772,7 +772,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 1, 0, "tripwire_hook[facing=north]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "medieval_kitchen_stove_hood",
             "标准厨房炉灶与抽油烟机",
             "Medieval Kitchen Stove & Range Hood",
@@ -793,7 +793,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 3, 0, "deepslate_brick_wall"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "grandfather_clock",
             "古典落地摆钟",
             "Vintage Grandfather Clock",
@@ -811,7 +811,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 3, 0, "spruce_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "upright_grand_piano",
             "标准立式古典钢琴",
             "Standard Upright Piano",
@@ -831,7 +831,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 0, 1, "dark_oak_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "tavern_barrel_counter",
             "酒馆橡木酒桶吧台",
             "Tavern Barrel Counter",
@@ -853,7 +853,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (3, 1, 0, "lantern[hanging=false]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "alchemist_workbench",
             "奇幻炼金术士工作台",
             "Alchemist Workbench",
@@ -873,7 +873,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (2, 2, 0, "bookshelf"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "canopy_four_poster_bed",
             "古典四柱帷幔床",
             "Canopy Four-Poster Bed",
@@ -911,7 +911,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
         ),
 
         // ==================== 4. STREET & INDUSTRIAL ====================
-        make_recipe(
+        make_recipe!(
             "copper_steam_valve",
             "蒸汽朋克铜管阀门组",
             "Steampunk Copper Steam Pipe & Valve",
@@ -927,7 +927,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 1, 0, "lever[face=floor,facing=north]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "steampunk_boiler_manifold",
             "标准蒸汽锅炉与控制柜",
             "Steampunk Boiler & Control Manifold",
@@ -947,7 +947,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (2, 2, 0, "lightning_rod[facing=up]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "industrial_breaker_panel",
             "工业配电箱与指示仪表",
             "Industrial Breaker & Console Panel",
@@ -963,7 +963,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 1, 0, "lever[face=floor,facing=south]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "medieval_handcart",
             "中世纪砂轮双轮手推货车",
             "Medieval Grindstone Handcart",
@@ -983,7 +983,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 1, 1, "hay_block[axis=y]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "naval_ship_cannon",
             "帆船/城防古典火炮",
             "Naval Ship Cannon",
@@ -1000,7 +1000,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (2, 1, 0, "deepslate_brick_wall"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "village_roof_well",
             "村口砂轮绞盘古井",
             "Village Roofed Well with Winch",
@@ -1036,7 +1036,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (2, 4, 1, "spruce_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "park_bench_micro",
             "街边实木公园长椅",
             "Park Wooden Bench",
@@ -1052,7 +1052,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (3, 0, 0, "spruce_trapdoor[facing=east,open=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "harbor_mooring_bollard",
             "港口铁砧系缆桩",
             "Harbor Mooring Bollard",
@@ -1066,7 +1066,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 0, 1, "iron_chain[axis=z]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "market_awning_stall",
             "中世纪市集红白条纹摊位",
             "Medieval Market Awning Stall",
@@ -1114,7 +1114,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
         ),
 
         // ==================== 5. GARDEN & NATURE ====================
-        make_recipe(
+        make_recipe!(
             "stone_birdbath",
             "微型花园石雕鸟浴盆",
             "Micro Garden Stone Birdbath",
@@ -1128,7 +1128,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 1, 0, "cauldron"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "courtyard_tiered_fountain",
             "标准庭院大理石叠水喷泉",
             "Courtyard Tiered Quartz Fountain",
@@ -1164,7 +1164,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 3, 0, "heavy_core"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "indoor_bonsai_pot",
             "微型室内陶罐盆景树",
             "Micro Indoor Bonsai Planter",
@@ -1179,7 +1179,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 2, 0, "flowering_azalea_leaves[persistent=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "courtyard_tree_planter",
             "标准广场石阶树池",
             "Courtyard Stone Tree Planter",
@@ -1207,7 +1207,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 3, 0, "flowering_azalea_leaves[persistent=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "japanese_shishi_odoshi",
             "日式庭院竹筒惊鹿水景",
             "Japanese Bamboo Shishi-Odoshi Water Feature",
@@ -1226,7 +1226,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 0, 1, "moss_carpet"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "timber_dock_bollard_lamp",
             "木栈道码头系船灯桩",
             "Timber Dock Piling & Lamp",
@@ -1244,7 +1244,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
         ),
 
         // ==================== 6. SMALL WINDOWS & DORMERS (Bilibili -方块Ze- & YouTube Grian/BlueNerd) ====================
-        make_recipe(
+        make_recipe!(
             "small_win_recessed_sill",
             "小窗① 经典内退立体花台小窗",
             "Small Window #1: Recessed Sill & Shutter",
@@ -1264,7 +1264,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (-1, 3, 0, "spruce_slab[type=bottom]"), (0, 3, 0, "spruce_stairs[facing=south,half=bottom]"), (1, 3, 0, "spruce_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "small_win_castle_arrowslit",
             "小窗② 城堡箭垛高窄防御窗",
             "Small Window #2: Castle Arrowslit Embrasure",
@@ -1282,7 +1282,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 3, 0, "stone_brick_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "small_win_cross_mullion",
             "小窗③ 复古十字木格花窗",
             "Small Window #3: Cross-Mullion Cottage Window",
@@ -1301,7 +1301,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 3, 0, "spruce_slab[type=bottom]"), (1, 3, 0, "spruce_slab[type=bottom]"), (2, 3, 0, "spruce_slab[type=bottom]"), (3, 3, 0, "spruce_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "small_win_arched_dormer",
             "屋顶老虎窗 / 阁楼山花凸窗",
             "Arched Roof Dormer Window (Grian/BlueNerd)",
@@ -1324,7 +1324,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 2, 0, "lantern[hanging=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "small_win_east_asian_lattice",
             "小窗④ 东方障子花格小窗",
             "Small Window #4: East Asian Shoji Lattice",
@@ -1342,7 +1342,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
         ),
 
         // ==================== 7. LARGE WINDOWS (Bilibili -方块Ze- 五大窗 + Gothic/Baroque/Bay/Rose/Modern/Chinese) ====================
-        make_recipe(
+        make_recipe!(
             "large_win_gothic_lancet",
             "大窗① 哥特尖拱彩绘石棂大窗",
             "Large Window #1: Gothic Pointed Lancet",
@@ -1368,7 +1368,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (2, 6, 0, "deepslate_brick_slab[type=bottom]"), (2, 6, 1, "deepslate_bricks"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "large_win_baroque_balcony",
             "大窗② 巴洛克山花法式阳台落地大窗",
             "Large Window #2: Baroque Pediment Balcony Window",
@@ -1396,7 +1396,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 5, 1, "quartz_slab[type=bottom]"), (1, 5, 1, "quartz_stairs[facing=east,half=bottom]"), (2, 5, 1, "quartz_slab[type=top]"), (3, 5, 1, "quartz_stairs[facing=west,half=bottom]"), (4, 5, 1, "quartz_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "large_win_tudor_bay",
             "大窗③ 英式外凸三面飘窗 (Bay Window)",
             "Large Window #3: Tudor Protruding Bay Window",
@@ -1421,7 +1421,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 4, 1, "stone_brick_slab[type=bottom]"), (2, 4, 1, "stone_brick_slab[type=bottom]"), (3, 4, 1, "stone_brick_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "large_win_cathedral_rose",
             "大窗④ 大教堂玫瑰星花圆窗 (Rose Window)",
             "Large Window #4: Cathedral Gothic Rose Window",
@@ -1447,7 +1447,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (2, 5, 1, "blue_stained_glass_pane"), (3, 5, 1, "iron_bars"), (4, 5, 1, "blue_stained_glass_pane"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "large_win_modern_floor_ceiling",
             "大窗⑤ 现代极简双层落地全景大窗",
             "Large Window #5: Modern Floor-to-Ceiling Panoramic",
@@ -1473,7 +1473,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (2, 4, 1, "end_rod[facing=east]"), (3, 4, 1, "end_rod[facing=west]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "large_win_chinese_moon_window",
             "大窗⑥ 中式园林月洞漏景大窗",
             "Large Window #6: Chinese Garden Moon Window",
@@ -1492,7 +1492,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
         ),
 
         // ==================== 8. ARCHWAYS, PORCHES & PERGOLAS (YouTube Grian / MythicalSausage / Zaypixel) ====================
-        make_recipe(
+        make_recipe!(
             "cottage_porch_doorway",
             "农舍雨棚立体门廊入口",
             "Cozy Cottage Porched Doorway (Zaypixel)",
@@ -1511,7 +1511,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 3, 0, "spruce_slab[type=bottom]"), (1, 3, 0, "spruce_stairs[facing=south,half=bottom]"), (2, 3, 0, "spruce_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "medieval_stone_archway",
             "中世纪厚重石拱门廊",
             "Medieval Recessed Stone Archway (Grian)",
@@ -1535,7 +1535,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 4, 1, "spruce_slab[type=top]"), (2, 4, 1, "spruce_slab[type=top]"), (3, 4, 1, "spruce_slab[type=top]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "fortress_portcullis_gate",
             "城堡铁闸吊门厚重城拱",
             "Fortress Portcullis Gate Arch (MythicalSausage)",
@@ -1559,7 +1559,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 5, 1, "deepslate_bricks"), (2, 5, 1, "deepslate_bricks"), (3, 5, 1, "deepslate_bricks"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "vine_campfire_pergola",
             "熄灭营火垂藤花架凉棚",
             "Extinguished-Campfire Vine Pergola (Bdubs/Zaypixel)",
@@ -1580,7 +1580,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 4, 0, "flowering_azalea_leaves[persistent=true]"), (1, 4, 0, "azalea_leaves[persistent=true]"), (4, 4, 3, "flowering_azalea_leaves[persistent=true]"), (3, 4, 3, "azalea_leaves[persistent=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "hanging_chain_planter",
             "铁链悬吊空中花篮",
             "Hanging Chain Planter Basket",
@@ -1599,7 +1599,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 0, 1, "spruce_trapdoor[facing=south,open=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "timber_arch_footbridge",
             "庭院小溪木石拱桥",
             "Garden Stream Arched Footbridge",
@@ -1622,7 +1622,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
         ),
 
         // ==================== 9. BATTLEMENTS, BUTTRESSES, GABLES, CRANES, WATERWHEELS, FORGES & BALCONIES ====================
-        make_recipe(
+        make_recipe!(
             "medieval_machicolation_bay",
             "中世纪悬挑堞口城垛段",
             "Medieval Machicolation & Battlement Bay",
@@ -1643,7 +1643,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (2, 4, 0, "lantern[hanging=false]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "timber_hoarding_overhang",
             "中世纪塔楼木构悬挑战廊",
             "Medieval Timber Hoarding Gallery",
@@ -1660,7 +1660,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 3, 0, "deepslate_tile_stairs[facing=south,half=bottom]"), (1, 3, 0, "deepslate_tile_stairs[facing=south,half=bottom]"), (2, 3, 0, "deepslate_tile_stairs[facing=south,half=bottom]"), (3, 3, 0, "deepslate_tile_stairs[facing=south,half=bottom]"), (4, 3, 0, "deepslate_tile_stairs[facing=south,half=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "gothic_flying_buttress",
             "哥特式石砌飞扶壁",
             "Gothic Stone Flying Buttress",
@@ -1680,7 +1680,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 6, 1, "iron_bars"), (0, 6, 4, "stone_brick_stairs[facing=south,half=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "tudor_half_timber_gable",
             "都铎半木构屋顶山花",
             "Tudor Half-Timbered Roof Gable",
@@ -1702,7 +1702,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (3, 2, 0, "lantern[hanging=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "medieval_spire_finial",
             "中世纪锥顶宝顶塔尖",
             "Medieval Tower Spire Finial",
@@ -1721,7 +1721,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 4, 0, "oxidized_lightning_rod[facing=up]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "medieval_wooden_balcony",
             "中世纪悬挑木阳台",
             "Medieval Overhanging Wooden Balcony",
@@ -1740,7 +1740,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 3, 0, "lantern[hanging=false]"), (4, 3, 0, "flower_pot"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "gothic_stone_balustrade",
             "哥特石雕回廊阳台栏板",
             "Gothic Stone Balustrade Balcony",
@@ -1755,7 +1755,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 2, 0, "heavy_core"), (4, 2, 0, "heavy_core"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "medieval_tower_crane",
             "中世纪塔楼/仓库木构悬臂吊机",
             "Medieval Tower Cargo Crane (Bdubs/MythicalSausage)",
@@ -1775,7 +1775,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 0, 0, "barrel[facing=up]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "mill_waterwheel_unit",
             "中世纪磨坊木制大水车",
             "Medieval Mill Waterwheel",
@@ -1800,7 +1800,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (-1, 0, 3, "spruce_trapdoor[facing=west,open=true]"), (-1, 3, 0, "spruce_trapdoor[facing=west,open=true]"), (-1, 3, 6, "spruce_trapdoor[facing=west,open=true]"), (-1, 6, 3, "spruce_trapdoor[facing=west,open=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "medieval_shop_hanging_sign",
             "中世纪商铺悬挑招牌架",
             "Medieval Hanging Shop Sign Bracket",
@@ -1815,7 +1815,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (0, 1, 0, "lantern[hanging=true]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "harbor_cargo_crate_pile",
             "码头/仓库木桶干草货箱堆",
             "Harbor Cargo Barrel & Crate Stack",
@@ -1831,7 +1831,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 2, 0, "spruce_trapdoor[facing=north,half=bottom,open=false]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "blacksmith_forge_hearth",
             "中世纪铁匠铺锻造炉与铁砧工位",
             "Medieval Blacksmith Forge & Anvil Station",
@@ -1849,7 +1849,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 3, 0, "deepslate_brick_wall"), (3, 2, 0, "lantern[hanging=false]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "compact_spiral_staircase",
             "塔楼 3×3 紧凑木石旋转楼梯段",
             "Compact 3x3 Tower Spiral Staircase Segment",
@@ -1875,7 +1875,7 @@ pub fn builtin_detail_recipes() -> Vec<MicroDetailRecipe> {
                 (1, 4, 2, "stone_brick_slab[type=bottom]"),
             ],
         ),
-        make_recipe(
+        make_recipe!(
             "medieval_throne_banner",
             "领主大厅阶梯王座",
             "Medieval Lord's Throne & Dais",

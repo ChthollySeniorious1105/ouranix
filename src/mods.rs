@@ -88,7 +88,6 @@ pub struct RegisteredCustomHead {
 /// Invariant: Vanilla tiles ALWAYS keep their exact original indices `0..base_tiles.len()`.
 /// When `grid_cols` grows (32 -> 64 -> 128 -> 256), every tile index stays valid in OCH2/OLOD & GPU shaders!
 pub struct ModRegistry {
-    #[allow(dead_code)]
     pub assets_dir: PathBuf,
     pub mods_dir: PathBuf,
     pub resourcepacks_dir: PathBuf,
@@ -618,24 +617,25 @@ impl ModRegistry {
         // Auto-load persisted mod .jar files from <root>/mods/ cleanly in deterministic order!
         let mut any_loaded = false;
         if let Ok(rd) = fs::read_dir(&mods_dir) {
-            let mut jars: Vec<PathBuf> = rd
+            let mut names: Vec<String> = rd
                 .flatten()
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.is_file()
-                        && p.extension()
-                            .and_then(|s| s.to_str())
-                            .map(|e| matches!(e.to_lowercase().as_str(), "jar" | "zip"))
-                            .unwrap_or(false)
+                .filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
+                .filter(|name| {
+                    Path::new(name)
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .map(|e| matches!(e.to_ascii_lowercase().as_str(), "jar" | "zip"))
+                        .unwrap_or(false)
                 })
                 .collect();
-            jars.sort();
-            for jp in jars {
-                if let Ok(bytes) = fs::read(&jp) {
-                    let fname = jp.file_name().and_then(|s| s.to_str()).unwrap_or("mod.jar").to_string();
-                    if reg.ingest_jar_internal(&bytes, &fname).is_ok() {
-                        any_loaded = true;
-                    }
+            names.sort();
+            for fname in names {
+                if let Ok(resolved) = crate::io_guard::resolve_confined_existing_file(&mods_dir, &fname)
+                    && let Ok(bytes) =
+                        crate::io_guard::read_file_bounded(&resolved, crate::io_guard::MAX_MOD_JAR_BYTES, "persisted mod jar")
+                    && reg.ingest_jar_internal(&bytes, &fname).is_ok()
+                {
+                    any_loaded = true;
                 }
             }
         }
@@ -643,20 +643,24 @@ impl ModRegistry {
         let active_marker = resourcepacks_dir.join("active.txt");
         if let Ok(act_fn) = fs::read_to_string(&active_marker) {
             let act_fn = act_fn.trim();
-            if !act_fn.is_empty() {
-                let zp = resourcepacks_dir.join(act_fn);
-                if let Ok(bytes) = fs::read(&zp) {
-                    let max_tpx = reg.max_safe_tile_px();
-                    if let Ok(ov) = crate::resource_pack::parse_resource_pack_zip(
-                        &bytes,
-                        act_fn,
-                        &reg.vanilla_block_tiles,
-                        reg.base_tiles.len(),
-                        max_tpx,
-                    ) {
-                        reg.active_resource_pack = Some(ov);
-                        any_loaded = true;
-                    }
+            if !act_fn.is_empty()
+                && let Ok(zp) = crate::io_guard::resolve_confined_existing_file(&resourcepacks_dir, act_fn)
+                && let Ok(bytes) = crate::io_guard::read_file_bounded(
+                    &zp,
+                    crate::io_guard::MAX_RESOURCE_PACK_BYTES,
+                    "active resource pack",
+                )
+            {
+                let max_tpx = reg.max_safe_tile_px();
+                if let Ok(ov) = crate::resource_pack::parse_resource_pack_zip(
+                    &bytes,
+                    act_fn,
+                    &reg.vanilla_block_tiles,
+                    reg.base_tiles.len(),
+                    max_tpx,
+                ) {
+                    reg.active_resource_pack = Some(ov);
+                    any_loaded = true;
                 }
             }
         }
@@ -977,47 +981,51 @@ impl ModRegistry {
         })
     }
 
-    /// Import either a single `.jar` file OR all `.jar` files inside a local directory (e.g. `.minecraft/mods`)!
+    /// Import a single `.jar`/`.zip` file confined strictly inside `<root>/mods/`,
+    /// or pass `"."` / `"*"` / `"mods"` to rescan all non-symlink `.jar`/`.zip` files inside `<root>/mods/`.
+    ///
+    /// Arbitrary filesystem paths, traversal (`..`), path separators, symlinks, and non-archive extensions
+    /// are unconditionally rejected via `crate::io_guard::resolve_confined_existing_file`.
     pub fn import_from_local_path(&mut self, raw_path: &str) -> Result<Vec<ModImportReport>, String> {
         let clean = raw_path.trim().trim_matches('"').trim_matches('\'').trim();
         if clean.is_empty() {
             return Err("路径不能为空".into());
         }
-        let pb = PathBuf::from(clean);
-        if pb.is_file() {
-            let bytes = fs::read(&pb).map_err(|e| format!("无法读取模组文件 {}: {}", pb.display(), e))?;
-            let fname = pb.file_name().and_then(|s| s.to_str()).unwrap_or("mod.jar");
-            return Ok(vec![self.import_jar_bytes(&bytes, fname)?]);
-        }
-        if pb.is_dir() {
-            let mut jars: Vec<PathBuf> = fs::read_dir(&pb)
-                .map_err(|e| format!("无法读取模组目录 {}: {}", pb.display(), e))?
+        let _ = fs::create_dir_all(&self.mods_dir);
+
+        if clean == "." || clean == "*" || clean.eq_ignore_ascii_case("mods") {
+            let mut names: Vec<String> = fs::read_dir(&self.mods_dir)
+                .map_err(|e| format!("无法读取模组目录 {}: {}", self.mods_dir.display(), e))?
                 .flatten()
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.is_file()
-                        && p.extension()
-                            .and_then(|s| s.to_str())
-                            .map(|e| e.eq_ignore_ascii_case("jar"))
-                            .unwrap_or(false)
+                .filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
+                .filter(|name| {
+                    Path::new(name)
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .map(|e| matches!(e.to_ascii_lowercase().as_str(), "jar" | "zip"))
+                        .unwrap_or(false)
                 })
                 .collect();
-            jars.sort();
-            if jars.is_empty() {
-                return Err(format!("目录下未找到任何 .jar 模组文件: {}", pb.display()));
+            names.sort();
+            if names.is_empty() {
+                return Err(format!("mods/ 目录下未找到任何 .jar/.zip 模组文件: {}", self.mods_dir.display()));
             }
             let mut reports = Vec::new();
             let mut any_ok = false;
-            for jp in jars {
-                if let Ok(bytes) = fs::read(&jp) {
-                    let fname = jp.file_name().and_then(|s| s.to_str()).unwrap_or("mod.jar");
-                    let safe_fn = sanitize_jar_filename(fname);
+            for fname in names {
+                let Ok(resolved) = crate::io_guard::resolve_confined_existing_file(&self.mods_dir, &fname) else {
+                    continue;
+                };
+                if let Ok(bytes) = crate::io_guard::read_file_bounded(
+                    &resolved,
+                    crate::io_guard::MAX_MOD_JAR_BYTES,
+                    "mod jar",
+                ) {
+                    let safe_fn = sanitize_jar_filename(&fname);
                     let t0 = std::time::Instant::now();
                     if let Ok((mod_info, blocks_added, textures_added, custom_3d_models, sample_blocks)) =
                         self.ingest_jar_internal(&bytes, &safe_fn)
                     {
-                        let _ = fs::create_dir_all(&self.mods_dir);
-                        let _ = fs::write(self.mods_dir.join(&safe_fn), &bytes);
                         any_ok = true;
                         reports.push(ModImportReport {
                             mod_info,
@@ -1036,7 +1044,10 @@ impl ModRegistry {
                 }
             }
             if !any_ok {
-                return Err(format!("目录 {} 中的 .jar 未解析出任何可用方块资产（可能全是纯代码前置库）", pb.display()));
+                return Err(format!(
+                    "目录 {} 中的 .jar 未解析出任何可用方块资产（可能全是纯代码前置库）",
+                    self.mods_dir.display()
+                ));
             }
             self.rebuild_packed_atlas();
             crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
@@ -1049,7 +1060,69 @@ impl ModRegistry {
             }
             return Ok(reports);
         }
-        Err(format!("路径不存在: {}", pb.display()))
+
+        let resolved = crate::io_guard::resolve_confined_existing_file(&self.mods_dir, clean).map_err(|e| {
+            format!(
+                "模组 local_path 仅允许读取 mods/ 目录内的单个 .jar/.zip 文件（或传入 \".\" 扫描 mods/）；已拒绝 '{}': {}（请先放入 {} 或改用 HTTP 上传/拖拽导入）",
+                clean,
+                e,
+                self.mods_dir.display()
+            )
+        })?;
+        let is_archive = resolved
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|e| matches!(e.to_ascii_lowercase().as_str(), "jar" | "zip"))
+            .unwrap_or(false);
+        if !is_archive {
+            return Err(format!("仅允许导入 .jar 或 .zip 模组文件，已拒绝: {}", clean));
+        }
+        let bytes = crate::io_guard::read_file_bounded(&resolved, crate::io_guard::MAX_MOD_JAR_BYTES, "mod jar")
+            .map_err(|e| format!("无法读取模组文件 {}: {}", clean, e))?;
+        let fname = resolved
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("mod.jar");
+        Ok(vec![self.import_jar_bytes(&bytes, fname)?])
+    }
+
+    /// Import a single `.zip`/`.jar` resource pack confined strictly inside `<root>/resourcepacks/`.
+    pub fn import_resource_pack_from_local_path(
+        &mut self,
+        raw_path: &str,
+    ) -> Result<crate::resource_pack::ResourcePackInfo, String> {
+        let clean = raw_path.trim().trim_matches('"').trim_matches('\'').trim();
+        if clean.is_empty() {
+            return Err("资源包文件名不能为空".into());
+        }
+        let _ = fs::create_dir_all(&self.resourcepacks_dir);
+        let resolved = crate::io_guard::resolve_confined_existing_file(&self.resourcepacks_dir, clean).map_err(|e| {
+            format!(
+                "资源包 local_path 仅允许读取 resourcepacks/ 目录内的单个 .zip/.jar 文件；已拒绝 '{}': {}（请先放入 {} 或改用 HTTP 上传/拖拽导入）",
+                clean,
+                e,
+                self.resourcepacks_dir.display()
+            )
+        })?;
+        let is_archive = resolved
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|e| matches!(e.to_ascii_lowercase().as_str(), "zip" | "jar"))
+            .unwrap_or(false);
+        if !is_archive {
+            return Err(format!("仅允许加载 .zip 或 .jar 资源包文件，已拒绝: {}", clean));
+        }
+        let bytes = crate::io_guard::read_file_bounded(
+            &resolved,
+            crate::io_guard::MAX_RESOURCE_PACK_BYTES,
+            "resource pack",
+        )
+        .map_err(|e| format!("无法读取资源包 {}: {}", clean, e))?;
+        let fname = resolved
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("resourcepack.zip");
+        self.apply_resource_pack_bytes(&bytes, fname)
     }
 
     /// Remove a loaded mod by `mod_id` or `filename` and cleanly rebuild the composite atlas!
@@ -2568,5 +2641,113 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&tmp_mods);
+    }
+
+    #[test]
+    fn test_local_path_import_strictly_confined_with_io_guard() {
+        let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp_root = std::env::temp_dir().join(format!(
+            "ouranix_mod_confinement_{}_{}",
+            std::process::id(),
+            now_unix()
+        ));
+        let _ = fs::remove_dir_all(&tmp_root);
+        let mods_dir = tmp_root.join("mods");
+        let outside_dir = tmp_root.join("outside");
+        fs::create_dir_all(&outside_dir).unwrap();
+
+        let mut reg = ModRegistry::init_with_auto_mc_jar(assets, mods_dir.clone(), false);
+
+        // Build a minimal valid synthetic mod JAR
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut zw = ZipWriter::new(&mut cursor);
+            let opt = SimpleFileOptions::default();
+            zw.start_file("META-INF/neoforge.mods.toml", opt).unwrap();
+            zw.write_all(b"[[mods]]\nmodId=\"confinedmod\"\ndisplayName=\"Confined Mod\"\nversion=\"1.0.0\"\n")
+                .unwrap();
+            zw.start_file("assets/confinedmod/blockstates/jade_tile.json", opt).unwrap();
+            zw.write_all(br#"{"variants":{"":{"model":"confinedmod:block/jade_tile"}}}"#)
+                .unwrap();
+            zw.start_file("assets/confinedmod/models/block/jade_tile.json", opt).unwrap();
+            zw.write_all(br#"{"parent":"minecraft:block/cube_all","textures":{"all":"confinedmod:block/jade_tile"}}"#)
+                .unwrap();
+            zw.start_file("assets/confinedmod/textures/block/jade_tile.png", opt).unwrap();
+            zw.write_all(&make_solid_png(70, 185, 130, 255)).unwrap();
+            zw.finish().unwrap();
+        }
+        let jar_bytes = cursor.into_inner();
+
+        // 1. Place identical JAR outside mods_dir -> MUST be rejected by absolute path & traversal
+        let outside_jar = outside_dir.join("escape.jar");
+        fs::write(&outside_jar, &jar_bytes).unwrap();
+        assert!(
+            reg.import_from_local_path(&outside_jar.to_string_lossy()).is_err(),
+            "Absolute path outside mods/ must be rejected"
+        );
+        assert!(
+            reg.import_from_local_path("../outside/escape.jar").is_err(),
+            "Relative traversal ../ must be rejected"
+        );
+        assert!(
+            reg.import_from_local_path("..\\outside\\escape.jar").is_err(),
+            "Windows backslash traversal must be rejected"
+        );
+        assert!(
+            reg.import_from_local_path("CON.jar").is_err(),
+            "Windows reserved device name must be rejected"
+        );
+
+        // 2. Non-archive file inside mods/ must be rejected
+        fs::write(mods_dir.join("secret.txt"), b"not a jar").unwrap();
+        assert!(
+            reg.import_from_local_path("secret.txt").is_err(),
+            "Non-.jar/.zip file inside mods/ must be rejected"
+        );
+
+        // 3. Valid single filename inside mods/ succeeds
+        fs::write(mods_dir.join("confinedmod.jar"), &jar_bytes).unwrap();
+        let reps = reg.import_from_local_path("confinedmod.jar").unwrap();
+        assert_eq!(reps.len(), 1);
+        assert_eq!(reps[0].mod_info.mod_id, "confinedmod");
+        assert!(reg.blocks.contains_key("confinedmod:jade_tile"));
+
+        // 4. "." rescans confined mods/ directory safely
+        let reps_all = reg.import_from_local_path(".").unwrap();
+        assert_eq!(reps_all.len(), 1);
+
+        // 5. Resource pack local_path confinement
+        let mut rp_cur = Cursor::new(Vec::new());
+        {
+            let mut zw = ZipWriter::new(&mut rp_cur);
+            let opt = SimpleFileOptions::default();
+            zw.start_file("pack.mcmeta", opt).unwrap();
+            zw.write_all(br#"{"pack":{"pack_format":34,"description":"Confined RP"}}"#)
+                .unwrap();
+            zw.start_file("assets/minecraft/textures/block/stone.png", opt).unwrap();
+            zw.write_all(&make_solid_png(120, 125, 130, 255)).unwrap();
+            zw.finish().unwrap();
+        }
+        let rp_bytes = rp_cur.into_inner();
+        let outside_rp = outside_dir.join("escape_rp.zip");
+        fs::write(&outside_rp, &rp_bytes).unwrap();
+        assert!(
+            reg.import_resource_pack_from_local_path(&outside_rp.to_string_lossy()).is_err(),
+            "Absolute path outside resourcepacks/ must be rejected"
+        );
+        assert!(
+            reg.import_resource_pack_from_local_path("../outside/escape_rp.zip").is_err(),
+            "Traversal outside resourcepacks/ must be rejected"
+        );
+        fs::write(reg.resourcepacks_dir.join("notes.txt"), b"nope").unwrap();
+        assert!(
+            reg.import_resource_pack_from_local_path("notes.txt").is_err(),
+            "Non-.zip/.jar file inside resourcepacks/ must be rejected"
+        );
+        fs::write(reg.resourcepacks_dir.join("confined_rp.zip"), &rp_bytes).unwrap();
+        let rp_info = reg.import_resource_pack_from_local_path("confined_rp.zip").unwrap();
+        assert_eq!(rp_info.filename, "confined_rp.zip");
+
+        let _ = fs::remove_dir_all(&tmp_root);
     }
 }

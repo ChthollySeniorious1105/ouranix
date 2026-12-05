@@ -51,6 +51,9 @@ use std::sync::Arc;
                 tcp_port: 0,
                 allow_remote: false,
                 auth_token: None,
+                audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
+                http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
+                http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(false))),
             });
 
             // 1. Batch JSON-RPC containing notification + initialize (2024-11-05) + resources/list + prompts/list + ping
@@ -199,6 +202,9 @@ use std::sync::Arc;
                 tcp_port: 0,
                 allow_remote: false,
                 auth_token: None,
+                audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
+                http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
+                http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(false))),
             });
 
             // 1. Unknown tool -> actionable suggestion
@@ -318,6 +324,9 @@ use std::sync::Arc;
                 tcp_port: 0,
                 allow_remote: false,
                 auth_token: None,
+                audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
+                http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
+                http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(false))),
             });
 
             // 1. Flagship Full profile still returns exact 49 tools & zero _weak_coach!
@@ -517,6 +526,9 @@ use std::sync::Arc;
                 tcp_port: 0,
                 allow_remote: false,
                 auth_token: None,
+                audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
+                http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
+                http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(false))),
             });
 
             // Seed world with a small solid block and save initial asset so paste/scatter has a real target

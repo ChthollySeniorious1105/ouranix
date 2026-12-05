@@ -249,12 +249,9 @@ fn eval_roof_profile(u_in: f32, profile: &str, curvature: f32, inflection: f32) 
 
 /// Evaluate footprint distance ratio `d_edge in [0..∞)` (`0 = center/ridge`, `1 = outer eave perimeter`)
 /// and a smooth corner proximity factor `corner_w in [0..1]` for optional upturned corner flare.
-#[allow(clippy::too_many_arguments)]
-fn eval_roof_footprint(
-    dx: f32,
-    dz: f32,
-    footprint: &str,
-    roof_type: &str,
+struct RoofFootprintSpec<'a> {
+    footprint: &'a str,
+    roof_type: &'a str,
     hw: f32,
     hd: f32,
     sides: i32,
@@ -262,7 +259,20 @@ fn eval_roof_footprint(
     ridge_ratio: f32,
     angle_offset: f32,
     arm_ratio: f32,
-) -> (f32, f32, bool) {
+}
+
+fn eval_roof_footprint(dx: f32, dz: f32, spec: &RoofFootprintSpec<'_>) -> (f32, f32, bool) {
+    let RoofFootprintSpec {
+        footprint,
+        roof_type,
+        hw,
+        hd,
+        sides,
+        ridge_axis_x,
+        ridge_ratio,
+        angle_offset,
+        arm_ratio,
+    } = *spec;
     // Returns `(d_norm, corner_w, is_gable_end_clip)` where `d_norm <= 1.0` is inside footprint.
     match footprint {
         "ellipse" | "circle" => {
@@ -465,11 +475,20 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
     let ix_span = hw.ceil() as i32 + 1;
     let iz_span = hd.ceil() as i32 + 1;
 
+    let fp_spec = RoofFootprintSpec {
+        footprint: &footprint,
+        roof_type: &roof_type,
+        hw,
+        hd,
+        sides,
+        ridge_axis_x,
+        ridge_ratio,
+        angle_offset,
+        arm_ratio,
+    };
     // Helper evaluating continuous roof height at floating `(dx, dz)`
     let sample_h = |fx: f32, fz: f32| -> Option<(f32, f32, f32)> {
-        let (d_norm, corner_w, _in_gable) = eval_roof_footprint(
-            fx, fz, &footprint, &roof_type, hw, hd, sides, ridge_axis_x, ridge_ratio, angle_offset, arm_ratio,
-        );
+        let (d_norm, corner_w, _in_gable) = eval_roof_footprint(fx, fz, &fp_spec);
         if d_norm > 1.0001 {
             return None;
         }
@@ -1533,37 +1552,28 @@ fn parse_bounds_from_args(args: &Value) -> [i32; 6] {
 /// AND optional semantic room furnishing (`furnish: true` / `room_type` / `story_rooms`:
 /// `main_hall` | `teahouse` | `library` | `bedroom` | `tavern` | `workshop` | `auto`)
 /// with doorway/staircase clearance protection so `0.6x1.8` player walkability stays 100% intact!
-#[allow(dead_code)]
 pub fn build_interior_structure(world: &mut World, args: &Value) {
     let _ = build_interior_structure_with_report(world, args);
 }
 
-#[allow(dead_code)]
 #[derive(Clone)]
 struct InteriorPalette {
-    wood: String,
     planks: u16,
     stairs_n: u16,
-    stairs_s: u16,
     stairs_e: u16,
     stairs_w: u16,
     stairs_top_n: u16,
-    stairs_top_s: u16,
     stairs_top_e: u16,
     stairs_top_w: u16,
     slab_top: u16,
     slab_bot: u16,
     fence: u16,
-    trap_n_open: u16,
     trap_s_open: u16,
-    trap_e_open: u16,
-    trap_w_open: u16,
     trap_top: u16,
     plate: u16,
     carpet_main: u16,
     carpet_trim: u16,
     banner_s: u16,
-    banner_n: u16,
     bed_head_n: u16,
     bed_foot_n: u16,
     bookshelf: u16,
@@ -1580,7 +1590,6 @@ struct InteriorPalette {
     lantern_hang: u16,
     lantern_stand: u16,
     chain_y: u16,
-    bricks: u16,
     brick_stairs_top_s: u16,
     smoker_lit_s: u16,
     furnace_lit_s: u16,
@@ -1592,7 +1601,6 @@ struct InteriorPalette {
     brewing_stand: u16,
     iron_bars: u16,
     azalea_leaves: u16,
-    ladder_s: u16,
 }
 
 fn infer_wood_family(args: &Value) -> String {
@@ -1639,53 +1647,40 @@ fn build_interior_palette(world: &mut World, args: &Value, room_type: &str) -> I
     let mut g = |s: &str| world.palette.get_or_insert(s);
     let planks = g(&format!("{}_planks", wood));
     let stairs_n = g(&format!("{}_stairs[facing=north,half=bottom]", wood));
-    let stairs_s = g(&format!("{}_stairs[facing=south,half=bottom]", wood));
     let stairs_e = g(&format!("{}_stairs[facing=east,half=bottom]", wood));
     let stairs_w = g(&format!("{}_stairs[facing=west,half=bottom]", wood));
     let stairs_top_n = g(&format!("{}_stairs[facing=north,half=top]", wood));
-    let stairs_top_s = g(&format!("{}_stairs[facing=south,half=top]", wood));
     let stairs_top_e = g(&format!("{}_stairs[facing=east,half=top]", wood));
     let stairs_top_w = g(&format!("{}_stairs[facing=west,half=top]", wood));
     let slab_top = g(&format!("{}_slab[type=top]", wood));
     let slab_bot = g(&format!("{}_slab[type=bottom]", wood));
     let fence = g(&format!("{}_fence", wood));
-    let trap_n_open = g(&format!("{}_trapdoor[facing=north,half=bottom,open=true]", wood));
     let trap_s_open = g(&format!("{}_trapdoor[facing=south,half=bottom,open=true]", wood));
-    let trap_e_open = g(&format!("{}_trapdoor[facing=east,half=bottom,open=true]", wood));
-    let trap_w_open = g(&format!("{}_trapdoor[facing=west,half=bottom,open=true]", wood));
     let trap_top = g(&format!("{}_trapdoor[facing=south,half=top,open=false]", wood));
     let plate = g(&format!("{}_pressure_plate", wood));
     let carpet_main = g(&format!("{}_carpet", accent));
     let carpet_trim = g(&format!("{}_carpet", trim_col));
     let banner_s = g(&format!("{}_wall_banner[facing=south]", accent));
-    let banner_n = g(&format!("{}_wall_banner[facing=north]", accent));
     let bed_head_n = g(&format!("{}_bed[facing=north,part=head]", bed_col));
     let bed_foot_n = g(&format!("{}_bed[facing=north,part=foot]", bed_col));
 
     InteriorPalette {
-        wood,
         planks,
         stairs_n,
-        stairs_s,
         stairs_e,
         stairs_w,
         stairs_top_n,
-        stairs_top_s,
         stairs_top_e,
         stairs_top_w,
         slab_top,
         slab_bot,
         fence,
-        trap_n_open,
         trap_s_open,
-        trap_e_open,
-        trap_w_open,
         trap_top,
         plate,
         carpet_main,
         carpet_trim,
         banner_s,
-        banner_n,
         bed_head_n,
         bed_foot_n,
         bookshelf: g("bookshelf"),
@@ -1702,7 +1697,6 @@ fn build_interior_palette(world: &mut World, args: &Value, room_type: &str) -> I
         lantern_hang: g("lantern[hanging=true]"),
         lantern_stand: g("lantern[hanging=false]"),
         chain_y: g("iron_chain[axis=y]"),
-        bricks: g("bricks"),
         brick_stairs_top_s: g("brick_stairs[facing=south,half=top]"),
         smoker_lit_s: g("smoker[facing=south,lit=true]"),
         furnace_lit_s: g("furnace[facing=south,lit=true]"),
@@ -1714,7 +1708,6 @@ fn build_interior_palette(world: &mut World, args: &Value, room_type: &str) -> I
         brewing_stand: g("brewing_stand"),
         iron_bars: g("iron_bars"),
         azalea_leaves: g("flowering_azalea_leaves[persistent=true]"),
-        ladder_s: g("ladder[facing=south]"),
     }
 }
 
@@ -2844,14 +2837,7 @@ mod tests {
         let vcfg = crate::gpu::RenderSettings::vanilla();
         let png = crate::raycast::render_camera_png_ex(
             &w,
-            [22.0, 82.0, 22.0],
-            [0.0, 70.0, 0.0],
-            50.0,
-            320,
-            200,
-            180.0,
-            "day",
-            None,
+            &crate::raycast::CameraView::new([22.0, 82.0, 22.0], [0.0, 70.0, 0.0], 50.0, [320, 200], 180.0, "day", None),
             &vcfg,
             None,
         );

@@ -635,17 +635,20 @@ pub(crate) fn lighting_profile_json(lp: &LightingProfile) -> Value {
 
 /// Fast 2-stage coarse-to-fine coordinate descent refining `(cam, fov)` against `ref_img`
 /// by maximizing Foreground Silhouette IoU + Edge Overlap on fast low-res renders!
-#[allow(clippy::too_many_arguments)]
 pub fn auto_match_camera_pose(
     world: &World,
     ref_path: &Path,
-    init_cam: [f32; 3],
-    look_at: [f32; 3],
-    init_fov: f32,
-    max_dist: f32,
-    time_of_day: &str,
-    clip_y: Option<i32>,
+    init_view: &crate::raycast::CameraView<'_>,
 ) -> Result<([f32; 3], f32, Value), String> {
+    let crate::raycast::CameraView {
+        cam: init_cam,
+        look_at,
+        fov_deg: init_fov,
+        max_dist,
+        time_of_day,
+        clip_y,
+        ..
+    } = *init_view;
     let raw = std::fs::read(ref_path)
         .map_err(|e| format!("auto_match_camera failed reading {:?}: {}", ref_path, e))?;
     let ref_img = crate::io_guard::decode_image_standard(&raw)
@@ -674,7 +677,10 @@ pub fn auto_match_camera_pose(
             look_at[1] + dist * pitch.sin(),
             look_at[2] + dist * cp * yaw.sin(),
         ];
-        let png = render_camera_png(world, cam, look_at, fov_v, 224, 140, max_dist, time_of_day, clip_y);
+        let png = render_camera_png(
+            world,
+            &crate::raycast::CameraView::new(cam, look_at, fov_v, [224, 140], max_dist, time_of_day, clip_y),
+        );
         let Ok(ren_dyn) = crate::io_guard::decode_image_standard(&png) else {
             return (0.0, 0.0, cam);
         };
@@ -824,8 +830,7 @@ pub fn overlay_semantic_diff_on_render(ref_panel: &RgbaImage, ren_panel: &mut Rg
     let bh = ren_panel.height() as i32;
     draw_text_badge(
         ren_panel,
-        8,
-        bh - 22,
+        [8, bh - 22],
         "CYAN=MISSING  MAGENTA=EXCESS  AMBER=COLOR DRIFT",
         1,
         [255, 255, 255],
@@ -837,19 +842,15 @@ pub fn overlay_semantic_diff_on_render(ref_panel: &RgbaImage, ren_panel: &mut Rg
 /// Depth-Unprojected 3D Actionable Repair Radar:
 /// Maps the worst 2D visual errors (COLOR_MISMATCH, EXCESS_MASS, MISSING_MASS) directly through
 /// Ouranix's Z-buffer raycaster into exact 3D world-space `[x0,y0,z0,x1,y1,z1]` fix boxes!
-#[allow(clippy::too_many_arguments)]
 pub fn compute_3d_fix_boxes(
     world: &World,
     ref_panel: &RgbaImage,
     ren_panel: &RgbaImage,
-    cam: [f32; 3],
-    look_at: [f32; 3],
-    fov_deg: f32,
-    max_dist: f32,
-    clip_y: Option<i32>,
+    view: &crate::raycast::CameraView<'_>,
 ) -> Vec<Value> {
     let (gw, gh) = (96u32, 72u32);
-    let hits = sample_camera_depth_grid(world, cam, look_at, fov_deg, gw, gh, max_dist, clip_y);
+    let depth_view = crate::raycast::CameraView { width: gw, height: gh, ..*view };
+    let hits = sample_camera_depth_grid(world, &depth_view);
     let m_ref = clean_foreground_mask_components(&extract_foreground_mask_raw(ref_panel, gw, gh), gw as usize, gh as usize);
     let m_ren = clean_foreground_mask_components(&extract_foreground_mask_raw(ren_panel, gw, gh), gw as usize, gh as usize);
 
@@ -1088,7 +1089,7 @@ pub(crate) fn render_salient_crops_sheet(
             roi[1] * 100.0,
             roi[3] * 100.0
         );
-        draw_text_badge(&mut tile, 8, 8, &tag, 1, [254, 240, 138], [10, 16, 28], 0.85);
+        draw_text_badge(&mut tile, [8, 8], &tag, 1, [254, 240, 138], [10, 16, 28], 0.85);
         let (ox, oy) = offsets[i];
         for y in 0..ph {
             for x in 0..pw {
@@ -1117,7 +1118,7 @@ pub(crate) fn draw_salient_boxes_overlay(img: &mut RgbaImage, rois: &[[f32; 4]])
         draw_line_blend(img, x0, y1, x1, y1, [255, 215, 64], 0.88);
         draw_line_blend(img, x0, y0, x0, y1, [255, 215, 64], 0.88);
         draw_line_blend(img, x1, y0, x1, y1, [255, 215, 64], 0.88);
-        draw_text_badge(img, x0 + 3, y0 + 3, &format!("S{}", i + 1), 1, [255, 235, 120], [10, 16, 28], 0.82);
+        draw_text_badge(img, [x0 + 3, y0 + 3], &format!("S{}", i + 1), 1, [255, 235, 120], [10, 16, 28], 0.82);
     }
 }
 
@@ -1592,7 +1593,7 @@ pub fn colorize_visual_hull(
                 }
             }
         }
-        draw_text_badge(img, ox as i32 + 8, 6, tag, 1, [254, 240, 138], [10, 16, 28], 0.85);
+        draw_text_badge(img, [ox as i32 + 8, 6], tag, 1, [254, 240, 138], [10, 16, 28], 0.85);
     };
     draw_rgb_grid(&mut canvas, 0, dim_w, dim_h, &front_rgb, "1 COLORIZED FRONT HULL");
     draw_rgb_grid(&mut canvas, pw + 4, dim_d, dim_h, &side_rgb, "2 COLORIZED SIDE HULL");

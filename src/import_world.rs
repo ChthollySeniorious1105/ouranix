@@ -304,7 +304,6 @@ pub fn apply_ovox_bytes(
 // (Supports Anvil .mca, Litematica .litematic, Sponge .schem v2/v3,
 //  Legacy MCEdit .schematic, and Vanilla Structure .nbt)
 // ============================================================================
-#[allow(dead_code)]
 #[derive(Debug)]
 enum NbtVal {
     Byte(i8),

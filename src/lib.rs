@@ -3,6 +3,7 @@
 pub mod affordance;
 pub mod anim_tex;
 pub mod arch_geom;
+pub mod audit_log;
 pub mod base_atlas;
 pub mod botanical;
 pub mod color_gradient;

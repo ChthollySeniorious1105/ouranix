@@ -19,9 +19,18 @@ use std::sync::OnceLock;
 use zip::ZipArchive;
 
 static OVERRIDE_MC_JAR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
+static AUTO_MC_JAR_CACHE: OnceLock<Option<PathBuf>> = OnceLock::new();
+static PROCEDURAL_ATLAS_CACHE: OnceLock<
+    RwLock<HashMap<(u32, u32, usize, usize), (Vec<[u8; 1024]>, Vec<u8>, Vec<u8>)>>,
+> = OnceLock::new();
 
 fn jar_override_lock() -> &'static RwLock<Option<PathBuf>> {
     OVERRIDE_MC_JAR.get_or_init(|| RwLock::new(None))
+}
+
+fn procedural_cache_lock(
+) -> &'static RwLock<HashMap<(u32, u32, usize, usize), (Vec<[u8; 1024]>, Vec<u8>, Vec<u8>)>> {
+    PROCEDURAL_ATLAS_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
 /// Set an explicit local Minecraft client `.jar` path (e.g. from `--mc-jar <PATH>` CLI flag).
@@ -453,6 +462,10 @@ pub fn discover_local_mc_jar() -> Option<PathBuf> {
             return Some(p);
         }
     }
+    AUTO_MC_JAR_CACHE.get_or_init(scan_launcher_mc_jars).clone()
+}
+
+fn scan_launcher_mc_jars() -> Option<PathBuf> {
 
     let mut search_roots: Vec<PathBuf> = Vec::new();
     if let Ok(appdata) = std::env::var("APPDATA") {
@@ -604,8 +617,22 @@ pub fn load_or_synthesize_base_atlas_ex(
         }
     }
 
-    // Priority 2: Always start from 100% clean-room procedural 16x16 material pixel-art tiles
-    let mut base_tiles = synthesize_cleanroom_procedural_tiles(&base_meta_json, base_tile_count);
+    // Priority 2: Cached 100% clean-room procedural 16x16 material pixel-art tiles (O(1) repeat loads!)
+    let cache_key = (base_grid, tile_px, base_tile_count, meta_str.len());
+    let (mut base_tiles, cached_rgba, cached_png) = {
+        let guard = procedural_cache_lock().read();
+        if let Some(hit) = guard.get(&cache_key) {
+            hit.clone()
+        } else {
+            drop(guard);
+            let tiles = synthesize_cleanroom_procedural_tiles(&base_meta_json, base_tile_count);
+            let (rgba, png) = pack_tiles_rgba_and_png(&tiles, base_grid, tile_px);
+            procedural_cache_lock()
+                .write()
+                .insert(cache_key, (tiles.clone(), rgba.clone(), png.clone()));
+            (tiles, rgba, png)
+        }
+    };
     let mut source_label =
         "Clean-Room Procedural Atlas (0 Mojang assets; pass --mc-jar or drop MC .jar / Resource Pack .zip in Studio for official textures)"
             .to_string();
@@ -661,15 +688,14 @@ pub fn load_or_synthesize_base_atlas_ex(
         }
     }
 
-    let (atlas_rgba, atlas_png_bytes) = pack_tiles_rgba_and_png(&base_tiles, base_grid, tile_px);
     LoadedBaseAtlas {
         grid_cols: base_grid,
         tile_px,
         atlas_px,
         tile_count: base_tile_count,
         base_tiles,
-        atlas_rgba,
-        atlas_png_bytes,
+        atlas_rgba: cached_rgba,
+        atlas_png_bytes: cached_png,
         meta_str,
         base_meta_json,
         vanilla_block_tiles,

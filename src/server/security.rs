@@ -233,7 +233,7 @@ pub(super) async fn security_and_cors_middleware(
         let orig_host = raw_orig_opt.and_then(extract_origin_host);
         let origin_allowed = match orig_host.as_deref() {
             Some(oh) if is_local_hostname(oh) => true,
-            Some(oh) if st.allow_remote && has_auth_token => true,
+            Some(_oh) if st.allow_remote && has_auth_token => true,
             Some(oh) if st.allow_remote && !req_host.is_empty() && oh == req_host => true,
             _ => false,
         };

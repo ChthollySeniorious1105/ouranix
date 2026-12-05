@@ -45,7 +45,7 @@ cargo build --release --bin ouranix
 # 启动服务（默认本机 127.0.0.1:7860 + Pure-TCP :7861）
 ./target/release/ouranix serve --port 7860 --tcp-port 7861
 
-# 运行全部 107 项单元测试、集成测试与静态检查
+# 运行全部 108 项单元测试、集成测试与静态检查
 cargo test
 cargo clippy --bin ouranix --tests -- -A clippy::all -W clippy::correctness -D clippy::correctness
 ```
@@ -157,7 +157,13 @@ python scripts/build_skills.py --dist release --version 1.2.4
 ### Q6：可以商用或用来接单吗？作品版权归谁？
 可以。本软件采用 [`Ouranix Source-Available No-Sale License (v1.0)`](LICENSE)：**个人、服务器、商业接单与工作室均可免费使用，你生成的建筑与导出文件版权 100% 归你所有**；源码与二进制允许严格免费分发，但禁止付费转售、设付费门禁或基于本软件搭建竞品商业服务。
 
-### Q7：以前旧版 `Ouranos` 的存档、脚本或配置还能直接用吗？
+### Q7：为什么仓库和发布包里不内置 Minecraft 原版贴图 `atlas.png`？怎么加载原版材质？
+为严格遵守 Mojang 的 Minecraft EULA、避免再分发任何官方版权素材，**Ouranix 仓库与所有 Release 压缩包均零内置官方贴图**：
+- **开箱即用**：内置纯 Rust 净室程序化 16×16 材质图集，无需任何外部文件即可直接运行 3D 视口、GPU 渲染与全部 MCP 工具；
+- **自动读取本机正版贴图**：若本机已安装 Minecraft（官方启动器 / PrismLauncher / Modrinth App 等），启动时自动从你本机的客户端 `.jar` 本地提取原版贴图并缓存至本地（不联网下载、不回传）；
+- **手动指定 / 热切换**：支持启动时传 `--mc-jar <客户端.jar路径>`（或环境变量 `OURANIX_MC_JAR`），也可在 Ouranix Studio 的材质包面板直接拖入本机 Minecraft `.jar` 或任意资源包 `.zip` 实时切换。
+
+### Q8：以前旧版 `Ouranos` 的存档、脚本或配置还能直接用吗？
 可以。现有 `.ouranos` 世界快照、`ouranos_*` MCP 工具别名、`ouranos_config.json`、`X-Ouranos-Token` 以及 `ovox_studio.py`（`.ovox` 为 Ouranix 二进制体素流格式）均保持静默向后兼容。
 
 ---

@@ -3207,7 +3207,7 @@ mod preview_tests {
     #[test]
     fn test_transparent_cutout_and_block_state_preview() {
         let assets = Path::new("assets");
-        if !assets.join("atlas.png").is_file() {
+        if !assets.join("atlas_meta.json").is_file() {
             return;
         }
         let mut world = World::new(assets);

@@ -3,6 +3,7 @@
 mod affordance;
 mod anim_tex;
 mod arch_geom;
+mod base_atlas;
 mod botanical;
 mod color_gradient;
 mod custom_heads;
@@ -87,6 +88,9 @@ enum Commands {
         /// Optional bearer/query/header secret token (`OURANIX_AUTH_TOKEN` env also supported) required on `/mcp`, `/sse`, `/api/*`, `/ws` and Pure-TCP `:7861`.
         #[arg(long)]
         auth_token: Option<String>,
+        /// Optional path to a local official Minecraft client `.jar` (also supports `OURANIX_MC_JAR` env) for client-side vanilla texture extraction.
+        #[arg(long)]
+        mc_jar: Option<PathBuf>,
     },
     /// Send NDJSON commands directly to the Pure-TCP Weak-Mode engine (default 127.0.0.1:7861) with zero MCP overhead
     Tcp {
@@ -283,6 +287,7 @@ async fn main() {
         tcp_port: 7861,
         allow_remote: false,
         auth_token: None,
+        mc_jar: None,
     }) {
         Commands::Serve {
             port,
@@ -292,7 +297,9 @@ async fn main() {
             tcp_port,
             allow_remote,
             auth_token,
+            mc_jar,
         } => {
+            base_atlas::set_mc_jar_override(mc_jar);
             let effective_host = if allow_remote && host == "127.0.0.1" {
                 "0.0.0.0".to_string()
             } else {
@@ -316,8 +323,9 @@ async fn main() {
             std::fs::create_dir_all(&mods_dir).ok();
             std::fs::create_dir_all(&library_dir).ok();
 
-            let gpu_st = gpu::init_gpu(&assets_dir, !no_gpu);
             let mod_reg = mods::ModRegistry::init(assets_dir.clone(), mods_dir);
+            let boot_atlas_source = mod_reg.atlas_source.clone();
+            let gpu_st = gpu::init_gpu(&assets_dir, !no_gpu);
             let boot_mod_count = mod_reg.mods.len();
             let boot_mod_blocks = mod_reg.blocks.len();
             let boot_custom_heads = mod_reg.custom_heads.len();
@@ -411,10 +419,11 @@ async fn main() {
                 eprintln!("==========================================================================");
             }
             println!(
-                "Ouranix v{} Source-Available running at http://{}/ (Access: {} | MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
+                "Ouranix v{} Source-Available running at http://{}/ (Access: {} | Textures: {} | MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
                 env!("CARGO_PKG_VERSION"),
                 addr,
                 access_label,
+                boot_atlas_source,
                 addr,
                 addr,
                 tcp_label,

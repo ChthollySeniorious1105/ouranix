@@ -278,7 +278,8 @@ def main() -> None:
 
     for fn in os.listdir(os.path.join(ROOT, "configs")):
         shutil.copy2(os.path.join(ROOT, "configs", fn), os.path.join(bundle_dir, "configs", fn))
-    for fn in ("atlas.png", "atlas_meta.json", "overworld_1.21.11_template.json", "block_affordances.json", "builtin_details_pack.json"):
+    # Never redistribute Mojang's `atlas.png`; Ouranix synthesizes clean-room procedural textures or extracts from local MC JAR.
+    for fn in ("atlas_meta.json", "overworld_1.21.11_template.json", "block_affordances.json", "builtin_details_pack.json"):
         shutil.copy2(os.path.join(ROOT, "assets", fn), os.path.join(bundle_dir, "assets", fn))
     for web_fn in ("index.html", "manual.html", "studio.css"):
         src = os.path.join(ROOT, "web", web_fn)

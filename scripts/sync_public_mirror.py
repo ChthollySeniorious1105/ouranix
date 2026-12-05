@@ -47,6 +47,7 @@ EXCLUDE_FILE_PREFIXES = ("me_stage",)
 EXCLUDE_FILE_NAMES = {
     ".DS_Store",
     "Thumbs.db",
+    "atlas.png",
     "ouranix_config.json",
     "ouranos_config.json",
     "license.key",
@@ -55,6 +56,7 @@ EXCLUDE_FILE_NAMES = {
     "test_ouranos_mcp_e2e.py",
 }
 LEGACY_ROOT_CLEANUP = [
+    "assets/atlas.png",
     "CHANGELOG.md",
     "start_artismix.bat",
     "start_artismix.command",

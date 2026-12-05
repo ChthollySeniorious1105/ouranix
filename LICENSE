@@ -70,9 +70,10 @@ commissions, Minecraft servers, media, and commercial projects.
 4. Third-Party Materials & Minecraft / Mojang Notice
 This License applies solely to original works authored by the copyright
 holder and does NOT grant any rights to third-party libraries, models, mods,
-resource packs, or game-derived assets (including any Minecraft-derived
-texture atlases or visual assets such as `assets/atlas.png`, which remain
-the property of their respective owners).
+resource packs, or game-derived assets extracted locally by the user from
+their own Minecraft installation (Ouranix does not distribute Mojang game
+textures; any locally extracted assets remain the property of their respective
+owners).
 
 Ouranix is an independent third-party tool. It is NOT an official Minecraft
 product and is NOT approved by, endorsed by, or associated with Mojang AB or

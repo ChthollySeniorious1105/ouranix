@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -149,12 +150,35 @@ def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
         errors.append("ovox_studio.OvoxCanvas must be an alias of ouranix_canvas.OuranixCanvas")
 
 
+def check_zero_mojang_assets(errors: list[str]) -> None:
+    """Enforce zero Mojang copyrighted textures (`assets/atlas.png`) tracked in Git or bundled in packagers."""
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "assets/atlas.png"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            errors.append(
+                "assets/atlas.png MUST NOT be tracked in Git (Mojang EULA compliance — use clean-room procedural atlas + local MC JAR extraction)"
+            )
+    except OSError:
+        pass
+
+    for rel in ("scripts/package_release.py", "scripts/package_macos.py"):
+        txt = (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+        if re.search(r'["\']atlas\.png["\']', txt):
+            errors.append(f"{rel} still references bundled 'atlas.png'; releases must not redistribute Mojang textures")
+
+
 def main() -> int:
     errors: list[str] = []
     n_flagship = check_manifest_and_dispatch(errors)
     n_weak = check_weak_manifest(errors)
     check_security_doc_code_alignment(errors)
     check_manuals_and_brand_hygiene(errors)
+    check_zero_mojang_assets(errors)
 
     if check_skills() != 0:
         errors.append("scripts/build_skills.py --check failed")
@@ -164,8 +188,8 @@ def main() -> int:
             print(f"[SYNC FAIL] {e}", file=sys.stderr)
         return 1
     print(
-        f"[OK] Docs/Code/Security sync guard passed "
-        f"(flagship={n_flagship}, weak={n_weak}, SECURITY.md<->security.rs aligned, brand hygiene clean)."
+        f"[OK] Docs/Code/Security/Asset sync guard passed "
+        f"(flagship={n_flagship}, weak={n_weak}, SECURITY.md<->security.rs aligned, 0 Mojang textures tracked)."
     )
     return 0
 

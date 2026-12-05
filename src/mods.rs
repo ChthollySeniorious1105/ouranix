@@ -107,6 +107,7 @@ pub struct ModRegistry {
     pub atlas_png_bytes: Vec<u8>,
     pub atlas_meta_bytes: Vec<u8>,
     pub atlas_version: u64,
+    pub atlas_source: String,
     pub mods: Vec<LoadedModInfo>,
     pub blocks: BTreeMap<String, ModBlockEntry>,
     pub custom_heads: BTreeMap<String, RegisteredCustomHead>,
@@ -564,59 +565,11 @@ fn color_bucket_matches(rgb: [u8; 3], bucket: &str) -> bool {
 }
 
 impl ModRegistry {
-    /// Load vanilla base atlas from `<assets_dir>/atlas.png` + `atlas_meta.json`,
+    /// Load base atlas via clean-room procedural synthesis or local user Minecraft `.jar`/cache,
     /// then automatically reload every persisted `.jar` in `<mods_dir>/`!
     pub fn init(assets_dir: PathBuf, mods_dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(&mods_dir);
-        let meta_path = assets_dir.join("atlas_meta.json");
-        let atlas_path = assets_dir.join("atlas.png");
-
-        let meta_str = fs::read_to_string(&meta_path)
-            .unwrap_or_else(|e| panic!("Failed to read {:?}: {}", meta_path, e));
-        let base_meta_json: Value =
-            serde_json::from_str(&meta_str).expect("Invalid atlas_meta.json");
-        let base_grid = base_meta_json["grid_cols"].as_u64().unwrap_or(32) as u32;
-        let tile_px = base_meta_json["tile_px"].as_u64().unwrap_or(16) as u32;
-        let base_tile_count = base_meta_json["tile_count"]
-            .as_u64()
-            .unwrap_or((base_grid * base_grid) as u64) as usize;
-
-        let img = image::open(&atlas_path)
-            .unwrap_or_else(|e| panic!("Failed to read {:?}: {}", atlas_path, e))
-            .to_rgba8();
-        let (aw, _ah) = img.dimensions();
-        let raw_rgba = img.into_raw();
-
-        // Slice vanilla atlas into contiguous 16x16 tiles preserving exact indices 0..base_tile_count!
-        let mut base_tiles: Vec<[u8; 1024]> = Vec::with_capacity(base_tile_count);
-        for tidx in 0..base_tile_count {
-            let tx = (tidx as u32) % base_grid;
-            let ty = (tidx as u32) / base_grid;
-            let mut tile = [0u8; 1024];
-            for py in 0..16u32 {
-                let src_off = (((ty * 16 + py) * aw + tx * 16) * 4) as usize;
-                let dst_off = (py * 16 * 4) as usize;
-                if src_off + 64 <= raw_rgba.len() {
-                    tile[dst_off..dst_off + 64].copy_from_slice(&raw_rgba[src_off..src_off + 64]);
-                }
-            }
-            base_tiles.push(tile);
-        }
-
-        let mut vanilla_block_tiles = HashMap::new();
-        if let Some(blks) = base_meta_json.get("blocks").and_then(|v| v.as_object()) {
-            for (k, v) in blks {
-                let top = v["top"].as_u64().unwrap_or(0) as u16;
-                let side = v["side"].as_u64().unwrap_or(0) as u16;
-                let bot = v["bottom"].as_u64().unwrap_or(0) as u16;
-                let rgb = [
-                    v["rgb"][0].as_u64().unwrap_or(150) as u8,
-                    v["rgb"][1].as_u64().unwrap_or(150) as u8,
-                    v["rgb"][2].as_u64().unwrap_or(150) as u8,
-                ];
-                vanilla_block_tiles.insert(k.clone(), (top, side, bot, rgb));
-            }
-        }
+        let loaded = crate::base_atlas::load_or_synthesize_base_atlas(&assets_dir);
 
         let root_parent = mods_dir.parent().unwrap_or_else(|| Path::new("."));
         let resourcepacks_dir = root_parent.join("resourcepacks");
@@ -628,20 +581,21 @@ impl ModRegistry {
             mods_dir: mods_dir.clone(),
             resourcepacks_dir: resourcepacks_dir.clone(),
             library_dir: library_dir.clone(),
-            tile_px,
-            tiles: base_tiles.clone(),
-            base_tiles,
-            vanilla_block_tiles,
-            base_meta_json,
+            tile_px: loaded.tile_px,
+            tiles: loaded.base_tiles.clone(),
+            base_tiles: loaded.base_tiles,
+            vanilla_block_tiles: loaded.vanilla_block_tiles,
+            base_meta_json: loaded.base_meta_json,
             tex_key_to_tile: HashMap::new(),
             animated_mod_tiles: HashMap::new(),
             active_resource_pack: None,
-            grid_cols: base_grid,
-            atlas_px: base_grid * tile_px,
-            atlas_rgba: Arc::new(raw_rgba),
-            atlas_png_bytes: fs::read(&atlas_path).unwrap_or_default(),
-            atlas_meta_bytes: meta_str.into_bytes(),
+            grid_cols: loaded.grid_cols,
+            atlas_px: loaded.atlas_px,
+            atlas_rgba: Arc::new(loaded.atlas_rgba),
+            atlas_png_bytes: loaded.atlas_png_bytes,
+            atlas_meta_bytes: loaded.meta_str.into_bytes(),
             atlas_version: 1,
+            atlas_source: loaded.source_label,
             mods: Vec::new(),
             blocks: BTreeMap::new(),
             custom_heads: BTreeMap::new(),
@@ -952,7 +906,7 @@ impl ModRegistry {
                     p.is_file()
                         && p.extension()
                             .and_then(|s| s.to_str())
-                            .map(|e| e.eq_ignore_ascii_case("zip"))
+                            .map(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("jar"))
                             .unwrap_or(false)
                 })
                 .collect();
@@ -970,6 +924,7 @@ impl ModRegistry {
         }
         json!({
             "active": self.active_resource_pack.as_ref().map(|rp| &rp.info),
+            "atlas_source": self.atlas_source,
             "packs": saved,
             "tile_px": self.tile_px,
             "atlas_px": self.atlas_px,

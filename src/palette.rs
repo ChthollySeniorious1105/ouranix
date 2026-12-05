@@ -1,6 +1,5 @@
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -1301,18 +1300,10 @@ pub struct Palette {
 
 impl Palette {
     pub fn load(assets_dir: &Path) -> Self {
-        let meta_path = assets_dir.join("atlas_meta.json");
-        let atlas_path = assets_dir.join("atlas.png");
-
-        let meta_str = fs::read_to_string(&meta_path)
-            .unwrap_or_else(|e| panic!("Failed to read {:?}: {}", meta_path, e));
+        let loaded = crate::base_atlas::load_or_synthesize_base_atlas(assets_dir);
         let meta: AtlasMetaFile =
-            serde_json::from_str(&meta_str).expect("Invalid atlas_meta.json");
-
-        let img = image::open(&atlas_path)
-            .unwrap_or_else(|e| panic!("Failed to read {:?}: {}", atlas_path, e))
-            .to_rgba8();
-        let atlas_rgba = img.into_raw();
+            serde_json::from_str(&loaded.meta_str).expect("Invalid atlas_meta.json");
+        let atlas_rgba = loaded.atlas_rgba;
 
         let mut aliases = HashMap::new();
         for (k, v) in [

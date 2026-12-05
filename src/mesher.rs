@@ -1034,7 +1034,7 @@ mod fluid_tests {
     #[test]
     fn test_sloped_fluid_levels_mesh_and_corner_heights() {
         let assets = Path::new("assets");
-        if !assets.join("atlas.png").is_file() {
+        if !assets.join("atlas_meta.json").is_file() {
             return;
         }
         // 1. Verify corner height continuity & slope across level=0..7 inside stone banks

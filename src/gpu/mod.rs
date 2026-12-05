@@ -503,14 +503,15 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
     ))
     .ok()?;
 
-    // Load MC 1.21.11 Atlas PNG & meta ONCE into VRAM!
-    let meta_str = std::fs::read_to_string(assets_dir.join("atlas_meta.json")).ok()?;
-    let meta_v: serde_json::Value = serde_json::from_str(&meta_str).ok()?;
-    let atlas_grid_cols = meta_v.get("grid_cols").and_then(|v| v.as_u64()).unwrap_or(16) as u32;
-    let atlas_tile_px = meta_v.get("tile_px").and_then(|v| v.as_u64()).unwrap_or(16) as u32;
-    let atlas_px = meta_v.get("atlas_px").and_then(|v| v.as_u64()).unwrap_or(256) as u32;
-    let img = image::open(assets_dir.join("atlas.png")).ok()?.to_rgba8();
-    let atlas_raw = img.into_raw();
+    // Load base atlas (local cache, local MC JAR, or built-in clean-room procedural atlas) ONCE into VRAM!
+    if !assets_dir.join("atlas_meta.json").is_file() {
+        return None;
+    }
+    let loaded = crate::base_atlas::load_or_synthesize_base_atlas(assets_dir);
+    let atlas_grid_cols = loaded.grid_cols;
+    let atlas_tile_px = loaded.tile_px;
+    let atlas_px = loaded.atlas_px;
+    let atlas_raw = loaded.atlas_rgba;
     let atlas_u32: Vec<u32> = atlas_raw
         .chunks_exact(4)
         .map(|c| (c[0] as u32) | ((c[1] as u32) << 8) | ((c[2] as u32) << 16) | ((c[3] as u32) << 24))

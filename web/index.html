@@ -498,12 +498,12 @@
     <button class="mini-btn" id="btnRpVanilla" style="display:none;flex-shrink:0;" onclick="activateResourcePack('')">↩ 原版</button>
   </div>
   <div class="import-drop" onclick="document.getElementById('rpFileInput').click()">
-    <strong>🧶 点击选择或直接拖入 MC 资源包 (.zip)</strong><br/>
-    <span>自动识别 16× / 32× / 64× HD 贴图、动画条与草叶色图 (Colormap)</span>
+    <strong>🧶 点击选择或拖入 MC 资源包 (.zip) / 客户端 (.jar)</strong><br/>
+    <span>支持本机原版客户端 .jar 及 16× / 32× / 64× HD 资源包、动画条与草叶色图</span>
   </div>
-  <input type="file" id="rpFileInput" accept=".zip" style="display:none;" onchange="uploadResourcePackFiles(this.files)" />
+  <input type="file" id="rpFileInput" accept=".zip,.jar" style="display:none;" onchange="uploadResourcePackFiles(this.files)" />
   <div class="pin-row" style="gap:6px;">
-    <input class="import-inp" id="rpLocalPath" style="flex:1;" placeholder="或粘贴本地超大资源包 .zip 路径..." />
+    <input class="import-inp" id="rpLocalPath" style="flex:1;" placeholder="或粘贴本地资源包 .zip / 客户端 .jar 路径..." />
     <button class="mini-btn" onclick="uploadResourcePackLocal()">加载</button>
   </div>
   <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">已持久化保存的资源包（&lt;root&gt;/resourcepacks/）：</div>

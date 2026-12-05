@@ -63,10 +63,11 @@ pub fn sanitize_rp_filename(raw: &str) -> String {
         })
         .collect();
     clean = clean.trim().to_string();
-    if clean.is_empty() || clean == ".zip" {
+    if clean.is_empty() || clean == ".zip" || clean == ".jar" {
         clean = "resourcepack.zip".to_string();
     }
-    if !clean.to_lowercase().ends_with(".zip") {
+    let low = clean.to_lowercase();
+    if !low.ends_with(".zip") && !low.ends_with(".jar") {
         clean.push_str(".zip");
     }
     clean

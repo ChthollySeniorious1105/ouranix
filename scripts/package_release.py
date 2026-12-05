@@ -67,8 +67,10 @@ def copy_bundle_files(bundle_dir: str, version: str) -> None:
     for fn in os.listdir(os.path.join(ROOT, "configs")):
         shutil.copy2(os.path.join(ROOT, "configs", fn), os.path.join(bundle_dir, "configs", fn))
 
+    # NOTE: Never bundle Mojang's `atlas.png` in distributed releases!
+    # Ouranix ships clean-room procedural textures by default and auto-extracts vanilla textures locally
+    # from the user's own Minecraft installation (`--mc-jar` / launcher cache / Studio Resource Pack drop).
     for fn in (
-        "atlas.png",
         "atlas_meta.json",
         "overworld_1.21.11_template.json",
         "block_affordances.json",

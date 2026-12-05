@@ -185,6 +185,16 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
         if req_sync not in sync_py:
             errors.append(f"scripts/sync_public_mirror.py SYNC_FILES missing {req_sync}")
 
+    # Enforce 100% io_guard coverage: ZERO raw `image::load_from_memory(` calls in production src/!
+    for rs_path in sorted((ROOT / "src").rglob("*.rs")):
+        rel = rs_path.relative_to(ROOT).as_posix()
+        text = rs_path.read_text(encoding="utf-8", errors="ignore")
+        prod_text = text.split("#[cfg(test)]", 1)[0]
+        if "image::load_from_memory(" in prod_text:
+            errors.append(
+                f"Production code in {rel} calls raw image::load_from_memory(); route through crate::io_guard::decode_image_* instead"
+            )
+
 
 def main() -> int:
     errors: list[str] = []

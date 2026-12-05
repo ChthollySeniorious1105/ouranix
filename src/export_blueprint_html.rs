@@ -300,7 +300,8 @@ pub fn export_blueprint_html(
     let stem = sanitize_stem(title_raw);
     let filename = format!("{}_BuildManual_{}.html", stem, ts);
     let out_path = exports_dir.join(&filename);
-    fs::write(&out_path, html.as_bytes()).map_err(|e| format!("写入逐层建造说明书失败: {}", e))?;
+    crate::projects::write_file_atomic(&out_path, html.as_bytes(), false)
+        .map_err(|e| format!("原子写入逐层建造说明书失败: {}", e))?;
     let file_size = fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
 
     Ok(BlueprintHtmlExportResult {

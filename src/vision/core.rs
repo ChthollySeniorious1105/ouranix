@@ -302,7 +302,7 @@ pub fn apply_camera_overlays_png(
     if !overlay_axes && !overlay_grid {
         return png_bytes.to_vec();
     }
-    let Ok(dyn_img) = image::load_from_memory(png_bytes) else {
+    let Ok(dyn_img) = crate::io_guard::decode_image_standard(png_bytes) else {
         return png_bytes.to_vec();
     };
     let mut img = dyn_img.to_rgba8();
@@ -1292,7 +1292,7 @@ pub fn compose_side_by_side_diff_with_metrics_ex(
     let ref_img = crate::io_guard::decode_image_standard(&ref_raw)
         .map_err(|e| format!("Failed to decode compare_image {:?}: {}", ref_path, e))?
         .to_rgba8();
-    let mut ren_img = image::load_from_memory(render_png_bytes)
+    let mut ren_img = crate::io_guard::decode_image_standard(render_png_bytes)
         .map_err(|e| format!("Failed to decode render PNG: {}", e))?
         .to_rgba8();
 
@@ -1362,7 +1362,7 @@ pub fn compose_side_by_side_diff(
     let ref_img = crate::io_guard::decode_image_standard(&ref_raw)
         .map_err(|e| format!("Failed to decode compare_image {:?}: {}", ref_path, e))?
         .to_rgba8();
-    let mut ren_img = image::load_from_memory(render_png_bytes)
+    let mut ren_img = crate::io_guard::decode_image_standard(render_png_bytes)
         .map_err(|e| format!("Failed to decode render PNG: {}", e))?
         .to_rgba8();
 
@@ -1562,7 +1562,7 @@ pub fn compose_multiview_diff_ex(
         let ref_im = crate::io_guard::decode_image_standard(&ref_raw)
             .map_err(|e| format!("Failed to decode view '{}' ref {:?}: {}", vname, item.ref_path, e))?
             .to_rgba8();
-        let mut ren_im = image::load_from_memory(item.render_png)
+        let mut ren_im = crate::io_guard::decode_image_standard(item.render_png)
             .map_err(|e| format!("Failed to decode view '{}' render PNG: {}", vname, e))?
             .to_rgba8();
 

@@ -15,10 +15,16 @@ use std::io::Cursor;
 
 const MAX_FUZZ_DECOMPRESS_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_FUZZ_NBT_DEPTH: u32 = 64;
+const MAX_FUZZ_NBT_NODES: usize = 250_000;
+const MAX_FUZZ_NBT_COMPOUND_KEYS: usize = 32_768;
 
-/// Bounded recursive NBT structure walker mirroring `import_world::NbtCur` depth/length invariants.
-fn walk_nbt_payload(data: &[u8], off: &mut usize, tag: u8, depth: u32) -> Result<(), ()> {
+/// Bounded recursive NBT structure walker mirroring `import_world::NbtCur` depth/width/node invariants.
+fn walk_nbt_payload(data: &[u8], off: &mut usize, tag: u8, depth: u32, nodes: &mut usize) -> Result<(), ()> {
     if depth > MAX_FUZZ_NBT_DEPTH {
+        return Err(());
+    }
+    *nodes = nodes.checked_add(1).ok_or(())?;
+    if *nodes > MAX_FUZZ_NBT_NODES {
         return Err(());
     }
     let take = |o: &mut usize, n: usize| -> Result<&[u8], ()> {
@@ -50,19 +56,22 @@ fn walk_nbt_payload(data: &[u8], off: &mut usize, tag: u8, depth: u32) -> Result
         9 => {
             let elem_tag = take(off, 1)?[0];
             let n = i32::from_be_bytes(take(off, 4)?.try_into().unwrap());
-            if n < 0 || n > 65_536 { return Err(()); }
+            if n < 0 || n > 65_536 || (elem_tag == 0 && n > 0) { return Err(()); }
             for _ in 0..n {
-                walk_nbt_payload(data, off, elem_tag, depth + 1)?;
+                walk_nbt_payload(data, off, elem_tag, depth + 1, nodes)?;
             }
             Ok(())
         }
         10 => {
+            let mut keys = 0usize;
             loop {
                 let t = take(off, 1)?[0];
                 if t == 0 { break; }
+                keys += 1;
+                if keys > MAX_FUZZ_NBT_COMPOUND_KEYS { return Err(()); }
                 let nlen = u16::from_be_bytes(take(off, 2)?.try_into().unwrap()) as usize;
                 take(off, nlen)?;
-                walk_nbt_payload(data, off, t, depth + 1)?;
+                walk_nbt_payload(data, off, t, depth + 1, nodes)?;
             }
             Ok(())
         }
@@ -103,7 +112,8 @@ pub fn fuzz_nbt_bytes(data: &[u8]) {
         if let Some(next) = 3usize.checked_add(nlen) {
             if next <= payload.len() {
                 let mut off = next;
-                let _ = walk_nbt_payload(&payload, &mut off, 10, 0);
+                let mut nodes = 0usize;
+                let _ = walk_nbt_payload(&payload, &mut off, 10, 0, &mut nodes);
             }
         }
     }
@@ -121,6 +131,8 @@ pub fn fuzz_schem_bytes(data: &[u8]) {
         assert!(!blk.contains('\n') && !blk.contains('\r') && !blk.contains(' '));
         let html = io_guard::escape_html_strict(s);
         assert!(!html.contains('<') && !html.contains('>'));
+        let script_json = io_guard::escape_json_for_script_tag(s);
+        assert!(!script_json.contains("</script>") && !script_json.contains('<'));
         let _ = io_guard::validate_single_filename(s);
         let _ = io_guard::sanitize_safe_stem(s, "fallback");
     }

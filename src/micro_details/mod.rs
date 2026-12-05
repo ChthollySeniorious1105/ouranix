@@ -2345,7 +2345,7 @@ pub fn render_details_contact_sheet(
         .and_then(|raw| ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(cell, cell, raw))
         .or_else(|| {
             let png = render_camera_png(&staging, cam, [cx, cy, cz], 42.0, cell, cell, (dist * 4.0).max(48.0), "day", None);
-            image::load_from_memory(&png).ok().map(|im| im.to_rgba8())
+            crate::io_guard::decode_image_standard(&png).ok().map(|im| im.to_rgba8())
         });
 
         let gx = (i as u32) % cols;

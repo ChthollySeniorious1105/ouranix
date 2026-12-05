@@ -66,7 +66,8 @@ pub fn export_showcase_html(
         .unwrap_or(0);
     let filename = format!("{}_3DShowcase_{}.html", stem, ts);
     let out_path = exports_dir.join(&filename);
-    fs::write(&out_path, html.as_bytes()).map_err(|e| format!("写入交互式 3D 展厅 HTML 失败: {}", e))?;
+    crate::projects::write_file_atomic(&out_path, html.as_bytes(), false)
+        .map_err(|e| format!("原子写入交互式 3D 展厅 HTML 失败: {}", e))?;
 
     Ok(HtmlShowcaseExportResult {
         path: out_path.to_string_lossy().to_string(),

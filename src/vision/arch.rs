@@ -674,7 +674,7 @@ pub fn auto_match_camera_pose(
             look_at[2] + dist * cp * yaw.sin(),
         ];
         let png = render_camera_png(world, cam, look_at, fov_v, 224, 140, max_dist, time_of_day, clip_y);
-        let Ok(ren_dyn) = image::load_from_memory(&png) else {
+        let Ok(ren_dyn) = crate::io_guard::decode_image_standard(&png) else {
             return (0.0, 0.0, cam);
         };
         let ren_im = ren_dyn.to_rgba8();

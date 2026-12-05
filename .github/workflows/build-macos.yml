@@ -38,6 +38,9 @@ jobs:
           OURANIX_NO_AUTO_MC_JAR: "1"
         run: cargo test --bin ouranix -- --nocapture
 
+      - name: Compile & smoke-test fuzz harnesses (NBT / schem / ZIP)
+        run: cargo test --manifest-path fuzz/Cargo.toml --lib -- --nocapture
+
       - name: Build Apple Silicon (aarch64-apple-darwin) release
         env:
           CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS: "--remap-path-prefix=/Users/runner=/u --remap-path-prefix=${{ env.HOME }}=/u --remap-path-prefix=${{ github.workspace }}=/o -C symbol-mangling-version=v0 -C debuginfo=0 -C strip=symbols -C link-arg=-Wl,-oso_prefix,${{ github.workspace }}/"

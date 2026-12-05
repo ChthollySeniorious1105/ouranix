@@ -43,8 +43,13 @@ jobs:
       - name: Cargo clippy (correctness lints)
         run: cargo clippy --bin ouranix --tests -- -A clippy::all -W clippy::correctness -D clippy::correctness
 
-      - name: Run full Rust unit & integration test suite
+      - name: Run full Rust unit & integration test suite (zero-Mojang clean-room mode)
+        env:
+          OURANIX_NO_AUTO_MC_JAR: "1"
         run: cargo test -- --nocapture
+
+      - name: Compile & smoke-test fuzz harnesses (NBT / schem / ZIP)
+        run: cargo test --manifest-path fuzz/Cargo.toml --lib -- --nocapture
 
       - name: Check Python scripts, skills single-source-of-truth & docs/security sync
         run: |

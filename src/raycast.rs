@@ -1322,7 +1322,7 @@ pub fn render_turnaround_png(
         (&p4, pw, ph, cut_tag.as_str()),
     ];
     for (bytes, ox, oy, tag) in panels {
-        if let Ok(im) = image::load_from_memory(bytes) {
+        if let Ok(im) = crate::io_guard::decode_image_standard(bytes) {
             let mut rgba = im.to_rgba8();
             crate::vision::draw_text_badge(&mut rgba, 8, 8, tag, 1, [254, 240, 138], [10, 16, 28], 0.80);
             for y in 0..ph.min(rgba.height()) {
@@ -1455,7 +1455,7 @@ pub fn render_multiscale_png(
         (&p4, pw, ph, t4.as_str()),
     ];
     for (bytes, ox, oy, tag) in panels {
-        if let Ok(im) = image::load_from_memory(bytes) {
+        if let Ok(im) = crate::io_guard::decode_image_standard(bytes) {
             let mut rgba = im.to_rgba8();
             crate::vision::draw_text_badge(&mut rgba, 8, 8, tag, 1, [167, 243, 208], [10, 16, 28], 0.82);
             for y in 0..ph.min(rgba.height()) {
@@ -1567,7 +1567,7 @@ pub fn render_closeups_png(
 
     for (idx, ((cam, look, tag, _), &(ox, oy))) in shots.iter().zip(offsets.iter()).enumerate() {
         let png = render_camera_png(world, *cam, *look, tight_fov, pw, ph, max_d, time_of_day, None);
-        if let Ok(im) = image::load_from_memory(&png) {
+        if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
             let mut rgba = im.to_rgba8();
             if overlay_grid {
                 crate::vision::overlay_a1_c3_grid(&mut rgba, false);
@@ -1734,7 +1734,7 @@ pub fn render_ortho_elevations_png(
     for (idx, &(vname, tag, ox, oy)) in specs.iter().enumerate() {
         let (cam, look, neg_oh, max_d) = camera_for_named_view(norm_b, vname, front_axis, true, 45.0, aspect);
         let png = render_camera_png(world, cam, look, neg_oh, pw, ph, max_d, time_of_day, None);
-        if let Ok(im) = image::load_from_memory(&png) {
+        if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
             let mut rgba = im.to_rgba8();
             if overlay_grid {
                 crate::vision::overlay_a1_c3_grid(&mut rgba, true);
@@ -1973,7 +1973,7 @@ fn composite_display_entities_overlay(
     h: u32,
     max_dist: f32,
 ) -> Vec<u8> {
-    let mut img = match image::load_from_memory(&png_bytes) {
+    let mut img = match crate::io_guard::decode_image_standard(&png_bytes) {
         Ok(im) => im.to_rgba8(),
         Err(_) => return png_bytes,
     };

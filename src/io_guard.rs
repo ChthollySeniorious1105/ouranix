@@ -31,6 +31,24 @@ pub const MAX_IMAGE_ALLOC_TEXTURE: u64 = 64 * 1024 * 1024;
 pub const MAX_IMAGE_DIM_SKIN: u32 = 1_024;
 pub const MAX_IMAGE_ALLOC_SKIN: u64 = 16 * 1024 * 1024;
 
+/// Max size of a local Minecraft client `.jar` read into memory for texture extraction (official client jars are ~25–35 MiB).
+pub const MAX_MC_JAR_BYTES: u64 = 128 * 1024 * 1024;
+
+/// Read a local file with BOTH pre-open metadata size check AND bounded streaming read.
+pub fn read_file_bounded(path: &Path, max_bytes: u64, label: &str) -> Result<Vec<u8>, String> {
+    let meta = fs::metadata(path).map_err(|e| format!("{} metadata failed: {}", label, e))?;
+    if meta.len() > max_bytes {
+        return Err(format!(
+            "{} size ({} bytes) exceeds maximum allowed size ({} MiB limit)",
+            label,
+            meta.len(),
+            max_bytes / (1024 * 1024)
+        ));
+    }
+    let f = fs::File::open(path).map_err(|e| format!("{} open failed: {}", label, e))?;
+    read_bounded(f, max_bytes, label)
+}
+
 /// Read at most `max_bytes` from `reader`; returns `Err` immediately if the stream produces more.
 pub fn read_bounded<R: Read>(reader: R, max_bytes: u64, label: &str) -> Result<Vec<u8>, String> {
     let cap = max_bytes.saturating_add(1);
@@ -348,6 +366,24 @@ pub fn escape_html_strict(s: &str) -> String {
     out
 }
 
+/// Escape a serialized JSON string for safe direct embedding inside an HTML `<script>` tag
+/// (prevents `</script>` breakout, `<!--` HTML comments, and JS U+2028/U+2029 line terminators).
+#[allow(dead_code)]
+pub fn escape_json_for_script_tag(json_str: &str) -> String {
+    let mut out = String::with_capacity(json_str.len() + 16);
+    for ch in json_str.chars() {
+        match ch {
+            '<' => out.push_str("\\u003c"),
+            '>' => out.push_str("\\u003e"),
+            '&' => out.push_str("\\u0026"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Sanitize a filename for safe inclusion in an HTTP `Content-Disposition: ... filename="..."` header.
 pub fn sanitize_header_filename(raw: &str) -> String {
     let clean: String = raw
@@ -524,5 +560,10 @@ mod tests {
         let evil_html = "<img src=x onerror='alert(\"1\")'>&";
         let safe_html = escape_html_strict(evil_html);
         assert!(!safe_html.contains('<') && !safe_html.contains('>') && !safe_html.contains('\'') && !safe_html.contains('"'));
+
+        let evil_script_json = r#"{"title":"</script><script>alert(1)</script>&\u2028"}"#.replace("\\u2028", "\u{2028}");
+        let safe_script_json = escape_json_for_script_tag(&evil_script_json);
+        assert!(!safe_script_json.contains("</script>") && !safe_script_json.contains('<') && !safe_script_json.contains('\u{2028}'));
+        assert!(safe_script_json.contains("\\u003c/script\\u003e"));
     }
 }

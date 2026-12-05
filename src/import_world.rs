@@ -390,15 +390,64 @@ impl NbtVal {
 }
 
 const MAX_NBT_DEPTH: u32 = 64;
+const MAX_NBT_LIST_LEN: usize = 512_000;
+const MAX_NBT_COMPOUND_KEYS: usize = 131_072;
+const MAX_NBT_ARRAY_LEN: usize = 64 * 1024 * 1024;
+const MAX_NBT_TOTAL_NODES: usize = 4_000_000;
+const MAX_NBT_TOTAL_ALLOC_BYTES: usize = 256 * 1024 * 1024;
 
 struct NbtCur<'a> {
     data: &'a [u8],
     pos: usize,
+    nodes: usize,
+    alloc_bytes: usize,
 }
 
 impl<'a> NbtCur<'a> {
     fn new(data: &'a [u8]) -> Self {
-        Self { data, pos: 0 }
+        Self {
+            data,
+            pos: 0,
+            nodes: 0,
+            alloc_bytes: 0,
+        }
+    }
+    fn charge(&mut self, nodes: usize, bytes: usize) -> Result<(), String> {
+        self.nodes = self
+            .nodes
+            .checked_add(nodes)
+            .ok_or_else(|| "NBT node count overflow".to_string())?;
+        if self.nodes > MAX_NBT_TOTAL_NODES {
+            return Err(format!(
+                "NBT exceeded maximum total node budget ({})",
+                MAX_NBT_TOTAL_NODES
+            ));
+        }
+        self.alloc_bytes = self
+            .alloc_bytes
+            .checked_add(bytes)
+            .ok_or_else(|| "NBT allocation budget overflow".to_string())?;
+        if self.alloc_bytes > MAX_NBT_TOTAL_ALLOC_BYTES {
+            return Err(format!(
+                "NBT exceeded maximum memory allocation budget ({} MiB)",
+                MAX_NBT_TOTAL_ALLOC_BYTES / (1024 * 1024)
+            ));
+        }
+        Ok(())
+    }
+    fn non_neg_len(&mut self, max_len: usize, kind: &str) -> Result<usize, String> {
+        let raw = self.i32()?;
+        if raw < 0 {
+            return Err(format!("Negative NBT {} length: {}", kind, raw));
+        }
+        let n = raw as usize;
+        if n > max_len {
+            return Err(format!(
+                "NBT {} length {} exceeds limit ({})",
+                kind, n, max_len
+            ));
+        }
+        Ok(n)
     }
     fn advance(&mut self, n: usize) -> Result<(), String> {
         let next = self.pos.checked_add(n).ok_or_else(|| "NBT offset overflow".to_string())?;
@@ -454,6 +503,7 @@ impl<'a> NbtCur<'a> {
         if self.pos.checked_add(len).map_or(true, |end| end > self.data.len()) {
             return Err("NBT EOF string".to_string());
         }
+        self.charge(1, len.saturating_add(24))?;
         let s = String::from_utf8_lossy(&self.data[self.pos..self.pos + len]).into_owned();
         self.pos += len;
         Ok(s)
@@ -462,27 +512,41 @@ impl<'a> NbtCur<'a> {
         if depth > MAX_NBT_DEPTH {
             return Err("NBT nesting depth exceeded".to_string());
         }
+        self.charge(1, 0)?;
         match tag {
             0 => Ok(()),
             1 => self.advance(1),
             2 => self.advance(2),
             3 | 5 => self.advance(4),
             4 | 6 => self.advance(8),
-            7 => { let n = self.i32()?.max(0) as usize; self.advance(n) }
-            8 => { let n = self.u16()? as usize; self.advance(n) }
+            7 => {
+                let n = self.non_neg_len(MAX_NBT_ARRAY_LEN, "ByteArray")?;
+                self.advance(n)
+            }
+            8 => {
+                let n = self.u16()? as usize;
+                self.advance(n)
+            }
             9 => {
                 let et = self.u8()?;
-                let n = self.i32()?.max(0) as usize;
+                let n = self.non_neg_len(MAX_NBT_LIST_LEN, "List")?;
                 if et == 0 && n > 0 {
                     return Err("Invalid NBT TAG_End list with non-zero length".to_string());
                 }
-                for _ in 0..n { self.skip_payload(et, depth + 1)?; }
+                for _ in 0..n {
+                    self.skip_payload(et, depth + 1)?;
+                }
                 Ok(())
             }
             10 => {
+                let mut keys = 0usize;
                 loop {
                     let ct = self.u8()?;
                     if ct == 0 { break; }
+                    keys += 1;
+                    if keys > MAX_NBT_COMPOUND_KEYS {
+                        return Err(format!("NBT Compound exceeded key limit ({})", MAX_NBT_COMPOUND_KEYS));
+                    }
                     let nlen = self.u16()? as usize;
                     self.advance(nlen)?;
                     self.skip_payload(ct, depth + 1)?;
@@ -490,12 +554,12 @@ impl<'a> NbtCur<'a> {
                 Ok(())
             }
             11 => {
-                let n = self.i32()?.max(0) as usize;
+                let n = self.non_neg_len(MAX_NBT_ARRAY_LEN / 4, "IntArray")?;
                 let bytes = n.checked_mul(4).ok_or_else(|| "NBT IntArray overflow".to_string())?;
                 self.advance(bytes)
             }
             12 => {
-                let n = self.i32()?.max(0) as usize;
+                let n = self.non_neg_len(MAX_NBT_ARRAY_LEN / 8, "LongArray")?;
                 let bytes = n.checked_mul(8).ok_or_else(|| "NBT LongArray overflow".to_string())?;
                 self.advance(bytes)
             }
@@ -506,6 +570,7 @@ impl<'a> NbtCur<'a> {
         if depth > MAX_NBT_DEPTH {
             return Err("NBT nesting depth exceeded".to_string());
         }
+        self.charge(1, std::mem::size_of::<NbtVal>())?;
         match tag {
             1 => Ok(NbtVal::Byte(self.u8()? as i8)),
             2 => Ok(NbtVal::Short(self.i16()?)),
@@ -514,10 +579,11 @@ impl<'a> NbtCur<'a> {
             5 => Ok(NbtVal::Float(f32::from_bits(self.i32()? as u32))),
             6 => Ok(NbtVal::Double(f64::from_bits(self.i64()? as u64))),
             7 => {
-                let n = self.i32()?.max(0) as usize;
+                let n = self.non_neg_len(MAX_NBT_ARRAY_LEN, "ByteArray")?;
                 if self.pos.checked_add(n).map_or(true, |end| end > self.data.len()) {
                     return Err("NBT EOF bytearray".to_string());
                 }
+                self.charge(0, n)?;
                 let v = self.data[self.pos..self.pos + n].to_vec();
                 self.pos += n;
                 Ok(NbtVal::ByteArray(v))
@@ -525,7 +591,10 @@ impl<'a> NbtCur<'a> {
             8 => Ok(NbtVal::String(self.str_raw()?)),
             9 => {
                 let et = self.u8()?;
-                let n = self.i32()?.max(0) as usize;
+                let n = self.non_neg_len(MAX_NBT_LIST_LEN, "List")?;
+                if et == 0 && n > 0 {
+                    return Err("Invalid NBT TAG_End list with non-zero length".to_string());
+                }
                 let mut out = Vec::with_capacity(n.min(4096));
                 for _ in 0..n {
                     out.push(self.read_payload(et, depth + 1)?);
@@ -537,6 +606,9 @@ impl<'a> NbtCur<'a> {
                 loop {
                     let ct = self.u8()?;
                     if ct == 0 { break; }
+                    if map.len() >= MAX_NBT_COMPOUND_KEYS {
+                        return Err(format!("NBT Compound exceeded key limit ({})", MAX_NBT_COMPOUND_KEYS));
+                    }
                     let name = self.str_raw()?;
                     if matches!(
                         name.as_str(),
@@ -553,21 +625,23 @@ impl<'a> NbtCur<'a> {
                 Ok(NbtVal::Compound(map))
             }
             11 => {
-                let n = self.i32()?.max(0) as usize;
+                let n = self.non_neg_len(MAX_NBT_ARRAY_LEN / 4, "IntArray")?;
                 let bytes = n.checked_mul(4).ok_or_else(|| "NBT IntArray overflow".to_string())?;
                 if self.pos.checked_add(bytes).map_or(true, |end| end > self.data.len()) {
                     return Err("NBT EOF IntArray".to_string());
                 }
+                self.charge(0, bytes)?;
                 let mut v = Vec::with_capacity(n.min(4096));
                 for _ in 0..n { v.push(self.i32()?); }
                 Ok(NbtVal::IntArray(v))
             }
             12 => {
-                let n = self.i32()?.max(0) as usize;
+                let n = self.non_neg_len(MAX_NBT_ARRAY_LEN / 8, "LongArray")?;
                 let bytes = n.checked_mul(8).ok_or_else(|| "NBT LongArray overflow".to_string())?;
                 if self.pos.checked_add(bytes).map_or(true, |end| end > self.data.len()) {
                     return Err("NBT EOF LongArray".to_string());
                 }
+                self.charge(0, bytes)?;
                 let mut v = Vec::with_capacity(n.min(4096));
                 for _ in 0..n { v.push(self.i64()?); }
                 Ok(NbtVal::LongArray(v))
@@ -2875,6 +2949,26 @@ mod tests {
 
         let huge_int_arr = vec![10, 0, 0, 11, 0, 1, b'x', 0x7F, 0xFF, 0xFF, 0xFF];
         assert!(NbtCur::new(&huge_int_arr).parse_root().is_err());
+
+        // 4b. Adversarial NBT width bombs (huge list len, negative len, TAG_End list, empty-compound heap bomb)
+        let mut wide_list = vec![10, 0, 0, 9, 0, 1, b'l', 10]; // TAG_List of TAG_Compound
+        wide_list.extend_from_slice(&10_000_000i32.to_be_bytes());
+        assert!(NbtCur::new(&wide_list).parse_root().is_err(), "10M-element NBT List width bomb must be rejected!");
+
+        let mut neg_list = vec![10, 0, 0, 9, 0, 1, b'l', 3];
+        neg_list.extend_from_slice(&(-5i32).to_be_bytes());
+        assert!(NbtCur::new(&neg_list).parse_root().is_err(), "Negative NBT List length must be rejected!");
+
+        let mut end_list = vec![10, 0, 0, 9, 0, 1, b'l', 0];
+        end_list.extend_from_slice(&100i32.to_be_bytes());
+        assert!(NbtCur::new(&end_list).parse_root().is_err(), "Non-empty TAG_End List must be rejected!");
+
+        // Heap-expansion bomb: 600,000 empty compounds (600 KB raw -> would exceed MAX_NBT_LIST_LEN)
+        let mut empty_comp_bomb = vec![10, 0, 0, 9, 0, 1, b'c', 10];
+        empty_comp_bomb.extend_from_slice(&600_000i32.to_be_bytes());
+        empty_comp_bomb.extend(std::iter::repeat_n(0u8, 600_000));
+        empty_comp_bomb.push(0);
+        assert!(NbtCur::new(&empty_comp_bomb).parse_root().is_err(), "600k empty-compound heap bomb must be rejected!");
 
         // 5. Adversarial gzip bomb (> MAX_DECOMPRESSED_NBT_BYTES) must be rejected cleanly by decompress_nbt_auto
         {

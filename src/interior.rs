@@ -1413,7 +1413,7 @@ pub fn render_interior_rooms_png(
 
         for &(look, dir_lbl, ox, oy) in &dirs {
             let png = render_camera_png(world, eye, look, 92.0, pw, ph, 128.0, eff_tod, None);
-            if let Ok(im) = image::load_from_memory(&png) {
+            if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
                 let mut rgba = im.to_rgba8();
                 let badge = format!("R{} Y:{} {}", room.room_id, room.floor_y, dir_lbl);
                 let fg = if room.reachable_by_player { [125, 245, 255] } else { [255, 140, 120] };
@@ -1473,7 +1473,7 @@ pub fn render_interior_rooms_png(
             eff_tod,
             None,
         );
-        if let Ok(im) = image::load_from_memory(&png) {
+        if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
             let mut rgba = im.to_rgba8();
             let rw = room.bounds[3] - room.bounds[0] + 1;
             let rd = room.bounds[5] - room.bounds[2] + 1;
@@ -1566,7 +1566,7 @@ pub fn render_underside_png(
     let max_d = ((y1 - y0) as f32 + 64.0).clamp(64.0, 2048.0);
 
     let png = render_camera_png(world, cam, look, -half_h, w, h, max_d, time_of_day, None);
-    let mut rgba = image::load_from_memory(&png)
+    let mut rgba = crate::io_guard::decode_image_standard(&png)
         .map_err(|e| format!("Decode underside render failed: {}", e))?
         .to_rgba8();
     if overlay_grid {

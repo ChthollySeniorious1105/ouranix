@@ -2,12 +2,12 @@
 
 This document records the origin of bundled assets, texture handling across release versions, third-party code provenance, and local-only network behavior for **Ouranix**.
 
-## 1. Minecraft Block Textures (Zero-Mojang-Redistribution Policy)
+## 1. Minecraft Block Textures (Zero-Mojang-Pixels Policy)
 
-- **`v1.2.4` and earlier**: Earlier release bundles included a pre-extracted `assets/atlas.png` texture sheet generated from Minecraft client assets. Those `v1.2.4` and earlier bundles have been **withdrawn from public distribution**, and `assets/atlas.png` has been permanently purged from the public repository history.
-- **`v1.2.5` and later**: Ouranix repositories and release packages ship **ZERO Mojang copyrighted textures, sounds, models, or `.jar` files**.
-  - **Default out-of-the-box rendering**: `src/base_atlas.rs` synthesizes a 100% clean-room procedural 16×16 pixel-art atlas in memory from non-copyrightable block metadata (`assets/atlas_meta.json`: tile grid indices, block names, and mean RGB swatch hints).
-  - **Local client upgrade (strictly on the user's own machine)**: If the user already owns a legitimately installed Minecraft Java Edition client `.jar`, Ouranix can extract block textures locally via `--mc-jar <PATH>`, `OURANIX_MC_JAR`, standard launcher cache detection, or dragging a Minecraft `.jar` / Resource Pack `.zip` into Ouranix Studio. Extracted pixels remain strictly local (`assets/atlas.png` is `.gitignore`d and blocked from Git and Release bundles by `scripts/check_docs_sync.py`).
+- **`v1.2.4` and earlier**: Earlier release bundles included a pre-extracted `assets/atlas.png` texture sheet generated from Minecraft client assets. Those `v1.2.4` and earlier releases and tags have been **permanently deleted from public distribution**, and `assets/atlas.png` has been purged from the public repository history.
+- **`v1.2.5` and later**: Ouranix repositories and release packages ship **ZERO Mojang copyrighted pixel/texture image files, sounds, models, or `.jar` binaries**.
+  - **Clean-room procedural fallback + calibration metadata**: `src/base_atlas.rs` synthesizes a 100% clean-room procedural 16×16 pixel-art atlas in memory. Its palette is calibrated from `assets/atlas_meta.json`, which stores block IDs, tile grid slots, and single per-block mean RGB color swatches (`[r, g, b]` — factual average color metadata, containing zero pixel grids or copyrighted artwork).
+  - **Local client upgrade (strictly on the user's own machine)**: If the user already owns a legitimately installed Minecraft Java Edition client `.jar`, Ouranix can extract block textures locally via `--mc-jar <PATH>`, `OURANIX_MC_JAR`, standard launcher cache detection (size-capped at 128 MiB via `io_guard`), or dragging a Minecraft `.jar` / Resource Pack `.zip` into Ouranix Studio. Extracted pixels remain strictly local (`assets/atlas.png` is `.gitignore`d and blocked from Git and Release bundles by `scripts/check_docs_sync.py`).
   - **Offline extraction utility**: `scripts/extract_mc_atlas.py` is provided solely for local personal use against a user-owned Minecraft client `.jar`.
 
 ## 2. Third-Party Open-Source Components

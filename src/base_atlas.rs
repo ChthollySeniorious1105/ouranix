@@ -21,7 +21,7 @@ use zip::ZipArchive;
 static OVERRIDE_MC_JAR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
 static AUTO_MC_JAR_CACHE: OnceLock<Option<PathBuf>> = OnceLock::new();
 static PROCEDURAL_ATLAS_CACHE: OnceLock<
-    RwLock<HashMap<(u32, u32, usize, usize), (Vec<[u8; 1024]>, Vec<u8>, Vec<u8>)>>,
+    RwLock<HashMap<(u32, u32, usize, u64, u64), (Vec<[u8; 1024]>, Vec<u8>, Vec<u8>)>>,
 > = OnceLock::new();
 
 fn jar_override_lock() -> &'static RwLock<Option<PathBuf>> {
@@ -29,8 +29,23 @@ fn jar_override_lock() -> &'static RwLock<Option<PathBuf>> {
 }
 
 fn procedural_cache_lock(
-) -> &'static RwLock<HashMap<(u32, u32, usize, usize), (Vec<[u8; 1024]>, Vec<u8>, Vec<u8>)>> {
+) -> &'static RwLock<HashMap<(u32, u32, usize, u64, u64), (Vec<[u8; 1024]>, Vec<u8>, Vec<u8>)>> {
     PROCEDURAL_ATLAS_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Deterministic 128-bit content hash (dual independent FNV-1a / Murmur-mixed lanes) for cache keying.
+fn hash_bytes_128(data: &[u8]) -> (u64, u64) {
+    let mut h1: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut h2: u64 = 0x8422_2325_cbf2_9ce4 ^ (data.len() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    for (i, &b) in data.iter().enumerate() {
+        h1 ^= b as u64;
+        h1 = h1.wrapping_mul(0x0000_0100_0000_01b3);
+        h2 ^= (b as u64).wrapping_add((i as u64).wrapping_mul(31));
+        h2 = h2.rotate_left(13).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    }
+    h1 ^= h1 >> 33;
+    h2 ^= h2 >> 31;
+    (h1, h2)
 }
 
 /// Set an explicit local Minecraft client `.jar` path (e.g. from `--mc-jar <PATH>` CLI flag).
@@ -464,6 +479,7 @@ fn pack_tiles_rgba_and_png(
     grid_cols: u32,
     tile_px: u32,
 ) -> (Vec<u8>, Vec<u8>) {
+    assert_eq!(tile_px, 16, "pack_tiles_rgba_and_png requires 16x16 base tiles");
     let apx = grid_cols * tile_px;
     let mut rgba = vec![0u8; (apx as usize) * (apx as usize) * 4];
     for (tidx, tile) in tiles.iter().enumerate() {
@@ -491,6 +507,12 @@ fn pack_tiles_rgba_and_png(
 }
 
 fn jar_contains_vanilla_block_textures(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if meta.len() == 0 || meta.len() > crate::io_guard::MAX_MC_JAR_BYTES {
+        return false;
+    }
     let Ok(f) = fs::File::open(path) else {
         return false;
     };
@@ -685,7 +707,9 @@ pub fn load_or_synthesize_base_atlas_ex(
     }
 
     // Priority 2: Cached 100% clean-room procedural 16x16 material pixel-art tiles (O(1) repeat loads!)
-    let cache_key = (base_grid, tile_px, base_tile_count, meta_str.len());
+    assert_eq!(tile_px, 16, "atlas_meta.json tile_px must be 16 for base atlas synthesis");
+    let (meta_h1, meta_h2) = hash_bytes_128(meta_str.as_bytes());
+    let cache_key = (base_grid, tile_px, base_tile_count, meta_h1, meta_h2);
     let (mut base_tiles, cached_rgba, cached_png) = {
         let guard = procedural_cache_lock().read();
         if let Some(hit) = guard.get(&cache_key) {
@@ -701,14 +725,18 @@ pub fn load_or_synthesize_base_atlas_ex(
         }
     };
     let mut source_label =
-        "Clean-Room Procedural Atlas (0 Mojang assets; pass --mc-jar or drop MC .jar / Resource Pack .zip in Studio for official textures)"
+        "Clean-Room Procedural Atlas (0 Mojang pixel assets; palette calibrated from block-average RGB metadata; pass --mc-jar or drop MC .jar / Resource Pack .zip in Studio for local client textures)"
             .to_string();
 
     // Priority 3: If the user has a legitimately installed local Minecraft client `.jar`, overlay
     // its block textures client-side in pure Rust (zero network downloads, zero redistribution!)
     if allow_auto_mc_jar {
         if let Some(jar_path) = discover_local_mc_jar() {
-            if let Ok(jar_bytes) = fs::read(&jar_path) {
+            if let Ok(jar_bytes) = crate::io_guard::read_file_bounded(
+                &jar_path,
+                crate::io_guard::MAX_MC_JAR_BYTES,
+                "local Minecraft client jar",
+            ) {
                 let jar_name = jar_path
                     .file_name()
                     .and_then(|s| s.to_str())
@@ -773,7 +801,9 @@ pub fn load_or_synthesize_base_atlas_ex(
 /// Quick validation check for PNG magic bytes (used in tests & sanity assertions).
 #[allow(dead_code)]
 pub fn is_valid_png_bytes(bytes: &[u8]) -> bool {
-    bytes.len() > 24 && &bytes[..8] == b"\x89PNG\r\n\x1a\n" && image::load_from_memory(bytes).is_ok()
+    bytes.len() > 24
+        && &bytes[..8] == b"\x89PNG\r\n\x1a\n"
+        && crate::io_guard::decode_image_standard(bytes).is_ok()
 }
 
 #[cfg(test)]

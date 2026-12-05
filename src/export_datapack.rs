@@ -3,8 +3,8 @@ use crate::world::{sec_idx, TxRecord, World};
 use serde::Serialize;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, File};
-use std::io::Write;
+use std::fs;
+use std::io::{Cursor, Write};
 use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use zip::write::SimpleFileOptions;
@@ -309,7 +309,7 @@ fn emit_rle_commands(
 
 /// Write an O(log N) binary-tree function dispatcher so even 2,000+ tick animations run with ZERO TPS lag!
 fn write_dispatch_tree(
-    zw: &mut ZipWriter<File>,
+    zw: &mut ZipWriter<Cursor<Vec<u8>>>,
     opts: SimpleFileOptions,
     fn_dir: &str,
     lo: usize,
@@ -403,8 +403,7 @@ pub fn export_build_datapack(
         .unwrap_or(0);
     let filename = format!("{}_AutoBuild_MC{}_{}.zip", stem, mc_version.as_str(), ts);
     let out_path = exports_dir.join(&filename);
-    let file = File::create(&out_path).map_err(|e| format!("创建数据包 ZIP 失败: {}", e))?;
-    let mut zw = ZipWriter::new(file);
+    let mut zw = ZipWriter::new(Cursor::new(Vec::new()));
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
     // 1) pack.mcmeta (includes min_format / max_format for MC 1.21.11 & 26.3!)
@@ -636,9 +635,14 @@ tellraw @a {\"text\":\"[Ouranix Pro] 自动建造已终止并清理锚点。\",\
     zw.write_all(readme.as_bytes())
         .map_err(|e| format!("写入 README 内容失败: {}", e))?;
 
-    zw.finish().map_err(|e| format!("封装数据包 ZIP 失败: {}", e))?;
+    let zip_bytes = zw
+        .finish()
+        .map_err(|e| format!("封装数据包 ZIP 失败: {}", e))?
+        .into_inner();
+    crate::projects::write_file_atomic(&out_path, &zip_bytes, false)
+        .map_err(|e| format!("原子写入数据包 ZIP 失败: {}", e))?;
 
-    let file_size_bytes = fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
+    let file_size_bytes = zip_bytes.len() as u64;
 
     Ok(DatapackExportResult {
         path: out_path.to_string_lossy().to_string(),
@@ -704,7 +708,7 @@ mod tests {
         assert_eq!(r26.order_used, "history");
         assert!(r26.total_commands < r26.total_blocks, "X-axis RLE /fill should compress commands!");
 
-        let f26 = File::open(&r26.path).unwrap();
+        let f26 = fs::File::open(&r26.path).unwrap();
         let mut z26 = zip::ZipArchive::new(f26).unwrap();
         let mut meta26 = String::new();
         z26.by_name("pack.mcmeta").unwrap().read_to_string(&mut meta26).unwrap();
@@ -723,7 +727,7 @@ mod tests {
         let r20 = export_build_datapack(&w, &tmp, "CastleGate", McVersion::V1_20_1, 32, "layer_rise", false, None).unwrap();
         assert_eq!(r20.pack_format, 15);
         assert_eq!(r20.function_dir, "data/ouranix/functions");
-        let f20 = File::open(&r20.path).unwrap();
+        let f20 = fs::File::open(&r20.path).unwrap();
         let mut z20 = zip::ZipArchive::new(f20).unwrap();
         assert!(z20.by_name("data/minecraft/tags/functions/tick.json").is_ok());
         assert!(z20.by_name("data/ouranix/functions/build_start.mcfunction").is_ok());
@@ -741,7 +745,7 @@ mod tests {
         let evil_blk = w.palette.get_or_insert("evilmod:brick\nop @a");
         w.set_id(0, 66, 0, evil_blk);
         let r_evil = export_build_datapack(&w, &tmp, "CON\"}\nop @a", McVersion::V1_21_11, 32, "layer_rise", false, None).unwrap();
-        let f_evil = File::open(&r_evil.path).unwrap();
+        let f_evil = fs::File::open(&r_evil.path).unwrap();
         let mut z_evil = zip::ZipArchive::new(f_evil).unwrap();
         let mut load_txt = String::new();
         z_evil.by_name("data/ouranix/function/load.mcfunction").unwrap().read_to_string(&mut load_txt).unwrap();

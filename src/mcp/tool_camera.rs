@@ -309,9 +309,9 @@ pub(super) async fn handle_capture_camera(
                             .trim();
                         let v_tod_raw = item.get("time_of_day").and_then(|v| v.as_str()).unwrap_or(time_of_day);
                         let v_tod_owned = if v_tod_raw.eq_ignore_ascii_case("auto") {
-                            std::fs::read(ref_p)
+                            crate::io_guard::read_file_bounded(Path::new(ref_p), 64 * 1024 * 1024, "multiview ref")
                                 .ok()
-                                .and_then(|bytes| image::load_from_memory(&bytes).ok())
+                                .and_then(|bytes| crate::io_guard::decode_image_standard(&bytes).ok())
                                 .map(|im| {
                                     let rgba = im.to_rgba8();
                                     let m = crate::vision::extract_foreground_mask(&rgba, 96, 72);
@@ -973,7 +973,7 @@ pub(super) async fn handle_capture_camera(
                 // For PNG poster <= 6 MB, also attach a compact visual preview for the AI!
                 if s_mode == "poster" {
                     if let Ok(raw_png) = fs::read(&job_res.path) {
-                        if let Ok(im) = image::load_from_memory(&raw_png) {
+                        if let Ok(im) = crate::io_guard::decode_image_standard(&raw_png) {
                             let thumb = im.thumbnail(1280, 720);
                             let mut tbuf = std::io::Cursor::new(Vec::new());
                             if thumb.write_to(&mut tbuf, image::ImageFormat::Png).is_ok() {
@@ -1096,8 +1096,8 @@ pub(super) async fn handle_capture_camera(
                 };
                 let eff_tod_owned = if time_of_day.eq_ignore_ascii_case("auto") {
                     compare_image
-                        .and_then(|p| fs::read(p).ok())
-                        .and_then(|bytes| image::load_from_memory(&bytes).ok())
+                        .and_then(|p| crate::io_guard::read_file_bounded(Path::new(p), 64 * 1024 * 1024, "compare image").ok())
+                        .and_then(|bytes| crate::io_guard::decode_image_standard(&bytes).ok())
                         .map(|im| {
                             let rgba = im.to_rgba8();
                             let m = crate::vision::extract_foreground_mask(&rgba, 96, 72);

@@ -21,9 +21,10 @@ description: Ouranix v1.3.1 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP C
 2. **Law 2 · Asymmetric Multi-Tier Massing (Never One Rectangle!)**:
    - Compose **at least 3 interlocking or clustered masses at >= 3 distinct height tiers** suited to your chosen theme.
    - Target `audit_craft` metrics: **`silhouette_tiers >= 3`** and **`footprint_boxiness <= 78%`**.
-3. **Law 3 · Sweeping Curves & Diagonal Tension**:
+3. **Law 3 · Sweeping Curves, Oblique Rotation & Cluster Entropy**:
    - Use `c.catalog("structure")` and `c.catalog("roof")` to inspect all available pure-geometry primitives (`hall`, `tower`, `colonnade`, `facade`, `roof_curved`, `roof_multi_wing`, `roof_east_asian`, `vault`, `rotated`, `curve`).
-   - Break 100% axis-alignment with at least one curved or angled feature.
+   - Break 100% axis-alignment with at least one curved or angled feature. For **multi-building clusters (`>= 3` buildings)**, rotate secondary/accent buildings by varied oblique yaw angles (`±15°/22.5°/30°/45°` via `ouranix_build_rotated` / `macro_massing(yaw=...)`) and stagger setbacks/heights so you pass `RIGID_CLUSTER_GRID` with healthy spatial entropy.
+   - **Never leave `>= 6×6` dead-flat unadorned exterior walls (`FLAT_BLANK_WALL_PANEL`)**, and ALWAYS use `[type=top]` slabs (never default `[type=bottom]`) when placing candles, flower pots, or lanterns on top!
 4. **Law 4 · Breathable Grey-Space**:
    - Carve deep shadow pockets so buildings breathe: use `porch_side`, `jetty=True`, `balcony_side`, `c.colonnade(...)`, `c.vault(...)`, and generous roof overhangs (`overhang >= 2`).
    - Target `audit_craft` metrics: **`overhang_and_void_pct >= 6%`** and **`subblock_sculpt_pct >= 10%`**.

@@ -852,18 +852,43 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
         }
     }
 
-    // Evaluate continuous vault ceiling surface + ribs!
+    // Evaluate continuous vault ceiling surface + ribs into a 2D grid first,
+    // so steep dome/vault springings compute exact 4-neighbor vertical skirts (100% watertight, zero drum holes!).
+    let gw = (ix_span * 2 + 1) as usize;
+    let gd = (iz_span * 2 + 1) as usize;
+    #[derive(Clone, Copy)]
+    struct VaultCell {
+        y_ceil: f32,
+        yc_i: i32,
+        is_rib: bool,
+        is_boss: bool,
+        inside_fp: bool,
+        in_oculus: bool,
+    }
+    let mut vgrid = vec![
+        VaultCell {
+            y_ceil: 0.0,
+            yc_i: y_spring,
+            is_rib: false,
+            is_boss: false,
+            inside_fp: false,
+            in_oculus: false,
+        };
+        gw * gd
+    ];
     for dz in -iz_span..=iz_span {
+        let gz = (dz + iz_span) as usize;
         for dx in -ix_span..=ix_span {
+            let gx = (dx + ix_span) as usize;
             let nx = (dx as f32 / hw).abs();
             let nz = (dz as f32 / hd).abs();
-            let (surf_norm, is_rib, is_boss, inside_fp) = match vault_type.as_str() {
+            let (surf_norm, is_rib, is_boss, inside_fp, in_oculus) = match vault_type.as_str() {
                 "barrel" => {
                     let s = if axis_x { nz } else { nx };
                     let along = if axis_x { dx } else { dz };
                     let c = eval_arch_curve(s, &arch_profile, sharpness);
                     let rib = along.rem_euclid(rib_spacing) == 0 || along.abs() >= (if axis_x { ix_span } else { iz_span }) - 1;
-                    (c, rib, false, nx <= 1.02 && nz <= 1.02)
+                    (c, rib, false, nx <= 1.02 && nz <= 1.02, false)
                 }
                 "groin" | "ribbed" => {
                     let cx_v = eval_arch_curve(nx, &arch_profile, sharpness);
@@ -875,7 +900,7 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                     let on_edge_rib = vault_type == "ribbed" && (nx >= 0.90 || nz >= 0.90);
                     let on_ridge_rib = vault_type == "ribbed" && (nx <= 0.08 || nz <= 0.08);
                     let boss = nx <= 0.14 && nz <= 0.14;
-                    (c, on_diag_rib || on_edge_rib || on_ridge_rib, boss, nx <= 1.02 && nz <= 1.02)
+                    (c, on_diag_rib || on_edge_rib || on_ridge_rib, boss, nx <= 1.02 && nz <= 1.02, false)
                 }
                 "fan" => {
                     // Inverted conoids springing cleanly from the 4 corners `(±1, ±1)`!
@@ -892,7 +917,7 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                     let on_fan_rib = d_corner <= 1.02
                         && (spoke_phase < 0.14 || spoke_phase > 0.86 || (d_corner - 0.52).abs() < 0.08 || (d_corner - 0.96).abs() < 0.08);
                     let boss = nx <= 0.16 && nz <= 0.16;
-                    (c, on_fan_rib, boss, nx <= 1.02 && nz <= 1.02)
+                    (c, on_fan_rib, boss, nx <= 1.02 && nz <= 1.02, false)
                 }
                 // "dome" (circular OR polygonal N-gon drum dome with ribs + optional oculus!)
                 _ => {
@@ -915,21 +940,52 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                     let in_oculus = oculus_r > 0.5 && dist_blocks < oculus_r;
                     let on_oculus_ring = oculus_r > 0.5 && (dist_blocks - oculus_r).abs() <= 0.9;
                     let c = eval_arch_curve(r_norm, &arch_profile, sharpness);
-                    (c, on_rib || on_oculus_ring, !in_oculus && r_norm <= 0.12, r_norm <= 1.02 && !in_oculus)
+                    (c, on_rib || on_oculus_ring, !in_oculus && r_norm <= 0.12, r_norm <= 1.02 && !in_oculus, in_oculus)
                 }
             };
+            let y_ceil = y_spring as f32 + surf_norm * h;
+            vgrid[gz * gw + gx] = VaultCell {
+                y_ceil,
+                yc_i: y_ceil.round() as i32,
+                is_rib,
+                is_boss,
+                inside_fp,
+                in_oculus,
+            };
+        }
+    }
 
-            if !inside_fp {
+    for dz in -iz_span..=iz_span {
+        let gz = (dz + iz_span) as usize;
+        for dx in -ix_span..=ix_span {
+            let gx = (dx + ix_span) as usize;
+            let cell = vgrid[gz * gw + gx];
+            if !cell.inside_fp {
                 continue;
             }
-            let y_ceil = y_spring as f32 + surf_norm * h;
-            let yc_i = y_ceil.round() as i32;
-
-            // Compute neighbor minimum ceiling height so steep vault springings stay 100% solid!
             let wx = cx + dx;
             let wz = cz + dz;
-            let y_top = (y_ceil + shell_t).ceil() as i32;
-            let y_bot = if is_rib { (yc_i - 1).max(y_spring) } else { yc_i.max(y_spring) };
+            let y_top = (cell.y_ceil + shell_t).ceil() as i32;
+
+            // Compute exact 4-neighbor minimum ceiling height so steep vault/dome springings
+            // drop a continuous vertical skirt down to meet adjacent lower rings (zero air holes!).
+            let mut min_nb_y = if cell.is_rib { cell.yc_i - 1 } else { cell.yc_i };
+            for (odx, odz) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
+                let ngx = gx as isize + odx;
+                let ngz = gz as isize + odz;
+                if ngx >= 0 && ngz >= 0 && (ngx as usize) < gw && (ngz as usize) < gd {
+                    let nb = vgrid[(ngz as usize) * gw + (ngx as usize)];
+                    if nb.inside_fp {
+                        min_nb_y = min_nb_y.min(nb.yc_i);
+                    } else if !nb.in_oculus && matches!(vault_type.as_str(), "dome" | "barrel") {
+                        // Outer springing rim of dome/barrel seals cleanly down to y_spring
+                        min_nb_y = y_spring;
+                    }
+                } else if matches!(vault_type.as_str(), "dome" | "barrel") {
+                    min_nb_y = y_spring;
+                }
+            }
+            let y_bot = min_nb_y.max(y_spring);
 
             if carve_interior {
                 for wy in y_spring.max(world.min_y_limit)..y_bot.min(world.max_y_limit) {
@@ -937,9 +993,9 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                 }
             }
             for wy in y_bot.max(world.min_y_limit)..=y_top.min(y_spring + hi).min(world.max_y_limit) {
-                let id = if is_boss && wy == y_bot {
+                let id = if cell.is_boss && wy == y_bot {
                     b_trim
-                } else if is_rib && wy <= yc_i + 1 {
+                } else if cell.is_rib && wy <= cell.yc_i + 1 {
                     b_rib
                 } else {
                     b_web

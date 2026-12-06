@@ -488,6 +488,14 @@ pub struct World {
 
 impl World {
     pub fn new(assets_dir: &Path) -> Self {
+        Self::new_with_palette(Palette::load(assets_dir))
+    }
+
+    pub fn new_with_auto_mc_jar(assets_dir: &Path, allow_auto_mc_jar: bool) -> Self {
+        Self::new_with_palette(Palette::load_with_auto_mc_jar(assets_dir, allow_auto_mc_jar))
+    }
+
+    fn new_with_palette(palette: Palette) -> Self {
         let mut w = Self {
             uid: NEXT_WORLD_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             name: "Ouranix_Realm".to_string(),
@@ -498,7 +506,7 @@ impl World {
             max_y_limit: 1023,
             spawn: [0, 72, 64],
             chunks: HashMap::new(),
-            palette: Palette::load(assets_dir),
+            palette,
             biome_palette: Vec::new(),
             biome_to_id: HashMap::new(),
             templates: HashMap::new(),
@@ -549,6 +557,48 @@ impl World {
             w.get_or_insert_biome(b);
         }
         w
+    }
+
+    /// Lightweight empty scratch World reusing this World's palette & version (zero disk I/O),
+    /// used for watertight rotated wing compilation in `macro_massing`.
+    pub fn new_scratch_from(&self) -> Self {
+        Self {
+            uid: NEXT_WORLD_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            name: format!("{}_scratch", self.name),
+            mc_version: self.mc_version,
+            mod_loader: self.mod_loader.clone(),
+            revision: 1,
+            min_y_limit: self.min_y_limit,
+            max_y_limit: self.max_y_limit,
+            spawn: self.spawn,
+            chunks: HashMap::new(),
+            palette: self.palette.clone(),
+            biome_palette: self.biome_palette.clone(),
+            biome_to_id: self.biome_to_id.clone(),
+            templates: HashMap::new(),
+            region_locks: HashMap::new(),
+            block_entities: HashMap::new(),
+            embedded_custom_heads: std::collections::BTreeMap::new(),
+            display_entities: Vec::new(),
+            annotations: Vec::new(),
+            variants: Vec::new(),
+            active_variant_id: None,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            last_tx_bounds: None,
+            last_tx_blocks: 0,
+            tx_active: false,
+            tx_label: String::new(),
+            tx_deltas: Vec::new(),
+            tx_be_deltas: Vec::new(),
+            tx_biome_deltas: Vec::new(),
+            tx_de_before: None,
+            tx_use_snapshots: false,
+            tx_before_chunks: HashMap::new(),
+            tx_dirty: HashSet::new(),
+            tx_bounds: None,
+            tx_written: 0,
+        }
     }
 
     /// Non-destructive snapshot clone of this World for offline Render Studio (4K posters, 60fps orbit & build-growth timelapse).

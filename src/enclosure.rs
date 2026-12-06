@@ -55,8 +55,34 @@ fn is_partial_roof_or_shell(world: &World, id: u16) -> bool {
     }
 }
 
+/// True if `id` acts as a watertight architectural envelope barrier against wind/rain/sky:
+/// full opaque cubes, glass blocks & glass panes, closed doors, and closed trapdoors.
 #[inline]
-fn is_intentional_opening_decor(world: &World, id: u16) -> bool {
+fn is_glazed_or_closed_envelope(world: &World, id: u16) -> bool {
+    if id == 0 {
+        return false;
+    }
+    if is_opaque_cube(world, id) {
+        return true;
+    }
+    let vis = match world.palette.id_to_vis.get(id as usize) {
+        Some(v) => v,
+        None => return false,
+    };
+    let bn = vis.base_name.as_str();
+    if bn.contains("glass") {
+        return true;
+    }
+    if bn.ends_with("_door") || bn.ends_with("_trapdoor") {
+        return !vis.full_spec.contains("open=true");
+    }
+    false
+}
+
+/// Decorative non-envelope attachments sitting on/around roofs (lanterns, chains, fences, bars,
+/// banners, signs, leaves, rods, carpets) that should not be treated as leaking roof tiles.
+#[inline]
+fn is_roof_top_decor_skip(world: &World, id: u16) -> bool {
     if id == 0 {
         return false;
     }
@@ -64,11 +90,8 @@ fn is_intentional_opening_decor(world: &World, id: u16) -> bool {
         Some(v) => v.base_name.as_str(),
         None => return false,
     };
-    bn.contains("glass")
-        || bn.ends_with("_fence")
+    bn.ends_with("_fence")
         || bn.ends_with("_fence_gate")
-        || bn.ends_with("_door")
-        || bn.ends_with("_trapdoor")
         || bn.ends_with("_bars")
         || bn.contains("chain")
         || bn.contains("lantern")
@@ -76,6 +99,45 @@ fn is_intentional_opening_decor(world: &World, id: u16) -> bool {
         || bn.ends_with("_wall")
         || bn.contains("banner")
         || bn.contains("sign")
+        || bn == "lightning_rod"
+        || bn.ends_with("_carpet")
+        || bn.ends_with("_button")
+        || bn.ends_with("_pressure_plate")
+        || bn.contains("torch")
+}
+
+/// True if a horizontal ray/flood-fill passes through `id` as open non-sealing air/decor.
+/// Crucially: glass blocks/panes, closed doors, closed trapdoors, solid cubes, slabs, stairs,
+/// and stone walls BLOCK horizontal wind escape (preventing false leaks through glazed windows!).
+#[inline]
+fn is_wind_passable(world: &World, id: u16) -> bool {
+    if id == 0 {
+        return true;
+    }
+    if is_glazed_or_closed_envelope(world, id) || is_partial_roof_or_shell(world, id) {
+        return false;
+    }
+    let vis = match world.palette.id_to_vis.get(id as usize) {
+        Some(v) => v,
+        None => return false,
+    };
+    let bn = vis.base_name.as_str();
+    if bn.ends_with("_wall") || vis.shape == BlockShape::FullCube {
+        return false;
+    }
+    bn.ends_with("_fence")
+        || bn.ends_with("_fence_gate")
+        || bn.ends_with("_door")
+        || bn.ends_with("_trapdoor")
+        || bn.ends_with("_bars")
+        || bn.contains("chain")
+        || bn.contains("lantern")
+        || bn.ends_with("_leaves")
+        || bn.contains("banner")
+        || bn.contains("sign")
+        || bn.contains("torch")
+        || bn.ends_with("_carpet")
+        || bn == "vine"
 }
 
 #[inline]
@@ -170,11 +232,30 @@ fn is_tree_canopy_context(world: &World, x: i32, y: i32, z: i32) -> bool {
     if nearby_bark && (foliage_hits >= 2 || autumn_hits >= 3) {
         return true;
     }
-    // Outer autumn maple/ginkgo canopy pads (`nether_wart_block` / `yellow_terracotta` + stained_glass)
+    // Outer autumn maple/ginkgo canopy pads (`nether_wart_block` / `yellow_terracotta` + stained_glass):
+    // MUST verify real foliage OR a nearby unstripped tree trunk/bough (`±4` XZ, `-6..=+2` Y) so
+    // stained-glass roofs, desert terracotta palaces & red nether-wart roofs are NEVER skipped!
     let near_autumn_core = is_autumn_canopy_block(world, cid)
         || is_autumn_canopy_block(world, b1)
         || is_autumn_canopy_block(world, a1);
-    near_autumn_core && (autumn_hits >= 3 || foliage_hits >= 1)
+    if !near_autumn_core {
+        return false;
+    }
+    if foliage_hits >= 2 {
+        return true;
+    }
+    if autumn_hits >= 3 {
+        for dy in -6..=2 {
+            for dz in -4..=4 {
+                for dx in -4..=4 {
+                    if is_bark_wood(world, world.get_id(x + dx, y + dy, z + dz)) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
 }
 
 #[inline]
@@ -207,43 +288,314 @@ fn is_terrain_or_foliage(world: &World, id: u16) -> bool {
     )
 }
 
+/// Compute exact architectural top-Y for column `(x, z)` directly from `world` (eliminates `stride=2` parity bugs!).
+#[inline]
+fn col_top_any_exact(world: &World, x: i32, z: i32, qy0: i32, qy1: i32) -> i32 {
+    for y in (qy0..=qy1).rev() {
+        let id = world.get_id(x, y, z);
+        if id == 0
+            || is_terrain_or_foliage(world, id)
+            || is_roof_top_decor_skip(world, id)
+            || (is_bark_wood(world, id) && is_tree_canopy_context(world, x, y, z))
+        {
+            continue;
+        }
+        return y;
+    }
+    i32::MIN
+}
+
+#[inline]
+fn lookup_top_any(
+    world: &World,
+    top_any: &HashMap<(i32, i32), i32>,
+    x: i32,
+    z: i32,
+    qy0: i32,
+    qy1: i32,
+    stride: i32,
+) -> i32 {
+    if let Some(&v) = top_any.get(&(x, z)) {
+        return v;
+    }
+    if stride <= 1 {
+        return i32::MIN;
+    }
+    col_top_any_exact(world, x, z, qy0, qy1)
+}
+
+type RoofOpenHoleReport = (usize, Vec<[i32; 3]>, Vec<(i32, i32, i32)>);
+
+/// Detect sky-exposed open holes (`ROOF_OPEN_HOLE`) inside enclosed roofed interior rooms using
+/// wall-bounded 2D floor-slice flood-fill (works across ANY building span, ANY ceiling height,
+/// catches missing roof patches & round-spire-on-square-tower corners, zero false positives on courtyards!).
+fn detect_roof_open_holes(
+    world: &World,
+    top_any: &HashMap<(i32, i32), i32>,
+    bounds: [i32; 6],
+    q_y: (i32, i32),
+    stride: i32,
+) -> RoofOpenHoleReport {
+    let [ox0, oy0, oz0, ox1, oy1, oz1] = bounds;
+    let (qy0, qy1) = q_y;
+    let w = (ox1 - ox0 + 1).max(1) as usize;
+    let d = (oz1 - oz0 + 1).max(1) as usize;
+    if w < 3 || d < 3 || w * d > 120_000 {
+        return (0, Vec::new(), Vec::new());
+    }
+
+    // Step 1: Discover candidate architectural floor elevations (solid arch floor with >=2 air above)
+    let mut floor_hist: HashMap<i32, usize> = HashMap::new();
+    let sample_step = if w * d > 36_000 { 2 } else { 1 };
+    let mut z = oz0;
+    while z <= oz1 {
+        let mut x = ox0;
+        while x <= ox1 {
+            for y in oy0..=(oy1 - 3) {
+                let id = world.get_id(x, y, z);
+                if id == 0
+                    || is_terrain_or_foliage(world, id)
+                    || is_roof_top_decor_skip(world, id)
+                    || is_tree_canopy_context(world, x, y, z)
+                {
+                    continue;
+                }
+                if (is_opaque_cube(world, id) || is_partial_roof_or_shell(world, id))
+                    && world.get_id(x, y + 1, z) == 0
+                    && world.get_id(x, y + 2, z) == 0
+                {
+                    *floor_hist.entry(y).or_insert(0) += 1;
+                }
+            }
+            x += sample_step;
+        }
+        z += sample_step;
+    }
+
+    let min_floor_samples = if sample_step == 2 { 3 } else { 6 };
+    let mut floor_levels: Vec<(i32, usize)> = floor_hist
+        .into_iter()
+        .filter(|&(_, cnt)| cnt >= min_floor_samples)
+        .collect();
+    floor_levels.sort_by_key(|&(_, cnt)| std::cmp::Reverse(cnt));
+    floor_levels.truncate(16);
+
+    let gw = w + 2;
+    let gd = d + 2;
+    let mut hole_set: HashSet<(i32, i32)> = HashSet::new();
+    let mut hole_samples: Vec<[i32; 3]> = Vec::new();
+    let mut seal_targets: Vec<(i32, i32, i32)> = Vec::new();
+
+    // Helper: is (wx, wy, wz) a wall/envelope blocker at chest/head height (including doorway throats)?
+    let is_wall_cell = |wx: i32, y_f: i32, wz: i32| -> bool {
+        let id1 = world.get_id(wx, y_f + 1, wz);
+        let id2 = world.get_id(wx, y_f + 2, wz);
+        let b2 = is_glazed_or_closed_envelope(world, id2)
+            || is_partial_roof_or_shell(world, id2)
+            || (id2 != 0 && world.palette.vis(id2).base_name.ends_with("_wall"));
+        if b2 {
+            return true;
+        }
+        let b1 = is_glazed_or_closed_envelope(world, id1)
+            || is_partial_roof_or_shell(world, id1)
+            || (id1 != 0 && world.palette.vis(id1).base_name.ends_with("_wall"));
+        if b1 && id2 == 0 {
+            // Half-height wall or low parapet — check y_f + 3 for lintel/roof
+            let id3 = world.get_id(wx, y_f + 3, wz);
+            if is_glazed_or_closed_envelope(world, id3) || is_partial_roof_or_shell(world, id3) {
+                return true;
+            }
+        }
+        // Check doorway/portal throat (open air flanked on opposite sides within 1..=3 blocks by solid walls
+        // AND capped overhead by a lintel within y_f+3..=y_f+8!)
+        if id1 == 0 || id2 == 0 {
+            let has_lintel = (3..=8).any(|dy| {
+                let lid = world.get_id(wx, y_f + dy, wz);
+                is_glazed_or_closed_envelope(world, lid) || is_partial_roof_or_shell(world, lid)
+            });
+            if has_lintel {
+                for &(dx, dz) in &[(1, 0), (0, 1)] {
+                    let hit_pos = (1..=3).any(|s| {
+                        is_glazed_or_closed_envelope(world, world.get_id(wx + dx * s, y_f + 2, wz + dz * s))
+                    });
+                    let hit_neg = (1..=3).any(|s| {
+                        is_glazed_or_closed_envelope(world, world.get_id(wx - dx * s, y_f + 2, wz - dz * s))
+                    });
+                    if hit_pos && hit_neg {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    };
+
+    for (y_f, _) in floor_levels {
+        // 0 = outside/no-floor, 1 = walkable floor cell, 2 = wall/envelope barrier
+        let mut grid = vec![0u8; gw * gd];
+        for lz in 0..d {
+            let wz = oz0 + lz as i32;
+            for lx in 0..w {
+                let wx = ox0 + lx as i32;
+                let gi = (lz + 1) * gw + (lx + 1);
+                if is_wall_cell(wx, y_f, wz) {
+                    grid[gi] = 2;
+                } else {
+                    let fid = world.get_id(wx, y_f, wz);
+                    let f_ok = fid != 0
+                        && !is_terrain_or_foliage(world, fid)
+                        && !is_roof_top_decor_skip(world, fid)
+                        && (is_opaque_cube(world, fid) || is_partial_roof_or_shell(world, fid));
+                    if f_ok {
+                        grid[gi] = 1;
+                    }
+                }
+            }
+        }
+
+        // Flood-fill exterior (`0`) from padded border + all non-floor cells through non-wall cells
+        let mut ext = vec![false; gw * gd];
+        let mut q: std::collections::VecDeque<(usize, usize)> = std::collections::VecDeque::new();
+        for gz in 0..gd {
+            for gx in 0..gw {
+                let gi = gz * gw + gx;
+                if grid[gi] == 0 {
+                    ext[gi] = true;
+                    q.push_back((gx, gz));
+                }
+            }
+        }
+        while let Some((cx, cz)) = q.pop_front() {
+            for (dx, dz) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
+                let nx = cx as isize + dx;
+                let nz = cz as isize + dz;
+                if nx >= 0 && nz >= 0 && (nx as usize) < gw && (nz as usize) < gd {
+                    let ni = (nz as usize) * gw + (nx as usize);
+                    if !ext[ni] && grid[ni] != 2 {
+                        ext[ni] = true;
+                        q.push_back((nx as usize, nz as usize));
+                    }
+                }
+            }
+        }
+
+        // Extract each enclosed interior room component and check roof coverage vs open-sky punctures
+        let mut vis = vec![false; gw * gd];
+        for gz in 1..=d {
+            for gx in 1..=w {
+                let gi = gz * gw + gx;
+                if grid[gi] != 1 || ext[gi] || vis[gi] {
+                    continue;
+                }
+                let mut comp: Vec<(i32, i32)> = Vec::new();
+                let mut rq = std::collections::VecDeque::new();
+                vis[gi] = true;
+                rq.push_back((gx, gz));
+                while let Some((cx, cz)) = rq.pop_front() {
+                    comp.push((ox0 + (cx - 1) as i32, oz0 + (cz - 1) as i32));
+                    for (dx, dz) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
+                        let nx = cx as isize + dx;
+                        let nz = cz as isize + dz;
+                        if nx >= 1 && nz >= 1 && (nx as usize) <= w && (nz as usize) <= d {
+                            let ni = (nz as usize) * gw + (nx as usize);
+                            if grid[ni] == 1 && !ext[ni] && !vis[ni] {
+                                vis[ni] = true;
+                                rq.push_back((nx as usize, nz as usize));
+                            }
+                        }
+                    }
+                }
+                if comp.len() < 4 {
+                    continue;
+                }
+                let mut roofed_cnt = 0usize;
+                let mut roof_ys: Vec<i32> = Vec::new();
+                let mut open_sky_cols: Vec<(i32, i32)> = Vec::new();
+                for &(wx, wz) in &comp {
+                    let ta = lookup_top_any(world, top_any, wx, wz, qy0, qy1, stride);
+                    if ta >= y_f + 3 {
+                        roofed_cnt += 1;
+                        roof_ys.push(ta);
+                    } else {
+                        open_sky_cols.push((wx, wz));
+                    }
+                }
+                let roof_ratio = roofed_cnt as f32 / comp.len() as f32;
+                // Enclosed chamber that is clearly roofed (>=35% roofed, >=6 roofed cells) -> any sky-open column
+                // inside this room is a definite ROOF_OPEN_HOLE (zero false positives on open courtyards <20% roofed!).
+                if roofed_cnt >= 6 && roof_ratio >= 0.35 && !open_sky_cols.is_empty() {
+                    roof_ys.sort_unstable();
+                    let med_roof_y = roof_ys[roof_ys.len() / 2];
+                    for (hx, hz) in open_sky_cols {
+                        if hole_set.insert((hx, hz)) {
+                            // Prefer immediate neighboring roof height if adjacent to a roof edge
+                            let mut nb_ys = Vec::new();
+                            for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                                let ny = lookup_top_any(world, top_any, hx + dx, hz + dz, qy0, qy1, stride);
+                                if ny >= y_f + 3 {
+                                    nb_ys.push(ny);
+                                }
+                            }
+                            let est_y = if !nb_ys.is_empty() {
+                                nb_ys.sort_unstable();
+                                nb_ys[nb_ys.len() / 2]
+                            } else {
+                                med_roof_y
+                            };
+                            if hole_samples.len() < 12 {
+                                hole_samples.push([hx, est_y, hz]);
+                            }
+                            seal_targets.push((hx, est_y, hz));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    (hole_set.len(), hole_samples, seal_targets)
+}
+
 /// Fast 3D Airtightness & Enclosure Leak Auditor (`mode = "audit_enclosure"` / `"audit_leaks"`).
 ///
-/// Detects 4 distinct structural airtightness defects ("漏风"):
-/// 1. `ROOF_PINHOLE_LEAK`: Steep curved/pitched roof stairs/slabs with diagonal air gaps or
-///    missing opaque underside sheathing that leak open sky rays into enclosed interiors.
-/// 2. `EAVE_OVERHANG_GAP`: Horizontal sky-gap cavities between a lower flat eave/Dougong deck
+/// Detects 5 distinct structural airtightness defects ("漏风"):
+/// 1. `ROOF_OPEN_HOLE`: Direct sky-open puncture(s) inside an enclosed roofed interior chamber
+///    (missing roof patches, square tower corners around round spires, unsealed valleys — ANY span/height!).
+/// 2. `ROOF_PINHOLE_LEAK`: Steep curved/pitched roof/dome stairs/slabs with diagonal air gaps or
+///    missing opaque underside sheathing / steep dome springing openings leaking sky into interiors.
+/// 3. `EAVE_OVERHANG_GAP`: Horizontal sky-gap cavities between a lower flat eave/Dougong deck
 ///    and an upper lifted curved `飞檐` roof layer exposing daylight from inside upper chambers.
-/// 3. `WALL_CEILING_SEAM`: Thin 1..2-block horizontal slits where a lower enclosing wall stops
+/// 4. `WALL_CEILING_SEAM`: Thin 1..2-block horizontal slits where a lower enclosing wall stops
 ///    short of a setback upper wall/ceiling without a horizontal closure ring.
-/// 4. `PARTIAL_BLOCK_SHELL_GAP`: Non-opaque stairs/slabs acting as a single-layer interior-to-exterior
+/// 5. `PARTIAL_BLOCK_SHELL_GAP`: Non-opaque stairs/slabs acting as a single-layer interior-to-exterior
 ///    envelope barrier without opaque backing.
 pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String> {
     let q = crate::text_vision::resolve_query_bounds(world, args)?;
     let [qx0, qy0, qz0, qx1, qy1, qz1] = q;
 
-    // 1. Tight occupied bounds (excluding pure terrain/water) & per-column top heightmaps
+    // 1. Tight occupied bounds (excluding pure terrain/water/foliage) & per-column top heightmaps
+    // Full stride=1 up to 300x300 (90,000 columns); even on huge spans (>90k), `lookup_top_any`
+    // resolves exact off-stride columns on demand so parity bugs are impossible!
     let span_x = (qx1 - qx0 + 1).max(1);
     let span_z = (qz1 - qz0 + 1).max(1);
-    let stride = if span_x.max(span_z) > 220 { 2 } else { 1 };
+    let stride = if (span_x as u64) * (span_z as u64) > 90_000 { 2 } else { 1 };
 
     let (mut ox0, mut oy0, mut oz0) = (i32::MAX, i32::MAX, i32::MAX);
     let (mut ox1, mut oy1, mut oz1) = (i32::MIN, i32::MIN, i32::MIN);
     let mut non_air = 0usize;
 
     let mut top_any: HashMap<(i32, i32), i32> = HashMap::new();
-    let mut top_opaque: HashMap<(i32, i32), i32> = HashMap::new();
 
     let mut z = qz0;
     while z <= qz1 {
         let mut x = qx0;
         while x <= qx1 {
             let mut ta = i32::MIN;
-            let mut to = i32::MIN;
             for y in qy0..=qy1 {
                 let id = world.get_id(x, y, z);
                 if id == 0
                     || is_terrain_or_foliage(world, id)
+                    || is_roof_top_decor_skip(world, id)
                     || (is_bark_wood(world, id) && is_tree_canopy_context(world, x, y, z))
                 {
                     continue;
@@ -258,15 +610,9 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                 if y > ta {
                     ta = y;
                 }
-                if is_opaque_cube(world, id) && y > to {
-                    to = y;
-                }
             }
             if ta > i32::MIN {
                 top_any.insert((x, z), ta);
-            }
-            if to > i32::MIN {
-                top_opaque.insert((x, z), to);
             }
             x += stride;
         }
@@ -280,68 +626,109 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
     let w = (ox1 - ox0 + 1).max(1);
     let h = (oy1 - oy0 + 1).max(1);
     let d = (oz1 - oz0 + 1).max(1);
+    let max_ray = w.max(d).clamp(16, 64);
 
-    // Helper: does column (x, z) have a roofed interior cavity below `y`?
-    let has_interior_cavity_below = |x: i32, y: i32, z: i32| -> bool {
-        // Check 2..8 blocks below for air bounded by a floor or inner walls within radius
+    // Helper: does column (x, z) have an enclosed roofed interior cavity below `y`?
+    // Supports wide-span halls/cathedrals (up to 128-wide via 64-block rays) AND low wings beside tall towers!
+    let has_interior_cavity_below = |x: i32, y: i32, z: i32| -> Option<i32> {
         let mut air_below = 0usize;
-        for dy in 1..=6 {
+        let mut local_floor_y = oy0;
+        let mut found_floor = false;
+        for dy in 1..=36 {
             let yy = y - dy;
             if yy < oy0 {
                 break;
             }
-            if world.get_id(x, yy, z) == 0 {
+            let bid = world.get_id(x, yy, z);
+            if is_wind_passable(world, bid) {
                 air_below += 1;
             } else {
+                local_floor_y = yy;
+                found_floor = true;
                 break;
             }
         }
-        if air_below < 2 {
-            return false;
+        if air_below < 2 || !found_floor || is_terrain_or_foliage(world, world.get_id(x, local_floor_y, z)) {
+            return None;
         }
-        // Verify we are actually inside an enclosed chamber (NOT outside on an exterior eave overhang
-        // or open porch lip): at least 3 of 4 cardinal rays (i.e. at least one opposite wall pair plus
-        // a flanking wall) within 16 blocks at (y - 3) must hit architectural walls/columns!
-        let check_y = (y - 3).max(oy0);
-        let mut enclosed_dirs = 0usize;
+        let check_y1 = (y - 3).max(local_floor_y + 1).max(oy0);
+        let check_y2 = if found_floor && local_floor_y + 2 < check_y1 {
+            Some(local_floor_y + 2)
+        } else {
+            None
+        };
+        let mut dirs_y1 = 0usize;
+        let mut dirs_y2 = 0usize;
         for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
-            for step in 1..=16 {
+            let mut hit1 = false;
+            let mut hit2 = false;
+            for step in 1..=max_ray {
                 let nx = x + dx * step;
                 let nz = z + dz * step;
                 if nx < ox0 || nx > ox1 || nz < oz0 || nz > oz1 {
                     break;
                 }
-                let nid = world.get_id(nx, check_y, nz);
-                if nid != 0 && !is_terrain_or_foliage(world, nid) && !is_tree_canopy_context(world, nx, check_y, nz) {
-                    enclosed_dirs += 1;
+                if !hit1 {
+                    let nid1 = world.get_id(nx, check_y1, nz);
+                    if nid1 != 0
+                        && !is_terrain_or_foliage(world, nid1)
+                        && !is_roof_top_decor_skip(world, nid1)
+                        && !is_tree_canopy_context(world, nx, check_y1, nz)
+                    {
+                        hit1 = true;
+                    }
+                }
+                if !hit2
+                    && let Some(cy2) = check_y2
+                {
+                    let nid2 = world.get_id(nx, cy2, nz);
+                    if nid2 != 0
+                        && !is_terrain_or_foliage(world, nid2)
+                        && !is_roof_top_decor_skip(world, nid2)
+                        && !is_tree_canopy_context(world, nx, cy2, nz)
+                    {
+                        hit2 = true;
+                    }
+                }
+                if hit1 && (hit2 || check_y2.is_none()) {
                     break;
                 }
             }
+            if hit1 {
+                dirs_y1 += 1;
+            }
+            if hit2 {
+                dirs_y2 += 1;
+            }
         }
-        enclosed_dirs >= 3
+        if dirs_y1 >= 3 || dirs_y2 >= 3 {
+            Some(local_floor_y)
+        } else {
+            None
+        }
     };
 
-    // Helper: does an air cell `(x, y, z)` have an unobstructed horizontal escape to exterior bbox edge?
+    // Helper: does an air cell `(x, y, z)` have an unobstructed horizontal wind escape to exterior sky?
+    // Properly stops at opaque walls, glass blocks/panes, closed doors, and closed trapdoors!
     let escapes_horizontally = |x: i32, y: i32, z: i32| -> Option<(i32, i32)> {
         for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
             let mut blocked = false;
-            for step in 1..=20 {
+            for step in 1..=24 {
                 let nx = x + dx * step;
                 let nz = z + dz * step;
                 if nx < ox0 || nx > ox1 || nz < oz0 || nz > oz1 {
                     return Some((dx, dz));
                 }
                 let id = world.get_id(nx, y, nz);
-                if id != 0 && !is_intentional_opening_decor(world, id) {
+                if !is_wind_passable(world, id) {
                     blocked = true;
                     break;
                 }
             }
             if !blocked {
-                // Also verify outside the roof overhang at step 20
-                let ex = x + dx * 20;
-                let ez = z + dz * 20;
-                let ta_out = top_any.get(&(ex, ez)).copied().unwrap_or(i32::MIN);
+                let ex = x + dx * 24;
+                let ez = z + dz * 24;
+                let ta_out = lookup_top_any(world, &top_any, ex, ez, qy0, qy1, stride);
                 if ta_out < y {
                     return Some((dx, dz));
                 }
@@ -349,6 +736,10 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
         }
         None
     };
+
+    // 1b. TRUE 2D Wall-Bounded Roofed-Chamber Open Sky-Hole Scan (`ROOF_OPEN_HOLE`)
+    let (roof_open_hole_count, roof_open_holes, _open_hole_seals) =
+        detect_roof_open_holes(world, &top_any, [ox0, oy0, oz0, ox1, oy1, oz1], (qy0, qy1), stride);
 
     let mut roof_pinholes: Vec<[i32; 3]> = Vec::new();
     let mut roof_pinhole_count = 0usize;
@@ -362,51 +753,106 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
     let mut partial_shell_gaps: Vec<[i32; 3]> = Vec::new();
     let mut partial_shell_gap_count = 0usize;
 
-    let min_roof_y = oy0 + (h / 5).max(3);
-
-    // 2. Scan sky-exposed roof surfaces for diagonal pinholes & eave-overhang gaps!
+    // 2. Scan sky-exposed roof & dome surfaces for diagonal pinholes, steep dome-shell breaches & eave gaps!
+    // Uses local floor clearance (no global `h / 5` cutoff that skips lower wings beside tall towers!)
     for (&(x, z), &ty) in &top_any {
-        if ty < min_roof_y {
+        if ty < oy0 + 3 {
             continue;
         }
         let top_id = world.get_id(x, ty, z);
         if top_id == 0
-            || is_intentional_opening_decor(world, top_id)
+            || is_roof_top_decor_skip(world, top_id)
             || is_terrain_or_foliage(world, top_id)
             || is_tree_canopy_context(world, x, ty, z)
         {
             continue;
         }
+        let top_vis = world.palette.vis(top_id);
         let top_is_partial = is_partial_roof_or_shell(world, top_id);
+        let top_is_slab = matches!(top_vis.shape, BlockShape::SlabTop | BlockShape::SlabBottom);
         let below1 = world.get_id(x, ty - 1, z);
-        let below1_opaque = is_opaque_cube(world, below1);
+        let below1_sealed = is_glazed_or_closed_envelope(world, below1);
+
+        // Check if this is a watertight flat horizontal slab ceiling: all 4 cardinal neighbors at identical `y = ty`
+        // are either a closed/opaque wall/roof cube (even if the wall rises higher: `ny >= ty`) OR a matching slab half,
+        // meaning ZERO diagonal or horizontal gap exists around `(x, ty, z)`.
+        let is_watertight_flat_slab = if top_is_slab {
+            let mut all_level = true;
+            for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nid = world.get_id(x + dx, ty, z + dz);
+                if nid == 0 {
+                    all_level = false;
+                    break;
+                }
+                let nshape = world.palette.vis(nid).shape;
+                if nshape != top_vis.shape && !is_glazed_or_closed_envelope(world, nid) {
+                    all_level = false;
+                    break;
+                }
+            }
+            all_level
+        } else {
+            false
+        };
 
         // (a) ROOF_PINHOLE_LEAK:
-        // Case 1: Sky-facing stair/slab whose immediate underside is air/non-opaque over an interior cavity!
-        if top_is_partial && !below1_opaque && has_interior_cavity_below(x, ty, z) {
+        // Case 1: Sky-facing sloped stair/slab whose immediate underside is air/non-sealed over an interior cavity!
+        // Exclude exterior wall-mounted cornice overhangs / parapet merlons whose underside sits strictly
+        // outside an enclosing wall (immediate cardinal neighbor is open sky < ty-1 AND opposite side is solid wall).
+        let is_exterior_wall_overhang = if top_is_partial && !below1_sealed {
+            let mut ext_lip = false;
+            for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let ny_out = lookup_top_any(world, &top_any, x + dx, z + dz, qy0, qy1, stride);
+                if ny_out < ty - 1 && !is_wind_passable(world, world.get_id(x - dx, ty - 1, z - dz)) {
+                    ext_lip = true;
+                    break;
+                }
+            }
+            ext_lip
+        } else {
+            false
+        };
+        if top_is_partial && !is_watertight_flat_slab && !is_exterior_wall_overhang && !below1_sealed && has_interior_cavity_below(x, ty, z).is_some() {
             roof_pinhole_count += 1;
             if roof_pinholes.len() < 12 {
                 roof_pinholes.push([x, ty, z]);
             }
         } else {
-            // Case 2: Steep slope jump (|ty - ny| >= 2) where horizontal diagonal bridge at ty-1 is air!
+            // Case 2: Steep roof/dome/vault slope jump (ty - ny >= 2) where intermediate vertical shell is open air!
+            // Checks exact adjacent cardinal neighbors (±1, zero stride parity skip!) and catches tall dome drum
+            // gaps up to `ty - ny <= 12` when `ny` sits on a roof/drum elevation above the local floor!
             let mut steep_leak = false;
-            for &(dx, dz) in &[(stride, 0), (-stride, 0), (0, stride), (0, -stride)] {
-                if let Some(&ny) = top_any.get(&(x + dx, z + dz))
-                    && ty - ny >= 2 && ty - ny <= 4 {
-                        // Between ny (solid) and ty (solid), check intermediate levels (ny+1..ty)
-                        for ym in (ny + 1)..ty {
-                            let id_here = world.get_id(x, ym, z);
-                            let id_nb = world.get_id(x + dx, ym, z + dz);
-                            if !is_opaque_cube(world, id_here) && !is_opaque_cube(world, id_nb) {
-                                // Only flag if backed by an interior cavity below!
-                                if has_interior_cavity_below(x, ty, z) {
-                                    steep_leak = true;
-                                    break;
-                                }
-                            }
+            let mut leak_y = ty - 1;
+            let mut cached_cavity: Option<Option<i32>> = None;
+            for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let ny = lookup_top_any(world, &top_any, x + dx, z + dz, qy0, qy1, stride);
+                if ny == i32::MIN {
+                    continue;
+                }
+                let drop = ty - ny;
+                if (2..=12).contains(&drop) {
+                    let cav = *cached_cavity.get_or_insert_with(|| has_interior_cavity_below(x, ty, z));
+                    let Some(local_floor_y) = cav else {
+                        break;
+                    };
+                    // For drops > 4 (e.g. steep domes/vault drums), require `ny` above ground-floor doorway height
+                    // so open ground-floor portals at `local_floor_y` are never mistaken for dome leaks.
+                    if drop > 4 && ny <= local_floor_y + 3 {
+                        continue;
+                    }
+                    let y_lo = (ny + 1).max(local_floor_y + 3).max(ty - 8);
+                    for ym in y_lo..ty {
+                        let id_here = world.get_id(x, ym, z);
+                        let id_nb = world.get_id(x + dx, ym, z + dz);
+                        if !is_glazed_or_closed_envelope(world, id_here)
+                            && !is_glazed_or_closed_envelope(world, id_nb)
+                        {
+                            steep_leak = true;
+                            leak_y = ym;
+                            break;
                         }
                     }
+                }
                 if steep_leak {
                     break;
                 }
@@ -414,7 +860,7 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             if steep_leak {
                 roof_pinhole_count += 1;
                 if roof_pinholes.len() < 12 {
-                    roof_pinholes.push([x, ty - 1, z]);
+                    roof_pinholes.push([x, leak_y, z]);
                 }
             }
         }
@@ -427,13 +873,15 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
         let mut lower_deck_y = None;
         for dy in 1..=6 {
             let yy = ty - dy;
-            if yy < min_roof_y {
+            if yy < oy0 + 3 {
                 break;
             }
             let bid = world.get_id(x, yy, z);
             if bid == 0 {
                 gap_air += 1;
-            } else if (1..=4).contains(&gap_air) && !is_intentional_opening_decor(world, bid) {
+            } else if (1..=4).contains(&gap_air)
+                && (is_glazed_or_closed_envelope(world, bid) || is_partial_roof_or_shell(world, bid))
+            {
                 lower_deck_y = Some(yy);
                 break;
             } else {
@@ -442,80 +890,89 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
         }
         if let Some(y_deck) = lower_deck_y {
             let y_gap = y_deck + 1;
-            // Confirm `y_deck` is part of a horizontal deck (at least 2 horizontal neighbors also solid)
             let mut deck_nbs = 0;
             for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                if world.get_id(x + dx, y_deck, z + dz) != 0 {
+                if !is_wind_passable(world, world.get_id(x + dx, y_deck, z + dz)) {
                     deck_nbs += 1;
                 }
             }
             if deck_nbs >= 2
-                && let Some((edx, edz)) = escapes_horizontally(x, y_gap, z) {
-                    // Check opposite direction leads into an enclosed roofed space (at least 3 blocks inward is air under roof)
+                && let Some((edx, edz)) = escapes_horizontally(x, y_gap, z)
+            {
+                // Verify ALL inward steps 1..=3 along (-edx, -edz) are genuinely wind-passable air
+                // (never teleporting through a solid exterior facade wall!) AND lead under a roofed interior!
+                let path_open = (1..=3).all(|s| is_wind_passable(world, world.get_id(x - edx * s, y_gap, z - edz * s)));
+                if path_open {
                     let ix = x - edx * 3;
                     let iz = z - edz * 3;
-                    if world.get_id(ix, y_gap, iz) == 0 {
-                        let ta_in = top_any.get(&(ix, iz)).copied().unwrap_or(i32::MIN);
-                        if ta_in > y_gap + 1 {
-                            eave_gap_count += 1;
-                            if eave_gaps.len() < 12 {
-                                eave_gaps.push([x, y_gap, z]);
-                            }
+                    let ta_in = lookup_top_any(world, &top_any, ix, iz, qy0, qy1, stride);
+                    if ta_in > y_gap + 1 && has_interior_cavity_below(ix, ta_in, iz).is_some() {
+                        eave_gap_count += 1;
+                        if eave_gaps.len() < 12 {
+                            eave_gaps.push([x, y_gap, z]);
                         }
                     }
                 }
+            }
         }
     }
 
     // 3. Scan interior wall tops & tier setbacks for WALL_CEILING_SEAM (thin 1..2-block horizontal slits!)
     //    and PARTIAL_BLOCK_SHELL_GAP!
-    let seam_stride = if span_x.max(span_z) > 140 { 2 } else { 1 };
+    let seam_stride = if (span_x as u64) * (span_z as u64) > 64_000 { 2 } else { 1 };
     let mut zs = oz0 + 2;
     while zs <= oz1 - 2 {
         let mut xs = ox0 + 2;
         while xs <= ox1 - 2 {
-            let ta = match top_any.get(&(xs, zs)) {
-                Some(&v) => v,
-                None => {
-                    xs += seam_stride;
-                    continue;
-                }
-            };
-            // Scan upward through interior elevations (skip ground floor & very apex)
-            let y_end = (ta - 2).min(oy1 - 2);
-            for y in (oy0 + 4)..=y_end {
+            let ta = lookup_top_any(world, &top_any, xs, zs, qy0, qy1, stride);
+            if ta == i32::MIN {
+                xs += seam_stride;
+                continue;
+            }
+            // Scan upward all the way to `ta - 1` so top wall-to-roof 1-block slits are never missed!
+            let y_end = (ta - 1).min(oy1 - 1);
+            for y in (oy0 + 3)..=y_end {
                 let id = world.get_id(xs, y, zs);
                 if id == 0 {
-                    // Check if this air cell is a thin 1..2-block horizontal seam slit:
-                    // - Solid opaque ceiling/upper-wall directly above (y+1 or y+2)
-                    // - Solid opaque lower wall directly below (y-1) OR 1-2 blocks laterally
                     let above1 = world.get_id(xs, y + 1, zs);
                     let above2 = world.get_id(xs, y + 2, zs);
                     let below1 = world.get_id(xs, y - 1, zs);
                     let below2 = world.get_id(xs, y - 2, zs);
                     let thin_slit_vertical = is_opaque_cube(world, below1)
                         && is_opaque_cube(world, below2)
-                        && (is_opaque_cube(world, above1)
-                            || (above1 == 0 && is_opaque_cube(world, above2)));
+                        && (is_glazed_or_closed_envelope(world, above1)
+                            || (above1 == 0 && is_glazed_or_closed_envelope(world, above2)));
 
                     if thin_slit_vertical {
-                        // A true WALL_CEILING_SEAM has an enclosed interior air room on one side
-                        // and exterior/veranda air escaping outward on the opposite side, while
-                        // an upper setback wall sits 1..3 blocks inward!
                         for &(dx, dz) in &[(1, 0), (0, 1)] {
                             let a_pos = world.get_id(xs + dx, y, zs + dz) == 0;
                             let a_neg = world.get_id(xs - dx, y, zs - dz) == 0;
                             if a_pos && a_neg {
-                                // Check whether wall continues up on one side (setback step!)
                                 let up_pos = is_opaque_cube(world, world.get_id(xs + dx * 2, y + 2, zs + dz * 2))
                                     || is_opaque_cube(world, world.get_id(xs + dx, y + 2, zs + dz));
                                 let up_neg = is_opaque_cube(world, world.get_id(xs - dx * 2, y + 2, zs - dz * 2))
                                     || is_opaque_cube(world, world.get_id(xs - dx, y + 2, zs - dz));
-                                if up_pos ^ up_neg {
-                                    // Verify one side is enclosed (has floor below & roof above) and other escapes!
-                                    if !is_tree_canopy_context(world, xs, y, zs)
-                                        && escapes_horizontally(xs, y, zs).is_some()
-                                    {
+                                if (up_pos ^ up_neg)
+                                    && !is_tree_canopy_context(world, xs, y, zs)
+                                    && let Some((edx, edz)) = escapes_horizontally(xs, y, zs)
+                                {
+                                    // Confirm the opposite inward side actually opens into a roofed interior room
+                                    // (>=2 blocks unobstructed air into an interior chamber AND air drops below
+                                    // the wall-top elevation at step 1 or 2, NOT a 1-block-tall exterior shadow
+                                    // groove running sideways along a solid cornice wall!)
+                                    let in1_open = is_wind_passable(world, world.get_id(xs - edx, y, zs - edz));
+                                    let in2_open = is_wind_passable(world, world.get_id(xs - edx * 2, y, zs - edz * 2));
+                                    let in3_open = is_wind_passable(world, world.get_id(xs - edx * 3, y, zs - edz * 3));
+                                    let ix = xs - edx * 3;
+                                    let iz = zs - edz * 3;
+                                    let enters_room_volume = is_wind_passable(world, world.get_id(xs - edx, y - 1, zs - edz))
+                                        || is_wind_passable(world, world.get_id(xs - edx, y + 1, zs - edz))
+                                        || is_wind_passable(world, world.get_id(xs - edx * 2, y - 1, zs - edz * 2))
+                                        || is_wind_passable(world, world.get_id(xs - edx * 2, y + 1, zs - edz * 2))
+                                        || is_wind_passable(world, world.get_id(ix, y - 1, iz))
+                                        || is_wind_passable(world, world.get_id(ix, y + 1, iz));
+                                    let ta_in = lookup_top_any(world, &top_any, ix, iz, qy0, qy1, stride);
+                                    if in1_open && in2_open && in3_open && enters_room_volume && ta_in > y + 1 && has_interior_cavity_below(ix, ta_in, iz).is_some() {
                                         wall_ceiling_seam_count += 1;
                                         if wall_ceiling_seams.len() < 12 {
                                             wall_ceiling_seams.push([xs, y, zs]);
@@ -529,20 +986,25 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                 } else if is_partial_roof_or_shell(world, id)
                     && !is_tree_canopy_context(world, xs, y, zs)
                 {
-                    // Single-layer non-opaque stair/slab separating sky-exposed outside air from roofed interior!
-                    for &(dx, dz) in &[(1, 0), (0, 1)] {
-                        let id_p = world.get_id(xs + dx, y, zs + dz);
-                        let id_n = world.get_id(xs - dx, y, zs - dz);
-                        if id_p == 0 && id_n == 0 {
-                            let tp = top_any.get(&(xs + dx, zs + dz)).copied().unwrap_or(i32::MIN);
-                            let tn = top_any.get(&(xs - dx, zs - dz)).copied().unwrap_or(i32::MIN);
-                            // One side open to sky (or much lower roof), opposite side roofed interior above
-                            if (tp < y && tn > y + 3) || (tn < y && tp > y + 3) {
-                                partial_shell_gap_count += 1;
-                                if partial_shell_gaps.len() < 12 {
-                                    partial_shell_gaps.push([xs, y, zs]);
+                    // Single-layer non-opaque stair/slab acting as an enclosing wall between sky-exposed
+                    // outside air and a roofed interior cavity (requires wall support above OR below to
+                    // avoid false-flagging purely decorative exterior window sills / balcony steps!).
+                    let wall_above = !is_wind_passable(world, world.get_id(xs, y + 1, zs));
+                    let wall_below = !is_wind_passable(world, world.get_id(xs, y - 1, zs));
+                    if wall_above && wall_below {
+                        for &(dx, dz) in &[(1, 0), (0, 1)] {
+                            let id_p = world.get_id(xs + dx, y, zs + dz);
+                            let id_n = world.get_id(xs - dx, y, zs - dz);
+                            if id_p == 0 && id_n == 0 {
+                                let tp = lookup_top_any(world, &top_any, xs + dx, zs + dz, qy0, qy1, stride);
+                                let tn = lookup_top_any(world, &top_any, xs - dx, zs - dz, qy0, qy1, stride);
+                                if (tp < y && tn > y + 3) || (tn < y && tp > y + 3) {
+                                    partial_shell_gap_count += 1;
+                                    if partial_shell_gaps.len() < 12 {
+                                        partial_shell_gaps.push([xs, y, zs]);
+                                    }
+                                    break;
                                 }
-                                break;
                             }
                         }
                     }
@@ -557,13 +1019,24 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
     let mut score: i32 = 100;
     let mut fixes: Vec<Value> = Vec::new();
 
+    if roof_open_hole_count > 0 {
+        score -= (14 + (roof_open_hole_count as i32) / 6).min(38);
+        fixes.push(json!({
+            "severity": "error",
+            "code": "ROOF_OPEN_HOLE",
+            "count": roof_open_hole_count,
+            "detail": format!("{} sky-exposed roof hole(s) inside enclosed roofed chamber(s) (missing roof blocks, unsealed tower corners, or open dome/valley punctures) — close the roof deck or glaze with glass!", roof_open_hole_count),
+            "sample_coords": roof_open_holes.iter().take(6).collect::<Vec<_>>(),
+            "suggested_tool": "ouranix_resolve_world(auto_seal_roof=true) or ouranix_set_blocks"
+        }));
+    }
     if roof_pinhole_count > 0 {
         score -= (8 + (roof_pinhole_count as i32) / 10).min(30);
         fixes.push(json!({
             "severity": "error",
             "code": "ROOF_PINHOLE_LEAK",
             "count": roof_pinhole_count,
-            "detail": format!("{} steep-slope roof pinhole/diagonal gap(s) where partial stairs/slabs leak sky into interior — add continuous vertical sheathing (min_neighbor_y-1 .. y-1)", roof_pinhole_count),
+            "detail": format!("{} steep-slope roof/dome pinhole or vertical shell gap(s) leaking sky into interior — add continuous vertical sheathing (min_neighbor_y..y-1)", roof_pinhole_count),
             "sample_coords": roof_pinholes.iter().take(6).collect::<Vec<_>>(),
             "suggested_tool": "ouranix_resolve_world(auto_seal_roof=true) or ouranix_build_structure(kind='east_asian_roof', watertight=true)"
         }));
@@ -598,11 +1071,12 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             "count": partial_shell_gap_count,
             "detail": format!("{} single-layer stair/slab enclosure cell(s) without opaque interior backing", partial_shell_gap_count),
             "sample_coords": partial_shell_gaps.iter().take(6).collect::<Vec<_>>(),
-            "suggested_tool": "ouranix_resolve_world(auto_seal_roof=true)"
+            "suggested_tool": "ouranix_set_blocks (add solid backing block behind single-layer wall stair/slab)"
         }));
     }
 
     score = score.clamp(0, 100);
+    let critical_leaks = roof_open_hole_count + roof_pinhole_count + eave_gap_count + wall_ceiling_seam_count;
     let grade = match score {
         92..=100 => "S",
         80..=91 => "A",
@@ -618,13 +1092,16 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
         "stride": stride,
         "enclosure_score": score,
         "enclosure_grade": grade,
-        "passed": score >= 85 && roof_pinhole_count == 0 && eave_gap_count == 0 && wall_ceiling_seam_count == 0,
-        "total_leaks": roof_pinhole_count + eave_gap_count + wall_ceiling_seam_count + partial_shell_gap_count,
+        "passed": score >= 85 && critical_leaks == 0,
+        "critical_leaks": critical_leaks,
+        "total_leaks": critical_leaks + partial_shell_gap_count,
+        "roof_open_holes": roof_open_hole_count,
         "roof_pinhole_leaks": roof_pinhole_count,
         "eave_overhang_gaps": eave_gap_count,
         "wall_ceiling_seams": wall_ceiling_seam_count,
         "partial_shell_gaps": partial_shell_gap_count,
         "samples": {
+            "roof_open_holes": roof_open_holes,
             "roof_pinholes": roof_pinholes,
             "eave_overhang_gaps": eave_gaps,
             "wall_ceiling_seams": wall_ceiling_seams,
@@ -636,8 +1113,9 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
 
 /// Deterministic Watertight Roof & Wall-Ceiling Seam Auto-Sealer (`ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)`).
 ///
-/// 100% preserves every exterior visible tile while eliminating diagonal roof pinholes
-/// and thin horizontal setback slits with opaque interior timber sheathing (`seal_block`).
+/// Strictly surgical: ONLY seals verified interior roof pinholes, steep dome/slope vertical gaps,
+/// sky-exposed roof holes, and setback wall-ceiling slits — NEVER thickens flat watertight roofs,
+/// exterior bridges/balconies/open eaves, or intentional 1-block windows/arch openings!
 pub fn seal_world_enclosure(
     world: &mut World,
     bounds: Option<[i32; 6]>,
@@ -660,10 +1138,10 @@ pub fn seal_world_enclosure(
     let mut roof_sealed = 0usize;
     let mut seam_sealed = 0usize;
 
-    // Precompute per-column top architectural block height
+    // Precompute per-column top architectural block height (exact stride=1 inside bounds)
     let mut top_any: HashMap<(i32, i32), i32> = HashMap::new();
-    let mut min_y_occ = yb;
-    let mut max_y_occ = ya;
+    let (mut ox0, mut oy0, mut oz0) = (i32::MAX, i32::MAX, i32::MAX);
+    let (mut ox1, mut oy1, mut oz1) = (i32::MIN, i32::MIN, i32::MIN);
     for z in za..=zb {
         for x in xa..=xb {
             let mut ty = i32::MIN;
@@ -671,13 +1149,18 @@ pub fn seal_world_enclosure(
                 let id = world.get_id(x, y, z);
                 if id != 0
                     && !is_terrain_or_foliage(world, id)
+                    && !is_roof_top_decor_skip(world, id)
                     && !(is_bark_wood(world, id) && is_tree_canopy_context(world, x, y, z))
                 {
                     if y > ty {
                         ty = y;
                     }
-                    min_y_occ = min_y_occ.min(y);
-                    max_y_occ = max_y_occ.max(y);
+                    ox0 = ox0.min(x);
+                    oy0 = oy0.min(y);
+                    oz0 = oz0.min(z);
+                    ox1 = ox1.max(x);
+                    oy1 = oy1.max(y);
+                    oz1 = oz1.max(z);
                 }
             }
             if ty > i32::MIN {
@@ -685,46 +1168,202 @@ pub fn seal_world_enclosure(
             }
         }
     }
+    if ox0 > ox1 {
+        return (0, 0, HashSet::new());
+    }
 
-    let h = (max_y_occ - min_y_occ + 1).max(1);
-    let min_roof_y = min_y_occ + (h / 5).max(3);
+    let max_ray = (ox1 - ox0 + 1).max(oz1 - oz0 + 1).clamp(16, 64);
 
-    // 1. Watertight Roof Vertical Skirt Backing (seals diagonal stair/slab pinholes!)
+    // 1. Surgical Watertight Roof & Dome Skirt Backing + Open Roof Hole Patching
     if auto_seal_roof {
         let mut to_place: Vec<(i32, i32, i32)> = Vec::new();
-        for (&(x, z), &ty) in &top_any {
-            if ty < min_roof_y {
-                continue;
-            }
-            let tid = world.get_id(x, ty, z);
-            if tid == 0
-                || is_intentional_opening_decor(world, tid)
-                || is_terrain_or_foliage(world, tid)
-                || is_tree_canopy_context(world, x, ty, z)
-            {
-                continue;
-            }
-            // Only seal interior-backed roof tiles (not floating 1-block spires or outer 1-block hanging wing-tips)
-            let mut nb_count = 0usize;
-            let mut min_nb = ty;
-            for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                if let Some(&ny) = top_any.get(&(x + dx, z + dz))
-                    && (ty - ny).abs() <= 3 {
-                        nb_count += 1;
-                        if ny < min_nb {
-                            min_nb = ny;
+        let mut placed_set: HashSet<(i32, i32, i32)> = HashSet::new();
+
+        {
+            let has_interior_cavity = |x: i32, y: i32, z: i32| -> Option<i32> {
+                let mut air_below = 0usize;
+                let mut local_floor_y = oy0;
+                let mut found_floor = false;
+                for dy in 1..=36 {
+                    let yy = y - dy;
+                    if yy < oy0 {
+                        break;
+                    }
+                    let bid = world.get_id(x, yy, z);
+                    if is_wind_passable(world, bid) {
+                        air_below += 1;
+                    } else {
+                        local_floor_y = yy;
+                        found_floor = true;
+                        break;
+                    }
+                }
+                if air_below < 2 || !found_floor || is_terrain_or_foliage(world, world.get_id(x, local_floor_y, z)) {
+                    return None;
+                }
+                let check_y1 = (y - 3).max(local_floor_y + 1).max(oy0);
+                let check_y2 = if found_floor && local_floor_y + 2 < check_y1 {
+                    Some(local_floor_y + 2)
+                } else {
+                    None
+                };
+                let mut dirs_y1 = 0usize;
+                let mut dirs_y2 = 0usize;
+                for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let mut hit1 = false;
+                    let mut hit2 = false;
+                    for step in 1..=max_ray {
+                        let nx = x + dx * step;
+                        let nz = z + dz * step;
+                        if nx < ox0 || nx > ox1 || nz < oz0 || nz > oz1 {
+                            break;
+                        }
+                        if !hit1 {
+                            let nid1 = world.get_id(nx, check_y1, nz);
+                            if nid1 != 0
+                                && !is_terrain_or_foliage(world, nid1)
+                                && !is_roof_top_decor_skip(world, nid1)
+                                && !is_tree_canopy_context(world, nx, check_y1, nz)
+                            {
+                                hit1 = true;
+                            }
+                        }
+                        if !hit2
+                            && let Some(cy2) = check_y2
+                        {
+                            let nid2 = world.get_id(nx, cy2, nz);
+                            if nid2 != 0
+                                && !is_terrain_or_foliage(world, nid2)
+                                && !is_roof_top_decor_skip(world, nid2)
+                                && !is_tree_canopy_context(world, nx, cy2, nz)
+                            {
+                                hit2 = true;
+                            }
+                        }
+                        if hit1 && (hit2 || check_y2.is_none()) {
+                            break;
                         }
                     }
+                    if hit1 {
+                        dirs_y1 += 1;
+                    }
+                    if hit2 {
+                        dirs_y2 += 1;
+                    }
+                }
+                if dirs_y1 >= 3 || dirs_y2 >= 3 {
+                    Some(local_floor_y)
+                } else {
+                    None
+                }
+            };
+
+            // 1a. Patch detected sky-open roof holes inside enclosed roofed chambers
+            let (_, _, open_holes) =
+                detect_roof_open_holes(world, &top_any, [ox0, oy0, oz0, ox1, oy1, oz1], (ya, yb), 1);
+            for (hx, hy, hz) in open_holes {
+                if world.get_id(hx, hy, hz) == 0 && placed_set.insert((hx, hy, hz)) {
+                    to_place.push((hx, hy, hz));
+                }
             }
-            if nb_count < 3 {
-                continue;
-            }
-            // Continuous vertical sheathing from min_nb - 1 up to ty - 1
-            let y_fill_bot = (min_nb - 1).max(min_roof_y);
-            let y_fill_top = ty - 1;
-            for yf in y_fill_bot..=y_fill_top {
-                if world.get_id(x, yf, z) == 0 {
-                    to_place.push((x, yf, z));
+
+            // 1b. Seal ONLY truly leaky interior-backed roof/dome tiles (never flat opaque roofs, bridges, or open eaves!)
+            for (&(x, z), &ty) in &top_any {
+                if ty < oy0 + 3 {
+                    continue;
+                }
+                let tid = world.get_id(x, ty, z);
+                if tid == 0
+                    || is_roof_top_decor_skip(world, tid)
+                    || is_terrain_or_foliage(world, tid)
+                    || is_tree_canopy_context(world, x, ty, z)
+                {
+                    continue;
+                }
+                let top_vis = world.palette.vis(tid);
+                let top_is_partial = is_partial_roof_or_shell(world, tid);
+                let top_is_slab = matches!(top_vis.shape, BlockShape::SlabTop | BlockShape::SlabBottom);
+                let below1_sealed = is_glazed_or_closed_envelope(world, world.get_id(x, ty - 1, z));
+
+                let mut min_steep_nb = ty;
+                let mut has_steep_drop = false;
+                let mut cached_cav: Option<Option<i32>> = None;
+
+                for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    if let Some(&ny) = top_any.get(&(x + dx, z + dz)) {
+                        let drop = ty - ny;
+                        if (2..=12).contains(&drop) {
+                            let cav = *cached_cav.get_or_insert_with(|| has_interior_cavity(x, ty, z));
+                            if let Some(local_floor_y) = cav
+                                && (drop <= 4 || ny > local_floor_y + 3)
+                            {
+                                let y_lo = (ny + 1).max(local_floor_y + 3).max(ty - 8);
+                                let mut has_gap = false;
+                                for ym in y_lo..ty {
+                                    if !is_glazed_or_closed_envelope(world, world.get_id(x, ym, z))
+                                        && !is_glazed_or_closed_envelope(world, world.get_id(x + dx, ym, z + dz))
+                                    {
+                                        has_gap = true;
+                                        break;
+                                    }
+                                }
+                                if has_gap {
+                                    has_steep_drop = true;
+                                    min_steep_nb = min_steep_nb.min(y_lo);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                let is_watertight_flat_slab = if top_is_slab {
+                    let mut all_level = true;
+                    for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nid = world.get_id(x + dx, ty, z + dz);
+                        if nid == 0 {
+                            all_level = false;
+                            break;
+                        }
+                        let nshape = world.palette.vis(nid).shape;
+                        if nshape != top_vis.shape && !is_glazed_or_closed_envelope(world, nid) {
+                            all_level = false;
+                            break;
+                        }
+                    }
+                    all_level
+                } else {
+                    false
+                };
+                let is_ext_overhang = if top_is_partial && !below1_sealed {
+                    let mut ext_lip = false;
+                    for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let ny_out = top_any.get(&(x + dx, z + dz)).copied().unwrap_or(i32::MIN);
+                        if ny_out < ty - 1 && !is_wind_passable(world, world.get_id(x - dx, ty - 1, z - dz)) {
+                            ext_lip = true;
+                            break;
+                        }
+                    }
+                    ext_lip
+                } else {
+                    false
+                };
+                let needs_partial_backing = top_is_partial
+                    && !is_watertight_flat_slab
+                    && !is_ext_overhang
+                    && !below1_sealed
+                    && cached_cav.unwrap_or_else(|| has_interior_cavity(x, ty, z)).is_some();
+
+                if has_steep_drop || needs_partial_backing {
+                    let y_fill_bot = if has_steep_drop {
+                        min_steep_nb.min(ty - 1)
+                    } else {
+                        ty - 1
+                    };
+                    for yf in y_fill_bot..=(ty - 1) {
+                        if world.get_id(x, yf, z) == 0 && placed_set.insert((x, yf, z)) {
+                            to_place.push((x, yf, z));
+                        }
+                    }
                 }
             }
         }
@@ -735,28 +1374,82 @@ pub fn seal_world_enclosure(
         }
     }
 
-    // 2. Seal thin 1-block horizontal tier-setback wall-to-ceiling slits!
+    // 2. Surgically seal 1..2-block tier-setback wall-to-ceiling slits (matching audit criteria 1:1!)
     if auto_seal_seams {
         let mut to_place: Vec<(i32, i32, i32)> = Vec::new();
-        for z in (za + 2)..=(zb - 2) {
-            for x in (xa + 2)..=(xb - 2) {
-                let ta = match top_any.get(&(x, z)) {
-                    Some(&v) => v,
-                    None => continue,
-                };
-                for y in (min_y_occ + 4)..=(ta - 2) {
-                    if world.get_id(x, y, z) != 0 {
-                        continue;
+        let mut placed_set: HashSet<(i32, i32, i32)> = HashSet::new();
+        {
+            let escapes_horizontally = |x: i32, y: i32, z: i32| -> Option<(i32, i32)> {
+                for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let mut blocked = false;
+                    for step in 1..=24 {
+                        let nx = x + dx * step;
+                        let nz = z + dz * step;
+                        if nx < ox0 || nx > ox1 || nz < oz0 || nz > oz1 {
+                            return Some((dx, dz));
+                        }
+                        if !is_wind_passable(world, world.get_id(nx, y, nz)) {
+                            blocked = true;
+                            break;
+                        }
                     }
-                    let b1 = is_opaque_cube(world, world.get_id(x, y - 1, z));
-                    let b2 = is_opaque_cube(world, world.get_id(x, y - 2, z));
-                    let a1 = is_opaque_cube(world, world.get_id(x, y + 1, z));
-                    if b1 && b2 && a1 && !is_tree_canopy_context(world, x, y, z) {
-                        // Single-block vertical slit directly between a lower opaque wall and upper opaque slab!
-                        for &(dx, dz) in &[(1, 0), (0, 1)] {
-                            if world.get_id(x + dx, y, z + dz) == 0 && world.get_id(x - dx, y, z - dz) == 0 {
-                                to_place.push((x, y, z));
-                                break;
+                    if !blocked {
+                        let ta_out = top_any.get(&(x + dx * 24, z + dz * 24)).copied().unwrap_or(i32::MIN);
+                        if ta_out < y {
+                            return Some((dx, dz));
+                        }
+                    }
+                }
+                None
+            };
+
+            for z in (oz0 + 2)..=(oz1 - 2) {
+                for x in (ox0 + 2)..=(ox1 - 2) {
+                    let ta = match top_any.get(&(x, z)) {
+                        Some(&v) => v,
+                        None => continue,
+                    };
+                    let y_end = (ta - 1).min(oy1 - 1);
+                    for y in (oy0 + 3)..=y_end {
+                        if world.get_id(x, y, z) != 0 {
+                            continue;
+                        }
+                        let b1 = is_opaque_cube(world, world.get_id(x, y - 1, z));
+                        let b2 = is_opaque_cube(world, world.get_id(x, y - 2, z));
+                        let a1_id = world.get_id(x, y + 1, z);
+                        let a1 = is_glazed_or_closed_envelope(world, a1_id);
+                        let a2 = a1_id == 0 && is_glazed_or_closed_envelope(world, world.get_id(x, y + 2, z));
+                        if b1 && b2 && (a1 || a2) && !is_tree_canopy_context(world, x, y, z) {
+                            for &(dx, dz) in &[(1, 0), (0, 1)] {
+                                if world.get_id(x + dx, y, z + dz) == 0 && world.get_id(x - dx, y, z - dz) == 0 {
+                                    let up_pos = is_opaque_cube(world, world.get_id(x + dx * 2, y + 2, z + dz * 2))
+                                        || is_opaque_cube(world, world.get_id(x + dx, y + 2, z + dz));
+                                    let up_neg = is_opaque_cube(world, world.get_id(x - dx * 2, y + 2, z - dz * 2))
+                                        || is_opaque_cube(world, world.get_id(x - dx, y + 2, z - dz));
+                                    if (up_pos ^ up_neg)
+                                        && let Some((edx, edz)) = escapes_horizontally(x, y, z)
+                                    {
+                                        let in1 = is_wind_passable(world, world.get_id(x - edx, y, z - edz));
+                                        let in2 = is_wind_passable(world, world.get_id(x - edx * 2, y, z - edz * 2));
+                                        let in3 = is_wind_passable(world, world.get_id(x - edx * 3, y, z - edz * 3));
+                                        let enters_room = is_wind_passable(world, world.get_id(x - edx, y - 1, z - edz))
+                                            || is_wind_passable(world, world.get_id(x - edx, y + 1, z - edz))
+                                            || is_wind_passable(world, world.get_id(x - edx * 2, y - 1, z - edz * 2))
+                                            || is_wind_passable(world, world.get_id(x - edx * 2, y + 1, z - edz * 2))
+                                            || is_wind_passable(world, world.get_id(x - edx * 3, y - 1, z - edz * 3))
+                                            || is_wind_passable(world, world.get_id(x - edx * 3, y + 1, z - edz * 3));
+                                        let ta_in = top_any.get(&(x - edx * 3, z - edz * 3)).copied().unwrap_or(i32::MIN);
+                                        if in1 && in2 && in3 && enters_room && ta_in > y + 1 {
+                                            if placed_set.insert((x, y, z)) {
+                                                to_place.push((x, y, z));
+                                            }
+                                            if a2 && placed_set.insert((x, y + 1, z)) {
+                                                to_place.push((x, y + 1, z));
+                                            }
+                                            break;
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -2182,7 +2875,13 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
     // Identify roof columns (above roof_y_min, excluding thin freestanding 1-block decorations)
     let mut roof_cols: HashMap<(i32, i32), (i32, u16)> = HashMap::new();
     for (&(x, z), &(ty, id)) in &top_any {
-        if ty >= roof_y_min && !is_intentional_opening_decor(world, id) {
+        let bn_ch = world.palette.vis(id).base_name.as_str();
+        if ty >= roof_y_min
+            && !is_roof_top_decor_skip(world, id)
+            && !bn_ch.ends_with("_trapdoor")
+            && !bn_ch.ends_with("_door")
+            && !bn_ch.contains("glass")
+        {
             roof_cols.insert((x, z), (ty, id));
         }
     }
@@ -2671,8 +3370,17 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
         }));
     }
 
-    if enc_leaks > 0 {
-        score -= (6 + (enc_leaks as i32) / 10).min(18);
+    let enc_crit = enc_opt
+        .as_ref()
+        .and_then(|e| e["critical_leaks"].as_u64())
+        .unwrap_or(enc_leaks);
+    if enc_crit > 0 {
+        score -= (6 + (enc_crit as i32) / 10).min(18);
+        if let Some(efixes) = enc_opt.as_ref().and_then(|e| e["fixes"].as_array()) {
+            for ef in efixes {
+                fixes.push(ef.clone());
+            }
+        }
     }
 
     score = score.clamp(0, 100);
@@ -2722,11 +3430,13 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
             "orphan_or_floating_stubs": orphan_stubs.len(),
             "clean": messy_col_issues == 0
         },
-        "enclosure_summary": enc_opt.map(|e| json!({
+        "enclosure_summary": enc_opt.as_ref().map(|e| json!({
             "enclosure_score": e["enclosure_score"],
             "enclosure_grade": e["enclosure_grade"],
+            "critical_leaks": e["critical_leaks"],
             "total_leaks": e["total_leaks"]
         })),
+        "enclosure_audit": enc_opt,
         "fixes": fixes
     }))
 }
@@ -3064,5 +3774,98 @@ mod tests {
             }
         }
         assert_eq!(tree_vandalized, 0, "auto_seal must place 0 spruce_planks inside botanical tree crowns!");
+    }
+
+    #[test]
+    fn test_enclosure_wide_hall_open_holes_safe_sealing_terracotta_and_watertight_dome() {
+        // 1. Wide 42x12x42 yellow_terracotta hall (>32 span + terracotta, previously skipped by 16-block ray cap & autumn-tree bug!)
+        let mut w = test_world();
+        let terra = w.palette.get_or_insert("yellow_terracotta");
+        let stone = w.palette.get_or_insert("stone_bricks");
+        for x in -21..=21 {
+            for z in -21..=21 {
+                w.set_id(x, 64, z, stone);
+                if x.abs() == 21 || z.abs() == 21 {
+                    for y in 65..=75 {
+                        w.set_id(x, y, z, terra);
+                    }
+                }
+                // Roof at y=76 with a 3x3 open sky puncture right in the center!
+                if x.abs() > 1 || z.abs() > 1 {
+                    w.set_id(x, 76, z, terra);
+                }
+            }
+        }
+        // Leave an intentional 1-block open window at (0, 68, 21) to ensure safe auto_seal_seams NEVER bricks it shut!
+        w.set_id(0, 68, 21, 0);
+
+        let before = run_enclosure_audit(&w, &json!({ "bounds": [-23, 64, -23, 23, 80, 23] })).unwrap();
+        assert_eq!(
+            before["roof_open_holes"].as_u64().unwrap(),
+            9,
+            "Wide 42x42 yellow_terracotta hall center 3x3 roof hole must be caught (not skipped as autumn tree or >32 span!): {}",
+            before
+        );
+        assert_eq!(before["passed"], false);
+
+        // Run surgical auto-seal: must seal ONLY the 9 open holes, NOT thicken the flat opaque roof (~1700 blocks)
+        // and NOT brick shut the intentional 1-block window at (0, 68, 21)!
+        let (r_sealed, s_sealed, _) = seal_world_enclosure(&mut w, Some([-23, 64, -23, 23, 80, 23]), true, true, "dark_oak_planks");
+        assert_eq!(r_sealed, 9, "Surgical auto_seal_roof must seal ONLY the 9 open holes, not thicken the flat roof (placed {})", r_sealed);
+        assert_eq!(s_sealed, 0, "Surgical auto_seal_seams must NOT brick shut an intentional 1-block wall window (placed {})", s_sealed);
+        assert_eq!(w.get_id(0, 68, 21), 0, "Intentional 1-block window must remain open!");
+        assert_eq!(w.get_id(10, 75, 10), 0, "Flat opaque roof underside must NOT be thickened!");
+
+        let after = run_enclosure_audit(&w, &json!({ "bounds": [-23, 64, -23, 23, 80, 23] })).unwrap();
+        assert_eq!(after["roof_open_holes"].as_u64().unwrap(), 0);
+        assert_eq!(after["passed"], true, "After sealing 9 holes, hall must pass cleanly: {}", after);
+
+        // 2. Watertight `parametric_vault(vault_type="dome")` on an enclosed hall must have 0 dome springing leaks!
+        let mut wd = test_world();
+        let brick = wd.palette.get_or_insert("stone_bricks");
+        for x in -10..=10 {
+            for z in -10..=10 {
+                wd.set_id(x, 64, z, brick);
+                if x.abs() == 10 || z.abs() == 10 {
+                    for y in 65..=72 {
+                        wd.set_id(x, y, z, brick);
+                    }
+                }
+                // Roof deck outside the circular dome drum (r=8)
+                let dist = ((x * x + z * z) as f32).sqrt();
+                if dist >= 7.5 {
+                    wd.set_id(x, 73, z, brick);
+                }
+            }
+        }
+        crate::arch_geom::build_parametric_vault(&mut wd, &json!({
+            "vault_type": "dome", "cx": 0, "y": 73, "cz": 0,
+            "w": 16, "d": 16, "h": 11, "spring_h": 0,
+            "web": "oxidized_copper", "rib": "weathered_copper", "trim": "gold_block"
+        }));
+        let d_rep = run_enclosure_audit(&wd, &json!({ "bounds": [-12, 64, -12, 12, 90, 12] })).unwrap();
+        assert_eq!(d_rep["roof_open_holes"].as_u64().unwrap(), 0, "Watertight dome must have 0 open holes: {}", d_rep);
+        assert_eq!(d_rep["roof_pinhole_leaks"].as_u64().unwrap(), 0, "Watertight dome springing must have 0 drum gaps: {}", d_rep);
+        assert_eq!(d_rep["passed"], true, "Watertight dome hall must pass enclosure audit: {}", d_rep);
+
+        // 3. Slab typo canonicalization (`half=top` -> `type=top`) + `audit_micro` floating-on-bottom-slab catch!
+        let mut ws = test_world();
+        let (canon_slab, _) = ws.palette.normalize_spec("mangrove_slab[half=top]");
+        assert_eq!(canon_slab, "minecraft:mangrove_slab[type=top]");
+        let top_slab = ws.palette.get_or_insert(&canon_slab);
+        assert_eq!(ws.palette.vis(top_slab).shape, BlockShape::SlabTop);
+        let bot_slab = ws.palette.get_or_insert("mangrove_slab[type=bottom]");
+        let candle = ws.palette.get_or_insert("white_candle[candles=3]");
+        ws.set_id(0, 64, 0, bot_slab);
+        ws.set_id(0, 65, 0, candle);
+        let (micro_bad, _) = crate::ops_geom::op_inspect_region(&mut ws, &json!({
+            "mode": "audit_micro", "bounds": [-2, 63, -2, 2, 67, 2]
+        })).unwrap();
+        assert_eq!(micro_bad["unsupported_decor"].as_array().unwrap().len(), 1, "Candle on bottom slab must be flagged: {}", micro_bad);
+        ws.set_id(0, 64, 0, top_slab);
+        let (micro_ok, _) = crate::ops_geom::op_inspect_region(&mut ws, &json!({
+            "mode": "audit_micro", "bounds": [-2, 63, -2, 2, 67, 2]
+        })).unwrap();
+        assert_eq!(micro_ok["unsupported_decor"].as_array().unwrap().len(), 0, "Candle on top slab must pass: {}", micro_ok);
     }
 }

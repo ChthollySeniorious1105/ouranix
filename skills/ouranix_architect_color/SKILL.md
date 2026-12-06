@@ -50,6 +50,9 @@ description: >-
 - **三级树「一对多共性学习」+ 无硬词池词块微扰（默认开启）**：开工前调 `ouranix_template(action="study_cluster", prompt=..., tree_path|style|semantic_query, count=5, preview=true)`（或 `perturb_prompt` / `study_library_cluster`），抽取 `shared_invariants` + `variation_axes` 原创第 `N+1` 个作品（不照搬原样），并按无损开槽与纯物理坐标 `orthogonal_coords` 拓展创意；**要求严格字面执行时传 `perturb_prompt=false`**。一级 `list_mod_blocks` 支持 7 维树路径与 368 维语义检索并附 `family_cluster_summary`。
 - **中式/东亚古建弹性比例**：小体量（短跨 `≤14`）保 `0.5~1.5` 格轻盈薄檐（`double_rafter=false`、可关 `rafter_structure=false`），中体量（`15~26`）`1.5~2.5` 格单层檐椽，仅宏伟大殿（`≥28`）展开 `2.5~4` 格五层重椽；屋面大瓦忌高反差平瓦斑马噪点（CIELAB 渐变留给墙体/台基/山石）。
 - **微雕、模组预检与双路径审图**：精细拱券/线脚给 `eval_sculpt` / `set_blocks` 传 `subvoxel_scale: 2|4` + `merge_existing: true`；用模组方块前先 `list_mod_blocks` + `capture_camera(preset="render_block_states", states=[...], tile_size=256)` 验真图与 `MISSING` 标记；日常交替 `vanilla` / `cinematic`（导出前跑 `text_audit` 查漏；仅纯文本无视觉模型走 `preset="ascii_views"` + `text_audit` 分支）。
+- **零光板平墙、真气密与大型建筑群强制旋转增熵**：
+  - **严禁光板平墙**：即使走色彩流涂装，**也绝不允许用纯平单色大光板墙面（`≥ 6×6` 零凹凸）靠颜色渐变糊弄立体感**——任何可见外墙（含建筑群内侧配楼与主楼中段墙面）都必须配备外凸骨架/壁柱（`d=+1`）、腰线、深凹窗框或中心焦点；在半砖上放置蜡烛/花盆/灯笼时，半砖必须设为 `[type=top]` 防止悬空 `0.5` 格。
+  - **大型建筑群必须旋转破正交增熵**：建造多栋建筑群、街区或复合圣殿时，禁止全图建筑 100% 锁死在 0°/90° 棋盘网格中死板堆砌（除非用户明确要求对称中轴）；必须混合使用 `ouranix_build_rotated(kind="rotate_bounds"|"pitched_hall", yaw=15..45)`、`macro_massing(wings=[{..., yaw: ...}])` 与曲线 `urban_parcel_fabric` 对次级体量做必要方向旋转与退线错位，提升空间熵；导出前必跑 `inspect_region(mode="text_audit"|"audit_macro")` 清零 `FLAT_BLANK_WALL_PANEL`、`RIGID_CLUSTER_GRID` 与 `ROOF_OPEN_HOLE` / 穹顶气密漏风。
 - **版本与停机红线**：支持 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`（默认 `1.21.11`），严禁臆造不存在的原版方块 ID；**Stop Means Stop**。
 
 ---

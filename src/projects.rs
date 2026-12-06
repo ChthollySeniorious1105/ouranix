@@ -156,7 +156,8 @@ impl WorkflowEntry {
         mods: Option<&Arc<RwLock<crate::mods::ModRegistry>>>,
         loaded: bool,
     ) -> Self {
-        let mut w = World::new(assets_dir);
+        let allow_auto = mods.map(|m| m.read().allow_auto_mc_jar).unwrap_or(true);
+        let mut w = World::new_with_auto_mc_jar(assets_dir, allow_auto);
         if let Some(m) = mods {
             let reg = m.read();
             w.palette.sync_from_mods(&reg);

@@ -285,6 +285,7 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
             }
 
             // Pick top surface block: ridge crest, valley trim, stair, slab, or full block
+            let mut placed_partial = false;
             if env_ridge[idx] {
                 put(world, wx, yi, wz, &pal.ridge);
                 if frac > 0.35 {
@@ -306,26 +307,39 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
                         "north"
                     };
                     put(world, wx, yi, wz, &stair_for(mat_base, facing, "bottom"));
+                    placed_partial = true;
                 } else if frac < 0.48 {
                     put(world, wx, yi, wz, &slab_for(mat_base, "bottom"));
+                    placed_partial = true;
                 } else {
                     put(world, wx, yi, wz, mat_base);
                 }
+            }
+            // Guarantee solid watertight backing directly below any stair/slab over an interior wing footprint
+            if placed_partial
+                && !is_outer_edge
+                && wings[wi].contains_wall_footprint(wx, wz)
+                && world.get_id(wx, yi - 1, wz) == 0
+            {
+                put(world, wx, yi - 1, wz, &pal.soffit);
+                placed_blocks += 1;
             }
             placed_blocks += 1;
         }
     }
 
-    // 3. Close EXPOSED outer gable end-walls neatly (never inside intersecting wing junctions!)
+    // 3. Close EXPOSED outer gable end-walls AND side eave-to-roof junctions neatly
+    // (including stepped upper gables & lower wing side walls passing underneath a taller perpendicular wing's eave!)
     for (wi, rw) in wings.iter().enumerate() {
-        if rw.ridge_axis == "hip" {
-            continue;
-        }
-        let close_gable_pt = |world: &mut World, wx: i32, wz: i32, eave_y: i32| {
-            // Skip if covered inside another wing's wall footprint
+        let close_eave_wall_pt = |world: &mut World, wx: i32, wz: i32, eave_y: i32| {
+            let mut start_y = eave_y;
             for (oj, other) in wings.iter().enumerate() {
                 if oj != wi && other.contains_wall_footprint(wx, wz) {
-                    return;
+                    if let Some((oh, _)) = other.eval_height(wx, wz) {
+                        start_y = start_y.max(oh.floor() as i32);
+                    } else {
+                        return;
+                    }
                 }
             }
             let gx = (wx - min_x) as usize;
@@ -335,7 +349,50 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
                 return;
             }
             let top_y = h.floor() as i32 - 1;
-            for y in eave_y..=top_y {
+            if start_y > top_y {
+                return;
+            }
+            for y in start_y..=top_y {
+                if world.get_id(wx, y, wz) == 0 {
+                    put(world, wx, y, wz, if y == eave_y { &pal.cornice } else { &pal.wall });
+                }
+            }
+        };
+
+        if rw.ridge_axis == "hip" {
+            for x in rw.x0..=rw.x1 {
+                close_eave_wall_pt(world, x, rw.z0, rw.eave_y);
+                close_eave_wall_pt(world, x, rw.z1, rw.eave_y);
+            }
+            for z in rw.z0..=rw.z1 {
+                close_eave_wall_pt(world, rw.x0, z, rw.eave_y);
+                close_eave_wall_pt(world, rw.x1, z, rw.eave_y);
+            }
+            continue;
+        }
+        let close_gable_pt = |world: &mut World, wx: i32, wz: i32, eave_y: i32| {
+            // If another wing's wall footprint overlaps (wx, wz), only close above that lower wing's roof!
+            let mut start_y = eave_y;
+            for (oj, other) in wings.iter().enumerate() {
+                if oj != wi && other.contains_wall_footprint(wx, wz) {
+                    if let Some((oh, _)) = other.eval_height(wx, wz) {
+                        start_y = start_y.max(oh.floor() as i32);
+                    } else {
+                        return;
+                    }
+                }
+            }
+            let gx = (wx - min_x) as usize;
+            let gz = (wz - min_z) as usize;
+            let h = env_h[gz * gw + gx];
+            if !h.is_finite() {
+                return;
+            }
+            let top_y = h.floor() as i32 - 1;
+            if start_y > top_y {
+                return;
+            }
+            for y in start_y..=top_y {
                 let is_center = if rw.ridge_axis == "x" {
                     (wz - (rw.z0 + rw.z1) / 2).abs() <= 1
                 } else {
@@ -354,10 +411,18 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
                 close_gable_pt(world, rw.x0, z, rw.eave_y);
                 close_gable_pt(world, rw.x1, z, rw.eave_y);
             }
+            for x in rw.x0..=rw.x1 {
+                close_eave_wall_pt(world, x, rw.z0, rw.eave_y);
+                close_eave_wall_pt(world, x, rw.z1, rw.eave_y);
+            }
         } else {
             for x in rw.x0..=rw.x1 {
                 close_gable_pt(world, x, rw.z0, rw.eave_y);
                 close_gable_pt(world, x, rw.z1, rw.eave_y);
+            }
+            for z in rw.z0..=rw.z1 {
+                close_eave_wall_pt(world, rw.x0, z, rw.eave_y);
+                close_eave_wall_pt(world, rw.x1, z, rw.eave_y);
             }
         }
 

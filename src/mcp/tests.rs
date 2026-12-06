@@ -378,7 +378,7 @@ use std::sync::Arc;
             .unwrap();
             assert_eq!(full_list["result"]["tools"].as_array().unwrap().len(), 49);
 
-            // 2. Weak profile returns 13 ultra-compact tools (<12.5 KB)
+            // 2. Weak profile returns 14 ultra-compact tools (<14.0 KB, incl. ouranix_build_rotated!)
             let weak_list = handle_mcp_payload_with_profile(
                 st.clone(),
                 json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }),
@@ -387,8 +387,8 @@ use std::sync::Arc;
             )
             .await
             .unwrap();
-            assert_eq!(weak_list["result"]["tools"].as_array().unwrap().len(), 13);
-            assert!(serde_json::to_string(&weak_list).unwrap().len() < 12_500);
+            assert_eq!(weak_list["result"]["tools"].as_array().unwrap().len(), 14);
+            assert!(serde_json::to_string(&weak_list).unwrap().len() < 14_000);
 
             // 3. In Weak profile, building only a flat box gets `_weak_coach` AND blocks export!
             let r_box = execute_tool_with_profile(

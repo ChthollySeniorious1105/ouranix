@@ -839,14 +839,18 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
         );
     }
 
-    // 6. Auto-embed v1.0.10 Airtightness / Enclosure Leak Audit (`audit_enclosure`) + Macro Audit!
+    // 6. Auto-embed Airtightness / Enclosure Leak Audit (`audit_enclosure`), Flat-Wall Panel Scan & Macro/Cluster Audit!
     let enclosure_audit_opt = crate::enclosure::run_enclosure_audit(world, &json!({ "bounds": occ })).ok();
+    let mut has_critical_enclosure_leak = false;
     if let Some(ref enc) = enclosure_audit_opt {
+        let ro = enc.get("roof_open_holes").and_then(|v| v.as_u64()).unwrap_or(0);
         let rp = enc.get("roof_pinhole_leaks").and_then(|v| v.as_u64()).unwrap_or(0);
         let eg = enc.get("eave_overhang_gaps").and_then(|v| v.as_u64()).unwrap_or(0);
         let ws = enc.get("wall_ceiling_seams").and_then(|v| v.as_u64()).unwrap_or(0);
-        if rp > 0 || eg > 0 || ws > 0 {
-            score -= (6 + ((rp + eg + ws) as i32) / 10).min(18);
+        let crit = ro + rp + eg + ws;
+        if crit > 0 {
+            has_critical_enclosure_leak = true;
+            score -= (10 + (crit as i32) / 10).min(24);
             if let Some(efixes) = enc.get("fixes").and_then(|v| v.as_array()) {
                 for ef in efixes {
                     let code = ef.get("code").and_then(|v| v.as_str()).unwrap_or("ENCLOSURE_LEAK");
@@ -860,27 +864,74 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
         }
     }
 
+    // 6b. 3D Coplanar Flat-Wall Panel scan across ALL buildings (catches flat blank walls even inside cities in Flagship Mode!)
+    let flat_wall_panels = crate::macro_arch::detect_flat_blank_wall_panels(world, occ);
+    let flat_panel_cnt = flat_wall_panels["panel_count"].as_u64().unwrap_or(0);
+    if flat_panel_cnt > 0 {
+        score -= (6 + (flat_panel_cnt as i32) * 3).min(18);
+        let worst = &flat_wall_panels["panels"][0];
+        push_fix(
+            &mut fixes,
+            "error",
+            "FLAT_BLANK_WALL_PANEL",
+            format!(
+                "Detected {} dead-flat unadorned exterior wall slab(s) (worst: {}x{} '{}' facing {} at {}) with ZERO 3D relief — add protruding pilasters, belt courses, framed windows, or focal portal!",
+                flat_panel_cnt,
+                worst["width"].as_i64().unwrap_or(0),
+                worst["height"].as_i64().unwrap_or(0),
+                worst["dominant_block"].as_str().unwrap_or("wall"),
+                worst["facing"].as_str().unwrap_or("unknown"),
+                worst["center"]
+            ),
+            flat_wall_panels["sample_coords"].clone(),
+            "ouranix_build_structure(kind='cga_facade') or ouranix_set_blocks",
+        );
+    }
+
+    let allow_orthogonal = args
+        .get("allow_orthogonal_grid")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     let macro_audit_opt = if w.max(d) >= 32 {
-        crate::macro_arch::run_macro_audit(world, &json!({ "bounds": occ, "include_enclosure": false })).ok()
+        crate::macro_arch::run_macro_audit(
+            world,
+            &json!({ "bounds": occ, "include_enclosure": false, "allow_orthogonal_grid": allow_orthogonal }),
+        )
+        .ok()
     } else {
         None
     };
+    let cluster_regularity_opt = macro_audit_opt
+        .as_ref()
+        .and_then(|ma| ma.get("cluster_regularity").cloned());
     if let Some(ref ma) = macro_audit_opt
         && let Some(mfixes) = ma.get("fixes").and_then(|v| v.as_array()) {
             for mf in mfixes {
                 let code = mf.get("code").and_then(|v| v.as_str()).unwrap_or("MACRO_ISSUE");
+                if code == "FLAT_BLANK_WALL_PANEL" {
+                    continue; // Already reported with exact coordinates in step 6b
+                }
                 let sev = mf.get("severity").and_then(|v| v.as_str()).unwrap_or("warn");
                 let det = mf.get("detail").and_then(|v| v.as_str()).unwrap_or("");
                 let tool = mf.get("suggested_tool").and_then(|v| v.as_str()).unwrap_or("ouranix_build_structure");
-                if code == "SHALLOW_MACRO_RELIEF" {
+                if code == "SHALLOW_MACRO_RELIEF" || code == "RIGID_CLUSTER_GRID" {
                     score -= 6;
-                } else if matches!(code, "FLAT_FIFTH_FACADE" | "MONOTONOUS_WALL_GRID" | "MISSING_TRIPARTITE_HIERARCHY") {
+                } else if matches!(
+                    code,
+                    "FLAT_FIFTH_FACADE"
+                        | "MONOTONOUS_WALL_GRID"
+                        | "MISSING_TRIPARTITE_HIERARCHY"
+                        | "CLONED_CLUSTER_MASSES"
+                ) {
                     score -= 4;
                 }
                 push_fix(&mut fixes, sev, code, det.to_string(), json!([]), tool);
             }
         }
 
+    if has_critical_enclosure_leak {
+        score = score.min(82);
+    }
     score = score.clamp(0, 100);
     let grade = match score {
         92..=100 => "S",
@@ -913,6 +964,7 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
         "mode": "text_audit",
         "score": score,
         "grade": grade,
+        "enclosure_passed": !has_critical_enclosure_leak,
         "occupied_bounds": occ,
         "dimensions_whd": [w, h, d],
         "wall_y_band": [wall_y0, wall_y1],
@@ -925,6 +977,8 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             "top_materials": top_mats
         },
         "facades": facades.iter().map(|f| f.to_json()).collect::<Vec<_>>(),
+        "flat_wall_panels": flat_wall_panels,
+        "cluster_regularity": cluster_regularity_opt,
         "foundation_gaps": {
             "count": foundation_gap_count,
             "samples": foundation_gap_samples

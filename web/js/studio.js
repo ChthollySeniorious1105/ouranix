@@ -6127,8 +6127,13 @@ window.runAuditCheck = async (mode, autoSeal = false) => {
     }
     const markers = data.markers || [];
     renderAuditMarkers3D(markers);
-    const sealInfo = data.auto_seal_result
-      ? `<div style="margin-top:4px;color:#34d399;">🔧 已自动补封屋顶/墙缝（修复 ${data.auto_seal_result.sealed_blocks ?? data.auto_seal_result.placed_blocks ?? 0} 格，视口已刷新）</div>`
+    const sealRes = data.auto_seal_result;
+    const sealedCount = sealRes
+      ? ((sealRes.roof_leaks_sealed ?? 0) + (sealRes.seam_leaks_sealed ?? 0))
+        || (sealRes.sealed_blocks ?? sealRes.placed_blocks ?? 0)
+      : 0;
+    const sealInfo = sealRes
+      ? `<div style="margin-top:4px;color:#34d399;">🔧 已自动补封屋顶/墙缝（修复 ${sealedCount} 格，视口已刷新）</div>`
       : '';
     const verdict = markers.length === 0
       ? `<strong style="color:#34d399;">✅ ${escHtml(mode)} 体检通过（0 处缺陷）</strong>`

@@ -234,6 +234,7 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
     .to_lowercase();
     let glazing_density = j_f32(args, "glazing_density", 0.42).clamp(0.0, 0.85);
     let has_ground_portal = j_bool(args, "ground_portal", true);
+    let miter_corners = j_bool(args, "miter_corners", false);
 
     // Base-Shaft-Crown Tripartite split
     let base_h = j_i32(args, "base_h", ((height as f32 * 0.24).round() as i32).clamp(5, 14)).min(height - 6);
@@ -252,6 +253,12 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
     };
 
     let set_local = |world: &mut World, u: i32, vy: i32, depth: i32, spec: &str| {
+        if miter_corners && depth > 0 {
+            let corner_dist = u.min(width - 1 - u);
+            if depth > corner_dist {
+                return;
+            }
+        }
         let wx = ox + u * tx + depth * ix;
         let wz = oz + u * tz + depth * iz;
         put(world, wx, y0 + vy, wz, spec);
@@ -316,11 +323,13 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                 for d in overhang_out..=inner_wall_d {
                     if d == overhang_out && cy < crown_h - 1 {
                         // Bracket / corbel dentil rhythm
-                        let is_corbel = match arch_style.as_str() {
-                            "chinese_dougong" => (u % 3 == 0) || (cy >= crown_h - 2),
-                            "pointed_gothic" => (u % 2 == 0) || (cy == crown_h - 2),
-                            _ => (u % 3 != 1) || (cy >= crown_h - 2),
-                        };
+                        let is_corner_u = u == 0 || u == width - 1;
+                        let is_corbel = is_corner_u
+                            || match arch_style.as_str() {
+                                "chinese_dougong" => (u % 3 == 0) || (cy >= crown_h - 2),
+                                "pointed_gothic" => (u % 2 == 0) || (cy == crown_h - 2),
+                                _ => (u % 3 != 1) || (cy >= crown_h - 2),
+                            };
                         if is_corbel {
                             let bmat = if cy == 0 {
                                 stair_for(&pal.trim, in_face, "top")
@@ -346,7 +355,7 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
             }
         }
 
-        // Intermediate floor stringcourse moldings inside Shaft
+        // Intermediate floor stringcourse moldings inside Shaft (including crisp projecting drip-mold slab at d=0!)
         for f in 1..floors {
             let fy = base_h + (f as f32 * floor_step).round() as i32;
             if fy < base_h + shaft_h - 1 {
@@ -354,6 +363,9 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                     set_local(world, u, fy, d, &pal.trim);
                 }
                 set_local(world, u, fy, (mid_wall_d - 1).max(0), &slab_for(&pal.trim, "top"));
+                if u == 0 || u == width - 1 || u % 2 == 0 {
+                    set_local(world, u, fy, 0, &slab_for(&pal.trim, "top"));
+                }
             }
         }
     }
@@ -363,7 +375,7 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
     for (bi, &(u_start, bw, role)) in bays.iter().enumerate() {
         let u_end = u_start + bw - 1;
         let is_focal = role == "focal";
-        let pier_w = if is_focal || bi == 0 || bi == bays.len() - 1 { 2 } else { 1 };
+        let pier_w = if bw >= 8 && (is_focal || bi == 0 || bi == bays.len() - 1) { 2 } else { 1 };
 
         // Projecting Giant-Order Pilasters / Buttresses at bay boundaries (full height, d=0..inner_wall_d)
         for &pier_side in &[0, 1] {
@@ -400,6 +412,17 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
         let open_u0 = u_start + pier_w;
         let open_u1 = u_end - pier_w;
         let open_w = (open_u1 - open_u0 + 1).max(1);
+        // Clear outer relief pocket `0..mid_wall_d` inside each shaft bay so perpendicular facades'
+        // corner piers never brick over this facade's recessed window bays!
+        if open_w >= 2 && mid_wall_d >= 1 {
+            for u in open_u0..=open_u1 {
+                for vy in base_h..(base_h + shaft_h) {
+                    for d in 0..mid_wall_d {
+                        set_local(world, u, vy, d, "air");
+                    }
+                }
+            }
+        }
         if open_w >= 3 && base_h >= 5 {
             let portal_h = (base_h - 1).min(if is_focal { 7 } else { 5 });
             let portal_y0 = 1;
@@ -411,12 +434,12 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                     if inside {
                         if is_focal && has_ground_portal {
                             // Deep shadowed monumental entry portal (walkable!)
-                            for d in mid_wall_d..=inner_wall_d {
+                            for d in 0..=inner_wall_d {
                                 set_local(world, u, vy, d, "air");
                             }
                         } else {
                             // Recessed blind arcade / shop alcove on non-focal base bays
-                            for d in mid_wall_d..inner_wall_d {
+                            for d in 0..inner_wall_d {
                                 set_local(world, u, vy, d, "air");
                             }
                             if vy > portal_y0 && vy <= portal_y0 + portal_h - 2 && glazing_density > 0.15 {
@@ -479,8 +502,8 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                         let v_rel = (vy - fy0) as f32 + 0.5;
                         let inside = inside_arch_opening(u_rel, v_rel, win_w as f32, win_h as f32, &arch_style);
                         if inside {
-                            // Deep shadow recess from mid_wall_d to inner_wall_d - 1
-                            for d in mid_wall_d..inner_wall_d {
+                            // Deep shadow recess from outer relief face to inner_wall_d - 1
+                            for d in 0..inner_wall_d {
                                 set_local(world, u, vy, d, "air");
                             }
                             // Central stone mullion / transom / rose oculus tracery at inner_wall_d - 1

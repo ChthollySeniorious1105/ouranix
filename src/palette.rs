@@ -163,7 +163,7 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
         return BlockShape::Fluid { level: parse_fluid_level(full_spec), is_lava: true };
     }
     if base.ends_with("_slab") {
-        match extract_prop(full_spec, "type") {
+        match extract_prop(full_spec, "type").or_else(|| extract_prop(full_spec, "half")) {
             Some("double") => BlockShape::FullCube,
             Some("top") => BlockShape::SlabTop,
             _ => BlockShape::SlabBottom,
@@ -1313,6 +1313,15 @@ pub struct Palette {
 impl Palette {
     pub fn load(assets_dir: &Path) -> Self {
         let loaded = crate::base_atlas::load_or_synthesize_base_atlas(assets_dir);
+        Self::from_loaded_atlas(loaded)
+    }
+
+    pub fn load_with_auto_mc_jar(assets_dir: &Path, allow_auto_mc_jar: bool) -> Self {
+        let loaded = crate::base_atlas::load_or_synthesize_base_atlas_ex(assets_dir, allow_auto_mc_jar);
+        Self::from_loaded_atlas(loaded)
+    }
+
+    fn from_loaded_atlas(loaded: crate::base_atlas::LoadedBaseAtlas) -> Self {
         let meta: AtlasMetaFile =
             serde_json::from_str(&loaded.meta_str).expect("Invalid atlas_meta.json");
         let atlas_rgba = loaded.atlas_rgba;
@@ -1672,9 +1681,18 @@ impl Palette {
             None => false,
         };
 
-        let full = match (props_part, keep_props) {
-            (Some(p), true) => format!("minecraft:{}{}", resolved, p),
-            _ => format!("minecraft:{}", resolved),
+        // Canonicalize common LLM slab typo: `*_slab[half=top|bottom|double]` -> valid MC Java `type=top|bottom|double`!
+        let fixed_props: Option<String> = match (props_part, keep_props) {
+            (Some(p), true) if resolved.ends_with("_slab") && p.contains("half=") && !p.contains("type=") => {
+                Some(p.replace("half=", "type="))
+            }
+            (Some(p), true) => Some(p.to_string()),
+            _ => None,
+        };
+
+        let full = match fixed_props {
+            Some(p) => format!("minecraft:{}{}", resolved, p),
+            None => format!("minecraft:{}", resolved),
         };
         (full, resolved)
     }

@@ -33,7 +33,7 @@ mod site;
 #[cfg(test)]
 mod tests;
 
-pub use audit::run_macro_audit;
+pub use audit::{analyze_cluster_regularity, detect_flat_blank_wall_panels, run_macro_audit};
 pub use facade::build_cga_facade;
 pub use massing::{build_macro_massing, build_urban_parcel_fabric};
 pub use roof::build_multi_wing_roof;

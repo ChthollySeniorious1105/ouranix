@@ -1922,8 +1922,8 @@ fn build_roof_gable(world: &mut World, args: &Value) {
                 } else {
                     world.set_id(x, ry, cz - dist, st_s);
                     world.set_id(x, ry, cz + dist, st_n);
-                    world.set_id_if_air(x, ry - 1, cz - dist + 1, roof);
-                    world.set_id_if_air(x, ry - 1, cz + dist - 1, roof);
+                    world.set_id_if_air(x, ry, cz - dist + 1, roof);
+                    world.set_id_if_air(x, ry, cz + dist - 1, roof);
                 }
                 if (x == cx - hw || x == cx + hw) && dist <= hd {
                     for iz in (cz - dist + 1)..(cz + dist) {
@@ -1939,8 +1939,8 @@ fn build_roof_gable(world: &mut World, args: &Value) {
                 } else {
                     world.set_id(cx - dist, ry, z, st_e);
                     world.set_id(cx + dist, ry, z, st_w);
-                    world.set_id_if_air(cx - dist + 1, ry - 1, z, roof);
-                    world.set_id_if_air(cx + dist - 1, ry - 1, z, roof);
+                    world.set_id_if_air(cx - dist + 1, ry, z, roof);
+                    world.set_id_if_air(cx + dist - 1, ry, z, roof);
                 }
                 if (z == cz - hd || z == cz + hd) && dist <= hw {
                     for ix in (cx - dist + 1)..(cx + dist) {
@@ -1948,6 +1948,18 @@ fn build_roof_gable(world: &mut World, args: &Value) {
                     }
                 }
             }
+        }
+    }
+    // Close the vertical wall-to-eave collar (`y0 .. y0 + ov`) along the roof footprint perimeter
+    // so placing `roof_gable` at `y = @hall.roof_y` seals seamlessly onto the supporting walls without floating!
+    for cy in y0..(y0 + ov) {
+        for x in (cx - hw)..=(cx + hw) {
+            world.set_id_if_air(x, cy, cz - hd, wall);
+            world.set_id_if_air(x, cy, cz + hd, wall);
+        }
+        for z in (cz - hd + 1)..(cz + hd) {
+            world.set_id_if_air(cx - hw, cy, z, wall);
+            world.set_id_if_air(cx + hw, cy, z, wall);
         }
     }
 }
@@ -2088,9 +2100,9 @@ fn build_roof_dome(world: &mut World, args: &Value) {
     let fin_h = j_i32(args, "finial_h", 4);
     let hi = h.ceil() as i32;
 
-    for dy in 0..=hi {
-        let t = dy as f32 / hi.max(1) as f32;
-        let rad = match shape.as_str() {
+    let rad_at = |dy: i32| -> f32 {
+        let t = (dy as f32 / hi.max(1) as f32).clamp(0.0, 1.0);
+        match shape.as_str() {
             "onion" => {
                 let mut v = r * (1.0 + 0.16 * (PI * (t * 1.7).min(1.0)).sin()) * (1.0 - t).powf(0.85);
                 if t > 0.72 {
@@ -2100,12 +2112,25 @@ fn build_roof_dome(world: &mut World, args: &Value) {
             }
             "pointed" => r * (1.0 - t.powf(1.35)).max(0.0).powf(0.72),
             _ => r * (1.0 - t * t).max(0.0).sqrt(),
+        }
+    };
+
+    for dy in 0..=hi {
+        let rad = rad_at(dy);
+        let rad_next = if dy < hi { rad_at(dy + 1) } else { 0.0 };
+        // Guarantee horizontal radial overlap between consecutive vertical rings so flat crowns
+        // and bulbous onion necks NEVER leave concentric open-sky rings!
+        let inner_r = if dy == hi {
+            0.0
+        } else {
+            (rad - 1.25).min(rad_next - 0.55).max(0.0)
         };
-        let ri = rad.ceil() as i32 + 1;
+        let outer_r = rad.max(rad_next) + 0.45;
+        let ri = outer_r.ceil() as i32 + 1;
         for dx in -ri..=ri {
             for dz in -ri..=ri {
                 let dist = ((dx * dx + dz * dz) as f32).sqrt();
-                if dist >= rad - 1.25 && dist <= rad + 0.45 {
+                if dist >= inner_r && dist <= outer_r {
                     if shape == "observatory_slit" && dx.abs() <= 1 && dz >= 0 && dy >= 1 {
                         world.set_id(cx + dx, y0 + dy, cz + dz, if dx.abs() == 1 { rib } else { 0 });
                         continue;

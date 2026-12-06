@@ -110,7 +110,7 @@ pub struct ModRegistry {
     pub atlas_version: u64,
     pub atlas_source: String,
     pub atlas_is_fallback: bool,
-    allow_auto_mc_jar: bool,
+    pub allow_auto_mc_jar: bool,
     pub mods: Vec<LoadedModInfo>,
     pub blocks: BTreeMap<String, ModBlockEntry>,
     pub custom_heads: BTreeMap<String, RegisteredCustomHead>,

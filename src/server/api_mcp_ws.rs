@@ -889,7 +889,8 @@ pub(super) fn parse_xyz_val(v: &Value) -> Option<[i32; 3]> {
 pub(super) fn collect_enclosure_markers(enc: &Value, out: &mut Vec<Value>) {
     if let Some(samples) = enc.get("samples").and_then(|v| v.as_object()) {
         for (key, lbl, sev, hint) in [
-            ("roof_pinholes", "屋面对角针孔漏风", "error", "点击「一键补封屋顶/墙缝」自动在瓦下补望板"),
+            ("roof_open_holes", "屋顶破洞/漏天缺口", "error", "补齐屋顶缺失瓦面/塔顶四角封板或加装天窗玻璃"),
+            ("roof_pinholes", "屋面/穹顶针孔漏风", "error", "点击「一键补封屋顶/墙缝」自动在瓦下补望板"),
             ("eave_overhang_gaps", "挑檐/斗拱脱节缝", "error", "补齐挑檐底部连续过渡块"),
             ("wall_ceiling_seams", "收分墙顶漏风缝", "error", "点击「一键补封屋顶/墙缝」封闭收分缝隙"),
             ("partial_shell_gaps", "单层楼梯/半砖漏光缝", "warn", "在楼梯/半砖背侧加一层实心背衬"),
@@ -1023,6 +1024,31 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
                     }
                 }
             }
+            if let Some(fwp) = report.get("flat_wall_panels").and_then(|v| v.get("panels")).and_then(|v| v.as_array()) {
+                for p in fwp.iter().take(12) {
+                    if let Some(b) = p.get("bbox").and_then(|v| v.as_array()).filter(|a| a.len() == 6) {
+                        let x0 = b[0].as_i64().unwrap_or(0) as i32;
+                        let y0 = b[1].as_i64().unwrap_or(0) as i32;
+                        let z0 = b[2].as_i64().unwrap_or(0) as i32;
+                        let x1 = b[3].as_i64().unwrap_or(x0 as i64) as i32;
+                        let y1 = b[4].as_i64().unwrap_or(y0 as i64) as i32;
+                        let z1 = b[5].as_i64().unwrap_or(z0 as i64) as i32;
+                        let pw = p.get("width").and_then(|v| v.as_i64()).unwrap_or(0);
+                        let ph = p.get("height").and_then(|v| v.as_i64()).unwrap_or(0);
+                        let blk = p.get("dominant_block").and_then(|v| v.as_str()).unwrap_or("wall");
+                        let id = markers.len() + 1;
+                        markers.push(json!({
+                            "id": id,
+                            "kind": "flat_blank_wall_panel",
+                            "severity": "error",
+                            "pos": [x0, y0, z0],
+                            "size": [(x1 - x0 + 1).max(1), (y1 - y0 + 1).max(1), (z1 - z0 + 1).max(1)],
+                            "label": format!("大面无凹凸光板平墙 ({}×{} {})", pw, ph, blk),
+                            "fix_hint": "增加外凸壁柱/扶壁、水平腰线、深凹窗框或中心门廊以消除平墙"
+                        }));
+                    }
+                }
+            }
             if let Some(mi) = report.get("micro").and_then(|v| v.get("issues")).and_then(|v| v.as_array()) {
                 for it in mi.iter().take(24) {
                     if let Some(pos) = parse_xyz_val(it) {
@@ -1150,7 +1176,7 @@ mod tests {
         assert!(weak_resp.starts_with("HTTP/1.1 200"), "POST /mcp?profile=weak failed: {}", weak_resp);
         let weak_body = weak_resp.split("\r\n\r\n").nth(1).unwrap_or("");
         let weak_j: serde_json::Value = serde_json::from_str(weak_body).unwrap();
-        assert_eq!(weak_j["result"]["tools"].as_array().unwrap().len(), 13);
+        assert_eq!(weak_j["result"]["tools"].as_array().unwrap().len(), 14);
 
         let bad_json = "{not valid json";
         let bad_resp = send_test_http(

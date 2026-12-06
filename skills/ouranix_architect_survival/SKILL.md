@@ -35,8 +35,9 @@ description: >-
    - 随时交替使用 `quality="vanilla", time_of_day="day"`（无滤镜验真实色差与轮廓）与 `quality="cinematic"`（验光影氛围）；查室内与檐底善用 `clip_y`、`preset="interior_rooms"|"underside"` 及 `inspect_region(mode="text_audit"|"audit_interior"|"audit_micro"|"audit_floating")`，并鼓励用户在 Studio 按 `F` 切 **1.62m 第一人称漫步**验动线。
    - **纯文本/无视觉模型分流**：多模态模型必须坚持真实渲染图审图；仅在无视觉纯文本模型下改用 `capture_camera(preset="ascii_views")` + `inspect_region(mode="text_audit")` + CIELAB 求解 + 模组视觉摘要闭环。
 
-3. **反平庸与反规整（No Pancakes / Bullseyes / Box Stamps）**：
-   - 拒绝同心圆套娃、平地棋盘格与光板方盒，采用真实地貌高差、错层穿插体块、4~6 格立面进深与镂空负空间（详见 [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md)）。
+3. **反平庸、零光板平墙与大型建筑群强制旋转增熵（No Flat Blank Walls / No Rigid Grid Stacking）**：
+   - **零光板平墙铁律（旗舰模式同样强制）**：**严禁任何可见建筑外墙（含主楼两翼中段、侧墙、背墙与城内配楼）出现 `≥ 6×6` 的零凹凸纯平单色光板墙！**每面宽立面必须做 3~6 格进深的外凸壁柱/扶壁（`d=+1`）、水平腰线、深凹带框窗洞与中心门廊焦点；严禁在默认下半砖（`[type=bottom]`）上直接摆蜡烛/花盆/灯笼导致悬空 `0.5` 格（桌台半砖一律用 `[type=top]`）。
+   - **大型建筑群强制方向旋转与增加空间熵**：建造城市、镇落、庄园群落或多栋复合建筑群时，**禁止所有建筑死板锁死在 0°/90° 正交棋盘网格中机械堆砌**（除非用户明确要求故宫式礼制中轴或曼哈顿正交街区）！必须对部分次级建筑、角亭、侧翼、商业街区或防御折墙执行**有意的非正交角度旋转（`±15° / 22.5° / 30° / 45°`）与退线错位**：善用 `ouranix_build_rotated(kind="rotate_bounds"|"pitched_hall"|"hollow_box", yaw=...)`、`macro_massing(wings=[{..., yaw: 25}])` 与曲线 `urban_parcel_fabric` 拉开朝向熵与体量节奏，终审用 `text_audit` / `audit_macro` 清零 `FLAT_BLANK_WALL_PANEL`、`RIGID_CLUSTER_GRID` 与 `ROOF_OPEN_HOLE` / `ENCLOSURE_LEAKS`（详见 [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md)）。
 
 4. **严禁“拉平水泥墩丑地基”**：
    - 坡地/崖壁严禁向下糊一面实心光板石墩！缓坡嵌土、中坡退台、绝壁做开放拱券底层 / 粗木斜撑吊脚楼 / 凿崖嵌壁廊道。

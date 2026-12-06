@@ -6,7 +6,7 @@ Prevents silent drift between Rust engine code, MCP/Weak tool schemas, SECURITY.
 offline user manuals, and Agent Skills:
   1. Verifies `src/mcp/manifest.json` parses cleanly, declares 49 unique `ouranix_*` tools,
      contains zero removed `ops_gothic` preset relics, and every tool name exists in Rust dispatch.
-  2. Verifies `src/weak_mode.rs` declares 13 Weak-Mode tools.
+  2. Verifies `src/weak_mode.rs` declares 14 Weak-Mode tools.
   3. Verifies `SECURITY.md` stays aligned with `src/server/security.rs` (loopback host list,
      no undocumented `*.localhost` allowance, CSP & `POST /api/auth/session`, generic panic error).
   4. Verifies `docs/MANUAL.md` and `web/manual.html` exist, use the unified `Ouranix` brand
@@ -94,8 +94,8 @@ def check_weak_manifest(errors: list[str]) -> int:
         errors.append("Could not locate weak_tools_manifest() in src/weak_mode.rs")
         return 0
     weak_names = re.findall(r'"name"\s*:\s*"(ouranix_[a-z0-9_]+)"', m.group(0))
-    if len(weak_names) != 13:
-        errors.append(f"Expected 13 weak-mode tools in weak_tools_manifest(), found {len(weak_names)}: {weak_names}")
+    if len(weak_names) != 14:
+        errors.append(f"Expected 14 weak-mode tools in weak_tools_manifest(), found {len(weak_names)}: {weak_names}")
     return len(weak_names)
 
 

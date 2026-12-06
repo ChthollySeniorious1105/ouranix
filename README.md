@@ -101,7 +101,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_build") as c:
     c.export("my_build", "litematic", check=True)
 ```
 
-需要 HTTP MCP 引导模式时，连接 `http://127.0.0.1:7860/mcp?profile=weak`（仅暴露 13 个精简工具 + 硬门禁体检）。
+需要 HTTP MCP 引导模式时，连接 `http://127.0.0.1:7860/mcp?profile=weak`（仅暴露 14 个精简工具 + 硬门禁体检）。
 
 ### 3. 局域网 / 非本地访问开关（`--allow-remote` + `--auth-token`）
 
@@ -158,7 +158,7 @@ python scripts/build_skills.py --dist release --version 1.3.1
 
 ### Q2：完整模式（49 工具）和弱模型模式（`:7861` / `?profile=weak`）怎么选？
 - **强推理模型**（Claude、GPT、Gemini Pro 等）：直接连 `http://127.0.0.1:7860/mcp`，搭配 `ouranix_architect_survival` / `ouranix_architect_color` 或 8 大建筑流派 Skill 发挥全部 49 工具能力。
-- **快模型 / 轻量模型 / 低成本模型**（Flash、Lite、Mini、本地小参数等）：优先用 Pure-TCP 代码直连 `127.0.0.1:7861`（[`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py) + `skills/ouranix_weak/SKILL.md`），零 MCP Schema 负担且内置硬质量门禁；无法执行本地 Python 时再回退 `http://127.0.0.1:7860/mcp?profile=weak`（13 工具）。
+- **快模型 / 轻量模型 / 低成本模型**（Flash、Lite、Mini、本地小参数等）：优先用 Pure-TCP 代码直连 `127.0.0.1:7861`（[`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py) + `skills/ouranix_weak/SKILL.md`），零 MCP Schema 负担且内置硬质量门禁；无法执行本地 Python 时再回退 `http://127.0.0.1:7860/mcp?profile=weak`（14 工具）。
 
 ### Q3：没有独立显卡、或者电脑上没装 Node.js 能用吗？
 都可以。硬件渲染（DX12 / Vulkan / Metal）不可用时自动无缝回退至 **CPU Rayon 多线程渲染**；Ouranix Studio 前端采用原生零构建静态资源，**完全离线运行、零 Node.js / npm / Vite 依赖**。

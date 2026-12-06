@@ -13,7 +13,7 @@
 3. [AI 客户端接入配置（MCP / Pure-TCP）](#3-ai-客户端接入配置mcp--pure-tcp)
 4. [11 套官方 Skill 选配与三大按需红线](#4-11-套官方-skill-选配与三大按需红线)
 5. [满血模式（49 工具）核心功能与工作流](#5-满血模式49-工具核心功能与工作流)
-6. [弱模型模式（Weak Mode · Pure-TCP `:7861` / 13 工具 MCP）](#6-弱模型模式weak-mode--pure-tcp-7861--13-工具-mcp)
+6. [弱模型模式（Weak Mode · Pure-TCP `:7861` / 14 工具 MCP）](#6-弱模型模式weak-mode--pure-tcp-7861--14-工具-mcp)
 7. [Ouranix Studio 实时 3D 视口与渲染工坊指南](#7-ouranix-实时-3d-视口与渲染工坊指南)
 8. [导入 / 导出格式与进游戏对照表](#8-导入--导出格式与进游戏对照表)
 9. [高质量提示词写法与避坑指南](#9-高质量提示词写法与避坑指南)
@@ -29,7 +29,7 @@
 | :--- | :--- | :--- | :--- |
 | **完整模式（Full）** | `http://127.0.0.1:7860/mcp`<br>（或 `?profile=full`） | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **49 个原生 MCP 工具**，涵盖宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、词块微扰与 357 微结构库 |
 | **弱模型纯 TCP 模式（Pure-TCP Weak · 推荐）** | `tcp://127.0.0.1:7861`<br>（`ouranix_tcp.py` / `ouranix tcp`） | 轻量/快速/弱推理模型（DeepSeek / Qwen-Flash / GLM / Flash-Lite 等，有 Python 或 Shell 环境） | **零 MCP 协议开销**的原生 NDJSON 长连接；内置 `palette_harmony`、`sculpt_stream`、`soften_edges`、`hall_box` 灰空间、`pipe` 批量管道、`measure_parts`、`txn_mark/revert`、`auto_repair` 与强校验 `assert_craft_pass`；实时同步 Ouranix Studio 视口 |
-| **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **13 个高密度核心工具**（Schema 体积仅 ~9.5 KB，缩减 ~89%），自动注入高细度中性几何默认值与 6 阶段进度教练、`audit_craft` 导出门禁 |
+| **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **14 个高密度核心工具**（含 `ouranix_build_rotated`，Schema 体积仅 ~10.5 KB，缩减 ~88%），自动注入高细度中性几何默认值与 6 阶段进度教练、`audit_craft` 导出门禁 |
 
 > **提示**：无论使用哪种模式，所有体素写入均**实时推送**至同一 Ouranix Studio 视口（`http://127.0.0.1:7860/`），且支持多工作流并行隔离（`?world=<world_id>` 或 TCP 帧 `"world": "<world_id>"`）。
 
@@ -49,7 +49,7 @@ Ouranix 采用静态 CRT 编译、绿色便携打包，无需安装任何运行�
 | 启动目标 | Windows | macOS | 实际执行命令 |
 | :--- | :--- | :--- | :--- |
 | **完整模式**（同时开启 `:7861` Pure-TCP） | 双击 `start_ouranix.bat` | 双击 `start_ouranix.command` | `ouranix serve --port 7860` |
-| **弱模型专用模式**（默认 MCP 为 13 工具 Weak） | 双击 `start_ouranix_weak.bat` | 双击 `start_ouranix_weak.command` | `ouranix serve --port 7860 --tcp-port 7861 --profile weak` |
+| **弱模型专用模式**（默认 MCP 为 14 工具 Weak） | 双击 `start_ouranix_weak.bat` | 双击 `start_ouranix_weak.command` | `ouranix serve --port 7860 --tcp-port 7861 --profile weak` |
 
 启动后自动打开浏览器进入 **Ouranix Studio 3D 视口**：`http://127.0.0.1:7860/`。
 
@@ -92,7 +92,7 @@ ouranix setup [all|claude|codex|cursor|windsurf|gemini|opencode|vscode|cline|cla
 
 先确保已启动 `ouranix serve`（HTTP 端口 `7860`，Pure-TCP 端口 `7861`）。支持在 URL 中按需附加参数：
 - 满血 49 工具：`http://127.0.0.1:7860/mcp`
-- 弱模型 13 工具：`http://127.0.0.1:7860/mcp?profile=weak`
+- 弱模型 14 工具：`http://127.0.0.1:7860/mcp?profile=weak`
 - 指定独立并行世界：`http://127.0.0.1:7860/mcp?world=my_city`（可同时组合 `?profile=weak&world=my_city`）
 - 旧版 SSE 客户端：`http://127.0.0.1:7860/sse`
 
@@ -178,7 +178,7 @@ url = "http://127.0.0.1:7860/mcp"
   }
 }
 ```
-> 若希望该客户端固定使用弱模型 13 工具，在 `args` 中追加 `"--profile", "weak"` 即可。运行 `ouranix setup all` 可随时查看本机真实路径的配置片段。
+> 若希望该客户端固定使用弱模型 14 工具，在 `args` 中追加 `"--profile", "weak"` 即可。运行 `ouranix setup all` 可随时查看本机真实路径的配置片段。
 
 ---
 
@@ -241,7 +241,7 @@ url = "http://127.0.0.1:7860/mcp"
 
 ---
 
-## 6. 弱模型模式（Weak Mode · Pure-TCP `:7861` / 13 工具 MCP）
+## 6. 弱模型模式（Weak Mode · Pure-TCP `:7861` / 14 工具 MCP）
 
 面向快速/弱推理模型（如 DeepSeek、Qwen-Flash、GLM 等）提供的**零硬编码样本、强几何约束、导出门禁**的 **Alive-Silhouette Weak Mode**：
 
@@ -249,9 +249,9 @@ url = "http://127.0.0.1:7860/mcp"
 1. **Pure-TCP 代码优先模式（`127.0.0.1:7861`，强烈推荐）**
    - 只要客户端/Agent 拥有 Python 或 Shell 执行能力，优先使用自带的零依赖标准库 SDK `scripts/ouranix_tcp.py`（`OuranixTCP`）或 `ouranix tcp` CLI。
    - **优势**：零 JSON-RPC / MCP Schema Token 消耗；支持单条 TCP 长连接发送 `pipe` 批量事务、内置 `part_id` 部件台账（自动返回 `top_y` / `roof_y` 锚点防悬空）、`txn_mark` / `txn_revert` 秒级回滚、CIELAB `palette_harmony`、原生 `sculpt_stream` 与 `soften_edges`。
-2. **HTTP MCP 13 工具精简模式（`http://127.0.0.1:7860/mcp?profile=weak`）**
+2. **HTTP MCP 14 工具精简模式（`http://127.0.0.1:7860/mcp?profile=weak`）**
    - 适用于无 Shell 的纯 MCP 聊天客户端（或双击 `start_ouranix_weak.bat` 将默认 `/mcp` 切为 Weak）。
-   - 包含 13 个核心工具：`ouranix_new_world`, `ouranix_list_mod_blocks`, `ouranix_sculpt_terrain`, `ouranix_build_structure`, `ouranix_replace_blocks`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_template`, `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_capture_camera`, `ouranix_export_world`, `ouranix_undo`。
+   - 包含 14 个核心工具：`ouranix_new_world`, `ouranix_list_mod_blocks`, `ouranix_sculpt_terrain`, `ouranix_build_structure`, `ouranix_build_rotated`, `ouranix_replace_blocks`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_template`, `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_capture_camera`, `ouranix_export_world`, `ouranix_undo`。
 
 ### 6.2 Pure-TCP `OuranixTCP` 标准用法与核心 API
 ```python

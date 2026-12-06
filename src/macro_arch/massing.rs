@@ -30,6 +30,7 @@ struct MassWing {
     eave_depth: i32,
     ridge_axis: String,
     corner_lift: f32,
+    yaw: f32,
 }
 
 impl MassWing {
@@ -88,8 +89,122 @@ impl MassWing {
             eave_depth: j_i32(v, "eave_depth", if def_style == "chinese" || def_style == "japanese" { 4 } else { 2 }).clamp(0, 6),
             ridge_axis: j_str(v, "ridge_axis", "auto").to_lowercase(),
             corner_lift: j_f32(v, "corner_lift", if def_profile == "concave_eave" { 2.5 } else { 0.0 }),
+            yaw: j_f32(v, "yaw", 0.0),
         }
     }
+}
+
+/// Rotate all non-air blocks built in `scratch` watertightly around `(cx, base_y, cz)` by `yaw_deg`
+/// into `target` using 5-point XZ supersampling + nearest-90° blockstate orientation transform + terrain grounding.
+fn stamp_rotated_wing(
+    scratch: &World,
+    target: &mut World,
+    pivot: (f32, i32, f32),
+    yaw_deg: f32,
+    ground_block: &str,
+    auto_ground: bool,
+) -> usize {
+    let (cx, base_y, cz) = pivot;
+    let Some(b) = scratch.info().bounds else {
+        return 0;
+    };
+    let (bx0, by0, bz0, bx1, by1, bz1) = (b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z);
+    let sw = (bx1 - bx0 + 1) as usize;
+    let sh = (by1 - by0 + 1) as usize;
+    let sd = (bz1 - bz0 + 1) as usize;
+    if sw * sh * sd == 0 || sw * sh * sd > 1_200_000 {
+        return 0;
+    }
+    let turns_cw = ((yaw_deg / 90.0).round() as i32).rem_euclid(4);
+    let mut src_grid = vec![0u16; sw * sh * sd];
+    let mut rot_map: std::collections::HashMap<u16, u16> = std::collections::HashMap::new();
+    for y in by0..=by1 {
+        for z in bz0..=bz1 {
+            for x in bx0..=bx1 {
+                let id = scratch.get_id(x, y, z);
+                if id != 0 {
+                    let mapped = *rot_map.entry(id).or_insert_with(|| {
+                        let spec = scratch.palette.vis(id).full_spec.clone();
+                        let tr = if turns_cw == 0 {
+                            spec
+                        } else {
+                            crate::import_world::transform_block_spec(&spec, turns_cw, false, false)
+                        };
+                        target.palette.get_or_insert(&tr)
+                    });
+                    let idx = ((y - by0) as usize * sd + (z - bz0) as usize) * sw + (x - bx0) as usize;
+                    src_grid[idx] = mapped;
+                }
+            }
+        }
+    }
+    let rad = yaw_deg.to_radians();
+    let (cy, sy) = (rad.cos(), rad.sin());
+    let mut min_x = f32::MAX;
+    let mut max_x = f32::MIN;
+    let mut min_z = f32::MAX;
+    let mut max_z = f32::MIN;
+    for &lx in &[(bx0 as f32 - cx) - 1.5, (bx1 as f32 - cx) + 1.5] {
+        for &lz in &[(bz0 as f32 - cz) - 1.5, (bz1 as f32 - cz) + 1.5] {
+            let wx = cx + lx * cy + lz * sy;
+            let wz = cz - lx * sy + lz * cy;
+            min_x = min_x.min(wx);
+            max_x = max_x.max(wx);
+            min_z = min_z.min(wz);
+            max_z = max_z.max(wz);
+        }
+    }
+    let ix0 = min_x.floor() as i32;
+    let ix1 = max_x.ceil() as i32;
+    let iz0 = min_z.floor() as i32;
+    let iz1 = max_z.ceil() as i32;
+    let offsets: &[[f32; 2]] = &[[0.0, 0.0], [-0.26, -0.26], [0.26, -0.26], [-0.26, 0.26], [0.26, 0.26]];
+    let mut placed = 0usize;
+    let mut footprint_xz: HashSet<(i32, i32)> = HashSet::new();
+    for wy in by0..=by1 {
+        let sy_i = (wy - by0) as usize;
+        for wz in iz0..=iz1 {
+            for wx in ix0..=ix1 {
+                let mut chosen = 0u16;
+                for &[ox, oz] in offsets {
+                    let dx = (wx as f32 + ox) - cx;
+                    let dz = (wz as f32 + oz) - cz;
+                    let lx = dx * cy - dz * sy;
+                    let lz = dx * sy + dz * cy;
+                    let sx = (lx + cx).round() as i32 - bx0;
+                    let sz = (lz + cz).round() as i32 - bz0;
+                    if sx >= 0 && sz >= 0 && (sx as usize) < sw && (sz as usize) < sd {
+                        let sid = src_grid[(sy_i * sd + sz as usize) * sw + sx as usize];
+                        if sid != 0 {
+                            chosen = sid;
+                            break;
+                        }
+                    }
+                }
+                if chosen != 0 {
+                    target.set_id(wx, wy, wz, chosen);
+                    placed += 1;
+                    if wy <= base_y + 1 {
+                        footprint_xz.insert((wx, wz));
+                    }
+                }
+            }
+        }
+    }
+    if auto_ground {
+        let gid = target.palette.get_or_insert(ground_block);
+        for (wx, wz) in footprint_xz {
+            let gy = terrain_ground_y(target, wx, wz, Some(base_y - 1))
+                .map(|t| t.0)
+                .unwrap_or(base_y - 1);
+            for y in gy.max(base_y - 12)..base_y {
+                if target.get_id(wx, y, wz) == 0 {
+                    target.set_id(wx, y, wz, gid);
+                }
+            }
+        }
+    }
+    placed
 }
 
 /// Full Greybox -> Meso -> Detailed Multi-Wing Macro Massing Compiler!
@@ -185,10 +300,11 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
     // Phase == "meso" | "detailed": Full Grounding + Interior Floors + CGA Facades + Multi-Wing Roof!
     let mut grounding_reports = Vec::new();
     let mut roof_wing_specs: Vec<Value> = Vec::new();
+    let mut rotated_wings_count = 0usize;
 
-    // 1. Ground every solid wing (except elevated bridges) & hollow interior + floor slabs
-    for w in &solid_wings {
-        if auto_ground && w.role != "bridge" {
+    // Helper closure: build a single wing's floors, stairwell, 4 CGA facades, eave collar, and optional tower spire into `dst`
+    let build_wing_body = |dst: &mut World, w: &MassWing, skip_ground: bool| -> Option<Value> {
+        let g_rep = if auto_ground && !skip_ground && w.role != "bridge" {
             let g_args = json!({
                 "x0": w.x0, "z0": w.z0, "x1": w.x1, "z1": w.z1,
                 "floor_y": w.base_y,
@@ -196,8 +312,10 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
                 "style": style,
                 "palette": args.get("palette").cloned().unwrap_or(json!({}))
             });
-            grounding_reports.push(build_site_grounding(world, &g_args));
-        }
+            Some(build_site_grounding(dst, &g_args))
+        } else {
+            None
+        };
 
         // Clear interior air & install walkable story floor slabs + warm ceiling lanterns
         let inset = (w.relief_depth - 1).clamp(1, 4);
@@ -213,25 +331,31 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
             for z in w.z0..=w.z1 {
                 for x in w.x0..=w.x1 {
                     let edge = if along_x { z == w.z0 || z == w.z1 } else { x == w.x0 || x == w.x1 };
-                    put(world, x, w.base_y, z, if edge { &pal.trim } else { &pal.floor });
+                    put(dst, x, w.base_y, z, if edge { &pal.trim } else { &pal.floor });
                     if edge {
-                        put(world, x, w.base_y + 1, z, &wall_for(&pal.trim));
+                        put(dst, x, w.base_y + 1, z, &wall_for(&pal.trim));
                         let u = if along_x { x - w.x0 } else { z - w.z0 };
                         if u % 5 == 0 {
-                            put(world, x, w.base_y + 2, z, &pal.pillar);
-                            put(world, x, w.base_y + 3, z, &pal.light);
+                            put(dst, x, w.base_y + 2, z, &pal.pillar);
+                            put(dst, x, w.base_y + 3, z, &pal.light);
                         }
                     }
-                    // Parabolic arch underside ribs
                     let u = if along_x { x - w.x0 } else { z - w.z0 };
                     let t = ((u as f32 / (span.max(1) as f32)) * 2.0 - 1.0).abs();
                     let arch_drop = (t * t * 5.0).round() as i32;
                     for d_y in 1..=arch_drop {
-                        put(world, x, w.base_y - d_y, z, if edge { &pal.dark_stone } else { &pal.base_stone });
+                        put(dst, x, w.base_y - d_y, z, if edge { &pal.dark_stone } else { &pal.base_stone });
                     }
                 }
             }
-            continue;
+            return g_rep;
+        }
+
+        // Solid ground floor plate under entire wing footprint so rotated/ungrounded scratch wings have clean base floors
+        for z in w.z0..=w.z1 {
+            for x in w.x0..=w.x1 {
+                put(dst, x, w.base_y, z, &pal.floor);
+            }
         }
 
         // Walkable interior floors & vertical staircase core
@@ -241,9 +365,9 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
             for z in iz0..=iz1 {
                 for x in ix0..=ix1 {
                     if is_floor {
-                        put(world, x, y, z, &pal.floor);
+                        put(dst, x, y, z, &pal.floor);
                     } else {
-                        put(world, x, y, z, "air");
+                        put(dst, x, y, z, "air");
                     }
                 }
             }
@@ -253,7 +377,7 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
                 while lx <= ix1 - 2 {
                     let mut lz = iz0 + 3;
                     while lz <= iz1 - 2 {
-                        put(world, lx, y, lz, "lantern[hanging=true]");
+                        put(dst, lx, y, lz, "lantern[hanging=true]");
                         lz += 7;
                     }
                     lx += 7;
@@ -268,15 +392,14 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
             let dirs = [(1, 0, "south"), (0, 1, "west"), (-1, 0, "north"), (0, -1, "east")];
             for step_y in 1..(w.height - 4) {
                 let wy = w.base_y + step_y;
-                put(world, st_cx, wy, st_cz, &pal.pillar);
+                put(dst, st_cx, wy, st_cz, &pal.pillar);
                 let (dx, dz, sf) = dirs[(step_y as usize) % 4];
-                // Clear 3-block headroom above each stair tread
                 for hy in 0..=3 {
                     if wy + hy < w.base_y + w.height - 1 {
-                        put(world, st_cx + dx, wy + hy, st_cz + dz, "air");
+                        put(dst, st_cx + dx, wy + hy, st_cz + dz, "air");
                     }
                 }
-                put(world, st_cx + dx, wy, st_cz + dz, &stair_for(&pal.trim, sf, "bottom"));
+                put(dst, st_cx + dx, wy, st_cz + dz, &stair_for(&pal.trim, sf, "bottom"));
             }
         }
 
@@ -297,38 +420,99 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
             fa["bay_rhythm"] = json!(w.bay_rhythm);
             fa["style"] = json!(style);
             fa["ground_portal"] = json!(w.role == "main" || w.role == "tower");
+            fa["miter_corners"] = json!(true);
             if let Some(p) = args.get("palette") {
                 fa["palette"] = p.clone();
             }
-            build_cga_facade(world, &fa);
+            build_cga_facade(dst, &fa);
         }
 
-        // 3. Tower spire crown OR register wing for unified Multi-Wing Valley Roof!
+        // Seal perimeter wall-to-eave collar ring at y = w.base_y + w.height - 1 across recessed relief depth
+        // so deep CGA relief pockets never leave horizontal wall-to-roof air slits!
+        let collar_y = w.base_y + w.height - 1;
+        for z in w.z0..=w.z1 {
+            for x in w.x0..=w.x1 {
+                if (x < ix0 || x > ix1 || z < iz0 || z > iz1)
+                    && dst.get_id(x, collar_y, z) == 0
+                {
+                    put(dst, x, collar_y, z, &pal.cornice);
+                }
+            }
+        }
+
+        // 3. Tower spire crown (with full square-to-circle watertight corner deck!)
         if w.role == "tower" {
             let eave_y = w.base_y + w.height;
             let cx = (w.x0 + w.x1) / 2;
             let cz = (w.z0 + w.z1) / 2;
             let r_max = ((w.x1 - w.x0 + 1).min(w.z1 - w.z0 + 1) as f32 * 0.5 + 1.0).max(3.0);
+            // Close the full square tower ceiling deck at `eave_y` so the 4 square corners outside the circular
+            // spire cone NEVER leave gaping open-sky holes straight down into the stairwell!
+            for z in w.z0..=w.z1 {
+                for x in w.x0..=w.x1 {
+                    let on_edge = x == w.x0 || x == w.x1 || z == w.z0 || z == w.z1;
+                    put(dst, x, eave_y, z, if on_edge { &pal.trim } else { &pal.soffit });
+                }
+            }
             let spire_h = (r_max * 2.8).round() as i32;
             for sy in 0..=spire_h {
                 let t = sy as f32 / (spire_h.max(1) as f32);
+                let t_next = ((sy + 1).min(spire_h) as f32) / (spire_h.max(1) as f32);
                 let r_cur = r_max * (1.0 - t).powf(1.25);
-                let ri = r_cur.ceil() as i32;
+                let r_next = if sy == spire_h { 0.0 } else { r_max * (1.0 - t_next).powf(1.25) };
+                let inner_r = if sy == spire_h { 0.0 } else { (r_cur - 1.4).min(r_next - 0.5).max(0.0) };
+                let ri = (r_cur + 0.35).ceil() as i32;
                 for dz in -ri..=ri {
                     for dx in -ri..=ri {
                         let dist = (dx as f32).hypot(dz as f32);
-                        if dist <= r_cur + 0.35 && dist >= (r_cur - 1.4).max(0.0) {
+                        if dist <= r_cur + 0.35 && dist >= inner_r {
                             let is_rib = dx == 0 || dz == 0 || dx.abs() == dz.abs();
-                            put(world, cx + dx, eave_y + sy, cz + dz, if is_rib { &pal.ridge } else { &pal.roof });
+                            put(dst, cx + dx, eave_y + sy, cz + dz, if is_rib { &pal.ridge } else { &pal.roof });
                         }
                     }
                 }
             }
             // Finial needle
             for fy in 1..=5 {
-                put(world, cx, eave_y + spire_h + fy, cz, if fy <= 2 { &pal.ridge } else { "lightning_rod" });
+                put(dst, cx, eave_y + spire_h + fy, cz, if fy <= 2 { &pal.ridge } else { "lightning_rod" });
             }
-        } else {
+        }
+        g_rep
+    };
+
+    // 1. Build every solid wing (axis-aligned directly into `world`; oblique `yaw != 0` via scratch + watertight rotation!)
+    let mut axis_wings: Vec<&MassWing> = Vec::new();
+    for w in &solid_wings {
+        if w.yaw.abs() >= 1.0 {
+            let mut scratch = world.new_scratch_from();
+            let _ = build_wing_body(&mut scratch, w, true);
+            if w.role != "tower" && w.role != "bridge" {
+                let single_roof = json!({
+                    "style": style,
+                    "wings": [{
+                        "x0": w.x0, "z0": w.z0, "x1": w.x1, "z1": w.z1,
+                        "eave_y": w.base_y + w.height,
+                        "ridge_axis": w.ridge_axis,
+                        "pitch_deg": w.roof_pitch_deg,
+                        "profile": w.roof_profile,
+                        "overhang": w.eave_depth,
+                        "corner_lift": w.corner_lift,
+                        "dormer_every": if phase == "detailed" { 10 } else { 0 }
+                    }],
+                    "palette": args.get("palette").cloned().unwrap_or(json!({}))
+                });
+                let _ = build_multi_wing_roof(&mut scratch, &single_roof);
+            }
+            let wcx = (w.x0 + w.x1) as f32 * 0.5;
+            let wcz = (w.z0 + w.z1) as f32 * 0.5;
+            let _ = stamp_rotated_wing(&scratch, world, (wcx, w.base_y, wcz), w.yaw, &pal.base_stone, auto_ground && w.role != "bridge");
+            rotated_wings_count += 1;
+            continue;
+        }
+        if let Some(gr) = build_wing_body(world, w, false) {
+            grounding_reports.push(gr);
+        }
+        if w.role != "tower" && w.role != "bridge" {
             roof_wing_specs.push(json!({
                 "x0": w.x0, "z0": w.z0, "x1": w.x1, "z1": w.z1,
                 "eave_y": w.base_y + w.height,
@@ -340,13 +524,14 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
                 "dormer_every": if phase == "detailed" { 10 } else { 0 }
             }));
         }
+        axis_wings.push(w);
     }
 
-    // 4. Open interior passages where two solid wings intersect (so L/T/U/Cross halls flow cleanly!)
-    for i in 0..solid_wings.len() {
-        for j in (i + 1)..solid_wings.len() {
-            let a = solid_wings[i];
-            let b = solid_wings[j];
+    // 4. Open interior passages where two axis-aligned solid wings intersect (so L/T/U/Cross halls flow cleanly!)
+    for i in 0..axis_wings.len() {
+        for j in (i + 1)..axis_wings.len() {
+            let a = axis_wings[i];
+            let b = axis_wings[j];
             if a.role == "bridge" || b.role == "bridge" {
                 continue;
             }
@@ -421,6 +606,7 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
         "style": style,
         "wing_ids": wing_ids,
         "wings_built": solid_wings.len(),
+        "rotated_wings": rotated_wings_count,
         "courtyards_landscaped": voids.len(),
         "grounding": grounding_reports,
         "unified_roof": roof_report
@@ -454,6 +640,8 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
     let (pd_min, pd_max) = parse_range("parcel_depth_range", 8, 13);
     let (fl_min, fl_max) = parse_range("floors_range", 2, 4);
     let alley_prob = j_f32(args, "courtyard_gap_prob", 0.16).clamp(0.0, 0.45);
+    let yaw_jitter_deg = j_f32(args, "yaw_jitter_deg", 6.0).clamp(0.0, 22.0);
+    let setback_jitter = j_f32(args, "setback_jitter", 1.5).clamp(0.0, 4.0);
 
     // Parse road centerline polyline
     let mut pts: Vec<(f32, f32)> = Vec::new();
@@ -470,7 +658,13 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
     if pts.len() < 2 {
         let cx = j_i32(args, "cx", 0) as f32;
         let cz = j_i32(args, "cz", 0) as f32;
-        pts = vec![(cx - 32.0, cz), (cx, cz + 6.0), (cx + 32.0, cz - 4.0)];
+        // Authentic organic S-curve street centerline (breaks sterile 0°/90° grid alignment by default!)
+        pts = vec![
+            (cx - 34.0, cz - 8.0),
+            (cx - 10.0, cz + 10.0),
+            (cx + 12.0, cz - 8.0),
+            (cx + 34.0, cz + 6.0),
+        ];
     }
 
     // Resample polyline at 1-block arc-length steps
@@ -595,13 +789,17 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
             let floor_h = 4;
             let wall_h = floors * floor_h;
 
-            // Anchor at midpoint of this parcel along the curved road!
+            // Anchor at midpoint of this parcel along the curved road, adding controlled organic yaw & setback entropy!
             let mid_i = (s_idx + (pw as usize) / 2).min(road_len - 1);
-            let (rx, rz, tx, tz) = samples[mid_i];
+            let (rx, rz, raw_tx, raw_tz) = samples[mid_i];
+            let jitter_rad = ((rng.next_f32() * 2.0 - 1.0) * yaw_jitter_deg).to_radians();
+            let (jc, js) = (jitter_rad.cos(), jitter_rad.sin());
+            let tx = raw_tx * jc - raw_tz * js;
+            let tz = raw_tx * js + raw_tz * jc;
             let nx = -tz * side_sign;
             let nz = tx * side_sign;
 
-            let front_off = half_rw + 1.0;
+            let front_off = half_rw + 1.0 + rng.next_f32() * setback_jitter;
             let pcx = rx + nx * (front_off + pd as f32 * 0.5);
             let pcz = rz + nz * (front_off + pd as f32 * 0.5);
 

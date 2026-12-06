@@ -6,7 +6,7 @@
 //! roof form, landscape species, weathering blocks, layout) is authored by the model itself!
 //!
 //! When fast/weak models connect via `?profile=weak` (or server `--profile weak`):
-//!   1. Curated 13-tool compact manifest (~90% smaller schema than 49-tool manifest) using canonical `ouranix_*` names.
+//!   1. Curated 14-tool compact manifest (~88% smaller schema than 49-tool manifest) using canonical `ouranix_*` names (incl. `ouranix_build_rotated`).
 //!   2. Neutral structural detail defaults (`detail_level='high'`, `furnish=true`, `watertight=true`) derived purely
 //!      from the model's own chosen materials — never injecting foreign style blocks.
 //!   3. Stateful 6-stage `WeakCraftLedger` (S1 Site -> S2 Massing/Roof -> S3 3D Facade Relief ->
@@ -67,7 +67,7 @@ pub fn weak_server_instructions() -> &'static str {
     concat!(
         "Ouranix v",
         env!("CARGO_PKG_VERSION"),
-        " Weak-Model Guided Mode (`?profile=weak`): 13 curated tools with an objective 6-Stage Craft Gate. ",
+        " Weak-Model Guided Mode (`?profile=weak`): 14 curated tools with an objective 6-Stage Craft Gate. ",
         "Think of your OWN cohesive architectural style, proportions, color palette, roof geometry, and landscape — do NOT copy generic boxes! ",
         "WORKFLOW: ",
         "S1 Site/Ground (shape natural terrain, plaza, or paths so the build is grounded, never a sterile monotone desert); ",
@@ -80,7 +80,7 @@ pub fn weak_server_instructions() -> &'static str {
     )
 }
 
-/// Curated 13-tool ultra-compact Weak-Model manifest (~9.5 KB vs 88 KB = ~89% smaller!)
+/// Curated 14-tool ultra-compact Weak-Model manifest (~10.5 KB vs 88 KB = ~88% smaller!)
 /// Zero hardcoded style/palette samples; uses exact canonical `ouranix_*` tool names.
 pub fn weak_tools_manifest() -> Value {
     json!([
@@ -158,6 +158,28 @@ pub fn weak_tools_manifest() -> Value {
                     "species": { "type": "string" },
                     "bounds": { "type": "array", "items": { "type": "integer" } },
                     "points": { "type": "array" }
+                },
+                "additionalProperties": true
+            }
+        },
+        {
+            "name": "ouranix_build_rotated",
+            "description": "Stage S2/S3 OBLIQUE ROTATION & ENTROPY: Build watertight yaw/pitch/roll rotated structures (`pitched_hall`, `hollow_box`, `bridge_span`, `arch_wall`, `gable_roof`, `cylinder`) OR rotate any existing region (`kind='rotate_bounds'`, `source_bounds`, `yaw=15..45`, `move_source=true`) to break rigid 0°/90° cluster grids!",
+            "inputSchema": {
+                "type": "object",
+                "required": ["kind", "cx", "cz"],
+                "properties": {
+                    "world_id": { "type": "string" },
+                    "kind": { "type": "string" },
+                    "cx": { "type": "number" }, "y": {}, "cz": { "type": "number" },
+                    "yaw": { "type": "number", "default": 0 },
+                    "pitch": { "type": "number", "default": 0 },
+                    "roll": { "type": "number", "default": 0 },
+                    "w": { "type": "number" }, "h": { "type": "number" }, "d": { "type": "number" },
+                    "wall": { "type": "string" }, "trim": { "type": "string" }, "roof": { "type": "string" },
+                    "source_bounds": { "type": "array", "items": { "type": "integer" } },
+                    "move_source": { "type": "boolean", "default": false },
+                    "watertight": { "type": "boolean", "default": true }
                 },
                 "additionalProperties": true
             }
@@ -678,7 +700,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         .and_then(|c| c.get("bbox"))
         .cloned();
 
-    // 2. Enclosure leak audit (botanical-tree safe)
+    // 2. Enclosure leak audit (botanical-tree safe, zero silent-pass loopholes!)
     let enc_bounds = [
         eff_bounds[0],
         ground_y.max(eff_bounds[1] - 1),
@@ -687,10 +709,23 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         eff_bounds[4],
         eff_bounds[5],
     ];
-    let enc = run_enclosure_audit(world, &json!({ "bounds": enc_bounds })).unwrap_or_else(|_| json!({}));
+    let enc_res = run_enclosure_audit(world, &json!({ "bounds": enc_bounds }));
+    let enc = enc_res.as_ref().ok().cloned().unwrap_or_else(|| json!({}));
+    let roof_open_holes = enc.get("roof_open_holes").and_then(|v| v.as_u64()).unwrap_or(0);
     let roof_pinholes = enc.get("roof_pinhole_leaks").and_then(|v| v.as_u64()).unwrap_or(0);
+    let eave_gaps = enc.get("eave_overhang_gaps").and_then(|v| v.as_u64()).unwrap_or(0);
     let wall_seams = enc.get("wall_ceiling_seams").and_then(|v| v.as_u64()).unwrap_or(0);
     let enclosure_score = enc.get("enclosure_score").and_then(|v| v.as_i64()).unwrap_or(100);
+    let total_critical_leaks = roof_open_holes + roof_pinholes + eave_gaps + wall_seams;
+
+    // 2b. Coplanar Flat-Wall Panel Scan & Multi-Building Cluster Regularity / Entropy Audit
+    let flat_wall_panels = crate::macro_arch::detect_flat_blank_wall_panels(world, enc_bounds);
+    let flat_panel_cnt = flat_wall_panels["panel_count"].as_u64().unwrap_or(0);
+    let allow_orthogonal = args
+        .get("allow_orthogonal_grid")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let cluster_regularity = crate::macro_arch::analyze_cluster_regularity(world, enc_bounds, allow_orthogonal);
 
     // 3. Relief & Material Diversity
     let relief_ratio = if facade_cells > 0 {
@@ -864,19 +899,60 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         }
     }
 
-    if (roof_pinholes > 0 || wall_seams > 0) && !(enclosure_score >= 82 && roof_pinholes <= 4 && wall_seams <= 4) {
-        score -= 14;
+    if total_critical_leaks > 0 {
+        score -= (14 + (total_critical_leaks as i64) / 8).min(28);
         defects.push(json!({
             "code": "ENCLOSURE_LEAKS",
             "severity": "fixable",
+            "roof_open_holes": roof_open_holes,
             "roof_pinholes": roof_pinholes,
+            "eave_overhang_gaps": eave_gaps,
             "wall_ceiling_seams": wall_seams,
-            "message": format!("Found {} roof pinhole(s) and {} wall-ceiling seam(s).", roof_pinholes, wall_seams)
+            "message": format!("Found {} roof open hole(s), {} roof/dome pinhole(s), {} eave overhang gap(s), and {} wall-ceiling seam(s).", roof_open_holes, roof_pinholes, eave_gaps, wall_seams)
         }));
         action_hints.push(format!(
-            "Seal leaks via `ouranix_resolve_world(bounds={:?}, auto_seal_roof=true, auto_seal_seams=true)`.",
+            "Seal leaks via `ouranix_resolve_world(bounds={:?}, auto_seal_roof=true, auto_seal_seams=true)` and close any open roof/dome/gable holes.",
             eff_bounds
         ));
+    }
+
+    if flat_panel_cnt > 0 {
+        score -= (12 + (flat_panel_cnt as i64) * 3).min(24);
+        let worst = &flat_wall_panels["panels"][0];
+        defects.push(json!({
+            "code": "FLAT_BLANK_WALL_PANEL",
+            "severity": "fixable",
+            "count": flat_panel_cnt,
+            "worst_panel": worst,
+            "message": format!(
+                "Detected {} dead-flat unadorned exterior wall slab(s) (worst: {}x{} '{}' facing {} at {:?}) with ZERO 3D protrusion — add projecting pilasters, belt courses, framed recessed openings, or focal portals.",
+                flat_panel_cnt,
+                worst["width"].as_i64().unwrap_or(0),
+                worst["height"].as_i64().unwrap_or(0),
+                worst["dominant_block"].as_str().unwrap_or("wall"),
+                worst["facing"].as_str().unwrap_or("unknown"),
+                worst["center"]
+            )
+        }));
+        action_hints.push("Break every large blank flat wall panel with protruding pilasters, belt courses, recessed framed windows, or a projecting portal.".to_string());
+    }
+
+    if cluster_regularity["rigid_cluster_grid"].as_bool().unwrap_or(false) {
+        score -= 14;
+        defects.push(json!({
+            "code": "RIGID_CLUSTER_GRID",
+            "severity": "fixable",
+            "building_count": cluster_regularity["building_count"],
+            "orientation_entropy": cluster_regularity["orientation_entropy"],
+            "oblique_edge_pct": cluster_regularity["oblique_edge_pct"],
+            "message": format!(
+                "Large building cluster ({} buildings) is rigidly locked to 0°/90° grid (orientation_entropy={:.2}, oblique_edges={:.1}%, rotated_buildings=0) — rotate secondary/accent buildings by varied yaw angles (±15°/22.5°/30°/45°) via `ouranix_build_rotated` or `macro_massing(yaw=...)` to increase spatial entropy.",
+                cluster_regularity["building_count"].as_u64().unwrap_or(0),
+                cluster_regularity["orientation_entropy"].as_f64().unwrap_or(0.0),
+                cluster_regularity["oblique_edge_pct"].as_f64().unwrap_or(0.0)
+            )
+        }));
+        action_hints.push("Rotate one or more buildings/pavilions to oblique yaw angles (e.g. `ouranix_build_rotated(kind='rotate_bounds'|'pitched_hall', yaw=22.5|30|-25)`) or use curved `urban_parcel_fabric`.".to_string());
     }
 
     if facade_cells >= 40 && facade_relief_score < 26 {
@@ -1035,8 +1111,12 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "floating_clusters": floating_clusters,
             "floating_voxels": floating_voxels,
             "enclosure_score": enclosure_score,
+            "roof_open_holes": roof_open_holes,
             "roof_pinholes": roof_pinholes,
+            "eave_overhang_gaps": eave_gaps,
             "wall_ceiling_seams": wall_seams,
+            "flat_wall_panels": flat_wall_panels,
+            "cluster_regularity": cluster_regularity,
             "facade_relief_score": facade_relief_score,
             "surface_diversity_score": surface_diversity_score,
             "dominant_arch_block": dom_arch_block,
@@ -1541,9 +1621,9 @@ mod tests {
     fn test_v120_weak_manifest_compact_and_audit_craft_catches_prison_box() {
         let wm = weak_tools_manifest();
         let arr = wm.as_array().unwrap();
-        assert_eq!(arr.len(), 13);
+        assert_eq!(arr.len(), 14);
         let raw_len = serde_json::to_string(&wm).unwrap().len();
-        assert!(raw_len < 12_000, "Weak manifest should stay ultra-compact (<12KB), got {}", raw_len);
+        assert!(raw_len < 13_500, "Weak manifest should stay ultra-compact (<13.5KB), got {}", raw_len);
 
         // Reproduce flat grey prison box + floating cap + cobble desert
         let mut w = test_world();

@@ -106,7 +106,68 @@
 
         let good_audit = run_macro_audit(&w3, &json!({"bounds": [-30, 65, -24, 30, 128, 30]})).unwrap();
         let good_score = good_audit["macro_score"].as_i64().unwrap();
+        assert_eq!(
+            good_audit["enclosure_passed"], true,
+            "Macro massing tower + multi-wing roof must pass airtightness cleanly with 0 tower corner holes! Got: {}",
+            good_audit["enclosure_audit"]
+        );
         assert!(good_score >= 85, "Meso/Detailed multi-wing complex should score >=85, got {} (audit={})", good_score, good_audit);
+    }
+
+    #[test]
+    fn test_flat_blank_wall_panel_and_cluster_regularity_entropy_audit() {
+        // 1. Reproduce rigid 2x2 axis-aligned city cluster with an interior 14x10 blank flat sandstone wall!
+        let mut w = make_sloped_world(0.0);
+        let sand = w.palette.get_or_insert("smooth_sandstone");
+        let roof = w.palette.get_or_insert("deepslate_tiles");
+        for &(cx, cz) in &[(-24, -20), (24, -20), (-24, 20), (24, 20)] {
+            for y in 65..=76 {
+                for z in (cz - 7)..=(cz + 7) {
+                    for x in (cx - 8)..=(cx + 8) {
+                        let on_shell = x == cx - 8 || x == cx + 8 || z == cz - 7 || z == cz + 7 || y == 76;
+                        if on_shell {
+                            w.set_id(x, y, z, if y == 76 { roof } else { sand });
+                        }
+                    }
+                }
+            }
+        }
+        let fwp = detect_flat_blank_wall_panels(&w, [-40, 64, -36, 40, 80, 36]);
+        assert!(
+            fwp["panel_count"].as_u64().unwrap() >= 4,
+            "Must catch blank flat exterior wall panels across all buildings inside cluster: {}",
+            fwp
+        );
+        let reg_bad = analyze_cluster_regularity(&w, [-40, 64, -36, 40, 80, 36], false);
+        assert_eq!(reg_bad["building_count"].as_u64().unwrap(), 4);
+        assert_eq!(reg_bad["rigid_cluster_grid"], true, "100% 0/90° 2x2 box cluster must trigger RIGID_CLUSTER_GRID: {}", reg_bad);
+        assert_eq!(reg_bad["cloned_cluster_masses"], true, "4 identical boxes must trigger CLONED_CLUSTER_MASSES: {}", reg_bad);
+
+        // 2. Now rotate 2 buildings obliquely via `macro_massing(yaw=...)` + vary heights -> cluster entropy passes!
+        let mut w_rot = make_sloped_world(0.0);
+        let res = build_macro_massing(&mut w_rot, &json!({
+            "phase": "detailed",
+            "style": "gothic",
+            "base_y": 65,
+            "wings": [
+                {"id":"main","cx":-22,"cz":-16,"w":22,"d":14,"floors":3,"role":"main","yaw":0},
+                {"id":"east_pav","cx":20,"cz":-12,"w":18,"d":12,"floors":2,"role":"wing","yaw":28},
+                {"id":"south_hall","cx":-16,"cz":22,"w":20,"d":12,"floors":2,"role":"wing","yaw":-24},
+                {"id":"watch","cx":22,"cz":20,"w":12,"d":12,"floors":5,"role":"tower","yaw":35}
+            ]
+        }));
+        assert_eq!(res["rotated_wings"].as_u64().unwrap(), 3);
+        let reg_good = analyze_cluster_regularity(&w_rot, [-44, 64, -40, 44, 120, 44], false);
+        assert!(
+            reg_good["rotated_buildings_count"].as_u64().unwrap() >= 2,
+            "Rotated wings must be recognized as non-orthogonal buildings: {}",
+            reg_good
+        );
+        assert_eq!(
+            reg_good["rigid_cluster_grid"], false,
+            "Oblique rotated multi-building cluster must pass RIGID_CLUSTER_GRID: {}",
+            reg_good
+        );
     }
 
     #[test]

@@ -644,16 +644,45 @@ pub fn op_inspect_region(
                                         "torch" | "soul_torch" | "redstone_torch" | "flower_pot" | "cake"
                                             | "lectern" | "campfire" | "soul_campfire" | "brewing_stand"
                                             | "rail" | "powered_rail" | "detector_rail" | "activator_rail"
+                                            | "candle" | "decorated_pot"
                                     ) || base.starts_with("potted_")
                                         || base.ends_with("_carpet")
                                         || base.ends_with("_pressure_plate")
                                         || base.ends_with("_candle"));
+                                let low_gap_support_reason = |world: &World, x: i32, y: i32, z: i32| -> Option<&'static str> {
+                                    let bid = world.get_id(x, y, z);
+                                    if bid == 0 {
+                                        return None;
+                                    }
+                                    match world.palette.vis(bid).shape {
+                                        crate::palette::BlockShape::SlabBottom => {
+                                            Some("floating 0.5 blocks above bottom slab — change support slab to [type=top] or full block")
+                                        }
+                                        crate::palette::BlockShape::Trapdoor { open: false, top: false, .. } => {
+                                            Some("floating ~0.81 blocks above bottom trapdoor — change support trapdoor to [half=top] or full block")
+                                        }
+                                        crate::palette::BlockShape::Stair { top: false, .. } => {
+                                            Some("floating over lower half of upright stair — change support stair to [half=top] or full block")
+                                        }
+                                        _ => None,
+                                    }
+                                };
                                 if is_floor_decor && is_air_or_water(world, wx, wy - 1, wz) {
                                     if unsupported_decor.len() < MAX_PER_CAT {
                                         unsupported_decor.push(serde_json::json!({
                                             "pos": [wx, wy, wz],
                                             "block": spec,
                                             "reason": "floor decor resting on air/water"
+                                        }));
+                                    }
+                                } else if is_floor_decor
+                                    && let Some(gap_reason) = low_gap_support_reason(world, wx, wy - 1, wz)
+                                {
+                                    if unsupported_decor.len() < MAX_PER_CAT {
+                                        unsupported_decor.push(serde_json::json!({
+                                            "pos": [wx, wy, wz],
+                                            "block": spec,
+                                            "reason": gap_reason
                                         }));
                                     }
                                 } else if base == "lantern" || base == "soul_lantern" || base == "copper_lantern" || base.ends_with("_lantern") {
@@ -674,6 +703,16 @@ pub fn op_inspect_region(
                                                 "reason": "standing lantern has air below (set hanging=true or place support)"
                                             }));
                                         }
+                                    else if !hanging
+                                        && let Some(gap_reason) = low_gap_support_reason(world, wx, wy - 1, wz)
+                                        && unsupported_decor.len() < MAX_PER_CAT
+                                    {
+                                        unsupported_decor.push(serde_json::json!({
+                                            "pos": [wx, wy, wz],
+                                            "block": spec,
+                                            "reason": gap_reason
+                                        }));
+                                    }
                                 } else if base.ends_with("_hanging_sign") && !base.ends_with("_wall_hanging_sign") {
                                     if is_air_or_water(world, wx, wy + 1, wz) && unsupported_decor.len() < MAX_PER_CAT {
                                         unsupported_decor.push(serde_json::json!({
@@ -1303,4 +1342,62 @@ pub fn op_survey_map(world: &World, args: &Value) -> Result<Value, String> {
         "elapsed_ms": t0.elapsed().as_millis() as u64
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::palette::BlockShape;
+    use serde_json::json;
+
+    #[test]
+    fn test_slab_half_canonicalization_and_audit_micro_floating_decor_on_bottom_slab() {
+        let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        w.reset("test_slab_micro".into(), -16, 255);
+
+        // 1. Verify palette canonicalizes `*_slab[half=top]` -> `type=top` (SlabTop), while bare slab -> SlabBottom
+        let bot_id = w.palette.get_or_insert("mangrove_slab");
+        let top_alias_id = w.palette.get_or_insert("mangrove_slab[half=top]");
+        let top_canon_id = w.palette.get_or_insert("mangrove_slab[type=top]");
+        assert_eq!(w.palette.vis(bot_id).shape, BlockShape::SlabBottom);
+        assert_eq!(w.palette.vis(top_alias_id).shape, BlockShape::SlabTop);
+        assert_eq!(top_alias_id, top_canon_id, "mangrove_slab[half=top] must canonicalize to mangrove_slab[type=top]");
+        assert_eq!(w.palette.vis(top_alias_id).full_spec, "minecraft:mangrove_slab[type=top]");
+
+        // 2. Floor at y=64; table with bottom slab at (0,65,0) and top slab at (2,65,0)
+        let planks = w.palette.get_or_insert("oak_planks");
+        for z in -2..=2 {
+            for x in -2..=4 {
+                w.set_id(x, 64, z, planks);
+            }
+        }
+        let candle = w.palette.get_or_insert("white_candle[candles=3,lit=true]");
+        let pot = w.palette.get_or_insert("flower_pot");
+
+        w.set_id(0, 65, 0, bot_id);
+        w.set_id(0, 66, 0, candle); // floating 0.5 blocks above bottom slab!
+        w.set_id(1, 65, 0, bot_id);
+        w.set_id(1, 66, 0, pot); // floating 0.5 blocks above bottom slab!
+        w.set_id(2, 65, 0, top_canon_id);
+        w.set_id(2, 66, 0, candle); // flush on top slab -> valid!
+        w.set_id(3, 65, 0, top_canon_id);
+        w.set_id(3, 66, 0, pot); // flush on top slab -> valid!
+
+        let (rep, _) = op_inspect_region(
+            &mut w,
+            &json!({"mode": "audit_micro", "bounds": [-2, 64, -2, 4, 68, 2]}),
+        )
+        .unwrap();
+        let bad = rep["unsupported_decor"].as_array().unwrap();
+        assert_eq!(
+            bad.len(),
+            2,
+            "Exactly the 2 decor blocks above SlabBottom must be flagged (top slabs must pass): {}",
+            rep
+        );
+        assert!(bad.iter().any(|e| e["pos"] == json!([0, 66, 0])));
+        assert!(bad.iter().any(|e| e["pos"] == json!([1, 66, 0])));
+    }
+}
+
 

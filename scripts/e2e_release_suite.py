@@ -1449,7 +1449,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.3.1", port: int =
         wk_tl = mcp_weak("tools/list", {}, 901)
         wk_tools = wk_tl["result"]["tools"]
         wk_chars = len(json.dumps(wk_tl, ensure_ascii=False))
-        assert len(wk_tools) == 13 and wk_chars < 12500, f"Expected 13 compact weak tools <12500 chars, got {len(wk_tools)} ({wk_chars})"
+        assert len(wk_tools) == 14 and wk_chars < 12500, f"Expected 14 compact weak tools <12500 chars, got {len(wk_tools)} ({wk_chars})"
 
         # Flat grey box MUST be blocked on export in ?profile=weak!
         mcp_weak("tools/call", {"name": "ouranix_fill_box", "arguments": {"world_id": "wf-v120-bad", "x0": -6, "y0": 64, "z0": -6, "x1": 6, "y1": 74, "z1": 6, "block": "stone_bricks", "hollow": True}}, 902)
@@ -1471,7 +1471,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.3.1", port: int =
         assert craft_j["verdict"] == "PASS", f"6-stage weak build must PASS audit_craft: {craft_j}"
         r_ok_exp = mcp_weak("tools/call", {"name": "ouranix_export_world", "arguments": {"world_id": "wf-v120-ok", "format": "litematic", "name": "weak_smoke_ok"}}, 912)
         assert "INCOMPLETE_CRAFT" not in r_ok_exp["result"]["content"][0]["text"], f"Weak export should pass after 6 stages: {r_ok_exp}"
-        print(f"  [PRO v1.2.2 WEAK-MODE HTTP AUDIT] PASS! ?profile=weak (13 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({craft_j['craft_score']}/{craft_j['craft_grade']}) verified!")
+        print(f"  [PRO v1.2.2 WEAK-MODE HTTP AUDIT] PASS! ?profile=weak (14 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({craft_j['craft_score']}/{craft_j['craft_grade']}) verified!")
 
         # ── Pro v1.2.2 Native Pure-TCP Weak-Mode Socket (`127.0.0.1:<tcp_port>`, NDJSON, Zero MCP) Verification ──
         with socket.create_connection(("127.0.0.1", tcp_port), timeout=15) as ts:

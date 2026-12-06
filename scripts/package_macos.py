@@ -116,7 +116,7 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
         assert len(tools_res["result"]["tools"]) == 49, f"Expected 49 MCP tools, got {len(tools_res['result']['tools'])}"
 
         weak_tools_res = mcp_call({"jsonrpc": "2.0", "id": 30, "method": "tools/list", "params": {}}, q="?profile=weak")
-        assert len(weak_tools_res["result"]["tools"]) == 13, f"Expected 13 Weak Mode tools, got {len(weak_tools_res['result']['tools'])}"
+        assert len(weak_tools_res["result"]["tools"]) == 14, f"Expected 14 Weak Mode tools, got {len(weak_tools_res['result']['tools'])}"
         mcp_call({"jsonrpc": "2.0", "id": 31, "method": "tools/call", "params": {"name": "ouranix_fill_box", "arguments": {"world_id": "mac_wk", "x0": -4, "y0": 64, "z0": -4, "x1": 4, "y1": 72, "z1": 4, "block": "stone_bricks", "hollow": True}}}, q="?profile=weak")
         blk_res = mcp_call({"jsonrpc": "2.0", "id": 32, "method": "tools/call", "params": {"name": "ouranix_export_world", "arguments": {"world_id": "mac_wk", "format": "litematic", "name": "blocked"}}}, q="?profile=weak")
         assert "INCOMPLETE_CRAFT" in blk_res["result"]["content"][0]["text"], f"Weak Mode gate should block flat box export: {blk_res}"
@@ -157,7 +157,7 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
         assert os.path.isfile(audit_p) and os.path.getsize(audit_p) > 0, (
             f"Expected non-empty audit.jsonl during macOS smoke test at {audit_p}"
         )
-        print(f"  [MACOS SMOKE TEST] PASS! Universal Metal binary + v{expected_ver} Pure-TCP Weak Engine (:{tcp_port}) + HTTP ?profile=weak (13 tools) + 6 Starter Seeds + 49 MCP tools verified!")
+        print(f"  [MACOS SMOKE TEST] PASS! Universal Metal binary + v{expected_ver} Pure-TCP Weak Engine (:{tcp_port}) + HTTP ?profile=weak (14 tools) + 6 Starter Seeds + 49 MCP tools verified!")
     finally:
         proc.terminate()
         try:

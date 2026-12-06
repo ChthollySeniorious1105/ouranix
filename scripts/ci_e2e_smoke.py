@@ -7,7 +7,7 @@ Runs against the freshly built `ouranix` binary on both Windows and macOS in Git
   2. Verifies HTTP Studio (`/`), Ore UI Manual (`/manual`), external JS modules (`/js/ui_bindings.js`,
      `/js/manual.js`, `/js/client_jar_modal.js`, `/js/studio.js`), and strict zero-`'unsafe-inline'` `script-src` CSP.
   3. Verifies `/api/info` reports `atlas.is_fallback == true` and `audit.write_failures == 0`.
-  4. Verifies MCP Streamable HTTP (`49` full tools vs `13` `?profile=weak` tools).
+  4. Verifies MCP Streamable HTTP (`49` full tools vs `14` `?profile=weak` tools).
   5. Executes the exact README 3-minute Pure-TCP quickstart build (`hall_box` + `parametric_roof` + trees),
      asserts `assert_craft_pass()`, and exports a valid `.litematic` file.
   6. Verifies structured `audit.jsonl` recorded the live tool calls with non-zero bytes.
@@ -145,7 +145,7 @@ def main() -> int:
             assert info["atlas"]["is_fallback"] is True, f"Expected clean-room fallback: {info['atlas']}"
             assert info["audit"]["write_failures"] == 0, f"Expected 0 audit failures: {info['audit']}"
 
-            # 4. Verify MCP full (49) vs weak (13)
+            # 4. Verify MCP full (49) vs weak (14)
             init_r = mcp_post(
                 f"http://127.0.0.1:{http_port}/mcp",
                 {
@@ -166,7 +166,7 @@ def main() -> int:
                 {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}},
             )["result"]["tools"]
             assert len(full_tools) == 49, f"Expected 49 full tools, got {len(full_tools)}"
-            assert len(weak_tools) == 13, f"Expected 13 weak tools, got {len(weak_tools)}"
+            assert len(weak_tools) == 14, f"Expected 14 weak tools, got {len(weak_tools)}"
 
             # 5. Execute exact README 3-minute Pure-TCP quickstart & verify assert_craft_pass + export!
             with OuranixTCP("127.0.0.1", tcp_port, world="ci_quickstart") as c:

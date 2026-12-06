@@ -5,7 +5,7 @@ use image::{ColorType, ImageEncoder, Rgba, RgbaImage};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zip::write::SimpleFileOptions;
@@ -755,11 +755,49 @@ pub fn parse_resource_pack_zip(
     let mut rgb_overrides: HashMap<String, [u8; 3]> = HashMap::new();
     let mut matched_blocks = 0usize;
 
-    // Sort block keys deterministically so base blocks (e.g. stone_bricks) populate before derived stairs/slabs!
+    // Prioritize primary base blocks (tier 0) before same-material derived shapes (tier 1) and
+    // distinct-texture thin blocks that share a fallback tile with base blocks (tier 2, e.g.
+    // `*_door` sharing `*_planks` or `*_stained_glass_pane` sharing `*_stained_glass`).
+    let block_tile_priority = |b: &str| -> u8 {
+        if b.ends_with("_door") || b.ends_with("_pane") {
+            2
+        } else if b.ends_with("_slab")
+            || b.ends_with("_stairs")
+            || b.ends_with("_wall")
+            || b.ends_with("_fence")
+            || b.ends_with("_fence_gate")
+            || b.ends_with("_button")
+            || b.ends_with("_pressure_plate")
+            || b.ends_with("_carpet")
+            || b.ends_with("_sign")
+            || b.ends_with("_banner")
+            || b.ends_with("_bed")
+        {
+            1
+        } else {
+            0
+        }
+    };
+    let mut primary_owned_tiles: HashSet<u16> = HashSet::new();
+    for (k, &(top_t, side_t, bot_t, _)) in vanilla_block_tiles {
+        if block_tile_priority(k) == 0 {
+            primary_owned_tiles.insert(top_t);
+            primary_owned_tiles.insert(side_t);
+            primary_owned_tiles.insert(bot_t);
+        }
+    }
+
     let mut block_keys: Vec<_> = vanilla_block_tiles.iter().collect();
-    block_keys.sort_by_key(|(k, _)| (k.len(), k.as_str()));
+    block_keys.sort_by_key(|(k, _)| (block_tile_priority(k), k.len(), k.as_str()));
 
     for (block, &(top_t, side_t, bot_t, _orig_rgb)) in block_keys {
+        let is_secondary_thin = block_tile_priority(block) == 2;
+        let allow_top = !(is_secondary_thin && primary_owned_tiles.contains(&top_t));
+        let allow_side = !(is_secondary_thin && primary_owned_tiles.contains(&side_t));
+        let allow_bot = !(is_secondary_thin && primary_owned_tiles.contains(&bot_t));
+        if !allow_top && !allow_side && !allow_bot {
+            continue;
+        }
         let (top_c, side_c, bot_c) = face_texture_candidates(block);
         let find_tex = |cands: &[String]| -> Option<(Vec<u8>, Option<crate::anim_tex::RawAnimStrip>)> {
             for c in cands {
@@ -784,7 +822,7 @@ pub fn parse_resource_pack_zip(
         let mut any_hit = false;
         let mut side_rgb: Option<[u8; 3]> = None;
 
-        if let Some((mut rgba, anim_opt)) = find_tex(&top_c) {
+        if allow_top && let Some((mut rgba, anim_opt)) = find_tex(&top_c) {
             let mut applied_tint = None;
             if (block == "grass_block" || should_tint_grass_plant(block)) && is_nearly_grayscale(&rgba) {
                 apply_tint_rgba(&mut rgba, grass_tint);
@@ -803,7 +841,7 @@ pub fn parse_resource_pack_zip(
             }
             any_hit = true;
         }
-        if let Some((mut rgba, anim_opt)) = find_tex(&side_c) {
+        if allow_side && let Some((mut rgba, anim_opt)) = find_tex(&side_c) {
             let mut applied_tint = None;
             if block == "grass_block" {
                 if let Some(ref ov) = grass_side_overlay {
@@ -826,7 +864,7 @@ pub fn parse_resource_pack_zip(
             }
             any_hit = true;
         }
-        if let Some((mut rgba, anim_opt)) = find_tex(&bot_c) {
+        if allow_bot && let Some((mut rgba, anim_opt)) = find_tex(&bot_c) {
             let mut applied_tint = None;
             if should_tint_grass_plant(block) && is_nearly_grayscale(&rgba) {
                 apply_tint_rgba(&mut rgba, grass_tint);
@@ -1911,5 +1949,106 @@ mod tests {
         assert_eq!(reg.tile_px, 16);
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_shared_planks_and_glass_tiles_not_hijacked_by_door_or_pane_textures() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let meta_str = std::fs::read_to_string(assets.join("atlas_meta.json")).unwrap();
+        let meta_json: Value = serde_json::from_str(&meta_str).unwrap();
+        let tile_count = meta_json["tile_count"].as_u64().unwrap() as usize;
+        let mut vanilla_block_tiles = HashMap::new();
+        for (k, v) in meta_json["blocks"].as_object().unwrap() {
+            vanilla_block_tiles.insert(
+                k.clone(),
+                (
+                    v["top"].as_u64().unwrap() as u16,
+                    v["side"].as_u64().unwrap() as u16,
+                    v["bottom"].as_u64().unwrap() as u16,
+                    [
+                        v["rgb"][0].as_u64().unwrap() as u8,
+                        v["rgb"][1].as_u64().unwrap() as u8,
+                        v["rgb"][2].as_u64().unwrap() as u8,
+                    ],
+                ),
+            );
+        }
+
+        let make_solid_png = |rgba: [u8; 4]| -> Vec<u8> {
+            let mut img = RgbaImage::new(16, 16);
+            for p in img.pixels_mut() {
+                *p = Rgba(rgba);
+            }
+            let mut out = Vec::new();
+            PngEncoder::new(&mut out)
+                .write_image(img.as_raw(), 16, 16, ColorType::Rgba8.into())
+                .unwrap();
+            out
+        };
+
+        // Case 1: Full JAR/pack with both `*_door_top` / `*_pane_top` AND base `*_planks` / `*_stained_glass`
+        let mut zbuf = Cursor::new(Vec::new());
+        {
+            let mut zw = ZipWriter::new(&mut zbuf);
+            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            for (path, rgba) in [
+                ("assets/minecraft/textures/block/dark_oak_door_top.png", [255, 220, 0, 255]),
+                ("assets/minecraft/textures/block/dark_oak_planks.png", [72, 46, 22, 255]),
+                ("assets/minecraft/textures/block/oak_door_top.png", [255, 0, 255, 255]),
+                ("assets/minecraft/textures/block/oak_planks.png", [164, 132, 80, 255]),
+                ("assets/minecraft/textures/block/dark_oak_trapdoor.png", [30, 180, 60, 255]),
+                ("assets/minecraft/textures/block/black_stained_glass_pane_top.png", [255, 0, 0, 255]),
+                ("assets/minecraft/textures/block/black_stained_glass.png", [25, 25, 30, 180]),
+            ] {
+                zw.start_file(path, opts).unwrap();
+                zw.write_all(&make_solid_png(rgba)).unwrap();
+            }
+            zw.finish().unwrap();
+        }
+        let ov = parse_resource_pack_zip(
+            &zbuf.into_inner(),
+            "client-sim.jar",
+            &vanilla_block_tiles,
+            tile_count,
+            16,
+        )
+        .unwrap();
+
+        let dark_oak_tile = vanilla_block_tiles["dark_oak_planks"].1;
+        let oak_tile = vanilla_block_tiles["oak_planks"].1;
+        let trapdoor_tile = vanilla_block_tiles["dark_oak_trapdoor"].1;
+        let glass_tile = vanilla_block_tiles["black_stained_glass"].1;
+
+        assert_eq!(&ov.tile_overrides[&dark_oak_tile][0..4], &[72, 46, 22, 255]);
+        assert_eq!(&ov.tile_overrides[&oak_tile][0..4], &[164, 132, 80, 255]);
+        assert_eq!(&ov.tile_overrides[&trapdoor_tile][0..4], &[30, 180, 60, 255]);
+        assert_eq!(&ov.tile_overrides[&glass_tile][0..4], &[25, 25, 30, 180]);
+
+        // Case 2: Partial resource pack containing ONLY `dark_oak_door_top.png` (no `dark_oak_planks.png`)
+        // must NOT clobber the shared `dark_oak_planks` tile!
+        let mut zbuf2 = Cursor::new(Vec::new());
+        {
+            let mut zw = ZipWriter::new(&mut zbuf2);
+            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            zw.start_file("assets/minecraft/textures/block/dark_oak_door_top.png", opts)
+                .unwrap();
+            zw.write_all(&make_solid_png([255, 220, 0, 255])).unwrap();
+            zw.start_file("assets/minecraft/textures/block/stone.png", opts)
+                .unwrap();
+            zw.write_all(&make_solid_png([128, 128, 128, 255])).unwrap();
+            zw.finish().unwrap();
+        }
+        let ov2 = parse_resource_pack_zip(
+            &zbuf2.into_inner(),
+            "partial-doors.zip",
+            &vanilla_block_tiles,
+            tile_count,
+            16,
+        )
+        .unwrap();
+        assert!(
+            !ov2.tile_overrides.contains_key(&dark_oak_tile),
+            "partial pack with only dark_oak_door_top must not hijack shared dark_oak_planks tile"
+        );
     }
 }

@@ -588,6 +588,8 @@ pub fn scan_client_jars_dir(dir: &Path) -> Option<PathBuf> {
         .find(|cand| jar_contains_vanilla_block_textures(cand))
 }
 
+const ATLAS_EXTRACTOR_VERSION: &str = "v2";
+
 fn jar_stamp(path: &Path) -> String {
     let meta = fs::metadata(path).ok();
     let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
@@ -597,7 +599,7 @@ fn jar_stamp(path: &Path) -> String {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("client.jar");
-    format!("{}|{}|{}", name, len, mtime)
+    format!("{}|{}|{}|{}", ATLAS_EXTRACTOR_VERSION, name, len, mtime)
 }
 
 fn discover_explicit_or_folder_mc_jar(client_jars_dir: &Path) -> Option<(PathBuf, &'static str)> {
@@ -776,6 +778,7 @@ fn load_or_synthesize_base_atlas_inner(
     } else {
         discover_explicit_or_folder_mc_jar(&client_jars_dir)
     };
+    let stamp_prefix = format!("{}|", ATLAS_EXTRACTOR_VERSION);
     let cache_matches_preferred = match &preferred_jar {
         Some((jp, _)) => {
             atlas_path.is_file()
@@ -783,7 +786,13 @@ fn load_or_synthesize_base_atlas_inner(
                     .map(|s| s.trim() == jar_stamp(jp))
                     .unwrap_or(false)
         }
-        None => atlas_path.is_file(),
+        None => {
+            atlas_path.is_file()
+                && (!stamp_path.is_file()
+                    || fs::read_to_string(&stamp_path)
+                        .map(|s| s.trim().starts_with(&stamp_prefix))
+                        .unwrap_or(false))
+        }
     };
 
     // Fast path: reuse local gitignored `assets/atlas.png` cache if no newer/different priority `.jar` is waiting!
@@ -1099,6 +1108,21 @@ mod tests {
             loaded_folder.source_label
         );
         assert_eq!(&loaded_folder.base_tiles[st_top as usize][0..4], &[42, 173, 211, 255]);
+        assert!(
+            fs::read_to_string(tmp_assets.join(".atlas_jar_stamp"))
+                .unwrap()
+                .starts_with("v2|"),
+            "written .atlas_jar_stamp must include v2 extractor version"
+        );
+
+        // Stale v1 stamp (without `v2|` prefix) must invalidate cached atlas.png and re-extract!
+        fs::write(tmp_assets.join(".atlas_jar_stamp"), "1.21.11.jar|123|456").unwrap();
+        let reloaded = load_or_synthesize_base_atlas_ex(&tmp_assets, false);
+        assert!(
+            reloaded.source_label.contains("tiles extracted locally"),
+            "stale v1 stamp must trigger re-extraction, got: {}",
+            reloaded.source_label
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }

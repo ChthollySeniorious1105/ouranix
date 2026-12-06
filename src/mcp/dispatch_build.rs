@@ -943,3 +943,44 @@ pub(super) async fn dispatch(
         _ => Err(super::protocol::suggest_similar_tools(tool)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::make_test_app_state;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn test_dispatch_build_fill_set_undo_redo_roundtrip() {
+        let (st, tmp) = make_test_app_state("mcp_dispatch_build");
+
+        let r_fill = dispatch(
+            st.clone(),
+            "ouranix_fill_box",
+            &json!({"x0": 0, "y0": 64, "z0": 0, "x1": 2, "y1": 65, "z1": 2, "block": "stone_bricks"}),
+            Some("ut_build"),
+            None,
+        )
+        .await
+        .expect("fill_box should succeed");
+        let fill_txt = r_fill["content"][0]["text"].as_str().unwrap_or("");
+        assert!(fill_txt.contains("\"ok\": true"), "Unexpected fill_box output: {}", fill_txt);
+
+        let wf = st.workflows.get_or_create(Some("ut_build"), None);
+        assert!(wf.world.read().get_id(1, 64, 1) != 0);
+
+        let r_undo = dispatch(st.clone(), "ouranix_undo", &json!({}), Some("ut_build"), None)
+            .await
+            .expect("undo should succeed");
+        assert!(r_undo["content"][0]["text"].as_str().unwrap_or("").contains("\"ok\": true"));
+        assert_eq!(wf.world.read().get_id(1, 64, 1), 0, "Undo must clear placed stone_bricks");
+
+        let r_redo = dispatch(st.clone(), "ouranix_redo", &json!({}), Some("ut_build"), None)
+            .await
+            .expect("redo should succeed");
+        assert!(r_redo["content"][0]["text"].as_str().unwrap_or("").contains("\"ok\": true"));
+        assert!(wf.world.read().get_id(1, 64, 1) != 0, "Redo must restore stone_bricks");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}

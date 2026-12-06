@@ -1,0 +1,644 @@
+// =========================================================================
+// OPTIONAL 8-BIT ORE UI CLICK SFX
+// =========================================================================
+let soundEnabled = false;
+let audioCtx = null;
+function playClick(pitch = 520) {
+  if (!soundEnabled) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(pitch, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(pitch * 0.62, audioCtx.currentTime + 0.045);
+    gain.gain.setValueAtTime(0.045, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.055);
+  } catch (_) {}
+}
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  document.getElementById('btnSoundToggle').innerText = soundEnabled ? '🔊 音效：开' : '🔇 音效：关';
+  if (soundEnabled) playClick(660);
+}
+
+// =========================================================================
+// TOAST & CLIPBOARD
+// =========================================================================
+let toastTimer = null;
+function showToast(title, msg) {
+  const el = document.getElementById('oreToast');
+  document.getElementById('toastTitle').innerText = title;
+  document.getElementById('toastMsg').innerText = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+function copyText(str) {
+  playClick(640);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(str).then(() => showToast('复制成功', '已写入剪贴板')).catch(() => fallbackCopy(str));
+  } else {
+    fallbackCopy(str);
+  }
+}
+function fallbackCopy(str) {
+  const ta = document.createElement('textarea');
+  ta.value = str; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); showToast('复制成功', '已写入剪贴板'); } catch (_) { showToast('提示', '请手动全选复制'); }
+  document.body.removeChild(ta);
+}
+
+// =========================================================================
+// NAVIGATION
+// =========================================================================
+function switchPage(pageId) {
+  playClick(540);
+  document.querySelectorAll('.ore-page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.ore-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page === pageId));
+  document.getElementById('page-' + pageId)?.classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+// =========================================================================
+// SETUP, DIRS, MCP CONFIG & SKILLS
+// =========================================================================
+function setOsTab(os) {
+  playClick(560);
+  document.getElementById('osGuideWin').style.display = os === 'win' ? 'block' : 'none';
+  document.getElementById('osGuideMac').style.display = os === 'mac' ? 'block' : 'none';
+  document.getElementById('osBtnWin').className = 'ore-btn ore-btn-sm ' + (os === 'win' ? 'ore-btn-active-tab' : 'ore-btn-dark');
+  document.getElementById('osBtnMac').className = 'ore-btn ore-btn-sm ' + (os === 'mac' ? 'ore-btn-active-tab' : 'ore-btn-dark');
+}
+
+const DIR_MAP = [
+  ['assets/', '原版方块贴图图集（atlas.png）、7 维 246 精标视觉词典（block_affordances.json）与 357 套结构原子库（builtin_details_pack.json）。'],
+  ['configs/', '各主流 AI 客户端 MCP 配置模板（Claude Code / Codex / Cursor / Gemini CLI / OpenCode / VS Code / Stdio）。'],
+  ['scripts/', '含零依赖 Pure-TCP Weak Python SDK（ouranix_tcp.py）与 OVOX 高吞吐流工具。'],
+  ['skills/', '内置官方弱模型技能（ouranix_weak/SKILL.md）等配套提示词协议。'],
+  ['library/', '持久化 3D 资产库（.litematic + 缩略图 + 接口 metadata），预装 6 套模块化种子资产。'],
+  ['mods/', '放入任意 NeoForge / Fabric / Quilt / Forge 模组 .jar，重启或调 ouranix_import_mod 自动解析 3D 模型与贴图。'],
+  ['projects/', '保存与自动备份的 .ouranix 工程存档（内嵌方块、群系、方块实体、展示实体与自定义头颅像素）。'],
+  ['resourcepacks/', '放入或上传 16×/32×/64× HD 资源包 .zip（及按需 AI 自绘资源包），视口与渲染即时生效。'],
+  ['exports/', '导出的 .litematic / .schem / .mca / 逐层说明书 .html / 离线 3D .html / .glb / BOM / 截图与 MP4 视频目录。'],
+  ['web/', 'Ouranix Studio 浏览器端 WebGL2 前端资源（含本地 Three.js 与本手册 manual.html，完全离线运行）。'],
+  ['ouranix_config.json', '本地用户偏好原子持久化：微扰开关与强度、默认 MC 版本、视口时间、着色模式与最近活跃世界。']
+];
+function initDirs() {
+  document.getElementById('dirPills').innerHTML = DIR_MAP.map(([name], i) =>
+    `<button class="ore-btn ore-btn-sm ${i === 0 ? 'ore-btn-active-tab' : 'ore-btn-dark'} ore-mono" data-click="selectDir" data-click-args="[${i},&quot;$this&quot;]">📁 ${name}</button>`
+  ).join('');
+  document.getElementById('dirDesc').innerHTML = `<strong class="ore-mono" style="color:#8CF570;">${DIR_MAP[0][0]}</strong> — ${DIR_MAP[0][1]}`;
+}
+function selectDir(idx, btn) {
+  playClick(560);
+  document.querySelectorAll('#dirPills button').forEach(b => b.className = 'ore-btn ore-btn-sm ore-btn-dark ore-mono');
+  btn.className = 'ore-btn ore-btn-sm ore-btn-active-tab ore-mono';
+  document.getElementById('dirDesc').innerHTML = `<strong class="ore-mono" style="color:#8CF570;">${DIR_MAP[idx][0]}</strong> — ${DIR_MAP[idx][1]}`;
+}
+
+function renderMcpConfig() {
+  const client = document.getElementById('mcpClientSel').value;
+  const profile = (document.getElementById('mcpProfileSel')?.value || 'full').trim();
+  const port = (document.getElementById('mcpPortInp').value || '7860').trim();
+  const world = (document.getElementById('mcpWorldInp').value || '').trim();
+  const params = [];
+  if (profile === 'weak') params.push('profile=weak');
+  if (world) params.push(`world=${encodeURIComponent(world)}`);
+  const q = params.length ? `?${params.join('&')}` : '';
+  const httpUrl = `http://127.0.0.1:${port}/mcp${q}`;
+  const sseUrl = `http://127.0.0.1:${port}/sse${q}`;
+  let out = '';
+  if (client === 'tcp') {
+    const wArg = world ? `, world="${world}"` : ', world="my_weak_build"';
+    out = `# Pure-TCP Weak 直连（默认监听 tcp://127.0.0.1:7861，零 MCP 协议开销）\n` +
+      `# 1) Python SDK (scripts/ouranix_tcp.py):\n` +
+      `from ouranix_tcp import OuranixTCP\nwith OuranixTCP("127.0.0.1", 7861${wArg}) as c:\n    print(c.status())\n\n` +
+      `# 2) 原生 CLI 命令行：\n` +
+      `ouranix tcp --port 7861${world ? ' --world ' + world : ''} '{"op":"status"}'`;
+  } else if (client === 'universal') {
+    out = JSON.stringify({ mcpServers: { ouranix: { url: httpUrl } } }, null, 2);
+  } else if (client === 'claude') {
+    out = `# 方式 1：命令行一键注册\nclaude mcp add --transport http ouranix "${httpUrl}"\n\n# 方式 2：项目根目录 .mcp.json\n` +
+      JSON.stringify({ mcpServers: { ouranix: { type: 'http', url: httpUrl } } }, null, 2);
+  } else if (client === 'codex') {
+    out = `# ~/.codex/config.toml\n[mcp_servers.ouranix]\nurl = "${httpUrl}"`;
+  } else if (client === 'gemini') {
+    out = `# ~/.gemini/settings.json\n` + JSON.stringify({ mcpServers: { ouranix: { httpUrl } } }, null, 2);
+  } else if (client === 'opencode') {
+    out = `# opencode.json\n` + JSON.stringify({ mcp: { ouranix: { type: 'remote', url: httpUrl } } }, null, 2);
+  } else if (client === 'vscode') {
+    out = `# .vscode/mcp.json\n` + JSON.stringify({ servers: { ouranix: { type: 'http', url: httpUrl } } }, null, 2);
+  } else if (client === 'cline') {
+    out = `# Cline / Roo Code / Kilo Code\n` + JSON.stringify({ mcpServers: { ouranix: { type: 'streamableHttp', url: httpUrl } } }, null, 2);
+  } else if (client === 'sse') {
+    out = `# Legacy SSE 端点\n` + JSON.stringify({ mcpServers: { ouranix: { url: sseUrl } } }, null, 2);
+  } else {
+    const args = ['mcp-stdio', '--port', String(port)];
+    if (profile === 'weak') args.push('--profile', 'weak');
+    if (world) args.push('--world', world);
+    out = `# Stdio 桥接（请将 command 改为本机 ouranix 绝对路径）\n` +
+      JSON.stringify({ mcpServers: { ouranix: { command: 'C:\\Path\\To\\Ouranix\\ouranix.exe', args } } }, null, 2);
+  }
+  document.getElementById('mcpCodeOut').innerText = out;
+}
+function copyGeneratedMcp() { copyText(document.getElementById('mcpCodeOut').innerText); }
+
+const SKILLS = [
+  { name: 'ouranix_architect_survival', type: 'core', badge: '主控 · 生存写实', desc: '满血 49 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线、大建筑三阶流；展示实体/头颅/自绘材质包严格按需。' },
+  { name: 'ouranix_architect_color', type: 'core', badge: '主控 · 色彩艺术', desc: '满血 49 工具主控：以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色；头颅与自绘材质包同样严格按需。' },
+  { name: 'ouranix_weak', type: 'core', badge: '主控 · 弱模型纯 TCP', desc: 'v1.2.4 轻量/弱模型专控（DeepSeek / Qwen-Flash / GLM / Hydrogen-Low）：优先直连 Pure-TCP :7861（ouranix_tcp.py），零硬编码建筑样本，自带 CIELAB palette_harmony、5 大灵动门禁、防地形埋屋与 assert_craft_pass 强验收。' },
+  { name: 'ouranix_style_chinese', type: 'style', badge: '专精 · 中式古建', desc: '覆盖唐辽/宋金/元/明清/江南/晋陕/徽派 7 大法式、按建筑跨度自适应薄檐、同材质 3D 凹凸瓦垄与规范柱网。' },
+  { name: 'ouranix_style_japanese', type: 'style', badge: '专精 · 日式和风', desc: '神社鸟居、入母屋/唐破风曲檐、枯山水庭院、障子格栅、町屋街道与石灯笼。' },
+  { name: 'ouranix_style_gothic_medieval', type: 'style', badge: '专精 · 哥特中世纪', desc: '尖拱肋架穹顶、飞扶壁、玫瑰花窗、半木筋墙城镇、要塞城堡与陡坡石砌街区。' },
+  { name: 'ouranix_style_steampunk_victorian', type: 'style', badge: '专精 · 蒸汽维多利亚', desc: '红砖铸铁拱廊、铜管齿轮工坊、法式孟莎顶、巴洛克山花雕窗与复古车站。' },
+  { name: 'ouranix_style_modern_brutalist', type: 'style', badge: '专精 · 现代粗野', desc: '悬挑体块、清水混凝土/大面玻璃幕墙、格栅遮阳、下沉广场与极简空间光影。' },
+  { name: 'ouranix_style_cyberpunk_scifi', type: 'style', badge: '专精 · 赛博科幻', desc: '垂直多层立体街区、工业管廊、霓虹发光招牌、太空舱桁架与冷暖赛博氛围。' },
+  { name: 'ouranix_style_desert_byzantine', type: 'style', badge: '专精 · 沙漠拜占庭', desc: '洋葱顶/帆拱大穹顶、马蹄拱、镂空雕花窗格、绿洲水渠与夯土民居。' },
+  { name: 'ouranix_style_fantasy_organic', type: 'style', badge: '专精 · 奇幻有机', desc: '参天古树树屋、浮空岛瀑布、水晶尖塔、盘龙有机曲线与魔法学院。' }
+];
+function filterSkills(mode) {
+  playClick(540);
+  ['All','Core','Style'].forEach(k => {
+    document.getElementById('sk' + k).className = 'ore-btn ore-btn-sm ' + (k.toLowerCase() === mode ? 'ore-btn-active-tab' : 'ore-btn-dark');
+  });
+  const list = mode === 'all' ? SKILLS : SKILLS.filter(s => s.type === mode);
+  document.getElementById('skillsGrid').innerHTML = list.map(s => `
+    <div class="ore-subcard">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
+        <strong class="ore-mono" style="font-size:13px;color:#FFFFFF;">${s.name}</strong>
+        <span class="ore-tag ${s.type === 'core' ? 'ore-tag-green' : 'ore-tag-stone'}">${s.badge}</span>
+      </div>
+      <div style="font-size:12.5px;color:var(--ore-ink-2);">${s.desc}</div>
+    </div>`).join('');
+}
+
+// =========================================================================
+// PROMPT RECIPES
+// =========================================================================
+const PROMPT_RECIPES = [
+  { tag: '自由探索（默认微扰）', cls: 'ore-tag-green', title: '让系统发散地势、朝向、轮廓与季节', text: 'MC 1.21.11，建造一座 96×96 的中式传统建筑及其周边环境，写实生存可造，风格与地形自由发挥。' },
+  { tag: '定向题材（局部变化）', cls: 'ore-tag-purple', title: '锁定水乡二层茶楼，允许桥位与时节变化', text: 'MC 1.21.11，江南水乡临水二层中式茶楼，粉墙黛瓦，曲水弯溪穿行而过，配青石小拱桥、临水木埠头、挑檐挂灯笼与庭院竹石造景，96×96 写实生存可造。' },
+  { tag: '精确字面（关闭微扰）', cls: 'ore-tag-gold', title: '严格按字面建造，禁止额外扩充', text: '请关闭提示词微扰（perturb_prompt=false），严格按原词执行：纯平地、坐北朝南、五开间单檐歇山正殿，正面宽 25 格、进深 15 格，青灰瓦白墙，四周规整青石广场不加山水。' },
+  { tag: '大建筑三阶流', cls: 'ore-tag-stone', title: '先出白模审剪影，确认后再细化', text: '建造一座 128×128 山地哥特修道院群落：先跑坡地约束并建白模，出四尺度联图给我审剪影，确认后再编译中观立面、天沟屋顶和宏观风化渐变。' },
+  { tag: '色彩流艺术创作', cls: 'ore-tag-purple', title: '启用 CIELAB 渐变与克制展示实体', text: '用色彩流模式建造一座 80×80 暮樱悬崖天文台，外墙做低饱和紫灰到米白的 CIELAB 烘培 AO 渐变，允许克制使用展示实体做细铜栏杆，先用原版着色器验色。' },
+  { tag: '3D 标点定点返修', cls: 'ore-tag-green', title: '读取 Ouranix Studio Alt+点击图钉精准修改', text: '读取我在 Ouranix Studio 视口中打下的全部 3D 标点与备注，逐条按位置修改后，拍一张 vanilla 原版图和一张 cinematic 光影图给我验收。' },
+  { tag: '改造老存档无损写回', cls: 'ore-tag-gold', title: '导入老图局部加建并带备份原地补丁', text: '导入我的存档 C:\\Users\\Me\\saves\\MyWorld 中 x=-80..80, z=-80..80 区域，先勘测空地建一座临河铁匠铺，我确认后再用 patch_world_dir 原地写回并保留备份。' },
+  { tag: '按需开启头颅与自绘贴图', cls: 'ore-tag-red', title: '显式授权后才启用高级定制功能', text: '建一座 48×48 宋风茶室，允许用自定义 3D 分层头颅手绘茶壶、香炉与宫灯摆件，并允许自绘 32× 材质包方块重绘木格花窗贴图。' },
+  { tag: '弱模型 Pure-TCP 直连', cls: 'ore-tag-purple', title: '轻量模型零 MCP 稳定出图（v1.2.4）', text: '使用 ouranix_weak 技能通过 Pure-TCP 127.0.0.1:7861（ouranix_tcp.py）建造一座山丘哥特教堂与周边庭院，先用 palette_harmony 求解配色，确保通过 assert_craft_pass() 并导出可玩存档与 Litematica。' }
+];
+function initPromptRecipes() {
+  document.getElementById('promptRecipesGrid').innerHTML = PROMPT_RECIPES.map((r, i) => `
+    <div class="ore-subcard" style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+          <span class="ore-tag ${r.cls}">${r.tag}</span>
+          <button class="ore-btn ore-btn-stone ore-btn-sm" data-click="copyPromptRecipe" data-click-args="[${i}]">📋 复制</button>
+        </div>
+        <div style="font-weight:800;color:#FFFFFF;font-size:13.5px;margin-bottom:6px;">${r.title}</div>
+        <div class="ore-well" style="font-size:12.5px;color:#E2E8F0;">「${r.text}」</div>
+      </div>
+    </div>`).join('');
+}
+
+// =========================================================================
+// OURANIX STUDIO 17-TOOL RAIL EXPLORER
+// =========================================================================
+const RAIL_TOOLS = [
+  { ico: '🖐️', name: '漫游浏览', cat: '视角控制', hot: 'Esc / 点击图标', desc: '关闭所有编辑浮窗，进入纯净无遮挡的 3D 赏景与自由旋转模式。', tip: '截屏或检查整体构图前先点此归位。' },
+  { ico: '🚶', name: '第一人称漫步', cat: '室内验收', hot: 'F 键 · WASD + 空格', desc: '1.62 格真实玩家眼高进屋漫步，含实体碰撞、0.5 格自动爬阶、门洞净空与楼梯碰头预警。', tip: '检查楼梯防碰头与门廊通透感最直观。' },
+  { ico: '🖌️', name: '3D 手修工坊', cat: '体素精雕', hot: '左键刷涂 · 右键吸色', desc: '球/盒/圆柱/涂装/植被笔刷、3D 平滑融化、条件遮罩、CIELAB 渐变刷、对称镜像、3D 调试棒（免敲命令切换方块状态）与曲线放样。', tip: '每笔手修都进 Ctrl+Z 撤销栈，且 AI 实时可见。' },
+  { ico: '🏛️', name: '参数化建筑', cat: '几何生成', hot: '面板实时调节', desc: '曲率屋顶、哥特拱顶与玫瑰窗花格、自动室内楼板/楼梯/暴露屋架，以及任意角度（22.5°/30°/45°）无破洞斜向构筑。', tip: '斜向旋转建筑自动封闭对角针孔。' },
+  { ico: '🎭', name: '展示实体微雕', cat: '严格按需', hot: '缩放/旋转/镜像', desc: '亚格精度管理 block_display / item_display / text_display，并一键导出隐形展示框/盔甲架 .mcfunction。', tip: '生存向建造默认不启用，授权特效后使用。' },
+  { ico: '🔀', name: '方案分支对比', cat: '方案迭代', hot: '拉杆左右分屏', desc: '对选区保存多个设计方案（A / B / C）无损切换，支持同视角分屏拉杆实时对比并一键采纳。', tip: '纠结两套配色或屋顶造型时直接存分支对比。' },
+  { ico: '🎲', name: '词块微扰滑块', cat: '随机控制', hot: '默认开 45% 均衡', desc: '控制无词池词块微扰与 4 维物理坐标骰子：提供总开关、0%–100% 连续滑块、4 档预设与「试抽一次」实时预览，即时联动 MCP。', tip: '严格字面复刻时直接点「关闭 0%」。' },
+  { ico: '🩺', name: '3D 缺陷体检', cat: '智能质检', hot: '一键红框定位+补封', desc: '一键调用 text_audit / audit_enclosure / audit_floating / audit_interior / audit_chinese，在 3D 视口以红/琥珀线框精确标绘漏洞，点击飞抵并支持「🔧 一键补封」。', tip: '导出 Litematica 前跑一次可瞬间清零漏风针孔与悬空碎块。' },
+  { ico: '📏', name: '3D 激光测距', cat: '精准量尺', hot: '点选 A / B 两点', desc: '显示 ΔX / ΔY / ΔZ 精确格数、奇偶中轴校验与坡度比。', tip: '查中式奇数开间与对称中轴很省事。' },
+  { ico: '📍', name: '3D 标点抠图', cat: '人机协同', hot: 'Alt + 点击表面', desc: '在方块表面插 3D 图钉并留修改备注，AI 调 ouranix_get_annotations 精准定点修改；也可两点框选抠图存库。', tip: '局部返修最稳最快的方式，避免文字描述错位。' },
+  { ico: '✂️', name: '实时 3D 剖切', cat: '室内透视', hot: 'X/Y/Z 滑块 · ±1 层', desc: '实时沿 X/Y/Z 切开屋顶墙体透视每层室内结构，并一键导出单文件离线逐层建造说明书 .html。', tip: '纯视觉剖切，绝不破坏真实方块。' },
+  { ico: '🗺️', name: '2D 草图/高度图', cat: '前期规划', hot: '画板 / 上传 PNG', desc: '手绘 2D 平面分区生成体量，或导入灰度 PNG 高度图一键编译 3D 地形。', tip: '复杂大地形先传高度图再细雕效率最高。' },
+  { ico: '🧶', name: '资源包热切换', cat: '材质预览', hot: '上传 .zip 秒切换', desc: '上传并热切换 16×/32×/64× HD 资源包，Ouranix Studio、GPU 渲染与 CIELAB 求解同步刷新；支持下载自绘资源包。', tip: '随时可一键切回纯原版 16×。' },
+  { ico: '🎨', name: '3D 地图画工坊', cat: '像素艺术', hot: '上传任意图片', desc: '将图片转为真 3D 阶梯或省料谷底压缩 MC 地图画，支持生存地毯预设。', tip: '适合大厅壁画或广场巨幅地画。' },
+  { ico: '📦', name: '3D 资产库', cat: '资产管理', hot: '选件 → 左键落地', desc: '管理 library/ 三级目录树 .litematic 资产（含 6 套种子），支持旋转、镜像与换肤粘贴。', tip: '精品树木与街景小品适合存库复用。' },
+  { ico: '🧩', name: '模组 .jar 管理', cat: '模组混搭', hot: '上传 .jar / 搜方块', desc: '导入 NeoForge / Fabric / Forge 模组 .jar，自动解析 3D 模型与动态贴图，支持与原版混搭。', tip: '让 AI 放模组块前先用 render_block_states 验外观。' },
+  { ico: '📥', name: '导入投影存档', cat: '二次改造', hot: '支持 4 种格式', desc: '拖入 .litematic / .schem / .schematic（1.12 扁平化）/ .nbt 导入当前世界平移旋转叠加。', tip: '可导入老作品让 AI 翻新或扩建。' },
+  { ico: '🧭', name: '卫星俯视地图', cat: '大世界导航', hot: '点击地图瞬移', desc: '俯瞰整张世界，点击任意位置瞬间飞跃到位。', tip: '大尺寸城池找街区与看整体路网必备。' }
+];
+function initRailExplorer() {
+  document.getElementById('railGrid').innerHTML = RAIL_TOOLS.map((t, i) => `
+    <button class="rail-tile ${i === 6 ? 'active' : ''}" data-click="selectRailTool" data-click-args="[${i},&quot;$this&quot;]">
+      <span class="ico">${t.ico}</span><span>${t.name}</span>
+    </button>`).join('');
+  selectRailTool(6);
+}
+function selectRailTool(idx, btn) {
+  if (btn) {
+    playClick(560);
+    document.querySelectorAll('.rail-tile').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+  const t = RAIL_TOOLS[idx];
+  document.getElementById('railDetail').innerHTML = `
+    <div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding-bottom:10px;border-bottom:2px solid var(--ore-border);">
+        <div style="font-size:18px;font-weight:800;color:#FFFFFF;">${t.ico} ${t.name}</div>
+        <span class="ore-tag ore-tag-purple">${t.cat}</span>
+      </div>
+      <div style="margin-bottom:10px;"><span class="ore-tag ore-tag-stone">操作：${t.hot}</span></div>
+      <p style="margin:0 0 12px;color:var(--ore-ink-2);font-size:13.5px;line-height:1.65;">${t.desc}</p>
+    </div>
+    <div class="ore-well" style="border-left:4px solid #3C8527;">
+      <strong style="color:#8CF570;font-size:12px;">使用注意</strong>
+      <div style="font-size:13px;color:#FFFFFF;margin-top:3px;">${t.tip}</div>
+    </div>`;
+}
+
+// =========================================================================
+// PERTURBATION + 4-DIM PHYSICAL COORDS SIMULATOR (1:1 RUST LOGIC)
+// =========================================================================
+const PHYS_AXES = [
+  {
+    key: 'relief_profile', icon: '🏔️', zh: '地势地貌', en: 'Terrain Relief',
+    opts: [
+      ['flat_ground', '平坦开阔地面（0~2格微差，无陡崖无瀑布）', 'flat open ground (0-2b relief, no cliffs/waterfalls)'],
+      ['gentle_terraces', '缓坡微起伏阶地（3~8格温和坡度，无高崖跌瀑）', 'gentle rolling terraces (3-8b slope)'],
+      ['water_islet', '环水孤洲/湖心半岛（建筑坐落水中岛礁或三面临水端头）', 'water-surrounded islet or peninsula'],
+      ['flat_water_channel', '平缓水岸/平直微弯水巷（两岸平齐无山崖瀑布）', 'level waterfront channel / twin flat banks'],
+      ['steep_ridge_cliff', '陡坡山脊/高崖峭壁（15~30+格显著高差）', 'steep ridge or cliff face (15-30+b drop)'],
+      ['sunken_basin', '外高内低下沉盆地/台地凹谷（围合聚气地势）', 'sunken stepped basin / terraced hollow']
+    ]
+  },
+  {
+    key: 'orientation_axis', icon: '🧭', zh: '主轴朝向', en: 'Orientation',
+    opts: [
+      ['south', '主立面朝南（+Z，建筑主体偏北）', 'primary facade facing South (+Z)'],
+      ['east', '主立面朝东（+X，建筑主体偏西）', 'primary facade facing East (+X)'],
+      ['west', '主立面朝西（-X，建筑主体偏东）', 'primary facade facing West (-X)'],
+      ['north', '主立面朝北（-Z，建筑主体偏南）', 'primary facade facing North (-Z)'],
+      ['diagonal_se', '主轴东南 45° 斜向展开（破除正交网格）', 'diagonal SE 45-deg primary axis'],
+      ['diagonal_sw', '主轴西南 45° 斜向展开（破除正交网格）', 'diagonal SW 45-deg primary axis']
+    ]
+  },
+  {
+    key: 'massing_silhouette', icon: '📐', zh: '体量轮廓', en: 'Massing Silhouette',
+    opts: [
+      ['horizontal_courtyard', '低矮宽广围合院落（内向中庭，高宽比 < 0.5）', 'low wide enclosed courtyard (H/W < 0.5)'],
+      ['vertical_tower', '纵深拔起的多层高耸主焦（垂直天际线，高宽比 > 1.1）', 'tall vertical multi-tier tower (H/W > 1.1)'],
+      ['linear_street', '沿街/沿巷线性带状连排（紧凑界面与转角巷道）', 'compact linear street / alley frontage'],
+      ['asymmetric_cluster', '高低错落非对称多体量折角组团（L/U 形主副翼）', 'asymmetric stepped multi-wing L/U cluster'],
+      ['spanning_bridge_mass', '跨通道/跨水架空串联式构筑（以跨体/连廊为主轴）', 'spanning over-channel gallery composition'],
+      ['radial_central_pavilion', '中心辐射式多边形/十字开敞独栋焦点（四周通透）', 'central radial polygonal / cruciform pavilion']
+    ]
+  },
+  {
+    key: 'season_light', icon: '🌤️', zh: '时节光影', en: 'Season & Light',
+    opts: [
+      ['spring_morning', '春日清晨（柔和晨光、新绿与浅色早花）', 'spring morning (soft dawn light & greenery)'],
+      ['summer_noon', '盛夏晴昼（高仰角明影、浓荫深绿高对比）', 'summer bright noon (crisp shadows, deep foliage)'],
+      ['autumn_dusk', '深秋黄昏（低角度暖金斜阳、红黄霜叶）', 'autumn golden dusk (warm sun & amber foliage)'],
+      ['winter_snow', '初冬霁雪（冷白轻雪覆顶、室内暖灯冷暖对比）', 'crisp winter snow (snow roofs & warm glow)'],
+      ['rainy_overcast', '烟雨微阴（湿润深色石面青苔、水雾柔光）', 'misty overcast rain (damp stone & moss)'],
+      ['twilight_lantern', '暮色蓝调（蓝灰微暮天空、暖黄灯火主控焦点）', 'blue-hour twilight (cool sky, warm lanterns)']
+    ]
+  }
+];
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function splitPromptChunksJs(prompt) {
+  const out = []; let cur = ''; const chars = Array.from(prompt); let i = 0;
+  while (i < chars.length) {
+    const ch = chars[i];
+    if ('，,、；;+＋。\n'.includes(ch)) {
+      let sep = ch; i++;
+      while (i < chars.length && chars[i] === ' ') { sep += ' '; i++; }
+      if (cur.trim()) { out.push([cur.trim(), sep]); cur = ''; }
+      else if (out.length) { out[out.length - 1][1] += sep; }
+      continue;
+    }
+    if ('与和配带'.includes(ch) && cur.length >= 3) { out.push([cur.trim(), ch]); cur = ''; i++; continue; }
+    if (ch === ' ' && cur.length >= 6) {
+      const rem = chars.slice(i, i + 7).join('').toLowerCase();
+      if (rem.startsWith(' and ')) { out.push([cur.trim(), ' and ']); cur = ''; i += 5; continue; }
+      if (rem.startsWith(' with ')) { out.push([cur.trim(), ' with ']); cur = ''; i += 6; continue; }
+    }
+    cur += ch; i++;
+  }
+  if (cur.trim()) out.push([cur.trim(), '']);
+  if (!out.length && prompt.trim()) out.push([prompt.trim(), '']);
+  return out;
+}
+function detectLockedAxesJs(lower) {
+  const locked = new Set();
+  if (['水乡','弯溪','临水','河畔','溪畔','运河','水巷','孤岛','湖心','海滨','海岸','悬崖','峭壁','陡崖','峡谷','平地','平原','沙漠','雪山','梯田','山坡','盆地','waterfront','canal','creek','river','island','islet','cliff','canyon','flat ground','plain','desert','coastal','hillside','basin'].some(k => lower.includes(k))) locked.add('relief_profile');
+  if (['坐北朝南','坐南朝北','坐西朝东','坐东朝西','朝东','朝西','朝北','朝南','面东','面西','面北','面南','斜向45','facing south','facing north','facing east','facing west','diagonal axis'].some(k => lower.includes(k))) locked.add('orientation_axis');
+  if (['四合院','围屋','土楼','l形','l型','u形','回字','八角','十字形','连排街','高塔','宝塔','钟塔','灯塔','摩天','courtyard house','octagonal','cruciform','pagoda','tower','skyscraper','rowhouse'].some(k => lower.includes(k))) locked.add('massing_silhouette');
+  const lowStoryOnly = ['一层','单层','二层','两层','平房','single-story','one-story','two-story','2-story'].some(k => lower.includes(k));
+  if (['春日','暮春','初春','盛夏','夏日','深秋','初秋','秋意','冬日','初冬','雪景','残雪','飘雪','雨夜','烟雨','清晨','黄昏','傍晚','夜景','夜晚','月夜','spring','summer','autumn','fall ','winter','snow','rainy','overcast','morning','dusk','sunset','night','twilight'].some(k => lower.includes(k))) locked.add('season_light');
+  return { locked, lowStoryOnly };
+}
+function getSimParams() {
+  const en = document.getElementById('simEnable').checked;
+  const pct = Number(document.getElementById('simSlider').value);
+  const t = pct / 100;
+  const active = en && pct > 0;
+  const blankProb = !active ? 1.0 : Math.max(0.15, Math.min(0.90, 0.85 - 0.65 * t));
+  const maxSlots = !active ? 0 : t < 0.35 ? 1 : t < 0.68 ? 2 : t < 0.90 ? 3 : 4;
+  const maxCoords = !active ? 0 : t < 0.35 ? 1 : t < 0.68 ? 3 : 4;
+  const zhLbl = !active ? '关闭' : t < 0.35 ? '克制' : t < 0.68 ? '均衡' : t < 0.90 ? '大胆' : '高探索';
+  return { en, pct, t, active, blankProb, maxSlots, maxCoords, zhLbl };
+}
+function updateSimReadout() {
+  const p = getSimParams();
+  document.getElementById('simEnableTxt').innerText = p.active ? '已开启' : '已关闭（字面直通）';
+  const rd = document.getElementById('simReadout');
+  rd.innerText = p.active
+    ? `${p.zhLbl} ${p.pct}% · 最多 ${p.maxSlots} 槽 · 留白 ${Math.round(p.blankProb * 100)}% · ${p.maxCoords} 维物理坐标`
+    : '关闭 0% · 0 槽 · 0 维坐标 · 100% 严格按原提示词执行';
+  rd.style.color = !p.active ? '#A1A3A7' : p.pct >= 68 ? '#F8D365' : '#8CF570';
+}
+function onSimToggle() {
+  playClick(600);
+  const chk = document.getElementById('simEnable'), sl = document.getElementById('simSlider');
+  if (chk.checked && Number(sl.value) === 0) sl.value = '45';
+  updateSimReadout(); runSimRoll();
+}
+function onSimSlider() {
+  const pct = Number(document.getElementById('simSlider').value);
+  document.getElementById('simEnable').checked = pct > 0;
+  updateSimReadout(); runSimRoll();
+}
+function setSimPreset(en, pct) {
+  playClick(620);
+  document.getElementById('simEnable').checked = en;
+  document.getElementById('simSlider').value = String(pct);
+  updateSimReadout(); runSimRoll();
+}
+const SAMPLE_PROMPTS = {
+  open: '建造一座 96×96 的中式传统建筑及其周边环境，风格、朝代、地形、布局与色彩完全由你决定。',
+  jiangnan: '江南水乡临水二层中式茶楼，粉墙黛瓦，曲水弯溪穿行而过，配青石小拱桥、临水木埠头、挑檐挂灯笼与庭院竹石造景，96×96 写实生存可造。',
+  winter: '坐西朝东的初冬雪景山地古寺，青石台基配红墙黛瓦与迎客古松。',
+  en: 'Gothic stone library, arched bell tower and mossy cloister courtyard'
+};
+function useSamplePrompt(key) { playClick(560); document.getElementById('simPrompt').value = SAMPLE_PROMPTS[key]; runSimRoll(); }
+const escHtml = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+function runSimRoll() {
+  playClick(500);
+  const p = getSimParams();
+  const raw = (document.getElementById('simPrompt').value || '').trim();
+  const seed = Math.floor(Math.random() * 900000000) + 100000000;
+  document.getElementById('simSeedBadge').innerText = `seed: ${seed}`;
+  if (!raw || !p.active) {
+    document.getElementById('simTemplateBox').innerHTML = raw ? escHtml(raw) : '<span style="color:var(--ore-ink-muted);">请输入提示词...</span>';
+    document.getElementById('simChunkChips').innerHTML = '<span class="chunk-chip chunk-blank">已关闭 · 原词字面直通</span>';
+    document.getElementById('simCoordCount').innerText = '0 / 0 维';
+    document.getElementById('simCoordsBox').innerHTML = '<div class="ore-well" style="font-size:12.5px;color:var(--ore-ink-muted);">未抽样物理坐标，严格按原词执行。</div>';
+    document.getElementById('simLockedNote').innerText = '';
+    return;
+  }
+  const rng = mulberry32(seed), isCjk = /[\u4E00-\u9FFF]/.test(raw), chunks = splitPromptChunksJs(raw), n = chunks.length;
+  const sites = [];
+  for (let i = 0; i < n; i++) { sites.push([i, false]); sites.push([i, true]); }
+  for (let i = sites.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [sites[i], sites[j]] = [sites[j], sites[i]]; }
+  const bOpen = Array(n).fill(false), aOpen = Array(n).fill(false); let activeCount = 0;
+  for (const [ci, isAfter] of sites) {
+    if (activeCount >= p.maxSlots) break;
+    if (n >= 2 && (bOpen[ci] || aOpen[ci])) continue;
+    if (rng() < p.blankProb) continue;
+    if (isAfter) aOpen[ci] = true; else bOpen[ci] = true;
+    activeCount++;
+  }
+  if (activeCount === 0 && p.t >= 0.40 && sites.length) {
+    const [ci, isAfter] = sites[0]; if (isAfter) aOpen[ci] = true; else bOpen[ci] = true; activeCount = 1;
+  }
+  const bTok = isCjk ? '<span class="tok-before">【+自拟前修饰】</span>' : '<span class="tok-before">[+expand before]</span> ';
+  const aTok = isCjk ? '<span class="tok-after">【+自拟后修饰】</span>' : ' <span class="tok-after">[+expand after]</span>';
+  let tplHtml = '', chipsHtml = '';
+  chunks.forEach(([txt, sep], i) => {
+    const b = bOpen[i], a = aOpen[i];
+    tplHtml += (b ? bTok : '') + escHtml(txt) + (a ? aTok : '') + escHtml(sep);
+    const act = (!b && !a) ? '留白' : (b && !a) ? '前开槽' : (!b && a) ? '后开槽' : '前后开槽';
+    chipsHtml += `<span class="chunk-chip ${(!b && !a) ? 'chunk-blank' : 'chunk-active'}">${escHtml(txt)} · ${act}</span>`;
+  });
+  document.getElementById('simTemplateBox').innerHTML = tplHtml;
+  document.getElementById('simChunkChips').innerHTML = chipsHtml;
+
+  const { locked, lowStoryOnly } = detectLockedAxesJs(raw.toLowerCase());
+  const unlocked = PHYS_AXES.filter(ax => !locked.has(ax.key));
+  for (let i = unlocked.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [unlocked[i], unlocked[j]] = [unlocked[j], unlocked[i]]; }
+  const picked = unlocked.slice(0, p.maxCoords).map(ax => {
+    const opts = ax.opts.filter(o => !(ax.key === 'massing_silhouette' && lowStoryOnly && o[0] === 'vertical_tower'));
+    const ch = opts[Math.floor(rng() * opts.length)];
+    return { ax, code: ch[0], val: isCjk ? ch[1] : ch[2] };
+  });
+  document.getElementById('simCoordCount').innerText = `${picked.length} / ${p.maxCoords} 维`;
+  document.getElementById('simCoordsBox').innerHTML = picked.length
+    ? picked.map(item => `
+        <div class="ore-well" style="padding:8px 10px;border-left:4px solid #8356F0;">
+          <div style="font-size:12px;font-weight:800;color:#C4B5FD;">${item.ax.icon} ${isCjk ? item.ax.zh : item.ax.en} <span class="ore-mono" style="color:var(--ore-ink-muted);">(${item.code})</span></div>
+          <div style="font-size:13px;color:#FFFFFF;margin-top:2px;">${escHtml(item.val)}</div>
+        </div>`).join('')
+    : '<div class="ore-well" style="font-size:12.5px;color:var(--ore-ink-muted);">原词已显式锁定全部 4 维坐标，零覆盖。</div>';
+  const lockList = Array.from(locked), notes = [];
+  if (lockList.length) notes.push(`🔒 已锁定并自动跳过：${lockList.join(', ')}`);
+  if (lowStoryOnly && !locked.has('massing_silhouette')) notes.push('🏠 检测到低层数描述，已排除 vertical_tower');
+  document.getElementById('simLockedNote').innerText = notes.join(' ｜ ');
+}
+
+async function syncToLocalServer() {
+  const p = getSimParams(); playClick(680);
+  try {
+    const res = await fetch('http://127.0.0.1:7860/api/prompt_perturbation', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: p.en, intensity: p.t })
+    });
+    const data = await res.json();
+    if (data && data.ok) {
+      showToast('已同步本地 :7860', data.enabled ? `开启 ${data.intensity_pct}% (${data.max_slots}槽 / ${data.max_coords}维)` : '已关闭（原词直通）');
+    } else throw new Error();
+  } catch (_) {
+    showToast('本地服务未连接', '请先启动 ouranix serve --port 7860，或在 Ouranix Studio 内直接调节');
+  }
+}
+
+// =========================================================================
+// CHINESE EAVE SCALE CALCULATOR
+// =========================================================================
+function updateEaveCalc() {
+  const span = Number(document.getElementById('eaveSlider').value);
+  document.getElementById('eaveSpanVal').innerText = `${span} 格`;
+  let tier, label, thick, examples, params, color;
+  if (span <= 16) {
+    tier = 'small_thin_eave'; label = '小型轻盈薄檐'; thick = '0.5 ~ 1.5 格（檐尖收锋）';
+    examples = '凉亭、水榭、廊桥、二层茶楼/民居、游廊、小型山门';
+    params = 'double_rafter=false, rafter_structure=false, trim_border_width=0..1, rib_relief=0..0.25'; color = '#8CF570';
+  } else if (span <= 28) {
+    tier = 'medium_single_rafter'; label = '中型单层檐椽'; thick = '1.5 ~ 2.5 格（清秀利落）';
+    examples = '书院讲堂、三~五开间厅堂、祠堂、牌楼、二层阁楼';
+    params = 'double_rafter=false, rafter_structure=true, trim_border_width=0..1, rib_relief=0.35'; color = '#F8D365';
+  } else {
+    tier = 'large_five_layer'; label = '大型五层重椽'; thick = '2.5 ~ 4.0 格（雄浑深远）';
+    examples = '五~九开间正殿、大雄宝殿、摩尼殿、城楼、大型重檐鼓楼';
+    params = 'double_rafter=true, rafter_structure=true, trim_border_width=1..2, rib_relief=0.45'; color = '#C4B5FD';
+  }
+  document.getElementById('eaveResultCards').innerHTML = `
+    <div class="ore-subcard"><div style="font-size:12px;color:var(--ore-ink-muted);font-weight:700;">引擎自动档位</div><div style="font-size:16px;font-weight:800;color:${color};margin:4px 0;">${label}</div><div class="ore-mono" style="font-size:12px;color:var(--ore-ink-2);">${tier}</div></div>
+    <div class="ore-subcard"><div style="font-size:12px;color:var(--ore-ink-muted);font-weight:700;">推荐檐厚与典型建筑</div><div style="font-size:15px;font-weight:800;color:#FFFFFF;margin:4px 0;">${thick}</div><div style="font-size:12px;color:var(--ore-ink-2);">${examples}</div></div>
+    <div class="ore-subcard"><div style="font-size:12px;color:var(--ore-ink-muted);font-weight:700;">east_asian_roof 默认参数</div><div class="ore-well ore-mono" style="font-size:11.5px;color:#B7F4A2;margin-top:6px;padding:8px;">${params}</div></div>`;
+}
+
+// =========================================================================
+// EXPORTS MATRIX & 49 MCP TOOLS
+// =========================================================================
+const EXPORTS = [
+  { fmt: '.litematic (v6 / v7)', cats: ['survival','creative'], use: '配合 Litematica 投影模组在生存模式逐层照着盖，兼容 MC 1.20.1 ~ 26.3。', how: 'Ouranix Studio 导出菜单 / ouranix_export_litematic' },
+  { fmt: '乐高式逐层建造说明书 .html', cats: ['survival'], use: '单文件离线网页，双击逐层高亮方块坐标、朝向与本层材料表，纯手撸神器。', how: '剖切面板 / 导出菜单 / /api/export_blueprint_html' },
+  { fmt: '生存材料总账 BOM (.md / .csv / .json)', cats: ['survival'], use: '自动统计总方块数并换算为组数（Stacks）与潜影盒数（Shulker Boxes）。', how: '导出菜单 / ouranix_export_world(format="bom_md")' },
+  { fmt: '.schem / .schematic', cats: ['creative'], use: 'WorldEdit / FAWE / Axiom / Amulet 导入粘贴（.schematic 兼容 1.12.2）。', how: '导出菜单 / ouranix_export_schem / _schematic' },
+  { fmt: '自动建造数据包 .zip', cats: ['creative','world'], use: '免装模组，放入存档 datapacks/ 执行原版命令自动搭建（完整支持展示实体）。', how: '导出菜单 / /api/export_datapack' },
+  { fmt: '.mca Java 存档 / 原地补丁', cats: ['world','survival'], use: '直接放入 .minecraft/saves/ 开玩，或用 patch_world_dir + backup=true 无损补丁老存档。', how: '导出菜单 / ouranix_export_world' },
+  { fmt: '.ouranix 原生工程存档', cats: ['survival','creative','world'], use: '无损保存方块、群系、方块实体、展示实体、自定义头颅像素与撤销历史，随时续编。', how: '左上角 💾 保存 / ouranix_save_world' },
+  { fmt: '离线 3D 展示 .html & .glb', cats: ['showcase'], use: '双击离线 3D 旋转赏景，或导入 Blender / Unreal / Unity 二次渲染。', how: '导出菜单 / /api/export_html / /api/export_glb' },
+  { fmt: '4K 海报 / 60fps MP4 视频', cats: ['showcase'], use: 'GPU 电影光影海报、原版验色图、透明底立绘、环绕与建造生长延时视频。', how: '🎬 渲染工坊 / ouranix_capture_camera' }
+];
+function filterExports(cat, btn) {
+  if (btn) {
+    playClick(540);
+    document.querySelectorAll('[data-exp]').forEach(b => b.className = 'ore-btn ore-btn-sm ore-btn-dark');
+    btn.className = 'ore-btn ore-btn-sm ore-btn-active-tab';
+  }
+  const rows = cat === 'all' ? EXPORTS : EXPORTS.filter(e => e.cats.includes(cat));
+  document.getElementById('exportTableBody').innerHTML = rows.map(r => `
+    <tr><td><strong style="color:#FFFFFF;">${r.fmt}</strong></td><td>${r.use}</td><td class="ore-mono" style="font-size:12px;color:#8CF570;">${r.how}</td></tr>`).join('');
+}
+
+const TOOLS_49 = [
+  ['ouranix_list_worlds','世界管理','列出当前所有内存/落盘工作流世界及状态'],
+  ['ouranix_world_info','世界管理','查看目标世界的方块数、包围盒、区块数与 MC 版本'],
+  ['ouranix_new_world','世界管理','新建独立并行工作流世界（支持指定 MC 版本与加载器）'],
+  ['ouranix_save_world','世界管理','无损持久化为 .ouranix 存档（内嵌自定义头颅与状态）'],
+  ['ouranix_load_world','世界管理','从 projects/ 加载已有 .ouranix 工程继续建造'],
+  ['ouranix_delete_world','世界管理','删除指定工作流世界'],
+  ['ouranix_set_mc_version','世界管理','切换 1.20.1 / 1.21.1 / 1.21.11 / 26.3 并按需热转换不兼容方块'],
+  ['ouranix_import_world','世界管理','导入真实 MC Java 存档区域或 .litematic/.schem/.nbt 投影'],
+  ['ouranix_sculpt_terrain','地形植被','GPU 加速多八度 FBM/岭脊/峡谷宏观地形雕刻'],
+  ['ouranix_erode_terrain','地形植被','GPU 水力侵蚀模拟冲沟、河谷与冲积扇'],
+  ['ouranix_terrain_brush','地形植被','局部地形抬升/压平/平滑/熔融与斜坡过渡刷'],
+  ['ouranix_sky_island','地形植被','生成锥底垂岩、层次草顶与瀑布悬空浮空岛'],
+  ['ouranix_scatter_forest（含迎客松/垂柳/樱/枫/银杏/竹林真骨架树及 jiangnan/autumn/alpine 生态预设）','地形植被','合法土壤植树与自定义木/叶材质生态森林撒布'],
+  ['ouranix_set_biome','地形植被','按 4×4 精度涂装真实 MC 生物群系（影响草木水色）'],
+  ['ouranix_build_structure（含 tree/garden_rock/waterfall/garden_path/garden_bridge 真骨架生态园林求解器）','建筑精雕','参数化建筑编译器：east_asian_roof / chinese_column_grid / site_grounding（18手法）/ macro_massing / cga_facade / multi_wing_roof / urban_parcel_fabric / morphogen_spec / parametric_roof / parametric_vault / interior_structure'],
+  ['ouranix_build_blueprint','建筑精雕','高层结构化建筑蓝图快速编译器'],
+  ['ouranix_sculpt_curve','建筑精雕','3D 贝塞尔/悬链线/螺旋曲线与自定义截面放样（拱桥/飞拱/巨龙）'],
+  ['ouranix_build_rotated','建筑精雕','任意欧拉角（22.5°/30°/45°）水密无破洞斜向建筑与选区斜转'],
+  ['ouranix_eval_sculpt','建筑精雕','Rhai 高速实时体素脚本（单次 400 万块 + 2×/4× 子体素编译）'],
+  ['ouranix_fill_box','建筑精雕','高速区域填充/镂空/替换（支持空心壳体与边框）'],
+  ['ouranix_set_blocks','建筑精雕','精准点绘与水平/立面 ASCII 蓝图（支持 2×/4× 子体素精雕）'],
+  ['ouranix_replace_blocks','建筑精雕','CIELAB 感知色号求解、烘培 AO / 宏观绘画渐变与多条件遮罩替换'],
+  ['ouranix_set_block_entity','建筑精雕','写入告示牌/旗帜/雕纹书架/容器 NBT 与按需零预设 3D 分层头颅'],
+  ['ouranix_build_mapart','建筑精雕','将任意图片编译为 3D 立体阶梯或谷底压缩 MC 地图画'],
+  ['ouranix_template','微扰与资产库','集成无硬词池词块微扰与 4 维物理坐标（perturb_prompt）、随机种子 L2 共性学习（study_cluster）、L3 资产库共性学习（study_library_cluster）、6 套种子安装（seed_starter_library）及 357 微结构操作'],
+  ['ouranix_resolve_world','审计勘测','自动修复墙/栅栏/楼梯/水浸连接状态 + auto_seal_roof / auto_seal_seams 气密补封'],
+  ['ouranix_query_surface','审计勘测','查询指定坐标网格的精确地表高程与表层方块'],
+  ['ouranix_survey_map','审计勘测','语义雷达勘测、L0.5 五级坡度地形约束集与 Kevin Lynch 五要素认知图'],
+  ['ouranix_inspect_region','审计勘测','多维只读审计：audit_chinese / audit_enclosure / audit_macro / audit_perception / audit_floating / audit_interior / audit_micro / text_audit'],
+  ['ouranix_get_annotations','审计勘测','读取用户在 Ouranix Studio 视口中 Alt+点击留下的 3D 坐标标点与返修备注'],
+  ['ouranix_resolve_annotation','审计勘测','修改完成后标记对应的用户 3D 标点已解决'],
+  ['ouranix_apply_voxel_bin','审计勘测','接收 Python OVOX 高吞吐二进制流（百毫秒落数十万方块）'],
+  ['ouranix_capture_camera','渲染视口','GPU 离线拍照与拍片：vanilla 验色 / cinematic 光影 / multiscale 四尺度板 / render_block_states 模组验块 / ascii_views / 4K 海报 / 异步 60fps MP4'],
+  ['ouranix_focus_viewport','渲染视口','实时联动聚焦 Ouranix Studio 浏览器 3D 视口镜头至指定坐标'],
+  ['ouranix_claim_region','协作撤销','多 Agent 并行分区施工时申请独占区域锁防冲突'],
+  ['ouranix_release_region','协作撤销','完工后释放当前 Agent 持有的区域锁'],
+  ['ouranix_list_regions','协作撤销','查看当前世界所有活跃的区域占用锁清单'],
+  ['ouranix_undo','协作撤销','全状态原子撤销（同步回退方块、方块实体与展示实体）'],
+  ['ouranix_redo','协作撤销','全状态原子重做'],
+  ['ouranix_import_mod','模组与实体','导入 NeoForge/Fabric/Forge 模组 .jar，及严格按需的 paint_resource_pack 自绘材质包工作台'],
+  ['ouranix_list_mods','模组与实体','查看当前已加载模组列表与方块统计'],
+  ['ouranix_list_mod_blocks','模组与实体','L1 7 维 246 精标视觉词典 + 368 维双语向量检索 + family_cluster_summary 材质家族分布'],
+  ['ouranix_spawn_display_entities','模组与实体','【严格按需】生成兼容 1.20.1–26.3 的 block/item/text_display 展示实体'],
+  ['ouranix_list_display_entities','模组与实体','列出当前世界中的展示实体与 tag 分组'],
+  ['ouranix_clear_display_entities','模组与实体','按 tag 或区域精准清除展示实体'],
+  ['ouranix_export_litematic','多格式导出','导出兼容 MC 1.20.1–26.3 的 Litematica v6 / v7 投影 (.litematic)'],
+  ['ouranix_export_schem','多格式导出','导出 WorldEdit / FAWE / Axiom Sponge v2/v3 投影 (.schem)'],
+  ['ouranix_export_schematic','多格式导出','导出兼容 MC 1.12.2 的经典扁平化 .schematic 投影'],
+  ['ouranix_export_world','多格式导出','导出完整可玩 Java .mca 存档，或 patch_world_dir 无损原地写回老存档']
+];
+let currentToolCat = '全部';
+function initToolsIndex() {
+  const cats = ['全部', '世界管理', '地形植被', '建筑精雕', '微扰与资产库', '审计勘测', '渲染视口', '协作撤销', '模组与实体', '多格式导出'];
+  document.getElementById('toolCatPills').innerHTML = cats.map(c => {
+    const cnt = c === '全部' ? TOOLS_49.length : TOOLS_49.filter(t => t[1] === c).length;
+    return `<button class="ore-btn ore-btn-sm ${c === '全部' ? 'ore-btn-active-tab' : 'ore-btn-dark'}" data-click="setToolCat" data-click-args="[&quot;${c}&quot;,&quot;$this&quot;]">${c} (${cnt})</button>`;
+  }).join('');
+  renderToolsTable();
+}
+function setToolCat(cat, btn) {
+  playClick(540); currentToolCat = cat;
+  document.querySelectorAll('#toolCatPills button').forEach(b => b.className = 'ore-btn ore-btn-sm ore-btn-dark');
+  btn.className = 'ore-btn ore-btn-sm ore-btn-active-tab';
+  renderToolsTable();
+}
+function renderToolsTable() {
+  const q = (document.getElementById('toolSearchInp').value || '').trim().toLowerCase();
+  const list = TOOLS_49.filter(([name, cat, desc]) => {
+    if (currentToolCat !== '全部' && cat !== currentToolCat) return false;
+    if (!q) return true;
+    return name.toLowerCase().includes(q) || cat.toLowerCase().includes(q) || desc.toLowerCase().includes(q);
+  });
+  document.getElementById('toolCountBadge').innerText = `显示 ${list.length} / ${TOOLS_49.length}`;
+  document.getElementById('toolsTableBody').innerHTML = list.length
+    ? list.map(([name, cat, desc]) => `<tr><td class="ore-mono" style="color:#8CF570;font-weight:700;">${name}</td><td><span class="ore-tag">${cat}</span></td><td>${desc}</td></tr>`).join('')
+    : '<tr><td colspan="3" style="text-align:center;color:var(--ore-ink-muted);padding:18px;">没有匹配的工具。</td></tr>';
+}
+
+// =========================================================================
+// FAQ ACCORDION
+// =========================================================================
+const FAQS = [
+  ['启动提示 7860 或 7861 端口被占用怎么办？', '检查后台是否已有一个 Ouranix 窗口在运行；注意 <code>7860</code> 为 HTTP/Ouranix Studio/MCP 端口，<code>7861</code> 默认为 Pure-TCP Weak 端口。如需多开或避开冲突，请同时换掉两个端口：<code>ouranix serve --port 7870 --tcp-port 7871</code>，并将客户端地址相应改为 <code>:7870/mcp</code> 与 <code>:7871</code>。'],
+  ['无独显笔记本或云服务器上 GPU 初始化报错/花屏怎么处理？', '启动时加 <code>--no-gpu</code>（<code>ouranix serve --port 7860 --no-gpu</code>），引擎自动切换多核纯 CPU Rayon 光线追踪，所有功能完整可用。'],
+  ['AI 在我没提雪景或朝向时自己加了变化，如何完全关闭？', '这是默认开启的 45% 词块微扰与正交物理坐标在工作。需要严格按原词执行时，在 Ouranix Studio 点左侧 <code>🎲</code> 切「关闭 0%」，或在对话中说明「严格按原词建造，关闭提示词微扰」（AI 会传 <code>perturb_prompt=false</code>）。'],
+  ['导出的 .litematic 在 MC 1.20.1 提示找不到 iron_chain / pale_oak？', '未指定版本默认用 MC <code>1.21.11</code>。开工前在 Ouranix Studio 顶部栏或提示词开头写明「使用 MC 1.20.1」，引擎会自动替换为兼容方块并输出 Litematica v6 投影。'],
+  ['不小心关掉窗口或断电，刚建好的建筑会丢吗？', '不会。引擎每 30 秒对空闲 ≥15 秒的已修改世界自动执行原子落盘备份（保留 <code>.bak</code>），重启后在左上角「并行施工工作流」抽屉直接加载即可恢复。'],
+  ['导入模组 .jar 后出现紫黑缺失贴图块怎么办？', '确认 <code>.jar</code> 已放入 <code>mods/</code> 目录并重启或调 <code>ouranix_import_mod</code> 重扫；让 AI 放模组块前先用 <code>ouranix_capture_camera(preset="render_block_states", states=[...])</code> 预检外观，避开技术方块。'],
+  ['弱模型在 Weak 模式下 assert_craft_pass() 报错退出怎么办？', '这是防止弱模型敷衍过关的正常硬门禁。让模型读取具体缺陷码（如 <code>TERRAIN_OCCLUDING_BUILD</code> 表示建筑被地形掩埋、<code>FLAT_MONOLITHIC_SKYLINE</code> 表示天际线层级不足 3 层、<code>LACKS_BREATHABLE_GREY_SPACE</code> 表示缺少灰空间），定向修改后重跑 <code>auto_repair()</code> 与 <code>assert_craft_pass()</code> 直到 <code>PASS</code> 即可。'],
+  ['提示词词块微扰（perturb_prompt）在 Pure-TCP Weak 模式生效吗？', '目前词块微扰（<code>ouranix_template(action="perturb_prompt")</code>）主要在满血模式 / HTTP MCP 通道生效；Pure-TCP Weak 模式（<code>:7861</code>）专注于确定性低开销体素与色彩科学构建，未挂载微扰骰子。'],
+  ['如何允许局域网其他电脑或远程客户端访问 Ouranix？', 'Ouranix 默认仅允许本机访问（拦截非本机 <code>Host</code> 与跨站 <code>Origin</code>，禁用通配 CORS <code>*</code>）。需要远程访问时加 <code>--allow-remote</code>（自动绑定 <code>0.0.0.0</code>）并建议配合 <code>--auth-token &lt;SECRET&gt;</code>：<code>ouranix serve --allow-remote --auth-token my_secret</code>。浏览器访问 <code>http://&lt;IP&gt;:7860/?token=my_secret</code> 即可自动鉴权，MCP 传 <code>Authorization: Bearer my_secret</code>，Pure-TCP 传 <code>OuranixTCP(host, 7861, token="my_secret")</code>。']
+];
+function initFaq() {
+  document.getElementById('faqList').innerHTML = FAQS.map(([q, a], i) => `
+    <div class="ore-faq-item ${i === 0 ? 'open' : ''}">
+      <button class="ore-faq-q" data-click="toggleFaq" data-click-args="[&quot;$this&quot;]"><span>Q${i + 1}. ${q}</span><span>${i === 0 ? '▼' : '▶'}</span></button>
+      <div class="ore-faq-a">${a}</div>
+    </div>`).join('');
+}
+function toggleFaq(btn) {
+  playClick(540);
+  const open = btn.parentElement.classList.toggle('open');
+  btn.lastElementChild.innerText = open ? '▼' : '▶';
+}
+
+// =========================================================================
+// BOOTSTRAP
+// =========================================================================
+initDirs();
+renderMcpConfig();
+filterSkills('all');
+initPromptRecipes();
+initRailExplorer();
+updateSimReadout();
+runSimRoll();
+updateEaveCalc();
+filterExports('all');
+initToolsIndex();
+initFaq();
+
+window.copyPromptRecipe = (i) => { if (PROMPT_RECIPES[i]) copyText(PROMPT_RECIPES[i].text); };

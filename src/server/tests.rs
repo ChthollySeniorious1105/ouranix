@@ -172,6 +172,11 @@ mod brush_tests {
         let r_ok_lc = r_ok.to_lowercase();
         assert!(!r_ok_lc.contains("access-control-allow-origin: *"), "Must NEVER return wildcard CORS *: {}", r_ok);
         assert!(r_ok_lc.contains("content-security-policy:"), "Must emit CSP header: {}", r_ok);
+        assert!(
+            r_ok_lc.contains("script-src 'self' 'sha256-") && !r_ok_lc.contains("script-src 'self' 'unsafe-inline'"),
+            "CSP script-src must forbid 'unsafe-inline' and pin only the static importmap hash: {}",
+            r_ok
+        );
         assert!(r_ok_lc.contains("x-content-type-options: nosniff"), "Must emit nosniff header: {}", r_ok);
         assert!(r_ok_lc.contains("x-frame-options: deny"), "Must emit X-Frame-Options: DENY: {}", r_ok);
         assert!(r_ok_lc.contains("referrer-policy: no-referrer"), "Must emit Referrer-Policy: no-referrer: {}", r_ok);

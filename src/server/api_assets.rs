@@ -1242,3 +1242,72 @@ pub(super) async fn api_set_mc_version(
     .into_response()
 }
 
+#[cfg(test)]
+mod tests {
+    use crate::server::{build_router, make_test_app_state, send_test_http};
+
+    #[tokio::test]
+    async fn test_api_assets_info_js_manual_and_path_traversal_rejection() {
+        let (st, tmp) = make_test_app_state("api_assets");
+        let app = build_router(st);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await;
+        });
+
+        let info_resp = send_test_http(
+            addr,
+            &format!("GET /api/info HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+        )
+        .await;
+        assert!(info_resp.starts_with("HTTP/1.1 200"), "GET /api/info failed: {}", info_resp);
+        assert!(info_resp.contains("\"audit\""), "GET /api/info must expose audit stats");
+        assert!(info_resp.contains("\"atlas\""), "GET /api/info must expose atlas stats");
+
+        let js_ok = send_test_http(
+            addr,
+            &format!("GET /js/ui_bindings.js HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+        )
+        .await;
+        assert!(js_ok.starts_with("HTTP/1.1 200"), "GET /js/ui_bindings.js failed: {}", js_ok);
+        assert!(js_ok.contains("bindDeclarativeEvents"));
+
+        let js_bad = send_test_http(
+            addr,
+            &format!("GET /js/..%2FCargo.toml HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+        )
+        .await;
+        assert!(
+            js_bad.starts_with("HTTP/1.1 400") || js_bad.starts_with("HTTP/1.1 404"),
+            "Path traversal in /js/ must be rejected: {}",
+            js_bad
+        );
+
+        let manual = send_test_http(
+            addr,
+            &format!("GET /manual HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+        )
+        .await;
+        assert!(manual.starts_with("HTTP/1.1 200"), "GET /manual failed: {}", manual);
+        assert!(manual.contains("js/manual.js"), "Manual must load external js/manual.js");
+
+        let bad_jar = send_test_http(
+            addr,
+            &format!(
+                "POST /api/client_jar/upload?name=evil.exe HTTP/1.1\r\nHost: {}\r\nContent-Type: application/octet-stream\r\nContent-Length: 4\r\nConnection: close\r\n\r\nABCD",
+                addr
+            ),
+        )
+        .await;
+        assert!(bad_jar.starts_with("HTTP/1.1 400"), "Non-.jar upload must be 400: {}", bad_jar);
+
+        srv.abort();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
+

@@ -1620,3 +1620,64 @@ pub(super) async fn api_download(
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use crate::server::{build_router, make_test_app_state, send_test_http};
+
+    #[tokio::test]
+    async fn test_api_world_download_and_resource_pack_boundary_guards() {
+        let (st, tmp) = make_test_app_state("api_world");
+        let app = build_router(st);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await;
+        });
+
+        let wfs = send_test_http(
+            addr,
+            &format!("GET /api/workflows HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+        )
+        .await;
+        assert!(wfs.starts_with("HTTP/1.1 200"), "GET /api/workflows failed: {}", wfs);
+
+        for bad in ["/api/download/..%2FCargo.toml", "/api/download/CON", "/api/download/a:b.txt"] {
+            let resp = send_test_http(
+                addr,
+                &format!("GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", bad, addr),
+            )
+            .await;
+            assert!(
+                resp.starts_with("HTTP/1.1 400") || resp.starts_with("HTTP/1.1 404"),
+                "Adversarial download path {} must be rejected: {}",
+                bad,
+                resp
+            );
+        }
+
+        let bad_rp_body = r#"{"local_path":"../../../etc/passwd"}"#;
+        let bad_rp = send_test_http(
+            addr,
+            &format!(
+                "POST /api/resource_packs/upload HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                addr,
+                bad_rp_body.len(),
+                bad_rp_body
+            ),
+        )
+        .await;
+        assert!(
+            bad_rp.starts_with("HTTP/1.1 400") || bad_rp.starts_with("HTTP/1.1 404"),
+            "Out-of-sandbox resource pack local_path must be rejected: {}",
+            bad_rp
+        );
+
+        srv.abort();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
+

@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""
+Fast Cross-Platform CI Live-Binary E2E Smoke Suite (`scripts/ci_e2e_smoke.py`).
+
+Runs against the freshly built `ouranix` binary on both Windows and macOS in GitHub Actions:
+  1. Boots `ouranix serve` in an isolated temp workspace under `OURANIX_NO_AUTO_MC_JAR=1` (zero Mojang assets).
+  2. Verifies HTTP Studio (`/`), Ore UI Manual (`/manual`), external JS modules (`/js/ui_bindings.js`,
+     `/js/manual.js`, `/js/client_jar_modal.js`, `/js/studio.js`), and strict zero-`'unsafe-inline'` `script-src` CSP.
+  3. Verifies `/api/info` reports `atlas.is_fallback == true` and `audit.write_failures == 0`.
+  4. Verifies MCP Streamable HTTP (`49` full tools vs `13` `?profile=weak` tools).
+  5. Executes the exact README 3-minute Pure-TCP quickstart build (`hall_box` + `parametric_roof` + trees),
+     asserts `assert_craft_pass()`, and exports a valid `.litematic` file.
+  6. Verifies structured `audit.jsonl` recorded the live tool calls with non-zero bytes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from ouranix_tcp import OuranixTCP  # noqa: E402
+
+
+def pick_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def http_get(url: str) -> tuple[int, dict[str, str], bytes]:
+    req = urllib.request.Request(url, method="GET")
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        headers = {k.lower(): v for k, v in resp.headers.items()}
+        return resp.status, headers, resp.read()
+
+
+def mcp_post(url: str, payload: dict) -> dict:
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def find_binary(explicit: str | None) -> Path:
+    if explicit:
+        p = Path(explicit).resolve()
+        assert p.is_file(), f"Specified binary not found: {p}"
+        return p
+    ext = ".exe" if os.name == "nt" else ""
+    for profile in ("debug", "release"):
+        cand = ROOT / "target" / profile / f"ouranix{ext}"
+        if cand.is_file():
+            return cand
+    raise FileNotFoundError("Could not find target/debug/ouranix or target/release/ouranix; run cargo build first")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Run fast live-binary CI E2E smoke test")
+    ap.add_argument("--bin", dest="binary", default=None, help="Path to compiled ouranix binary")
+    args = ap.parse_args()
+
+    bin_path = find_binary(args.binary)
+    http_port = pick_free_port()
+    tcp_port = pick_free_port()
+    while tcp_port == http_port:
+        tcp_port = pick_free_port()
+
+    work_dir = Path(tempfile.mkdtemp(prefix="ouranix_ci_e2e_"))
+    try:
+        # Stage clean portable bundle (binary + assets + web; zero Mojang atlas.png)
+        staged_bin = work_dir / bin_path.name
+        shutil.copy2(bin_path, staged_bin)
+        shutil.copytree(ROOT / "web", work_dir / "web")
+        (work_dir / "assets").mkdir()
+        for fn in (
+            "atlas_meta.json",
+            "overworld_1.21.11_template.json",
+            "block_affordances.json",
+            "builtin_details_pack.json",
+        ):
+            shutil.copy2(ROOT / "assets" / fn, work_dir / "assets" / fn)
+
+        env = os.environ.copy()
+        env["OURANIX_NO_AUTO_MC_JAR"] = "1"
+        proc = subprocess.Popen(
+            [str(staged_bin), "serve", "--port", str(http_port), "--tcp-port", str(tcp_port)],
+            cwd=str(work_dir),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            # 1. Wait for server boot
+            ready = False
+            for _ in range(80):
+                try:
+                    code, _, _ = http_get(f"http://127.0.0.1:{http_port}/api/info")
+                    if code == 200:
+                        ready = True
+                        break
+                except Exception:
+                    time.sleep(0.15)
+            assert ready, f"ouranix failed to boot on :{http_port}: {proc.stderr.read().decode(errors='ignore')}"
+
+            # 2. Verify Studio HTML, Manual HTML, JS modules, and strict zero-unsafe-inline script CSP
+            code, hdrs, idx_bytes = http_get(f"http://127.0.0.1:{http_port}/")
+            assert code == 200 and b"Ouranix Studio" in idx_bytes
+            csp = hdrs.get("content-security-policy", "")
+            assert "script-src 'self' 'sha256-" in csp and "script-src 'self' 'unsafe-inline'" not in csp, (
+                f"Expected strict script-src CSP without 'unsafe-inline', got: {csp}"
+            )
+            assert hdrs.get("x-content-type-options") == "nosniff"
+            assert hdrs.get("x-frame-options") == "DENY"
+
+            code_m, _, man_bytes = http_get(f"http://127.0.0.1:{http_port}/manual")
+            assert code_m == 200 and b"js/manual.js" in man_bytes
+
+            for js_name in ("ui_bindings.js", "manual.js", "client_jar_modal.js", "studio.js"):
+                jc, _, jb = http_get(f"http://127.0.0.1:{http_port}/js/{js_name}")
+                assert jc == 200 and len(jb) > 100, f"Failed to fetch /js/{js_name}"
+
+            # 3. Verify /api/info clean-room fallback + audit health
+            _, _, info_raw = http_get(f"http://127.0.0.1:{http_port}/api/info")
+            info = json.loads(info_raw.decode("utf-8"))
+            assert info["atlas"]["is_fallback"] is True, f"Expected clean-room fallback: {info['atlas']}"
+            assert info["audit"]["write_failures"] == 0, f"Expected 0 audit failures: {info['audit']}"
+
+            # 4. Verify MCP full (49) vs weak (13)
+            init_r = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp",
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "ci", "version": "1"}},
+                },
+            )
+            assert init_r["result"]["serverInfo"]["name"] == "ouranix"
+
+            full_tools = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp",
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+            )["result"]["tools"]
+            weak_tools = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?profile=weak",
+                {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}},
+            )["result"]["tools"]
+            assert len(full_tools) == 49, f"Expected 49 full tools, got {len(full_tools)}"
+            assert len(weak_tools) == 13, f"Expected 13 weak tools, got {len(weak_tools)}"
+
+            # 5. Execute exact README 3-minute Pure-TCP quickstart & verify assert_craft_pass + export!
+            with OuranixTCP("127.0.0.1", tcp_port, world="ci_quickstart") as c:
+                pal = c.palette_harmony("#8C5A3C", harmony="analogous")["data"]
+                c.pipe([
+                    {"op": "sculpt_terrain", "part_id": "site", "args": {"cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 64}},
+                    {"op": "build_structure", "part_id": "hall", "args": {"kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "wall": pal["wall_ramp"][0], "trim": pal["trim"], "porch_side": "south", "jetty": True}},
+                    {"op": "build_structure", "part_id": "roof", "args": {"kind": "parametric_roof", "cx": 0, "y": "@hall.roof_y", "cz": 0, "w": 17, "d": 15, "h": 7, "block": pal["roof"], "profile": "concave"}},
+                    {"op": "build_structure", "part_id": "tree_e", "args": {"kind": "tree", "x": 14, "y": 65, "z": 10, "species": "oak", "height": 9}},
+                    {"op": "build_structure", "part_id": "tree_w", "args": {"kind": "tree", "x": -14, "y": 65, "z": -8, "species": "birch", "height": 8}},
+                ])
+                c.assert_craft_pass()
+                exp = c.export("ci_quickstart", "litematic", check=True)
+                assert exp.get("ok") is True, f"Quickstart litematic export failed: {exp}"
+
+            # 6. Verify structured audit.jsonl captured calls
+            audit_p = work_dir / "audit.jsonl"
+            assert audit_p.is_file() and audit_p.stat().st_size > 0, "Expected non-empty audit.jsonl"
+
+            print(
+                f"[CI E2E PASS] Live binary verified (strict CSP, 4 JS modules, MCP 49/13, "
+                f"README quickstart assert_craft_pass + litematic export, audit.jsonl={audit_p.stat().st_size}B)"
+            )
+            return 0
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except Exception:
+                proc.kill()
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

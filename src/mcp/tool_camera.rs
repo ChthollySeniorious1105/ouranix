@@ -1180,3 +1180,39 @@ pub(super) async fn handle_capture_camera(
                 ]
             }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::make_test_app_state;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn test_tool_camera_ascii_views_on_populated_world() {
+        let (st, tmp) = make_test_app_state("mcp_tool_camera");
+        {
+            let wf = st.workflows.get_or_create(Some("ut_cam"), None);
+            let mut w = wf.world.write();
+            let stone = w.palette.get_or_insert("stone_bricks");
+            for x in -3..=3 {
+                for y in 64..=68 {
+                    for z in -3..=3 {
+                        w.set_id(x, y, z, stone);
+                    }
+                }
+            }
+        }
+
+        let res = handle_capture_camera(
+            st.clone(),
+            &json!({"preset": "ascii_views", "max_cols": 24, "max_rows": 14}),
+            Some("ut_cam"),
+        )
+        .await
+        .expect("ascii_views preset should succeed on populated world");
+        let txt = res["content"][0]["text"].as_str().unwrap_or("");
+        assert!(!txt.is_empty(), "ascii_views must return non-empty text output");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}

@@ -55,5 +55,12 @@ jobs:
 
       - name: Check Python scripts, skills single-source-of-truth & docs/security sync
         run: |
-          python3 -m py_compile scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/build_skills.py scripts/check_docs_sync.py scripts/package_release.py scripts/e2e_release_suite.py || python -m py_compile scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/build_skills.py scripts/check_docs_sync.py scripts/package_release.py scripts/e2e_release_suite.py
+          python3 -m py_compile scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/build_skills.py scripts/check_docs_sync.py scripts/ci_e2e_smoke.py scripts/package_release.py scripts/e2e_release_suite.py || python -m py_compile scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/build_skills.py scripts/check_docs_sync.py scripts/ci_e2e_smoke.py scripts/package_release.py scripts/e2e_release_suite.py
           python3 scripts/check_docs_sync.py || python scripts/check_docs_sync.py
+
+      - name: Run live-binary HTTP / MCP / Pure-TCP / strict-CSP E2E smoke test
+        env:
+          OURANIX_NO_AUTO_MC_JAR: "1"
+        run: |
+          cargo build --bin ouranix
+          python3 scripts/ci_e2e_smoke.py || python scripts/ci_e2e_smoke.py

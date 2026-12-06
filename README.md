@@ -1,5 +1,7 @@
 # Ouranix — Native Rust + GPU Minecraft Architectural Studio & AI Engine
 
+> **English Summary**: **Ouranix** is a native Rust + `wgpu` (Vulkan / DX12 / Metal) Minecraft Java Edition (`1.20.1`–`26.3`, Litematica v7) real-time 3D architectural studio, 49-tool MCP server (`/mcp`), lightweight Pure-TCP engine (`:7861`), and offline GPU renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures bundled (uses a clean-room procedural atlas or your local Minecraft client `.jar`). Download prebuilt Windows/macOS binaries from [Releases](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) or run `cargo build --release --bin ouranix`.
+
 **Ouranix**（原 *Ouranos + Artismix*）是纯原生 Rust + 硬件显卡加速（`wgpu` Vulkan / DX12 / Metal · Windows & macOS 双端适配）+ 静态 CRT 零运行库依赖的 **Minecraft Java Edition**（`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7，默认 `1.21.11`）实时 3D 建筑工坊（**Ouranix Studio**）、**49 工具 MCP 服务端**、**弱模型零 MCP 纯 TCP 引擎（`:7861`）**与本地 GPU 离线渲染引擎。
 
 > 📖 **使用手册与工程文档**：[完整中文使用手册 (`docs/MANUAL.md`)](docs/MANUAL.md) ｜ [交互式 Ore UI 手册 (`web/manual.html`，启动后访问 `/manual`)](web/manual.html) ｜ [已知限制](#已知限制) ｜ [常见问题 (FAQ)](#常见问题-faq) ｜ [架构说明 (`ARCHITECTURE.md`)](ARCHITECTURE.md) ｜ [安全策略 (`SECURITY.md`)](SECURITY.md) ｜ [贡献指南 (`CONTRIBUTING.md`)](CONTRIBUTING.md)
@@ -8,12 +10,16 @@
 
 ---
 
-## 🎬 演示
+## 🎬 效果展示与视频演示 / Showcase
+
+| 江南水榭园林（净室程序化贴图 · GPU 光影直出） | 哥特尖顶大教堂（净室程序化贴图 · GPU 光影直出） |
+|---|---|
+| ![Jiangnan Courtyard Pavilion — Clean-Room GPU Render](docs/images/showcase_jiangnan_cleanroom.png) | ![Gothic Cathedral — Clean-Room GPU Render](docs/images/showcase_gothic_cleanroom.png) |
+
+> 上图均由 Ouranix 内置 GPU 渲染器在**零 Mojang 贴图净室模式**（`OURANIX_NO_AUTO_MC_JAR=1`）下直接渲染导出，导入本机正版客户端 `.jar` 后可自动切换原版高清贴图。
 
 - **[▶ 实际操作录屏（B 站）](https://www.bilibili.com/video/BV19ckyzBEWT/)** —— 从一句需求到建筑生成、结构体检、导出 Litematica 的完整流程。
 - **[▶ 成品展示（B 站）](https://www.bilibili.com/video/BV1pnkhzEEj2/)** —— GPU 光影渲染的成品建筑合集（同一份存档，非手绘概念图）。
-
-> 视频托管在 B 站；仓库内不内嵌播放器。需要英文/离线版本可在 Release 附件中获取渲染样片。
 
 ---
 

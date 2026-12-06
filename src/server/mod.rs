@@ -317,3 +317,66 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), catch_panic_middleware))
         .with_state(state)
 }
+
+#[cfg(test)]
+pub(crate) fn make_test_app_state(tag: &str) -> (Arc<AppState>, PathBuf) {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let assets = manifest.join("assets");
+    let web = manifest.join("web");
+    let tmp = std::env::temp_dir().join(format!(
+        "ouranix_ut_{}_{}_{}",
+        tag,
+        std::process::id(),
+        now_unix()
+    ));
+    let _ = fs::remove_dir_all(&tmp);
+    let _ = fs::create_dir_all(&tmp);
+    let _ = fs::create_dir_all(tmp.join("exports"));
+    let _ = fs::create_dir_all(tmp.join("mods"));
+    let _ = fs::create_dir_all(tmp.join("library"));
+    let _ = fs::create_dir_all(tmp.join("projects"));
+    let mods = Arc::new(parking_lot::RwLock::new(crate::mods::ModRegistry::init(
+        assets.clone(),
+        tmp.join("mods"),
+    )));
+    let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+        tmp.join("library"),
+        assets.clone(),
+        None,
+    )));
+    let wf = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+    let st = Arc::new(AppState {
+        workflows: wf,
+        mods,
+        library: lib,
+        prompt_perturb: Arc::new(parking_lot::RwLock::new(
+            crate::micro_details::PromptPerturbConfig::default(),
+        )),
+        user_config: Arc::new(parking_lot::RwLock::new(OuranixUserConfig::default())),
+        config_path: tmp.join("ouranix_config.json"),
+        sse_sessions: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+        studio_jobs: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+        assets_dir: assets,
+        exports_dir: tmp.join("exports"),
+        web_dir: web,
+        port: 7860,
+        tcp_port: 0,
+        allow_remote: false,
+        trusted_proxy: false,
+        auth_token: None,
+        audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
+        http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(DEFAULT_HTTP_MAX_CONCURRENT)),
+        http_rate_limiter: Arc::new(parking_lot::Mutex::new(HttpRateLimiter::for_mode(false))),
+    });
+    (st, tmp)
+}
+
+#[cfg(test)]
+pub(crate) async fn send_test_http(addr: std::net::SocketAddr, raw: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    stream.write_all(raw.as_bytes()).await.unwrap();
+    let mut buf = Vec::new();
+    let _ = stream.read_to_end(&mut buf).await;
+    String::from_utf8_lossy(&buf).to_string()
+}

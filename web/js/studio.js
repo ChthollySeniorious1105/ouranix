@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { initClientJarModal } from '/js/client_jar_modal.js';
 
 // Defense-in-depth: strip any `?token=` query parameter from address bar / history immediately.
 if (window.location.search && /(?:^|[?&])token=/.test(window.location.search)) {
@@ -1110,7 +1111,7 @@ function renderPinList() {
         <div class="pin-item-meta">${escHtml(coordStr)}</div>
         <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(a.note || '（无留言）')}</div>
       </div>
-      <button class="mini-btn del" onclick="event.stopPropagation();deletePin('${escHtml(a.id)}')">×</button>
+      <button class="mini-btn del" data-click="deletePin" data-click-args="${escAttrJson([a.id])}" data-stop="1">×</button>
     `;
     box.appendChild(row);
   }
@@ -1729,8 +1730,8 @@ function renderStudioKeyframes() {
   list.innerHTML = studioKeyframes.map((kf, i) => `
     <div class="studio-kf-chip">
       <span>#${i + 1} (${kf.cam.map(v => Math.round(v)).join(',')})</span>
-      <button onclick="previewStudioKeyframe(${i})" title="视口飞往该关键帧">👁</button>
-      <button onclick="removeStudioKeyframe(${i})" title="删除">✕</button>
+      <button data-click="previewStudioKeyframe" data-click-args="${escAttrJson([i])}" title="视口飞往该关键帧">👁</button>
+      <button data-click="removeStudioKeyframe" data-click-args="${escAttrJson([i])}" title="删除">✕</button>
     </div>
   `).join('');
 }
@@ -2102,6 +2103,10 @@ function escHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function escAttrJson(arr) {
+  return escHtml(JSON.stringify(arr));
+}
+
 async function refreshLibraryPanel() {
   try {
     const q = (document.getElementById('libSearchInput')?.value || '').trim();
@@ -2144,9 +2149,9 @@ async function refreshLibraryPanel() {
           <div class="lib-name" title="${escHtml(a.name)} (${escHtml(a.id)})">${escHtml(a.name)}</div>
           <div class="lib-meta" title="${escHtml(metaLine)}">${escHtml(metaLine)}</div>
           <div class="lib-actions">
-            <button class="mini-btn" style="flex:1;color:#6ee7b7;" onclick="startLibPlacement('${escHtml(a.id)}')">${placing ? '摆放中' : '🎯 摆放'}</button>
-            <button class="mini-btn" title="复制资产 ID 给 AI 复用" onclick="copyLibAssetId('${escHtml(a.id)}')">ID</button>
-            <button class="mini-btn del" title="从资产库删除" onclick="deleteLibAssetUi('${escHtml(a.id)}')">×</button>
+            <button class="mini-btn" style="flex:1;color:#6ee7b7;" data-click="startLibPlacement" data-click-args="${escAttrJson([a.id])}">${placing ? '摆放中' : '🎯 摆放'}</button>
+            <button class="mini-btn" title="复制资产 ID 给 AI 复用" data-click="copyLibAssetId" data-click-args="${escAttrJson([a.id])}">ID</button>
+            <button class="mini-btn del" title="从资产库删除" data-click="deleteLibAssetUi" data-click-args="${escAttrJson([a.id])}">×</button>
           </div>
         </div>`;
     }).join('');
@@ -2319,7 +2324,7 @@ async function refreshModsPanel() {
           <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(m.filename)}">${escHtml(m.name)} <span style="font-weight:400;color:var(--ink-3);">${escHtml(m.version)}</span></div>
           <div class="mod-item-meta">${loaderStr}${warn} · ${m.block_count.toLocaleString()} 方块</div>
         </div>
-        <button class="mini-btn del" onclick="removeModById('${escHtml(m.mod_id)}')">移除</button>
+        <button class="mini-btn del" data-click="removeModById" data-click-args="${escAttrJson([m.mod_id])}">移除</button>
       </div>`;
     }).join('');
 
@@ -2806,9 +2811,9 @@ function renderWorkflowList() {
       </div>
       <div class="wf-sub">${escHtml(fmtBlocks(wf.non_air_blocks))}${wf.last_activity ? ' · ' + escHtml(wf.last_activity) : ''}</div>
       <div class="wf-actions">
-        <button class="mini-btn" onclick="event.stopPropagation();saveWorkflow('${escHtml(wf.id)}')">💾 保存</button>
-        <button class="mini-btn" onclick="event.stopPropagation();copyMcpUrl('${escHtml(wf.id)}')">🔗 MCP 地址</button>
-        <button class="mini-btn del" onclick="event.stopPropagation();deleteWorkflow('${escHtml(wf.id)}')">删除</button>
+        <button class="mini-btn" data-click="saveWorkflow" data-click-args="${escAttrJson([wf.id])}" data-stop="1">💾 保存</button>
+        <button class="mini-btn" data-click="copyMcpUrl" data-click-args="${escAttrJson([wf.id])}" data-stop="1">🔗 MCP 地址</button>
+        <button class="mini-btn del" data-click="deleteWorkflow" data-click-args="${escAttrJson([wf.id])}" data-stop="1">删除</button>
       </div>
     `;
     box.appendChild(card);
@@ -3383,9 +3388,9 @@ function renderRpPanelData(d) {
         <div style="font-size:10px;color:var(--ink-3);font-family:var(--mono);">${p.size_kb} KB</div>
       </div>
       <div style="display:flex;gap:4px;">
-        ${p.active ? '<button class="mini-btn" onclick="activateResourcePack(\'\')">卸下</button>' : `<button class="mini-btn" onclick="activateResourcePack('${escHtml(p.filename)}')">应用</button>`}
+        ${p.active ? '<button class="mini-btn" data-click="activateResourcePack" data-click-args="[&quot;&quot;]">卸下</button>' : `<button class="mini-btn" data-click="activateResourcePack" data-click-args="${escAttrJson([p.filename])}">应用</button>`}
         <a class="mini-btn" style="text-decoration:none;" href="/api/resource_pack/download/${encodeURIComponent(p.filename)}" download="${escHtml(p.filename)}">⬇</a>
-        <button class="mini-btn del" onclick="deleteResourcePack('${escHtml(p.filename)}')">删</button>
+        <button class="mini-btn del" data-click="deleteResourcePack" data-click-args="${escAttrJson([p.filename])}">删</button>
       </div>
     </div>
   `).join('');
@@ -3744,7 +3749,7 @@ window.searchBrushBlocks = (q) => {
       list.innerHTML = (data.items || []).map(it => {
         const short = it.id.startsWith('minecraft:') ? it.id.slice(10) : it.id;
         const sel = it.id === brushBlock ? ' sel' : '';
-        return `<button class="brush-blk-pill${sel}" data-blk="${escHtml(it.id)}" onclick="selectBrushBlock('${escHtml(it.id)}')" title="${escHtml(it.id)}">${it.is_modded ? '🧩 ' : ''}${escHtml(short)}</button>`;
+        return `<button class="brush-blk-pill${sel}" data-blk="${escHtml(it.id)}" data-click="selectBrushBlock" data-click-args="${escAttrJson([it.id])}" title="${escHtml(it.id)}">${it.is_modded ? '🧩 ' : ''}${escHtml(short)}</button>`;
       }).join('');
     } catch (_) {}
   }, 110);
@@ -4448,9 +4453,9 @@ function renderDebugStickPanel(info) {
   }
   if (listEl) {
     listEl.innerHTML = info.properties.map((p) => `
-      <div class="dbg-prop-row ${p.name === dbgActiveProp ? 'active' : ''}" onclick="selectDebugProp('${escHtml(p.name)}')">
+      <div class="dbg-prop-row ${p.name === dbgActiveProp ? 'active' : ''}" data-click="selectDebugProp" data-click-args="${escAttrJson([p.name])}">
         <span style="font-family:var(--mono);color:#cbd5e1;">${escHtml(p.name)}</span>
-        <button class="dbg-prop-val" onclick="event.stopPropagation();cycleSpecificDebugProp('${escHtml(p.name)}', event.shiftKey)">${escHtml(p.value)} ↻</button>
+        <button class="dbg-prop-val" data-click="cycleSpecificDebugProp" data-click-args="${escAttrJson([p.name, '$shift'])}" data-stop="1">${escHtml(p.value)} ↻</button>
       </div>
     `).join('');
   }
@@ -5105,7 +5110,7 @@ window.solveCielabGradient = async () => {
     const sw = document.getElementById('gradSwatches');
     if (sw) {
       sw.innerHTML = (solvedGradientData.stops || []).map((st, i) => `
-        <span class="grad-chip" onclick="selectBrushBlock('${escHtml(st.block)}');showToast('已选方块: ${escHtml(st.block)}',1500)" title="#${i + 1} ${escHtml(st.block)} · 实际色 ${escHtml(st.block_hex)} · ΔE=${st.delta_e.toFixed(1)} · 粗糙度=${st.roughness.toFixed(2)}">
+        <span class="grad-chip" data-click="selectBrushBlockWithToast" data-click-args="${escAttrJson([st.block])}" title="#${i + 1} ${escHtml(st.block)} · 实际色 ${escHtml(st.block_hex)} · ΔE=${st.delta_e.toFixed(1)} · 粗糙度=${st.roughness.toFixed(2)}">
           <span class="grad-dot" style="background:${escHtml(st.block_hex)};"></span>
           <span>${escHtml(st.block.replace(/^minecraft:/, ''))}</span>
         </span>
@@ -5303,7 +5308,7 @@ function renderDisplayStudioUi() {
       ? (de.text || 'text_display')
       : (de.kind === 'item_display' ? (de.item_id || 'item') : (de.block_spec || 'block').replace(/^minecraft:/, ''));
     const act = de.id === selectedDisplayId ? ' active' : '';
-    return `<div class="de-item${act}" onclick="selectDisplayEntity('${escHtml(de.id)}')">
+    return `<div class="de-item${act}" data-click="selectDisplayEntity" data-click-args="${escAttrJson([de.id])}">
       <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${icon} #${idx + 1} ${escHtml(label)}</span>
       <span style="font-family:var(--mono);font-size:9.5px;color:#94a3b8;flex-shrink:0;">${de.tag ? '#' + escHtml(de.tag) : de.pos.map(n => n.toFixed(1)).join(',')}</span>
     </div>`;
@@ -5621,9 +5626,9 @@ function renderVariantsUi() {
         </div>
         <div style="font-size:10px;color:var(--ink-3);font-family:var(--mono);">${v.block_count.toLocaleString()} 方块 · ${v.unique_blocks} 材质${v.display_count ? ` · ${v.display_count} 实体` : ''}</div>
         <div style="display:flex;gap:4px;margin-top:2px;">
-          <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.45);color:#bae6fd;" onclick="applyDesignVariant('${escHtml(v.id)}')">⚡ 切换</button>
-          <button class="mini-btn" style="background:rgba(16,185,129,0.20);border-color:rgba(16,185,129,0.48);color:#a7f3d0;" onclick="commitDesignVariant('${escHtml(v.id)}')" title="敲定此方案并保存落盘">✅ 敲定</button>
-          <button class="mini-btn del" onclick="deleteDesignVariant('${escHtml(v.id)}')" title="删除分支">🗑️</button>
+          <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.45);color:#bae6fd;" data-click="applyDesignVariant" data-click-args="${escAttrJson([v.id])}">⚡ 切换</button>
+          <button class="mini-btn" style="background:rgba(16,185,129,0.20);border-color:rgba(16,185,129,0.48);color:#a7f3d0;" data-click="commitDesignVariant" data-click-args="${escAttrJson([v.id])}" title="敲定此方案并保存落盘">✅ 敲定</button>
+          <button class="mini-btn del" data-click="deleteDesignVariant" data-click-args="${escAttrJson([v.id])}" title="删除分支">🗑️</button>
         </div>
       </div>
     </div>
@@ -6087,7 +6092,7 @@ function renderAuditMarkers3D(markers) {
     const pillBg = isErr ? 'rgba(239,68,68,0.16)' : 'rgba(251,191,36,0.14)';
     const hintTitle = m.fix_hint ? ` title="${escHtml(m.fix_hint)}"` : '';
     itemsHtml.push(
-      `<button class="mini-btn"${hintTitle} style="text-align:left;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;gap:6px;background:${pillBg};border-color:${isErr ? 'rgba(248,113,113,0.38)' : 'rgba(251,191,36,0.34)'};" onclick="focusAuditMarker(${cx},${cy},${cz},${Math.max(sx, sy, szz)})">` +
+      `<button class="mini-btn"${hintTitle} style="text-align:left;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;gap:6px;background:${pillBg};border-color:${isErr ? 'rgba(248,113,113,0.38)' : 'rgba(251,191,36,0.34)'};" data-click="focusAuditMarker" data-click-args="${escAttrJson([cx, cy, cz, Math.max(sx, sy, szz)])}">` +
       `<span style="font-size:11px;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${idx + 1} ${escHtml(m.label || m.kind || '缺陷')}</span>` +
       `<code style="font-size:10.5px;color:${pillCol};flex-shrink:0;">[${x},${y},${z}]</code></button>`
     );
@@ -6135,216 +6140,31 @@ window.runAuditCheck = async (mode, autoSeal = false) => {
   }
 };
 
-// ─── Client JAR Priority Folder & Fallback Reminder Modal ───
-let clientJarAtlasInfo = null;
-const CLIENT_JAR_DISMISS_KEY = 'ouranix_client_jar_modal_dismissed';
+const { checkClientJarFallback } = initClientJarModal({
+  showToast,
+  parseJsonSafe,
+  reloadAtlasTexture,
+});
 
-function setClientJarStatus(msg, tone = 'info') {
-  const box = document.getElementById('clientJarStatusBox');
-  if (!box) return;
-  if (!msg) {
-    box.style.display = 'none';
-    box.textContent = '';
-    return;
-  }
-  const palette = {
-    info: { bg: 'rgba(56,189,248,0.12)', bd: 'rgba(56,189,248,0.35)', fg: '#bae6fd' },
-    ok:   { bg: 'rgba(52,211,153,0.12)', bd: 'rgba(52,211,153,0.38)', fg: '#a7f3d0' },
-    warn: { bg: 'rgba(245,158,11,0.12)', bd: 'rgba(245,158,11,0.38)', fg: '#fde68a' },
-    err:  { bg: 'rgba(248,113,113,0.12)', bd: 'rgba(248,113,113,0.40)', fg: '#fecaca' },
-  }[tone] || { bg: 'rgba(56,189,248,0.12)', bd: 'rgba(56,189,248,0.35)', fg: '#bae6fd' };
-  box.style.display = 'block';
-  box.style.background = palette.bg;
-  box.style.border = `1px solid ${palette.bd}`;
-  box.style.color = palette.fg;
-  box.textContent = msg;
-}
-
-function applyClientJarAtlasInfo(atlas, allowAutoPopup = false) {
-  if (!atlas || typeof atlas !== 'object') return;
-  clientJarAtlasInfo = atlas;
-  const dirStr = atlas.client_jars_dir || 'client_jars/';
-  const dirEl = document.getElementById('clientJarDirPath');
-  const cliEl = document.getElementById('clientJarCliCmd');
-  if (dirEl) dirEl.textContent = dirStr;
-  if (cliEl) {
-    const sep = dirStr.includes('\\') ? '\\' : '/';
-    const cleanDir = dirStr.replace(/[\\/]+$/, '');
-    cliEl.textContent = `ouranix serve --mc-jar "${cleanDir}${sep}1.21.11.jar"`;
-  }
-  const banner = document.getElementById('clientJarBanner');
-  const bannerTxt = document.getElementById('clientJarBannerText');
-  if (banner && bannerTxt) {
-    if (atlas.is_fallback) {
-      banner.style.background = 'rgba(245,158,11,0.12)';
-      banner.style.borderColor = 'rgba(245,158,11,0.42)';
-      banner.style.color = '#fde68a';
-      bannerTxt.textContent = '⚠️ 当前为程序化兜底贴图 · 请向 client_jars/ 放入原版客户端 .jar';
-    } else if (atlas.base_is_fallback && atlas.active_resource_pack) {
-      banner.style.background = 'rgba(56,189,248,0.10)';
-      banner.style.borderColor = 'rgba(56,189,248,0.34)';
-      banner.style.color = '#bae6fd';
-      bannerTxt.textContent = '🎨 资源包已生效（底座未检测到原版客户端 .jar）';
-    } else {
-      banner.style.background = 'rgba(52,211,153,0.10)';
-      banner.style.borderColor = 'rgba(52,211,153,0.32)';
-      banner.style.color = '#a7f3d0';
-      bannerTxt.textContent = '✅ 已加载本机原版客户端贴图（优先扫描 client_jars/）';
-    }
-  }
-  if (!atlas.is_fallback) {
-    document.getElementById('clientJarBackdrop')?.classList.remove('open');
-    return;
-  }
-  if (allowAutoPopup) {
-    let dismissed = false;
-    try { dismissed = sessionStorage.getItem(CLIENT_JAR_DISMISS_KEY) === '1'; } catch (_) {}
-    if (!dismissed) {
-      setClientJarStatus('', 'info');
-      document.getElementById('clientJarBackdrop')?.classList.add('open');
-    }
-  }
-}
-
-window.openClientJarModal = async () => {
-  setClientJarStatus('', 'info');
-  await checkClientJarFallback(false);
-  document.getElementById('clientJarBackdrop')?.classList.add('open');
+window.applyDeTagPreset = (el) => {
+  const inp = document.getElementById('deTag');
+  if (inp && el) inp.value = el.value;
+  if (typeof window.applySelectedDeUpdate === 'function') window.applySelectedDeUpdate();
 };
-
-window.closeClientJarModal = (rememberDismiss = false) => {
-  document.getElementById('clientJarBackdrop')?.classList.remove('open');
-  if (rememberDismiss) {
-    try { sessionStorage.setItem(CLIENT_JAR_DISMISS_KEY, '1'); } catch (_) {}
+window.syncStudioTodHint = (el) => {
+  const hint = document.getElementById('studioTodHint');
+  if (hint && el && el.options && el.options[el.selectedIndex]) {
+    hint.innerText = el.options[el.selectedIndex].text.split(' ')[1] || '';
   }
 };
-
-async function checkClientJarFallback(allowAutoPopup = false) {
-  try {
-    const res = await fetch('/api/info', { cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await parseJsonSafe(res);
-    if (data && data.atlas) {
-      applyClientJarAtlasInfo(data.atlas, allowAutoPopup);
-    }
-  } catch (_) {}
-}
-
-async function copyClientJarText(text, label) {
-  if (!text) return;
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast(`📋 已复制${label}`, 2000);
-  } catch (_) {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      showToast(`📋 已复制${label}`, 2000);
-    } catch (e) {
-      showToast(`复制失败，请手动选中复制：${e.message || e}`, 3000);
-    }
-  }
-}
-
-async function uploadClientJarFile(file) {
-  if (!file) return;
-  if (!file.name.toLowerCase().endsWith('.jar')) {
-    setClientJarStatus('请选择扩展名为 .jar 的 Minecraft 客户端文件（例如 1.21.11.jar）。', 'warn');
-    return;
-  }
-  const btnPick = document.getElementById('btnPickClientJar');
-  const btnRescan = document.getElementById('btnRescanClientJar');
-  if (btnPick) btnPick.disabled = true;
-  if (btnRescan) btnRescan.disabled = true;
-  setClientJarStatus(`⏳ 正在导入 ${file.name} 到 client_jars/ 并提取官方方块贴图...`, 'info');
-  try {
-    const buf = await file.arrayBuffer();
-    const res = await fetch(`/api/client_jar/upload?name=${encodeURIComponent(file.name)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: buf,
-    });
-    const data = await parseJsonSafe(res);
-    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    reloadAtlasTexture(data.atlas_version, data.atlas_grid_cols, true);
-    await checkClientJarFallback(false);
-    window.closeClientJarModal(false);
-    showToast(`✅ 已导入 ${data.filename || file.name} 到 client_jars/，原版贴图已热生效！`, 4200);
-  } catch (e) {
-    setClientJarStatus(`❌ 导入失败：${e.message || e}`, 'err');
-  } finally {
-    if (btnPick) btnPick.disabled = false;
-    if (btnRescan) btnRescan.disabled = false;
-  }
-}
-
-async function rescanClientJarDir() {
-  const btnPick = document.getElementById('btnPickClientJar');
-  const btnRescan = document.getElementById('btnRescanClientJar');
-  if (btnPick) btnPick.disabled = true;
-  if (btnRescan) btnRescan.disabled = true;
-  setClientJarStatus('⏳ 正在优先扫描 client_jars/ 与本机客户端目录...', 'info');
-  try {
-    const res = await fetch('/api/client_jar/rescan', { method: 'POST' });
-    const data = await parseJsonSafe(res);
-    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    if (!data.is_fallback) {
-      reloadAtlasTexture(data.atlas_version, data.atlas_grid_cols, true);
-      await checkClientJarFallback(false);
-      window.closeClientJarModal(false);
-      showToast('✅ 已从客户端 .jar 重新加载官方原版贴图！', 3800);
-    } else {
-      const targetDir = data.client_jars_dir || clientJarAtlasInfo?.client_jars_dir || 'client_jars/';
-      setClientJarStatus(
-        `⚠️ 仍未在 ${targetDir} 中找到有效的 Minecraft 客户端 .jar（需包含 assets/minecraft/textures/block/stone.png）。请确认不是空壳/启动器安装程序 .jar。`,
-        'warn'
-      );
-    }
-  } catch (e) {
-    setClientJarStatus(`❌ 重新扫描失败：${e.message || e}`, 'err');
-  } finally {
-    if (btnPick) btnPick.disabled = false;
-    if (btnRescan) btnRescan.disabled = false;
-  }
-}
-
-(function bindClientJarModalEvents() {
-  const backdrop = document.getElementById('clientJarBackdrop');
-  if (backdrop) {
-    backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) window.closeClientJarModal(true);
-    });
-  }
-  document.getElementById('btnOpenClientJarModal')?.addEventListener('click', () => window.openClientJarModal());
-  document.getElementById('btnCloseClientJarModal')?.addEventListener('click', () => window.closeClientJarModal(true));
-  document.getElementById('btnDismissClientJar')?.addEventListener('click', () => window.closeClientJarModal(true));
-  document.getElementById('btnCopyClientJarDir')?.addEventListener('click', () => {
-    const dir = document.getElementById('clientJarDirPath')?.textContent || '';
-    copyClientJarText(dir, ' client_jars 目录路径');
-  });
-  document.getElementById('btnCopyClientJarCli')?.addEventListener('click', () => {
-    const cmd = document.getElementById('clientJarCliCmd')?.textContent || '';
-    copyClientJarText(cmd, ' CLI 启动命令');
-  });
-  const fileInput = document.getElementById('clientJarFileInput');
-  document.getElementById('btnPickClientJar')?.addEventListener('click', () => {
-    if (fileInput) {
-      fileInput.value = '';
-      fileInput.click();
-    }
-  });
-  fileInput?.addEventListener('change', (e) => {
-    const f = e.target?.files?.[0];
-    if (f) uploadClientJarFile(f);
-  });
-  document.getElementById('btnRescanClientJar')?.addEventListener('click', () => rescanClientJarDir());
-})();
+window.openBrushSelectTab = () => {
+  if (typeof window.toggleBrushMode === 'function') window.toggleBrushMode(true);
+  if (typeof window.setBrushPanelTab === 'function') window.setBrushPanelTab('select');
+};
+window.selectBrushBlockWithToast = (block) => {
+  if (typeof window.selectBrushBlock === 'function') window.selectBrushBlock(block);
+  showToast(`已选方块: ${block}`, 1500);
+};
 
 loadPerturbConfig();
 loadUserConfig();

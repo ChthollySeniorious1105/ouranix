@@ -860,3 +860,46 @@ async fn execute_tool_core(
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::make_test_app_state;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn test_protocol_canonical_aliases_suggestions_and_pitfall_validation() {
+        assert_eq!(canonical_tool_name("ouranos_fill_box"), "ouranix_fill_box");
+        assert_eq!(canonical_tool_name("ouranix_fill_box"), "ouranix_fill_box");
+        assert_eq!(negotiate_protocol_version(Some("2025-11-25")), "2025-11-25");
+        assert_eq!(negotiate_protocol_version(Some("unknown")), "2025-03-26");
+
+        let hint = suggest_similar_tools("build_tree");
+        assert!(hint.contains("ouranix_build_structure"), "Expected helpful hint: {}", hint);
+
+        let bad_fill = validate_common_arg_pitfalls("ouranix_fill_box", &json!({"x0": 0}));
+        assert!(bad_fill.is_err(), "Incomplete fill_box must be caught early");
+
+        let (st, tmp) = make_test_app_state("mcp_protocol");
+        let unknown = handle_mcp_payload_with_profile(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ouranix_nonexistent_tool","arguments":{}}}),
+            None,
+            crate::weak_mode::McpProfile::Full,
+        )
+        .await
+        .expect("JSON-RPC response expected");
+        assert_eq!(unknown["error"]["code"], json!(-32601));
+
+        let notif = handle_mcp_payload_with_profile(
+            st,
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            None,
+            crate::weak_mode::McpProfile::Full,
+        )
+        .await;
+        assert!(notif.is_none(), "JSON-RPC notifications must return None");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
+

@@ -549,8 +549,10 @@ pub(super) fn apply_security_headers(headers: &mut HeaderMap) {
     headers.entry(header::REFERRER_POLICY).or_insert_with(|| HeaderValue::from_static("no-referrer"));
     headers.entry(header::X_FRAME_OPTIONS).or_insert_with(|| HeaderValue::from_static("DENY"));
     headers.entry(header::CONTENT_SECURITY_POLICY).or_insert_with(|| {
+        // Strict zero-`'unsafe-inline'` script-src: all UI events use declarative delegation (`web/js/ui_bindings.js`),
+        // and the single static `<script type="importmap">` in `web/index.html` is pinned by exact SHA-256 hash.
         HeaderValue::from_static(
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+            "default-src 'self'; script-src 'self' 'sha256-OjW5HPEawbSWwouwjBRCk15ahWz5oueXYX3a28k+sYo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
         )
     });
 }

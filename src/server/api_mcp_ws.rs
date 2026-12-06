@@ -1103,3 +1103,74 @@ pub(super) async fn api_audit_run(
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use crate::server::{build_router, make_test_app_state, send_test_http};
+
+    #[tokio::test]
+    async fn test_api_mcp_http_full_vs_weak_profile_and_invalid_json() {
+        let (st, tmp) = make_test_app_state("api_mcp_ws");
+        let app = build_router(st);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await;
+        });
+
+        let list_req = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}"#;
+        let full_resp = send_test_http(
+            addr,
+            &format!(
+                "POST /mcp HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                addr,
+                list_req.len(),
+                list_req
+            ),
+        )
+        .await;
+        assert!(full_resp.starts_with("HTTP/1.1 200"), "POST /mcp failed: {}", full_resp);
+        let full_body = full_resp.split("\r\n\r\n").nth(1).unwrap_or("");
+        let full_j: serde_json::Value = serde_json::from_str(full_body).unwrap();
+        assert_eq!(full_j["result"]["tools"].as_array().unwrap().len(), 49);
+
+        let weak_resp = send_test_http(
+            addr,
+            &format!(
+                "POST /mcp?profile=weak HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                addr,
+                list_req.len(),
+                list_req
+            ),
+        )
+        .await;
+        assert!(weak_resp.starts_with("HTTP/1.1 200"), "POST /mcp?profile=weak failed: {}", weak_resp);
+        let weak_body = weak_resp.split("\r\n\r\n").nth(1).unwrap_or("");
+        let weak_j: serde_json::Value = serde_json::from_str(weak_body).unwrap();
+        assert_eq!(weak_j["result"]["tools"].as_array().unwrap().len(), 13);
+
+        let bad_json = "{not valid json";
+        let bad_resp = send_test_http(
+            addr,
+            &format!(
+                "POST /mcp HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                addr,
+                bad_json.len(),
+                bad_json
+            ),
+        )
+        .await;
+        assert!(
+            bad_resp.contains("-32700") || bad_resp.starts_with("HTTP/1.1 400"),
+            "Malformed JSON must return parse error: {}",
+            bad_resp
+        );
+
+        srv.abort();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
+

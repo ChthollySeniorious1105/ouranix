@@ -21,6 +21,8 @@ offline user manuals, and Agent Skills:
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
 import re
 import subprocess
@@ -72,7 +74,7 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
     # Verify every declared tool name appears in Rust MCP dispatch files
     mcp_rs_blob = "\n".join(
         p.read_text(encoding="utf-8", errors="ignore")
-        for p in (ROOT / "src" / "mcp").glob("*.rs")
+        for p in (ROOT / "src" / "mcp").rglob("*.rs")
     )
     missing_dispatch = [n for n in names if f'"{n}"' not in mcp_rs_blob]
     if missing_dispatch:
@@ -123,6 +125,33 @@ def check_security_doc_code_alignment(errors: list[str]) -> None:
         errors.append("SECURITY.md does not document Content-Security-Policy")
     if "/api/auth/session" not in sec_md or "/api/auth/session" not in sec_rs:
         errors.append("POST /api/auth/session must exist in both src/server/security.rs and SECURITY.md")
+
+    # 2b. Strict zero-`unsafe-inline` script-src CSP & zero inline HTML event handlers
+    if "script-src 'self' 'unsafe-inline'" in sec_rs:
+        errors.append("src/server/security.rs must NOT allow `'unsafe-inline'` in script-src")
+    idx_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    m_im = re.search(r'<script\s+type="importmap">([\s\S]*?)</script>', idx_html)
+    if not m_im:
+        errors.append("Missing <script type=\"importmap\"> in web/index.html")
+    else:
+        im_sha = base64.b64encode(hashlib.sha256(m_im.group(1).encode("utf-8")).digest()).decode("ascii")
+        expected_pin = f"script-src 'self' 'sha256-{im_sha}'"
+        if expected_pin not in sec_rs:
+            errors.append(
+                f"CSP script-src importmap hash drift: src/server/security.rs must contain `{expected_pin}`"
+            )
+    for web_rel in ("web/index.html", "web/manual.html"):
+        wtxt = (ROOT / web_rel).read_text(encoding="utf-8")
+        if re.search(r'\s(?:onclick|onchange|oninput|onkeydown|onkeyup|onmousedown|ondblclick|onsubmit)=', wtxt):
+            errors.append(f"{web_rel} contains inline on*= event handler(s); use data-* bindings in web/js/ui_bindings.js")
+        for m_sc in re.finditer(r'<script([^>]*)>([\s\S]*?)</script>', wtxt):
+            attrs, body = m_sc.group(1), m_sc.group(2).strip()
+            if body and 'type="importmap"' not in attrs:
+                errors.append(f"{web_rel} contains non-importmap inline <script> ({len(body)} chars); externalize to web/js/")
+    for js_rel in ("web/js/studio.js", "web/js/manual.js"):
+        jtxt = (ROOT / js_rel).read_text(encoding="utf-8")
+        if re.search(r'\b(?:onclick|onchange|oninput|onkeydown)="', jtxt):
+            errors.append(f"{js_rel} injects inline on*=\"...\" HTML attributes; use data-* declarative bindings")
 
     # 3. Panic handlers must NOT echo raw panic payload `msg` back to clients
     if 'format!("Internal server error (recovered from panic): {}", msg)' in sec_rs:
@@ -187,6 +216,8 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
 
     # Enforce 100% io_guard coverage: ZERO raw `image::load_from_memory(` calls in production src/!
     for rs_path in sorted((ROOT / "src").rglob("*.rs")):
+        if rs_path.name == "tests.rs":
+            continue
         rel = rs_path.relative_to(ROOT).as_posix()
         text = rs_path.read_text(encoding="utf-8", errors="ignore")
         prod_text = text.split("#[cfg(test)]", 1)[0]

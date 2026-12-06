@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 PORT=7860
 TCP_PORT=7861
 echo "=============================================================="
-echo "  Ouranix v1.3.0 (macOS Universal · Metal GPU)"
+echo "  Ouranix v1.3.1 (macOS Universal · Metal GPU)"
 echo "  Ouranix Studio 3D Viewport  : http://127.0.0.1:${PORT}/"
 echo "  Ore UI Manual         : http://127.0.0.1:${PORT}/manual"
 echo "  Flagship MCP (49)     : http://127.0.0.1:${PORT}/mcp"

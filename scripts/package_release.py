@@ -134,7 +134,7 @@ def write_bundle_zip(bundle_dir: str, rel_root: str, zip_path: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix Windows x64 Release")
-    parser.add_argument("--version", default="1.3.0")
+    parser.add_argument("--version", default="1.3.1")
     parser.add_argument("--skip-smoke", action="store_true", help="Skip E2E smoke test (not recommended for releases)")
     args = parser.parse_args()
 
@@ -171,7 +171,7 @@ def main() -> None:
     exe_mb = os.path.getsize(os.path.join(bundle_dir, "ouranix.exe")) / (1024 * 1024)
     zip_mb = os.path.getsize(zip_path) / (1024 * 1024)
     print("\nWINDOWS RELEASE PACKAGED SUCCESSFULLY!")
-    print(f"  Public Binary : {exe_mb:.2f} MB (ouranix.exe, Fat LTO + stripped + static CRT)")
+    print(f"  Public Binary : {exe_mb:.2f} MB (ouranix.exe, Thin LTO + stripped + static CRT)")
     print(f"  Public ZIP    : {zip_mb:.2f} MB -> {zip_path}")
     print(f"  SHA256 (zip)  : {zip_sha}")
     print("  Public ZIP Contents:")

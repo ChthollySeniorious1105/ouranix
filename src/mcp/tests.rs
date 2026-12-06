@@ -16,6 +16,41 @@ use std::sync::Arc;
         assert_eq!(arr.len(), 49, "Exact 49 MCP tools invariant must hold");
         let serialized = tools.to_string().to_lowercase();
         assert!(!serialized.contains("antigravity"), "Tool manifest should stay client-neutral");
+
+        // Regression guard: ensure no tool or property description was truncated mid-sentence
+        // and core builder APIs (Rhai, subvoxel, parametric roofs, study_cluster, real camera presets) stay documented.
+        for tool in arr {
+            let tname = tool["name"].as_str().unwrap_or("<unnamed>");
+            let tdesc = tool["description"].as_str().unwrap_or("");
+            assert!(!tdesc.is_empty() && !tdesc.ends_with('|'), "Broken tool description for {}", tname);
+            if let Some(props) = tool["inputSchema"]["properties"].as_object() {
+                for (pname, pdef) in props {
+                    if let Some(pdesc) = pdef.get("description").and_then(|v| v.as_str()) {
+                        assert!(
+                            !pdesc.ends_with('|') && !pdesc.ends_with('(') && !pdesc.ends_with(':'),
+                            "Truncated property description at {}.{} -> {:?}",
+                            tname,
+                            pname,
+                            pdesc
+                        );
+                        assert_eq!(
+                            pdesc.matches('(').count(),
+                            pdesc.matches(')').count(),
+                            "Unbalanced parens in {}.{}",
+                            tname,
+                            pname
+                        );
+                    }
+                }
+            }
+        }
+        let find_tool = |name: &str| arr.iter().find(|t| t["name"] == name).unwrap().to_string();
+        let eval_doc = find_tool("ouranix_eval_sculpt");
+        assert!(eval_doc.contains("set(") && eval_doc.contains("SUBVOXEL_SCALE") && eval_doc.contains("4x4x4"));
+        let struct_doc = find_tool("ouranix_build_structure");
+        assert!(struct_doc.contains("parametric_roof") && struct_doc.contains("macro_massing") && struct_doc.contains("east_asian_roof"));
+        let cam_doc = find_tool("ouranix_capture_camera");
+        assert!(cam_doc.contains("analyze_ref") && cam_doc.contains("closeups") && !cam_doc.contains("closeup_grid"));
     }
 
     #[test]

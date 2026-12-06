@@ -329,6 +329,61 @@ def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:
     return cargo_ver
 
 
+def check_manifest_quality(errors: list[str]) -> None:
+    """Prevent mid-sentence truncated MCP schemas, missing Rhai/subvoxel docs, or hallucinated enum names."""
+    p = ROOT / "src" / "mcp" / "manifest.json"
+    try:
+        tools = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as exc:
+        errors.append(f"Failed to parse src/mcp/manifest.json: {exc}")
+        return
+
+    bad_endings = (
+        "|", "(", ":", ",", "/", " -", " —", " e.g.", " to", " for", " in", " on",
+        " of", " with", " from", " when", " where", " or", " and", " the", " a",
+        " an", " if", " by", " into", " per", " as", " at",
+    )
+    by_name: dict[str, dict] = {}
+    for t in tools:
+        tname = t.get("name", "<unknown>")
+        by_name[tname] = t
+        entries = [("<tool>", t.get("description", ""))]
+        for pk, pv in t.get("inputSchema", {}).get("properties", {}).items():
+            if isinstance(pv, dict) and isinstance(pv.get("description"), str):
+                entries.append((pk, pv["description"]))
+        for field, desc in entries:
+            if any(desc.endswith(be) for be in bad_endings):
+                errors.append(f"Truncated manifest description at {tname}.{field}: ...{desc[-40:]!r}")
+            if desc.count("(") != desc.count(")") or desc.count("[") != desc.count("]") or desc.count("{") != desc.count("}") or desc.count("`") % 2 != 0:
+                errors.append(f"Unbalanced delimiters in manifest description at {tname}.{field}")
+
+    required_tokens = {
+        "ouranix_eval_sculpt": ["set(", "fill(", "sphere(", "arch(", "noise2", "SUBVOXEL_SCALE", "4x4x4"],
+        "ouranix_build_structure": [
+            "parametric_roof", "parametric_vault", "east_asian_roof", "cruciform_xieshan",
+            "macro_massing", "cga_facade", "site_grounding", "interior_structure", "garden_rock", "waterfall",
+        ],
+        "ouranix_template": ["study_cluster", "perturb_prompt", "search_details", "place_detail", "study_library_cluster"],
+        "ouranix_capture_camera": ["closeups", "multiscale", "analyze_ref", "studio_timelapse", "render_block_states", "vanilla", "cinematic"],
+        "ouranix_sculpt_terrain": ["eroded_mountains", "alpine_peaks", "archipelago", "floating_realm", "canyon_mesa"],
+    }
+    for tname, toks in required_tokens.items():
+        blob = json.dumps(by_name.get(tname, {}), ensure_ascii=False)
+        for tok in toks:
+            if tok not in blob:
+                errors.append(f"src/mcp/manifest.json missing essential capability doc `{tok}` in {tname}")
+
+    forbidden_hallucinations = {
+        "ouranix_capture_camera": ["closeup_grid", "reference_analyze", "multiview_hull"],
+        "ouranix_sculpt_terrain": ["rolling_hills", "coastal_bay"],
+    }
+    for tname, bad_toks in forbidden_hallucinations.items():
+        blob = json.dumps(by_name.get(tname, {}), ensure_ascii=False)
+        for tok in bad_toks:
+            if tok in blob:
+                errors.append(f"src/mcp/manifest.json contains non-existent enum `{tok}` in {tname}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Ouranix CI docs, security, asset & version sync guard")
     ap.add_argument(
@@ -340,6 +395,7 @@ def main() -> int:
 
     errors: list[str] = []
     n_flagship = check_manifest_and_dispatch(errors)
+    check_manifest_quality(errors)
     n_weak = check_weak_manifest(errors)
     check_security_doc_code_alignment(errors)
     check_manuals_and_brand_hygiene(errors)

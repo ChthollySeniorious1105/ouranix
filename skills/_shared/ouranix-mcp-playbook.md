@@ -1,6 +1,6 @@
 # Ouranix Pro 双引擎协作手册（49 原生 MCP 工具 × Python OVOX 选型与避坑）
 
-Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时无限尺度 Minecraft Java 多版本引擎（支持 **`1.20.1 / 1.21.1 / 1.21.11 / 26.3`，默认 `1.21.11`**，Ouranix Studio `http://127.0.0.1:7860`），提供 **49 个原生 MCP 工具**（全状态原子 Undo/Redo 覆盖方块、方块实体、展示实体与群系）与高速批处理 **Python `OuranixCanvas` + `ouranix_apply_voxel_bin`**。核心原则：**让两套能力各展所长，并始终“建一点、看一眼”**。
+Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Minecraft Java 引擎（支持 **`1.20.1 / 1.21.1 / 1.21.11 / 26.3`，默认 `1.21.11`**，Ouranix Studio `http://127.0.0.1:7860`），提供 **49 个原生 MCP 工具**（全状态原子 Undo/Redo 覆盖方块、方块实体、展示实体与群系）与高速批处理 **Python `OuranixCanvas` + `ouranix_apply_voxel_bin`**。核心原则：**让两套能力各展所长，并始终“建一点、看一眼”**。
 
 ---
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Ouranix 1.2.4 使用手册 · Minecraft Ore UI</title>
+<title>Ouranix 使用手册 · Minecraft Ore UI</title>
 <style>
   /* =========================================================================
      AUTHENTIC MINECRAFT ORE UI DESIGN SYSTEM (100% Offline Self-Contained)
@@ -477,8 +477,8 @@
       </svg>
     </div>
     <div>
-      <div class="ore-brand-title">OURANIX 1.2.4 使用手册</div>
-      <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 49 MCP 满血工具 · Pure-TCP :7861 弱模型引擎 · Ouranix Studio 3D</div>
+      <div class="ore-brand-title">OURANIX 使用手册</div>
+      <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 49 工具完整 MCP · Pure-TCP :7861 弱模型引擎 · Ouranix Studio 3D</div>
     </div>
   </div>
   <div class="ore-top-actions">
@@ -498,7 +498,7 @@
       <span>⚡</span><span>启动与 MCP 接入</span>
     </button>
     <button class="ore-nav-btn" data-page="weak" data-click="switchPage" data-click-args="[&quot;weak&quot;]">
-      <span>🚀</span><span>弱模型 Pure-TCP</span><span class="ore-nav-badge">v1.2.4</span>
+      <span>🚀</span><span>弱模型 Pure-TCP</span><span class="ore-nav-badge">TCP</span>
     </button>
     <button class="ore-nav-btn" data-page="prompts" data-click="switchPage" data-click-args="[&quot;prompts&quot;]">
       <span>📝</span><span>提示词与注意事项</span><span class="ore-nav-badge">必读</span>
@@ -536,10 +536,10 @@
         <div class="grid-3" style="margin-bottom:14px;">
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="color:#8CF570;">🏛️ 满血旗舰模式 (Full)</strong>
+              <strong style="color:#8CF570;">🏛️ 完整模式 (Full)</strong>
               <span class="ore-tag ore-tag-green">49 工具</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code><br>面向旗舰强模型，开放全部 49 工具、Rhai 子体素、18 手法接地与词块微扰。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code><br>面向强推理模型，开放全部 49 工具、Rhai 子体素、18 手法接地与词块微扰。</div>
           </div>
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -650,11 +650,11 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
       </div>
     </section>
 
-    <!-- ==================== PAGE 1.5: WEAK MODE (v1.2.4 PURE-TCP & 13-TOOL MCP) ==================== -->
+    <!-- ==================== PAGE 1.5: WEAK MODE (PURE-TCP & 13-TOOL MCP) ==================== -->
     <section class="ore-page" id="page-weak">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🚀 v1.2.4 弱模型模式（Alive-Silhouette Weak Mode）</h1>
+          <h1 class="ore-h1">🚀 弱模型模式（Alive-Silhouette Weak Mode）</h1>
           <span class="ore-tag ore-tag-purple">零硬编码样本 · 纯 TCP :7861</span>
         </div>
         <div class="ore-alert ore-alert-ok">
@@ -704,7 +704,7 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
           </div>
           <div class="ore-subcard">
             <div style="font-weight:800;color:#8CF570;margin-bottom:4px;">5. 高台开放接地与柔边</div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">v1.2.4 修复 <code>hill</code> 山顶台地算法彻底消灭火山坑；取 <code>y0 = site["part"]["top_y"]</code> 落于高台之上，收尾叠加 <code>soften_edges</code> 与 <code>baked_ao</code> 风化。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">山顶台地算法（避免火山坑埋屋）；取 <code>y0 = site["part"]["top_y"]</code> 落于高台之上，收尾叠加 <code>soften_edges</code> 与 <code>baked_ao</code> 风化。</div>
           </div>
           <div class="ore-subcard">
             <div style="font-weight:800;color:#FCA5A5;margin-bottom:4px;">🛡️ 硬门禁与诚实回执（receipt.v2）</div>
@@ -880,7 +880,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
           <h1 class="ore-h1">🖥️ Ouranix Studio 3D 视口 · 左侧 18 项工具全导览</h1>
           <span class="ore-tag ore-tag-green">http://127.0.0.1:7860/</span>
         </div>
-        <p style="margin:0 0 12px;color:var(--ore-ink-2);">Ouranix Studio 与满血 MCP / Pure-TCP Weak 毫秒级双向同步；v1.2.2+ 全面升级原版 Mojang 3D 烘焙模型渲染（精准还原砂轮、梯子、甘蔗、竹子等复杂造型，零贴面阴影伪影）。点击下方任意工具格子查看详情：</p>
+        <p style="margin:0 0 12px;color:var(--ore-ink-2);">Ouranix Studio 与完整 MCP / Pure-TCP Weak 毫秒级双向同步；原生渲染 Mojang 3D 烘焙模型（精准还原砂轮、梯子、甘蔗、竹子等复杂造型，零贴面阴影伪影，优先扫描 <code>client_jars/</code> 载入本机正版贴图）。点击下方任意工具格子查看详情：</p>
 
         <div class="rail-explorer">
           <div class="ore-well" style="padding:10px;">
@@ -1055,7 +1055,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
             </div>
           </div>
           <div class="ore-subcard">
-            <div class="ore-h2" style="color:#C4B5FD;">9. v1.2.4 弱模型 Pure-TCP 引擎与 5 大灵动门禁</div>
+            <div class="ore-h2" style="color:#C4B5FD;">9. 弱模型 Pure-TCP 引擎与 5 项启发式门禁</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
               • 独立原生 TCP <code>:7861</code>（NDJSON + <code>ouranix_tcp.py</code>）零 MCP 开销直连，实时同步 Ouranix Studio。<br>
               • 内置 CIELAB <code>palette_harmony</code>、<code>sculpt_stream</code>、<code>soften_edges</code>、<code>TERRAIN_OCCLUDING_BUILD</code> 防埋屋门禁、3 面板 ASCII 天际线与 <code>assert_craft_pass()</code> 强校验。

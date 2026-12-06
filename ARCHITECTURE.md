@@ -7,7 +7,8 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 ```
                   ┌─────────────────────────────────────────────────┐
                   │                 src/main.rs (CLI)               │
-                  │  serve (--allow-remote / --auth-token / --tcp)  │
+                  │  serve (--allow-remote / --trusted-proxy /      │
+                  │         --host / --auth-token / --tcp-port)     │
                   └───────────────┬─────────────────┬───────────────┘
                                   │                 │
            HTTP / SSE / WebSocket (:7860)     Pure-TCP NDJSON (:7861)
@@ -22,36 +23,45 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
           ┌──────────────▼──┐   ┌─▼─────────────────▼─┐
           │   src/mcp/      │   │   src/weak_mode.rs  │
           │ manifest.json / │   │  Alive-Silhouette & │
-          │ proto/build/io/ │   │  Hard Craft Gates   │
-          └────────┬────────┘   └──────────┬──────────┘
+          │ protocol.rs     │   │  Hard Craft Gates   │
+          │ dispatch_build  │   └──────────┬──────────┘
+          │ dispatch_io/    │              │
+          │ tool_template/  │              │
+          │ tool_camera.rs  │              │
+          └────────┬────────┘              │
                    └───────────┬───────────┘
                                ▼
     ┌──────────────────────────────────────────────────────────┐
     │                    Core Engine State                     │
-    │  WorkflowManager (src/projects.rs) -> World (world.rs)   │
-    │  AssetLibrary (library.rs)  |  ModRegistry (mods.rs)     │
-    │  affordance/{mod,hero_data} |  micro_details/{mod,...}   │
+    │  WorkflowManager (src/projects.rs) -> World (src/world.rs)│
+    │  AssetLibrary (src/library.rs)  | ModRegistry (src/mods.rs)│
+    │  src/affordance/   | src/micro_details/ | src/audit_log.rs│
     └───────┬──────────────────┬───────────────────┬───────────┘
             │                  │                   │
    ┌────────▼────────┐ ┌───────▼────────┐ ┌────────▼───────────┐
    │ Geometry & Ops  │ │ Audit & Vision │ │ Render & Exporters │
-   │ ops.rs          │ │ enclosure.rs   │ │ mesher.rs          │
-   │ ops_geom.rs     │ │ interior.rs    │ │ gpu/{mod,shaders/} │
-   │ arch_geom.rs    │ │ text_vision.rs │ │ raycast.rs         │
-   │ macro_arch.rs   │ │ vision/{core,  │ │ studio_render.rs   │
-   │ botanical.rs    │ │   arch}.rs     │ │ export_mca.rs      │
-   │ sculpt_tools.rs │ │ morphogen.rs   │ │ export_glb.rs      │
-   │ subvoxel.rs     │ │ plan_terrain.rs│ │ export_html.rs     │
-   │                 │ │ color_gradient │ │ export_blueprint.. │
+   │ src/ops.rs      │ │ src/enclosure.rs│ │ src/mesher.rs      │
+   │ src/ops_geom/   │ │ src/interior.rs│ │ src/gpu/           │
+   │ src/arch_geom.rs│ │ src/text_vision.rs│ │ src/raycast.rs   │
+   │ src/macro_arch/ │ │ src/vision/    │ │ src/studio_render.rs│
+   │ src/botanical.rs│ │ src/morphogen.rs│ │ src/export_mca.rs  │
+   │ src/sculpt_tools.rs│ │ src/plan_terrain.rs│ │ src/export_glb.rs│
+   │ src/subvoxel.rs │ │ src/color_gradient.rs│ │ src/export_html.rs│
+   │                 │ │ src/io_guard.rs│ │ src/export_blueprint_html.rs│
    └─────────────────┘ └────────────────┘ └────────────────────┘
 ```
+
+### Modular Subdirectories
+- `src/ops_geom/`: `mod.rs` (noise & spline math), `geometry.rs`, `rhai_sculpt.rs` (sandboxed Rhai sculpting + region claim), `replace_and_be.rs` (state-preserving replacement & block entities), `inspect.rs` (`inspect_region`, erosion, survey map).
+- `src/macro_arch/`: `mod.rs` (shared palette & slope helpers), `site.rs` (terrain constraints, BFS drainage & hillside grounding), `facade.rs` (CGA facades & arches), `roof.rs` (multi-wing curved roofs), `massing.rs` (macro massing & urban parcels), `audit.rs`.
+- `src/mcp/`: `protocol.rs`, `dispatch_build.rs`, `dispatch_io/` (`mod.rs`, `world_io.rs`, `mods_and_packs.rs`, `display_entities.rs`), `tool_template/` (`mod.rs`, `study.rs`, `library_ops.rs`, `details_ops.rs`), `tool_camera.rs`.
 
 ## Concurrency & Locking Discipline
 
 Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`parking_lot::{RwLock, Mutex}`** (poison-free by design, so recovering from a handler panic via `catch_unwind` can never trigger a lock-poisoning 500 cascade):
-- `workflows: WorkflowManager` — holds per-workflow `Arc<parking_lot::RwLock<World>>` + undo/redo stacks + disk persistence.
-- `library: Arc<parking_lot::RwLock<AssetLibrary>>` — persistent Level-3 3D building library & vector index.
-- `mods: Arc<parking_lot::RwLock<ModRegistry>>` — loaded NeoForge/Fabric/Forge `.jar` block/model definitions.
+- `workflows: WorkflowManager` (`src/projects.rs`) — holds per-workflow `Arc<parking_lot::RwLock<World>>` + undo/redo stacks + disk persistence.
+- `library: Arc<parking_lot::RwLock<AssetLibrary>>` (`src/library.rs`) — persistent Level-3 3D building library & vector index.
+- `mods: Arc<parking_lot::RwLock<ModRegistry>>` (`src/mods.rs`) — loaded NeoForge/Fabric/Forge `.jar` block/model definitions and priority `client_jars/` vanilla texture extraction (`src/base_atlas.rs`).
 
 **Strict Lock-Order & Off-Lock Parsing Invariants**:
 - Read-only / paste / scatter flows may read `library` before writing `world` (`library.read -> world.write`).
@@ -61,19 +71,27 @@ Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`park
 ## Security & Reliability Boundaries
 
 - **HTTP Layer (`src/server/security.rs`)**:
-  - `security_and_cors_middleware`: rejects non-local `Host` and cross-origin browser `Origin` by default; dynamically reflects allowed origins without `*`; enforces `--auth-token` when configured (supporting `Bearer`, `X-Ouranix-Token`, `?token=`, and `HttpOnly` cookie on `/`).
-  - `catch_panic_middleware`: catches unwindable panics per-request and returns JSON `500` (with zero lock poisoning thanks to `parking_lot`).
+  - `security_and_cors_middleware`: rejects non-local `Host` and cross-origin browser `Origin` by default; dynamically reflects allowed origins without `*`; enforces `--auth-token` when configured (supporting `Bearer`, `X-Ouranix-Token`, `?token=` -> `303` strip, `POST /api/auth/session`, and `HttpOnly` cookie).
+  - Enforces bounded in-flight concurrency (`Semaphore(64)`) and socket-peer token-bucket rate limiting (honoring rightmost `X-Forwarded-For` only under explicit `--trusted-proxy`).
+  - `catch_panic_middleware`: catches unwindable panics per-request and returns JSON `500` without leaking panic payloads or internal paths.
+- **Path & I/O Guardrails (`src/io_guard.rs`)**:
+  - `resolve_confined_existing_file` confines all static HTTP `/download`, `/vendor`, `/js`, `/library/thumb`, mod, and resource-pack local paths.
+  - `resolve_user_path_for_mode` rejects control chars / leading `-` option injection in all modes and strictly confines ALL user file/dir arguments (`ouranix_apply_voxel_bin`, `ouranix_import_world`, `ouranix_build_mapart`, `ouranix_template` import, `ouranix_capture_camera` reference/dir/bgm, and `patch_world_mc_inplace` on MCP & HTTP) inside workspace roots whenever `--allow-remote` is active.
+- **Audit Logging (`src/audit_log.rs`)**:
+  - Persistent structured JSONL logger (`<root>/audit.jsonl` with 10 MiB rotation) with startup writability check, secret redaction, stderr alerting on write failure, and `audit.write_failures` exposed in `GET /api/info`.
 - **Pure-TCP Layer (`src/tcp_weak.rs`)**:
   - Per-connection auth handshake when `--auth-token` is set.
   - Bounded `take(4 MiB + 2)` pre-allocation line reader (prevents unbounded-line OOM), `300s` idle read / `30s` write timeouts, and `tokio::sync::Semaphore(64)` concurrent connection cap.
   - Per-frame `catch_unwind` returning `receipt.v2` error frames (`INTERNAL_PANIC_RECOVERED`).
-- **Voxel Operations (`src/ops.rs`, `src/ops_geom.rs`)**:
+- **Voxel Operations (`src/ops.rs`, `src/ops_geom/`)**:
   - Overflow-safe volume caps (`MAX_FILL_BOX_VOLUME`, `MAX_BOUNDS_SCAN_VOLUME`) and explicit error + typo suggestions on unknown `build_structure` kinds.
 
 ## Frontend (`web/`)
 
-Zero-build native web modules (no Node.js / Vite / npm required):
-- `web/index.html`: Studio DOM shell, import map for offline `web/vendor/three.module.min.js` & `OrbitControls.js`, and links to `/studio.css` & `/js/studio.js`.
+Zero-build native web modules (no Node.js / Vite / npm required), locked down by strict `script-src 'self' 'sha256-...'` CSP (zero `'unsafe-inline'` scripts and zero inline HTML `on*=` attributes):
+- `web/index.html`: Studio DOM shell and single-line static Three.js `importmap` (offline `web/vendor/three.module.min.js` & `web/vendor/OrbitControls.js`).
 - `web/studio.css`: Ouranix Studio layout, dark theme, viewport overlays, and responsive panels.
+- `web/js/ui_bindings.js`: Declarative UI event delegation backed by an explicit `actionRegistry` allowlist (never reads arbitrary `window[name]` globals).
+- `web/js/client_jar_modal.js`: Extracted ES module handling the priority `client_jars/` upload/rescan modal.
 - `web/js/studio.js`: Native ES module WebGL2 3D viewport (chunk meshing streamed via WebSocket, Mojang 3D baked block models, 3D audit wireframes, annotation pins, Render Studio controls).
-- `web/manual.html`: Offline interactive Ore UI manual served directly at `/manual`.
+- `web/manual.html` + `web/js/manual.js`: Offline interactive Ore UI manual served at `/manual`.

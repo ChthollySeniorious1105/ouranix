@@ -126,4 +126,35 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
+
+    #[tokio::test]
+    async fn test_remote_mode_confines_voxel_import_mapart_and_inplace_patch() {
+        let (st, tmp) = crate::server::make_test_app_state_with_remote("mcp_io_remote", true);
+        let outside_dir = std::env::temp_dir().join(format!("ouranix_outside_{}", crate::projects::now_unix()));
+        let _ = std::fs::create_dir_all(&outside_dir);
+        let outside_file = outside_dir.join("secret.bin");
+        std::fs::write(&outside_file, b"OVOX").unwrap();
+        let outside_file_s = outside_file.to_string_lossy().to_string();
+        let outside_dir_s = outside_dir.to_string_lossy().to_string();
+
+        for (tool, args) in [
+            ("ouranix_apply_voxel_bin", json!({"path": outside_file_s})),
+            ("ouranix_import_world", json!({"path": outside_file_s})),
+            ("ouranix_build_mapart", json!({"path": outside_file_s})),
+            ("ouranix_export_world", json!({"patch_world_dir": outside_dir_s})),
+        ] {
+            let err = dispatch(st.clone(), tool, &args, Some("ut_rem"), None)
+                .await
+                .expect_err(&format!("Remote mode must block {} on outside path", tool));
+            assert!(
+                err.contains("Remote mode"),
+                "Expected Remote mode confinement error for {}: {}",
+                tool,
+                err
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&outside_dir);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

@@ -320,6 +320,11 @@ pub fn build_router(state: Arc<AppState>) -> Router {
 
 #[cfg(test)]
 pub(crate) fn make_test_app_state(tag: &str) -> (Arc<AppState>, PathBuf) {
+    make_test_app_state_with_remote(tag, false)
+}
+
+#[cfg(test)]
+pub(crate) fn make_test_app_state_with_remote(tag: &str, allow_remote: bool) -> (Arc<AppState>, PathBuf) {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let assets = manifest.join("assets");
     let web = manifest.join("web");
@@ -361,12 +366,12 @@ pub(crate) fn make_test_app_state(tag: &str) -> (Arc<AppState>, PathBuf) {
         web_dir: web,
         port: 7860,
         tcp_port: 0,
-        allow_remote: false,
+        allow_remote,
         trusted_proxy: false,
         auth_token: None,
         audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
         http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(DEFAULT_HTTP_MAX_CONCURRENT)),
-        http_rate_limiter: Arc::new(parking_lot::Mutex::new(HttpRateLimiter::for_mode(false))),
+        http_rate_limiter: Arc::new(parking_lot::Mutex::new(HttpRateLimiter::for_mode(allow_remote))),
     });
     (st, tmp)
 }

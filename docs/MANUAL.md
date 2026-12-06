@@ -23,11 +23,11 @@
 
 ## 1. 产品概览与三种运行模式
 
-**Ouranix** 是纯原生 Rust 打造的无限尺寸 Minecraft Java 建筑与地形创作引擎，集成 **`wgpu` 自动硬件 GPU 加速**（Windows DX12/Vulkan、macOS Metal，无独显可用 `--no-gpu` 自动切换多核 CPU Rayon 降级）、**Ouranix Studio 实时 WebGL2 3D 协同视口**、**电影级/原版 GPU 离线渲染工坊**，以及面向不同能力 AI 模型的**双架构接入通道**。
+**Ouranix** 是纯原生 Rust 打造的 Minecraft Java 建筑与地形创作引擎，集成 **`wgpu` 自动硬件 GPU 加速**（Windows DX12、Linux/Windows Vulkan、macOS Metal，无独显可用 `--no-gpu` 自动切换多核 CPU Rayon 降级）、**Ouranix Studio 实时 WebGL2 3D 协同视口**、**GPU 光影 / 原版着色器离线渲染工坊**，以及面向不同能力 AI 模型的**双架构接入通道**。
 
 | 运行模式 | 接入端点 | 适用模型 | 核心特点 |
 | :--- | :--- | :--- | :--- |
-| **满血旗舰模式（Full）** | `http://127.0.0.1:7860/mcp`<br>（或 `?profile=full`） | 旗舰/强推理模型（Claude / Gemini Pro / GPT / 强多模态模型） | 全量 **49 个原生 MCP 工具**，涵盖宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、词块微扰与 357 微结构库 |
+| **完整模式（Full）** | `http://127.0.0.1:7860/mcp`<br>（或 `?profile=full`） | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **49 个原生 MCP 工具**，涵盖宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、词块微扰与 357 微结构库 |
 | **弱模型纯 TCP 模式（Pure-TCP Weak · 推荐）** | `tcp://127.0.0.1:7861`<br>（`ouranix_tcp.py` / `ouranix tcp`） | 轻量/快速/弱推理模型（DeepSeek / Qwen-Flash / GLM / Flash-Lite 等，有 Python 或 Shell 环境） | **零 MCP 协议开销**的原生 NDJSON 长连接；内置 `palette_harmony`、`sculpt_stream`、`soften_edges`、`hall_box` 灰空间、`pipe` 批量管道、`measure_parts`、`txn_mark/revert`、`auto_repair` 与强校验 `assert_craft_pass`；实时同步 Ouranix Studio 视口 |
 | **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **13 个高密度核心工具**（Schema 体积仅 ~9.5 KB，缩减 ~89%），自动注入高细度中性几何默认值与 6 阶段进度教练、`audit_craft` 导出门禁 |
 
@@ -48,7 +48,7 @@ Ouranix 采用静态 CRT 编译、绿色便携打包，无需安装任何运行�
 ### 2.2 一键启动脚本
 | 启动目标 | Windows | macOS | 实际执行命令 |
 | :--- | :--- | :--- | :--- |
-| **满血旗舰模式**（同时开启 `:7861` Pure-TCP） | 双击 `start_ouranix.bat` | 双击 `start_ouranix.command` | `ouranix serve --port 7860` |
+| **完整模式**（同时开启 `:7861` Pure-TCP） | 双击 `start_ouranix.bat` | 双击 `start_ouranix.command` | `ouranix serve --port 7860` |
 | **弱模型专用模式**（默认 MCP 为 13 工具 Weak） | 双击 `start_ouranix_weak.bat` | 双击 `start_ouranix_weak.command` | `ouranix serve --port 7860 --tcp-port 7861 --profile weak` |
 
 启动后自动打开浏览器进入 **Ouranix Studio 3D 视口**：`http://127.0.0.1:7860/`。
@@ -243,7 +243,7 @@ url = "http://127.0.0.1:7860/mcp"
 
 ## 6. 弱模型模式（Weak Mode · Pure-TCP `:7861` / 13 工具 MCP）
 
-`v1.2.2`–`v1.2.4` 专门为快速/弱推理模型（如 DeepSeek、Qwen-Flash、GLM、Hydrogen-Low 等）打造了**零硬编码样本、强几何约束、防造假门禁**的 **Alive-Silhouette Weak Mode**。
+面向快速/弱推理模型（如 DeepSeek、Qwen-Flash、GLM 等）提供的**零硬编码样本、强几何约束、导出门禁**的 **Alive-Silhouette Weak Mode**：
 
 ### 6.1 两种接入方式怎么选？
 1. **Pure-TCP 代码优先模式（`127.0.0.1:7861`，强烈推荐）**
@@ -269,7 +269,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
         exclude_gravity=True,
     )["data"]
 
-    # 2. 地形塑形（v1.2.4 修复 hill 山顶平台逻辑，绝不形成火山坑埋屋）
+    # 2. 地形塑形（hill 山顶台地逻辑，避免火山坑埋屋）
     site = c.terrain(
         part_id="site", profile="hill",
         cx=0, cz=0, rx=48, rz=48,
@@ -314,7 +314,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     c.export("my_weak_build", fmt="litematic", check=True)
 ```
 
-### 6.3 `audit_craft` 客观硬门禁（v1.2.4）
+### 6.3 `audit_craft` 客观硬门禁与已知局限
 Weak 模式（含 `assert_craft_pass()` 与 `export(check=True)`）强制执行以下纯几何/色彩硬体检，任何阻断项未通过都会返回 `verdict="fail"`：
 - **空间与结构安全**：`TERRAIN_OCCLUDING_BUILD`（检测建筑是否被地形土石掩埋/陷入坑中）、`FLOATING_BLOCKS`（悬空碎块）、`ENCLOSURE_LEAKS`（屋顶针孔与墙顶漏缝）
 - **5 大灵动度指标（Liveliness Gates）**：`FLAT_MONOLITHIC_SKYLINE`（需 `silhouette_tiers >= 3`）、`RIGID_RECTANGULAR_FOOTPRINT`（需 `footprint_boxiness <= 78%`）、`LACKS_BREATHABLE_GREY_SPACE`（挑檐/灰空间 `>= 6%`）、`STIFF_FULLCUBE_GEOMETRY`（楼梯/半砖/墙/栅栏等非整块精雕 `>= 10%`）、`PALETTE_CHROMA_CLASH`（CIELAB 色相/对比度和谐校验）
@@ -325,7 +325,7 @@ Weak 模式（含 `assert_craft_pass()` 与 `export(check=True)`）强制执行�
 
 ## 7. Ouranix Studio 实时 3D 视口与渲染工坊指南
 
-浏览器打开 `http://127.0.0.1:7860/` 即可进入 Ouranix Studio。v1.2.2+ 已补全原版 Mojang 3D 烘焙模型渲染（精确还原砂轮、梯子、甘蔗、竹子等复杂非整块模型，修复贴面阴影伪影与背面裁剪问题）。
+浏览器打开 `http://127.0.0.1:7860/` 即可进入 Ouranix Studio（原生渲染 Mojang 3D 烘焙模型：精准还原砂轮、梯子、甘蔗、竹子等复杂非整块造型；若 `client_jars/` 尚未放入正版客户端 `.jar`，会自动弹出引导框并支持一键上传或重新扫描）。
 
 ### 7.1 顶部栏与基础快捷键
 - **基础漫游**：左键拖拽旋转视角 · 右键拖拽平移 · 滚轮缩放 · `Ctrl+Z` / `Ctrl+Y` 全状态撤销/重做。
@@ -373,7 +373,7 @@ Weak 模式（含 `assert_craft_pass()` 与 `export(check=True)`）强制执行�
 | **自动建造数据包 `.zip`** | 免装 Mod，放入存档 `datapacks/` 执行原版命令自动搭建（完整支持展示实体） | 导出菜单 / `/api/export_datapack` |
 | **`.ouranix` 原生工程存档** | 无损保存全部方块、群系、方块实体、展示实体、自定义头颅像素与撤销历史，支持自动 30s 静默备份 | 顶栏 `💾 保存` / `ouranix_save_world` |
 | **离线 3D 展示 `.html` & `.glb`** | 双击离线 3D 旋转赏景，或导入 Blender / Unreal / Unity 二次渲染 | 导出菜单 / `/api/export_html` / `/api/export_glb` |
-| **4K 海报 / 60fps MP4** | 电影级宣传图、原版验收图、透明底立绘与生长延时视频 | `🎬 渲染工坊` / `ouranix_capture_camera` |
+| **4K 海报 / 60fps MP4** | GPU 光影渲染图、原版验收图、透明底立绘与生长延时视频 | `🎬 渲染工坊` / `ouranix_capture_camera` |
 
 ---
 
@@ -433,10 +433,12 @@ ouranix serve --port 7860 --no-gpu
 **Q7. 弱模型在 Weak 模式下 `assert_craft_pass()` 报错退出怎么办？**  
 这是正常的质量硬门禁，防止弱模型敷衍了事。只需让模型读取报错中的具体缺陷码（如 `TERRAIN_OCCLUDING_BUILD` 表示建进地底/被地形遮挡、`FLAT_MONOLITHIC_SKYLINE` 表示天际线层级不足 3 层、`LACKS_BREATHABLE_GREY_SPACE` 表示缺少门廊/挑檐灰空间），针对性调整后重跑 `auto_repair` 与 `assert_craft_pass()` 直到 `PASS` 即可。
 
-**Q8. 如何允许局域网其他电脑或远程客户端访问 Ouranix？**  
-Ouranix 默认开启**本机安全护栏**（仅绑定 `127.0.0.1`，拒绝非本机 `Host` / 跨站浏览器 `Origin`，不返回通配 CORS `*`）。需要非本地访问时，启动加上 `--allow-remote` 并建议同时设置 `--auth-token`：
+**Q8. 如何允许局域网其他电脑或远程客户端安全访问 Ouranix？**  
+Ouranix 默认开启**本机安全护栏**（仅绑定 `127.0.0.1`，拒绝非本机 `Host` / 跨站浏览器 `Origin`，强制严格零 `'unsafe-inline'` script CSP 与 `audit.jsonl` 结构化审计，且不返回通配 CORS `*`）。需要非本地访问时，启动加上 `--allow-remote` 并建议搭配 `--auth-token`（开启 `--allow-remote` 后，所有文件/路径导入与原地写回参数均自动收口在工作区根目录内）：
 ```bash
 ouranix serve --allow-remote --auth-token my_secret_token
+# 若部署在 Nginx/Caddy 反向代理或 SSH 隧道后方，显式保留回环绑定并启用可信代理 XFF 归因：
+ouranix serve --host 127.0.0.1 --allow-remote --trusted-proxy --auth-token my_secret_token
 ```
 - 浏览器访问 Ouranix Studio：`http://<服务器IP>:7860/?token=my_secret_token`（自动写入 `HttpOnly` Cookie 完成全站与 WebSocket 鉴权）；
 - 远程 MCP 客户端：在请求头带 `Authorization: Bearer my_secret_token`（或 URL 加 `?token=my_secret_token`）；

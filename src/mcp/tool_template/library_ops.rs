@@ -5,7 +5,6 @@ use crate::projects::WorkflowEntry;
 use crate::server::{broadcast_workflow_dirty, notify_library_updated, AppState, WsEvent};
 use base64::Engine;
 use serde_json::{json, Value};
-use std::path::Path;
 use std::sync::Arc;
 
 pub(super) async fn handle(
@@ -105,6 +104,15 @@ pub(super) async fn handle(
                         .ok_or("Missing required 'path' for import_file/import_pack")?
                         .trim()
                         .to_string();
+                    let lib_dir = state.library.read().library_dir.clone();
+                    let resolved_path = crate::io_guard::resolve_user_path_for_mode(
+                        state.allow_remote,
+                        &[&lib_dir, &state.exports_dir, &state.workflows.projects_dir],
+                        &path_s,
+                        false,
+                        true,
+                        "library import",
+                    )?;
                     let params = crate::library::SaveAssetParams {
                         id: args.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()),
                         name: args.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
@@ -122,7 +130,7 @@ pub(super) async fn handle(
                     let imported = tokio::task::spawn_blocking(move || {
                         let mreg = mods_arc.read();
                         let mut lib = lib_arc.write();
-                        lib.import_from_path(Path::new(&path_s), params, Some(&mreg))
+                        lib.import_from_path(&resolved_path, params, Some(&mreg))
                     })
                     .await
                     .map_err(|e| format!("Library import worker failed: {}", e))??;

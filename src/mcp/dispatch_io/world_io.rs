@@ -10,8 +10,6 @@ use crate::ops_geom;
 use crate::resolve::resolve_world;
 use crate::server::{broadcast_workflow_dirty, AppState, WsEvent};
 use serde_json::{json, Value};
-use std::fs;
-use std::path::Path;
 use std::sync::Arc;
 
 pub(super) async fn dispatch(
@@ -24,8 +22,16 @@ pub(super) async fn dispatch(
         "ouranix_apply_voxel_bin" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let path_s = args.get("path").and_then(|v| v.as_str()).ok_or("Missing required 'path'")?;
+            let resolved = crate::io_guard::resolve_user_path_for_mode(
+                state.allow_remote,
+                &[&state.exports_dir, &state.workflows.projects_dir],
+                path_s,
+                false,
+                true,
+                "ovox voxel binary",
+            )?;
             let label = args.get("label").and_then(|v| v.as_str()).unwrap_or("高精程序化雕刻");
-            let bytes = fs::read(path_s).map_err(|e| format!("Failed to read {}: {}", path_s, e))?;
+            let bytes = crate::io_guard::read_file_bounded(&resolved, 256 * 1024 * 1024, "ovox voxel binary")?;
             let (rep, dirty) = {
                 let mut w = wf.world.write();
                 apply_ovox_bytes(&mut w, &bytes, label)?
@@ -37,6 +43,14 @@ pub(super) async fn dispatch(
         "ouranix_import_world" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let path_s = args.get("path").and_then(|v| v.as_str()).ok_or("Missing required 'path'")?;
+            let resolved = crate::io_guard::resolve_user_path_for_mode(
+                state.allow_remote,
+                &[&state.exports_dir, &state.workflows.projects_dir],
+                path_s,
+                true,
+                true,
+                "world/schematic import",
+            )?;
             let clear_first = args.get("clear_first").and_then(|v| v.as_bool()).unwrap_or(true);
             let offset = if let Some(arr) = args.get("offset").and_then(|v| v.as_array()) {
                 if arr.len() == 3 {
@@ -75,7 +89,7 @@ pub(super) async fn dispatch(
             };
             let (rep, dirty, removed, info, displays) = {
                 let mut w = wf.world.write();
-                let (r, d, rem) = import_world_or_schem(&mut w, Path::new(path_s), &opts)?;
+                let (r, d, rem) = import_world_or_schem(&mut w, &resolved, &opts)?;
                 (r, d, rem, w.info(), w.display_entities.clone())
             };
             if clear_first {
@@ -155,7 +169,16 @@ pub(super) async fn dispatch(
         "ouranix_build_mapart" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let path_s = args.get("path").and_then(|v| v.as_str()).ok_or("Missing required 'path'")?;
-            let img_bytes = fs::read(path_s).map_err(|e| format!("Failed to read image {}: {}", path_s, e))?;
+            let lib_dir = state.library.read().library_dir.clone();
+            let resolved = crate::io_guard::resolve_user_path_for_mode(
+                state.allow_remote,
+                &[&state.exports_dir, &state.workflows.projects_dir, &lib_dir],
+                path_s,
+                false,
+                true,
+                "mapart source image",
+            )?;
+            let img_bytes = crate::io_guard::read_file_bounded(&resolved, 64 * 1024 * 1024, "mapart source image")?;
             let def = MapArtConfig::default();
             let origin = if let Some(arr) = args.get("origin").and_then(|v| v.as_array()) {
                 if arr.len() == 3 {
@@ -187,7 +210,7 @@ pub(super) async fn dispatch(
                 noobline_block: args.get("noobline_block").and_then(|v| v.as_str()).unwrap_or(&def.noobline_block).to_string(),
                 clear_first: args.get("clear_first").and_then(|v| v.as_bool()).unwrap_or(def.clear_first),
             };
-            let stem = Path::new(path_s).file_stem().and_then(|s| s.to_str()).unwrap_or("MapArt");
+            let stem = resolved.file_stem().and_then(|s| s.to_str()).unwrap_or("MapArt");
             let (rep, dirty, removed, info) = {
                 let mut w = wf.world.write();
                 let (r, d, rem) = build_mapart_in_world(&mut w, &img_bytes, &cfg, stem)?;
@@ -537,10 +560,18 @@ pub(super) async fn dispatch(
                 })));
             }
             if let Some(patch_dir_s) = args.get("patch_world_dir").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                let resolved_patch = crate::io_guard::resolve_user_path_for_mode(
+                    state.allow_remote,
+                    &[&state.exports_dir, &state.workflows.projects_dir],
+                    patch_dir_s,
+                    true,
+                    false,
+                    "in-place world patch target",
+                )?;
                 let create_backup = args.get("backup").and_then(|v| v.as_bool()).unwrap_or(true);
                 let res = {
                     let w = wf.world.read();
-                    patch_world_mc_inplace(&w, Path::new(patch_dir_s), ver_ov, create_backup)
+                    patch_world_mc_inplace(&w, &resolved_patch, ver_ov, create_backup)
                         .map_err(|e| format!("In-place patch failed: {}", e))?
                 };
                 return Ok(text_ok(serde_json::to_value(res).unwrap()));

@@ -1,11 +1,27 @@
 /**
- * Ouranix Studio & Ore UI Manual — Strict-CSP Declarative Event Delegation.
+ * Ouranix Studio & Ore UI Manual — Strict-CSP Explicit-Allowlist Event Delegation.
  *
  * Eliminates all inline `onclick`/`onchange`/`oninput`/`onkeydown` attributes so the server
- * can enforce `script-src 'self'` without `'unsafe-inline'`, using zero `eval` / `new Function`.
+ * can enforce `script-src 'self'` without `'unsafe-inline'`, and dispatches ONLY actions
+ * explicitly registered into the private `actionRegistry` (never reading arbitrary `window[name]`).
  */
 (function () {
   'use strict';
+
+  const actionRegistry = new Map();
+
+  function registerAction(name, fn) {
+    if (typeof name === 'string' && name && typeof fn === 'function') {
+      actionRegistry.set(name, fn);
+    }
+  }
+
+  function registerActions(entries) {
+    if (!entries || typeof entries !== 'object') return;
+    for (const [name, fn] of Object.entries(entries)) {
+      registerAction(name, fn);
+    }
+  }
 
   function resolveArg(token, el, event) {
     if (typeof token !== 'string') return token;
@@ -38,13 +54,13 @@
     }
   }
 
-  function invokeGlobal(fnName, args) {
+  function invokeAction(fnName, args) {
     if (!fnName) return;
-    const fn = window[fnName];
+    const fn = actionRegistry.get(fnName);
     if (typeof fn === 'function') {
-      fn.apply(window, args);
+      fn.apply(null, args);
     } else {
-      console.warn('[OuranixUI] Unregistered handler:', fnName);
+      console.warn('[OuranixUI] Rejected unregistered action:', fnName);
     }
   }
 
@@ -106,7 +122,7 @@
       if (el.getAttribute('data-stop') === '1') event.stopPropagation();
       const fnName = el.getAttribute('data-click');
       const args = parseArgs(el.getAttribute('data-click-args'), el, event);
-      invokeGlobal(fnName, args);
+      invokeAction(fnName, args);
     }, true);
 
     scope.addEventListener('change', (event) => {
@@ -116,7 +132,7 @@
       const fnName = el.getAttribute('data-change');
       if (!fnName) return;
       const args = parseArgs(el.getAttribute('data-change-args'), el, event);
-      invokeGlobal(fnName, args);
+      invokeAction(fnName, args);
       if (el.getAttribute('data-clear') === '1') {
         el.value = '';
       }
@@ -129,7 +145,7 @@
       const fnName = el.getAttribute('data-input');
       if (!fnName) return;
       const args = parseArgs(el.getAttribute('data-input-args'), el, event);
-      invokeGlobal(fnName, args);
+      invokeAction(fnName, args);
     });
 
     scope.addEventListener('keydown', (event) => {
@@ -138,12 +154,24 @@
       if (!el || !el.getAttribute) return;
       const fnName = el.getAttribute('data-enter');
       if (!fnName) return;
-      invokeGlobal(fnName, [el, event]);
+      invokeAction(fnName, [el, event]);
     });
   }
 
-  window.openUrl = (url, target) => window.open(url, target || '_blank', 'noopener');
-  window.OuranixUI = { bindDeclarativeEvents };
+  // Only local relative navigation is pre-registered here.
+  registerAction('openUrl', (url, target) => {
+    if (typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')) {
+      window.open(url, target || '_blank', 'noopener');
+    }
+  });
+
+  window.OuranixUI = Object.freeze({
+    bindDeclarativeEvents,
+    registerAction,
+    registerActions,
+    hasAction: (name) => actionRegistry.has(name),
+  });
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => bindDeclarativeEvents(document));
   } else {

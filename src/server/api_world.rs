@@ -192,6 +192,17 @@ pub(super) async fn api_export(
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
     {
+        let resolved_patch = match crate::io_guard::resolve_user_path_for_mode(
+            st.allow_remote,
+            &[&st.exports_dir, &st.workflows.projects_dir],
+            patch_dir,
+            true,
+            false,
+            "in-place world patch target",
+        ) {
+            Ok(p) => p,
+            Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        };
         let backup = body
             .as_ref()
             .and_then(|b| b.get("backup"))
@@ -199,7 +210,7 @@ pub(super) async fn api_export(
             .unwrap_or(true);
         let res = {
             let w = wf.world.read();
-            patch_world_mc_inplace(&w, std::path::Path::new(patch_dir), ver_ov, backup)
+            patch_world_mc_inplace(&w, &resolved_patch, ver_ov, backup)
         };
         return match res {
             Ok(p) => Json(json!({ "ok": true, "world_id": wf.id, "patch": p })).into_response(),
@@ -660,10 +671,26 @@ pub(super) async fn api_studio_render(
     Json(body): Json<Value>,
 ) -> Response {
     let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let req: crate::studio_render::StudioRenderRequest = match serde_json::from_value(body.clone()) {
+    let mut req: crate::studio_render::StudioRenderRequest = match serde_json::from_value(body.clone()) {
         Ok(r) => r,
         Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("渲染参数错误: {}", e) }))).into_response(),
     };
+    if let Some(raw_bgm) = req.bgm_path.as_deref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        let bgm_dir = st.exports_dir.join("_bgm");
+        match crate::io_guard::resolve_user_path_for_mode(
+            st.allow_remote,
+            &[&bgm_dir],
+            raw_bgm,
+            false,
+            true,
+            "studio bgm_path",
+        ) {
+            Ok(resolved) => req.bgm_path = Some(resolved.to_string_lossy().to_string()),
+            Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        }
+    } else {
+        req.bgm_path = None;
+    }
     let wf = st.workflows.get_or_create(wid, None);
     let include_hist = req.mode.trim().eq_ignore_ascii_case("timelapse")
         || req.mode.trim().eq_ignore_ascii_case("growth");
@@ -1622,7 +1649,9 @@ pub(super) async fn api_download(
 
 #[cfg(test)]
 mod tests {
-    use crate::server::{build_router, make_test_app_state, send_test_http};
+    use crate::server::{
+        build_router, make_test_app_state, make_test_app_state_with_remote, send_test_http,
+    };
 
     #[tokio::test]
     async fn test_api_world_download_and_resource_pack_boundary_guards() {
@@ -1663,7 +1692,7 @@ mod tests {
         let bad_rp = send_test_http(
             addr,
             &format!(
-                "POST /api/resource_packs/upload HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/resource_pack/upload HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 addr,
                 bad_rp_body.len(),
                 bad_rp_body
@@ -1671,12 +1700,70 @@ mod tests {
         )
         .await;
         assert!(
-            bad_rp.starts_with("HTTP/1.1 400") || bad_rp.starts_with("HTTP/1.1 404"),
-            "Out-of-sandbox resource pack local_path must be rejected: {}",
+            bad_rp.starts_with("HTTP/1.1 400"),
+            "Out-of-sandbox resource pack local_path must be 400: {}",
             bad_rp
         );
 
         srv.abort();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_api_world_remote_mode_confines_inplace_patch_and_bgm_path() {
+        let (st, tmp) = make_test_app_state_with_remote("api_world_rem", true);
+        let outside_dir = std::env::temp_dir().join(format!("ouranix_http_out_{}", super::now_unix()));
+        let _ = std::fs::create_dir_all(&outside_dir);
+        let app = build_router(st);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await;
+        });
+
+        let patch_body = serde_json::json!({
+            "patch_world_dir": outside_dir.to_string_lossy().to_string()
+        })
+        .to_string();
+        let patch_resp = send_test_http(
+            addr,
+            &format!(
+                "POST /api/export HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                addr,
+                patch_body.len(),
+                patch_body
+            ),
+        )
+        .await;
+        assert!(
+            patch_resp.starts_with("HTTP/1.1 400") && patch_resp.contains("Remote mode"),
+            "Remote mode must reject outside patch_world_dir: {}",
+            patch_resp
+        );
+
+        let bgm_body = r#"{"bgm_path":"-f lavfi"}"#;
+        let bgm_resp = send_test_http(
+            addr,
+            &format!(
+                "POST /api/studio/render HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                addr,
+                bgm_body.len(),
+                bgm_body
+            ),
+        )
+        .await;
+        assert!(
+            bgm_resp.starts_with("HTTP/1.1 400") && bgm_resp.contains("Leading '-'"),
+            "Studio render must reject leading '-' bgm_path: {}",
+            bgm_resp
+        );
+
+        srv.abort();
+        let _ = std::fs::remove_dir_all(&outside_dir);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

@@ -3,7 +3,7 @@ use crate::server::{broadcast_workflow_dirty, AppState};
 use base64::Engine;
 use serde_json::{json, Value};
 use std::fs;
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use super::text_ok;
@@ -33,47 +33,64 @@ pub(super) async fn handle_capture_camera(
             let auto_match_camera = args.get("auto_match_camera").and_then(|v| v.as_bool()).unwrap_or(false);
             let overlay_axes = args.get("overlay_axes").and_then(|v| v.as_bool()).unwrap_or(false);
             let overlay_grid = args.get("overlay_grid").and_then(|v| v.as_bool()).unwrap_or(false);
-            let compare_image = args
+            let lib_dir = state.library.read().library_dir.clone();
+            let bgm_dir = state.exports_dir.join("_bgm");
+            let resolve_ref_file = |raw: &str, lbl: &str| {
+                crate::io_guard::resolve_user_path_for_mode(
+                    state.allow_remote,
+                    &[&state.exports_dir, &state.workflows.projects_dir, &lib_dir],
+                    raw,
+                    false,
+                    true,
+                    lbl,
+                )
+            };
+            let compare_image = match args
                 .get("compare_image")
                 .and_then(|v| v.as_str())
                 .map(|s| s.trim())
-                .filter(|s| !s.is_empty());
+                .filter(|s| !s.is_empty())
+            {
+                Some(raw) => Some(resolve_ref_file(raw, "compare_image")?),
+                None => None,
+            };
 
-            let parse_views_list = || -> Vec<crate::vision::MultiViewInput> {
-                args.get("views")
-                    .and_then(|v| v.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .enumerate()
-                            .filter_map(|(i, item)| {
-                                let p = item
-                                    .get("ref")
-                                    .or_else(|| item.get("path"))
-                                    .or_else(|| item.get("reference_image"))
-                                    .and_then(|v| v.as_str())
-                                    .map(|s| s.trim())
-                                    .filter(|s| !s.is_empty())?;
-                                let vn = item
-                                    .get("view")
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("front")
-                                    .trim()
-                                    .to_string();
-                                let lbl = item
-                                    .get("label")
-                                    .and_then(|v| v.as_str())
-                                    .map(|s| s.trim().to_string())
-                                    .filter(|s| !s.is_empty())
-                                    .unwrap_or_else(|| format!("V{}", i + 1));
-                                Some(crate::vision::MultiViewInput {
-                                    view: vn,
-                                    path: p.to_string(),
-                                    label: lbl,
-                                })
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default()
+            let parse_views_list = || -> Result<Vec<crate::vision::MultiViewInput>, String> {
+                let Some(arr) = args.get("views").and_then(|v| v.as_array()) else {
+                    return Ok(Vec::new());
+                };
+                let mut out = Vec::with_capacity(arr.len());
+                for (i, item) in arr.iter().enumerate() {
+                    let Some(p) = item
+                        .get("ref")
+                        .or_else(|| item.get("path"))
+                        .or_else(|| item.get("reference_image"))
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.trim())
+                        .filter(|s| !s.is_empty())
+                    else {
+                        continue;
+                    };
+                    let resolved_p = resolve_ref_file(p, "multiview reference image")?;
+                    let vn = item
+                        .get("view")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("front")
+                        .trim()
+                        .to_string();
+                    let lbl = item
+                        .get("label")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| format!("V{}", i + 1));
+                    out.push(crate::vision::MultiViewInput {
+                        view: vn,
+                        path: resolved_p.to_string_lossy().to_string(),
+                        label: lbl,
+                    });
+                }
+                Ok(out)
             };
 
             let parse_user_bounds = || {
@@ -121,14 +138,22 @@ pub(super) async fn handle_capture_camera(
 
             // 1A. Multi-View Reference Intake Board + Auto-Curation (`image_dir` / `auto_curate`) + Fused Albedo Palette
             if preset.eq_ignore_ascii_case("analyze_multiview") {
-                let mut views_in = parse_views_list();
+                let mut views_in = parse_views_list()?;
                 let img_dir_opt = args
                     .get("image_dir")
                     .and_then(|v| v.as_str())
                     .map(|s| s.trim())
                     .filter(|s| !s.is_empty());
                 if let Some(dir_s) = img_dir_opt {
-                    let mut dir_imgs = crate::vision::arch::list_images_in_dir(Path::new(dir_s))?;
+                    let resolved_dir = crate::io_guard::resolve_user_path_for_mode(
+                        state.allow_remote,
+                        &[&state.exports_dir, &state.workflows.projects_dir, &lib_dir],
+                        dir_s,
+                        true,
+                        false,
+                        "reference image_dir",
+                    )?;
+                    let mut dir_imgs = crate::vision::arch::list_images_in_dir(&resolved_dir)?;
                     views_in.append(&mut dir_imgs);
                 }
                 let max_views = args.get("max_views").and_then(|v| v.as_u64()).unwrap_or(6).clamp(2, 12) as usize;
@@ -167,7 +192,7 @@ pub(super) async fn handle_capture_camera(
 
             // 1B. Multi-View Silhouette Visual Hull 3D Envelope (`visual_hull` + optional `colorize_hull`)
             if preset.eq_ignore_ascii_case("visual_hull") {
-                let views_in = parse_views_list();
+                let views_in = parse_views_list()?;
                 let target_w = args.get("target_width").and_then(|v| v.as_i64()).unwrap_or(24) as i32;
                 let place_guide = args.get("place_guide").and_then(|v| v.as_bool()).unwrap_or(false);
                 let colorize_hull = args.get("colorize_hull").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -263,11 +288,11 @@ pub(super) async fn handle_capture_camera(
                     let b = user_bounds
                         .or_else(|| w.occupied_bounds())
                         .unwrap_or([-12, 64, -12, 12, 80, 12]);
-                    type RenderedCamEntry = (String, String, Vec<u8>, crate::vision::CamPoseTuple, Option<Value>);
+                    type RenderedCamEntry = (String, PathBuf, Vec<u8>, crate::vision::CamPoseTuple, Option<Value>);
                     let mut rendered: Vec<RenderedCamEntry> =
                         Vec::with_capacity(raw_views.len().min(6));
                     for item in raw_views.iter().take(6) {
-                        let ref_p = item
+                        let ref_raw = item
                             .get("ref")
                             .or_else(|| item.get("reference_image"))
                             .or_else(|| item.get("path"))
@@ -275,15 +300,15 @@ pub(super) async fn handle_capture_camera(
                             .map(|s| s.trim())
                             .filter(|s| !s.is_empty())
                             .ok_or("Each entry in multiview_diff 'views' requires 'ref' (or 'reference_image') path")?;
+                        let ref_resolved = resolve_ref_file(ref_raw, "multiview_diff ref")?;
                         let vname = item
                             .get("view")
-                            .or_else(|| item.get("label"))
                             .and_then(|v| v.as_str())
                             .unwrap_or("front")
                             .trim();
                         let v_tod_raw = item.get("time_of_day").and_then(|v| v.as_str()).unwrap_or(time_of_day);
                         let v_tod_owned = if v_tod_raw.eq_ignore_ascii_case("auto") {
-                            crate::io_guard::read_file_bounded(Path::new(ref_p), 64 * 1024 * 1024, "multiview ref")
+                            crate::io_guard::read_file_bounded(&ref_resolved, 64 * 1024 * 1024, "multiview ref")
                                 .ok()
                                 .and_then(|bytes| crate::io_guard::decode_image_standard(&bytes).ok())
                                 .map(|im| {
@@ -326,7 +351,7 @@ pub(super) async fn handle_capture_camera(
                             crate::raycast::camera_for_named_view(b, vname, front_axis, v_ortho, v_fov, aspect)
                         };
                         let matched_pose = if auto_match_camera {
-                            match crate::vision::arch::auto_match_camera_pose(&w, Path::new(ref_p), &crate::raycast::CameraView::new(vc, vl, vf, [224, 140], vmax, &v_tod_owned, clip_y)) {
+                            match crate::vision::arch::auto_match_camera_pose(&w, &ref_resolved, &crate::raycast::CameraView::new(vc, vl, vf, [224, 140], vmax, &v_tod_owned, clip_y)) {
                                 Ok((mc, mf, rep)) => {
                                     vc = mc;
                                     vf = mf;
@@ -339,13 +364,13 @@ pub(super) async fn handle_capture_camera(
                         };
                         let png = render_camera_png(&w, &crate::raycast::CameraView::new(vc, vl, vf, [pw, ph], vmax, &v_tod_owned, clip_y));
                         let png_hud = crate::vision::apply_camera_overlays_png(&png, vc, vl, Some(b), clip_y, overlay_axes, false);
-                        rendered.push((vname.to_string(), ref_p.to_string(), png_hud, (vc, vl, vf, vmax, clip_y), matched_pose));
+                        rendered.push((vname.to_string(), ref_resolved, png_hud, (vc, vl, vf, vmax, clip_y), matched_pose));
                     }
                     let items_ex: Vec<crate::vision::MultiViewDiffItem<'_>> = rendered
                         .iter()
                         .map(|(vn, rp, bytes, cam_t, mp)| crate::vision::MultiViewDiffItem {
                             view: vn.as_str(),
-                            ref_path: Path::new(rp.as_str()),
+                            ref_path: rp.as_path(),
                             render_png: bytes.as_slice(),
                             cam: Some(*cam_t),
                             matched_pose: mp.clone(),
@@ -376,13 +401,18 @@ pub(super) async fn handle_capture_camera(
             if preset.eq_ignore_ascii_case("analyze_ref")
                 || (preset.is_empty() && args.get("reference_image").and_then(|v| v.as_str()).map(|s| !s.trim().is_empty()).unwrap_or(false))
             {
-                let ref_s = args
+                let ref_resolved = if let Some(ref_s) = args
                     .get("reference_image")
-                    .or_else(|| args.get("compare_image"))
                     .and_then(|v| v.as_str())
                     .map(|s| s.trim())
                     .filter(|s| !s.is_empty())
-                    .ok_or("preset='analyze_ref' requires 'reference_image' (local path to PNG/JPG/WebP/BMP)")?;
+                {
+                    resolve_ref_file(ref_s, "reference_image")?
+                } else if let Some(cmp_p) = compare_image.clone() {
+                    cmp_p
+                } else {
+                    return Err("preset='analyze_ref' requires 'reference_image' (local path to PNG/JPG/WebP/BMP)".to_string());
+                };
                 let ref_view = args.get("ref_view").and_then(|v| v.as_str()).unwrap_or("both");
                 let tile_opt = args.get("tile").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
                 let crop_opt = args.get("crop").and_then(|v| v.as_array()).and_then(|a| {
@@ -401,7 +431,7 @@ pub(super) async fn handle_capture_camera(
                     let w = wf.world.read();
                     crate::vision::analyze_reference_image(
                         &w.palette,
-                        Path::new(ref_s),
+                        &ref_resolved,
                         ref_view,
                         crop_opt,
                         tile_opt,
@@ -532,9 +562,9 @@ pub(super) async fn handle_capture_camera(
                     } else {
                         crate::raycast::render_turnaround_png(&w, b, fov, width, height, time_of_day, clip_y)
                     };
-                    if let Some(cmp_s) = compare_image {
+                    if let Some(ref cmp_p) = compare_image {
                         let (dp, dm) = crate::vision::compose_side_by_side_diff_with_metrics_ex(
-                            None, &w.palette, Path::new(cmp_s), &png_bytes, overlay_grid, edge_overlay, semantic_overlay,
+                            None, &w.palette, cmp_p, &png_bytes, overlay_grid, edge_overlay, semantic_overlay,
                         )?;
                         m["side_by_side_diff"] = json!(true);
                         m["edge_overlay"] = json!(edge_overlay);
@@ -836,7 +866,26 @@ pub(super) async fn handle_capture_camera(
                     weather: args.get("weather").and_then(|v| v.as_str()).unwrap_or("clear").to_string(),
                     weather_intensity: args.get("weather_intensity").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32,
                     phase_subtitles: args.get("phase_subtitles").and_then(|v| v.as_bool()).unwrap_or(false),
-                    bgm_path: args.get("bgm_path").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    bgm_path: match args
+                        .get("bgm_path")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.trim())
+                        .filter(|s| !s.is_empty())
+                    {
+                        Some(raw_bgm) => Some(
+                            crate::io_guard::resolve_user_path_for_mode(
+                                state.allow_remote,
+                                &[&bgm_dir],
+                                raw_bgm,
+                                false,
+                                true,
+                                "studio bgm_path",
+                            )?
+                            .to_string_lossy()
+                            .to_string(),
+                        ),
+                        None => None,
+                    },
                     bgm_volume: args.get("bgm_volume").and_then(|v| v.as_f64()).unwrap_or(0.72) as f32,
                     watermark: args.get("watermark").and_then(|v| v.as_bool()).unwrap_or(false),
                     watermark_text: args.get("watermark_text").and_then(|v| v.as_str()).map(|s| s.to_string()),
@@ -1068,7 +1117,8 @@ pub(super) async fn handle_capture_camera(
                 };
                 let eff_tod_owned = if time_of_day.eq_ignore_ascii_case("auto") {
                     compare_image
-                        .and_then(|p| crate::io_guard::read_file_bounded(Path::new(p), 64 * 1024 * 1024, "compare image").ok())
+                        .as_ref()
+                        .and_then(|p| crate::io_guard::read_file_bounded(p, 64 * 1024 * 1024, "compare image").ok())
                         .and_then(|bytes| crate::io_guard::decode_image_standard(&bytes).ok())
                         .map(|im| {
                             let rgba = im.to_rgba8();
@@ -1080,8 +1130,8 @@ pub(super) async fn handle_capture_camera(
                     time_of_day.to_string()
                 };
                 let matched_pose_opt = if auto_match_camera {
-                    if let Some(cmp_s) = compare_image {
-                        match crate::vision::arch::auto_match_camera_pose(&w, Path::new(cmp_s), &crate::raycast::CameraView::new(c, l, eff_fov, [224, 140], max_dist, &eff_tod_owned, clip_y)) {
+                    if let Some(ref cmp_p) = compare_image {
+                        match crate::vision::arch::auto_match_camera_pose(&w, cmp_p, &crate::raycast::CameraView::new(c, l, eff_fov, [224, 140], max_dist, &eff_tod_owned, clip_y)) {
                             Ok((mc, mf, rep)) => {
                                 c = mc;
                                 eff_fov = mf;
@@ -1114,14 +1164,14 @@ pub(super) async fn handle_capture_camera(
                 } else {
                     render_camera_png(&w, &cam_view)
                 };
-                let (out_png, dm_opt) = if let Some(cmp_s) = compare_image {
+                let (out_png, dm_opt) = if let Some(ref cmp_p) = compare_image {
                     let hud_png = crate::vision::apply_camera_overlays_png(
                         &png, c, l, occ_b, clip_y, overlay_axes, false,
                     );
                     let (dp, mut dm) = crate::vision::compose_side_by_side_diff_with_metrics_ex(
                         Some((&w, c, l, eff_fov, max_dist, clip_y)),
                         &w.palette,
-                        Path::new(cmp_s),
+                        cmp_p,
                         &hud_png,
                         overlay_grid,
                         edge_overlay,
@@ -1213,6 +1263,45 @@ mod tests {
         let txt = res["content"][0]["text"].as_str().unwrap_or("");
         assert!(!txt.is_empty(), "ascii_views must return non-empty text output");
 
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_remote_mode_confines_camera_reference_and_bgm_paths() {
+        let (st, tmp) = crate::server::make_test_app_state_with_remote("mcp_cam_remote", true);
+        let outside_dir = std::env::temp_dir().join(format!("ouranix_cam_out_{}", crate::projects::now_unix()));
+        let _ = std::fs::create_dir_all(&outside_dir);
+        let outside_img = outside_dir.join("ref.png");
+        std::fs::write(&outside_img, b"PNG").unwrap();
+
+        let err_ref = handle_capture_camera(
+            st.clone(),
+            &json!({"preset": "analyze_ref", "reference_image": outside_img.to_string_lossy().to_string()}),
+            Some("ut_cam_rem"),
+        )
+        .await
+        .expect_err("Remote mode must reject outside reference_image");
+        assert!(err_ref.contains("Remote mode"), "{}", err_ref);
+
+        let err_dir = handle_capture_camera(
+            st.clone(),
+            &json!({"preset": "analyze_multiview", "image_dir": outside_dir.to_string_lossy().to_string()}),
+            Some("ut_cam_rem"),
+        )
+        .await
+        .expect_err("Remote mode must reject outside image_dir");
+        assert!(err_dir.contains("Remote mode"), "{}", err_dir);
+
+        let err_bgm_flag = handle_capture_camera(
+            st.clone(),
+            &json!({"preset": "studio_poster", "bgm_path": "-f lavfi"}),
+            Some("ut_cam_rem"),
+        )
+        .await
+        .expect_err("Leading '-' in bgm_path must be rejected");
+        assert!(err_bgm_flag.contains("Leading '-'"), "{}", err_bgm_flag);
+
+        let _ = std::fs::remove_dir_all(&outside_dir);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

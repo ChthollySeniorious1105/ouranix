@@ -311,6 +311,94 @@ pub fn resolve_confined_existing_file(root: &Path, untrusted_filename: &str) -> 
     Ok(canon_cand)
 }
 
+/// Resolve a user-supplied filesystem path according to the server's trust mode:
+/// - Rejects empty paths, NUL/control chars, and leading `'-'` option-injection prefixes in ALL modes.
+/// - When `allow_remote == true` (`--allow-remote`): strictly confines the canonical target inside
+///   one of `allowed_roots` (rejecting symlinks and any path outside the workspace).
+/// - When `allow_remote == false` (local desktop mode): permits explicit local paths while verifying
+///   existence & expected file/directory kind and canonicalizing the target path.
+pub fn resolve_user_path_for_mode(
+    allow_remote: bool,
+    allowed_roots: &[&Path],
+    raw_path: &str,
+    allow_dir: bool,
+    allow_file: bool,
+    label: &str,
+) -> Result<PathBuf, String> {
+    let clean = raw_path.trim().trim_matches('"').trim_matches('\'');
+    if clean.is_empty() {
+        return Err(format!("Empty {} path", label));
+    }
+    if clean.starts_with('-') {
+        return Err(format!("Leading '-' rejected in {} path", label));
+    }
+    if clean.chars().any(|c| c.is_control() || c == '\0') {
+        return Err(format!("Control characters rejected in {} path", label));
+    }
+
+    let raw_p = Path::new(clean);
+    if !allow_remote {
+        let meta = fs::metadata(raw_p).map_err(|_| format!("{} path not found: {}", label, clean))?;
+        if meta.is_dir() && !allow_dir {
+            return Err(format!("Expected a file for {}, got directory: {}", label, clean));
+        }
+        if meta.is_file() && !allow_file {
+            return Err(format!("Expected a directory for {}, got file: {}", label, clean));
+        }
+        if !meta.is_file() && !meta.is_dir() {
+            return Err(format!("Unsupported filesystem object for {}: {}", label, clean));
+        }
+        return fs::canonicalize(raw_p)
+            .map(|p| strip_win_verbatim_prefix(&p))
+            .map_err(|_| format!("{} path unavailable: {}", label, clean));
+    }
+
+    let canon_roots: Vec<PathBuf> = allowed_roots
+        .iter()
+        .filter_map(|r| fs::canonicalize(r).ok().map(|p| strip_win_verbatim_prefix(&p)))
+        .collect();
+    if canon_roots.is_empty() {
+        return Err(format!(
+            "Remote mode (--allow-remote) forbids {} path '{}' outside confined workspace directories",
+            label, clean
+        ));
+    }
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if raw_p.is_absolute() {
+        candidates.push(raw_p.to_path_buf());
+    } else {
+        for r in allowed_roots {
+            candidates.push(r.join(raw_p));
+        }
+    }
+
+    for cand in candidates {
+        let Ok(meta) = fs::symlink_metadata(&cand) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            return Err(format!("Symlink rejected for {} in remote mode", label));
+        }
+        let is_dir = meta.file_type().is_dir();
+        let is_file = meta.file_type().is_file();
+        if (is_dir && !allow_dir) || (is_file && !allow_file) || (!is_dir && !is_file) {
+            continue;
+        }
+        let Ok(canon) = fs::canonicalize(&cand).map(|p| strip_win_verbatim_prefix(&p)) else {
+            continue;
+        };
+        if canon_roots.iter().any(|root| canon.starts_with(root) && canon != *root) {
+            return Ok(canon);
+        }
+    }
+
+    Err(format!(
+        "Remote mode (--allow-remote) forbids {} path '{}' outside confined workspace directories",
+        label, clean
+    ))
+}
+
 /// Sanitize a single-line Minecraft resource location / entity identifier (`minecraft:lantern`, `modid:path/item`),
 /// allowing at most a single namespace `:` separator.
 pub fn sanitize_mc_resource_id(raw: &str, fallback: &str) -> String {
@@ -568,5 +656,41 @@ mod tests {
         assert_eq!(sanitize_mc_resource_id(":foo", "minecraft:stone"), "foo");
         assert_eq!(sanitize_mc_resource_id("foo:", "minecraft:stone"), "foo");
         assert_eq!(sanitize_mc_resource_id("", "minecraft:stone"), "minecraft:stone");
+    }
+
+    #[test]
+    fn test_resolve_user_path_for_mode_confines_remote_and_rejects_flag_injection() {
+        let tmp = std::env::temp_dir().join(format!(
+            "ouranix_mode_path_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let root = tmp.join("workspace");
+        let outside = tmp.join("outside.bin");
+        let _ = fs::create_dir_all(root.join("sub"));
+        fs::write(root.join("inside.bin"), b"ok").unwrap();
+        fs::write(root.join("sub").join("nested.bin"), b"ok").unwrap();
+        fs::write(&outside, b"secret").unwrap();
+
+        // Leading '-' rejected in BOTH local and remote modes (prevents ffmpeg flag injection)
+        assert!(resolve_user_path_for_mode(false, &[&root], "-f", false, true, "bgm").is_err());
+        assert!(resolve_user_path_for_mode(true, &[&root], "-i inside.bin", false, true, "bgm").is_err());
+
+        // Local desktop mode accepts explicit existing paths outside root
+        let out_str = outside.to_string_lossy().to_string();
+        assert!(resolve_user_path_for_mode(false, &[&root], &out_str, false, true, "import").is_ok());
+
+        // Remote mode rejects out-of-workspace absolute & traversal paths, accepts inside-root paths
+        let rem_abs = resolve_user_path_for_mode(true, &[&root], &out_str, false, true, "import");
+        assert!(rem_abs.is_err());
+        assert!(rem_abs.unwrap_err().contains("Remote mode"));
+        assert!(resolve_user_path_for_mode(true, &[&root], "../outside.bin", false, true, "import").is_err());
+        assert!(resolve_user_path_for_mode(true, &[&root], "sub/nested.bin", false, true, "import").is_ok());
+        assert!(resolve_user_path_for_mode(true, &[&root], "sub", true, false, "dir").is_ok());
+        assert!(resolve_user_path_for_mode(true, &[&root], "inside.bin", true, false, "dir").is_err());
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

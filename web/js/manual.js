@@ -149,7 +149,7 @@ function copyGeneratedMcp() { copyText(document.getElementById('mcpCodeOut').inn
 const SKILLS = [
   { name: 'ouranix_architect_survival', type: 'core', badge: '主控 · 生存写实', desc: '满血 49 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线、大建筑三阶流；展示实体/头颅/自绘材质包严格按需。' },
   { name: 'ouranix_architect_color', type: 'core', badge: '主控 · 色彩艺术', desc: '满血 49 工具主控：以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色；头颅与自绘材质包同样严格按需。' },
-  { name: 'ouranix_weak', type: 'core', badge: '主控 · 弱模型纯 TCP', desc: 'v1.2.4 轻量/弱模型专控（DeepSeek / Qwen-Flash / GLM / Hydrogen-Low）：优先直连 Pure-TCP :7861（ouranix_tcp.py），零硬编码建筑样本，自带 CIELAB palette_harmony、5 大灵动门禁、防地形埋屋与 assert_craft_pass 强验收。' },
+  { name: 'ouranix_weak', type: 'core', badge: '主控 · 弱模型纯 TCP', desc: '轻量/弱模型专控（DeepSeek / Qwen-Flash / GLM / Flash-Lite）：优先直连 Pure-TCP :7861（ouranix_tcp.py），零硬编码建筑样本，自带 CIELAB palette_harmony、5 项启发式门禁、防地形埋屋与 assert_craft_pass 强验收。' },
   { name: 'ouranix_style_chinese', type: 'style', badge: '专精 · 中式古建', desc: '覆盖唐辽/宋金/元/明清/江南/晋陕/徽派 7 大法式、按建筑跨度自适应薄檐、同材质 3D 凹凸瓦垄与规范柱网。' },
   { name: 'ouranix_style_japanese', type: 'style', badge: '专精 · 日式和风', desc: '神社鸟居、入母屋/唐破风曲檐、枯山水庭院、障子格栅、町屋街道与石灯笼。' },
   { name: 'ouranix_style_gothic_medieval', type: 'style', badge: '专精 · 哥特中世纪', desc: '尖拱肋架穹顶、飞扶壁、玫瑰花窗、半木筋墙城镇、要塞城堡与陡坡石砌街区。' },
@@ -187,7 +187,7 @@ const PROMPT_RECIPES = [
   { tag: '3D 标点定点返修', cls: 'ore-tag-green', title: '读取 Ouranix Studio Alt+点击图钉精准修改', text: '读取我在 Ouranix Studio 视口中打下的全部 3D 标点与备注，逐条按位置修改后，拍一张 vanilla 原版图和一张 cinematic 光影图给我验收。' },
   { tag: '改造老存档无损写回', cls: 'ore-tag-gold', title: '导入老图局部加建并带备份原地补丁', text: '导入我的存档 C:\\Users\\Me\\saves\\MyWorld 中 x=-80..80, z=-80..80 区域，先勘测空地建一座临河铁匠铺，我确认后再用 patch_world_dir 原地写回并保留备份。' },
   { tag: '按需开启头颅与自绘贴图', cls: 'ore-tag-red', title: '显式授权后才启用高级定制功能', text: '建一座 48×48 宋风茶室，允许用自定义 3D 分层头颅手绘茶壶、香炉与宫灯摆件，并允许自绘 32× 材质包方块重绘木格花窗贴图。' },
-  { tag: '弱模型 Pure-TCP 直连', cls: 'ore-tag-purple', title: '轻量模型零 MCP 稳定出图（v1.2.4）', text: '使用 ouranix_weak 技能通过 Pure-TCP 127.0.0.1:7861（ouranix_tcp.py）建造一座山丘哥特教堂与周边庭院，先用 palette_harmony 求解配色，确保通过 assert_craft_pass() 并导出可玩存档与 Litematica。' }
+  { tag: '弱模型 Pure-TCP 直连', cls: 'ore-tag-purple', title: '轻量模型零 MCP 稳定出图', text: '使用 ouranix_weak 技能通过 Pure-TCP 127.0.0.1:7861（ouranix_tcp.py）建造一座山丘哥特教堂与周边庭院，先用 palette_harmony 求解配色，确保通过 assert_craft_pass() 并导出可玩存档与 Litematica。' }
 ];
 function initPromptRecipes() {
   document.getElementById('promptRecipesGrid').innerHTML = PROMPT_RECIPES.map((r, i) => `
@@ -641,4 +641,31 @@ filterExports('all');
 initToolsIndex();
 initFaq();
 
-window.copyPromptRecipe = (i) => { if (PROMPT_RECIPES[i]) copyText(PROMPT_RECIPES[i].text); };
+const copyPromptRecipe = (i) => {
+  if (PROMPT_RECIPES[i]) copyText(PROMPT_RECIPES[i].text);
+};
+window.copyPromptRecipe = copyPromptRecipe;
+
+window.OuranixUI?.registerActions({
+  copyGeneratedMcp,
+  copyPromptRecipe,
+  copyText,
+  filterExports,
+  filterSkills,
+  onSimSlider,
+  onSimToggle,
+  renderMcpConfig,
+  renderToolsTable,
+  runSimRoll,
+  selectDir,
+  selectRailTool,
+  setOsTab,
+  setSimPreset,
+  setToolCat,
+  switchPage,
+  syncToLocalServer,
+  toggleFaq,
+  toggleSound,
+  updateEaveCalc,
+  useSamplePrompt,
+});

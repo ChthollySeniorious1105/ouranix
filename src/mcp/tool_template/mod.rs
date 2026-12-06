@@ -154,4 +154,24 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
+
+    #[tokio::test]
+    async fn test_remote_mode_confines_library_import_file() {
+        let (st, tmp) = crate::server::make_test_app_state_with_remote("mcp_tpl_remote", true);
+        let outside_file = std::env::temp_dir().join(format!("ouranix_tpl_out_{}.litematic", crate::projects::now_unix()));
+        std::fs::write(&outside_file, b"not_a_litematic").unwrap();
+
+        let err = handle_template(
+            st.clone(),
+            &json!({"action": "import_file", "path": outside_file.to_string_lossy().to_string()}),
+            Some("ut_tpl_rem"),
+            None,
+        )
+        .await
+        .expect_err("Remote mode must block library import_file outside workspace");
+        assert!(err.contains("Remote mode"), "Unexpected error: {}", err);
+
+        let _ = std::fs::remove_file(&outside_file);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

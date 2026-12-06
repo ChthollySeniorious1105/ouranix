@@ -153,6 +153,28 @@ def check_security_doc_code_alignment(errors: list[str]) -> None:
         if re.search(r'\b(?:onclick|onchange|oninput|onkeydown)="', jtxt):
             errors.append(f"{js_rel} injects inline on*=\"...\" HTML attributes; use data-* declarative bindings")
 
+    # 2c. ui_bindings.js MUST use explicit actionRegistry allowlist (never arbitrary dynamic window lookup)
+    uib_txt = (ROOT / "web" / "js" / "ui_bindings.js").read_text(encoding="utf-8")
+    uib_code = re.sub(r"/\*[\s\S]*?\*/|//[^\n]*", "", uib_txt)
+    if re.search(r"\bwindow\s*\[", uib_code):
+        errors.append("web/js/ui_bindings.js must NOT perform dynamic window[...] lookup; use explicit actionRegistry")
+    registered_actions: set[str] = set()
+    for m_reg in re.finditer(r"registerAction\(\s*'([A-Za-z_$][\w$]*)'", uib_txt):
+        registered_actions.add(m_reg.group(1))
+    for reg_rel in ("web/js/studio.js", "web/js/client_jar_modal.js", "web/js/manual.js"):
+        rtxt = (ROOT / reg_rel).read_text(encoding="utf-8")
+        for m_blk in re.finditer(r"registerActions\(\{([\s\S]*?)\}\)", rtxt):
+            for line in m_blk.group(1).splitlines():
+                m_key = re.match(r"^\s*([A-Za-z_$][\w$]*)\s*(?::|,|$)", line)
+                if m_key:
+                    registered_actions.add(m_key.group(1))
+    for dom_rel in ("web/index.html", "web/js/studio.js", "web/manual.html", "web/js/manual.js"):
+        dtxt = (ROOT / dom_rel).read_text(encoding="utf-8")
+        used = set(re.findall(r'data-(?:click|change|input|enter)="([A-Za-z_$][\w$]*)"', dtxt))
+        missing_reg = sorted(a for a in used if a not in registered_actions)
+        if missing_reg:
+            errors.append(f"{dom_rel} invokes unregistered UI action(s) missing from OuranixUI allowlist: {missing_reg}")
+
     # 3. Panic handlers must NOT echo raw panic payload `msg` back to clients
     if 'format!("Internal server error (recovered from panic): {}", msg)' in sec_rs:
         errors.append("src/server/security.rs still echoes raw panic text to HTTP clients")
@@ -181,6 +203,24 @@ def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
 
     if ovox_studio.OvoxCanvas is not ouranix_canvas.OuranixCanvas:
         errors.append("ovox_studio.OvoxCanvas must be an alias of ouranix_canvas.OuranixCanvas")
+
+    # Verify every concrete `src/...` path referenced in ARCHITECTURE.md actually exists on disk
+    arch_txt = (ROOT / "ARCHITECTURE.md").read_text(encoding="utf-8", errors="ignore")
+    for ref in sorted(set(re.findall(r"(?<![A-Za-z0-9_/])(src/[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*(?:\.rs|\.json|/)?)(?![A-Za-z0-9_/.-])", arch_txt))):
+        target = ROOT / ref.rstrip("/")
+        if ref.endswith("/"):
+            if not target.is_dir():
+                errors.append(f"ARCHITECTURE.md references missing directory `{ref}`")
+        else:
+            if not target.is_file():
+                errors.append(f"ARCHITECTURE.md references stale/missing file `{ref}`")
+
+    # Enforce zero stale hype/version leaks in manuals & README
+    for clean_rel in ("README.md", "docs/MANUAL.md", "web/manual.html", "web/js/manual.js"):
+        ctxt = (ROOT / clean_rel).read_text(encoding="utf-8", errors="ignore")
+        for bad_word in ("旗舰", "电影级", "无限尺寸", "drmfree", "Source-Available"):
+            if bad_word in ctxt:
+                errors.append(f"{clean_rel} contains banned hype/stale term `{bad_word}`")
 
 
 def check_zero_mojang_assets(errors: list[str]) -> None:

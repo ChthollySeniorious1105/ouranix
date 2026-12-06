@@ -1,0 +1,23 @@
+# Enforce consistent LF line endings across Windows/macOS/Linux so SHA-256 CSP pins
+# and cross-platform scripts stay byte-identical regardless of OS git autocrlf settings.
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.bmp binary
+*.zip binary
+*.jar binary
+*.exe binary
+*.glb binary
+*.mp4 binary
+*.ouranix binary
+*.ouranos binary
+*.litematic binary
+*.schem binary
+*.schematic binary
+*.nbt binary

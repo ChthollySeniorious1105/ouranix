@@ -181,6 +181,11 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
     }
   };
 
+  window.OuranixUI?.registerActions({
+    openClientJarModal: window.openClientJarModal,
+    closeClientJarModal: window.closeClientJarModal,
+  });
+
   const backdrop = document.getElementById('clientJarBackdrop');
   if (backdrop) {
     backdrop.addEventListener('click', (e) => {

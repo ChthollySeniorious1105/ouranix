@@ -1,5 +1,5 @@
 use crate::audit_log::{now_unix_ms, sanitize_query_for_audit, AuditRecord};
-use axum::extract::{Request, State};
+use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -7,6 +7,7 @@ use axum::Json;
 use futures_util::FutureExt;
 use serde_json::json;
 use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Instant;
 use super::AppState;
@@ -85,17 +86,42 @@ impl HttpRateLimiter {
     }
 }
 
-fn rate_limit_client_key(st: &AppState, headers: &HeaderMap) -> String {
-    if st.allow_remote
+fn is_trusted_proxy_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => {
+            v6.is_loopback()
+                || (v6.segments()[0] & 0xfe00) == 0xfc00
+                || v6
+                    .to_ipv4_mapped()
+                    .is_some_and(|v4| v4.is_loopback() || v4.is_private() || v4.is_link_local())
+        }
+    }
+}
+
+/// Resolve the rate-limit bucket key & audit actor IP for an HTTP request.
+///
+/// - By default (`trusted_proxy == false`), strictly uses the real TCP socket peer IP so remote
+///   callers cannot bypass rate limiting by forging `X-Forwarded-For` or rotating session headers.
+/// - When `--trusted-proxy` is enabled AND the direct TCP socket peer is a loopback/private proxy,
+///   takes the **rightmost** valid IP in `X-Forwarded-For` (the hop appended by the immediate
+///   reverse proxy), neutralizing attacker-prepended fake leading XFF entries.
+pub(crate) fn rate_limit_client_key(
+    st: &AppState,
+    headers: &HeaderMap,
+    peer: Option<SocketAddr>,
+) -> String {
+    if st.trusted_proxy
+        && let Some(peer_addr) = peer
+        && is_trusted_proxy_ip(peer_addr.ip())
         && let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
-        && let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty())
+        && let Some(last_hop) = xff.rsplit(',').map(str::trim).find(|s| !s.is_empty())
+        && let Ok(parsed_ip) = last_hop.parse::<IpAddr>()
     {
-        return first.chars().take(64).collect();
+        return parsed_ip.to_string();
     }
-    if let Some(sid) = headers.get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::trim).filter(|s| !s.is_empty()) {
-        return format!("mcp:{}", sid.chars().take(48).collect::<String>());
-    }
-    "local".to_string()
+    peer.map(|p| p.ip().to_string())
+        .unwrap_or_else(|| "local".to_string())
 }
 
 fn is_rate_and_concurrency_guarded(path: &str) -> bool {
@@ -253,7 +279,8 @@ pub(super) async fn security_and_cors_middleware(
     let path = req.uri().path().to_string();
     let query = req.uri().query().map(|s| s.to_string());
     let headers = req.headers().clone();
-    let client_key = rate_limit_client_key(&st, &headers);
+    let peer_addr = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|ci| ci.0);
+    let client_key = rate_limit_client_key(&st, &headers, peer_addr);
     let op_label = format!("{} {}", method.as_str(), path);
 
     // 1. Host header check (prevents DNS rebinding attacks against local 127.0.0.1 engine)

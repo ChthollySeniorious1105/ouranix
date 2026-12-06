@@ -241,6 +241,10 @@ pub(super) async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<Wo
     });
     v["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap();
     v["tcp_weak_port"] = json!(st.tcp_port);
+    v["audit"] = json!({
+        "path": st.audit_log.path().map(|p| p.to_string_lossy().to_string()),
+        "write_failures": st.audit_log.write_failures(),
+    });
     Json(v)
 }
 

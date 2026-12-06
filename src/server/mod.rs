@@ -113,6 +113,10 @@ pub struct AppState {
     /// Explicit opt-in switch (`--allow-remote`) for non-local LAN/WAN access.
     /// Default `false`: strictly rejects non-local `Host` (DNS rebinding) & cross-site browser `Origin` headers.
     pub allow_remote: bool,
+    /// Explicit opt-in switch (`--trusted-proxy`) allowing rate-limiting & audit attribution to honor
+    /// the rightmost proxy-appended `X-Forwarded-For` IP ONLY when the direct TCP peer is loopback/private.
+    /// Default `false`: ignores `X-Forwarded-For` completely and keys strictly on socket peer IP.
+    pub trusted_proxy: bool,
     /// Optional shared secret (`--auth-token` / `OURANIX_AUTH_TOKEN`) required for HTTP/MCP/WS/TCP when set.
     pub auth_token: Option<String>,
     /// Persistent structured JSONL audit log for MCP / TCP / mutating HTTP calls.

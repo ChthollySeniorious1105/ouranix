@@ -198,7 +198,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix macOS Universal Release")
-    parser.add_argument("--version", default="1.2.6")
+    parser.add_argument("--version", default="1.3.0")
     args = parser.parse_args()
 
     arm_bin = os.path.join(ROOT, "target", "aarch64-apple-darwin", "release", "ouranix")

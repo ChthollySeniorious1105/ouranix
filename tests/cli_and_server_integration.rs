@@ -68,6 +68,7 @@ fn test_cli_help_exposes_remote_and_auth_flags() {
     assert!(serve_help.status.success());
     let out = String::from_utf8_lossy(&serve_help.stdout);
     assert!(out.contains("--allow-remote"), "serve --help missing --allow-remote:\n{}", out);
+    assert!(out.contains("--trusted-proxy"), "serve --help missing --trusted-proxy:\n{}", out);
     assert!(out.contains("--auth-token"), "serve --help missing --auth-token:\n{}", out);
 
     let tcp_help = Command::new(bin).args(["tcp", "--help"]).output().expect("run tcp --help");
@@ -173,7 +174,7 @@ fn test_live_binary_remote_auth_token_and_legacy_header() {
     let tcp_port = free_port();
     let secret = "int-test-token-42";
 
-    let child = Command::new(bin)
+    let mut child = Command::new(bin)
         .args([
             "serve",
             "--host",
@@ -188,12 +189,24 @@ fn test_live_binary_remote_auth_token_and_legacy_header() {
             "--no-gpu",
         ])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn ouranix remote auth binary");
+    let stdout = child.stdout.take().expect("capture stdout");
     let _guard = ChildGuard(child);
     wait_ready(http_port);
+
+    // Explicit `--host 127.0.0.1 --allow-remote` MUST remain bound to 127.0.0.1 (never silently promoted to 0.0.0.0!)
+    let mut out_reader = BufReader::new(stdout);
+    let mut banner = String::new();
+    let _ = out_reader.read_line(&mut banner);
+    let expected_url = format!("http://127.0.0.1:{}/", http_port);
+    assert!(
+        banner.contains(&expected_url) && !banner.contains("0.0.0.0"),
+        "Explicit `--host 127.0.0.1 --allow-remote` must bind 127.0.0.1, got banner:\n{}",
+        banner
+    );
 
     // Unauthenticated remote request -> 401
     let r_401 = send_http(

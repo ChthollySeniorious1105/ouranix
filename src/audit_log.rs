@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Rotate `audit.jsonl` -> `audit.jsonl.1` once it exceeds 10 MiB so audit logs never fill disk.
@@ -45,6 +46,8 @@ struct AuditSink {
 
 pub struct AuditLogger {
     sink: Mutex<AuditSink>,
+    write_failures: AtomicU64,
+    warned_once: AtomicBool,
 }
 
 impl AuditLogger {
@@ -64,6 +67,8 @@ impl AuditLogger {
                 path,
                 max_bytes: max_bytes.max(4096),
             }),
+            write_failures: AtomicU64::new(0),
+            warned_once: AtomicBool::new(false),
         }
     }
 
@@ -71,14 +76,63 @@ impl AuditLogger {
         self.sink.lock().path.clone()
     }
 
-    /// Append one structured JSONL audit event (best-effort I/O; never panics or blocks callers on failure).
+    /// Number of failed audit-log write attempts since server startup (observable via `/api/info`).
+    pub fn write_failures(&self) -> u64 {
+        self.write_failures.load(Ordering::Relaxed)
+    }
+
+    /// Startup self-check verifying the audit log parent directory and target file are writable.
+    pub fn check_writable(&self) -> Result<(), String> {
+        let sink = self.sink.lock();
+        let Some(ref path) = sink.path else {
+            return Ok(());
+        };
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(|e| {
+                format!(
+                    "Failed creating audit log directory '{}': {}",
+                    parent.display(),
+                    e
+                )
+            })?;
+        }
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(|e| format!("Audit log '{}' is not writable: {}", path.display(), e))?;
+        Ok(())
+    }
+
+    fn note_write_failure(&self, path: &Path, stage: &str, err: impl std::fmt::Display) {
+        let total = self.write_failures.fetch_add(1, Ordering::Relaxed) + 1;
+        let is_first = !self.warned_once.swap(true, Ordering::AcqRel);
+        if is_first || total.is_multiple_of(1000) {
+            eprintln!(
+                "[Ouranix AUDIT ERROR] Failed {} '{}': {} (total_write_failures={})",
+                stage,
+                path.display(),
+                err,
+                total
+            );
+        }
+    }
+
+    /// Append one structured JSONL audit event. Failures are never silently swallowed: they
+    /// increment `write_failures()` and log loudly to `stderr` on first occurrence (and every 1000th).
     pub fn record(&self, rec: AuditRecord) {
         let sink = self.sink.lock();
         let Some(ref path) = sink.path else {
             return;
         };
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+            && let Err(e) = fs::create_dir_all(parent)
+        {
+            self.note_write_failure(path, "creating parent dir for", e);
+            return;
         }
         // Rotate once the active file exceeds `max_bytes`.
         if let Ok(meta) = fs::metadata(path)
@@ -86,13 +140,26 @@ impl AuditLogger {
         {
             let rotated = rotated_backup_path(path);
             let _ = fs::remove_file(&rotated);
-            let _ = fs::rename(path, &rotated);
+            if let Err(e) = fs::rename(path, &rotated) {
+                self.note_write_failure(path, "rotating", e);
+            }
         }
-        let Ok(line) = serde_json::to_string(&rec) else {
-            return;
+        let line = match serde_json::to_string(&rec) {
+            Ok(s) => s,
+            Err(e) => {
+                self.note_write_failure(path, "serializing entry for", e);
+                return;
+            }
         };
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
-            let _ = writeln!(f, "{}", line);
+        match OpenOptions::new().create(true).append(true).open(path) {
+            Ok(mut f) => {
+                if let Err(e) = writeln!(f, "{}", line) {
+                    self.note_write_failure(path, "writing entry to", e);
+                }
+            }
+            Err(e) => {
+                self.note_write_failure(path, "opening", e);
+            }
         }
     }
 }
@@ -261,6 +328,51 @@ mod tests {
         }
         let rotated = rotated_backup_path(&log_path);
         assert!(rotated.is_file(), "Expected audit.jsonl.1 rotation file to exist");
+        assert_eq!(logger.write_failures(), 0);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_audit_check_writable_and_failure_counter_on_unwritable_path() {
+        let tmp = std::env::temp_dir().join(format!(
+            "ouranix_audit_unwritable_{}_{}",
+            std::process::id(),
+            now_unix_ms()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        // Pointing audit log path at an existing directory guarantees open(create+append) fails on all OSes.
+        let dir_as_file = tmp.join("audit_is_dir");
+        fs::create_dir_all(&dir_as_file).unwrap();
+
+        let bad_logger = AuditLogger::new(dir_as_file);
+        assert!(
+            bad_logger.check_writable().is_err(),
+            "check_writable() must fail when target path is not writable"
+        );
+        for _ in 0..3 {
+            bad_logger.record(AuditRecord {
+                ts_unix_ms: now_unix_ms(),
+                channel: "tcp",
+                actor: "127.0.0.1:9999".to_string(),
+                world_id: None,
+                op: "status".to_string(),
+                profile: Some("weak".to_string()),
+                status: "ok",
+                duration_ms: 1,
+                args_summary: Value::Null,
+                error: None,
+            });
+        }
+        assert_eq!(
+            bad_logger.write_failures(),
+            3,
+            "Every failed audit write must increment write_failures counter"
+        );
+
+        let good_logger = AuditLogger::new(tmp.join("good_audit.jsonl"));
+        assert!(good_logger.check_writable().is_ok());
+        assert_eq!(good_logger.write_failures(), 0);
 
         let _ = fs::remove_dir_all(&tmp);
     }

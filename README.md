@@ -118,7 +118,7 @@ python scripts/check_docs_sync.py
 python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
 
 # 打包全部自包含 Skill ZIP 到 release/
-python scripts/build_skills.py --dist release --version 1.2.6
+python scripts/build_skills.py --dist release --version 1.3.0
 ```
 
 ---

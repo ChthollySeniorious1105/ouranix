@@ -134,6 +134,7 @@ mod brush_tests {
             port: 7860,
             tcp_port: 0,
             allow_remote,
+            trusted_proxy: false,
             auth_token,
             audit_log: Arc::new(crate::audit_log::AuditLogger::new(tmp.join("audit.jsonl"))),
             http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(DEFAULT_HTTP_MAX_CONCURRENT)),
@@ -361,6 +362,7 @@ mod brush_tests {
             port: 0,
             tcp_port: 0,
             allow_remote: false,
+            trusted_proxy: false,
             auth_token: None,
             audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
             http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(DEFAULT_HTTP_MAX_CONCURRENT)),
@@ -370,7 +372,11 @@ mod brush_tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let srv = tokio::spawn(async move {
-            let _ = axum::serve(listener, app).await;
+            let _ = axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await;
         });
 
         let parse_http_json = |raw: &str| -> (u16, Value) {
@@ -537,6 +543,7 @@ mod brush_tests {
             port: 0,
             tcp_port: 0,
             allow_remote: false,
+            trusted_proxy: false,
             auth_token: None,
             audit_log: Arc::new(crate::audit_log::AuditLogger::new(audit_path.clone())),
             http_inflight_sem: sem.clone(),
@@ -547,7 +554,11 @@ mod brush_tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let srv = tokio::spawn(async move {
-            let _ = axum::serve(listener, app).await;
+            let _ = axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await;
         });
 
         // 1. Confined local_path rejection over HTTP (/api/mods/import & /api/resource_pack/upload)
@@ -616,6 +627,142 @@ mod brush_tests {
         assert!(entries.iter().any(|e| e["channel"] == "mcp" && e["actor"] == "audit-agent" && e["op"] == "ouranix_list_worlds" && e["status"] == "ok" && e["args_summary"]["secret_token"] == "[REDACTED]"));
 
         srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_rate_limit_blocks_xff_and_session_spoofing_and_honors_trusted_proxy() {
+        use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+
+        let tmp = std::env::temp_dir().join(format!(
+            "ouranix_xff_rl_{}_{}",
+            std::process::id(),
+            now_unix()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let assets = root.join("assets");
+        let mods = Arc::new(parking_lot::RwLock::new(
+            crate::mods::ModRegistry::init_with_auto_mc_jar(assets.clone(), tmp.join("mods"), false),
+        ));
+        let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
+            tmp.join("library"),
+            assets.clone(),
+            None,
+        )));
+
+        // A. Direct --allow-remote WITHOUT --trusted-proxy: rotating X-Forwarded-For & Mcp-Session-Id MUST NOT bypass rate limit!
+        let st_direct = Arc::new(AppState {
+            workflows: WorkflowManager::init(assets.clone(), tmp.join("projects_a"), mods.clone()),
+            mods: mods.clone(),
+            library: lib.clone(),
+            prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+            user_config: Arc::new(parking_lot::RwLock::new(OuranixUserConfig::default())),
+            config_path: tmp.join("cfg_a.json"),
+            sse_sessions: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            studio_jobs: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            assets_dir: assets.clone(),
+            exports_dir: tmp.join("exports_a"),
+            web_dir: root.join("web"),
+            port: 0,
+            tcp_port: 0,
+            allow_remote: true,
+            trusted_proxy: false,
+            auth_token: None,
+            audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
+            http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(DEFAULT_HTTP_MAX_CONCURRENT)),
+            http_rate_limiter: Arc::new(parking_lot::Mutex::new(HttpRateLimiter::new(0.05, 2.0))),
+        });
+        let listener_a = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr_a = listener_a.local_addr().unwrap();
+        let app_a = build_router(st_direct.clone());
+        let srv_a = tokio::spawn(async move {
+            let _ = axum::serve(listener_a, app_a.into_make_service_with_connect_info::<SocketAddr>()).await;
+        });
+
+        for (idx, (xff, sid, expect)) in [
+            ("10.0.0.1", "sess-1", "HTTP/1.1 200"),
+            ("10.0.0.2", "sess-2", "HTTP/1.1 200"),
+            ("10.0.0.3", "sess-3", "HTTP/1.1 429"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let r = send_raw_http(
+                addr_a,
+                &format!(
+                    "GET /api/info HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Forwarded-For: {}\r\nMcp-Session-Id: {}\r\nConnection: close\r\n\r\n",
+                    xff, sid
+                ),
+            )
+            .await;
+            assert!(
+                r.starts_with(expect),
+                "Direct mode req #{} expected {} despite spoofed XFF/session, got:\n{}",
+                idx + 1,
+                expect,
+                r
+            );
+        }
+        srv_a.abort();
+
+        // B. With --trusted-proxy behind loopback proxy: rightmost XFF hop keys the bucket;
+        // prepending fake leftmost XFF IPs MUST NOT bypass the bucket, while a distinct real client gets its own bucket.
+        let st_proxy = Arc::new(AppState {
+            workflows: WorkflowManager::init(assets.clone(), tmp.join("projects_b"), mods.clone()),
+            mods,
+            library: lib,
+            prompt_perturb: Arc::new(parking_lot::RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+            user_config: Arc::new(parking_lot::RwLock::new(OuranixUserConfig::default())),
+            config_path: tmp.join("cfg_b.json"),
+            sse_sessions: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            studio_jobs: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            assets_dir: assets,
+            exports_dir: tmp.join("exports_b"),
+            web_dir: root.join("web"),
+            port: 0,
+            tcp_port: 0,
+            allow_remote: true,
+            trusted_proxy: true,
+            auth_token: None,
+            audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
+            http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(DEFAULT_HTTP_MAX_CONCURRENT)),
+            http_rate_limiter: Arc::new(parking_lot::Mutex::new(HttpRateLimiter::new(0.05, 2.0))),
+        });
+        let listener_b = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr_b = listener_b.local_addr().unwrap();
+        let app_b = build_router(st_proxy.clone());
+        let srv_b = tokio::spawn(async move {
+            let _ = axum::serve(listener_b, app_b.into_make_service_with_connect_info::<SocketAddr>()).await;
+        });
+
+        let p1 = send_raw_http(addr_b, "GET /api/info HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Forwarded-For: 203.0.113.10\r\nConnection: close\r\n\r\n").await;
+        assert!(p1.starts_with("HTTP/1.1 200"), "Client A #1: {}", p1);
+        let p2 = send_raw_http(addr_b, "GET /api/info HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Forwarded-For: 1.2.3.4, 203.0.113.10\r\nConnection: close\r\n\r\n").await;
+        assert!(p2.starts_with("HTTP/1.1 200"), "Client A #2: {}", p2);
+        let p3 = send_raw_http(addr_b, "GET /api/info HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Forwarded-For: 9.9.9.9, 203.0.113.10\r\nConnection: close\r\n\r\n").await;
+        assert!(
+            p3.starts_with("HTTP/1.1 429"),
+            "Prepended fake leftmost XFF must still hit Client A's 429 bucket:\n{}",
+            p3
+        );
+        let p_other = send_raw_http(addr_b, "GET /api/info HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Forwarded-For: 198.51.100.7\r\nConnection: close\r\n\r\n").await;
+        assert!(
+            p_other.starts_with("HTTP/1.1 200"),
+            "Distinct proxied client must have its own bucket:\n{}",
+            p_other
+        );
+        srv_b.abort();
+
+        // C. Even when trusted_proxy == true, a direct public (non-private) socket peer MUST NOT be allowed to spoof XFF!
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-for", HeaderValue::from_static("10.1.2.3"));
+        let pub_peer = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 55)), 54321);
+        assert_eq!(
+            super::super::security::rate_limit_client_key(&st_proxy, &h, Some(pub_peer)),
+            "203.0.113.55"
+        );
+
         let _ = fs::remove_dir_all(&tmp);
     }
 }

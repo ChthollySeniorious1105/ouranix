@@ -24,8 +24,9 @@ enum Commands {
     Serve {
         #[arg(long, default_value_t = 7860)]
         port: u16,
-        #[arg(long, default_value = "127.0.0.1")]
-        host: String,
+        /// Bind IP/host (defaults to `127.0.0.1` in local-only mode, or `0.0.0.0` when `--allow-remote` is set without `--host`; pass `--host 127.0.0.1 --allow-remote` to bind loopback-only behind a reverse proxy or SSH tunnel)
+        #[arg(long)]
+        host: Option<String>,
         /// Disable automatic hardware GPU compute offload and force pure CPU Rayon fallback
         #[arg(long, default_value_t = false)]
         no_gpu: bool,
@@ -35,9 +36,12 @@ enum Commands {
         /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Ouranix Studio 3D state.
         #[arg(long, default_value_t = 7861)]
         tcp_port: u16,
-        /// Explicitly allow non-local (LAN/WAN) access: relaxes Host/Origin local-only guard and auto-binds `0.0.0.0` when `--host` is default `127.0.0.1`. Combine with `--auth-token` for protected remote access.
+        /// Explicitly allow non-local (LAN/WAN) access: relaxes Host/Origin local-only guard and defaults `--host` to `0.0.0.0` if omitted (explicit `--host 127.0.0.1` stays loopback-only). Combine with `--auth-token` for protected remote access.
         #[arg(long, default_value_t = false)]
         allow_remote: bool,
+        /// Trust the rightmost proxy-appended `X-Forwarded-For` IP (only from loopback/private proxy peers) for HTTP rate-limiting and audit attribution. Default false: always key strictly on socket peer IP.
+        #[arg(long, default_value_t = false)]
+        trusted_proxy: bool,
         /// Optional bearer/query/header secret token (`OURANIX_AUTH_TOKEN` env also supported) required on `/mcp`, `/sse`, `/api/*`, `/ws` and Pure-TCP `:7861`.
         #[arg(long)]
         auth_token: Option<String>,
@@ -225,6 +229,17 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
     }
 }
 
+/// Resolve the bind host: an explicitly provided `--host` is ALWAYS respected (including
+/// `--host 127.0.0.1 --allow-remote` for reverse-proxy / SSH-tunnel deployments). When `--host`
+/// is omitted, binds `0.0.0.0` if `--allow-remote` is set, otherwise `127.0.0.1`.
+fn resolve_bind_host(host: Option<String>, allow_remote: bool) -> String {
+    match host.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        Some(explicit) => explicit,
+        None if allow_remote => "0.0.0.0".to_string(),
+        None => "127.0.0.1".to_string(),
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
@@ -232,11 +247,12 @@ async fn main() {
 
     match cli.cmd.unwrap_or(Commands::Serve {
         port: 7860,
-        host: "127.0.0.1".to_string(),
+        host: None,
         no_gpu: false,
         profile: "full".to_string(),
         tcp_port: 7861,
         allow_remote: false,
+        trusted_proxy: false,
         auth_token: None,
         mc_jar: None,
     }) {
@@ -247,15 +263,12 @@ async fn main() {
             profile,
             tcp_port,
             allow_remote,
+            trusted_proxy,
             auth_token,
             mc_jar,
         } => {
             base_atlas::set_mc_jar_override(mc_jar);
-            let effective_host = if allow_remote && host == "127.0.0.1" {
-                "0.0.0.0".to_string()
-            } else {
-                host
-            };
+            let effective_host = resolve_bind_host(host, allow_remote);
             let resolved_token = auth_token
                 .or_else(|| std::env::var("OURANIX_AUTH_TOKEN").ok())
                 .or_else(|| std::env::var("OURANOS_AUTH_TOKEN").ok())
@@ -303,6 +316,15 @@ async fn main() {
             };
             let initial_perturb = loaded_cfg.prompt_perturbation.clone();
             let audit_log_path = root.join("audit.jsonl");
+            let audit_logger = Arc::new(audit_log::AuditLogger::new(audit_log_path.clone()));
+            if let Err(e) = audit_logger.check_writable() {
+                eprintln!("==========================================================================");
+                eprintln!("[AUDIT WARNING] Structured audit log is NOT writable at startup!");
+                eprintln!("  {}", e);
+                eprintln!("  Tool calls and HTTP mutations will still execute, but audit records");
+                eprintln!("  will fail and increment `audit.write_failures` in GET /api/info.");
+                eprintln!("==========================================================================");
+            }
             let state = Arc::new(AppState {
                 workflows,
                 mods,
@@ -318,8 +340,9 @@ async fn main() {
                 port,
                 tcp_port,
                 allow_remote,
+                trusted_proxy,
                 auth_token: resolved_token.clone(),
-                audit_log: Arc::new(audit_log::AuditLogger::new(audit_log_path)),
+                audit_log: audit_logger,
                 http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(server::DEFAULT_HTTP_MAX_CONCURRENT)),
                 http_rate_limiter: Arc::new(parking_lot::Mutex::new(server::HttpRateLimiter::for_mode(allow_remote))),
             });
@@ -402,7 +425,13 @@ async fn main() {
                 boot_mod_blocks,
                 boot_lib_count
             );
-            if let Err(e) = axum::serve(listener, app).await {
+            let _ = std::io::Write::flush(&mut std::io::stdout());
+            if let Err(e) = axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await
+            {
                 eprintln!("[Ouranix] HTTP server error: {}", e);
                 std::process::exit(1);
             }
@@ -692,12 +721,60 @@ async fn post_local_mcp(host: &str, port: u16, path: &str, body: &str) -> std::i
 
 #[cfg(test)]
 mod main_tests {
-    use super::decode_http_chunked;
+    use super::{decode_http_chunked, resolve_bind_host, Cli, Commands};
+    use clap::Parser;
 
     #[test]
     fn test_decode_http_chunked_for_mcp_stdio() {
         let raw = b"7\r\n{\"ok\":t\r\n5\r\nrue}\n\r\n0\r\n\r\n";
         let decoded = decode_http_chunked(raw);
         assert_eq!(String::from_utf8(decoded).unwrap(), "{\"ok\":true}\n");
+    }
+
+    #[test]
+    fn test_resolve_bind_host_respects_explicit_loopback_with_allow_remote() {
+        assert_eq!(resolve_bind_host(None, false), "127.0.0.1");
+        assert_eq!(resolve_bind_host(None, true), "0.0.0.0");
+        assert_eq!(
+            resolve_bind_host(Some("127.0.0.1".to_string()), true),
+            "127.0.0.1",
+            "Explicit --host 127.0.0.1 must stay loopback even when --allow-remote is set"
+        );
+        assert_eq!(
+            resolve_bind_host(Some("192.168.1.20".to_string()), true),
+            "192.168.1.20"
+        );
+
+        // Verify Clap parses explicit --host 127.0.0.1 --allow-remote --trusted-proxy cleanly
+        let parsed = Cli::try_parse_from([
+            "ouranix",
+            "serve",
+            "--host",
+            "127.0.0.1",
+            "--allow-remote",
+            "--trusted-proxy",
+        ])
+        .expect("clap parse");
+        match parsed.cmd {
+            Some(Commands::Serve { host, allow_remote, trusted_proxy, .. }) => {
+                assert_eq!(host.as_deref(), Some("127.0.0.1"));
+                assert!(allow_remote);
+                assert!(trusted_proxy);
+                assert_eq!(resolve_bind_host(host, allow_remote), "127.0.0.1");
+            }
+            _ => panic!("expected Serve subcommand"),
+        }
+
+        // Verify omitted --host with --allow-remote resolves to 0.0.0.0
+        let parsed_default = Cli::try_parse_from(["ouranix", "serve", "--allow-remote"]).expect("clap parse");
+        match parsed_default.cmd {
+            Some(Commands::Serve { host, allow_remote, trusted_proxy, .. }) => {
+                assert!(host.is_none());
+                assert!(allow_remote);
+                assert!(!trusted_proxy);
+                assert_eq!(resolve_bind_host(host, allow_remote), "0.0.0.0");
+            }
+            _ => panic!("expected Serve subcommand"),
+        }
     }
 }

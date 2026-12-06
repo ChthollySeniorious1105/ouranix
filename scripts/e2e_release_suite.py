@@ -3,7 +3,7 @@ Standalone End-to-End Smoke Test & MC 1.21.11 Binary NBT Audit for Ouranix Relea
 
 Extracted from `scripts/package_release.py` so packaging stays lean and E2E verification
 can also be invoked independently:
-    python scripts/e2e_release_suite.py --bundle release/Ouranix-v1.2.6-win64 --version 1.2.6
+    python scripts/e2e_release_suite.py --bundle release/Ouranix-v1.3.0-win64 --version 1.3.0
 """
 
 
@@ -199,7 +199,7 @@ def audit_binary_clean(exe_path: str) -> None:
     print("  [BINARY & STATIC-CRT AUDIT] PASS! 0 dev paths, 0 VCRUNTIME140.dll dependency!")
 
 
-def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.6", port: int = 7879) -> None:
+def smoke_test_release(bundle_dir: str, expected_ver: str = "1.3.0", port: int = 7879) -> None:
     exe = os.path.join(bundle_dir, "ouranix.exe")
     audit_binary_clean(exe)
     tcp_port = port + 1
@@ -1570,7 +1570,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.2.6", port: int =
 def main() -> None:
     ap = argparse.ArgumentParser(description="Run standalone Ouranix E2E smoke test suite against a packaged bundle")
     ap.add_argument("--bundle", required=True, help="Path to extracted Ouranix bundle directory containing ouranix.exe")
-    ap.add_argument("--version", default="1.2.6", help="Expected Ouranix version string")
+    ap.add_argument("--version", default="1.3.0", help="Expected Ouranix version string")
     ap.add_argument("--port", type=int, default=7879, help="Ephemeral HTTP port (TCP uses port+1)")
     args = ap.parse_args()
     smoke_test_release(args.bundle, expected_ver=args.version, port=args.port)

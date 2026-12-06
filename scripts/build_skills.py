@@ -10,7 +10,7 @@ skill bundles (for GitHub Releases or local `~/.gemini/config/skills/` installat
 
 Usage:
   python scripts/build_skills.py --check
-  python scripts/build_skills.py --dist release --version 1.2.6
+  python scripts/build_skills.py --dist release --version 1.3.0
   python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
 """
 
@@ -173,7 +173,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Build, install, or audit self-contained Ouranix skill bundles")
     ap.add_argument("--check", action="store_true", help="Verify single-source-of-truth integrity (no duplicate copies)")
     ap.add_argument("--dist", type=Path, help="Output directory for release skill ZIPs")
-    ap.add_argument("--version", default="1.2.6", help="Version tag for ZIP filenames")
+    ap.add_argument("--version", default="1.3.0", help="Version tag for ZIP filenames")
     ap.add_argument("--install", type=Path, help="Install self-contained skill folders into target directory")
     ap.add_argument("--skills", nargs="*", help="Optional subset of skill names for --install")
     args = ap.parse_args()

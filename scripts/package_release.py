@@ -125,6 +125,8 @@ def write_bundle_zip(bundle_dir: str, rel_root: str, zip_path: str) -> None:
             if not filenames and rel_dir.endswith(empty_dirs):
                 zf.writestr(rel_dir + "/", "")
             for fn in sorted(filenames):
+                if fn.startswith("audit.jsonl"):
+                    continue
                 fp = os.path.join(dirpath, fn)
                 arc = os.path.relpath(fp, rel_root).replace("\\", "/")
                 zf.write(fp, arc)

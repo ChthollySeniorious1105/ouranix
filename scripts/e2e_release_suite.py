@@ -1559,6 +1559,11 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.3.0", port: int =
         seed_j = json.loads(r_seed["result"]["content"][0]["text"])
         assert seed_j.get("ok") is True and seed_j.get("installed_count", 0) == 6, f"seed_starter_library failed: {seed_j}"
         print(f"  [L3 STARTER SEEDS] Pre-populated {seed_j['installed_count']} modular 3-level starter assets into release library/!")
+        # Verify structured JSONL audit log actually captured smoke-test calls before cleanup
+        audit_p = os.path.join(bundle_dir, "audit.jsonl")
+        assert os.path.isfile(audit_p) and os.path.getsize(audit_p) > 0, (
+            f"Expected non-empty audit.jsonl during smoke test at {audit_p}"
+        )
         print(f"  [SMOKE TEST] PASS! Standalone Ouranix v{expected_ver} verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 49 MCP Tools + Static CRT!)")
     finally:
         proc.terminate()
@@ -1566,6 +1571,10 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.3.0", port: int =
             proc.wait(timeout=3)
         except Exception:
             proc.kill()
+        for stray in ("audit.jsonl", "audit.jsonl.1", "ouranix_config.json"):
+            sp = os.path.join(bundle_dir, stray)
+            if os.path.isfile(sp):
+                os.remove(sp)
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Run standalone Ouranix E2E smoke test suite against a packaged bundle")

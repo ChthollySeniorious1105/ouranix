@@ -153,6 +153,10 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
             assert ph["verdict"] == "pass" and len(ph["data"]["wall_ramp"]) == 3
             tf.close()
 
+        audit_p = os.path.join(bundle_dir, "audit.jsonl")
+        assert os.path.isfile(audit_p) and os.path.getsize(audit_p) > 0, (
+            f"Expected non-empty audit.jsonl during macOS smoke test at {audit_p}"
+        )
         print(f"  [MACOS SMOKE TEST] PASS! Universal Metal binary + v{expected_ver} Pure-TCP Weak Engine (:{tcp_port}) + HTTP ?profile=weak (13 tools) + 6 Starter Seeds + 49 MCP tools verified!")
     finally:
         proc.terminate()
@@ -167,9 +171,10 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
                     fp = os.path.join(sp, fn)
                     if os.path.isfile(fp):
                         os.remove(fp)
-        cfg_p = os.path.join(bundle_dir, "ouranix_config.json")
-        if os.path.isfile(cfg_p):
-            os.remove(cfg_p)
+        for stray in ("ouranix_config.json", "audit.jsonl", "audit.jsonl.1"):
+            sp = os.path.join(bundle_dir, stray)
+            if os.path.isfile(sp):
+                os.remove(sp)
 
 
 def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) -> None:
@@ -183,6 +188,8 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
                 zi.external_attr = (0o40755 << 16)
                 zf.writestr(zi, "")
             for fn in sorted(filenames):
+                if fn.startswith("audit.jsonl"):
+                    continue
                 fp = os.path.join(dirpath, fn)
                 arc = os.path.relpath(fp, rel_root).replace("\\", "/")
                 st = os.stat(fp)
@@ -286,7 +293,7 @@ def main() -> None:
             "1. 首次启动若 macOS 提示“无法验证开发者”，请在终端进入本目录执行一次：\n"
             "     xattr -dr com.apple.quarantine .\n"
             "     chmod +x ouranix start_ouranix.command start_ouranix_weak.command ouranix_tcp.py\n\n"
-            "2. 旗舰模型（完整 49 工具）：双击 `start_ouranix.command`，连接 http://127.0.0.1:7860/mcp 。\n\n"
+            "2. 强推理模型（完整 49 工具）：双击 `start_ouranix.command`，连接 http://127.0.0.1:7860/mcp 。\n\n"
             "3. 弱模型引导版（DeepSeek-Flash / Qwen / GLM / Lite，零硬编码样本）：\n"
             "   - 推荐 Pure-TCP 代码直连（零 MCP 开销）：tcp://127.0.0.1:7861（内置 `ouranix_tcp.py` 或 `./ouranix tcp`）\n"
             "   - 或 HTTP MCP 回退：http://127.0.0.1:7860/mcp?profile=weak（或双击 `start_ouranix_weak.command`）\n"

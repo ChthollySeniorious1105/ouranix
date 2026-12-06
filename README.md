@@ -2,7 +2,7 @@
 
 **Ouranix**（原 *Ouranos + Artismix*）是纯原生 Rust + 硬件显卡加速（`wgpu` Vulkan / DX12 / Metal · Windows & macOS 双端适配）+ 静态 CRT 零运行库依赖的 **Minecraft Java Edition**（`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7，默认 `1.21.11`）实时 3D 建筑工坊（**Ouranix Studio**）、**49 工具 MCP 服务端**、**弱模型零 MCP 纯 TCP 引擎（`:7861`）**与本地 GPU 离线渲染引擎。
 
-> 📖 **使用手册与工程文档**：[完整中文使用手册 (`docs/MANUAL.md`)](docs/MANUAL.md) ｜ [交互式 Ore UI 手册 (`web/manual.html`，启动后访问 `/manual`)](web/manual.html) ｜ [常见问题 (FAQ)](#常见问题-faq) ｜ [架构说明 (`ARCHITECTURE.md`)](ARCHITECTURE.md) ｜ [安全策略 (`SECURITY.md`)](SECURITY.md) ｜ [贡献指南 (`CONTRIBUTING.md`)](CONTRIBUTING.md)
+> 📖 **使用手册与工程文档**：[完整中文使用手册 (`docs/MANUAL.md`)](docs/MANUAL.md) ｜ [交互式 Ore UI 手册 (`web/manual.html`，启动后访问 `/manual`)](web/manual.html) ｜ [已知限制](#已知限制) ｜ [常见问题 (FAQ)](#常见问题-faq) ｜ [架构说明 (`ARCHITECTURE.md`)](ARCHITECTURE.md) ｜ [安全策略 (`SECURITY.md`)](SECURITY.md) ｜ [贡献指南 (`CONTRIBUTING.md`)](CONTRIBUTING.md)
 >
 > 📜 **开源协议**：[`GNU AGPL-3.0-or-later`](LICENSE) —— **自由使用、修改与分发（含个人、MC 服务器、工作室与商业接单流程，用户生成的建筑与导出存档版权 100% 归创作者所有）；若修改本软件并对外提供网络/托管服务，须按 AGPL-3.0 §13 开源修改后的对应源码**。本软件非 Minecraft 官方产品，与 Mojang AB / Microsoft 无关。
 
@@ -13,10 +13,10 @@
 | 能力域 | 核心特性 |
 |---|---|
 | **Ouranix Studio 3D 视口** | 零构建原生 WebGL2 实时流式网格（`OCH2`/`OLOD`）、Mojang 3D 烘焙方块模型、动态纹理帧、实时 `X/Y/Z` 剖切面、3D 体检缺陷红框高亮、3D 标点抠图、笔刷手修与设计方案 A/B 分屏对比 |
-| **旗舰 MCP（49 工具）** | 全生态适配 Claude Code / Codex / Cursor / Windsurf / Gemini CLI / OpenCode / VS Code / Antigravity；支持 Streamable HTTP（`/mcp`）、SSE（`/sse`）与 Stdio 桥接；静默兼容旧版 `ouranos_*` 工具别名 |
+| **完整 MCP（49 工具）** | 全生态适配 Claude Code / Codex / Cursor / Windsurf / Gemini CLI / OpenCode / VS Code / Antigravity；支持 Streamable HTTP（`/mcp`）、SSE（`/sse`）与 Stdio 桥接；静默兼容旧版 `ouranos_*` 工具别名 |
 | **弱模型 Pure-TCP（`:7861`）** | 零硬编码建筑样本、零 MCP Schema 负担，提供零依赖 Python SDK（[`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py)）与 `ouranix tcp` CLI；内置 CIELAB 配色求解、`hall_box` 灰空间、`sculpt_stream`、`soften_edges`、客观结构门禁（零悬空/零漏风）+ 防火柴盒几何启发式体检与 3 面板 ASCII 天际线 |
 | **建筑与地形内核** | 18 手法坡地接地、宏观白模 → CGA 中观建筑编译、弹性比例中式曲檐与气密零漏风审计、16 树种真骨架定制树与园林水石桥径、6 语义室内软装组团、246 词条 7 维视觉树 + 357 全文明微结构树 + 持久化资产库 |
-| **渲染与全格式导出** | RTX/Metal GPU 电影级与原版着色器渲染（60fps MP4 / 透明抠图 / 延时光影）、MC 存档 `.zip` & 原存档非破坏写回、`Litematica v7` / `Sponge v3 .schem` / `.schematic` / `.glb` / 离线 3D 展厅 `.html` / 乐高逐层建造说明书 `.html` / 生存 BOM / 游戏内自动生长数据包 |
+| **渲染与全格式导出** | GPU 光影与原版着色器离线渲染（60fps MP4 / 透明抠图 / 延时光影）、MC 存档 `.zip` & 原存档非破坏写回、`Litematica v7` / `Sponge v3 .schem` / `.schematic` / `.glb` / 离线 3D 展厅 `.html` / 乐高逐层建造说明书 `.html` / 生存 BOM / 游戏内自动生长数据包 |
 | **安全与可靠性加固** | 默认仅限本机访问（严格 `Host` 防 DNS Rebinding + `Origin` 防跨站 CSRF，零通配 CORS `*`）；支持 `--allow-remote` + `--auth-token`；全局 `parking_lot` 无锁中毒架构 + `panic = "unwind"` 隔离恢复 + Pure-TCP `take(4 MiB)` / 超时 / `Semaphore(64)` 防护 |
 
 ---
@@ -26,8 +26,8 @@
 ### 方式一：下载预编译便携包（推荐）
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载对应平台最新压缩包：
-- **Windows x64**：解压 `Ouranix-v<版本>-win64.zip`，双击 **`start_ouranix.bat`**（弱模型引导模式双击 **`start_ouranix_weak.bat`**）。
-- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v<版本>-macos-universal.zip`，首次在终端执行一次：
+- **Windows x64**：解压 `Ouranix-v1.3.0-win64.zip`，双击 **`start_ouranix.bat`**（弱模型引导模式双击 **`start_ouranix_weak.bat`**）。
+- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.3.0-macos-universal.zip`，首次在终端执行一次：
   ```bash
   xattr -dr com.apple.quarantine .
   chmod +x ouranix start_ouranix.command start_ouranix_weak.command ouranix_tcp.py
@@ -54,7 +54,7 @@ cargo clippy --all-targets -- -D warnings
 
 ## AI 客户端接入
 
-### 1. 旗舰模型 MCP（49 工具 · 推荐 Streamable HTTP）
+### 1. 完整 MCP（49 工具 · 推荐 Streamable HTTP）
 
 ```json
 {
@@ -139,10 +139,10 @@ python scripts/build_skills.py --dist release --version 1.3.0
 
 ### Q1：这是模型能力强，而不是 MCP / Skill 能力强吧？
 **您可以自己做对照试验看看不用 MCP 和 Skill 是什么效果。**
-同一个旗舰模型，裸写原生命令或手拼坐标时，没有实时 3D 视口与原版/光影离线相机回环、没有 CIELAB 图集配色求解、没有参数化曲檐/拱顶/坡地接地与气密/可通行审计，也缺乏多版本方块 ID 护栏和系统化建筑法式约束，很容易盖出大平墙、浮空块或不存在的方块 ID；接入 Ouranix MCP 与 Skill 之后，即便是轻量/快模型通过 Pure-TCP（`:7861`）也能稳定产出带轮廓层次、接地自然、通过结构与视觉门禁的建筑。直接跑一次同提示词对照实验，差异肉眼可见。
+同一个强推理模型，裸写原生命令或手拼坐标时，没有实时 3D 视口与原版/光影离线相机回环、没有 CIELAB 图集配色求解、没有参数化曲檐/拱顶/坡地接地与气密/可通行审计，也缺乏多版本方块 ID 护栏和系统化建筑法式约束，很容易盖出大平墙、浮空块或不存在的方块 ID；接入 Ouranix MCP 与 Skill 之后，即便是轻量/快模型通过 Pure-TCP（`:7861`）也能稳定产出带轮廓层次、接地自然、通过结构与视觉门禁的建筑。直接跑一次同提示词对照实验，差异肉眼可见。
 
-### Q2：旗舰模式（49 工具）和弱模型模式（`:7861` / `?profile=weak`）怎么选？
-- **旗舰 / 强推理模型**（Claude、GPT、Gemini Pro 等）：直接连 `http://127.0.0.1:7860/mcp`，搭配 `ouranix_architect_survival` / `ouranix_architect_color` 或 8 大建筑流派 Skill 发挥全部 49 工具能力。
+### Q2：完整模式（49 工具）和弱模型模式（`:7861` / `?profile=weak`）怎么选？
+- **强推理模型**（Claude、GPT、Gemini Pro 等）：直接连 `http://127.0.0.1:7860/mcp`，搭配 `ouranix_architect_survival` / `ouranix_architect_color` 或 8 大建筑流派 Skill 发挥全部 49 工具能力。
 - **快模型 / 轻量模型 / 低成本模型**（Flash、Lite、Mini、本地小参数等）：优先用 Pure-TCP 代码直连 `127.0.0.1:7861`（[`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py) + `skills/ouranix_weak/SKILL.md`），零 MCP Schema 负担且内置硬质量门禁；无法执行本地 Python 时再回退 `http://127.0.0.1:7860/mcp?profile=weak`（13 工具）。
 
 ### Q3：没有独立显卡、或者电脑上没装 Node.js 能用吗？
@@ -167,6 +167,16 @@ python scripts/build_skills.py --dist release --version 1.3.0
 
 ### Q8：以前旧版 `Ouranos` 的存档、脚本或配置还能直接用吗？
 可以。现有 `.ouranos` 世界快照、`ouranos_*` MCP 工具别名、`ouranos_config.json`、`X-Ouranos-Token` 以及 `ovox_studio.py`（`.ovox` 为 Ouranix 二进制体素流格式）均保持静默向后兼容。
+
+---
+
+## 已知限制
+
+1. **启发式评分权重非客观审美标准**：弱模型引导模式与 Pure-TCP 体检返回的 `liveliness_score`（层级轮廓 `28` + 非方盒率 `22` + 悬挑/灰空间 `22` + 亚方块细部 `18` + CIELAB 配色协调 `10`，总分上限 `100`）及 `A/B/C/D` 分级本质上是确定性的“防火柴盒”几何启发式规则表，仅用于拦截明显空盒、大平墙或配色冲突，不代表客观美学结论。强推理模型连接完整 `/mcp`（49 工具）时不受此门禁限制。
+2. **弱模型模式默认启用导出硬拦截**：使用 `?profile=weak`（或 Pure-TCP 中调用 `assert_craft_pass()` / `export(..., check=True)`）时，若结构或工艺体检未达到 `PASS`，导出工具会主动拒绝导出。如需无门禁自由导出或手工调试半成品，请切换至完整 `/mcp` 端点，或在 Pure-TCP 显式传入 `export(..., check=False)`。
+3. **`FLOATING_BLOCKS` 仅做 6-邻接连通性检查，不解析 Minecraft 附着语义**：`audit_floating` 按 6-邻接（上下左右前后，忽略 `water`/`lava`）对实心体素做 BFS 连通分量分析，并将触及底面、选区外实心方块以及最大连通体视为接地；它不理解 Minecraft 真实的方块附着状态（如斜角接触的挑檐饰件、灯笼/锁链/火把的 `hanging`/`facing` 依赖关系或重力方块支撑）。因此，仅靠对角相连的装饰构件或独立小体素可能被误报为悬空，而满足 6-邻接但游戏内无法物理附着的方块也不会被此项拦截。
+4. **原版贴图需自备正版客户端 `.jar`**：遵循 Mojang EULA，仓库与预编译 Release 不包含 Minecraft 原版贴图；未放置或未探测到本机正版客户端 `.jar` 时，自动回退至内置程序化 16×16 占位材质图集。
+5. **定位为单机/受控局域网工具**：程序不提供多租户账号体系或内置 TLS 终止；开启 `--allow-remote` 时须搭配 `--auth-token`，若部署在反向代理后方，需显式使用 `--host 127.0.0.1 --allow-remote --trusted-proxy` 并在代理层配置 HTTPS。
 
 ---
 

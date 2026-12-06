@@ -13,10 +13,14 @@ offline user manuals, and Agent Skills:
      (zero stray `Artismix` or `ouranos-weak` leaks), and match canonical tool counts.
   5. Verifies `scripts/ouranix_canvas.py` + `scripts/ovox_studio.py` shim import cleanly
      and `scripts/build_skills.py --check` passes with zero duplicated skill scripts/refs.
+  6. Verifies strict version consistency across `Cargo.toml`, `scripts/package_release.py`,
+     `scripts/package_macos.py`, `scripts/build_skills.py`, `.github/workflows/build-macos.yml`,
+     `README.md`, and the latest `vX.Y.Z` Git tag (fails immediately on any mismatch).
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import subprocess
@@ -192,13 +196,84 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
             )
 
 
+def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:
+    """Enforce exact version alignment: Cargo.toml == packagers == workflows == README == latest v* Git tag."""
+    cargo_txt = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+    m_pkg = re.search(r'(?ms)^\[package\]\s.*?^version\s*=\s*"(\d+\.\d+\.\d+)"', cargo_txt)
+    if not m_pkg:
+        errors.append("Could not parse [package] version from Cargo.toml")
+        return "unknown"
+    cargo_ver = m_pkg.group(1)
+
+    script_checks = [
+        ("scripts/package_release.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
+        ("scripts/package_macos.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
+        ("scripts/build_skills.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
+        (".github/workflows/build-macos.yml", r'default:\s*"(\d+\.\d+\.\d+)"'),
+        (".github/workflows/build-macos.yml", r"inputs\.version\s*\|\|\s*'(\d+\.\d+\.\d+)'"),
+    ]
+    for rel, pat in script_checks:
+        p = ROOT / rel
+        if not p.is_file():
+            errors.append(f"Missing versioned file: {rel}")
+            continue
+        found = re.findall(pat, p.read_text(encoding="utf-8", errors="ignore"))
+        if not found:
+            errors.append(f"Could not locate version declaration ({pat}) in {rel}")
+        else:
+            for v in found:
+                if v != cargo_ver:
+                    errors.append(f"Version mismatch in {rel}: found {v}, expected Cargo.toml version {cargo_ver}")
+
+    readme_txt = (ROOT / "README.md").read_text(encoding="utf-8", errors="ignore")
+    readme_vers = re.findall(r"Ouranix-v(\d+\.\d+\.\d+)", readme_txt) + re.findall(
+        r"--version\s+(\d+\.\d+\.\d+)", readme_txt
+    )
+    if not readme_vers:
+        errors.append("README.md contains no concrete Ouranix version references (`Ouranix-vX.Y.Z` / `--version X.Y.Z`)")
+    else:
+        bad_readme = sorted({v for v in readme_vers if v != cargo_ver})
+        if bad_readme:
+            errors.append(f"Version mismatch in README.md: found {bad_readme}, expected Cargo.toml version {cargo_ver}")
+
+    if not allow_untagged:
+        try:
+            tag_res = subprocess.run(
+                ["git", "-C", str(ROOT), "tag", "-l", "v[0-9]*.[0-9]*.[0-9]*", "--sort=-v:refname"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            tags = [t.strip() for t in tag_res.stdout.splitlines() if t.strip()]
+            if tag_res.returncode == 0 and tags:
+                latest_tag = tags[0]
+                if latest_tag != f"v{cargo_ver}":
+                    errors.append(
+                        f"Git tag version mismatch: Cargo.toml is {cargo_ver} but latest tag is {latest_tag} "
+                        f"(tag v{cargo_ver} or align Cargo.toml before release)"
+                    )
+        except OSError:
+            pass
+
+    return cargo_ver
+
+
 def main() -> int:
+    ap = argparse.ArgumentParser(description="Ouranix CI docs, security, asset & version sync guard")
+    ap.add_argument(
+        "--allow-untagged",
+        action="store_true",
+        help="Skip comparing Cargo.toml against the latest Git vX.Y.Z tag (for local pre-tag work only)",
+    )
+    args = ap.parse_args()
+
     errors: list[str] = []
     n_flagship = check_manifest_and_dispatch(errors)
     n_weak = check_weak_manifest(errors)
     check_security_doc_code_alignment(errors)
     check_manuals_and_brand_hygiene(errors)
     check_zero_mojang_assets(errors)
+    cargo_ver = check_version_sync(errors, allow_untagged=args.allow_untagged)
 
     if check_skills() != 0:
         errors.append("scripts/build_skills.py --check failed")
@@ -208,8 +283,8 @@ def main() -> int:
             print(f"[SYNC FAIL] {e}", file=sys.stderr)
         return 1
     print(
-        f"[OK] Docs/Code/Security/Asset sync guard passed "
-        f"(flagship={n_flagship}, weak={n_weak}, SECURITY.md<->security.rs aligned, 0 Mojang textures tracked)."
+        f"[OK] Docs/Code/Security/Asset/Version sync guard passed "
+        f"(version=v{cargo_ver}, flagship={n_flagship}, weak={n_weak}, SECURITY.md<->security.rs aligned, 0 Mojang textures tracked)."
     )
     return 0
 

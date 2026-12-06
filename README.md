@@ -8,6 +8,15 @@
 
 ---
 
+## 🎬 演示
+
+- **[▶ 实际操作录屏（B 站）](https://www.bilibili.com/video/BV19ckyzBEWT/)** —— 从一句需求到建筑生成、结构体检、导出 Litematica 的完整流程。
+- **[▶ 成品展示（B 站）](https://www.bilibili.com/video/BV1pnkhzEEj2/)** —— GPU 光影渲染的成品建筑合集（同一份存档，非手绘概念图）。
+
+> 视频托管在 B 站；仓库内不内嵌播放器。需要英文/离线版本可在 Release 附件中获取渲染样片。
+
+---
+
 ## 核心特性一览
 
 | 能力域 | 核心特性 |

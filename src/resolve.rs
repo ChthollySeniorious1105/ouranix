@@ -199,6 +199,21 @@ enum ConnKind {
         single_val: &'static str, // "single" or "none"
         has_middle: bool,
         has_corners: bool, // "left_corner"/"right_corner"
+        invert_lr: bool,   // true for Yuushya `pos=left/right` (left = closed ccw, open cw)
+    },
+    /// Create `metal_girder` (`x`, `z`, `top`, `bottom`)
+    GirderXZ,
+    /// Create `metal_girder_encased_shaft` (`axis`, `top`, `bottom`)
+    GirderShaftVert,
+    /// Create `fluid_tank` (`top`, `bottom`, `shape`)
+    FluidTankStack,
+    /// Yuushya 2D window/facade (`facing` + `pos=left/middle/right/none` + `ypos=bottom/middle/top/none`)
+    YuushyaGrid2D {
+        facing: u8,
+    },
+    /// Yuushya horizontal/3D compact (`xpos=east/middle/none/west`, `zpos=middle/none/north/south`, optional `ypos`)
+    YuushyaGridXZ {
+        has_ypos: bool,
     },
     AxisLeftRight {
         axis_x: bool,
@@ -342,6 +357,67 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
                 has_fencepart: vals_has(mp, "fencepart", "top")
                     && vals_has(mp, "fencepart", "bottom"),
             }
+        } else if vals_has(mp, "x", "true")
+            && vals_has(mp, "z", "true")
+            && mp.contains_key("top")
+            && mp.contains_key("bottom")
+        {
+            ConnKind::GirderXZ
+        } else if mp.contains_key("axis")
+            && vals_has(mp, "top", "true")
+            && vals_has(mp, "bottom", "true")
+            && base.contains("girder")
+        {
+            ConnKind::GirderShaftVert
+        } else if vals_has(mp, "top", "true")
+            && vals_has(mp, "bottom", "true")
+            && vals_has(mp, "shape", "plain")
+            && vals_has(mp, "shape", "window")
+        {
+            ConnKind::FluidTankStack
+        } else if vals_has(mp, "xpos", "east")
+            && vals_has(mp, "xpos", "west")
+            && vals_has(mp, "zpos", "north")
+            && vals_has(mp, "zpos", "south")
+        {
+            ConnKind::YuushyaGridXZ {
+                has_ypos: vals_has(mp, "ypos", "top") && vals_has(mp, "ypos", "bottom"),
+            }
+        } else if mp.contains_key("facing")
+            && vals_has(mp, "pos", "left")
+            && vals_has(mp, "pos", "right")
+            && vals_has(mp, "ypos", "top")
+            && vals_has(mp, "ypos", "bottom")
+        {
+            ConnKind::YuushyaGrid2D {
+                facing: parse_facing_opt(&cur_props),
+            }
+        } else if mp.contains_key("facing")
+            && vals_has(mp, "pos", "left")
+            && vals_has(mp, "pos", "right")
+            && vals_has(mp, "pos", "none")
+        {
+            ConnKind::HorizRow {
+                prop_name: "pos",
+                facing: parse_facing_opt(&cur_props),
+                single_val: "none",
+                has_middle: vals_has(mp, "pos", "middle"),
+                has_corners: false,
+                invert_lr: true,
+            }
+        } else if !mp.contains_key("facing")
+            && vals_has(mp, "pos", "top")
+            && vals_has(mp, "pos", "bottom")
+            && vals_has(mp, "pos", "none")
+        {
+            ConnKind::VertStack {
+                prop_name: "pos",
+                single_val: "none",
+                bottom_val: "bottom",
+                top_val: "top",
+                has_middle: vals_has(mp, "pos", "middle"),
+                two_state_only: false,
+            }
         } else if mp.contains_key("axis")
             && mp.contains_key("connect_north")
             && mp.contains_key("connect_east")
@@ -380,6 +456,7 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
                 has_middle: vals_has(mp, "connection", "middle"),
                 has_corners: vals_has(mp, "connection", "left_corner")
                     && vals_has(mp, "connection", "right_corner"),
+                invert_lr: false,
             }
         } else if mp.contains_key("facing")
             && vals_has(mp, "shape", "left")
@@ -397,6 +474,7 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
                 has_middle: vals_has(mp, "shape", "middle"),
                 has_corners: vals_has(mp, "shape", "left_corner")
                     && vals_has(mp, "shape", "right_corner"),
+                invert_lr: false,
             }
         } else if mp.contains_key("facing")
             && vals_has(mp, "tied", "left")
@@ -413,6 +491,7 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
                 },
                 has_middle: false,
                 has_corners: false,
+                invert_lr: false,
             }
         } else if (vals_has(mp, "connection", "base") || vals_has(mp, "connection", "single"))
             && vals_has(mp, "connection", "top")
@@ -841,6 +920,15 @@ pub fn resolve_world(
                                         || world.palette.vis(nb_id).base_name.contains("tank")
                                         || world.palette.vis(nb_id).base_name.contains("pump")
                                         || world.palette.vis(nb_id).base_name.contains("valve")
+                                        || world.palette.vis(nb_id).base_name.contains("spout")
+                                        || world.palette.vis(nb_id).base_name.contains("drain")
+                                        || world.palette.vis(nb_id).base_name.contains("basin")
+                                        || world.palette.vis(nb_id).base_name.contains("boiler")
+                                        || world
+                                            .palette
+                                            .vis(nb_id)
+                                            .base_name
+                                            .contains("steam_engine")
                                 }
                             }
                         };
@@ -1093,6 +1181,7 @@ pub fn resolve_world(
                         single_val,
                         has_middle,
                         has_corners,
+                        invert_lr,
                     } => {
                         let (ldx, ldz) = dir_vec(dir_ccw(facing));
                         let (rdx, rdz) = dir_vec(dir_cw(facing));
@@ -1105,7 +1194,6 @@ pub fn resolve_world(
                             np.head == plan.head
                                 && matches!(np.conn, ConnKind::HorizRow { facing: nf, .. } if nf == facing)
                         };
-                        // `left` piece is open on dir_ccw(facing) and closed on dir_cw(facing)!
                         let conn_ccw = same_row(ldx, ldz);
                         let conn_cw = same_row(rdx, rdz);
                         let mut new_val = match (conn_ccw, conn_cw) {
@@ -1116,8 +1204,20 @@ pub fn resolve_world(
                                     single_val
                                 }
                             }
-                            (true, false) => "left",
-                            (false, true) => "right",
+                            (true, false) => {
+                                if invert_lr {
+                                    "right"
+                                } else {
+                                    "left"
+                                }
+                            }
+                            (false, true) => {
+                                if invert_lr {
+                                    "left"
+                                } else {
+                                    "right"
+                                }
+                            }
                             (false, false) => single_val,
                         };
                         if has_corners
@@ -1138,6 +1238,203 @@ pub fn resolve_world(
                         }
                         if get_prop(&props, prop_name) != Some(new_val) {
                             set_prop(&mut props, prop_name, new_val);
+                            mod_conn_hit = true;
+                            changed = true;
+                        }
+                    }
+
+                    ConnKind::GirderXZ => {
+                        let is_girder = |dx: i32, dy: i32, dz: i32| -> bool {
+                            let nid = world.get_id(wx + dx, wy + dy, wz + dz);
+                            if nid == 0 || nid == water_id {
+                                return false;
+                            }
+                            let np = get_plan(nid);
+                            np.head == plan.head
+                                || matches!(np.conn, ConnKind::GirderXZ | ConnKind::GirderShaftVert)
+                                || world.palette.vis(nid).base_name.contains("girder")
+                        };
+                        let is_vert_attach = |dy: i32| -> bool {
+                            let nid = world.get_id(wx, wy + dy, wz);
+                            if nid == 0 || nid == water_id {
+                                return false;
+                            }
+                            let nv = world.palette.vis(nid);
+                            nv.is_full_cube
+                                || nv.base_name.contains("girder")
+                                || matches!(
+                                    get_plan(nid).conn,
+                                    ConnKind::GirderXZ
+                                        | ConnKind::GirderShaftVert
+                                        | ConnKind::BoolConnect { .. }
+                                        | ConnKind::WallLowTall { .. }
+                                )
+                                || matches!(
+                                    nv.shape,
+                                    BlockShape::WallPost
+                                        | BlockShape::FencePost
+                                        | BlockShape::PaneThin
+                                )
+                        };
+                        let mut has_x = is_girder(-1, 0, 0) || is_girder(1, 0, 0);
+                        let mut has_z = is_girder(0, 0, -1) || is_girder(0, 0, 1);
+                        if !has_x && !has_z {
+                            let sx_p = {
+                                let nid = world.get_id(wx + 1, wy, wz);
+                                nid != 0 && world.palette.vis(nid).is_full_cube
+                            };
+                            let sx_n = {
+                                let nid = world.get_id(wx - 1, wy, wz);
+                                nid != 0 && world.palette.vis(nid).is_full_cube
+                            };
+                            let sz_p = {
+                                let nid = world.get_id(wx, wy, wz + 1);
+                                nid != 0 && world.palette.vis(nid).is_full_cube
+                            };
+                            let sz_n = {
+                                let nid = world.get_id(wx, wy, wz - 1);
+                                nid != 0 && world.palette.vis(nid).is_full_cube
+                            };
+                            if sx_p && sx_n {
+                                has_x = true;
+                            } else if sz_p && sz_n {
+                                has_z = true;
+                            }
+                        }
+                        let sx = if has_x { "true" } else { "false" };
+                        let sz = if has_z { "true" } else { "false" };
+                        let st = if (has_x ^ has_z) && is_vert_attach(1) {
+                            "true"
+                        } else {
+                            "false"
+                        };
+                        let sb = if (has_x ^ has_z) && is_vert_attach(-1) {
+                            "true"
+                        } else {
+                            "false"
+                        };
+                        if get_prop(&props, "x") != Some(sx)
+                            || get_prop(&props, "z") != Some(sz)
+                            || get_prop(&props, "top") != Some(st)
+                            || get_prop(&props, "bottom") != Some(sb)
+                        {
+                            set_prop(&mut props, "x", sx);
+                            set_prop(&mut props, "z", sz);
+                            set_prop(&mut props, "top", st);
+                            set_prop(&mut props, "bottom", sb);
+                            mod_conn_hit = true;
+                            changed = true;
+                        }
+                    }
+
+                    ConnKind::GirderShaftVert => {
+                        let is_vert_attach = |dy: i32| -> bool {
+                            let nid = world.get_id(wx, wy + dy, wz);
+                            if nid == 0 || nid == water_id {
+                                return false;
+                            }
+                            let nv = world.palette.vis(nid);
+                            nv.is_full_cube || nv.base_name.contains("girder")
+                        };
+                        let st = if is_vert_attach(1) { "true" } else { "false" };
+                        let sb = if is_vert_attach(-1) { "true" } else { "false" };
+                        if get_prop(&props, "top") != Some(st)
+                            || get_prop(&props, "bottom") != Some(sb)
+                        {
+                            set_prop(&mut props, "top", st);
+                            set_prop(&mut props, "bottom", sb);
+                            mod_conn_hit = true;
+                            changed = true;
+                        }
+                    }
+
+                    ConnKind::FluidTankStack => {
+                        let same_up = {
+                            let nid = world.get_id(wx, wy + 1, wz);
+                            nid != 0 && get_plan(nid).head == plan.head
+                        };
+                        let same_dn = {
+                            let nid = world.get_id(wx, wy - 1, wz);
+                            nid != 0 && get_plan(nid).head == plan.head
+                        };
+                        let st = if same_up { "false" } else { "true" };
+                        let sb = if same_dn { "false" } else { "true" };
+                        if get_prop(&props, "top") != Some(st)
+                            || get_prop(&props, "bottom") != Some(sb)
+                        {
+                            set_prop(&mut props, "top", st);
+                            set_prop(&mut props, "bottom", sb);
+                            mod_conn_hit = true;
+                            changed = true;
+                        }
+                    }
+
+                    ConnKind::YuushyaGrid2D { facing } => {
+                        let (ldx, ldz) = dir_vec(dir_ccw(facing));
+                        let (rdx, rdz) = dir_vec(dir_cw(facing));
+                        let same_g = |dx: i32, dy: i32, dz: i32| -> bool {
+                            let nid = world.get_id(wx + dx, wy + dy, wz + dz);
+                            if nid == 0 {
+                                return false;
+                            }
+                            let np = get_plan(nid);
+                            np.head == plan.head
+                                && matches!(np.conn, ConnKind::YuushyaGrid2D { facing: nf } if nf == facing)
+                        };
+                        let new_pos = match (same_g(ldx, 0, ldz), same_g(rdx, 0, rdz)) {
+                            (true, true) => "middle",
+                            (true, false) => "right",
+                            (false, true) => "left",
+                            (false, false) => "none",
+                        };
+                        let new_ypos = match (same_g(0, 1, 0), same_g(0, -1, 0)) {
+                            (true, true) => "middle",
+                            (true, false) => "bottom",
+                            (false, true) => "top",
+                            (false, false) => "none",
+                        };
+                        if get_prop(&props, "pos") != Some(new_pos)
+                            || get_prop(&props, "ypos") != Some(new_ypos)
+                        {
+                            set_prop(&mut props, "pos", new_pos);
+                            set_prop(&mut props, "ypos", new_ypos);
+                            mod_conn_hit = true;
+                            changed = true;
+                        }
+                    }
+
+                    ConnKind::YuushyaGridXZ { has_ypos } => {
+                        let same_b = |dx: i32, dy: i32, dz: i32| -> bool {
+                            let nid = world.get_id(wx + dx, wy + dy, wz + dz);
+                            nid != 0 && get_plan(nid).head == plan.head
+                        };
+                        let new_xp = match (same_b(-1, 0, 0), same_b(1, 0, 0)) {
+                            (true, true) => "middle",
+                            (true, false) => "east",
+                            (false, true) => "west",
+                            (false, false) => "none",
+                        };
+                        let new_zp = match (same_b(0, 0, -1), same_b(0, 0, 1)) {
+                            (true, true) => "middle",
+                            (true, false) => "south",
+                            (false, true) => "north",
+                            (false, false) => "none",
+                        };
+                        let new_yp = match (same_b(0, 1, 0), same_b(0, -1, 0)) {
+                            (true, true) => "middle",
+                            (true, false) => "bottom",
+                            (false, true) => "top",
+                            (false, false) => "none",
+                        };
+                        if get_prop(&props, "xpos") != Some(new_xp)
+                            || get_prop(&props, "zpos") != Some(new_zp)
+                            || (has_ypos && get_prop(&props, "ypos") != Some(new_yp))
+                        {
+                            set_prop(&mut props, "xpos", new_xp);
+                            set_prop(&mut props, "zpos", new_zp);
+                            if has_ypos {
+                                set_prop(&mut props, "ypos", new_yp);
+                            }
                             mod_conn_hit = true;
                             changed = true;
                         }

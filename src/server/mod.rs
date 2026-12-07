@@ -321,6 +321,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             post(api_upload_client_jar).layer(DefaultBodyLimit::max(128 * 1024 * 1024)),
         )
         .route("/api/client_jar/rescan", post(api_rescan_client_jar))
+        .route(
+            "/api/client_jar/auto-download",
+            post(api_auto_download_client_jar),
+        )
         .route("/api/material_list", get(api_material_list))
         .route("/api/export_bom", post(api_export_bom))
         .route("/api/block_at", get(api_block_at))
@@ -332,6 +336,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/sculpt/loft", post(api_sculpt_loft))
         .route("/api/arch/build", post(api_arch_build))
         .route("/api/plan/apply", post(api_plan_apply))
+        .route("/api/parts", get(api_list_parts_and_history))
+        .route("/api/parts/reset", post(api_reset_named_part))
+        .route("/api/history/rollback", post(api_rollback_history))
         .route(
             "/api/terrain/heightmap",
             post(api_terrain_heightmap).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),

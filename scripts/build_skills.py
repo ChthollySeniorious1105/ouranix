@@ -10,7 +10,7 @@ skill bundles (for GitHub Releases or local `~/.gemini/config/skills/` installat
 
 Usage:
   python scripts/build_skills.py --check
-  python scripts/build_skills.py --dist release --version 1.4.4
+  python scripts/build_skills.py --dist release --version 1.5.0
   python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
 """
 
@@ -40,6 +40,7 @@ SHARED_REF_FILES = [
 FLAGSHIP_ARCHITECT_SKILLS = {
     "ouranix_architect_survival",
     "ouranix_architect_color",
+    "ouranix_architect_complex",
 }
 
 
@@ -101,6 +102,7 @@ def build_dist(dist_dir: Path, version: str) -> dict[str, str]:
         (f"Ouranix-v{version}-Skills-All.zip", all_skills),
         (f"Ouranix-v{version}-Skill-Survival.zip", [by_name["ouranix_architect_survival"]]),
         (f"Ouranix-v{version}-Skill-Color.zip", [by_name["ouranix_architect_color"]]),
+        (f"Ouranix-v{version}-Skill-Complex.zip", [by_name["ouranix_architect_complex"]]),
         (f"Ouranix-v{version}-Skills-All-Styles-8pack.zip", style_skills),
         (f"Ouranix-v{version}-Skill-Weak.zip", [by_name["ouranix_weak"]]),
     ]
@@ -173,7 +175,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Build, install, or audit self-contained Ouranix skill bundles")
     ap.add_argument("--check", action="store_true", help="Verify single-source-of-truth integrity (no duplicate copies)")
     ap.add_argument("--dist", type=Path, help="Output directory for release skill ZIPs")
-    ap.add_argument("--version", default="1.4.4", help="Version tag for ZIP filenames")
+    ap.add_argument("--version", default="1.5.0", help="Version tag for ZIP filenames")
     ap.add_argument("--install", type=Path, help="Install self-contained skill folders into target directory")
     ap.add_argument("--skills", nargs="*", help="Optional subset of skill names for --install")
     args = ap.parse_args()

@@ -17,6 +17,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_PATH = ROOT / "THIRD_PARTY_NOTICES.md"
+LICENSES_DIR = ROOT / "licenses"
+
+FRONTEND_VENDOR_COMPONENTS = [
+    {
+        "name": "three",
+        "files": ["web/vendor/three.module.min.js", "web/vendor/OrbitControls.js"],
+        "license": "MIT",
+        "licenseFile": "licenses/THREEJS-LICENSE.txt",
+        "repository": "https://github.com/mrdoob/three.js",
+        "copyright": "Copyright © 2010-2024 three.js authors",
+    },
+]
 
 THREEJS_MIT_TEXT = """Copyright © 2010-2024 three.js authors
 
@@ -132,7 +144,58 @@ def main() -> int:
     ])
 
     OUT_PATH.write_text("\n".join(lines), encoding="utf-8", newline="\n")
-    print(f"[OK] Wrote {OUT_PATH} ({len(direct_pkgs)} direct, {len(third_party)} total Rust crates + Three.js MIT).")
+
+    # Also generate machine-readable + human-readable `licenses/` compliance bundle (bundled into releases)
+    LICENSES_DIR.mkdir(parents=True, exist_ok=True)
+    (LICENSES_DIR / "THREEJS-LICENSE.txt").write_text(
+        THREEJS_MIT_TEXT + "\n", encoding="utf-8", newline="\n"
+    )
+    inventory = {
+        "schemaVersion": "1.0.0",
+        "project": root_pkg["name"],
+        "version": root_pkg["version"],
+        "projectLicense": root_pkg.get("license") or "AGPL-3.0-or-later",
+        "frontendComponents": FRONTEND_VENDOR_COMPONENTS,
+        "rustCrateSummary": {
+            "directCount": len(direct_pkgs),
+            "transitiveCount": len(third_party),
+            "licenseCounts": dict(lic_counts.most_common()),
+        },
+        "rustCrates": [
+            {
+                "name": p["name"],
+                "version": p["version"],
+                "direct": p["name"] in direct_names,
+                "license": p.get("license") or p.get("license_file") or "UNKNOWN",
+                "repository": p.get("repository") or p.get("homepage") or "",
+            }
+            for p in third_party
+        ],
+    }
+    (LICENSES_DIR / "third-party-licenses.json").write_text(
+        json.dumps(inventory, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    (LICENSES_DIR / "README.md").write_text(
+        "\n".join([
+            "# Ouranix Third-Party License Inventory",
+            "",
+            "- Project License: `GNU AGPL-3.0-or-later` (see `../LICENSE`)",
+            "- Full Human-Readable Notices: `../THIRD_PARTY_NOTICES.md`",
+            f"- Machine-Readable Dependency Inventory: `third-party-licenses.json` ({len(third_party)} Rust crates + {len(FRONTEND_VENDOR_COMPONENTS)} vendored frontend library)",
+            "- Vendored Three.js MIT License: `THREEJS-LICENSE.txt`",
+            "",
+            "Regenerate after any `Cargo.lock` or `web/vendor/*` update via `python scripts/generate_notices.py`.",
+            "",
+        ]),
+        encoding="utf-8",
+        newline="\n",
+    )
+    print(
+        f"[OK] Wrote {OUT_PATH} & {LICENSES_DIR / 'third-party-licenses.json'} "
+        f"({len(direct_pkgs)} direct, {len(third_party)} total Rust crates + Three.js MIT)."
+    )
     return 0
 
 

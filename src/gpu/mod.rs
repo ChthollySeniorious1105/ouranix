@@ -805,12 +805,32 @@ impl GpuEngine {
         let mut section_blocks: Vec<u32> = Vec::with_capacity(num_sections * 2048);
         let mut pool_idx = 0u32;
 
+        let base_pal_len = world.palette.id_to_vis.len();
+        let has_live_mod = world
+            .palette
+            .id_to_vis
+            .iter()
+            .any(|v| v.live_mod_conn.is_some());
+        let has_copycats = !world.block_entities.is_empty()
+            && world.block_entities.values().any(|be| be.copycat.is_some());
+        let needs_dynamic_pal = has_live_mod || has_copycats;
+        let mut extra_pal_map: std::collections::HashMap<(u16, u16), u16> =
+            std::collections::HashMap::new();
+        let mut copycat_pal_map: std::collections::HashMap<(u16, u64), u16> =
+            std::collections::HashMap::new();
+        let mut extra_pal_entries: Vec<(
+            u16,
+            Option<std::sync::Arc<crate::mod_models::BakedBlockModel>>,
+        )> = Vec::new();
+
         for (&(cx, cz), col) in &world.chunks {
             if col.non_air == 0 {
                 continue;
             }
             let gx = (cx - min_cx) as usize;
             let gz = (cz - min_cz) as usize;
+            let bx = cx * 16;
+            let bz = cz * 16;
             for (&sy, sec) in &col.sections {
                 if sec.non_air == 0 {
                     continue;
@@ -819,82 +839,157 @@ impl GpuEngine {
                 let pidx = (gy * (nz as usize) + gz) * (nx as usize) + gx;
                 page_table[pidx] = pool_idx;
                 pool_idx += 1;
-                // Pack 2 x u16 block IDs per u32 (4096 blocks = 2048 u32 = 8 KB/section!)
-                for pair in sec.blocks.as_chunks::<2>().0 {
-                    section_blocks.push((pair[0] as u32) | ((pair[1] as u32) << 16));
+                if !needs_dynamic_pal {
+                    // Fast path: pack 2 x u16 block IDs per u32 (4096 blocks = 2048 u32 = 8 KB/section!)
+                    for pair in sec.blocks.as_chunks::<2>().0 {
+                        section_blocks.push((pair[0] as u32) | ((pair[1] as u32) << 16));
+                    }
+                } else {
+                    let by = sy * 16;
+                    let mut resolve_gpu_id = |idx: usize, raw_id: u16| -> u16 {
+                        if raw_id == 0 {
+                            return 0;
+                        }
+                        let lx = (idx & 15) as i32;
+                        let lz = ((idx >> 4) & 15) as i32;
+                        let ly = (idx >> 8) as i32;
+                        let wx = bx + lx;
+                        let wy = by + ly;
+                        let wz = bz + lz;
+                        if has_copycats
+                            && let Some(cc) = world
+                                .block_entities
+                                .get(&(wx, wy, wz))
+                                .and_then(|be| be.copycat.as_ref())
+                        {
+                            let ckey = crate::palette::Palette::copycat_cache_key(cc);
+                            if let Some(&mapped) = copycat_pal_map.get(&(raw_id, ckey)) {
+                                return mapped;
+                            }
+                            let next_id = base_pal_len + extra_pal_entries.len();
+                            if next_id >= 65_530 {
+                                return raw_id;
+                            }
+                            let baked = world.palette.bake_copycat_model(raw_id, cc);
+                            let nid = next_id as u16;
+                            copycat_pal_map.insert((raw_id, ckey), nid);
+                            extra_pal_entries.push((raw_id, baked));
+                            return nid;
+                        }
+                        let Some(kind) = world.palette.vis(raw_id).live_mod_conn else {
+                            return raw_id;
+                        };
+                        let nb = [
+                            world.get_id(wx, wy + 1, wz),
+                            world.get_id(wx, wy - 1, wz),
+                            world.get_id(wx + 1, wy, wz),
+                            world.get_id(wx - 1, wy, wz),
+                            world.get_id(wx, wy, wz + 1),
+                            world.get_id(wx, wy, wz - 1),
+                        ];
+                        let mask = world.palette.live_mod_conn_mask(raw_id, kind, nb);
+                        if let Some(&mapped) = extra_pal_map.get(&(raw_id, mask)) {
+                            return mapped;
+                        }
+                        let next_id = base_pal_len + extra_pal_entries.len();
+                        if next_id >= 65_530 {
+                            return raw_id;
+                        }
+                        let baked = world.palette.bake_live_mod_conn(raw_id, kind, mask);
+                        let nid = next_id as u16;
+                        extra_pal_map.insert((raw_id, mask), nid);
+                        extra_pal_entries.push((raw_id, baked));
+                        nid
+                    };
+                    for pair_i in 0..2048 {
+                        let i0 = pair_i * 2;
+                        let b0 = resolve_gpu_id(i0, sec.blocks[i0]);
+                        let b1 = resolve_gpu_id(i0 + 1, sec.blocks[i0 + 1]);
+                        section_blocks.push((b0 as u32) | ((b1 as u32) << 16));
+                    }
                 }
             }
         }
 
         let mut custom_boxes_gpu: Vec<GpuModelBox> = Vec::new();
         let water_tile_u32 = world.palette.water_tile() as u32;
-        let palette_gpu: Vec<GpuBlockVis> = world
-            .palette
-            .id_to_vis
-            .iter()
-            .map(|v| {
-                let tint_c = crate::palette::camera_tint_code(&v.base_name) as u32;
-                let mut custom_offset = 0u32;
-                let mut custom_count = 0u32;
-                let mut casts_shadow_bit = 0u32;
-                if let Some(ref baked) = v.baked_model {
-                    custom_offset = custom_boxes_gpu.len() as u32;
-                    custom_count = baked.boxes.len() as u32;
-                    if baked.casts_shadow {
-                        casts_shadow_bit = 1u32 << 7;
-                    }
-                    for b in &baked.boxes {
-                        let pack_f = |fi: usize| -> u32 {
-                            let f = b.faces[fi];
-                            (f.tile as u32)
-                                | (((f.uv_rot as u32) & 3) << 16)
-                                | if f.present { 1u32 << 18 } else { 0 }
-                                | if f.tint { 1u32 << 19 } else { 0 }
-                        };
-                        custom_boxes_gpu.push(GpuModelBox {
-                            bmin_rot: [
-                                b.bmin[0],
-                                b.bmin[1],
-                                b.bmin[2],
-                                if b.has_rot { 1.0 } else { 0.0 },
-                            ],
-                            bmax_pad: [b.bmax[0], b.bmax[1], b.bmax[2], 0.0],
-                            rot_r0_tx: [b.rot[0][0], b.rot[0][1], b.rot[0][2], b.trans[0]],
-                            rot_r1_ty: [b.rot[1][0], b.rot[1][1], b.rot[1][2], b.trans[1]],
-                            rot_r2_tz: [b.rot[2][0], b.rot[2][1], b.rot[2][2], b.trans[2]],
-                            face_meta0: [pack_f(0), pack_f(1), pack_f(2), pack_f(3)],
-                            face_meta1: [pack_f(4), pack_f(5), 0, 0],
-                            face_uv: [
-                                b.faces[0].uv,
-                                b.faces[1].uv,
-                                b.faces[2].uv,
-                                b.faces[3].uv,
-                                b.faces[4].uv,
-                                b.faces[5].uv,
-                            ],
-                        });
-                    }
+        let mut build_gpu_vis = |v: &crate::palette::BlockVisual,
+                                 baked_opt: Option<&crate::mod_models::BakedBlockModel>|
+         -> GpuBlockVis {
+            let tint_c = crate::palette::camera_tint_code(&v.base_name) as u32;
+            let mut custom_offset = 0u32;
+            let mut custom_count = 0u32;
+            let mut casts_shadow_bit = 0u32;
+            if let Some(baked) = baked_opt {
+                custom_offset = custom_boxes_gpu.len() as u32;
+                custom_count = baked.boxes.len() as u32;
+                if baked.casts_shadow {
+                    casts_shadow_bit = 1u32 << 7;
                 }
-                let flags = (v.transparent as u32)
-                    | ((v.emissive as u32) << 1)
-                    | ((v.is_water as u32) << 2)
-                    | ((v.is_full_cube as u32) << 3)
-                    | ((tint_c & 7) << 4)
-                    | casts_shadow_bit
-                    | ((v.is_waterlogged as u32) << 8);
-                let rgb = ((v.rgb[0] as u32) << 16) | ((v.rgb[1] as u32) << 8) | (v.rgb[2] as u32);
-                GpuBlockVis {
-                    tiles_ts: (v.top_tile as u32) | ((v.side_tile as u32) << 16),
-                    tile_b_shape: (v.bottom_tile as u32) | (encode_shape_u32(v.shape) << 16),
-                    flags,
-                    rgb,
-                    custom_offset,
-                    custom_count,
-                    water_tile: water_tile_u32,
-                    _pad1: 0,
+                for b in &baked.boxes {
+                    let pack_f = |fi: usize| -> u32 {
+                        let f = b.faces[fi];
+                        (f.tile as u32)
+                            | (((f.uv_rot as u32) & 3) << 16)
+                            | if f.present { 1u32 << 18 } else { 0 }
+                            | if f.tint { 1u32 << 19 } else { 0 }
+                    };
+                    custom_boxes_gpu.push(GpuModelBox {
+                        bmin_rot: [
+                            b.bmin[0],
+                            b.bmin[1],
+                            b.bmin[2],
+                            if b.has_rot { 1.0 } else { 0.0 },
+                        ],
+                        bmax_pad: [b.bmax[0], b.bmax[1], b.bmax[2], 0.0],
+                        rot_r0_tx: [b.rot[0][0], b.rot[0][1], b.rot[0][2], b.trans[0]],
+                        rot_r1_ty: [b.rot[1][0], b.rot[1][1], b.rot[1][2], b.trans[1]],
+                        rot_r2_tz: [b.rot[2][0], b.rot[2][1], b.rot[2][2], b.trans[2]],
+                        face_meta0: [pack_f(0), pack_f(1), pack_f(2), pack_f(3)],
+                        face_meta1: [pack_f(4), pack_f(5), 0, 0],
+                        face_uv: [
+                            b.faces[0].uv,
+                            b.faces[1].uv,
+                            b.faces[2].uv,
+                            b.faces[3].uv,
+                            b.faces[4].uv,
+                            b.faces[5].uv,
+                        ],
+                    });
                 }
-            })
-            .collect();
+            }
+            let flags = (v.transparent as u32)
+                | ((v.emissive as u32) << 1)
+                | ((v.is_water as u32) << 2)
+                | ((v.is_full_cube as u32) << 3)
+                | ((tint_c & 7) << 4)
+                | casts_shadow_bit
+                | ((v.is_waterlogged as u32) << 8);
+            let rgb = ((v.rgb[0] as u32) << 16) | ((v.rgb[1] as u32) << 8) | (v.rgb[2] as u32);
+            GpuBlockVis {
+                tiles_ts: (v.top_tile as u32) | ((v.side_tile as u32) << 16),
+                tile_b_shape: (v.bottom_tile as u32) | (encode_shape_u32(v.shape) << 16),
+                flags,
+                rgb,
+                custom_offset,
+                custom_count,
+                water_tile: water_tile_u32,
+                _pad1: 0,
+            }
+        };
+
+        let mut palette_gpu: Vec<GpuBlockVis> =
+            Vec::with_capacity(base_pal_len + extra_pal_entries.len());
+        for v in &world.palette.id_to_vis {
+            palette_gpu.push(build_gpu_vis(v, v.baked_model.as_deref()));
+        }
+        for (raw_id, baked_opt) in &extra_pal_entries {
+            let v = world.palette.vis(*raw_id);
+            palette_gpu.push(build_gpu_vis(
+                v,
+                baked_opt.as_deref().or(v.baked_model.as_deref()),
+            ));
+        }
 
         if custom_boxes_gpu.is_empty() {
             custom_boxes_gpu.push(GpuModelBox::zeroed());

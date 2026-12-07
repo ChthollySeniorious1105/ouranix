@@ -1,12 +1,30 @@
 /**
- * Client JAR Priority Folder & Fallback Reminder Modal Controller.
+ * Optional EULA-Gated Resource Onboarding & Client JAR Controller.
  * Extracted from `studio.js` as a standalone ES module.
+ *
+ * Behavior invariants:
+ * - When no MC game resources are detected (`atlas_mode === 'procedural_fallback'`), opens an
+ *   optional 3-step onboarding popup (Resource Check -> EULA Consent -> Auto-Download & Process).
+ * - Automatic client `.jar` download ONLY starts after the user explicitly checks EULA agreement
+ *   (`https://www.minecraft.net/zh-hans/eula`), enforced both in UI and backend `eula_accepted: true`.
+ * - Directly closing/dismissing the modal persists permanent dismissal in `localStorage` so the
+ *   popup never interrupts again, while keeping the bottom fallback reminder bar visible.
  */
 export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTexture }) {
   let clientJarAtlasInfo = null;
   let fallbackActive = false;
-  const CLIENT_JAR_DISMISS_KEY = 'ouranix_client_jar_modal_dismissed';
+  let currentStep = 1;
+  let autoDownloadBusy = false;
+  const ONBOARDING_DISMISS_KEY = 'ouranix_onboarding_dismissed_v1';
   const FALLBACK_BAR_COLLAPSED_KEY = 'ouranix_fallback_bar_collapsed';
+
+  function isOnboardingDismissed() {
+    try { return localStorage.getItem(ONBOARDING_DISMISS_KEY) === '1'; } catch (_) { return false; }
+  }
+
+  function markOnboardingDismissed() {
+    try { localStorage.setItem(ONBOARDING_DISMISS_KEY, '1'); } catch (_) {}
+  }
 
   function isFallbackBarCollapsed() {
     try { return localStorage.getItem(FALLBACK_BAR_COLLAPSED_KEY) === '1'; } catch (_) { return false; }
@@ -58,6 +76,51 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
     box.textContent = msg;
   }
 
+  function setManualBoxVisible(visible) {
+    const box = document.getElementById('onboardManualBox');
+    const btn = document.getElementById('btnToggleManualJarPanel');
+    if (box) box.hidden = !visible;
+    if (btn) {
+      btn.dataset.expanded = visible ? '1' : '0';
+      const label = visible ? '收起手动导入路径与图集诊断' : '展开手动导入路径与图集诊断';
+      const ico = btn.querySelector('svg');
+      btn.textContent = '';
+      if (ico) btn.appendChild(ico);
+      btn.append(` ${label}`);
+    }
+  }
+
+  function setOnboardingStep(step) {
+    currentStep = step;
+    for (const s of [1, 2, 3]) {
+      const panel = document.getElementById(`onboardStep${s}`);
+      const pill = document.getElementById(`onboardPill${s}`);
+      if (panel) panel.hidden = s !== step;
+      if (pill) {
+        pill.classList.toggle('active', s === step);
+        pill.classList.toggle('done', s < step);
+      }
+    }
+    if (step === 2) {
+      syncEulaButtonState();
+    }
+  }
+
+  function setProgressState(idx, state) {
+    const el = document.getElementById(`onboardProg${idx}`);
+    if (!el) return;
+    el.classList.remove('running', 'done', 'error');
+    if (state) el.classList.add(state);
+  }
+
+  function syncEulaButtonState() {
+    const chk = document.getElementById('chkAgreeEula');
+    const btn = document.getElementById('btnStartAutoDownload');
+    if (btn) {
+      btn.disabled = autoDownloadBusy || !chk?.checked;
+    }
+  }
+
   function renderAtlasDiagnostics(atlas, atlasMode) {
     const diag = atlas?.diagnostics;
     const diagBox = document.getElementById('clientJarDiagBox');
@@ -72,9 +135,9 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
         const unsupCnt = Number(diag.unsupported_model_count || 0);
         const parts = [`兜底方块 ${fbCnt}`];
         if (unsupCnt > 0) parts.push(`未支持模型语法 ${unsupCnt}`);
-        footerHint.textContent = `${parts.join(' · ')} · 导入原版客户端 .jar 后即可热切换原版材质并自动隐藏`;
+        footerHint.textContent = `${parts.join(' · ')} · 点击「导入 .jar」或「详情」可手动导入或同意 EULA 后自动获取`;
       } else {
-        footerHint.textContent = '当前使用程序化兜底贴图，导入原版客户端 .jar 后即可热切换并自动隐藏此提示';
+        footerHint.textContent = '当前使用程序化兜底贴图，导入原版客户端 .jar 或打开引导即可热切换并自动隐藏';
       }
     }
 
@@ -136,7 +199,7 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
         banner.style.background = 'rgba(245,158,11,0.12)';
         banner.style.borderColor = 'rgba(245,158,11,0.42)';
         banner.style.color = '#fde68a';
-        bannerTxt.textContent = '未安装版本 jar，贴图存在问题 · 请向 client_jars/ 放入原版客户端 .jar';
+        bannerTxt.textContent = '未安装版本 jar，贴图存在问题 · 点击打开资源初始化引导或放入 client_jars/';
       } else if (atlas.base_is_fallback && atlas.active_resource_pack) {
         banner.style.background = 'rgba(56,189,248,0.10)';
         banner.style.borderColor = 'rgba(56,189,248,0.34)';
@@ -153,13 +216,11 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
       document.getElementById('clientJarBackdrop')?.classList.remove('open');
       return;
     }
-    if (allowAutoPopup) {
-      let dismissed = false;
-      try { dismissed = sessionStorage.getItem(CLIENT_JAR_DISMISS_KEY) === '1'; } catch (_) {}
-      if (!dismissed) {
-        setClientJarStatus('', 'info');
-        document.getElementById('clientJarBackdrop')?.classList.add('open');
-      }
+    if (allowAutoPopup && !isOnboardingDismissed()) {
+      setClientJarStatus('', 'info');
+      setManualBoxVisible(false);
+      setOnboardingStep(1);
+      document.getElementById('clientJarBackdrop')?.classList.add('open');
     }
   }
 
@@ -197,10 +258,21 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
   }
 
   function setClientJarBusy(busy) {
-    for (const id of ['btnPickClientJar', 'btnRescanClientJar', 'btnFooterImportJar', 'btnFooterRescanJar']) {
+    for (const id of [
+      'btnPickClientJar',
+      'btnRescanClientJar',
+      'btnFooterImportJar',
+      'btnFooterRescanJar',
+      'btnOnboardNextEula',
+      'btnOnboardBackStep1',
+      'btnStartAutoDownload',
+      'btnOnboardRetryDl',
+      'btnOnboardRetryBack',
+    ]) {
       const btn = document.getElementById(id);
       if (btn) btn.disabled = busy;
     }
+    if (!busy) syncEulaButtonState();
   }
 
   async function uploadClientJarFile(file) {
@@ -241,6 +313,99 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
       setClientJarStatus(`导入失败：${e.message || e}`, 'err');
       showToast(`客户端 .jar 导入失败：${e.message || e}`, 4200);
     } finally {
+      setClientJarBusy(false);
+    }
+  }
+
+  async function startAutoDownloadClientJar() {
+    const chk = document.getElementById('chkAgreeEula');
+    if (!chk?.checked) {
+      setClientJarStatus('请先阅读并勾选同意 Minecraft EULA 后再开始自动下载。', 'warn');
+      return;
+    }
+    if (autoDownloadBusy) return;
+    const verSel = document.getElementById('onboardMcVersion');
+    const mcVersion = verSel?.value || 'latest';
+
+    autoDownloadBusy = true;
+    setClientJarBusy(true);
+    setOnboardingStep(3);
+    const retryBack = document.getElementById('btnOnboardRetryBack');
+    const retryDl = document.getElementById('btnOnboardRetryDl');
+    if (retryBack) retryBack.hidden = true;
+    if (retryDl) retryDl.hidden = true;
+
+    setProgressState(1, 'running');
+    setProgressState(2, '');
+    setProgressState(3, '');
+    setClientJarStatus(`正在从 Mojang 官方服务器获取客户端资源（版本：${mcVersion}），请稍候...`, 'info');
+
+    // Visual milestone pacing while single-roundtrip backend fetches manifest -> verifies SHA-1 -> extracts atlas
+    const t1 = setTimeout(() => {
+      if (!autoDownloadBusy) return;
+      setProgressState(1, 'done');
+      setProgressState(2, 'running');
+    }, 1200);
+    const t2 = setTimeout(() => {
+      if (!autoDownloadBusy) return;
+      setProgressState(2, 'done');
+      setProgressState(3, 'running');
+    }, 5500);
+
+    try {
+      const res = await fetch('/api/client_jar/auto-download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eula_accepted: true,
+          mc_version: mcVersion,
+        }),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      clearTimeout(t1);
+      clearTimeout(t2);
+      setProgressState(1, 'done');
+      setProgressState(2, 'done');
+      setProgressState(3, 'done');
+      const resolvedVer = data.mc_version || mcVersion;
+      setClientJarStatus(
+        `已完成 Minecraft ${resolvedVer} 官方客户端下载、SHA-1 校验与本地贴图提取，正在关闭引导...`,
+        'ok'
+      );
+      reloadAtlasTexture(data.atlas_version, data.atlas_grid_cols, true);
+      applyClientJarAtlasInfo(
+        {
+          atlas_mode: data.atlas_mode || (data.is_fallback ? 'procedural_fallback' : 'vanilla_jar'),
+          is_fallback: !!data.is_fallback,
+          base_is_fallback: !!data.is_fallback,
+          source: data.source,
+          client_jars_dir: data.client_jars_dir,
+          diagnostics: data.atlas_diagnostics,
+        },
+        false
+      );
+      await checkClientJarFallback(false);
+      showToast(`已自动获取 Minecraft ${resolvedVer} 原版贴图并热加载完成！`, 4400);
+      setTimeout(() => {
+        document.getElementById('clientJarBackdrop')?.classList.remove('open');
+      }, 650);
+    } catch (e) {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      setProgressState(2, 'error');
+      setProgressState(3, '');
+      setClientJarStatus(
+        `自动下载失败：${e.message || e}。您可以检查网络后重试，或返回选择手动导入本机已有的 .jar 文件。`,
+        'err'
+      );
+      if (retryBack) retryBack.hidden = false;
+      if (retryDl) retryDl.hidden = false;
+      showToast(`自动获取客户端 .jar 失败：${e.message || e}`, 4500);
+    } finally {
+      autoDownloadBusy = false;
       setClientJarBusy(false);
     }
   }
@@ -295,14 +460,23 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
 
   window.openClientJarModal = async () => {
     setClientJarStatus('', 'info');
+    if (!autoDownloadBusy) {
+      setOnboardingStep(1);
+      // When opened manually from footer bar or Mods panel, expose manual path/diagnostics cleanly if already loaded
+      setManualBoxVisible(!fallbackActive);
+    }
     await checkClientJarFallback(false);
     document.getElementById('clientJarBackdrop')?.classList.add('open');
   };
 
   window.closeClientJarModal = (rememberDismiss = false) => {
+    if (autoDownloadBusy) {
+      showToast('正在下载并提取官方客户端资源，请等待当前任务完成...', 2600);
+      return;
+    }
     document.getElementById('clientJarBackdrop')?.classList.remove('open');
     if (rememberDismiss) {
-      try { sessionStorage.setItem(CLIENT_JAR_DISMISS_KEY, '1'); } catch (_) {}
+      markOnboardingDismissed();
     }
   };
 
@@ -331,6 +505,26 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
   document.getElementById('btnOpenClientJarModal')?.addEventListener('click', () => window.openClientJarModal());
   document.getElementById('btnCloseClientJarModal')?.addEventListener('click', () => window.closeClientJarModal(true));
   document.getElementById('btnDismissClientJar')?.addEventListener('click', () => window.closeClientJarModal(true));
+  document.getElementById('btnToggleManualJarPanel')?.addEventListener('click', () => {
+    const box = document.getElementById('onboardManualBox');
+    setManualBoxVisible(!!box?.hidden);
+  });
+  document.getElementById('btnOnboardNextEula')?.addEventListener('click', () => {
+    setClientJarStatus('', 'info');
+    setOnboardingStep(2);
+  });
+  document.getElementById('btnOnboardBackStep1')?.addEventListener('click', () => {
+    setClientJarStatus('', 'info');
+    setOnboardingStep(1);
+  });
+  document.getElementById('chkAgreeEula')?.addEventListener('change', () => syncEulaButtonState());
+  document.getElementById('btnStartAutoDownload')?.addEventListener('click', () => startAutoDownloadClientJar());
+  document.getElementById('btnOnboardRetryDl')?.addEventListener('click', () => startAutoDownloadClientJar());
+  document.getElementById('btnOnboardRetryBack')?.addEventListener('click', () => {
+    setClientJarStatus('', 'info');
+    setManualBoxVisible(true);
+    setOnboardingStep(1);
+  });
   document.getElementById('btnCopyClientJarDir')?.addEventListener('click', () => {
     const dir = document.getElementById('clientJarDirPath')?.textContent || '';
     copyClientJarText(dir, ' client_jars 目录路径');

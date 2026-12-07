@@ -648,6 +648,29 @@ mod brush_tests {
         assert_eq!(j2["ok"], json!(true));
         assert_eq!(j2["is_fallback"], json!(true));
 
+        // 2b) POST /api/client_jar/auto-download WITHOUT EULA consent MUST return 400 Bad Request without network I/O
+        let eula_denied_body = r#"{"eula_accepted":false,"mc_version":"1.21.11"}"#;
+        let r_eula = send_raw_http(
+            addr,
+            &format!(
+                "POST /api/client_jar/auto-download HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                eula_denied_body.len(),
+                eula_denied_body
+            ),
+        )
+        .await;
+        let (st_eula, j_eula) = parse_http_json(&r_eula);
+        assert_eq!(
+            st_eula, 400,
+            "Auto-download must require explicit EULA acceptance: {}",
+            r_eula
+        );
+        assert_eq!(j_eula["ok"], json!(false));
+        assert_eq!(
+            j_eula["eula_url"],
+            json!(crate::client_jar_download::MINECRAFT_EULA_URL)
+        );
+
         // 3) POST invalid bytes to /api/client_jar/upload -> HTTP 400 and does NOT save garbage
         let bad_body = b"not-a-minecraft-jar";
         let r_bad = send_raw_http(

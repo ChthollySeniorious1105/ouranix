@@ -108,6 +108,23 @@ pub(super) async fn dispatch(
             info["world_id"] = json!(wf.id);
             info["ouranix_url"] = json!(format!("http://127.0.0.1:{}", state.port));
             info["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap();
+            let parts_summary: Vec<Value> = w
+                .parts
+                .values()
+                .map(|p| {
+                    json!({
+                        "part_id": p.part_id,
+                        "op": p.op,
+                        "kind": p.kind,
+                        "bounds": p.bounds,
+                        "voxel_count": p.voxel_count,
+                        "revision": p.revision
+                    })
+                })
+                .collect();
+            if !parts_summary.is_empty() {
+                info["parts"] = Value::Array(parts_summary);
+            }
             Ok(text_ok(info))
         }
         "ouranix_new_world" => {
@@ -1092,6 +1109,7 @@ pub(super) async fn dispatch(
                             custom_name: pl.custom_name.clone(),
                             skull: Some(pl.profile.clone()),
                             align_items_to_bottom: false,
+                            copycat: None,
                         };
                         w.set_block_entity(pl.x, pl.y, pl.z, be);
                         if placed_summary.len() < 32 {
@@ -1300,6 +1318,101 @@ pub(super) async fn dispatch(
         }
         "ouranix_undo" => {
             let wf = state.workflows.get_or_create(arg_world, None);
+            let action_lc = args
+                .get("action")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            if matches!(action_lc.as_str(), "history" | "list_parts" | "parts") {
+                let w = wf.world.read();
+                let parts: Vec<Value> = w
+                    .parts
+                    .values()
+                    .map(|p| {
+                        json!({
+                            "part_id": p.part_id,
+                            "op": p.op,
+                            "kind": p.kind,
+                            "bounds": p.bounds,
+                            "voxel_count": p.voxel_count,
+                            "revision": p.revision,
+                            "has_exact_deltas": !p.restore_deltas.is_empty()
+                        })
+                    })
+                    .collect();
+                let history = w.history_timeline();
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "world_id": wf.id,
+                    "action": action_lc,
+                    "parts": parts,
+                    "history": history,
+                    "undo_depth": w.undo_stack.len(),
+                    "redo_depth": w.redo_stack.len()
+                })));
+            }
+
+            if let Some(pid) = args
+                .get("part_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                let (rec, reverted, dirty) = {
+                    let mut w = wf.world.write();
+                    w.reset_named_part(pid)?
+                };
+                if !dirty.is_empty() {
+                    broadcast_workflow_dirty(
+                        &state,
+                        &wf,
+                        dirty,
+                        &format!("局部重置部件 {}", rec.part_id),
+                    );
+                }
+                let remaining_parts: Vec<String> = wf.world.read().parts.keys().cloned().collect();
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "world_id": wf.id,
+                    "scope": "part_id",
+                    "part_id": rec.part_id,
+                    "bounds": rec.bounds,
+                    "reverted_voxels": reverted,
+                    "remaining_parts": remaining_parts
+                })));
+            }
+
+            if let Some(target_depth) = args
+                .get("history_depth")
+                .or_else(|| args.get("rollback_to"))
+                .and_then(|v| v.as_u64())
+                .map(|v| v as usize)
+            {
+                let (steps_applied, dirty, undo_depth, redo_depth) = {
+                    let mut w = wf.world.write();
+                    let (st_n, d) = w.rollback_to_undo_depth(target_depth)?;
+                    (st_n, d, w.undo_stack.len(), w.redo_stack.len())
+                };
+                if !dirty.is_empty() {
+                    broadcast_workflow_dirty(
+                        &state,
+                        &wf,
+                        dirty,
+                        &format!("历史回滚至节点 #{}", target_depth),
+                    );
+                }
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "world_id": wf.id,
+                    "scope": "history_depth",
+                    "target_depth": target_depth,
+                    "steps_applied": steps_applied,
+                    "undo_depth": undo_depth,
+                    "redo_depth": redo_depth
+                })));
+            }
+
             let bbox_opt: Option<[i32; 6]> = args
                 .get("bbox")
                 .or_else(|| args.get("bounds"))
@@ -1477,6 +1590,128 @@ mod tests {
             wf.world.read().get_id(1, 64, 1) != 0,
             "Redo must restore stone_bricks"
         );
+
+        // Named part_id isolation, targeted local repair (`replace_part`), and incremental history rollback
+        let r_p1 = crate::mcp::execute_tool_with_profile(
+            st.clone(),
+            "ouranix_fill_box",
+            &json!({"x0": 10, "y0": 64, "z0": 10, "x1": 12, "y1": 66, "z1": 12, "block": "oak_planks", "part_id": "tower"}),
+            Some("ut_build"),
+            crate::weak_mode::McpProfile::Full,
+        )
+        .await
+        .expect("build part tower");
+        assert!(
+            r_p1["content"][0]["text"]
+                .as_str()
+                .unwrap_or("")
+                .contains("\"ok\": true")
+        );
+
+        let r_p2 = crate::mcp::execute_tool_with_profile(
+            st.clone(),
+            "ouranix_fill_box",
+            &json!({"x0": 20, "y0": 64, "z0": 10, "x1": 22, "y1": 65, "z1": 12, "block": "bricks", "part_id": "bridge"}),
+            Some("ut_build"),
+            crate::weak_mode::McpProfile::Full,
+        )
+        .await
+        .expect("build part bridge");
+        assert!(
+            r_p2["content"][0]["text"]
+                .as_str()
+                .unwrap_or("")
+                .contains("\"ok\": true")
+        );
+
+        // Verify .ouranix snapshot preserves named parts metadata
+        {
+            let w_src = wf.world.read();
+            assert!(w_src.parts.contains_key("tower"));
+            assert!(w_src.parts.contains_key("bridge"));
+            let bytes = crate::projects::encode_world_ovz(&w_src).expect("encode .ouranix");
+            let mut dst = crate::world::World::new(&st.assets_dir);
+            crate::projects::decode_world_ovz(&mut dst, &bytes).expect("decode .ouranix");
+            assert!(dst.parts.contains_key("tower"));
+            assert!(dst.parts.contains_key("bridge"));
+        }
+
+        // Targeted reset of ONLY `bridge` leaves `tower` 100% intact
+        let r_reset = dispatch(
+            st.clone(),
+            "ouranix_undo",
+            &json!({"part_id": "bridge"}),
+            Some("ut_build"),
+            None,
+        )
+        .await
+        .expect("reset part bridge");
+        assert!(
+            r_reset["content"][0]["text"]
+                .as_str()
+                .unwrap_or("")
+                .contains("\"scope\": \"part_id\"")
+        );
+        assert_eq!(
+            wf.world.read().get_id(21, 64, 11),
+            0,
+            "bridge must be reverted"
+        );
+        assert!(
+            wf.world.read().get_id(11, 65, 11) != 0,
+            "tower must stay untouched"
+        );
+
+        // Targeted in-place repair with `replace_part: true` moves tower cleanly without leaving old voxels
+        let _ = crate::mcp::execute_tool_with_profile(
+            st.clone(),
+            "ouranix_fill_box",
+            &json!({"x0": 14, "y0": 64, "z0": 10, "x1": 15, "y1": 65, "z1": 11, "block": "deepslate_bricks", "part_id": "tower", "replace_part": true}),
+            Some("ut_build"),
+            crate::weak_mode::McpProfile::Full,
+        )
+        .await
+        .expect("replace_part tower");
+        assert_eq!(
+            wf.world.read().get_id(11, 65, 11),
+            0,
+            "old tower voxels must be cleaned on replace_part"
+        );
+        assert!(
+            wf.world.read().get_id(14, 64, 10) != 0,
+            "new tower voxels must exist"
+        );
+
+        // History listing & rollback_to checkpoint
+        let r_hist = dispatch(
+            st.clone(),
+            "ouranix_undo",
+            &json!({"action": "history"}),
+            Some("ut_build"),
+            None,
+        )
+        .await
+        .expect("history listing");
+        let hist_val: Value =
+            serde_json::from_str(r_hist["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert!(hist_val["history"].as_array().unwrap().len() >= 3);
+
+        let r_rb = dispatch(
+            st.clone(),
+            "ouranix_undo",
+            &json!({"history_depth": 1}),
+            Some("ut_build"),
+            None,
+        )
+        .await
+        .expect("rollback to depth 1");
+        assert!(
+            r_rb["content"][0]["text"]
+                .as_str()
+                .unwrap_or("")
+                .contains("\"undo_depth\": 1")
+        );
+        assert_eq!(wf.world.read().undo_stack.len(), 1);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

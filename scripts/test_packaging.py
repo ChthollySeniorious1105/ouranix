@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -45,6 +46,8 @@ class PackagingTests(unittest.TestCase):
                 self.assertFalse(any(path.suffix in (".jar", ".png") for path in bundle.rglob("*")))
                 self.assertFalse(any(path.name.startswith("audit.jsonl") for path in bundle.rglob("*")))
                 self.assertTrue((bundle / "skills" / "ouranix_weak" / "ouranix_tcp.py").is_file())
+                self.assertTrue((bundle / "licenses" / "third-party-licenses.json").is_file())
+                self.assertTrue((bundle / "licenses" / "THREEJS-LICENSE.txt").is_file())
                 self.assertTrue((bundle / "MANUAL.md").is_file())
                 suffix = ".bat" if platform == "win64" else ".sh"
                 self.assertTrue((bundle / f"start_ouranix{suffix}").is_file())
@@ -113,6 +116,14 @@ class PackagingTests(unittest.TestCase):
                     sums = (archive.parent / f"SHA256SUMS-{platform}.txt").read_text().splitlines()
                     self.assertEqual(sums[0], f"{release.sha256_file(archive)}  {archive.name}")
                     self.assertTrue(sums[1].startswith(release.sha256_file(self.binary) + "  "))
+                    manifest = json.loads((archive.parent / f"release-manifest-{platform}.json").read_text(encoding="utf-8"))
+                    self.assertEqual(manifest["schemaVersion"], "1.0.0")
+                    self.assertEqual(manifest["version"], version)
+                    self.assertEqual(manifest["platform"], platform)
+                    bundle_art = next(a for a in manifest["artifacts"] if a["kind"] == "bundle")
+                    self.assertEqual(bundle_art["filename"], archive.name)
+                    self.assertEqual(bundle_art["sha256"], release.sha256_file(archive))
+                    self.assertEqual(bundle_art["bytes"], archive.stat().st_size)
                     before = archive.read_bytes()
                     smoke.side_effect = RuntimeError("smoke failed")
                     with self.assertRaisesRegex(RuntimeError, "smoke failed"):

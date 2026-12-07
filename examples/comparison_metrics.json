@@ -1,0 +1,44 @@
+{
+  "baseline": {
+    "file": "examples/canal_station_baseline.ouranix",
+    "bytes": 2446,
+    "non_air_blocks": 5939,
+    "unique_states": 4,
+    "parts_count": 2,
+    "audit_verdict": "FAIL",
+    "craft_score": 28,
+    "quality_score": 27.88,
+    "craft_grade": "D",
+    "blocking_defects": 2,
+    "blocking_codes": [
+      "FLAT_MONOLITHIC_WALL",
+      "MONOTONE_WALL_NO_WEATHERING"
+    ]
+  },
+  "weak": {
+    "file": "examples/canal_station_weak.ouranix",
+    "bytes": 6305,
+    "non_air_blocks": 14793,
+    "unique_states": 42,
+    "parts_count": 5,
+    "audit_verdict": "PASS",
+    "craft_score": 86,
+    "quality_score": 85.57,
+    "craft_grade": "S",
+    "blocking_defects": 0,
+    "blocking_codes": []
+  },
+  "complex": {
+    "file": "examples/canal_station_complex.ouranix",
+    "bytes": 15224,
+    "non_air_blocks": 32961,
+    "unique_states": 132,
+    "parts_count": 22,
+    "audit_verdict": "PASS",
+    "craft_score": 73,
+    "quality_score": 72.96,
+    "craft_grade": "B",
+    "blocking_defects": 0,
+    "blocking_codes": []
+  }
+}

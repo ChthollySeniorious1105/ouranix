@@ -745,6 +745,13 @@ fn infer_be_kind(explicit: &str, base: &str) -> String {
         "barrel".into()
     } else if base == "beacon" {
         "beacon".into()
+    } else if base.contains("copycat_byte")
+        || base.contains("copycat_half_panel")
+        || base.contains("copycat_board")
+    {
+        "multistate_copycat".into()
+    } else if base.contains("copycat") {
+        "copycat".into()
     } else {
         base.to_string()
     }
@@ -760,6 +767,8 @@ fn default_block_for_be_kind(kind: &str) -> Option<&'static str> {
         "chiseled_bookshelf" => Some("chiseled_bookshelf[facing=north]"),
         "shelf" => Some("oak_shelf[facing=north]"),
         "beacon" => Some("beacon"),
+        "copycat" => Some("create:copycat_panel[facing=up]"),
+        "multistate_copycat" | "copycat_byte" => Some("copycats:copycat_byte"),
         _ => None,
     }
 }
@@ -1105,6 +1114,104 @@ pub fn op_set_block_entity(
             placed_blocks += 1;
         }
 
+        // Parse Create / Copycats+ sub-voxel material payload (`material`, `consumed_item`, `material_data`, `be_id`)
+        let copycat = {
+            let mat_opt = entry
+                .get("material")
+                .or_else(|| entry.get("Material"))
+                .and_then(|v| {
+                    v.as_str().map(|s| s.to_string()).or_else(|| {
+                        v.get("Name")
+                            .or_else(|| v.get("name"))
+                            .and_then(|n| n.as_str())
+                            .map(|s| s.to_string())
+                    })
+                })
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let consumed_opt = entry
+                .get("consumed_item")
+                .or_else(|| entry.get("consumedItem"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let mut mat_map = std::collections::BTreeMap::new();
+            if let Some(md_obj) = entry
+                .get("material_data")
+                .or_else(|| entry.get("materials"))
+                .and_then(|v| v.as_object())
+            {
+                for (part_key, pv) in md_obj {
+                    let (pm, pi) = if let Some(s) = pv.as_str() {
+                        (s.trim().to_string(), None)
+                    } else if let Some(po) = pv.as_object() {
+                        let m = po
+                            .get("material")
+                            .or_else(|| po.get("Material"))
+                            .and_then(|v| {
+                                v.as_str().map(|s| s.to_string()).or_else(|| {
+                                    v.get("Name")
+                                        .or_else(|| v.get("name"))
+                                        .and_then(|n| n.as_str())
+                                        .map(|s| s.to_string())
+                                })
+                            })
+                            .unwrap_or_default();
+                        let ci = po
+                            .get("consumed_item")
+                            .or_else(|| po.get("consumedItem"))
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty());
+                        (m.trim().to_string(), ci)
+                    } else {
+                        (String::new(), None)
+                    };
+                    if !pm.is_empty() {
+                        mat_map.insert(
+                            part_key.clone(),
+                            crate::world::CopycatSubMaterial {
+                                material: pm,
+                                consumed_item: pi,
+                            },
+                        );
+                    }
+                }
+            }
+            if mat_opt.is_some()
+                || !mat_map.is_empty()
+                || kind.contains("copycat")
+                || cur_base.contains("copycat")
+            {
+                let default_be_id = if !mat_map.is_empty()
+                    || cur_base.contains("copycat_byte")
+                    || cur_base.contains("copycat_half_panel")
+                    || cur_base.contains("copycat_board")
+                {
+                    "copycats:multistate_copycat"
+                } else if cur_spec.starts_with("copycats:") {
+                    "copycats:copycat"
+                } else {
+                    "create:copycat"
+                };
+                let be_id = entry
+                    .get("be_id")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(default_be_id)
+                    .to_string();
+                Some(crate::world::CopycatData {
+                    be_id,
+                    material: mat_opt,
+                    consumed_item: consumed_opt,
+                    material_data: mat_map,
+                })
+            } else {
+                None
+            }
+        };
+
         let align_items_to_bottom = j_bool(entry, "align_items_to_bottom", false);
         let data = BlockEntityData {
             kind: kind.clone(),
@@ -1117,6 +1224,7 @@ pub fn op_set_block_entity(
             custom_name,
             skull: None,
             align_items_to_bottom,
+            copycat,
         };
         world.set_block_entity(x, y, z, data);
         configured += 1;

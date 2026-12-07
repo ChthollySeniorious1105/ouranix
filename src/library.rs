@@ -3074,6 +3074,7 @@ mod tests {
                 custom_name: None,
                 skull: None,
                 align_items_to_bottom: false,
+                copycat: None,
             },
         );
         w.push_display_entity(DisplayEntity {

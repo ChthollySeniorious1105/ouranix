@@ -2506,6 +2506,9 @@ pub async fn handle_tcp_request(
                             revision: rev,
                         },
                     );
+                    wf.world
+                        .write()
+                        .record_part_from_last_tx(&rec.id, op_clean, kind);
                     Some(rec.to_anchor_json())
                 } else {
                     None

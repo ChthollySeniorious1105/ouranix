@@ -1810,6 +1810,217 @@ pub(super) async fn api_rescan_client_jar(State(st): State<Arc<AppState>>) -> Re
     }
 }
 
+#[derive(Deserialize, Default)]
+pub(super) struct ClientJarAutoDownloadRequest {
+    #[serde(default)]
+    eula_accepted: bool,
+    mc_version: Option<String>,
+}
+
+pub(super) async fn api_auto_download_client_jar(
+    State(st): State<Arc<AppState>>,
+    Json(req): Json<ClientJarAutoDownloadRequest>,
+) -> Response {
+    if !req.eula_accepted {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "ok": false,
+                "error": format!(
+                    "必须先查看并同意 Minecraft EULA ({}) 才能开始自动下载官方客户端 .jar。",
+                    crate::client_jar_download::MINECRAFT_EULA_URL
+                ),
+                "eula_url": crate::client_jar_download::MINECRAFT_EULA_URL,
+            })),
+        )
+            .into_response();
+    }
+
+    let requested_ver = req.mc_version.clone();
+    let mods_arc = st.mods.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let dl = crate::client_jar_download::download_official_client_jar(
+            true,
+            requested_ver.as_deref(),
+        )?;
+        let mut reg = mods_arc.write();
+        let imported = reg.import_client_jar_bytes(&dl.bytes, &dl.filename)?;
+        Ok::<_, String>((dl.version_id, dl.sha1, imported))
+    })
+    .await;
+
+    match res {
+        Ok(Ok((ver_id, sha1, (saved_fn, source, is_fallback, grid_cols, version)))) => {
+            let _ = st.workflows.sync_all_worlds_with_mods();
+            let (cj_dir, atlas_mode, atlas_diagnostics) = {
+                let m = st.mods.read();
+                (
+                    m.client_jars_dir.to_string_lossy().to_string(),
+                    m.atlas_mode(),
+                    m.atlas_diagnostics(),
+                )
+            };
+            Json(json!({
+                "ok": true,
+                "mc_version": ver_id,
+                "sha1": sha1,
+                "filename": saved_fn,
+                "source": source,
+                "atlas_mode": atlas_mode,
+                "is_fallback": is_fallback,
+                "atlas_diagnostics": atlas_diagnostics,
+                "client_jars_dir": cj_dir,
+                "atlas_grid_cols": grid_cols,
+                "atlas_version": version,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("自动下载客户端 .jar 异常: {}", e) })),
+        )
+            .into_response(),
+    }
+}
+
+pub(super) async fn api_list_parts_and_history(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    let w = wf.world.read();
+    let parts: Vec<Value> = w
+        .parts
+        .values()
+        .map(|p| {
+            json!({
+                "part_id": p.part_id,
+                "op": p.op,
+                "kind": p.kind,
+                "bounds": p.bounds,
+                "voxel_count": p.voxel_count,
+                "revision": p.revision,
+                "updated_at": p.updated_at,
+                "has_exact_deltas": !p.restore_deltas.is_empty(),
+            })
+        })
+        .collect();
+    let history = w.history_timeline();
+    Json(json!({
+        "ok": true,
+        "world_id": wf.id,
+        "parts": parts,
+        "history": history,
+        "undo_depth": w.undo_stack.len(),
+        "redo_depth": w.redo_stack.len(),
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+pub(super) struct ResetPartReq {
+    part_id: String,
+    world_id: Option<String>,
+}
+
+pub(super) async fn api_reset_named_part(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<ResetPartReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let pid = req.part_id.trim().to_string();
+    if pid.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "Missing part_id" })),
+        )
+            .into_response();
+    }
+    let res = {
+        let mut w = wf.world.write();
+        w.reset_named_part(&pid)
+    };
+    match res {
+        Ok((rec, reverted, dirty)) => {
+            if !dirty.is_empty() {
+                let info_json = serde_json::to_string(&wf.world.read().info()).unwrap_or_default();
+                let _ = wf.tx_ws.send(WsEvent::DirtyChunks {
+                    chunks: dirty.into_iter().collect(),
+                    info_json,
+                });
+            }
+            let w = wf.world.read();
+            Json(json!({
+                "ok": true,
+                "world_id": wf.id,
+                "part_id": rec.part_id,
+                "bounds": rec.bounds,
+                "reverted_voxels": reverted,
+                "undo_depth": w.undo_stack.len(),
+                "redo_depth": w.redo_stack.len(),
+            }))
+            .into_response()
+        }
+        Err(e) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct RollbackHistoryReq {
+    target_depth: usize,
+    world_id: Option<String>,
+}
+
+pub(super) async fn api_rollback_history(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<RollbackHistoryReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let res = {
+        let mut w = wf.world.write();
+        w.rollback_to_undo_depth(req.target_depth)
+    };
+    match res {
+        Ok((steps_applied, dirty)) => {
+            if !dirty.is_empty() {
+                let info_json = serde_json::to_string(&wf.world.read().info()).unwrap_or_default();
+                let _ = wf.tx_ws.send(WsEvent::DirtyChunks {
+                    chunks: dirty.into_iter().collect(),
+                    info_json,
+                });
+            }
+            let w = wf.world.read();
+            Json(json!({
+                "ok": true,
+                "world_id": wf.id,
+                "target_depth": req.target_depth,
+                "steps_applied": steps_applied,
+                "undo_depth": w.undo_stack.len(),
+                "redo_depth": w.redo_stack.len(),
+            }))
+            .into_response()
+        }
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
 pub(super) async fn api_plan_apply(
     State(st): State<Arc<AppState>>,
     Query(q): Query<WorldQuery>,

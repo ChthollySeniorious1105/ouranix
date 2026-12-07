@@ -1,0 +1,42 @@
+name: Feature Request / 功能建议
+description: Suggest an improvement, new engine tool, Studio UX feature, or architectural skill / 提出引擎能力、Studio 体验或建筑技能建议
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component Area / 所属方向
+      options:
+        - Ouranix Studio UI / Onboarding / UX
+        - 3D Modeling / Terrain / Geometry Engine
+        - Mod & Resource Pack Support
+        - MCP / Pure-TCP Protocol
+        - Export Formats (Anvil / Litematica / Schem / GLB / HTML)
+        - Agent Skills & Prompts
+        - Documentation / Packaging / CI
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case / 场景与痛点
+      description: What problem does this solve, or what workflow is currently awkward? / 当前遇到了什么痛点或使用障碍？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution / 建议方案
+      description: Describe how you envision this feature working. / 描述你期望的交互流程或实现方式。
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional Context / 补充说明或参考截图
+    validations:
+      required: false

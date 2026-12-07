@@ -1,10 +1,12 @@
 // Copyright (c) 2026 Ouranix Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use ouranix::projects::WorkflowManager;
 use ouranix::server::{AppState, build_router};
-use ouranix::{audit_log, base_atlas, gpu, library, mods, server, tcp_weak, weak_mode};
+use ouranix::{
+    audit_log, base_atlas, connect, env_config, gpu, library, mods, server, tcp_weak, weak_mode,
+};
 use parking_lot::RwLock;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -101,7 +103,34 @@ enum Commands {
         #[arg(long)]
         profile: Option<String>,
     },
-    /// Print ready-to-use MCP configuration snippets (all | claude | codex | cursor | windsurf | gemini | opencode | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio)
+    /// Interactive agent MCP & Ouranix-skills configurator (Codex / Claude Code / OpenCode / Antigravity(Gemini) / Pi)
+    Connect {
+        /// Skip interactive menu and connect directly to an agent (codex | claude | opencode | antigravity | pi | later)
+        #[arg(long)]
+        agent: Option<String>,
+        /// Skip skills confirmation prompt (`true` installs skills, `false` skips)
+        #[arg(long)]
+        skills: Option<bool>,
+        /// Ouranix HTTP host for MCP endpoint
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        /// Ouranix HTTP port for MCP endpoint (honors OURANIX_PORT from env / .env / configs/ouranix.env)
+        #[arg(long, default_value_t = 7860)]
+        port: u16,
+        /// Optional default workflow/world ID appended as `?world=<id>`
+        #[arg(long)]
+        world: Option<String>,
+        /// Optional auth token override (also reads OURANIX_AUTH_TOKEN from env / .env / configs/ouranix.env)
+        #[arg(long)]
+        auth_token: Option<String>,
+        /// Persist `--auth-token` into `configs/ouranix.env` for future launches
+        #[arg(long, default_value_t = false)]
+        save_token: bool,
+        /// Preview actions without modifying any files
+        #[arg(long, default_value_t = false)]
+        dry_run: bool,
+    },
+    /// Print ready-to-use MCP configuration snippets (all | claude | codex | cursor | windsurf | gemini | opencode | pi | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio)
     Setup {
         #[arg(default_value = "all")]
         client: String,
@@ -340,9 +369,17 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
             http_url
         );
     }
+    if show_all || c == "pi" || c == "pi-agent" {
+        matched = true;
+        println!("\n=== Pi (~/.pi/agent/mcp.json, requires `pi install npm:pi-mcp-adapter`) ===");
+        println!(
+            "{{\n  \"mcpServers\": {{\n    \"ouranix\": {{\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            http_url
+        );
+    }
     if !matched {
         println!(
-            "未识别的客户端名称 `{}`。可选: all | claude | codex | cursor | windsurf | gemini | opencode | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio",
+            "未识别的客户端名称 `{}`。可选: all | claude | codex | cursor | windsurf | gemini | opencode | pi | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio",
             client
         );
     }
@@ -384,14 +421,33 @@ fn generate_ephemeral_token() -> String {
 
 #[tokio::main]
 async fn main() {
-    let cli = Cli::parse();
-    let root = ouranix::runtime::resolve_data_dir(cli.data_dir).unwrap_or_else(|error| {
+    let matches = Cli::command().get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    let sub_matches = matches.subcommand().map(|(_, m)| m);
+    let cli_arg_explicit = |name: &str| -> bool {
+        sub_matches
+            .and_then(|m| m.value_source(name))
+            .is_some_and(|src| src == clap::parser::ValueSource::CommandLine)
+    };
+
+    let cwd = std::env::current_dir().ok();
+    let pre_env = env_config::EnvConfig::load(cwd.as_deref(), None);
+    let data_dir_arg = cli
+        .data_dir
+        .or_else(|| pre_env.get("OURANIX_DATA_DIR").map(PathBuf::from));
+    let root = ouranix::runtime::resolve_data_dir(data_dir_arg).unwrap_or_else(|error| {
         eprintln!("[Ouranix] Cannot resolve data directory: {error}");
         std::process::exit(1);
     });
+    let env_cfg = env_config::EnvConfig::load(cwd.as_deref(), Some(&root));
     if !matches!(
         cli.cmd.as_ref(),
-        Some(Commands::Tcp { .. } | Commands::McpStdio { .. } | Commands::Setup { .. })
+        Some(
+            Commands::Tcp { .. }
+                | Commands::McpStdio { .. }
+                | Commands::Setup { .. }
+                | Commands::Connect { .. }
+        )
     ) && let Err(error) = ouranix::runtime::prepare_data_dir(&root)
     {
         eprintln!(
@@ -429,22 +485,82 @@ async fn main() {
             max_resident_worlds,
             max_undo_depth,
         } => {
+            let port = if cli_arg_explicit("port") {
+                port
+            } else {
+                env_cfg.get_u16("OURANIX_PORT").unwrap_or(port)
+            };
+            let tcp_port = if cli_arg_explicit("tcp_port") {
+                tcp_port
+            } else {
+                env_cfg.get_u16("OURANIX_TCP_PORT").unwrap_or(tcp_port)
+            };
+            let profile = if cli_arg_explicit("profile") {
+                profile
+            } else {
+                env_cfg.get("OURANIX_PROFILE").unwrap_or(profile)
+            };
+            let allow_remote = if cli_arg_explicit("allow_remote") {
+                allow_remote
+            } else {
+                env_cfg
+                    .get_bool("OURANIX_ALLOW_REMOTE")
+                    .unwrap_or(allow_remote)
+            };
+            let trusted_proxy = if cli_arg_explicit("trusted_proxy") {
+                trusted_proxy
+            } else {
+                env_cfg
+                    .get_bool("OURANIX_TRUSTED_PROXY")
+                    .unwrap_or(trusted_proxy)
+            };
+            let host = host.or_else(|| env_cfg.get("OURANIX_HOST"));
+            let mc_jar = mc_jar.or_else(|| env_cfg.get("OURANIX_MC_JAR").map(PathBuf::from));
+            let web_dir = web_dir.or_else(|| env_cfg.get("OURANIX_WEB_DIR").map(PathBuf::from));
+
             base_atlas::set_mc_jar_override(mc_jar);
             let effective_host = resolve_bind_host(host, allow_remote);
             let mut auto_generated_token = false;
+            let mut token_source_label: Option<String> = None;
             let resolved_token = auth_token
-                .or_else(|| std::env::var("OURANIX_AUTH_TOKEN").ok())
-                .or_else(|| std::env::var("OURANOS_AUTH_TOKEN").ok())
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
+                .inspect(|_| {
+                    token_source_label = Some("cli:--auth-token".to_string());
+                })
+                .or_else(|| {
+                    env_cfg.auth_token_with_source().map(|(t, src)| {
+                        token_source_label = Some(src);
+                        t
+                    })
+                })
                 .or_else(|| {
                     if allow_remote {
                         auto_generated_token = true;
+                        token_source_label = Some("auto-ephemeral".to_string());
                         Some(generate_ephemeral_token())
                     } else {
                         None
                     }
                 });
+            if !env_cfg.loaded_files().is_empty() {
+                let files_s = env_cfg
+                    .loaded_files()
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                eprintln!("[Ouranix] Loaded env config: {}", files_s);
+            }
+            if !auto_generated_token
+                && let (Some(tok), Some(src)) = (&resolved_token, &token_source_label)
+            {
+                eprintln!(
+                    "[Ouranix] Auth token active: {} [source: {}]",
+                    env_config::mask_token(tok),
+                    src
+                );
+            }
             let def_prof =
                 weak_mode::McpProfile::parse(Some(&profile)).unwrap_or(weak_mode::McpProfile::Full);
             weak_mode::set_default_profile(def_prof);
@@ -686,11 +802,15 @@ async fn main() {
             file,
             cmd,
         } => {
+            let port = if cli_arg_explicit("port") {
+                port
+            } else {
+                env_cfg.get_u16("OURANIX_TCP_PORT").unwrap_or(port)
+            };
             let tok = token
-                .or_else(|| std::env::var("OURANIX_AUTH_TOKEN").ok())
-                .or_else(|| std::env::var("OURANOS_AUTH_TOKEN").ok())
                 .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
+                .filter(|s| !s.is_empty())
+                .or_else(|| env_cfg.auth_token());
             if let Err(e) = run_tcp_cli(
                 &host,
                 port,
@@ -712,6 +832,12 @@ async fn main() {
             profile,
         } => {
             use tokio::io::AsyncReadExt;
+            let port = if cli_arg_explicit("port") {
+                port
+            } else {
+                env_cfg.get_u16("OURANIX_PORT").unwrap_or(port)
+            };
+            let auth_tok = env_cfg.auth_token();
             let mut reader = BufReader::new(tokio::io::stdin());
             let mut stdout = tokio::io::stdout();
             let mut qparts: Vec<String> = Vec::new();
@@ -773,7 +899,15 @@ async fn main() {
                     (trimmed.to_string(), false)
                 };
 
-                let resp_str = match post_local_mcp(&host, port, &path, &payload).await {
+                let resp_str = match post_local_mcp(
+                    &host,
+                    port,
+                    &path,
+                    &payload,
+                    auth_tok.as_deref(),
+                )
+                .await
+                {
                     Ok(body) => body,
                     Err(e) => {
                         // Never silently hang on connection refused: return JSON-RPC error if request has an `id`!
@@ -813,11 +947,73 @@ async fn main() {
                 }
             }
         }
+        Commands::Connect {
+            agent,
+            skills,
+            host,
+            port,
+            world,
+            auth_token,
+            save_token,
+            dry_run,
+        } => {
+            let port = if cli_arg_explicit("port") {
+                port
+            } else {
+                env_cfg.get_u16("OURANIX_PORT").unwrap_or(port)
+            };
+            let explicit_tok = auth_token
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let (resolved_tok, tok_source) = if let Some(t) = explicit_tok {
+                if save_token && !dry_run {
+                    match env_config::save_auth_token_to_configs(&root, &t) {
+                        Ok(saved_path) => {
+                            println!(
+                                "[OK] Saved persistent OURANIX_AUTH_TOKEN ({}) -> {}",
+                                env_config::mask_token(&t),
+                                saved_path.display()
+                            );
+                        }
+                        Err(e) => {
+                            eprintln!("[Ouranix connect] Failed to save token: {e}");
+                            std::process::exit(1);
+                        }
+                    }
+                }
+                (Some(t), Some("cli:--auth-token".to_string()))
+            } else if let Some((t, src)) = env_cfg.auth_token_with_source() {
+                (Some(t), Some(src))
+            } else {
+                (None, None)
+            };
+            let opts = connect::ConnectOptions {
+                version: env!("CARGO_PKG_VERSION").to_string(),
+                host,
+                port,
+                world,
+                auth_token: resolved_tok,
+                auth_token_source: tok_source,
+                preset_agent: agent,
+                preset_install_skills: skills,
+                data_root: root.clone(),
+                dry_run,
+            };
+            if let Err(e) = connect::run_connect_cli(&opts) {
+                eprintln!("[Ouranix connect] {}", e);
+                std::process::exit(1);
+            }
+        }
         Commands::Setup {
             client,
             port,
             world,
         } => {
+            let port = if cli_arg_explicit("port") {
+                port
+            } else {
+                env_cfg.get_u16("OURANIX_PORT").unwrap_or(port)
+            };
             print_setup(&client, port, world.as_deref());
         }
         Commands::Audit {
@@ -1459,14 +1655,26 @@ fn decode_http_chunked(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-async fn post_local_mcp(host: &str, port: u16, path: &str, body: &str) -> std::io::Result<String> {
+async fn post_local_mcp(
+    host: &str,
+    port: u16,
+    path: &str,
+    body: &str,
+    auth_token: Option<&str>,
+) -> std::io::Result<String> {
     use tokio::io::AsyncReadExt;
     let mut stream = tokio::net::TcpStream::connect((host, port)).await?;
+    let auth_hdr = auth_token
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| format!("Authorization: Bearer {t}\r\n"))
+        .unwrap_or_default();
     let req = format!(
-        "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "POST {} HTTP/1.1\r\nHost: {}:{}\r\n{}Content-Type: application/json\r\nAccept: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         path,
         host,
         port,
+        auth_hdr,
         body.len(),
         body
     );

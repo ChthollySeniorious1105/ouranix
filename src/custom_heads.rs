@@ -2012,6 +2012,7 @@ mod tests {
                 custom_name: Some("皇家盾徽".to_string()),
                 skull: Some(profile.clone()),
                 align_items_to_bottom: false,
+                copycat: None,
             },
         );
         world.set_block_entity(
@@ -2029,6 +2030,7 @@ mod tests {
                 custom_name: None,
                 skull: Some(profile.clone()),
                 align_items_to_bottom: false,
+                copycat: None,
             },
         );
 

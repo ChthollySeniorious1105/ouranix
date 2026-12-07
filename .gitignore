@@ -1,5 +1,6 @@
 # Build artifacts & prebuilt binaries (prebuilt releases are NOT tracked in this source repo)
 /target/
+/fuzz/target/
 /release/
 *.exe
 *.dll
@@ -22,9 +23,15 @@ assets/.atlas_diag.json
 /resourcepacks/
 ouranix_config.json
 ouranos_config.json
+.env
+.env.local
+.env.*.local
+configs/ouranix.env
+configs/.env
 audit.jsonl
 audit.jsonl.*
 *.ouranix
+!examples/*.ouranix
 *.ouranos
 
 # Optional Node/Vite development tooling and isolated dev data

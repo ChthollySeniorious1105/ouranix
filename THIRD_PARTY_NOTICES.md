@@ -38,12 +38,13 @@ THE SOFTWARE.
 
 ---
 
-## 2. Direct Rust Dependencies (16 crates)
+## 2. Direct Rust Dependencies (19 crates)
 
 | Crate | Version | License (SPDX) | Repository |
 | :--- | :--- | :--- | :--- |
 | `axum` | `0.8.9` | `MIT` | https://github.com/tokio-rs/axum |
 | `base64` | `0.22.1` | `MIT OR Apache-2.0` | https://github.com/marshallpierce/rust-base64 |
+| `base64` | `0.23.1` | `MIT OR Apache-2.0` | https://github.com/marshallpierce/rust-base64 |
 | `bytemuck` | `1.25.2` | `Zlib OR Apache-2.0 OR MIT` | https://github.com/Lokathor/bytemuck |
 | `clap` | `4.6.10` | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
 | `flate2` | `1.1.11` | `MIT OR Apache-2.0` | https://github.com/rust-lang/flate2-rs |
@@ -53,28 +54,31 @@ THE SOFTWARE.
 | `pollster` | `1.0.3` | `MIT OR Apache-2.0` | https://github.com/zesterer/pollster |
 | `rayon` | `1.12.0` | `MIT OR Apache-2.0` | https://github.com/rayon-rs/rayon |
 | `rhai` | `1.27.0` | `MIT OR Apache-2.0` | https://github.com/rhaiscript/rhai |
+| `rustls` | `0.23.48` | `Apache-2.0 OR ISC OR MIT` | https://github.com/rustls/rustls |
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_json` | `1.0.154` | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
 | `tokio` | `1.54.1` | `MIT` | https://github.com/tokio-rs/tokio |
+| `ureq` | `3.6.0` | `MIT OR Apache-2.0` | https://github.com/algesten/ureq |
 | `wgpu` | `24.0.5` | `MIT OR Apache-2.0` | https://github.com/gfx-rs/wgpu |
 | `zip` | `2.6.1` | `MIT` | https://github.com/zip-rs/zip2.git |
 
 ---
 
-## 3. Full Transitive Rust Crate Inventory (240 crates from `Cargo.lock`)
+## 3. Full Transitive Rust Crate Inventory (257 crates from `Cargo.lock`)
 
 ### License Summary
 
 | SPDX License Expression | Crate Count |
 | :--- | ---: |
-| `MIT OR Apache-2.0` | 146 |
+| `MIT OR Apache-2.0` | 156 |
 | `MIT` | 37 |
-| `Apache-2.0 OR MIT` | 9 |
+| `Apache-2.0 OR MIT` | 10 |
 | `MIT/Apache-2.0` | 8 |
 | `Apache-2.0` | 7 |
 | `Unlicense OR MIT` | 4 |
 | `MIT OR Apache-2.0 OR Zlib` | 4 |
 | `Zlib` | 3 |
+| `ISC` | 3 |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 3 |
 | `Zlib OR Apache-2.0 OR MIT` | 2 |
 | `CC0-1.0` | 2 |
@@ -83,15 +87,18 @@ THE SOFTWARE.
 | `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | 2 |
 | `BSD-2-Clause OR Apache-2.0 OR MIT` | 2 |
 | `0BSD OR MIT OR Apache-2.0` | 1 |
-| `ISC` | 1 |
 | `MIT AND BSD-3-Clause` | 1 |
+| `Apache-2.0 AND ISC` | 1 |
 | `Apache-2.0/MIT` | 1 |
+| `Apache-2.0 OR ISC OR MIT` | 1 |
 | `Apache-2.0 OR BSL-1.0` | 1 |
 | `MPL-2.0+` | 1 |
+| `BSD-3-Clause` | 1 |
 | `(MIT OR Apache-2.0) AND Unicode-3.0` | 1 |
+| `CDLA-Permissive-2.0` | 1 |
 
 <details>
-<summary>Complete list of all 240 resolved Rust crates</summary>
+<summary>Complete list of all 257 resolved Rust crates</summary>
 
 | Crate | Version | License | Source |
 | :--- | :--- | :--- | :--- |
@@ -111,6 +118,7 @@ THE SOFTWARE.
 | `axum` | `0.8.9` | `MIT` | https://github.com/tokio-rs/axum |
 | `axum-core` | `0.5.6` | `MIT` | https://github.com/tokio-rs/axum |
 | `base64` | `0.22.1` | `MIT OR Apache-2.0` | https://github.com/marshallpierce/rust-base64 |
+| `base64` | `0.23.1` | `MIT OR Apache-2.0` | https://github.com/marshallpierce/rust-base64 |
 | `bit-set` | `0.8.0` | `Apache-2.0 OR MIT` | https://github.com/contain-rs/bit-set |
 | `bit-vec` | `0.8.0` | `Apache-2.0 OR MIT` | https://github.com/contain-rs/bit-vec |
 | `bitflags` | `1.3.2` | `MIT/Apache-2.0` | https://github.com/bitflags/bitflags |
@@ -123,6 +131,7 @@ THE SOFTWARE.
 | `byteorder-lite` | `0.1.0` | `Unlicense OR MIT` | https://github.com/image-rs/byteorder-lite |
 | `bytes` | `1.12.2` | `MIT` | https://github.com/tokio-rs/bytes |
 | `castaway` | `0.2.4` | `MIT` | https://github.com/sagebind/castaway |
+| `cc` | `1.13.0` | `MIT OR Apache-2.0` | https://github.com/rust-lang/cc-rs |
 | `cfg-if` | `1.0.5` | `MIT OR Apache-2.0` | https://github.com/rust-lang/cfg-if |
 | `cfg_aliases` | `0.2.2` | `MIT` | https://github.com/katharostech/cfg_aliases |
 | `clap` | `4.6.10` | `MIT OR Apache-2.0` | https://github.com/clap-rs/clap |
@@ -151,6 +160,7 @@ THE SOFTWARE.
 | `either` | `1.19.0` | `MIT OR Apache-2.0` | https://github.com/rayon-rs/either |
 | `equivalent` | `1.0.3` | `Apache-2.0 OR MIT` | https://github.com/indexmap-rs/equivalent |
 | `fdeflate` | `0.3.7` | `MIT OR Apache-2.0` | https://github.com/image-rs/fdeflate |
+| `find-msvc-tools` | `0.1.17` | `MIT OR Apache-2.0` | https://github.com/rust-lang/cc-rs |
 | `flate2` | `1.1.11` | `MIT OR Apache-2.0` | https://github.com/rust-lang/flate2-rs |
 | `foldhash` | `0.1.5` | `Zlib` | https://github.com/orlp/foldhash |
 | `foreign-types` | `0.5.0` | `MIT/Apache-2.0` | https://github.com/sfackler/foreign-types |
@@ -163,6 +173,7 @@ THE SOFTWARE.
 | `futures-task` | `0.3.34` | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
 | `futures-util` | `0.3.34` | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
 | `generic-array` | `0.14.7` | `MIT` | https://github.com/fizyk20/generic-array.git |
+| `getrandom` | `0.2.17` | `MIT OR Apache-2.0` | https://github.com/rust-random/getrandom |
 | `getrandom` | `0.3.4` | `MIT OR Apache-2.0` | https://github.com/rust-random/getrandom |
 | `getrandom` | `0.4.3` | `MIT OR Apache-2.0` | https://github.com/rust-random/getrandom |
 | `gl_generator` | `0.14.0` | `Apache-2.0` | https://github.com/brendanzab/gl-rs/ |
@@ -246,7 +257,11 @@ THE SOFTWARE.
 | `renderdoc-sys` | `1.1.0` | `MIT OR Apache-2.0` | https://github.com/ebkalderon/renderdoc-rs |
 | `rhai` | `1.27.0` | `MIT OR Apache-2.0` | https://github.com/rhaiscript/rhai |
 | `rhai_codegen` | `3.3.0` | `MIT OR Apache-2.0` | https://github.com/rhaiscript/rhai |
+| `ring` | `0.17.14` | `Apache-2.0 AND ISC` | https://github.com/briansmith/ring |
 | `rustc-hash` | `1.1.0` | `Apache-2.0/MIT` | https://github.com/rust-lang-nursery/rustc-hash |
+| `rustls` | `0.23.48` | `Apache-2.0 OR ISC OR MIT` | https://github.com/rustls/rustls |
+| `rustls-pki-types` | `1.16.0` | `MIT OR Apache-2.0` | https://github.com/rustls/pki-types |
+| `rustls-webpki` | `0.103.17` | `ISC` | https://github.com/rustls/webpki |
 | `rustversion` | `1.0.23` | `MIT OR Apache-2.0` | https://github.com/dtolnay/rustversion |
 | `ryu` | `1.0.23` | `Apache-2.0 OR BSL-1.0` | https://github.com/dtolnay/ryu |
 | `scopeguard` | `1.2.0` | `MIT OR Apache-2.0` | https://github.com/bluss/scopeguard |
@@ -257,6 +272,7 @@ THE SOFTWARE.
 | `serde_path_to_error` | `0.1.20` | `MIT OR Apache-2.0` | https://github.com/dtolnay/path-to-error |
 | `serde_urlencoded` | `0.7.1` | `MIT/Apache-2.0` | https://github.com/nox/serde_urlencoded |
 | `sha1` | `0.10.7` | `MIT OR Apache-2.0` | https://github.com/RustCrypto/hashes |
+| `shlex` | `2.0.1` | `MIT OR Apache-2.0` | https://github.com/comex/rust-shlex |
 | `simd-adler32` | `0.3.10` | `MIT` | https://github.com/mcountryman/simd-adler32 |
 | `slab` | `0.4.12` | `MIT` | https://github.com/tokio-rs/slab |
 | `slotmap` | `1.1.1` | `Zlib` | https://github.com/orlp/slotmap |
@@ -269,6 +285,7 @@ THE SOFTWARE.
 | `strsim` | `0.11.1` | `MIT` | https://github.com/rapidfuzz/strsim-rs |
 | `strum` | `0.26.3` | `MIT` | https://github.com/Peternator7/strum |
 | `strum_macros` | `0.26.4` | `MIT` | https://github.com/Peternator7/strum |
+| `subtle` | `2.6.1` | `BSD-3-Clause` | https://github.com/dalek-cryptography/subtle |
 | `syn` | `2.0.119` | `MIT OR Apache-2.0` | https://github.com/dtolnay/syn |
 | `syn` | `3.0.10` | `MIT OR Apache-2.0` | https://github.com/dtolnay/syn |
 | `sync_wrapper` | `1.0.2` | `Apache-2.0` | https://github.com/Actyx/sync_wrapper |
@@ -292,6 +309,10 @@ THE SOFTWARE.
 | `unicode-ident` | `1.0.27` | `(MIT OR Apache-2.0) AND Unicode-3.0` | https://github.com/dtolnay/unicode-ident |
 | `unicode-width` | `0.1.14` | `MIT OR Apache-2.0` | https://github.com/unicode-rs/unicode-width |
 | `unicode-xid` | `0.2.6` | `MIT OR Apache-2.0` | https://github.com/unicode-rs/unicode-xid |
+| `untrusted` | `0.9.0` | `ISC` | https://github.com/briansmith/untrusted |
+| `ureq` | `3.6.0` | `MIT OR Apache-2.0` | https://github.com/algesten/ureq |
+| `ureq-proto` | `0.7.2` | `MIT OR Apache-2.0` | https://github.com/algesten/ureq-proto |
+| `utf8-zero` | `0.8.1` | `MIT OR Apache-2.0` | https://github.com/algesten/utf8-zero |
 | `utf8parse` | `0.2.2` | `Apache-2.0 OR MIT` | https://github.com/alacritty/vte |
 | `version_check` | `0.9.5` | `MIT/Apache-2.0` | https://github.com/SergioBenitez/version_check |
 | `wasi` | `0.11.1+wasi-snapshot-preview1` | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | https://github.com/bytecodealliance/wasi |
@@ -303,6 +324,7 @@ THE SOFTWARE.
 | `wasm-bindgen-shared` | `0.2.130` | `MIT OR Apache-2.0` | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared |
 | `web-sys` | `0.3.107` | `MIT OR Apache-2.0` | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys |
 | `web-time` | `1.1.0` | `MIT OR Apache-2.0` | https://github.com/daxpedda/web-time |
+| `webpki-roots` | `1.0.12` | `CDLA-Permissive-2.0` | https://github.com/rustls/webpki-roots |
 | `wgpu` | `24.0.5` | `MIT OR Apache-2.0` | https://github.com/gfx-rs/wgpu |
 | `wgpu-core` | `24.0.5` | `MIT OR Apache-2.0` | https://github.com/gfx-rs/wgpu |
 | `wgpu-hal` | `24.0.4` | `MIT OR Apache-2.0` | https://github.com/gfx-rs/wgpu |
@@ -315,6 +337,7 @@ THE SOFTWARE.
 | `windows-link` | `0.2.1` | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `windows-result` | `0.2.0` | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `windows-strings` | `0.1.0` | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
+| `windows-sys` | `0.52.0` | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `windows-sys` | `0.61.2` | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `windows-targets` | `0.52.6` | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `windows_aarch64_gnullvm` | `0.52.6` | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
@@ -329,6 +352,7 @@ THE SOFTWARE.
 | `xml-rs` | `0.8.29` | `MIT` | https://github.com/kornelski/xml-rs |
 | `zerocopy` | `0.8.65` | `BSD-2-Clause OR Apache-2.0 OR MIT` | https://github.com/google/zerocopy |
 | `zerocopy-derive` | `0.8.65` | `BSD-2-Clause OR Apache-2.0 OR MIT` | https://github.com/google/zerocopy |
+| `zeroize` | `1.9.2` | `Apache-2.0 OR MIT` | https://github.com/RustCrypto/utils |
 | `zip` | `2.6.1` | `MIT` | https://github.com/zip-rs/zip2.git |
 | `zlib-rs` | `0.6.9` | `Zlib` | https://github.com/trifectatechfoundation/zlib-rs |
 | `zmij` | `1.0.23` | `MIT` | https://github.com/dtolnay/zmij |

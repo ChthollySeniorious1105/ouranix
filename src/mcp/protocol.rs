@@ -281,19 +281,19 @@ impl McpDomainFilter {
             "ouranix_sculpt_terrain"
             | "ouranix_erode_terrain"
             | "ouranix_terrain_brush"
-            | "ouranix_set_biome"
             | "ouranix_sky_island"
             | "ouranix_scatter_forest" => &["terrain"],
+            "ouranix_set_biome" => &["terrain", "paint"],
             "ouranix_query_surface" | "ouranix_survey_map" => &["terrain", "audit"],
             "ouranix_fill_box"
-            | "ouranix_set_blocks"
             | "ouranix_build_structure"
             | "ouranix_build_blueprint"
-            | "ouranix_replace_blocks"
             | "ouranix_build_rotated"
-            | "ouranix_set_block_entity"
-            | "ouranix_build_mapart"
             | "ouranix_apply_voxel_bin" => &["build"],
+            "ouranix_set_blocks"
+            | "ouranix_replace_blocks"
+            | "ouranix_set_block_entity"
+            | "ouranix_build_mapart" => &["build", "paint"],
             "ouranix_resolve_world" => &["build", "audit"],
             "ouranix_sculpt_curve" | "ouranix_eval_sculpt" => &["sculpt", "build"],
             "ouranix_template" => &["template"],
@@ -464,6 +464,7 @@ pub async fn handle_mcp_jsonrpc_with_options(
     }
 
     let is_weak = profile == crate::weak_mode::McpProfile::Weak;
+    let is_progressive = profile == crate::weak_mode::McpProfile::Progressive;
     let result = match method {
         "initialize" => {
             let req_ver = req
@@ -473,11 +474,13 @@ pub async fn handle_mcp_jsonrpc_with_options(
             let negotiated = negotiate_protocol_version(req_ver);
             let instr: &str = if is_weak {
                 crate::weak_mode::weak_server_instructions()
+            } else if is_progressive {
+                crate::weak_mode::progressive_server_instructions()
             } else {
                 concat!(
                     "Ouranix v",
                     env!("CARGO_PKG_VERSION"),
-                    " (Windows/Linux/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 49 MCP tools (use `?domains=world,build,camera,export` to prune schemas; `?profile=weak` for 14-tool guided mode). ",
+                    " (Windows/Linux/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 49 MCP tools (use `?profile=progressive` for 12 core + on-demand discovery; `?domains=world,build,camera,export` to prune schemas; `?profile=weak` for 14-tool guided mode; pass `compact: true` for minimal JSON receipts). ",
                     "Targets MC 1.20.1/1.21.1/1.21.11/26.3 and exports `.litematic` (v6/v7), `.schem`, `.schematic`, `.mca` (incl. in-place `patch_world_dir`), `.glb`, and HTML blueprints. ",
                     "Offline renderer (`ouranix_capture_camera`): GPU wgpu + CPU fallback (`vanilla`/`standard`/`cinematic`), posters, orbit/timelapse MP4. ",
                     "Strictly opt-in only (never use unless explicitly requested): Display Entities (`ouranix_spawn_display_entities`), Custom Player Heads (`ouranix_set_block_entity`), and AI-painted Resource Packs (`ouranix_import_mod`)."
@@ -507,6 +510,8 @@ pub async fn handle_mcp_jsonrpc_with_options(
         "tools/list" => {
             let base = if is_weak {
                 crate::weak_mode::weak_tools_manifest()
+            } else if is_progressive {
+                progressive_tools_manifest()
             } else {
                 tools_manifest()
             };
@@ -1071,13 +1076,38 @@ pub async fn execute_tool_with_profile(
     let t0 = std::time::Instant::now();
     let canon = canonical_tool_name(tool);
     let tool = canon.as_ref();
-    let profile_str = match profile {
-        crate::weak_mode::McpProfile::Full => "full",
-        crate::weak_mode::McpProfile::Weak => "weak",
-    };
+    let profile_str = profile.as_str();
+    let wants_compact = args
+        .get("compact")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
 
-    if profile == crate::weak_mode::McpProfile::Full {
-        let res = execute_tool_core(state.clone(), tool, args, query_world).await;
+    // Progressive on-demand schema discovery meta-tool (available in `progressive` and `full`)
+    if tool == "ouranix_discover_tools" {
+        let mut res = Ok(execute_discover_tools(args));
+        if wants_compact && let Ok(ref mut v) = res {
+            apply_compact_projection(tool, v);
+        }
+        record_mcp_audit(
+            &state,
+            McpAuditCtx {
+                tool,
+                args,
+                query_world,
+                profile: profile_str,
+                blocked_by_gate: false,
+            },
+            t0,
+            &res,
+        );
+        return res;
+    }
+
+    if profile != crate::weak_mode::McpProfile::Weak {
+        let mut res = execute_tool_core(state.clone(), tool, args, query_world).await;
+        if wants_compact && let Ok(ref mut v) = res {
+            apply_compact_projection(tool, v);
+        }
         record_mcp_audit(
             &state,
             McpAuditCtx {
@@ -1159,6 +1189,9 @@ pub async fn execute_tool_with_profile(
             state.weak_ledger.attach_coach(&w, &wf.id, tool, &mut res);
         }
     }
+    if wants_compact {
+        apply_compact_projection(tool, &mut res);
+    }
     let out = Ok(res);
     record_mcp_audit(
         &state,
@@ -1185,6 +1218,19 @@ pub async fn execute_tool(
     let canon = canonical_tool_name(tool);
     let tool = canon.as_ref();
     let res = execute_tool_core(state.clone(), tool, args, query_world).await;
+    let res = match res {
+        Ok(mut v) => {
+            if args
+                .get("compact")
+                .and_then(|c| c.as_bool())
+                .unwrap_or(false)
+            {
+                apply_compact_projection(tool, &mut v);
+            }
+            Ok(v)
+        }
+        Err(e) => Err(e),
+    };
     record_mcp_audit(
         &state,
         McpAuditCtx {
@@ -1198,6 +1244,335 @@ pub async fn execute_tool(
         &res,
     );
     res
+}
+
+const PROGRESSIVE_CORE_TOOLS: &[&str] = &[
+    "ouranix_world_info",
+    "ouranix_new_world",
+    "ouranix_sculpt_terrain",
+    "ouranix_build_structure",
+    "ouranix_set_blocks",
+    "ouranix_replace_blocks",
+    "ouranix_eval_sculpt",
+    "ouranix_resolve_world",
+    "ouranix_inspect_region",
+    "ouranix_capture_camera",
+    "ouranix_export_world",
+    "ouranix_undo",
+];
+
+fn slim_tool_schema(tool_entry: &Value) -> Value {
+    let name = tool_entry
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let raw_desc = tool_entry
+        .get("description")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let short_desc: String = if raw_desc.chars().count() > 180 {
+        let mut s: String = raw_desc.chars().take(177).collect();
+        s.push_str("...");
+        s
+    } else {
+        raw_desc.to_string()
+    };
+
+    let mut slim_props = serde_json::Map::new();
+    let required = tool_entry
+        .get("inputSchema")
+        .and_then(|s| s.get("required"))
+        .cloned()
+        .unwrap_or_else(|| json!([]));
+    if let Some(props) = tool_entry
+        .get("inputSchema")
+        .and_then(|s| s.get("properties"))
+        .and_then(|p| p.as_object())
+    {
+        for (k, v) in props {
+            let mut p = serde_json::Map::new();
+            if let Some(t) = v.get("type") {
+                p.insert("type".to_string(), t.clone());
+            }
+            if let Some(en) = v.get("enum")
+                && en.as_array().map(|a| a.len() <= 16).unwrap_or(false)
+            {
+                p.insert("enum".to_string(), en.clone());
+            }
+            if let Some(def) = v.get("default") {
+                p.insert("default".to_string(), def.clone());
+            }
+            slim_props.insert(k.clone(), Value::Object(p));
+        }
+    }
+    slim_props
+        .entry("compact".to_string())
+        .or_insert_with(|| json!({ "type": "boolean", "default": false }));
+    json!({
+        "name": name,
+        "description": short_desc,
+        "inputSchema": {
+            "type": "object",
+            "required": required,
+            "properties": slim_props,
+            "additionalProperties": true
+        }
+    })
+}
+
+/// Curated `?profile=progressive` manifest: 12 high-frequency core tools (slimmed schemas)
+/// + 1 `ouranix_discover_tools` meta-tool (~11 KB vs ~79 KB full manifest).
+pub fn progressive_tools_manifest() -> Value {
+    let full = tools_manifest();
+    let mut out: Vec<Value> = Vec::with_capacity(PROGRESSIVE_CORE_TOOLS.len() + 1);
+    if let Some(arr) = full.as_array() {
+        for &core_name in PROGRESSIVE_CORE_TOOLS {
+            if let Some(entry) = arr
+                .iter()
+                .find(|t| t.get("name").and_then(|v| v.as_str()) == Some(core_name))
+            {
+                out.push(slim_tool_schema(entry));
+            }
+        }
+    }
+    out.push(json!({
+        "name": "ouranix_discover_tools",
+        "description": "Progressive tool discovery: expand full inputSchemas on demand by domain (`world`, `terrain`, `build`, `paint`, `sculpt`, `audit`, `camera`, `mods`, `export`, `template`, `display`, `collab`, `all`), keyword `query`, or exact `tools` list. Call with no arguments to list all domains and tool names.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "domain": {
+                    "type": "string",
+                    "description": "Single domain or comma-separated domains (e.g. `mods`, `terrain,paint`, `export`, `all`)"
+                },
+                "query": {
+                    "type": "string",
+                    "description": "Case-insensitive keyword matched against tool name and description"
+                },
+                "tools": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Exact tool name(s) whose full schema should be returned"
+                },
+                "compact_schema": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, return slimmed property schemas instead of full verbose descriptions"
+                },
+                "compact": {
+                    "type": "boolean",
+                    "default": false
+                }
+            }
+        }
+    }));
+    Value::Array(out)
+}
+
+fn execute_discover_tools(args: &Value) -> Value {
+    let full = tools_manifest();
+    let arr = full.as_array().cloned().unwrap_or_default();
+    let domain_arg = args
+        .get("domain")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let query_arg = args
+        .get("query")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty());
+    let exact_tools: Vec<String> = args
+        .get("tools")
+        .and_then(|v| v.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str())
+                .map(|s| canonical_tool_name(s.trim()).into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    let compact_schema = args
+        .get("compact_schema")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+
+    if domain_arg.is_none() && query_arg.is_none() && exact_tools.is_empty() {
+        let mut by_domain: std::collections::BTreeMap<String, Vec<String>> =
+            std::collections::BTreeMap::new();
+        for t in &arr {
+            let name = t.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            for &dom in McpDomainFilter::tool_domains(name) {
+                by_domain
+                    .entry(dom.to_string())
+                    .or_default()
+                    .push(name.to_string());
+            }
+        }
+        let payload = json!({
+            "ok": true,
+            "total_tools": arr.len(),
+            "core_tools_loaded": PROGRESSIVE_CORE_TOOLS,
+            "domains": by_domain,
+            "hint": "Call ouranix_discover_tools(domain='mods') or query='roof' to expand full inputSchemas. All 49 tools are callable directly even before discovery. Pass compact=true on any tool call for compact receipts."
+        });
+        return json!({
+            "content": [{
+                "type": "text",
+                "text": serde_json::to_string_pretty(&payload).unwrap_or_default()
+            }]
+        });
+    }
+
+    let wanted_domains: Vec<String> = domain_arg
+        .map(|s| {
+            s.split(',')
+                .map(McpDomainFilter::normalize_domain_token)
+                .filter(|t| !t.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let want_all = wanted_domains.iter().any(|d| d == "all");
+
+    let mut matched: Vec<Value> = Vec::new();
+    for t in &arr {
+        let name = t.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let desc = t
+            .get("description")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let doms = McpDomainFilter::tool_domains(name);
+
+        let hit_exact = !exact_tools.is_empty() && exact_tools.iter().any(|e| e == name);
+        let hit_domain = !wanted_domains.is_empty()
+            && (want_all || wanted_domains.iter().any(|d| doms.contains(&d.as_str())));
+        let hit_query = query_arg
+            .as_ref()
+            .is_some_and(|q| name.to_ascii_lowercase().contains(q) || desc.contains(q));
+
+        if hit_exact || hit_domain || hit_query {
+            matched.push(if compact_schema {
+                slim_tool_schema(t)
+            } else {
+                t.clone()
+            });
+        }
+    }
+
+    let payload = json!({
+        "ok": true,
+        "matched_count": matched.len(),
+        "total_tools": arr.len(),
+        "tools": matched
+    });
+    json!({
+        "content": [{
+            "type": "text",
+            "text": serde_json::to_string_pretty(&payload).unwrap_or_default()
+        }]
+    })
+}
+
+fn compact_json_value(val: &Value, depth: usize) -> Value {
+    const DROP_KEYS: &[&str] = &[
+        "_hint",
+        "hint",
+        "tips",
+        "guidance",
+        "notes",
+        "palette_names",
+        "verbose_samples",
+        "raw_blocks",
+        "ascii_grid",
+        "block_counts_all",
+        "description_verbose",
+    ];
+    match val {
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in map {
+                if DROP_KEYS.contains(&k.as_str()) {
+                    continue;
+                }
+                if v.is_null() {
+                    continue;
+                }
+                if let Some(a) = v.as_array()
+                    && a.is_empty()
+                {
+                    continue;
+                }
+                if let Some(o) = v.as_object()
+                    && o.is_empty()
+                {
+                    continue;
+                }
+                let projected = if depth >= 4 {
+                    v.clone()
+                } else {
+                    compact_json_value(v, depth + 1)
+                };
+                out.insert(k.clone(), projected);
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => {
+            const MAX_ITEMS: usize = 6;
+            if items.len() <= MAX_ITEMS {
+                Value::Array(
+                    items
+                        .iter()
+                        .map(|x| compact_json_value(x, depth + 1))
+                        .collect(),
+                )
+            } else {
+                let mut trimmed: Vec<Value> = items
+                    .iter()
+                    .take(MAX_ITEMS)
+                    .map(|x| compact_json_value(x, depth + 1))
+                    .collect();
+                trimmed.push(json!({ "_truncated": true, "total": items.len() }));
+                Value::Array(trimmed)
+            }
+        }
+        Value::String(s) if s.chars().count() > 260 && depth > 0 => {
+            let mut cut: String = s.chars().take(257).collect();
+            cut.push_str("...");
+            Value::String(cut)
+        }
+        other => other.clone(),
+    }
+}
+
+/// Apply `compact: true` receipt projection to an MCP tool response in-place.
+/// Preserves image blocks untouched and shrinks JSON text payloads for minimal context usage.
+pub fn apply_compact_projection(tool: &str, resp: &mut Value) {
+    let Some(content) = resp.get_mut("content").and_then(|c| c.as_array_mut()) else {
+        return;
+    };
+    for item in content.iter_mut() {
+        if item.get("type").and_then(|v| v.as_str()) != Some("text") {
+            continue;
+        }
+        let Some(raw_text) = item.get("text").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if let Ok(parsed) = serde_json::from_str::<Value>(raw_text) {
+            let mut compact_val = compact_json_value(&parsed, 0);
+            if let Some(obj) = compact_val.as_object_mut() {
+                obj.insert("compact".to_string(), json!(true));
+                obj.entry("tool".to_string()).or_insert_with(|| json!(tool));
+            }
+            if let Ok(serialized) = serde_json::to_string(&compact_val) {
+                item["text"] = Value::String(serialized);
+            }
+        } else if raw_text.chars().count() > 360 {
+            let mut cut: String = raw_text.chars().take(357).collect();
+            cut.push_str("...");
+            item["text"] = Value::String(cut);
+        }
+    }
 }
 
 struct McpAuditCtx<'a> {
@@ -1290,8 +1665,87 @@ async fn execute_tool_core(
         }));
     }
 
+    let part_id_req = args
+        .get("part_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let is_part_write_tool = matches!(
+        tool,
+        "ouranix_build_structure"
+            | "ouranix_fill_box"
+            | "ouranix_set_blocks"
+            | "ouranix_replace_blocks"
+            | "ouranix_sculpt_terrain"
+            | "ouranix_erode_terrain"
+            | "ouranix_terrain_brush"
+            | "ouranix_sky_island"
+            | "ouranix_scatter_forest"
+            | "ouranix_eval_sculpt"
+            | "ouranix_build_rotated"
+            | "ouranix_sculpt_curve"
+            | "ouranix_build_blueprint"
+            | "ouranix_apply_voxel_bin"
+            | "ouranix_build_mapart"
+    );
+    let replace_part = args
+        .get("replace_part")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let pre_rev = if is_part_write_tool && part_id_req.is_some() {
+        let wf = state.workflows.get_or_create(arg_world, None);
+        if replace_part && let Some(pid) = part_id_req {
+            let dirty_opt = {
+                let mut w = wf.world.write();
+                if w.parts.contains_key(pid) {
+                    w.reset_named_part(pid).ok().map(|(_, _, d)| d)
+                } else {
+                    None
+                }
+            };
+            if let Some(dirty) = dirty_opt
+                && !dirty.is_empty()
+            {
+                crate::server::broadcast_workflow_dirty(
+                    &state,
+                    &wf,
+                    dirty,
+                    &format!("局部返修前重置部件 {pid}"),
+                );
+            }
+        }
+        Some((wf.clone(), wf.world.read().revision))
+    } else {
+        None
+    };
+
     match execute_tool_inner(state.clone(), tool, args, query_world).await {
         Ok(res) => {
+            if let (Some((wf, rev_before)), Some(pid)) = (pre_rev, part_id_req) {
+                let kind_str = args
+                    .get("kind")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                let mut w = wf.world.write();
+                if w.revision != rev_before {
+                    let op_short = tool.strip_prefix("ouranix_").unwrap_or(tool);
+                    if let Some(rec) = w.record_part_from_last_tx(pid, op_short, kind_str) {
+                        state.tcp_part_ledger.record_part(
+                            &wf.id,
+                            w.uid,
+                            crate::tcp_weak::PartRecordSpec {
+                                explicit_id: Some(&rec.part_id),
+                                op: op_short,
+                                kind: kind_str,
+                                bounds: rec.bounds,
+                                blocks: rec.voxel_count,
+                                revision: w.revision,
+                            },
+                        );
+                    }
+                }
+            }
             if tool == "ouranix_capture_camera" {
                 record_capture_dedup(&state, arg_world, args, &res);
             }
@@ -1422,7 +1876,7 @@ mod tests {
 
         let f_exc = McpDomainFilter::from_query(None, Some("display,mods"));
         let list_exc = handle_mcp_payload_with_options(
-            st,
+            st.clone(),
             json!({"jsonrpc":"2.0","id":9,"method":"tools/list","params":{}}),
             None,
             crate::weak_mode::McpProfile::Full,
@@ -1439,6 +1893,87 @@ mod tests {
         assert!(!exc_names.contains(&"ouranix_spawn_display_entities".to_string()));
         assert!(!exc_names.contains(&"ouranix_import_mod".to_string()));
         assert!(exc_names.contains(&"ouranix_export_world".to_string()));
+
+        // Verify `?profile=progressive` exposes 13 compact tools (12 core + discover_tools) with >70% size reduction
+        let list_full = handle_mcp_payload_with_options(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":10,"method":"tools/list","params":{}}),
+            None,
+            crate::weak_mode::McpProfile::Full,
+            &McpDomainFilter::default(),
+        )
+        .await
+        .expect("full tools/list");
+        let list_prog = handle_mcp_payload_with_options(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":11,"method":"tools/list","params":{}}),
+            None,
+            crate::weak_mode::McpProfile::Progressive,
+            &McpDomainFilter::default(),
+        )
+        .await
+        .expect("progressive tools/list");
+        let prog_tools = list_prog["result"]["tools"].as_array().unwrap();
+        assert_eq!(prog_tools.len(), 13);
+        assert!(
+            prog_tools
+                .iter()
+                .any(|t| t["name"] == "ouranix_discover_tools")
+        );
+        let full_bytes = serde_json::to_string(&list_full).unwrap().len();
+        let prog_bytes = serde_json::to_string(&list_prog).unwrap().len();
+        assert!(
+            prog_bytes * 3 < full_bytes,
+            "Progressive manifest ({prog_bytes}B) should be <1/3 of full manifest ({full_bytes}B)"
+        );
+
+        // Verify `ouranix_discover_tools(domain='mods')` expands full mod schemas on demand
+        let disc_mods = handle_mcp_payload_with_options(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"ouranix_discover_tools","arguments":{"domain":"mods"}}}),
+            None,
+            crate::weak_mode::McpProfile::Progressive,
+            &McpDomainFilter::default(),
+        )
+        .await
+        .expect("discover mods");
+        let disc_txt = disc_mods["result"]["content"][0]["text"].as_str().unwrap();
+        let disc_val: Value = serde_json::from_str(disc_txt).unwrap();
+        assert_eq!(disc_val["ok"], json!(true));
+        assert!(disc_val["matched_count"].as_u64().unwrap() >= 3);
+        assert!(disc_txt.contains("ouranix_list_mod_blocks"));
+
+        // Verify `compact: true` shrinks tool JSON receipts and tags `compact: true`
+        let full_info = handle_mcp_payload_with_options(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"ouranix_world_info","arguments":{}}}),
+            None,
+            crate::weak_mode::McpProfile::Progressive,
+            &McpDomainFilter::default(),
+        )
+        .await
+        .expect("full world_info");
+        let compact_info = handle_mcp_payload_with_options(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"ouranix_world_info","arguments":{"compact":true}}}),
+            None,
+            crate::weak_mode::McpProfile::Progressive,
+            &McpDomainFilter::default(),
+        )
+        .await
+        .expect("compact world_info");
+        let full_info_txt = full_info["result"]["content"][0]["text"].as_str().unwrap();
+        let compact_info_txt = compact_info["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap();
+        let compact_parsed: Value = serde_json::from_str(compact_info_txt).unwrap();
+        assert_eq!(compact_parsed["compact"], json!(true));
+        assert!(
+            compact_info_txt.len() < full_info_txt.len(),
+            "compact receipt ({}B) should be smaller than full ({}B)",
+            compact_info_txt.len(),
+            full_info_txt.len()
+        );
 
         // Verify CaptureDedupCache LRU eviction stays bounded <= 64 worlds (scoped per AppState!)
         let dedup = CaptureDedupCache::new();

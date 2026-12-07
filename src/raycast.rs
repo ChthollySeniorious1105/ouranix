@@ -1069,7 +1069,28 @@ pub fn render_camera_rgba_cpu_only(
                         let vis = world.palette.vis(id);
 
                         type ResolvedRayHit = (f32, u8, i8, [u8; 4], f32, [f32; 3], bool);
-                        let resolved_hit: Option<ResolvedRayHit> = if let Some(ref baked) = vis.baked_model {
+                        let live_baked_holder = if let Some(cc) = world
+                            .block_entities
+                            .get(&(ix, iy, iz))
+                            .and_then(|be| be.copycat.as_ref())
+                        {
+                            world.palette.bake_copycat_model(id, cc)
+                        } else if let Some(kind) = vis.live_mod_conn {
+                            let nb = [
+                                world.get_id(ix, iy + 1, iz),
+                                world.get_id(ix, iy - 1, iz),
+                                world.get_id(ix + 1, iy, iz),
+                                world.get_id(ix - 1, iy, iz),
+                                world.get_id(ix, iy, iz + 1),
+                                world.get_id(ix, iy, iz - 1),
+                            ];
+                            let mask = world.palette.live_mod_conn_mask(id, kind, nb);
+                            world.palette.bake_live_mod_conn(id, kind, mask)
+                        } else {
+                            None
+                        };
+                        let active_baked = live_baked_holder.as_ref().or(vis.baked_model.as_ref());
+                        let resolved_hit: Option<ResolvedRayHit> = if let Some(baked) = active_baked {
                             let local_o = [ox - ix as f32, oy - iy as f32, oz - iz as f32];
                             intersect_custom_model_cpu(world, baked, local_o, rd, cur_t.max(0.0), next_t + 1e-4).map(|ch| {
                                 (ch.t, ch.axis, ch.sgn, ch.tex, shade_from_normal_cpu(ch.nrm), ch.nrm, ch.tint)

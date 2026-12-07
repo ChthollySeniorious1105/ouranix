@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { initClientJarModal } from '/js/client_jar_modal.js';
+import { initPartsHistoryPanel } from '/js/parts_history_panel.js';
+import { initTaskWizard } from '/js/task_wizard.js';
 
 // Defense-in-depth: strip any `?token=` query parameter from address bar / history immediately.
 if (window.location.search && /(?:^|[?&])token=/.test(window.location.search)) {
@@ -3252,6 +3254,7 @@ window.closeAllStudioPanels = (except = '') => {
   if (except !== 'brush' && brushMode) toggleBrushMode(false);
   if (except !== 'pin' && pinMode) togglePinMode(false);
   if (except !== 'clip' && clipOpen) toggleClipDock(false);
+  if (except !== 'parts' && partsHistoryCtl?.isOpen()) partsHistoryCtl.togglePartsDock(false);
   if (except !== 'rp' && rpOpen) toggleRpCard(false);
   if (except !== 'import' && importOpen) toggleImportCard(false);
   if (except !== 'mapart' && mapartOpen) toggleMapartCard(false);
@@ -5956,6 +5959,33 @@ const { checkClientJarFallback } = initClientJarModal({
   showToast,
   parseJsonSafe,
   reloadAtlasTexture,
+});
+
+const partsHistoryCtl = initPartsHistoryPanel({
+  THREE,
+  scene,
+  camera,
+  controls,
+  sharedUniforms,
+  matShadowDepth,
+  matOpaque,
+  getViewingWorldId: () => viewingWorldId,
+  showToast,
+  parseJsonSafe,
+  applyClipUniforms: window.applyClipUniforms,
+  closeAllStudioPanels: window.closeAllStudioPanels,
+  syncOrbitRailActive,
+  refreshWorldAfterMutation: () => {
+    if (typeof loadInitialChunks === 'function') loadInitialChunks();
+  },
+});
+
+initTaskWizard({
+  showToast,
+  openStudioAction: (actionName) => {
+    const fn = window[actionName];
+    if (typeof fn === 'function') fn();
+  },
 });
 
 window.applyDeTagPreset = (el) => {

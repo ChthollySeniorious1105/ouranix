@@ -117,6 +117,12 @@ pub struct UndoArgs {
     pub label: Option<String>,
     #[serde(default)]
     pub steps: Option<u64>,
+    #[serde(default)]
+    pub part_id: Option<String>,
+    #[serde(default)]
+    pub action: Option<String>,
+    #[serde(default, alias = "rollback_to")]
+    pub history_depth: Option<usize>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1119,6 +1125,7 @@ mod tests {
                 custom_name: None,
                 skull: None,
                 align_items_to_bottom: true,
+                copycat: None,
             },
         );
         let mesh_items = crate::mesher::mesh_chunk_binary(&w, 0, 0);

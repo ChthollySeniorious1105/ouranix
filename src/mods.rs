@@ -82,9 +82,9 @@ pub struct RegisteredCustomHead {
     pub hat_masks: Option<[u64; 6]>,
 }
 
-const MOD_CACHE_SCHEMA_VERSION: u32 = 1;
-const MOD_CACHE_INDEX_FILE: &str = ".ouranix_mod_cache_v1.json";
-const MOD_CACHE_TILES_FILE: &str = ".ouranix_mod_tiles_v1.bin";
+const MOD_CACHE_SCHEMA_VERSION: u32 = 2;
+const MOD_CACHE_INDEX_FILE: &str = ".ouranix_mod_cache_v2.json";
+const MOD_CACHE_TILES_FILE: &str = ".ouranix_mod_tiles_v2.bin";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct ModJarFingerprint {
@@ -2072,7 +2072,17 @@ impl ModRegistry {
                 match mval.get("parent").and_then(|x| x.as_str()) {
                     Some(par) => {
                         parents.push(par.to_string());
-                        let (pns, pp) = normalize_res_loc(par, start_ns);
+                        let par_tr = par.trim();
+                        let (pns, pp) = if par_tr.contains(':') {
+                            normalize_res_loc(par_tr, start_ns)
+                        } else {
+                            let mod_cand = format!("{}:{}", start_ns, par_tr.to_lowercase());
+                            if model_files.contains_key(&mod_cand) {
+                                (start_ns.to_lowercase(), par_tr.to_lowercase())
+                            } else {
+                                ("minecraft".to_string(), par_tr.to_lowercase())
+                            }
+                        };
                         if pns == "minecraft" {
                             break;
                         }
@@ -2158,13 +2168,31 @@ impl ModRegistry {
                 } else {
                     unsupported_syntax_notes.push(format!("{} (invalid blockstate JSON)", full_id));
                 }
-                let (props, model_ref) = bs_val
+                let (mut props, mut model_ref) = bs_val
                     .as_ref()
                     .map(|v| parse_blockstate_json(v, ns))
                     .unwrap_or_default();
-                let bs_plan = bs_val
+                let mut bs_plan = bs_val
                     .as_ref()
                     .and_then(|v| crate::mod_models::parse_blockstate_plan(v, ns));
+                if let Some(ref mut plan) = bs_plan {
+                    crate::mod_models::augment_dynamic_pipe_plan(
+                        ns,
+                        local,
+                        &mut props,
+                        plan,
+                        &model_files,
+                    );
+                    if let Some(copycat_ref) = crate::mod_models::augment_copycat_plan(
+                        ns,
+                        local,
+                        &mut props,
+                        plan,
+                        &model_files,
+                    ) {
+                        model_ref = Some(copycat_ref);
+                    }
+                }
                 let raw_models: Vec<Option<crate::mod_models::RawModel>> = match &bs_plan {
                     Some(plan) => plan
                         .model_locs
@@ -2360,7 +2388,11 @@ impl ModRegistry {
                 || short.contains("grate")
                 || short.contains("vine")
                 || short.contains("flower")
-                || short.contains("sapling");
+                || short.contains("sapling")
+                || short.contains("rail")
+                || short.contains("torch")
+                || short == "grass"
+                || short == "short_grass";
             if let Some(&(t, s, _, rgb)) = vanilla_tiles.get(short) {
                 return Some((s.max(t), rgb, is_cut, is_semi));
             }
@@ -2379,9 +2411,34 @@ impl ModRegistry {
             if let Some(stem) = short
                 .strip_suffix("_side")
                 .or_else(|| short.strip_suffix("_front"))
+                .or_else(|| short.strip_suffix("_on"))
+                .or_else(|| short.strip_suffix("_off"))
                 && let Some(&(_, s, _, rgb)) = vanilla_tiles.get(stem)
             {
                 return Some((s, rgb, is_cut, is_semi));
+            }
+            // Common MC 1.20.1 / sub-part vanilla texture aliases referenced by Create, Yuushya, etc.
+            let alias: Option<&str> = match short {
+                "grass" => Some("short_grass"),
+                "glass_pane_top" => Some("glass"),
+                "redstone_torch_off" => Some("redstone_torch"),
+                "campfire_fire" | "campfire_log_lit" => Some("campfire"),
+                "piston_side" | "piston_bottom" | "piston_inner" => Some("cobblestone"),
+                "piston_top" | "piston_top_sticky" => Some("oak_planks"),
+                "stonecutter_bottom" | "stonecutter_side" | "stonecutter_top"
+                | "stonecutter_saw" => Some("smooth_stone"),
+                "rail" | "powered_rail" | "powered_rail_on" | "activator_rail"
+                | "activator_rail_on" | "detector_rail" | "detector_rail_on" => Some("iron_bars"),
+                "anvil_top" => Some("anvil"),
+                s if s.starts_with("wheat_stage") => Some("hay_block"),
+                s if s.ends_with("_stained_glass_pane_top") => s.strip_suffix("_pane_top"),
+                s if s.starts_with("campfire_") => Some("oak_log"),
+                _ => None,
+            };
+            if let Some(al) = alias
+                && let Some(&(t, s, _, rgb)) = vanilla_tiles.get(al)
+            {
+                return Some((s.max(t), rgb, is_cut, is_semi));
             }
             None
         };
@@ -2418,6 +2475,15 @@ impl ModRegistry {
                     if let Some(mc_rest) = tk.strip_prefix("minecraft:")
                         && let Some((t, rgb, cut, semi)) =
                             resolve_vanilla_tex(vanilla_tiles, mc_rest)
+                    {
+                        return (t, rgb, cut, semi, false);
+                    }
+                    // Unprefixed vanilla texture refs inside mod JSONs (e.g. `"block/iron_bars"`, `"block/red_concrete"`)
+                    // get normalized with the mod's namespace when the mod JAR doesn't override them: fall back to vanilla!
+                    if let Some((_, mod_rest)) = tk.split_once(':')
+                        && (mod_rest.starts_with("block/") || mod_rest.starts_with("blocks/"))
+                        && let Some((t, rgb, cut, semi)) =
+                            resolve_vanilla_tex(vanilla_tiles, mod_rest)
                     {
                         return (t, rgb, cut, semi, false);
                     }
@@ -2611,6 +2677,115 @@ impl ModRegistry {
                 custom_3d_models += 1;
             }
 
+            // Refine `shape_hint` from compiled 3D model geometry so non-cube chairs/stools/columns/pipes/girders
+            // NEVER masquerade as `"full_cube"` in `ouranix_list_mod_blocks` or CIELAB color gradient solvers!
+            let mut refined_shape = p.shape_hint;
+            if refined_shape == "full_cube"
+                && let Some(ref mdef) = model_def
+            {
+                let default_baked = mdef.bake_for_spec(
+                    &p.full_id,
+                    &p.properties,
+                    false,
+                    p.emissive_hint,
+                    any_cutout,
+                );
+                let is_true_cube = match &default_baked {
+                    None => mdef.models.iter().any(|m| m.is_uniform_full_cube),
+                    Some(bm) => {
+                        if bm.is_opaque_full_cube {
+                            true
+                        } else {
+                            let mut vol = 0.0f32;
+                            let mut full_span = false;
+                            for b in &bm.boxes {
+                                let x0 = b.bmin[0].clamp(0.0, 1.0);
+                                let y0 = b.bmin[1].clamp(0.0, 1.0);
+                                let z0 = b.bmin[2].clamp(0.0, 1.0);
+                                let x1 = b.bmax[0].clamp(0.0, 1.0);
+                                let y1 = b.bmax[1].clamp(0.0, 1.0);
+                                let z1 = b.bmax[2].clamp(0.0, 1.0);
+                                let v =
+                                    (x1 - x0).max(0.0) * (y1 - y0).max(0.0) * (z1 - z0).max(0.0);
+                                vol += v;
+                                if x0 <= 0.01
+                                    && y0 <= 0.01
+                                    && z0 <= 0.01
+                                    && x1 >= 0.99
+                                    && y1 >= 0.99
+                                    && z1 >= 0.99
+                                {
+                                    full_span = true;
+                                }
+                            }
+                            full_span && vol >= 0.90
+                        }
+                    }
+                };
+                if !is_true_cube {
+                    let loc = p.local.as_str();
+                    refined_shape = if loc.contains("pipe")
+                        || loc.contains("tube")
+                        || loc.contains("duct")
+                        || loc.contains("conduit")
+                        || loc.contains("cable")
+                    {
+                        "pipe".into()
+                    } else if loc.contains("girder")
+                        || loc.contains("beam")
+                        || loc.starts_with("column_")
+                        || loc.starts_with("horizontal_column_")
+                        || loc.starts_with("pole_")
+                        || loc.starts_with("horizontal_pole_")
+                        || loc.starts_with("post_")
+                        || loc.starts_with("horizontal_post_")
+                        || loc.starts_with("stick_")
+                        || loc.starts_with("horizontal_stick_")
+                        || loc.ends_with("_pillar")
+                        || loc.ends_with("_post")
+                        || loc.ends_with("_pole")
+                        || loc.ends_with("_rod")
+                        || loc.contains("vertical_compact")
+                    {
+                        "beam".into()
+                    } else if loc.contains("chair")
+                        || loc.contains("seat")
+                        || loc.contains("stool")
+                        || loc.contains("sofa")
+                        || loc.contains("couch")
+                        || loc.contains("bench")
+                        || loc.contains("table")
+                        || loc.contains("desk")
+                        || loc.contains("cabinet")
+                        || loc.contains("bookshelf")
+                        || loc.contains("shelf")
+                        || loc.contains("drawer")
+                        || loc.contains("counter")
+                        || loc.contains("refrigerator")
+                        || loc.contains("wardrobe")
+                    {
+                        "furniture".into()
+                    } else if loc.contains("ladder")
+                        || loc.contains("scaffolding")
+                        || loc.contains("handrail")
+                        || loc.contains("railing")
+                        || loc.contains("board_")
+                        || loc.contains("frame_")
+                        || loc.contains("window")
+                        || loc.contains("curtain")
+                        || loc.contains("awning")
+                        || loc.contains("track")
+                        || loc.contains("rail")
+                        || loc.contains("shutter")
+                        || loc.contains("sail")
+                    {
+                        "panel".into()
+                    } else {
+                        "decor".into()
+                    };
+                }
+            }
+
             // Distinguish true translucent materials (glass/ice/water/semi-alpha) from crisp cutout opaque geometry!
             let transparent = any_semi_trans
                 || p.local.contains("glass")
@@ -2637,7 +2812,7 @@ impl ModRegistry {
                 rgb,
                 transparent,
                 emissive: p.emissive_hint,
-                shape_hint: p.shape_hint,
+                shape_hint: refined_shape,
                 categories: p.categories,
                 properties: p.properties,
                 has_cutout: any_cutout,
@@ -2993,7 +3168,10 @@ impl ModRegistry {
                     "emissive" | "light" => b.emissive,
                     "transparent" | "glass" => b.transparent,
                     "plant" | "prop" | "decor" => {
-                        b.shape_hint == "cross_plant" || b.categories.iter().any(|c| c == "decor")
+                        matches!(
+                            b.shape_hint.as_str(),
+                            "cross_plant" | "decor" | "furniture" | "panel" | "beam" | "pipe"
+                        ) || b.categories.iter().any(|c| c == "decor")
                     }
                     other => b.shape_hint == other,
                 };
@@ -3020,6 +3198,42 @@ impl ModRegistry {
             }
             matched.push(b);
         }
+
+        // Relevance-rank matched mod blocks so exact names and true architectural full cubes surface BEFORE
+        // template prop variants (e.g. `yuushya:red_bricks` ranks #1 ahead of `yuushya:audio_large_red_bricks`)!
+        let q_joined_under = q_tokens.join("_");
+        let prefer_structural = shape_f.is_none() || shape_f.as_deref() == Some("full_cube");
+        matched.sort_by(|a, b| {
+            let score = |e: &ModBlockEntry| -> (u8, u8, usize) {
+                let exact_rank = if !q_joined_under.is_empty() {
+                    if e.local_name == q_joined_under || e.id == q_joined_under {
+                        0
+                    } else if e.local_name.starts_with(&q_joined_under)
+                        || e.local_name.ends_with(&format!("_{}", q_joined_under))
+                    {
+                        1
+                    } else {
+                        2
+                    }
+                } else {
+                    1
+                };
+                let shape_rank = if prefer_structural {
+                    match e.shape_hint.as_str() {
+                        "full_cube" if !e.has_custom_model => 0,
+                        "full_cube" => 1,
+                        "stairs" | "slab" | "wall" | "fence" | "pane" | "door" | "trapdoor" => 2,
+                        "beam" | "pipe" | "panel" => 3,
+                        "furniture" | "decor" | "cross_plant" => 4,
+                        _ => 3,
+                    }
+                } else {
+                    0
+                };
+                (exact_rank, shape_rank, e.local_name.len())
+            };
+            score(a).cmp(&score(b)).then_with(|| a.id.cmp(&b.id))
+        });
 
         let total_matched = matched.len();
         let lim = limit.clamp(1, 200);

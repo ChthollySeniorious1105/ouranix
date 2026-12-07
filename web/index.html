@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Ouranix Studio — Ouranix v1.4.4 GPU 渲染与 3D 建筑协同视口</title>
+<title>Ouranix Studio — Ouranix v1.5.0 GPU 渲染与 3D 建筑协同视口</title>
 <link rel="stylesheet" href="/studio.css" />
 </head>
 <body>
@@ -351,6 +351,7 @@
   </div>
 
   <div class="cluster">
+    <button class="btn" id="btnTaskWizard" title="轻量级可视化任务模式向导（单体精建 / 建筑群规划 / 存档导入精装 / 参考图复刻）" data-click="openTaskWizardModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 任务向导</button>
     <button class="btn" id="btnManual" title="打开内嵌 Ore UI 使用手册（49 工具速查 / 提示词避坑 / 常用参数）" data-click="openUrl" data-click-args="[&quot;/manual&quot;,&quot;_blank&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 手册</button>
     <button class="btn cinema" id="btnStudio" title="GPU 离线渲染工坊：晴雨雪/萤火虫 · 物理景深 · HDR辉光 · 关键帧运镜 · 竖屏+阶段字幕+BGM混流" data-click="openStudioModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 渲染工坊</button>
     <button class="btn" id="btnSave" title="保存当前工作流快照" data-click="saveCurrentWorkflow"><svg class="ui-ico" aria-hidden="true"><use href="#ico-save"/></svg> 保存</button>
@@ -411,6 +412,7 @@
   <button class="rail-btn" id="btnMeasure" data-tip="3D 激光测距尺（ΔX/Y/Z · 奇偶中轴校验 · 坡度比）" data-click="toggleMeasureMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-ruler"/></svg></button>
   <button class="rail-btn" id="btnPin" data-tip="3D 标点与选区抠图（Alt+点击）" data-click="togglePinMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg></button>
   <button class="rail-btn" id="btnClip" data-tip="实时 3D 剖切面（X/Y/Z 切开屋顶透视室内）" data-click="toggleClipDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg></button>
+  <button class="rail-btn" id="btnPartsHistory" data-tip="命名部件 (part_id) 隔离高亮 & 增量历史回滚" data-click="togglePartsDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg><span class="rail-badge green" id="partsBadge" style="display:none;">0</span></button>
   <button class="rail-btn" id="btnPlan" data-tip="2D 平面草图画板 & 高度图 PNG 地形导入" data-click="openPlanModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plan"/></svg></button>
   <div class="rail-sep"></div>
   <button class="rail-btn" id="btnRp" data-tip="MC 资源包材质热切换（Faithful 32× / 国风 / 写实 .zip）" data-click="toggleRpCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-rp"/></svg><span class="rail-badge" id="rpBadge">HD</span></button>
@@ -1835,52 +1837,182 @@
   </div>
 </div>
 
-<!-- Client JAR Fallback Reminder Modal -->
+<!-- Active Task Wizard Compact Progress Pill & Part Isolation Banner -->
+<button class="tw-progress-pill" id="taskWizardProgressPill" data-click="openTaskWizardModal" title="点击打开任务模式向导与阶段清单" hidden>
+  <svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg>
+  <span id="taskWizardProgressText">任务向导</span>
+</button>
+<div class="part-isolate-pill" id="partIsolatePill" hidden>
+  <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg> 正在 3D 隔离部件：<strong id="partIsolateLabel"></strong></span>
+  <button class="mini-btn warn-primary" data-click="exitPartIsolation">退出隔离</button>
+</div>
+
+<!-- Named Parts (`part_id`) & Incremental History Rollback Floating Dock -->
+<aside class="parts-dock" id="partsHistoryDock" aria-label="命名部件与历史回滚">
+  <div class="parts-dock-head">
+    <div>
+      <div class="parts-dock-title"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg> 部件隔离 &amp; 增量历史</div>
+      <div class="parts-dock-sub" id="partsCountLbl">0 个部件 · 0 条历史</div>
+    </div>
+    <div style="display:flex;gap:6px;">
+      <button class="mini-btn" data-click="refreshPartsAndHistory" title="刷新部件与历史列表"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg></button>
+      <button class="mini-btn" data-click="togglePartsDock">✕</button>
+    </div>
+  </div>
+  <div class="parts-sec-title">命名部件列表（part_id）</div>
+  <div class="parts-list-box" id="partsListBox"></div>
+  <div class="parts-sec-head">
+    <span class="parts-sec-title">增量历史时间线</span>
+    <button class="mini-btn" data-click="rollbackHistoryToZero" title="撤销全部历史回到初始状态">回退至 #0</button>
+  </div>
+  <div class="parts-list-box" id="historyListBox"></div>
+</aside>
+
+<!-- Visual Task-Mode Wizard Modal (4 Out-of-the-Box Templates) -->
+<div class="studio-backdrop" id="taskWizardBackdrop" data-click="closeTaskWizardModal" data-self="1">
+  <div class="studio-modal" style="width:min(760px,95vw);border-color:rgba(56,189,248,0.42);">
+    <div class="studio-head">
+      <div class="studio-title" style="color:#bae6fd;">
+        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> Ouranix 可视化任务模式向导</span>
+        <span class="studio-pro-tag" style="background:linear-gradient(135deg,#38bdf8,#6366f1);">4 TEMPLATES</span>
+      </div>
+      <button class="mini-btn" data-click="closeTaskWizardModal">✕ 关闭</button>
+    </div>
+    <div style="font-size:12px;color:var(--ink-2);line-height:1.55;">
+      选择当前创作目标，立即获取对应工作流阶段清单、一键 Studio 工具直达与可直接粘贴给 AI 的标准提示词：
+    </div>
+    <div class="tw-cards-grid" id="taskWizardCards"></div>
+    <div class="tw-detail-box" id="taskWizardDetail"></div>
+    <div class="studio-foot" style="flex-wrap:wrap;gap:8px;">
+      <button class="mini-btn" data-click="clearActiveTaskWizard">重置向导进度</button>
+      <button class="btn primary" style="margin-left:auto;" data-click="closeTaskWizardModal">开始创作</button>
+    </div>
+  </div>
+</div>
+
+<!-- Optional EULA-Gated Resource Onboarding & Client JAR Modal -->
 <div class="studio-backdrop" id="clientJarBackdrop">
-  <div class="studio-modal" style="width:min(620px,95vw);border-color:rgba(245,158,11,0.48);">
+  <div class="studio-modal" style="width:min(640px,95vw);border-color:rgba(245,158,11,0.48);">
     <div class="studio-head">
       <div class="studio-title" style="color:#fde68a;">
-        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg> 未检测到本机 Minecraft 客户端贴图</span>
-        <span class="studio-pro-tag" style="background:linear-gradient(135deg,#f59e0b,#ea580c);">FALLBACK 提示</span>
+        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg> Minecraft 游戏资源初始化引导</span>
+        <span class="studio-pro-tag" id="onboardModalTag" style="background:linear-gradient(135deg,#f59e0b,#ea580c);">ONBOARDING</span>
       </div>
-      <button class="mini-btn" id="btnCloseClientJarModal">✕ 关闭</button>
+      <button class="mini-btn" id="btnCloseClientJarModal" title="关闭后保留底部提示，以后不再自动弹出">✕ 关闭</button>
     </div>
-    <div style="font-size:12.5px;color:var(--ink-2);line-height:1.6;">
-      未在优先目录 <code style="color:#fde68a;">client_jars/</code> 或常见本机启动器中发现原版 Minecraft Java 客户端 <code>.jar</code>，当前已自动回退至<strong style="color:#fef3c7;">内置程序化兼容贴图</strong>（零 Mojang 像素分发，可正常建造，但材质细节与游戏原版不同）。
-      <br/>请将您的正版客户端 <code>.jar</code>（如 <code>1.21.11.jar</code>）放入下方指定文件夹，或直接点底部按钮一键导入并热重载：
+
+    <div class="onboard-stepper" id="onboardStepper" aria-label="资源初始化步骤">
+      <div class="onboard-step-pill active" id="onboardPill1"><span class="onboard-step-num">1</span><span>资源检测</span></div>
+      <div class="onboard-step-pill" id="onboardPill2"><span class="onboard-step-num">2</span><span>查看并同意 EULA</span></div>
+      <div class="onboard-step-pill" id="onboardPill3"><span class="onboard-step-num">3</span><span>自动下载与处理</span></div>
     </div>
-    <div style="display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:10px;background:rgba(0,0,0,0.34);border:1px solid rgba(245,158,11,0.28);">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <span style="font-size:11.5px;font-weight:700;color:#fde68a;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 指定优先扫描文件夹（放入即生效）</span>
-        <button class="mini-btn" id="btnCopyClientJarDir"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制目录路径</button>
+
+    <!-- Step 1: Welcome / Missing Resource Notice -->
+    <div class="onboard-panel" id="onboardStep1">
+      <div class="onboard-card">
+        <div>
+          未在 <code style="color:#fde68a;">client_jars/</code> 或本机 Minecraft 启动器目录中检测到原版客户端 <code>.jar</code>，当前已启用<strong style="color:#fef3c7;">内置程序化兼容贴图</strong>（零 Mojang 像素分发，仍可正常建造与导出）。
+        </div>
+        <div style="font-size:11.5px;color:var(--ink-3);">
+          点击下方「下一步」可在阅读并同意官方 Minecraft EULA 后，自动从 Mojang 官方服务器下载客户端 <code>.jar</code> 并在本机完成贴图提取；也可选择手动导入已有 <code>.jar</code>，或直接关闭本窗口（保留底部提示，以后不再自动弹出）。
+        </div>
       </div>
-      <code id="clientJarDirPath" style="display:block;font-family:var(--mono);font-size:11.5px;color:#e0f2fe;background:rgba(15,23,42,0.72);padding:7px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.22);word-break:break-all;user-select:all;">client_jars/</code>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;">
-        <span style="font-size:11px;color:var(--ink-2);"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> 或在启动 CLI 时手动指定客户端 <code>.jar</code>：</span>
-        <button class="mini-btn" id="btnCopyClientJarCli"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制 CLI 命令</button>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <button class="mini-btn" id="btnToggleManualJarPanel"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 展开手动导入路径与图集诊断</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="mini-btn" id="btnRescanClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 重新扫描目录</button>
+          <button class="mini-btn" id="btnPickClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-upload"/></svg> 手动选择 .jar</button>
+        </div>
       </div>
-      <code id="clientJarCliCmd" style="display:block;font-family:var(--mono);font-size:11px;color:#cbd5e1;background:rgba(15,23,42,0.62);padding:6px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.18);word-break:break-all;user-select:all;">ouranix serve --mc-jar "&lt;路径&gt;/1.21.11.jar"</code>
-      <div style="font-size:11px;color:var(--ink-3);line-height:1.5;">
-        客户端 <code>.jar</code> 常见位置：Windows <code>%APPDATA%\.minecraft\versions\&lt;版本&gt;\&lt;版本&gt;.jar</code> · macOS <code>~/Library/Application Support/minecraft/versions/&lt;版本&gt;/&lt;版本&gt;.jar</code>（亦支持 Prism / Modrinth 客户端）
+
+      <div class="onboard-manual-box" id="onboardManualBox" hidden style="display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:10px;background:rgba(0,0,0,0.34);border:1px solid rgba(245,158,11,0.28);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:11.5px;font-weight:700;color:#fde68a;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 指定优先扫描文件夹（放入即生效）</span>
+            <button class="mini-btn" id="btnCopyClientJarDir"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制目录路径</button>
+          </div>
+          <code id="clientJarDirPath" style="display:block;font-family:var(--mono);font-size:11.5px;color:#e0f2fe;background:rgba(15,23,42,0.72);padding:7px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.22);word-break:break-all;user-select:all;">client_jars/</code>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;">
+            <span style="font-size:11px;color:var(--ink-2);"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> 或在启动 CLI 时手动指定客户端 <code>.jar</code>：</span>
+            <button class="mini-btn" id="btnCopyClientJarCli"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制 CLI 命令</button>
+          </div>
+          <code id="clientJarCliCmd" style="display:block;font-family:var(--mono);font-size:11px;color:#cbd5e1;background:rgba(15,23,42,0.62);padding:6px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.18);word-break:break-all;user-select:all;">ouranix serve --mc-jar "&lt;路径&gt;/1.21.11.jar"</code>
+          <div style="font-size:11px;color:var(--ink-3);line-height:1.5;">
+            客户端 <code>.jar</code> 常见位置：Windows <code>%APPDATA%\.minecraft\versions\&lt;版本&gt;\&lt;版本&gt;.jar</code> · macOS <code>~/Library/Application Support/minecraft/versions/&lt;版本&gt;/&lt;版本&gt;.jar</code>（亦支持 Prism / Modrinth 客户端）
+          </div>
+        </div>
+        <div class="atlas-diag-box" id="clientJarDiagBox" hidden>
+          <div class="atlas-diag-head">
+            <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 图集缓存与缺失模型诊断 (atlas_diagnostics)</span>
+            <span class="atlas-diag-mode" id="clientJarDiagMode">procedural_fallback</span>
+          </div>
+          <div class="atlas-diag-summary" id="clientJarDiagSummary"></div>
+          <div class="atlas-diag-samples" id="clientJarDiagSamples"></div>
+        </div>
+      </div>
+
+      <div class="studio-foot" style="flex-wrap:wrap;gap:8px;">
+        <button class="mini-btn" id="btnDismissClientJar">暂不配置（不再弹出）</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">
+          <button class="btn primary" id="btnOnboardNextEula">下一步：查看 EULA 并自动获取 →</button>
+        </div>
       </div>
     </div>
-    <div class="atlas-diag-box" id="clientJarDiagBox" hidden>
-      <div class="atlas-diag-head">
-        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 图集缓存与缺失模型诊断 (atlas_diagnostics)</span>
-        <span class="atlas-diag-mode" id="clientJarDiagMode">procedural_fallback</span>
+
+    <!-- Step 2: Minecraft EULA Review & Explicit Consent -->
+    <div class="onboard-panel" id="onboardStep2" hidden>
+      <div class="onboard-card">
+        <div style="color:#fef3c7;font-weight:700;">
+          <svg class="ui-ico" aria-hidden="true"><use href="#ico-lock"/></svg> 合规提示：先查看并同意 Minecraft 最终用户许可协议 (EULA)
+        </div>
+        <div>
+          Ouranix 自身不包含任何 Mojang 版权贴图。确认同意 EULA 后，本机将直接从 Mojang 官方源（<code>piston-meta.mojang.com</code> / <code>piston-data.mojang.com</code>）下载所选版本客户端 <code>.jar</code>，校验 SHA-1 后保存到本地 <code>client_jars/</code> 目录并仅在本机提取原版贴图。
+        </div>
+        <a class="onboard-eula-link" id="linkMinecraftEula" href="https://www.minecraft.net/zh-hans/eula" target="_blank" rel="noopener noreferrer">
+          <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-link"/></svg> 查看官方 Minecraft 最终用户许可协议 (EULA)</span>
+          <span>打开条款 ↗</span>
+        </a>
+        <div class="onboard-ver-row">
+          <label for="onboardMcVersion">下载的客户端版本：</label>
+          <select id="onboardMcVersion">
+            <option value="latest" selected>最新正式版（推荐，自动匹配 Mojang 官方）</option>
+            <option value="1.21.11">Minecraft 1.21.11</option>
+            <option value="1.21.1">Minecraft 1.21.1</option>
+            <option value="1.20.1">Minecraft 1.20.1</option>
+          </select>
+        </div>
+        <label class="onboard-consent-row" for="chkAgreeEula">
+          <input type="checkbox" id="chkAgreeEula" />
+          <span>我已阅读并同意 <strong>Minecraft 最终用户许可协议 (EULA)</strong>，同意由本机从 Mojang 官方服务器自动下载客户端 <code>.jar</code> 并在本地提取贴图资源。</span>
+        </label>
       </div>
-      <div class="atlas-diag-summary" id="clientJarDiagSummary"></div>
-      <div class="atlas-diag-samples" id="clientJarDiagSamples"></div>
+
+      <div class="studio-foot" style="flex-wrap:wrap;gap:8px;">
+        <button class="mini-btn" id="btnOnboardBackStep1">← 上一步</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">
+          <button class="btn primary" id="btnStartAutoDownload" disabled><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg> 同意并开始自动下载</button>
+        </div>
+      </div>
     </div>
+
+    <!-- Step 3: Auto-Download & Local Resource Processing -->
+    <div class="onboard-panel" id="onboardStep3" hidden>
+      <div class="onboard-progress-list">
+        <div class="onboard-prog-item" id="onboardProg1"><span class="onboard-prog-dot"></span><span>1. 查询 Mojang 官方版本清单并定位客户端下载地址</span></div>
+        <div class="onboard-prog-item" id="onboardProg2"><span class="onboard-prog-dot"></span><span>2. 下载官方客户端 .jar 并执行 SHA-1 完整性校验</span></div>
+        <div class="onboard-prog-item" id="onboardProg3"><span class="onboard-prog-dot"></span><span>3. 保存至 client_jars/、本地提取原版贴图并热刷新 3D 视口</span></div>
+      </div>
+      <div class="studio-foot" style="flex-wrap:wrap;gap:8px;">
+        <button class="mini-btn" id="btnOnboardRetryBack" hidden>← 返回重选或改用手动导入</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">
+          <button class="btn primary" id="btnOnboardRetryDl" hidden><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 重试下载</button>
+        </div>
+      </div>
+    </div>
+
     <div id="clientJarStatusBox" style="display:none;padding:9px 11px;border-radius:9px;font-size:11.5px;line-height:1.5;"></div>
     <input type="file" id="clientJarFileInput" accept=".jar" style="display:none;" />
-    <div class="studio-foot" style="flex-wrap:wrap;gap:8px;">
-      <button class="mini-btn" id="btnDismissClientJar">暂不导入，继续使用</button>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">
-        <button class="mini-btn" id="btnRescanClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 我已放入目录，重新扫描</button>
-        <button class="btn primary" id="btnPickClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 选择客户端 .jar 直接导入</button>
-      </div>
-    </div>
   </div>
 </div>
 

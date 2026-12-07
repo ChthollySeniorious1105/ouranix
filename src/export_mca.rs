@@ -204,6 +204,94 @@ fn block_entity_id_for(base: &str) -> Option<&'static str> {
     }
 }
 
+/// Resolve BlockEntity ID for both vanilla blocks and Create / Copycats+ sub-voxel blocks.
+fn block_entity_id_for_block(
+    full_spec: &str,
+    base: &str,
+    custom: Option<&crate::world::BlockEntityData>,
+) -> Option<String> {
+    if let Some(cd) = custom
+        && let Some(ref cc) = cd.copycat
+    {
+        if !cc.be_id.trim().is_empty() {
+            return Some(cc.be_id.trim().to_string());
+        }
+        if !cc.material_data.is_empty() {
+            return Some("copycats:multistate_copycat".to_string());
+        }
+        return Some(if full_spec.starts_with("copycats:") {
+            "copycats:copycat".to_string()
+        } else {
+            "create:copycat".to_string()
+        });
+    }
+    if let Some(id) = block_entity_id_for(base) {
+        return Some(id.to_string());
+    }
+    if base.contains("copycat_byte")
+        || base.contains("copycat_half_panel")
+        || base.contains("copycat_board")
+    {
+        return Some("copycats:multistate_copycat".to_string());
+    }
+    if base.contains("copycat") {
+        return Some(if full_spec.starts_with("copycats:") {
+            "copycats:copycat".to_string()
+        } else {
+            "create:copycat".to_string()
+        });
+    }
+    None
+}
+
+fn write_nbt_blockstate_compound(b: &mut NbtBuf, key: &str, raw_spec: &str) {
+    let trimmed = raw_spec.trim();
+    let (name_part, props_part) = if let Some(br) = trimmed.find('[') {
+        (
+            &trimmed[..br],
+            Some(trimmed[br + 1..].trim_end_matches(']')),
+        )
+    } else {
+        (trimmed, None)
+    };
+    let full_name = if name_part.contains(':') {
+        name_part.to_string()
+    } else {
+        format!("minecraft:{name_part}")
+    };
+    b.start_compound(key);
+    b.string("Name", &full_name);
+    if let Some(ps) = props_part {
+        let kvs: Vec<(&str, &str)> = ps
+            .split(',')
+            .filter_map(|p| p.trim().split_once('='))
+            .map(|(k, v)| (k.trim(), v.trim()))
+            .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+            .collect();
+        if !kvs.is_empty() {
+            b.start_compound("Properties");
+            for (k, v) in kvs {
+                b.string(k, v);
+            }
+            b.end_compound();
+        }
+    }
+    b.end_compound();
+}
+
+fn write_copycat_consumed_item(b: &mut NbtBuf, key: &str, item_id: &str) {
+    let full = if item_id.contains(':') {
+        item_id.to_string()
+    } else {
+        format!("minecraft:{item_id}")
+    };
+    b.start_compound(key);
+    b.string("id", &full);
+    b.byte("Count", 1);
+    b.int("count", 1);
+    b.end_compound();
+}
+
 /// Write true MC 1.18–1.21.11 4x4x4 biome palette + packed longs from chunk's 4x4 biome grid!
 fn write_biomes_compound(b: &mut NbtBuf, world: &World, biomes_4x4: &[u8; 16], ver: McVersion) {
     let mut uniq: Vec<u8> = Vec::new();
@@ -463,7 +551,48 @@ fn write_custom_be_fields(
                     }
                 }
             }
-            _ => {}
+            "create:copycat" | "copycats:copycat" | "copycats:multistate_copycat" => {
+                if let Some(ref cc) = cd.copycat {
+                    if !cc.material_data.is_empty() || be_id == "copycats:multistate_copycat" {
+                        b.start_compound("material_data");
+                        for (part_key, sub) in &cc.material_data {
+                            b.start_compound(part_key);
+                            write_nbt_blockstate_compound(b, "material", &sub.material);
+                            let item_str = sub.consumed_item.as_deref().unwrap_or_else(|| {
+                                sub.material.split('[').next().unwrap_or(&sub.material)
+                            });
+                            write_copycat_consumed_item(b, "consumedItem", item_str);
+                            b.end_compound();
+                        }
+                        b.end_compound();
+                    }
+                    if let Some(ref mat) = cc.material {
+                        write_nbt_blockstate_compound(b, "Material", mat);
+                        let item_str = cc
+                            .consumed_item
+                            .as_deref()
+                            .unwrap_or_else(|| mat.split('[').next().unwrap_or(mat));
+                        write_copycat_consumed_item(b, "Item", item_str);
+                        write_copycat_consumed_item(b, "consumedItem", item_str);
+                    }
+                }
+            }
+            _ => {
+                if let Some(ref cc) = cd.copycat {
+                    if let Some(ref mat) = cc.material {
+                        write_nbt_blockstate_compound(b, "Material", mat);
+                    }
+                    if !cc.material_data.is_empty() {
+                        b.start_compound("material_data");
+                        for (part_key, sub) in &cc.material_data {
+                            b.start_compound(part_key);
+                            write_nbt_blockstate_compound(b, "material", &sub.material);
+                            b.end_compound();
+                        }
+                        b.end_compound();
+                    }
+                }
+            }
         }
     } else if be_id == "minecraft:chiseled_bookshelf" {
         b.start_list("Items", 10, 0);
@@ -1024,7 +1153,7 @@ fn encode_chunk_nbt(
     // Pre-scan Heightmaps (WORLD_SURFACE & MOTION_BLOCKING) + BlockEntities for crisp Vanilla Starlight lighting!
     let mut hm_ws = [0u32; 256];
     let mut hm_mb = [0u32; 256];
-    let mut block_entities: Vec<(i32, i32, i32, &'static str)> = Vec::new();
+    let mut block_entities: Vec<(i32, i32, i32, String)> = Vec::new();
     let x0_c = cx * 16;
     let z0_c = cz * 16;
 
@@ -1054,10 +1183,16 @@ fn encode_chunk_nbt(
                         if !vis.transparent && h_val > hm_mb[ci] {
                             hm_mb[ci] = h_val;
                         }
-                        let (_, adapted_base) =
+                        let (adapted_spec, adapted_base) =
                             world.palette.normalize_spec_for(&vis.full_spec, ver);
-                        if let Some(be_id) = block_entity_id_for(&adapted_base) {
-                            block_entities.push((x0_c + lx as i32, wy, z0_c + lz as i32, be_id));
+                        let bx = x0_c + lx as i32;
+                        let bz = z0_c + lz as i32;
+                        if let Some(be_id) = block_entity_id_for_block(
+                            &adapted_spec,
+                            &adapted_base,
+                            world.block_entities.get(&(bx, wy, bz)),
+                        ) {
+                            block_entities.push((bx, wy, bz, be_id));
                         }
                     }
                 }
@@ -1134,12 +1269,12 @@ fn encode_chunk_nbt(
     // Authentic version-accurate Block Entities!
     b.start_list("block_entities", 10, block_entities.len() as i32);
     for (bx, by, bz, be_id) in block_entities {
-        b.string("id", be_id);
+        b.string("id", &be_id);
         b.int("x", bx);
         b.int("y", by);
         b.int("z", bz);
         b.byte("keepPacked", 0);
-        write_custom_be_fields(&mut b, be_id, world.block_entities.get(&(bx, by, bz)), ver);
+        write_custom_be_fields(&mut b, &be_id, world.block_entities.get(&(bx, by, bz)), ver);
         b.end_compound();
     }
 
@@ -2025,7 +2160,7 @@ pub fn export_schem_v3(
     let mut pal_map: HashMap<String, i32> = HashMap::new();
     let mut pal_specs: Vec<(String, i32)> = Vec::new();
     let mut varint_bytes: Vec<u8> = Vec::with_capacity(vol);
-    let mut block_entities: Vec<(i32, i32, i32, &'static str)> = Vec::new();
+    let mut block_entities: Vec<(i32, i32, i32, String)> = Vec::new();
     let mut non_air_blocks = 0usize;
 
     // Sponge v3 voxel order: Y outer, Z middle, X inner!
@@ -2046,7 +2181,11 @@ pub fn export_schem_v3(
                     (strip_internal_props(&raw_spec), base)
                 };
                 if gid != 0
-                    && let Some(be_id) = block_entity_id_for(&base)
+                    && let Some(be_id) = block_entity_id_for_block(
+                        &spec,
+                        &base,
+                        world.block_entities.get(&(wx, wy, wz)),
+                    )
                 {
                     block_entities.push((lx, ly, lz, be_id));
                 }
@@ -2359,7 +2498,7 @@ pub fn export_litematic_with_version(
     pal_specs.push("minecraft:air".to_string());
 
     let mut raw_indices: Vec<u32> = Vec::with_capacity(vol);
-    let mut block_entities: Vec<(i32, i32, i32, &'static str)> = Vec::new();
+    let mut block_entities: Vec<(i32, i32, i32, String)> = Vec::new();
     let mut non_air_blocks = 0usize;
 
     // Litematica voxel order: Y outer, Z middle, X inner!
@@ -2380,7 +2519,11 @@ pub fn export_litematic_with_version(
                     (strip_internal_props(&raw_spec), base)
                 };
                 if gid != 0
-                    && let Some(be_id) = block_entity_id_for(&base)
+                    && let Some(be_id) = block_entity_id_for_block(
+                        &spec,
+                        &base,
+                        world.block_entities.get(&(wx, wy, wz)),
+                    )
                 {
                     block_entities.push((lx, ly, lz, be_id));
                 }
@@ -3198,6 +3341,7 @@ mod tests {
                 custom_name: None,
                 skull: None,
                 align_items_to_bottom: false,
+                copycat: None,
             },
         );
 

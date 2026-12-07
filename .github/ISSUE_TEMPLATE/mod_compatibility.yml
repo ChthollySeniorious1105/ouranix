@@ -1,0 +1,64 @@
+name: Mod Block Compatibility / 模组方块兼容问题
+description: Report broken mod block 3D models, missing textures, or disconnected pipes/railings/fences / 反馈模组方块模型、贴图缺失或连接异常
+title: "[Mod Compat]: "
+labels: ["bug", "mod-compat"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请提供具体模组版本、受影响方块 ID 及截图，注意**不要直接上传有版权的整包商业资源或 Minecraft 客户端 `.jar`**。
+        Please share the mod version, affected block IDs, and screenshots. Do not attach copyrighted Mojang client `.jar` files.
+
+  - type: input
+    id: mod_info
+    attributes:
+      label: Mod Name, Version & Source Link / 模组名称、版本与发布页链接
+      placeholder: "e.g. Create 6.0.8 (Forge 1.20.1) - https://modrinth.com/mod/create"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: loader_mc
+    attributes:
+      label: Mod Loader & MC Version / 模组加载器与 MC 版本
+      options:
+        - Forge 1.20.1
+        - Fabric 1.20.1
+        - NeoForge 1.21.1
+        - Fabric 1.21.1
+        - NeoForge 1.21.11
+        - Fabric 1.21.11
+        - Other / 其他
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: symptoms
+    attributes:
+      label: Issue Type / 问题类型
+      options:
+        - label: Disconnected pipes / railings / girders / fences / walls (管道/栏杆/梁柱未连接)
+        - label: Missing geometry or floating fragments (模型缺块、悬空或断节)
+        - label: Missing textures / stone_bricks fallback (贴图缺失或回退为石砖)
+        - label: Wrong shape classification or picked as wall in color gradient (形状分类错误或被渐变误选为整砖)
+        - label: Unsupported custom model loader e.g. forge:obj / bbmodel (未支持的自定义模型加载器)
+        - label: JAR failed to import (模组 .jar 导入失败)
+
+  - type: textarea
+    id: block_ids
+    attributes:
+      label: Affected Block IDs / 受影响方块 ID
+      placeholder: |
+        create:fluid_pipe
+        create:metal_girder
+        yuushya:black_iron_fence
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Screenshots & Diagnostics / 截图与 `atlas_diagnostics` 诊断信息
+      description: Include screenshots from Ouranix Studio (and in-game comparison if available) plus the diagnostics box output from the Client JAR / Mod Drawer.
+    validations:
+      required: true

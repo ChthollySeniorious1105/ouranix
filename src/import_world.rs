@@ -1094,6 +1094,37 @@ fn parse_block_entity_fields(
     let mut items = Vec::new();
     let mut skull: Option<crate::custom_heads::SkullProfileData> = None;
     let mut align_items_to_bottom = false;
+    let mut copycat: Option<crate::world::CopycatData> = None;
+
+    let parse_nbt_state = |comp: &HashMap<String, NbtVal>| -> Option<String> {
+        let name = comp.get("Name").and_then(|v| v.as_str())?.trim();
+        if name.is_empty() {
+            return None;
+        }
+        if let Some(props) = comp.get("Properties").and_then(|v| v.as_compound()) {
+            let mut pairs: Vec<(&String, String)> = props
+                .iter()
+                .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string())))
+                .collect();
+            pairs.sort_by(|a, b| a.0.cmp(b.0));
+            if !pairs.is_empty() {
+                let pstr = pairs
+                    .into_iter()
+                    .map(|(k, v)| format!("{k}={v}"))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                return Some(format!("{name}[{pstr}]"));
+            }
+        }
+        Some(name.to_string())
+    };
+    let parse_nbt_item = |comp: &HashMap<String, NbtVal>| -> Option<String> {
+        comp.get("id")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+    };
 
     match short_id {
         "sign" | "hanging_sign" => {
@@ -1246,6 +1277,56 @@ fn parse_block_entity_fields(
         _ => {}
     }
 
+    // Parse Create / Copycats+ sub-voxel material BlockEntities (`create:copycat`,
+    // `copycats:copycat`, `copycats:multistate_copycat`, or any BE with `Material` / `material_data`).
+    if be_id.contains("copycat")
+        || data.contains_key("Material")
+        || data.contains_key("material_data")
+    {
+        let mat = data
+            .get("Material")
+            .and_then(|v| v.as_compound())
+            .and_then(parse_nbt_state);
+        let consumed = data
+            .get("consumedItem")
+            .or_else(|| data.get("Item"))
+            .and_then(|v| v.as_compound())
+            .and_then(parse_nbt_item);
+        let mut mat_data = std::collections::BTreeMap::new();
+        if let Some(md) = data.get("material_data").and_then(|v| v.as_compound()) {
+            for (part_k, part_v) in md {
+                if let Some(pc) = part_v.as_compound()
+                    && let Some(pm) = pc
+                        .get("material")
+                        .or_else(|| pc.get("Material"))
+                        .and_then(|v| v.as_compound())
+                        .and_then(parse_nbt_state)
+                {
+                    let ci = pc
+                        .get("consumedItem")
+                        .or_else(|| pc.get("Item"))
+                        .and_then(|v| v.as_compound())
+                        .and_then(parse_nbt_item);
+                    mat_data.insert(
+                        part_k.clone(),
+                        crate::world::CopycatSubMaterial {
+                            material: pm,
+                            consumed_item: ci,
+                        },
+                    );
+                }
+            }
+        }
+        if mat.is_some() || !mat_data.is_empty() || be_id.contains("copycat") {
+            copycat = Some(crate::world::CopycatData {
+                be_id: be_id.to_string(),
+                material: mat,
+                consumed_item: consumed,
+                material_data: mat_data,
+            });
+        }
+    }
+
     let has_sign_text =
         front_lines.iter().any(|s| !s.is_empty()) || back_lines.iter().any(|s| !s.is_empty());
     if !has_sign_text
@@ -1253,6 +1334,7 @@ fn parse_block_entity_fields(
         && items.is_empty()
         && custom_name.is_none()
         && skull.is_none()
+        && copycat.is_none()
         && !align_items_to_bottom
     {
         return None;
@@ -1269,6 +1351,7 @@ fn parse_block_entity_fields(
         custom_name,
         skull,
         align_items_to_bottom,
+        copycat,
     })
 }
 
@@ -3628,6 +3711,7 @@ mod tests {
                 custom_name: None,
                 skull: None,
                 align_items_to_bottom: false,
+                copycat: None,
             },
         );
         src.set_block_entity(
@@ -3648,6 +3732,7 @@ mod tests {
                 custom_name: None,
                 skull: None,
                 align_items_to_bottom: false,
+                copycat: None,
             },
         );
         src.set_block_entity(
@@ -3669,6 +3754,7 @@ mod tests {
                 custom_name: Some("Archive".into()),
                 skull: None,
                 align_items_to_bottom: false,
+                copycat: None,
             },
         );
 

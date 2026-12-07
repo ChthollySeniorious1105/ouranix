@@ -7,7 +7,7 @@ on:
         description: "Release version (must match Cargo.toml)"
         type: string
         required: true
-        default: "1.4.4"
+        default: "1.5.0"
       runner:
         description: "macOS runner (builds both Apple Silicon and Intel targets)"
         required: false
@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 env:
-  RELEASE_VERSION: ${{ inputs.version || '1.4.4' }}
+  RELEASE_VERSION: ${{ inputs.version || '1.5.0' }}
   OURANIX_NO_AUTO_MC_JAR: "1"
   CARGO_TERM_COLOR: always
 
@@ -125,6 +125,7 @@ jobs:
           path: |
             release/Ouranix-v${{ env.RELEASE_VERSION }}-${{ matrix.platform }}.${{ matrix.extension }}
             release/SHA256SUMS-${{ matrix.platform }}.txt
+            release/release-manifest-${{ matrix.platform }}.json
             release/Ouranix-v${{ env.RELEASE_VERSION }}-Skill*.zip
           if-no-files-found: error
           compression-level: 0

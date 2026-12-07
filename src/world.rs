@@ -355,8 +355,31 @@ pub struct SlotItem {
     pub count: i32,
 }
 
-/// Custom MC 1.21.11 Block Entity payload (signs, heraldry banners, chests, barrels, chiseled bookshelves, shelves, beacons!)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Sub-part material assignment for Copycats+ multi-state blocks (`copycats:copycat_byte`,
+/// `copycats:copycat_half_panel`, `copycats:copycat_board`, etc.).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CopycatSubMaterial {
+    pub material: String,
+    #[serde(default)]
+    pub consumed_item: Option<String>,
+}
+
+/// Create / Copycats+ sub-voxel material BlockEntity payload (`create:copycat`,
+/// `copycats:copycat`, `copycats:multistate_copycat`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CopycatData {
+    #[serde(default)]
+    pub be_id: String,
+    #[serde(default)]
+    pub material: Option<String>,
+    #[serde(default)]
+    pub consumed_item: Option<String>,
+    #[serde(default)]
+    pub material_data: std::collections::BTreeMap<String, CopycatSubMaterial>,
+}
+
+/// Custom MC 1.21.11 Block Entity payload (signs, heraldry banners, chests, barrels, chiseled bookshelves, shelves, beacons, Create/Copycats+!)
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BlockEntityData {
     pub kind: String,
     #[serde(default)]
@@ -377,6 +400,8 @@ pub struct BlockEntityData {
     pub skull: Option<crate::custom_heads::SkullProfileData>,
     #[serde(default)]
     pub align_items_to_bottom: bool,
+    #[serde(default)]
+    pub copycat: Option<CopycatData>,
 }
 
 /// User-placed 3D spatial pin or box annotation from Ouranix Studio viewport -> directly readable by AI via MCP!
@@ -530,6 +555,44 @@ pub struct VanillaEntity {
     pub tag: String,
 }
 
+/// First-class named structural part tracked across MCP, Pure-TCP, `.ouranix` snapshots, and Studio 3D!
+/// Enables targeted local repair/reset of a single `part_id` without damaging overlapping builds,
+/// plus Studio 3D highlight & visual isolation.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorldPartRecord {
+    pub part_id: String,
+    #[serde(default)]
+    pub op: String,
+    #[serde(default)]
+    pub kind: String,
+    pub bounds: [i32; 6],
+    #[serde(default)]
+    pub voxel_count: usize,
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default)]
+    pub updated_at: u64,
+    /// Exact pre-edit voxel specs `(pos, old_spec)` for zero-collateral local reset of this part.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub restore_deltas: Vec<([i32; 3], String)>,
+}
+
+/// Result of resetting a single named part: `(removed_part, restored_voxel_count, dirty_chunks)`.
+pub type PartResetOutcome = (WorldPartRecord, usize, HashSet<(i32, i32)>);
+
+/// Summary of a single incremental transaction node in the undo/redo history timeline.
+#[derive(Debug, Clone, Serialize)]
+pub struct HistoryNodeInfo {
+    /// 1-based depth in the timeline (`0` = empty/initial state before first transaction).
+    pub depth: usize,
+    /// `"undo"` (already applied) or `"redo"` (undone, available to step forward).
+    pub stack: &'static str,
+    pub is_current: bool,
+    pub label: String,
+    pub part_id: Option<String>,
+    pub changed_voxels: usize,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct WorldInfo {
     pub name: String,
@@ -550,6 +613,7 @@ pub struct WorldInfo {
     pub display_entities_count: usize,
     pub vanilla_entities_count: usize,
     pub annotations_count: usize,
+    pub parts_count: usize,
     pub region_locks: Vec<RegionLock>,
 }
 
@@ -593,6 +657,7 @@ pub struct World {
     pub display_entities: Vec<DisplayEntity>,
     pub vanilla_entities: Vec<VanillaEntity>,
     pub annotations: Vec<SpatialAnnotation>,
+    pub parts: BTreeMap<String, WorldPartRecord>,
     pub variants: Vec<crate::variants::DesignVariant>,
     pub active_variant_id: Option<String>,
     pub intent_ledger: Option<crate::craft_eval::IntentLedger>,
@@ -601,6 +666,7 @@ pub struct World {
     pub max_undo_depth: usize,
     pub last_tx_bounds: Option<[i32; 6]>,
     pub last_tx_blocks: usize,
+    pub last_tx_restore_deltas: Vec<([i32; 3], u16)>,
     /// Bounding box of constructed architectural transactions (excludes initial terrain,
     /// `sculpt_terrain`, `erode_terrain`, `terrain_brush`, `scatter_forest`, `sky_island`, etc.)
     /// so `audit_craft` scopes onto built architecture rather than swallowing surrounding mountains.
@@ -659,6 +725,7 @@ impl World {
             display_entities: Vec::new(),
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
+            parts: BTreeMap::new(),
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
@@ -667,6 +734,7 @@ impl World {
             max_undo_depth: MAX_UNDO_HISTORY,
             last_tx_bounds: None,
             last_tx_blocks: 0,
+            last_tx_restore_deltas: Vec::new(),
             arch_edit_bounds: None,
             last_diff_summary: None,
             last_diff_rev: 0,
@@ -736,6 +804,7 @@ impl World {
             display_entities: Vec::new(),
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
+            parts: BTreeMap::new(),
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
@@ -744,6 +813,7 @@ impl World {
             max_undo_depth: self.max_undo_depth,
             last_tx_bounds: None,
             last_tx_blocks: 0,
+            last_tx_restore_deltas: Vec::new(),
             arch_edit_bounds: None,
             last_diff_summary: None,
             last_diff_rev: 0,
@@ -789,6 +859,7 @@ impl World {
             display_entities: self.display_entities.clone(),
             vanilla_entities: self.vanilla_entities.clone(),
             annotations: Vec::new(),
+            parts: self.parts.clone(),
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: self.intent_ledger.clone(),
@@ -801,6 +872,7 @@ impl World {
             max_undo_depth: self.max_undo_depth,
             last_tx_bounds: self.last_tx_bounds,
             last_tx_blocks: self.last_tx_blocks,
+            last_tx_restore_deltas: Vec::new(),
             arch_edit_bounds: self.arch_edit_bounds,
             last_diff_summary: self.last_diff_summary.clone(),
             last_diff_rev: self.last_diff_rev,
@@ -846,6 +918,7 @@ impl World {
             display_entities: Vec::new(),
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
+            parts: BTreeMap::new(),
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
@@ -854,6 +927,7 @@ impl World {
             max_undo_depth: self.max_undo_depth,
             last_tx_bounds: None,
             last_tx_blocks: 0,
+            last_tx_restore_deltas: Vec::new(),
             arch_edit_bounds: None,
             last_diff_summary: None,
             last_diff_rev: 0,
@@ -1361,6 +1435,16 @@ impl World {
             }
         });
         let tx_label_copy = self.tx_label.clone();
+        // Capture bounded first-seen pre-edit voxel deltas for exact single-part rollback
+        self.last_tx_restore_deltas.clear();
+        if !self.tx_use_snapshots && !self.tx_deltas.is_empty() && self.tx_deltas.len() <= 64_000 {
+            let mut seen = HashSet::with_capacity(self.tx_deltas.len().min(4096));
+            for &(x, y, z, old_id, _) in &self.tx_deltas {
+                if seen.insert((x, y, z)) {
+                    self.last_tx_restore_deltas.push(([x, y, z], old_id));
+                }
+            }
+        }
         if !dirty.is_empty()
             || !be_deltas.is_empty()
             || !biome_deltas.is_empty()
@@ -2061,6 +2145,179 @@ impl World {
         Some((label, self.expand_dirty(dirty)))
     }
 
+    fn extract_part_tag_from_label(label: &str) -> Option<String> {
+        let start = label.find("[part:")?;
+        let rest = &label[start + 6..];
+        let end = rest.find(']')?;
+        let pid = rest[..end].trim();
+        if pid.is_empty() {
+            None
+        } else {
+            Some(pid.to_string())
+        }
+    }
+
+    fn tag_last_tx_with_part(&mut self, part_id: &str) {
+        let suffix = format!(" [part:{part_id}]");
+        if let Some(last) = self.undo_stack.last_mut() {
+            match last {
+                TxRecord::BlockDeltas { label, .. }
+                | TxRecord::CompressedSnapshots { label, .. } => {
+                    if !label.contains(&suffix) {
+                        label.push_str(&suffix);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Record or update a first-class named structural part from the most recently committed transaction.
+    /// Captures exact pre-edit restore deltas so `reset_named_part(part_id)` can cleanly undo ONLY
+    /// this part later without disturbing unrelated edits!
+    pub fn record_part_from_last_tx(
+        &mut self,
+        part_id: &str,
+        op: &str,
+        kind: &str,
+    ) -> Option<WorldPartRecord> {
+        let pid = part_id.trim();
+        if pid.is_empty() {
+            return None;
+        }
+        let bounds = self.last_tx_bounds?;
+        let mut restore_deltas: Vec<([i32; 3], String)> =
+            Vec::with_capacity(self.last_tx_restore_deltas.len());
+        for &([x, y, z], old_id) in &self.last_tx_restore_deltas {
+            let spec = if old_id == 0 {
+                "minecraft:air".to_string()
+            } else {
+                self.palette.vis(old_id).full_spec.clone()
+            };
+            restore_deltas.push(([x, y, z], spec));
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let rec = WorldPartRecord {
+            part_id: pid.to_string(),
+            op: op.to_string(),
+            kind: kind.to_string(),
+            bounds,
+            voxel_count: self.last_tx_blocks.max(restore_deltas.len()),
+            revision: self.revision,
+            updated_at: now,
+            restore_deltas,
+        };
+        self.parts.insert(pid.to_string(), rec.clone());
+        self.tag_last_tx_with_part(pid);
+        Some(rec)
+    }
+
+    /// Targeted local repair/reset of a single named `part_id`: restores exact pre-part blocks
+    /// (or clears strictly within the part's bounding box if loaded from a compact snapshot)
+    /// inside a new undoable transaction, leaving all other regions untouched.
+    pub fn reset_named_part(&mut self, part_id: &str) -> Result<PartResetOutcome, String> {
+        let pid = part_id.trim();
+        let Some(rec) = self.parts.remove(pid) else {
+            return Err(format!(
+                "Named part `{pid}` not found. Available parts: {:?}",
+                self.parts.keys().collect::<Vec<_>>()
+            ));
+        };
+        self.begin_tx(&format!("reset_part [part:{pid}]"), false);
+        let mut reverted = 0usize;
+        if !rec.restore_deltas.is_empty() {
+            for ([x, y, z], old_spec) in &rec.restore_deltas {
+                let target_id = if old_spec == "minecraft:air" || old_spec == "air" {
+                    0u16
+                } else {
+                    self.palette.get_or_insert(old_spec)
+                };
+                if self.get_id(*x, *y, *z) != target_id {
+                    self.set_id(*x, *y, *z, target_id);
+                    reverted += 1;
+                }
+            }
+        } else {
+            let [x0, y0, z0, x1, y1, z1] = rec.bounds;
+            for y in y0.min(y1)..=y0.max(y1) {
+                for z in z0.min(z1)..=z0.max(z1) {
+                    for x in x0.min(x1)..=x0.max(x1) {
+                        if self.get_id(x, y, z) != 0 {
+                            self.set_id(x, y, z, 0);
+                            reverted += 1;
+                        }
+                    }
+                }
+            }
+        }
+        let dirty = self.commit_tx();
+        Ok((rec, reverted, dirty))
+    }
+
+    /// Return the full incremental history timeline (applied `undo` entries followed by `redo` entries).
+    pub fn history_timeline(&self) -> Vec<HistoryNodeInfo> {
+        let cur_depth = self.undo_stack.len();
+        let mut nodes = Vec::with_capacity(self.undo_stack.len() + self.redo_stack.len());
+        let summarize = |rec: &TxRecord, depth: usize, stack: &'static str| -> HistoryNodeInfo {
+            let (label, changed) = match rec {
+                TxRecord::BlockDeltas { label, deltas, .. } => (label.clone(), deltas.len()),
+                TxRecord::CompressedSnapshots { label, after_z, .. } => {
+                    (label.clone(), after_z.len().max(1))
+                }
+            };
+            let part_id = Self::extract_part_tag_from_label(&label);
+            HistoryNodeInfo {
+                depth,
+                stack,
+                is_current: stack == "undo" && depth == cur_depth,
+                label,
+                part_id,
+                changed_voxels: changed,
+            }
+        };
+        for (i, rec) in self.undo_stack.iter().enumerate() {
+            nodes.push(summarize(rec, i + 1, "undo"));
+        }
+        for (i, rec) in self.redo_stack.iter().rev().enumerate() {
+            nodes.push(summarize(rec, cur_depth + i + 1, "redo"));
+        }
+        nodes
+    }
+
+    /// Jump cleanly forward or backward in incremental history to `target_depth`
+    /// (`0` = undo everything currently in `undo_stack`; `undo_stack.len() + redo_stack.len()` = newest).
+    pub fn rollback_to_undo_depth(
+        &mut self,
+        target_depth: usize,
+    ) -> Result<(usize, HashSet<(i32, i32)>), String> {
+        let max_depth = self.undo_stack.len() + self.redo_stack.len();
+        if target_depth > max_depth {
+            return Err(format!(
+                "Requested history depth {} exceeds available history ({} total steps)",
+                target_depth, max_depth
+            ));
+        }
+        let mut all_dirty = HashSet::new();
+        let mut steps_applied = 0usize;
+        while self.undo_stack.len() > target_depth {
+            let Some((_, dirty)) = self.undo() else {
+                break;
+            };
+            all_dirty.extend(dirty);
+            steps_applied += 1;
+        }
+        while self.undo_stack.len() < target_depth {
+            let Some((_, dirty)) = self.redo() else {
+                break;
+            };
+            all_dirty.extend(dirty);
+            steps_applied += 1;
+        }
+        Ok((steps_applied, all_dirty))
+    }
+
     fn set_id_raw_no_tx(&mut self, x: i32, y: i32, z: i32, val: u16) {
         let cx = x.div_euclid(16);
         let cz = z.div_euclid(16);
@@ -2245,6 +2502,7 @@ impl World {
             display_entities_count: self.display_entities.len(),
             vanilla_entities_count: self.vanilla_entities.len(),
             annotations_count: self.annotations.iter().filter(|a| !a.resolved).count(),
+            parts_count: self.parts.len(),
             region_locks: self.region_locks.values().cloned().collect(),
         }
     }
@@ -2434,6 +2692,7 @@ mod tests {
             custom_name: Some("OldSign".into()),
             skull: None,
             align_items_to_bottom: false,
+            copycat: None,
         };
         w.set_block_entity(1, 64, 0, orig_be.clone());
 
@@ -2454,6 +2713,7 @@ mod tests {
             custom_name: Some("NewSign".into()),
             skull: None,
             align_items_to_bottom: false,
+            copycat: None,
         };
         w.set_block_entity(2, 64, 0, new_be.clone());
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import shutil
 import stat
@@ -14,9 +15,10 @@ import tarfile
 import tempfile
 import tomllib
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 
-from build_skills import build_dist, run_check
+from build_skills import build_dist, install_skills, run_check
 
 ROOT = Path(__file__).resolve().parent.parent
 PLATFORMS = ("win64", "linux-x64", "macos-universal")
@@ -62,17 +64,23 @@ def copy_bundle_files(bundle_dir: Path, version: str, platform: str, binary: Pat
             destination.chmod(0o755)
     for filename in ("SECURITY.md", "PROVENANCE.md", "MANUAL.md"):
         shutil.copy2(ROOT / "docs" / filename, bundle_dir / filename)
+    licenses_src = ROOT / "licenses"
+    if licenses_src.is_dir():
+        licenses_dst = bundle_dir / "licenses"
+        licenses_dst.mkdir(parents=True, exist_ok=True)
+        for lic_file in sorted(licenses_src.iterdir()):
+            if lic_file.is_file():
+                shutil.copy2(lic_file, licenses_dst / lic_file.name)
     (bundle_dir / "configs").mkdir()
     for source in sorted((ROOT / "configs").iterdir()):
-        if source.is_file():
+        if source.is_file() and source.name not in (".env", "ouranix.env"):
             shutil.copy2(source, bundle_dir / "configs" / source.name)
-    weak_skill = bundle_dir / "skills" / "ouranix_weak"
-    weak_skill.mkdir(parents=True)
-    shutil.copy2(ROOT / "skills" / "ouranix_weak" / "SKILL.md", weak_skill / "SKILL.md")
-    for destination in (bundle_dir / "ouranix_tcp.py", weak_skill / "ouranix_tcp.py"):
-        shutil.copy2(ROOT / "scripts" / "ouranix_tcp.py", destination)
-        if platform != "win64":
-            destination.chmod(0o755)
+    install_skills(bundle_dir / "skills", None)
+    shutil.copy2(ROOT / "scripts" / "ouranix_tcp.py", bundle_dir / "ouranix_tcp.py")
+    if platform != "win64":
+        (bundle_dir / "ouranix_tcp.py").chmod(0o755)
+        for py_file in (bundle_dir / "skills").rglob("*.py"):
+            py_file.chmod(0o755)
 
     (bundle_dir / "client_jars" / "README.txt").write_text(
         "Drop your legitimately owned Minecraft Java client .jar here, or pass --mc-jar <path>.\n"
@@ -178,14 +186,56 @@ def package_bundle(binary: Path, version: str, platform: str, skip_smoke: bool =
         else:
             write_bundle_tar(bundle, staged_archive)
         skill_hashes = {} if skip_skills else build_dist(staging, version)
+        archive_sha = sha256_file(staged_archive)
+        exec_sha = sha256_file(executable)
         sums = [
-            f"{sha256_file(staged_archive)}  {archive_path.name}",
-            f"{sha256_file(executable)}  {name}/{executable.name}",
+            f"{archive_sha}  {archive_path.name}",
+            f"{exec_sha}  {name}/{executable.name}",
             *(f"{digest}  {filename}" for filename, digest in skill_hashes.items()),
         ]
         sums_name = f"SHA256SUMS-{platform}.txt"
         (staging / sums_name).write_text("\n".join(sums) + "\n", encoding="utf-8")
-        for filename in (archive_path.name, *skill_hashes, sums_name):
+
+        manifest_artifacts = [
+            {
+                "kind": "bundle",
+                "filename": archive_path.name,
+                "platform": platform,
+                "sha256": archive_sha,
+                "bytes": staged_archive.stat().st_size,
+            },
+            {
+                "kind": "executable",
+                "filename": f"{name}/{executable.name}",
+                "platform": platform,
+                "sha256": exec_sha,
+                "bytes": executable.stat().st_size,
+            },
+        ]
+        for filename, digest in sorted(skill_hashes.items()):
+            manifest_artifacts.append({
+                "kind": "skill_pack",
+                "filename": filename,
+                "platform": "any",
+                "sha256": digest,
+                "bytes": (staging / filename).stat().st_size,
+            })
+        manifest_payload = {
+            "schemaVersion": "1.0.0",
+            "project": "Ouranix",
+            "version": version,
+            "license": "AGPL-3.0-or-later",
+            "platform": platform,
+            "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "checksumsFile": sums_name,
+            "artifacts": manifest_artifacts,
+        }
+        manifest_name = f"release-manifest-{platform}.json"
+        manifest_text = json.dumps(manifest_payload, indent=2, ensure_ascii=False) + "\n"
+        (staging / manifest_name).write_text(manifest_text, encoding="utf-8", newline="\n")
+        (staging / "release-manifest.json").write_text(manifest_text, encoding="utf-8", newline="\n")
+
+        for filename in (archive_path.name, *skill_hashes, sums_name, manifest_name, "release-manifest.json"):
             (staging / filename).replace(release / filename)
     print(f"[PACKAGED] {archive_path} ({archive_path.stat().st_size / 1024 / 1024:.2f} MiB)")
     return archive_path
@@ -193,7 +243,7 @@ def package_bundle(binary: Path, version: str, platform: str, skip_smoke: bool =
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix releases (Python 3.11+)")
-    parser.add_argument("--version", default="1.4.4")
+    parser.add_argument("--version", default="1.5.0")
     default_platform = "win64" if os.name == "nt" else "macos-universal" if sys.platform == "darwin" else "linux-x64"
     parser.add_argument("--platform", choices=PLATFORMS, default=default_platform)
     parser.add_argument("--bin", type=Path, help="Explicit release executable (honors CARGO_TARGET_DIR otherwise)")

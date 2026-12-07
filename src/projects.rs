@@ -1121,6 +1121,23 @@ pub fn encode_world_ovz_with_mods(
     raw.extend_from_slice(&(ve_json.len() as u32).to_le_bytes());
     raw.extend_from_slice(&ve_json);
 
+    // Optional First-Class Named Parts tail (v1.5.0+: part_id bounds & metadata without bulky undo deltas; backward compatible with OUR3 readers!)
+    let compact_parts: Vec<crate::world::WorldPartRecord> = world
+        .parts
+        .values()
+        .map(|p| crate::world::WorldPartRecord {
+            restore_deltas: Vec::new(),
+            ..p.clone()
+        })
+        .collect();
+    let parts_json = if compact_parts.is_empty() {
+        Vec::new()
+    } else {
+        serde_json::to_vec(&compact_parts).unwrap_or_default()
+    };
+    raw.extend_from_slice(&(parts_json.len() as u32).to_le_bytes());
+    raw.extend_from_slice(&parts_json);
+
     let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
     enc.write_all(&raw).map_err(|e| e.to_string())?;
     let comp = enc.finish().map_err(|e| e.to_string())?;
@@ -1411,6 +1428,23 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
                 )
             {
                 world.vanilla_entities = ves;
+            }
+            off = (off + ve_len).min(raw.len());
+        }
+        if off + 4 <= raw.len() {
+            let parts_len = ru32(&raw, &mut off)? as usize;
+            if parts_len > 0
+                && off + parts_len <= raw.len()
+                && let Ok(plist) = serde_json::from_slice::<Vec<crate::world::WorldPartRecord>>(
+                    &raw[off..off + parts_len],
+                )
+            {
+                world.parts.clear();
+                for p in plist {
+                    if !p.part_id.trim().is_empty() {
+                        world.parts.insert(p.part_id.clone(), p);
+                    }
+                }
             }
         }
     }

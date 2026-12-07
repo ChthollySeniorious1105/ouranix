@@ -25,19 +25,25 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 pub enum McpProfile {
     Full,
     Weak,
+    Progressive,
 }
 
-static DEFAULT_PROFILE: AtomicU8 = AtomicU8::new(0); // 0 = Full, 1 = Weak
+static DEFAULT_PROFILE: AtomicU8 = AtomicU8::new(0); // 0 = Full, 1 = Weak, 2 = Progressive
 
 pub fn set_default_profile(p: McpProfile) {
-    DEFAULT_PROFILE.store(if p == McpProfile::Weak { 1 } else { 0 }, Ordering::Relaxed);
+    let code = match p {
+        McpProfile::Full => 0,
+        McpProfile::Weak => 1,
+        McpProfile::Progressive => 2,
+    };
+    DEFAULT_PROFILE.store(code, Ordering::Relaxed);
 }
 
 pub fn default_profile() -> McpProfile {
-    if DEFAULT_PROFILE.load(Ordering::Relaxed) == 1 {
-        McpProfile::Weak
-    } else {
-        McpProfile::Full
+    match DEFAULT_PROFILE.load(Ordering::Relaxed) {
+        1 => McpProfile::Weak,
+        2 => McpProfile::Progressive,
+        _ => McpProfile::Full,
     }
 }
 
@@ -47,6 +53,7 @@ impl McpProfile {
         match s.as_str() {
             "" => None,
             "weak" | "flash" | "lite" | "guided" | "coach" | "weak_ver" => Some(Self::Weak),
+            "progressive" | "prog" | "discover" | "compact" => Some(Self::Progressive),
             "full" | "pro" | "flagship" | "default" => Some(Self::Full),
             _ => None,
         }
@@ -56,8 +63,19 @@ impl McpProfile {
         match self {
             Self::Full => "full",
             Self::Weak => "weak",
+            Self::Progressive => "progressive",
         }
     }
+}
+
+pub fn progressive_server_instructions() -> &'static str {
+    concat!(
+        "Ouranix v",
+        env!("CARGO_PKG_VERSION"),
+        " Progressive Discovery Mode (`?profile=progressive`): exposes 12 core tools + `ouranix_discover_tools(domain|query)` to keep initial schema context small (~12 KB vs 79 KB). ",
+        "Call `ouranix_discover_tools(domain='mods'|'terrain'|'paint'|'audit'|'camera'|'export'|'template'|'display'|'collab'|'world'|'build')` on demand to expand full inputSchemas; all 49 tools are directly callable at any time. ",
+        "Pass `compact: true` to any write/query/audit tool to receive minimal compact JSON receipts."
+    )
 }
 
 pub fn weak_server_instructions() -> &'static str {

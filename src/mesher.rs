@@ -276,6 +276,8 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
         };
 
         let is_occluder = |id: u16| -> bool { id != 0 && world.palette.vis(id).is_full_cube };
+        let has_copycats = !world.block_entities.is_empty()
+            && world.block_entities.values().any(|be| be.copycat.is_some());
 
         // ------------------------------------------------------------------
         // PASS 1: TRUE 2D GREEDY MESHING FOR ALL FullCube FACES (6 DIRECTIONS)!
@@ -317,6 +319,15 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                             }
                             let vis = world.palette.vis(id);
                             if vis.shape != BlockShape::FullCube || vis.baked_model.is_some() {
+                                continue;
+                            }
+                            if has_copycats
+                                && world
+                                    .block_entities
+                                    .get(&(bx + lx as i32, base_y + ly as i32, bz + lz as i32))
+                                    .and_then(|be| be.copycat.as_ref())
+                                    .is_some()
+                            {
                                 continue;
                             }
                             let wy = base_y + ly as i32;
@@ -539,6 +550,14 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
             // PASS 2: CUSTOM 3D MOD MODELS (Multi-Box + Rotated Slopes + 6-Face Hi-Res UV)
             //         & AUTHENTIC VANILLA SUB-BLOCK GEOMETRY (Stairs, Slabs, Walls, Fences, Panes, Lanterns!)
             // ------------------------------------------------------------------
+            let mut live_mod_cache: std::collections::HashMap<
+                (u16, u16),
+                Option<std::sync::Arc<crate::mod_models::BakedBlockModel>>,
+            > = std::collections::HashMap::new();
+            let mut copycat_cache: std::collections::HashMap<
+                (u16, u64),
+                Option<std::sync::Arc<crate::mod_models::BakedBlockModel>>,
+            > = std::collections::HashMap::new();
             for ly in 0..16usize {
                 let wy = base_y + ly as i32;
                 let y_blk_off = (wy - y_origin) as f32;
@@ -548,23 +567,38 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                         if id == 0 {
                             continue;
                         }
-                        let vis = world.palette.vis(id);
-                        let is_pass2_geom =
-                            vis.shape != BlockShape::FullCube || vis.baked_model.is_some();
-                        if !is_pass2_geom && !vis.is_waterlogged {
-                            continue;
-                        }
                         let lxi = lx as i32;
                         let lzi = lz as i32;
                         let wx = bx + lxi;
                         let wz = bz + lzi;
+                        let copycat_be = if has_copycats {
+                            world
+                                .block_entities
+                                .get(&(wx, wy, wz))
+                                .and_then(|be| be.copycat.as_ref())
+                        } else {
+                            None
+                        };
+                        let vis = world.palette.vis(id);
+                        let is_pass2_geom = vis.shape != BlockShape::FullCube
+                            || vis.baked_model.is_some()
+                            || copycat_be.is_some();
+                        if !is_pass2_geom && !vis.is_waterlogged {
+                            continue;
+                        }
 
-                        let occ_yp = is_occluder(get_local(lxi, wy + 1, lzi));
-                        let occ_yn = is_occluder(get_local(lxi, wy - 1, lzi));
-                        let occ_xp = is_occluder(get_local(lxi + 1, wy, lzi));
-                        let occ_xn = is_occluder(get_local(lxi - 1, wy, lzi));
-                        let occ_zp = is_occluder(get_local(lxi, wy, lzi + 1));
-                        let occ_zn = is_occluder(get_local(lxi, wy, lzi - 1));
+                        let id_yp = get_local(lxi, wy + 1, lzi);
+                        let id_yn = get_local(lxi, wy - 1, lzi);
+                        let id_xp = get_local(lxi + 1, wy, lzi);
+                        let id_xn = get_local(lxi - 1, wy, lzi);
+                        let id_zp = get_local(lxi, wy, lzi + 1);
+                        let id_zn = get_local(lxi, wy, lzi - 1);
+                        let occ_yp = is_occluder(id_yp);
+                        let occ_yn = is_occluder(id_yn);
+                        let occ_xp = is_occluder(id_xp);
+                        let occ_xn = is_occluder(id_xn);
+                        let occ_zp = is_occluder(id_zp);
+                        let occ_zn = is_occluder(id_zn);
                         let occ6 = [occ_yp, occ_yn, occ_xp, occ_xn, occ_zp, occ_zn];
 
                         if is_pass2_geom {
@@ -573,7 +607,28 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                             } else {
                                 &mut opaque
                             };
-                            if let Some(ref baked) = vis.baked_model {
+                            let live_baked_opt = if let Some(cc) = copycat_be {
+                                let ckey = crate::palette::Palette::copycat_cache_key(cc);
+                                copycat_cache
+                                    .entry((id, ckey))
+                                    .or_insert_with(|| world.palette.bake_copycat_model(id, cc))
+                                    .as_ref()
+                            } else if let Some(kind) = vis.live_mod_conn {
+                                let mask = world.palette.live_mod_conn_mask(
+                                    id,
+                                    kind,
+                                    [id_yp, id_yn, id_xp, id_xn, id_zp, id_zn],
+                                );
+                                live_mod_cache
+                                    .entry((id, mask))
+                                    .or_insert_with(|| {
+                                        world.palette.bake_live_mod_conn(id, kind, mask)
+                                    })
+                                    .as_ref()
+                            } else {
+                                vis.baked_model.as_ref()
+                            };
+                            if let Some(baked) = live_baked_opt {
                                 let tk = block_tint_kind(&vis.base_name, 1);
                                 let biome_tint_id = biome_tint_code(
                                     world.biome_name(col.get_biome_local(lx, lz)),

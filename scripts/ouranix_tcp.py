@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Ouranix v1.4.4 Zero-Dependency Pure-TCP Client SDK (`ouranix_tcp.py`)
+Ouranix v1.5.0 Zero-Dependency Pure-TCP Client SDK (`ouranix_tcp.py`)
 
 Connects directly to Ouranix's native NDJSON TCP port (default 127.0.0.1:7861) using only Python's
 standard library (`socket`, `json`). Syncs live with Ouranix Studio (http://127.0.0.1:7860/).

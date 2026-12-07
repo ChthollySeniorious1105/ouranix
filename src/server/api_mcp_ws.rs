@@ -82,10 +82,13 @@ pub(super) async fn mcp_get_handler(
             "version": env!("CARGO_PKG_VERSION"),
             "transports": {
                 "streamable_http": format!("http://127.0.0.1:{}/mcp", st.port),
+                "streamable_http_progressive": format!("http://127.0.0.1:{}/mcp?profile=progressive", st.port),
                 "streamable_http_weak": format!("http://127.0.0.1:{}/mcp?profile=weak", st.port),
                 "legacy_sse": format!("http://127.0.0.1:{}/sse", st.port),
+                "legacy_sse_progressive": format!("http://127.0.0.1:{}/sse?profile=progressive", st.port),
                 "legacy_sse_weak": format!("http://127.0.0.1:{}/sse?profile=weak", st.port),
                 "stdio": format!("ouranix mcp-stdio --port {}", st.port),
+                "stdio_progressive": format!("ouranix mcp-stdio --port {} --profile progressive", st.port),
                 "stdio_weak": format!("ouranix mcp-stdio --port {} --profile weak", st.port)
             },
             "protocolVersions": ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"],
@@ -93,7 +96,8 @@ pub(super) async fn mcp_get_handler(
             "allowRemote": st.allow_remote,
             "authRequired": st.auth_token.as_ref().map(|t| !t.is_empty()).unwrap_or(false),
             "toolsCount": 49,
-            "weakToolsCount": 13
+            "progressiveToolsCount": 13,
+            "weakToolsCount": 14
         })),
     )
         .into_response()

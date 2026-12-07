@@ -1,0 +1,99 @@
+name: Bug Report / 问题反馈
+description: Report a bug, crash, rendering issue, MCP/TCP error, or export defect / 反馈崩溃、渲染异常、MCP/TCP 或导出问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量填写复现环境与截图，帮助我们快速定位问题。
+        Thanks for reporting! Please include environment details and screenshots when possible.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area / 涉及模块
+      options:
+        - Ouranix Studio (WebGL2 3D Viewport / UI)
+        - Offline Renderer (CPU / GPU Raycast / Camera)
+        - Mod Block Engine (JAR Import / Models / Resolve)
+        - MCP / Pure-TCP Tool Execution
+        - Export / Import (.ouranix / .litematic / .schem / Anvil)
+        - Agent Skills / Scripts
+        - Packaging / Launcher / Build
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Ouranix Version / 版本号
+      description: Run `ouranix --version` or check the release tag / 运行 `ouranix --version` 或查看 Release 标签
+      placeholder: "e.g. v1.4.4"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System / 操作系统
+      options:
+        - Windows 11 (x64)
+        - Windows 10 (x64)
+        - macOS (Apple Silicon / arm64)
+        - macOS (Intel / x64)
+        - Linux (x64)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mc_version
+    attributes:
+      label: Target Minecraft Version / 目标 MC 版本
+      options:
+        - "1.21.11 (default)"
+        - "26.3"
+        - "1.21.1"
+        - "1.20.1"
+        - "Not applicable / 不涉及"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: atlas_source
+    attributes:
+      label: Base Texture Source / 基础贴图来源
+      options:
+        - Official Minecraft client .jar (vanilla_jar)
+        - Procedural fallback textures (procedural_fallback)
+        - Custom Resource Pack overlay
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What Happened? / 问题描述
+      description: Clearly describe what went wrong and what you expected to happen. / 请清晰描述实际现象与预期结果。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce / 复现步骤
+      placeholder: |
+        1. Launch Ouranix with ...
+        2. Run tool / click ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots, Diagnostics, or Logs / 截图、诊断信息或终端日志
+      description: Paste screenshots, browser console errors, or terminal output (please redact any tokens).
+      render: shell
+    validations:
+      required: false

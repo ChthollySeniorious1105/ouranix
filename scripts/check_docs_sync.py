@@ -161,7 +161,7 @@ def check_security_doc_code_alignment(errors: list[str]) -> None:
     registered_actions: set[str] = set()
     for m_reg in re.finditer(r"registerAction\(\s*'([A-Za-z_$][\w$]*)'", uib_txt):
         registered_actions.add(m_reg.group(1))
-    for reg_rel in ("web/js/studio.js", "web/js/client_jar_modal.js", "web/js/manual.js"):
+    for reg_rel in ("web/js/studio.js", "web/js/client_jar_modal.js", "web/js/parts_history_panel.js", "web/js/task_wizard.js", "web/js/manual.js"):
         rtxt = (ROOT / reg_rel).read_text(encoding="utf-8")
         for m_blk in re.finditer(r"registerActions\(\{([\s\S]*?)\}\)", rtxt):
             for line in m_blk.group(1).splitlines():
@@ -237,7 +237,7 @@ def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
 
     # Enforce zero raw OS emojis in Ouranix Studio & Manual web UI (use bespoke SVG icons instead)
     ui_emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2328\u23F3\u2600-\u26FF\u2702\u2705\u270F\u2728\u2744\u274C\u2753\u27A1]")
-    for ui_rel in ("web/index.html", "web/js/studio.js", "web/js/client_jar_modal.js", "web/manual.html", "web/js/manual.js"):
+    for ui_rel in ("web/index.html", "web/js/studio.js", "web/js/client_jar_modal.js", "web/js/parts_history_panel.js", "web/js/task_wizard.js", "web/manual.html", "web/js/manual.js"):
         utxt = (ROOT / ui_rel).read_text(encoding="utf-8", errors="ignore")
         found_em = sorted(set(ui_emoji_re.findall(utxt)))
         if found_em:
@@ -280,10 +280,18 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
         if re.search(r'["\']atlas\.png["\']', txt):
             errors.append(f"{rel} still references bundled 'atlas.png'; releases must not redistribute Mojang textures")
 
-    for req_doc in ("THIRD_PARTY_NOTICES.md", "docs/PROVENANCE.md", "docs/SECURITY.md", "docs/CONTRIBUTING.md"):
+    for req_doc in ("THIRD_PARTY_NOTICES.md", "licenses/third-party-licenses.json", "licenses/THREEJS-LICENSE.txt", "docs/PROVENANCE.md", "docs/SECURITY.md", "docs/CONTRIBUTING.md"):
         p = ROOT / req_doc
         if not p.is_file():
             errors.append(f"Missing required compliance/dev document: {req_doc}")
+    lic_json_p = ROOT / "licenses" / "third-party-licenses.json"
+    if lic_json_p.is_file():
+        try:
+            lic_inv = json.loads(lic_json_p.read_text(encoding="utf-8"))
+            if not lic_inv.get("rustCrates") or not lic_inv.get("frontendComponents"):
+                errors.append("licenses/third-party-licenses.json must include rustCrates and frontendComponents")
+        except Exception as exc:
+            errors.append(f"Invalid JSON in licenses/third-party-licenses.json: {exc}")
     notices_p = ROOT / "THIRD_PARTY_NOTICES.md"
     if notices_p.is_file():
         ntxt = notices_p.read_text(encoding="utf-8", errors="ignore")

@@ -5,14 +5,19 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+static WORKSPACE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 struct Workspace(PathBuf);
 impl Workspace {
     fn new() -> Self {
+        let seq = WORKSPACE_SEQ.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "ouranix_portable_{}_{}",
+            "ouranix_portable_{}_{}_{}",
             std::process::id(),
+            seq,
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()

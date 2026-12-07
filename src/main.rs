@@ -14,6 +14,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     about = concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " (AGPL-3.0) — Native Rust + wgpu Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7) 3D Studio, 49-Tool MCP Server, Pure-TCP Engine, and Offline Renderer")
 )]
 struct Cli {
+    /// Runtime data root (or OURANIX_DATA_DIR); release builds default to the executable directory
+    #[arg(long, global = true)]
+    data_dir: Option<PathBuf>,
     #[command(subcommand)]
     cmd: Option<Commands>,
 }
@@ -48,6 +51,9 @@ enum Commands {
         /// Optional path to a local official Minecraft client `.jar` (also supports `OURANIX_MC_JAR` env) for client-side vanilla texture extraction.
         #[arg(long)]
         mc_jar: Option<PathBuf>,
+        /// Override embedded frontend with an external web directory (or OURANIX_WEB_DIR)
+        #[arg(long)]
+        web_dir: Option<PathBuf>,
         /// Maximum number of worlds kept resident in RAM (`0` = unlimited). Excess idle worlds auto-offload to disk via LRU.
         #[arg(long, default_value_t = 8)]
         max_resident_worlds: usize,
@@ -163,20 +169,23 @@ enum Commands {
     },
 }
 
-/// Resolve runtime root directory cleanly:
-/// ALWAYS prefer `exe.parent()` first so portable release bundles stay 100% self-contained!
-fn resolve_root_dir() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(p0) = exe.parent()
-            && p0.join("assets").is_dir() {
-                return p0.to_path_buf();
-            }
-        if let Some(p2) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent())
-            && p2.join("assets").is_dir() {
-                return p2.to_path_buf();
-            }
+fn resolve_web_dir(explicit: Option<PathBuf>, root: &std::path::Path) -> Result<PathBuf, String> {
+    let explicit = explicit.or_else(|| std::env::var_os("OURANIX_WEB_DIR")
+        .filter(|path| !path.is_empty()).map(PathBuf::from));
+    if let Some(path) = explicit {
+        let path = path.canonicalize().map_err(|e| format!("Invalid --web-dir {}: {e}", path.display()))?;
+        if !path.join("index.html").is_file() {
+            return Err(format!("--web-dir must contain index.html: {}", path.display()));
+        }
+        return Ok(path);
     }
-    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    if (cfg!(debug_assertions) || !cfg!(feature = "embed-web")) && root.join("web/index.html").is_file() {
+        return Ok(root.join("web"));
+    }
+    if !cfg!(feature = "embed-web") {
+        return Err("Built without embed-web; pass --web-dir <directory> or set OURANIX_WEB_DIR.".to_string());
+    }
+    Ok(PathBuf::new())
 }
 
 fn print_setup(client: &str, port: u16, world: Option<&str>) {
@@ -315,7 +324,16 @@ fn resolve_bind_host(host: Option<String>, allow_remote: bool) -> String {
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
-    let root = resolve_root_dir();
+    let root = ouranix::runtime::resolve_data_dir(cli.data_dir).unwrap_or_else(|error| {
+        eprintln!("[Ouranix] Cannot resolve data directory: {error}");
+        std::process::exit(1);
+    });
+    if !matches!(cli.cmd.as_ref(), Some(Commands::Tcp { .. } | Commands::McpStdio { .. } | Commands::Setup { .. }))
+        && let Err(error) = ouranix::runtime::prepare_data_dir(&root)
+    {
+        eprintln!("[Ouranix] Cannot initialize data directory {}: {error}. Use --data-dir <writable-directory> or OURANIX_DATA_DIR.", root.display());
+        std::process::exit(1);
+    }
 
     match cli.cmd.unwrap_or(Commands::Serve {
         port: 7860,
@@ -327,6 +345,7 @@ async fn main() {
         trusted_proxy: false,
         auth_token: None,
         mc_jar: None,
+        web_dir: None,
         max_resident_worlds: 8,
         max_undo_depth: 32,
     }) {
@@ -340,6 +359,7 @@ async fn main() {
             trusted_proxy,
             auth_token,
             mc_jar,
+            web_dir,
             max_resident_worlds,
             max_undo_depth,
         } => {
@@ -358,7 +378,12 @@ async fn main() {
             let mods_dir = root.join("mods");
             let library_dir = root.join("library");
             let client_jars_dir = root.join("client_jars");
-            let web_dir = root.join("web");
+            let web_dir = resolve_web_dir(web_dir, &root).unwrap_or_else(|error| {
+                eprintln!("[Ouranix] {error}");
+                std::process::exit(1);
+            });
+            eprintln!("[Ouranix] Data directory: {}", root.display());
+            eprintln!("[Ouranix] Frontend: {}", if web_dir.as_os_str().is_empty() { "embedded".to_string() } else { web_dir.display().to_string() });
             std::fs::create_dir_all(&exports_dir).ok();
             std::fs::create_dir_all(&projects_dir).ok();
             std::fs::create_dir_all(&mods_dir).ok();

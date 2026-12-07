@@ -13,6 +13,10 @@ path = "src/lib.rs"
 name = "ouranix"
 path = "src/main.rs"
 
+[features]
+default = ["embed-web"]
+embed-web = []
+
 [dependencies]
 axum = { version = "0.8", features = ["ws", "json"] }
 base64 = "0.22"

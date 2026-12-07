@@ -15,6 +15,7 @@ mod api_assets;
 mod api_mcp_ws;
 mod api_world;
 mod security;
+mod web_assets;
 #[cfg(test)]
 mod tests;
 
@@ -107,6 +108,7 @@ pub struct AppState {
     pub studio_jobs: Arc<parking_lot::RwLock<HashMap<String, crate::studio_render::StudioJobStatus>>>,
     pub assets_dir: PathBuf,
     pub exports_dir: PathBuf,
+    /// Empty selects embedded assets; a non-empty path explicitly enables disk overrides.
     pub web_dir: PathBuf,
     pub port: u16,
     pub tcp_port: u16,

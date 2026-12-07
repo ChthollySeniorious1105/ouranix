@@ -1,0 +1,128 @@
+//! Run a single copied executable with no external web or metadata files.
+#![cfg(feature = "embed-web")]
+use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+struct Workspace(PathBuf);
+impl Workspace {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!("ouranix_portable_{}_{}", std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+impl Drop for Workspace {
+    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+}
+
+struct Server(Child, u16);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+impl Server {
+    fn start(bin: &Path, cwd: &Path, args: &[&str], env_root: Option<&Path>) -> Self {
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut command = Command::new(bin);
+        command.args(["serve", "--port", &port.to_string(), "--tcp-port", "0", "--no-gpu"])
+            .args(args).current_dir(cwd).env("OURANIX_NO_AUTO_MC_JAR", "1")
+            .env_remove("OURANIX_WEB_DIR").env_remove("OURANIX_DATA_DIR")
+            .env_remove("OURANIX_AUTH_TOKEN").env_remove("OURANOS_AUTH_TOKEN")
+            .stdout(Stdio::null()).stderr(Stdio::null());
+        if let Some(root) = env_root { command.env("OURANIX_DATA_DIR", root); }
+        let mut server = Self(command.spawn().unwrap(), port);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while Instant::now() < deadline {
+            assert!(server.0.try_wait().unwrap().is_none(), "server exited during startup");
+            if TcpStream::connect(("127.0.0.1", port)).is_ok() { return server; }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        panic!("portable server did not start");
+    }
+
+    fn get(&self, path: &str) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.1)).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(15))).unwrap();
+        write!(stream, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n", self.1).unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).unwrap();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+}
+
+fn stage_binary(root: &Path) -> PathBuf {
+    let dir = root.join("portable app");
+    fs::create_dir_all(&dir).unwrap();
+    let source = Path::new(env!("CARGO_BIN_EXE_ouranix"));
+    let binary = dir.join(source.file_name().unwrap());
+    fs::copy(source, &binary).unwrap();
+    binary
+}
+
+#[test]
+fn standalone_binary_serves_embedded_web_from_an_unrelated_cwd() {
+    let workspace = Workspace::new();
+    let binary = stage_binary(&workspace.0);
+    let cwd = workspace.0.join("unrelated cwd");
+    fs::create_dir_all(&cwd).unwrap();
+    let server = Server::start(&binary, &cwd, &[], None);
+    for (url, mime) in [
+        ("/", "text/html"), ("/manual", "text/html"), ("/studio.css", "text/css"),
+        ("/js/studio.js", "application/javascript"), ("/js/ui_bindings.js", "application/javascript"),
+        ("/js/manual.js", "application/javascript"), ("/js/client_jar_modal.js", "application/javascript"),
+        ("/vendor/three.module.min.js", "application/javascript"), ("/vendor/OrbitControls.js", "application/javascript"),
+        ("/assets/atlas_meta.json", "application/json"), ("/assets/atlas.png", "image/png"),
+    ] {
+        let response = server.get(url);
+        assert!(response.starts_with("HTTP/1.1 200"), "{url}: {}", &response[..response.len().min(300)]);
+        assert!(response.contains(mime), "wrong MIME for {url}");
+        assert!(response.to_lowercase().contains("content-security-policy:"));
+    }
+    for url in ["/js/..%2FCargo.toml", "/vendor/..%5CCargo.toml", "/js/missing.js"] {
+        let response = server.get(url);
+        assert!(response.starts_with("HTTP/1.1 400") || response.starts_with("HTTP/1.1 404"), "{url}");
+    }
+    let portable = binary.parent().unwrap();
+    assert!(portable.join("assets/atlas_meta.json").is_file());
+    assert!(portable.join("projects").is_dir());
+    assert!(!portable.join("web").exists());
+    assert_eq!(fs::read_dir(&cwd).unwrap().count(), 0, "launch directory must stay untouched");
+}
+
+#[test]
+fn explicit_data_root_overrides_environment_and_disk_web_updates_are_live() {
+    let workspace = Workspace::new();
+    let binary = stage_binary(&workspace.0);
+    let cwd = workspace.0.join("caller");
+    let web = workspace.0.join("custom web");
+    fs::create_dir_all(&cwd).unwrap();
+    fs::create_dir_all(web.join("js")).unwrap();
+    fs::create_dir_all(web.join("vendor")).unwrap();
+    fs::write(web.join("index.html"), "custom index").unwrap();
+    fs::write(web.join("js/studio.js"), "custom module v1").unwrap();
+    fs::write(web.join("vendor/OrbitControls.js"), "custom vendor").unwrap();
+    let env_root = workspace.0.join("environment data");
+    {
+        let server = Server::start(&binary, &cwd, &[], Some(&env_root));
+        assert!(server.get("/").contains("Ouranix Studio"));
+        assert!(env_root.join("assets/atlas_meta.json").is_file());
+    }
+    let server = Server::start(&binary, &cwd, &[
+        "--data-dir", "relative data", "--web-dir", web.to_str().unwrap(),
+    ], Some(&env_root));
+    assert!(server.get("/").ends_with("custom index"));
+    assert!(server.get("/js/studio.js").ends_with("custom module v1"));
+    assert!(server.get("/vendor/OrbitControls.js").ends_with("custom vendor"));
+    fs::write(web.join("js/studio.js"), "custom module v2").unwrap();
+    assert!(server.get("/js/studio.js").ends_with("custom module v2"));
+    assert!(server.get("/manual").contains("js/manual.js"), "missing override falls back to embedded asset");
+    assert!(cwd.join("relative data/assets/atlas_meta.json").is_file());
+    assert!(!binary.parent().unwrap().join("assets").exists());
+}

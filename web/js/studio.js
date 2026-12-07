@@ -5414,7 +5414,7 @@ function renderVariantsUi() {
   }
   listEl.innerHTML = activeVariants.map((v) => `
     <div class="var-card${v.active ? ' active' : ''}">
-      ${v.thumbnail ? `<img class="var-thumb" src="${v.thumbnail}" alt="" />` : '<div class="var-thumb" style="display:flex;align-items:center;justify-content:center;font-size:16px;">${uiIcon('variants')}</div>'}
+      ${v.thumbnail ? `<img class="var-thumb" src="${v.thumbnail}" alt="" />` : `<div class="var-thumb" style="display:flex;align-items:center;justify-content:center;font-size:16px;">${uiIcon('variants')}</div>`}
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
         <div style="display:flex;align-items:center;gap:5px;">
           <strong style="font-size:11.5px;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(v.name)}</strong>

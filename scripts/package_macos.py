@@ -90,7 +90,7 @@ def smoke_test_macos_bundle(bundle_dir: str, expected_ver: str, port: int = 7879
         assert b"clientJarBackdrop" in html_b and b"clientJarBanner" in html_b and b"checkClientJarFallback" in js_b
         info_j = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/info", timeout=5).read().decode("utf-8"))
         assert isinstance(info_j.get("atlas"), dict) and "is_fallback" in info_j["atlas"] and info_j["atlas"].get("client_jars_dir")
-        assert b"btnVanilla" in html_b and b"btnWalkMode" in html_b and b"btnArch" in html_b and b"btnMeasure" in html_b and b"btabDebug" in html_b and b"btabLoft" in html_b
+        assert b"btnVanilla" in html_b and b"btnWalkMode" not in html_b and b"btnOrbitMode" in html_b and b"ouranixIconSprite" in html_b and b"fallbackAtlasCollapsedPill" in html_b and b"btnArch" in html_b and b"btnMeasure" in html_b and b"btabDebug" in html_b and b"btabLoft" in html_b
         assert b"btnDisplay" in html_b and b"btnVariants" in html_b and b"displayDock" in html_b and b"variantDock" in html_b and b"variantCompareOverlay" in html_b and b"btSmooth" in html_b and b"brushMaskBox" in html_b and b"btabGradient" in html_b
         assert b"tickAtlasAnimations" in js_b and b"texSubImage2D" in js_b
 
@@ -188,7 +188,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
                 zi.external_attr = (0o40755 << 16)
                 zf.writestr(zi, "")
             for fn in sorted(filenames):
-                if fn.startswith("audit.jsonl"):
+                if fn.startswith("audit.jsonl") or fn.lower().endswith(".jar") or fn.startswith(".atlas_") or (rel_dir.endswith("/assets") and fn.endswith(".png")):
                     continue
                 fp = os.path.join(dirpath, fn)
                 arc = os.path.relpath(fp, rel_root).replace("\\", "/")

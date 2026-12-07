@@ -243,6 +243,21 @@ def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
         if found_em:
             errors.append(f"{ui_rel} contains raw OS emoji(s) {found_em[:6]}; use bespoke SVG icons in #ouranixIconSprite")
 
+    # Enforce valid ES module syntax on all Studio/Manual JS modules (catches template-literal errors that `node --check` skips!)
+    import shutil
+    if shutil.which("node"):
+        for js_path in sorted((ROOT / "web" / "js").glob("*.js")):
+            src_bytes = js_path.read_bytes()
+            chk = subprocess.run(
+                ["node", "--input-type=module", "--check"],
+                input=src_bytes,
+                capture_output=True,
+                check=False,
+            )
+            if chk.returncode != 0:
+                err_msg = chk.stderr.decode("utf-8", errors="replace").strip().splitlines()[:4]
+                errors.append(f"JS ESM syntax error in web/js/{js_path.name}: {' | '.join(err_msg)}")
+
 
 def check_zero_mojang_assets(errors: list[str]) -> None:
     """Enforce zero Mojang copyrighted textures (`assets/atlas.png`) tracked in Git or bundled in packagers."""

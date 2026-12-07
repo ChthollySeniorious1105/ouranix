@@ -7,7 +7,7 @@
 
 use parking_lot::Mutex;
 use serde::Serialize;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -253,7 +253,10 @@ pub fn sanitize_query_for_audit(query: Option<&str>) -> Value {
             if is_sensitive_key(k) {
                 out.insert(k.to_string(), Value::String("[REDACTED]".to_string()));
             } else {
-                out.insert(k.to_string(), Value::String(truncate_audit_text(v, MAX_STR_LEN)));
+                out.insert(
+                    k.to_string(),
+                    Value::String(truncate_audit_text(v, MAX_STR_LEN)),
+                );
             }
         } else if !pair.is_empty() {
             out.insert(pair.to_string(), Value::Bool(true));
@@ -319,15 +322,25 @@ mod tests {
         }
 
         let content = fs::read_to_string(&log_path).unwrap();
-        assert!(!content.contains("super-secret-value-123"), "Secrets must NEVER appear in audit.jsonl");
-        assert!(!content.contains("sk-live-secret"), "Nested secrets must NEVER appear in audit.jsonl");
+        assert!(
+            !content.contains("super-secret-value-123"),
+            "Secrets must NEVER appear in audit.jsonl"
+        );
+        assert!(
+            !content.contains("sk-live-secret"),
+            "Nested secrets must NEVER appear in audit.jsonl"
+        );
         for line in content.lines() {
-            let parsed: Value = serde_json::from_str(line).expect("Every line in audit.jsonl must be valid JSON");
+            let parsed: Value =
+                serde_json::from_str(line).expect("Every line in audit.jsonl must be valid JSON");
             assert_eq!(parsed["channel"], json!("mcp"));
             assert_eq!(parsed["op"], json!("ouranix_fill_box"));
         }
         let rotated = rotated_backup_path(&log_path);
-        assert!(rotated.is_file(), "Expected audit.jsonl.1 rotation file to exist");
+        assert!(
+            rotated.is_file(),
+            "Expected audit.jsonl.1 rotation file to exist"
+        );
         assert_eq!(logger.write_failures(), 0);
 
         let _ = fs::remove_dir_all(&tmp);

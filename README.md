@@ -1,6 +1,6 @@
 # Ouranix — Rust + GPU Minecraft Voxel Editor & AI Tool Server
 
-> **English Summary**: **Ouranix** is a native Rust + `wgpu` (Vulkan / DX12 / Metal) Minecraft Java Edition (`1.20.1`–`26.3`, Litematica `v6`/`v7`) 3D editor, 49-tool MCP server (`/mcp`), lightweight Pure-TCP server (`:7861`), and offline renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures are bundled (uses a clean-room procedural atlas unless a local Minecraft client `.jar` is provided). Download prebuilt Windows/Linux/macOS archives from [Releases](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) or build from source with `cargo build --release --bin ouranix`.
+> **English Summary**: **Ouranix** is a native Rust + `wgpu` (Vulkan / DX12 / Metal) Minecraft Java Edition (`1.20.1`, `1.21.1`, `1.21.11`, `26.3`; Litematica `v6`/`v7`) 3D editor, 49-tool MCP server (`/mcp`), lightweight Pure-TCP server (`:7861`), and offline renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures are bundled (uses a clean-room procedural atlas unless a local Minecraft client `.jar` is provided). Download prebuilt Windows/Linux/macOS archives from [Releases](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) or build from source with `cargo build --release --bin ouranix`.
 
 **Ouranix**（原名 _Ouranos_ / _Artismix_）是一个基于 Rust 和 `wgpu`（DX12 / Vulkan / Metal，支持 Windows x64、Linux x64 与 macOS Universal，无独显时自动回退至多核 CPU Rayon）的 **Minecraft Java Edition**（`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica `v6`/`v7`，默认 `1.21.11`）本地体素编辑引擎，包含浏览器 3D 视口（**Ouranix Studio**）、**49 工具 MCP 服务端**、**Pure-TCP NDJSON 接口（`:7861`）**和离线渲染器。
 
@@ -16,7 +16,7 @@
 | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | ![Jiangnan Courtyard Pavilion — Clean-Room GPU Render](docs/images/showcase_jiangnan_cleanroom.png) | ![Gothic Cathedral — Clean-Room GPU Render](docs/images/showcase_gothic_cleanroom.png) |
 
-> 上图在零 Mojang 贴图模式（`OURANIX_NO_AUTO_MC_JAR=1`）下由内置渲染器直接生成；放入本机正版客户端 `.jar` 后可切换为原版贴图。
+> 上图在零 Mojang 贴图模式（`OURANIX_NO_AUTO_MC_JAR=1`）下由内置渲染器直接生成；放入本机正版客户端 `.jar` 后可切换为原版贴图。可运行 [`scripts/generate_showcase.py`](scripts/generate_showcase.py)（`python scripts/generate_showcase.py --scene jiangnan --seed 2026` 或 `--scene gothic`）复现完整场景与离线渲染。
 
 - **[▶ 实际操作录屏（B 站）](https://www.bilibili.com/video/BV19ckyzBEWT/)** —— 建筑生成、体检与导出 Litematica 的实录流程。
 - **[▶ 渲染成品合集（B 站）](https://www.bilibili.com/video/BV1pnkhzEEj2/)** —— 同一份存档在内置渲染器下导出的成片。
@@ -69,9 +69,11 @@ cargo build --release --locked --bin ouranix
 ./target/release/ouranix render build.litematic --out preview.png
 ./target/release/ouranix export build.litematic --format blueprint-html
 
-# 运行完整单元测试、集成测试、文档一致性检查与严格 Clippy
+# 运行格式校验、完整单元/集成测试、基准测试、文档一致性检查与严格 Clippy（需 Rust 1.89+ / Edition 2024）
+cargo fmt --all -- --check
 OURANIX_NO_AUTO_MC_JAR=1 cargo test
 cargo clippy --all-targets -- -D warnings
+cargo bench --bench core_bench
 python scripts/check_docs_sync.py
 ```
 
@@ -185,9 +187,9 @@ python scripts/test_packaging.py -v
 
 ### Q3：支持哪些 Minecraft 版本、模组与导出格式？
 
-- **原版版本**：`1.20.1`、`1.21.1`、`1.21.11`（默认）、`26.3`，跨版本映射经 Round-trip 回归校验，未命中映射会输出 `WARN` 而非静默丢弃。
+- **原版版本**：仅支持 4 个离散目标版本——`1.20.1`（DataVersion `3465`）、`1.21.1`（`3955`）、`1.21.11`（`4671`，默认）、`26.3`（`5023` 预览目标，`26.1`/`26.2`/`26`/`latest` 均映射至此）；**不单独支持 `1.21.2–1.21.10`**。跨版本映射经独立 NBT 二进制校验，未命中映射会输出 `WARN`；`26.x` 新增方块若未收录于内置 `atlas_meta.json`，在未提供本机客户端 `.jar` 时使用程序化兜底贴图渲染。
 - **模组与材质**：支持导入 NeoForge / Fabric / Forge `.jar` 模型与贴图，支持自定义资源包 `.zip` 热切换。
-- **导出格式**：MC 存档 `.zip`、原存档原地写回、`Litematica v6/v7`、`Sponge v3 .schem`、`.schematic`、`.glb`、离线 3D 展厅 `.html`、乐高式逐层建造说明书 `.html`、生存材料总账 BOM 与自动生长数据包。
+- **导出格式**：MC 存档 `.zip`、原存档原地写回（自动校验 `session.lock` 防游戏运行冲突）、`Litematica v6/v7`、`Sponge v3 .schem`、`.schematic`、`.glb`、离线 3D 展厅 `.html`、乐高式逐层建造说明书 `.html`、生存材料总账 BOM 与自动生长数据包；导出原理图/BOM 支持 `exclude_pedestal: true` 自动剔除厚重地台，或传 `bounds` 精准裁切。
 
 ### Q4：为什么不内置原版贴图？怎么加载本机原版材质？
 
@@ -209,10 +211,12 @@ python scripts/test_packaging.py -v
 2. **弱模型模式默认开启导出门禁**：使用 `?profile=weak` 或 Pure-TCP `export(..., check=True)` 时，若 `audit_craft` 未通过会拒绝导出；需要直接导出半成品时请切至完整 `/mcp` 或传 `export(..., check=False)`。
 3. **`audit_floating` 附着规则覆盖常见原版方块，但并非完整游戏物理引擎**：`audit_floating` 已在 6-邻接 BFS 基础上内置 `BlockAttachmentRule`，校验重力方块下方支撑、火把/灯笼/锁链/旗帜的 `facing`/`hanging` 附着、水面 `lily_pad`/`frogspawn`、水下 `kelp`/`seagrass`、藤蔓与站立/挂墙告示牌，并对斜角挑檐饰件做豁免；但未列入规则表的模组特殊方块或复杂红石/水力学更新仍退回 6-邻接连通性检查。
 4. **原版贴图需自备正版客户端 `.jar`**：遵循 Mojang EULA，未提供本机客户端 `.jar` 时以内置程序化 16×16 占位图集渲染。
-5. **定位为单机或受控局域网工具**：不提供多租户账户体系与内置 TLS 终止；远程使用时需配合 `--allow-remote --auth-token` 并置于反向代理（`--host 127.0.0.1 --trusted-proxy`）或 VPN/SSH 隧道之后。
+5. **定位为单机或受控局域网工具**：不提供多租户账户体系与内置 TLS 终止；开启 `--allow-remote` 时若未提供 `--auth-token`，引擎会自动生成一次性 128 位随机密钥并在 `stderr` 打印（拒绝无鉴权裸奔），远程部署仍建议置于反向代理（`--host 127.0.0.1 --trusted-proxy`）或 VPN/SSH 隧道之后。
 
 ---
 
 ## 许可证
 
-- 本项目源码采用 **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** 开源发布。
+- Copyright (c) 2026 Ouranix Contributors.
+- 本程序为自由软件：你可以遵照自由软件基金会发布的 **[GNU Affero General Public License (AGPL)](LICENSE)** 第 3 版或（按你的选择）任何更高版本（`AGPL-3.0-or-later`）的条款重新发布和/或修改它。
+- 用户的创作输出（导出的 Minecraft 存档、原理图、渲染图、视频等）不适用 AGPL，版权 100% 归创作者所有。

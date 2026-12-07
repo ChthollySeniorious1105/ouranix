@@ -1,6 +1,6 @@
 //! Roof silhouette/curvature, eave overhang projection, and structural rhythm/symmetry evaluators.
 
-use super::{estimate_principal_frame, is_arch_voxel, IntentLedger};
+use super::{IntentLedger, estimate_principal_frame, is_arch_voxel};
 use crate::palette::BlockShape;
 use crate::world::World;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -26,8 +26,20 @@ fn subvoxel_top_offset(shape: BlockShape, _spec: &str) -> f64 {
     match shape {
         BlockShape::SlabBottom => 0.5,
         BlockShape::SlabTop => 1.0,
-        BlockShape::Stair { top, .. } => if top { 1.0 } else { 0.75 },
-        BlockShape::Trapdoor { top, .. } => if top { 1.0 } else { 0.18 },
+        BlockShape::Stair { top, .. } => {
+            if top {
+                1.0
+            } else {
+                0.75
+            }
+        }
+        BlockShape::Trapdoor { top, .. } => {
+            if top {
+                1.0
+            } else {
+                0.18
+            }
+        }
         BlockShape::Carpet | BlockShape::PressurePlate => 0.18,
         BlockShape::WallPost | BlockShape::FencePost | BlockShape::FenceGate { .. } => 0.85,
         _ => 1.0,
@@ -193,10 +205,9 @@ pub fn evaluate_roof_silhouette(
         }
         // Check 1D second-difference kinks along X and Z (skipping true ridge crests where both neighbors are lower)
         for (dx, dz) in [(step, 0), (0, step)] {
-            if let (Some(&(hp, _)), Some(&(hn, _))) = (
-                hmap.get(&(x - dx, z - dz)),
-                hmap.get(&(x + dx, z + dz)),
-            ) {
+            if let (Some(&(hp, _)), Some(&(hn, _))) =
+                (hmap.get(&(x - dx, z - dz)), hmap.get(&(x + dx, z + dz)))
+            {
                 let is_ridge_peak = h > hp + 0.15 && h > hn + 0.15;
                 if !is_ridge_peak {
                     let lap = (hp - 2.0 * h + hn).abs();
@@ -295,16 +306,17 @@ pub fn evaluate_roof_silhouette(
         if d == 0 {
             edge_h_sum += h;
             edge_n += 1;
-            let raised_over_inner = [(step, 0), (-step, 0), (0, step), (0, -step)]
-                .iter()
-                .any(|&(dx, dz)| {
-                    let nk = (x + dx, z + dz);
-                    dist.get(&nk).copied().unwrap_or(0) == 1
-                        && hmap
-                            .get(&nk)
-                            .map(|&(nh, _)| h - nh >= 0.35 && h - nh <= 1.6)
-                            .unwrap_or(false)
-                });
+            let raised_over_inner =
+                [(step, 0), (-step, 0), (0, step), (0, -step)]
+                    .iter()
+                    .any(|&(dx, dz)| {
+                        let nk = (x + dx, z + dz);
+                        dist.get(&nk).copied().unwrap_or(0) == 1
+                            && hmap
+                                .get(&nk)
+                                .map(|&(nh, _)| h - nh >= 0.35 && h - nh <= 1.6)
+                                .unwrap_or(false)
+                    });
             if raised_over_inner {
                 parapet_rim_hits += 1;
             }
@@ -325,11 +337,28 @@ pub fn evaluate_roof_silhouette(
             }
         }
     }
-    let edge_mean = if edge_n > 0 { edge_h_sum / edge_n as f64 } else { h_min };
-    let inner_mean = if inner_n > 0 { inner_h_sum / inner_n as f64 } else { edge_mean };
-    let parapet_rim_ratio = if edge_n > 0 { parapet_rim_hits as f64 / edge_n as f64 } else { 0.0 };
-    let has_parapet = edge_n >= 8 && inner_n >= 8 && ((edge_mean - inner_mean) >= 0.35 || parapet_rim_ratio >= 0.45);
-    let sig_plateaus = terrace_bins.values().filter(|&&c| c * 100 >= roof_cols * 14).count();
+    let edge_mean = if edge_n > 0 {
+        edge_h_sum / edge_n as f64
+    } else {
+        h_min
+    };
+    let inner_mean = if inner_n > 0 {
+        inner_h_sum / inner_n as f64
+    } else {
+        edge_mean
+    };
+    let parapet_rim_ratio = if edge_n > 0 {
+        parapet_rim_hits as f64 / edge_n as f64
+    } else {
+        0.0
+    };
+    let has_parapet = edge_n >= 8
+        && inner_n >= 8
+        && ((edge_mean - inner_mean) >= 0.35 || parapet_rim_ratio >= 0.45);
+    let sig_plateaus = terrace_bins
+        .values()
+        .filter(|&&c| c * 100 >= roof_cols * 14)
+        .count();
     let gradual_slope_frac = if adj_pairs > 0 {
         gradual_slope_pairs as f64 / adj_pairs as f64
     } else {
@@ -340,10 +369,11 @@ pub fn evaluate_roof_silhouette(
     } else {
         1.0
     };
-    let is_stepped_flat_terrace = sig_plateaus >= 2 && gradual_slope_frac <= 0.14 && flush_frac >= 0.78;
+    let is_stepped_flat_terrace =
+        sig_plateaus >= 2 && gradual_slope_frac <= 0.14 && flush_frac >= 0.78;
     let parapet_articulation: f64 = (if has_parapet { 0.65_f64 } else { 0.0_f64 }
         + if sig_plateaus >= 2 { 0.35_f64 } else { 0.0_f64 })
-        .clamp(0.0, 1.0);
+    .clamp(0.0, 1.0);
 
     // Detect crenellated fortress battlements (alternating merlons & crenels along outer perimeter rim)
     // AND multi-tier lower eaves (`重檐`) when `span_y >= 12` so lower roof skirts aren't Z-buffer occluded.
@@ -370,7 +400,8 @@ pub fn evaluate_roof_silhouette(
     } else {
         0.0
     };
-    let has_crenellations = edge_step_pairs >= 10 && merlon_alt_ratio >= 0.35 && (h_max - h_min) <= 3.5;
+    let has_crenellations =
+        edge_step_pairs >= 10 && merlon_alt_ratio >= 0.35 && (h_max - h_min) <= 3.5;
 
     let mut lower_tier_sub = 0usize;
     let mut lower_tier_tot = 0usize;
@@ -391,8 +422,22 @@ pub fn evaluate_roof_silhouette(
                             continue;
                         }
                         // Lower-tier eave edge: open air below and laterally exposed outside
-                        let open_below = !is_arch_voxel(world, lx, y - 1, lz, world.get_id(lx, y - 1, lz), ground_y);
-                        let open_above = !is_arch_voxel(world, lx, y + 1, lz, world.get_id(lx, y + 1, lz), ground_y);
+                        let open_below = !is_arch_voxel(
+                            world,
+                            lx,
+                            y - 1,
+                            lz,
+                            world.get_id(lx, y - 1, lz),
+                            ground_y,
+                        );
+                        let open_above = !is_arch_voxel(
+                            world,
+                            lx,
+                            y + 1,
+                            lz,
+                            world.get_id(lx, y + 1, lz),
+                            ground_y,
+                        );
                         if open_below && open_above {
                             lower_tier_tot += 1;
                             if world.palette.vis(id).shape != BlockShape::FullCube {
@@ -423,7 +468,10 @@ pub fn evaluate_roof_silhouette(
 
     let detected_profile = if has_crenellations {
         "crenellated"
-    } else if rise_blocks < 1.2 || is_stepped_flat_terrace || (has_parapet && (h_max - h_min) <= 2.5) {
+    } else if rise_blocks < 1.2
+        || is_stepped_flat_terrace
+        || (has_parapet && (h_max - h_min) <= 2.5)
+    {
         "flat"
     } else if s_inner > s_outer * 1.06 && s_inner > 0.20 {
         "concave"
@@ -440,11 +488,14 @@ pub fn evaluate_roof_silhouette(
     let axis_score = if detected_profile == "crenellated" {
         // Medieval fortress battlements / castle keep crenellated wallwalk
         let cren_art = (0.55 + (merlon_alt_ratio * 0.45).min(0.45)).clamp(0.0, 1.0);
-        (cren_art * 0.48 + roof_symmetry * 0.28 + refinement_score * 0.14 + flush_frac * 0.10).clamp(0.0, 1.0)
+        (cren_art * 0.48 + roof_symmetry * 0.28 + refinement_score * 0.14 + flush_frac * 0.10)
+            .clamp(0.0, 1.0)
     } else if detected_profile == "flat" && (intent_flat || parapet_articulation >= 0.50) {
         // Deliberate articulated modern/brutalist/desert flat roof (parapet coping or stepped terraces,
         // or explicitly declared `intent.roof_profile="flat"`): score cleanliness & articulation without demanding pitch!
-        let flat_clean = (flush_frac * 0.75 + (1.0 - gradual_slope_frac * 2.5).clamp(0.0, 1.0) * 0.25).clamp(0.0, 1.0);
+        let flat_clean = (flush_frac * 0.75
+            + (1.0 - gradual_slope_frac * 2.5).clamp(0.0, 1.0) * 0.25)
+            .clamp(0.0, 1.0);
         let intent_bonus = if intent_flat { 0.18 } else { 0.0 };
         (parapet_articulation * 0.44
             + flat_clean * 0.26
@@ -589,7 +640,9 @@ pub fn evaluate_eave_overhang(
     // A column belongs to the load-bearing wall footprint (`wall_set`) only when it occupies the
     // lower/mid wall zone or has >= 2 stacked bearing voxels (preventing a 1-block overhanging eave
     // slab at `y = eave_y - 1` from being mistaken for a wall when an outer brim sits 1 block higher!).
-    let lower_wall_y1 = (wall_y0 + ((wall_y1 - wall_y0) * 75 / 100)).max(wall_y0 + 1).min(wall_y1);
+    let lower_wall_y1 = (wall_y0 + ((wall_y1 - wall_y0) * 75 / 100))
+        .max(wall_y0 + 1)
+        .min(wall_y1);
     let mut z = z0;
     while z <= z1 {
         let mut x = x0;
@@ -645,16 +698,30 @@ pub fn evaluate_eave_overhang(
         while x_in <= x1 {
             if !wall_core.contains(&(x_in, z_in)) && roof_set.contains(&(x_in, z_in)) {
                 let mut bounded_rays = 0u8;
-                if (x_in + step..=x1).step_by(step as usize).any(|rx| wall_set.contains(&(rx, z_in))) {
+                if (x_in + step..=x1)
+                    .step_by(step as usize)
+                    .any(|rx| wall_set.contains(&(rx, z_in)))
+                {
                     bounded_rays += 1;
                 }
-                if (x0..x_in).rev().step_by(step as usize).any(|rx| wall_set.contains(&(rx, z_in))) {
+                if (x0..x_in)
+                    .rev()
+                    .step_by(step as usize)
+                    .any(|rx| wall_set.contains(&(rx, z_in)))
+                {
                     bounded_rays += 1;
                 }
-                if (z_in + step..=z1).step_by(step as usize).any(|rz| wall_set.contains(&(x_in, rz))) {
+                if (z_in + step..=z1)
+                    .step_by(step as usize)
+                    .any(|rz| wall_set.contains(&(x_in, rz)))
+                {
                     bounded_rays += 1;
                 }
-                if (z0..z_in).rev().step_by(step as usize).any(|rz| wall_set.contains(&(x_in, rz))) {
+                if (z0..z_in)
+                    .rev()
+                    .step_by(step as usize)
+                    .any(|rz| wall_set.contains(&(x_in, rz)))
+                {
                     bounded_rays += 1;
                 }
                 if bounded_rays >= 3 {
@@ -868,10 +935,20 @@ pub fn evaluate_rhythm_symmetry(
                     let vis = world.palette.vis(id);
                     let bn = vis.base_name.as_str();
                     let is_post_mat = is_structural_post_material(bn);
-                    let is_fence_like = matches!(vis.shape, BlockShape::FencePost | BlockShape::WallPost);
+                    let is_fence_like =
+                        matches!(vis.shape, BlockShape::FencePost | BlockShape::WallPost);
                     let horiz_nb = [(1, 0), (-1, 0), (0, 1), (0, -1)]
                         .iter()
-                        .filter(|&&(dx, dz)| is_arch_voxel(world, x + dx, y, z + dz, world.get_id(x + dx, y, z + dz), ground_y))
+                        .filter(|&&(dx, dz)| {
+                            is_arch_voxel(
+                                world,
+                                x + dx,
+                                y,
+                                z + dz,
+                                world.get_id(x + dx, y, z + dz),
+                                ground_y,
+                            )
+                        })
                         .count();
                     let same_mat_horiz_nb = [(1, 0), (-1, 0), (0, 1), (0, -1)]
                         .iter()
@@ -941,15 +1018,50 @@ pub fn evaluate_rhythm_symmetry(
                 carries_roof_or_story
                     && (0..=1).any(|ry| {
                         let cy = oy + ry;
-                        let has_x = is_arch_voxel(world, x + 1, cy, z, world.get_id(x + 1, cy, z), ground_y)
-                            || is_arch_voxel(world, x - 1, cy, z, world.get_id(x - 1, cy, z), ground_y);
-                        let has_z = is_arch_voxel(world, x, cy, z + 1, world.get_id(x, cy, z + 1), ground_y)
-                            || is_arch_voxel(world, x, cy, z - 1, world.get_id(x, cy, z - 1), ground_y);
+                        let has_x = is_arch_voxel(
+                            world,
+                            x + 1,
+                            cy,
+                            z,
+                            world.get_id(x + 1, cy, z),
+                            ground_y,
+                        ) || is_arch_voxel(
+                            world,
+                            x - 1,
+                            cy,
+                            z,
+                            world.get_id(x - 1, cy, z),
+                            ground_y,
+                        );
+                        let has_z = is_arch_voxel(
+                            world,
+                            x,
+                            cy,
+                            z + 1,
+                            world.get_id(x, cy, z + 1),
+                            ground_y,
+                        ) || is_arch_voxel(
+                            world,
+                            x,
+                            cy,
+                            z - 1,
+                            world.get_id(x, cy, z - 1),
+                            ground_y,
+                        );
                         has_x && has_z
                     })
             })
         } else {
-            (1..=2).any(|dy| is_arch_voxel(world, x, top_y + dy, z, world.get_id(x, top_y + dy, z), ground_y))
+            (1..=2).any(|dy| {
+                is_arch_voxel(
+                    world,
+                    x,
+                    top_y + dy,
+                    z,
+                    world.get_id(x, top_y + dy, z),
+                    ground_y,
+                )
+            })
         };
         if is_fence_like && !top_supported {
             unloaded_spam_posts += 1;
@@ -1002,10 +1114,18 @@ pub fn evaluate_rhythm_symmetry(
                 let dz = z as f64 - frame.cz;
                 let u = dx * frame.ux + dz * frame.uz;
                 let v = dx * frame.vx + dz * frame.vz;
-                if has_near(frame.cx + (-u) * frame.ux + v * frame.vx, y, frame.cz + (-u) * frame.uz + v * frame.vz) {
+                if has_near(
+                    frame.cx + (-u) * frame.ux + v * frame.vx,
+                    y,
+                    frame.cz + (-u) * frame.uz + v * frame.vz,
+                ) {
                     match_u += 1;
                 }
-                if has_near(frame.cx + u * frame.ux + (-v) * frame.vx, y, frame.cz + u * frame.uz + (-v) * frame.vz) {
+                if has_near(
+                    frame.cx + u * frame.ux + (-v) * frame.vx,
+                    y,
+                    frame.cz + u * frame.uz + (-v) * frame.vz,
+                ) {
                     match_v += 1;
                 }
             }
@@ -1019,7 +1139,8 @@ pub fn evaluate_rhythm_symmetry(
 
     let intent_asymmetric = intent.and_then(|i| i.axial_symmetry) == Some(false);
     let spam_penalty = if unloaded_spam_posts > 0 {
-        let ratio = unloaded_spam_posts as f64 / (columns.len() + unloaded_spam_posts).max(1) as f64;
+        let ratio =
+            unloaded_spam_posts as f64 / (columns.len() + unloaded_spam_posts).max(1) as f64;
         (0.08 + ratio * 0.45).clamp(0.0, 0.55)
     } else {
         0.0
@@ -1043,7 +1164,8 @@ pub fn evaluate_rhythm_symmetry(
         };
     }
 
-    let load_path_alignment = (load_ok as f64 / (detected_columns + unloaded_spam_posts) as f64).clamp(0.0, 1.0);
+    let load_path_alignment =
+        (load_ok as f64 / (detected_columns + unloaded_spam_posts) as f64).clamp(0.0, 1.0);
 
     // 2. Column bilateral symmetry, grid alignment, and bay spacing regularity (orthogonal OR rotated PCA frame!)
     let (column_symmetry, grid_alignment, bay_regularity) = if frame.is_orthogonal {
@@ -1086,7 +1208,11 @@ pub fn evaluate_rhythm_symmetry(
             }
             let mut coords = line.clone();
             coords.sort_unstable();
-            let gaps: Vec<f64> = coords.windows(2).map(|w| (w[1] - w[0]) as f64).filter(|&g| g > 1.0).collect();
+            let gaps: Vec<f64> = coords
+                .windows(2)
+                .map(|w| (w[1] - w[0]) as f64)
+                .filter(|&g| g > 1.0)
+                .collect();
             if gaps.len() >= 2 {
                 let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
                 let var = gaps.iter().map(|&g| (g - mean).powi(2)).sum::<f64>() / gaps.len() as f64;
@@ -1115,10 +1241,16 @@ pub fn evaluate_rhythm_symmetry(
         let mut by_u: HashMap<i32, Vec<f64>> = HashMap::new();
         let mut by_v: HashMap<i32, Vec<f64>> = HashMap::new();
         for &(u, v) in &uv_pts {
-            if uv_pts.iter().any(|&(ou, ov)| (ou + u).abs() <= 1.4 && (ov - v).abs() <= 1.4) {
+            if uv_pts
+                .iter()
+                .any(|&(ou, ov)| (ou + u).abs() <= 1.4 && (ov - v).abs() <= 1.4)
+            {
                 c_mu += 1;
             }
-            if uv_pts.iter().any(|&(ou, ov)| (ou - u).abs() <= 1.4 && (ov + v).abs() <= 1.4) {
+            if uv_pts
+                .iter()
+                .any(|&(ou, ov)| (ou - u).abs() <= 1.4 && (ov + v).abs() <= 1.4)
+            {
                 c_mv += 1;
             }
             by_u.entry((u / 1.5).round() as i32).or_default().push(v);
@@ -1129,8 +1261,14 @@ pub fn evaluate_rhythm_symmetry(
         let col_sym = su.max(sv) * 0.55 + su.min(sv) * 0.45;
         let mut g_sum = 0.0f64;
         for &(u, v) in &uv_pts {
-            let on_u = by_u.get(&((u / 1.5).round() as i32)).map(|l| l.len() >= 2).unwrap_or(false);
-            let on_v = by_v.get(&((v / 1.5).round() as i32)).map(|l| l.len() >= 2).unwrap_or(false);
+            let on_u = by_u
+                .get(&((u / 1.5).round() as i32))
+                .map(|l| l.len() >= 2)
+                .unwrap_or(false);
+            let on_v = by_v
+                .get(&((v / 1.5).round() as i32))
+                .map(|l| l.len() >= 2)
+                .unwrap_or(false);
             g_sum += match (on_u, on_v) {
                 (true, true) => 1.0,
                 (true, false) | (false, true) => 0.45,
@@ -1145,7 +1283,11 @@ pub fn evaluate_rhythm_symmetry(
             }
             let mut coords = line.clone();
             coords.sort_by(|a, b| a.total_cmp(b));
-            let gaps: Vec<f64> = coords.windows(2).map(|w| w[1] - w[0]).filter(|&g| g > 1.2).collect();
+            let gaps: Vec<f64> = coords
+                .windows(2)
+                .map(|w| w[1] - w[0])
+                .filter(|&g| g > 1.2)
+                .collect();
             if gaps.len() >= 2 {
                 let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
                 let var = gaps.iter().map(|&g| (g - mean).powi(2)).sum::<f64>() / gaps.len() as f64;
@@ -1184,4 +1326,3 @@ pub fn evaluate_rhythm_symmetry(
         mass_symmetry,
     }
 }
-

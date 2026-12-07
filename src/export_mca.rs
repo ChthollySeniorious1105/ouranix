@@ -1,7 +1,7 @@
 use crate::mc_version::McVersion;
-use crate::world::{sec_idx, World};
-use flate2::write::{GzEncoder, ZlibEncoder};
+use crate::world::{World, sec_idx};
 use flate2::Compression;
+use flate2::write::{GzEncoder, ZlibEncoder};
 use rayon::prelude::*;
 use serde::Serialize;
 use serde_json::Value;
@@ -10,8 +10,8 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 pub const DATA_VERSION_1_21_11: i32 = 4671;
 
@@ -237,10 +237,22 @@ fn write_biomes_compound(b: &mut NbtBuf, world: &World, biomes_4x4: &[u8; 16], v
 
 fn legacy_banner_color_int(color: &str) -> i32 {
     match color.trim().to_lowercase().as_str() {
-        "white" => 0, "orange" => 1, "magenta" => 2, "light_blue" => 3,
-        "yellow" => 4, "lime" => 5, "pink" => 6, "gray" => 7,
-        "light_gray" => 8, "cyan" => 9, "purple" => 10, "blue" => 11,
-        "brown" => 12, "green" => 13, "red" => 14, "black" => 15,
+        "white" => 0,
+        "orange" => 1,
+        "magenta" => 2,
+        "light_blue" => 3,
+        "yellow" => 4,
+        "lime" => 5,
+        "pink" => 6,
+        "gray" => 7,
+        "light_gray" => 8,
+        "cyan" => 9,
+        "purple" => 10,
+        "blue" => 11,
+        "brown" => 12,
+        "green" => 13,
+        "red" => 14,
+        "black" => 15,
         _ => 0,
     }
 }
@@ -248,16 +260,46 @@ fn legacy_banner_color_int(color: &str) -> i32 {
 fn legacy_banner_pattern_code(pat: &str) -> &'static str {
     let p = pat.strip_prefix("minecraft:").unwrap_or(pat).trim();
     match p {
-        "stripe_bottom" => "bs", "stripe_top" => "ts", "stripe_left" => "ls", "stripe_right" => "rs",
-        "stripe_center" => "cs", "stripe_middle" => "ms", "stripe_downright" => "drs", "stripe_downleft" => "dls",
-        "small_stripes" => "ss", "cross" => "cr", "straight_cross" => "sc",
-        "diagonal_left" => "ld", "diagonal_right" => "rd", "diagonal_up_left" => "lud", "diagonal_up_right" => "rud",
-        "half_vertical" => "vh", "half_vertical_right" => "vhr", "half_horizontal" => "hh", "half_horizontal_bottom" => "hhb",
-        "square_bottom_left" => "bl", "square_bottom_right" => "br", "square_top_left" => "tl", "square_top_right" => "tr",
-        "triangle_bottom" => "bt", "triangle_top" => "tt", "triangles_bottom" => "bts", "triangles_top" => "tts",
-        "circle" => "mc", "rhombus" => "mr", "border" => "bo", "curly_border" => "cbo",
-        "bricks" => "bri", "gradient" => "gra", "gradient_up" => "gru", "creeper" => "cre",
-        "skull" => "sku", "flower" => "flo", "mojang" => "moj", "globe" => "glb", "piglin" => "pig",
+        "stripe_bottom" => "bs",
+        "stripe_top" => "ts",
+        "stripe_left" => "ls",
+        "stripe_right" => "rs",
+        "stripe_center" => "cs",
+        "stripe_middle" => "ms",
+        "stripe_downright" => "drs",
+        "stripe_downleft" => "dls",
+        "small_stripes" => "ss",
+        "cross" => "cr",
+        "straight_cross" => "sc",
+        "diagonal_left" => "ld",
+        "diagonal_right" => "rd",
+        "diagonal_up_left" => "lud",
+        "diagonal_up_right" => "rud",
+        "half_vertical" => "vh",
+        "half_vertical_right" => "vhr",
+        "half_horizontal" => "hh",
+        "half_horizontal_bottom" => "hhb",
+        "square_bottom_left" => "bl",
+        "square_bottom_right" => "br",
+        "square_top_left" => "tl",
+        "square_top_right" => "tr",
+        "triangle_bottom" => "bt",
+        "triangle_top" => "tt",
+        "triangles_bottom" => "bts",
+        "triangles_top" => "tts",
+        "circle" => "mc",
+        "rhombus" => "mr",
+        "border" => "bo",
+        "curly_border" => "cbo",
+        "bricks" => "bri",
+        "gradient" => "gra",
+        "gradient_up" => "gru",
+        "creeper" => "cre",
+        "skull" => "sku",
+        "flower" => "flo",
+        "mojang" => "moj",
+        "globe" => "glb",
+        "piglin" => "pig",
         _ => "cr",
     }
 }
@@ -271,21 +313,28 @@ fn write_custom_be_fields(
 ) {
     if let Some(cd) = custom {
         if let Some(ref cname) = cd.custom_name
-            && !cname.is_empty() {
-                if ver.uses_json_text_components() {
-                    let j = serde_json::to_string(&serde_json::json!({ "text": cname })).unwrap_or_else(|_| "\"\"".into());
-                    b.string("CustomName", &j);
-                } else {
-                    b.string("CustomName", cname);
-                }
+            && !cname.is_empty()
+        {
+            if ver.uses_json_text_components() {
+                let j = serde_json::to_string(&serde_json::json!({ "text": cname }))
+                    .unwrap_or_else(|_| "\"\"".into());
+                b.string("CustomName", &j);
+            } else {
+                b.string("CustomName", cname);
             }
+        }
         match be_id {
             "minecraft:sign" | "minecraft:hanging_sign" => {
-                let col = if cd.text_color.is_empty() { "black" } else { cd.text_color.as_str() };
+                let col = if cd.text_color.is_empty() {
+                    "black"
+                } else {
+                    cd.text_color.as_str()
+                };
                 b.byte("is_waxed", 1);
                 let write_line = |buf: &mut NbtBuf, line: &str| {
                     if ver.uses_json_text_components() {
-                        let j = serde_json::to_string(&serde_json::json!({ "text": line })).unwrap_or_else(|_| "\"\"".into());
+                        let j = serde_json::to_string(&serde_json::json!({ "text": line }))
+                            .unwrap_or_else(|_| "\"\"".into());
                         buf.write_str_raw(&j);
                     } else {
                         buf.write_str_raw(line);
@@ -332,7 +381,11 @@ fn write_custom_be_fields(
                     }
                 }
             }
-            "minecraft:chest" | "minecraft:trapped_chest" | "minecraft:barrel" | "minecraft:chiseled_bookshelf" | "minecraft:shelf" => {
+            "minecraft:chest"
+            | "minecraft:trapped_chest"
+            | "minecraft:barrel"
+            | "minecraft:chiseled_bookshelf"
+            | "minecraft:shelf" => {
                 b.start_list("Items", 10, cd.items.len() as i32);
                 for it in &cd.items {
                     let iid = if it.id.contains(':') {
@@ -362,9 +415,10 @@ fn write_custom_be_fields(
             "minecraft:skull" => {
                 if let Some(ref sk) = cd.skull {
                     if let Some(ref nbs) = sk.note_block_sound
-                        && !nbs.is_empty() {
-                            b.string("note_block_sound", nbs);
-                        }
+                        && !nbs.is_empty()
+                    {
+                        b.string("note_block_sound", nbs);
+                    }
                     if ver.uses_legacy_item_count() {
                         // MC 1.20.1 authentic `SkullOwner` compound
                         b.start_compound("SkullOwner");
@@ -372,17 +426,19 @@ fn write_custom_be_fields(
                             b.int_array("Id", &sk.uuid);
                         }
                         if let Some(ref pname) = sk.player_name
-                            && !pname.is_empty() {
-                                b.string("Name", pname);
-                            }
+                            && !pname.is_empty()
+                        {
+                            b.string("Name", pname);
+                        }
                         if let Some(ref tv) = sk.texture_value
-                            && !tv.is_empty() {
-                                b.start_compound("Properties");
-                                b.start_list("textures", 10, 1);
-                                b.string("Value", tv);
-                                b.end_compound(); // texture list item
-                                b.end_compound(); // Properties
-                            }
+                            && !tv.is_empty()
+                        {
+                            b.start_compound("Properties");
+                            b.start_list("textures", 10, 1);
+                            b.string("Value", tv);
+                            b.end_compound(); // texture list item
+                            b.end_compound(); // Properties
+                        }
                         b.end_compound(); // SkullOwner
                     } else {
                         // MC 1.20.5+ (1.21.1 / 1.21.11 / 26.3) authentic `profile` compound
@@ -391,16 +447,18 @@ fn write_custom_be_fields(
                             b.int_array("id", &sk.uuid);
                         }
                         if let Some(ref pname) = sk.player_name
-                            && !pname.is_empty() {
-                                b.string("name", pname);
-                            }
+                            && !pname.is_empty()
+                        {
+                            b.string("name", pname);
+                        }
                         if let Some(ref tv) = sk.texture_value
-                            && !tv.is_empty() {
-                                b.start_list("properties", 10, 1);
-                                b.string("name", "textures");
-                                b.string("value", tv);
-                                b.end_compound(); // property list item
-                            }
+                            && !tv.is_empty()
+                        {
+                            b.start_list("properties", 10, 1);
+                            b.string("name", "textures");
+                            b.string("value", tv);
+                            b.end_compound(); // property list item
+                        }
                         b.end_compound(); // profile
                     }
                 }
@@ -529,7 +587,11 @@ fn write_display_entity_fields(
 
     match de.kind.as_str() {
         "text_display" => {
-            let col = if de.text_color.trim().is_empty() { "white" } else { de.text_color.trim() };
+            let col = if de.text_color.trim().is_empty() {
+                "white"
+            } else {
+                de.text_color.trim()
+            };
             if ver.uses_json_text_components() {
                 // MC 1.20.1 & 1.21.1 require JSON-encoded text string
                 let obj = if de.bold {
@@ -537,7 +599,10 @@ fn write_display_entity_fields(
                 } else {
                     serde_json::json!({ "text": de.text, "color": col })
                 };
-                b.string("text", &serde_json::to_string(&obj).unwrap_or_else(|_| "\"\"".into()));
+                b.string(
+                    "text",
+                    &serde_json::to_string(&obj).unwrap_or_else(|_| "\"\"".into()),
+                );
             } else {
                 // MC 1.21.5–1.21.11 native NBT Text Component Compound
                 b.start_compound("text");
@@ -657,7 +722,13 @@ fn write_vanilla_entity_fields(
     let write_block_pos = |buf: &mut NbtBuf| {
         let bp = ve
             .block_pos
-            .map(|p| [p[0] - bp_offset[0], p[1] - bp_offset[1], p[2] - bp_offset[2]])
+            .map(|p| {
+                [
+                    p[0] - bp_offset[0],
+                    p[1] - bp_offset[1],
+                    p[2] - bp_offset[2],
+                ]
+            })
             .unwrap_or([
                 pos_out[0].floor() as i32,
                 pos_out[1].floor() as i32,
@@ -756,7 +827,11 @@ fn encode_entity_chunk_nbt(
     b.start_compound("");
     b.int("DataVersion", ver.data_version());
     b.int_array("Position", &[cx, cz]);
-    b.start_list("Entities", 10, (display_entities.len() + vanilla_entities.len()) as i32);
+    b.start_list(
+        "Entities",
+        10,
+        (display_entities.len() + vanilla_entities.len()) as i32,
+    );
     for de in display_entities {
         write_display_entity_fields(&mut b, de, de.pos, true, ver, palette);
         b.end_compound();
@@ -769,12 +844,18 @@ fn encode_entity_chunk_nbt(
     b.0
 }
 
-fn write_anvil_region_file(mca_path: &Path, encoded: Vec<((i32, i32), Vec<u8>)>) -> std::io::Result<()> {
+fn write_anvil_region_file(
+    mca_path: &Path,
+    encoded: Vec<((i32, i32), Vec<u8>)>,
+) -> std::io::Result<()> {
     let mut locs = [0u8; 4096];
     let mut times = [0u8; 4096];
     let mut body: Vec<u8> = Vec::with_capacity(encoded.len() * 4096);
     let mut cur_sector: u32 = 2; // Sectors 0 & 1 are header tables
-    let now_s = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as u32).unwrap_or(0);
+    let now_s = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as u32)
+        .unwrap_or(0);
 
     for ((cx, cz), comp) in encoded {
         let lx = cx.rem_euclid(32) as usize;
@@ -808,7 +889,9 @@ fn write_anvil_region_file(mca_path: &Path, encoded: Vec<((i32, i32), Vec<u8>)>)
 
 /// Read all existing non-empty chunk slots `(lx, lz) -> (comp_type, raw_payload, timestamp)` verbatim
 /// from an existing Anvil `.mca` region file so untouched chunks survive bit-for-bit without re-encoding!
-fn read_anvil_region_raw_slots(mca_path: &Path) -> std::collections::HashMap<(usize, usize), (u8, Vec<u8>, u32)> {
+fn read_anvil_region_raw_slots(
+    mca_path: &Path,
+) -> std::collections::HashMap<(usize, usize), (u8, Vec<u8>, u32)> {
     let mut out = std::collections::HashMap::new();
     let Ok(bytes) = fs::read(mca_path) else {
         return out;
@@ -829,13 +912,19 @@ fn read_anvil_region_raw_slots(mca_path: &Path) -> std::collections::HashMap<(us
         if pos + 5 > bytes.len() {
             continue;
         }
-        let clen = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as usize;
+        let clen = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
+            as usize;
         let comp_type = bytes[pos + 4];
         if clen < 2 || pos + 4 + clen > bytes.len() {
             continue;
         }
         let ts_off = 4096 + hdr;
-        let ts = u32::from_be_bytes([bytes[ts_off], bytes[ts_off + 1], bytes[ts_off + 2], bytes[ts_off + 3]]);
+        let ts = u32::from_be_bytes([
+            bytes[ts_off],
+            bytes[ts_off + 1],
+            bytes[ts_off + 2],
+            bytes[ts_off + 3],
+        ]);
         let payload = bytes[pos + 5..pos + 4 + clen].to_vec();
         let lx = slot % 32;
         let lz = slot / 32;
@@ -885,8 +974,7 @@ fn write_anvil_region_raw_slots(
     full.extend_from_slice(&locs);
     full.extend_from_slice(&times);
     full.extend_from_slice(&body);
-    crate::projects::write_file_atomic(mca_path, &full, true)
-        .map_err(std::io::Error::other)
+    crate::projects::write_file_atomic(mca_path, &full, true).map_err(std::io::Error::other)
 }
 
 /// Best-effort DataVersion sniffer on an existing save's `level.dat` so in-place patching
@@ -918,7 +1006,14 @@ fn sniff_level_dat_version(world_dir: &Path) -> Option<McVersion> {
     }
 }
 
-fn encode_chunk_nbt(world: &World, cx: i32, cz: i32, min_y: i32, max_y: i32, ver: McVersion) -> Vec<u8> {
+fn encode_chunk_nbt(
+    world: &World,
+    cx: i32,
+    cz: i32,
+    min_y: i32,
+    max_y: i32,
+    ver: McVersion,
+) -> Vec<u8> {
     let sy_min = min_y.div_euclid(16);
     let sy_max = (max_y + 1).div_euclid(16);
     let n_sections = sy_max - sy_min;
@@ -959,7 +1054,8 @@ fn encode_chunk_nbt(world: &World, cx: i32, cz: i32, min_y: i32, max_y: i32, ver
                         if !vis.transparent && h_val > hm_mb[ci] {
                             hm_mb[ci] = h_val;
                         }
-                        let (_, adapted_base) = world.palette.normalize_spec_for(&vis.full_spec, ver);
+                        let (_, adapted_base) =
+                            world.palette.normalize_spec_for(&vis.full_spec, ver);
                         if let Some(be_id) = block_entity_id_for(&adapted_base) {
                             block_entities.push((x0_c + lx as i32, wy, z0_c + lz as i32, be_id));
                         }
@@ -1015,11 +1111,14 @@ fn encode_chunk_nbt(world: &World, cx: i32, cz: i32, min_y: i32, max_y: i32, ver
                 }
                 b.start_list("palette", 10, local_list.len() as i32);
                 for &gid in &local_list {
-                    let (adapted_spec, _) = world.palette.normalize_spec_for(&world.palette.vis(gid).full_spec, ver);
+                    let (adapted_spec, _) = world
+                        .palette
+                        .normalize_spec_for(&world.palette.vis(gid).full_spec, ver);
                     write_palette_entry_compound(&mut b, &adapted_spec);
                 }
                 if local_list.len() > 1 {
-                    let bits = (usize::BITS - (local_list.len() - 1).leading_zeros()).max(4) as usize;
+                    let bits =
+                        (usize::BITS - (local_list.len() - 1).leading_zeros()).max(4) as usize;
                     let longs = pack_indices_be(&remapped, bits);
                     b.long_array("data", &longs);
                 }
@@ -1083,7 +1182,10 @@ fn write_height_datapack(
     world_name: &str,
     ver: McVersion,
 ) -> std::io::Result<()> {
-    let dim_dir = pack_dir.join("data").join("minecraft").join("dimension_type");
+    let dim_dir = pack_dir
+        .join("data")
+        .join("minecraft")
+        .join("dimension_type");
     fs::create_dir_all(&dim_dir)?;
 
     let pf = ver.pack_format();
@@ -1104,10 +1206,15 @@ fn write_height_datapack(
             }
         })
     };
-    fs::write(pack_dir.join("pack.mcmeta"), serde_json::to_string_pretty(&mcmeta)?)?;
+    fs::write(
+        pack_dir.join("pack.mcmeta"),
+        serde_json::to_string_pretty(&mcmeta)?,
+    )?;
 
     let tmpl_path = assets_dir.join("overworld_1.21.11_template.json");
-    let mut dim: Value = if matches!(ver, McVersion::V1_21_11 | McVersion::V26_3) && tmpl_path.exists() {
+    let mut dim: Value = if matches!(ver, McVersion::V1_21_11 | McVersion::V26_3)
+        && tmpl_path.exists()
+    {
         serde_json::from_str(&fs::read_to_string(&tmpl_path)?)?
     } else {
         // Authentic clean MC 1.20.1 & 1.21.1 overworld dimension_type schema!
@@ -1137,10 +1244,16 @@ fn write_height_datapack(
         obj.insert("logical_height".to_string(), Value::from(world_h));
         if let Some(attrs) = obj.get_mut("attributes").and_then(|v| v.as_object_mut()) {
             let cloud_h = (min_y + world_h - 64).max(360) as f64 + 0.33;
-            attrs.insert("minecraft:visual/cloud_height".to_string(), Value::from(cloud_h));
+            attrs.insert(
+                "minecraft:visual/cloud_height".to_string(),
+                Value::from(cloud_h),
+            );
         }
     }
-    fs::write(dim_dir.join("overworld.json"), serde_json::to_string_pretty(&dim)?)?;
+    fs::write(
+        dim_dir.join("overworld.json"),
+        serde_json::to_string_pretty(&dim)?,
+    )?;
     Ok(())
 }
 
@@ -1339,7 +1452,13 @@ fn zip_directory(src_dir: &Path, zip_path: &Path, root_folder_name: &str) -> std
     let mut zw = ZipWriter::new(f);
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
-    fn walk(dir: &Path, base: &Path, prefix: &str, zw: &mut ZipWriter<File>, opts: SimpleFileOptions) -> std::io::Result<()> {
+    fn walk(
+        dir: &Path,
+        base: &Path,
+        prefix: &str,
+        zw: &mut ZipWriter<File>,
+        opts: SimpleFileOptions,
+    ) -> std::io::Result<()> {
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
             let path = entry.path();
@@ -1401,13 +1520,26 @@ pub fn export_world_mc12111(
     let raw_name = name_override.unwrap_or(&world.name).trim();
     let safe_name: String = raw_name
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
-    let safe_name = if safe_name.is_empty() { "Ouranix_World".to_string() } else { safe_name };
+    let safe_name = if safe_name.is_empty() {
+        "Ouranix_World".to_string()
+    } else {
+        safe_name
+    };
 
     let world_dir = exports_dir.join(&safe_name);
     let overworld_root = if ver.uses_26_world_layout() {
-        world_dir.join("dimensions").join("minecraft").join("overworld")
+        world_dir
+            .join("dimensions")
+            .join("minecraft")
+            .join("overworld")
     } else {
         world_dir.clone()
     };
@@ -1439,7 +1571,14 @@ pub fn export_world_mc12111(
     // Install offline Height-Unlocker Datapack whenever height > 384!
     let dp_name = if world_h > 384 {
         let pn = format!("ouranix_height_{}", world_h);
-        write_height_datapack(&world_dir.join("datapacks").join(&pn), assets_dir, min_y, world_h, &safe_name, ver)?;
+        write_height_datapack(
+            &world_dir.join("datapacks").join(&pn),
+            assets_dir,
+            min_y,
+            world_h,
+            &safe_name,
+            ver,
+        )?;
         Some(pn)
     } else {
         None
@@ -1458,27 +1597,35 @@ pub fn export_world_mc12111(
     let chunks_written = world.chunks.len();
 
     // Parallel-encode & write all .mca region files across all CPU cores using Rayon!
-    regions_vec.par_iter().try_for_each(|((rx, rz), chunk_list)| -> std::io::Result<()> {
-        let encoded: Vec<((i32, i32), Vec<u8>)> = chunk_list
-            .par_iter()
-            .map(|&(cx, cz)| {
-                let raw_nbt = encode_chunk_nbt(world, cx, cz, min_y, max_y, ver);
-                let mut enc = ZlibEncoder::new(Vec::with_capacity(raw_nbt.len() / 3), Compression::fast());
-                enc.write_all(&raw_nbt).unwrap();
-                let comp = enc.finish().unwrap();
-                ((cx, cz), comp)
-            })
-            .collect();
+    regions_vec
+        .par_iter()
+        .try_for_each(|((rx, rz), chunk_list)| -> std::io::Result<()> {
+            let encoded: Vec<((i32, i32), Vec<u8>)> = chunk_list
+                .par_iter()
+                .map(|&(cx, cz)| {
+                    let raw_nbt = encode_chunk_nbt(world, cx, cz, min_y, max_y, ver);
+                    let mut enc = ZlibEncoder::new(
+                        Vec::with_capacity(raw_nbt.len() / 3),
+                        Compression::fast(),
+                    );
+                    enc.write_all(&raw_nbt).unwrap();
+                    let comp = enc.finish().unwrap();
+                    ((cx, cz), comp)
+                })
+                .collect();
 
-        let mca_path = reg_dir.join(format!("r.{}.{}.mca", rx, rz));
-        write_anvil_region_file(&mca_path, encoded)
-    })?;
+            let mca_path = reg_dir.join(format!("r.{}.{}.mca", rx, rz));
+            write_anvil_region_file(&mca_path, encoded)
+        })?;
 
     // Write Display Entities & Vanilla Decorative Entities into `<world_dir>/entities/r.<rx>.<rz>.mca`!
     let display_entities_written = world.display_entities.len();
     let vanilla_entities_written = world.vanilla_entities.len();
     if !world.display_entities.is_empty() || !world.vanilla_entities.is_empty() {
-        type ChunkEntities<'a> = (Vec<&'a crate::world::DisplayEntity>, Vec<&'a crate::world::VanillaEntity>);
+        type ChunkEntities<'a> = (
+            Vec<&'a crate::world::DisplayEntity>,
+            Vec<&'a crate::world::VanillaEntity>,
+        );
         type RegionEntityMap<'a> = BTreeMap<(i32, i32), BTreeMap<(i32, i32), ChunkEntities<'a>>>;
         fs::create_dir_all(&ent_dir)?;
         let mut ent_by_region: RegionEntityMap<'_> = BTreeMap::new();
@@ -1512,8 +1659,12 @@ pub fn export_world_mc12111(
             let encoded: Vec<((i32, i32), Vec<u8>)> = chunk_map
                 .into_iter()
                 .map(|((cx, cz), (de_list, ve_list))| {
-                    let raw_nbt = encode_entity_chunk_nbt(cx, cz, &de_list, &ve_list, ver, &world.palette);
-                    let mut enc = ZlibEncoder::new(Vec::with_capacity(raw_nbt.len() / 2), Compression::fast());
+                    let raw_nbt =
+                        encode_entity_chunk_nbt(cx, cz, &de_list, &ve_list, ver, &world.palette);
+                    let mut enc = ZlibEncoder::new(
+                        Vec::with_capacity(raw_nbt.len() / 2),
+                        Compression::fast(),
+                    );
                     enc.write_all(&raw_nbt).unwrap();
                     ((cx, cz), enc.finish().unwrap())
                 })
@@ -1583,7 +1734,10 @@ pub fn patch_world_mc_inplace(
     if !target_world_dir.is_dir() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
-            format!("Target world directory does not exist: {}", target_world_dir.display()),
+            format!(
+                "Target world directory does not exist: {}",
+                target_world_dir.display()
+            ),
         ));
     }
     if !target_world_dir.join("level.dat").is_file() {
@@ -1595,6 +1749,38 @@ pub fn patch_world_mc_inplace(
             ),
         ));
     }
+    // Guard against concurrent write while Minecraft Java has this save loaded:
+    // Minecraft holds an exclusive OS lock on `<save>/session.lock` for the entire session.
+    let session_lock_path = target_world_dir.join("session.lock");
+    let _session_lock_guard = if session_lock_path.exists() {
+        let lock_file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&session_lock_path)
+            .map_err(|e| {
+                std::io::Error::new(
+                    std::io::ErrorKind::WouldBlock,
+                    format!(
+                        "Refusing in-place write-back: cannot open '{}' ({}). Close this world in Minecraft first to avoid chunk corruption.",
+                        session_lock_path.display(),
+                        e
+                    ),
+                )
+            })?;
+        lock_file.try_lock().map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::WouldBlock,
+                format!(
+                    "Refusing in-place write-back: '{}' is currently locked by another process ({}). Close this world in Minecraft before patching.",
+                    session_lock_path.display(),
+                    e
+                ),
+            )
+        })?;
+        Some(lock_file)
+    } else {
+        None
+    };
     let detected = sniff_level_dat_version(target_world_dir);
     let ver = match (ver_override, detected) {
         (Some(ov), Some(det)) if ov != det => {
@@ -1623,9 +1809,16 @@ pub fn patch_world_mc_inplace(
         }
     };
 
-    let dim_26_root = target_world_dir.join("dimensions").join("minecraft").join("overworld");
+    let dim_26_root = target_world_dir
+        .join("dimensions")
+        .join("minecraft")
+        .join("overworld");
     let use_26_dir = ver.uses_26_world_layout() || dim_26_root.join("region").is_dir();
-    let overworld_root = if use_26_dir { dim_26_root } else { target_world_dir.to_path_buf() };
+    let overworld_root = if use_26_dir {
+        dim_26_root
+    } else {
+        target_world_dir.to_path_buf()
+    };
     let reg_dir = overworld_root.join("region");
     fs::create_dir_all(&reg_dir)?;
     let ent_dir = overworld_root.join("entities");
@@ -1663,27 +1856,29 @@ pub fn patch_world_mc_inplace(
         let fname = format!("r.{}.{}.mca", rx, rz);
         let mca_path = reg_dir.join(&fname);
         if let Some(ref bdir) = backup_dir_opt
-            && mca_path.is_file() {
-                fs::copy(&mca_path, bdir.join("region").join(&fname))?;
-            }
+            && mca_path.is_file()
+        {
+            fs::copy(&mca_path, bdir.join("region").join(&fname))?;
+        }
         let mut slots = read_anvil_region_raw_slots(&mca_path);
         let patched_local: std::collections::HashSet<(usize, usize)> = chunk_list
             .iter()
             .map(|&(cx, cz)| (cx.rem_euclid(32) as usize, cz.rem_euclid(32) as usize))
             .collect();
-        chunks_preserved_total += slots
-            .keys()
-            .filter(|k| !patched_local.contains(*k))
-            .count();
+        chunks_preserved_total += slots.keys().filter(|k| !patched_local.contains(*k)).count();
 
         let encoded: Vec<((usize, usize), Vec<u8>)> = chunk_list
             .par_iter()
             .map(|&(cx, cz)| {
                 let raw_nbt = encode_chunk_nbt(world, cx, cz, min_y, max_y, ver);
-                let mut enc = ZlibEncoder::new(Vec::with_capacity(raw_nbt.len() / 3), Compression::fast());
+                let mut enc =
+                    ZlibEncoder::new(Vec::with_capacity(raw_nbt.len() / 3), Compression::fast());
                 enc.write_all(&raw_nbt).unwrap();
                 let comp = enc.finish().unwrap();
-                ((cx.rem_euclid(32) as usize, cz.rem_euclid(32) as usize), comp)
+                (
+                    (cx.rem_euclid(32) as usize, cz.rem_euclid(32) as usize),
+                    comp,
+                )
             })
             .collect();
 
@@ -1698,7 +1893,10 @@ pub fn patch_world_mc_inplace(
     let vanilla_entities_written = world.vanilla_entities.len();
     let mut entity_regions_patched = 0usize;
     if !world.display_entities.is_empty() || !world.vanilla_entities.is_empty() {
-        type ChunkEntities<'a> = (Vec<&'a crate::world::DisplayEntity>, Vec<&'a crate::world::VanillaEntity>);
+        type ChunkEntities<'a> = (
+            Vec<&'a crate::world::DisplayEntity>,
+            Vec<&'a crate::world::VanillaEntity>,
+        );
         type RegionEntityMap<'a> = BTreeMap<(i32, i32), BTreeMap<(i32, i32), ChunkEntities<'a>>>;
         fs::create_dir_all(&ent_dir)?;
         let mut ent_by_region: RegionEntityMap<'_> = BTreeMap::new();
@@ -1733,14 +1931,17 @@ pub fn patch_world_mc_inplace(
             let fname = format!("r.{}.{}.mca", rx, rz);
             let ent_mca = ent_dir.join(&fname);
             if let Some(ref bdir) = backup_dir_opt
-                && ent_mca.is_file() {
-                    fs::create_dir_all(bdir.join("entities"))?;
-                    fs::copy(&ent_mca, bdir.join("entities").join(&fname))?;
-                }
+                && ent_mca.is_file()
+            {
+                fs::create_dir_all(bdir.join("entities"))?;
+                fs::copy(&ent_mca, bdir.join("entities").join(&fname))?;
+            }
             let mut slots = read_anvil_region_raw_slots(&ent_mca);
             for ((cx, cz), (de_list, ve_list)) in chunk_map {
-                let raw_nbt = encode_entity_chunk_nbt(cx, cz, &de_list, &ve_list, ver, &world.palette);
-                let mut enc = ZlibEncoder::new(Vec::with_capacity(raw_nbt.len() / 2), Compression::fast());
+                let raw_nbt =
+                    encode_entity_chunk_nbt(cx, cz, &de_list, &ve_list, ver, &world.palette);
+                let mut enc =
+                    ZlibEncoder::new(Vec::with_capacity(raw_nbt.len() / 2), Compression::fast());
                 enc.write_all(&raw_nbt).unwrap();
                 let comp = enc.finish().unwrap();
                 slots.insert(
@@ -1815,7 +2016,10 @@ pub fn export_schem_v3(
     }
     let vol = (sw as usize) * (sh as usize) * (sd as usize);
     if vol > 64_000_000 {
-        return Err(format!("Schematic volume too large ({} voxels; max 64M). Specify a tighter crop box.", vol));
+        return Err(format!(
+            "Schematic volume too large ({} voxels; max 64M). Specify a tighter crop box.",
+            vol
+        ));
     }
 
     let mut pal_map: HashMap<String, i32> = HashMap::new();
@@ -1836,13 +2040,16 @@ pub fn export_schem_v3(
                     ("minecraft:air".to_string(), "air".to_string())
                 } else {
                     non_air_blocks += 1;
-                    let (raw_spec, base) = world.palette.normalize_spec_for(&world.palette.vis(gid).full_spec, ver);
+                    let (raw_spec, base) = world
+                        .palette
+                        .normalize_spec_for(&world.palette.vis(gid).full_spec, ver);
                     (strip_internal_props(&raw_spec), base)
                 };
                 if gid != 0
-                    && let Some(be_id) = block_entity_id_for(&base) {
-                        block_entities.push((lx, ly, lz, be_id));
-                    }
+                    && let Some(be_id) = block_entity_id_for(&base)
+                {
+                    block_entities.push((lx, ly, lz, be_id));
+                }
                 let pid = *pal_map.entry(spec.clone()).or_insert_with(|| {
                     let idx = pal_specs.len() as i32;
                     pal_specs.push((spec, idx));
@@ -1861,10 +2068,23 @@ pub fn export_schem_v3(
     let raw_name = name_override.unwrap_or(&world.name).trim();
     let safe_name: String = raw_name
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
-    let safe_name = if safe_name.is_empty() { "Ouranix_Build".to_string() } else { safe_name };
-    let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    let safe_name = if safe_name.is_empty() {
+        "Ouranix_Build".to_string()
+    } else {
+        safe_name
+    };
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
 
     let mut b = NbtBuf::new();
     b.start_compound("");
@@ -1894,7 +2114,12 @@ pub fn export_schem_v3(
         b.string("Id", be_id);
         b.int_array("Pos", &[*lx, *ly, *lz]);
         b.start_compound("Data");
-        write_custom_be_fields(&mut b, be_id, world.block_entities.get(&(x0 + *lx, y0 + *ly, z0 + *lz)), ver);
+        write_custom_be_fields(
+            &mut b,
+            be_id,
+            world.block_entities.get(&(x0 + *lx, y0 + *ly, z0 + *lz)),
+            ver,
+        );
         b.end_compound();
         b.end_compound();
     }
@@ -1926,9 +2151,17 @@ pub fn export_schem_v3(
         })
         .collect();
     if !in_bounds_de.is_empty() || !in_bounds_ve.is_empty() {
-        b.start_list("Entities", 10, (in_bounds_de.len() + in_bounds_ve.len()) as i32);
+        b.start_list(
+            "Entities",
+            10,
+            (in_bounds_de.len() + in_bounds_ve.len()) as i32,
+        );
         for de in &in_bounds_de {
-            let rel = [de.pos[0] - x0 as f64, de.pos[1] - y0 as f64, de.pos[2] - z0 as f64];
+            let rel = [
+                de.pos[0] - x0 as f64,
+                de.pos[1] - y0 as f64,
+                de.pos[2] - z0 as f64,
+            ];
             b.string("Id", display_entity_mc_id(&de.kind));
             b.start_list("Pos", 6, 3);
             b.write_f64_raw(rel[0]);
@@ -1940,7 +2173,11 @@ pub fn export_schem_v3(
             b.end_compound();
         }
         for ve in &in_bounds_ve {
-            let rel = [ve.pos[0] - x0 as f64, ve.pos[1] - y0 as f64, ve.pos[2] - z0 as f64];
+            let rel = [
+                ve.pos[0] - x0 as f64,
+                ve.pos[1] - y0 as f64,
+                ve.pos[2] - z0 as f64,
+            ];
             b.string("Id", vanilla_entity_mc_id(&ve.kind));
             b.start_list("Pos", 6, 3);
             b.write_f64_raw(rel[0]);
@@ -1964,7 +2201,9 @@ pub fn export_schem_v3(
     gz.write_all(&b.0).map_err(|e| e.to_string())?;
     gz.finish().map_err(|e| e.to_string())?;
 
-    let sz_kb = fs::metadata(&out_path).map(|m| m.len() as f64 / 1024.0).unwrap_or(0.0);
+    let sz_kb = fs::metadata(&out_path)
+        .map(|m| m.len() as f64 / 1024.0)
+        .unwrap_or(0.0);
     Ok(SchemExportResult {
         filename,
         path: out_path.to_string_lossy().to_string(),
@@ -1987,9 +2226,19 @@ fn sanitize_export_name(world: &World, name_override: Option<&str>) -> String {
     let raw_name = name_override.unwrap_or(&world.name).trim();
     let safe_name: String = raw_name
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
-    if safe_name.is_empty() { "Ouranix_Build".to_string() } else { safe_name }
+    if safe_name.is_empty() {
+        "Ouranix_Build".to_string()
+    } else {
+        safe_name
+    }
 }
 
 fn resolve_export_bounds(world: &World, bounds_opt: Option<[i32; 6]>) -> Result<[i32; 6], String> {
@@ -2057,7 +2306,14 @@ pub fn export_litematic(
     name_override: Option<&str>,
     ver_override: Option<McVersion>,
 ) -> Result<SchemExportResult, String> {
-    export_litematic_with_version(world, bounds_opt, exports_dir, name_override, ver_override, None)
+    export_litematic_with_version(
+        world,
+        bounds_opt,
+        exports_dir,
+        name_override,
+        ver_override,
+        None,
+    )
 }
 
 pub fn export_litematic_with_version(
@@ -2090,7 +2346,10 @@ pub fn export_litematic_with_version(
     }
     let vol = (sw as usize) * (sh as usize) * (sd as usize);
     if vol > 64_000_000 {
-        return Err(format!("Litematic volume too large ({} voxels; max 64M). Specify a tighter crop box.", vol));
+        return Err(format!(
+            "Litematic volume too large ({} voxels; max 64M). Specify a tighter crop box.",
+            vol
+        ));
     }
 
     // Litematica invariant: palette index 0 is ALWAYS minecraft:air!
@@ -2115,13 +2374,16 @@ pub fn export_litematic_with_version(
                     ("minecraft:air".to_string(), "air".to_string())
                 } else {
                     non_air_blocks += 1;
-                    let (raw_spec, base) = world.palette.normalize_spec_for(&world.palette.vis(gid).full_spec, ver);
+                    let (raw_spec, base) = world
+                        .palette
+                        .normalize_spec_for(&world.palette.vis(gid).full_spec, ver);
                     (strip_internal_props(&raw_spec), base)
                 };
                 if gid != 0
-                    && let Some(be_id) = block_entity_id_for(&base) {
-                        block_entities.push((lx, ly, lz, be_id));
-                    }
+                    && let Some(be_id) = block_entity_id_for(&base)
+                {
+                    block_entities.push((lx, ly, lz, be_id));
+                }
                 let pid = *pal_map.entry(spec.clone()).or_insert_with(|| {
                     let idx = pal_specs.len() as u32;
                     pal_specs.push(spec);
@@ -2151,7 +2413,10 @@ pub fn export_litematic_with_version(
     let packed_i64: Vec<i64> = packed_u64.into_iter().map(|v| v as i64).collect();
 
     let safe_name = sanitize_export_name(world, name_override);
-    let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
 
     let mut b = NbtBuf::new();
     b.start_compound("");
@@ -2161,7 +2426,15 @@ pub fn export_litematic_with_version(
 
     b.start_compound("Metadata");
     b.string("Author", &format!("Ouranix v{}", env!("CARGO_PKG_VERSION")));
-    b.string("Description", &format!("Exported by Ouranix v{} (Litematica v{}, MC {})", env!("CARGO_PKG_VERSION"), lit_ver, ver.as_str()));
+    b.string(
+        "Description",
+        &format!(
+            "Exported by Ouranix v{} (Litematica v{}, MC {})",
+            env!("CARGO_PKG_VERSION"),
+            lit_ver,
+            ver.as_str()
+        ),
+    );
     b.start_compound("EnclosingSize");
     b.int("x", sw);
     b.int("y", sh);
@@ -2217,14 +2490,26 @@ pub fn export_litematic_with_version(
                 && ve.pos[2] <= z1 as f64 + 1.5
         })
         .collect();
-    b.start_list("Entities", 10, (in_bounds_de.len() + in_bounds_ve.len()) as i32);
+    b.start_list(
+        "Entities",
+        10,
+        (in_bounds_de.len() + in_bounds_ve.len()) as i32,
+    );
     for de in &in_bounds_de {
-        let rel = [de.pos[0] - x0 as f64, de.pos[1] - y0 as f64, de.pos[2] - z0 as f64];
+        let rel = [
+            de.pos[0] - x0 as f64,
+            de.pos[1] - y0 as f64,
+            de.pos[2] - z0 as f64,
+        ];
         write_display_entity_fields(&mut b, de, rel, true, ver, &world.palette);
         b.end_compound();
     }
     for ve in &in_bounds_ve {
-        let rel = [ve.pos[0] - x0 as f64, ve.pos[1] - y0 as f64, ve.pos[2] - z0 as f64];
+        let rel = [
+            ve.pos[0] - x0 as f64,
+            ve.pos[1] - y0 as f64,
+            ve.pos[2] - z0 as f64,
+        ];
         write_vanilla_entity_fields(&mut b, ve, rel, [x0, y0, z0], true, ver);
         b.end_compound();
     }
@@ -2236,7 +2521,12 @@ pub fn export_litematic_with_version(
         b.int("x", *lx);
         b.int("y", *ly);
         b.int("z", *lz);
-        write_custom_be_fields(&mut b, be_id, world.block_entities.get(&(x0 + *lx, y0 + *ly, z0 + *lz)), ver);
+        write_custom_be_fields(
+            &mut b,
+            be_id,
+            world.block_entities.get(&(x0 + *lx, y0 + *ly, z0 + *lz)),
+            ver,
+        );
         b.end_compound();
     }
     b.end_compound(); // Region
@@ -2251,7 +2541,9 @@ pub fn export_litematic_with_version(
     gz.write_all(&b.0).map_err(|e| e.to_string())?;
     gz.finish().map_err(|e| e.to_string())?;
 
-    let sz_kb = fs::metadata(&out_path).map(|m| m.len() as f64 / 1024.0).unwrap_or(0.0);
+    let sz_kb = fs::metadata(&out_path)
+        .map(|m| m.len() as f64 / 1024.0)
+        .unwrap_or(0.0);
     Ok(SchemExportResult {
         filename,
         path: out_path.to_string_lossy().to_string(),
@@ -2295,21 +2587,50 @@ fn legacy_color_meta(prefix: &str) -> Option<u8> {
 fn modern_block_to_legacy(full_spec: &str) -> (u8, u8) {
     let (raw_name, props) = parse_spec_props(full_spec);
     let base = raw_name.strip_prefix("minecraft:").unwrap_or(raw_name);
-    let get_p = |k: &str| -> Option<&str> { props.iter().find(|&&(pk, _)| pk == k).map(|&(_, v)| v) };
+    let get_p =
+        |k: &str| -> Option<&str> { props.iter().find(|&&(pk, _)| pk == k).map(|&(_, v)| v) };
 
     if base == "air" || base == "cave_air" || base == "void_air" {
         return (0, 0);
     }
 
     // 16-color families first (covers virtually all MapArt + decorative blocks!)
-    if let Some(c) = base.strip_suffix("_wool").and_then(legacy_color_meta) { return (35, c); }
-    if let Some(c) = base.strip_suffix("_carpet").and_then(legacy_color_meta) { return (171, c); }
-    if let Some(c) = base.strip_suffix("_concrete").and_then(legacy_color_meta) { return (251, c); }
-    if let Some(c) = base.strip_suffix("_concrete_powder").and_then(legacy_color_meta) { return (252, c); }
-    if let Some(c) = base.strip_suffix("_terracotta").and_then(legacy_color_meta) { return (159, c); }
-    if let Some(c) = base.strip_suffix("_stained_glass").and_then(legacy_color_meta) { return (95, c); }
-    if let Some(c) = base.strip_suffix("_stained_glass_pane").and_then(legacy_color_meta) { return (160, c); }
-    if let Some(c) = base.strip_suffix("_glazed_terracotta").and_then(legacy_color_meta) { return (235 + c, 0); }
+    if let Some(c) = base.strip_suffix("_wool").and_then(legacy_color_meta) {
+        return (35, c);
+    }
+    if let Some(c) = base.strip_suffix("_carpet").and_then(legacy_color_meta) {
+        return (171, c);
+    }
+    if let Some(c) = base.strip_suffix("_concrete").and_then(legacy_color_meta) {
+        return (251, c);
+    }
+    if let Some(c) = base
+        .strip_suffix("_concrete_powder")
+        .and_then(legacy_color_meta)
+    {
+        return (252, c);
+    }
+    if let Some(c) = base.strip_suffix("_terracotta").and_then(legacy_color_meta) {
+        return (159, c);
+    }
+    if let Some(c) = base
+        .strip_suffix("_stained_glass")
+        .and_then(legacy_color_meta)
+    {
+        return (95, c);
+    }
+    if let Some(c) = base
+        .strip_suffix("_stained_glass_pane")
+        .and_then(legacy_color_meta)
+    {
+        return (160, c);
+    }
+    if let Some(c) = base
+        .strip_suffix("_glazed_terracotta")
+        .and_then(legacy_color_meta)
+    {
+        return (235 + c, 0);
+    }
 
     // Stairs (facing + half)
     let stair_id = match base {
@@ -2501,7 +2822,10 @@ pub fn export_legacy_schematic(
     }
     let vol = (sw as usize) * (sh as usize) * (sd as usize);
     if vol > 64_000_000 {
-        return Err(format!("Schematic volume too large ({} voxels; max 64M).", vol));
+        return Err(format!(
+            "Schematic volume too large ({} voxels; max 64M).",
+            vol
+        ));
     }
 
     let mut legacy_cache: HashMap<u16, (u8, u8)> = HashMap::new();
@@ -2559,7 +2883,9 @@ pub fn export_legacy_schematic(
     gz.write_all(&b.0).map_err(|e| e.to_string())?;
     gz.finish().map_err(|e| e.to_string())?;
 
-    let sz_kb = fs::metadata(&out_path).map(|m| m.len() as f64 / 1024.0).unwrap_or(0.0);
+    let sz_kb = fs::metadata(&out_path)
+        .map(|m| m.len() as f64 / 1024.0)
+        .unwrap_or(0.0);
     Ok(SchemExportResult {
         filename,
         path: out_path.to_string_lossy().to_string(),
@@ -2598,7 +2924,9 @@ mod tests {
         let b2 = w.palette.get_or_insert("pale_oak_planks");
         let b3 = w.palette.get_or_insert("iron_chain[axis=y]");
         let b4 = w.palette.get_or_insert("short_grass");
-        let b5 = w.palette.get_or_insert("decocraft:armchair_black[facing=north]");
+        let b5 = w
+            .palette
+            .get_or_insert("decocraft:armchair_black[facing=north]");
         w.set_id(4, 64, 4, b1);
         w.set_id(5, 64, 4, b2);
         w.set_id(6, 64, 4, b3);
@@ -2673,10 +3001,14 @@ mod tests {
         assert_eq!(exp11.mc_version, "1.21.11");
         assert_eq!(exp11.data_version, 4671);
         assert_eq!(exp11.display_entities_written, 3);
-        let ent_mca = Path::new(&exp11.world_dir).join("entities").join("r.0.0.mca");
+        let ent_mca = Path::new(&exp11.world_dir)
+            .join("entities")
+            .join("r.0.0.mca");
         assert!(ent_mca.is_file());
         let raw_mca = fs::read(&ent_mca).unwrap();
-        let payload_len = u32::from_be_bytes([raw_mca[8192], raw_mca[8193], raw_mca[8194], raw_mca[8195]]) as usize;
+        let payload_len =
+            u32::from_be_bytes([raw_mca[8192], raw_mca[8193], raw_mca[8194], raw_mca[8195]])
+                as usize;
         let mut dec = ZlibDecoder::new(&raw_mca[8197..8197 + payload_len - 1]);
         let mut nbt = Vec::new();
         dec.read_to_end(&mut nbt).unwrap();
@@ -2687,7 +3019,8 @@ mod tests {
         assert!(hay.contains("Ouranix v0.9.0"));
 
         // 2. MC 1.21.1 export: keeps tuff_bricks & short_grass, substitutes pale_oak_planks->birch_planks & iron_chain->chain!
-        let lit211 = export_litematic(&w, None, &tmp, Some("Test_1211"), Some(McVersion::V1_21_1)).unwrap();
+        let lit211 =
+            export_litematic(&w, None, &tmp, Some("Test_1211"), Some(McVersion::V1_21_1)).unwrap();
         assert_eq!(lit211.mc_version, "1.21.1");
         assert_eq!(lit211.display_entities, 3);
         let mut ldec = GzDecoder::new(File::open(&lit211.path).unwrap());
@@ -2701,10 +3034,18 @@ mod tests {
         assert!(lhay.contains("decocraft:armchair_black"));
 
         // 3. MC 1.20.1 export: substitutes tuff_bricks->stone_bricks, short_grass->grass, pale_oak_planks->birch_planks, iron_chain->chain + JSON text_display!
-        let exp201 = export_world_mc12111(&w, &tmp, &assets, Some("Test_1201"), Some(McVersion::V1_20_1)).unwrap();
+        let exp201 = export_world_mc12111(
+            &w,
+            &tmp,
+            &assets,
+            Some("Test_1201"),
+            Some(McVersion::V1_20_1),
+        )
+        .unwrap();
         assert_eq!(exp201.mc_version, "1.20.1");
         assert_eq!(exp201.data_version, 3465);
-        let sch201 = export_schem_v3(&w, None, &tmp, Some("Test_1201"), Some(McVersion::V1_20_1)).unwrap();
+        let sch201 =
+            export_schem_v3(&w, None, &tmp, Some("Test_1201"), Some(McVersion::V1_20_1)).unwrap();
         assert_eq!(sch201.mc_version, "1.20.1");
         assert_eq!(sch201.display_entities, 3);
         let mut sdec = GzDecoder::new(File::open(&sch201.path).unwrap());
@@ -2717,7 +3058,10 @@ mod tests {
         assert!(shay.contains("minecraft:grass"));
         assert!(shay.contains("minecraft:birch_planks"));
         assert!(shay.contains("decocraft:armchair_black"));
-        assert!(shay.contains(r#"{"bold":true,"color":"gold","text":"Ouranix v0.9.0"}"#) || shay.contains("Ouranix v0.9.0"));
+        assert!(
+            shay.contains(r#"{"bold":true,"color":"gold","text":"Ouranix v0.9.0"}"#)
+                || shay.contains("Ouranix v0.9.0")
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }
@@ -2736,7 +3080,14 @@ mod tests {
         let diamond = wa.palette.get_or_insert("diamond_block");
         wa.set_id(2, 64, 2, stone);
         wa.set_id(20, 64, 2, diamond); // chunk (1, 0)
-        let exp_a = export_world_mc12111(&wa, &tmp, &assets, Some("SurvivalBase"), Some(McVersion::V1_21_1)).unwrap();
+        let exp_a = export_world_mc12111(
+            &wa,
+            &tmp,
+            &assets,
+            Some("SurvivalBase"),
+            Some(McVersion::V1_21_1),
+        )
+        .unwrap();
         let target_dir = Path::new(&exp_a.world_dir);
         fs::create_dir_all(target_dir.join("DIM-1")).unwrap();
         fs::write(target_dir.join("DIM-1").join("marker.txt"), b"nether_ok").unwrap();
@@ -2768,18 +3119,39 @@ mod tests {
         });
 
         let patch = patch_world_mc_inplace(&wb, target_dir, None, true).unwrap();
-        assert_eq!(patch.mc_version, "1.21.1", "Auto-detected target save MC version from level.dat");
+        assert_eq!(
+            patch.mc_version, "1.21.1",
+            "Auto-detected target save MC version from level.dat"
+        );
         assert_eq!(patch.chunks_patched, 1);
         assert_eq!(patch.chunks_preserved_in_touched_regions, 1);
-        assert!(patch.backup_dir.as_ref().map(|d| Path::new(d).join("region").join("r.0.0.mca").is_file()).unwrap_or(false));
-        assert_eq!(fs::read(target_dir.join("DIM-1").join("marker.txt")).unwrap(), b"nether_ok");
+        assert!(
+            patch
+                .backup_dir
+                .as_ref()
+                .map(|d| Path::new(d).join("region").join("r.0.0.mca").is_file())
+                .unwrap_or(false)
+        );
+        assert_eq!(
+            fs::read(target_dir.join("DIM-1").join("marker.txt")).unwrap(),
+            b"nether_ok"
+        );
 
         // Re-import patched save and verify BOTH chunk (0,0) patched gold+DE AND chunk (1,0) untouched diamond!
         let mut verify = World::new(&assets);
-        let opts = crate::import_world::ImportOptions { clear_first: true, ..Default::default() };
+        let opts = crate::import_world::ImportOptions {
+            clear_first: true,
+            ..Default::default()
+        };
         crate::import_world::import_world_or_schem(&mut verify, target_dir, &opts).unwrap();
-        assert_eq!(verify.palette.vis(verify.get_id(2, 64, 2)).base_name, "gold_block");
-        assert_eq!(verify.palette.vis(verify.get_id(20, 64, 2)).base_name, "diamond_block");
+        assert_eq!(
+            verify.palette.vis(verify.get_id(2, 64, 2)).base_name,
+            "gold_block"
+        );
+        assert_eq!(
+            verify.palette.vis(verify.get_id(20, 64, 2)).base_name,
+            "diamond_block"
+        );
         assert_eq!(verify.display_entities.len(), 1);
         assert_eq!(verify.display_entities[0].text, "Patched");
 
@@ -2797,47 +3169,106 @@ mod tests {
         w.name = "Wilderness263".to_string();
         w.set_mc_version(McVersion::V26_3, false);
         let poplar = w.palette.get_or_insert("poplar_planks");
-        let wc_stairs = w.palette.get_or_insert("white_concrete_stairs[facing=east,half=bottom]");
+        let wc_stairs = w
+            .palette
+            .get_or_insert("white_concrete_stairs[facing=east,half=bottom]");
         let shelf = w.palette.get_or_insert("poplar_shelf[facing=north]");
         let sign = w.palette.get_or_insert("poplar_sign[rotation=0]");
         w.set_id(2, 64, 2, poplar);
         w.set_id(3, 64, 2, wc_stairs);
         w.set_id(4, 64, 2, shelf);
         w.set_id(5, 64, 2, sign);
-        w.set_block_entity(5, 64, 2, crate::world::BlockEntityData {
-            kind: "sign".into(),
-            front_lines: vec!["MC 26.3".into(), "Litematica v7".into(), String::new(), String::new()],
-            back_lines: Vec::new(),
-            text_color: "gold".into(),
-            glowing: true,
-            patterns: Vec::new(),
-            items: Vec::new(),
-            custom_name: None,
-            skull: None,
-            align_items_to_bottom: false,
-        });
+        w.set_block_entity(
+            5,
+            64,
+            2,
+            crate::world::BlockEntityData {
+                kind: "sign".into(),
+                front_lines: vec![
+                    "MC 26.3".into(),
+                    "Litematica v7".into(),
+                    String::new(),
+                    String::new(),
+                ],
+                back_lines: Vec::new(),
+                text_color: "gold".into(),
+                glowing: true,
+                patterns: Vec::new(),
+                items: Vec::new(),
+                custom_name: None,
+                skull: None,
+                align_items_to_bottom: false,
+            },
+        );
 
         // 1. MC 26.3 Anvil export writes dimensions/minecraft/overworld/region + data/minecraft/{game_rules,world_gen_settings}.dat
-        let exp26 = export_world_mc12111(&w, &tmp, &assets, Some("Realm_26_3"), Some(McVersion::V26_3)).unwrap();
+        let exp26 = export_world_mc12111(
+            &w,
+            &tmp,
+            &assets,
+            Some("Realm_26_3"),
+            Some(McVersion::V26_3),
+        )
+        .unwrap();
         assert_eq!(exp26.mc_version, "26.3");
         assert_eq!(exp26.data_version, 5023);
         let wdir = Path::new(&exp26.world_dir);
-        assert!(wdir.join("dimensions").join("minecraft").join("overworld").join("region").join("r.0.0.mca").is_file());
-        assert!(wdir.join("data").join("minecraft").join("game_rules.dat").is_file());
-        assert!(wdir.join("data").join("minecraft").join("world_gen_settings.dat").is_file());
+        assert!(
+            wdir.join("dimensions")
+                .join("minecraft")
+                .join("overworld")
+                .join("region")
+                .join("r.0.0.mca")
+                .is_file()
+        );
+        assert!(
+            wdir.join("data")
+                .join("minecraft")
+                .join("game_rules.dat")
+                .is_file()
+        );
+        assert!(
+            wdir.join("data")
+                .join("minecraft")
+                .join("world_gen_settings.dat")
+                .is_file()
+        );
         assert_eq!(sniff_level_dat_version(wdir), Some(McVersion::V26_3));
 
         // Re-import MC 26.3 Anvil world folder!
         let mut reimp_mca = World::new(&assets);
         reimp_mca.set_mc_version(McVersion::V26_3, false);
-        let opts = crate::import_world::ImportOptions { clear_first: false, ..Default::default() };
+        let opts = crate::import_world::ImportOptions {
+            clear_first: false,
+            ..Default::default()
+        };
         crate::import_world::import_world_or_schem(&mut reimp_mca, wdir, &opts).unwrap();
-        assert_eq!(reimp_mca.palette.vis(reimp_mca.get_id(2, 64, 2)).base_name, "poplar_planks");
-        assert_eq!(reimp_mca.palette.vis(reimp_mca.get_id(3, 64, 2)).base_name, "white_concrete_stairs");
-        assert_eq!(reimp_mca.block_entities.get(&(5, 64, 2)).unwrap().front_lines[0], "MC 26.3");
+        assert_eq!(
+            reimp_mca.palette.vis(reimp_mca.get_id(2, 64, 2)).base_name,
+            "poplar_planks"
+        );
+        assert_eq!(
+            reimp_mca.palette.vis(reimp_mca.get_id(3, 64, 2)).base_name,
+            "white_concrete_stairs"
+        );
+        assert_eq!(
+            reimp_mca
+                .block_entities
+                .get(&(5, 64, 2))
+                .unwrap()
+                .front_lines[0],
+            "MC 26.3"
+        );
 
         // 2. Litematica v7 export (default for 26.3) writes Version=7, SubVersion=1, MinecraftDataVersion=5023!
-        let lit7 = export_litematic(&w, None, &tmp, Some("Realm_26_3_v7"), Some(McVersion::V26_3)).unwrap();
+        let lit7 = export_litematic(
+            &w,
+            None,
+            &tmp,
+            Some("Realm_26_3_v7"),
+            Some(McVersion::V26_3),
+        )
+        .unwrap();
         assert_eq!(lit7.mc_version, "26.3");
         assert_eq!(lit7.litematic_version, Some(7));
         assert_eq!(lit7.data_version, Some(5023));
@@ -2845,30 +3276,74 @@ mod tests {
         let mut lnbt = Vec::new();
         ldec.read_to_end(&mut lnbt).unwrap();
         // Verify exact NBT Int tag Version = 7 and MinecraftDataVersion = 5023
-        assert!(lnbt.windows(14).any(|s| s == b"\x03\x00\x07Version\x00\x00\x00\x07"));
-        let dv_needle: Vec<u8> = [b"\x03\x00\x14MinecraftDataVersion".as_slice(), &5023i32.to_be_bytes()].concat();
-        assert!(lnbt.windows(dv_needle.len()).any(|s| s == dv_needle.as_slice()));
+        assert!(
+            lnbt.windows(14)
+                .any(|s| s == b"\x03\x00\x07Version\x00\x00\x00\x07")
+        );
+        let dv_needle: Vec<u8> = [
+            b"\x03\x00\x14MinecraftDataVersion".as_slice(),
+            &5023i32.to_be_bytes(),
+        ]
+        .concat();
+        assert!(
+            lnbt.windows(dv_needle.len())
+                .any(|s| s == dv_needle.as_slice())
+        );
         let lhay = String::from_utf8_lossy(&lnbt);
         assert!(lhay.contains("minecraft:poplar_planks"));
         assert!(lhay.contains("minecraft:white_concrete_stairs"));
 
         // Re-import Litematica v7 (auto-preserving 26.3 blocks & TileEntities)!
         let mut reimp_lit = World::new(&assets);
-        let opts_off = crate::import_world::ImportOptions { offset: [2, 64, 2], clear_first: true, ..Default::default() };
-        let (rep_lit, _, _) = crate::import_world::import_world_or_schem(&mut reimp_lit, Path::new(&lit7.path), &opts_off).unwrap();
+        let opts_off = crate::import_world::ImportOptions {
+            offset: [2, 64, 2],
+            clear_first: true,
+            ..Default::default()
+        };
+        let (rep_lit, _, _) = crate::import_world::import_world_or_schem(
+            &mut reimp_lit,
+            Path::new(&lit7.path),
+            &opts_off,
+        )
+        .unwrap();
         assert_eq!(rep_lit.format, "litematic_v7");
-        assert_eq!(reimp_lit.palette.vis(reimp_lit.get_id(2, 64, 2)).base_name, "poplar_planks");
-        assert_eq!(reimp_lit.palette.vis(reimp_lit.get_id(3, 64, 2)).base_name, "white_concrete_stairs");
-        assert_eq!(reimp_lit.block_entities.get(&(5, 64, 2)).unwrap().front_lines[1], "Litematica v7");
+        assert_eq!(
+            reimp_lit.palette.vis(reimp_lit.get_id(2, 64, 2)).base_name,
+            "poplar_planks"
+        );
+        assert_eq!(
+            reimp_lit.palette.vis(reimp_lit.get_id(3, 64, 2)).base_name,
+            "white_concrete_stairs"
+        );
+        assert_eq!(
+            reimp_lit
+                .block_entities
+                .get(&(5, 64, 2))
+                .unwrap()
+                .front_lines[1],
+            "Litematica v7"
+        );
 
         // 3. Explicit Litematica v6 downgrade for MC 1.20.1 writes Version=6 and substitutes 26.3 blocks!
-        let lit6 = export_litematic_with_version(&w, None, &tmp, Some("Realm_1201_v6"), Some(McVersion::V1_20_1), Some(6)).unwrap();
+        let lit6 = export_litematic_with_version(
+            &w,
+            None,
+            &tmp,
+            Some("Realm_1201_v6"),
+            Some(McVersion::V1_20_1),
+            Some(6),
+        )
+        .unwrap();
         assert_eq!(lit6.litematic_version, Some(6));
         assert_eq!(lit6.data_version, Some(3465));
         let mut ldec6 = GzDecoder::new(File::open(&lit6.path).unwrap());
         let mut lnbt6 = Vec::new();
         ldec6.read_to_end(&mut lnbt6).unwrap();
-        assert!(lnbt6.windows(14).any(|s| s == b"\x03\x00\x07Version\x00\x00\x00\x06"));
+        assert!(
+            lnbt6
+                .windows(14)
+                .any(|s| s == b"\x03\x00\x07Version\x00\x00\x00\x06")
+        );
         let lhay6 = String::from_utf8_lossy(&lnbt6);
         assert!(lhay6.contains("minecraft:birch_planks"));
         assert!(lhay6.contains("minecraft:smooth_quartz_stairs"));
@@ -2894,7 +3369,14 @@ mod tests {
         base.set_mc_version(McVersion::V1_20_1, false);
         let stone = base.palette.get_or_insert("stone_bricks");
         base.set_id(0, 64, 0, stone);
-        let exp20 = export_world_mc12111(&base, &tmp, &assets, Some("Save_1201"), Some(McVersion::V1_20_1)).unwrap();
+        let exp20 = export_world_mc12111(
+            &base,
+            &tmp,
+            &assets,
+            Some("Save_1201"),
+            Some(McVersion::V1_20_1),
+        )
+        .unwrap();
         let save_dir = Path::new(&exp20.world_dir);
         let orig_mca = fs::read(save_dir.join("region").join("r.0.0.mca")).unwrap();
 
@@ -2904,16 +3386,54 @@ mod tests {
         patch_w.set_id(1, 64, 1, tuff);
 
         // 1. Explicit 1.21.11 override into a 1.20.1 save MUST be rejected cleanly without touching r.0.0.mca!
-        let err = patch_world_mc_inplace(&patch_w, save_dir, Some(McVersion::V1_21_11), true).unwrap_err();
+        let err = patch_world_mc_inplace(&patch_w, save_dir, Some(McVersion::V1_21_11), true)
+            .unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
-        assert!(err.to_string().contains("Refusing cross-version save write-back"));
-        assert_eq!(fs::read(save_dir.join("region").join("r.0.0.mca")).unwrap(), orig_mca);
+        assert!(
+            err.to_string()
+                .contains("Refusing cross-version save write-back")
+        );
+        assert_eq!(
+            fs::read(save_dir.join("region").join("r.0.0.mca")).unwrap(),
+            orig_mca
+        );
 
-        // 2. Corrupt level.dat (unreadable DataVersion) with no explicit override MUST be rejected!
+        // 2. Active session.lock held by Minecraft MUST refuse in-place write-back cleanly without touching r.0.0.mca!
+        let lock_path = save_dir.join("session.lock");
+        fs::write(&lock_path, "\u{2603}".as_bytes()).unwrap();
+        {
+            let held_lock = fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&lock_path)
+                .unwrap();
+            held_lock
+                .try_lock()
+                .expect("acquire exclusive test lock on session.lock");
+            let err_locked =
+                patch_world_mc_inplace(&patch_w, save_dir, Some(McVersion::V1_20_1), true)
+                    .unwrap_err();
+            assert_eq!(err_locked.kind(), std::io::ErrorKind::WouldBlock);
+            assert!(
+                err_locked.to_string().contains("session.lock"),
+                "Expected session.lock warning, got: {}",
+                err_locked
+            );
+            assert_eq!(
+                fs::read(save_dir.join("region").join("r.0.0.mca")).unwrap(),
+                orig_mca
+            );
+        }
+
+        // 3. Corrupt level.dat (unreadable DataVersion) with no explicit override MUST be rejected!
         fs::write(save_dir.join("level.dat"), b"not-a-valid-gzip-level-dat").unwrap();
         let err_corrupt = patch_world_mc_inplace(&patch_w, save_dir, None, true).unwrap_err();
         assert_eq!(err_corrupt.kind(), std::io::ErrorKind::InvalidInput);
-        assert!(err_corrupt.to_string().contains("could not sniff Minecraft DataVersion"));
+        assert!(
+            err_corrupt
+                .to_string()
+                .contains("could not sniff Minecraft DataVersion")
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -9,7 +9,9 @@ pub struct WeightedBrushBlock {
     #[serde(default = "default_w")]
     pub weight: f32,
 }
-fn default_w() -> f32 { 1.0 }
+fn default_w() -> f32 {
+    1.0
+}
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct BrushMask {
@@ -96,7 +98,8 @@ pub(crate) fn estimate_surface_normal(w: &World, x: i32, y: i32, z: i32) -> [f32
 impl BrushMask {
     pub fn is_active(&self) -> bool {
         self.only_exposed
-            || (!self.surface_filter.trim().is_empty() && !self.surface_filter.trim().eq_ignore_ascii_case("any"))
+            || (!self.surface_filter.trim().is_empty()
+                && !self.surface_filter.trim().eq_ignore_ascii_case("any"))
             || !self.include_blocks.is_empty()
             || !self.exclude_blocks.is_empty()
             || self.min_y.is_some()
@@ -108,28 +111,42 @@ impl BrushMask {
     /// Evaluate all active mask conditions at voxel `(x, y, z)` with current palette ID `cur_id`.
     pub fn matches(&self, w: &World, x: i32, y: i32, z: i32, cur_id: u16) -> bool {
         if let Some(lo) = self.min_y
-            && y < lo {
-                return false;
-            }
+            && y < lo
+        {
+            return false;
+        }
         if let Some(hi) = self.max_y
-            && y > hi {
-                return false;
-            }
+            && y > hi
+        {
+            return false;
+        }
         if !self.include_blocks.is_empty() {
             if cur_id == 0 {
-                if !self.include_blocks.iter().any(|p| p.trim().eq_ignore_ascii_case("air") || p.trim() == "*") {
+                if !self
+                    .include_blocks
+                    .iter()
+                    .any(|p| p.trim().eq_ignore_ascii_case("air") || p.trim() == "*")
+                {
                     return false;
                 }
             } else {
                 let vis = w.palette.vis(cur_id);
-                if !self.include_blocks.iter().any(|p| mask_pat_match(p, &vis.base_name, &vis.full_spec)) {
+                if !self
+                    .include_blocks
+                    .iter()
+                    .any(|p| mask_pat_match(p, &vis.base_name, &vis.full_spec))
+                {
                     return false;
                 }
             }
         }
         if !self.exclude_blocks.is_empty() && cur_id != 0 {
             let vis = w.palette.vis(cur_id);
-            if self.exclude_blocks.iter().any(|p| mask_pat_match(p, &vis.base_name, &vis.full_spec)) {
+            if self
+                .exclude_blocks
+                .iter()
+                .any(|p| mask_pat_match(p, &vis.base_name, &vis.full_spec))
+            {
                 return false;
             }
         }
@@ -173,13 +190,15 @@ impl BrushMask {
             let n = estimate_surface_normal(w, x, y, z);
             let slope_deg = n[1].clamp(-1.0, 1.0).acos().to_degrees();
             if let Some(lo) = self.min_slope_deg
-                && slope_deg < lo {
-                    return false;
-                }
+                && slope_deg < lo
+            {
+                return false;
+            }
             if let Some(hi) = self.max_slope_deg
-                && slope_deg > hi {
-                    return false;
-                }
+                && slope_deg > hi
+            {
+                return false;
+            }
         }
         true
     }
@@ -230,15 +249,33 @@ pub struct BrushApplyReq {
     pub gradient_mode: String,
 }
 
-fn default_brush_block() -> String { "stone_bricks".to_string() }
-fn default_brush_radius() -> i32 { 2 }
-fn default_brush_mode() -> String { "all".to_string() }
-fn default_brush_max() -> usize { 4096 }
-fn default_sym() -> String { "none".to_string() }
-fn default_noise_scale() -> f32 { 0.35 }
-fn default_overgrowth() -> String { "moss_flora".to_string() }
-fn default_smooth_iter() -> usize { 1 }
-fn default_true_flag() -> bool { true }
+fn default_brush_block() -> String {
+    "stone_bricks".to_string()
+}
+fn default_brush_radius() -> i32 {
+    2
+}
+fn default_brush_mode() -> String {
+    "all".to_string()
+}
+fn default_brush_max() -> usize {
+    4096
+}
+fn default_sym() -> String {
+    "none".to_string()
+}
+fn default_noise_scale() -> f32 {
+    0.35
+}
+fn default_overgrowth() -> String {
+    "moss_flora".to_string()
+}
+fn default_smooth_iter() -> usize {
+    1
+}
+fn default_true_flag() -> bool {
+    true
+}
 
 pub(crate) fn mark_dirty_with_neighbors(dirty: &mut HashSet<(i32, i32)>, x: i32, z: i32) {
     let cx = x.div_euclid(16);
@@ -246,10 +283,18 @@ pub(crate) fn mark_dirty_with_neighbors(dirty: &mut HashSet<(i32, i32)>, x: i32,
     dirty.insert((cx, cz));
     let lx = x.rem_euclid(16);
     let lz = z.rem_euclid(16);
-    if lx == 0 { dirty.insert((cx - 1, cz)); }
-    if lx == 15 { dirty.insert((cx + 1, cz)); }
-    if lz == 0 { dirty.insert((cx, cz - 1)); }
-    if lz == 15 { dirty.insert((cx, cz + 1)); }
+    if lx == 0 {
+        dirty.insert((cx - 1, cz));
+    }
+    if lx == 15 {
+        dirty.insert((cx + 1, cz));
+    }
+    if lz == 0 {
+        dirty.insert((cx, cz - 1));
+    }
+    if lz == 15 {
+        dirty.insert((cx, cz + 1));
+    }
 }
 
 /// Expand `(x, y, z)` into symmetric copies `(sx, sy, sz, turns_cw, mirror_x, mirror_z)` around `(ox, oz)`.
@@ -264,14 +309,8 @@ fn expand_symmetry(
     let dx = x - ox;
     let dz = z - oz;
     let raw: Vec<(i32, i32, i32, i32, bool, bool)> = match sym {
-        "x" => vec![
-            (x, y, z, 0, false, false),
-            (ox - dx, y, z, 0, true, false),
-        ],
-        "z" => vec![
-            (x, y, z, 0, false, false),
-            (x, y, oz - dz, 0, false, true),
-        ],
+        "x" => vec![(x, y, z, 0, false, false), (ox - dx, y, z, 0, true, false)],
+        "z" => vec![(x, y, z, 0, false, false), (x, y, oz - dz, 0, false, true)],
         "xz" => vec![
             (x, y, z, 0, false, false),
             (ox - dx, y, z, 0, true, false),
@@ -383,7 +422,11 @@ pub fn apply_voxel_brush_ex(
     let is_erase = tool_l == "break"
         || req.block.trim().eq_ignore_ascii_case("air")
         || req.block.trim().eq_ignore_ascii_case("minecraft:air");
-    let base_target_id: u16 = if is_erase { 0 } else { w.palette.get_or_insert(&req.block) };
+    let base_target_id: u16 = if is_erase {
+        0
+    } else {
+        w.palette.get_or_insert(&req.block)
+    };
     let base_spec = if base_target_id == 0 {
         "minecraft:air".to_string()
     } else {
@@ -418,7 +461,10 @@ pub fn apply_voxel_brush_ex(
     match tool_l.as_str() {
         "place" | "break" => {
             if py < w.min_y_limit || py > w.max_y_limit {
-                return Err(format!("坐标 Y={} 超出世界高度范围 ({}..={})", py, w.min_y_limit, w.max_y_limit));
+                return Err(format!(
+                    "坐标 Y={} 超出世界高度范围 ({}..={})",
+                    py, w.min_y_limit, w.max_y_limit
+                ));
             }
             let syms = expand_symmetry(px, py, pz, &sym_l, sym_origin);
             let mut ops_list: Vec<(i32, i32, i32, u16)> = Vec::new();
@@ -429,9 +475,14 @@ pub fn apply_voxel_brush_ex(
                     "solid_only" => cur != 0,
                     _ => true,
                 };
-                if !allow { continue; }
+                if !allow {
+                    continue;
+                }
                 if let Some(m) = mask_ref
-                    && !m.matches(w, sx, sy, sz, cur) { continue; }
+                    && !m.matches(w, sx, sy, sz, cur)
+                {
+                    continue;
+                }
                 let tid = if base_target_id == 0 {
                     0
                 } else if turns != 0 || mx || mz {
@@ -460,20 +511,31 @@ pub fn apply_voxel_brush_ex(
             let mut writes: HashMap<(i32, i32, i32), u16> = HashMap::new();
             for dy in -r..=r {
                 let wy = py + dy;
-                if wy < w.min_y_limit || wy > w.max_y_limit { continue; }
+                if wy < w.min_y_limit || wy > w.max_y_limit {
+                    continue;
+                }
                 for dz in -r..=r {
                     for dx in -r..=r {
-                        if is_sphere && ((dx * dx + dy * dy + dz * dz) as f32) > r2 { continue; }
-                        for (sx, sy, sz, turns, mx, mz) in expand_symmetry(px + dx, wy, pz + dz, &sym_l, sym_origin) {
+                        if is_sphere && ((dx * dx + dy * dy + dz * dz) as f32) > r2 {
+                            continue;
+                        }
+                        for (sx, sy, sz, turns, mx, mz) in
+                            expand_symmetry(px + dx, wy, pz + dz, &sym_l, sym_origin)
+                        {
                             let cur = w.get_id(sx, sy, sz);
                             let allow = match mode_l.as_str() {
                                 "air_only" => cur == 0,
                                 "solid_only" => cur != 0,
                                 _ => true,
                             };
-                            if !allow { continue; }
+                            if !allow {
+                                continue;
+                            }
                             if let Some(m) = mask_ref
-                                && !m.matches(w, sx, sy, sz, cur) { continue; }
+                                && !m.matches(w, sx, sy, sz, cur)
+                            {
+                                continue;
+                            }
                             let tid = if base_target_id == 0 {
                                 0
                             } else if turns != 0 || mx || mz {
@@ -532,18 +594,32 @@ pub fn apply_voxel_brush_ex(
 
             for dy in -r..=r {
                 let wy = py + dy;
-                if wy < w.min_y_limit || wy > w.max_y_limit { continue; }
+                if wy < w.min_y_limit || wy > w.max_y_limit {
+                    continue;
+                }
                 for dz in -r..=r {
                     for dx in -r..=r {
-                        if ((dx * dx + dy * dy + dz * dz) as f32) > r2 { continue; }
-                        for (sx, sy, sz, _, _, _) in expand_symmetry(px + dx, wy, pz + dz, &sym_l, sym_origin) {
+                        if ((dx * dx + dy * dy + dz * dz) as f32) > r2 {
+                            continue;
+                        }
+                        for (sx, sy, sz, _, _, _) in
+                            expand_symmetry(px + dx, wy, pz + dz, &sym_l, sym_origin)
+                        {
                             let cur = w.get_id(sx, sy, sz);
-                            if cur == 0 || w.palette.vis(cur).is_water { continue; }
+                            if cur == 0 || w.palette.vis(cur).is_water {
+                                continue;
+                            }
                             if let Some(m) = mask_ref
-                                && !m.matches(w, sx, sy, sz, cur) { continue; }
+                                && !m.matches(w, sx, sy, sz, cur)
+                            {
+                                continue;
+                            }
                             let n1 = value_noise_3d(sx as f32 * ns, sy as f32 * ns, sz as f32 * ns);
                             let n2 = hash3(sx, sy, sz);
-                            let chosen = if matches!(gmode.as_str(), "vertical" | "directional_light" | "baked_ao") {
+                            let chosen = if matches!(
+                                gmode.as_str(),
+                                "vertical" | "directional_light" | "baked_ao"
+                            ) {
                                 let base_t = match gmode.as_str() {
                                     "vertical" => ((sy - (py - r)) as f32 / y_span).clamp(0.0, 1.0),
                                     "directional_light" => {
@@ -558,10 +634,18 @@ pub fn apply_voxel_brush_ex(
                                         for oz in -1..=1 {
                                             for oy in -1..=1 {
                                                 for ox in -1..=1 {
-                                                    if ox == 0 && oy == 0 && oz == 0 { continue; }
+                                                    if ox == 0 && oy == 0 && oz == 0 {
+                                                        continue;
+                                                    }
                                                     let nid = w.get_id(sx + ox, sy + oy, sz + oz);
                                                     if nid != 0 && !w.palette.vis(nid).is_water {
-                                                        occ += if oy > 0 { 1.35 } else if oy == 0 { 1.0 } else { 0.45 };
+                                                        occ += if oy > 0 {
+                                                            1.35
+                                                        } else if oy == 0 {
+                                                            1.0
+                                                        } else {
+                                                            0.45
+                                                        };
                                                     }
                                                 }
                                             }
@@ -571,8 +655,10 @@ pub fn apply_voxel_brush_ex(
                                         (ao * 0.72 + (nrm[1] * 0.5 + 0.5) * 0.28).clamp(0.0, 1.0)
                                     }
                                 };
-                                let t = (base_t + (n1 - 0.5) * 0.24 + (n2 - 0.5) * 0.08).clamp(0.0, 0.9999);
-                                let idx = ((t * pal_ids.len() as f32).floor() as usize).min(pal_ids.len() - 1);
+                                let t = (base_t + (n1 - 0.5) * 0.24 + (n2 - 0.5) * 0.08)
+                                    .clamp(0.0, 0.9999);
+                                let idx = ((t * pal_ids.len() as f32).floor() as usize)
+                                    .min(pal_ids.len() - 1);
                                 pal_ids[idx].0
                             } else {
                                 let pick_t = (n1 * 0.72 + n2 * 0.28).clamp(0.0, 0.9999) * total_w;
@@ -614,7 +700,9 @@ pub fn apply_voxel_brush_ex(
             let fern = w.palette.get_or_insert("fern");
             let poppy = w.palette.get_or_insert("poppy");
             let oxeye = w.palette.get_or_insert("oxeye_daisy");
-            let azalea = w.palette.get_or_insert("flowering_azalea_leaves[persistent=true]");
+            let azalea = w
+                .palette
+                .get_or_insert("flowering_azalea_leaves[persistent=true]");
             let snow1 = w.palette.get_or_insert("snow[layers=1]");
             let snow2 = w.palette.get_or_insert("snow[layers=2]");
             let snow3 = w.palette.get_or_insert("snow[layers=3]");
@@ -627,20 +715,37 @@ pub fn apply_voxel_brush_ex(
             let mut writes: HashMap<(i32, i32, i32), u16> = HashMap::new();
             for dy in -r..=r {
                 let wy = py + dy;
-                if wy < w.min_y_limit + 1 || wy >= w.max_y_limit - 1 { continue; }
+                if wy < w.min_y_limit + 1 || wy >= w.max_y_limit - 1 {
+                    continue;
+                }
                 for dz in -r..=r {
                     for dx in -r..=r {
-                        if ((dx * dx + dy * dy + dz * dz) as f32) > r2 { continue; }
-                        for (sx, sy, sz, _, _, _) in expand_symmetry(px + dx, wy, pz + dz, &sym_l, sym_origin) {
+                        if ((dx * dx + dy * dy + dz * dz) as f32) > r2 {
+                            continue;
+                        }
+                        for (sx, sy, sz, _, _, _) in
+                            expand_symmetry(px + dx, wy, pz + dz, &sym_l, sym_origin)
+                        {
                             let cur = w.get_id(sx, sy, sz);
-                            if cur == 0 || !w.palette.vis(cur).is_full_cube { continue; }
+                            if cur == 0 || !w.palette.vis(cur).is_full_cube {
+                                continue;
+                            }
                             if let Some(m) = mask_ref
-                                && !m.matches(w, sx, sy, sz, cur) { continue; }
+                                && !m.matches(w, sx, sy, sz, cur)
+                            {
+                                continue;
+                            }
                             let rnd = hash3(sx, sy, sz);
                             match style.as_str() {
                                 "snow" => {
                                     if w.get_id(sx, sy + 1, sz) == 0 && rnd < 0.88 {
-                                        let sn = if rnd < 0.45 { snow1 } else if rnd < 0.78 { snow2 } else { snow3 };
+                                        let sn = if rnd < 0.45 {
+                                            snow1
+                                        } else if rnd < 0.78 {
+                                            snow2
+                                        } else {
+                                            snow3
+                                        };
                                         writes.insert((sx, sy + 1, sz), sn);
                                     }
                                 }
@@ -657,7 +762,9 @@ pub fn apply_voxel_brush_ex(
                                             let drop_len = 1 + ((hr * 10.0) as i32 % 4);
                                             for drop in 0..drop_len {
                                                 let ty = sy - drop;
-                                                if ty < w.min_y_limit || w.get_id(nx, ty, nz) != 0 { break; }
+                                                if ty < w.min_y_limit || w.get_id(nx, ty, nz) != 0 {
+                                                    break;
+                                                }
                                                 writes.insert((nx, ty, nz), vid);
                                             }
                                         }
@@ -717,23 +824,31 @@ pub fn apply_voxel_brush_ex(
             let mut total_writes: HashMap<(i32, i32, i32), u16> = HashMap::new();
             // Working scratch map layered over world so multi-iteration relaxation stays atomic!
             let mut scratch: HashMap<(i32, i32, i32), u16> = HashMap::new();
-            let get_v = |w: &World, sc: &HashMap<(i32, i32, i32), u16>, x: i32, y: i32, z: i32| -> u16 {
-                sc.get(&(x, y, z)).copied().unwrap_or_else(|| w.get_id(x, y, z))
-            };
-            let is_sol = |w: &World, sc: &HashMap<(i32, i32, i32), u16>, x: i32, y: i32, z: i32| -> bool {
-                let id = get_v(w, sc, x, y, z);
-                id != 0 && !w.palette.vis(id).is_water
-            };
+            let get_v =
+                |w: &World, sc: &HashMap<(i32, i32, i32), u16>, x: i32, y: i32, z: i32| -> u16 {
+                    sc.get(&(x, y, z))
+                        .copied()
+                        .unwrap_or_else(|| w.get_id(x, y, z))
+                };
+            let is_sol =
+                |w: &World, sc: &HashMap<(i32, i32, i32), u16>, x: i32, y: i32, z: i32| -> bool {
+                    let id = get_v(w, sc, x, y, z);
+                    id != 0 && !w.palette.vis(id).is_water
+                };
 
             for _ in 0..iters {
                 let mut iter_updates: Vec<(i32, i32, i32, u16)> = Vec::new();
                 for &(cx, cy, cz) in &centers {
                     for dy in -r..=r {
                         let wy = cy + dy;
-                        if wy < w.min_y_limit + 1 || wy >= w.max_y_limit - 1 { continue; }
+                        if wy < w.min_y_limit + 1 || wy >= w.max_y_limit - 1 {
+                            continue;
+                        }
                         for dz in -r..=r {
                             for dx in -r..=r {
-                                if ((dx * dx + dy * dy + dz * dz) as f32) > r2 { continue; }
+                                if ((dx * dx + dy * dy + dz * dz) as f32) > r2 {
+                                    continue;
+                                }
                                 let (wx, wz) = (cx + dx, cz + dz);
                                 let cur = get_v(w, &scratch, wx, wy, wz);
                                 let cur_solid = cur != 0 && !w.palette.vis(cur).is_water;
@@ -745,10 +860,20 @@ pub fn apply_voxel_brush_ex(
                                 }
                                 if let Some(m) = mask_ref {
                                     if cur_solid {
-                                        if !m.matches(w, wx, wy, wz, cur) { continue; }
+                                        if !m.matches(w, wx, wy, wz, cur) {
+                                            continue;
+                                        }
                                     } else {
-                                        if let Some(lo) = m.min_y && wy < lo { continue; }
-                                        if let Some(hi) = m.max_y && wy > hi { continue; }
+                                        if let Some(lo) = m.min_y
+                                            && wy < lo
+                                        {
+                                            continue;
+                                        }
+                                        if let Some(hi) = m.max_y
+                                            && wy > hi
+                                        {
+                                            continue;
+                                        }
                                     }
                                 }
 
@@ -786,7 +911,12 @@ pub fn apply_voxel_brush_ex(
                                         let ym = is_sol(w, &scratch, wx, wy - 1, wz);
                                         let zp = is_sol(w, &scratch, wx, wy, wz + 1);
                                         let zm = is_sol(w, &scratch, wx, wy, wz - 1);
-                                        let face_sol = xp as u8 + xm as u8 + yp as u8 + ym as u8 + zp as u8 + zm as u8;
+                                        let face_sol = xp as u8
+                                            + xm as u8
+                                            + yp as u8
+                                            + ym as u8
+                                            + zp as u8
+                                            + zm as u8;
                                         let has_axis_pair = (xp && xm) || (yp && ym) || (zp && zm);
                                         // Clean straight wall edge (face_sol >= 4 with an intact axis pair)
                                         let clean_edge = face_sol >= 4 && has_axis_pair;
@@ -802,7 +932,13 @@ pub fn apply_voxel_brush_ex(
                                                 is_sol(w, &scratch, wx + sx, wy + sy, wz)
                                                     && is_sol(w, &scratch, wx + sx, wy, wz + sz)
                                                     && is_sol(w, &scratch, wx, wy + sy, wz + sz)
-                                                    && is_sol(w, &scratch, wx + sx, wy + sy, wz + sz)
+                                                    && is_sol(
+                                                        w,
+                                                        &scratch,
+                                                        wx + sx,
+                                                        wy + sy,
+                                                        wz + sz,
+                                                    )
                                             };
                                         if clean_edge || clean_corner {
                                             continue;
@@ -813,19 +949,26 @@ pub fn apply_voxel_brush_ex(
                                     }
                                 } else if frac > 0.56 {
                                     // Fill jagged concave pit/notch with dominant neighboring material!
-                                    if let Some((&best_id, _)) = mat_counts
-                                        .iter()
-                                        .max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal))
-                                    {
+                                    if let Some((&best_id, _)) = mat_counts.iter().max_by(|a, b| {
+                                        a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal)
+                                    }) {
                                         if let Some(m) = mask_ref {
                                             // Respect include/exclude material masks even when filling crevices
                                             let vis = w.palette.vis(best_id);
                                             if !m.include_blocks.is_empty()
-                                                && !m.include_blocks.iter().any(|p| mask_pat_match(p, &vis.base_name, &vis.full_spec))
+                                                && !m.include_blocks.iter().any(|p| {
+                                                    mask_pat_match(
+                                                        p,
+                                                        &vis.base_name,
+                                                        &vis.full_spec,
+                                                    )
+                                                })
                                             {
                                                 continue;
                                             }
-                                            if m.exclude_blocks.iter().any(|p| mask_pat_match(p, &vis.base_name, &vis.full_spec)) {
+                                            if m.exclude_blocks.iter().any(|p| {
+                                                mask_pat_match(p, &vis.base_name, &vis.full_spec)
+                                            }) {
                                                 continue;
                                             }
                                         }
@@ -874,13 +1017,17 @@ pub fn apply_voxel_brush_ex(
             }
             let mut scratch: HashMap<(i32, i32, i32), u16> = HashMap::new();
             let mut total_writes: HashMap<(i32, i32, i32), u16> = HashMap::new();
-            let get_v = |w: &World, sc: &HashMap<(i32, i32, i32), u16>, x: i32, y: i32, z: i32| -> u16 {
-                sc.get(&(x, y, z)).copied().unwrap_or_else(|| w.get_id(x, y, z))
-            };
-            let is_sol = |w: &World, sc: &HashMap<(i32, i32, i32), u16>, x: i32, y: i32, z: i32| -> bool {
-                let id = get_v(w, sc, x, y, z);
-                id != 0 && !w.palette.vis(id).is_water
-            };
+            let get_v =
+                |w: &World, sc: &HashMap<(i32, i32, i32), u16>, x: i32, y: i32, z: i32| -> u16 {
+                    sc.get(&(x, y, z))
+                        .copied()
+                        .unwrap_or_else(|| w.get_id(x, y, z))
+                };
+            let is_sol =
+                |w: &World, sc: &HashMap<(i32, i32, i32), u16>, x: i32, y: i32, z: i32| -> bool {
+                    let id = get_v(w, sc, x, y, z);
+                    id != 0 && !w.palette.vis(id).is_water
+                };
 
             for _ in 0..iters {
                 let mut iter_updates: Vec<(i32, i32, i32, u16)> = Vec::new();
@@ -888,15 +1035,23 @@ pub fn apply_voxel_brush_ex(
                     // Process top-down so melted material flows downward organically
                     for dy in (-r..=r).rev() {
                         let wy = cy + dy;
-                        if wy < w.min_y_limit + 2 || wy >= w.max_y_limit - 1 { continue; }
+                        if wy < w.min_y_limit + 2 || wy >= w.max_y_limit - 1 {
+                            continue;
+                        }
                         for dz in -r..=r {
                             for dx in -r..=r {
-                                if ((dx * dx + dy * dy + dz * dz) as f32) > r2 { continue; }
+                                if ((dx * dx + dy * dy + dz * dz) as f32) > r2 {
+                                    continue;
+                                }
                                 let (wx, wz) = (cx + dx, cz + dz);
                                 let cur = get_v(w, &scratch, wx, wy, wz);
                                 let cur_solid = cur != 0 && !w.palette.vis(cur).is_water;
                                 if let Some(m) = mask_ref
-                                    && cur_solid && !m.matches(w, wx, wy, wz, cur) { continue; }
+                                    && cur_solid
+                                    && !m.matches(w, wx, wy, wz, cur)
+                                {
+                                    continue;
+                                }
                                 if cur_solid {
                                     // Exposed thin spire/crest with air on top and <=2 horizontal neighbors melts downward!
                                     let top_air = !is_sol(w, &scratch, wx, wy + 1, wz);
@@ -908,7 +1063,9 @@ pub fn apply_voxel_brush_ex(
                                         // Find a lower adjacent side pocket supported from below to slump into
                                         for (ox, oz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                                             let (nx, nz) = (wx + ox, wz + oz);
-                                            if !is_sol(w, &scratch, nx, wy - 1, nz) && is_sol(w, &scratch, nx, wy - 2, nz) {
+                                            if !is_sol(w, &scratch, nx, wy - 1, nz)
+                                                && is_sol(w, &scratch, nx, wy - 2, nz)
+                                            {
                                                 iter_updates.push((nx, wy - 1, nz, cur));
                                                 break;
                                             }
@@ -925,7 +1082,8 @@ pub fn apply_voxel_brush_ex(
                                             let sid = get_v(w, &scratch, wx + ox, wy, wz + oz);
                                             if sid != 0 && !w.palette.vis(sid).is_water {
                                                 side_sol += 1;
-                                                let up_id = get_v(w, &scratch, wx + ox, wy + 1, wz + oz);
+                                                let up_id =
+                                                    get_v(w, &scratch, wx + ox, wy + 1, wz + oz);
                                                 if up_id != 0 && !w.palette.vis(up_id).is_water {
                                                     side_up_id = sid;
                                                 }
@@ -940,7 +1098,9 @@ pub fn apply_voxel_brush_ex(
                         }
                     }
                 }
-                if iter_updates.is_empty() { break; }
+                if iter_updates.is_empty() {
+                    break;
+                }
                 for (wx, wy, wz, tid) in iter_updates {
                     scratch.insert((wx, wy, wz), tid);
                     total_writes.insert((wx, wy, wz), tid);
@@ -967,7 +1127,10 @@ pub fn apply_voxel_brush_ex(
                 return Err("请点击一个非空气方块来执行「连通面一键换材」！".to_string());
             }
             let seed_base = w.palette.vis(seed_id).base_name.clone();
-            if base_target_id != 0 && w.palette.vis(base_target_id).base_name == seed_base && base_target_id == seed_id {
+            if base_target_id != 0
+                && w.palette.vis(base_target_id).base_name == seed_base
+                && base_target_id == seed_id
+            {
                 return Ok((0, dirty, base_spec));
             }
             let mut visited: HashSet<(i32, i32, i32)> = HashSet::with_capacity(512);
@@ -977,16 +1140,34 @@ pub fn apply_voxel_brush_ex(
             queue.push_back((px, py, pz));
 
             while let Some((cx, cy, cz)) = queue.pop_front() {
-                if matched.len() >= lim { break; }
+                if matched.len() >= lim {
+                    break;
+                }
                 let id = w.get_id(cx, cy, cz);
-                if id == 0 || w.palette.vis(id).base_name != seed_base { continue; }
+                if id == 0 || w.palette.vis(id).base_name != seed_base {
+                    continue;
+                }
                 if let Some(m) = mask_ref
-                    && !m.matches(w, cx, cy, cz, id) { continue; }
+                    && !m.matches(w, cx, cy, cz, id)
+                {
+                    continue;
+                }
                 matched.push((cx, cy, cz));
-                for (dx, dy, dz) in [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)] {
+                for (dx, dy, dz) in [
+                    (1, 0, 0),
+                    (-1, 0, 0),
+                    (0, 1, 0),
+                    (0, -1, 0),
+                    (0, 0, 1),
+                    (0, 0, -1),
+                ] {
                     let np = (cx + dx, cy + dy, cz + dz);
-                    if np.1 < w.min_y_limit || np.1 > w.max_y_limit { continue; }
-                    if visited.insert(np) { queue.push_back(np); }
+                    if np.1 < w.min_y_limit || np.1 > w.max_y_limit {
+                        continue;
+                    }
+                    if visited.insert(np) {
+                        queue.push_back(np);
+                    }
                 }
             }
             if !matched.is_empty() {
@@ -1038,9 +1219,15 @@ pub struct SelectionTransformReq {
     #[serde(default = "default_true")]
     pub skip_air: bool,
 }
-fn default_stack_cnt() -> usize { 3 }
-fn default_rot_deg() -> i32 { 90 }
-fn default_true() -> bool { true }
+fn default_stack_cnt() -> usize {
+    3
+}
+fn default_rot_deg() -> i32 {
+    90
+}
+fn default_true() -> bool {
+    true
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SelectionTransformResult {
@@ -1065,7 +1252,10 @@ pub fn apply_selection_transform(
     let sd = (z1 - z0 + 1) as usize;
     let vol = sw.saturating_mul(sh).saturating_mul(sd);
     if vol == 0 || vol > 500_000 {
-        return Err(format!("选区体积 {} 格超出单次交互变换安全上限 (500,000 格)", vol));
+        return Err(format!(
+            "选区体积 {} 格超出单次交互变换安全上限 (500,000 格)",
+            vol
+        ));
     }
 
     // Snapshot non-air voxels inside selection
@@ -1118,9 +1308,13 @@ pub fn apply_selection_transform(
                 }
             }
             for &(lx, ly, lz, id, _) in &captured {
-                if id == 0 && req.skip_air { continue; }
+                if id == 0 && req.skip_air {
+                    continue;
+                }
                 let (nx, ny, nz) = (x0 + lx + dx, y0 + ly + dy, z0 + lz + dz);
-                if ny < w.min_y_limit || ny > w.max_y_limit { continue; }
+                if ny < w.min_y_limit || ny > w.max_y_limit {
+                    continue;
+                }
                 w.set_id(nx, ny, nz, id);
                 mark_dirty_with_neighbors(&mut dirty, nx, nz);
                 changed += 1;
@@ -1130,9 +1324,13 @@ pub fn apply_selection_transform(
         "copy" => {
             let [dx, dy, dz] = req.offset;
             for &(lx, ly, lz, id, _) in &captured {
-                if id == 0 && req.skip_air { continue; }
+                if id == 0 && req.skip_air {
+                    continue;
+                }
                 let (nx, ny, nz) = (x0 + lx + dx, y0 + ly + dy, z0 + lz + dz);
-                if ny < w.min_y_limit || ny > w.max_y_limit { continue; }
+                if ny < w.min_y_limit || ny > w.max_y_limit {
+                    continue;
+                }
                 w.set_id(nx, ny, nz, id);
                 mark_dirty_with_neighbors(&mut dirty, nx, nz);
                 changed += 1;
@@ -1156,9 +1354,13 @@ pub fn apply_selection_transform(
                 let oy = dy * step;
                 let oz = dz * step;
                 for &(lx, ly, lz, id, _) in &captured {
-                    if id == 0 && req.skip_air { continue; }
+                    if id == 0 && req.skip_air {
+                        continue;
+                    }
                     let (nx, ny, nz) = (x0 + lx + ox, y0 + ly + oy, z0 + lz + oz);
-                    if ny < w.min_y_limit || ny > w.max_y_limit { continue; }
+                    if ny < w.min_y_limit || ny > w.max_y_limit {
+                        continue;
+                    }
                     w.set_id(nx, ny, nz, id);
                     mark_dirty_with_neighbors(&mut dirty, nx, nz);
                     changed += 1;
@@ -1174,10 +1376,18 @@ pub fn apply_selection_transform(
             ];
         }
         "rotate" | "mirror_x" | "mirror_z" => {
-            let turns = if act == "rotate" { (req.rotate_deg / 90).rem_euclid(4) } else { 0 };
+            let turns = if act == "rotate" {
+                (req.rotate_deg / 90).rem_euclid(4)
+            } else {
+                0
+            };
             let mx = act == "mirror_x";
             let mz = act == "mirror_z";
-            let (rw, rd) = if turns % 2 == 1 { (sd as i32, sw as i32) } else { (sw as i32, sd as i32) };
+            let (rw, rd) = if turns % 2 == 1 {
+                (sd as i32, sw as i32)
+            } else {
+                (sw as i32, sd as i32)
+            };
             // Anchor rotation around center of original selection!
             let dst_x0 = x0 + (sw as i32 - rw) / 2;
             let dst_z0 = z0 + (sd as i32 - rd) / 2;
@@ -1194,7 +1404,9 @@ pub fn apply_selection_transform(
                 }
             }
             for &(lx, ly, lz, id, ref spec) in &captured {
-                if id == 0 && req.skip_air { continue; }
+                if id == 0 && req.skip_air {
+                    continue;
+                }
                 let (rx, rz) = if mx {
                     (sw as i32 - 1 - lx, lz)
                 } else if mz {
@@ -1208,7 +1420,9 @@ pub fn apply_selection_transform(
                     }
                 };
                 let (nx, ny, nz) = (dst_x0 + rx, y0 + ly, dst_z0 + rz);
-                if ny < w.min_y_limit || ny > w.max_y_limit { continue; }
+                if ny < w.min_y_limit || ny > w.max_y_limit {
+                    continue;
+                }
                 let new_id = if id == 0 {
                     0
                 } else {
@@ -1316,7 +1530,17 @@ fn infer_debug_properties(base_name: &str, existing: &[(String, String)]) -> Vec
     if short.ends_with("_stairs") {
         specs.push(("facing", cardinals.clone(), "north"));
         specs.push(("half", vec!["bottom", "top"], "bottom"));
-        specs.push(("shape", vec!["straight", "inner_left", "inner_right", "outer_left", "outer_right"], "straight"));
+        specs.push((
+            "shape",
+            vec![
+                "straight",
+                "inner_left",
+                "inner_right",
+                "outer_left",
+                "outer_right",
+            ],
+            "straight",
+        ));
         specs.push(("waterlogged", bools.clone(), "false"));
     } else if short.ends_with("_slab") {
         specs.push(("type", vec!["bottom", "top", "double"], "bottom"));
@@ -1355,7 +1579,18 @@ fn infer_debug_properties(base_name: &str, existing: &[(String, String)]) -> Vec
         || short.ends_with("_hyphae")
         || short.ends_with("_pillar")
         || short.ends_with("_chain")
-        || matches!(short, "chain" | "basalt" | "polished_basalt" | "hay_block" | "bone_block" | "deepslate" | "muddy_mangrove_roots" | "bamboo_block" | "stripped_bamboo_block")
+        || matches!(
+            short,
+            "chain"
+                | "basalt"
+                | "polished_basalt"
+                | "hay_block"
+                | "bone_block"
+                | "deepslate"
+                | "muddy_mangrove_roots"
+                | "bamboo_block"
+                | "stripped_bamboo_block"
+        )
     {
         specs.push(("axis", axes.clone(), "y"));
         if short == "chain" || short.ends_with("_chain") {
@@ -1374,10 +1609,43 @@ fn infer_debug_properties(base_name: &str, existing: &[(String, String)]) -> Vec
     } else if short.ends_with("_leaves") {
         specs.push(("persistent", bools.clone(), "true"));
         specs.push(("waterlogged", bools.clone(), "false"));
-    } else if matches!(short, "barrel" | "observer" | "piston" | "sticky_piston" | "dispenser" | "dropper" | "end_rod" | "lightning_rod" | "amethyst_cluster") {
-        specs.push(("facing", vec!["north", "east", "south", "west", "up", "down"], "north"));
-    } else if matches!(short, "chest" | "trapped_chest" | "ender_chest" | "furnace" | "blast_furnace" | "smoker" | "lectern" | "anvil" | "chipped_anvil" | "damaged_anvil" | "grindstone" | "bell" | "loom" | "stonecutter" | "ladder" | "wall_torch" | "soul_wall_torch")
-        || short.ends_with("_bed")
+    } else if matches!(
+        short,
+        "barrel"
+            | "observer"
+            | "piston"
+            | "sticky_piston"
+            | "dispenser"
+            | "dropper"
+            | "end_rod"
+            | "lightning_rod"
+            | "amethyst_cluster"
+    ) {
+        specs.push((
+            "facing",
+            vec!["north", "east", "south", "west", "up", "down"],
+            "north",
+        ));
+    } else if matches!(
+        short,
+        "chest"
+            | "trapped_chest"
+            | "ender_chest"
+            | "furnace"
+            | "blast_furnace"
+            | "smoker"
+            | "lectern"
+            | "anvil"
+            | "chipped_anvil"
+            | "damaged_anvil"
+            | "grindstone"
+            | "bell"
+            | "loom"
+            | "stonecutter"
+            | "ladder"
+            | "wall_torch"
+            | "soul_wall_torch"
+    ) || short.ends_with("_bed")
         || short.ends_with("_banner")
         || short.ends_with("_sign")
     {
@@ -1418,7 +1686,9 @@ fn infer_debug_properties(base_name: &str, existing: &[(String, String)]) -> Vec
         if seen.insert(ek.clone()) {
             let opts = match ev.as_str() {
                 "true" | "false" => vec!["false".into(), "true".into()],
-                "north" | "east" | "south" | "west" => vec!["north".into(), "east".into(), "south".into(), "west".into()],
+                "north" | "east" | "south" | "west" => {
+                    vec!["north".into(), "east".into(), "south".into(), "west".into()]
+                }
                 "x" | "y" | "z" => vec!["y".into(), "x".into(), "z".into()],
                 "bottom" | "top" => vec!["bottom".into(), "top".into()],
                 "none" | "low" | "tall" => vec!["none".into(), "low".into(), "tall".into()],
@@ -1438,7 +1708,9 @@ pub fn inspect_debug_stick(w: &World, pos: [i32; 3]) -> Result<DebugStickInfo, S
     let [x, y, z] = pos;
     let id = w.get_id(x, y, z);
     if id == 0 {
-        return Err("目标坐标为空气，请点击实心方块（楼梯/半砖/活板门/栅栏/石墙/原木/灯笼/篝火等）".into());
+        return Err(
+            "目标坐标为空气，请点击实心方块（楼梯/半砖/活板门/栅栏/石墙/原木/灯笼/篝火等）".into(),
+        );
     }
     let vis = w.palette.vis(id);
     let (base, existing) = parse_spec_parts(&vis.full_spec);
@@ -1483,8 +1755,16 @@ pub fn apply_debug_stick(
         explicit.trim().to_string()
     } else {
         let n = prop_def.options.len().max(1);
-        let idx = prop_def.options.iter().position(|o| o == &prop_def.value).unwrap_or(0);
-        let next_idx = if req.reverse { (idx + n - 1) % n } else { (idx + 1) % n };
+        let idx = prop_def
+            .options
+            .iter()
+            .position(|o| o == &prop_def.value)
+            .unwrap_or(0);
+        let next_idx = if req.reverse {
+            (idx + n - 1) % n
+        } else {
+            (idx + 1) % n
+        };
         prop_def.options[next_idx].clone()
     };
 
@@ -1534,8 +1814,12 @@ pub struct PathLoftReq {
     #[serde(default = "default_true")]
     pub auto_resolve: bool,
 }
-fn default_loft_curve() -> String { "catmull_rom".to_string() }
-fn default_loft_axis() -> String { "auto".to_string() }
+fn default_loft_curve() -> String {
+    "catmull_rom".to_string()
+}
+fn default_loft_axis() -> String {
+    "auto".to_string()
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PathLoftResult {
@@ -1618,9 +1902,14 @@ pub fn apply_path_loft(
     let sw = x1 - x0 + 1;
     let sh = y1 - y0 + 1;
     let sd = z1 - z0 + 1;
-    let vol = (sw as usize).saturating_mul(sh as usize).saturating_mul(sd as usize);
+    let vol = (sw as usize)
+        .saturating_mul(sh as usize)
+        .saturating_mul(sd as usize);
     if vol == 0 || vol > 65_536 {
-        return Err(format!("截面选区体积 {} 格无效（须在 1..=65,536 格内）", vol));
+        return Err(format!(
+            "截面选区体积 {} 格无效（须在 1..=65,536 格内）",
+            vol
+        ));
     }
 
     // Decide which horizontal axis is the cross-section's extrusion depth (`along`) vs width (`across`).
@@ -1645,7 +1934,11 @@ pub fn apply_path_loft(
                 if id == 0 && req.skip_air {
                     continue;
                 }
-                let (u_along, w_across) = if along_x { (x - x0, z - z0) } else { (z - z0, x - x0) };
+                let (u_along, w_across) = if along_x {
+                    (x - x0, z - z0)
+                } else {
+                    (z - z0, x - x0)
+                };
                 let lat = w_across as f32 - half_w;
                 let spec = w.palette.vis(id).full_spec.clone();
                 slices[u_along as usize].push((y - y0, lat, id, spec));
@@ -1667,7 +1960,8 @@ pub fn apply_path_loft(
         let p = eval_loft_point(&req.points, &curve_l, i as f32 / coarse_n as f32);
         if i > 0 {
             let prev = dense_pts[i - 1];
-            acc += ((p[0] - prev[0]).powi(2) + (p[1] - prev[1]).powi(2) + (p[2] - prev[2]).powi(2)).sqrt();
+            acc += ((p[0] - prev[0]).powi(2) + (p[1] - prev[1]).powi(2) + (p[2] - prev[2]).powi(2))
+                .sqrt();
         }
         dense_pts.push(p);
         cum_len.push(acc);
@@ -1690,10 +1984,18 @@ pub fn apply_path_loft(
         }
         let s0 = cum_len[idx - 1];
         let s1 = cum_len[idx];
-        let frac = if (s1 - s0).abs() < 1e-5 { 0.0 } else { (sc - s0) / (s1 - s0) };
+        let frac = if (s1 - s0).abs() < 1e-5 {
+            0.0
+        } else {
+            (sc - s0) / (s1 - s0)
+        };
         let a = dense_pts[idx - 1];
         let b = dense_pts[idx];
-        [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac, a[2] + (b[2] - a[2]) * frac]
+        [
+            a[0] + (b[0] - a[0]) * frac,
+            a[1] + (b[1] - a[1]) * frac,
+            a[2] + (b[2] - a[2]) * frac,
+        ]
     };
 
     // Oversample at `ds = 0.30` blocks along arc length AND `±0.28` laterally so outer curves NEVER tear open!
@@ -1732,10 +2034,16 @@ pub fn apply_path_loft(
 
         // Compute nearest 90° clockwise turn mapping source `along` axis (`+X` or `+Z`) onto `(dx_t, dz_t)`!
         let ang_t = dz_t.atan2(dx_t); // 0=+X, PI/2=+Z, PI=-X, -PI/2=-Z
-        let ang_src = if along_x { 0.0 } else { std::f32::consts::FRAC_PI_2 };
-        let turns_cw = (((ang_t - ang_src) / std::f32::consts::FRAC_PI_2).round() as i32).rem_euclid(4);
+        let ang_src = if along_x {
+            0.0
+        } else {
+            std::f32::consts::FRAC_PI_2
+        };
+        let turns_cw =
+            (((ang_t - ang_src) / std::f32::consts::FRAC_PI_2).round() as i32).rem_euclid(4);
 
-        let u_idx = (((s % tile_len) / tile_len) * slice_len as f32).floor() as usize % (slice_len as usize);
+        let u_idx = (((s % tile_len) / tile_len) * slice_len as f32).floor() as usize
+            % (slice_len as usize);
         let slice_voxels = &slices[u_idx];
         let base_y = p[1].round() as i32;
 
@@ -1786,7 +2094,14 @@ pub fn apply_path_loft(
         if req.auto_resolve && min_bx <= max_bx && min_by <= max_by && min_bz <= max_bz {
             let (_, rd) = crate::resolve::resolve_world(
                 w,
-                Some([min_bx - 1, min_by, min_bz - 1, max_bx + 1, max_by, max_bz + 1]),
+                Some([
+                    min_bx - 1,
+                    min_by,
+                    min_bz - 1,
+                    max_bx + 1,
+                    max_by,
+                    max_bz + 1,
+                ]),
                 true,
                 false,
                 false,
@@ -1818,7 +2133,9 @@ mod tests {
         let mut w = World::new(&assets);
 
         // 1) Debug stick cycle facing & half on stairs + atomic undo!
-        let st = w.palette.get_or_insert("oak_stairs[facing=north,half=bottom]");
+        let st = w
+            .palette
+            .get_or_insert("oak_stairs[facing=north,half=bottom]");
         w.set_id(0, 64, 0, st);
         let (info1, _) = apply_debug_stick(
             &mut w,
@@ -1831,7 +2148,11 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(info1.full_spec.contains("facing=east"), "Expected facing cycled to east, got {}", info1.full_spec);
+        assert!(
+            info1.full_spec.contains("facing=east"),
+            "Expected facing cycled to east, got {}",
+            info1.full_spec
+        );
         let (info2, _) = apply_debug_stick(
             &mut w,
             &DebugStickReq {
@@ -1843,9 +2164,18 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(info2.full_spec.contains("half=top"), "Expected half set to top, got {}", info2.full_spec);
+        assert!(
+            info2.full_spec.contains("half=top"),
+            "Expected half set to top, got {}",
+            info2.full_spec
+        );
         assert!(w.undo().is_some(), "Debug stick mutation must be undoable!");
-        assert!(w.palette.vis(w.get_id(0, 64, 0)).full_spec.contains("half=bottom"));
+        assert!(
+            w.palette
+                .vis(w.get_id(0, 64, 0))
+                .full_spec
+                .contains("half=bottom")
+        );
 
         // 2) Build a 1x5x5 custom cross-section (crenellated wall slice) at x=0, y=64..68, z=-2..2
         let sb = w.palette.get_or_insert("stone_bricks");
@@ -1870,11 +2200,18 @@ mod tests {
             auto_resolve: true,
         };
         let (lres, _) = apply_path_loft(&mut w, &loft_req).unwrap();
-        assert!(lres.blocks_placed > 250, "Expected watertight lofted wall voxels, got {}", lres.blocks_placed);
+        assert!(
+            lres.blocks_placed > 250,
+            "Expected watertight lofted wall voxels, got {}",
+            lres.blocks_placed
+        );
         assert!(lres.curve_length > 22.0);
         // Check midpoint of curve received elevated voxels cleanly!
         let mid_has_solid = (-2..=2).any(|dz| w.get_id(20, 67, 8 + dz) != 0);
-        assert!(mid_has_solid, "Midpoint of curved path loft should be solid with zero tears!");
+        assert!(
+            mid_has_solid,
+            "Midpoint of curved path loft should be solid with zero tears!"
+        );
         assert!(w.undo().is_some(), "Path loft must be atomically undoable!");
     }
 
@@ -1903,9 +2240,18 @@ mod tests {
             gradient_mode: String::new(),
         };
         let (c_sym, _, _) = apply_voxel_brush_ex(&mut w, &r_sym).unwrap();
-        assert_eq!(c_sym, 4, "Radial-4 symmetry should place 4 quadrants atomically!");
-        assert_eq!(w.palette.vis(w.get_id(0, 10, 4)).full_spec, "minecraft:oak_stairs[facing=east,half=bottom]");
-        assert_eq!(w.palette.vis(w.get_id(-4, 10, 0)).full_spec, "minecraft:oak_stairs[facing=south,half=bottom]");
+        assert_eq!(
+            c_sym, 4,
+            "Radial-4 symmetry should place 4 quadrants atomically!"
+        );
+        assert_eq!(
+            w.palette.vis(w.get_id(0, 10, 4)).full_spec,
+            "minecraft:oak_stairs[facing=east,half=bottom]"
+        );
+        assert_eq!(
+            w.palette.vis(w.get_id(-4, 10, 0)).full_spec,
+            "minecraft:oak_stairs[facing=south,half=bottom]"
+        );
 
         // 2) Multi-material weathering paint brush on stone floor + snow overgrowth
         let sb = w.palette.get_or_insert("stone_bricks");
@@ -1925,8 +2271,14 @@ mod tests {
             symmetry: "none".into(),
             sym_origin: None,
             palette: vec![
-                WeightedBrushBlock { block: "mossy_stone_bricks".into(), weight: 0.5 },
-                WeightedBrushBlock { block: "cracked_stone_bricks".into(), weight: 0.5 },
+                WeightedBrushBlock {
+                    block: "mossy_stone_bricks".into(),
+                    weight: 0.5,
+                },
+                WeightedBrushBlock {
+                    block: "cracked_stone_bricks".into(),
+                    weight: 0.5,
+                },
             ],
             noise_scale: 0.4,
             overgrowth_style: "moss_flora".into(),
@@ -1959,7 +2311,10 @@ mod tests {
         let (st_res, _) = apply_selection_transform(&mut w, &st_req).unwrap();
         assert!(st_res.blocks_changed >= 12);
         assert_eq!(st_res.new_bounds[3], 17);
-        assert!(w.undo().is_some(), "Selection stack must be atomically undoable!");
+        assert!(
+            w.undo().is_some(),
+            "Selection stack must be atomically undoable!"
+        );
     }
 
     #[test]
@@ -2011,15 +2366,31 @@ mod tests {
         };
         let (c_m, _, _) = apply_voxel_brush_ex(&mut w, &r_mask).unwrap();
         assert!(c_m >= 15, "Expected top surface painted, got {}", c_m);
-        assert_eq!(w.get_id(2, 68, 2), oak, "exclude_blocks must protect oak_planks!");
-        assert_eq!(w.get_id(2, 66, 2), stone, "only_exposed + top_only must leave core untouched!");
-        assert_eq!(w.get_id(0, 66, 2), stone, "top_only must leave vertical wall sides untouched!");
-        assert_eq!(w.get_id(1, 68, 1), gold, "Exposed top stone should turn gold!");
+        assert_eq!(
+            w.get_id(2, 68, 2),
+            oak,
+            "exclude_blocks must protect oak_planks!"
+        );
+        assert_eq!(
+            w.get_id(2, 66, 2),
+            stone,
+            "only_exposed + top_only must leave core untouched!"
+        );
+        assert_eq!(
+            w.get_id(0, 66, 2),
+            stone,
+            "top_only must leave vertical wall sides untouched!"
+        );
+        assert_eq!(
+            w.get_id(1, 68, 1),
+            gold,
+            "Exposed top stone should turn gold!"
+        );
 
         // 2) Add a jagged 1-block spike on top + a 1-block pit on the side -> test 3D Smooth with preserve_sharp_edges!
         w.set_id(2, 69, 2, stone); // single jagged bump on top
         w.set_id(2, 70, 2, stone); // 2-high spire bump
-        w.set_id(2, 66, 4, 0);     // 1-block cavity in center of south wall
+        w.set_id(2, 66, 4, 0); // 1-block cavity in center of south wall
         let r_smooth = BrushApplyReq {
             tool: "smooth".into(),
             pos: [2, 67, 2],
@@ -2031,10 +2402,26 @@ mod tests {
             ..r_mask
         };
         let (c_sm, _, _) = apply_voxel_brush_ex(&mut w, &r_smooth).unwrap();
-        assert!(c_sm >= 2, "Smooth brush should remove spire & fill cavity, changed {}", c_sm);
-        assert_eq!(w.get_id(2, 70, 2), 0, "Jagged spire tip should be smoothed off!");
-        assert_ne!(w.get_id(2, 66, 4), 0, "1-block wall cavity should be smoothly filled!");
-        assert_ne!(w.get_id(0, 68, 0), 0, "preserve_sharp_edges MUST protect crisp 90° architectural corner!");
+        assert!(
+            c_sm >= 2,
+            "Smooth brush should remove spire & fill cavity, changed {}",
+            c_sm
+        );
+        assert_eq!(
+            w.get_id(2, 70, 2),
+            0,
+            "Jagged spire tip should be smoothed off!"
+        );
+        assert_ne!(
+            w.get_id(2, 66, 4),
+            0,
+            "1-block wall cavity should be smoothly filled!"
+        );
+        assert_ne!(
+            w.get_id(0, 68, 0),
+            0,
+            "preserve_sharp_edges MUST protect crisp 90° architectural corner!"
+        );
 
         // 3) Melt brush on a fresh thin spire
         w.set_id(10, 64, 10, stone);

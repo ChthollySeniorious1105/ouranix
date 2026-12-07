@@ -1,17 +1,17 @@
-use crate::mc_version::{normalize_mod_loader, McVersion};
+use super::{AppState, WsEvent, broadcast_workflow_dirty};
+use crate::mc_version::{McVersion, normalize_mod_loader};
 use crate::mcp::execute_tool;
 use crate::mesher::render_minimap_png;
 use crate::projects::now_unix;
+use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, Query, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 use std::sync::Arc;
-use super::{broadcast_workflow_dirty, AppState, WsEvent};
 
 #[derive(Deserialize, Default)]
 pub(super) struct WorldQuery {
@@ -33,11 +33,19 @@ pub(super) async fn serve_manual(State(st): State<Arc<AppState>>) -> Response {
     super::web_assets::serve(&st.web_dir, "manual.html", "text/html; charset=utf-8").await
 }
 
-pub(super) async fn serve_vendor(State(st): State<Arc<AppState>>, AxumPath(filename): AxumPath<String>) -> Response {
+pub(super) async fn serve_vendor(
+    State(st): State<Arc<AppState>>,
+    AxumPath(filename): AxumPath<String>,
+) -> Response {
     if !filename.ends_with(".js") || crate::io_guard::validate_single_filename(&filename).is_err() {
         return (StatusCode::BAD_REQUEST, "Invalid vendor path").into_response();
     }
-    super::web_assets::serve(&st.web_dir, &format!("vendor/{filename}"), "application/javascript; charset=utf-8").await
+    super::web_assets::serve(
+        &st.web_dir,
+        &format!("vendor/{filename}"),
+        "application/javascript; charset=utf-8",
+    )
+    .await
 }
 
 /// Establish an `HttpOnly; SameSite=Lax` browser session cookie via JSON body (`{"token":"..."}`)
@@ -47,9 +55,17 @@ pub(super) async fn api_auth_session(
     Json(body): Json<Value>,
 ) -> Response {
     let Some(expected) = st.auth_token.as_deref().filter(|t| !t.is_empty()) else {
-        return (StatusCode::OK, Json(json!({ "ok": true, "auth_required": false }))).into_response();
+        return (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "auth_required": false })),
+        )
+            .into_response();
     };
-    let supplied = body.get("token").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let supplied = body
+        .get("token")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
     if !super::security::constant_time_eq(supplied, expected) {
         return (
             StatusCode::UNAUTHORIZED,
@@ -58,14 +74,18 @@ pub(super) async fn api_auth_session(
             .into_response();
     }
     let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", supplied);
-    let mut resp = (StatusCode::OK, Json(json!({ "ok": true, "auth_required": true }))).into_response();
+    let mut resp = (
+        StatusCode::OK,
+        Json(json!({ "ok": true, "auth_required": true })),
+    )
+        .into_response();
     if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
         resp.headers_mut().append(header::SET_COOKIE, hv);
     }
-    resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     resp
 }
-
 
 pub(super) async fn serve_studio_css(State(st): State<Arc<AppState>>) -> Response {
     super::web_assets::serve(&st.web_dir, "studio.css", "text/css; charset=utf-8").await
@@ -78,7 +98,12 @@ pub(super) async fn serve_js_module(
     if !filename.ends_with(".js") || crate::io_guard::validate_single_filename(&filename).is_err() {
         return (StatusCode::BAD_REQUEST, "Invalid JS path").into_response();
     }
-    super::web_assets::serve(&st.web_dir, &format!("js/{filename}"), "application/javascript; charset=utf-8").await
+    super::web_assets::serve(
+        &st.web_dir,
+        &format!("js/{filename}"),
+        "application/javascript; charset=utf-8",
+    )
+    .await
 }
 
 pub(super) async fn serve_atlas_png(State(st): State<Arc<AppState>>) -> Response {
@@ -153,21 +178,25 @@ pub(super) async fn api_atlas_animations() -> Response {
 
 pub(super) async fn serve_atlas_anim_strip() -> Response {
     if let Some(pack) = crate::anim_tex::get_active_anim_pack()
-        && !pack.strip_png.is_empty() {
-            return (
-                [
-                    (header::CONTENT_TYPE, "image/png"),
-                    (header::CACHE_CONTROL, "no-store, no-cache, must-revalidate"),
-                    (header::PRAGMA, "no-cache"),
-                ],
-                pack.strip_png.clone(),
-            )
-                .into_response();
-        }
+        && !pack.strip_png.is_empty()
+    {
+        return (
+            [
+                (header::CONTENT_TYPE, "image/png"),
+                (header::CACHE_CONTROL, "no-store, no-cache, must-revalidate"),
+                (header::PRAGMA, "no-cache"),
+            ],
+            pack.strip_png.clone(),
+        )
+            .into_response();
+    }
     StatusCode::NOT_FOUND.into_response()
 }
 
-pub(super) async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Json<Value> {
+pub(super) async fn api_info(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Json<Value> {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let (info, display_entities) = {
         let w = wf.world.read();
@@ -196,7 +225,9 @@ pub(super) async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<Wo
             m.atlas_diagnostics(),
             m.atlas_source.clone(),
             m.client_jars_dir.to_string_lossy().to_string(),
-            m.active_resource_pack.as_ref().map(|rp| rp.info.name.clone()),
+            m.active_resource_pack
+                .as_ref()
+                .map(|rp| rp.info.name.clone()),
         )
     };
     let is_fallback_effective = atlas_mode == "procedural_fallback";
@@ -233,7 +264,10 @@ pub(super) async fn api_gpu() -> Json<Value> {
     Json(serde_json::to_value(crate::gpu::gpu_status()).unwrap())
 }
 
-pub(super) async fn api_minimap_png(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
+pub(super) async fn api_minimap_png(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let size = q.size.unwrap_or(240).clamp(96, 512);
     let (png, bounds) = {
@@ -243,19 +277,28 @@ pub(super) async fn api_minimap_png(State(st): State<Arc<AppState>>, Query(q): Q
     let mut h = HeaderMap::new();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    if let Ok(hv) = HeaderValue::from_str(&format!("{},{},{},{}", bounds[0], bounds[1], bounds[2], bounds[3])) {
+    if let Ok(hv) = HeaderValue::from_str(&format!(
+        "{},{},{},{}",
+        bounds[0], bounds[1], bounds[2], bounds[3]
+    )) {
         h.insert("X-Minimap-Bounds", hv);
     }
     (StatusCode::OK, h, png).into_response()
 }
 
-pub(super) async fn api_regions(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
+pub(super) async fn api_regions(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let locks: Vec<_> = wf.world.read().region_locks.values().cloned().collect();
     Json(json!({ "world_id": wf.id, "regions": locks })).into_response()
 }
 
-pub(super) async fn api_get_annotations(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
+pub(super) async fn api_get_annotations(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let anns = wf.world.read().annotations.clone();
     Json(json!({ "world_id": wf.id, "annotations": anns })).into_response()
@@ -266,7 +309,10 @@ pub(super) async fn api_add_annotation(
     Query(q): Query<WorldQuery>,
     Json(body): Json<Value>,
 ) -> Response {
-    let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
+    let wid = body
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     let x = body.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let y = body.get("y").and_then(|v| v.as_i64()).unwrap_or(64) as i32;
@@ -274,18 +320,26 @@ pub(super) async fn api_add_annotation(
     let x1 = body.get("x1").and_then(|v| v.as_i64()).map(|v| v as i32);
     let y1 = body.get("y1").and_then(|v| v.as_i64()).map(|v| v as i32);
     let z1 = body.get("z1").and_then(|v| v.as_i64()).map(|v| v as i32);
-    let note = body.get("note").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-    let cam = body.get("camera_pos").and_then(|v| v.as_array()).and_then(|a| {
-        if a.len() == 3 {
-            Some([
-                a[0].as_f64().unwrap_or(0.0) as f32,
-                a[1].as_f64().unwrap_or(100.0) as f32,
-                a[2].as_f64().unwrap_or(0.0) as f32,
-            ])
-        } else {
-            None
-        }
-    });
+    let note = body
+        .get("note")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let cam = body
+        .get("camera_pos")
+        .and_then(|v| v.as_array())
+        .and_then(|a| {
+            if a.len() == 3 {
+                Some([
+                    a[0].as_f64().unwrap_or(0.0) as f32,
+                    a[1].as_f64().unwrap_or(100.0) as f32,
+                    a[2].as_f64().unwrap_or(0.0) as f32,
+                ])
+            } else {
+                None
+            }
+        });
 
     let (ann, all) = {
         let mut w = wf.world.write();
@@ -310,7 +364,8 @@ pub(super) async fn api_add_annotation(
     let _ = wf.tx_ws.send(WsEvent::Text(
         json!({ "type": "annotations_updated", "world_id": wf.id, "annotations": all }).to_string(),
     ));
-    Json(json!({ "ok": true, "world_id": wf.id, "annotation": ann, "annotations": all })).into_response()
+    Json(json!({ "ok": true, "world_id": wf.id, "annotation": ann, "annotations": all }))
+        .into_response()
 }
 
 pub(super) async fn api_delete_annotation(
@@ -330,7 +385,10 @@ pub(super) async fn api_delete_annotation(
     Json(json!({ "ok": true, "annotations": all })).into_response()
 }
 
-pub(super) async fn api_clear_annotations(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
+pub(super) async fn api_clear_annotations(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     {
         let mut w = wf.world.write();
@@ -445,7 +503,11 @@ pub(super) async fn api_import_mod(
             }))
             .into_response()
         }
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "ok": false, "error": format!("模组解析任务异常: {}", e) })),
@@ -501,7 +563,11 @@ pub(super) async fn api_delete_mod(
             Json(json!({ "ok": false, "error": format!("未找到模组 '{}'", id) })),
         )
             .into_response(),
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "ok": false, "error": format!("移除模组异常: {}", e) })),
@@ -533,9 +599,20 @@ pub(super) async fn api_spawn_display_entities(
     Query(q): Query<WorldQuery>,
     Json(body): Json<Value>,
 ) -> Response {
-    match execute_tool(st, "ouranix_spawn_display_entities", &body, q.world.as_deref()).await {
+    match execute_tool(
+        st,
+        "ouranix_spawn_display_entities",
+        &body,
+        q.world.as_deref(),
+    )
+    .await
+    {
         Ok(v) => Json(v).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -545,9 +622,20 @@ pub(super) async fn api_clear_display_entities(
     body: Option<Json<Value>>,
 ) -> Response {
     let args = body.map(|b| b.0).unwrap_or_else(|| json!({ "all": true }));
-    match execute_tool(st, "ouranix_clear_display_entities", &args, q.world.as_deref()).await {
+    match execute_tool(
+        st,
+        "ouranix_clear_display_entities",
+        &args,
+        q.world.as_deref(),
+    )
+    .await
+    {
         Ok(v) => Json(v).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -579,9 +667,14 @@ pub(super) async fn api_update_display_entity(
                 })
                 .to_string(),
             ));
-            Json(json!({ "ok": true, "entity": ent, "display_entities": displays, "info": info })).into_response()
+            Json(json!({ "ok": true, "entity": ent, "display_entities": displays, "info": info }))
+                .into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -590,10 +683,22 @@ pub(super) async fn api_delete_display_entity(
     Query(q): Query<WorldQuery>,
     Json(body): Json<Value>,
 ) -> Response {
-    let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let wid = body
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let id = body
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
     if id.is_empty() {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": "缺少展示实体 id" }))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "缺少展示实体 id" })),
+        )
+            .into_response();
     }
     let wf = st.workflows.get_or_create(wid, None);
     let (removed, info, displays) = {
@@ -612,7 +717,8 @@ pub(super) async fn api_delete_display_entity(
         })
         .to_string(),
     ));
-    Json(json!({ "ok": true, "removed": removed, "display_entities": displays, "info": info })).into_response()
+    Json(json!({ "ok": true, "removed": removed, "display_entities": displays, "info": info }))
+        .into_response()
 }
 
 pub(super) async fn api_mirror_display_entities(
@@ -649,7 +755,11 @@ pub(super) async fn api_mirror_display_entities(
             }))
             .into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -662,7 +772,10 @@ pub(super) async fn api_display_entities_mcfunction(
     let wf = st.workflows.get_or_create(wid, None);
     let (commands, mc_ver) = {
         let w = wf.world.read();
-        (crate::variants::generate_creative_mcfunction(&w, &req), w.mc_version.as_str().to_string())
+        (
+            crate::variants::generate_creative_mcfunction(&w, &req),
+            w.mc_version.as_str().to_string(),
+        )
     };
     Json(json!({
         "ok": true,
@@ -689,7 +802,11 @@ pub(super) async fn api_color_solve_gradient(
     };
     match res {
         Ok(solved) => Json(json!({ "ok": true, "result": solved })).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -714,7 +831,11 @@ pub(super) async fn api_color_paint_region(
             }
             Json(json!({ "ok": true, "result": rep, "info": info })).into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -728,7 +849,10 @@ pub(super) async fn api_variants_list(
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let (list, active_id) = {
         let w = wf.world.read();
-        (crate::variants::list_variants(&w), w.active_variant_id.clone())
+        (
+            crate::variants::list_variants(&w),
+            w.active_variant_id.clone(),
+        )
     };
     Json(json!({
         "ok": true,
@@ -757,11 +881,16 @@ pub(super) async fn api_variants_save(
     match res {
         Ok((summary, list)) => {
             let _ = wf.tx_ws.send(WsEvent::Text(
-                json!({ "type": "variants_updated", "world_id": wf.id, "variants": list }).to_string(),
+                json!({ "type": "variants_updated", "world_id": wf.id, "variants": list })
+                    .to_string(),
             ));
             Json(json!({ "ok": true, "variant": summary, "variants": list })).into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -788,7 +917,12 @@ pub(super) async fn api_variants_apply(
     match res {
         Ok((summary, dirty, info, displays, list)) => {
             if !dirty.is_empty() {
-                broadcast_workflow_dirty(&st, &wf, dirty, &format!("切换设计方案: {}", summary.name));
+                broadcast_workflow_dirty(
+                    &st,
+                    &wf,
+                    dirty,
+                    &format!("切换设计方案: {}", summary.name),
+                );
             }
             let _ = wf.tx_ws.send(WsEvent::Text(
                 json!({
@@ -800,7 +934,8 @@ pub(super) async fn api_variants_apply(
                 .to_string(),
             ));
             let _ = wf.tx_ws.send(WsEvent::Text(
-                json!({ "type": "variants_updated", "world_id": wf.id, "variants": list }).to_string(),
+                json!({ "type": "variants_updated", "world_id": wf.id, "variants": list })
+                    .to_string(),
             ));
             Json(json!({
                 "ok": true,
@@ -811,7 +946,11 @@ pub(super) async fn api_variants_apply(
             }))
             .into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -830,8 +969,14 @@ pub(super) async fn api_variants_rename(
         }
     };
     match res {
-        Ok((summary, list)) => Json(json!({ "ok": true, "variant": summary, "variants": list })).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Ok((summary, list)) => {
+            Json(json!({ "ok": true, "variant": summary, "variants": list })).into_response()
+        }
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -840,8 +985,16 @@ pub(super) async fn api_variants_delete(
     Query(q): Query<WorldQuery>,
     Json(body): Json<Value>,
 ) -> Response {
-    let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let wid = body
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let id = body
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
         let mut w = wf.world.write();
@@ -851,8 +1004,14 @@ pub(super) async fn api_variants_delete(
         }
     };
     match res {
-        Ok((remaining, list)) => Json(json!({ "ok": true, "remaining": remaining, "variants": list })).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Ok((remaining, list)) => {
+            Json(json!({ "ok": true, "remaining": remaining, "variants": list })).into_response()
+        }
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -880,7 +1039,12 @@ pub(super) async fn api_variants_commit(
     match res {
         Ok((summary, dirty, pruned, info, displays, list)) => {
             if !dirty.is_empty() {
-                broadcast_workflow_dirty(&st, &wf, dirty, &format!("敲定设计方案: {}", summary.name));
+                broadcast_workflow_dirty(
+                    &st,
+                    &wf,
+                    dirty,
+                    &format!("敲定设计方案: {}", summary.name),
+                );
             }
             let _ = wf.tx_ws.send(WsEvent::Text(
                 json!({
@@ -892,7 +1056,8 @@ pub(super) async fn api_variants_commit(
                 .to_string(),
             ));
             let _ = wf.tx_ws.send(WsEvent::Text(
-                json!({ "type": "variants_updated", "world_id": wf.id, "variants": list }).to_string(),
+                json!({ "type": "variants_updated", "world_id": wf.id, "variants": list })
+                    .to_string(),
             ));
             Json(json!({
                 "ok": true,
@@ -903,7 +1068,11 @@ pub(super) async fn api_variants_commit(
             }))
             .into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -1005,13 +1174,22 @@ pub(super) async fn api_library_save(
     }
     match execute_tool(st, "ouranix_template", &args, q.world.as_deref()).await {
         Ok(v) => {
-            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str())
-                && let Ok(parsed) = serde_json::from_str::<Value>(txt) {
-                    return Json(parsed).into_response();
-                }
+            if let Some(txt) = v
+                .get("content")
+                .and_then(|c| c.get(0))
+                .and_then(|x| x.get("text"))
+                .and_then(|t| t.as_str())
+                && let Ok(parsed) = serde_json::from_str::<Value>(txt)
+            {
+                return Json(parsed).into_response();
+            }
             Json(json!({ "ok": true, "result": v })).into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -1038,7 +1216,11 @@ pub(super) async fn api_library_import(
 
     if ct.contains("application/json") {
         let Ok(jv) = serde_json::from_slice::<Value>(&body) else {
-            return (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": "Invalid JSON body" }))).into_response();
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": "Invalid JSON body" })),
+            )
+                .into_response();
         };
         let mut args = jv;
         if let Some(obj) = args.as_object_mut() {
@@ -1046,17 +1228,28 @@ pub(super) async fn api_library_import(
         }
         return match execute_tool(st, "ouranix_template", &args, None).await {
             Ok(v) => {
-                if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str())
-                    && let Ok(parsed) = serde_json::from_str::<Value>(txt) {
-                        return Json(parsed).into_response();
-                    }
+                if let Some(txt) = v
+                    .get("content")
+                    .and_then(|c| c.get(0))
+                    .and_then(|x| x.get("text"))
+                    .and_then(|t| t.as_str())
+                    && let Ok(parsed) = serde_json::from_str::<Value>(txt)
+                {
+                    return Json(parsed).into_response();
+                }
                 Json(json!({ "ok": true, "result": v })).into_response()
             }
-            Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+            Err(e) => (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": e })),
+            )
+                .into_response(),
         };
     }
 
-    let fname = q.filename.unwrap_or_else(|| "uploaded.litematic".to_string());
+    let fname = q
+        .filename
+        .unwrap_or_else(|| "uploaded.litematic".to_string());
     let is_zip = fname.to_lowercase().ends_with(".zip");
     let raw = body.to_vec();
     let lib_arc = st.library.clone();
@@ -1101,8 +1294,16 @@ pub(super) async fn api_library_import(
             }))
             .into_response()
         }
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "ok": false, "error": e.to_string() }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -1119,13 +1320,22 @@ pub(super) async fn api_library_paste(
     }
     match execute_tool(st, "ouranix_template", &body, q.world.as_deref()).await {
         Ok(v) => {
-            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str())
-                && let Ok(parsed) = serde_json::from_str::<Value>(txt) {
-                    return Json(parsed).into_response();
-                }
+            if let Some(txt) = v
+                .get("content")
+                .and_then(|c| c.get(0))
+                .and_then(|x| x.get("text"))
+                .and_then(|t| t.as_str())
+                && let Ok(parsed) = serde_json::from_str::<Value>(txt)
+            {
+                return Json(parsed).into_response();
+            }
             Json(json!({ "ok": true, "result": v })).into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -1138,13 +1348,22 @@ pub(super) async fn api_library_export_pack(
     }
     match execute_tool(st, "ouranix_template", &body, None).await {
         Ok(v) => {
-            if let Some(txt) = v.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|t| t.as_str())
-                && let Ok(parsed) = serde_json::from_str::<Value>(txt) {
-                    return Json(parsed).into_response();
-                }
+            if let Some(txt) = v
+                .get("content")
+                .and_then(|c| c.get(0))
+                .and_then(|x| x.get("text"))
+                .and_then(|t| t.as_str())
+                && let Ok(parsed) = serde_json::from_str::<Value>(txt)
+            {
+                return Json(parsed).into_response();
+            }
             Json(json!({ "ok": true, "result": v })).into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -1163,7 +1382,11 @@ pub(super) async fn api_library_delete(
             }
             Json(json!({ "ok": ok, "deleted": id })).into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -1172,14 +1395,32 @@ pub(super) async fn api_set_mc_version(
     Query(q): Query<WorldQuery>,
     Json(body): Json<Value>,
 ) -> Response {
-    let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let ver_raw = body.get("mc_version").and_then(|v| v.as_str()).unwrap_or("1.21.11");
+    let wid = body
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let ver_raw = body
+        .get("mc_version")
+        .and_then(|v| v.as_str())
+        .unwrap_or("1.21.11");
     let ver = match McVersion::parse(ver_raw) {
         Ok(v) => v,
-        Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": e })),
+            )
+                .into_response();
+        }
     };
-    let convert_existing = body.get("convert_existing").and_then(|v| v.as_bool()).unwrap_or(true);
-    let loader_opt = body.get("mod_loader").and_then(|v| v.as_str()).map(normalize_mod_loader);
+    let convert_existing = body
+        .get("convert_existing")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let loader_opt = body
+        .get("mod_loader")
+        .and_then(|v| v.as_str())
+        .map(normalize_mod_loader);
 
     let wf = st.workflows.get_or_create(wid, None);
     let (converted, subs, dirty, info, displays) = {
@@ -1191,7 +1432,11 @@ pub(super) async fn api_set_mc_version(
         (c, s, d, w.info(), w.display_entities.clone())
     };
     let act = if converted > 0 {
-        format!("已切换至 MC {}（自动替换 {} 个不兼容方块）", ver.as_str(), converted)
+        format!(
+            "已切换至 MC {}（自动替换 {} 个不兼容方块）",
+            ver.as_str(),
+            converted
+        )
     } else {
         format!("已切换目标版本为 MC {}", ver.as_str())
     };
@@ -1243,12 +1488,25 @@ mod tests {
 
         let info_resp = send_test_http(
             addr,
-            &format!("GET /api/info HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+            &format!(
+                "GET /api/info HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                addr
+            ),
         )
         .await;
-        assert!(info_resp.starts_with("HTTP/1.1 200"), "GET /api/info failed: {}", info_resp);
-        assert!(info_resp.contains("\"audit\""), "GET /api/info must expose audit stats");
-        assert!(info_resp.contains("\"atlas\""), "GET /api/info must expose atlas stats");
+        assert!(
+            info_resp.starts_with("HTTP/1.1 200"),
+            "GET /api/info failed: {}",
+            info_resp
+        );
+        assert!(
+            info_resp.contains("\"audit\""),
+            "GET /api/info must expose audit stats"
+        );
+        assert!(
+            info_resp.contains("\"atlas\""),
+            "GET /api/info must expose atlas stats"
+        );
         assert!(
             info_resp.contains("\"atlas_mode\":\"vanilla_jar\"")
                 || info_resp.contains("\"atlas_mode\":\"procedural_fallback\""),
@@ -1262,7 +1520,10 @@ mod tests {
 
         let index_resp = send_test_http(
             addr,
-            &format!("GET / HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+            &format!(
+                "GET / HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                addr
+            ),
         )
         .await;
         assert!(index_resp.starts_with("HTTP/1.1 200"), "GET / failed");
@@ -1271,20 +1532,33 @@ mod tests {
         assert!(index_resp.contains("data-action=\"importClientJar\""));
         assert!(index_resp.contains("data-action=\"rescanClientJar\""));
         assert!(index_resp.contains("studioFallbackNotice"));
-        assert!(!index_resp.to_ascii_lowercase().contains("onclick="), "index.html must contain zero inline onclick");
+        assert!(
+            !index_resp.to_ascii_lowercase().contains("onclick="),
+            "index.html must contain zero inline onclick"
+        );
 
         let js_ok = send_test_http(
             addr,
-            &format!("GET /js/ui_bindings.js HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+            &format!(
+                "GET /js/ui_bindings.js HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                addr
+            ),
         )
         .await;
-        assert!(js_ok.starts_with("HTTP/1.1 200"), "GET /js/ui_bindings.js failed: {}", js_ok);
+        assert!(
+            js_ok.starts_with("HTTP/1.1 200"),
+            "GET /js/ui_bindings.js failed: {}",
+            js_ok
+        );
         assert!(js_ok.contains("bindDeclarativeEvents"));
         assert!(js_ok.contains("data-action"));
 
         let js_bad = send_test_http(
             addr,
-            &format!("GET /js/..%2FCargo.toml HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+            &format!(
+                "GET /js/..%2FCargo.toml HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                addr
+            ),
         )
         .await;
         assert!(
@@ -1295,11 +1569,21 @@ mod tests {
 
         let manual = send_test_http(
             addr,
-            &format!("GET /manual HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+            &format!(
+                "GET /manual HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                addr
+            ),
         )
         .await;
-        assert!(manual.starts_with("HTTP/1.1 200"), "GET /manual failed: {}", manual);
-        assert!(manual.contains("js/manual.js"), "Manual must load external js/manual.js");
+        assert!(
+            manual.starts_with("HTTP/1.1 200"),
+            "GET /manual failed: {}",
+            manual
+        );
+        assert!(
+            manual.contains("js/manual.js"),
+            "Manual must load external js/manual.js"
+        );
 
         let bad_jar = send_test_http(
             addr,
@@ -1309,10 +1593,13 @@ mod tests {
             ),
         )
         .await;
-        assert!(bad_jar.starts_with("HTTP/1.1 400"), "Non-.jar upload must be 400: {}", bad_jar);
+        assert!(
+            bad_jar.starts_with("HTTP/1.1 400"),
+            "Non-.jar upload must be 400: {}",
+            bad_jar
+        );
 
         srv.abort();
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
-

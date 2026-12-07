@@ -51,10 +51,16 @@ fn ridged2(x: f32, z: f32, seed: u32) -> f32 {
 }
 
 fn j_i32(v: &Value, k: &str, def: i32) -> i32 {
-    v.get(k).and_then(|x| x.as_i64()).map(|x| x as i32).unwrap_or(def)
+    v.get(k)
+        .and_then(|x| x.as_i64())
+        .map(|x| x as i32)
+        .unwrap_or(def)
 }
 fn j_f32(v: &Value, k: &str, def: f32) -> f32 {
-    v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(def)
+    v.get(k)
+        .and_then(|x| x.as_f64())
+        .map(|x| x as f32)
+        .unwrap_or(def)
 }
 fn j_bool(v: &Value, k: &str, def: bool) -> bool {
     v.get(k).and_then(|x| x.as_bool()).unwrap_or(def)
@@ -90,7 +96,9 @@ pub fn erode_heightmap_gpu_or_cpu(
     strength: f32,
     seed: u32,
 ) -> (Vec<f32>, Vec<f32>, bool) {
-    if let Some((eh, ew)) = crate::gpu::gpu_erode_heightmap(heights_in, w_span, d_span, droplets, strength, seed) {
+    if let Some((eh, ew)) =
+        crate::gpu::gpu_erode_heightmap(heights_in, w_span, d_span, droplets, strength, seed)
+    {
         return (eh, ew, true);
     }
     let mut hm = heights_in.to_vec();
@@ -114,7 +122,11 @@ pub fn erode_heightmap_gpu_or_cpu(
     };
 
     for i in 0..droplets {
-        let s0 = rng_u32(i.wrapping_mul(1664525).wrapping_add(seed.wrapping_mul(1013904223)).wrapping_add(374761393));
+        let s0 = rng_u32(
+            i.wrapping_mul(1664525)
+                .wrapping_add(seed.wrapping_mul(1013904223))
+                .wrapping_add(374761393),
+        );
         let s1 = rng_u32(s0 ^ 0x9e37_79b9);
         let mut px = 2.0 + ((s0 & 0xFFFF) as f32 / 65536.0) * (w_span - 5) as f32;
         let mut pz = 2.0 + ((s1 & 0xFFFF) as f32 / 65536.0) * (d_span - 5) as f32;
@@ -135,13 +147,15 @@ pub fn erode_heightmap_gpu_or_cpu(
             let h11 = hm[(iz + 1) * w_span + ix + 1];
             let gx = (h10 - h00) * (1.0 - fz) + (h11 - h01) * fz;
             let gz = (h01 - h00) * (1.0 - fx) + (h11 - h10) * fx;
-            let old_h = (h00 * (1.0 - fx) + h10 * fx) * (1.0 - fz) + (h01 * (1.0 - fx) + h11 * fx) * fz;
+            let old_h =
+                (h00 * (1.0 - fx) + h10 * fx) * (1.0 - fz) + (h01 * (1.0 - fx) + h11 * fx) * fz;
 
             dx = dx * inertia - gx * (1.0 - inertia);
             dz = dz * inertia - gz * (1.0 - inertia);
             let dlen = (dx * dx + dz * dz).sqrt();
             if dlen < 1e-5 {
-                let ang = (rng_u32(s0.wrapping_add(step.wrapping_mul(97))) & 1023) as f32 * 0.0061359;
+                let ang =
+                    (rng_u32(s0.wrapping_add(step.wrapping_mul(97))) & 1023) as f32 * 0.0061359;
                 dx = ang.cos();
                 dz = ang.sin();
             } else {
@@ -158,15 +172,25 @@ pub fn erode_heightmap_gpu_or_cpu(
             let niz = nz as usize;
             let nfx = nx - nix as f32;
             let nfz = nz - niz as f32;
-            let new_h = (hm[niz * w_span + nix] * (1.0 - nfx) + hm[niz * w_span + nix + 1] * nfx) * (1.0 - nfz)
-                + (hm[(niz + 1) * w_span + nix] * (1.0 - nfx) + hm[(niz + 1) * w_span + nix + 1] * nfx) * nfz;
+            let new_h = (hm[niz * w_span + nix] * (1.0 - nfx) + hm[niz * w_span + nix + 1] * nfx)
+                * (1.0 - nfz)
+                + (hm[(niz + 1) * w_span + nix] * (1.0 - nfx)
+                    + hm[(niz + 1) * w_span + nix + 1] * nfx)
+                    * nfz;
             let dh = new_h - old_h;
             let dh_c = dh.clamp(-2.0, 2.0);
             let max_step = (0.24 * str_c).clamp(0.08, 0.40);
 
-            let cap = (-dh_c * speed * water * cap_mul).max(min_slope).clamp(0.0, 3.0);
+            let cap = (-dh_c * speed * water * cap_mul)
+                .max(min_slope)
+                .clamp(0.0, 3.0);
             if sed > cap || dh_c > 0.0 {
-                let dep = (if dh_c > 0.0 { dh_c.min(sed) } else { (sed - cap) * dep_sp }).clamp(0.0, max_step);
+                let dep = (if dh_c > 0.0 {
+                    dh_c.min(sed)
+                } else {
+                    (sed - cap) * dep_sp
+                })
+                .clamp(0.0, max_step);
                 sed = (sed - dep).clamp(0.0, 3.0);
                 let weights = [
                     (iz * w_span + ix, (1.0 - fx) * (1.0 - fz)),
@@ -179,7 +203,9 @@ pub fn erode_heightmap_gpu_or_cpu(
                     wear[idx] += dep * wt;
                 }
             } else {
-                let ero = ((cap - sed) * erode_sp).min(-dh_c * 0.5).clamp(0.0, max_step);
+                let ero = ((cap - sed) * erode_sp)
+                    .min(-dh_c * 0.5)
+                    .clamp(0.0, max_step);
                 sed = (sed + ero).clamp(0.0, 3.0);
                 let brush = [
                     (iz * w_span + ix, 0.40f32),
@@ -248,11 +274,17 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     };
     let snow_y = j_i32(args, "snow_y", eff_base_y + (eff_peak_h * 65 / 100));
 
-    let id_top = world.palette.get_or_insert(j_str(args, "top", "grass_block"));
+    let id_top = world
+        .palette
+        .get_or_insert(j_str(args, "top", "grass_block"));
     let id_sub = world.palette.get_or_insert(j_str(args, "sub", "dirt"));
     let id_rock = world.palette.get_or_insert(j_str(args, "rock", "stone"));
-    let id_cliff = world.palette.get_or_insert(j_str(args, "cliff", "andesite"));
-    let id_snow = world.palette.get_or_insert(j_str(args, "snow", "snow_block"));
+    let id_cliff = world
+        .palette
+        .get_or_insert(j_str(args, "cliff", "andesite"));
+    let id_snow = world
+        .palette
+        .get_or_insert(j_str(args, "snow", "snow_block"));
     let id_sand = world.palette.get_or_insert(j_str(args, "sand", "sand"));
     let id_gravel = world.palette.get_or_insert(j_str(args, "scree", "gravel"));
     let id_cobble = world.palette.get_or_insert("cobblestone");
@@ -298,7 +330,9 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                 let wx = x0 + dx as i32;
                 let nx = (wx - cx) as f32 / (rx as f32);
                 let rad = (nx * nx + nz * nz).sqrt();
-                let rad_j = (rad + (value_noise2(wx as f32, wz as f32, 80.0, seed + 13) - 0.5) * 0.16).clamp(0.0, 1.6);
+                let rad_j = (rad
+                    + (value_noise2(wx as f32, wz as f32, 80.0, seed + 13) - 0.5) * 0.16)
+                    .clamp(0.0, 1.6);
                 let taper = 1.0 - smoothstep(0.68, 0.97, rad_j);
 
                 let f = fbm2(wx as f32, wz as f32, seed);
@@ -308,12 +342,16 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                         let core = (-(rad_j / 0.30).powi(2)).exp();
                         let ring = (-((rad_j - 0.56) / 0.14).powi(2)).exp() * 0.42;
                         let raw = (water_y as f32 - 8.0)
-                            + taper * (10.0 * f + core * peak_h as f32 * (0.45 + 0.55 * r) + ring * peak_h as f32 * 0.4 * f);
+                            + taper
+                                * (10.0 * f
+                                    + core * peak_h as f32 * (0.45 + 0.55 * r)
+                                    + ring * peak_h as f32 * 0.4 * f);
                         raw * taper + (water_y as f32 - 3.0) * (1.0 - taper)
                     }
                     "floating_realm" => {
                         let basin = smoothstep(0.20, 0.55, rad_j);
-                        let rim = (-((rad_j - 0.64) / 0.16).powi(2)).exp() * peak_h as f32 * 0.55 * r;
+                        let rim =
+                            (-((rad_j - 0.64) / 0.16).powi(2)).exp() * peak_h as f32 * 0.55 * r;
                         let raw = (base_y as f32 - 5.0) + taper * (12.0 * f + basin * 10.0 + rim);
                         raw * taper + base_y as f32 * (1.0 - taper)
                     }
@@ -321,7 +359,8 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                         let river_x = cx as f32 + ((wz as f32) * 0.015).sin() * (rx as f32 * 0.22);
                         let gorge = smoothstep(14.0, 62.0, (wx as f32 - river_x).abs());
                         let raw = (0.35 + 0.65 * f) * peak_h as f32 * gorge * taper;
-                        let stepped = (raw / 14.0).floor() * 14.0 + ((raw % 14.0) * 1.4).min(14.0) * 0.25;
+                        let stepped =
+                            (raw / 14.0).floor() * 14.0 + ((raw % 14.0) * 1.4).min(14.0) * 0.25;
                         (base_y as f32 - 6.0) + stepped + (1.0 - gorge) * 2.0
                     }
                     "hill" | "mound" => {
@@ -332,7 +371,9 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                     _ => {
                         let valley = smoothstep(0.14, 0.44, rad_j);
                         let center = (-(rad_j / 0.22).powi(2)).exp() * 14.0;
-                        base_y as f32 + taper * ((f - 0.42) * 12.0 + center) + valley * taper * peak_h as f32 * (0.32 * f + 0.68 * r.powf(1.3))
+                        base_y as f32
+                            + taper * ((f - 0.42) * 12.0 + center)
+                            + valley * taper * peak_h as f32 * (0.32 * f + 0.68 * r.powf(1.3))
                     }
                 };
 
@@ -341,7 +382,8 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                     let bl = 1.0 - smoothstep(plaza_r * 0.72, plaza_r * 1.18, d_p);
                     h_f = h_f * (1.0 - bl) + plaza_y as f32 * bl;
                 }
-                hm_cpu[dz * w_span + dx] = (h_f.round() as i32).clamp(world.min_y_limit + 2, world.max_y_limit - 8);
+                hm_cpu[dz * w_span + dx] =
+                    (h_f.round() as i32).clamp(world.min_y_limit + 2, world.max_y_limit - 8);
             }
         }
         hm_cpu
@@ -361,16 +403,27 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
         .unwrap_or(default_drops);
     let erosion_strength = j_f32(args, "erosion_strength", 1.0).clamp(0.15, 3.0);
 
-    let (hm, wear_opt): (Vec<i32>, Option<Vec<f32>>) = if erosion_droplets >= 100 && w_span >= 8 && d_span >= 8 {
-        let hf: Vec<f32> = hm.iter().map(|&v| v as f32).collect();
-        let (eh, ew, _) = erode_heightmap_gpu_or_cpu(&hf, w_span, d_span, erosion_droplets, erosion_strength, seed.wrapping_add(409));
-        let lo = world.min_y_limit + 2;
-        let hi = world.max_y_limit - 8;
-        let hi_i: Vec<i32> = eh.into_iter().map(|v| (v.round() as i32).clamp(lo, hi)).collect();
-        (hi_i, Some(ew))
-    } else {
-        (hm, None)
-    };
+    let (hm, wear_opt): (Vec<i32>, Option<Vec<f32>>) =
+        if erosion_droplets >= 100 && w_span >= 8 && d_span >= 8 {
+            let hf: Vec<f32> = hm.iter().map(|&v| v as f32).collect();
+            let (eh, ew, _) = erode_heightmap_gpu_or_cpu(
+                &hf,
+                w_span,
+                d_span,
+                erosion_droplets,
+                erosion_strength,
+                seed.wrapping_add(409),
+            );
+            let lo = world.min_y_limit + 2;
+            let hi = world.max_y_limit - 8;
+            let hi_i: Vec<i32> = eh
+                .into_iter()
+                .map(|v| (v.round() as i32).clamp(lo, hi))
+                .collect();
+            (hi_i, Some(ew))
+        } else {
+            (hm, None)
+        };
 
     let tx_lbl = args
         .get("label")
@@ -379,7 +432,8 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
         .map(|s| s.to_string())
         .unwrap_or_else(|| format!("sculpt_terrain({})", profile));
     world.begin_tx(&tx_lbl, w_span * d_span > 10_000);
-    let fill_floor = (base_y - 16).max(world.min_y_limit + 1);
+    let fill_depth = j_i32(args, "depth", 16).clamp(1, 64);
+    let fill_floor = (base_y - fill_depth).max(world.min_y_limit + 1);
     for dz in 0..d_span {
         let wz = z0 + dz as i32;
         for dx in 0..w_span {
@@ -399,10 +453,20 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
                         id_sand
                     } else if wear_v < -0.65 {
                         // Carved hydraulic gully exposed rock strata!
-                        if (h + (wx ^ wz)).rem_euclid(5) == 0 { id_tuff } else if slope >= 2 { id_cliff } else { id_rock }
+                        if (h + (wx ^ wz)).rem_euclid(5) == 0 {
+                            id_tuff
+                        } else if slope >= 2 {
+                            id_cliff
+                        } else {
+                            id_rock
+                        }
                     } else if wear_v > 0.40 && slope <= 2 {
                         // Deposited alluvial fan / scree talus!
-                        if (wx + wz).rem_euclid(3) == 0 { id_cobble } else { id_gravel }
+                        if (wx + wz).rem_euclid(3) == 0 {
+                            id_cobble
+                        } else {
+                            id_gravel
+                        }
                     } else if slope >= 2 {
                         id_cliff
                     } else {
@@ -422,7 +486,11 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
             }
             if (dx & 3) == 0 && (dz & 3) == 0 {
                 let b_auto = if h < water_y {
-                    if profile == "archipelago" { bio_ocean } else { bio_river }
+                    if profile == "archipelago" {
+                        bio_ocean
+                    } else {
+                        bio_river
+                    }
                 } else if profile == "canyon_mesa" {
                     bio_badlands
                 } else if h >= snow_y {
@@ -447,30 +515,54 @@ pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
     let depth = j_i32(args, "depth", 42).clamp(12, 160);
     let water_y = j_i32(args, "water_y", 62);
     let seed = j_i32(args, "seed", 701) as u32;
-    let has_crystals = args.get("crystals").and_then(|v| v.as_bool()).unwrap_or(false);
-    let wf_dir = args.get("waterfall_dir").and_then(|v| v.as_array()).and_then(|a| {
-        if a.len() == 2 {
-            Some((a[0].as_i64().unwrap_or(0) as i32, a[1].as_i64().unwrap_or(0) as i32))
-        } else {
-            None
-        }
-    });
+    let has_crystals = args
+        .get("crystals")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let wf_dir = args
+        .get("waterfall_dir")
+        .and_then(|v| v.as_array())
+        .and_then(|a| {
+            if a.len() == 2 {
+                Some((
+                    a[0].as_i64().unwrap_or(0) as i32,
+                    a[1].as_i64().unwrap_or(0) as i32,
+                ))
+            } else {
+                None
+            }
+        });
 
     let bstone = world.palette.get_or_insert(j_str(args, "rock", "stone"));
-    let band = world.palette.get_or_insert(j_str(args, "cliff", "andesite"));
-    let bds = world.palette.get_or_insert(j_str(args, "deep", "deepslate"));
+    let band = world
+        .palette
+        .get_or_insert(j_str(args, "cliff", "andesite"));
+    let bds = world
+        .palette
+        .get_or_insert(j_str(args, "deep", "deepslate"));
     let bdirt = world.palette.get_or_insert(j_str(args, "sub", "dirt"));
-    let bgrass = world.palette.get_or_insert(j_str(args, "top", "grass_block"));
-    let bmoss = world.palette.get_or_insert(j_str(args, "top_alt", "moss_block"));
+    let bgrass = world
+        .palette
+        .get_or_insert(j_str(args, "top", "grass_block"));
+    let bmoss = world
+        .palette
+        .get_or_insert(j_str(args, "top_alt", "moss_block"));
     let bwater = world.palette.get_or_insert("water");
     let bwglass = world.palette.get_or_insert("white_stained_glass");
-    let bq = world.palette.get_or_insert(j_str(args, "rim", "stone_bricks"));
-    let bcrys = world.palette.get_or_insert(j_str(args, "crystal", "packed_ice"));
-    let bglow = world.palette.get_or_insert(j_str(args, "glow", "sea_lantern"));
+    let bq = world
+        .palette
+        .get_or_insert(j_str(args, "rim", "stone_bricks"));
+    let bcrys = world
+        .palette
+        .get_or_insert(j_str(args, "crystal", "packed_ice"));
+    let bglow = world
+        .palette
+        .get_or_insert(j_str(args, "glow", "sea_lantern"));
 
     let vnoise_2d = |x: f32, z: f32, scale: f32, s: u32| -> f32 {
         let h2 = |ix: i32, iz: i32| -> f32 {
-            let mut h = ix.wrapping_mul(374761393)
+            let mut h = ix
+                .wrapping_mul(374761393)
                 .wrapping_add(iz.wrapping_mul(668265263))
                 .wrapping_add((s as i32).wrapping_mul(1274126177)) as u32;
             h = (h ^ (h >> 13)).wrapping_mul(1274126177);
@@ -492,7 +584,9 @@ pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
     for dz in -irz..=irz {
         for dx in -irx..=irx {
             let ang = (dz as f32).atan2(dx as f32);
-            let lobe = 1.0 + 0.18 * (ang * 3.0 + seed as f32).sin() + 0.11 * (ang * 5.0 - seed as f32 * 0.5).cos();
+            let lobe = 1.0
+                + 0.18 * (ang * 3.0 + seed as f32).sin()
+                + 0.11 * (ang * 5.0 - seed as f32 * 0.5).cos();
             let rn = ((dx as f32 / (rx * lobe)).powi(2) + (dz as f32 / (rz * lobe)).powi(2)).sqrt();
             if rn > 1.0 {
                 continue;
@@ -501,7 +595,9 @@ pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
             let wz = cz + dz;
             let nb = vnoise_2d(wx as f32, wz as f32, 16.0, seed) * 2.0 - 1.0;
             let nc = (vnoise_2d(wx as f32, wz as f32, 8.5, seed + 77) * 2.0 - 1.0).abs();
-            let under = (depth as f32 * (1.0 - rn * rn).max(0.0).powf(0.78) * (0.68 + 0.52 * (0.5 + 0.5 * nb))
+            let under = (depth as f32
+                * (1.0 - rn * rn).max(0.0).powf(0.78)
+                * (0.68 + 0.52 * (0.5 + 0.5 * nb))
                 + nc * 12.0 * (1.0 - rn))
                 .round() as i32;
             let top_bump = (2.0 * (1.0 - rn * 1.2).max(0.0) + nb * 1.5).round() as i32;
@@ -509,11 +605,19 @@ pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
             let y_lo = (top_y - under.max(3)).max(world.min_y_limit + 1);
             for wy in y_lo..=y_hi {
                 let blk = if wy == y_hi {
-                    if nb > -0.25 || rn > 0.6 { bgrass } else { bmoss }
+                    if nb > -0.25 || rn > 0.6 {
+                        bgrass
+                    } else {
+                        bmoss
+                    }
                 } else if wy >= y_hi - 2 {
                     if rn < 0.82 { bdirt } else { band }
                 } else if has_crystals && wy <= y_lo + 4 && nc > 0.36 {
-                    if wy == y_lo && (dx + dz).rem_euclid(3) == 0 { bglow } else { bcrys }
+                    if wy == y_lo && (dx + dz).rem_euclid(3) == 0 {
+                        bglow
+                    } else {
+                        bcrys
+                    }
                 } else if wy < top_y - depth / 2 {
                     bds
                 } else if (wy + (nb * 5.0) as i32).rem_euclid(7) < 2 {
@@ -527,39 +631,54 @@ pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
     }
 
     if let Some((wdx, wdz)) = wf_dir
-        && (wdx != 0 || wdz != 0) {
-            let wf_x = cx + wdx * (rx * 0.72) as i32;
-            let wf_z = cz + wdz * (rz * 0.72) as i32;
-            for ox in -4..=4 {
-                for oz in -4..=4 {
-                    if ox * ox + oz * oz <= 15 {
-                        world.set_id(wf_x + ox, top_y, wf_z + oz, if ox * ox + oz * oz <= 2 { bglow } else { bq });
-                        world.set_id(wf_x + ox, top_y + 1, wf_z + oz, bwater);
-                        world.set_id(wf_x + ox, top_y + 2, wf_z + oz, 0);
-                    }
-                }
-            }
-            let fx = cx + wdx * (rx as i32 + 1);
-            let fz = cz + wdz * (rz as i32 + 1);
-            let steps = ((fx - wf_x).abs().max((fz - wf_z).abs()) * 2).max(1);
-            for s in 0..=steps {
-                let t = s as f32 / steps as f32;
-                let px = (wf_x as f32 + (fx - wf_x) as f32 * t).round() as i32;
-                let pz = (wf_z as f32 + (fz - wf_z) as f32 * t).round() as i32;
-                for ox in -1..=1 {
-                    for oz in -1..=1 {
-                        world.set_id(px + ox, top_y + 1, pz + oz, bwater);
-                    }
-                }
-            }
-            for wy in water_y..=top_y + 1 {
-                for wo in -2..=2 {
-                    let px = fx + (-wdz) * wo;
-                    let pz = fz + wdx * wo;
-                    world.set_id(px, wy, pz, if wo.abs() <= 1 || wy.rem_euclid(3) != 0 { bwater } else { bwglass });
+        && (wdx != 0 || wdz != 0)
+    {
+        let wf_x = cx + wdx * (rx * 0.72) as i32;
+        let wf_z = cz + wdz * (rz * 0.72) as i32;
+        for ox in -4..=4 {
+            for oz in -4..=4 {
+                if ox * ox + oz * oz <= 15 {
+                    world.set_id(
+                        wf_x + ox,
+                        top_y,
+                        wf_z + oz,
+                        if ox * ox + oz * oz <= 2 { bglow } else { bq },
+                    );
+                    world.set_id(wf_x + ox, top_y + 1, wf_z + oz, bwater);
+                    world.set_id(wf_x + ox, top_y + 2, wf_z + oz, 0);
                 }
             }
         }
+        let fx = cx + wdx * (rx as i32 + 1);
+        let fz = cz + wdz * (rz as i32 + 1);
+        let steps = ((fx - wf_x).abs().max((fz - wf_z).abs()) * 2).max(1);
+        for s in 0..=steps {
+            let t = s as f32 / steps as f32;
+            let px = (wf_x as f32 + (fx - wf_x) as f32 * t).round() as i32;
+            let pz = (wf_z as f32 + (fz - wf_z) as f32 * t).round() as i32;
+            for ox in -1..=1 {
+                for oz in -1..=1 {
+                    world.set_id(px + ox, top_y + 1, pz + oz, bwater);
+                }
+            }
+        }
+        for wy in water_y..=top_y + 1 {
+            for wo in -2..=2 {
+                let px = fx + (-wdz) * wo;
+                let pz = fz + wdx * wo;
+                world.set_id(
+                    px,
+                    wy,
+                    pz,
+                    if wo.abs() <= 1 || wy.rem_euclid(3) != 0 {
+                        bwater
+                    } else {
+                        bwglass
+                    },
+                );
+            }
+        }
+    }
     world.commit_tx()
 }
 
@@ -606,13 +725,21 @@ pub fn op_fill_box(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)
     let x1 = j_i32(args, "x1", x0);
     let y1 = j_i32(args, "y1", y0);
     let z1 = j_i32(args, "z1", z0);
-    let (ax0, ax1, ay0, ay1, az0, az1, vol) =
-        validate_box_bounds([x0, y0, z0], [x1, y1, z1], world.min_y_limit, world.max_y_limit)?;
+    let (ax0, ax1, ay0, ay1, az0, az1, vol) = validate_box_bounds(
+        [x0, y0, z0],
+        [x1, y1, z1],
+        world.min_y_limit,
+        world.max_y_limit,
+    )?;
 
     let hollow = j_bool(args, "hollow", false);
-    let blk = world.palette.get_or_insert(j_str(args, "block", "stone_bricks"));
+    let blk = world
+        .palette
+        .get_or_insert(j_str(args, "block", "stone_bricks"));
     let alt_spec = args.get("alt_block").and_then(|v| v.as_str());
-    let alt_id = alt_spec.map(|s| world.palette.get_or_insert(s)).unwrap_or(blk);
+    let alt_id = alt_spec
+        .map(|s| world.palette.get_or_insert(s))
+        .unwrap_or(blk);
     let alt_p = j_f32(args, "alt_prob", 0.0);
 
     let tx_lbl = j_str(args, "label", "fill_box");
@@ -623,7 +750,11 @@ pub fn op_fill_box(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)
                 if hollow && x > ax0 && x < ax1 && y > ay0 && y < ay1 && z > az0 && z < az1 {
                     continue;
                 }
-                let id = if alt_p > 0.0 && hash2(x ^ y, z, 71) < alt_p { alt_id } else { blk };
+                let id = if alt_p > 0.0 && hash2(x ^ y, z, 71) < alt_p {
+                    alt_id
+                } else {
+                    blk
+                };
                 world.set_id(x, y, z, id);
             }
         }
@@ -640,7 +771,10 @@ pub fn op_set_blocks(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
 pub fn op_set_blocks_with_stats(
     world: &mut World,
     args: &Value,
-) -> (HashSet<(i32, i32)>, Option<crate::subvoxel::SubVoxelCompileStats>) {
+) -> (
+    HashSet<(i32, i32)>,
+    Option<crate::subvoxel::SubVoxelCompileStats>,
+) {
     let blocks_arr = args.get("blocks").and_then(|v| v.as_array());
     let layers_arr = args.get("layers").and_then(|v| v.as_array());
     if blocks_arr.is_none() && layers_arr.is_none() {
@@ -686,7 +820,8 @@ pub fn op_set_blocks_with_stats(
             let flip_h = j_bool(args, "flip_h", false);
             let bottom_up = j_bool(args, "bottom_up", false);
 
-            let mut char_to_spec: std::collections::HashMap<char, Option<String>> = std::collections::HashMap::new();
+            let mut char_to_spec: std::collections::HashMap<char, Option<String>> =
+                std::collections::HashMap::new();
             char_to_spec.insert('.', None); // skip existing
             char_to_spec.insert('_', Some("air".to_string())); // explicit sub-voxel carve
             if let Some(leg) = args.get("legend").and_then(|v| v.as_object()) {
@@ -736,26 +871,50 @@ pub fn op_set_blocks_with_stats(
                 let Some(rows) = rows_opt else { continue };
                 let n_rows = rows.len() as i32;
                 for (ri, row_v) in rows.iter().enumerate() {
-                    let Some(row_s) = row_v.as_str() else { continue };
+                    let Some(row_s) = row_v.as_str() else {
+                        continue;
+                    };
                     let tokens: Vec<char> = row_s.chars().filter(|c| !c.is_whitespace()).collect();
                     let n_cols = tokens.len() as i32;
                     for (ci, ch) in tokens.into_iter().enumerate() {
                         let Some(Some(spec)) = char_to_spec.get(&ch) else {
                             continue;
                         };
-                        let col_eff = if flip_h { n_cols - 1 - ci as i32 } else { ci as i32 };
+                        let col_eff = if flip_h {
+                            n_cols - 1 - ci as i32
+                        } else {
+                            ci as i32
+                        };
                         let (sx, sy, sz) = match plane.as_str() {
                             "xy" => {
-                                let sy = if bottom_up { ri as i32 } else { n_rows - 1 - ri as i32 };
+                                let sy = if bottom_up {
+                                    ri as i32
+                                } else {
+                                    n_rows - 1 - ri as i32
+                                };
                                 (col_eff, sy, depth_sv)
                             }
                             "zy" | "yz" => {
-                                let sy = if bottom_up { ri as i32 } else { n_rows - 1 - ri as i32 };
+                                let sy = if bottom_up {
+                                    ri as i32
+                                } else {
+                                    n_rows - 1 - ri as i32
+                                };
                                 (depth_sv, sy, col_eff)
                             }
                             _ => (col_eff, depth_sv, ri as i32),
                         };
-                        grid.set_sub(if opts.merge_existing { Some(&*world) } else { None }, sx, sy, sz, spec);
+                        grid.set_sub(
+                            if opts.merge_existing {
+                                Some(&*world)
+                            } else {
+                                None
+                            },
+                            sx,
+                            sy,
+                            sz,
+                            spec,
+                        );
                     }
                 }
             }
@@ -767,16 +926,26 @@ pub fn op_set_blocks_with_stats(
                 let sy = j_i32(item, "y", 0);
                 let sz = j_i32(item, "z", 0);
                 let spec = j_str(item, "block", "stone_bricks");
-                grid.set_sub(if opts.merge_existing { Some(&*world) } else { None }, sx, sy, sz, spec);
+                grid.set_sub(
+                    if opts.merge_existing {
+                        Some(&*world)
+                    } else {
+                        None
+                    },
+                    sx,
+                    sy,
+                    sz,
+                    spec,
+                );
             }
         }
 
-        let (stats, dirty) = grid.compile_into_world(world, &format!("set_blocks_{}x", subvoxel_scale), &opts);
+        let (stats, dirty) =
+            grid.compile_into_world(world, &format!("set_blocks_{}x", subvoxel_scale), &opts);
         return (dirty, Some(stats));
     }
 
-    let approx_n = blocks_arr.map_or(0, |a| a.len())
-        + layers_arr.map_or(0, |a| a.len() * 256);
+    let approx_n = blocks_arr.map_or(0, |a| a.len()) + layers_arr.map_or(0, |a| a.len() * 256);
     let tx_lbl = j_str(args, "label", "set_blocks");
     world.begin_tx(tx_lbl, approx_n > 80_000);
 
@@ -800,22 +969,24 @@ pub fn op_set_blocks_with_stats(
         let flip_h = j_bool(args, "flip_h", false);
         let bottom_up = j_bool(args, "bottom_up", false);
 
-        let mut char_to_id: std::collections::HashMap<char, Option<u16>> = std::collections::HashMap::new();
+        let mut char_to_id: std::collections::HashMap<char, Option<u16>> =
+            std::collections::HashMap::new();
         char_to_id.insert('.', None); // skip by default
         char_to_id.insert('_', Some(0)); // explicit air by default
         if let Some(leg) = args.get("legend").and_then(|v| v.as_object()) {
             for (k, v) in leg {
                 let mut chars = k.chars();
                 if let Some(ch) = chars.next()
-                    && let Some(spec) = v.as_str() {
-                        let st = spec.trim();
-                        if st.eq_ignore_ascii_case("skip") || st.is_empty() {
-                            char_to_id.insert(ch, None);
-                        } else {
-                            let bid = world.palette.get_or_insert(st);
-                            char_to_id.insert(ch, Some(bid));
-                        }
+                    && let Some(spec) = v.as_str()
+                {
+                    let st = spec.trim();
+                    if st.eq_ignore_ascii_case("skip") || st.is_empty() {
+                        char_to_id.insert(ch, None);
+                    } else {
+                        let bid = world.palette.get_or_insert(st);
+                        char_to_id.insert(ch, Some(bid));
                     }
+                }
             }
         }
 
@@ -832,7 +1003,11 @@ pub fn op_set_blocks_with_stats(
                     "xy" => {
                         if let Some(z_abs) = obj.get("z").and_then(|v| v.as_i64()) {
                             z_abs as i32
-                        } else if let Some(dz) = obj.get("dz").or_else(|| obj.get("d")).and_then(|v| v.as_i64()) {
+                        } else if let Some(dz) = obj
+                            .get("dz")
+                            .or_else(|| obj.get("d"))
+                            .and_then(|v| v.as_i64())
+                        {
                             oz + dz as i32
                         } else {
                             oz + li as i32
@@ -841,7 +1016,11 @@ pub fn op_set_blocks_with_stats(
                     "zy" | "yz" => {
                         if let Some(x_abs) = obj.get("x").and_then(|v| v.as_i64()) {
                             x_abs as i32
-                        } else if let Some(dx) = obj.get("dx").or_else(|| obj.get("d")).and_then(|v| v.as_i64()) {
+                        } else if let Some(dx) = obj
+                            .get("dx")
+                            .or_else(|| obj.get("d"))
+                            .and_then(|v| v.as_i64())
+                        {
                             ox + dx as i32
                         } else {
                             ox + li as i32
@@ -850,7 +1029,11 @@ pub fn op_set_blocks_with_stats(
                     _ => {
                         if let Some(y_abs) = obj.get("y").and_then(|v| v.as_i64()) {
                             y_abs as i32
-                        } else if let Some(dy) = obj.get("dy").or_else(|| obj.get("d")).and_then(|v| v.as_i64()) {
+                        } else if let Some(dy) = obj
+                            .get("dy")
+                            .or_else(|| obj.get("d"))
+                            .and_then(|v| v.as_i64())
+                        {
                             oy + dy as i32
                         } else {
                             oy + li as i32
@@ -865,14 +1048,20 @@ pub fn op_set_blocks_with_stats(
             let Some(rows) = rows_opt else { continue };
             let n_rows = rows.len() as i32;
             for (ri, row_v) in rows.iter().enumerate() {
-                let Some(row_s) = row_v.as_str() else { continue };
+                let Some(row_s) = row_v.as_str() else {
+                    continue;
+                };
                 let tokens: Vec<char> = row_s.chars().filter(|c| !c.is_whitespace()).collect();
                 let n_cols = tokens.len() as i32;
                 for (ci, ch) in tokens.into_iter().enumerate() {
                     let Some(Some(bid)) = char_to_id.get(&ch) else {
                         continue;
                     };
-                    let col_eff = if flip_h { n_cols - 1 - ci as i32 } else { ci as i32 };
+                    let col_eff = if flip_h {
+                        n_cols - 1 - ci as i32
+                    } else {
+                        ci as i32
+                    };
                     match plane.as_str() {
                         "xy" => {
                             let wy = if bottom_up {
@@ -905,7 +1094,9 @@ pub fn op_set_blocks_with_stats(
             let x = j_i32(item, "x", 0);
             let y = j_i32(item, "y", 64);
             let z = j_i32(item, "z", 0);
-            let bid = world.palette.get_or_insert(j_str(item, "block", "stone_bricks"));
+            let bid = world
+                .palette
+                .get_or_insert(j_str(item, "block", "stone_bricks"));
             world.set_id(x, y, z, bid);
         }
     }
@@ -915,18 +1106,77 @@ pub fn op_set_blocks_with_stats(
 
 /// High-Craft Architectural Structure Builder in Rust!
 pub const VALID_BUILD_STRUCTURE_KINDS: &[&str] = &[
-    "site_grounding", "grounding", "site_connector", "adaptive_path", "terrain_grade", "slope_grade",
-    "seam_blend", "blend_seams", "cga_facade", "meso_facade", "multi_wing_roof", "valley_roof",
-    "east_asian_roof", "feiyan_roof", "cruciform_xieshan", "chinese_column_grid", "timber_column_grid", "zhuwang",
-    "macro_massing", "greybox_massing", "urban_parcel_fabric", "parcel_fabric", "morphogen_spec", "morphogen",
-    "interior_structure", "auto_interior", "tree", "custom_tree", "botanical_tree",
-    "garden_rock", "taihu_rock", "rockery", "boulder", "waterfall", "cascade_waterfall", "garden_waterfall",
-    "garden_path", "stepping_stones", "winding_path", "garden_bridge", "zigzag_bridge", "timber_bridge",
-    "plinth", "hall_box", "cyl_tower", "roof_gable", "roof_hip", "roof_pagoda", "roof_dome", "roof_spire",
-    "roof_mound", "arch_bridge", "colonnade", "staircase", "chimney", "gear_wheel", "courtyard_wall", "mega_spire",
-    "parametric_roof", "curved_roof", "parametric_vault", "vault", "rose_tracery",
-    "interior_staircase", "spiral_staircase", "switchback_staircase", "roof_truss", "roof_trusses",
-    "fill_box", "voxel_box", "voxel_ring",
+    "site_grounding",
+    "grounding",
+    "site_connector",
+    "adaptive_path",
+    "terrain_grade",
+    "slope_grade",
+    "seam_blend",
+    "blend_seams",
+    "cga_facade",
+    "meso_facade",
+    "multi_wing_roof",
+    "valley_roof",
+    "east_asian_roof",
+    "feiyan_roof",
+    "cruciform_xieshan",
+    "chinese_column_grid",
+    "timber_column_grid",
+    "zhuwang",
+    "macro_massing",
+    "greybox_massing",
+    "urban_parcel_fabric",
+    "parcel_fabric",
+    "morphogen_spec",
+    "morphogen",
+    "interior_structure",
+    "auto_interior",
+    "tree",
+    "custom_tree",
+    "botanical_tree",
+    "garden_rock",
+    "taihu_rock",
+    "rockery",
+    "boulder",
+    "waterfall",
+    "cascade_waterfall",
+    "garden_waterfall",
+    "garden_path",
+    "stepping_stones",
+    "winding_path",
+    "garden_bridge",
+    "zigzag_bridge",
+    "timber_bridge",
+    "plinth",
+    "hall_box",
+    "cyl_tower",
+    "roof_gable",
+    "roof_hip",
+    "roof_pagoda",
+    "roof_dome",
+    "roof_spire",
+    "roof_mound",
+    "arch_bridge",
+    "colonnade",
+    "staircase",
+    "chimney",
+    "gear_wheel",
+    "courtyard_wall",
+    "mega_spire",
+    "parametric_roof",
+    "curved_roof",
+    "parametric_vault",
+    "vault",
+    "rose_tracery",
+    "interior_staircase",
+    "spiral_staircase",
+    "switchback_staircase",
+    "roof_truss",
+    "roof_trusses",
+    "fill_box",
+    "voxel_box",
+    "voxel_ring",
 ];
 
 fn edit_distance_str(a: &str, b: &str) -> usize {
@@ -981,19 +1231,39 @@ pub fn op_build_structure_with_report(
 ) -> Result<StructureBuildResult, String> {
     crate::mcp::contracts::validate_dims_and_coords("ouranix_build_structure", args)?;
     crate::mcp::contracts::validate_world_block_args(world, "ouranix_build_structure", args)?;
-    let kind = j_str(args, "kind", j_str(args, "op", "hall_box")).trim().to_lowercase();
+    let kind = j_str(args, "kind", j_str(args, "op", "hall_box"))
+        .trim()
+        .to_lowercase();
     if !VALID_BUILD_STRUCTURE_KINDS.contains(&kind.as_str()) {
         return Err(unknown_kind_error(&kind));
     }
     let massive = matches!(
         kind.as_str(),
-        "mega_spire" | "crown_rotunda" | "gothic_nave" | "gothic_portal_facade"
-        | "resonance_plaza" | "palace_wing" | "rhythm_viaduct" | "lace_spire"
-        | "macro_massing" | "urban_parcel_fabric" | "multi_wing_roof"
-        | "site_connector" | "adaptive_path" | "terrain_grade" | "slope_grade" | "seam_blend" | "blend_seams"
-        | "east_asian_roof" | "feiyan_roof" | "cruciform_xieshan"
-        | "chinese_column_grid" | "timber_column_grid" | "zhuwang"
-        | "morphogen_spec" | "morphogen"
+        "mega_spire"
+            | "crown_rotunda"
+            | "gothic_nave"
+            | "gothic_portal_facade"
+            | "resonance_plaza"
+            | "palace_wing"
+            | "rhythm_viaduct"
+            | "lace_spire"
+            | "macro_massing"
+            | "urban_parcel_fabric"
+            | "multi_wing_roof"
+            | "site_connector"
+            | "adaptive_path"
+            | "terrain_grade"
+            | "slope_grade"
+            | "seam_blend"
+            | "blend_seams"
+            | "east_asian_roof"
+            | "feiyan_roof"
+            | "cruciform_xieshan"
+            | "chinese_column_grid"
+            | "timber_column_grid"
+            | "zhuwang"
+            | "morphogen_spec"
+            | "morphogen"
     );
     let tx_lbl = args
         .get("label")
@@ -1025,7 +1295,11 @@ pub fn op_build_blueprint(world: &mut World, args: &Value) -> Result<HashSet<(i3
             return Err(format!("Blueprint ops[{}] is missing 'op'/'kind'", idx));
         }
         if !VALID_BUILD_STRUCTURE_KINDS.contains(&kind.as_str()) {
-            return Err(format!("Blueprint ops[{}]: {}", idx, unknown_kind_error(&kind)));
+            return Err(format!(
+                "Blueprint ops[{}]: {}",
+                idx,
+                unknown_kind_error(&kind)
+            ));
         }
         crate::mcp::contracts::validate_dims_and_coords("ouranix_build_structure", op)
             .map_err(|e| format!("Blueprint ops[{}]: {}", idx, e))?;
@@ -1044,25 +1318,79 @@ pub fn op_build_blueprint(world: &mut World, args: &Value) -> Result<HashSet<(i3
     Ok(world.commit_tx())
 }
 
-fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Result<Option<Value>, String> {
+fn execute_structure_inner(
+    world: &mut World,
+    kind: &str,
+    args: &Value,
+) -> Result<Option<Value>, String> {
     match kind {
-        "site_grounding" | "grounding" => return Ok(Some(crate::macro_arch::build_site_grounding(world, args))),
-        "site_connector" | "adaptive_path" => return Ok(Some(crate::macro_arch::build_site_connector(world, args))),
-        "terrain_grade" | "slope_grade" => return Ok(Some(crate::macro_arch::build_terrain_grade(world, args))),
-        "seam_blend" | "blend_seams" => return Ok(Some(crate::macro_arch::build_seam_blend(world, args))),
-        "cga_facade" | "meso_facade" => return Ok(Some(crate::macro_arch::build_cga_facade(world, args))),
-        "multi_wing_roof" | "valley_roof" => return Ok(Some(crate::macro_arch::build_multi_wing_roof(world, args))),
-        "east_asian_roof" | "feiyan_roof" | "cruciform_xieshan" => return Ok(Some(crate::enclosure::build_east_asian_roof(world, args))),
-        "chinese_column_grid" | "timber_column_grid" | "zhuwang" => return Ok(Some(crate::enclosure::build_chinese_column_grid(world, args))),
-        "macro_massing" | "greybox_massing" => return Ok(Some(crate::macro_arch::build_macro_massing(world, args))),
-        "urban_parcel_fabric" | "parcel_fabric" => return Ok(Some(crate::macro_arch::build_urban_parcel_fabric(world, args))),
-        "morphogen_spec" | "morphogen" => return Ok(Some(crate::morphogen::run_morphogen_spec(world, args))),
-        "interior_structure" | "auto_interior" => return Ok(Some(crate::arch_geom::build_interior_structure_with_report(world, args))),
-        "tree" | "custom_tree" | "botanical_tree" => return Ok(Some(crate::botanical::build_custom_tree_with_report(world, args))),
-        "garden_rock" | "taihu_rock" | "rockery" | "boulder" => return Ok(Some(crate::botanical::build_garden_rock_with_report(world, args))),
-        "waterfall" | "cascade_waterfall" | "garden_waterfall" => return Ok(Some(crate::botanical::build_waterfall_with_report(world, args))),
-        "garden_path" | "stepping_stones" | "winding_path" => return Ok(Some(crate::botanical::build_garden_path_with_report(world, args))),
-        "garden_bridge" | "zigzag_bridge" | "timber_bridge" => return Ok(Some(crate::botanical::build_garden_bridge_with_report(world, args))),
+        "site_grounding" | "grounding" => {
+            return Ok(Some(crate::macro_arch::build_site_grounding(world, args)));
+        }
+        "site_connector" | "adaptive_path" => {
+            return Ok(Some(crate::macro_arch::build_site_connector(world, args)));
+        }
+        "terrain_grade" | "slope_grade" => {
+            return Ok(Some(crate::macro_arch::build_terrain_grade(world, args)));
+        }
+        "seam_blend" | "blend_seams" => {
+            return Ok(Some(crate::macro_arch::build_seam_blend(world, args)));
+        }
+        "cga_facade" | "meso_facade" => {
+            return Ok(Some(crate::macro_arch::build_cga_facade(world, args)));
+        }
+        "multi_wing_roof" | "valley_roof" => {
+            return Ok(Some(crate::macro_arch::build_multi_wing_roof(world, args)));
+        }
+        "east_asian_roof" | "feiyan_roof" | "cruciform_xieshan" => {
+            return Ok(Some(crate::enclosure::build_east_asian_roof(world, args)));
+        }
+        "chinese_column_grid" | "timber_column_grid" | "zhuwang" => {
+            return Ok(Some(crate::enclosure::build_chinese_column_grid(
+                world, args,
+            )));
+        }
+        "macro_massing" | "greybox_massing" => {
+            return Ok(Some(crate::macro_arch::build_macro_massing(world, args)));
+        }
+        "urban_parcel_fabric" | "parcel_fabric" => {
+            return Ok(Some(crate::macro_arch::build_urban_parcel_fabric(
+                world, args,
+            )));
+        }
+        "morphogen_spec" | "morphogen" => {
+            return Ok(Some(crate::morphogen::run_morphogen_spec(world, args)));
+        }
+        "interior_structure" | "auto_interior" => {
+            return Ok(Some(
+                crate::arch_geom::build_interior_structure_with_report(world, args),
+            ));
+        }
+        "tree" | "custom_tree" | "botanical_tree" => {
+            return Ok(Some(crate::botanical::build_custom_tree_with_report(
+                world, args,
+            )));
+        }
+        "garden_rock" | "taihu_rock" | "rockery" | "boulder" => {
+            return Ok(Some(crate::botanical::build_garden_rock_with_report(
+                world, args,
+            )));
+        }
+        "waterfall" | "cascade_waterfall" | "garden_waterfall" => {
+            return Ok(Some(crate::botanical::build_waterfall_with_report(
+                world, args,
+            )));
+        }
+        "garden_path" | "stepping_stones" | "winding_path" => {
+            return Ok(Some(crate::botanical::build_garden_path_with_report(
+                world, args,
+            )));
+        }
+        "garden_bridge" | "zigzag_bridge" | "timber_bridge" => {
+            return Ok(Some(crate::botanical::build_garden_bridge_with_report(
+                world, args,
+            )));
+        }
         _ => {}
     }
     match kind {
@@ -1084,8 +1412,12 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Resul
         "mega_spire" => build_mega_spire(world, args),
         // General-Purpose Style-Agnostic Parametric Architectural Geometry & Interior Structural Solvers!
         "parametric_roof" | "curved_roof" => crate::arch_geom::build_parametric_roof(world, args),
-        "parametric_vault" | "vault" | "rose_tracery" => crate::arch_geom::build_parametric_vault(world, args),
-        "interior_staircase" | "spiral_staircase" | "switchback_staircase" => crate::arch_geom::build_interior_staircase(world, args),
+        "parametric_vault" | "vault" | "rose_tracery" => {
+            crate::arch_geom::build_parametric_vault(world, args)
+        }
+        "interior_staircase" | "spiral_staircase" | "switchback_staircase" => {
+            crate::arch_geom::build_interior_staircase(world, args)
+        }
         "roof_truss" | "roof_trusses" => crate::arch_geom::build_roof_truss(world, args),
         "fill_box" | "voxel_box" => {
             let x0 = j_i32(args, "x0", 0);
@@ -1094,9 +1426,15 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Resul
             let x1 = j_i32(args, "x1", x0);
             let y1 = j_i32(args, "y1", y0);
             let z1 = j_i32(args, "z1", z0);
-            let (ax0, ax1, ay0, ay1, az0, az1, _) =
-                validate_box_bounds([x0, y0, z0], [x1, y1, z1], world.min_y_limit, world.max_y_limit)?;
-            let bid = world.palette.get_or_insert(j_str(args, "block", "stone_bricks"));
+            let (ax0, ax1, ay0, ay1, az0, az1, _) = validate_box_bounds(
+                [x0, y0, z0],
+                [x1, y1, z1],
+                world.min_y_limit,
+                world.max_y_limit,
+            )?;
+            let bid = world
+                .palette
+                .get_or_insert(j_str(args, "block", "stone_bricks"));
             for x in ax0..=ax1 {
                 for y in ay0..=ay1 {
                     for z in az0..=az1 {
@@ -1111,7 +1449,9 @@ fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Resul
             let cz = j_i32(args, "cz", 0);
             let r = j_f32(args, "r", 10.0).clamp(2.0, 256.0);
             let th = j_f32(args, "thickness", 1.2).clamp(0.5, 32.0);
-            let bid = world.palette.get_or_insert(j_str(args, "block", "sea_lantern"));
+            let bid = world
+                .palette
+                .get_or_insert(j_str(args, "block", "sea_lantern"));
             let ri = (r + th).ceil() as i32 + 1;
             for dx in -ri..=ri {
                 for dz in -ri..=ri {
@@ -1135,14 +1475,28 @@ fn build_plinth(world: &mut World, args: &Value) {
     let h = j_i32(args, "h", 4).max(1);
     let blk_s = j_str(args, "block", "stone_bricks");
     let mat = world.palette.get_or_insert(blk_s);
-    let top = world.palette.get_or_insert(j_str(args, "top", "smooth_stone"));
+    let top = world
+        .palette
+        .get_or_insert(j_str(args, "top", "smooth_stone"));
     let (st_n, sl_n) = world.palette.stair_slab_pair(blk_s);
-    let st_s = world.palette.get_or_insert(&format!("{}[facing=south,half=bottom]", st_n));
-    let st_n_id = world.palette.get_or_insert(&format!("{}[facing=north,half=bottom]", st_n));
-    let st_e = world.palette.get_or_insert(&format!("{}[facing=east,half=bottom]", st_n));
-    let st_w = world.palette.get_or_insert(&format!("{}[facing=west,half=bottom]", st_n));
-    let sl_id = world.palette.get_or_insert(&format!("{}[type=bottom]", sl_n));
-    let fence = world.palette.get_or_insert(j_str(args, "fence", "stone_brick_wall"));
+    let st_s = world
+        .palette
+        .get_or_insert(&format!("{}[facing=south,half=bottom]", st_n));
+    let st_n_id = world
+        .palette
+        .get_or_insert(&format!("{}[facing=north,half=bottom]", st_n));
+    let st_e = world
+        .palette
+        .get_or_insert(&format!("{}[facing=east,half=bottom]", st_n));
+    let st_w = world
+        .palette
+        .get_or_insert(&format!("{}[facing=west,half=bottom]", st_n));
+    let sl_id = world
+        .palette
+        .get_or_insert(&format!("{}[type=bottom]", sl_n));
+    let fence = world
+        .palette
+        .get_or_insert(j_str(args, "fence", "stone_brick_wall"));
     let lan = world.palette.get_or_insert("lantern");
     let apron = j_bool(args, "stair_apron", true);
     let bal = j_bool(args, "balustrade", false);
@@ -1156,7 +1510,11 @@ fn build_plinth(world: &mut World, args: &Value) {
                 world.ground_down(x, y0, z, mat, 20);
             }
             for yy in y0..(y0 + h) {
-                let b = if yy == y0 + h - 1 && x > x0 && x < x1 && z > z0 && z < z1 { top } else { mat };
+                let b = if yy == y0 + h - 1 && x > x0 && x < x1 && z > z0 && z < z1 {
+                    top
+                } else {
+                    mat
+                };
                 world.set_id(x, yy, z, b);
             }
         }
@@ -1170,7 +1528,12 @@ fn build_plinth(world: &mut World, args: &Value) {
             world.set_id_if_air(x0 - 1, y0, z, st_e);
             world.set_id_if_air(x1 + 1, y0, z, st_w);
         }
-        for (bx, bz) in [(x0 - 1, z0 - 1), (x1 + 1, z0 - 1), (x0 - 1, z1 + 1), (x1 + 1, z1 + 1)] {
+        for (bx, bz) in [
+            (x0 - 1, z0 - 1),
+            (x1 + 1, z0 - 1),
+            (x0 - 1, z1 + 1),
+            (x1 + 1, z1 + 1),
+        ] {
             world.set_id_if_air(bx, y0, bz, sl_id);
         }
     }
@@ -1221,16 +1584,30 @@ fn build_hall_box(world: &mut World, args: &Value) {
         world.palette.get_or_insert(pil_s)
     };
     let trim = world.palette.get_or_insert(trim_s);
-    let win = world.palette.get_or_insert(j_str(args, "window", "light_blue_stained_glass"));
-    let glow = world.palette.get_or_insert(j_str(args, "glow", "ochre_froglight"));
-    let accent = world.palette.get_or_insert(j_str(args, "accent", "oxidized_copper"));
+    let win = world
+        .palette
+        .get_or_insert(j_str(args, "window", "light_blue_stained_glass"));
+    let glow = world
+        .palette
+        .get_or_insert(j_str(args, "glow", "ochre_froglight"));
+    let accent = world
+        .palette
+        .get_or_insert(j_str(args, "accent", "oxidized_copper"));
     let lan = world.palette.get_or_insert("lantern");
     let (tst, tsl) = world.palette.stair_slab_pair(trim_s);
     let tsl_top = world.palette.get_or_insert(&format!("{}[type=top]", tsl));
-    let tst_n = world.palette.get_or_insert(&format!("{}[facing=north,half=top]", tst));
-    let tst_s = world.palette.get_or_insert(&format!("{}[facing=south,half=top]", tst));
-    let tst_e = world.palette.get_or_insert(&format!("{}[facing=east,half=top]", tst));
-    let tst_w = world.palette.get_or_insert(&format!("{}[facing=west,half=top]", tst));
+    let tst_n = world
+        .palette
+        .get_or_insert(&format!("{}[facing=north,half=top]", tst));
+    let tst_s = world
+        .palette
+        .get_or_insert(&format!("{}[facing=south,half=top]", tst));
+    let tst_e = world
+        .palette
+        .get_or_insert(&format!("{}[facing=east,half=top]", tst));
+    let tst_w = world
+        .palette
+        .get_or_insert(&format!("{}[facing=west,half=top]", tst));
 
     let (x0, x1) = (cx - w / 2, cx + (w - 1) / 2);
     let (z0, z1) = (cz - d / 2, cz + (d - 1) / 2);
@@ -1308,7 +1685,8 @@ fn build_hall_box(world: &mut World, args: &Value) {
                     let ly = rel % floor_h;
                     if ly == floor_h - 1 && (x - x0) % 2 == 0 {
                         accent
-                    } else if ((x - x0) % bay == 2 || (z - z0) % bay == 2) && (1..=3).contains(&ly) {
+                    } else if ((x - x0) % bay == 2 || (z - z0) % bay == 2) && (1..=3).contains(&ly)
+                    {
                         win
                     } else {
                         wall
@@ -1396,7 +1774,11 @@ fn build_hall_box(world: &mut World, args: &Value) {
     // Arched / Round Hobbit Entrance Portal
     if arch_door != "none" && matches!(door_side.as_str(), "north" | "south" | "east" | "west") {
         let is_z = door_side == "north" || door_side == "south";
-        let out_d = if door_side == "north" || door_side == "west" { -1 } else { 1 };
+        let out_d = if door_side == "north" || door_side == "west" {
+            -1
+        } else {
+            1
+        };
         let fc = match door_side.as_str() {
             "north" => z0,
             "south" => z1,
@@ -1414,8 +1796,12 @@ fn build_hall_box(world: &mut World, args: &Value) {
         if arch_door == "round" {
             let rad = 2.6f32;
             let cy_d = y0 as f32 + 1.0 + rad;
-            let frame = world.palette.get_or_insert(j_str(args, "door_frame", "stripped_oak_log"));
-            let dblk = world.palette.get_or_insert(j_str(args, "door_block", "green_terracotta"));
+            let frame = world
+                .palette
+                .get_or_insert(j_str(args, "door_frame", "stripped_oak_log"));
+            let dblk = world
+                .palette
+                .get_or_insert(j_str(args, "door_block", "green_terracotta"));
             let knob = world.palette.get_or_insert("gold_block");
             for du in -4..=4 {
                 for yy in (y0 + 1)..=(cy_d as i32 + 4) {
@@ -1438,7 +1824,8 @@ fn build_hall_box(world: &mut World, args: &Value) {
             let dh: i32 = (h - 2).min(4);
             for du in -(dw + 1)..=(dw + 1) {
                 for yy in (y0 + 1)..=(y0 + dh + 1) {
-                    let ok = du.abs() <= dw && (yy - (y0 + 1)) < dh - if du.abs() == dw { 1 } else { 0 };
+                    let ok =
+                        du.abs() <= dw && (yy - (y0 + 1)) < dh - if du.abs() == dw { 1 } else { 0 };
                     if ok {
                         put(world, uc + du, yy, 1, 0);
                         put(world, uc + du, yy, 0, 0);
@@ -1458,12 +1845,24 @@ fn build_hall_box(world: &mut World, args: &Value) {
     if high_detail && style != "modern_glass" {
         let wall_base_n = world.palette.vis(fnd).base_name.clone();
         let (fst, fsl) = world.palette.stair_slab_pair(&wall_base_n);
-        let fst_n = world.palette.get_or_insert(&format!("{}[facing=north,half=bottom]", fst));
-        let fst_s = world.palette.get_or_insert(&format!("{}[facing=south,half=bottom]", fst));
-        let fst_e = world.palette.get_or_insert(&format!("{}[facing=east,half=bottom]", fst));
-        let fst_w = world.palette.get_or_insert(&format!("{}[facing=west,half=bottom]", fst));
-        let fsl_b = world.palette.get_or_insert(&format!("{}[type=bottom]", fsl));
-        let batt_sl = world.palette.get_or_insert(&format!("{}[type=bottom]", tsl));
+        let fst_n = world
+            .palette
+            .get_or_insert(&format!("{}[facing=north,half=bottom]", fst));
+        let fst_s = world
+            .palette
+            .get_or_insert(&format!("{}[facing=south,half=bottom]", fst));
+        let fst_e = world
+            .palette
+            .get_or_insert(&format!("{}[facing=east,half=bottom]", fst));
+        let fst_w = world
+            .palette
+            .get_or_insert(&format!("{}[facing=west,half=bottom]", fst));
+        let fsl_b = world
+            .palette
+            .get_or_insert(&format!("{}[type=bottom]", fsl));
+        let batt_sl = world
+            .palette
+            .get_or_insert(&format!("{}[type=bottom]", tsl));
         let lan_hang = world.palette.get_or_insert("lantern[hanging=true]");
         let cren = j_bool(args, "crenellated", false);
 
@@ -1481,7 +1880,12 @@ fn build_hall_box(world: &mut World, args: &Value) {
             world.set_id_if_air(x1 + 1, y0 + 1, z, fsl_b);
         }
         // 2. Corner pilasters flush with roof eave y1 (NEVER protruding above y1 to avoid roof poke-through!)
-        for &(bx, bz) in &[(x0 - 1, z0 - 1), (x1 + 1, z0 - 1), (x0 - 1, z1 + 1), (x1 + 1, z1 + 1)] {
+        for &(bx, bz) in &[
+            (x0 - 1, z0 - 1),
+            (x1 + 1, z0 - 1),
+            (x0 - 1, z1 + 1),
+            (x1 + 1, z1 + 1),
+        ] {
             for yy in y0..=y1 {
                 world.set_id(bx, yy, bz, if yy <= y0 + 1 { fnd } else { pil });
             }
@@ -1523,7 +1927,12 @@ fn build_hall_box(world: &mut World, args: &Value) {
                     }
                 }
             }
-            for &(bx, bz) in &[(x0 - 2, z0 - 2), (x1 + 2, z0 - 2), (x0 - 2, z1 + 2), (x1 + 2, z1 + 2)] {
+            for &(bx, bz) in &[
+                (x0 - 2, z0 - 2),
+                (x1 + 2, z0 - 2),
+                (x0 - 2, z1 + 2),
+                (x1 + 2, z1 + 2),
+            ] {
                 world.set_id(bx, y1 + 1, bz, trim);
                 world.set_id(bx, y1 + 2, bz, trim);
                 world.set_id(bx, y1 + 3, bz, lan);
@@ -1537,10 +1946,18 @@ fn build_hall_box(world: &mut World, args: &Value) {
     //    - `balcony_side="south"|"north"|"east"|"west"`: cantilevered upper balcony with railings & arched doorway
     let lan_hang = world.palette.get_or_insert("lantern[hanging=true]");
     let trim_base_n = world.palette.vis(trim).base_name.clone();
-    let default_rail = if trim_base_n.contains("oak") || trim_base_n.contains("spruce") || trim_base_n.contains("birch")
-        || trim_base_n.contains("jungle") || trim_base_n.contains("acacia") || trim_base_n.contains("mangrove")
-        || trim_base_n.contains("cherry") || trim_base_n.contains("bamboo") || trim_base_n.contains("crimson")
-        || trim_base_n.contains("warped") || trim_base_n.contains("wood") || trim_base_n.contains("log")
+    let default_rail = if trim_base_n.contains("oak")
+        || trim_base_n.contains("spruce")
+        || trim_base_n.contains("birch")
+        || trim_base_n.contains("jungle")
+        || trim_base_n.contains("acacia")
+        || trim_base_n.contains("mangrove")
+        || trim_base_n.contains("cherry")
+        || trim_base_n.contains("bamboo")
+        || trim_base_n.contains("crimson")
+        || trim_base_n.contains("warped")
+        || trim_base_n.contains("wood")
+        || trim_base_n.contains("log")
         || trim_base_n.contains("plank")
     {
         let wood_stem = trim_base_n
@@ -1556,15 +1973,29 @@ fn build_hall_box(world: &mut World, args: &Value) {
     let rail_s = j_str(args, "railing", &default_rail);
     let rail_id = world.palette.get_or_insert(rail_s);
     let (tst_p, tsl_p) = world.palette.stair_slab_pair(trim_s);
-    let tsl_bot = world.palette.get_or_insert(&format!("{}[type=bottom]", tsl_p));
-    let tst_up_n = world.palette.get_or_insert(&format!("{}[facing=north,half=bottom]", tst_p));
-    let tst_up_s = world.palette.get_or_insert(&format!("{}[facing=south,half=bottom]", tst_p));
-    let tst_up_e = world.palette.get_or_insert(&format!("{}[facing=east,half=bottom]", tst_p));
-    let tst_up_w = world.palette.get_or_insert(&format!("{}[facing=west,half=bottom]", tst_p));
+    let tsl_bot = world
+        .palette
+        .get_or_insert(&format!("{}[type=bottom]", tsl_p));
+    let tst_up_n = world
+        .palette
+        .get_or_insert(&format!("{}[facing=north,half=bottom]", tst_p));
+    let tst_up_s = world
+        .palette
+        .get_or_insert(&format!("{}[facing=south,half=bottom]", tst_p));
+    let tst_up_e = world
+        .palette
+        .get_or_insert(&format!("{}[facing=east,half=bottom]", tst_p));
+    let tst_up_w = world
+        .palette
+        .get_or_insert(&format!("{}[facing=west,half=bottom]", tst_p));
 
     // 4a. Cantilevered Upper Jetty (`jetty=true`)
     if j_bool(args, "jetty", false) && h >= 8 {
-        let jy = floor_ys.get(1).copied().unwrap_or(y0 + h / 2).clamp(y0 + 4, y1 - 2);
+        let jy = floor_ys
+            .get(1)
+            .copied()
+            .unwrap_or(y0 + h / 2)
+            .clamp(y0 + 4, y1 - 2);
         // Corbel brackets at jy-1 and cantilevered timber/masonry collar from jy..=y1
         for x in (x0 - 1)..=(x1 + 1) {
             for &(zz, dz_out, corb) in &[(z0 - 1, -1, tst_s), (z1 + 1, 1, tst_n)] {
@@ -1576,7 +2007,9 @@ fn build_hall_box(world: &mut World, args: &Value) {
                         world.set_id(x, yy, zz, pil);
                     } else if yy == jy + 1 || yy == y1 - 1 {
                         world.set_id(x, yy, zz, wall);
-                    } else if ((x - x0).rem_euclid(bay) == bay / 2) && world.get_id(x, yy, zz - dz_out) == win {
+                    } else if ((x - x0).rem_euclid(bay) == bay / 2)
+                        && world.get_id(x, yy, zz - dz_out) == win
+                    {
                         world.set_id(x, yy, zz, 0);
                         world.set_id(x, yy, zz + dz_out, 0);
                     } else {
@@ -1597,7 +2030,9 @@ fn build_hall_box(world: &mut World, args: &Value) {
                         world.set_id(xx, yy, z, pil);
                     } else if yy == jy + 1 || yy == y1 - 1 {
                         world.set_id(xx, yy, z, wall);
-                    } else if ((z - z0).rem_euclid(bay) == bay / 2) && world.get_id(xx - dx_out, yy, z) == win {
+                    } else if ((z - z0).rem_euclid(bay) == bay / 2)
+                        && world.get_id(xx - dx_out, yy, z) == win
+                    {
                         world.set_id(xx, yy, z, 0);
                     } else {
                         world.set_id(xx, yy, z, wall);
@@ -1615,7 +2050,11 @@ fn build_hall_box(world: &mut World, args: &Value) {
         let p_depth = j_i32(args, "porch_depth", 3).clamp(2, 5);
         let p_h = (floor_h).clamp(4, (y1 - y0 - 1).max(4));
         let is_z = porch_side == "north" || porch_side == "south";
-        let out_d = if porch_side == "north" || porch_side == "west" { -1 } else { 1 };
+        let out_d = if porch_side == "north" || porch_side == "west" {
+            -1
+        } else {
+            1
+        };
         let fc = match porch_side.as_str() {
             "north" => z0,
             "south" => z1,
@@ -1663,7 +2102,10 @@ fn build_hall_box(world: &mut World, args: &Value) {
         let span_u = (u1 - u0).max(2);
         let col_step = (span_u / 3).clamp(3, 5);
         for u in u0..=u1 {
-            let is_col = u == u0 || u == u1 || (u - uc).abs() == 2 || ((u - u0) % col_step == 0 && (u - uc).abs() > 2);
+            let is_col = u == u0
+                || u == u1
+                || (u - uc).abs() == 2
+                || ((u - u0) % col_step == 0 && (u - uc).abs() > 2);
             if is_col {
                 for yy in (y0 + 1)..=(y0 + p_h) {
                     put_p(world, u, yy, p_depth, pil);
@@ -1679,7 +2121,13 @@ fn build_hall_box(world: &mut World, args: &Value) {
             put_p(world, u, y0 + p_h, p_depth + 1, corb_out);
             for dep in 1..=p_depth {
                 let roof_y = y0 + p_h + if dep <= p_depth / 2 { 1 } else { 0 };
-                put_p(world, u, roof_y, dep, if dep == p_depth { tsl_bot } else { trim });
+                put_p(
+                    world,
+                    u,
+                    roof_y,
+                    dep,
+                    if dep == p_depth { tsl_bot } else { trim },
+                );
             }
             if (u - uc).abs() == 2 {
                 put_p(world, u, y0 + p_h - 1, p_depth + 1, lan_hang);
@@ -1701,9 +2149,17 @@ fn build_hall_box(world: &mut World, args: &Value) {
     // 4c. Cantilevered Upper Balcony (`balcony_side="south"|"north"|"east"|"west"`)
     let balc_side = j_str(args, "balcony_side", "none").to_ascii_lowercase();
     if matches!(balc_side.as_str(), "north" | "south" | "east" | "west") && h >= 8 {
-        let by = floor_ys.get(1).copied().unwrap_or(y0 + h / 2).clamp(y0 + 4, y1 - 3);
+        let by = floor_ys
+            .get(1)
+            .copied()
+            .unwrap_or(y0 + h / 2)
+            .clamp(y0 + 4, y1 - 3);
         let is_z = balc_side == "north" || balc_side == "south";
-        let out_d = if balc_side == "north" || balc_side == "west" { -1 } else { 1 };
+        let out_d = if balc_side == "north" || balc_side == "west" {
+            -1
+        } else {
+            1
+        };
         let fc = match balc_side.as_str() {
             "north" => z0,
             "south" => z1,
@@ -1764,7 +2220,9 @@ fn build_cyl_tower(world: &mut World, args: &Value) {
 
     let wall_s = j_str(args, "wall", "stone_bricks");
     let wall = world.palette.get_or_insert(wall_s);
-    let stripe = world.palette.get_or_insert(j_str(args, "stripe_block", "red_concrete"));
+    let stripe = world
+        .palette
+        .get_or_insert(j_str(args, "stripe_block", "red_concrete"));
     let fnd_s = j_str(args, "foundation", "deepslate_bricks");
     let fnd = world.palette.get_or_insert(fnd_s);
     let trim_s = j_str(args, "trim", "smooth_stone");
@@ -1775,9 +2233,15 @@ fn build_cyl_tower(world: &mut World, args: &Value) {
     } else {
         world.palette.get_or_insert(pil_s)
     };
-    let win = world.palette.get_or_insert(j_str(args, "window", "light_blue_stained_glass"));
-    let glow = world.palette.get_or_insert(j_str(args, "glow", "sea_lantern"));
-    let fence = world.palette.get_or_insert(j_str(args, "fence", "iron_bars"));
+    let win = world
+        .palette
+        .get_or_insert(j_str(args, "window", "light_blue_stained_glass"));
+    let glow = world
+        .palette
+        .get_or_insert(j_str(args, "glow", "sea_lantern"));
+    let fence = world
+        .palette
+        .get_or_insert(j_str(args, "fence", "iron_bars"));
 
     let body_h = h - if lantern_room { lantern_h } else { 0 };
     for dy in 0..body_h {
@@ -1795,7 +2259,15 @@ fn build_cyl_tower(world: &mut World, args: &Value) {
                         world.ground_down(cx + dx, y0, cz + dz, fnd, 16);
                     }
                     if dist >= r - 1.25 || dy == 0 || dy == body_h - 1 {
-                        let b = if dy <= 2 { fnd } else if is_belt { trim } else if is_stripe { stripe } else { wall };
+                        let b = if dy <= 2 {
+                            fnd
+                        } else if is_belt {
+                            trim
+                        } else if is_stripe {
+                            stripe
+                        } else {
+                            wall
+                        };
                         world.set_id(cx + dx, y, cz + dz, b);
                     } else {
                         world.set_id(cx + dx, y, cz + dz, 0);
@@ -1820,7 +2292,18 @@ fn build_cyl_tower(world: &mut World, args: &Value) {
         }
     }
 
-    if let Some(by) = args.get("balcony_y").and_then(|v| v.as_i64()).map(|v| v as i32).or_else(|| if lantern_room { Some(y0 + body_h - 1) } else { None }) {
+    if let Some(by) = args
+        .get("balcony_y")
+        .and_then(|v| v.as_i64())
+        .map(|v| v as i32)
+        .or_else(|| {
+            if lantern_room {
+                Some(y0 + body_h - 1)
+            } else {
+                None
+            }
+        })
+    {
         let tb = ((by - y0) as f32 / (body_h - 1).max(1) as f32).clamp(0.0, 1.0);
         let rb = r_bot * (1.0 - tb) + r_top * tb + 2.0;
         let ri = rb.ceil() as i32 + 1;
@@ -1855,7 +2338,16 @@ fn build_cyl_tower(world: &mut World, args: &Value) {
                         if dy == lantern_h - 1 {
                             world.set_id(cx + dx, y, cz + dz, trim);
                         } else if dist >= rl - 0.9 {
-                            world.set_id(cx + dx, y, cz + dz, if dx.abs() == dz.abs() && dx.abs() >= 2 { pil } else { win });
+                            world.set_id(
+                                cx + dx,
+                                y,
+                                cz + dz,
+                                if dx.abs() == dz.abs() && dx.abs() >= 2 {
+                                    pil
+                                } else {
+                                    win
+                                },
+                            );
                         } else if dist <= 1.4 && dy >= 1 && dy <= lantern_h - 2 {
                             world.set_id(cx + dx, y, cz + dz, glow);
                         } else {
@@ -1875,8 +2367,12 @@ fn build_cyl_tower(world: &mut World, args: &Value) {
         let lan = world.palette.get_or_insert("lantern");
         let (_, tsl_n) = world.palette.stair_slab_pair(trim_s);
         let (_, fsl_n) = world.palette.stair_slab_pair(fnd_s);
-        let slab_b = world.palette.get_or_insert(&format!("{}[type=bottom]", tsl_n));
-        let fnd_sl = world.palette.get_or_insert(&format!("{}[type=bottom]", fsl_n));
+        let slab_b = world
+            .palette
+            .get_or_insert(&format!("{}[type=bottom]", tsl_n));
+        let fnd_sl = world
+            .palette
+            .get_or_insert(&format!("{}[type=bottom]", fsl_n));
         let cren = j_bool(args, "crenellated", true);
         let rp = r_bot + 1.25;
         let rpi = rp.ceil() as i32 + 1;
@@ -1929,12 +2425,24 @@ fn build_roof_gable(world: &mut World, args: &Value) {
     let roof_s = j_str(args, "roof", "deepslate_tiles");
     let roof = world.palette.get_or_insert(roof_s);
     let (stn, sln) = world.palette.stair_slab_pair(roof_s);
-    let st_s = world.palette.get_or_insert(&format!("{}[facing=south,half=bottom]", stn));
-    let st_n = world.palette.get_or_insert(&format!("{}[facing=north,half=bottom]", stn));
-    let st_e = world.palette.get_or_insert(&format!("{}[facing=east,half=bottom]", stn));
-    let st_w = world.palette.get_or_insert(&format!("{}[facing=west,half=bottom]", stn));
-    let sl_b = world.palette.get_or_insert(&format!("{}[type=bottom]", sln));
-    let ridge = world.palette.get_or_insert(j_str(args, "ridge", "polished_deepslate"));
+    let st_s = world
+        .palette
+        .get_or_insert(&format!("{}[facing=south,half=bottom]", stn));
+    let st_n = world
+        .palette
+        .get_or_insert(&format!("{}[facing=north,half=bottom]", stn));
+    let st_e = world
+        .palette
+        .get_or_insert(&format!("{}[facing=east,half=bottom]", stn));
+    let st_w = world
+        .palette
+        .get_or_insert(&format!("{}[facing=west,half=bottom]", stn));
+    let sl_b = world
+        .palette
+        .get_or_insert(&format!("{}[type=bottom]", sln));
+    let ridge = world
+        .palette
+        .get_or_insert(j_str(args, "ridge", "polished_deepslate"));
     let wall = world.palette.get_or_insert(j_str(args, "wall", "calcite"));
 
     let (hw, hd) = (w / 2, d / 2);
@@ -2002,11 +2510,21 @@ fn build_roof_hip(world: &mut World, args: &Value) {
     let roof_s = j_str(args, "roof", "deepslate_tiles");
     let roof = world.palette.get_or_insert(roof_s);
     let (stn, _) = world.palette.stair_slab_pair(roof_s);
-    let st_s = world.palette.get_or_insert(&format!("{}[facing=south,half=bottom]", stn));
-    let st_n = world.palette.get_or_insert(&format!("{}[facing=north,half=bottom]", stn));
-    let st_e = world.palette.get_or_insert(&format!("{}[facing=east,half=bottom]", stn));
-    let st_w = world.palette.get_or_insert(&format!("{}[facing=west,half=bottom]", stn));
-    let ridge = world.palette.get_or_insert(j_str(args, "ridge", "polished_deepslate"));
+    let st_s = world
+        .palette
+        .get_or_insert(&format!("{}[facing=south,half=bottom]", stn));
+    let st_n = world
+        .palette
+        .get_or_insert(&format!("{}[facing=north,half=bottom]", stn));
+    let st_e = world
+        .palette
+        .get_or_insert(&format!("{}[facing=east,half=bottom]", stn));
+    let st_w = world
+        .palette
+        .get_or_insert(&format!("{}[facing=west,half=bottom]", stn));
+    let ridge = world
+        .palette
+        .get_or_insert(j_str(args, "ridge", "polished_deepslate"));
     let (rx0, rz0) = (w / 2 + ov, d / 2 + ov);
     let steps = rx0.min(rz0).min(j_i32(args, "max_h", w.max(d) / 2 + 2));
 
@@ -2049,14 +2567,28 @@ fn build_roof_pagoda(world: &mut World, args: &Value) {
     let roof_s = j_str(args, "roof", "deepslate_tiles");
     let roof = world.palette.get_or_insert(roof_s);
     let (stn, sln) = world.palette.stair_slab_pair(roof_s);
-    let st_s = world.palette.get_or_insert(&format!("{}[facing=south,half=bottom]", stn));
-    let st_n = world.palette.get_or_insert(&format!("{}[facing=north,half=bottom]", stn));
-    let st_e = world.palette.get_or_insert(&format!("{}[facing=east,half=bottom]", stn));
-    let st_w = world.palette.get_or_insert(&format!("{}[facing=west,half=bottom]", stn));
-    let sl_b = world.palette.get_or_insert(&format!("{}[type=bottom]", sln));
+    let st_s = world
+        .palette
+        .get_or_insert(&format!("{}[facing=south,half=bottom]", stn));
+    let st_n = world
+        .palette
+        .get_or_insert(&format!("{}[facing=north,half=bottom]", stn));
+    let st_e = world
+        .palette
+        .get_or_insert(&format!("{}[facing=east,half=bottom]", stn));
+    let st_w = world
+        .palette
+        .get_or_insert(&format!("{}[facing=west,half=bottom]", stn));
+    let sl_b = world
+        .palette
+        .get_or_insert(&format!("{}[type=bottom]", sln));
     let sl_t = world.palette.get_or_insert(&format!("{}[type=top]", sln));
-    let ridge = world.palette.get_or_insert(j_str(args, "ridge", "gold_block"));
-    let beam = world.palette.get_or_insert(j_str(args, "beam", "red_concrete"));
+    let ridge = world
+        .palette
+        .get_or_insert(j_str(args, "ridge", "gold_block"));
+    let beam = world
+        .palette
+        .get_or_insert(j_str(args, "beam", "red_concrete"));
 
     let (rx0, rz0) = (w / 2 + ov, d / 2 + ov);
     for x in (cx - rx0 + 1)..(cx + rx0) {
@@ -2095,7 +2627,9 @@ fn build_roof_pagoda(world: &mut World, args: &Value) {
             if is_ridge {
                 world.set_id(x, ry, z, roof);
                 world.set_id(x, ry + 1, z, ridge);
-                if (w >= d && (x - cx).abs() == ridge_half) || (d > w && (z - cz).abs() == ridge_half) {
+                if (w >= d && (x - cx).abs() == ridge_half)
+                    || (d > w && (z - cz).abs() == ridge_half)
+                {
                     world.set_id(x, ry + 2, z, ridge);
                 }
             } else if lift >= 0.85 {
@@ -2121,9 +2655,15 @@ fn build_roof_dome(world: &mut World, args: &Value) {
     let r = j_f32(args, "r", 8.0).max(3.5);
     let h = j_f32(args, "h", r * 1.15).max(4.0);
     let shape = j_str(args, "shape", "hemisphere").to_lowercase();
-    let roof = world.palette.get_or_insert(j_str(args, "roof", "oxidized_copper"));
-    let rib = world.palette.get_or_insert(j_str(args, "rib", "gold_block"));
-    let finial = world.palette.get_or_insert(j_str(args, "finial", "gold_block"));
+    let roof = world
+        .palette
+        .get_or_insert(j_str(args, "roof", "oxidized_copper"));
+    let rib = world
+        .palette
+        .get_or_insert(j_str(args, "rib", "gold_block"));
+    let finial = world
+        .palette
+        .get_or_insert(j_str(args, "finial", "gold_block"));
     let ribs = j_i32(args, "ribs", 8);
     let fin_h = j_i32(args, "finial_h", 4);
     let hi = h.ceil() as i32;
@@ -2132,7 +2672,8 @@ fn build_roof_dome(world: &mut World, args: &Value) {
         let t = (dy as f32 / hi.max(1) as f32).clamp(0.0, 1.0);
         match shape.as_str() {
             "onion" => {
-                let mut v = r * (1.0 + 0.16 * (PI * (t * 1.7).min(1.0)).sin()) * (1.0 - t).powf(0.85);
+                let mut v =
+                    r * (1.0 + 0.16 * (PI * (t * 1.7).min(1.0)).sin()) * (1.0 - t).powf(0.85);
                 if t > 0.72 {
                     v *= ((1.0 - t) / 0.28).max(0.0).powf(0.55);
                 }
@@ -2160,7 +2701,12 @@ fn build_roof_dome(world: &mut World, args: &Value) {
                 let dist = ((dx * dx + dz * dz) as f32).sqrt();
                 if dist >= inner_r && dist <= outer_r {
                     if shape == "observatory_slit" && dx.abs() <= 1 && dz >= 0 && dy >= 1 {
-                        world.set_id(cx + dx, y0 + dy, cz + dz, if dx.abs() == 1 { rib } else { 0 });
+                        world.set_id(
+                            cx + dx,
+                            y0 + dy,
+                            cz + dz,
+                            if dx.abs() == 1 { rib } else { 0 },
+                        );
                         continue;
                     }
                     let on_rib = if ribs > 0 && rad >= 2.5 {
@@ -2176,7 +2722,9 @@ fn build_roof_dome(world: &mut World, args: &Value) {
         }
     }
     if shape == "observatory_slit" {
-        let tube = world.palette.get_or_insert(j_str(args, "telescope", "copper_block"));
+        let tube = world
+            .palette
+            .get_or_insert(j_str(args, "telescope", "copper_block"));
         let lens = world.palette.get_or_insert("light_blue_stained_glass");
         let len = (r * 1.15) as i32;
         for k in 0..len {
@@ -2184,7 +2732,12 @@ fn build_roof_dome(world: &mut World, args: &Value) {
             world.set_id(cx, ty, cz + k, tube);
             world.set_id(cx, ty + 1, cz + k, tube);
         }
-        world.set_id(cx, y0 + 2 + (len as f32 * 0.65).round() as i32, cz + len, lens);
+        world.set_id(
+            cx,
+            y0 + 2 + (len as f32 * 0.65).round() as i32,
+            cz + len,
+            lens,
+        );
     } else {
         for k in 1..=fin_h {
             world.set_id(cx, y0 + hi + k, cz, finial);
@@ -2206,7 +2759,11 @@ fn build_roof_spire(world: &mut World, args: &Value) {
     let trim = world.palette.get_or_insert(j_str(
         args,
         "trim",
-        if high_detail { "polished_deepslate" } else { "gold_block" },
+        if high_detail {
+            "polished_deepslate"
+        } else {
+            "gold_block"
+        },
     ));
     let fin_h = j_i32(args, "finial_h", 4);
     let fin_wall = world.palette.get_or_insert("deepslate_tile_wall");
@@ -2214,7 +2771,11 @@ fn build_roof_spire(world: &mut World, args: &Value) {
     let fin_rod = world.palette.get_or_insert("lightning_rod");
     for dy in 0..h {
         let t = dy as f32 / (h - 1).max(1) as f32;
-        let rad = if shape == "curved" || high_detail { r * (1.0 - t).powf(1.38) } else { r * (1.0 - t) };
+        let rad = if shape == "curved" || high_detail {
+            r * (1.0 - t).powf(1.38)
+        } else {
+            r * (1.0 - t)
+        };
         let ri = rad.ceil() as i32 + 1;
         for dx in -ri..=ri {
             for dz in -ri..=ri {
@@ -2226,8 +2787,18 @@ fn build_roof_spire(world: &mut World, args: &Value) {
                 if dist >= rad - 1.25 && dist <= rad + 0.45 {
                     let spiral = shape == "spiral"
                         && rad > 1.2
-                        && (((dz as f32).atan2(dx as f32) + dy as f32 * 0.45).rem_euclid(PI)) < 0.35;
-                    world.set_id(cx + dx, y0 + dy, cz + dz, if spiral || dy == 0 || (!high_detail && dy == h / 2) { trim } else { roof });
+                        && (((dz as f32).atan2(dx as f32) + dy as f32 * 0.45).rem_euclid(PI))
+                            < 0.35;
+                    world.set_id(
+                        cx + dx,
+                        y0 + dy,
+                        cz + dz,
+                        if spiral || dy == 0 || (!high_detail && dy == h / 2) {
+                            trim
+                        } else {
+                            roof
+                        },
+                    );
                 }
             }
         }
@@ -2257,8 +2828,12 @@ fn build_roof_mound(world: &mut World, args: &Value) {
     let rx = j_f32(args, "rx", 12.0).max(4.0);
     let rz = j_f32(args, "rz", 11.0).max(4.0);
     let h = j_i32(args, "h", 7).max(3);
-    let top = world.palette.get_or_insert(j_str(args, "top", "grass_block"));
-    let alt = world.palette.get_or_insert(j_str(args, "alt", "moss_block"));
+    let top = world
+        .palette
+        .get_or_insert(j_str(args, "top", "grass_block"));
+    let alt = world
+        .palette
+        .get_or_insert(j_str(args, "alt", "moss_block"));
     let dirt = world.palette.get_or_insert("dirt");
     for x in (cx - rx as i32 - 1)..=(cx + rx as i32 + 1) {
         for z in (cz - rz as i32 - 1)..=(cz + rz as i32 + 1) {
@@ -2288,16 +2863,44 @@ fn build_arch_bridge(world: &mut World, args: &Value) {
     let z2 = j_i32(args, "z2", 0);
     let width = j_i32(args, "width", 5).max(3);
     let style = j_str(args, "style", "stone_arch").to_lowercase();
-    let rise = j_f32(args, "arch_rise", if style == "stone_arch" { 4.0 } else { 0.0 });
-    let deck = world.palette.get_or_insert(j_str(args, "deck", if style == "pier" { "spruce_planks" } else { "stone_bricks" }));
-    let wall = world.palette.get_or_insert(j_str(args, "wall", "stone_bricks"));
-    let rail = world.palette.get_or_insert(j_str(args, "rail", if style == "pier" { "spruce_fence" } else { "stone_brick_wall" }));
-    let pil = world.palette.get_or_insert(j_str(args, "pillar", "spruce_log"));
-    let win = world.palette.get_or_insert(j_str(args, "window", "cyan_stained_glass"));
+    let rise = j_f32(
+        args,
+        "arch_rise",
+        if style == "stone_arch" { 4.0 } else { 0.0 },
+    );
+    let deck = world.palette.get_or_insert(j_str(
+        args,
+        "deck",
+        if style == "pier" {
+            "spruce_planks"
+        } else {
+            "stone_bricks"
+        },
+    ));
+    let wall = world
+        .palette
+        .get_or_insert(j_str(args, "wall", "stone_bricks"));
+    let rail = world.palette.get_or_insert(j_str(
+        args,
+        "rail",
+        if style == "pier" {
+            "spruce_fence"
+        } else {
+            "stone_brick_wall"
+        },
+    ));
+    let pil = world
+        .palette
+        .get_or_insert(j_str(args, "pillar", "spruce_log"));
+    let win = world
+        .palette
+        .get_or_insert(j_str(args, "window", "cyan_stained_glass"));
     let glow = world.palette.get_or_insert(j_str(args, "glow", "lantern"));
     let grounded = j_bool(args, "grounded_piers", true);
 
-    let dist = (((x2 - x1).pow(2) + (z2 - z1).pow(2)) as f32).sqrt().max(1.0);
+    let dist = (((x2 - x1).pow(2) + (z2 - z1).pow(2)) as f32)
+        .sqrt()
+        .max(1.0);
     let steps = (dist * 1.5).ceil() as i32;
     let nx = -(z2 - z1) as f32 / dist;
     let nz = (x2 - x1) as f32 / dist;
@@ -2320,7 +2923,18 @@ fn build_arch_bridge(world: &mut World, args: &Value) {
             world.set_id(px, iy, pz, if edge { wall } else { deck });
             if style == "skybridge" {
                 for hy in 1..=4 {
-                    world.set_id(px, iy + hy, pz, if hy == 4 { if edge { wall } else { win } } else if edge { if i % 6 == 0 && hy == 2 { glow } else { win } } else { 0 });
+                    world.set_id(
+                        px,
+                        iy + hy,
+                        pz,
+                        if hy == 4 {
+                            if edge { wall } else { win }
+                        } else if edge {
+                            if i % 6 == 0 && hy == 2 { glow } else { win }
+                        } else {
+                            0
+                        },
+                    );
                 }
                 if edge {
                     world.set_id(px, iy - 1, pz, if i % 4 == 0 { glow } else { wall });
@@ -2366,9 +2980,16 @@ fn build_colonnade(world: &mut World, args: &Value) {
     let d = j_i32(args, "d", 24).max(6);
     let h = j_i32(args, "h", 8).max(4);
     let sp = j_i32(args, "spacing", 4).max(3);
-    let pil = world.palette.get_or_insert(&format!("{}[axis=y]", j_str(args, "pillar", "quartz_pillar")));
-    let trim = world.palette.get_or_insert(j_str(args, "trim", "smooth_quartz"));
-    let fnd = world.palette.get_or_insert(j_str(args, "foundation", "stone_bricks"));
+    let pil = world.palette.get_or_insert(&format!(
+        "{}[axis=y]",
+        j_str(args, "pillar", "quartz_pillar")
+    ));
+    let trim = world
+        .palette
+        .get_or_insert(j_str(args, "trim", "smooth_quartz"));
+    let fnd = world
+        .palette
+        .get_or_insert(j_str(args, "foundation", "stone_bricks"));
     let (x0, x1) = (cx - w / 2, cx + (w - 1) / 2);
     let (z0, z1) = (cz - d / 2, cz + (d - 1) / 2);
     for x in x0..=x1 {
@@ -2418,7 +3039,9 @@ fn build_staircase(world: &mut World, args: &Value) {
     } else {
         "north"
     };
-    let st = world.palette.get_or_insert(&format!("{}[facing={},half=bottom]", stn, facing));
+    let st = world
+        .palette
+        .get_or_insert(&format!("{}[facing={},half=bottom]", stn, facing));
     let steps = dx.abs().max(dz.abs()).max((y2 - y1).abs()).max(2);
     let dist = ((dx * dx + dz * dz) as f32).sqrt().max(1.0);
     let (nx, nz) = (-(dz as f32) / dist, dx as f32 / dist);
@@ -2449,7 +3072,9 @@ fn build_chimney(world: &mut World, args: &Value) {
     let h = j_i32(args, "h", 12).max(4);
     let r = j_i32(args, "r", 1).max(1);
     let blk = world.palette.get_or_insert(j_str(args, "block", "bricks"));
-    let trim = world.palette.get_or_insert(j_str(args, "trim", "polished_deepslate"));
+    let trim = world
+        .palette
+        .get_or_insert(j_str(args, "trim", "polished_deepslate"));
     let smoke = world.palette.get_or_insert("white_stained_glass");
     for dy in 0..h {
         let cr = if dy < h / 2 { r } else { (r - 1).max(1) };
@@ -2458,7 +3083,12 @@ fn build_chimney(world: &mut World, args: &Value) {
                 if cr >= 2 && dx.abs() == cr && dz.abs() == cr {
                     continue;
                 }
-                world.set_id(cx + dx, y0 + dy, cz + dz, if dy == h - 1 { trim } else { blk });
+                world.set_id(
+                    cx + dx,
+                    y0 + dy,
+                    cz + dz,
+                    if dy == h - 1 { trim } else { blk },
+                );
             }
         }
     }
@@ -2475,8 +3105,12 @@ fn build_gear_wheel(world: &mut World, args: &Value) {
     let cz = j_i32(args, "cz", 0);
     let r = j_i32(args, "r", 6).max(3);
     let axis = j_str(args, "axis", "z").to_lowercase();
-    let blk = world.palette.get_or_insert(j_str(args, "block", "copper_block"));
-    let hub = world.palette.get_or_insert(j_str(args, "hub", "gold_block"));
+    let blk = world
+        .palette
+        .get_or_insert(j_str(args, "block", "copper_block"));
+    let hub = world
+        .palette
+        .get_or_insert(j_str(args, "hub", "gold_block"));
     let teeth = j_i32(args, "teeth", 8).max(6) as f32;
     for u in -(r + 2)..=(r + 2) {
         for v in -(r + 2)..=(r + 2) {
@@ -2528,11 +3162,21 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
         // - `crenellated=false` (default): elegant 1-thick wall + grounded base + projecting pilasters + overhanging pitched `cap` coping + pitched gate lintel!
         // - `crenellated=true`: thick 3-block walkable rampart + projecting buttresses + merlons + twin gatehouse piers (still 100% using model's own blocks!).
         let (cap_st, cap_sl) = world.palette.stair_slab_pair(cap_s);
-        let cap_sl_b = world.palette.get_or_insert(&format!("{}[type=bottom]", cap_sl));
-        let cap_st_n = world.palette.get_or_insert(&format!("{}[facing=north,half=bottom]", cap_st));
-        let cap_st_s = world.palette.get_or_insert(&format!("{}[facing=south,half=bottom]", cap_st));
-        let cap_st_e = world.palette.get_or_insert(&format!("{}[facing=east,half=bottom]", cap_st));
-        let cap_st_w = world.palette.get_or_insert(&format!("{}[facing=west,half=bottom]", cap_st));
+        let cap_sl_b = world
+            .palette
+            .get_or_insert(&format!("{}[type=bottom]", cap_sl));
+        let cap_st_n = world
+            .palette
+            .get_or_insert(&format!("{}[facing=north,half=bottom]", cap_st));
+        let cap_st_s = world
+            .palette
+            .get_or_insert(&format!("{}[facing=south,half=bottom]", cap_st));
+        let cap_st_e = world
+            .palette
+            .get_or_insert(&format!("{}[facing=east,half=bottom]", cap_st));
+        let cap_st_w = world
+            .palette
+            .get_or_insert(&format!("{}[facing=west,half=bottom]", cap_st));
         let lan = world.palette.get_or_insert("lantern");
         let lan_h = world.palette.get_or_insert("lantern[hanging=true]");
 
@@ -2548,10 +3192,20 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
                     let is_outer = edge_dist == 0;
                     let is_inner = edge_dist == 2;
                     let post = ((x == x0 || x == x1) && (z == z0 || z == z1))
-                        || (is_outer && ((x - x0) % 6 == 0 && (z == z0 || z == z1) || (z - z0) % 6 == 0 && (x == x0 || x == x1)));
+                        || (is_outer
+                            && ((x - x0) % 6 == 0 && (z == z0 || z == z1)
+                                || (z - z0) % 6 == 0 && (x == x0 || x == x1)));
                     world.ground_down(x, y0, z, fnd, 14);
                     for yy in y0..(y0 + h) {
-                        let b = if yy <= y0 + 1 { fnd } else if post { pil } else if yy == y0 + h - 1 && edge_dist == 1 { cap } else { wall };
+                        let b = if yy <= y0 + 1 {
+                            fnd
+                        } else if post {
+                            pil
+                        } else if yy == y0 + h - 1 && edge_dist == 1 {
+                            cap
+                        } else {
+                            wall
+                        };
                         world.set_id(x, yy, z, b);
                     }
                     if is_outer {
@@ -2562,11 +3216,28 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
                             world.set_id(x, y0 + h, z, cap_sl_b);
                         }
                         if post {
-                            let ox = if x == x0 { -1 } else if x == x1 { 1 } else { 0 };
-                            let oz = if z == z0 { -1 } else if z == z1 { 1 } else { 0 };
+                            let ox = if x == x0 {
+                                -1
+                            } else if x == x1 {
+                                1
+                            } else {
+                                0
+                            };
+                            let oz = if z == z0 {
+                                -1
+                            } else if z == z1 {
+                                1
+                            } else {
+                                0
+                            };
                             world.ground_down(x + ox, y0, z + oz, fnd, 14);
                             for yy in y0..(y0 + h) {
-                                world.set_id(x + ox, yy, z + oz, if yy <= y0 + 1 { fnd } else { pil });
+                                world.set_id(
+                                    x + ox,
+                                    yy,
+                                    z + oz,
+                                    if yy <= y0 + 1 { fnd } else { pil },
+                                );
                             }
                             world.set_id(x + ox, y0 + h, z + oz, cap_sl_b);
                         }
@@ -2577,13 +3248,26 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
             }
             if matches!(gate.as_str(), "north" | "south" | "east" | "west") {
                 let is_z = gate == "north" || gate == "south";
-                let fc = match gate.as_str() { "north" => z0, "south" => z1, "west" => x0, _ => x1 };
-                let in_d = if gate == "north" || gate == "west" { 1 } else { -1 };
+                let fc = match gate.as_str() {
+                    "north" => z0,
+                    "south" => z1,
+                    "west" => x0,
+                    _ => x1,
+                };
+                let in_d = if gate == "north" || gate == "west" {
+                    1
+                } else {
+                    -1
+                };
                 let uc = if is_z { cx } else { cz };
                 let gh = (h - 1).clamp(4, 6);
                 for du in -4i32..=4i32 {
                     for dep in -1i32..=3i32 {
-                        let (gx, gz) = if is_z { (uc + du, fc + in_d * dep) } else { (fc + in_d * dep, uc + du) };
+                        let (gx, gz) = if is_z {
+                            (uc + du, fc + in_d * dep)
+                        } else {
+                            (fc + in_d * dep, uc + du)
+                        };
                         if du.abs() <= 2 && (0..=2).contains(&dep) {
                             for dy in 0..gh {
                                 if dy == gh - 1 && du.abs() == 2 {
@@ -2594,7 +3278,18 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
                             }
                         } else if (du.abs() == 3 || du.abs() == 4) && (-1..=2).contains(&dep) {
                             for dy in 0..(h + 3) {
-                                world.set_id(gx, y0 + dy, gz, if dy <= 1 { fnd } else if du.abs() == 3 { pil } else { wall });
+                                world.set_id(
+                                    gx,
+                                    y0 + dy,
+                                    gz,
+                                    if dy <= 1 {
+                                        fnd
+                                    } else if du.abs() == 3 {
+                                        pil
+                                    } else {
+                                        wall
+                                    },
+                                );
                             }
                             if (du + dep).rem_euclid(2) == 0 {
                                 world.set_id(gx, y0 + h + 3, gz, cap_sl_b);
@@ -2603,7 +3298,11 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
                     }
                 }
                 for du in [-3, 3] {
-                    let (lx, lz) = if is_z { (uc + du, fc - in_d * 2) } else { (fc - in_d * 2, uc + du) };
+                    let (lx, lz) = if is_z {
+                        (uc + du, fc - in_d * 2)
+                    } else {
+                        (fc - in_d * 2, uc + du)
+                    };
                     world.set_id(lx, y0 + 3, lz, lan);
                 }
             }
@@ -2621,7 +3320,13 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
                         || (on_x && (z - z0) % 6 == 0);
                     world.ground_down(x, y0, z, fnd, 14);
                     for yy in y0..(y0 + h) {
-                        let b = if yy == y0 { fnd } else if post { pil } else { wall };
+                        let b = if yy == y0 {
+                            fnd
+                        } else if post {
+                            pil
+                        } else {
+                            wall
+                        };
                         world.set_id(x, yy, z, b);
                     }
                     // Overhanging pitched tile/stone coping along wall top (`y0 + h`)
@@ -2644,7 +3349,12 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
             // Sculpted roofed entrance portal using model's own `pillar` & `cap`!
             if matches!(gate.as_str(), "north" | "south" | "east" | "west") {
                 let is_z = gate == "north" || gate == "south";
-                let fc = match gate.as_str() { "north" => z0, "south" => z1, "west" => x0, _ => x1 };
+                let fc = match gate.as_str() {
+                    "north" => z0,
+                    "south" => z1,
+                    "west" => x0,
+                    _ => x1,
+                };
                 let uc = if is_z { cx } else { cz };
                 let gh = (h - 1).clamp(3, 5);
                 for du in -3i32..=3i32 {
@@ -2664,12 +3374,20 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
                 let gy_roof = y0 + gh + 1;
                 for du in -3i32..=3i32 {
                     for dep in -2i32..=2i32 {
-                        let (rx, rz) = if is_z { (uc + du, fc + dep) } else { (fc + dep, uc + du) };
+                        let (rx, rz) = if is_z {
+                            (uc + du, fc + dep)
+                        } else {
+                            (fc + dep, uc + du)
+                        };
                         let ry = gy_roof + (2 - dep.abs());
                         let b = if dep == 0 {
                             cap
                         } else if dep.abs() == 1 {
-                            if is_z { if dep < 0 { cap_st_s } else { cap_st_n } } else { if dep < 0 { cap_st_e } else { cap_st_w } }
+                            if is_z {
+                                if dep < 0 { cap_st_s } else { cap_st_n }
+                            } else {
+                                if dep < 0 { cap_st_e } else { cap_st_w }
+                            }
                         } else {
                             cap_sl_b
                         };
@@ -2677,7 +3395,11 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
                     }
                 }
                 for du in [-2, 2] {
-                    let (lx, lz) = if is_z { (uc + du, fc + if gate == "north" { -1 } else { 1 }) } else { (fc + if gate == "west" { -1 } else { 1 }, uc + du) };
+                    let (lx, lz) = if is_z {
+                        (uc + du, fc + if gate == "north" { -1 } else { 1 })
+                    } else {
+                        (fc + if gate == "west" { -1 } else { 1 }, uc + du)
+                    };
                     world.set_id_if_air(lx, y0 + gh, lz, lan_h);
                 }
             }
@@ -2708,8 +3430,20 @@ fn build_courtyard_wall(world: &mut World, args: &Value) {
                 if dy == h.min(4) - 1 && du.abs() == 2 {
                     continue;
                 }
-                let gx = if gate == "north" || gate == "south" { cx + du } else if gate == "west" { x0 } else { x1 };
-                let gz = if gate == "north" { z0 } else if gate == "south" { z1 } else { cz + du };
+                let gx = if gate == "north" || gate == "south" {
+                    cx + du
+                } else if gate == "west" {
+                    x0
+                } else {
+                    x1
+                };
+                let gz = if gate == "north" {
+                    z0
+                } else if gate == "south" {
+                    z1
+                } else {
+                    cz + du
+                };
                 world.set_id(gx, y0 + dy, gz, 0);
             }
         }
@@ -2723,12 +3457,24 @@ fn build_mega_spire(world: &mut World, args: &Value) {
     let h = j_i32(args, "h", 260).clamp(30, world.max_y_limit - y0 - 4);
     let r_bot = j_f32(args, "r_bottom", 26.0).max(8.0);
     let r_top = j_f32(args, "r_top", 3.5).max(1.5);
-    let wall = world.palette.get_or_insert(j_str(args, "wall", "smooth_quartz"));
-    let pil = world.palette.get_or_insert(j_str(args, "pillar", "quartz_pillar"));
-    let trim = world.palette.get_or_insert(j_str(args, "trim", "gold_block"));
-    let roof = world.palette.get_or_insert(j_str(args, "roof", "prismarine_bricks"));
-    let win = world.palette.get_or_insert(j_str(args, "window", "cyan_stained_glass"));
-    let glow = world.palette.get_or_insert(j_str(args, "glow", "sea_lantern"));
+    let wall = world
+        .palette
+        .get_or_insert(j_str(args, "wall", "smooth_quartz"));
+    let pil = world
+        .palette
+        .get_or_insert(j_str(args, "pillar", "quartz_pillar"));
+    let trim = world
+        .palette
+        .get_or_insert(j_str(args, "trim", "gold_block"));
+    let roof = world
+        .palette
+        .get_or_insert(j_str(args, "roof", "prismarine_bricks"));
+    let win = world
+        .palette
+        .get_or_insert(j_str(args, "window", "cyan_stained_glass"));
+    let glow = world
+        .palette
+        .get_or_insert(j_str(args, "glow", "sea_lantern"));
     let ribs = j_i32(args, "ribs", 8).max(4);
     let twist = j_f32(args, "twist", 0.25);
 
@@ -2765,7 +3511,9 @@ fn build_mega_spire(world: &mut World, args: &Value) {
                     if dy % 44 == 1 { trim } else { glow }
                 } else if on_rib {
                     pil
-                } else if (dy % 10 >= 3 && dy % 10 <= 6) && ((ang.rem_euclid(sa)) - sa * 0.5).abs() < 0.12 {
+                } else if (dy % 10 >= 3 && dy % 10 <= 6)
+                    && ((ang.rem_euclid(sa)) - sa * 0.5).abs() < 0.12
+                {
                     win
                 } else {
                     wall
@@ -2801,7 +3549,8 @@ pub fn op_scatter_forest(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
             break;
         }
         let ang = hash2(i, 1, seed) * 2.0 * PI;
-        let rr = (r_min * r_min + hash2(i, 2, seed) * (r_max * r_max - r_min * r_min).max(1.0)).sqrt();
+        let rr =
+            (r_min * r_min + hash2(i, 2, seed) * (r_max * r_max - r_min * r_min).max(1.0)).sqrt();
         let tx = cx + (ang.cos() * rr).round() as i32;
         let tz = cz + (ang.sin() * rr).round() as i32;
         if placed_pts.iter().any(|&(px, pz)| {
@@ -2816,7 +3565,11 @@ pub fn op_scatter_forest(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
             continue;
         }
         // Only plant trees on genuine soil (NEVER on top of stone, roofs, or other tree canopies!)
-        let surf_name = world.palette.vis(world.get_id(tx, ty, tz)).base_name.as_str();
+        let surf_name = world
+            .palette
+            .vis(world.get_id(tx, ty, tz))
+            .base_name
+            .as_str();
         if !matches!(surf_name, "grass_block" | "dirt" | "moss_block" | "podzol") {
             continue;
         }
@@ -2866,8 +3619,12 @@ pub fn op_scatter_forest(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
             "snow_cap": j_bool(args, "snow_cap", false),
             "leaf_litter": j_bool(args, "leaf_litter", true)
         });
-        if let Some(l) = custom_log { t_args["log"] = serde_json::json!(l); }
-        if let Some(lf) = custom_leaves { t_args["leaves"] = serde_json::json!(lf); }
+        if let Some(l) = custom_log {
+            t_args["log"] = serde_json::json!(l);
+        }
+        if let Some(lf) = custom_leaves {
+            t_args["leaves"] = serde_json::json!(lf);
+        }
         let _ = crate::botanical::build_custom_tree_with_report(world, &t_args);
 
         // Optional organic forest undergrowth (mossy boulders & ferns between trees)
@@ -2898,7 +3655,11 @@ mod tests {
     use std::path::Path;
 
     fn test_world() -> World {
-        World::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").as_path())
+        World::new(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("assets")
+                .as_path(),
+        )
     }
 
     #[test]
@@ -2922,31 +3683,63 @@ mod tests {
             &json!({ "x0": 0, "y0": 64, "z0": 0, "x1": 10000, "y1": 100, "z1": 10000, "block": "stone" }),
         )
         .unwrap_err();
-        assert!(err_big.contains("exceeds safety cap"), "Unexpected error: {}", err_big);
+        assert!(
+            err_big.contains("exceeds safety cap"),
+            "Unexpected error: {}",
+            err_big
+        );
 
         let err_ovf = op_fill_box(
             &mut w,
             &json!({ "x0": i32::MIN, "y0": 64, "z0": 0, "x1": i32::MAX, "y1": 70, "z1": 10, "block": "stone" }),
         )
         .unwrap_err();
-        assert!(err_ovf.contains("exceeds safety cap"), "Unexpected overflow error: {}", err_ovf);
+        assert!(
+            err_ovf.contains("exceeds safety cap"),
+            "Unexpected overflow error: {}",
+            err_ovf
+        );
 
         let err_y = op_fill_box(
             &mut w,
             &json!({ "x0": 0, "y0": 64, "z0": 0, "x1": 2, "y1": 5000, "z1": 2, "block": "stone" }),
         )
         .unwrap_err();
-        assert!(err_y.contains("vertical limits"), "Unexpected vertical error: {}", err_y);
-        assert_eq!(w.info().non_air_blocks, 0, "Rejected fill_box must not mutate world");
+        assert!(
+            err_y.contains("vertical limits"),
+            "Unexpected vertical error: {}",
+            err_y
+        );
+        assert_eq!(
+            w.info().non_air_blocks,
+            0,
+            "Rejected fill_box must not mutate world"
+        );
     }
 
     #[test]
     fn test_build_structure_unknown_kind_returns_error_with_suggestion() {
         let mut w = test_world();
-        let err = op_build_structure(&mut w, &json!({ "kind": "hal_box", "cx": 0, "y": 64, "cz": 0 })).unwrap_err();
-        assert!(err.contains("Unknown build_structure kind 'hal_box'"), "Err: {}", err);
-        assert!(err.contains("Did you mean 'hall_box'"), "Expected typo suggestion in: {}", err);
-        assert_eq!(w.undo_stack.len(), 0, "Unknown kind must fail before opening an Undo tx");
+        let err = op_build_structure(
+            &mut w,
+            &json!({ "kind": "hal_box", "cx": 0, "y": 64, "cz": 0 }),
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("Unknown build_structure kind 'hal_box'"),
+            "Err: {}",
+            err
+        );
+        assert!(
+            err.contains("Did you mean 'hall_box'"),
+            "Expected typo suggestion in: {}",
+            err
+        );
+        assert_eq!(
+            w.undo_stack.len(),
+            0,
+            "Unknown kind must fail before opening an Undo tx"
+        );
 
         // build_structure(kind="fill_box") must also enforce the volume cap!
         let err_box = op_build_structure(
@@ -2972,7 +3765,11 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("Unknown build_structure kind"), "Err: {}", err);
-        assert_eq!(w.info().non_air_blocks, 0, "Pre-validation must prevent partial blueprint writes");
+        assert_eq!(
+            w.info().non_air_blocks,
+            0,
+            "Pre-validation must prevent partial blueprint writes"
+        );
     }
 
     #[test]
@@ -2987,7 +3784,11 @@ mod tests {
             json!({ "kind": "courtyard_wall", "cx": 0, "y": 64, "cz": 0, "w": 24, "d": 24, "h": 4 }),
         ] {
             let dirty = op_build_structure(&mut w, &spec).unwrap();
-            assert!(!dirty.is_empty(), "Expected non-empty dirty chunks for {}", spec);
+            assert!(
+                !dirty.is_empty(),
+                "Expected non-empty dirty chunks for {}",
+                spec
+            );
         }
         assert!(w.info().non_air_blocks > 500);
     }

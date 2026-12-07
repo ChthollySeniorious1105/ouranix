@@ -1,6 +1,9 @@
+// Copyright (c) 2026 Ouranix Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 use clap::{Parser, Subcommand};
 use ouranix::projects::WorkflowManager;
-use ouranix::server::{build_router, AppState};
+use ouranix::server::{AppState, build_router};
 use ouranix::{audit_log, base_atlas, gpu, library, mods, server, tcp_weak, weak_mode};
 use parking_lot::RwLock;
 use std::path::PathBuf;
@@ -176,26 +179,43 @@ enum Commands {
 }
 
 fn resolve_web_dir(explicit: Option<PathBuf>, root: &std::path::Path) -> Result<PathBuf, String> {
-    let explicit = explicit.or_else(|| std::env::var_os("OURANIX_WEB_DIR")
-        .filter(|path| !path.is_empty()).map(PathBuf::from));
+    let explicit = explicit.or_else(|| {
+        std::env::var_os("OURANIX_WEB_DIR")
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from)
+    });
     if let Some(path) = explicit {
-        let path = path.canonicalize().map_err(|e| format!("Invalid --web-dir {}: {e}", path.display()))?;
+        let path = path
+            .canonicalize()
+            .map_err(|e| format!("Invalid --web-dir {}: {e}", path.display()))?;
         if !path.join("index.html").is_file() {
-            return Err(format!("--web-dir must contain index.html: {}", path.display()));
+            return Err(format!(
+                "--web-dir must contain index.html: {}",
+                path.display()
+            ));
         }
         return Ok(path);
     }
-    if (cfg!(debug_assertions) || !cfg!(feature = "embed-web")) && root.join("web/index.html").is_file() {
+    if (cfg!(debug_assertions) || !cfg!(feature = "embed-web"))
+        && root.join("web/index.html").is_file()
+    {
         return Ok(root.join("web"));
     }
     if !cfg!(feature = "embed-web") {
-        return Err("Built without embed-web; pass --web-dir <directory> or set OURANIX_WEB_DIR.".to_string());
+        return Err(
+            "Built without embed-web; pass --web-dir <directory> or set OURANIX_WEB_DIR."
+                .to_string(),
+        );
     }
     Ok(PathBuf::new())
 }
 
 fn print_setup(client: &str, port: u16, world: Option<&str>) {
-    let default_exe = if cfg!(windows) { "ouranix.exe" } else { "./ouranix" };
+    let default_exe = if cfg!(windows) {
+        "ouranix.exe"
+    } else {
+        "./ouranix"
+    };
     let exe_s = std::env::current_exe()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| default_exe.to_string());
@@ -212,9 +232,17 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
 
     if show_all || c == "http" || c == "sse" || c == "stdio" {
         matched = true;
-        println!("\n=== 通用 MCP 接入端点（支持任意兼容 MCP 协议的 CLI / IDE / Agent Harness） ===");
-        println!("  Streamable HTTP (2025-03-26 / 2025-06-18 / 2025-11-25): {}", http_url);
-        println!("  Legacy SSE      (2024-11-05):                           {}", sse_url);
+        println!(
+            "\n=== 通用 MCP 接入端点（支持任意兼容 MCP 协议的 CLI / IDE / Agent Harness） ==="
+        );
+        println!(
+            "  Streamable HTTP (2025-03-26 / 2025-06-18 / 2025-11-25): {}",
+            http_url
+        );
+        println!(
+            "  Legacy SSE      (2024-11-05):                           {}",
+            sse_url
+        );
         println!(
             "  Stdio Bridge    (任意 Stdio 客户端):                     {} mcp-stdio --port {}{}",
             exe_s,
@@ -229,7 +257,10 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
     if show_all || c == "claude" || c == "claudecode" || c == "claude-code" {
         matched = true;
         println!("\n=== Claude Code (CLI / .mcp.json) ===");
-        println!("HTTP 一键挂载: claude mcp add --transport http ouranix {}", http_url);
+        println!(
+            "HTTP 一键挂载: claude mcp add --transport http ouranix {}",
+            http_url
+        );
         println!(
             "或项目 .mcp.json (Stdio):\n{{\n  \"mcpServers\": {{\n    \"ouranix\": {{\n      \"command\": \"{}\",\n      \"args\": [\"mcp-stdio\", \"--port\", \"{}\"{}]\n    }}\n  }}\n}}",
             exe_esc, port, w_arg
@@ -277,7 +308,8 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
             http_url
         );
     }
-    if show_all || c == "cline" || c == "roo" || c == "roo-code" || c == "kilo" || c == "kilo-code" {
+    if show_all || c == "cline" || c == "roo" || c == "roo-code" || c == "kilo" || c == "kilo-code"
+    {
         matched = true;
         println!("\n=== Cline / Roo Code / Kilo Code ===");
         println!(
@@ -327,6 +359,29 @@ fn resolve_bind_host(host: Option<String>, allow_remote: bool) -> String {
     }
 }
 
+/// Generate a 128-bit hex one-time session token seeded from the OS CSPRNG via `RandomState`
+/// (which draws fresh OS entropy via `BCryptGenRandom` on Windows / `getrandom` on Unix per call).
+fn generate_ephemeral_token() -> String {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = std::process::id();
+    let mut out = String::with_capacity(32);
+    for round in 0u64..2 {
+        let mut h = RandomState::new().build_hasher();
+        h.write_u64(round);
+        h.write_u128(nanos);
+        h.write_u32(pid);
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
+
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
@@ -334,10 +389,15 @@ async fn main() {
         eprintln!("[Ouranix] Cannot resolve data directory: {error}");
         std::process::exit(1);
     });
-    if !matches!(cli.cmd.as_ref(), Some(Commands::Tcp { .. } | Commands::McpStdio { .. } | Commands::Setup { .. }))
-        && let Err(error) = ouranix::runtime::prepare_data_dir(&root)
+    if !matches!(
+        cli.cmd.as_ref(),
+        Some(Commands::Tcp { .. } | Commands::McpStdio { .. } | Commands::Setup { .. })
+    ) && let Err(error) = ouranix::runtime::prepare_data_dir(&root)
     {
-        eprintln!("[Ouranix] Cannot initialize data directory {}: {error}. Use --data-dir <writable-directory> or OURANIX_DATA_DIR.", root.display());
+        eprintln!(
+            "[Ouranix] Cannot initialize data directory {}: {error}. Use --data-dir <writable-directory> or OURANIX_DATA_DIR.",
+            root.display()
+        );
         std::process::exit(1);
     }
 
@@ -371,12 +431,22 @@ async fn main() {
         } => {
             base_atlas::set_mc_jar_override(mc_jar);
             let effective_host = resolve_bind_host(host, allow_remote);
+            let mut auto_generated_token = false;
             let resolved_token = auth_token
                 .or_else(|| std::env::var("OURANIX_AUTH_TOKEN").ok())
                 .or_else(|| std::env::var("OURANOS_AUTH_TOKEN").ok())
                 .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
-            let def_prof = weak_mode::McpProfile::parse(Some(&profile)).unwrap_or(weak_mode::McpProfile::Full);
+                .filter(|s| !s.is_empty())
+                .or_else(|| {
+                    if allow_remote {
+                        auto_generated_token = true;
+                        Some(generate_ephemeral_token())
+                    } else {
+                        None
+                    }
+                });
+            let def_prof =
+                weak_mode::McpProfile::parse(Some(&profile)).unwrap_or(weak_mode::McpProfile::Full);
             weak_mode::set_default_profile(def_prof);
             let assets_dir = root.join("assets");
             let exports_dir = root.join("exports");
@@ -389,7 +459,14 @@ async fn main() {
                 std::process::exit(1);
             });
             eprintln!("[Ouranix] Data directory: {}", root.display());
-            eprintln!("[Ouranix] Frontend: {}", if web_dir.as_os_str().is_empty() { "embedded".to_string() } else { web_dir.display().to_string() });
+            eprintln!(
+                "[Ouranix] Frontend: {}",
+                if web_dir.as_os_str().is_empty() {
+                    "embedded".to_string()
+                } else {
+                    web_dir.display().to_string()
+                }
+            );
             std::fs::create_dir_all(&exports_dir).ok();
             std::fs::create_dir_all(&projects_dir).ok();
             std::fs::create_dir_all(&mods_dir).ok();
@@ -398,16 +475,24 @@ async fn main() {
 
             let mod_reg = mods::ModRegistry::init(assets_dir.clone(), mods_dir);
             let boot_atlas_source = mod_reg.atlas_source.clone();
-            let boot_atlas_fallback = mod_reg.atlas_is_fallback && mod_reg.active_resource_pack.is_none();
+            let boot_atlas_fallback =
+                mod_reg.atlas_is_fallback && mod_reg.active_resource_pack.is_none();
             let boot_client_jars_dir = mod_reg.client_jars_dir.clone();
             let gpu_st = gpu::init_gpu(&assets_dir, !no_gpu);
             let boot_mod_count = mod_reg.mods.len();
             let boot_mod_blocks = mod_reg.blocks.len();
             let boot_custom_heads = mod_reg.custom_heads.len();
-            if boot_mod_count > 0 || boot_custom_heads > 0 || mod_reg.active_resource_pack.is_some() {
-                gpu::reload_gpu_atlas(&mod_reg.atlas_rgba, mod_reg.grid_cols, mod_reg.tile_px, mod_reg.atlas_px);
+            if boot_mod_count > 0 || boot_custom_heads > 0 || mod_reg.active_resource_pack.is_some()
+            {
+                gpu::reload_gpu_atlas(
+                    &mod_reg.atlas_rgba,
+                    mod_reg.grid_cols,
+                    mod_reg.tile_px,
+                    mod_reg.atlas_px,
+                );
             }
-            let lib_mgr = library::AssetLibrary::init(library_dir, assets_dir.clone(), Some(&mod_reg));
+            let lib_mgr =
+                library::AssetLibrary::init(library_dir, assets_dir.clone(), Some(&mod_reg));
             let boot_lib_count = lib_mgr.index.len();
             let mods = Arc::new(RwLock::new(mod_reg));
             let library = Arc::new(RwLock::new(lib_mgr));
@@ -426,12 +511,16 @@ async fn main() {
             let audit_log_path = root.join("audit.jsonl");
             let audit_logger = Arc::new(audit_log::AuditLogger::new(audit_log_path.clone()));
             if let Err(e) = audit_logger.check_writable() {
-                eprintln!("==========================================================================");
+                eprintln!(
+                    "=========================================================================="
+                );
                 eprintln!("[AUDIT WARNING] Structured audit log is NOT writable at startup!");
                 eprintln!("  {}", e);
                 eprintln!("  Tool calls and HTTP mutations will still execute, but audit records");
                 eprintln!("  will fail and increment `audit.write_failures` in GET /api/info.");
-                eprintln!("==========================================================================");
+                eprintln!(
+                    "=========================================================================="
+                );
             }
             let state = Arc::new(AppState {
                 workflows,
@@ -451,8 +540,15 @@ async fn main() {
                 trusted_proxy,
                 auth_token: resolved_token.clone(),
                 audit_log: audit_logger,
-                http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(server::DEFAULT_HTTP_MAX_CONCURRENT)),
-                http_rate_limiter: Arc::new(parking_lot::Mutex::new(server::HttpRateLimiter::for_mode(allow_remote))),
+                http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(
+                    server::DEFAULT_HTTP_MAX_CONCURRENT,
+                )),
+                http_rate_limiter: Arc::new(parking_lot::Mutex::new(
+                    server::HttpRateLimiter::for_mode(allow_remote),
+                )),
+                tcp_part_ledger: Arc::new(tcp_weak::TcpPartLedger::new()),
+                capture_dedup: Arc::new(ouranix::mcp::CaptureDedupCache::new()),
+                weak_ledger: Arc::new(weak_mode::WeakLedger::new()),
             });
 
             // Background Pure-TCP Weak-Mode NDJSON server (shares live AppState & WebSocket 3D viewport)
@@ -474,7 +570,10 @@ async fn main() {
                 loop {
                     tick.tick().await;
                     let st = state_auto.clone();
-                    let _ = tokio::task::spawn_blocking(move || st.workflows.run_idle_autosave_pass(15)).await;
+                    let _ = tokio::task::spawn_blocking(move || {
+                        st.workflows.run_idle_autosave_pass(15)
+                    })
+                    .await;
                 }
             });
 
@@ -484,7 +583,10 @@ async fn main() {
                 .await
                 .unwrap_or_else(|e| panic!("Failed to bind {}: {}", addr, e));
             let gpu_label = if gpu_st.enabled {
-                format!("ENABLED ({} via {} · {})", gpu_st.adapter_name, gpu_st.backend, gpu_st.device_type)
+                format!(
+                    "ENABLED ({} via {} · {})",
+                    gpu_st.adapter_name, gpu_st.backend, gpu_st.device_type
+                )
             } else {
                 "CPU Rayon Fallback".to_string()
             };
@@ -493,29 +595,54 @@ async fn main() {
             } else {
                 "DISABLED".to_string()
             };
-            let access_label = match (allow_remote, resolved_token.is_some()) {
-                (false, false) => "Local-Only (strict Host/Origin guard)".to_string(),
-                (false, true) => "Local-Only + Auth-Token".to_string(),
-                (true, false) => "REMOTE ENABLED (--allow-remote, NO AUTH TOKEN — cross-origin blocked)".to_string(),
-                (true, true) => "REMOTE ENABLED (--allow-remote + Auth-Token)".to_string(),
+            let access_label = match (allow_remote, resolved_token.is_some(), auto_generated_token)
+            {
+                (false, false, _) => "Local-Only (strict Host/Origin guard)".to_string(),
+                (false, true, _) => "Local-Only + Auth-Token".to_string(),
+                (true, true, true) => {
+                    "REMOTE ENABLED (--allow-remote + Auto Ephemeral Token)".to_string()
+                }
+                (true, true, false) => "REMOTE ENABLED (--allow-remote + Auth-Token)".to_string(),
+                (true, false, _) => unreachable!("--allow-remote always enforces an auth token"),
             };
-            if allow_remote && resolved_token.is_none() {
-                eprintln!("==========================================================================");
-                eprintln!("[SECURITY WARNING] --allow-remote is enabled WITHOUT --auth-token!");
-                eprintln!("  The server is listening on {} without authentication.", addr);
-                eprintln!("  Cross-origin browser requests remain blocked to prevent CSRF,");
-                eprintln!("  but any host on your network can call /mcp, /api/*, and TCP :7861.");
-                eprintln!("  STRONGLY RECOMMENDED: pass --auth-token <SECRET> or set OURANIX_AUTH_TOKEN.");
-                eprintln!("==========================================================================");
+            if auto_generated_token && let Some(ref tok) = resolved_token {
+                eprintln!(
+                    "=========================================================================="
+                );
+                eprintln!("[SECURITY] --allow-remote enabled without --auth-token.");
+                eprintln!("  Unauthenticated remote exposure is disabled by default.");
+                eprintln!("  Generated one-time session token: {}", tok);
+                eprintln!(
+                    "  Pass `Authorization: Bearer {}` (HTTP/MCP) or `--token {}` (TCP).",
+                    tok, tok
+                );
+                eprintln!("  Set --auth-token <SECRET> or OURANIX_AUTH_TOKEN for a fixed secret.");
+                eprintln!(
+                    "=========================================================================="
+                );
             }
             if boot_atlas_fallback {
-                eprintln!("==========================================================================");
-                eprintln!("[Ouranix 贴图提示] 当前正使用内置程序化兼容贴图（未检测到本地 Minecraft 客户端 .jar）。");
+                eprintln!(
+                    "=========================================================================="
+                );
+                eprintln!(
+                    "[Ouranix 贴图提示] 当前正使用内置程序化兼容贴图（未检测到本地 Minecraft 客户端 .jar）。"
+                );
                 eprintln!("  如需加载原版高清方块贴图，请任选其一：");
-                eprintln!("  1. 将你的客户端 .jar（如 1.21.11.jar）放入目录: {}", boot_client_jars_dir.display());
-                eprintln!("  2. 或在浏览器打开 Ouranix Studio (http://{}/) 直接通过弹窗导入 .jar；", addr);
-                eprintln!("  3. 或启动时指定 CLI 参数: ouranix serve --mc-jar \"<客户端.jar路径>\"");
-                eprintln!("==========================================================================");
+                eprintln!(
+                    "  1. 将你的客户端 .jar（如 1.21.11.jar）放入目录: {}",
+                    boot_client_jars_dir.display()
+                );
+                eprintln!(
+                    "  2. 或在浏览器打开 Ouranix Studio (http://{}/) 直接通过弹窗导入 .jar；",
+                    addr
+                );
+                eprintln!(
+                    "  3. 或启动时指定 CLI 参数: ouranix serve --mc-jar \"<客户端.jar路径>\""
+                );
+                eprintln!(
+                    "=========================================================================="
+                );
             }
             println!(
                 "Ouranix v{} (AGPL-3.0) running at http://{}/ (Access: {} | Textures: {} | MCP HTTP: http://{}/mcp | Weak HTTP: http://{}/mcp?profile=weak | Pure-TCP Weak: {} | MCP SSE: http://{}/sse | Default Profile: {} | MC: 1.20.1/1.21.1/1.21.11/26.3 | GPU: {} | Mods: {} ({} blocks) | Library: {} assets)",
@@ -535,7 +662,11 @@ async fn main() {
             );
             let _ = std::io::Write::flush(&mut std::io::stdout());
             if cli.open_browser {
-                launcher::announce(listener.local_addr().expect("bound HTTP address"), def_prof.as_str(), tcp_port);
+                launcher::announce(
+                    listener.local_addr().expect("bound HTTP address"),
+                    def_prof.as_str(),
+                    tcp_port,
+                );
             }
             if let Err(e) = axum::serve(
                 listener,
@@ -547,30 +678,53 @@ async fn main() {
                 std::process::exit(1);
             }
         }
-        Commands::Tcp { host, port, world, token, file, cmd } => {
+        Commands::Tcp {
+            host,
+            port,
+            world,
+            token,
+            file,
+            cmd,
+        } => {
             let tok = token
                 .or_else(|| std::env::var("OURANIX_AUTH_TOKEN").ok())
                 .or_else(|| std::env::var("OURANOS_AUTH_TOKEN").ok())
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty());
-            if let Err(e) = run_tcp_cli(&host, port, world.as_deref(), tok.as_deref(), file.as_deref(), cmd.as_deref()).await {
+            if let Err(e) = run_tcp_cli(
+                &host,
+                port,
+                world.as_deref(),
+                tok.as_deref(),
+                file.as_deref(),
+                cmd.as_deref(),
+            )
+            .await
+            {
                 eprintln!("[Ouranix TCP CLI] {}", e);
                 std::process::exit(1);
             }
         }
-        Commands::McpStdio { host, port, world, profile } => {
+        Commands::McpStdio {
+            host,
+            port,
+            world,
+            profile,
+        } => {
             use tokio::io::AsyncReadExt;
             let mut reader = BufReader::new(tokio::io::stdin());
             let mut stdout = tokio::io::stdout();
             let mut qparts: Vec<String> = Vec::new();
             if let Some(ref w) = world
-                && !w.trim().is_empty() {
-                    qparts.push(format!("world={}", w.trim()));
-                }
+                && !w.trim().is_empty()
+            {
+                qparts.push(format!("world={}", w.trim()));
+            }
             if let Some(ref p) = profile
-                && !p.trim().is_empty() {
-                    qparts.push(format!("profile={}", p.trim()));
-                }
+                && !p.trim().is_empty()
+            {
+                qparts.push(format!("profile={}", p.trim()));
+            }
             let path = if qparts.is_empty() {
                 "/mcp".to_string()
             } else {
@@ -659,7 +813,11 @@ async fn main() {
                 }
             }
         }
-        Commands::Setup { client, port, world } => {
+        Commands::Setup {
+            client,
+            port,
+            world,
+        } => {
             print_setup(&client, port, world.as_deref());
         }
         Commands::Audit {
@@ -675,7 +833,8 @@ async fn main() {
                     if json {
                         println!(
                             "{}",
-                            serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string())
+                            serde_json::to_string_pretty(&report)
+                                .unwrap_or_else(|_| "{}".to_string())
                         );
                     } else {
                         println!(
@@ -687,9 +846,15 @@ async fn main() {
                             report["world_info"]["non_air_blocks"].as_u64().unwrap_or(0),
                             report["craft"]["craft_score"].as_i64().unwrap_or(-1),
                             report["craft"]["quality_score"].as_f64().unwrap_or(0.0),
-                            report["enclosure"]["enclosure_score"].as_i64().unwrap_or(-1),
-                            report["floating"]["floating_clusters"].as_u64().unwrap_or(0),
-                            report["floating"]["attachment_violation_count"].as_u64().unwrap_or(0),
+                            report["enclosure"]["enclosure_score"]
+                                .as_i64()
+                                .unwrap_or(-1),
+                            report["floating"]["floating_clusters"]
+                                .as_u64()
+                                .unwrap_or(0),
+                            report["floating"]["attachment_violation_count"]
+                                .as_u64()
+                                .unwrap_or(0),
                         );
                     }
                     if fail_on_error && !passed {
@@ -718,7 +883,17 @@ async fn main() {
             mc_jar,
         } => {
             base_atlas::set_mc_jar_override(mc_jar);
-            match run_cli_render(&root, &file, &out, width, height, &view, &quality, &time_of_day, no_gpu) {
+            match run_cli_render(
+                &root,
+                &file,
+                &out,
+                width,
+                height,
+                &view,
+                &quality,
+                &time_of_day,
+                no_gpu,
+            ) {
                 Ok(receipt) => {
                     println!(
                         "{}",
@@ -740,7 +915,14 @@ async fn main() {
             mc_jar,
         } => {
             base_atlas::set_mc_jar_override(mc_jar);
-            match run_cli_export(&root, &file, &format, out.as_deref(), name.as_deref(), &bom_format) {
+            match run_cli_export(
+                &root,
+                &file,
+                &format,
+                out.as_deref(),
+                name.as_deref(),
+                &bom_format,
+            ) {
                 Ok(receipt) => {
                     println!(
                         "{}",
@@ -763,12 +945,16 @@ fn load_world_headless(
     src_path: &std::path::Path,
 ) -> Result<(ouranix::world::World, mods::ModRegistry), String> {
     if !src_path.exists() {
-        return Err(format!("Input file or directory does not exist: {}", src_path.display()));
+        return Err(format!(
+            "Input file or directory does not exist: {}",
+            src_path.display()
+        ));
     }
     let assets_dir = root.join("assets");
     let mods_dir = root.join("mods");
     let mod_reg = mods::ModRegistry::init(assets_dir.clone(), mods_dir);
-    let mut world = ouranix::world::World::new_with_auto_mc_jar(&assets_dir, mod_reg.allow_auto_mc_jar);
+    let mut world =
+        ouranix::world::World::new_with_auto_mc_jar(&assets_dir, mod_reg.allow_auto_mc_jar);
     world.palette.sync_from_mods(&mod_reg);
 
     let ext = src_path
@@ -815,7 +1001,10 @@ fn run_cli_audit(
     out.insert("ok".into(), serde_json::json!(true));
     out.insert("file".into(), serde_json::json!(file.to_string_lossy()));
     out.insert("mode".into(), serde_json::json!(mode_norm));
-    out.insert("world_info".into(), serde_json::to_value(&info).unwrap_or(serde_json::json!({})));
+    out.insert(
+        "world_info".into(),
+        serde_json::to_value(&info).unwrap_or(serde_json::json!({})),
+    );
 
     let mut passed = true;
     let mut verdict = "PASS".to_string();
@@ -862,7 +1051,10 @@ fn run_cli_audit(
         )?;
         out.insert("micro".into(), micro);
     }
-    if !matches!(mode_norm.as_str(), "all" | "craft" | "enclosure" | "floating" | "micro") {
+    if !matches!(
+        mode_norm.as_str(),
+        "all" | "craft" | "enclosure" | "floating" | "micro"
+    ) {
         return Err(format!(
             "Unsupported --mode '{}'; expected all | craft | enclosure | floating | micro",
             mode
@@ -898,10 +1090,17 @@ fn run_cli_render(
             || !mod_reg.custom_heads.is_empty()
             || mod_reg.active_resource_pack.is_some())
     {
-        gpu::reload_gpu_atlas(&mod_reg.atlas_rgba, mod_reg.grid_cols, mod_reg.tile_px, mod_reg.atlas_px);
+        gpu::reload_gpu_atlas(
+            &mod_reg.atlas_rgba,
+            mod_reg.grid_cols,
+            mod_reg.tile_px,
+            mod_reg.atlas_px,
+        );
     }
 
-    let b = info.bounds.ok_or("Could not compute world bounds for render")?;
+    let b = info
+        .bounds
+        .ok_or("Could not compute world bounds for render")?;
     let bounds = [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z];
     let w = width.clamp(160, 3840);
     let h = height.clamp(120, 2160);
@@ -914,8 +1113,13 @@ fn run_cli_render(
 
     let v_norm = view.trim().to_ascii_lowercase();
     let (png_bytes, cam_arr, look_arr, renderer) = if v_norm == "turnaround" {
-        let (png, _meta) = ouranix::raycast::render_turnaround_png(&world, bounds, 52.0, w, h, time_of_day, None);
-        let r = if gpu_st.enabled && !no_gpu { "gpu_wgpu" } else { "cpu_fallback" };
+        let (png, _meta) =
+            ouranix::raycast::render_turnaround_png(&world, bounds, 52.0, w, h, time_of_day, None);
+        let r = if gpu_st.enabled && !no_gpu {
+            "gpu_wgpu"
+        } else {
+            "cpu_fallback"
+        };
         (png, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], r)
     } else {
         let aspect = (w as f32) / (h.max(1) as f32);
@@ -940,7 +1144,8 @@ fn run_cli_render(
     {
         std::fs::create_dir_all(parent).map_err(|e| format!("Create output dir failed: {}", e))?;
     }
-    std::fs::write(out, &png_bytes).map_err(|e| format!("Write PNG '{}' failed: {}", out.display(), e))?;
+    std::fs::write(out, &png_bytes)
+        .map_err(|e| format!("Write PNG '{}' failed: {}", out.display(), e))?;
     Ok(serde_json::json!({
         "ok": true,
         "file": file.to_string_lossy(),
@@ -1010,7 +1215,13 @@ fn run_cli_export(
                         .or_else(|_| {
                             std::fs::copy(&src, &target).and_then(|_| std::fs::remove_file(&src))
                         })
-                        .map_err(|e| format!("Move blueprint HTML to '{}' failed: {}", target.display(), e))?;
+                        .map_err(|e| {
+                            format!(
+                                "Move blueprint HTML to '{}' failed: {}",
+                                target.display(),
+                                e
+                            )
+                        })?;
                     res.path = target.to_string_lossy().into_owned();
                     res.filename = target
                         .file_name()
@@ -1022,14 +1233,8 @@ fn run_cli_export(
             Ok(serde_json::json!({ "ok": true, "format": "blueprint-html", "result": res }))
         }
         "glb" | "gltf" => {
-            let mut res = ouranix::export_glb::export_glb(
-                &world,
-                &out_dir,
-                &stem,
-                None,
-                true,
-                None,
-            )?;
+            let mut res =
+                ouranix::export_glb::export_glb(&world, &out_dir, &stem, None, true, None)?;
             if let Some(target) = explicit_file {
                 let src = PathBuf::from(&res.path);
                 if src != target {
@@ -1124,13 +1329,16 @@ async fn run_tcp_cli(
 
     if let Some(tok) = token {
         let auth_frame = serde_json::json!({ "op": "auth", "token": tok }).to_string();
-        w.write_all(auth_frame.as_bytes()).await.map_err(|e| e.to_string())?;
+        w.write_all(auth_frame.as_bytes())
+            .await
+            .map_err(|e| e.to_string())?;
         w.write_all(b"\n").await.map_err(|e| e.to_string())?;
         w.flush().await.map_err(|e| e.to_string())?;
         if let Ok(Some(resp)) = r_lines.next_line().await
-            && !resp.contains("\"ok\":true") {
-                return Err(format!("TCP authentication failed: {}", resp));
-            }
+            && !resp.contains("\"ok\":true")
+        {
+            return Err(format!("TCP authentication failed: {}", resp));
+        }
     }
 
     let send_one = |raw_line: String| {
@@ -1143,9 +1351,10 @@ async fn run_tcp_cli(
             let payload = if let Some(ref wid) = world_opt {
                 if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(trimmed) {
                     if let Some(obj) = v.as_object_mut()
-                        && !obj.contains_key("world") {
-                            obj.insert("world".to_string(), serde_json::Value::String(wid.clone()));
-                        }
+                        && !obj.contains_key("world")
+                    {
+                        obj.insert("world".to_string(), serde_json::Value::String(wid.clone()));
+                    }
                     v.to_string()
                 } else {
                     trimmed.to_string()
@@ -1159,11 +1368,16 @@ async fn run_tcp_cli(
 
     if let Some(single) = cmd {
         if let Some(payload) = send_one(single.to_string()).await? {
-            w.write_all(payload.as_bytes()).await.map_err(|e| e.to_string())?;
+            w.write_all(payload.as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
             w.write_all(b"\n").await.map_err(|e| e.to_string())?;
             w.flush().await.map_err(|e| e.to_string())?;
             if let Ok(Some(resp)) = r_lines.next_line().await {
-                stdout.write_all(resp.as_bytes()).await.map_err(|e| e.to_string())?;
+                stdout
+                    .write_all(resp.as_bytes())
+                    .await
+                    .map_err(|e| e.to_string())?;
                 stdout.write_all(b"\n").await.map_err(|e| e.to_string())?;
                 stdout.flush().await.map_err(|e| e.to_string())?;
             }
@@ -1176,11 +1390,16 @@ async fn run_tcp_cli(
             .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
         for line in content.lines() {
             if let Some(payload) = send_one(line.to_string()).await? {
-                w.write_all(payload.as_bytes()).await.map_err(|e| e.to_string())?;
+                w.write_all(payload.as_bytes())
+                    .await
+                    .map_err(|e| e.to_string())?;
                 w.write_all(b"\n").await.map_err(|e| e.to_string())?;
                 w.flush().await.map_err(|e| e.to_string())?;
                 if let Ok(Some(resp)) = r_lines.next_line().await {
-                    stdout.write_all(resp.as_bytes()).await.map_err(|e| e.to_string())?;
+                    stdout
+                        .write_all(resp.as_bytes())
+                        .await
+                        .map_err(|e| e.to_string())?;
                     stdout.write_all(b"\n").await.map_err(|e| e.to_string())?;
                     stdout.flush().await.map_err(|e| e.to_string())?;
                 }
@@ -1192,12 +1411,17 @@ async fn run_tcp_cli(
     let mut stdin_lines = BufReader::new(tokio::io::stdin()).lines();
     while let Ok(Some(line)) = stdin_lines.next_line().await {
         if let Some(payload) = send_one(line).await? {
-            w.write_all(payload.as_bytes()).await.map_err(|e| e.to_string())?;
+            w.write_all(payload.as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
             w.write_all(b"\n").await.map_err(|e| e.to_string())?;
             w.flush().await.map_err(|e| e.to_string())?;
             match r_lines.next_line().await {
                 Ok(Some(resp)) => {
-                    stdout.write_all(resp.as_bytes()).await.map_err(|e| e.to_string())?;
+                    stdout
+                        .write_all(resp.as_bytes())
+                        .await
+                        .map_err(|e| e.to_string())?;
                     stdout.write_all(b"\n").await.map_err(|e| e.to_string())?;
                     stdout.flush().await.map_err(|e| e.to_string())?;
                 }
@@ -1257,9 +1481,10 @@ async fn post_local_mcp(host: &str, port: u16, path: &str, body: &str) -> std::i
     if status_line.contains(" 202 ") || status_line.contains(" 204 ") {
         return Ok(String::new());
     }
-    let is_chunked = headers_str
-        .lines()
-        .any(|l| l.to_ascii_lowercase().starts_with("transfer-encoding:") && l.to_ascii_lowercase().contains("chunked"));
+    let is_chunked = headers_str.lines().any(|l| {
+        l.to_ascii_lowercase().starts_with("transfer-encoding:")
+            && l.to_ascii_lowercase().contains("chunked")
+    });
     let body_bytes = &raw[hdr_end + 4..];
     if is_chunked {
         Ok(String::from_utf8_lossy(&decode_http_chunked(body_bytes)).into_owned())
@@ -1270,7 +1495,7 @@ async fn post_local_mcp(host: &str, port: u16, path: &str, body: &str) -> std::i
 
 #[cfg(test)]
 mod main_tests {
-    use super::{decode_http_chunked, resolve_bind_host, Cli, Commands};
+    use super::{Cli, Commands, decode_http_chunked, resolve_bind_host};
     use clap::Parser;
 
     #[test]
@@ -1278,13 +1503,36 @@ mod main_tests {
         for (default_profile, profile) in [("full", "weak"), ("weak", "full")] {
             for overrides in [
                 vec!["--port", "18760", "--tcp-port", "0", "--profile", profile],
-                vec!["--port=18760", "--tcp-port=0", if profile == "weak" { "--profile=weak" } else { "--profile=full" }],
+                vec![
+                    "--port=18760",
+                    "--tcp-port=0",
+                    if profile == "weak" {
+                        "--profile=weak"
+                    } else {
+                        "--profile=full"
+                    },
+                ],
             ] {
-                let mut args = vec!["ouranix", "serve", "--port", "7860", "--tcp-port", "7861", "--profile", default_profile];
+                let mut args = vec![
+                    "ouranix",
+                    "serve",
+                    "--port",
+                    "7860",
+                    "--tcp-port",
+                    "7861",
+                    "--profile",
+                    default_profile,
+                ];
                 args.extend(overrides);
-                let parsed = Cli::try_parse_from(args).expect("explicit launcher options override defaults");
+                let parsed =
+                    Cli::try_parse_from(args).expect("explicit launcher options override defaults");
                 match parsed.cmd {
-                    Some(Commands::Serve { port, tcp_port, profile: actual_profile, .. }) => {
+                    Some(Commands::Serve {
+                        port,
+                        tcp_port,
+                        profile: actual_profile,
+                        ..
+                    }) => {
                         assert_eq!(port, 18760);
                         assert_eq!(tcp_port, 0);
                         assert_eq!(actual_profile, profile);
@@ -1293,8 +1541,21 @@ mod main_tests {
                 }
             }
         }
-        assert!(Cli::try_parse_from(["ouranix", "serve", "--port", "7860", "--port", "invalid"]).is_err());
-        assert!(Cli::try_parse_from(["ouranix", "serve", "--auth-token", "first", "--auth-token", "second"]).is_err());
+        assert!(
+            Cli::try_parse_from(["ouranix", "serve", "--port", "7860", "--port", "invalid"])
+                .is_err()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "ouranix",
+                "serve",
+                "--auth-token",
+                "first",
+                "--auth-token",
+                "second"
+            ])
+            .is_err()
+        );
     }
 
     #[test]
@@ -1329,7 +1590,12 @@ mod main_tests {
         ])
         .expect("clap parse");
         match parsed.cmd {
-            Some(Commands::Serve { host, allow_remote, trusted_proxy, .. }) => {
+            Some(Commands::Serve {
+                host,
+                allow_remote,
+                trusted_proxy,
+                ..
+            }) => {
                 assert_eq!(host.as_deref(), Some("127.0.0.1"));
                 assert!(allow_remote);
                 assert!(trusted_proxy);
@@ -1339,9 +1605,15 @@ mod main_tests {
         }
 
         // Verify omitted --host with --allow-remote resolves to 0.0.0.0
-        let parsed_default = Cli::try_parse_from(["ouranix", "serve", "--allow-remote"]).expect("clap parse");
+        let parsed_default =
+            Cli::try_parse_from(["ouranix", "serve", "--allow-remote"]).expect("clap parse");
         match parsed_default.cmd {
-            Some(Commands::Serve { host, allow_remote, trusted_proxy, .. }) => {
+            Some(Commands::Serve {
+                host,
+                allow_remote,
+                trusted_proxy,
+                ..
+            }) => {
                 assert!(host.is_none());
                 assert!(allow_remote);
                 assert!(!trusted_proxy);
@@ -1354,15 +1626,35 @@ mod main_tests {
     #[test]
     fn test_headless_cli_audit_render_export_subcommands() {
         // 1. Verify Clap parsing for all three headless batch subcommands
-        let p_audit = Cli::try_parse_from(["ouranix", "audit", "demo.ouranix", "--json"]).expect("audit parse");
-        assert!(matches!(p_audit.cmd, Some(Commands::Audit { json: true, .. })));
+        let p_audit = Cli::try_parse_from(["ouranix", "audit", "demo.ouranix", "--json"])
+            .expect("audit parse");
+        assert!(matches!(
+            p_audit.cmd,
+            Some(Commands::Audit { json: true, .. })
+        ));
 
-        let p_render = Cli::try_parse_from(["ouranix", "render", "demo.ouranix", "--out", "out.png", "--no-gpu"])
-            .expect("render parse");
-        assert!(matches!(p_render.cmd, Some(Commands::Render { no_gpu: true, .. })));
+        let p_render = Cli::try_parse_from([
+            "ouranix",
+            "render",
+            "demo.ouranix",
+            "--out",
+            "out.png",
+            "--no-gpu",
+        ])
+        .expect("render parse");
+        assert!(matches!(
+            p_render.cmd,
+            Some(Commands::Render { no_gpu: true, .. })
+        ));
 
-        let p_export = Cli::try_parse_from(["ouranix", "export", "demo.ouranix", "--format", "blueprint-html"])
-            .expect("export parse");
+        let p_export = Cli::try_parse_from([
+            "ouranix",
+            "export",
+            "demo.ouranix",
+            "--format",
+            "blueprint-html",
+        ])
+        .expect("export parse");
         assert!(matches!(p_export.cmd, Some(Commands::Export { .. })));
 
         // 2. End-to-end headless run on a temporary .ouranix snapshot
@@ -1386,27 +1678,44 @@ mod main_tests {
 
         let (audit_rep, _) = super::run_cli_audit(&root, &snap, "all").expect("cli audit");
         assert_eq!(audit_rep["ok"], true);
-        assert_eq!(audit_rep["world_info"]["non_air_blocks"].as_u64().unwrap(), 26);
+        assert_eq!(
+            audit_rep["world_info"]["non_air_blocks"].as_u64().unwrap(),
+            26
+        );
 
         let png_out = tmp.join("render.png");
-        let render_rep = super::run_cli_render(&root, &snap, &png_out, 320, 180, "front_right", "standard", "day", true)
-            .expect("cli render");
+        let render_rep = super::run_cli_render(
+            &root,
+            &snap,
+            &png_out,
+            320,
+            180,
+            "front_right",
+            "standard",
+            "day",
+            true,
+        )
+        .expect("cli render");
         assert_eq!(render_rep["ok"], true);
         assert_eq!(render_rep["renderer"], "cpu_fallback");
         assert!(png_out.is_file() && std::fs::metadata(&png_out).unwrap().len() > 200);
 
         let bp_out = tmp.join("manual.html");
-        let bp_rep = super::run_cli_export(&root, &snap, "blueprint-html", Some(&bp_out), None, "md").expect("cli bp");
+        let bp_rep =
+            super::run_cli_export(&root, &snap, "blueprint-html", Some(&bp_out), None, "md")
+                .expect("cli bp");
         assert_eq!(bp_rep["ok"], true);
         assert!(bp_out.is_file());
 
         let glb_out = tmp.join("mesh.glb");
-        let glb_rep = super::run_cli_export(&root, &snap, "glb", Some(&glb_out), None, "md").expect("cli glb");
+        let glb_rep = super::run_cli_export(&root, &snap, "glb", Some(&glb_out), None, "md")
+            .expect("cli glb");
         assert_eq!(glb_rep["ok"], true);
         assert!(glb_out.is_file());
 
         let bom_out = tmp.join("bom.csv");
-        let bom_rep = super::run_cli_export(&root, &snap, "bom", Some(&bom_out), None, "csv").expect("cli bom");
+        let bom_rep = super::run_cli_export(&root, &snap, "bom", Some(&bom_out), None, "csv")
+            .expect("cli bom");
         assert_eq!(bom_rep["ok"], true);
         assert!(bom_out.is_file());
         let _ = std::fs::remove_dir_all(&tmp);

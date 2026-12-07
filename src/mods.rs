@@ -2,7 +2,7 @@ use image::codecs::png::PngEncoder;
 use image::{ColorType, ImageEncoder};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::Cursor;
@@ -14,19 +14,19 @@ use zip::ZipArchive;
 /// Compact per-mod-block visual & blockstate metadata exposed to Palette, Ouranix Studio UI, and AI MCP search.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModBlockEntry {
-    pub id: String,              // Full canonical ID, e.g. "decocraft:armchair_black" or "create:brass_casing"
-    pub namespace: String,       // e.g. "decocraft"
-    pub local_name: String,      // e.g. "armchair_black"
+    pub id: String, // Full canonical ID, e.g. "decocraft:armchair_black" or "create:brass_casing"
+    pub namespace: String, // e.g. "decocraft"
+    pub local_name: String, // e.g. "armchair_black"
     pub display_name_en: String, // From en_us.json or prettified local_name
     pub display_name_zh: String, // From zh_cn.json (empty if mod lacks Chinese lang)
-    pub mod_id: String,          // Source mod ID
+    pub mod_id: String, // Source mod ID
     pub top_tile: u16,
     pub side_tile: u16,
     pub bottom_tile: u16,
     pub rgb: [u8; 3],
     pub transparent: bool,
     pub emissive: bool,
-    pub shape_hint: String,      // "full_cube" | "stairs" | "slab" | "wall" | "fence" | "door" | "trapdoor" | "lantern" | "cross_plant" | ...
+    pub shape_hint: String, // "full_cube" | "stairs" | "slab" | "wall" | "fence" | "door" | "trapdoor" | "lantern" | "cross_plant" | ...
     pub categories: Vec<String>, // Parsed from data/*/tags/block/*.json or mod tab metadata (e.g. "medieval", "lighting")
     pub properties: BTreeMap<String, Vec<String>>, // Exact valid blockstate property keys & allowed values from blockstates/*.json!
     #[serde(default)]
@@ -233,12 +233,10 @@ fn sanitize_jar_filename(raw: &str) -> String {
 /// Returns `(tile_1024, avg_rgb, has_cutout, has_semi_trans, hi_res_img_opt)`.
 type DecodedModTile = ([u8; 1024], [u8; 3], bool, bool, Option<image::RgbaImage>);
 
-fn decode_mod_png_tile(
-    bytes: &[u8],
-    is_icon: bool,
-    has_mcmeta: bool,
-) -> Option<DecodedModTile> {
-    let img = crate::io_guard::decode_image_texture(bytes).ok()?.to_rgba8();
+fn decode_mod_png_tile(bytes: &[u8], is_icon: bool, has_mcmeta: bool) -> Option<DecodedModTile> {
+    let img = crate::io_guard::decode_image_texture(bytes)
+        .ok()?
+        .to_rgba8();
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
         return None;
@@ -293,7 +291,11 @@ fn analyze_tile_rgba(tile: &[u8; 1024]) -> ([u8; 3], bool, bool) {
             low_alpha_cnt += 1;
         }
     }
-    let rgb = match (sr.checked_div(opaque_cnt), sg.checked_div(opaque_cnt), sb.checked_div(opaque_cnt)) {
+    let rgb = match (
+        sr.checked_div(opaque_cnt),
+        sg.checked_div(opaque_cnt),
+        sb.checked_div(opaque_cnt),
+    ) {
         (Some(r), Some(g), Some(b)) => [r as u8, g as u8, b as u8],
         _ => [160, 160, 160],
     };
@@ -333,7 +335,16 @@ fn crop_hi_res_subtile(
 
 /// Extract mod metadata, exact loader (`neoforge` vs `forge`, including 1.20.1 NeoForge inside `mods.toml`!),
 /// and Minecraft `versionRange` from Forge/NeoForge `mods.toml` / `neoforge.mods.toml`.
-fn parse_mods_toml_meta(toml_str: &str, is_neoforge_file: bool) -> (Option<String>, Option<String>, Option<String>, String, Option<String>) {
+fn parse_mods_toml_meta(
+    toml_str: &str,
+    is_neoforge_file: bool,
+) -> (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    String,
+    Option<String>,
+) {
     let mut mod_id = None;
     let mut name = None;
     let mut ver = None;
@@ -341,7 +352,11 @@ fn parse_mods_toml_meta(toml_str: &str, is_neoforge_file: bool) -> (Option<Strin
     let mut detected_neoforge = is_neoforge_file;
 
     #[derive(PartialEq)]
-    enum Sec { None, Mods, Dep }
+    enum Sec {
+        None,
+        Mods,
+        Dep,
+    }
     let mut sec = Sec::None;
     let mut cur_dep_id = String::new();
     let mut cur_dep_range = String::new();
@@ -363,7 +378,12 @@ fn parse_mods_toml_meta(toml_str: &str, is_neoforge_file: bool) -> (Option<Strin
         }
         if line.starts_with('[') {
             if sec == Sec::Dep {
-                flush_dep(&cur_dep_id, &cur_dep_range, &mut detected_neoforge, &mut mc_range);
+                flush_dep(
+                    &cur_dep_id,
+                    &cur_dep_range,
+                    &mut detected_neoforge,
+                    &mut mc_range,
+                );
                 cur_dep_id.clear();
                 cur_dep_range.clear();
             }
@@ -407,9 +427,18 @@ fn parse_mods_toml_meta(toml_str: &str, is_neoforge_file: bool) -> (Option<Strin
         }
     }
     if sec == Sec::Dep {
-        flush_dep(&cur_dep_id, &cur_dep_range, &mut detected_neoforge, &mut mc_range);
+        flush_dep(
+            &cur_dep_id,
+            &cur_dep_range,
+            &mut detected_neoforge,
+            &mut mc_range,
+        );
     }
-    let loader = if detected_neoforge { "neoforge".to_string() } else { "forge".to_string() };
+    let loader = if detected_neoforge {
+        "neoforge".to_string()
+    } else {
+        "forge".to_string()
+    };
     (mod_id, name, ver, loader, mc_range)
 }
 
@@ -425,10 +454,7 @@ fn normalize_res_loc(raw: &str, default_ns: &str) -> (String, String) {
 /// Parse valid blockstate properties & default model reference from MC blockstate JSON.
 type ParsedBlockstate = (BTreeMap<String, Vec<String>>, Option<(String, String)>);
 
-fn parse_blockstate_json(
-    val: &Value,
-    default_ns: &str,
-) -> ParsedBlockstate {
+fn parse_blockstate_json(val: &Value, default_ns: &str) -> ParsedBlockstate {
     let mut prop_sets: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut first_model: Option<(String, String)> = None;
 
@@ -452,10 +478,13 @@ fn parse_blockstate_json(
             first_model = extract_model(v0);
         }
         for (k, v) in vars {
-            if (first_model.is_none() || k == "facing=north" || k.contains("half=bottom,shape=straight"))
-                && let Some(m) = extract_model(v) {
-                    first_model = Some(m);
-                }
+            if (first_model.is_none()
+                || k == "facing=north"
+                || k.contains("half=bottom,shape=straight"))
+                && let Some(m) = extract_model(v)
+            {
+                first_model = Some(m);
+            }
             if !k.is_empty() {
                 for kv in k.split(',') {
                     if let Some(eq) = kv.find('=') {
@@ -476,9 +505,10 @@ fn parse_blockstate_json(
     if let Some(mp) = val.get("multipart").and_then(|v| v.as_array()) {
         for part in mp {
             if first_model.is_none()
-                && let Some(app) = part.get("apply") {
-                    first_model = extract_model(app);
-                }
+                && let Some(app) = part.get("apply")
+            {
+                first_model = extract_model(app);
+            }
             if let Some(when) = part.get("when").and_then(|w| w.as_object()) {
                 for (k, v) in when {
                     if k == "OR" || k == "AND" {
@@ -493,7 +523,10 @@ fn parse_blockstate_json(
                                             _ => continue,
                                         };
                                         for opt in s.split('|') {
-                                            prop_sets.entry(sk.clone()).or_default().insert(opt.trim().to_string());
+                                            prop_sets
+                                                .entry(sk.clone())
+                                                .or_default()
+                                                .insert(opt.trim().to_string());
                                         }
                                     }
                                 }
@@ -507,7 +540,10 @@ fn parse_blockstate_json(
                             _ => continue,
                         };
                         for opt in s.split('|') {
-                            prop_sets.entry(k.clone()).or_default().insert(opt.trim().to_string());
+                            prop_sets
+                                .entry(k.clone())
+                                .or_default()
+                                .insert(opt.trim().to_string());
                         }
                     }
                 }
@@ -522,7 +558,10 @@ fn parse_blockstate_json(
         let has_false = vals.contains("false");
         if has_true && !has_false && vals.len() == 1 {
             vals.insert("false".to_string());
-        } else if (vals.contains("low") || vals.contains("tall") || vals.contains("chain") || vals.contains("other_post"))
+        } else if (vals.contains("low")
+            || vals.contains("tall")
+            || vals.contains("chain")
+            || vals.contains("other_post"))
             && !vals.contains("none")
         {
             vals.insert("none".to_string());
@@ -551,17 +590,23 @@ fn infer_shape_hint(
         .get("north")
         .is_some_and(|v| v.iter().any(|s| s == "low" || s == "tall"));
     let has_stair_shape = props.contains_key("facing")
-        && props
-            .get("shape")
-            .is_some_and(|v| v.iter().any(|s| s == "inner_left") && v.iter().any(|s| s == "outer_left"));
+        && props.get("shape").is_some_and(|v| {
+            v.iter().any(|s| s == "inner_left") && v.iter().any(|s| s == "outer_left")
+        });
 
-    if local.ends_with("_stairs") || all_p.contains("stairs") || (has_stair_shape && (local.contains("roof") || all_p.contains("roof"))) {
+    if local.ends_with("_stairs")
+        || all_p.contains("stairs")
+        || (has_stair_shape && (local.contains("roof") || all_p.contains("roof")))
+    {
         "stairs".into()
     } else if local.ends_with("_slab") || all_p.contains("slab") {
         "slab".into()
     } else if has_wall_vals || local.ends_with("_wall") || all_p.contains("template_wall") {
         "wall".into()
-    } else if local.ends_with("_fence_gate") || all_p.contains("fence_gate") || local.ends_with("_gate") {
+    } else if local.ends_with("_fence_gate")
+        || all_p.contains("fence_gate")
+        || local.ends_with("_gate")
+    {
         "fence_gate".into()
     } else if local.ends_with("_fence")
         || local.ends_with("_hedge")
@@ -584,8 +629,13 @@ fn infer_shape_hint(
         "door".into()
     } else if local.ends_with("_trapdoor") || all_p.contains("trapdoor") {
         "trapdoor".into()
-    } else if local.ends_with("_lantern") || local.contains("chandelier") || local.contains("_lamp") {
-        if custom_3d_prop { "cross_plant".into() } else { "lantern".into() }
+    } else if local.ends_with("_lantern") || local.contains("chandelier") || local.contains("_lamp")
+    {
+        if custom_3d_prop {
+            "cross_plant".into()
+        } else {
+            "lantern".into()
+        }
     } else if local.ends_with("_chain") {
         "chain".into()
     } else if local.ends_with("_carpet") || local.ends_with("_rug") {
@@ -615,14 +665,20 @@ fn color_bucket_matches(rgb: [u8; 3], bucket: &str) -> bool {
     let max_c = r.max(g).max(b);
     let min_c = r.min(g).min(b);
     let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    let sat = if max_c > 1.0 { (max_c - min_c) / max_c } else { 0.0 };
+    let sat = if max_c > 1.0 {
+        (max_c - min_c) / max_c
+    } else {
+        0.0
+    };
     match bucket.trim().to_lowercase().as_str() {
         "white" | "light" | "pale" => lum >= 185.0 && sat < 0.25,
         "gray" | "grey" | "stone" => (75.0..185.0).contains(&lum) && sat < 0.22,
         "dark" | "black" => lum < 75.0,
         "red" | "crimson" => r > g * 1.25 && r > b * 1.25 && r >= 80.0,
         "orange" | "copper" => r > 130.0 && g >= 65.0 && g < r * 0.85 && b < g * 0.75,
-        "yellow" | "gold" | "brass" => r > 140.0 && g > 120.0 && b < g * 0.72 && (r - g).abs() < 65.0,
+        "yellow" | "gold" | "brass" => {
+            r > 140.0 && g > 120.0 && b < g * 0.72 && (r - g).abs() < 65.0
+        }
         "brown" | "wood" => r > g && g >= b && (45.0..155.0).contains(&lum) && sat >= 0.18,
         "green" => g > r * 1.1 && g > b * 1.1 && g >= 60.0,
         "cyan" | "teal" | "turquoise" => g > r * 1.15 && b > r * 1.15 && (g - b).abs() < 60.0,
@@ -643,9 +699,14 @@ impl ModRegistry {
     }
 
     /// Explicit `allow_auto_mc_jar` initializer (allows deterministic unit tests without mutating env vars).
-    pub fn init_with_auto_mc_jar(assets_dir: PathBuf, mods_dir: PathBuf, allow_auto_mc_jar: bool) -> Self {
+    pub fn init_with_auto_mc_jar(
+        assets_dir: PathBuf,
+        mods_dir: PathBuf,
+        allow_auto_mc_jar: bool,
+    ) -> Self {
         let _ = fs::create_dir_all(&mods_dir);
-        let loaded = crate::base_atlas::load_or_synthesize_base_atlas_ex(&assets_dir, allow_auto_mc_jar);
+        let loaded =
+            crate::base_atlas::load_or_synthesize_base_atlas_ex(&assets_dir, allow_auto_mc_jar);
 
         let root_parent = mods_dir.parent().unwrap_or_else(|| Path::new("."));
         let resourcepacks_dir = root_parent.join("resourcepacks");
@@ -694,7 +755,8 @@ impl ModRegistry {
                 any_loaded = !reg.mods.is_empty() || !reg.blocks.is_empty();
             } else {
                 for fp in &jar_fps {
-                    if let Ok(resolved) = crate::io_guard::resolve_confined_existing_file(&mods_dir, &fp.filename)
+                    if let Ok(resolved) =
+                        crate::io_guard::resolve_confined_existing_file(&mods_dir, &fp.filename)
                         && let Ok(bytes) = crate::io_guard::read_file_bounded(
                             &resolved,
                             crate::io_guard::MAX_MOD_JAR_BYTES,
@@ -713,7 +775,8 @@ impl ModRegistry {
         if let Ok(act_fn) = fs::read_to_string(&active_marker) {
             let act_fn = act_fn.trim();
             if !act_fn.is_empty()
-                && let Ok(zp) = crate::io_guard::resolve_confined_existing_file(&resourcepacks_dir, act_fn)
+                && let Ok(zp) =
+                    crate::io_guard::resolve_confined_existing_file(&resourcepacks_dir, act_fn)
                 && let Ok(bytes) = crate::io_guard::read_file_bounded(
                     &zp,
                     crate::io_guard::MAX_RESOURCE_PACK_BYTES,
@@ -785,16 +848,29 @@ impl ModRegistry {
             *base_list = merged;
         };
 
-        d.missing_texture_count = d.missing_texture_count.saturating_add(self.mod_diagnostics.missing_texture_count);
-        merge_with_mod_priority(&mut d.missing_textures, &self.mod_diagnostics.missing_textures);
+        d.missing_texture_count = d
+            .missing_texture_count
+            .saturating_add(self.mod_diagnostics.missing_texture_count);
+        merge_with_mod_priority(
+            &mut d.missing_textures,
+            &self.mod_diagnostics.missing_textures,
+        );
 
         d.unsupported_model_count = d
             .unsupported_model_count
             .saturating_add(self.mod_diagnostics.unsupported_model_count);
-        merge_with_mod_priority(&mut d.unsupported_model_syntax, &self.mod_diagnostics.unsupported_model_syntax);
+        merge_with_mod_priority(
+            &mut d.unsupported_model_syntax,
+            &self.mod_diagnostics.unsupported_model_syntax,
+        );
 
-        d.fallback_block_count = d.fallback_block_count.saturating_add(self.mod_diagnostics.fallback_block_count);
-        merge_with_mod_priority(&mut d.fallback_blocks, &self.mod_diagnostics.fallback_blocks);
+        d.fallback_block_count = d
+            .fallback_block_count
+            .saturating_add(self.mod_diagnostics.fallback_block_count);
+        merge_with_mod_priority(
+            &mut d.fallback_blocks,
+            &self.mod_diagnostics.fallback_blocks,
+        );
 
         d
     }
@@ -818,7 +894,8 @@ impl ModRegistry {
         let mut out = Vec::with_capacity(names.len());
         for fname in names {
             if let Ok(resolved) = crate::io_guard::resolve_confined_existing_file(mods_dir, &fname)
-                && let Some((size, mtime, sha256)) = crate::base_atlas::file_size_mtime_sha256(&resolved)
+                && let Some((size, mtime, sha256)) =
+                    crate::base_atlas::file_size_mtime_sha256(&resolved)
             {
                 out.push(ModJarFingerprint {
                     filename: fname,
@@ -994,7 +1071,8 @@ impl ModRegistry {
             hat_tiles,
             hat_masks,
         };
-        self.custom_heads.insert(entry.def.id.clone(), entry.clone());
+        self.custom_heads
+            .insert(entry.def.id.clone(), entry.clone());
         Ok(entry)
     }
 
@@ -1011,7 +1089,12 @@ impl ModRegistry {
         }
         let entry = self.ingest_custom_head_tiles_internal(def)?;
         self.rebuild_packed_atlas();
-        crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
+        crate::gpu::reload_gpu_atlas(
+            &self.atlas_rgba,
+            self.grid_cols,
+            self.tile_px,
+            self.atlas_px,
+        );
         Ok(entry)
     }
 
@@ -1037,7 +1120,12 @@ impl ModRegistry {
         }
         if added {
             self.rebuild_packed_atlas();
-            crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
+            crate::gpu::reload_gpu_atlas(
+                &self.atlas_rgba,
+                self.grid_cols,
+                self.tile_px,
+                self.atlas_px,
+            );
         }
         added
     }
@@ -1075,7 +1163,12 @@ impl ModRegistry {
 
         self.active_resource_pack = Some(overlay);
         self.rebuild_packed_atlas();
-        crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
+        crate::gpu::reload_gpu_atlas(
+            &self.atlas_rgba,
+            self.grid_cols,
+            self.tile_px,
+            self.atlas_px,
+        );
         Ok(info)
     }
 
@@ -1086,7 +1179,14 @@ impl ModRegistry {
         &mut self,
         args: &Value,
         mc_version: &str,
-    ) -> Result<(crate::resource_pack::ResourcePackInfo, crate::resource_pack::PaintResourcePackReport, String), String> {
+    ) -> Result<
+        (
+            crate::resource_pack::ResourcePackInfo,
+            crate::resource_pack::PaintResourcePackReport,
+            String,
+        ),
+        String,
+    > {
         let raw_name = args
             .get("pack_name")
             .or_else(|| args.get("filename"))
@@ -1097,15 +1197,21 @@ impl ModRegistry {
             .unwrap_or("ouranix_ai_custom_pack");
         let safe_fn = crate::resource_pack::sanitize_rp_filename(raw_name);
         let zip_path = self.resourcepacks_dir.join(&safe_fn);
-        let replace_pack = args.get("replace_pack").and_then(|v| v.as_bool()).unwrap_or(false);
+        let replace_pack = args
+            .get("replace_pack")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         let existing = if !replace_pack && zip_path.is_file() {
             fs::read(&zip_path).ok()
         } else {
             None
         };
 
-        let (zip_bytes, report) =
-            crate::resource_pack::paint_ai_resource_pack_zip(args, existing.as_deref(), mc_version)?;
+        let (zip_bytes, report) = crate::resource_pack::paint_ai_resource_pack_zip(
+            args,
+            existing.as_deref(),
+            mc_version,
+        )?;
         let info = self.apply_resource_pack_bytes(&zip_bytes, &report.pack_filename)?;
         let saved_path = self
             .resourcepacks_dir
@@ -1126,12 +1232,18 @@ impl ModRegistry {
             self.active_resource_pack = None;
             let _ = fs::remove_file(&marker);
             self.rebuild_packed_atlas();
-            crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
+            crate::gpu::reload_gpu_atlas(
+                &self.atlas_rgba,
+                self.grid_cols,
+                self.tile_px,
+                self.atlas_px,
+            );
             return Ok(None);
         }
         let safe_fn = crate::resource_pack::sanitize_rp_filename(clean);
         let zp = self.resourcepacks_dir.join(&safe_fn);
-        let bytes = fs::read(&zp).map_err(|e| format!("未找到已保存的资源包 {}: {}", safe_fn, e))?;
+        let bytes =
+            fs::read(&zp).map_err(|e| format!("未找到已保存的资源包 {}: {}", safe_fn, e))?;
         let max_tpx = self.max_safe_tile_px();
         let overlay = crate::resource_pack::parse_resource_pack_zip(
             &bytes,
@@ -1144,7 +1256,12 @@ impl ModRegistry {
         let _ = fs::write(&marker, &safe_fn);
         self.active_resource_pack = Some(overlay);
         self.rebuild_packed_atlas();
-        crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
+        crate::gpu::reload_gpu_atlas(
+            &self.atlas_rgba,
+            self.grid_cols,
+            self.tile_px,
+            self.atlas_px,
+        );
         Ok(Some(info))
     }
 
@@ -1187,7 +1304,11 @@ impl ModRegistry {
                 .collect();
             entries.sort();
             for p in entries {
-                let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
+                let fname = p
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_string();
                 let size_kb = fs::metadata(&p).map(|m| m.len() / 1024).unwrap_or(0);
                 let is_active = !active_fn.is_empty() && active_fn.eq_ignore_ascii_case(&fname);
                 saved.push(json!({
@@ -1209,7 +1330,11 @@ impl ModRegistry {
     }
 
     /// Import a mod `.jar` from raw bytes (persisting to `<root>/mods/<filename>` so it survives restarts!).
-    pub fn import_jar_bytes(&mut self, bytes: &[u8], raw_filename: &str) -> Result<ModImportReport, String> {
+    pub fn import_jar_bytes(
+        &mut self,
+        bytes: &[u8],
+        raw_filename: &str,
+    ) -> Result<ModImportReport, String> {
         let t0 = std::time::Instant::now();
         let safe_fn = sanitize_jar_filename(raw_filename);
         let (mod_info, blocks_added, textures_added, custom_3d_models, sample_blocks) =
@@ -1225,7 +1350,12 @@ impl ModRegistry {
         self.mod_cache_hit = false;
 
         self.rebuild_packed_atlas();
-        crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
+        crate::gpu::reload_gpu_atlas(
+            &self.atlas_rgba,
+            self.grid_cols,
+            self.tile_px,
+            self.atlas_px,
+        );
 
         Ok(ModImportReport {
             mod_info,
@@ -1247,7 +1377,10 @@ impl ModRegistry {
     ///
     /// Arbitrary filesystem paths, traversal (`..`), path separators, symlinks, and non-archive extensions
     /// are unconditionally rejected via `crate::io_guard::resolve_confined_existing_file`.
-    pub fn import_from_local_path(&mut self, raw_path: &str) -> Result<Vec<ModImportReport>, String> {
+    pub fn import_from_local_path(
+        &mut self,
+        raw_path: &str,
+    ) -> Result<Vec<ModImportReport>, String> {
         let clean = raw_path.trim().trim_matches('"').trim_matches('\'').trim();
         if clean.is_empty() {
             return Err("路径不能为空".into());
@@ -1269,12 +1402,17 @@ impl ModRegistry {
                 .collect();
             names.sort();
             if names.is_empty() {
-                return Err(format!("mods/ 目录下未找到任何 .jar/.zip 模组文件: {}", self.mods_dir.display()));
+                return Err(format!(
+                    "mods/ 目录下未找到任何 .jar/.zip 模组文件: {}",
+                    self.mods_dir.display()
+                ));
             }
             let mut reports = Vec::new();
             let mut any_ok = false;
             for fname in names {
-                let Ok(resolved) = crate::io_guard::resolve_confined_existing_file(&self.mods_dir, &fname) else {
+                let Ok(resolved) =
+                    crate::io_guard::resolve_confined_existing_file(&self.mods_dir, &fname)
+                else {
                     continue;
                 };
                 if let Ok(bytes) = crate::io_guard::read_file_bounded(
@@ -1284,8 +1422,13 @@ impl ModRegistry {
                 ) {
                     let safe_fn = sanitize_jar_filename(&fname);
                     let t0 = std::time::Instant::now();
-                    if let Ok((mod_info, blocks_added, textures_added, custom_3d_models, sample_blocks)) =
-                        self.ingest_jar_internal(&bytes, &safe_fn)
+                    if let Ok((
+                        mod_info,
+                        blocks_added,
+                        textures_added,
+                        custom_3d_models,
+                        sample_blocks,
+                    )) = self.ingest_jar_internal(&bytes, &safe_fn)
                     {
                         any_ok = true;
                         reports.push(ModImportReport {
@@ -1314,7 +1457,12 @@ impl ModRegistry {
             self.save_mod_disk_cache(&jar_fps);
             self.mod_cache_hit = false;
             self.rebuild_packed_atlas();
-            crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
+            crate::gpu::reload_gpu_atlas(
+                &self.atlas_rgba,
+                self.grid_cols,
+                self.tile_px,
+                self.atlas_px,
+            );
             for r in &mut reports {
                 r.atlas_grid_cols = self.grid_cols;
                 r.atlas_px = self.atlas_px;
@@ -1339,10 +1487,17 @@ impl ModRegistry {
             .map(|e| matches!(e.to_ascii_lowercase().as_str(), "jar" | "zip"))
             .unwrap_or(false);
         if !is_archive {
-            return Err(format!("仅允许导入 .jar 或 .zip 模组文件，已拒绝: {}", clean));
+            return Err(format!(
+                "仅允许导入 .jar 或 .zip 模组文件，已拒绝: {}",
+                clean
+            ));
         }
-        let bytes = crate::io_guard::read_file_bounded(&resolved, crate::io_guard::MAX_MOD_JAR_BYTES, "mod jar")
-            .map_err(|e| format!("无法读取模组文件 {}: {}", clean, e))?;
+        let bytes = crate::io_guard::read_file_bounded(
+            &resolved,
+            crate::io_guard::MAX_MOD_JAR_BYTES,
+            "mod jar",
+        )
+        .map_err(|e| format!("无法读取模组文件 {}: {}", clean, e))?;
         let fname = resolved
             .file_name()
             .and_then(|s| s.to_str())
@@ -1374,7 +1529,10 @@ impl ModRegistry {
             .map(|e| matches!(e.to_ascii_lowercase().as_str(), "zip" | "jar"))
             .unwrap_or(false);
         if !is_archive {
-            return Err(format!("仅允许加载 .zip 或 .jar 资源包文件，已拒绝: {}", clean));
+            return Err(format!(
+                "仅允许加载 .zip 或 .jar 资源包文件，已拒绝: {}",
+                clean
+            ));
         }
         let bytes = crate::io_guard::read_file_bounded(
             &resolved,
@@ -1419,7 +1577,8 @@ impl ModRegistry {
 
         let jar_fps = Self::collect_mod_jar_fingerprints(&self.mods_dir);
         for fp in &jar_fps {
-            if let Ok(resolved) = crate::io_guard::resolve_confined_existing_file(&self.mods_dir, &fp.filename)
+            if let Ok(resolved) =
+                crate::io_guard::resolve_confined_existing_file(&self.mods_dir, &fp.filename)
                 && let Ok(bytes) = crate::io_guard::read_file_bounded(
                     &resolved,
                     crate::io_guard::MAX_MOD_JAR_BYTES,
@@ -1434,7 +1593,12 @@ impl ModRegistry {
             let _ = self.ingest_custom_head_tiles_internal(def);
         }
         self.rebuild_packed_atlas();
-        crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
+        crate::gpu::reload_gpu_atlas(
+            &self.atlas_rgba,
+            self.grid_cols,
+            self.tile_px,
+            self.atlas_px,
+        );
         Ok(true)
     }
 
@@ -1483,34 +1647,38 @@ impl ModRegistry {
                     4 * 1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                )
-                    && let Ok(v) = serde_json::from_str::<Value>(&s) {
-                        loaders_seen.insert("fabric".into());
-                        if loader == "resource" {
-                            loader = "fabric".into();
-                        }
-                        if mod_id.is_none()
-                            && let Some(id) = v.get("id").and_then(|x| x.as_str()) {
-                                mod_id = Some(id.to_lowercase());
-                            }
-                        if mod_name.is_none()
-                            && let Some(nm) = v.get("name").and_then(|x| x.as_str()) {
-                                mod_name = Some(nm.to_string());
-                            }
-                        if mod_ver.is_none()
-                            && let Some(vr) = v.get("version").and_then(|x| x.as_str()) {
-                                mod_ver = Some(vr.to_string());
-                            }
-                        if mc_ver_range.is_empty()
-                            && let Some(dep_mc) = v.get("depends").and_then(|d| d.get("minecraft")) {
-                                if let Some(ms) = dep_mc.as_str() {
-                                    mc_ver_range = ms.to_string();
-                                } else if let Some(arr) = dep_mc.as_array() {
-                                    let joined: Vec<&str> = arr.iter().filter_map(|x| x.as_str()).collect();
-                                    mc_ver_range = joined.join(" ");
-                                }
-                            }
+                ) && let Ok(v) = serde_json::from_str::<Value>(&s)
+                {
+                    loaders_seen.insert("fabric".into());
+                    if loader == "resource" {
+                        loader = "fabric".into();
                     }
+                    if mod_id.is_none()
+                        && let Some(id) = v.get("id").and_then(|x| x.as_str())
+                    {
+                        mod_id = Some(id.to_lowercase());
+                    }
+                    if mod_name.is_none()
+                        && let Some(nm) = v.get("name").and_then(|x| x.as_str())
+                    {
+                        mod_name = Some(nm.to_string());
+                    }
+                    if mod_ver.is_none()
+                        && let Some(vr) = v.get("version").and_then(|x| x.as_str())
+                    {
+                        mod_ver = Some(vr.to_string());
+                    }
+                    if mc_ver_range.is_empty()
+                        && let Some(dep_mc) = v.get("depends").and_then(|d| d.get("minecraft"))
+                    {
+                        if let Some(ms) = dep_mc.as_str() {
+                            mc_ver_range = ms.to_string();
+                        } else if let Some(arr) = dep_mc.as_array() {
+                            let joined: Vec<&str> = arr.iter().filter_map(|x| x.as_str()).collect();
+                            mc_ver_range = joined.join(" ");
+                        }
+                    }
+                }
                 continue;
             }
             if name == "quilt.mod.json" {
@@ -1519,28 +1687,34 @@ impl ModRegistry {
                     4 * 1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                )
-                    && let Ok(v) = serde_json::from_str::<Value>(&s) {
-                        loaders_seen.insert("quilt".into());
-                        if loader == "resource" {
-                            loader = "quilt".into();
+                ) && let Ok(v) = serde_json::from_str::<Value>(&s)
+                {
+                    loaders_seen.insert("quilt".into());
+                    if loader == "resource" {
+                        loader = "quilt".into();
+                    }
+                    if let Some(ql) = v.get("quilt_loader") {
+                        if mod_id.is_none() {
+                            mod_id = ql
+                                .get("id")
+                                .and_then(|x| x.as_str())
+                                .map(|x| x.to_lowercase());
                         }
-                        if let Some(ql) = v.get("quilt_loader") {
-                            if mod_id.is_none() {
-                                mod_id = ql.get("id").and_then(|x| x.as_str()).map(|x| x.to_lowercase());
-                            }
-                            if mod_ver.is_none() {
-                                mod_ver = ql.get("version").and_then(|x| x.as_str()).map(|x| x.to_string());
-                            }
-                            if mod_name.is_none() {
-                                mod_name = ql
-                                    .get("metadata")
-                                    .and_then(|m| m.get("name"))
-                                    .and_then(|x| x.as_str())
-                                    .map(|x| x.to_string());
-                            }
+                        if mod_ver.is_none() {
+                            mod_ver = ql
+                                .get("version")
+                                .and_then(|x| x.as_str())
+                                .map(|x| x.to_string());
+                        }
+                        if mod_name.is_none() {
+                            mod_name = ql
+                                .get("metadata")
+                                .and_then(|m| m.get("name"))
+                                .and_then(|x| x.as_str())
+                                .map(|x| x.to_string());
                         }
                     }
+                }
                 continue;
             }
             if name == "META-INF/neoforge.mods.toml" || name == "META-INF/mods.toml" {
@@ -1555,18 +1729,27 @@ impl ModRegistry {
                     if loader == "resource" || ld == "neoforge" {
                         loader = ld;
                     }
-                    if mod_id.is_none() && id.is_some() { mod_id = id.map(|x| x.to_lowercase()); }
-                    if mod_name.is_none() && nm.is_some() { mod_name = nm; }
-                    if mod_ver.is_none() && vr.is_some() { mod_ver = vr; }
+                    if mod_id.is_none() && id.is_some() {
+                        mod_id = id.map(|x| x.to_lowercase());
+                    }
+                    if mod_name.is_none() && nm.is_some() {
+                        mod_name = nm;
+                    }
+                    if mod_ver.is_none() && vr.is_some() {
+                        mod_ver = vr;
+                    }
                     if mc_ver_range.is_empty()
-                        && let Some(r) = mcr {
-                            mc_ver_range = r;
-                        }
+                        && let Some(r) = mcr
+                    {
+                        mc_ver_range = r;
+                    }
                 }
                 continue;
             }
             // Capture small Jar-in-Jar candidates (Forge/NeoForge/Fabric multiloader wrappers) just in case top-level has 0 blockstates
-            if (name.starts_with("META-INF/jars/") || name.starts_with("META-INF/jarjar/")) && name.ends_with(".jar") {
+            if (name.starts_with("META-INF/jars/") || name.starts_with("META-INF/jarjar/"))
+                && name.ends_with(".jar")
+            {
                 if let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
                     &mut file,
                     crate::io_guard::MAX_ZIP_ENTRY_BYTES,
@@ -1579,7 +1762,10 @@ impl ModRegistry {
             }
 
             // 2. Standard Minecraft data tags (`data/<ns>/tags/block(s)/<tag>.json`)
-            if name.starts_with("data/") && name.ends_with(".json") && (name.contains("/tags/block/") || name.contains("/tags/blocks/")) {
+            if name.starts_with("data/")
+                && name.ends_with(".json")
+                && (name.contains("/tags/block/") || name.contains("/tags/blocks/"))
+            {
                 let tag_name = Path::new(&name)
                     .file_stem()
                     .and_then(|s| s.to_str())
@@ -1592,18 +1778,25 @@ impl ModRegistry {
                         &mut zip_total_bytes,
                         crate::io_guard::MAX_ZIP_TOTAL_BYTES,
                     )
-                        && let Ok(v) = serde_json::from_str::<Value>(&s)
-                            && let Some(arr) = v.get("values").and_then(|x| x.as_array()) {
-                                for item in arr {
-                                    let id_s = item
-                                        .as_str()
-                                        .or_else(|| item.get("id").and_then(|x| x.as_str()))
-                                        .unwrap_or("");
-                                    if id_s.contains(':') && !id_s.starts_with('#') && !id_s.starts_with("minecraft:") {
-                                        block_tags.entry(id_s.to_lowercase()).or_default().insert(tag_name.clone());
-                                    }
-                                }
-                            }
+                    && let Ok(v) = serde_json::from_str::<Value>(&s)
+                    && let Some(arr) = v.get("values").and_then(|x| x.as_array())
+                {
+                    for item in arr {
+                        let id_s = item
+                            .as_str()
+                            .or_else(|| item.get("id").and_then(|x| x.as_str()))
+                            .unwrap_or("");
+                        if id_s.contains(':')
+                            && !id_s.starts_with('#')
+                            && !id_s.starts_with("minecraft:")
+                        {
+                            block_tags
+                                .entry(id_s.to_lowercase())
+                                .or_default()
+                                .insert(tag_name.clone());
+                        }
+                    }
+                }
                 continue;
             }
 
@@ -1628,20 +1821,27 @@ impl ModRegistry {
                     16 * 1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                )
-                    && let Ok(map) = serde_json::from_str::<HashMap<String, Value>>(&s) {
-                        let dst = if sub.ends_with("zh_cn.json") { &mut lang_zh } else { &mut lang_en };
-                        for (k, v) in map {
-                            if let Some(st) = v.as_str() {
-                                dst.insert(k, st.to_string());
-                            }
+                ) && let Ok(map) = serde_json::from_str::<HashMap<String, Value>>(&s)
+                {
+                    let dst = if sub.ends_with("zh_cn.json") {
+                        &mut lang_zh
+                    } else {
+                        &mut lang_en
+                    };
+                    for (k, v) in map {
+                        if let Some(st) = v.as_str() {
+                            dst.insert(k, st.to_string());
                         }
                     }
+                }
                 continue;
             }
 
             // 4. Blockstates (`assets/<ns>/blockstates/<block>.json`)
-            if let Some(bs_rel) = sub.strip_prefix("blockstates/").and_then(|s| s.strip_suffix(".json")) {
+            if let Some(bs_rel) = sub
+                .strip_prefix("blockstates/")
+                .and_then(|s| s.strip_suffix(".json"))
+            {
                 if let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
                     &mut file,
                     4 * 1024 * 1024,
@@ -1655,32 +1855,45 @@ impl ModRegistry {
             }
 
             // 5. Block models (`assets/<ns>/models/<path>.json`)
-            if let Some(m_rel) = sub.strip_prefix("models/").and_then(|s| s.strip_suffix(".json")) {
+            if let Some(m_rel) = sub
+                .strip_prefix("models/")
+                .and_then(|s| s.strip_suffix(".json"))
+            {
                 if let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
                     &mut file,
                     4 * 1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                )
-                    && let Ok(v) = serde_json::from_str::<Value>(&s) {
-                        model_files.insert(format!("{}:{}", ns.to_lowercase(), m_rel.to_lowercase()), v);
-                    }
+                ) && let Ok(v) = serde_json::from_str::<Value>(&s)
+                {
+                    model_files
+                        .insert(format!("{}:{}", ns.to_lowercase(), m_rel.to_lowercase()), v);
+                }
                 continue;
             }
 
             // 6. Block, item & custom-model PNG textures (`assets/<ns>/textures/<path>.png` + `.png.mcmeta`)
-            if let Some(m_rel) = sub.strip_prefix("textures/").and_then(|s| s.strip_suffix(".png.mcmeta")) {
+            if let Some(m_rel) = sub
+                .strip_prefix("textures/")
+                .and_then(|s| s.strip_suffix(".png.mcmeta"))
+            {
                 if let Ok(mbuf) = crate::io_guard::read_zip_entry_bounded(
                     &mut file,
                     1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
                 ) {
-                    tex_mcmeta.insert(format!("{}:{}", ns.to_lowercase(), m_rel.to_lowercase()), mbuf);
+                    tex_mcmeta.insert(
+                        format!("{}:{}", ns.to_lowercase(), m_rel.to_lowercase()),
+                        mbuf,
+                    );
                 }
                 continue;
             }
-            if let Some(t_rel) = sub.strip_prefix("textures/").and_then(|s| s.strip_suffix(".png")) {
+            if let Some(t_rel) = sub
+                .strip_prefix("textures/")
+                .and_then(|s| s.strip_suffix(".png"))
+            {
                 let low = t_rel.to_lowercase();
                 let skip = low.starts_with("gui/")
                     || low.starts_with("font/")
@@ -1697,49 +1910,61 @@ impl ModRegistry {
                         8 * 1024 * 1024,
                         &mut zip_total_bytes,
                         crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                    ) {
-                        tex_files.insert(format!("{}:{}", ns.to_lowercase(), low), buf);
-                    }
+                    )
+                {
+                    tex_files.insert(format!("{}:{}", ns.to_lowercase(), low), buf);
+                }
                 continue;
             }
 
             // 7. Custom descriptor JSONs (e.g. Decocraft `lighting.json`, `medieval.json`, `shops.json`, `beds.json`)
-            if !sub.contains('/') && sub.ends_with(".json") && sub != "groups.json" && sub != "bbs.json" && sub != "sounds.json"
+            if !sub.contains('/')
+                && sub.ends_with(".json")
+                && sub != "groups.json"
+                && sub != "bbs.json"
+                && sub != "sounds.json"
                 && let Ok(s) = crate::io_guard::read_zip_entry_string_bounded(
                     &mut file,
                     8 * 1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
                 )
-                    && let Ok(v) = serde_json::from_str::<Value>(&s)
-                        && let Some(arr) = v.get("models").and_then(|x| x.as_array()) {
-                            let file_cat = sub.trim_end_matches(".json").to_lowercase();
-                            for item in arr {
-                                let ref_name = item
-                                    .get("decoref")
-                                    .or_else(|| item.get("model"))
-                                    .and_then(|x| x.as_str())
-                                    .unwrap_or("")
-                                    .to_lowercase();
-                                if ref_name.is_empty() {
-                                    continue;
-                                }
-                                let full_id = format!("{}:{}", ns.to_lowercase(), ref_name);
-                                let tabs = item.get("tabs").and_then(|x| x.as_str()).unwrap_or(&file_cat);
-                                for tab in tabs.split([',', ' ']).filter(|x| !x.is_empty()) {
-                                    block_tags.entry(full_id.clone()).or_default().insert(tab.to_lowercase());
-                                }
-                                if item
-                                    .get("script")
-                                    .and_then(|sc| sc.get("light"))
-                                    .and_then(|l| l.as_i64())
-                                    .unwrap_or(0)
-                                    > 0
-                                {
-                                    block_emissive_hint.insert(full_id);
-                                }
-                            }
-                        }
+                && let Ok(v) = serde_json::from_str::<Value>(&s)
+                && let Some(arr) = v.get("models").and_then(|x| x.as_array())
+            {
+                let file_cat = sub.trim_end_matches(".json").to_lowercase();
+                for item in arr {
+                    let ref_name = item
+                        .get("decoref")
+                        .or_else(|| item.get("model"))
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_lowercase();
+                    if ref_name.is_empty() {
+                        continue;
+                    }
+                    let full_id = format!("{}:{}", ns.to_lowercase(), ref_name);
+                    let tabs = item
+                        .get("tabs")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or(&file_cat);
+                    for tab in tabs.split([',', ' ']).filter(|x| !x.is_empty()) {
+                        block_tags
+                            .entry(full_id.clone())
+                            .or_default()
+                            .insert(tab.to_lowercase());
+                    }
+                    if item
+                        .get("script")
+                        .and_then(|sc| sc.get("light"))
+                        .and_then(|l| l.as_i64())
+                        .unwrap_or(0)
+                        > 0
+                    {
+                        block_emissive_hint.insert(full_id);
+                    }
+                }
+            }
         }
 
         if blockstate_files.is_empty() {
@@ -1784,7 +2009,14 @@ impl ModRegistry {
             unsupported_syntax_notes: Vec<String>,
         }
 
-        type ResolvedModelTex = (Option<String>, Option<String>, Option<String>, Vec<String>, bool, Option<String>);
+        type ResolvedModelTex = (
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Vec<String>,
+            bool,
+            Option<String>,
+        );
         let resolve_model_tex = |start_ns: &str, start_path: &str| -> ResolvedModelTex {
             let mut merged: HashMap<String, String> = HashMap::new();
             let mut parents: Vec<String> = Vec::new();
@@ -1803,10 +2035,13 @@ impl ModRegistry {
                     if ldr.contains("composite") {
                         if let Some(children) = mval.get("children").and_then(|x| x.as_object()) {
                             for child in children.values() {
-                                if let Some(txs) = child.get("textures").and_then(|x| x.as_object()) {
+                                if let Some(txs) = child.get("textures").and_then(|x| x.as_object())
+                                {
                                     for (k, v) in txs {
                                         if let Some(vs) = v.as_str() {
-                                            merged.entry(k.clone()).or_insert_with(|| vs.to_string());
+                                            merged
+                                                .entry(k.clone())
+                                                .or_insert_with(|| vs.to_string());
                                         }
                                     }
                                 }
@@ -1814,16 +2049,19 @@ impl ModRegistry {
                         }
                     } else {
                         custom_loader = true;
-                        if !ldr.eq_ignore_ascii_case("minecraft:elements") && unsupported_loader.is_none() {
+                        if !ldr.eq_ignore_ascii_case("minecraft:elements")
+                            && unsupported_loader.is_none()
+                        {
                             unsupported_loader = Some(ldr.to_string());
                         }
                     }
                 }
                 if material_ref.is_none()
-                    && let Some(mat) = mval.get("material").and_then(|x| x.as_str()) {
-                        let (mns, mp) = normalize_res_loc(mat, start_ns);
-                        material_ref = Some(format!("{}:{}", mns, mp));
-                    }
+                    && let Some(mat) = mval.get("material").and_then(|x| x.as_str())
+                {
+                    let (mns, mp) = normalize_res_loc(mat, start_ns);
+                    material_ref = Some(format!("{}:{}", mns, mp));
+                }
                 if let Some(txs) = mval.get("textures").and_then(|x| x.as_object()) {
                     for (k, v) in txs {
                         if let Some(vs) = v.as_str() {
@@ -1864,7 +2102,14 @@ impl ModRegistry {
             if custom_loader {
                 // For Decocraft / custom 3D prop loaders, `"material"` holds the real texture (NOT dummy texture0=dirt!)
                 if let Some(mref) = material_ref {
-                    return (Some(mref.clone()), Some(mref.clone()), Some(mref), parents, true, unsupported_loader);
+                    return (
+                        Some(mref.clone()),
+                        Some(mref.clone()),
+                        Some(mref),
+                        parents,
+                        true,
+                        unsupported_loader,
+                    );
                 }
             }
 
@@ -1876,16 +2121,26 @@ impl ModRegistry {
                 }
                 for k in merged.keys() {
                     if k != "particle"
-                        && let Some(r) = deref(k) {
-                            return Some(r);
-                        }
+                        && let Some(r) = deref(k)
+                    {
+                        return Some(r);
+                    }
                 }
                 deref("particle")
             };
 
-            let top = pick(&["top", "end", "up", "all", "wall", "texture", "planks", "wool", "log", "cross", "plant"]);
-            let side = pick(&["side", "front", "north", "all", "wall", "texture", "planks", "wool", "log", "cross", "plant"]);
-            let bot = pick(&["bottom", "end", "down", "top", "all", "wall", "texture", "planks", "wool", "log", "cross", "plant"]);
+            let top = pick(&[
+                "top", "end", "up", "all", "wall", "texture", "planks", "wool", "log", "cross",
+                "plant",
+            ]);
+            let side = pick(&[
+                "side", "front", "north", "all", "wall", "texture", "planks", "wool", "log",
+                "cross", "plant",
+            ]);
+            let bot = pick(&[
+                "bottom", "end", "down", "top", "all", "wall", "texture", "planks", "wool", "log",
+                "cross", "plant",
+            ]);
             (top, side, bot, parents, custom_loader, unsupported_loader)
         };
 
@@ -1897,7 +2152,8 @@ impl ModRegistry {
                 let bs_val = serde_json::from_slice::<Value>(bs_bytes).ok();
                 if let Some(ref bv) = bs_val {
                     if bv.get("variants").is_none() && bv.get("multipart").is_none() {
-                        unsupported_syntax_notes.push(format!("{} (unsupported blockstate schema)", full_id));
+                        unsupported_syntax_notes
+                            .push(format!("{} (unsupported blockstate schema)", full_id));
                     }
                 } else {
                     unsupported_syntax_notes.push(format!("{} (invalid blockstate JSON)", full_id));
@@ -1913,15 +2169,18 @@ impl ModRegistry {
                     Some(plan) => plan
                         .model_locs
                         .iter()
-                        .map(|(mns, mp)| crate::mod_models::resolve_raw_model(mns, mp, &model_files))
+                        .map(|(mns, mp)| {
+                            crate::mod_models::resolve_raw_model(mns, mp, &model_files)
+                        })
                         .collect(),
                     None => Vec::new(),
                 };
 
-                let (mut top_t, mut side_t, mut bot_t, parents, custom_3d, unsupported_loader) = match model_ref {
-                    Some((mns, mp)) => resolve_model_tex(&mns, &mp),
-                    None => (None, None, None, Vec::new(), false, None),
-                };
+                let (mut top_t, mut side_t, mut bot_t, parents, custom_3d, unsupported_loader) =
+                    match model_ref {
+                        Some((mns, mp)) => resolve_model_tex(&mns, &mp),
+                        None => (None, None, None, Vec::new(), false, None),
+                    };
                 if let Some(ldr) = unsupported_loader {
                     unsupported_syntax_notes.push(format!("{} (loader: {})", full_id, ldr));
                 }
@@ -2007,7 +2266,10 @@ impl ModRegistry {
         let mut needed_tex: BTreeMap<String, bool> = BTreeMap::new(); // tex_key -> is_icon
         for p in &plans {
             for tk in [&p.top_tex, &p.side_tex, &p.bot_tex].into_iter().flatten() {
-                if !tk.starts_with("minecraft:") && !self.tex_key_to_tile.contains_key(tk) && tex_files.contains_key(tk) {
+                if !tk.starts_with("minecraft:")
+                    && !self.tex_key_to_tile.contains_key(tk)
+                    && tex_files.contains_key(tk)
+                {
                     needed_tex.entry(tk.clone()).or_insert(p.is_icon_tex);
                 }
             }
@@ -2031,19 +2293,29 @@ impl ModRegistry {
                 let raw = tex_files.get(tk)?;
                 let mc_bytes = tex_mcmeta.get(tk).map(|v| v.as_slice());
                 let has_mcmeta = mc_bytes.is_some();
-                let (tile, rgb, cutout, semi_trans, hi_res) = decode_mod_png_tile(raw, *is_icon, has_mcmeta)?;
+                let (tile, rgb, cutout, semi_trans, hi_res) =
+                    decode_mod_png_tile(raw, *is_icon, has_mcmeta)?;
                 let anim_strip = if !*is_icon {
                     crate::anim_tex::parse_mcmeta_strip(raw, mc_bytes, 16, tk)
                 } else {
                     None
                 };
-                Some((tk.clone(), tile, rgb, cutout, semi_trans, hi_res, anim_strip))
+                Some((
+                    tk.clone(),
+                    tile,
+                    rgb,
+                    cutout,
+                    semi_trans,
+                    hi_res,
+                    anim_strip,
+                ))
             })
             .collect();
 
         // Phase C: Append decoded tiles deterministically to `self.tiles` (preserving all vanilla indices 0..base!)
         let mut textures_added = 0usize;
-        let mut decoded_meta: HashMap<String, (u16, [u8; 3], bool, bool)> = HashMap::with_capacity(decoded.len());
+        let mut decoded_meta: HashMap<String, (u16, [u8; 3], bool, bool)> =
+            HashMap::with_capacity(decoded.len());
         let mut hi_res_imgs: HashMap<String, image::RgbaImage> = HashMap::new();
         for (tk, tile, rgb, cutout, semi_trans, hi_res, anim_strip) in decoded {
             if self.tiles.len() >= 65_530 {
@@ -2074,28 +2346,43 @@ impl ModRegistry {
             tile_rgb_cache.insert(tidx, rgb);
         }
 
-        let resolve_vanilla_tex = |vanilla_tiles: &HashMap<String, (u16, u16, u16, [u8; 3])>, mc_rest: &str| -> Option<(u16, [u8; 3], bool, bool)> {
+        let resolve_vanilla_tex = |vanilla_tiles: &HashMap<String, (u16, u16, u16, [u8; 3])>,
+                                   mc_rest: &str|
+         -> Option<(u16, [u8; 3], bool, bool)> {
             let short = mc_rest
                 .strip_prefix("block/")
                 .or_else(|| mc_rest.strip_prefix("blocks/"))
                 .unwrap_or(mc_rest);
-            let is_semi = short.contains("glass") || short.contains("ice") || short.contains("water");
-            let is_cut = short.contains("leaves") || short.contains("bars") || short.contains("grate") || short.contains("vine") || short.contains("flower") || short.contains("sapling");
+            let is_semi =
+                short.contains("glass") || short.contains("ice") || short.contains("water");
+            let is_cut = short.contains("leaves")
+                || short.contains("bars")
+                || short.contains("grate")
+                || short.contains("vine")
+                || short.contains("flower")
+                || short.contains("sapling");
             if let Some(&(t, s, _, rgb)) = vanilla_tiles.get(short) {
                 return Some((s.max(t), rgb, is_cut, is_semi));
             }
-            if let Some(stem) = short.strip_suffix("_top").or_else(|| short.strip_suffix("_end"))
-                && let Some(&(t, _, _, rgb)) = vanilla_tiles.get(stem) {
-                    return Some((t, rgb, is_cut, is_semi));
-                }
+            if let Some(stem) = short
+                .strip_suffix("_top")
+                .or_else(|| short.strip_suffix("_end"))
+                && let Some(&(t, _, _, rgb)) = vanilla_tiles.get(stem)
+            {
+                return Some((t, rgb, is_cut, is_semi));
+            }
             if let Some(stem) = short.strip_suffix("_bottom")
-                && let Some(&(_, _, b, rgb)) = vanilla_tiles.get(stem) {
-                    return Some((b, rgb, is_cut, is_semi));
-                }
-            if let Some(stem) = short.strip_suffix("_side").or_else(|| short.strip_suffix("_front"))
-                && let Some(&(_, s, _, rgb)) = vanilla_tiles.get(stem) {
-                    return Some((s, rgb, is_cut, is_semi));
-                }
+                && let Some(&(_, _, b, rgb)) = vanilla_tiles.get(stem)
+            {
+                return Some((b, rgb, is_cut, is_semi));
+            }
+            if let Some(stem) = short
+                .strip_suffix("_side")
+                .or_else(|| short.strip_suffix("_front"))
+                && let Some(&(_, s, _, rgb)) = vanilla_tiles.get(stem)
+            {
+                return Some((s, rgb, is_cut, is_semi));
+            }
             None
         };
 
@@ -2122,21 +2409,36 @@ impl ModRegistry {
                         return (tidx, rgb, cutout, semi, false);
                     }
                     if let Some(&tidx) = tex_map.get(tk) {
-                        let rgb = tile_rgb_cache.get(&tidx).copied().unwrap_or([150, 150, 150]);
+                        let rgb = tile_rgb_cache
+                            .get(&tidx)
+                            .copied()
+                            .unwrap_or([150, 150, 150]);
                         return (tidx, rgb, false, false, false);
                     }
                     if let Some(mc_rest) = tk.strip_prefix("minecraft:")
-                        && let Some((t, rgb, cut, semi)) = resolve_vanilla_tex(vanilla_tiles, mc_rest) {
-                            return (t, rgb, cut, semi, false);
-                        }
+                        && let Some((t, rgb, cut, semi)) =
+                            resolve_vanilla_tex(vanilla_tiles, mc_rest)
+                    {
+                        return (t, rgb, cut, semi, false);
+                    }
                 }
                 (fallback_tile.1, fallback_tile.3, false, false, true)
             };
 
-            let (top_tile, _, top_cut, top_semi, top_fb) = resolve_single(&p.top_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
-            let (side_tile, rgb, side_cut, side_semi, side_fb) = resolve_single(&p.side_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
-            let (bottom_tile, _, bot_cut, bot_semi, bot_fb) = resolve_single(&p.bot_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
-            for (tref, is_fb) in [(&p.top_tex, top_fb), (&p.side_tex, side_fb), (&p.bot_tex, bot_fb)] {
+            let (top_tile, _, top_cut, top_semi, top_fb) =
+                resolve_single(&p.top_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
+            let (side_tile, rgb, side_cut, side_semi, side_fb) = resolve_single(
+                &p.side_tex,
+                &self.tex_key_to_tile,
+                &self.vanilla_block_tiles,
+            );
+            let (bottom_tile, _, bot_cut, bot_semi, bot_fb) =
+                resolve_single(&p.bot_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
+            for (tref, is_fb) in [
+                (&p.top_tex, top_fb),
+                (&p.side_tex, side_fb),
+                (&p.bot_tex, bot_fb),
+            ] {
                 if is_fb && let Some(tk) = tref {
                     self.mod_diagnostics.push_missing_tex(tk.clone());
                 }
@@ -2149,20 +2451,27 @@ impl ModRegistry {
             let mut any_semi_trans = top_semi || side_semi || bot_semi;
 
             // Compile full 3D model definitions (`elements[]`, `variants` + `multipart`, `x/y` rotations, hi-res UV cropping!)
-            let model_def: Option<Arc<crate::mod_models::ModBlockModelDef>> = if let Some(bs_plan) = p.bs_plan {
-                let mut compiled_models: Vec<crate::mod_models::CompiledModel> = Vec::with_capacity(p.raw_models.len());
+            let model_def: Option<Arc<crate::mod_models::ModBlockModelDef>> = if let Some(bs_plan) =
+                p.bs_plan
+            {
+                let mut compiled_models: Vec<crate::mod_models::CompiledModel> =
+                    Vec::with_capacity(p.raw_models.len());
                 let mut any_valid_model = false;
                 for rm_opt in &p.raw_models {
                     if let Some(rm) = rm_opt {
                         any_valid_model = true;
                         let mut c_els = Vec::with_capacity(rm.elements.len());
                         for el in &rm.elements {
-                            let mut c_faces: [Option<crate::mod_models::CompiledFace>; 6] = [None; 6];
+                            let mut c_faces: [Option<crate::mod_models::CompiledFace>; 6] =
+                                [None; 6];
                             for (fi, rf_opt) in el.faces.iter().enumerate() {
                                 let Some(rf) = rf_opt else { continue };
                                 let tk_opt = Some(rf.tex_key.clone());
-                                let (mut tile, _, mut f_cut, mut f_semi, f_fb) =
-                                    resolve_single(&tk_opt, &self.tex_key_to_tile, &self.vanilla_block_tiles);
+                                let (mut tile, _, mut f_cut, mut f_semi, f_fb) = resolve_single(
+                                    &tk_opt,
+                                    &self.tex_key_to_tile,
+                                    &self.vanilla_block_tiles,
+                                );
                                 if f_fb {
                                     self.mod_diagnostics.push_missing_tex(rf.tex_key.clone());
                                 }
@@ -2184,24 +2493,29 @@ impl ModRegistry {
                                             (u_max * 64.0).round() as u16,
                                             (v_max * 64.0).round() as u16,
                                         );
-                                        let cropped_hit = if let Some(&cached) = subtile_cache.get(&qk) {
-                                            Some(cached)
-                                        } else if subtile_crops_added < 4096 && self.tiles.len() < 32_768 {
-                                            if let Some((ctile, c_cut, c_semi)) =
-                                                crop_hi_res_subtile(hi_img, u_min, v_min, u_max, v_max)
+                                        let cropped_hit =
+                                            if let Some(&cached) = subtile_cache.get(&qk) {
+                                                Some(cached)
+                                            } else if subtile_crops_added < 4096
+                                                && self.tiles.len() < 32_768
                                             {
-                                                let nt = self.tiles.len() as u16;
-                                                self.tiles.push(ctile);
-                                                subtile_crops_added += 1;
-                                                textures_added += 1;
-                                                subtile_cache.insert(qk, (nt, c_cut, c_semi));
-                                                Some((nt, c_cut, c_semi))
+                                                if let Some((ctile, c_cut, c_semi)) =
+                                                    crop_hi_res_subtile(
+                                                        hi_img, u_min, v_min, u_max, v_max,
+                                                    )
+                                                {
+                                                    let nt = self.tiles.len() as u16;
+                                                    self.tiles.push(ctile);
+                                                    subtile_crops_added += 1;
+                                                    textures_added += 1;
+                                                    subtile_cache.insert(qk, (nt, c_cut, c_semi));
+                                                    Some((nt, c_cut, c_semi))
+                                                } else {
+                                                    None
+                                                }
                                             } else {
                                                 None
-                                            }
-                                        } else {
-                                            None
-                                        };
+                                            };
                                         if let Some((ct, cc, cs)) = cropped_hit {
                                             tile = ct;
                                             f_cut = cc;
@@ -2246,14 +2560,21 @@ impl ModRegistry {
                     }
                 }
                 if any_valid_model {
-                    let is_mp = matches!(bs_plan.rule, crate::mod_models::BlockstateRule::Multipart(_));
+                    let is_mp = matches!(
+                        bs_plan.rule,
+                        crate::mod_models::BlockstateRule::Multipart(_)
+                    );
                     let has_rot_var = match &bs_plan.rule {
-                        crate::mod_models::BlockstateRule::Variants(v) => v.iter().any(|(_, mr)| mr.rot_x != 0 || mr.rot_y != 0),
+                        crate::mod_models::BlockstateRule::Variants(v) => {
+                            v.iter().any(|(_, mr)| mr.rot_x != 0 || mr.rot_y != 0)
+                        }
                         crate::mod_models::BlockstateRule::Multipart(_) => true,
                     };
                     let has_custom_geometry = is_mp
                         || has_rot_var
-                        || compiled_models.iter().any(|m| !m.elements.is_empty() && !m.is_uniform_full_cube);
+                        || compiled_models
+                            .iter()
+                            .any(|m| !m.elements.is_empty() && !m.is_uniform_full_cube);
                     if has_custom_geometry {
                         let tmp = crate::mod_models::ModBlockModelDef {
                             models: compiled_models,
@@ -2261,7 +2582,13 @@ impl ModRegistry {
                             default_box_count: 0,
                         };
                         let def_boxes = tmp
-                            .bake_for_spec(&p.full_id, &p.properties, false, p.emissive_hint, any_cutout)
+                            .bake_for_spec(
+                                &p.full_id,
+                                &p.properties,
+                                false,
+                                p.emissive_hint,
+                                any_cutout,
+                            )
                             .map(|b| b.boxes.len())
                             .unwrap_or(0);
                         Some(Arc::new(crate::mod_models::ModBlockModelDef {
@@ -2336,11 +2663,13 @@ impl ModRegistry {
         }
 
         // Replace existing LoadedModInfo entry if re-importing same mod_id/filename
-        self.mods.retain(|m| m.mod_id != final_mod_id && m.filename != filename);
+        self.mods
+            .retain(|m| m.mod_id != final_mod_id && m.filename != filename);
         if loaders_seen.is_empty() {
             loaders_seen.insert(loader.clone());
         }
-        let compatible_mc_versions = crate::mc_version::McVersion::match_mod_versions(&mc_ver_range, filename);
+        let compatible_mc_versions =
+            crate::mc_version::McVersion::match_mod_versions(&mc_ver_range, filename);
         let mod_info = LoadedModInfo {
             mod_id: final_mod_id,
             name: final_mod_name,
@@ -2357,7 +2686,13 @@ impl ModRegistry {
         };
         self.mods.push(mod_info.clone());
 
-        Ok((mod_info, blocks_added, textures_added, custom_3d_models, sample_blocks))
+        Ok((
+            mod_info,
+            blocks_added,
+            textures_added,
+            custom_3d_models,
+            sample_blocks,
+        ))
     }
 
     /// Repack all live tiles (`0..tiles.len()`) into a crisp power-of-2 square RGBA atlas + PNG buffer!
@@ -2381,14 +2716,19 @@ impl ModRegistry {
         for (tidx, tile16) in self.tiles.iter().enumerate() {
             let tx = (tidx as u32) % g;
             let ty = (tidx as u32) / g;
-            let rp_hit = self
-                .active_resource_pack
-                .as_ref()
-                .and_then(|rp| rp.tile_overrides.get(&(tidx as u16)).map(|pix| (rp.tile_px, pix)));
+            let rp_hit = self.active_resource_pack.as_ref().and_then(|rp| {
+                rp.tile_overrides
+                    .get(&(tidx as u16))
+                    .map(|pix| (rp.tile_px, pix))
+            });
 
             if let Some((rp_px, pix)) = rp_hit {
                 let scaled_opt = if rp_px != eff_tile_px {
-                    Some(crate::resource_pack::scale_rgba_tile(pix, rp_px, eff_tile_px))
+                    Some(crate::resource_pack::scale_rgba_tile(
+                        pix,
+                        rp_px,
+                        eff_tile_px,
+                    ))
                 } else {
                     None
                 };
@@ -2397,7 +2737,8 @@ impl ModRegistry {
                     let dst_off = (((ty * eff_tile_px + py) * apx + tx * eff_tile_px) * 4) as usize;
                     let src_off = (py as usize) * row_bytes;
                     if dst_off + row_bytes <= rgba.len() && src_off + row_bytes <= src_buf.len() {
-                        rgba[dst_off..dst_off + row_bytes].copy_from_slice(&src_buf[src_off..src_off + row_bytes]);
+                        rgba[dst_off..dst_off + row_bytes]
+                            .copy_from_slice(&src_buf[src_off..src_off + row_bytes]);
                     }
                 }
             } else if eff_tile_px == 16 {
@@ -2457,9 +2798,14 @@ impl ModRegistry {
 
     /// Hot-reload the vanilla base texture atlas from `client_jars/` (or local MC launchers),
     /// updating live WebGL2 & GPU textures in-place without restarting Ouranix!
-    pub fn reload_base_atlas_from_client_jars(&mut self) -> Result<(bool, String, u32, u64), String> {
+    pub fn reload_base_atlas_from_client_jars(
+        &mut self,
+    ) -> Result<(bool, String, u32, u64), String> {
         let _ = fs::create_dir_all(&self.client_jars_dir);
-        let loaded = crate::base_atlas::load_or_synthesize_base_atlas_ex(&self.assets_dir, self.allow_auto_mc_jar);
+        let loaded = crate::base_atlas::load_or_synthesize_base_atlas_ex(
+            &self.assets_dir,
+            self.allow_auto_mc_jar,
+        );
         let base_n = loaded.base_tiles.len();
         self.base_tiles = loaded.base_tiles;
         for i in 0..base_n.min(self.tiles.len()) {
@@ -2469,7 +2815,12 @@ impl ModRegistry {
         self.atlas_is_fallback = loaded.is_procedural_fallback;
         self.base_diagnostics = loaded.diagnostics;
         self.rebuild_packed_atlas();
-        crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
+        crate::gpu::reload_gpu_atlas(
+            &self.atlas_rgba,
+            self.grid_cols,
+            self.tile_px,
+            self.atlas_px,
+        );
         Ok((
             self.atlas_is_fallback,
             self.atlas_source.clone(),
@@ -2535,7 +2886,8 @@ impl ModRegistry {
         };
         let dst = self.client_jars_dir.join(&safe_name);
         crate::projects::write_file_atomic(&dst, bytes, false)?;
-        let (is_fallback, source, grid_cols, atlas_version) = self.reload_base_atlas_from_client_jars()?;
+        let (is_fallback, source, grid_cols, atlas_version) =
+            self.reload_base_atlas_from_client_jars()?;
         if is_fallback {
             let _ = fs::remove_file(&dst);
             return Err("客户端 .jar 贴图数量不足（需 >= 64 张原版方块贴图），请确认选择的是完整 Minecraft 客户端 .jar".to_string());
@@ -2611,7 +2963,9 @@ impl ModRegistry {
         limit: usize,
         offset: usize,
     ) -> Value {
-        let ns_f = namespace.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+        let ns_f = namespace
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty());
         let q_tokens: Vec<String> = query
             .unwrap_or("")
             .trim()
@@ -2619,20 +2973,28 @@ impl ModRegistry {
             .split_whitespace()
             .map(|s| s.to_string())
             .collect();
-        let shape_f = shape.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
-        let color_f = color.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+        let shape_f = shape
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty());
+        let color_f = color
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty());
 
         let mut matched: Vec<&ModBlockEntry> = Vec::new();
         for b in self.blocks.values() {
             if let Some(ref ns) = ns_f
-                && &b.namespace != ns && &b.mod_id != ns {
-                    continue;
-                }
+                && &b.namespace != ns
+                && &b.mod_id != ns
+            {
+                continue;
+            }
             if let Some(ref sf) = shape_f {
                 let ok = match sf.as_str() {
                     "emissive" | "light" => b.emissive,
                     "transparent" | "glass" => b.transparent,
-                    "plant" | "prop" | "decor" => b.shape_hint == "cross_plant" || b.categories.iter().any(|c| c == "decor"),
+                    "plant" | "prop" | "decor" => {
+                        b.shape_hint == "cross_plant" || b.categories.iter().any(|c| c == "decor")
+                    }
                     other => b.shape_hint == other,
                 };
                 if !ok {
@@ -2640,9 +3002,10 @@ impl ModRegistry {
                 }
             }
             if let Some(ref cf) = color_f
-                && !color_bucket_matches(b.rgb, cf) {
-                    continue;
-                }
+                && !color_bucket_matches(b.rgb, cf)
+            {
+                continue;
+            }
             if !q_tokens.is_empty() {
                 let hay = format!(
                     "{} {} {} {}",
@@ -2665,7 +3028,8 @@ impl ModRegistry {
             .skip(offset)
             .take(lim)
             .map(|b| {
-                let (hex, luma, roughness, bbox, hollow_pct, visual) = self.compute_block_visual_summary(b);
+                let (hex, luma, roughness, bbox, hollow_pct, visual) =
+                    self.compute_block_visual_summary(b);
                 json!({
                     "id": b.id,
                     "name_en": b.display_name_en,
@@ -2702,7 +3066,10 @@ impl ModRegistry {
 
     /// Compute compact, zero-vision-friendly visual summary metadata directly from live tile RGBA
     /// and optional 3D `ModBlockModelDef` boxes: `(hex, luma_0_100, roughness, bbox_whd, hollow_pct, one_line_visual)`.
-    fn compute_block_visual_summary(&self, b: &ModBlockEntry) -> (String, u8, &'static str, [f32; 3], u8, String) {
+    fn compute_block_visual_summary(
+        &self,
+        b: &ModBlockEntry,
+    ) -> (String, u8, &'static str, [f32; 3], u8, String) {
         let rgb_f = [
             b.rgb[0] as f32 / 255.0,
             b.rgb[1] as f32 / 255.0,
@@ -2713,7 +3080,8 @@ impl ModRegistry {
         let luma = lab[0].round().clamp(0.0, 100.0) as u8;
 
         // Analyze live 16x16 side tile for luminance texture roughness + alpha cutout coverage
-        let (roughness, opaque_tex_frac) = if let Some(tile) = self.tiles.get(b.side_tile as usize) {
+        let (roughness, opaque_tex_frac) = if let Some(tile) = self.tiles.get(b.side_tile as usize)
+        {
             let mut sum_y = 0.0f32;
             let mut sum_y2 = 0.0f32;
             let mut opaque_n = 0u32;
@@ -2788,7 +3156,11 @@ impl ModRegistry {
         };
 
         let round05 = |v: f32| ((v * 20.0).round() / 20.0).max(0.05);
-        let bbox = [round05(raw_bbox[0]), round05(raw_bbox[1]), round05(raw_bbox[2])];
+        let bbox = [
+            round05(raw_bbox[0]),
+            round05(raw_bbox[1]),
+            round05(raw_bbox[2]),
+        ];
         let tex_factor = if b.has_cutout || b.transparent {
             opaque_tex_frac.clamp(0.05, 1.0)
         } else {
@@ -2816,16 +3188,21 @@ impl ModRegistry {
 mod tests {
     use super::*;
     use std::io::Write;
-    use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
+    use zip::write::SimpleFileOptions;
 
     fn make_solid_png(r: u8, g: u8, b: u8, a: u8) -> Vec<u8> {
         let mut rgba = vec![0u8; 16 * 16 * 4];
         for px in rgba.as_chunks_mut::<4>().0 {
-            px[0] = r; px[1] = g; px[2] = b; px[3] = a;
+            px[0] = r;
+            px[1] = g;
+            px[2] = b;
+            px[3] = a;
         }
         let mut out = Vec::new();
-        PngEncoder::new(&mut out).write_image(&rgba, 16, 16, ColorType::Rgba8.into()).unwrap();
+        PngEncoder::new(&mut out)
+            .write_image(&rgba, 16, 16, ColorType::Rgba8.into())
+            .unwrap();
         out
     }
 
@@ -2845,28 +3222,42 @@ mod tests {
             let opt = SimpleFileOptions::default();
             zw.start_file("META-INF/neoforge.mods.toml", opt).unwrap();
             zw.write_all(b"[[mods]]\nmodId=\"aetherarch\"\ndisplayName=\"Aether Architecture\"\nversion=\"1.2.0\"\n[[dependencies.aetherarch]]\nmodId=\"minecraft\"\nversionRange=\"[1.21.1,1.22)\"\n").unwrap();
-            zw.start_file("assets/aetherarch/lang/zh_cn.json", opt).unwrap();
+            zw.start_file("assets/aetherarch/lang/zh_cn.json", opt)
+                .unwrap();
             zw.write_all(r#"{"block.aetherarch.gilded_pillar":"鎏金柱","block.aetherarch.azure_lantern":"苍蓝宫灯"}"#.as_bytes()).unwrap();
-            zw.start_file("assets/aetherarch/blockstates/gilded_pillar.json", opt).unwrap();
+            zw.start_file("assets/aetherarch/blockstates/gilded_pillar.json", opt)
+                .unwrap();
             zw.write_all(br#"{"variants":{"axis=y":{"model":"aetherarch:block/gilded_pillar"},"axis=x":{"model":"aetherarch:block/gilded_pillar","x":90}}}"#).unwrap();
-            zw.start_file("assets/aetherarch/blockstates/azure_lantern.json", opt).unwrap();
+            zw.start_file("assets/aetherarch/blockstates/azure_lantern.json", opt)
+                .unwrap();
             zw.write_all(br#"{"variants":{"hanging=false":{"model":"aetherarch:block/azure_lantern"},"hanging=true":{"model":"aetherarch:block/azure_lantern"}}}"#).unwrap();
-            zw.start_file("assets/aetherarch/models/block/gilded_pillar.json", opt).unwrap();
+            zw.start_file("assets/aetherarch/models/block/gilded_pillar.json", opt)
+                .unwrap();
             zw.write_all(br#"{"parent":"minecraft:block/cube_column","textures":{"end":"aetherarch:block/gilded_top","side":"aetherarch:block/gilded_side"}}"#).unwrap();
-            zw.start_file("assets/aetherarch/models/block/azure_lantern.json", opt).unwrap();
+            zw.start_file("assets/aetherarch/models/block/azure_lantern.json", opt)
+                .unwrap();
             zw.write_all(br#"{"parent":"minecraft:block/template_lantern","textures":{"lantern":"aetherarch:block/azure_lantern"}}"#).unwrap();
-            zw.start_file("assets/aetherarch/textures/block/gilded_top.png", opt).unwrap();
+            zw.start_file("assets/aetherarch/textures/block/gilded_top.png", opt)
+                .unwrap();
             zw.write_all(&make_solid_png(235, 195, 70, 255)).unwrap();
-            zw.start_file("assets/aetherarch/textures/block/gilded_side.png", opt).unwrap();
+            zw.start_file("assets/aetherarch/textures/block/gilded_side.png", opt)
+                .unwrap();
             zw.write_all(&make_solid_png(210, 170, 50, 255)).unwrap();
-            zw.start_file("assets/aetherarch/textures/block/azure_lantern.png", opt).unwrap();
+            zw.start_file("assets/aetherarch/textures/block/azure_lantern.png", opt)
+                .unwrap();
             zw.write_all(&make_solid_png(60, 200, 245, 255)).unwrap();
             zw.finish().unwrap();
         }
-        let rep = reg.import_jar_bytes(&cursor.into_inner(), "aetherarch-1.2.0.jar").unwrap();
+        let rep = reg
+            .import_jar_bytes(&cursor.into_inner(), "aetherarch-1.2.0.jar")
+            .unwrap();
         assert_eq!(rep.mod_info.mod_id, "aetherarch");
         assert_eq!(rep.mod_info.loader, "neoforge");
-        assert!(rep.mod_info.compatible_mc_versions.contains(&"1.21.1".to_string()));
+        assert!(
+            rep.mod_info
+                .compatible_mc_versions
+                .contains(&"1.21.1".to_string())
+        );
         assert_eq!(rep.blocks_added, 2);
 
         // 1b. Build a synthetic MC 1.20.1 Forge composite-model mod JAR!
@@ -2876,19 +3267,32 @@ mod tests {
             let opt = SimpleFileOptions::default();
             zw.start_file("META-INF/mods.toml", opt).unwrap();
             zw.write_all(b"[[mods]]\nmodId=\"oldforge\"\ndisplayName=\"Old Forge Decor\"\nversion=\"1.0.0\"\n[[dependencies.oldforge]]\nmodId=\"forge\"\nversionRange=\"[47,)\"\n[[dependencies.oldforge]]\nmodId=\"minecraft\"\nversionRange=\"[1.20.1,1.21)\"\n").unwrap();
-            zw.start_file("data/oldforge/tags/blocks/mineable/pickaxe.json", opt).unwrap();
-            zw.write_all(br#"{"values":["oldforge:bronze_arch"]}"#).unwrap();
-            zw.start_file("assets/oldforge/blockstates/bronze_arch.json", opt).unwrap();
-            zw.write_all(br#"{"variants":{"facing=north":{"model":"oldforge:block/bronze_arch"}}}"#).unwrap();
-            zw.start_file("assets/oldforge/models/block/bronze_arch.json", opt).unwrap();
+            zw.start_file("data/oldforge/tags/blocks/mineable/pickaxe.json", opt)
+                .unwrap();
+            zw.write_all(br#"{"values":["oldforge:bronze_arch"]}"#)
+                .unwrap();
+            zw.start_file("assets/oldforge/blockstates/bronze_arch.json", opt)
+                .unwrap();
+            zw.write_all(
+                br#"{"variants":{"facing=north":{"model":"oldforge:block/bronze_arch"}}}"#,
+            )
+            .unwrap();
+            zw.start_file("assets/oldforge/models/block/bronze_arch.json", opt)
+                .unwrap();
             zw.write_all(br#"{"loader":"forge:composite","children":{"base":{"textures":{"all":"oldforge:block/bronze_arch"}}}}"#).unwrap();
-            zw.start_file("assets/oldforge/textures/block/bronze_arch.png", opt).unwrap();
+            zw.start_file("assets/oldforge/textures/block/bronze_arch.png", opt)
+                .unwrap();
             zw.write_all(&make_solid_png(170, 122, 66, 255)).unwrap();
             zw.finish().unwrap();
         }
-        let frep = reg.import_jar_bytes(&cursor_f.into_inner(), "oldforge-1.20.1-forge.jar").unwrap();
+        let frep = reg
+            .import_jar_bytes(&cursor_f.into_inner(), "oldforge-1.20.1-forge.jar")
+            .unwrap();
         assert_eq!(frep.mod_info.loader, "forge");
-        assert_eq!(frep.mod_info.compatible_mc_versions, vec!["1.20.1".to_string()]);
+        assert_eq!(
+            frep.mod_info.compatible_mc_versions,
+            vec!["1.20.1".to_string()]
+        );
         assert!(reg.blocks.contains_key("oldforge:bronze_arch"));
         let ba = reg.blocks.get("oldforge:bronze_arch").unwrap();
         assert_eq!(ba.rgb, [170, 122, 66]);
@@ -2921,21 +3325,43 @@ mod tests {
         assert!(al_res["visual"].as_str().unwrap().contains("emissive"));
 
         // 2. If user's real decocraft-3.0.9-1.21.11-fabric.jar is present on disk, stress-test it!
-        let deco_path = Path::new(r"D:\Server\Others\Minecraft\Reference\decocraft-3.0.9-1.21.11-fabric.jar");
+        let deco_path =
+            Path::new(r"D:\Server\Others\Minecraft\Reference\decocraft-3.0.9-1.21.11-fabric.jar");
         if deco_path.is_file() {
             let deco_bytes = fs::read(deco_path).unwrap();
-            let drep = reg.import_jar_bytes(&deco_bytes, "decocraft-3.0.9-1.21.11-fabric.jar").unwrap();
+            let drep = reg
+                .import_jar_bytes(&deco_bytes, "decocraft-3.0.9-1.21.11-fabric.jar")
+                .unwrap();
             assert_eq!(drep.mod_info.mod_id, "decocraft");
             assert_eq!(drep.mod_info.loader, "fabric");
-            assert!(drep.blocks_added > 3000, "Expected >3000 Decocraft blocks, got {}", drep.blocks_added);
-            assert!(drep.textures_added > 2000, "Expected >2000 Decocraft textures, got {}", drep.textures_added);
-            assert!(drep.atlas_grid_cols >= 64, "Atlas should dynamically expand for Decocraft!");
+            assert!(
+                drep.blocks_added > 3000,
+                "Expected >3000 Decocraft blocks, got {}",
+                drep.blocks_added
+            );
+            assert!(
+                drep.textures_added > 2000,
+                "Expected >2000 Decocraft textures, got {}",
+                drep.textures_added
+            );
+            assert!(
+                drep.atlas_grid_cols >= 64,
+                "Atlas should dynamically expand for Decocraft!"
+            );
             let ch = reg.blocks.get("decocraft:chandelier_medieval").unwrap();
-            assert!(ch.emissive, "Decocraft medieval chandelier should be detected as emissive!");
+            assert!(
+                ch.emissive,
+                "Decocraft medieval chandelier should be detected as emissive!"
+            );
             assert!(ch.properties.contains_key("facing"));
             println!(
                 "REAL DECOCRAFT TEST PASS: {} blocks, {} textures, atlas={}x{} ({}px) in {}ms!",
-                drep.blocks_added, drep.textures_added, drep.atlas_grid_cols, drep.atlas_grid_cols, drep.atlas_px, drep.elapsed_ms
+                drep.blocks_added,
+                drep.textures_added,
+                drep.atlas_grid_cols,
+                drep.atlas_grid_cols,
+                drep.atlas_px,
+                drep.elapsed_ms
             );
         }
 
@@ -2965,13 +3391,16 @@ mod tests {
             zw.start_file("META-INF/neoforge.mods.toml", opt).unwrap();
             zw.write_all(b"[[mods]]\nmodId=\"confinedmod\"\ndisplayName=\"Confined Mod\"\nversion=\"1.0.0\"\n")
                 .unwrap();
-            zw.start_file("assets/confinedmod/blockstates/jade_tile.json", opt).unwrap();
+            zw.start_file("assets/confinedmod/blockstates/jade_tile.json", opt)
+                .unwrap();
             zw.write_all(br#"{"variants":{"":{"model":"confinedmod:block/jade_tile"}}}"#)
                 .unwrap();
-            zw.start_file("assets/confinedmod/models/block/jade_tile.json", opt).unwrap();
+            zw.start_file("assets/confinedmod/models/block/jade_tile.json", opt)
+                .unwrap();
             zw.write_all(br#"{"parent":"minecraft:block/cube_all","textures":{"all":"confinedmod:block/jade_tile"}}"#)
                 .unwrap();
-            zw.start_file("assets/confinedmod/textures/block/jade_tile.png", opt).unwrap();
+            zw.start_file("assets/confinedmod/textures/block/jade_tile.png", opt)
+                .unwrap();
             zw.write_all(&make_solid_png(70, 185, 130, 255)).unwrap();
             zw.finish().unwrap();
         }
@@ -2981,7 +3410,8 @@ mod tests {
         let outside_jar = outside_dir.join("escape.jar");
         fs::write(&outside_jar, &jar_bytes).unwrap();
         assert!(
-            reg.import_from_local_path(&outside_jar.to_string_lossy()).is_err(),
+            reg.import_from_local_path(&outside_jar.to_string_lossy())
+                .is_err(),
             "Absolute path outside mods/ must be rejected"
         );
         assert!(
@@ -2989,7 +3419,8 @@ mod tests {
             "Relative traversal ../ must be rejected"
         );
         assert!(
-            reg.import_from_local_path("..\\outside\\escape.jar").is_err(),
+            reg.import_from_local_path("..\\outside\\escape.jar")
+                .is_err(),
             "Windows backslash traversal must be rejected"
         );
         assert!(
@@ -3023,7 +3454,8 @@ mod tests {
             zw.start_file("pack.mcmeta", opt).unwrap();
             zw.write_all(br#"{"pack":{"pack_format":34,"description":"Confined RP"}}"#)
                 .unwrap();
-            zw.start_file("assets/minecraft/textures/block/stone.png", opt).unwrap();
+            zw.start_file("assets/minecraft/textures/block/stone.png", opt)
+                .unwrap();
             zw.write_all(&make_solid_png(120, 125, 130, 255)).unwrap();
             zw.finish().unwrap();
         }
@@ -3031,20 +3463,25 @@ mod tests {
         let outside_rp = outside_dir.join("escape_rp.zip");
         fs::write(&outside_rp, &rp_bytes).unwrap();
         assert!(
-            reg.import_resource_pack_from_local_path(&outside_rp.to_string_lossy()).is_err(),
+            reg.import_resource_pack_from_local_path(&outside_rp.to_string_lossy())
+                .is_err(),
             "Absolute path outside resourcepacks/ must be rejected"
         );
         assert!(
-            reg.import_resource_pack_from_local_path("../outside/escape_rp.zip").is_err(),
+            reg.import_resource_pack_from_local_path("../outside/escape_rp.zip")
+                .is_err(),
             "Traversal outside resourcepacks/ must be rejected"
         );
         fs::write(reg.resourcepacks_dir.join("notes.txt"), b"nope").unwrap();
         assert!(
-            reg.import_resource_pack_from_local_path("notes.txt").is_err(),
+            reg.import_resource_pack_from_local_path("notes.txt")
+                .is_err(),
             "Non-.zip/.jar file inside resourcepacks/ must be rejected"
         );
         fs::write(reg.resourcepacks_dir.join("confined_rp.zip"), &rp_bytes).unwrap();
-        let rp_info = reg.import_resource_pack_from_local_path("confined_rp.zip").unwrap();
+        let rp_info = reg
+            .import_resource_pack_from_local_path("confined_rp.zip")
+            .unwrap();
         assert_eq!(rp_info.filename, "confined_rp.zip");
 
         let _ = fs::remove_dir_all(&tmp_root);
@@ -3052,7 +3489,9 @@ mod tests {
 
     #[test]
     fn test_mod_jar_disk_cache_sha256_invalidation_and_diagnostics() {
-        let src_meta = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("atlas_meta.json");
+        let src_meta = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets")
+            .join("atlas_meta.json");
         let tmp_root = std::env::temp_dir().join(format!(
             "ouranix_mod_cache_diag_{}_{}",
             std::process::id(),
@@ -3070,20 +3509,33 @@ mod tests {
             let mut zw = ZipWriter::new(f);
             let opt = SimpleFileOptions::default();
             zw.start_file("META-INF/neoforge.mods.toml", opt).unwrap();
-            zw.write_all(b"[[mods]]\nmodId=\"diagmod\"\ndisplayName=\"Diag Mod\"\nversion=\"1.0.0\"\n")
-                .unwrap();
+            zw.write_all(
+                b"[[mods]]\nmodId=\"diagmod\"\ndisplayName=\"Diag Mod\"\nversion=\"1.0.0\"\n",
+            )
+            .unwrap();
             // Block 1: healthy textured block
-            zw.start_file("assets/diagmod/blockstates/ok_tile.json", opt).unwrap();
-            zw.write_all(br#"{"variants":{"":{"model":"diagmod:block/ok_tile"}}}"#).unwrap();
-            zw.start_file("assets/diagmod/models/block/ok_tile.json", opt).unwrap();
+            zw.start_file("assets/diagmod/blockstates/ok_tile.json", opt)
+                .unwrap();
+            zw.write_all(br#"{"variants":{"":{"model":"diagmod:block/ok_tile"}}}"#)
+                .unwrap();
+            zw.start_file("assets/diagmod/models/block/ok_tile.json", opt)
+                .unwrap();
             zw.write_all(br#"{"parent":"minecraft:block/cube_all","textures":{"all":"diagmod:block/ok_tile"}}"#).unwrap();
-            zw.start_file("assets/diagmod/textures/block/ok_tile.png", opt).unwrap();
-            zw.write_all(&make_solid_png(tex_rgb[0], tex_rgb[1], tex_rgb[2], 255)).unwrap();
+            zw.start_file("assets/diagmod/textures/block/ok_tile.png", opt)
+                .unwrap();
+            zw.write_all(&make_solid_png(tex_rgb[0], tex_rgb[1], tex_rgb[2], 255))
+                .unwrap();
             // Block 2: missing texture + unsupported custom OBJ loader
-            zw.start_file("assets/diagmod/blockstates/broken_obj.json", opt).unwrap();
-            zw.write_all(br#"{"variants":{"":{"model":"diagmod:block/broken_obj"}}}"#).unwrap();
-            zw.start_file("assets/diagmod/models/block/broken_obj.json", opt).unwrap();
-            zw.write_all(br#"{"loader":"neoforge:obj","textures":{"all":"diagmod:block/nonexistent_tex"}}"#).unwrap();
+            zw.start_file("assets/diagmod/blockstates/broken_obj.json", opt)
+                .unwrap();
+            zw.write_all(br#"{"variants":{"":{"model":"diagmod:block/broken_obj"}}}"#)
+                .unwrap();
+            zw.start_file("assets/diagmod/models/block/broken_obj.json", opt)
+                .unwrap();
+            zw.write_all(
+                br#"{"loader":"neoforge:obj","textures":{"all":"diagmod:block/nonexistent_tex"}}"#,
+            )
+            .unwrap();
             zw.finish().unwrap();
         };
 
@@ -3098,12 +3550,16 @@ mod tests {
         assert_eq!(d1.atlas_mode, "procedural_fallback");
         assert!(!d1.mod_cache_hit);
         assert!(
-            d1.unsupported_model_syntax.iter().any(|s| s.contains("neoforge:obj")),
+            d1.unsupported_model_syntax
+                .iter()
+                .any(|s| s.contains("neoforge:obj")),
             "diagnostics must flag unsupported custom model loader: {:?}",
             d1.unsupported_model_syntax
         );
         assert!(
-            d1.missing_textures.iter().any(|s| s.contains("diagmod:block/nonexistent_tex"))
+            d1.missing_textures
+                .iter()
+                .any(|s| s.contains("diagmod:block/nonexistent_tex"))
                 || d1.missing_texture_count > d1.total_vanilla_blocks,
             "diagnostics must record missing mod texture"
         );
@@ -3112,7 +3568,10 @@ mod tests {
                 || d1.fallback_block_count > d1.total_vanilla_blocks,
             "diagnostics must record mod fallback block"
         );
-        assert_eq!(reg1.blocks.get("diagmod:ok_tile").unwrap().rgb, [40, 180, 110]);
+        assert_eq!(
+            reg1.blocks.get("diagmod:ok_tile").unwrap().rgb,
+            [40, 180, 110]
+        );
         assert!(mods_dir.join(MOD_CACHE_INDEX_FILE).is_file());
         assert!(mods_dir.join(MOD_CACHE_TILES_FILE).is_file());
 
@@ -3122,13 +3581,22 @@ mod tests {
         let d2 = reg2.atlas_diagnostics();
         assert!(d2.mod_cache_hit);
         assert_eq!(d2.unsupported_model_count, d1.unsupported_model_count);
-        assert_eq!(reg2.blocks.get("diagmod:ok_tile").unwrap().rgb, [40, 180, 110]);
+        assert_eq!(
+            reg2.blocks.get("diagmod:ok_tile").unwrap().rgb,
+            [40, 180, 110]
+        );
 
         // Mutate JAR contents (new color, same filename/approximate size/same second) -> SHA-256 invalidates cache!
         write_diag_jar(&jar_path, [220, 75, 45]);
         let reg3 = ModRegistry::init_with_auto_mc_jar(assets_dir, mods_dir, false);
-        assert!(!reg3.mod_cache_hit, "modified mod JAR must invalidate cache via SHA-256");
-        assert_eq!(reg3.blocks.get("diagmod:ok_tile").unwrap().rgb, [220, 75, 45]);
+        assert!(
+            !reg3.mod_cache_hit,
+            "modified mod JAR must invalidate cache via SHA-256"
+        );
+        assert_eq!(
+            reg3.blocks.get("diagmod:ok_tile").unwrap().rgb,
+            [220, 75, 45]
+        );
 
         let _ = fs::remove_dir_all(&tmp_root);
     }

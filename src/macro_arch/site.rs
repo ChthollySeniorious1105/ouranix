@@ -1,6 +1,9 @@
-use super::{compass_dir, grounding_for_slope_zone, j_bool, j_f32, j_i32, j_str, put, slab_for, slope_zone_for_pct, stair_for, terrain_ground_y, wall_for, ArchPalette};
+use super::{
+    ArchPalette, compass_dir, grounding_for_slope_zone, j_bool, j_f32, j_i32, j_str, put, slab_for,
+    slope_zone_for_pct, stair_for, terrain_ground_y, wall_for,
+};
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 // ============================================================================
@@ -58,10 +61,26 @@ pub fn analyze_site_constraints(world: &World, x0: i32, z0: i32, x1: i32, z1: i3
             min_y = min_y.min(yc);
             max_y = max_y.max(yc);
 
-            let xl = if gx > 0 && hy[idx - 1] > i32::MIN { hy[idx - 1] } else { yc };
-            let xr = if gx + 1 < grid && hy[idx + 1] > i32::MIN { hy[idx + 1] } else { yc };
-            let zu = if gz > 0 && hy[idx - grid] > i32::MIN { hy[idx - grid] } else { yc };
-            let zd = if gz + 1 < grid && hy[idx + grid] > i32::MIN { hy[idx + grid] } else { yc };
+            let xl = if gx > 0 && hy[idx - 1] > i32::MIN {
+                hy[idx - 1]
+            } else {
+                yc
+            };
+            let xr = if gx + 1 < grid && hy[idx + 1] > i32::MIN {
+                hy[idx + 1]
+            } else {
+                yc
+            };
+            let zu = if gz > 0 && hy[idx - grid] > i32::MIN {
+                hy[idx - grid]
+            } else {
+                yc
+            };
+            let zd = if gz + 1 < grid && hy[idx + grid] > i32::MIN {
+                hy[idx + grid]
+            } else {
+                yc
+            };
 
             let dx_dist = (if gx > 0 && gx + 1 < grid { 2.0 } else { 1.0 }) * step_x;
             let dz_dist = (if gz > 0 && gz + 1 < grid { 2.0 } else { 1.0 }) * step_z;
@@ -98,7 +117,11 @@ pub fn analyze_site_constraints(world: &World, x0: i32, z0: i32, x1: i32, z1: i3
     let dominant_zone = slope_zone_for_pct(p50_slope);
     let (grounding, techniques, max_cut) = grounding_for_slope_zone(dominant_zone);
 
-    let mean_lap = if lap_cnt > 0 { lap_sum / lap_cnt as f64 } else { 0.0 };
+    let mean_lap = if lap_cnt > 0 {
+        lap_sum / lap_cnt as f64
+    } else {
+        0.0
+    };
     let slope_shape = if mean_lap > 0.35 {
         "concave"
     } else if mean_lap < -0.35 {
@@ -184,15 +207,27 @@ pub fn analyze_site_constraints(world: &World, x0: i32, z0: i32, x1: i32, z1: i3
         }
     }
     terraces.sort_by(|a, b| {
-        b["area_m2"].as_u64().unwrap_or(0).cmp(&a["area_m2"].as_u64().unwrap_or(0))
+        b["area_m2"]
+            .as_u64()
+            .unwrap_or(0)
+            .cmp(&a["area_m2"].as_u64().unwrap_or(0))
     });
     terraces.truncate(8);
 
     let total_land = slopes.len() as f64;
     let mut slope_hist = serde_json::Map::new();
-    for k in ["flat_lt3", "gentle_3_10", "medium_10_25", "steep_25_50", "cliff_50_100"] {
+    for k in [
+        "flat_lt3",
+        "gentle_3_10",
+        "medium_10_25",
+        "steep_25_50",
+        "cliff_50_100",
+    ] {
         let c = *zone_counts.get(k).unwrap_or(&0);
-        slope_hist.insert(k.to_string(), json!(((c as f64 / total_land) * 1000.0).round() / 10.0));
+        slope_hist.insert(
+            k.to_string(),
+            json!(((c as f64 / total_land) * 1000.0).round() / 10.0),
+        );
     }
 
     // Morphogen §3.4 Mountain Microclimate Siting Assessment (半山结穴 vs 谷底冷空气湖 vs 山巅强风剪切)
@@ -204,14 +239,34 @@ pub fn analyze_site_constraints(world: &World, x0: i32, z0: i32, x1: i32, z1: i3
         0.5
     };
     let (micro_zone, micro_score, micro_note) = if relief < 6 {
-        ("flat_basin_neutral", 85, "平缓地形，无显著冷空气湖或山巅强风风险，注意基础排水")
+        (
+            "flat_basin_neutral",
+            85,
+            "平缓地形，无显著冷空气湖或山巅强风风险，注意基础排水",
+        )
     } else if rel_elev < 0.22 && slope_shape == "concave" {
-        ("valley_cold_air_lake", 55, "谷底凹地易在晴夜汇聚冷空气湖（霜冻/湿雾），建议抬高台基或移至半山向阳台地")
+        (
+            "valley_cold_air_lake",
+            55,
+            "谷底凹地易在晴夜汇聚冷空气湖（霜冻/湿雾），建议抬高台基或移至半山向阳台地",
+        )
     } else if rel_elev > 0.82 && slope_shape == "convex" {
-        ("exposed_summit_wind", 62, "山巅凸脊暴露于强风剪切，建议做背风退台或降高庇护")
+        (
+            "exposed_summit_wind",
+            62,
+            "山巅凸脊暴露于强风剪切，建议做背风退台或降高庇护",
+        )
     } else {
-        let bonus = if drain_dir == "S" || drain_dir == "SE" || drain_dir == "SW" { 96 } else { 90 };
-        ("mid_slope_sunny_terrace", bonus, "半山腰台地（半山结穴）：避开谷底冷空气湖与山顶强风，冬夜气温高于谷底 3–5℃，为最优宅址")
+        let bonus = if drain_dir == "S" || drain_dir == "SE" || drain_dir == "SW" {
+            96
+        } else {
+            90
+        };
+        (
+            "mid_slope_sunny_terrace",
+            bonus,
+            "半山腰台地（半山结穴）：避开谷底冷空气湖与山顶强风，冬夜气温高于谷底 3–5℃，为最优宅址",
+        )
     };
 
     json!({
@@ -271,7 +326,8 @@ pub fn check_drainage_bfs(
     let sx1 = x1 + rad;
     let sz1 = z1 + rad;
     let mut visited: HashSet<(i32, i32)> = HashSet::new();
-    let mut queue: std::collections::VecDeque<(i32, i32, i32, usize)> = std::collections::VecDeque::new();
+    let mut queue: std::collections::VecDeque<(i32, i32, i32, usize)> =
+        std::collections::VecDeque::new();
 
     // Seed ring directly around footprint perimeter (1 block outside)
     for x in (x0 - 1)..=(x1 + 1) {
@@ -413,14 +469,36 @@ pub fn carve_perimeter_drain(
         "SW" => (-1, 1),
         _ => (0, 1),
     };
-    let start_x = if dx > 0 { x1 + 1 } else if dx < 0 { x0 - 1 } else { (x0 + x1) / 2 };
-    let start_z = if dz > 0 { z1 + 1 } else if dz < 0 { z0 - 1 } else { (z0 + z1) / 2 };
+    let start_x = if dx > 0 {
+        x1 + 1
+    } else if dx < 0 {
+        x0 - 1
+    } else {
+        (x0 + x1) / 2
+    };
+    let start_z = if dz > 0 {
+        z1 + 1
+    } else if dz < 0 {
+        z0 - 1
+    } else {
+        (z0 + z1) / 2
+    };
     for step in 1..=10i32 {
         let tx = start_x + dx * step;
         let tz = start_z + dz * step;
         let ty = gutter_y - (step / 3);
         put(world, tx, ty - 1, tz, "mossy_cobblestone");
-        put(world, tx, ty, tz, if step <= 3 { "iron_trapdoor[half=bottom,open=false]" } else { "cobblestone_slab[type=bottom]" });
+        put(
+            world,
+            tx,
+            ty,
+            tz,
+            if step <= 3 {
+                "iron_trapdoor[half=bottom,open=false]"
+            } else {
+                "cobblestone_slab[type=bottom]"
+            },
+        );
         for cy in (ty + 1)..=(ty + 3) {
             put(world, tx, cy, tz, "air");
         }
@@ -437,13 +515,23 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
         args.get("x1").and_then(|v| v.as_i64()),
         args.get("z1").and_then(|v| v.as_i64()),
     ) {
-        (a0.min(a1) as i32, b0.min(b1) as i32, a0.max(a1) as i32, b0.max(b1) as i32)
+        (
+            a0.min(a1) as i32,
+            b0.min(b1) as i32,
+            a0.max(a1) as i32,
+            b0.max(b1) as i32,
+        )
     } else {
         let cx = j_i32(args, "cx", 0);
         let cz = j_i32(args, "cz", 0);
         let w = j_i32(args, "width", j_i32(args, "w", 24)).max(5);
         let d = j_i32(args, "depth", j_i32(args, "d", 18)).max(5);
-        (cx - w / 2, cz - d / 2, cx - w / 2 + w - 1, cz - d / 2 + d - 1)
+        (
+            cx - w / 2,
+            cz - d / 2,
+            cx - w / 2 + w - 1,
+            cz - d / 2 + d - 1,
+        )
     };
 
     let w = (x1 - x0 + 1).max(4);
@@ -532,7 +620,11 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
 
     // L0.5 Hard Gate pre-check: if a heavy earthwork technique would exceed max_cut_fill_pct on steep terrain,
     // automatically switch to low-impact elevated stilts ("借天不借地，天平地不平")!
-    if enforce_hard_gate && matches!(tech, "plinth" | "terrace" | "zuan") && slope_pct >= 25.0 && drop >= 8 {
+    if enforce_hard_gate
+        && matches!(tech, "plinth" | "terrace" | "zuan")
+        && slope_pct >= 25.0
+        && drop >= 8
+    {
         gate_switched_from = Some(tech);
         tech = "stilts";
     }
@@ -611,7 +703,12 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                                 put(world, px + bx, floor_y - 1, pz + bz, &pal.trim);
                                 fill_blocks += 1;
                             }
-                            if px + bx * 2 >= x0 && px + bx * 2 <= x1 && pz + bz * 2 >= z0 && pz + bz * 2 <= z1 && floor_y - 1 > gy {
+                            if px + bx * 2 >= x0
+                                && px + bx * 2 <= x1
+                                && pz + bz * 2 >= z0
+                                && pz + bz * 2 <= z1
+                                && floor_y - 1 > gy
+                            {
                                 put(world, px + bx * 2, floor_y - 1, pz + bz * 2, &pal.fence);
                                 fill_blocks += 1;
                             }
@@ -645,8 +742,20 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
             for z in z0..=z1 {
                 for x in x0..=x1 {
                     let edge = x == x0 || x == x1 || z == z0 || z == z1;
-                    put(world, x, floor_y - 1, z, if edge { &pal.trim } else { &pal.soffit });
-                    put(world, x, floor_y, z, if edge { &pal.base_stone } else { &pal.floor });
+                    put(
+                        world,
+                        x,
+                        floor_y - 1,
+                        z,
+                        if edge { &pal.trim } else { &pal.soffit },
+                    );
+                    put(
+                        world,
+                        x,
+                        floor_y,
+                        z,
+                        if edge { &pal.base_stone } else { &pal.floor },
+                    );
                     fill_blocks += 2;
                 }
             }
@@ -666,7 +775,17 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                     // Footing below cellar floor down to real ground
                     for y in (gy - 1).min(cellar_floor - 1)..=cellar_floor {
                         if on_perim || y == cellar_floor {
-                            put(world, x, y, z, if on_perim { &pal.dark_stone } else { &pal.base_stone });
+                            put(
+                                world,
+                                x,
+                                y,
+                                z,
+                                if on_perim {
+                                    &pal.dark_stone
+                                } else {
+                                    &pal.base_stone
+                                },
+                            );
                             fill_blocks += 1;
                         }
                     }
@@ -683,7 +802,17 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                                 put(world, x, y, z, &pal.dark_stone);
                                 fill_blocks += 1;
                             } else if is_pier || h_top <= 1 {
-                                put(world, x, y, z, if is_corner { &pal.dark_stone } else { &pal.base_stone });
+                                put(
+                                    world,
+                                    x,
+                                    y,
+                                    z,
+                                    if is_corner {
+                                        &pal.dark_stone
+                                    } else {
+                                        &pal.base_stone
+                                    },
+                                );
                                 fill_blocks += 1;
                             } else if h_top == 2 && (bay_pos == 1 || bay_pos == arch_span - 2) {
                                 // Arch springer shoulder
@@ -711,7 +840,9 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                             } else {
                                 (x + 1, z)
                             };
-                            let bgy = terrain_ground_y(world, bx, bz, None).map(|t| t.0).unwrap_or(cellar_floor);
+                            let bgy = terrain_ground_y(world, bx, bz, None)
+                                .map(|t| t.0)
+                                .unwrap_or(cellar_floor);
                             for y in bgy.min(cellar_floor)..=(floor_y - 1) {
                                 put(world, bx, y, bz, &pal.dark_stone);
                                 fill_blocks += 1;
@@ -733,8 +864,24 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                         }
                     }
                     // Vault ceiling & main upper floor deck
-                    put(world, x, floor_y - 1, z, if on_perim { &pal.trim } else { &pal.soffit });
-                    put(world, x, floor_y, z, if on_perim { &pal.base_stone } else { &pal.floor });
+                    put(
+                        world,
+                        x,
+                        floor_y - 1,
+                        z,
+                        if on_perim { &pal.trim } else { &pal.soffit },
+                    );
+                    put(
+                        world,
+                        x,
+                        floor_y,
+                        z,
+                        if on_perim {
+                            &pal.base_stone
+                        } else {
+                            &pal.floor
+                        },
+                    );
                     fill_blocks += 2;
                 }
             }
@@ -749,7 +896,17 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                     if drop_here <= 5 {
                         // Grounded rock-anchored core
                         for y in gy..=floor_y {
-                            put(world, x, y, z, if on_perim { &pal.dark_stone } else { &pal.base_stone });
+                            put(
+                                world,
+                                x,
+                                y,
+                                z,
+                                if on_perim {
+                                    &pal.dark_stone
+                                } else {
+                                    &pal.base_stone
+                                },
+                            );
                             fill_blocks += 1;
                         }
                     } else {
@@ -763,7 +920,17 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                             }
                         }
                         put(world, x, floor_y - 1, z, &pal.trim);
-                        put(world, x, floor_y, z, if on_perim { &pal.base_stone } else { &pal.floor });
+                        put(
+                            world,
+                            x,
+                            floor_y,
+                            z,
+                            if on_perim {
+                                &pal.base_stone
+                            } else {
+                                &pal.floor
+                            },
+                        );
                         fill_blocks += 2;
                     }
                 }
@@ -778,12 +945,18 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                 let ty_bot = (ty_top - 4).max(min_gy - 1);
                 for z in (z0 - expand)..=(z1 + expand) {
                     for x in (x0 - expand)..=(x1 + expand) {
-                        let on_edge = x == x0 - expand || x == x1 + expand || z == z0 - expand || z == z1 + expand;
-                        let is_corner = (x - (x0 - expand)).abs() <= 1 && (z - (z0 - expand)).abs() <= 1
+                        let on_edge = x == x0 - expand
+                            || x == x1 + expand
+                            || z == z0 - expand
+                            || z == z1 + expand;
+                        let is_corner = (x - (x0 - expand)).abs() <= 1
+                            && (z - (z0 - expand)).abs() <= 1
                             || (x - (x1 + expand)).abs() <= 1 && (z - (z0 - expand)).abs() <= 1
                             || (x - (x0 - expand)).abs() <= 1 && (z - (z1 + expand)).abs() <= 1
                             || (x - (x1 + expand)).abs() <= 1 && (z - (z1 + expand)).abs() <= 1;
-                        let gy = terrain_ground_y(world, x, z, Some(ty_top)).map(|g| g.0).unwrap_or(min_gy);
+                        let gy = terrain_ground_y(world, x, z, Some(ty_top))
+                            .map(|g| g.0)
+                            .unwrap_or(min_gy);
                         if !on_edge && t > 0 {
                             continue;
                         }
@@ -805,7 +978,10 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                             fill_blocks += 1;
                         }
                         // Rhythm buttress piers on outer retaining tiers
-                        if on_edge && ((x - x0).abs() % 6 == 0 || (z - z0).abs() % 6 == 0) && ty_top > gy + 2 {
+                        if on_edge
+                            && ((x - x0).abs() % 6 == 0 || (z - z0).abs() % 6 == 0)
+                            && ty_top > gy + 2
+                        {
                             put(world, x, ty_top, z, &pal.trim);
                         }
                     }
@@ -815,7 +991,13 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
             for z in z0..=z1 {
                 for x in x0..=x1 {
                     let on_edge = x == x0 || x == x1 || z == z0 || z == z1;
-                    put(world, x, floor_y, z, if on_edge { &pal.trim } else { &pal.floor });
+                    put(
+                        world,
+                        x,
+                        floor_y,
+                        z,
+                        if on_edge { &pal.trim } else { &pal.floor },
+                    );
                 }
             }
         }
@@ -829,12 +1011,23 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                     if gy >= mid_y {
                         for y in gy..=floor_y {
                             if on_edge || y == floor_y {
-                                put(world, x, y, z, if y == floor_y { &pal.floor } else { &pal.base_stone });
+                                put(
+                                    world,
+                                    x,
+                                    y,
+                                    z,
+                                    if y == floor_y {
+                                        &pal.floor
+                                    } else {
+                                        &pal.base_stone
+                                    },
+                                );
                                 fill_blocks += 1;
                             }
                         }
                     } else {
-                        let is_stilt = ((x - x0) % 4 == 0 || x == x1) && ((z - z0) % 4 == 0 || z == z1);
+                        let is_stilt =
+                            ((x - x0) % 4 == 0 || x == x1) && ((z - z0) % 4 == 0 || z == z1);
                         if is_stilt {
                             put(world, x, gy, z, &pal.dark_stone);
                             for y in (gy + 1)..floor_y {
@@ -847,7 +1040,13 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                             }
                         }
                         put(world, x, floor_y - 1, z, &pal.soffit);
-                        put(world, x, floor_y, z, if on_edge { &pal.trim } else { &pal.floor });
+                        put(
+                            world,
+                            x,
+                            floor_y,
+                            z,
+                            if on_edge { &pal.trim } else { &pal.floor },
+                        );
                         if on_edge {
                             put(world, x, floor_y + 1, z, &pal.fence);
                         }
@@ -864,7 +1063,13 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                     let on_edge = x == x0 || x == x1 || z == z0 || z == z1;
                     let deck_y = gy + 1;
                     put(world, x, gy, z, &pal.base_stone);
-                    put(world, x, deck_y, z, if on_edge { &pal.trim } else { &pal.floor });
+                    put(
+                        world,
+                        x,
+                        deck_y,
+                        z,
+                        if on_edge { &pal.trim } else { &pal.floor },
+                    );
                     fill_blocks += 2;
                 }
             }
@@ -875,14 +1080,28 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                 for x in x0..=x1 {
                     let gy = gmap[((z - z0) * w + (x - x0)) as usize];
                     let is_tail = (z - z0) > (d * 2) / 3;
-                    let target_y = if is_tail { (floor_y - 2).max(gy + 1) } else { floor_y };
+                    let target_y = if is_tail {
+                        (floor_y - 2).max(gy + 1)
+                    } else {
+                        floor_y
+                    };
                     let on_edge = x == x0 || x == x1 || z == z0 || z == z1;
                     if is_tail && (x < x0 + w / 6 || x > x1 - w / 6) {
                         continue;
                     }
                     for y in gy..=target_y {
                         if on_edge || y == target_y {
-                            put(world, x, y, z, if y == target_y { &pal.floor } else { &pal.base_stone });
+                            put(
+                                world,
+                                x,
+                                y,
+                                z,
+                                if y == target_y {
+                                    &pal.floor
+                                } else {
+                                    &pal.base_stone
+                                },
+                            );
                             fill_blocks += 1;
                         }
                     }
@@ -906,7 +1125,17 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                     let rim = nx + nz * 0.85 > 0.92;
                     for y in gy..=floor_y {
                         if rim || y == floor_y {
-                            put(world, x, y, z, if y == floor_y && !rim { &pal.floor } else { &pal.base_stone });
+                            put(
+                                world,
+                                x,
+                                y,
+                                z,
+                                if y == floor_y && !rim {
+                                    &pal.floor
+                                } else {
+                                    &pal.base_stone
+                                },
+                            );
                             fill_blocks += 1;
                         }
                     }
@@ -931,7 +1160,13 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                             fill_blocks += 1;
                         }
                     }
-                    put(world, x, floor_y, z, if is_front { &pal.trim } else { &pal.floor });
+                    put(
+                        world,
+                        x,
+                        floor_y,
+                        z,
+                        if is_front { &pal.trim } else { &pal.floor },
+                    );
                     fill_blocks += 1;
                 }
             }
@@ -944,11 +1179,25 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                     let gy = gmap[((z - z0) * w + (x - x0)) as usize];
                     let (u, total_u) = if span_x { (x - x0, w) } else { (z - z0, d) };
                     let t = ((u as f32 / (total_u.max(1) as f32)) * 2.0 - 1.0).abs(); // 0 center, 1 abutments
-                    let edge = if span_x { z == z0 || z == z1 } else { x == x0 || x == x1 };
+                    let edge = if span_x {
+                        z == z0 || z == z1
+                    } else {
+                        x == x0 || x == x1
+                    };
                     if t >= 0.72 {
                         // Grounded masonry bank abutments
                         for y in gy..=floor_y {
-                            put(world, x, y, z, if edge { &pal.dark_stone } else { &pal.base_stone });
+                            put(
+                                world,
+                                x,
+                                y,
+                                z,
+                                if edge {
+                                    &pal.dark_stone
+                                } else {
+                                    &pal.base_stone
+                                },
+                            );
                             fill_blocks += 1;
                         }
                     } else {
@@ -956,12 +1205,28 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                         let arch_thick = (1.0 + t * t * 4.5).round() as i32;
                         for dy in 1..=arch_thick {
                             if floor_y - dy > gy {
-                                put(world, x, floor_y - dy, z, if edge { &pal.dark_stone } else { &pal.base_stone });
+                                put(
+                                    world,
+                                    x,
+                                    floor_y - dy,
+                                    z,
+                                    if edge {
+                                        &pal.dark_stone
+                                    } else {
+                                        &pal.base_stone
+                                    },
+                                );
                                 fill_blocks += 1;
                             }
                         }
                     }
-                    put(world, x, floor_y, z, if edge { &pal.trim } else { &pal.floor });
+                    put(
+                        world,
+                        x,
+                        floor_y,
+                        z,
+                        if edge { &pal.trim } else { &pal.floor },
+                    );
                     if edge {
                         put(world, x, floor_y + 1, z, &wall_for(&pal.trim));
                     }
@@ -979,11 +1244,29 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                         continue; // Leave central natural drainage/boulder corridor intact!
                     }
                     let gy = gmap[((z - z0) * w + (x - x0)) as usize];
-                    let side_y = if x < mid_x { floor_y } else { (floor_y - 2).max(gy + 1) };
-                    let edge = x == x0 || x == x1 || z == z0 || z == z1 || (x - mid_x).abs() == gap_half + 1;
+                    let side_y = if x < mid_x {
+                        floor_y
+                    } else {
+                        (floor_y - 2).max(gy + 1)
+                    };
+                    let edge = x == x0
+                        || x == x1
+                        || z == z0
+                        || z == z1
+                        || (x - mid_x).abs() == gap_half + 1;
                     for y in gy..=side_y {
                         if edge || y == side_y {
-                            put(world, x, y, z, if y == side_y { &pal.floor } else { &pal.base_stone });
+                            put(
+                                world,
+                                x,
+                                y,
+                                z,
+                                if y == side_y {
+                                    &pal.floor
+                                } else {
+                                    &pal.base_stone
+                                },
+                            );
                             fill_blocks += 1;
                         }
                     }
@@ -1013,7 +1296,13 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                     let edge = x == x0 || x == x1 || z == z0 || z == z1 || in_link;
                     for y in gy..=ty {
                         if edge || y == ty {
-                            put(world, x, y, z, if y == ty { &pal.floor } else { &pal.base_stone });
+                            put(
+                                world,
+                                x,
+                                y,
+                                z,
+                                if y == ty { &pal.floor } else { &pal.base_stone },
+                            );
                             fill_blocks += 1;
                         }
                     }
@@ -1033,7 +1322,17 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                     let edge = x == x0 || x == x1 || z == z0 || z == z1 || x == cut_x || z == cut_z;
                     for y in gy..=floor_y {
                         if edge || y == floor_y {
-                            put(world, x, y, z, if y == floor_y { &pal.floor } else { &pal.base_stone });
+                            put(
+                                world,
+                                x,
+                                y,
+                                z,
+                                if y == floor_y {
+                                    &pal.floor
+                                } else {
+                                    &pal.base_stone
+                                },
+                            );
                             fill_blocks += 1;
                         }
                     }
@@ -1050,7 +1349,8 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                     put(world, x, cave_y, z, &pal.floor);
                     fill_blocks += 1;
                     for y in (cave_y + 1)..=(cave_y + vault_h) {
-                        let is_arch_open = z == z1 && (x - (x0 + x1) / 2).abs() <= 2 && y <= cave_y + 3;
+                        let is_arch_open =
+                            z == z1 && (x - (x0 + x1) / 2).abs() <= 2 && y <= cave_y + 3;
                         if is_arch_open {
                             put(world, x, y, z, "air");
                         } else if edge || y == cave_y + vault_h {
@@ -1069,7 +1369,11 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
             let tiers = 3i32;
             for t in 0..tiers {
                 let tz0 = z0 + (t * d) / tiers;
-                let tz1 = if t == tiers - 1 { z1 } else { z0 + ((t + 1) * d) / tiers - 1 };
+                let tz1 = if t == tiers - 1 {
+                    z1
+                } else {
+                    z0 + ((t + 1) * d) / tiers - 1
+                };
                 let mut tier_max_g = i32::MIN;
                 for z in tz0..=tz1 {
                     for x in x0..=x1 {
@@ -1083,7 +1387,17 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                         let edge = x == x0 || x == x1 || z == tz0 || z == tz1;
                         for y in gy.min(ty)..=ty {
                             if edge || y == ty {
-                                put(world, x, y, z, if y == ty && !edge { &pal.floor } else { &pal.base_stone });
+                                put(
+                                    world,
+                                    x,
+                                    y,
+                                    z,
+                                    if y == ty && !edge {
+                                        &pal.floor
+                                    } else {
+                                        &pal.base_stone
+                                    },
+                                );
                                 fill_blocks += 1;
                             }
                         }
@@ -1111,7 +1425,13 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                             fill_blocks += 1;
                         }
                     }
-                    put(world, x, floor_y, z, if edge { &pal.trim } else { &pal.floor });
+                    put(
+                        world,
+                        x,
+                        floor_y,
+                        z,
+                        if edge { &pal.trim } else { &pal.floor },
+                    );
                     fill_blocks += 1;
                 }
             }
@@ -1121,7 +1441,11 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
             let steps = (drop / 3).clamp(2, 5);
             for s in 0..steps {
                 let sz0 = z0 + (s * d) / steps;
-                let sz1 = if s == steps - 1 { z1 } else { z0 + ((s + 1) * d) / steps - 1 };
+                let sz1 = if s == steps - 1 {
+                    z1
+                } else {
+                    z0 + ((s + 1) * d) / steps - 1
+                };
                 let avg_g: i32 = {
                     let mut sum = 0i32;
                     let mut cnt = 0i32;
@@ -1140,7 +1464,13 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                         let edge = x == x0 || x == x1 || z == sz0 || z == sz1;
                         for y in gy..=sy {
                             if edge || y == sy {
-                                put(world, x, y, z, if y == sy { &pal.floor } else { &pal.base_stone });
+                                put(
+                                    world,
+                                    x,
+                                    y,
+                                    z,
+                                    if y == sy { &pal.floor } else { &pal.base_stone },
+                                );
                                 fill_blocks += 1;
                             }
                         }
@@ -1154,7 +1484,9 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
                 for x in (x0 - 1)..=(x1 + 1) {
                     let outer_ring = x < x0 || x > x1 || z < z0 || z > z1;
                     let on_edge = x == x0 || x == x1 || z == z0 || z == z1;
-                    let gy = terrain_ground_y(world, x, z, Some(floor_y)).map(|g| g.0).unwrap_or(min_gy);
+                    let gy = terrain_ground_y(world, x, z, Some(floor_y))
+                        .map(|g| g.0)
+                        .unwrap_or(min_gy);
                     if outer_ring {
                         // Battered skirt along bottom 1..2 layers
                         let skirt_top = (floor_y - 1).min(gy + 2);
@@ -1189,7 +1521,8 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
         }
     }
 
-    let cut_fill_ratio_pct = (((cut_blocks + fill_blocks) as f64 / orig_terrain_vol as f64) * 1000.0).round() / 10.0;
+    let cut_fill_ratio_pct =
+        (((cut_blocks + fill_blocks) as f64 / orig_terrain_vol as f64) * 1000.0).round() / 10.0;
     let excessive_alteration = cut_fill_ratio_pct > max_cut_fill_pct as f64;
     let drainage = check_drainage_bfs(world, x0, z0, x1, z1, floor_y, 20);
     let auto_drain = j_bool(args, "auto_drain", false);
@@ -1221,4 +1554,3 @@ pub fn build_site_grounding(world: &mut World, args: &Value) -> Value {
         "drain_carved_blocks": drain_carved_blocks
     })
 }
-

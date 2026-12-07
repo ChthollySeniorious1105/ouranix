@@ -15,10 +15,10 @@ pub const MAX_BAKED_BOXES_PER_BLOCK: usize = 96;
 
 #[derive(Debug, Clone)]
 pub struct RawFace {
-    pub tex_key: String,      // Resolved canonical "ns:path" (e.g. "mymod:block/chair_wood")
-    pub uv: [f32; 4],         // Normalized [u0, v0, u1, v1] in 0..1 (MC pixel UV / 16.0)
-    pub uv_rot: u8,           // 0 = 0°, 1 = 90° CW, 2 = 180°, 3 = 270° CW
-    pub tint: bool,           // True when JSON specifies tintindex >= 0
+    pub tex_key: String, // Resolved canonical "ns:path" (e.g. "mymod:block/chair_wood")
+    pub uv: [f32; 4],    // Normalized [u0, v0, u1, v1] in 0..1 (MC pixel UV / 16.0)
+    pub uv_rot: u8,      // 0 = 0°, 1 = 90° CW, 2 = 180°, 3 = 270° CW
+    pub tint: bool,      // True when JSON specifies tintindex >= 0
     pub cullface: Option<u8>, // 0..5 if specified
 }
 
@@ -208,48 +208,24 @@ pub fn map_face_uv(uv: [f32; 4], uv_rot: u8, s: f32, t: f32) -> [f32; 2] {
         3 => (1.0 - t, s),
         _ => (s, t),
     };
-    [
-        uv[0] + (uv[2] - uv[0]) * sr,
-        uv[1] + (uv[3] - uv[1]) * tr,
-    ]
+    [uv[0] + (uv[2] - uv[0]) * sr, uv[1] + (uv[3] - uv[1]) * tr]
 }
 
 /// Canonical 4 CCW corners `(pos[4])` and face `(s, t)` coords for a box `[x0,y0,z0]..[x1,y1,z1]` on `face_idx`.
 /// Matches `mesher.rs` CCW winding and MC texture orientation (s: left->right, t: top->bottom).
-pub fn box_face_corners(face_idx: usize, bmin: [f32; 3], bmax: [f32; 3]) -> ([[f32; 3]; 4], [[f32; 2]; 4]) {
+pub fn box_face_corners(
+    face_idx: usize,
+    bmin: [f32; 3],
+    bmax: [f32; 3],
+) -> ([[f32; 3]; 4], [[f32; 2]; 4]) {
     let [x0, y0, z0] = bmin;
     let [x1, y1, z1] = bmax;
     let pts = match face_idx {
-        FACE_UP => [
-            [x0, y1, z1],
-            [x1, y1, z1],
-            [x1, y1, z0],
-            [x0, y1, z0],
-        ],
-        FACE_DOWN => [
-            [x0, y0, z0],
-            [x1, y0, z0],
-            [x1, y0, z1],
-            [x0, y0, z1],
-        ],
-        FACE_EAST => [
-            [x1, y0, z1],
-            [x1, y0, z0],
-            [x1, y1, z0],
-            [x1, y1, z1],
-        ],
-        FACE_WEST => [
-            [x0, y0, z0],
-            [x0, y0, z1],
-            [x0, y1, z1],
-            [x0, y1, z0],
-        ],
-        FACE_SOUTH => [
-            [x0, y0, z1],
-            [x1, y0, z1],
-            [x1, y1, z1],
-            [x0, y1, z1],
-        ],
+        FACE_UP => [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]],
+        FACE_DOWN => [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+        FACE_EAST => [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]],
+        FACE_WEST => [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]],
+        FACE_SOUTH => [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
         _ => [
             // FACE_NORTH
             [x1, y0, z0],
@@ -360,7 +336,8 @@ pub fn parse_blockstate_plan(val: &Value, default_ns: &str) -> Option<RawBlockst
     if let Some(vars) = val.get("variants").and_then(|v| v.as_object()) {
         let mut rules: Vec<(Vec<(String, String)>, ModelRefTransform)> = Vec::new();
         for (k, v) in vars {
-            let Some(mref) = parse_model_ref(v, default_ns, &mut model_locs, &mut loc_to_idx) else {
+            let Some(mref) = parse_model_ref(v, default_ns, &mut model_locs, &mut loc_to_idx)
+            else {
                 continue;
             };
             let mut pairs = Vec::new();
@@ -388,11 +365,17 @@ pub fn parse_blockstate_plan(val: &Value, default_ns: &str) -> Option<RawBlockst
     if let Some(mp) = val.get("multipart").and_then(|v| v.as_array()) {
         let mut rules: Vec<(WhenExpr, ModelRefTransform)> = Vec::new();
         for part in mp.iter().take(64) {
-            let Some(app) = part.get("apply") else { continue };
-            let Some(mref) = parse_model_ref(app, default_ns, &mut model_locs, &mut loc_to_idx) else {
+            let Some(app) = part.get("apply") else {
                 continue;
             };
-            let when = part.get("when").map(parse_when_expr).unwrap_or(WhenExpr::Always);
+            let Some(mref) = parse_model_ref(app, default_ns, &mut model_locs, &mut loc_to_idx)
+            else {
+                continue;
+            };
+            let when = part
+                .get("when")
+                .map(parse_when_expr)
+                .unwrap_or(WhenExpr::Always);
             rules.push((when, mref));
         }
         if !rules.is_empty() {
@@ -451,31 +434,36 @@ fn parse_elements_array(
             }
         }
 
-        let rot = obj.get("rotation").and_then(|rv| rv.as_object()).and_then(|ro| {
-            let angle_deg = ro.get("angle").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-            if angle_deg.abs() < 1e-3 {
-                return None;
-            }
-            let axis = match ro.get("axis").and_then(|v| v.as_str()).unwrap_or("y") {
-                "x" | "X" => 0u8,
-                "z" | "Z" => 2u8,
-                _ => 1u8,
-            };
-            let origin = parse_vec3_16(ro.get("origin"), [0.5, 0.5, 0.5]);
-            let rescale = ro.get("rescale").and_then(|v| v.as_bool()).unwrap_or(false);
-            Some(RawElemRot {
-                origin,
-                axis,
-                angle_deg,
-                rescale,
-            })
-        });
+        let rot = obj
+            .get("rotation")
+            .and_then(|rv| rv.as_object())
+            .and_then(|ro| {
+                let angle_deg = ro.get("angle").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                if angle_deg.abs() < 1e-3 {
+                    return None;
+                }
+                let axis = match ro.get("axis").and_then(|v| v.as_str()).unwrap_or("y") {
+                    "x" | "X" => 0u8,
+                    "z" | "Z" => 2u8,
+                    _ => 1u8,
+                };
+                let origin = parse_vec3_16(ro.get("origin"), [0.5, 0.5, 0.5]);
+                let rescale = ro.get("rescale").and_then(|v| v.as_bool()).unwrap_or(false);
+                Some(RawElemRot {
+                    origin,
+                    axis,
+                    angle_deg,
+                    rescale,
+                })
+            });
 
         let mut faces: [Option<RawFace>; 6] = [None, None, None, None, None, None];
         let mut any_face = false;
         if let Some(fobj) = obj.get("faces").and_then(|v| v.as_object()) {
             for (fname, fval) in fobj {
-                let Some(fidx) = face_name_to_idx(fname) else { continue };
+                let Some(fidx) = face_name_to_idx(fname) else {
+                    continue;
+                };
                 let Some(fo) = fval.as_object() else { continue };
                 let raw_tex = fo.get("texture").and_then(|v| v.as_str()).unwrap_or("");
                 let Some(tex_key) = deref_tex(merged_tex, raw_tex, default_ns) else {
@@ -497,7 +485,10 @@ fn parse_elements_array(
                 };
                 let rot_deg = fo.get("rotation").and_then(|v| v.as_i64()).unwrap_or(0);
                 let uv_rot = (((rot_deg / 90) % 4 + 4) % 4) as u8;
-                let tint = fo.get("tintindex").and_then(|v| v.as_i64()).is_some_and(|t| t >= 0);
+                let tint = fo
+                    .get("tintindex")
+                    .and_then(|v| v.as_i64())
+                    .is_some_and(|t| t >= 0);
                 let cullface = fo
                     .get("cullface")
                     .and_then(|v| v.as_str())
@@ -514,7 +505,12 @@ fn parse_elements_array(
             }
         }
         if any_face {
-            out.push(RawElement { from, to, rot, faces });
+            out.push(RawElement {
+                from,
+                to,
+                rot,
+                faces,
+            });
         }
     }
     out
@@ -536,7 +532,10 @@ fn make_box_el(
         let Some((alias, tint)) = spec else { continue };
         let resolved = deref_tex(merged_tex, alias, default_ns).or_else(|| {
             // Fallback to common alias keys if template uses #all or #texture
-            for fb in ["#all", "#texture", "#side", "#top", "#wall", "#planks", "#wool", "#pane", "#lantern"] {
+            for fb in [
+                "#all", "#texture", "#side", "#top", "#wall", "#planks", "#wool", "#pane",
+                "#lantern",
+            ] {
                 if let Some(r) = deref_tex(merged_tex, fb, default_ns) {
                     return Some(r);
                 }
@@ -554,7 +553,12 @@ fn make_box_el(
         any = true;
     }
     if any {
-        Some(RawElement { from, to, rot, faces })
+        Some(RawElement {
+            from,
+            to,
+            rot,
+            faces,
+        })
     } else {
         None
     }
@@ -575,16 +579,22 @@ fn synthesize_vanilla_parent_elements(
 
     let all6 = |k: &'static str, tint: bool| [Some((k, tint)); 6];
     let mut els: Vec<RawElement> = Vec::new();
-    let mut push = |from: [f32; 3], to: [f32; 3], rot: Option<RawElemRot>, tk: [Option<(&str, bool)>; 6]| {
-        if let Some(e) = make_box_el(from, to, rot, tk, merged_tex, default_ns) {
-            els.push(e);
-        }
-    };
+    let mut push =
+        |from: [f32; 3], to: [f32; 3], rot: Option<RawElemRot>, tk: [Option<(&str, bool)>; 6]| {
+            if let Some(e) = make_box_el(from, to, rot, tk, merged_tex, default_ns) {
+                els.push(e);
+            }
+        };
 
     match p {
         "cube_all" | "cube_mirrored_all" | "leaves" => {
             let tint = p == "leaves";
-            push([0.0, 0.0, 0.0], [16.0, 16.0, 16.0], None, all6("#all", tint));
+            push(
+                [0.0, 0.0, 0.0],
+                [16.0, 16.0, 16.0],
+                None,
+                all6("#all", tint),
+            );
         }
         "cube_column" | "cube_column_horizontal" => {
             push(
@@ -617,9 +627,21 @@ fn synthesize_vanilla_parent_elements(
             );
         }
         "orientable" | "orientable_with_bottom" | "orientable_vertical" => {
-            let bot = if merged_tex.contains_key("bottom") { "#bottom" } else { "#top" };
-            let up = if p == "orientable_vertical" { "#front" } else { "#top" };
-            let north = if p == "orientable_vertical" { "#side" } else { "#front" };
+            let bot = if merged_tex.contains_key("bottom") {
+                "#bottom"
+            } else {
+                "#top"
+            };
+            let up = if p == "orientable_vertical" {
+                "#front"
+            } else {
+                "#top"
+            };
+            let north = if p == "orientable_vertical" {
+                "#side"
+            } else {
+                "#front"
+            };
             push(
                 [0.0, 0.0, 0.0],
                 [16.0, 16.0, 16.0],
@@ -718,130 +740,318 @@ fn synthesize_vanilla_parent_elements(
         }
         "cross" | "tinted_cross" => {
             let tint = p == "tinted_cross";
-            let r1 = Some(RawElemRot { origin: [0.5, 0.5, 0.5], axis: 1, angle_deg: 45.0, rescale: true });
-            let r2 = Some(RawElemRot { origin: [0.5, 0.5, 0.5], axis: 1, angle_deg: -45.0, rescale: true });
+            let r1 = Some(RawElemRot {
+                origin: [0.5, 0.5, 0.5],
+                axis: 1,
+                angle_deg: 45.0,
+                rescale: true,
+            });
+            let r2 = Some(RawElemRot {
+                origin: [0.5, 0.5, 0.5],
+                axis: 1,
+                angle_deg: -45.0,
+                rescale: true,
+            });
             push(
                 [0.8, 0.0, 8.0],
                 [15.2, 16.0, 8.0],
                 r1,
-                [None, None, None, None, Some(("#cross", tint)), Some(("#cross", tint))],
+                [
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(("#cross", tint)),
+                    Some(("#cross", tint)),
+                ],
             );
             push(
                 [0.8, 0.0, 8.0],
                 [15.2, 16.0, 8.0],
                 r2,
-                [None, None, None, None, Some(("#cross", tint)), Some(("#cross", tint))],
+                [
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(("#cross", tint)),
+                    Some(("#cross", tint)),
+                ],
             );
         }
         "carpet" => {
-            push([0.0, 0.0, 0.0], [16.0, 1.0, 16.0], None, all6("#wool", false));
+            push(
+                [0.0, 0.0, 0.0],
+                [16.0, 1.0, 16.0],
+                None,
+                all6("#wool", false),
+            );
         }
         "pressure_plate_up" => {
-            push([1.0, 0.0, 1.0], [15.0, 1.0, 15.0], None, all6("#texture", false));
+            push(
+                [1.0, 0.0, 1.0],
+                [15.0, 1.0, 15.0],
+                None,
+                all6("#texture", false),
+            );
         }
         "pressure_plate_down" => {
-            push([1.0, 0.0, 1.0], [15.0, 0.5, 15.0], None, all6("#texture", false));
+            push(
+                [1.0, 0.0, 1.0],
+                [15.0, 0.5, 15.0],
+                None,
+                all6("#texture", false),
+            );
         }
         "fence_post" => {
-            push([6.0, 0.0, 6.0], [10.0, 16.0, 10.0], None, all6("#texture", false));
+            push(
+                [6.0, 0.0, 6.0],
+                [10.0, 16.0, 10.0],
+                None,
+                all6("#texture", false),
+            );
         }
         "fence_side" => {
-            push([7.0, 12.0, 0.0], [9.0, 15.0, 9.0], None, all6("#texture", false));
-            push([7.0, 6.0, 0.0], [9.0, 9.0, 9.0], None, all6("#texture", false));
+            push(
+                [7.0, 12.0, 0.0],
+                [9.0, 15.0, 9.0],
+                None,
+                all6("#texture", false),
+            );
+            push(
+                [7.0, 6.0, 0.0],
+                [9.0, 9.0, 9.0],
+                None,
+                all6("#texture", false),
+            );
         }
         "template_wall_post" => {
-            push([4.0, 0.0, 4.0], [12.0, 16.0, 12.0], None, all6("#wall", false));
+            push(
+                [4.0, 0.0, 4.0],
+                [12.0, 16.0, 12.0],
+                None,
+                all6("#wall", false),
+            );
         }
         "template_wall_side" => {
-            push([5.0, 0.0, 0.0], [11.0, 14.0, 8.0], None, all6("#wall", false));
+            push(
+                [5.0, 0.0, 0.0],
+                [11.0, 14.0, 8.0],
+                None,
+                all6("#wall", false),
+            );
         }
         "template_wall_side_tall" => {
-            push([5.0, 0.0, 0.0], [11.0, 16.0, 8.0], None, all6("#wall", false));
+            push(
+                [5.0, 0.0, 0.0],
+                [11.0, 16.0, 8.0],
+                None,
+                all6("#wall", false),
+            );
         }
         "template_glass_pane_post" => {
-            push([7.0, 0.0, 7.0], [9.0, 16.0, 9.0], None, all6("#edge", false));
+            push(
+                [7.0, 0.0, 7.0],
+                [9.0, 16.0, 9.0],
+                None,
+                all6("#edge", false),
+            );
         }
         "template_glass_pane_side" => {
-            push([7.0, 0.0, 0.0], [9.0, 16.0, 7.0], None, [
-                Some(("#edge", false)),
-                Some(("#edge", false)),
-                Some(("#pane", false)),
-                Some(("#pane", false)),
-                Some(("#edge", false)),
-                Some(("#edge", false)),
-            ]);
+            push(
+                [7.0, 0.0, 0.0],
+                [9.0, 16.0, 7.0],
+                None,
+                [
+                    Some(("#edge", false)),
+                    Some(("#edge", false)),
+                    Some(("#pane", false)),
+                    Some(("#pane", false)),
+                    Some(("#edge", false)),
+                    Some(("#edge", false)),
+                ],
+            );
         }
         "template_glass_pane_side_alt" => {
-            push([7.0, 0.0, 9.0], [9.0, 16.0, 16.0], None, [
-                Some(("#edge", false)),
-                Some(("#edge", false)),
-                Some(("#pane", false)),
-                Some(("#pane", false)),
-                Some(("#edge", false)),
-                Some(("#edge", false)),
-            ]);
+            push(
+                [7.0, 0.0, 9.0],
+                [9.0, 16.0, 16.0],
+                None,
+                [
+                    Some(("#edge", false)),
+                    Some(("#edge", false)),
+                    Some(("#pane", false)),
+                    Some(("#pane", false)),
+                    Some(("#edge", false)),
+                    Some(("#edge", false)),
+                ],
+            );
         }
         "template_glass_pane_noside" | "template_glass_pane_noside_alt" => {
             return Some(Vec::new()); // Intentionally empty edge cap
         }
         "template_trapdoor_bottom" | "template_orientable_trapdoor_bottom" => {
-            push([0.0, 0.0, 0.0], [16.0, 3.0, 16.0], None, all6("#texture", false));
+            push(
+                [0.0, 0.0, 0.0],
+                [16.0, 3.0, 16.0],
+                None,
+                all6("#texture", false),
+            );
         }
         "template_trapdoor_top" | "template_orientable_trapdoor_top" => {
-            push([0.0, 13.0, 0.0], [16.0, 16.0, 16.0], None, all6("#texture", false));
+            push(
+                [0.0, 13.0, 0.0],
+                [16.0, 16.0, 16.0],
+                None,
+                all6("#texture", false),
+            );
         }
         "template_trapdoor_open" | "template_orientable_trapdoor_open" => {
-            push([0.0, 0.0, 13.0], [16.0, 16.0, 16.0], None, all6("#texture", false));
+            push(
+                [0.0, 0.0, 13.0],
+                [16.0, 16.0, 16.0],
+                None,
+                all6("#texture", false),
+            );
         }
-        "door_bottom_left" | "door_bottom_right" | "door_bottom_left_open" | "door_bottom_right_open" => {
-            push([0.0, 0.0, 0.0], [3.0, 16.0, 16.0], None, all6("#bottom", false));
+        "door_bottom_left"
+        | "door_bottom_right"
+        | "door_bottom_left_open"
+        | "door_bottom_right_open" => {
+            push(
+                [0.0, 0.0, 0.0],
+                [3.0, 16.0, 16.0],
+                None,
+                all6("#bottom", false),
+            );
         }
         "door_top_left" | "door_top_right" | "door_top_left_open" | "door_top_right_open" => {
-            push([0.0, 0.0, 0.0], [3.0, 16.0, 16.0], None, all6("#top", false));
+            push(
+                [0.0, 0.0, 0.0],
+                [3.0, 16.0, 16.0],
+                None,
+                all6("#top", false),
+            );
         }
         "template_lantern" => {
-            push([5.0, 0.0, 5.0], [11.0, 7.0, 11.0], None, all6("#lantern", false));
-            push([6.0, 7.0, 6.0], [10.0, 9.0, 10.0], None, all6("#lantern", false));
+            push(
+                [5.0, 0.0, 5.0],
+                [11.0, 7.0, 11.0],
+                None,
+                all6("#lantern", false),
+            );
+            push(
+                [6.0, 7.0, 6.0],
+                [10.0, 9.0, 10.0],
+                None,
+                all6("#lantern", false),
+            );
         }
         "template_hanging_lantern" => {
-            push([5.0, 1.0, 5.0], [11.0, 8.0, 11.0], None, all6("#lantern", false));
-            push([6.0, 8.0, 6.0], [10.0, 10.0, 10.0], None, all6("#lantern", false));
-            push([7.0, 10.0, 7.0], [9.0, 16.0, 9.0], None, all6("#lantern", false));
+            push(
+                [5.0, 1.0, 5.0],
+                [11.0, 8.0, 11.0],
+                None,
+                all6("#lantern", false),
+            );
+            push(
+                [6.0, 8.0, 6.0],
+                [10.0, 10.0, 10.0],
+                None,
+                all6("#lantern", false),
+            );
+            push(
+                [7.0, 10.0, 7.0],
+                [9.0, 16.0, 9.0],
+                None,
+                all6("#lantern", false),
+            );
         }
         "template_torch" => {
-            push([7.0, 0.0, 7.0], [9.0, 10.0, 9.0], None, all6("#torch", false));
+            push(
+                [7.0, 0.0, 7.0],
+                [9.0, 10.0, 9.0],
+                None,
+                all6("#torch", false),
+            );
         }
         "template_torch_wall" => {
-            let r = Some(RawElemRot { origin: [0.0, 3.5 / 16.0, 0.5], axis: 2, angle_deg: -22.5, rescale: false });
+            let r = Some(RawElemRot {
+                origin: [0.0, 3.5 / 16.0, 0.5],
+                axis: 2,
+                angle_deg: -22.5,
+                rescale: false,
+            });
             push([-1.0, 3.5, 7.0], [1.0, 13.5, 9.0], r, all6("#torch", false));
         }
         "button" => {
-            push([5.0, 0.0, 6.0], [11.0, 2.0, 10.0], None, all6("#texture", false));
+            push(
+                [5.0, 0.0, 6.0],
+                [11.0, 2.0, 10.0],
+                None,
+                all6("#texture", false),
+            );
         }
         "button_pressed" => {
-            push([5.0, 0.0, 6.0], [11.0, 1.0, 10.0], None, all6("#texture", false));
+            push(
+                [5.0, 0.0, 6.0],
+                [11.0, 1.0, 10.0],
+                None,
+                all6("#texture", false),
+            );
         }
         "template_fence_gate" | "template_fence_gate_wall" => {
             let dy = if p.ends_with("wall") { -3.0 } else { 0.0 };
-            push([0.0, 5.0 + dy, 7.0], [2.0, 16.0 + dy, 9.0], None, all6("#texture", false));
-            push([14.0, 5.0 + dy, 7.0], [16.0, 16.0 + dy, 9.0], None, all6("#texture", false));
-            push([2.0, 6.0 + dy, 7.0], [14.0, 15.0 + dy, 9.0], None, all6("#texture", false));
+            push(
+                [0.0, 5.0 + dy, 7.0],
+                [2.0, 16.0 + dy, 9.0],
+                None,
+                all6("#texture", false),
+            );
+            push(
+                [14.0, 5.0 + dy, 7.0],
+                [16.0, 16.0 + dy, 9.0],
+                None,
+                all6("#texture", false),
+            );
+            push(
+                [2.0, 6.0 + dy, 7.0],
+                [14.0, 15.0 + dy, 9.0],
+                None,
+                all6("#texture", false),
+            );
         }
         "template_fence_gate_open" | "template_fence_gate_wall_open" => {
             let dy = if p.contains("wall") { -3.0 } else { 0.0 };
-            push([0.0, 5.0 + dy, 7.0], [2.0, 16.0 + dy, 9.0], None, all6("#texture", false));
-            push([14.0, 5.0 + dy, 7.0], [16.0, 16.0 + dy, 9.0], None, all6("#texture", false));
-            push([0.0, 6.0 + dy, 9.0], [2.0, 15.0 + dy, 15.0], None, all6("#texture", false));
-            push([14.0, 6.0 + dy, 9.0], [16.0, 15.0 + dy, 15.0], None, all6("#texture", false));
+            push(
+                [0.0, 5.0 + dy, 7.0],
+                [2.0, 16.0 + dy, 9.0],
+                None,
+                all6("#texture", false),
+            );
+            push(
+                [14.0, 5.0 + dy, 7.0],
+                [16.0, 16.0 + dy, 9.0],
+                None,
+                all6("#texture", false),
+            );
+            push(
+                [0.0, 6.0 + dy, 9.0],
+                [2.0, 15.0 + dy, 15.0],
+                None,
+                all6("#texture", false),
+            );
+            push(
+                [14.0, 6.0 + dy, 9.0],
+                [16.0, 15.0 + dy, 15.0],
+                None,
+                all6("#texture", false),
+            );
         }
         _ => return None,
     }
 
-    if els.is_empty() {
-        None
-    } else {
-        Some(els)
-    }
+    if els.is_empty() { None } else { Some(els) }
 }
 
 /// Resolve a model's full `parent` chain (and Forge/NeoForge `composite` children) into `RawModel`.
@@ -882,14 +1092,17 @@ pub fn resolve_raw_model(
         if let Some(txs) = mval.get("textures").and_then(|v| v.as_object()) {
             for (k, v) in txs {
                 if let Some(vs) = v.as_str() {
-                    merged_tex.entry(k.clone()).or_insert_with(|| vs.to_string());
+                    merged_tex
+                        .entry(k.clone())
+                        .or_insert_with(|| vs.to_string());
                 }
             }
         }
         if elements_json.is_none()
-            && let Some(arr) = mval.get("elements").and_then(|v| v.as_array()) {
-                elements_json = Some(arr.clone());
-            }
+            && let Some(arr) = mval.get("elements").and_then(|v| v.as_array())
+        {
+            elements_json = Some(arr.clone());
+        }
         match mval.get("parent").and_then(|v| v.as_str()) {
             Some(par) => {
                 let (pns, pp) = normalize_res_loc(par, start_ns);
@@ -921,20 +1134,26 @@ pub fn resolve_raw_model(
             } else if let Some(par) = child.get("parent").and_then(|v| v.as_str()) {
                 let (pns, pp) = normalize_res_loc(par, start_ns);
                 if pns == "minecraft" {
-                    if let Some(syn) = synthesize_vanilla_parent_elements(&pp, &child_tex, start_ns) {
+                    if let Some(syn) = synthesize_vanilla_parent_elements(&pp, &child_tex, start_ns)
+                    {
                         all_elements.extend(syn);
                     }
-                } else if let Some(mut sub) = resolve_raw_model_with_overrides(&pns, &pp, model_files, &child_tex) {
+                } else if let Some(mut sub) =
+                    resolve_raw_model_with_overrides(&pns, &pp, model_files, &child_tex)
+                {
                     all_elements.append(&mut sub.elements);
                 }
             }
         }
     } else if let Some(ref vp) = vanilla_parent
-        && let Some(syn) = synthesize_vanilla_parent_elements(vp, &merged_tex, start_ns) {
-            all_elements.extend(syn);
-        }
+        && let Some(syn) = synthesize_vanilla_parent_elements(vp, &merged_tex, start_ns)
+    {
+        all_elements.extend(syn);
+    }
 
-    if all_elements.is_empty() && !matches!(vanilla_parent.as_deref(), Some(s) if s.contains("noside")) {
+    if all_elements.is_empty()
+        && !matches!(vanilla_parent.as_deref(), Some(s) if s.contains("noside"))
+    {
         return None;
     }
 
@@ -954,7 +1173,9 @@ pub fn resolve_raw_model(
         all_elements.truncate(MAX_BAKED_BOXES_PER_BLOCK);
     }
 
-    Some(RawModel { elements: all_elements })
+    Some(RawModel {
+        elements: all_elements,
+    })
 }
 
 fn resolve_raw_model_with_overrides(
@@ -979,14 +1200,17 @@ fn resolve_raw_model_with_overrides(
         if let Some(txs) = mval.get("textures").and_then(|v| v.as_object()) {
             for (k, v) in txs {
                 if let Some(vs) = v.as_str() {
-                    merged_tex.entry(k.clone()).or_insert_with(|| vs.to_string());
+                    merged_tex
+                        .entry(k.clone())
+                        .or_insert_with(|| vs.to_string());
                 }
             }
         }
         if elements_json.is_none()
-            && let Some(arr) = mval.get("elements").and_then(|v| v.as_array()) {
-                elements_json = Some(arr.clone());
-            }
+            && let Some(arr) = mval.get("elements").and_then(|v| v.as_array())
+        {
+            elements_json = Some(arr.clone());
+        }
         match mval.get("parent").and_then(|v| v.as_str()) {
             Some(par) => {
                 let (pns, pp) = normalize_res_loc(par, start_ns);
@@ -1090,35 +1314,35 @@ pub fn mat3_transpose_vec(m: [[f32; 3]; 3], v: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-const MAT3_IDENTITY: [[f32; 3]; 3] = [
-    [1.0, 0.0, 0.0],
-    [0.0, 1.0, 0.0],
-    [0.0, 0.0, 1.0],
-];
+const MAT3_IDENTITY: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 /// Right-handed CCW rotation matrix around +X (0), +Y (1), or +Z (2) by `deg` degrees.
 fn rot_axis_ccw(axis: u8, deg: f32) -> [[f32; 3]; 3] {
     let rad = deg.to_radians();
     let (s, c) = rad.sin_cos();
     // Snap near-exact 90° multiples to exact integers for crisp precision
-    let s = if s.abs() < 1e-6 { 0.0 } else if (s - 1.0).abs() < 1e-6 { 1.0 } else if (s + 1.0).abs() < 1e-6 { -1.0 } else { s };
-    let c = if c.abs() < 1e-6 { 0.0 } else if (c - 1.0).abs() < 1e-6 { 1.0 } else if (c + 1.0).abs() < 1e-6 { -1.0 } else { c };
+    let s = if s.abs() < 1e-6 {
+        0.0
+    } else if (s - 1.0).abs() < 1e-6 {
+        1.0
+    } else if (s + 1.0).abs() < 1e-6 {
+        -1.0
+    } else {
+        s
+    };
+    let c = if c.abs() < 1e-6 {
+        0.0
+    } else if (c - 1.0).abs() < 1e-6 {
+        1.0
+    } else if (c + 1.0).abs() < 1e-6 {
+        -1.0
+    } else {
+        c
+    };
     match axis {
-        0 => [
-            [1.0, 0.0, 0.0],
-            [0.0, c, -s],
-            [0.0, s, c],
-        ],
-        1 => [
-            [c, 0.0, s],
-            [0.0, 1.0, 0.0],
-            [-s, 0.0, c],
-        ],
-        _ => [
-            [c, -s, 0.0],
-            [s, c, 0.0],
-            [0.0, 0.0, 1.0],
-        ],
+        0 => [[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]],
+        1 => [[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]],
+        _ => [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]],
     }
 }
 
@@ -1163,7 +1387,11 @@ fn bake_element(el: &CompiledElement, mref: ModelRefTransform) -> BakedBox {
         }
         let r = rot_axis_ccw(er.axis, er.angle_deg);
         let ro = mat3_vec(r, er.origin);
-        let t = [er.origin[0] - ro[0], er.origin[1] - ro[1], er.origin[2] - ro[2]];
+        let t = [
+            er.origin[0] - ro[0],
+            er.origin[1] - ro[1],
+            er.origin[2] - ro[2],
+        ];
         (r, t, true)
     } else {
         (MAT3_IDENTITY, [0.0, 0.0, 0.0], false)
@@ -1190,7 +1418,11 @@ fn bake_element(el: &CompiledElement, mref: ModelRefTransform) -> BakedBox {
         // Compose: p_world = r_bs * (r_elem * p + t_elem) + t_bs
         let r_all = mat3_mul(r_bs, r_elem);
         let r_bs_te = mat3_vec(r_bs, t_elem);
-        let t_all = [r_bs_te[0] + t_bs[0], r_bs_te[1] + t_bs[1], r_bs_te[2] + t_bs[2]];
+        let t_all = [
+            r_bs_te[0] + t_bs[0],
+            r_bs_te[1] + t_bs[1],
+            r_bs_te[2] + t_bs[2],
+        ];
         (r_all, t_all, true)
     } else {
         (r_elem, t_elem, elem_has_rot)
@@ -1268,7 +1500,10 @@ pub fn parse_spec_props(full_spec: &str) -> BTreeMap<String, String> {
 
 fn default_prop_value<'a>(key: &str, declared: &'a BTreeMap<String, Vec<String>>) -> &'a str {
     if let Some(vals) = declared.get(key) {
-        for pref in ["false", "none", "bottom", "straight", "single", "lower", "normal", "north", "y", "0", "1"] {
+        for pref in [
+            "false", "none", "bottom", "straight", "single", "lower", "normal", "north", "y", "0",
+            "1",
+        ] {
             if let Some(found) = vals.iter().find(|s| s.as_str() == pref) {
                 return found.as_str();
             }
@@ -1302,7 +1537,19 @@ fn eval_when(
 fn is_preferred_default_val(v: &str) -> bool {
     matches!(
         v,
-        "bottom" | "straight" | "false" | "none" | "0" | "1" | "normal" | "single" | "lower" | "north" | "y" | "floor" | "default"
+        "bottom"
+            | "straight"
+            | "false"
+            | "none"
+            | "0"
+            | "1"
+            | "normal"
+            | "single"
+            | "lower"
+            | "north"
+            | "y"
+            | "floor"
+            | "default"
     )
 }
 
@@ -1343,7 +1590,8 @@ impl ModBlockModelDef {
                         }
                     }
                     // Heavily penalize any explicit property mismatch so matching variants always win!
-                    let score = exact_matches * 100 - mismatches * 10_000 + default_bonus * 2 - (pairs.len() as i32);
+                    let score = exact_matches * 100 - mismatches * 10_000 + default_bonus * 2
+                        - (pairs.len() as i32);
                     if score > best_score {
                         best_score = score;
                         best_idx = Some(i);
@@ -1369,11 +1617,13 @@ impl ModBlockModelDef {
         // Fast-path check: single unrotated uniform FullCube -> let Pass 1 Greedy Meshing handle it!
         if chosen.len() == 1 {
             let mref = chosen[0];
-            if mref.rot_x == 0 && mref.rot_y == 0
+            if mref.rot_x == 0
+                && mref.rot_y == 0
                 && let Some(cm) = self.models.get(mref.model_idx)
-                    && cm.is_uniform_full_cube {
-                        return None;
-                    }
+                && cm.is_uniform_full_cube
+            {
+                return None;
+            }
         }
 
         let mut boxes: Vec<BakedBox> = Vec::new();
@@ -1412,8 +1662,12 @@ impl ModBlockModelDef {
             && !has_cutout
             && boxes.len() == 1
             && (!boxes[0].has_rot || is_axis_perm_rot(boxes[0].rot))
-            && (boxes[0].bmin[0] <= 0.002 && boxes[0].bmin[1] <= 0.002 && boxes[0].bmin[2] <= 0.002)
-            && (boxes[0].bmax[0] >= 0.998 && boxes[0].bmax[1] >= 0.998 && boxes[0].bmax[2] >= 0.998)
+            && (boxes[0].bmin[0] <= 0.002
+                && boxes[0].bmin[1] <= 0.002
+                && boxes[0].bmin[2] <= 0.002)
+            && (boxes[0].bmax[0] >= 0.998
+                && boxes[0].bmax[1] >= 0.998
+                && boxes[0].bmax[2] >= 0.998)
             && boxes[0].faces.iter().all(|f| f.present);
 
         Some(BakedBlockModel {
@@ -1434,8 +1688,8 @@ mod tests {
     use image::{ColorType, ImageEncoder};
     use std::io::{Cursor, Write};
     use std::path::PathBuf;
-    use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
+    use zip::write::SimpleFileOptions;
 
     fn make_solid_png(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
         let mut buf = vec![0u8; (w * h * 4) as usize];
@@ -1456,10 +1710,10 @@ mod tests {
         for y in 0..64usize {
             for x in 0..64usize {
                 let c = match (x >= 32, y >= 32) {
-                    (false, false) => [230, 40, 40, 255],   // TL: red
-                    (true, false) => [40, 220, 40, 255],    // TR: green
-                    (false, true) => [40, 80, 240, 255],    // BL: blue
-                    (true, true) => [240, 220, 40, 255],    // BR: yellow
+                    (false, false) => [230, 40, 40, 255], // TL: red
+                    (true, false) => [40, 220, 40, 255],  // TR: green
+                    (false, true) => [40, 80, 240, 255],  // BL: blue
+                    (true, true) => [240, 220, 40, 255],  // BR: yellow
                 };
                 let off = (y * 64 + x) * 4;
                 buf[off..off + 4].copy_from_slice(&c);
@@ -1514,33 +1768,51 @@ mod tests {
             let opt = SimpleFileOptions::default();
 
             zw.start_file("META-INF/neoforge.mods.toml", opt).unwrap();
-            zw.write_all(b"[[mods]]\nmodId=\"archcraft\"\ndisplayName=\"ArchCraft 3D\"\nversion=\"2.0.0\"\n").unwrap();
+            zw.write_all(
+                b"[[mods]]\nmodId=\"archcraft\"\ndisplayName=\"ArchCraft 3D\"\nversion=\"2.0.0\"\n",
+            )
+            .unwrap();
 
             // Textures (including custom subfolder `textures/furniture/sheet.png`!)
-            zw.start_file("assets/archcraft/textures/furniture/sheet.png", opt).unwrap();
+            zw.start_file("assets/archcraft/textures/furniture/sheet.png", opt)
+                .unwrap();
             zw.write_all(&make_64x64_quadrant_sheet()).unwrap();
-            zw.start_file("assets/archcraft/textures/block/cutout_cage.png", opt).unwrap();
+            zw.start_file("assets/archcraft/textures/block/cutout_cage.png", opt)
+                .unwrap();
             zw.write_all(&make_cutout_frame_png()).unwrap();
-            zw.start_file("assets/archcraft/textures/block/ruby_core.png", opt).unwrap();
-            zw.write_all(&make_solid_png(16, 16, [235, 30, 30, 255])).unwrap();
-            zw.start_file("assets/archcraft/textures/block/furnace_front.png", opt).unwrap();
-            zw.write_all(&make_solid_png(16, 16, [30, 110, 245, 255])).unwrap();
-            zw.start_file("assets/archcraft/textures/block/furnace_side.png", opt).unwrap();
-            zw.write_all(&make_solid_png(16, 16, [150, 150, 150, 255])).unwrap();
-            zw.start_file("assets/archcraft/textures/block/roof_tile.png", opt).unwrap();
-            zw.write_all(&make_solid_png(16, 16, [175, 72, 48, 255])).unwrap();
+            zw.start_file("assets/archcraft/textures/block/ruby_core.png", opt)
+                .unwrap();
+            zw.write_all(&make_solid_png(16, 16, [235, 30, 30, 255]))
+                .unwrap();
+            zw.start_file("assets/archcraft/textures/block/furnace_front.png", opt)
+                .unwrap();
+            zw.write_all(&make_solid_png(16, 16, [30, 110, 245, 255]))
+                .unwrap();
+            zw.start_file("assets/archcraft/textures/block/furnace_side.png", opt)
+                .unwrap();
+            zw.write_all(&make_solid_png(16, 16, [150, 150, 150, 255]))
+                .unwrap();
+            zw.start_file("assets/archcraft/textures/block/roof_tile.png", opt)
+                .unwrap();
+            zw.write_all(&make_solid_png(16, 16, [175, 72, 48, 255]))
+                .unwrap();
 
             // 1. Multi-box chair with 64x64 UV sheet sub-rects
-            zw.start_file("assets/archcraft/blockstates/royal_chair.json", opt).unwrap();
-            zw.write_all(br#"{
+            zw.start_file("assets/archcraft/blockstates/royal_chair.json", opt)
+                .unwrap();
+            zw.write_all(
+                br#"{
                 "variants": {
                     "facing=north": {"model": "archcraft:block/royal_chair"},
                     "facing=east":  {"model": "archcraft:block/royal_chair", "y": 90},
                     "facing=south": {"model": "archcraft:block/royal_chair", "y": 180},
                     "facing=west":  {"model": "archcraft:block/royal_chair", "y": 270}
                 }
-            }"#).unwrap();
-            zw.start_file("assets/archcraft/models/block/royal_chair.json", opt).unwrap();
+            }"#,
+            )
+            .unwrap();
+            zw.start_file("assets/archcraft/models/block/royal_chair.json", opt)
+                .unwrap();
             zw.write_all(br##"{
                 "textures": {"atlas": "archcraft:furniture/sheet"},
                 "elements": [
@@ -1570,14 +1842,19 @@ mod tests {
             }"##).unwrap();
 
             // 2. Sloped pitched roof with overhang (-6..22) and 45° rescaled ridge
-            zw.start_file("assets/archcraft/blockstates/pitched_roof.json", opt).unwrap();
-            zw.write_all(br##"{
+            zw.start_file("assets/archcraft/blockstates/pitched_roof.json", opt)
+                .unwrap();
+            zw.write_all(
+                br##"{
                 "variants": {
                     "facing=north": {"model": "archcraft:block/pitched_roof"},
                     "facing=east":  {"model": "archcraft:block/pitched_roof", "y": 90}
                 }
-            }"##).unwrap();
-            zw.start_file("assets/archcraft/models/block/pitched_roof.json", opt).unwrap();
+            }"##,
+            )
+            .unwrap();
+            zw.start_file("assets/archcraft/models/block/pitched_roof.json", opt)
+                .unwrap();
             zw.write_all(br##"{
                 "textures": {"tile": "archcraft:block/roof_tile"},
                 "elements": [
@@ -1594,7 +1871,8 @@ mod tests {
             }"##).unwrap();
 
             // 3. Multipart ornate railing
-            zw.start_file("assets/archcraft/blockstates/ornate_rail.json", opt).unwrap();
+            zw.start_file("assets/archcraft/blockstates/ornate_rail.json", opt)
+                .unwrap();
             zw.write_all(br##"{
                 "multipart": [
                     {"apply": {"model": "archcraft:block/rail_post"}},
@@ -1602,22 +1880,28 @@ mod tests {
                     {"when": {"OR": [{"east": "low|tall"}, {"south": "true"}]}, "apply": {"model": "archcraft:block/rail_arm", "y": 90}}
                 ]
             }"##).unwrap();
-            zw.start_file("assets/archcraft/models/block/rail_post.json", opt).unwrap();
+            zw.start_file("assets/archcraft/models/block/rail_post.json", opt)
+                .unwrap();
             zw.write_all(br##"{
                 "textures": {"t": "archcraft:block/furnace_side"},
                 "elements": [{"from": [6, 0, 6], "to": [10, 16, 10], "faces": {"up":{"texture":"#t"},"down":{"texture":"#t"},"north":{"texture":"#t"},"south":{"texture":"#t"},"east":{"texture":"#t"},"west":{"texture":"#t"}}}]
             }"##).unwrap();
-            zw.start_file("assets/archcraft/models/block/rail_arm.json", opt).unwrap();
+            zw.start_file("assets/archcraft/models/block/rail_arm.json", opt)
+                .unwrap();
             zw.write_all(br##"{
                 "textures": {"t": "archcraft:block/roof_tile"},
                 "elements": [{"from": [7, 10, 0], "to": [9, 13, 8], "faces": {"up":{"texture":"#t"},"down":{"texture":"#t"},"north":{"texture":"#t"},"south":{"texture":"#t"},"east":{"texture":"#t"},"west":{"texture":"#t"}}}]
             }"##).unwrap();
 
             // 4. Cutout lantern cage wrapping a solid bright-red core!
-            zw.start_file("assets/archcraft/blockstates/ruby_cage.json", opt).unwrap();
-            zw.write_all(br##"{"variants": {"": {"model": "archcraft:block/ruby_cage"}}}"##).unwrap();
-            zw.start_file("assets/archcraft/models/block/ruby_cage.json", opt).unwrap();
-            zw.write_all(br##"{
+            zw.start_file("assets/archcraft/blockstates/ruby_cage.json", opt)
+                .unwrap();
+            zw.write_all(br##"{"variants": {"": {"model": "archcraft:block/ruby_cage"}}}"##)
+                .unwrap();
+            zw.start_file("assets/archcraft/models/block/ruby_cage.json", opt)
+                .unwrap();
+            zw.write_all(
+                br##"{
                 "textures": {
                     "cage": "archcraft:block/cutout_cage",
                     "core": "archcraft:block/ruby_core"
@@ -1640,34 +1924,49 @@ mod tests {
                         }
                     }
                 ]
-            }"##).unwrap();
+            }"##,
+            )
+            .unwrap();
 
             // 5. Vanilla `minecraft:block/orientable` directional brass furnace!
-            zw.start_file("assets/archcraft/blockstates/brass_furnace.json", opt).unwrap();
-            zw.write_all(br#"{
+            zw.start_file("assets/archcraft/blockstates/brass_furnace.json", opt)
+                .unwrap();
+            zw.write_all(
+                br#"{
                 "variants": {
                     "facing=north": {"model": "archcraft:block/brass_furnace"},
                     "facing=east":  {"model": "archcraft:block/brass_furnace", "y": 90},
                     "facing=south": {"model": "archcraft:block/brass_furnace", "y": 180},
                     "facing=west":  {"model": "archcraft:block/brass_furnace", "y": 270}
                 }
-            }"#).unwrap();
-            zw.start_file("assets/archcraft/models/block/brass_furnace.json", opt).unwrap();
-            zw.write_all(br#"{
+            }"#,
+            )
+            .unwrap();
+            zw.start_file("assets/archcraft/models/block/brass_furnace.json", opt)
+                .unwrap();
+            zw.write_all(
+                br#"{
                 "parent": "minecraft:block/orientable",
                 "textures": {
                     "front": "archcraft:block/furnace_front",
                     "side":  "archcraft:block/furnace_side",
                     "top":   "archcraft:block/furnace_side"
                 }
-            }"#).unwrap();
+            }"#,
+            )
+            .unwrap();
 
             zw.finish().unwrap();
         }
 
-        let rep = reg.import_jar_bytes(&cursor.into_inner(), "archcraft-2.0.0.jar").unwrap();
+        let rep = reg
+            .import_jar_bytes(&cursor.into_inner(), "archcraft-2.0.0.jar")
+            .unwrap();
         assert_eq!(rep.blocks_added, 5);
-        assert_eq!(rep.custom_3d_models, 5, "All 5 custom/orientable blocks should compile 3D models!");
+        assert_eq!(
+            rep.custom_3d_models, 5,
+            "All 5 custom/orientable blocks should compile 3D models!"
+        );
         // 6 base PNGs + 4 cropped quadrants from 64x64 UV sheet = >= 10 tiles added!
         assert!(
             rep.textures_added >= 10,
@@ -1679,20 +1978,60 @@ mod tests {
         world.palette.sync_from_mods(&reg);
 
         // Verify multipart box counts for default vs connected states
-        let rail_solo_id = world.palette.get_or_insert("archcraft:ornate_rail[north=false,east=none,south=false]");
-        let rail_conn_id = world.palette.get_or_insert("archcraft:ornate_rail[north=true,east=tall,south=false]");
-        assert_eq!(world.palette.vis(rail_solo_id).baked_model.as_ref().unwrap().boxes.len(), 1);
-        assert_eq!(world.palette.vis(rail_conn_id).baked_model.as_ref().unwrap().boxes.len(), 3);
+        let rail_solo_id = world
+            .palette
+            .get_or_insert("archcraft:ornate_rail[north=false,east=none,south=false]");
+        let rail_conn_id = world
+            .palette
+            .get_or_insert("archcraft:ornate_rail[north=true,east=tall,south=false]");
+        assert_eq!(
+            world
+                .palette
+                .vis(rail_solo_id)
+                .baked_model
+                .as_ref()
+                .unwrap()
+                .boxes
+                .len(),
+            1
+        );
+        assert_eq!(
+            world
+                .palette
+                .vis(rail_conn_id)
+                .baked_model
+                .as_ref()
+                .unwrap()
+                .boxes
+                .len(),
+            3
+        );
 
         // Verify cutout cage is NOT marked semi-transparent (renders crisp cutout opaque!) and has 2 boxes
         let cage_id = world.palette.get_or_insert("archcraft:ruby_cage");
         assert!(!world.palette.vis(cage_id).transparent);
-        assert_eq!(world.palette.vis(cage_id).baked_model.as_ref().unwrap().boxes.len(), 2);
+        assert_eq!(
+            world
+                .palette
+                .vis(cage_id)
+                .baked_model
+                .as_ref()
+                .unwrap()
+                .boxes
+                .len(),
+            2
+        );
 
         // Verify overhanging pitched roof at lx=0 meshes cleanly into OCH2 with valid coordinates (< 64 for x < 0!)
-        let roof_id = world.palette.get_or_insert("archcraft:pitched_roof[facing=north]");
-        let chair_id = world.palette.get_or_insert("archcraft:royal_chair[facing=east]");
-        let furn_id = world.palette.get_or_insert("archcraft:brass_furnace[facing=east]");
+        let roof_id = world
+            .palette
+            .get_or_insert("archcraft:pitched_roof[facing=north]");
+        let chair_id = world
+            .palette
+            .get_or_insert("archcraft:royal_chair[facing=east]");
+        let furn_id = world
+            .palette
+            .get_or_insert("archcraft:brass_furnace[facing=east]");
         world.set_id(0, 64, 0, roof_id);
         world.set_id(4, 64, 0, chair_id);
         world.set_id(8, 64, 0, cage_id);
@@ -1700,7 +2039,11 @@ mod tests {
         let mesh = mesh_chunk_binary(&world, 0, 0);
         assert_eq!(&mesh[0..4], b"OCH2");
         let op_verts = u32::from_le_bytes([mesh[16], mesh[17], mesh[18], mesh[19]]);
-        assert!(op_verts >= 100, "Expected rich custom 3D mesh vertices, got {}", op_verts);
+        assert!(
+            op_verts >= 100,
+            "Expected rich custom 3D mesh vertices, got {}",
+            op_verts
+        );
         // Verify overhanging vertex has x_q < 64 (i.e. x < 0.0 relative to chunk origin!)
         let mut found_overhang = false;
         let mut found_hi_uv = false;
@@ -1715,8 +2058,14 @@ mod tests {
                 found_hi_uv = true;
             }
         }
-        assert!(found_overhang, "Expected overhanging roof vertex with x_q < 64 in OCH2!");
-        assert!(found_hi_uv, "Expected hi-res UV flag (bit 4) on custom mod model vertices!");
+        assert!(
+            found_overhang,
+            "Expected overhanging roof vertex with x_q < 64 in OCH2!"
+        );
+        assert!(
+            found_hi_uv,
+            "Expected hi-res UV flag (bit 4) on custom mod model vertices!"
+        );
 
         // Verify cutout pass-through on ruby_cage: camera looking straight at center of (8.5, 64.5, 0.5)
         // MUST see the bright-red inner core through the cutout center hole!
@@ -1725,7 +2074,15 @@ mod tests {
 
         let png_cage = render_camera_png(
             &world,
-            &crate::raycast::CameraView::new([8.5, 64.5, -2.5], [8.5, 64.5, 0.5], 50.0, [160, 120], 64.0, "day", None),
+            &crate::raycast::CameraView::new(
+                [8.5, 64.5, -2.5],
+                [8.5, 64.5, 0.5],
+                50.0,
+                [160, 120],
+                64.0,
+                "day",
+                None,
+            ),
         );
         let img_cage = image::load_from_memory(&png_cage).unwrap().to_rgba8();
         let cp = img_cage.get_pixel(80, 60);
@@ -1738,7 +2095,15 @@ mod tests {
         // Verify brass_furnace[facing=east]: viewing from +X (East) sees BLUE front, viewing from -Z (North) sees GRAY side!
         let png_east = render_camera_png(
             &world,
-            &crate::raycast::CameraView::new([15.0, 64.5, 0.5], [12.5, 64.5, 0.5], 45.0, [160, 120], 64.0, "day", None),
+            &crate::raycast::CameraView::new(
+                [15.0, 64.5, 0.5],
+                [12.5, 64.5, 0.5],
+                45.0,
+                [160, 120],
+                64.0,
+                "day",
+                None,
+            ),
         );
         let img_east = image::load_from_memory(&png_east).unwrap().to_rgba8();
         let pe = img_east.get_pixel(80, 60);
@@ -1750,7 +2115,15 @@ mod tests {
 
         let png_north = render_camera_png(
             &world,
-            &crate::raycast::CameraView::new([12.5, 64.5, -2.5], [12.5, 64.5, 0.5], 45.0, [160, 120], 64.0, "day", None),
+            &crate::raycast::CameraView::new(
+                [12.5, 64.5, -2.5],
+                [12.5, 64.5, 0.5],
+                45.0,
+                [160, 120],
+                64.0,
+                "day",
+                None,
+            ),
         );
         let img_north = image::load_from_memory(&png_north).unwrap().to_rgba8();
         let pn = img_north.get_pixel(80, 60);
@@ -1772,7 +2145,15 @@ mod tests {
             world.set_id(6, 64, 0, chair_id);
             let png_show = render_camera_png(
                 &world,
-                &crate::raycast::CameraView::new([14.5, 68.5, -9.5], [6.0, 64.4, 0.2], 42.0, [640, 360], 64.0, "day", None),
+                &crate::raycast::CameraView::new(
+                    [14.5, 68.5, -9.5],
+                    [6.0, 64.4, 0.2],
+                    42.0,
+                    [640, 360],
+                    64.0,
+                    "day",
+                    None,
+                ),
             );
             let _ = std::fs::write(&out_path, &png_show);
         }

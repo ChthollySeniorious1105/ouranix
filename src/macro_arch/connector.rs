@@ -2,7 +2,7 @@ use super::{is_foliage_or_decor, j_bool, j_f32, j_i32, j_str, terrain_ground_y};
 use crate::arch_geom::derive_subblock_name;
 use crate::palette::BlockShape;
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 #[inline]
@@ -124,7 +124,11 @@ fn parse_waypoints(args: &Value) -> Vec<(i32, Option<i32>, i32)> {
         if a.len() == 2 {
             Some((a[0].as_i64()? as i32, None, a[1].as_i64()? as i32))
         } else if a.len() >= 3 {
-            Some((a[0].as_i64()? as i32, a[1].as_i64().map(|v| v as i32), a[2].as_i64()? as i32))
+            Some((
+                a[0].as_i64()? as i32,
+                a[1].as_i64().map(|v| v as i32),
+                a[2].as_i64()? as i32,
+            ))
         } else {
             None
         }
@@ -186,7 +190,8 @@ pub fn build_site_connector(world: &mut World, args: &Value) -> Value {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| {
-            derive_subblock_name(&surface, "stairs").unwrap_or_else(|| "stone_brick_stairs".to_string())
+            derive_subblock_name(&surface, "stairs")
+                .unwrap_or_else(|| "stone_brick_stairs".to_string())
         });
     let support = j_str(args, "support", j_str(args, "foundation", "cobblestone")).to_string();
     let bridge_deck = j_str(args, "bridge_deck", &surface).to_string();
@@ -216,7 +221,9 @@ pub fn build_site_connector(world: &mut World, args: &Value) -> Value {
     for &(wx, oy, wz) in &waypoints {
         let y = match oy {
             Some(v) => v,
-            None => terrain_ground_y(world, wx, wz, None).map(|(gy, _)| gy).unwrap_or(fallback_y),
+            None => terrain_ground_y(world, wx, wz, None)
+                .map(|(gy, _)| gy)
+                .unwrap_or(fallback_y),
         };
         fallback_y = y;
         wp_y.push(y);
@@ -313,7 +320,11 @@ pub fn build_site_connector(world: &mut World, args: &Value) -> Value {
     let mut deck_y: Vec<i32> = (0..n)
         .map(|i| {
             if is_bridge[i] {
-                let wy_min = if is_water[i] { ground_y[i] + 2 } else { ground_y[i] + bridge_clearance };
+                let wy_min = if is_water[i] {
+                    ground_y[i] + 2
+                } else {
+                    ground_y[i] + bridge_clearance
+                };
                 (center_pts[i].2.round() as i32).max(wy_min)
             } else {
                 ground_y[i]
@@ -342,7 +353,11 @@ pub fn build_site_connector(world: &mut World, args: &Value) -> Value {
             let s1 = i;
             bridge_spans.push((s0, s1));
             let y_left = if s0 > 0 { deck_y[s0 - 1] } else { deck_y[s0] };
-            let y_right = if s1 + 1 < n { deck_y[s1 + 1] } else { deck_y[s1] };
+            let y_right = if s1 + 1 < n {
+                deck_y[s1 + 1]
+            } else {
+                deck_y[s1]
+            };
             let max_water = (s0..=s1)
                 .filter(|&k| is_water[k])
                 .map(|k| ground_y[k])
@@ -352,7 +367,11 @@ pub fn build_site_connector(world: &mut World, args: &Value) -> Value {
                 .max(bridge_clearance.saturating_sub(1))
                 .clamp(1, 5);
             for (offset, y_slot) in deck_y[s0..=s1].iter_mut().enumerate() {
-                let u = if s1 > s0 { offset as f32 / (s1 - s0) as f32 } else { 0.5 };
+                let u = if s1 > s0 {
+                    offset as f32 / (s1 - s0) as f32
+                } else {
+                    0.5
+                };
                 let lin = y_left as f32 + (y_right - y_left) as f32 * u;
                 let arch = 4.0 * u * (1.0 - u) * camber as f32;
                 let mut target = (lin + arch).round() as i32;
@@ -438,7 +457,11 @@ pub fn build_site_connector(world: &mut World, args: &Value) -> Value {
 
             // Clear headroom above deck
             for cy in (py + 1)..=(py + clear_headroom) {
-                if !deck_cells.get(&(wx, wz)).map(|&dy| dy >= cy).unwrap_or(false) {
+                if !deck_cells
+                    .get(&(wx, wz))
+                    .map(|&dy| dy >= cy)
+                    .unwrap_or(false)
+                {
                     set_blk(world, wx, cy, wz, "air");
                 }
             }
@@ -455,7 +478,9 @@ pub fn build_site_connector(world: &mut World, args: &Value) -> Value {
                 }
                 bridge_deck_cells.insert((wx, wz));
             } else {
-                let use_alt = surface_alt.as_deref().filter(|_| hash_2d(wx, wz, seed) < 0.28);
+                let use_alt = surface_alt
+                    .as_deref()
+                    .filter(|_| hash_2d(wx, wz, seed) < 0.28);
                 if let Some(ref st) = stair_spec {
                     set_blk(world, wx, py, wz, st);
                     set_blk(world, wx, py - 1, wz, &support);
@@ -473,7 +498,8 @@ pub fn build_site_connector(world: &mut World, args: &Value) -> Value {
                     let below = world.get_id(wx, sy, wz);
                     if below != 0 {
                         let vis = world.palette.vis(below);
-                        if vis.is_full_cube && !vis.is_water && !is_foliage_or_decor(&vis.base_name) {
+                        if vis.is_full_cube && !vis.is_water && !is_foliage_or_decor(&vis.base_name)
+                        {
                             break;
                         }
                     }
@@ -516,7 +542,10 @@ pub fn build_site_connector(world: &mut World, args: &Value) -> Value {
                         let cur = world.get_id(wx, sy, wz);
                         if cur != 0 {
                             let vis = world.palette.vis(cur);
-                            if vis.is_full_cube && !vis.is_water && !is_foliage_or_decor(&vis.base_name) {
+                            if vis.is_full_cube
+                                && !vis.is_water
+                                && !is_foliage_or_decor(&vis.base_name)
+                            {
                                 break;
                             }
                         }
@@ -577,7 +606,11 @@ pub fn build_site_connector(world: &mut World, args: &Value) -> Value {
             let tlen = tx.hypot(tz).max(1e-4);
             let nx = -tz / tlen;
             let nz = tx / tlen;
-            let side = if (k / 8) % 2 == 0 { half_w + 1 } else { -(half_w + 1) };
+            let side = if (k / 8) % 2 == 0 {
+                half_w + 1
+            } else {
+                -(half_w + 1)
+            };
             let wx = (px as f32 + nx * side as f32).round() as i32;
             let wz = (pz as f32 + nz * side as f32).round() as i32;
             if !deck_cells.contains_key(&(wx, wz)) {
@@ -654,7 +687,10 @@ pub fn build_terrain_grade(world: &mut World, args: &Value) -> Value {
     let subsurface = j_str(args, "subsurface", "dirt").to_string();
     let rock = j_str(args, "rock", "stone").to_string();
     let retaining = j_str(args, "retaining", "stone_bricks").to_string();
-    let water_y = args.get("water_y").and_then(|v| v.as_i64()).map(|v| v as i32);
+    let water_y = args
+        .get("water_y")
+        .and_then(|v| v.as_i64())
+        .map(|v| v as i32);
 
     let bx0 = x0 - blend_radius;
     let bx1 = x1 + blend_radius;
@@ -672,7 +708,10 @@ pub fn build_terrain_grade(world: &mut World, args: &Value) -> Value {
             let wx = bx0 + dx as i32;
             let sample = terrain_ground_y(world, wx, wz, None);
             orig_h[dz * span_x + dx] = sample;
-            if wx >= x0 && wx <= x1 && wz >= z0 && wz <= z1
+            if wx >= x0
+                && wx <= x1
+                && wz >= z0
+                && wz <= z1
                 && let Some((gy, false)) = sample
             {
                 fp_samples.push(gy);
@@ -701,8 +740,20 @@ pub fn build_terrain_grade(world: &mut World, args: &Value) -> Value {
             let wx = bx0 + dx as i32;
             let idx = dz * span_x + dx;
             let orig_y = orig_h[idx].map(|(y, _)| y).unwrap_or(target_y);
-            let ox = if wx < x0 { x0 - wx } else if wx > x1 { wx - x1 } else { 0 };
-            let oz = if wz < z0 { z0 - wz } else if wz > z1 { wz - z1 } else { 0 };
+            let ox = if wx < x0 {
+                x0 - wx
+            } else if wx > x1 {
+                wx - x1
+            } else {
+                0
+            };
+            let oz = if wz < z0 {
+                z0 - wz
+            } else if wz > z1 {
+                wz - z1
+            } else {
+                0
+            };
             let dist = ((ox * ox + oz * oz) as f32).sqrt();
             if dist <= 0.001 {
                 new_h[idx] = target_y;
@@ -711,7 +762,8 @@ pub fn build_terrain_grade(world: &mut World, args: &Value) -> Value {
             } else {
                 let u = (dist / blend_radius as f32).clamp(0.0, 1.0);
                 let w_cos = 0.5 * (1.0 + (std::f32::consts::PI * u).cos());
-                let smooth_y = (orig_y as f32 * (1.0 - w_cos) + target_y as f32 * w_cos).round() as i32;
+                let smooth_y =
+                    (orig_y as f32 * (1.0 - w_cos) + target_y as f32 * w_cos).round() as i32;
                 new_h[idx] = if mode == "terraced" || mode == "terrace" {
                     let delta = smooth_y - orig_y;
                     if delta.abs() >= step_height {
@@ -746,7 +798,9 @@ pub fn build_terrain_grade(world: &mut World, args: &Value) -> Value {
             if ny < orig_y {
                 cut_columns += 1;
                 for y in (ny + 1)..=(orig_y + 4).min(world.max_y_limit) {
-                    let fill_air_or_water = if let Some(wy) = water_y && y <= wy {
+                    let fill_air_or_water = if let Some(wy) = water_y
+                        && y <= wy
+                    {
                         "water"
                     } else {
                         "air"
@@ -772,7 +826,8 @@ pub fn build_terrain_grade(world: &mut World, args: &Value) -> Value {
                     })
                     .max()
                     .unwrap_or(0);
-                let is_retaining_riser = (mode == "terraced" || mode == "terrace") && max_neigh_drop >= 2;
+                let is_retaining_riser =
+                    (mode == "terraced" || mode == "terrace") && max_neigh_drop >= 2;
                 for y in orig_y..=ny {
                     if is_retaining_riser && y > ny - max_neigh_drop {
                         set_blk(world, wx, y, wz, &retaining);
@@ -820,7 +875,14 @@ pub fn build_seam_blend(world: &mut World, args: &Value) -> Value {
         let x1 = b[3].as_i64().unwrap_or(0) as i32;
         let y1 = b[4].as_i64().unwrap_or(0) as i32;
         let z1 = b[5].as_i64().unwrap_or(0) as i32;
-        [x0.min(x1), y0.min(y1), z0.min(z1), x0.max(x1), y0.max(y1), z0.max(z1)]
+        [
+            x0.min(x1),
+            y0.min(y1),
+            z0.min(z1),
+            x0.max(x1),
+            y0.max(y1),
+            z0.max(z1),
+        ]
     } else if let Some(occ) = world.occupied_bounds() {
         occ
     } else {
@@ -962,7 +1024,11 @@ pub fn build_seam_blend(world: &mut World, args: &Value) -> Value {
                             break 'scan_seams;
                         }
                         let vis = world.palette.vis(id);
-                        if vis.shape != BlockShape::FullCube || vis.transparent || vis.is_water || vis.emissive {
+                        if vis.shape != BlockShape::FullCube
+                            || vis.transparent
+                            || vis.is_water
+                            || vis.emissive
+                        {
                             continue;
                         }
                         let is_nat = is_natural_terrain_block(&vis.base_name);
@@ -982,7 +1048,11 @@ pub fn build_seam_blend(world: &mut World, args: &Value) -> Value {
                             }
                             if !is_nat {
                                 let diag_down = world.get_id(wx + dx, wy - 1, wz + dz);
-                                if diag_down != 0 && is_natural_terrain_block(&world.palette.vis(diag_down).base_name) {
+                                if diag_down != 0
+                                    && is_natural_terrain_block(
+                                        &world.palette.vis(diag_down).base_name,
+                                    )
+                                {
                                     near_natural = true;
                                 }
                             }
@@ -1001,11 +1071,24 @@ pub fn build_seam_blend(world: &mut World, args: &Value) -> Value {
                                 (-2..=2).any(|dz| water_xz.contains(&(wx + dx, wz + dz)))
                             });
                             if near_w {
-                                let tide_jitter = if hash_2d(wx, wz, seed ^ 0x11) < 0.45 { 1 } else { 0 };
+                                let tide_jitter = if hash_2d(wx, wz, seed ^ 0x11) < 0.45 {
+                                    1
+                                } else {
+                                    0
+                                };
                                 let h_above = (wy - w_y).max(0);
-                                let prob = density * (1.0 - (h_above as f32) / ((waterline_band + 1 + tide_jitter) as f32)).clamp(0.18, 1.0);
+                                let prob = density
+                                    * (1.0
+                                        - (h_above as f32)
+                                            / ((waterline_band + 1 + tide_jitter) as f32))
+                                        .clamp(0.18, 1.0);
                                 if hash_2d(wx ^ (wy * 31), wz, seed ^ 0x22) < prob {
-                                    waterline_edits.push((wx, wy, wz, pick_blk(&waterline_blocks, wx, wy, wz, 0x33)));
+                                    waterline_edits.push((
+                                        wx,
+                                        wy,
+                                        wz,
+                                        pick_blk(&waterline_blocks, wx, wy, wz, 0x33),
+                                    ));
                                     continue;
                                 }
                             }
@@ -1016,7 +1099,12 @@ pub fn build_seam_blend(world: &mut World, args: &Value) -> Value {
                             if !base_transition_blocks.is_empty()
                                 && hash_2d(wx ^ (wy * 19), wz, seed ^ 0x44) < density * 0.85
                             {
-                                base_edits.push((wx, wy, wz, pick_blk(&base_transition_blocks, wx, wy, wz, 0x55)));
+                                base_edits.push((
+                                    wx,
+                                    wy,
+                                    wz,
+                                    pick_blk(&base_transition_blocks, wx, wy, wz, 0x55),
+                                ));
                                 // Optionally taper 1 block upward if base_band >= 2
                                 if base_band >= 2 {
                                     let up_id = world.get_id(wx, wy + 1, wz);
@@ -1026,9 +1114,21 @@ pub fn build_seam_blend(world: &mut World, args: &Value) -> Value {
                                             && !uv.transparent
                                             && !uv.emissive
                                             && !is_natural_terrain_block(&uv.base_name)
-                                            && hash_2d(wx, wz ^ ((wy + 1) * 13), seed ^ 0x66) < density * 0.42
+                                            && hash_2d(wx, wz ^ ((wy + 1) * 13), seed ^ 0x66)
+                                                < density * 0.42
                                         {
-                                            base_edits.push((wx, wy + 1, wz, pick_blk(&base_transition_blocks, wx, wy + 1, wz, 0x77)));
+                                            base_edits.push((
+                                                wx,
+                                                wy + 1,
+                                                wz,
+                                                pick_blk(
+                                                    &base_transition_blocks,
+                                                    wx,
+                                                    wy + 1,
+                                                    wz,
+                                                    0x77,
+                                                ),
+                                            ));
                                         }
                                     }
                                 }
@@ -1042,14 +1142,20 @@ pub fn build_seam_blend(world: &mut World, args: &Value) -> Value {
                                         continue;
                                     }
                                     let bv = world.palette.vis(below_id);
-                                    let valid_support = bv.shape == BlockShape::FullCube || bv.shape == BlockShape::SlabTop;
+                                    let valid_support = bv.shape == BlockShape::FullCube
+                                        || bv.shape == BlockShape::SlabTop;
                                     if valid_support
                                         && !bv.is_water
                                         && world.get_id(sx, wy, sz) == 0
                                         && scatter_taken.insert((sx, wy, sz))
                                         && hash_2d(sx, sz, seed ^ 0x88) < density * 0.65
                                     {
-                                        scatter_edits.push((sx, wy, sz, pick_blk(&ground_scatter_blocks, sx, wy, sz, 0x99)));
+                                        scatter_edits.push((
+                                            sx,
+                                            wy,
+                                            sz,
+                                            pick_blk(&ground_scatter_blocks, sx, wy, sz, 0x99),
+                                        ));
                                     }
                                 }
                             }
@@ -1065,20 +1171,24 @@ pub fn build_seam_blend(world: &mut World, args: &Value) -> Value {
                                 let oz = wz + dz;
                                 let clear_drop = (0..=3).all(|d| world.get_id(ox, wy - d, oz) == 0);
                                 if clear_drop && hash_2d(ox, oz, seed ^ 0xAA) < density * 0.55 {
-                                    let raw_spec = pick_blk(&ledge_overhang_blocks, ox, wy, oz, 0xBB);
-                                    let len = 1 + ((hash_2d(ox ^ 7, oz ^ 13, seed ^ 0xCC) * 3.0) as i32).min(2);
-                                    let final_spec = if raw_spec == "vine" || raw_spec == "minecraft:vine" {
-                                        // Attach vine facing back toward the solid ledge block!
-                                        let prop = match (dx, dz) {
-                                            (1, 0) => "west=true",
-                                            (-1, 0) => "east=true",
-                                            (0, 1) => "north=true",
-                                            _ => "south=true",
+                                    let raw_spec =
+                                        pick_blk(&ledge_overhang_blocks, ox, wy, oz, 0xBB);
+                                    let len = 1
+                                        + ((hash_2d(ox ^ 7, oz ^ 13, seed ^ 0xCC) * 3.0) as i32)
+                                            .min(2);
+                                    let final_spec =
+                                        if raw_spec == "vine" || raw_spec == "minecraft:vine" {
+                                            // Attach vine facing back toward the solid ledge block!
+                                            let prop = match (dx, dz) {
+                                                (1, 0) => "west=true",
+                                                (-1, 0) => "east=true",
+                                                (0, 1) => "north=true",
+                                                _ => "south=true",
+                                            };
+                                            format!("vine[{}]", prop)
+                                        } else {
+                                            raw_spec
                                         };
-                                        format!("vine[{}]", prop)
-                                    } else {
-                                        raw_spec
-                                    };
                                     for d in 0..len {
                                         let hy = wy - d;
                                         if world.get_id(ox, hy, oz) == 0 {

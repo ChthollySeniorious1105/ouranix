@@ -2,7 +2,7 @@ use crate::mc_version::McVersion;
 use crate::mcp::text_ok;
 use crate::server::AppState;
 use base64::Engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub(super) async fn dispatch(
@@ -120,7 +120,10 @@ pub(super) async fn dispatch(
                         "tip": "Hot-reloaded live across Ouranix Studio WebGL2, GPU Render Studio, and GLB/HTML! Drop the saved `.zip` into `.minecraft/resourcepacks/` to see the exact same AI-painted textures in Minecraft Java Edition. Call `ouranix_import_mod(action='activate_resource_pack', filename='')` anytime to restore pure vanilla 16×."
                     });
 
-                    let want_preview = args.get("preview").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let want_preview = args
+                        .get("preview")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
                     if want_preview && !report.painted_blocks.is_empty() {
                         let preview_specs: Vec<(String, String)> = report
                             .painted_blocks
@@ -142,7 +145,9 @@ pub(super) async fn dispatch(
                                 None,
                                 true,
                             );
-                            crate::raycast::compose_block_states_contact_sheet(&items, 45.0, 32.0, true)
+                            crate::raycast::compose_block_states_contact_sheet(
+                                &items, 45.0, 32.0, true,
+                            )
                         };
                         let b64 = base64::engine::general_purpose::STANDARD.encode(&sheet_png);
                         return Ok(json!({
@@ -237,12 +242,31 @@ pub(super) async fn dispatch(
             let role = args.get("role").and_then(|v| v.as_str());
             let scale = args.get("scale").and_then(|v| v.as_str());
             let exposed_face = args.get("exposed_face").and_then(|v| v.as_str());
-            let non_full_only = args.get("non_full_only").and_then(|v| v.as_bool()).unwrap_or(false);
-            let exclude_gravity = args.get("exclude_gravity").and_then(|v| v.as_bool()).unwrap_or(false);
-            let emissive_only = args.get("emissive_only").and_then(|v| v.as_bool()).unwrap_or(false);
-            let transparent_only = args.get("transparent_only").and_then(|v| v.as_bool()).unwrap_or(false);
-            let sem_q = args.get("semantic_query").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
-            let use_emb = args.get("use_embedding").and_then(|v| v.as_bool()).unwrap_or(false);
+            let non_full_only = args
+                .get("non_full_only")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let exclude_gravity = args
+                .get("exclude_gravity")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let emissive_only = args
+                .get("emissive_only")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let transparent_only = args
+                .get("transparent_only")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let sem_q = args
+                .get("semantic_query")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+            let use_emb = args
+                .get("use_embedding")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
 
             let use_tree_engine = scope_arg.is_some()
                 || tree_path.is_some()
@@ -255,23 +279,30 @@ pub(super) async fn dispatch(
                 || transparent_only
                 || sem_q.is_some()
                 || use_emb
-                || matches!(ns.map(|s| s.trim().to_lowercase()).as_deref(), Some("minecraft") | Some("all"));
+                || matches!(
+                    ns.map(|s| s.trim().to_lowercase()).as_deref(),
+                    Some("minecraft") | Some("all")
+                );
 
             let m = state.mods.read();
             if use_tree_engine {
-                let eff_mc_ver: Option<McVersion> = match args.get("mc_version").and_then(|v| v.as_str()) {
-                    Some(raw) => McVersion::parse(raw).ok(),
-                    None => {
-                        let wf = state.workflows.get_or_create(arg_world, None);
-                        Some(wf.world.read().mc_version)
-                    }
-                };
+                let eff_mc_ver: Option<McVersion> =
+                    match args.get("mc_version").and_then(|v| v.as_str()) {
+                        Some(raw) => McVersion::parse(raw).ok(),
+                        None => {
+                            let wf = state.workflows.get_or_create(arg_world, None);
+                            Some(wf.world.read().mc_version)
+                        }
+                    };
                 let lib_dir = state.library.read().library_dir.clone();
                 let aff = crate::affordance::get_or_build_index(&m, &state.assets_dir, &lib_dir);
                 let eff_scope = scope_arg
                     .map(|s| s.trim().to_lowercase())
                     .unwrap_or_else(|| {
-                        if matches!(ns.map(|s| s.trim().to_lowercase()).as_deref(), Some("minecraft")) {
+                        if matches!(
+                            ns.map(|s| s.trim().to_lowercase()).as_deref(),
+                            Some("minecraft")
+                        ) {
                             "vanilla".to_string()
                         } else {
                             "all".to_string()
@@ -303,7 +334,8 @@ pub(super) async fn dispatch(
                             .filter_map(|bid| aff.entries.iter().find(|e| e.id == bid))
                             .collect();
                         if sample_refs.len() >= 2 {
-                            res["family_cluster_summary"] = crate::affordance::build_family_cluster_summary(&sample_refs);
+                            res["family_cluster_summary"] =
+                                crate::affordance::build_family_cluster_summary(&sample_refs);
                         }
                     }
                     return Ok(text_ok(res));
@@ -329,15 +361,35 @@ pub(super) async fn dispatch(
                 };
                 let mut res = crate::affordance::query_affordance_tree(&aff, &aq);
                 if res["total_matched"].as_u64().unwrap_or(0) == 0
-                    && let Some(q_str) = q.map(|s| s.trim()).filter(|s| !s.is_empty()) {
-                        let mut vres = crate::vector_search::semantic_search_affordances(
+                    && let Some(q_str) = q.map(|s| s.trim()).filter(|s| !s.is_empty())
+                {
+                    let mut vres = crate::vector_search::semantic_search_affordances(
+                        &aff,
+                        &crate::vector_search::SemanticAffordanceQuery {
+                            query_text: q_str,
+                            scope: &eff_scope,
+                            tree_path,
+                            scale,
+                            exposed_face,
+                            non_full_only,
+                            exclude_gravity,
+                            emissive_only,
+                            transparent_only,
+                            limit: lim,
+                            mc_version: eff_mc_ver,
+                        },
+                        &state.assets_dir,
+                        &lib_dir,
+                    );
+                    if vres["total_matched"].as_u64().unwrap_or(0) == 0 {
+                        vres = crate::vector_search::semantic_search_affordances(
                             &aff,
                             &crate::vector_search::SemanticAffordanceQuery {
                                 query_text: q_str,
                                 scope: &eff_scope,
-                                tree_path,
-                                scale,
-                                exposed_face,
+                                tree_path: None,
+                                scale: None,
+                                exposed_face: None,
                                 non_full_only,
                                 exclude_gravity,
                                 emissive_only,
@@ -348,30 +400,11 @@ pub(super) async fn dispatch(
                             &state.assets_dir,
                             &lib_dir,
                         );
-                        if vres["total_matched"].as_u64().unwrap_or(0) == 0 {
-                            vres = crate::vector_search::semantic_search_affordances(
-                                &aff,
-                                &crate::vector_search::SemanticAffordanceQuery {
-                                    query_text: q_str,
-                                    scope: &eff_scope,
-                                    tree_path: None,
-                                    scale: None,
-                                    exposed_face: None,
-                                    non_full_only,
-                                    exclude_gravity,
-                                    emissive_only,
-                                    transparent_only,
-                                    limit: lim,
-                                    mc_version: eff_mc_ver,
-                                },
-                                &state.assets_dir,
-                                &lib_dir,
-                            );
-                        }
-                        if vres["total_matched"].as_u64().unwrap_or(0) > 0 {
-                            res = vres;
-                        }
                     }
+                    if vres["total_matched"].as_u64().unwrap_or(0) > 0 {
+                        res = vres;
+                    }
+                }
                 Ok(text_ok(res))
             } else {
                 let res = m.search_blocks(ns, q, sh, col, lim, off);

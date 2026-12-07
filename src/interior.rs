@@ -17,7 +17,7 @@ use crate::palette::{BlockShape, BlockVisual};
 use crate::raycast::render_camera_png;
 use crate::world::World;
 use image::{ImageBuffer, Rgba};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Cursor;
 
@@ -82,10 +82,26 @@ pub struct InteriorAuditReport {
 impl InteriorAuditReport {
     pub fn to_json(&self) -> Value {
         let unreachable_count = self.rooms.iter().filter(|r| !r.reachable_by_player).count();
-        let dark_count = self.rooms.iter().filter(|r| r.flags.iter().any(|f| f == "dark")).count();
-        let bare_count = self.rooms.iter().filter(|r| r.flags.iter().any(|f| f == "bare_shell")).count();
-        let leaky_count = self.rooms.iter().filter(|r| r.flags.iter().any(|f| f == "leaky_roof")).count();
-        let mono_count = self.rooms.iter().filter(|r| r.flags.iter().any(|f| f == "monochrome")).count();
+        let dark_count = self
+            .rooms
+            .iter()
+            .filter(|r| r.flags.iter().any(|f| f == "dark"))
+            .count();
+        let bare_count = self
+            .rooms
+            .iter()
+            .filter(|r| r.flags.iter().any(|f| f == "bare_shell"))
+            .count();
+        let leaky_count = self
+            .rooms
+            .iter()
+            .filter(|r| r.flags.iter().any(|f| f == "leaky_roof"))
+            .count();
+        let mono_count = self
+            .rooms
+            .iter()
+            .filter(|r| r.flags.iter().any(|f| f == "monochrome"))
+            .count();
 
         let issue_count = unreachable_count
             + self.doorway_clearance_issues.len()
@@ -189,9 +205,10 @@ fn prop_val<'a>(spec: &'a str, key: &str) -> Option<&'a str> {
     let inner = spec[start + 1..].trim_end_matches(']');
     for kv in inner.split(',') {
         if let Some(eq) = kv.find('=')
-            && kv[..eq].trim() == key {
-                return Some(kv[eq + 1..].trim());
-            }
+            && kv[..eq].trim() == key
+        {
+            return Some(kv[eq + 1..].trim());
+        }
     }
     None
 }
@@ -214,12 +231,19 @@ fn classify_block(id: u16, vis: &BlockVisual) -> CellClass {
     if vis.is_water || base == "lava" {
         return CellClass::Fluid;
     }
-    if base == "ladder" || base == "scaffolding" || base == "vine" || base == "weeping_vines" || base == "twisting_vines" {
+    if base == "ladder"
+        || base == "scaffolding"
+        || base == "vine"
+        || base == "weeping_vines"
+        || base == "twisting_vines"
+    {
         return CellClass::Climbable;
     }
     match vis.shape {
         BlockShape::Door { .. } | BlockShape::FenceGate { .. } => CellClass::Portal,
-        BlockShape::WallPost | BlockShape::FencePost | BlockShape::PaneThin => CellClass::TallBarrier,
+        BlockShape::WallPost | BlockShape::FencePost | BlockShape::PaneThin => {
+            CellClass::TallBarrier
+        }
         BlockShape::Carpet
         | BlockShape::PressurePlate
         | BlockShape::Torch
@@ -230,14 +254,26 @@ fn classify_block(id: u16, vis: &BlockVisual) -> CellClass {
         | BlockShape::WallFlat { .. }
         | BlockShape::CrossPlant => CellClass::PassableAir,
         BlockShape::Trapdoor { open: true, .. } => CellClass::PassableAir,
-        BlockShape::Lantern { hanging: true } | BlockShape::ChainRod { .. } | BlockShape::EndRod { .. } => {
-            CellClass::PassableAir
-        }
+        BlockShape::Lantern { hanging: true }
+        | BlockShape::ChainRod { .. }
+        | BlockShape::EndRod { .. } => CellClass::PassableAir,
         _ => {
-            if base == "air" || base == "cave_air" || base == "void_air" || base == "light" || base == "string"
-                || base == "tripwire" || base == "tripwire_hook" || base == "lever" || base.ends_with("_button")
-                || base == "snow" || base == "redstone_wire" || base == "rail" || base == "powered_rail"
-                || base == "detector_rail" || base == "activator_rail" || base == "cobweb"
+            if base == "air"
+                || base == "cave_air"
+                || base == "void_air"
+                || base == "light"
+                || base == "string"
+                || base == "tripwire"
+                || base == "tripwire_hook"
+                || base == "lever"
+                || base.ends_with("_button")
+                || base == "snow"
+                || base == "redstone_wire"
+                || base == "rail"
+                || base == "powered_rail"
+                || base == "detector_rail"
+                || base == "activator_rail"
+                || base == "cobweb"
             {
                 CellClass::PassableAir
             } else {
@@ -256,7 +292,12 @@ fn is_emissive_light(id: u16, vis: &BlockVisual) -> bool {
     if base == "campfire" || base == "soul_campfire" {
         return prop_val(spec, "lit") != Some("false");
     }
-    if base.ends_with("_candle") || base == "candle" || base == "redstone_lamp" || base.ends_with("_copper_bulb") || base == "copper_bulb" {
+    if base.ends_with("_candle")
+        || base == "candle"
+        || base == "redstone_lamp"
+        || base.ends_with("_copper_bulb")
+        || base == "copper_bulb"
+    {
         return prop_val(spec, "lit") == Some("true");
     }
     vis.emissive
@@ -450,7 +491,12 @@ pub fn analyze_interior(
                        is_exterior: &mut [bool],
                        q: &mut VecDeque<(usize, usize, usize)>| {
         let i = idx(x, y, z);
-        if !is_exterior[i] && matches!(classes[i], CellClass::PassableAir | CellClass::Climbable | CellClass::Fluid) {
+        if !is_exterior[i]
+            && matches!(
+                classes[i],
+                CellClass::PassableAir | CellClass::Climbable | CellClass::Fluid
+            )
+        {
             is_exterior[i] = true;
             q.push_back((x, y, z));
         }
@@ -629,15 +675,19 @@ pub fn analyze_interior(
                     continue;
                 }
                 let wall_x = |xx: usize, zz: usize| -> bool {
-                    blockers[idx(xx - 1, y, zz)] && blockers[idx(xx + 1, y, zz)]
-                        && blockers[idx(xx - 1, y + 1, zz)] && blockers[idx(xx + 1, y + 1, zz)]
+                    blockers[idx(xx - 1, y, zz)]
+                        && blockers[idx(xx + 1, y, zz)]
+                        && blockers[idx(xx - 1, y + 1, zz)]
+                        && blockers[idx(xx + 1, y + 1, zz)]
                 };
                 let wall_z = |xx: usize, zz: usize| -> bool {
-                    blockers[idx(xx, y, zz - 1)] && blockers[idx(xx, y, zz + 1)]
-                        && blockers[idx(xx, y + 1, zz - 1)] && blockers[idx(xx, y + 1, zz + 1)]
+                    blockers[idx(xx, y, zz - 1)]
+                        && blockers[idx(xx, y, zz + 1)]
+                        && blockers[idx(xx, y + 1, zz - 1)]
+                        && blockers[idx(xx, y + 1, zz + 1)]
                 };
-                let has_lintel = blockers[idx(x, y + 2, z)]
-                    || (y + 3 < ny && blockers[idx(x, y + 3, z)]);
+                let has_lintel =
+                    blockers[idx(x, y + 2, z)] || (y + 3 < ny && blockers[idx(x, y + 3, z)]);
                 let open_z = stand_cell[idx(x, y, z - 1)] && stand_cell[idx(x, y, z + 1)];
                 let open_x = stand_cell[idx(x - 1, y, z)] && stand_cell[idx(x + 1, y, z)];
                 let widens_z = (z >= 2 && !wall_x(x, z - 1)) || (z + 2 < nz && !wall_x(x, z + 1));
@@ -702,8 +752,14 @@ pub fn analyze_interior(
             for x in 0..nx {
                 let i = idx(x, y, z);
                 let i_up = idx(x, y + 1, z);
-                let pass_body = matches!(classes[i], CellClass::PassableAir | CellClass::Portal | CellClass::Climbable);
-                let pass_head = matches!(classes[i_up], CellClass::PassableAir | CellClass::Portal | CellClass::Climbable);
+                let pass_body = matches!(
+                    classes[i],
+                    CellClass::PassableAir | CellClass::Portal | CellClass::Climbable
+                );
+                let pass_head = matches!(
+                    classes[i_up],
+                    CellClass::PassableAir | CellClass::Portal | CellClass::Climbable
+                );
                 if pass_body && pass_head && is_floor_support(x, y, z) {
                     can_stand[i] = true;
                 }
@@ -716,24 +772,30 @@ pub fn analyze_interior(
     let mut walk_seeds_used = 0usize;
 
     if let Some([sx, sy, sz]) = walk_start
-        && sx >= gx0 && sx <= gx1 && sy >= gy0 && sy <= gy1 && sz >= gz0 && sz <= gz1 {
-            let lx = (sx - gx0) as usize;
-            let ly = (sy - gy0) as usize;
-            let lz = (sz - gz0) as usize;
-            // Allow +/-2 vertical snap in case caller passed floor Y instead of feet Y
-            for dy in [0isize, 1, -1, 2] {
-                let cy = ly as isize + dy;
-                if cy >= 1 && cy < (ny as isize - 2) {
-                    let ci = idx(lx, cy as usize, lz);
-                    if can_stand[ci] && !visited_walk[ci] {
-                        visited_walk[ci] = true;
-                        wq.push_back((lx, cy as usize, lz));
-                        walk_seeds_used += 1;
-                        break;
-                    }
+        && sx >= gx0
+        && sx <= gx1
+        && sy >= gy0
+        && sy <= gy1
+        && sz >= gz0
+        && sz <= gz1
+    {
+        let lx = (sx - gx0) as usize;
+        let ly = (sy - gy0) as usize;
+        let lz = (sz - gz0) as usize;
+        // Allow +/-2 vertical snap in case caller passed floor Y instead of feet Y
+        for dy in [0isize, 1, -1, 2] {
+            let cy = ly as isize + dy;
+            if cy >= 1 && cy < (ny as isize - 2) {
+                let ci = idx(lx, cy as usize, lz);
+                if can_stand[ci] && !visited_walk[ci] {
+                    visited_walk[ci] = true;
+                    wq.push_back((lx, cy as usize, lz));
+                    walk_seeds_used += 1;
+                    break;
                 }
             }
         }
+    }
 
     // Default seeds: all exterior walkable standing spots around the building perimeter!
     if walk_seeds_used == 0 {
@@ -742,7 +804,11 @@ pub fn analyze_interior(
                 for x in 0..nx {
                     let on_border = x <= 1 || x >= nx - 2 || z <= 1 || z >= nz - 2;
                     let i = idx(x, y, z);
-                    if can_stand[i] && is_exterior[i] && (on_border || !has_above[i]) && !visited_walk[i] {
+                    if can_stand[i]
+                        && is_exterior[i]
+                        && (on_border || !has_above[i])
+                        && !visited_walk[i]
+                    {
                         visited_walk[i] = true;
                         wq.push_back((x, y, z));
                         walk_seeds_used += 1;
@@ -762,8 +828,14 @@ pub fn analyze_interior(
             if y + 1 < ny.saturating_sub(2) {
                 let up_i = idx(x, y + 1, z);
                 let up_head = idx(x, y + 2, z);
-                let pass_u = matches!(classes[up_i], CellClass::PassableAir | CellClass::Climbable | CellClass::Portal);
-                let pass_uh = matches!(classes[up_head], CellClass::PassableAir | CellClass::Climbable | CellClass::Portal);
+                let pass_u = matches!(
+                    classes[up_i],
+                    CellClass::PassableAir | CellClass::Climbable | CellClass::Portal
+                );
+                let pass_uh = matches!(
+                    classes[up_head],
+                    CellClass::PassableAir | CellClass::Climbable | CellClass::Portal
+                );
                 if pass_u && pass_uh && !visited_walk[up_i] {
                     visited_walk[up_i] = true;
                     wq.push_back((x, y + 1, z));
@@ -800,7 +872,10 @@ pub fn analyze_interior(
                 }
                 let target_ok = can_stand[ni]
                     || (classes[ni] == CellClass::Climbable
-                        && matches!(classes[idx(nx_, ny_ + 1, nz_)], CellClass::PassableAir | CellClass::Climbable));
+                        && matches!(
+                            classes[idx(nx_, ny_ + 1, nz_)],
+                            CellClass::PassableAir | CellClass::Climbable
+                        ));
                 if !target_ok {
                     continue;
                 }
@@ -810,7 +885,10 @@ pub fn analyze_interior(
                         continue;
                     }
                     let src_head = classes[idx(x, y + 2, z)];
-                    if !matches!(src_head, CellClass::PassableAir | CellClass::Portal | CellClass::Climbable) {
+                    if !matches!(
+                        src_head,
+                        CellClass::PassableAir | CellClass::Portal | CellClass::Climbable
+                    ) {
                         continue;
                     }
                     // Cannot jump onto a tall barrier
@@ -821,7 +899,10 @@ pub fn analyze_interior(
                 // Check headroom clearance during step-down (need air at dest nx_, y+1)
                 if dy == -1 {
                     let dst_head = classes[idx(nx_, y + 1, nz_)];
-                    if !matches!(dst_head, CellClass::PassableAir | CellClass::Portal | CellClass::Climbable) {
+                    if !matches!(
+                        dst_head,
+                        CellClass::PassableAir | CellClass::Portal | CellClass::Climbable
+                    ) {
                         continue;
                     }
                 }
@@ -870,16 +951,39 @@ pub fn analyze_interior(
                     let uz = az as usize;
                     let c0 = classes[idx(ux, ly, uz)];
                     let c1 = classes[idx(ux, ly + 1, uz)];
-                    let clear = matches!(c0, CellClass::PassableAir | CellClass::Portal | CellClass::Climbable)
-                        && matches!(c1, CellClass::PassableAir | CellClass::Portal | CellClass::Climbable);
+                    let clear = matches!(
+                        c0,
+                        CellClass::PassableAir | CellClass::Portal | CellClass::Climbable
+                    ) && matches!(
+                        c1,
+                        CellClass::PassableAir | CellClass::Portal | CellClass::Climbable
+                    );
                     let support_1 = ly >= 1
-                        && matches!(classes[idx(ux, ly - 1, uz)], CellClass::WalkableSolid | CellClass::Climbable);
+                        && matches!(
+                            classes[idx(ux, ly - 1, uz)],
+                            CellClass::WalkableSolid | CellClass::Climbable
+                        );
                     let support_2 = ly >= 2
-                        && matches!(classes[idx(ux, ly - 2, uz)], CellClass::WalkableSolid | CellClass::Climbable);
+                        && matches!(
+                            classes[idx(ux, ly - 2, uz)],
+                            CellClass::WalkableSolid | CellClass::Climbable
+                        );
                     if !clear {
-                        side_problems.push(format!("{} side ({},{},{}) blocked at body/head", side_name, wx + sign * fdx, wy, wz + sign * fdz));
+                        side_problems.push(format!(
+                            "{} side ({},{},{}) blocked at body/head",
+                            side_name,
+                            wx + sign * fdx,
+                            wy,
+                            wz + sign * fdz
+                        ));
                     } else if !support_1 && !support_2 {
-                        side_problems.push(format!("{} side ({},{},{}) has drop-off (>2 blocks with no floor support)", side_name, wx + sign * fdx, wy, wz + sign * fdz));
+                        side_problems.push(format!(
+                            "{} side ({},{},{}) has drop-off (>2 blocks with no floor support)",
+                            side_name,
+                            wx + sign * fdx,
+                            wy,
+                            wz + sign * fdz
+                        ));
                     }
                 }
                 if !side_problems.is_empty() && doorway_clearance_issues.len() < MAX_ISSUES {
@@ -1012,7 +1116,8 @@ pub fn analyze_interior(
         let mut reachable = false;
 
         let mut floor_set: HashSet<(usize, usize)> = HashSet::with_capacity(floor_cells.len());
-        let mut col_heights: HashMap<(usize, usize), usize> = HashMap::with_capacity(floor_cells.len());
+        let mut col_heights: HashMap<(usize, usize), usize> =
+            HashMap::with_capacity(floor_cells.len());
 
         for &(lx, ly, lz) in &floor_cells {
             floor_set.insert((lx, lz));
@@ -1056,11 +1161,14 @@ pub fn analyze_interior(
         let mut wall_dist: HashMap<(usize, usize), u32> = HashMap::with_capacity(floor_cells.len());
         let mut dq: VecDeque<(usize, usize)> = VecDeque::new();
         for &(lx, _, lz) in &floor_cells {
-            let touches_edge = [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)].iter().any(|&(dx, dz)| {
-                let nx_ = (lx as isize + dx) as usize;
-                let nz_ = (lz as isize + dz) as usize;
-                !floor_set.contains(&(nx_, nz_))
-            });
+            let touches_edge =
+                [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)]
+                    .iter()
+                    .any(|&(dx, dz)| {
+                        let nx_ = (lx as isize + dx) as usize;
+                        let nz_ = (lz as isize + dz) as usize;
+                        !floor_set.contains(&(nx_, nz_))
+                    });
             if touches_edge {
                 wall_dist.insert((lx, lz), 1);
                 dq.push_back((lx, lz));
@@ -1093,7 +1201,11 @@ pub fn analyze_interior(
                 best_eye_cell = (lx, ly, lz);
             }
         }
-        let eye_h = (*col_heights.get(&(best_eye_cell.0, best_eye_cell.2)).unwrap_or(&3) as f32 * 0.52).clamp(1.35, 1.85);
+        let eye_h = (*col_heights
+            .get(&(best_eye_cell.0, best_eye_cell.2))
+            .unwrap_or(&3) as f32
+            * 0.52)
+            .clamp(1.35, 1.85);
         let camera_eye = [
             (gx0 + best_eye_cell.0 as i32) as f32 + 0.5,
             floor_wy as f32 + eye_h,
@@ -1104,7 +1216,11 @@ pub fn analyze_interior(
         // evaluate candidate floor cells near the room's corners and maximize unobstructed ray distance
         // looking toward `camera_eye` (so the camera sits back in an open corner looking across the whole room!).
         let mut overview_cam = camera_eye;
-        let mut overview_look = [camera_eye[0], (floor_wy as f32 + 1.35).min(camera_eye[1]), camera_eye[2] + 2.0];
+        let mut overview_look = [
+            camera_eye[0],
+            (floor_wy as f32 + 1.35).min(camera_eye[1]),
+            camera_eye[2] + 2.0,
+        ];
         let mut best_diag_score = f32::NEG_INFINITY;
         for &(lx, _, lz) in &floor_cells {
             let ch = *col_heights.get(&(lx, lz)).unwrap_or(&2);
@@ -1129,7 +1245,13 @@ pub fn analyze_interior(
                 let px = (cx + dx * t).floor() as i32 - gx0;
                 let py = (cy + dy * t).floor() as i32 - gy0;
                 let pz = (cz + dz * t).floor() as i32 - gz0;
-                if px < 0 || px >= nx as i32 || py < 0 || py >= ny as i32 || pz < 0 || pz >= nz as i32 {
+                if px < 0
+                    || px >= nx as i32
+                    || py < 0
+                    || py >= ny as i32
+                    || pz < 0
+                    || pz >= nz as i32
+                {
                     blocked = true;
                     break;
                 }
@@ -1160,14 +1282,21 @@ pub fn analyze_interior(
             for side in [-0.65f32, 0.65f32] {
                 let fx = (cx + (dx / hlen) * 1.3 + px_n * side).floor() as i32 - gx0;
                 let fz = (cz + (dz / hlen) * 1.3 + pz_n * side).floor() as i32 - gz0;
-                if fx >= 0 && fx < nx as i32 && fz >= 0 && fz < nz as i32
+                if fx >= 0
+                    && fx < nx as i32
+                    && fz >= 0
+                    && fz < nz as i32
                     && !blockers[idx(fx as usize, cam_ly, fz as usize)]
                 {
                     flank_clear += 1;
                 }
             }
             let wd = *wall_dist.get(&(lx, lz)).unwrap_or(&1) as f32;
-            let score = dist + (open_near as f32) * 0.9 + (flank_clear as f32) * 1.6 + wd.min(2.0) * 0.5 + (ch.min(5) as f32) * 0.15;
+            let score = dist
+                + (open_near as f32) * 0.9
+                + (flank_clear as f32) * 1.6
+                + wd.min(2.0) * 0.5
+                + (ch.min(5) as f32) * 0.15;
             if score > best_diag_score {
                 best_diag_score = score;
                 overview_cam = [cx, cy, cz];
@@ -1392,7 +1521,11 @@ pub fn render_interior_rooms_png(
     }
 
     // Use twilight by default when caller didn't force night/sunset so interior lanterns read warmly!
-    let eff_tod = if time_of_day.is_empty() { "twilight" } else { time_of_day };
+    let eff_tod = if time_of_day.is_empty() {
+        "twilight"
+    } else {
+        time_of_day
+    };
 
     if let Some(req_idx) = room_index {
         let room = report
@@ -1423,12 +1556,27 @@ pub fn render_interior_rooms_png(
         ];
 
         for &(look, dir_lbl, ox, oy) in &dirs {
-            let png = render_camera_png(world, &crate::raycast::CameraView::new(eye, look, 92.0, [pw, ph], 128.0, eff_tod, None));
+            let png = render_camera_png(
+                world,
+                &crate::raycast::CameraView::new(eye, look, 92.0, [pw, ph], 128.0, eff_tod, None),
+            );
             if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
                 let mut rgba = im.to_rgba8();
                 let badge = format!("R{} Y:{} {}", room.room_id, room.floor_y, dir_lbl);
-                let fg = if room.reachable_by_player { [125, 245, 255] } else { [255, 140, 120] };
-                crate::vision::draw_text_badge(&mut rgba, [8, 8], &badge, 1, fg, [10, 16, 28], 0.84);
+                let fg = if room.reachable_by_player {
+                    [125, 245, 255]
+                } else {
+                    [255, 140, 120]
+                };
+                crate::vision::draw_text_badge(
+                    &mut rgba,
+                    [8, 8],
+                    &badge,
+                    1,
+                    fg,
+                    [10, 16, 28],
+                    0.84,
+                );
                 for y in 0..ph.min(rgba.height()) {
                     for x in 0..pw.min(rgba.width()) {
                         canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1465,7 +1613,8 @@ pub fn render_interior_rooms_png(
     let ph = (height / rows_n).clamp(160, 540);
     let full_w = pw * cols;
     let full_h = ph * rows_n;
-    let mut canvas: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::from_pixel(full_w, full_h, Rgba([14, 18, 28, 255]));
+    let mut canvas: ImageBuffer<Rgba<u8>, Vec<u8>> =
+        ImageBuffer::from_pixel(full_w, full_h, Rgba([14, 18, 28, 255]));
 
     for (idx, room) in report.rooms.iter().take(shown).enumerate() {
         let col = (idx as u32) % cols;
@@ -1475,7 +1624,15 @@ pub fn render_interior_rooms_png(
 
         let png = render_camera_png(
             world,
-            &crate::raycast::CameraView::new(room.overview_cam, room.overview_look, 84.0, [pw, ph], 128.0, eff_tod, None),
+            &crate::raycast::CameraView::new(
+                room.overview_cam,
+                room.overview_look,
+                84.0,
+                [pw, ph],
+                128.0,
+                eff_tod,
+                None,
+            ),
         );
         if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
             let mut rgba = im.to_rgba8();
@@ -1499,7 +1656,10 @@ pub fn render_interior_rooms_png(
                     .collect::<Vec<_>>()
                     .join(" ")
             };
-            let badge = format!("R{} Y:{} {}X{} {}", room.room_id, room.floor_y, rw, rd, status);
+            let badge = format!(
+                "R{} Y:{} {}X{} {}",
+                room.room_id, room.floor_y, rw, rd, status
+            );
             let fg = if room.flags.is_empty() {
                 [125, 250, 175]
             } else if !room.reachable_by_player {
@@ -1569,7 +1729,10 @@ pub fn render_underside_png(
     let half_h = (sz * 0.58).max((sx * 0.58) / aspect.max(0.5)).max(3.0);
     let max_d = ((y1 - y0) as f32 + 64.0).clamp(64.0, 2048.0);
 
-    let png = render_camera_png(world, &crate::raycast::CameraView::new(cam, look, -half_h, [w, h], max_d, time_of_day, None));
+    let png = render_camera_png(
+        world,
+        &crate::raycast::CameraView::new(cam, look, -half_h, [w, h], max_d, time_of_day, None),
+    );
     let mut rgba = crate::io_guard::decode_image_standard(&png)
         .map_err(|e| format!("Decode underside render failed: {}", e))?
         .to_rgba8();
@@ -1577,8 +1740,21 @@ pub fn render_underside_png(
         crate::vision::overlay_a1_c3_grid(&mut rgba, true);
     }
     let cut_y = y0 + strip;
-    let badge = format!("UNDERSIDE ORTHO Y>={} ({}X{})", cut_y, x1 - x0 + 1, z1 - z0 + 1);
-    crate::vision::draw_text_badge(&mut rgba, [10, 10], &badge, 1, [125, 245, 255], [10, 16, 28], 0.86);
+    let badge = format!(
+        "UNDERSIDE ORTHO Y>={} ({}X{})",
+        cut_y,
+        x1 - x0 + 1,
+        z1 - z0 + 1
+    );
+    crate::vision::draw_text_badge(
+        &mut rgba,
+        [10, 10],
+        &badge,
+        1,
+        [125, 245, 255],
+        [10, 16, 28],
+        0.86,
+    );
 
     let mut out = Cursor::new(Vec::new());
     rgba.write_to(&mut out, image::ImageFormat::Png)
@@ -1595,7 +1771,13 @@ pub fn render_underside_png(
     Ok((out.into_inner(), meta))
 }
 
-fn draw_grid_dividers(canvas: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, cols: u32, rows: u32, pw: u32, ph: u32) {
+fn draw_grid_dividers(
+    canvas: &mut ImageBuffer<Rgba<u8>, Vec<u8>>,
+    cols: u32,
+    rows: u32,
+    pw: u32,
+    ph: u32,
+) {
     let border = Rgba([22u8, 30, 44, 255]);
     let full_w = canvas.width();
     let full_h = canvas.height();
@@ -1656,30 +1838,96 @@ mod tests {
         // Two-story house shell: X in [0..10], Z in [0..8], Floor 1 at y=64 (air y=65..67),
         // Floor 2 slab at y=68 (air y=69..71), Roof at y=72 with 1-block eaves overhang!
         fill(&mut w, [0, 64, 0], [10, 64, 8], "minecraft:spruce_planks");
-        fill(&mut w, [0, 65, 0], [10, 71, 8], "minecraft:white_terracotta");
+        fill(
+            &mut w,
+            [0, 65, 0],
+            [10, 71, 8],
+            "minecraft:white_terracotta",
+        );
         fill(&mut w, [1, 65, 1], [9, 67, 7], "minecraft:air");
         fill(&mut w, [0, 68, 0], [10, 68, 8], "minecraft:oak_planks");
         fill(&mut w, [1, 69, 1], [9, 71, 7], "minecraft:air");
-        fill(&mut w, [-1, 72, -1], [11, 72, 9], "minecraft:dark_oak_planks");
+        fill(
+            &mut w,
+            [-1, 72, -1],
+            [11, 72, 9],
+            "minecraft:dark_oak_planks",
+        );
         // Timber corner pillars & warm windows
         for (px, pz) in [(0, 0), (10, 0), (0, 8), (10, 8)] {
-            fill(&mut w, [px, 64, pz], [px, 72, pz], "minecraft:spruce_log[axis=y]");
+            fill(
+                &mut w,
+                [px, 64, pz],
+                [px, 72, pz],
+                "minecraft:spruce_log[axis=y]",
+            );
         }
-        fill(&mut w, [2, 66, 0], [3, 66, 0], "minecraft:light_gray_stained_glass_pane");
-        fill(&mut w, [7, 66, 0], [8, 66, 0], "minecraft:light_gray_stained_glass_pane");
-        fill(&mut w, [3, 70, 0], [7, 70, 0], "minecraft:light_gray_stained_glass_pane");
+        fill(
+            &mut w,
+            [2, 66, 0],
+            [3, 66, 0],
+            "minecraft:light_gray_stained_glass_pane",
+        );
+        fill(
+            &mut w,
+            [7, 66, 0],
+            [8, 66, 0],
+            "minecraft:light_gray_stained_glass_pane",
+        );
+        fill(
+            &mut w,
+            [3, 70, 0],
+            [7, 70, 0],
+            "minecraft:light_gray_stained_glass_pane",
+        );
 
         // Ground entrance door at (5, 65..66, 0) facing south
-        set_blk(&mut w, 5, 65, 0, "minecraft:oak_door[facing=south,half=lower,hinge=left,open=false]");
-        set_blk(&mut w, 5, 66, 0, "minecraft:oak_door[facing=south,half=upper,hinge=left,open=false]");
+        set_blk(
+            &mut w,
+            5,
+            65,
+            0,
+            "minecraft:oak_door[facing=south,half=lower,hinge=left,open=false]",
+        );
+        set_blk(
+            &mut w,
+            5,
+            66,
+            0,
+            "minecraft:oak_door[facing=south,half=upper,hinge=left,open=false]",
+        );
         // Entry step outside
         set_blk(&mut w, 5, 64, -1, "minecraft:stone_brick_slab[type=bottom]");
 
         // Working staircase up along east interior wall (x=9, z=2..5) with open stairwell hole at y=68
-        set_blk(&mut w, 9, 65, 2, "minecraft:oak_stairs[facing=south,half=bottom]");
-        set_blk(&mut w, 9, 66, 3, "minecraft:oak_stairs[facing=south,half=bottom]");
-        set_blk(&mut w, 9, 67, 4, "minecraft:oak_stairs[facing=south,half=bottom]");
-        set_blk(&mut w, 9, 68, 5, "minecraft:oak_stairs[facing=south,half=bottom]");
+        set_blk(
+            &mut w,
+            9,
+            65,
+            2,
+            "minecraft:oak_stairs[facing=south,half=bottom]",
+        );
+        set_blk(
+            &mut w,
+            9,
+            66,
+            3,
+            "minecraft:oak_stairs[facing=south,half=bottom]",
+        );
+        set_blk(
+            &mut w,
+            9,
+            67,
+            4,
+            "minecraft:oak_stairs[facing=south,half=bottom]",
+        );
+        set_blk(
+            &mut w,
+            9,
+            68,
+            5,
+            "minecraft:oak_stairs[facing=south,half=bottom]",
+        );
         // Clear stairwell headroom in floor 2 deck
         fill(&mut w, [9, 68, 2], [9, 68, 4], "minecraft:air");
 
@@ -1700,17 +1948,42 @@ mod tests {
         fill(&mut w, [4, 69, 3], [6, 69, 5], "minecraft:blue_carpet");
 
         let rep = analyze_interior(&w, [-1, 63, -2, 11, 73, 9], None, 8).expect("analyze_interior");
-        assert_eq!(rep.rooms.len(), 2, "expected 2 rooms (ground + upper), got {:?}", rep.rooms);
-        assert!(rep.rooms.iter().all(|r| r.reachable_by_player), "both floors should be reachable: {:?}", rep.rooms);
-        assert!(rep.doorway_clearance_issues.is_empty(), "doorway should be clear: {:?}", rep.doorway_clearance_issues);
+        assert_eq!(
+            rep.rooms.len(),
+            2,
+            "expected 2 rooms (ground + upper), got {:?}",
+            rep.rooms
+        );
+        assert!(
+            rep.rooms.iter().all(|r| r.reachable_by_player),
+            "both floors should be reachable: {:?}",
+            rep.rooms
+        );
+        assert!(
+            rep.doorway_clearance_issues.is_empty(),
+            "doorway should be clear: {:?}",
+            rep.doorway_clearance_issues
+        );
         assert!(rep.hollow_shafts.is_empty());
-        assert_eq!(rep.to_json()["issue_count"].as_u64().unwrap(), 0, "expected 0 issues: {}", rep.to_json());
+        assert_eq!(
+            rep.to_json()["issue_count"].as_u64().unwrap(),
+            0,
+            "expected 0 issues: {}",
+            rep.to_json()
+        );
 
         // Verify interior_rooms multi-room board, single-room 360°, and underside renders produce valid PNGs!
         let (png_board, meta_board) = render_interior_rooms_png(
             &w,
             [-1, 63, -2, 11, 73, 9],
-            &InteriorRenderOpts { room_index: None, max_rooms: 4, width: 960, height: 480, time_of_day: "twilight", walk_start: None },
+            &InteriorRenderOpts {
+                room_index: None,
+                max_rooms: 4,
+                width: 960,
+                height: 480,
+                time_of_day: "twilight",
+                walk_start: None,
+            },
         )
         .expect("render multi-room board");
         assert!(png_board.starts_with(b"\x89PNG"));
@@ -1719,7 +1992,14 @@ mod tests {
         let (png_360, meta_360) = render_interior_rooms_png(
             &w,
             [-1, 63, -2, 11, 73, 9],
-            &InteriorRenderOpts { room_index: Some(1), max_rooms: 4, width: 960, height: 540, time_of_day: "twilight", walk_start: None },
+            &InteriorRenderOpts {
+                room_index: Some(1),
+                max_rooms: 4,
+                width: 960,
+                height: 540,
+                time_of_day: "twilight",
+                walk_start: None,
+            },
         )
         .expect("render single room 360");
         assert!(png_360.starts_with(b"\x89PNG"));
@@ -1754,19 +2034,55 @@ mod tests {
         fill(&mut w, [11, 65, 1], [14, 81, 4], "minecraft:air");
 
         // 3. Doorway blocked immediately behind by stone wall
-        set_blk(&mut w, 3, 65, 0, "minecraft:oak_door[facing=south,half=lower]");
-        set_blk(&mut w, 3, 66, 0, "minecraft:oak_door[facing=south,half=upper]");
+        set_blk(
+            &mut w,
+            3,
+            65,
+            0,
+            "minecraft:oak_door[facing=south,half=lower]",
+        );
+        set_blk(
+            &mut w,
+            3,
+            66,
+            0,
+            "minecraft:oak_door[facing=south,half=upper]",
+        );
         set_blk(&mut w, 3, 65, 1, "minecraft:stone");
         set_blk(&mut w, 3, 66, 1, "minecraft:stone");
 
         let rep = analyze_interior(&w, [-1, 63, -1, 16, 83, 7], None, 8).expect("analyze defects");
         assert!(!rep.rooms.is_empty());
-        assert!(rep.rooms.iter().any(|r| !r.reachable_by_player), "should flag sealed unreachable room");
-        assert!(rep.rooms.iter().any(|r| r.flags.contains(&"dark".to_string())), "should flag dark room");
-        assert!(rep.rooms.iter().any(|r| r.flags.contains(&"bare_shell".to_string())), "should flag bare room");
-        assert!(rep.rooms.iter().any(|r| r.flags.contains(&"monochrome".to_string())), "should flag monochrome box");
-        assert!(!rep.doorway_clearance_issues.is_empty(), "should catch blocked door back side");
-        assert!(!rep.hollow_shafts.is_empty(), "should catch 17-block hollow empty tower shaft");
+        assert!(
+            rep.rooms.iter().any(|r| !r.reachable_by_player),
+            "should flag sealed unreachable room"
+        );
+        assert!(
+            rep.rooms
+                .iter()
+                .any(|r| r.flags.contains(&"dark".to_string())),
+            "should flag dark room"
+        );
+        assert!(
+            rep.rooms
+                .iter()
+                .any(|r| r.flags.contains(&"bare_shell".to_string())),
+            "should flag bare room"
+        );
+        assert!(
+            rep.rooms
+                .iter()
+                .any(|r| r.flags.contains(&"monochrome".to_string())),
+            "should flag monochrome box"
+        );
+        assert!(
+            !rep.doorway_clearance_issues.is_empty(),
+            "should catch blocked door back side"
+        );
+        assert!(
+            !rep.hollow_shafts.is_empty(),
+            "should catch 17-block hollow empty tower shaft"
+        );
     }
 
     #[test]
@@ -1783,17 +2099,35 @@ mod tests {
         // Open front entrance at x=3, z=0, y=65..66
         fill(&mut w, [3, 65, 0], [3, 66, 0], "minecraft:air");
         // Put a central solid pillar right at room 1's geometric center (3, 65..67, 4)
-        fill(&mut w, [3, 65, 4], [3, 67, 4], "minecraft:spruce_log[axis=y]");
+        fill(
+            &mut w,
+            [3, 65, 4],
+            [3, 67, 4],
+            "minecraft:spruce_log[axis=y]",
+        );
 
         let rep = analyze_interior(&w, [-1, 63, -1, 15, 69, 9], None, 8).expect("analyze arch");
-        assert_eq!(rep.rooms.len(), 2, "open archway should separate into 2 rooms: {:?}", rep.rooms);
-        assert!(rep.rooms.iter().all(|r| r.reachable_by_player), "both rooms should be reachable via open archway");
+        assert_eq!(
+            rep.rooms.len(),
+            2,
+            "open archway should separate into 2 rooms: {:?}",
+            rep.rooms
+        );
+        assert!(
+            rep.rooms.iter().all(|r| r.reachable_by_player),
+            "both rooms should be reachable via open archway"
+        );
         // Verify camera_eye of room 1 is NOT inside the solid pillar at (3, _, 4)!
         for r in &rep.rooms {
             let ex = r.camera_eye[0].floor() as i32;
             let ey = r.camera_eye[1].floor() as i32;
             let ez = r.camera_eye[2].floor() as i32;
-            assert_eq!(w.get_id(ex, ey, ez), 0, "camera_eye {:?} landed in solid block!", r.camera_eye);
+            assert_eq!(
+                w.get_id(ex, ey, ez),
+                0,
+                "camera_eye {:?} landed in solid block!",
+                r.camera_eye
+            );
         }
     }
 }

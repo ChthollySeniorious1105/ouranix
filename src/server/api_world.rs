@@ -1,30 +1,30 @@
+use super::api_assets::WorldQuery;
+use super::{AppState, WsEvent, broadcast_workflow_dirty};
 use crate::export_mca::{
     export_legacy_schematic, export_litematic_with_version, export_schem_v3, export_world_mc12111,
     patch_world_mc_inplace,
 };
 use crate::import_world::{
-    apply_parsed_ovox, apply_parsed_schematic, inspect_schematic_header, parse_ovox_bytes,
-    parse_schematic_bytes_offlock, ImportOptions,
+    ImportOptions, apply_parsed_ovox, apply_parsed_schematic, inspect_schematic_header,
+    parse_ovox_bytes, parse_schematic_bytes_offlock,
 };
-use crate::mapart::{build_mapart_in_world, preview_mapart, MapArtConfig};
+use crate::mapart::{MapArtConfig, build_mapart_in_world, preview_mapart};
 use crate::mc_version::McVersion;
 use crate::mcp::execute_tool;
 use crate::projects::{now_unix, sanitize_world_id};
 use crate::resolve::resolve_world;
+use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, Query, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use super::api_assets::WorldQuery;
-use super::{broadcast_workflow_dirty, AppState, WsEvent};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(super) async fn api_list_workflows(State(st): State<Arc<AppState>>) -> Json<Value> {
     Json(json!({
@@ -34,7 +34,10 @@ pub(super) async fn api_list_workflows(State(st): State<Arc<AppState>>) -> Json<
     }))
 }
 
-pub(super) async fn api_create_workflow(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
+pub(super) async fn api_create_workflow(
+    State(st): State<Arc<AppState>>,
+    Json(body): Json<Value>,
+) -> Response {
     let title = body
         .get("title")
         .or_else(|| body.get("name"))
@@ -68,7 +71,10 @@ pub(super) async fn api_create_workflow(State(st): State<Arc<AppState>>, Json(bo
     .into_response()
 }
 
-pub(super) async fn api_select_workflow(State(st): State<Arc<AppState>>, AxumPath(id): AxumPath<String>) -> Response {
+pub(super) async fn api_select_workflow(
+    State(st): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
     match st.workflows.set_active(&id) {
         Ok(wf) => {
             {
@@ -87,7 +93,10 @@ pub(super) async fn api_select_workflow(State(st): State<Arc<AppState>>, AxumPat
     }
 }
 
-pub(super) async fn api_save_workflow(State(st): State<Arc<AppState>>, AxumPath(id): AxumPath<String>) -> Response {
+pub(super) async fn api_save_workflow(
+    State(st): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
     match st.workflows.save_workflow(Some(&id)) {
         Ok(meta) => Json(json!({
             "ok": true,
@@ -95,11 +104,18 @@ pub(super) async fn api_save_workflow(State(st): State<Arc<AppState>>, AxumPath(
             "workflows": st.workflows.list_summaries(),
         }))
         .into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response(),
     }
 }
 
-pub(super) async fn api_load_workflow(State(st): State<Arc<AppState>>, AxumPath(id): AxumPath<String>) -> Response {
+pub(super) async fn api_load_workflow(
+    State(st): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
     match st.workflows.load_workflow(&id) {
         Ok((wf, dirty)) => {
             let _ = st.workflows.set_active(&wf.id);
@@ -120,7 +136,10 @@ pub(super) async fn api_load_workflow(State(st): State<Arc<AppState>>, AxumPath(
     }
 }
 
-pub(super) async fn api_delete_workflow(State(st): State<Arc<AppState>>, AxumPath(id): AxumPath<String>) -> Response {
+pub(super) async fn api_delete_workflow(
+    State(st): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
     match st.workflows.delete_workflow(&id) {
         Ok(()) => Json(json!({
             "ok": true,
@@ -132,14 +151,20 @@ pub(super) async fn api_delete_workflow(State(st): State<Arc<AppState>>, AxumPat
     }
 }
 
-pub(super) async fn api_undo(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
+pub(super) async fn api_undo(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
     match execute_tool(st, "ouranix_undo", &json!({}), q.world.as_deref()).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => Json(json!({ "error": e })).into_response(),
     }
 }
 
-pub(super) async fn api_redo(State(st): State<Arc<AppState>>, Query(q): Query<WorldQuery>) -> Response {
+pub(super) async fn api_redo(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
     match execute_tool(st, "ouranix_redo", &json!({}), q.world.as_deref()).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => Json(json!({ "error": e })).into_response(),
@@ -167,10 +192,16 @@ pub(super) async fn api_export(
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
 
-    let ver_ov = match body.as_ref().and_then(|b| b.get("mc_version")).and_then(|v| v.as_str()) {
+    let ver_ov = match body
+        .as_ref()
+        .and_then(|b| b.get("mc_version"))
+        .and_then(|v| v.as_str())
+    {
         Some(s) if !s.trim().is_empty() => match McVersion::parse(s) {
             Ok(v) => Some(v),
-            Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+            Err(e) => {
+                return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
+            }
         },
         _ => None,
     };
@@ -201,7 +232,9 @@ pub(super) async fn api_export(
             "in-place world patch target",
         ) {
             Ok(p) => p,
-            Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+            Err(e) => {
+                return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
+            }
         };
         let backup = body
             .as_ref()
@@ -214,12 +247,22 @@ pub(super) async fn api_export(
         };
         return match res {
             Ok(p) => Json(json!({ "ok": true, "world_id": wf.id, "patch": p })).into_response(),
-            Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string() }))).into_response(),
+            Err(e) => (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response(),
         };
     }
     let res = {
         let w = wf.world.read();
-        export_world_mc12111(&w, &st.exports_dir, &st.assets_dir, name_ov.as_deref(), ver_ov)
+        export_world_mc12111(
+            &w,
+            &st.exports_dir,
+            &st.assets_dir,
+            name_ov.as_deref(),
+            ver_ov,
+        )
     };
     match res {
         Ok(exp) => Json(json!({
@@ -229,7 +272,11 @@ pub(super) async fn api_export(
             "download_url": format!("/api/download/{}", exp.zip_filename)
         }))
         .into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -239,17 +286,28 @@ pub(super) async fn api_export_schem(
     body: Option<Json<Value>>,
 ) -> Response {
     let body_v = body.map(|b| b.0).unwrap_or_else(|| json!({}));
-    let wid = body_v.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let name_ov = body_v.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let wid = body_v
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let name_ov = body_v
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
     let ver_ov = match body_v.get("mc_version").and_then(|v| v.as_str()) {
         Some(s) if !s.trim().is_empty() => match McVersion::parse(s) {
             Ok(v) => Some(v),
-            Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+            Err(e) => {
+                return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
+            }
         },
         _ => None,
     };
     let bounds = parse_bounds_opt(&body_v);
-    let auto_resolve = body_v.get("auto_resolve").and_then(|v| v.as_bool()).unwrap_or(true);
+    let auto_resolve = body_v
+        .get("auto_resolve")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
     let wf = st.workflows.get_or_create(wid, None);
     if auto_resolve {
         let (_, dirty) = {
@@ -299,12 +357,20 @@ pub(super) async fn api_export_litematic(
     body: Option<Json<Value>>,
 ) -> Response {
     let body_v = body.map(|b| b.0).unwrap_or_else(|| json!({}));
-    let wid = body_v.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let name_ov = body_v.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let wid = body_v
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let name_ov = body_v
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
     let ver_ov = match body_v.get("mc_version").and_then(|v| v.as_str()) {
         Some(s) if !s.trim().is_empty() => match McVersion::parse(s) {
             Ok(v) => Some(v),
-            Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+            Err(e) => {
+                return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
+            }
         },
         _ => None,
     };
@@ -313,7 +379,10 @@ pub(super) async fn api_export_litematic(
         .and_then(|v| v.as_i64())
         .map(|v| v as i32);
     let bounds = parse_bounds_opt(&body_v);
-    let auto_resolve = body_v.get("auto_resolve").and_then(|v| v.as_bool()).unwrap_or(true);
+    let auto_resolve = body_v
+        .get("auto_resolve")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
     let wf = st.workflows.get_or_create(wid, None);
     if auto_resolve {
         let (_, dirty) = {
@@ -326,7 +395,14 @@ pub(super) async fn api_export_litematic(
     }
     let res = {
         let w = wf.world.read();
-        export_litematic_with_version(&w, bounds, &st.exports_dir, name_ov.as_deref(), ver_ov, lit_ver_ov)
+        export_litematic_with_version(
+            &w,
+            bounds,
+            &st.exports_dir,
+            name_ov.as_deref(),
+            ver_ov,
+            lit_ver_ov,
+        )
     };
     match res {
         Ok(sc) => Json(json!({
@@ -346,8 +422,14 @@ pub(super) async fn api_export_schematic(
     body: Option<Json<Value>>,
 ) -> Response {
     let body_v = body.map(|b| b.0).unwrap_or_else(|| json!({}));
-    let wid = body_v.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let name_ov = body_v.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let wid = body_v
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let name_ov = body_v
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
     let bounds = parse_bounds_opt(&body_v);
     let wf = st.workflows.get_or_create(wid, None);
     let res = {
@@ -422,7 +504,11 @@ pub(super) async fn api_mapart_preview(
     body: Bytes,
 ) -> Response {
     if body.is_empty() {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Empty image payload" }))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Empty image payload" })),
+        )
+            .into_response();
     }
     let cfg = q.to_config();
     match preview_mapart(&body, &cfg) {
@@ -437,7 +523,11 @@ pub(super) async fn api_mapart_build(
     body: Bytes,
 ) -> Response {
     if body.is_empty() {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Empty image payload" }))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Empty image payload" })),
+        )
+            .into_response();
     }
     let cfg = q.to_config();
     let label = q
@@ -473,7 +563,10 @@ pub(super) async fn api_mapart_build(
                 &st,
                 &wf,
                 dirty,
-                &format!("立体地图画 {} ({}×{} · {}色)", label, rep.preview.maps_x, rep.preview.maps_z, rep.preview.palette_colors),
+                &format!(
+                    "立体地图画 {} ({}×{} · {}色)",
+                    label, rep.preview.maps_x, rep.preview.maps_z, rep.preview.palette_colors
+                ),
             );
             Json(json!({
                 "ok": true,
@@ -508,10 +601,15 @@ pub(super) async fn api_voxel_bin(
     match res {
         Ok(Ok((rep, dirty, info))) => {
             broadcast_workflow_dirty(&st, &wf, dirty, &format!("Ouranix AI · {}", label));
-            Json(json!({ "ok": true, "world_id": wf.id, "report": rep, "world": info })).into_response()
+            Json(json!({ "ok": true, "world_id": wf.id, "report": rep, "world": info }))
+                .into_response()
         }
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("OVOX task failed: {}", e) }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("OVOX task failed: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -536,7 +634,11 @@ pub(super) async fn api_import_schematic(
     body: Bytes,
 ) -> Response {
     if body.is_empty() {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Empty schematic file" }))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Empty schematic file" })),
+        )
+            .into_response();
     }
     let fname = q
         .filename
@@ -601,7 +703,11 @@ pub(super) async fn api_import_schematic(
             .into_response()
         }
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("Schematic import task failed: {}", e) }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("Schematic import task failed: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -611,14 +717,24 @@ pub(super) async fn api_inspect_schematic_header(
     body: Bytes,
 ) -> Response {
     if body.is_empty() {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Empty schematic file" }))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Empty schematic file" })),
+        )
+            .into_response();
     }
-    let fname = q.filename.unwrap_or_else(|| "schematic.litematic".to_string());
+    let fname = q
+        .filename
+        .unwrap_or_else(|| "schematic.litematic".to_string());
     let res = tokio::task::spawn_blocking(move || inspect_schematic_header(&body, &fname)).await;
     match res {
         Ok(Ok(hdr)) => Json(json!({ "ok": true, "header": hdr })).into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("Header inspect task failed: {}", e) }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("Header inspect task failed: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -628,7 +744,10 @@ pub(super) struct SurveyQuery {
     grid: Option<i32>,
 }
 
-pub(super) async fn api_survey(State(st): State<Arc<AppState>>, Query(q): Query<SurveyQuery>) -> Response {
+pub(super) async fn api_survey(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<SurveyQuery>,
+) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let args = json!({ "grid": q.grid.unwrap_or(32) });
     let res = {
@@ -680,12 +799,27 @@ pub(super) async fn api_studio_render(
     Query(q): Query<WorldQuery>,
     Json(body): Json<Value>,
 ) -> Response {
-    let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let mut req: crate::studio_render::StudioRenderRequest = match serde_json::from_value(body.clone()) {
-        Ok(r) => r,
-        Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("渲染参数错误: {}", e) }))).into_response(),
-    };
-    if let Some(raw_bgm) = req.bgm_path.as_deref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+    let wid = body
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let mut req: crate::studio_render::StudioRenderRequest =
+        match serde_json::from_value(body.clone()) {
+            Ok(r) => r,
+            Err(e) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": format!("渲染参数错误: {}", e) })),
+                )
+                    .into_response();
+            }
+        };
+    if let Some(raw_bgm) = req
+        .bgm_path
+        .as_deref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
         let bgm_dir = st.exports_dir.join("_bgm");
         match crate::io_guard::resolve_user_path_for_mode(
             st.allow_remote,
@@ -696,7 +830,9 @@ pub(super) async fn api_studio_render(
             "studio bgm_path",
         ) {
             Ok(resolved) => req.bgm_path = Some(resolved.to_string_lossy().to_string()),
-            Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+            Err(e) => {
+                return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
+            }
         }
     } else {
         req.bgm_path = None;
@@ -749,9 +885,10 @@ pub(super) async fn api_studio_render(
         let mut map = st.studio_jobs.write();
         // Keep last 24 jobs in memory
         if map.len() > 24
-            && let Some(oldest) = map.keys().next().cloned() {
-                map.remove(&oldest);
-            }
+            && let Some(oldest) = map.keys().next().cloned()
+        {
+            map.remove(&oldest);
+        }
         map.insert(job_id.clone(), init_status.clone());
     }
 
@@ -785,7 +922,11 @@ pub(super) async fn api_studio_job(
     let found = st.studio_jobs.read().get(&job_id).cloned();
     match found {
         Some(job) => Json(json!({ "ok": true, "job": job })).into_response(),
-        None => (StatusCode::NOT_FOUND, Json(json!({ "error": "Render job not found" }))).into_response(),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "Render job not found" })),
+        )
+            .into_response(),
     }
 }
 
@@ -816,7 +957,11 @@ pub(super) async fn api_studio_export_camera_path(
     };
     match res {
         Ok(exp) => Json(json!({ "ok": true, "world_id": wf.id, "export": exp })).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -830,9 +975,18 @@ pub(super) async fn api_export_glb(
     body: Option<Json<Value>>,
 ) -> Response {
     let body_v = body.map(|b| b.0).unwrap_or_else(|| json!({}));
-    let wid = body_v.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let name_ov = body_v.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
-    let center_origin = body_v.get("center_origin").and_then(|v| v.as_bool()).unwrap_or(true);
+    let wid = body_v
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let name_ov = body_v
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let center_origin = body_v
+        .get("center_origin")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
     let bounds = parse_bounds_opt(&body_v);
     let wf = st.workflows.get_or_create(wid, None);
     let atlas_bytes = st.mods.read().atlas_png_bytes.clone();
@@ -850,7 +1004,11 @@ pub(super) async fn api_export_glb(
             &export_name,
             bounds,
             center_origin,
-            if atlas_bytes.is_empty() { None } else { Some(&atlas_bytes) },
+            if atlas_bytes.is_empty() {
+                None
+            } else {
+                Some(&atlas_bytes)
+            },
         )
     })
     .await;
@@ -864,7 +1022,11 @@ pub(super) async fn api_export_glb(
         }))
         .into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("导出线程错误: {}", e) }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("导出线程错误: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -886,8 +1048,14 @@ pub(super) async fn api_export_bom(
     body: Option<Json<Value>>,
 ) -> Response {
     let body_v = body.map(|b| b.0).unwrap_or_else(|| json!({}));
-    let wid = body_v.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let format = body_v.get("format").and_then(|v| v.as_str()).unwrap_or("md");
+    let wid = body_v
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let format = body_v
+        .get("format")
+        .and_then(|v| v.as_str())
+        .unwrap_or("md");
     let bounds = parse_bounds_opt(&body_v);
     let wf = st.workflows.get_or_create(wid, None);
     let w = wf.world.read();
@@ -921,12 +1089,20 @@ pub(super) async fn api_export_datapack(
     body: Option<Json<Value>>,
 ) -> Response {
     let body_v = body.map(|b| b.0).unwrap_or_else(|| json!({}));
-    let wid = body_v.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let name_ov = body_v.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let wid = body_v
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let name_ov = body_v
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
     let ver_ov = match body_v.get("mc_version").and_then(|v| v.as_str()) {
         Some(s) if !s.trim().is_empty() => match McVersion::parse(s) {
             Ok(v) => Some(v),
-            Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+            Err(e) => {
+                return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
+            }
         },
         _ => None,
     };
@@ -939,7 +1115,10 @@ pub(super) async fn api_export_datapack(
         .and_then(|v| v.as_str())
         .unwrap_or("auto")
         .to_string();
-    let sound_fx = body_v.get("sound_fx").and_then(|v| v.as_bool()).unwrap_or(true);
+    let sound_fx = body_v
+        .get("sound_fx")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
     let bounds = parse_bounds_opt(&body_v);
 
     let wf = st.workflows.get_or_create(wid, None);
@@ -977,7 +1156,11 @@ pub(super) async fn api_export_datapack(
         }))
         .into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("导出数据包线程错误: {}", e) }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("导出数据包线程错误: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -1021,7 +1204,9 @@ pub(super) async fn api_blocks_search(
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
     let w = wf.world.read();
-    let rows = w.palette.search_blocks(q.q.as_deref().unwrap_or(""), q.limit.unwrap_or(48));
+    let rows = w
+        .palette
+        .search_blocks(q.q.as_deref().unwrap_or(""), q.limit.unwrap_or(48));
     let items: Vec<Value> = rows
         .into_iter()
         .map(|(id, tile, is_modded)| json!({ "id": id, "tile": tile, "is_modded": is_modded }))
@@ -1140,7 +1325,12 @@ pub(super) async fn api_sculpt_loft(
     match res {
         Ok((info, dirty)) => {
             if !dirty.is_empty() {
-                broadcast_workflow_dirty(&st, &wf, dirty, &format!("截面沿曲线放样 ({} 块)", info.blocks_placed));
+                broadcast_workflow_dirty(
+                    &st,
+                    &wf,
+                    dirty,
+                    &format!("截面沿曲线放样 ({} 块)", info.blocks_placed),
+                );
             }
             Json(json!({ "ok": true, "result": info })).into_response()
         }
@@ -1153,14 +1343,23 @@ pub(super) async fn api_arch_build(
     Query(q): Query<WorldQuery>,
     Json(body): Json<Value>,
 ) -> Response {
-    let wid = body.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
+    let wid = body
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
     type ArchOpOutcome = (String, HashSet<(i32, i32)>, usize);
-    let mode = body.get("mode").and_then(|v| v.as_str()).unwrap_or("parametric_roof").trim().to_lowercase();
+    let mode = body
+        .get("mode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("parametric_roof")
+        .trim()
+        .to_lowercase();
     let res: Result<ArchOpOutcome, String> = {
         let mut w = wf.world.write();
         if mode == "rotated" || mode == "build_rotated" {
-            crate::ops_geom::op_build_rotated(&mut w, &body).map(|d| ("斜向无破洞构筑".to_string(), d, w.undo_stack.len()))
+            crate::ops_geom::op_build_rotated(&mut w, &body)
+                .map(|d| ("斜向无破洞构筑".to_string(), d, w.undo_stack.len()))
         } else {
             let mut args = body.clone();
             if args.get("kind").is_none() {
@@ -1189,8 +1388,14 @@ pub(super) async fn api_export_html(
     body: Option<Json<Value>>,
 ) -> Response {
     let body_v = body.map(|b| b.0).unwrap_or_else(|| json!({}));
-    let wid = body_v.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let name_ov = body_v.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let wid = body_v
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let name_ov = body_v
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
     let bounds = parse_bounds_opt(&body_v);
     let wf = st.workflows.get_or_create(wid, None);
     let atlas_bytes = st.mods.read().atlas_png_bytes.clone();
@@ -1206,7 +1411,11 @@ pub(super) async fn api_export_html(
             &exports_dir,
             &export_name,
             bounds,
-            if atlas_bytes.is_empty() { None } else { Some(&atlas_bytes) },
+            if atlas_bytes.is_empty() {
+                None
+            } else {
+                Some(&atlas_bytes)
+            },
         )
     })
     .await;
@@ -1220,7 +1429,11 @@ pub(super) async fn api_export_html(
         }))
         .into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("导出展厅线程错误: {}", e) }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("导出展厅线程错误: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -1230,8 +1443,14 @@ pub(super) async fn api_export_blueprint_html(
     body: Option<Json<Value>>,
 ) -> Response {
     let body_v = body.map(|Json(v)| v).unwrap_or(Value::Null);
-    let wid = body_v.get("world_id").and_then(|v| v.as_str()).or(q.world.as_deref());
-    let name_ov = body_v.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let wid = body_v
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(q.world.as_deref());
+    let name_ov = body_v
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
     let bounds = parse_bounds_opt(&body_v);
     let wf = st.workflows.get_or_create(wid, None);
     let exports_dir = st.exports_dir.clone();
@@ -1258,7 +1477,11 @@ pub(super) async fn api_export_blueprint_html(
         }))
         .into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("导出逐层说明书线程错误: {}", e) }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("导出逐层说明书线程错误: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -1280,7 +1503,10 @@ pub(super) async fn api_upload_resource_pack(
 ) -> Response {
     let mods_arc = st.mods.clone();
     let local_path = q.local_path.clone().filter(|s| !s.trim().is_empty());
-    let fname = q.filename.clone().unwrap_or_else(|| "resourcepack.zip".to_string());
+    let fname = q
+        .filename
+        .clone()
+        .unwrap_or_else(|| "resourcepack.zip".to_string());
     let res = tokio::task::spawn_blocking(move || {
         let mut reg = mods_arc.write();
         if let Some(lp) = local_path {
@@ -1306,8 +1532,16 @@ pub(super) async fn api_upload_resource_pack(
             }))
             .into_response()
         }
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "ok": false, "error": format!("资源包解析异常: {}", e) }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("资源包解析异常: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -1340,8 +1574,16 @@ pub(super) async fn api_activate_resource_pack(
             }))
             .into_response()
         }
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "ok": false, "error": format!("切换资源包异常: {}", e) }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("切换资源包异常: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -1369,8 +1611,16 @@ pub(super) async fn api_delete_resource_pack(
             }))
             .into_response()
         }
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "ok": false, "error": format!("删除资源包异常: {}", e) }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("删除资源包异常: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -1383,8 +1633,10 @@ pub(super) async fn api_paint_resource_pack(
         .and_then(|v| v.as_str())
         .map(|s| s.to_string())
         .unwrap_or_else(|| {
-            let wf = st.workflows.get_or_create(body.get("world_id").and_then(|v| v.as_str()), None);
-            
+            let wf = st
+                .workflows
+                .get_or_create(body.get("world_id").and_then(|v| v.as_str()), None);
+
             wf.world.read().mc_version.as_str().to_string()
         });
     let mods_arc = st.mods.clone();
@@ -1410,8 +1662,16 @@ pub(super) async fn api_paint_resource_pack(
             }))
             .into_response()
         }
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "ok": false, "error": format!("自绘材质包异常: {}", e) }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("自绘材质包异常: {}", e) })),
+        )
+            .into_response(),
     }
 }
 
@@ -1427,10 +1687,14 @@ pub(super) async fn api_download_resource_pack(
     match fs::read(&path) {
         Ok(bytes) => {
             let mut h = HeaderMap::new();
-            h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
+            h.insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/zip"),
+            );
             h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             let hdr_name = crate::io_guard::sanitize_header_filename(&safe_fn);
-            if let Ok(cd) = HeaderValue::from_str(&format!("attachment; filename=\"{}\"", hdr_name)) {
+            if let Ok(cd) = HeaderValue::from_str(&format!("attachment; filename=\"{}\"", hdr_name))
+            {
                 h.insert(header::CONTENT_DISPOSITION, cd);
             }
             (StatusCode::OK, h, bytes).into_response()
@@ -1489,7 +1753,11 @@ pub(super) async fn api_upload_client_jar(
             }))
             .into_response()
         }
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "ok": false, "error": format!("客户端 .jar 导入异常: {}", e) })),
@@ -1529,7 +1797,11 @@ pub(super) async fn api_rescan_client_jar(State(st): State<Arc<AppState>>) -> Re
             }))
             .into_response()
         }
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "ok": false, "error": format!("重新扫描客户端目录异常: {}", e) })),
@@ -1587,7 +1859,11 @@ pub(super) async fn api_terrain_heightmap(
     body: Bytes,
 ) -> Response {
     if body.is_empty() {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "请上传 PNG/JPG 灰度高度图文件！" }))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "请上传 PNG/JPG 灰度高度图文件！" })),
+        )
+            .into_response();
     }
     let cfg = crate::plan_terrain::HeightmapImportConfig {
         width_blocks: q.width_blocks.unwrap_or(192),
@@ -1631,7 +1907,11 @@ pub(super) async fn api_studio_upload_bgm(
     body: Bytes,
 ) -> Response {
     if body.len() < 128 {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "音频文件为空或损坏" }))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "音频文件为空或损坏" })),
+        )
+            .into_response();
     }
     let bgm_dir = st.exports_dir.join("_bgm");
     let _ = fs::create_dir_all(&bgm_dir);
@@ -1645,7 +1925,11 @@ pub(super) async fn api_studio_upload_bgm(
     let fname = format!("bgm_{}.{}", now_unix(), ext);
     let full = bgm_dir.join(&fname);
     if let Err(e) = fs::write(&full, &body) {
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("保存 BGM 失败: {}", e) }))).into_response();
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("保存 BGM 失败: {}", e) })),
+        )
+            .into_response();
     }
     Json(json!({
         "ok": true,
@@ -1732,15 +2016,29 @@ mod tests {
 
         let wfs = send_test_http(
             addr,
-            &format!("GET /api/workflows HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+            &format!(
+                "GET /api/workflows HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                addr
+            ),
         )
         .await;
-        assert!(wfs.starts_with("HTTP/1.1 200"), "GET /api/workflows failed: {}", wfs);
+        assert!(
+            wfs.starts_with("HTTP/1.1 200"),
+            "GET /api/workflows failed: {}",
+            wfs
+        );
 
-        for bad in ["/api/download/..%2FCargo.toml", "/api/download/CON", "/api/download/a:b.txt"] {
+        for bad in [
+            "/api/download/..%2FCargo.toml",
+            "/api/download/CON",
+            "/api/download/a:b.txt",
+        ] {
             let resp = send_test_http(
                 addr,
-                &format!("GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", bad, addr),
+                &format!(
+                    "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                    bad, addr
+                ),
             )
             .await;
             assert!(
@@ -1775,7 +2073,8 @@ mod tests {
     #[tokio::test]
     async fn test_api_world_remote_mode_confines_inplace_patch_and_bgm_path() {
         let (st, tmp) = make_test_app_state_with_remote("api_world_rem", true);
-        let outside_dir = std::env::temp_dir().join(format!("ouranix_http_out_{}", super::now_unix()));
+        let outside_dir =
+            std::env::temp_dir().join(format!("ouranix_http_out_{}", super::now_unix()));
         let _ = std::fs::create_dir_all(&outside_dir);
         let app = build_router(st);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1830,4 +2129,3 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
-

@@ -16,7 +16,7 @@
 //!      and automatic underside-hugging exposed roof trusses (king_post / hammerbeam / arched / rafter).
 
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::f32::consts::{PI, TAU};
 
@@ -51,17 +51,25 @@ fn auto_join_stairs_in_tx(world: &mut World, bounds: [i32; 6]) {
     };
     let get_stair_fh = |w: &World, x: i32, y: i32, z: i32| -> Option<(String, String)> {
         let id = w.get_id(x, y, z);
-        if id == 0 { return None; }
+        if id == 0 {
+            return None;
+        }
         let vis = w.palette.vis(id);
-        if !vis.base_name.ends_with("_stairs") { return None; }
+        if !vis.base_name.ends_with("_stairs") {
+            return None;
+        }
         let lb = vis.full_spec.find('[')?;
         let inner = vis.full_spec[lb + 1..].trim_end_matches(']');
         let mut f = "north";
         let mut h = "bottom";
         for kv in inner.split(',') {
             if let Some((k, v)) = kv.split_once('=') {
-                if k.trim() == "facing" { f = v.trim(); }
-                if k.trim() == "half" { h = v.trim(); }
+                if k.trim() == "facing" {
+                    f = v.trim();
+                }
+                if k.trim() == "half" {
+                    h = v.trim();
+                }
             }
         }
         Some((f.to_string(), h.to_string()))
@@ -69,20 +77,30 @@ fn auto_join_stairs_in_tx(world: &mut World, bounds: [i32; 6]) {
     for y in y0..=y1 {
         for z in z0..=z1 {
             for x in x0..=x1 {
-                let Some((facing, half)) = get_stair_fh(world, x, y, z) else { continue; };
+                let Some((facing, half)) = get_stair_fh(world, x, y, z) else {
+                    continue;
+                };
                 let (fx, fz) = dir_vec(&facing);
                 let mut shape = "straight";
                 if let Some((bf, bh)) = get_stair_fh(world, x + fx, y, z + fz)
-                    && bh == half {
-                        if bf == left_of(&facing) { shape = "outer_left"; }
-                        else if bf == right_of(&facing) { shape = "outer_right"; }
+                    && bh == half
+                {
+                    if bf == left_of(&facing) {
+                        shape = "outer_left";
+                    } else if bf == right_of(&facing) {
+                        shape = "outer_right";
                     }
+                }
                 if shape == "straight"
                     && let Some((ff, fh)) = get_stair_fh(world, x - fx, y, z - fz)
-                        && fh == half {
-                            if ff == left_of(&facing) { shape = "inner_left"; }
-                            else if ff == right_of(&facing) { shape = "inner_right"; }
-                        }
+                    && fh == half
+                {
+                    if ff == left_of(&facing) {
+                        shape = "inner_left";
+                    } else if ff == right_of(&facing) {
+                        shape = "inner_right";
+                    }
+                }
                 if shape != "straight" {
                     let base = world.palette.vis(world.get_id(x, y, z)).base_name.clone();
                     let spec = format!("{}[facing={},half={},shape={}]", base, facing, half, shape);
@@ -99,11 +117,17 @@ fn auto_join_stairs_in_tx(world: &mut World, bounds: [i32; 6]) {
 
 #[inline]
 fn j_i32(v: &Value, k: &str, def: i32) -> i32 {
-    v.get(k).and_then(|x| x.as_i64()).map(|x| x as i32).unwrap_or(def)
+    v.get(k)
+        .and_then(|x| x.as_i64())
+        .map(|x| x as i32)
+        .unwrap_or(def)
 }
 #[inline]
 fn j_f32(v: &Value, k: &str, def: f32) -> f32 {
-    v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(def)
+    v.get(k)
+        .and_then(|x| x.as_f64())
+        .map(|x| x as f32)
+        .unwrap_or(def)
 }
 #[inline]
 fn j_bool(v: &Value, k: &str, def: bool) -> bool {
@@ -120,9 +144,13 @@ fn resolve_y(world: &World, v: &Value, key: &str, cx: i32, cz: i32, def: i32) ->
             return n as i32;
         }
         if let Some(s) = yv.as_str()
-            && matches!(s.trim().to_lowercase().as_str(), "auto_ground" | "auto" | "ground" | "surface") {
-                return world.surface_y(cx, cz, None);
-            }
+            && matches!(
+                s.trim().to_lowercase().as_str(),
+                "auto_ground" | "auto" | "ground" | "surface"
+            )
+        {
+            return world.surface_y(cx, cz, None);
+        }
     }
     def
 }
@@ -308,8 +336,16 @@ fn eval_roof_footprint(dx: f32, dz: f32, spec: &RoofFootprintSpec<'_>) -> (f32, 
                 return (2.0, 0.0, false);
             }
             // Distance from the nearest arm's centerline ridge
-            let d_x = if in_x_arm { (nz / arm).max((nx - (1.0 - arm)).max(0.0) / arm) } else { 2.0 };
-            let d_z = if in_z_arm { (nx / arm).max((nz - (1.0 - arm)).max(0.0) / arm) } else { 2.0 };
+            let d_x = if in_x_arm {
+                (nz / arm).max((nx - (1.0 - arm)).max(0.0) / arm)
+            } else {
+                2.0
+            };
+            let d_z = if in_z_arm {
+                (nx / arm).max((nz - (1.0 - arm)).max(0.0) / arm)
+            } else {
+                2.0
+            };
             let d_norm = d_x.min(d_z);
             let cw = (nx * nz).clamp(0.0, 1.0) * d_norm.clamp(0.0, 1.0);
             (d_norm, cw, false)
@@ -369,8 +405,18 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
     let curvature = j_f32(args, "curvature", 0.55).clamp(-0.65, 3.0);
     let inflection = j_f32(args, "inflection", 0.45).clamp(0.18, 0.82);
     let corner_lift = j_f32(args, "corner_lift", 0.0).clamp(0.0, 8.0);
-    let ridge_ratio = j_f32(args, "ridge_ratio", if roof_type == "hip_and_gable" { 0.56 } else { 0.42 }).clamp(0.0, 0.95);
-    let ridge_axis_x = j_str(args, "ridge_axis", if w >= d { "x" } else { "z" }).eq_ignore_ascii_case("x");
+    let ridge_ratio = j_f32(
+        args,
+        "ridge_ratio",
+        if roof_type == "hip_and_gable" {
+            0.56
+        } else {
+            0.42
+        },
+    )
+    .clamp(0.0, 0.95);
+    let ridge_axis_x =
+        j_str(args, "ridge_axis", if w >= d { "x" } else { "z" }).eq_ignore_ascii_case("x");
     let sides = j_i32(args, "sides", 8).clamp(3, 16);
     let angle_offset = j_f32(args, "angle_offset", 0.0).to_radians();
     let arm_ratio = j_f32(args, "arm_ratio", 0.46).clamp(0.25, 0.72);
@@ -386,9 +432,36 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
         let raw = j_str(args, "roof", j_str(args, "block", "deepslate_tiles"));
         if raw.ends_with("_stairs") || raw.ends_with("_slab") {
             let st = raw.trim_end_matches("_stairs").trim_end_matches("_slab");
-            if matches!(st, "stone_brick" | "deepslate_brick" | "deepslate_tile" | "mud_brick" | "nether_brick" | "red_nether_brick" | "end_stone_brick" | "polished_blackstone_brick" | "prismarine_brick" | "tuff_brick" | "brick") {
+            if matches!(
+                st,
+                "stone_brick"
+                    | "deepslate_brick"
+                    | "deepslate_tile"
+                    | "mud_brick"
+                    | "nether_brick"
+                    | "red_nether_brick"
+                    | "end_stone_brick"
+                    | "polished_blackstone_brick"
+                    | "prismarine_brick"
+                    | "tuff_brick"
+                    | "brick"
+            ) {
                 format!("{}s", st)
-            } else if matches!(st, "oak" | "spruce" | "birch" | "jungle" | "acacia" | "dark_oak" | "mangrove" | "cherry" | "bamboo" | "crimson" | "warped" | "pale_oak") {
+            } else if matches!(
+                st,
+                "oak"
+                    | "spruce"
+                    | "birch"
+                    | "jungle"
+                    | "acacia"
+                    | "dark_oak"
+                    | "mangrove"
+                    | "cherry"
+                    | "bamboo"
+                    | "crimson"
+                    | "warped"
+                    | "pale_oak"
+            ) {
                 format!("{}_planks", st)
             } else {
                 st.to_string()
@@ -401,13 +474,25 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
     let trim_name = j_str(args, "trim", "polished_deepslate");
     let ridge_name = j_str(args, "ridge", trim_name);
     let gable_wall_name = j_str(args, "gable_wall", j_str(args, "wall", "calcite"));
-    let soffit_name_opt = args.get("soffit").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty());
+    let soffit_name_opt = args
+        .get("soffit")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty());
 
-    let explicit_stairs = args.get("roof_stairs").and_then(|v| v.as_str()).map(|s| s.to_string())
+    let explicit_stairs = args
+        .get("roof_stairs")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
         .or_else(|| derive_subblock_name(&roof_solid_name, "stairs"));
-    let explicit_slab = args.get("roof_slab").and_then(|v| v.as_str()).map(|s| s.to_string())
+    let explicit_slab = args
+        .get("roof_slab")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
         .or_else(|| derive_subblock_name(&roof_solid_name, "slab"));
-    let trim_slab = args.get("trim_slab").and_then(|v| v.as_str()).map(|s| s.to_string())
+    let trim_slab = args
+        .get("trim_slab")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
         .or_else(|| derive_subblock_name(trim_name, "slab"));
 
     let b_roof = world.palette.get_or_insert(&roof_solid_name);
@@ -437,7 +522,9 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
                 bulge * (1.0 - s).powf(1.45) * (1.0 + 0.18 * (s * PI).sin())
             };
             let wy = y0 + dy;
-            if wy < world.min_y_limit || wy > world.max_y_limit { continue; }
+            if wy < world.min_y_limit || wy > world.max_y_limit {
+                continue;
+            }
             for dz in -ri_z..=ri_z {
                 for dx in -ri_x..=ri_x {
                     let nx = dx as f32 / rx;
@@ -453,7 +540,12 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
                     }
                     let thick = (shell_thickness as f32 + 0.45) / rx.min(rz);
                     if dist <= r_env + 0.04 && dist >= (r_env - thick).max(0.0) {
-                        world.set_id(cx + dx, wy, cz + dz, if on_rib || t > 0.88 { b_trim } else { b_roof });
+                        world.set_id(
+                            cx + dx,
+                            wy,
+                            cz + dz,
+                            if on_rib || t > 0.88 { b_trim } else { b_roof },
+                        );
                     }
                 }
             }
@@ -526,7 +618,9 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
 
     for dz in -iz_span..=iz_span {
         for dx in -ix_span..=ix_span {
-            let Some((yf, d_norm, corner_w)) = h_grid[(dz + iz_span) as usize * gw + (dx + ix_span) as usize] else {
+            let Some((yf, d_norm, corner_w)) =
+                h_grid[(dz + iz_span) as usize * gw + (dx + ix_span) as usize]
+            else {
                 continue;
             };
             let wx = cx + dx;
@@ -555,14 +649,25 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
 
             let is_ridge = d_norm <= (1.15 / hw.min(hd).max(2.0));
             let is_eave = d_norm >= (1.0 - 1.15 / hw.min(hd).max(2.0));
-            let is_hip_rib = corner_w >= 0.55 && d_norm >= 0.12 && matches!(roof_type.as_str(), "hip" | "hip_and_gable" | "pyramid");
+            let is_hip_rib = corner_w >= 0.55
+                && d_norm >= 0.12
+                && matches!(roof_type.as_str(), "hip" | "hip_and_gable" | "pyramid");
 
             // Fill vertical backing column on steep jumps so there are NEVER diagonal sky holes!
             let fill_bottom = (y_base - (shell_thickness - 1)).max(world.min_y_limit);
             let fill_top = (y_floor - 1).min(world.max_y_limit);
             if fill_bottom <= fill_top {
                 for wy in fill_bottom..=fill_top {
-                    world.set_id(wx, wy, wz, if is_eave || is_hip_rib { b_trim } else { b_roof });
+                    world.set_id(
+                        wx,
+                        wy,
+                        wz,
+                        if is_eave || is_hip_rib {
+                            b_trim
+                        } else {
+                            b_roof
+                        },
+                    );
                     min_wy = min_wy.min(wy);
                     max_wy = max_wy.max(wy);
                 }
@@ -621,7 +726,10 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
                         } else if frac < 0.80 {
                             if let Some(ref st) = explicit_stairs {
                                 let facing = downhill_facing(gx, gz);
-                                world.palette.get_or_insert(&format!("{}[facing={},half=bottom]", st, facing))
+                                world.palette.get_or_insert(&format!(
+                                    "{}[facing={},half=bottom]",
+                                    st, facing
+                                ))
                             } else {
                                 b_roof
                             }
@@ -658,17 +766,21 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
                 let on_gable_face = match roof_type.as_str() {
                     "gable" | "barrel" => {
                         if ridge_axis_x {
-                            (dx.abs() as f32 - core_hw).abs() <= 0.65 && (dz.abs() as f32) <= core_hd + 0.2
+                            (dx.abs() as f32 - core_hw).abs() <= 0.65
+                                && (dz.abs() as f32) <= core_hd + 0.2
                         } else {
-                            (dz.abs() as f32 - core_hd).abs() <= 0.65 && (dx.abs() as f32) <= core_hw + 0.2
+                            (dz.abs() as f32 - core_hd).abs() <= 0.65
+                                && (dx.abs() as f32) <= core_hw + 0.2
                         }
                     }
                     "hip_and_gable" => {
                         let g_pos = ridge_ratio * if ridge_axis_x { hw } else { hd };
                         if ridge_axis_x {
-                            (dx.abs() as f32 - g_pos).abs() <= 0.65 && (dz.abs() as f32) <= core_hd * 0.72
+                            (dx.abs() as f32 - g_pos).abs() <= 0.65
+                                && (dz.abs() as f32) <= core_hd * 0.72
                         } else {
-                            (dz.abs() as f32 - g_pos).abs() <= 0.65 && (dx.abs() as f32) <= core_hw * 0.72
+                            (dz.abs() as f32 - g_pos).abs() <= 0.65
+                                && (dx.abs() as f32) <= core_hw * 0.72
                         }
                     }
                     _ => false,
@@ -691,7 +803,17 @@ pub fn build_parametric_roof(world: &mut World, args: &Value) {
 
     // Auto-resolve stair corners cleanly inside the same atomic transaction!
     if auto_subblocks && min_wy <= max_wy {
-        auto_join_stairs_in_tx(world, [cx - ix_span, min_wy, cz - iz_span, cx + ix_span, max_wy, cz + iz_span]);
+        auto_join_stairs_in_tx(
+            world,
+            [
+                cx - ix_span,
+                min_wy,
+                cz - iz_span,
+                cx + ix_span,
+                max_wy,
+                cz + iz_span,
+            ],
+        );
     }
 }
 
@@ -754,11 +876,22 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
     let axis_x = j_str(args, "axis", "z").eq_ignore_ascii_case("x");
     let carve_interior = j_bool(args, "carve_interior", true);
 
-    let b_web = world.palette.get_or_insert(j_str(args, "web", j_str(args, "block", "stone_bricks")));
-    let b_rib = world.palette.get_or_insert(j_str(args, "rib", "polished_deepslate"));
-    let b_trim = world.palette.get_or_insert(j_str(args, "trim", "chiseled_stone_bricks"));
-    let b_glass = world.palette.get_or_insert(j_str(args, "glass", "light_blue_stained_glass"));
-    let b_glass_alt = world.palette.get_or_insert(j_str(args, "glass_alt", "amber_stained_glass"));
+    let b_web =
+        world
+            .palette
+            .get_or_insert(j_str(args, "web", j_str(args, "block", "stone_bricks")));
+    let b_rib = world
+        .palette
+        .get_or_insert(j_str(args, "rib", "polished_deepslate"));
+    let b_trim = world
+        .palette
+        .get_or_insert(j_str(args, "trim", "chiseled_stone_bricks"));
+    let b_glass = world
+        .palette
+        .get_or_insert(j_str(args, "glass", "light_blue_stained_glass"));
+    let b_glass_alt = world
+        .palette
+        .get_or_insert(j_str(args, "glass_alt", "amber_stained_glass"));
     let b_glass_alt = if world.palette.vis(b_glass_alt).base_name == "amber_stained_glass" {
         world.palette.get_or_insert("orange_stained_glass")
     } else {
@@ -777,27 +910,41 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
         for dv in -ri..=ri {
             for du in -ri..=ri {
                 let r = ((du * du + dv * dv) as f32).sqrt();
-                if r > radius + 0.65 { continue; }
+                if r > radius + 0.65 {
+                    continue;
+                }
                 let rn = r / radius.max(1.0);
                 let ang = (dv as f32).atan2(du as f32);
                 let loc = (ang.rem_euclid(sec) - sec * 0.5).abs();
                 let arc_dist = r * loc; // tangential distance to nearest radial mullion
                 let on_outer_frame = r >= radius - 0.85;
                 let on_hub = rn <= 0.18;
-                let on_spoke = rn > 0.16 && arc_dist <= 0.48 && (rn < 0.72 || ((ang / sec).floor() as i32) % 2 == 0);
+                let on_spoke = rn > 0.16
+                    && arc_dist <= 0.48
+                    && (rn < 0.72 || ((ang / sec).floor() as i32) % 2 == 0);
                 let mut on_ring = false;
                 for rk in 1..=rings {
                     let ring_r = rk as f32 / (rings as f32 + 0.55);
                     // Subtle petal scalloping on outer ring!
-                    let petal = if rk == rings { 0.045 * (ang * spokes).cos() } else { 0.0 };
+                    let petal = if rk == rings {
+                        0.045 * (ang * spokes).cos()
+                    } else {
+                        0.0
+                    };
                     if (rn - (ring_r + petal)).abs() <= (0.65 / radius.max(3.0)) {
                         on_ring = true;
                     }
                 }
                 let wy = cy + dv;
-                if wy < world.min_y_limit || wy > world.max_y_limit { continue; }
+                if wy < world.min_y_limit || wy > world.max_y_limit {
+                    continue;
+                }
                 for dd in 0..depth {
-                    let (wx, wz) = if axis_x { (cx + dd, cz + du) } else { (cx + du, cz + dd) };
+                    let (wx, wz) = if axis_x {
+                        (cx + dd, cz + du)
+                    } else {
+                        (cx + du, cz + dd)
+                    };
                     if on_outer_frame {
                         world.set_id(wx, wy, wz, b_rib);
                     } else if on_hub || on_spoke || on_ring {
@@ -809,7 +956,11 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                         }
                     } else if dd == depth / 2 {
                         let sector_idx = (ang.rem_euclid(TAU) / sec).floor() as i32;
-                        let g_id = if (sector_idx + (rn * 3.0) as i32) % 2 == 0 { b_glass } else { b_glass_alt };
+                        let g_id = if (sector_idx + (rn * 3.0) as i32) % 2 == 0 {
+                            b_glass
+                        } else {
+                            b_glass_alt
+                        };
                         world.set_id(wx, wy, wz, g_id);
                     } else {
                         world.set_id(wx, wy, wz, 0);
@@ -831,13 +982,21 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
     if spring_h > 0 {
         for dy in 0..spring_h {
             let wy = y0 + dy;
-            if wy < world.min_y_limit || wy > world.max_y_limit { continue; }
+            if wy < world.min_y_limit || wy > world.max_y_limit {
+                continue;
+            }
             for dz in -iz_span..=iz_span {
                 for dx in -ix_span..=ix_span {
                     let on_x = dx.abs() >= ix_span - 1;
                     let on_z = dz.abs() >= iz_span - 1;
                     let place_pier = match vault_type.as_str() {
-                        "barrel" => if axis_x { on_z } else { on_x },
+                        "barrel" => {
+                            if axis_x {
+                                on_z
+                            } else {
+                                on_x
+                            }
+                        }
                         "dome" => {
                             let rn = ((dx as f32 / hw).powi(2) + (dz as f32 / hd).powi(2)).sqrt();
                             (0.86..=1.04).contains(&rn)
@@ -845,7 +1004,16 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                         _ => on_x && on_z, // 4 corner piers for groin / ribbed / fan vaults!
                     };
                     if place_pier {
-                        world.set_id(cx + dx, wy, cz + dz, if dy == 0 || dy == spring_h - 1 { b_trim } else { b_rib });
+                        world.set_id(
+                            cx + dx,
+                            wy,
+                            cz + dz,
+                            if dy == 0 || dy == spring_h - 1 {
+                                b_trim
+                            } else {
+                                b_rib
+                            },
+                        );
                     }
                 }
             }
@@ -887,7 +1055,8 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                     let s = if axis_x { nz } else { nx };
                     let along = if axis_x { dx } else { dz };
                     let c = eval_arch_curve(s, &arch_profile, sharpness);
-                    let rib = along.rem_euclid(rib_spacing) == 0 || along.abs() >= (if axis_x { ix_span } else { iz_span }) - 1;
+                    let rib = along.rem_euclid(rib_spacing) == 0
+                        || along.abs() >= (if axis_x { ix_span } else { iz_span }) - 1;
                     (c, rib, false, nx <= 1.02 && nz <= 1.02, false)
                 }
                 "groin" | "ribbed" => {
@@ -896,15 +1065,24 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                     // Groin/ribbed vault ceiling = max of the two perpendicular intersecting vaults!
                     let c = cx_v.max(cz_v);
                     let diag_dist = (nx - nz).abs();
-                    let on_diag_rib = vault_type == "ribbed" && diag_dist <= (1.15 / hw.min(hd).max(2.0));
+                    let on_diag_rib =
+                        vault_type == "ribbed" && diag_dist <= (1.15 / hw.min(hd).max(2.0));
                     let on_edge_rib = vault_type == "ribbed" && (nx >= 0.90 || nz >= 0.90);
                     let on_ridge_rib = vault_type == "ribbed" && (nx <= 0.08 || nz <= 0.08);
                     let boss = nx <= 0.14 && nz <= 0.14;
-                    (c, on_diag_rib || on_edge_rib || on_ridge_rib, boss, nx <= 1.02 && nz <= 1.02, false)
+                    (
+                        c,
+                        on_diag_rib || on_edge_rib || on_ridge_rib,
+                        boss,
+                        nx <= 1.02 && nz <= 1.02,
+                        false,
+                    )
                 }
                 "fan" => {
                     // Inverted conoids springing cleanly from the 4 corners `(±1, ±1)`!
-                    let d_corner = ((1.0 - nx).powi(2) + (1.0 - nz).powi(2)).sqrt().clamp(0.0, 1.42);
+                    let d_corner = ((1.0 - nx).powi(2) + (1.0 - nz).powi(2))
+                        .sqrt()
+                        .clamp(0.0, 1.42);
                     let s = (1.0 - d_corner.min(1.0)).clamp(0.0, 1.0);
                     let c = if d_corner <= 1.0 {
                         eval_arch_curve(s, &arch_profile, sharpness)
@@ -915,7 +1093,10 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                     let ang = (1.0 - nz).atan2(1.0 - nx);
                     let spoke_phase = (ang * 8.0 / (PI * 0.5)).fract();
                     let on_fan_rib = d_corner <= 1.02
-                        && (spoke_phase < 0.14 || spoke_phase > 0.86 || (d_corner - 0.52).abs() < 0.08 || (d_corner - 0.96).abs() < 0.08);
+                        && (spoke_phase < 0.14
+                            || spoke_phase > 0.86
+                            || (d_corner - 0.52).abs() < 0.08
+                            || (d_corner - 0.96).abs() < 0.08);
                     let boss = nx <= 0.16 && nz <= 0.16;
                     (c, on_fan_rib, boss, nx <= 1.02 && nz <= 1.02, false)
                 }
@@ -940,7 +1121,13 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                     let in_oculus = oculus_r > 0.5 && dist_blocks < oculus_r;
                     let on_oculus_ring = oculus_r > 0.5 && (dist_blocks - oculus_r).abs() <= 0.9;
                     let c = eval_arch_curve(r_norm, &arch_profile, sharpness);
-                    (c, on_rib || on_oculus_ring, !in_oculus && r_norm <= 0.12, r_norm <= 1.02 && !in_oculus, in_oculus)
+                    (
+                        c,
+                        on_rib || on_oculus_ring,
+                        !in_oculus && r_norm <= 0.12,
+                        r_norm <= 1.02 && !in_oculus,
+                        in_oculus,
+                    )
                 }
             };
             let y_ceil = y_spring as f32 + surf_norm * h;
@@ -969,7 +1156,11 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
 
             // Compute exact 4-neighbor minimum ceiling height so steep vault/dome springings
             // drop a continuous vertical skirt down to meet adjacent lower rings (zero air holes!).
-            let mut min_nb_y = if cell.is_rib { cell.yc_i - 1 } else { cell.yc_i };
+            let mut min_nb_y = if cell.is_rib {
+                cell.yc_i - 1
+            } else {
+                cell.yc_i
+            };
             for (odx, odz) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
                 let ngx = gx as isize + odx;
                 let ngz = gz as isize + odz;
@@ -992,7 +1183,8 @@ pub fn build_parametric_vault(world: &mut World, args: &Value) {
                     world.set_id(wx, wy, wz, 0);
                 }
             }
-            for wy in y_bot.max(world.min_y_limit)..=y_top.min(y_spring + hi).min(world.max_y_limit) {
+            for wy in y_bot.max(world.min_y_limit)..=y_top.min(y_spring + hi).min(world.max_y_limit)
+            {
                 let id = if cell.is_boss && wy == y_bot {
                     b_trim
                 } else if cell.is_rib && wy <= cell.yc_i + 1 {
@@ -1108,7 +1300,9 @@ fn detect_interior_footprint(
             let mut max_w = None;
             for lx in 0..w {
                 if blocked[lz * w + lx] {
-                    if min_w.is_none() { min_w = Some(lx); }
+                    if min_w.is_none() {
+                        min_w = Some(lx);
+                    }
                     max_w = Some(lx);
                 }
             }
@@ -1138,17 +1332,31 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
     let facing = j_str(args, "facing", "north").to_lowercase();
 
     let step_base = j_str(args, "step_block", j_str(args, "block", "oak_planks"));
-    let slab_name = args.get("step_slab").and_then(|v| v.as_str()).map(|s| s.to_string())
+    let slab_name = args
+        .get("step_slab")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
         .or_else(|| derive_subblock_name(step_base, "slab"))
         .unwrap_or_else(|| "oak_slab".to_string());
-    let stairs_name = args.get("step_stairs").and_then(|v| v.as_str()).map(|s| s.to_string())
+    let stairs_name = args
+        .get("step_stairs")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
         .or_else(|| derive_subblock_name(step_base, "stairs"))
         .unwrap_or_else(|| "oak_stairs".to_string());
-    let pillar_id = world.palette.get_or_insert(j_str(args, "pillar", "stripped_spruce_log"));
-    let rail_id = world.palette.get_or_insert(j_str(args, "railing", "spruce_fence"));
+    let pillar_id = world
+        .palette
+        .get_or_insert(j_str(args, "pillar", "stripped_spruce_log"));
+    let rail_id = world
+        .palette
+        .get_or_insert(j_str(args, "railing", "spruce_fence"));
     let solid_id = world.palette.get_or_insert(step_base);
-    let slab_bot_id = world.palette.get_or_insert(&format!("{}[type=bottom]", slab_name));
-    let slab_top_id = world.palette.get_or_insert(&format!("{}[type=top]", slab_name));
+    let slab_bot_id = world
+        .palette
+        .get_or_insert(&format!("{}[type=bottom]", slab_name));
+    let slab_top_id = world
+        .palette
+        .get_or_insert(&format!("{}[type=top]", slab_name));
 
     let clear_head = |w: &mut World, x: i32, tread_y: i32, z: i32| {
         for dy in 1..=headroom {
@@ -1172,10 +1380,18 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 "west" => (-1, 0, 0, -1, "west", "east"),
                 _ => (0, -1, 1, 0, "north", "south"),
             };
-            let st_up = world.palette.get_or_insert(&format!("{}[facing={},half=bottom]", stairs_name, dir_up));
-            let st_ret = world.palette.get_or_insert(&format!("{}[facing={},half=bottom]", stairs_name, dir_ret));
-            let st_up_inv = world.palette.get_or_insert(&format!("{}[facing={},half=top]", stairs_name, dir_ret));
-            let st_ret_inv = world.palette.get_or_insert(&format!("{}[facing={},half=top]", stairs_name, dir_up));
+            let st_up = world
+                .palette
+                .get_or_insert(&format!("{}[facing={},half=bottom]", stairs_name, dir_up));
+            let st_ret = world
+                .palette
+                .get_or_insert(&format!("{}[facing={},half=bottom]", stairs_name, dir_ret));
+            let st_up_inv = world
+                .palette
+                .get_or_insert(&format!("{}[facing={},half=top]", stairs_name, dir_ret));
+            let st_ret_inv = world
+                .palette
+                .get_or_insert(&format!("{}[facing={},half=top]", stairs_name, dir_up));
 
             // Flight 1: ascending from step 0..first_rise along `(fx, fz)` at lateral offset `0..width`
             for s in 0..first_rise {
@@ -1264,8 +1480,12 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 "west" => (-1, 0, 0, -1, "west", "east"),
                 _ => (0, -1, 1, 0, "north", "south"),
             };
-            let st_up = world.palette.get_or_insert(&format!("{}[facing={},half=bottom]", stairs_name, dir_up));
-            let st_inv = world.palette.get_or_insert(&format!("{}[facing={},half=top]", stairs_name, dir_inv));
+            let st_up = world
+                .palette
+                .get_or_insert(&format!("{}[facing={},half=bottom]", stairs_name, dir_up));
+            let st_inv = world
+                .palette
+                .get_or_insert(&format!("{}[facing={},half=top]", stairs_name, dir_inv));
             for s in 0..total_rise {
                 let sy = y_start + s + 1;
                 for u in 0..width {
@@ -1305,7 +1525,9 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
 
             // 1) Carve clean cylindrical stairwell opening through any intermediate floors first!
             for wy in (y_start + 1)..=(y_end + headroom) {
-                if wy < world.min_y_limit || wy > world.max_y_limit { continue; }
+                if wy < world.min_y_limit || wy > world.max_y_limit {
+                    continue;
+                }
                 for dz in -radius..=radius {
                     for dx in -radius..=radius {
                         let dist = ((dx * dx + dz * dz) as f32).sqrt();
@@ -1336,10 +1558,13 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 for sub_a in 0..=4 {
                     let ang = ang0 + (ang1 - ang0) * (sub_a as f32 / 4.0);
                     for sub_r in 1..=(radius * 2) {
-                        let rr = 0.85 + (sub_r as f32 / (radius * 2) as f32) * (radius as f32 - 0.85);
+                        let rr =
+                            0.85 + (sub_r as f32 / (radius * 2) as f32) * (radius as f32 - 0.85);
                         let dx = (ang.cos() * rr).round() as i32;
                         let dz = (ang.sin() * rr).round() as i32;
-                        if dx == 0 && dz == 0 { continue; }
+                        if dx == 0 && dz == 0 {
+                            continue;
+                        }
                         // Keep a full solid block at y_start under the bottom entry step so Steve steps smoothly from floor!
                         let blk = if is_half { slab_top_id } else { slab_bot_id };
                         step_cells.push((cx + dx, y_blk, cz + dz, blk));
@@ -1350,7 +1575,16 @@ pub fn build_interior_staircase(world: &mut World, args: &Value) {
                 if wy >= world.min_y_limit && wy <= world.max_y_limit {
                     let cur = world.get_id(wx, wy, wz);
                     if cur == 0 || (cur == slab_bot_id && blk == slab_top_id) {
-                        world.set_id(wx, wy, wz, if cur == slab_bot_id && blk == slab_top_id { solid_id } else { blk });
+                        world.set_id(
+                            wx,
+                            wy,
+                            wz,
+                            if cur == slab_bot_id && blk == slab_top_id {
+                                solid_id
+                            } else {
+                                blk
+                            },
+                        );
                     }
                     clear_head(world, wx, wy, wz);
                 }
@@ -1390,21 +1624,39 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
     let style = j_str(args, "truss_style", "king_post").to_lowercase();
     let span_axis = j_str(args, "span_axis", "auto").to_lowercase();
 
-    let b_beam = world.palette.get_or_insert(j_str(args, "beam", "stripped_spruce_log"));
-    let b_strut = world.palette.get_or_insert(j_str(args, "strut", "spruce_fence"));
-    let b_rafter = world.palette.get_or_insert(j_str(args, "rafter", "spruce_planks"));
-    let b_bracket_n = world.palette.get_or_insert(j_str(args, "bracket", "spruce_stairs[facing=north,half=top]"));
+    let b_beam = world
+        .palette
+        .get_or_insert(j_str(args, "beam", "stripped_spruce_log"));
+    let b_strut = world
+        .palette
+        .get_or_insert(j_str(args, "strut", "spruce_fence"));
+    let b_rafter = world
+        .palette
+        .get_or_insert(j_str(args, "rafter", "spruce_planks"));
+    let b_bracket_n = world.palette.get_or_insert(j_str(
+        args,
+        "bracket",
+        "spruce_stairs[facing=north,half=top]",
+    ));
     let _ = b_bracket_n;
     let stair_stem = derive_subblock_name(j_str(args, "rafter", "spruce_planks"), "stairs")
         .unwrap_or_else(|| "spruce_stairs".to_string());
 
-    let beam_x_id = if world.palette.vis(b_beam).base_name.ends_with("_log") || world.palette.vis(b_beam).base_name.ends_with("_wood") {
-        world.palette.get_or_insert(&format!("{}[axis=x]", world.palette.vis(b_beam).base_name))
+    let beam_x_id = if world.palette.vis(b_beam).base_name.ends_with("_log")
+        || world.palette.vis(b_beam).base_name.ends_with("_wood")
+    {
+        world
+            .palette
+            .get_or_insert(&format!("{}[axis=x]", world.palette.vis(b_beam).base_name))
     } else {
         b_beam
     };
-    let beam_z_id = if world.palette.vis(b_beam).base_name.ends_with("_log") || world.palette.vis(b_beam).base_name.ends_with("_wood") {
-        world.palette.get_or_insert(&format!("{}[axis=z]", world.palette.vis(b_beam).base_name))
+    let beam_z_id = if world.palette.vis(b_beam).base_name.ends_with("_log")
+        || world.palette.vis(b_beam).base_name.ends_with("_wood")
+    {
+        world
+            .palette
+            .get_or_insert(&format!("{}[axis=z]", world.palette.vis(b_beam).base_name))
     } else {
         b_beam
     };
@@ -1428,11 +1680,12 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
                 }
             }
             if let Some(uy) = underside_y
-                && uy > y0 + 1 {
-                    ceil_map.insert((wx, wz), uy);
-                    min_ceil = min_ceil.min(uy);
-                    max_ceil = max_ceil.max(uy);
-                }
+                && uy > y0 + 1
+            {
+                ceil_map.insert((wx, wz), uy);
+                min_ceil = min_ceil.min(uy);
+                max_ceil = max_ceil.max(uy);
+            }
         }
     }
     if ceil_map.is_empty() || max_ceil <= min_ceil {
@@ -1465,13 +1718,18 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
         for c in across0..=across1 {
             let (wx, wz) = if truss_spans_x { (c, a) } else { (a, c) };
             if let Some(&uy) = ceil_map.get(&(wx, wz))
-                && uy > best_y {
-                    best_y = uy;
-                    best_c = c;
-                }
+                && uy > best_y
+            {
+                best_y = uy;
+                best_c = c;
+            }
         }
         if best_y > tie_y + 1 {
-            let (wx, wz) = if truss_spans_x { (best_c, a) } else { (a, best_c) };
+            let (wx, wz) = if truss_spans_x {
+                (best_c, a)
+            } else {
+                (a, best_c)
+            };
             world.set_id(wx, best_y, wz, purlin_id);
             ridge_pts.push((wx, best_y, wz));
         }
@@ -1488,25 +1746,36 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
         for c in across0..=across1 {
             let (wx, wz) = if truss_spans_x { (c, a) } else { (a, c) };
             if let Some(&uy) = ceil_map.get(&(wx, wz))
-                && uy >= tie_y {
-                    c_min = c_min.min(c);
-                    c_max = c_max.max(c);
-                    if uy > apex_y {
-                        apex_y = uy;
-                        apex_c = c;
-                    }
+                && uy >= tie_y
+            {
+                c_min = c_min.min(c);
+                c_max = c_max.max(c);
+                if uy > apex_y {
+                    apex_y = uy;
+                    apex_c = c;
                 }
+            }
         }
         if c_min < c_max && apex_y >= tie_y + 2 {
             let half_s = ((c_max - c_min) as f32 * 0.5).max(1.0);
             let mid_c = (c_min + c_max) / 2;
-            let (dir_neg, dir_pos) = if truss_spans_x { ("west", "east") } else { ("north", "south") };
-            let brk_neg = world.palette.get_or_insert(&format!("{}[facing={},half=top]", stair_stem, dir_neg));
-            let brk_pos = world.palette.get_or_insert(&format!("{}[facing={},half=top]", stair_stem, dir_pos));
+            let (dir_neg, dir_pos) = if truss_spans_x {
+                ("west", "east")
+            } else {
+                ("north", "south")
+            };
+            let brk_neg = world
+                .palette
+                .get_or_insert(&format!("{}[facing={},half=top]", stair_stem, dir_neg));
+            let brk_pos = world
+                .palette
+                .get_or_insert(&format!("{}[facing={},half=top]", stair_stem, dir_pos));
 
             for c in c_min..=c_max {
                 let (wx, wz) = if truss_spans_x { (c, a) } else { (a, c) };
-                let Some(&uy) = ceil_map.get(&(wx, wz)) else { continue; };
+                let Some(&uy) = ceil_map.get(&(wx, wz)) else {
+                    continue;
+                };
                 // Principal rafter directly under roof slope
                 if uy > tie_y {
                     world.set_id(wx, uy, wz, b_rafter);
@@ -1527,7 +1796,12 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
                                 }
                             }
                             if edge_d <= 1 && tie_y - 1 > y0 {
-                                world.set_id(wx, tie_y - 1, wz, if c < mid_c { brk_neg } else { brk_pos });
+                                world.set_id(
+                                    wx,
+                                    tie_y - 1,
+                                    wz,
+                                    if c < mid_c { brk_neg } else { brk_pos },
+                                );
                             }
                         }
                         if uy >= collar_y {
@@ -1537,7 +1811,8 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
                     "arched" => {
                         // Graceful arched tie-beam bowing upward toward center for tall vaulted halls!
                         let s = (dist_mid as f32 / half_s).clamp(0.0, 1.0);
-                        let arch_y = tie_y + ((1.0 - s * s) * ((apex_y - tie_y) as f32 * 0.45)).round() as i32;
+                        let arch_y = tie_y
+                            + ((1.0 - s * s) * ((apex_y - tie_y) as f32 * 0.45)).round() as i32;
                         if arch_y <= uy {
                             world.set_id(wx, arch_y, wz, tie_beam_id);
                         }
@@ -1559,7 +1834,12 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
                         world.set_id(wx, tie_y, wz, tie_beam_id);
                         // Edge corbel brackets beneath tie-beam
                         if (c == c_min || c == c_max) && tie_y - 1 > y0 {
-                            world.set_id(wx, tie_y - 1, wz, if c == c_min { brk_neg } else { brk_pos });
+                            world.set_id(
+                                wx,
+                                tie_y - 1,
+                                wz,
+                                if c == c_min { brk_neg } else { brk_pos },
+                            );
                         }
                         // Central vertical king-post
                         if c == apex_c {
@@ -1584,22 +1864,37 @@ pub fn build_roof_truss(world: &mut World, args: &Value) {
 
 fn parse_bounds_from_args(args: &Value) -> [i32; 6] {
     if let Some(arr) = args.get("bounds").and_then(|v| v.as_array())
-        && arr.len() >= 6 {
-            let x0 = arr[0].as_i64().unwrap_or(0) as i32;
-            let y0 = arr[1].as_i64().unwrap_or(64) as i32;
-            let z0 = arr[2].as_i64().unwrap_or(0) as i32;
-            let x1 = arr[3].as_i64().unwrap_or(x0 as i64 + 14) as i32;
-            let y1 = arr[4].as_i64().unwrap_or(y0 as i64 + 12) as i32;
-            let z1 = arr[5].as_i64().unwrap_or(z0 as i64 + 14) as i32;
-            return [x0.min(x1), y0.min(y1), z0.min(z1), x0.max(x1), y0.max(y1), z0.max(z1)];
-        }
+        && arr.len() >= 6
+    {
+        let x0 = arr[0].as_i64().unwrap_or(0) as i32;
+        let y0 = arr[1].as_i64().unwrap_or(64) as i32;
+        let z0 = arr[2].as_i64().unwrap_or(0) as i32;
+        let x1 = arr[3].as_i64().unwrap_or(x0 as i64 + 14) as i32;
+        let y1 = arr[4].as_i64().unwrap_or(y0 as i64 + 12) as i32;
+        let z1 = arr[5].as_i64().unwrap_or(z0 as i64 + 14) as i32;
+        return [
+            x0.min(x1),
+            y0.min(y1),
+            z0.min(z1),
+            x0.max(x1),
+            y0.max(y1),
+            z0.max(z1),
+        ];
+    }
     let cx = j_i32(args, "cx", 0);
     let cz = j_i32(args, "cz", 0);
     let y0 = j_i32(args, "y", 64);
     let w = j_i32(args, "w", 16).max(4);
     let h = j_i32(args, "h", 14).max(4);
     let d = j_i32(args, "d", 14).max(4);
-    [cx - w / 2, y0, cz - d / 2, cx + (w - 1) / 2, y0 + h, cz + (d - 1) / 2]
+    [
+        cx - w / 2,
+        y0,
+        cz - d / 2,
+        cx + (w - 1) / 2,
+        y0 + h,
+        cz + (d - 1) / 2,
+    ]
 }
 
 /// General-purpose Interior Structural & Semantic Furnishing Engine (v1.1.3):
@@ -1660,11 +1955,18 @@ struct InteriorPalette {
 }
 
 fn infer_wood_family(args: &Value) -> String {
-    if let Some(w) = args.get("wood").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+    if let Some(w) = args
+        .get("wood")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+    {
         return w.to_lowercase();
     }
     let floor = j_str(args, "floor", "spruce_planks").to_lowercase();
-    for fam in ["dark_oak", "pale_oak", "spruce", "oak", "birch", "jungle", "acacia", "mangrove", "cherry", "bamboo", "crimson", "warped"] {
+    for fam in [
+        "dark_oak", "pale_oak", "spruce", "oak", "birch", "jungle", "acacia", "mangrove", "cherry",
+        "bamboo", "crimson", "warped",
+    ] {
         if floor.contains(fam) {
             return fam.to_string();
         }
@@ -1711,8 +2013,14 @@ fn build_interior_palette(world: &mut World, args: &Value, room_type: &str) -> I
     let slab_top = g(&format!("{}_slab[type=top]", wood));
     let slab_bot = g(&format!("{}_slab[type=bottom]", wood));
     let fence = g(&format!("{}_fence", wood));
-    let trap_s_open = g(&format!("{}_trapdoor[facing=south,half=bottom,open=true]", wood));
-    let trap_top = g(&format!("{}_trapdoor[facing=south,half=top,open=false]", wood));
+    let trap_s_open = g(&format!(
+        "{}_trapdoor[facing=south,half=bottom,open=true]",
+        wood
+    ));
+    let trap_top = g(&format!(
+        "{}_trapdoor[facing=south,half=top,open=false]",
+        wood
+    ));
     let plate = g(&format!("{}_pressure_plate", wood));
     let carpet_main = g(&format!("{}_carpet", accent));
     let carpet_trim = g(&format!("{}_carpet", trim_col));
@@ -1772,22 +2080,58 @@ fn normalize_room_type(raw: &str, story_idx: usize, span_min: i32) -> &'static s
     let s = raw.trim().to_lowercase();
     if s.is_empty() || s == "auto" {
         return match story_idx {
-            0 => if span_min >= 11 { "main_hall" } else { "teahouse" },
+            0 => {
+                if span_min >= 11 {
+                    "main_hall"
+                } else {
+                    "teahouse"
+                }
+            }
             1 => "library",
             _ => "bedroom",
         };
     }
     if s.contains("tea") || s.contains("茶") || s.contains("cafe") {
         "teahouse"
-    } else if s.contains("hall") || s.contains("正堂") || s.contains("大殿") || s.contains("厅堂") || s.contains("shrine") || s.contains("temple") {
+    } else if s.contains("hall")
+        || s.contains("正堂")
+        || s.contains("大殿")
+        || s.contains("厅堂")
+        || s.contains("shrine")
+        || s.contains("temple")
+    {
         "main_hall"
-    } else if s.contains("lib") || s.contains("study") || s.contains("acad") || s.contains("书") || s.contains("斋") || s.contains("藏经") {
+    } else if s.contains("lib")
+        || s.contains("study")
+        || s.contains("acad")
+        || s.contains("书")
+        || s.contains("斋")
+        || s.contains("藏经")
+    {
         "library"
-    } else if s.contains("bed") || s.contains("chamber") || s.contains("卧") || s.contains("寝") || s.contains("闺") {
+    } else if s.contains("bed")
+        || s.contains("chamber")
+        || s.contains("卧")
+        || s.contains("寝")
+        || s.contains("闺")
+    {
         "bedroom"
-    } else if s.contains("tavern") || s.contains("inn") || s.contains("dining") || s.contains("酒") || s.contains("客栈") || s.contains("宴") {
+    } else if s.contains("tavern")
+        || s.contains("inn")
+        || s.contains("dining")
+        || s.contains("酒")
+        || s.contains("客栈")
+        || s.contains("宴")
+    {
         "tavern"
-    } else if s.contains("work") || s.contains("forge") || s.contains("kitchen") || s.contains("工坊") || s.contains("灶") || s.contains("铁匠") || s.contains("焙茶") {
+    } else if s.contains("work")
+        || s.contains("forge")
+        || s.contains("kitchen")
+        || s.contains("工坊")
+        || s.contains("灶")
+        || s.contains("铁匠")
+        || s.contains("焙茶")
+    {
         "workshop"
     } else {
         "main_hall"
@@ -1922,7 +2266,14 @@ fn furnish_story_room(
                         occupied.insert((x, screen_z));
                         screen_ok += 1;
                         if headroom >= 3 {
-                            try_set(world, x, fy + 2, screen_z, if is_edge { pal.fence } else { pal.trap_s_open }, &mut placed);
+                            try_set(
+                                world,
+                                x,
+                                fy + 2,
+                                screen_z,
+                                if is_edge { pal.fence } else { pal.trap_s_open },
+                                &mut placed,
+                            );
                         }
                         if headroom >= 4 && !is_edge {
                             try_set(world, x, fy + 3, screen_z, pal.slab_bot, &mut placed);
@@ -1939,7 +2290,9 @@ fn furnish_story_room(
             let altar_half = (screen_half - 1).clamp(1, 2);
             let mut altar_ok = 0usize;
             for x in (cx - altar_half)..=(cx + altar_half) {
-                if !occupied.contains(&(x, altar_z)) && can_place_furniture(world, x, fy, altar_z, layer_fp, protected) {
+                if !occupied.contains(&(x, altar_z))
+                    && can_place_furniture(world, x, fy, altar_z, layer_fp, protected)
+                {
                     let base = if x == cx - altar_half {
                         pal.stairs_top_e
                     } else if x == cx + altar_half {
@@ -1967,17 +2320,31 @@ fn furnish_story_room(
 
             // 2. Symmetric side-wall armchairs (太师椅) + tea side tables (茶几)
             let mut seats_ok = 0usize;
-            for &(sx, chair_st, arm_z_dir) in &[(min_x, pal.stairs_w, 1), (max_x, pal.stairs_e, 1)] {
+            for &(sx, chair_st, arm_z_dir) in &[(min_x, pal.stairs_w, 1), (max_x, pal.stairs_e, 1)]
+            {
                 let mut z = min_z + 3;
                 while z <= max_z - 2 {
                     let is_table = ((z - (min_z + 3)) % 3) == 1;
-                    if !occupied.contains(&(sx, z)) && can_place_furniture(world, sx, fy, z, layer_fp, protected) {
+                    if !occupied.contains(&(sx, z))
+                        && can_place_furniture(world, sx, fy, z, layer_fp, protected)
+                    {
                         let b = if is_table { pal.fence } else { chair_st };
                         if try_set(world, sx, fy + 1, z, b, &mut placed) {
                             occupied.insert((sx, z));
                             seats_ok += 1;
                             if is_table {
-                                try_set(world, sx, fy + 2, z, if (z + sx) % 2 == 0 { pal.flower_pot } else { pal.candle_1 }, &mut placed);
+                                try_set(
+                                    world,
+                                    sx,
+                                    fy + 2,
+                                    z,
+                                    if (z + sx) % 2 == 0 {
+                                        pal.flower_pot
+                                    } else {
+                                        pal.candle_1
+                                    },
+                                    &mut placed,
+                                );
                             }
                         }
                     }
@@ -1992,9 +2359,24 @@ fn furnish_story_room(
             let run_half = if span_x >= 9 { 1 } else { 0 };
             for z in (min_z + 3)..=(max_z - 1) {
                 for x in (cx - run_half)..=(cx + run_half) {
-                    if layer_fp.contains(&(x, z)) && !occupied.contains(&(x, z)) && world.get_id(x, fy, z) != 0 && world.get_id(x, fy + 1, z) == 0 {
+                    if layer_fp.contains(&(x, z))
+                        && !occupied.contains(&(x, z))
+                        && world.get_id(x, fy, z) != 0
+                        && world.get_id(x, fy + 1, z) == 0
+                    {
                         let is_border = (x - cx).abs() == run_half && run_half > 0;
-                        try_set(world, x, fy + 1, z, if is_border { pal.carpet_trim } else { pal.carpet_main }, &mut placed);
+                        try_set(
+                            world,
+                            x,
+                            fy + 1,
+                            z,
+                            if is_border {
+                                pal.carpet_trim
+                            } else {
+                                pal.carpet_main
+                            },
+                            &mut placed,
+                        );
                     }
                 }
             }
@@ -2010,22 +2392,50 @@ fn furnish_story_room(
             let mut bar_ok = 0usize;
             for x in bar_x0..=bar_x1 {
                 if can_place_furniture(world, x, fy, shelf_z, layer_fp, protected) {
-                    let sh = if x % 2 == 0 { pal.chiseled_shelf } else { pal.barrel };
+                    let sh = if x % 2 == 0 {
+                        pal.chiseled_shelf
+                    } else {
+                        pal.barrel
+                    };
                     if try_set(world, x, fy + 1, shelf_z, sh, &mut placed) {
                         occupied.insert((x, shelf_z));
                         if headroom >= 3 {
-                            try_set(world, x, fy + 2, shelf_z, if x % 2 == 0 { pal.decorated_pot } else { pal.potted_bamboo }, &mut placed);
+                            try_set(
+                                world,
+                                x,
+                                fy + 2,
+                                shelf_z,
+                                if x % 2 == 0 {
+                                    pal.decorated_pot
+                                } else {
+                                    pal.potted_bamboo
+                                },
+                                &mut placed,
+                            );
                         }
                     }
                 }
-                if span_z >= 7 && can_place_furniture(world, x, fy, bar_z, layer_fp, protected)
-                    && try_set(world, x, fy + 1, bar_z, pal.stairs_top_n, &mut placed) {
-                        occupied.insert((x, bar_z));
-                        bar_ok += 1;
-                        if (x - bar_x0) % 2 == 0 {
-                            try_set(world, x, fy + 2, bar_z, if x == bar_x0 { pal.decorated_pot } else { pal.candle_1 }, &mut placed);
-                        }
+                if span_z >= 7
+                    && can_place_furniture(world, x, fy, bar_z, layer_fp, protected)
+                    && try_set(world, x, fy + 1, bar_z, pal.stairs_top_n, &mut placed)
+                {
+                    occupied.insert((x, bar_z));
+                    bar_ok += 1;
+                    if (x - bar_x0) % 2 == 0 {
+                        try_set(
+                            world,
+                            x,
+                            fy + 2,
+                            bar_z,
+                            if x == bar_x0 {
+                                pal.decorated_pot
+                            } else {
+                                pal.candle_1
+                            },
+                            &mut placed,
+                        );
                     }
+                }
             }
             if bar_ok > 0 {
                 features.push("tea_service_counter_and_shelf".into());
@@ -2035,14 +2445,35 @@ fn furnish_story_room(
             let stove_x = max_x;
             let stove_z = min_z;
             if can_place_furniture(world, stove_x, fy, stove_z, layer_fp, protected) {
-                try_set(world, stove_x, fy + 1, stove_z, pal.smoker_lit_s, &mut placed);
+                try_set(
+                    world,
+                    stove_x,
+                    fy + 1,
+                    stove_z,
+                    pal.smoker_lit_s,
+                    &mut placed,
+                );
                 occupied.insert((stove_x, stove_z));
                 if headroom >= 3 {
-                    try_set(world, stove_x, fy + 2, stove_z, pal.brick_stairs_top_s, &mut placed);
+                    try_set(
+                        world,
+                        stove_x,
+                        fy + 2,
+                        stove_z,
+                        pal.brick_stairs_top_s,
+                        &mut placed,
+                    );
                 }
                 if can_place_furniture(world, stove_x - 1, fy, stove_z, layer_fp, protected) {
                     try_set(world, stove_x - 1, fy + 1, stove_z, pal.barrel, &mut placed);
-                    try_set(world, stove_x - 1, fy + 2, stove_z, pal.flower_pot, &mut placed);
+                    try_set(
+                        world,
+                        stove_x - 1,
+                        fy + 2,
+                        stove_z,
+                        pal.flower_pot,
+                        &mut placed,
+                    );
                     occupied.insert((stove_x - 1, stove_z));
                 }
                 features.push("brick_tea_hearth".into());
@@ -2074,7 +2505,10 @@ fn furnish_story_room(
                     occupied.insert((bx - 1, bz));
                     occupied.insert((bx + 1, bz));
                     // Optional lattice partition screen behind booth if space permits
-                    if bz - 2 > bar_z && can_place_furniture(world, bx, fy, bz - 2, layer_fp, protected) && !occupied.contains(&(bx, bz - 2)) {
+                    if bz - 2 > bar_z
+                        && can_place_furniture(world, bx, fy, bz - 2, layer_fp, protected)
+                        && !occupied.contains(&(bx, bz - 2))
+                    {
                         try_set(world, bx, fy + 1, bz - 2, pal.trap_s_open, &mut placed);
                         if headroom >= 3 {
                             try_set(world, bx, fy + 2, bz - 2, pal.trap_s_open, &mut placed);
@@ -2102,7 +2536,11 @@ fn furnish_story_room(
                     if layer_fp.contains(&(wx + dx, wz + dz)) {
                         return false;
                     }
-                    let bn = world.palette.vis(world.get_id(wx + dx, fy + 2, wz + dz)).base_name.as_str();
+                    let bn = world
+                        .palette
+                        .vis(world.get_id(wx + dx, fy + 2, wz + dz))
+                        .base_name
+                        .as_str();
                     bn.contains("glass") || bn.contains("pane")
                 });
                 if adj_glass {
@@ -2111,7 +2549,11 @@ fn furnish_story_room(
                 if can_place_furniture(world, wx, fy, wz, layer_fp, protected) {
                     let top_h = (headroom - 1).clamp(1, 3);
                     for dy in 1..=top_h {
-                        let blk = if (wx + wz + dy) % 3 == 0 { pal.chiseled_shelf } else { pal.bookshelf };
+                        let blk = if (wx + wz + dy) % 3 == 0 {
+                            pal.chiseled_shelf
+                        } else {
+                            pal.bookshelf
+                        };
                         try_set(world, wx, fy + dy, wz, blk, &mut placed);
                     }
                     if headroom >= top_h + 2 {
@@ -2129,25 +2571,45 @@ fn furnish_story_room(
             let mut desk_ok = 0usize;
             for dx in -1..=1 {
                 let x = cx + dx;
-                if can_place_furniture(world, x, fy, cz, layer_fp, protected) && !occupied.contains(&(x, cz)) {
-                    let b = if dx == 0 { pal.slab_top } else if dx < 0 { pal.stairs_top_e } else { pal.stairs_top_w };
+                if can_place_furniture(world, x, fy, cz, layer_fp, protected)
+                    && !occupied.contains(&(x, cz))
+                {
+                    let b = if dx == 0 {
+                        pal.slab_top
+                    } else if dx < 0 {
+                        pal.stairs_top_e
+                    } else {
+                        pal.stairs_top_w
+                    };
                     if try_set(world, x, fy + 1, cz, b, &mut placed) {
                         occupied.insert((x, cz));
                         desk_ok += 1;
-                        let prop = if dx == 0 { pal.candle_2 } else if dx < 0 { pal.potted_bamboo } else { pal.flower_pot };
+                        let prop = if dx == 0 {
+                            pal.candle_2
+                        } else if dx < 0 {
+                            pal.potted_bamboo
+                        } else {
+                            pal.flower_pot
+                        };
                         try_set(world, x, fy + 2, cz, prop, &mut placed);
                     }
                 }
             }
-            if can_place_furniture(world, cx, fy, cz - 1, layer_fp, protected) && !occupied.contains(&(cx, cz - 1)) {
+            if can_place_furniture(world, cx, fy, cz - 1, layer_fp, protected)
+                && !occupied.contains(&(cx, cz - 1))
+            {
                 try_set(world, cx, fy + 1, cz - 1, pal.stairs_n, &mut placed);
                 occupied.insert((cx, cz - 1));
             }
-            if can_place_furniture(world, cx + 2, fy, cz, layer_fp, protected) && !occupied.contains(&(cx + 2, cz)) {
+            if can_place_furniture(world, cx + 2, fy, cz, layer_fp, protected)
+                && !occupied.contains(&(cx + 2, cz))
+            {
                 try_set(world, cx + 2, fy + 1, cz, pal.lectern_s, &mut placed);
                 occupied.insert((cx + 2, cz));
             }
-            if can_place_furniture(world, cx - 2, fy, cz, layer_fp, protected) && !occupied.contains(&(cx - 2, cz)) {
+            if can_place_furniture(world, cx - 2, fy, cz, layer_fp, protected)
+                && !occupied.contains(&(cx - 2, cz))
+            {
                 try_set(world, cx - 2, fy + 1, cz, pal.cartography, &mut placed);
                 occupied.insert((cx - 2, cz));
             }
@@ -2185,7 +2647,10 @@ fn furnish_story_room(
                 }
                 if headroom >= 4 {
                     for px in [bx - 1, bx + 2] {
-                        if layer_fp.contains(&(px, bz_foot)) && !protected.contains(&(px, bz_foot)) && world.get_id(px, fy + 1, bz_foot) == 0 {
+                        if layer_fp.contains(&(px, bz_foot))
+                            && !protected.contains(&(px, bz_foot))
+                            && world.get_id(px, fy + 1, bz_foot) == 0
+                        {
                             try_set(world, px, fy + 1, bz_foot, pal.fence, &mut placed);
                             try_set(world, px, fy + 2, bz_foot, pal.fence, &mut placed);
                             try_set(world, px, fy + 3, bz_foot, pal.slab_top, &mut placed);
@@ -2205,11 +2670,24 @@ fn furnish_story_room(
             // 2. Wardrobe + Vanity Desk along opposite side wall
             let wx = min_x;
             for z in (cz - 1)..=(cz + 1) {
-                if !occupied.contains(&(wx, z)) && can_place_furniture(world, wx, fy, z, layer_fp, protected) {
+                if !occupied.contains(&(wx, z))
+                    && can_place_furniture(world, wx, fy, z, layer_fp, protected)
+                {
                     let b = if z == cz { pal.chest } else { pal.barrel };
                     try_set(world, wx, fy + 1, z, b, &mut placed);
                     if headroom >= 3 {
-                        try_set(world, wx, fy + 2, z, if z == cz { pal.potted_azalea } else { pal.barrel }, &mut placed);
+                        try_set(
+                            world,
+                            wx,
+                            fy + 2,
+                            z,
+                            if z == cz {
+                                pal.potted_azalea
+                            } else {
+                                pal.barrel
+                            },
+                            &mut placed,
+                        );
                     }
                     occupied.insert((wx, z));
                 }
@@ -2220,7 +2698,9 @@ fn furnish_story_room(
             let scr_z = (bz_foot + 2).min(max_z - 1);
             for dx in -1..=1 {
                 let sx = cx + dx;
-                if !occupied.contains(&(sx, scr_z)) && can_place_furniture(world, sx, fy, scr_z, layer_fp, protected) {
+                if !occupied.contains(&(sx, scr_z))
+                    && can_place_furniture(world, sx, fy, scr_z, layer_fp, protected)
+                {
                     try_set(world, sx, fy + 1, scr_z, pal.trap_s_open, &mut placed);
                     if headroom >= 3 {
                         try_set(world, sx, fy + 2, scr_z, pal.trap_s_open, &mut placed);
@@ -2237,11 +2717,23 @@ fn furnish_story_room(
                 if can_place_furniture(world, x, fy, min_z, layer_fp, protected) {
                     try_set(world, x, fy + 1, min_z, pal.barrel, &mut placed);
                     if headroom >= 3 {
-                        try_set(world, x, fy + 2, min_z, if x % 2 == 0 { pal.barrel } else { pal.brewing_stand }, &mut placed);
+                        try_set(
+                            world,
+                            x,
+                            fy + 2,
+                            min_z,
+                            if x % 2 == 0 {
+                                pal.barrel
+                            } else {
+                                pal.brewing_stand
+                            },
+                            &mut placed,
+                        );
                     }
                     occupied.insert((x, min_z));
                 }
-                if span_z >= 7 && can_place_furniture(world, x, fy, min_z + 2, layer_fp, protected) {
+                if span_z >= 7 && can_place_furniture(world, x, fy, min_z + 2, layer_fp, protected)
+                {
                     try_set(world, x, fy + 1, min_z + 2, pal.stairs_top_n, &mut placed);
                     if x % 3 == 0 {
                         try_set(world, x, fy + 2, min_z + 2, pal.candle_2, &mut placed);
@@ -2261,14 +2753,18 @@ fn furnish_story_room(
                 features.push("hearth_fireplace".into());
             }
             for x in (min_x + 2)..=(max_x - 3) {
-                if !occupied.contains(&(x, cz + 1)) && can_place_furniture(world, x, fy, cz + 1, layer_fp, protected) {
+                if !occupied.contains(&(x, cz + 1))
+                    && can_place_furniture(world, x, fy, cz + 1, layer_fp, protected)
+                {
                     try_set(world, x, fy + 1, cz + 1, pal.slab_top, &mut placed);
                     if x % 2 == 0 {
                         try_set(world, x, fy + 2, cz + 1, pal.candle_1, &mut placed);
                     }
                     occupied.insert((x, cz + 1));
                 }
-                if !occupied.contains(&(x, cz + 2)) && can_place_furniture(world, x, fy, cz + 2, layer_fp, protected) {
+                if !occupied.contains(&(x, cz + 2))
+                    && can_place_furniture(world, x, fy, cz + 2, layer_fp, protected)
+                {
                     try_set(world, x, fy + 1, cz + 2, pal.stairs_n, &mut placed);
                     occupied.insert((x, cz + 2));
                 }
@@ -2278,7 +2774,13 @@ fn furnish_story_room(
 
         "workshop" => {
             // 1. Masonry Furnace / Smoker / Cauldron Hearth Line
-            let stations = [pal.furnace_lit_s, pal.smoker_lit_s, pal.cauldron_water, pal.crafting_table, pal.anvil];
+            let stations = [
+                pal.furnace_lit_s,
+                pal.smoker_lit_s,
+                pal.cauldron_water,
+                pal.crafting_table,
+                pal.anvil,
+            ];
             for (idx, &st_blk) in stations.iter().enumerate() {
                 let x = min_x + 1 + idx as i32;
                 if x < max_x && can_place_furniture(world, x, fy, min_z, layer_fp, protected) {
@@ -2293,8 +2795,16 @@ fn furnish_story_room(
 
             // 2. Supply Racks along side wall
             for z in (min_z + 2)..=(max_z - 1) {
-                if !occupied.contains(&(max_x, z)) && can_place_furniture(world, max_x, fy, z, layer_fp, protected) {
-                    let blk = if z % 3 == 0 { pal.chest } else if z % 3 == 1 { pal.barrel } else { pal.decorated_pot };
+                if !occupied.contains(&(max_x, z))
+                    && can_place_furniture(world, max_x, fy, z, layer_fp, protected)
+                {
+                    let blk = if z % 3 == 0 {
+                        pal.chest
+                    } else if z % 3 == 1 {
+                        pal.barrel
+                    } else {
+                        pal.decorated_pot
+                    };
                     try_set(world, max_x, fy + 1, z, blk, &mut placed);
                     if headroom >= 3 && z % 2 == 0 {
                         try_set(world, max_x, fy + 2, z, pal.barrel, &mut placed);
@@ -2311,11 +2821,18 @@ fn furnish_story_room(
     // Universal Lived-In Polish for EVERY furnished room:
     // A) Potted indoor greenery in 1..2 safe free corners (decorated_pot + persistent flowering_azalea_leaves!)
     let mut planters = 0usize;
-    for &(px, pz) in &[(min_x, max_z), (max_x, max_z), (min_x, min_z), (max_x, min_z)] {
+    for &(px, pz) in &[
+        (min_x, max_z),
+        (max_x, max_z),
+        (min_x, min_z),
+        (max_x, min_z),
+    ] {
         if planters >= 2 {
             break;
         }
-        if !occupied.contains(&(px, pz)) && can_place_furniture(world, px, fy, pz, layer_fp, protected) {
+        if !occupied.contains(&(px, pz))
+            && can_place_furniture(world, px, fy, pz, layer_fp, protected)
+        {
             try_set(world, px, fy + 1, pz, pal.decorated_pot, &mut placed);
             if headroom >= 3 {
                 try_set(world, px, fy + 2, pz, pal.azalea_leaves, &mut placed);
@@ -2337,9 +2854,24 @@ fn furnish_story_room(
         let mut rug_cnt = 0usize;
         for x in rx0..=rx1 {
             for z in rz0..=rz1 {
-                if layer_fp.contains(&(x, z)) && !occupied.contains(&(x, z)) && world.get_id(x, fy, z) != 0 && world.get_id(x, fy + 1, z) == 0 {
+                if layer_fp.contains(&(x, z))
+                    && !occupied.contains(&(x, z))
+                    && world.get_id(x, fy, z) != 0
+                    && world.get_id(x, fy + 1, z) == 0
+                {
                     let edge = x == rx0 || x == rx1 || z == rz0 || z == rz1;
-                    if try_set(world, x, fy + 1, z, if edge { pal.carpet_trim } else { pal.carpet_main }, &mut placed) {
+                    if try_set(
+                        world,
+                        x,
+                        fy + 1,
+                        z,
+                        if edge {
+                            pal.carpet_trim
+                        } else {
+                            pal.carpet_main
+                        },
+                        &mut placed,
+                    ) {
                         rug_cnt += 1;
                     }
                 }
@@ -2388,7 +2920,9 @@ fn furnish_story_room(
     if lights == 0 {
         // Fallback standing lantern on a safe corner floor cell if ceiling is vaulted/high
         for &(lx2, lz2) in &[(cx, cz), (min_x + 1, min_z + 1), (max_x - 1, max_z - 1)] {
-            if !occupied.contains(&(lx2, lz2)) && can_place_furniture(world, lx2, fy, lz2, layer_fp, protected) {
+            if !occupied.contains(&(lx2, lz2))
+                && can_place_furniture(world, lx2, fy, lz2, layer_fp, protected)
+            {
                 try_set(world, lx2, fy + 1, lz2, pal.lantern_stand, &mut placed);
                 lights += 1;
                 break;
@@ -2431,17 +2965,33 @@ pub fn build_interior_structure_with_report(world: &mut World, args: &Value) -> 
     let story_rooms_arr: Vec<String> = args
         .get("story_rooms")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                .collect()
+        })
         .unwrap_or_default();
 
-    let b_floor = world.palette.get_or_insert(j_str(args, "floor", "spruce_planks"));
-    let b_beam = world.palette.get_or_insert(j_str(args, "beam", "stripped_spruce_log"));
-    let b_col = world.palette.get_or_insert(j_str(args, "column", "stone_brick_wall"));
-    let b_col_base = world.palette.get_or_insert(j_str(args, "column_base", "chiseled_stone_bricks"));
-    let b_light = world.palette.get_or_insert(j_str(args, "light", "lantern[hanging=true]"));
+    let b_floor = world
+        .palette
+        .get_or_insert(j_str(args, "floor", "spruce_planks"));
+    let b_beam = world
+        .palette
+        .get_or_insert(j_str(args, "beam", "stripped_spruce_log"));
+    let b_col = world
+        .palette
+        .get_or_insert(j_str(args, "column", "stone_brick_wall"));
+    let b_col_base =
+        world
+            .palette
+            .get_or_insert(j_str(args, "column_base", "chiseled_stone_bricks"));
+    let b_light = world
+        .palette
+        .get_or_insert(j_str(args, "light", "lantern[hanging=true]"));
 
     // Detect true enclosed interior XZ footprint at ground story!
-    let footprint = detect_interior_footprint(world, x0, z0, x1, z1, y0 + 1, (y0 + floor_h - 1).min(y1));
+    let footprint =
+        detect_interior_footprint(world, x0, z0, x1, z1, y0 + 1, (y0 + floor_h - 1).min(y1));
     if footprint.is_empty() {
         return json!({
             "kind": "interior_structure",
@@ -2494,18 +3044,40 @@ pub fn build_interior_structure_with_report(world: &mut World, args: &Value) -> 
     let span_x = max_ix - min_ix + 1;
     let span_z = max_iz - min_iz + 1;
     let stair_r = if span_x.min(span_z) >= 9 { 3 } else { 2 };
-    let stair_cx = j_i32(args, "stair_cx", (min_ix + stair_r + 1).min((min_ix + max_ix) / 2));
-    let stair_cz = j_i32(args, "stair_cz", (min_iz + stair_r + 1).min((min_iz + max_iz) / 2));
+    let stair_cx = j_i32(
+        args,
+        "stair_cx",
+        (min_ix + stair_r + 1).min((min_ix + max_ix) / 2),
+    );
+    let stair_cz = j_i32(
+        args,
+        "stair_cz",
+        (min_iz + stair_r + 1).min((min_iz + max_iz) / 2),
+    );
 
     // 1) Place interior floor slabs (skipping existing walls automatically because `footprint` is strictly interior!)
     if add_floors {
         for (si, &fy) in story_ys.iter().enumerate() {
-            if fy < world.min_y_limit || fy > world.max_y_limit { continue; }
+            if fy < world.min_y_limit || fy > world.max_y_limit {
+                continue;
+            }
             let layer_fp = if si == 0 {
                 footprint.clone()
             } else {
-                let fp_s = detect_interior_footprint(world, x0, z0, x1, z1, fy + 1, (fy + floor_h - 1).min(y1));
-                if fp_s.len() >= 9 { fp_s } else { footprint.clone() }
+                let fp_s = detect_interior_footprint(
+                    world,
+                    x0,
+                    z0,
+                    x1,
+                    z1,
+                    fy + 1,
+                    (fy + floor_h - 1).min(y1),
+                );
+                if fp_s.len() >= 9 {
+                    fp_s
+                } else {
+                    footprint.clone()
+                }
             };
             for &(wx, wz) in &layer_fp {
                 let is_perimeter_beam = !layer_fp.contains(&(wx + 1, wz))
@@ -2515,7 +3087,12 @@ pub fn build_interior_structure_with_report(world: &mut World, args: &Value) -> 
                 if si == 0 {
                     // Ground floor: only fill where empty or dirt/grass so existing crafted floors stay safe
                     let cur = world.get_id(wx, fy, wz);
-                    if cur == 0 || matches!(world.palette.vis(cur).base_name.as_str(), "grass_block" | "dirt") {
+                    if cur == 0
+                        || matches!(
+                            world.palette.vis(cur).base_name.as_str(),
+                            "grass_block" | "dirt"
+                        )
+                    {
                         world.set_id(wx, fy, wz, if is_perimeter_beam { b_beam } else { b_floor });
                     }
                 } else {
@@ -2545,18 +3122,34 @@ pub fn build_interior_structure_with_report(world: &mut World, args: &Value) -> 
         let top_col_y = *story_ys.last().unwrap_or(&y0) + floor_h - 1;
         for &cx_c in &xs {
             for &cz_c in &zs {
-                if !footprint.contains(&(cx_c, cz_c)) { continue; }
+                if !footprint.contains(&(cx_c, cz_c)) {
+                    continue;
+                }
                 // Don't block staircase footprint!
                 if add_stairs && story_ys.len() > 1 {
                     let dist_st = ((cx_c - stair_cx).abs()).max((cz_c - stair_cz).abs());
-                    if dist_st <= stair_r + 1 { continue; }
+                    if dist_st <= stair_r + 1 {
+                        continue;
+                    }
                 }
                 for (si, &fy) in story_ys.iter().enumerate() {
-                    let ceil_y = if si + 1 < story_ys.len() { story_ys[si + 1] } else { attic_y.min(top_col_y) };
-                    if ceil_y <= fy + 2 { continue; }
+                    let ceil_y = if si + 1 < story_ys.len() {
+                        story_ys[si + 1]
+                    } else {
+                        attic_y.min(top_col_y)
+                    };
+                    if ceil_y <= fy + 2 {
+                        continue;
+                    }
                     for wy in (fy + 1)..ceil_y {
-                        if wy < world.min_y_limit || wy > world.max_y_limit { continue; }
-                        let blk = if wy == fy + 1 || wy == ceil_y - 1 { b_col_base } else { b_col };
+                        if wy < world.min_y_limit || wy > world.max_y_limit {
+                            continue;
+                        }
+                        let blk = if wy == fy + 1 || wy == ceil_y - 1 {
+                            b_col_base
+                        } else {
+                            b_col
+                        };
                         world.set_id(cx_c, wy, cz_c, blk);
                     }
                 }
@@ -2567,7 +3160,9 @@ pub fn build_interior_structure_with_report(world: &mut World, args: &Value) -> 
             for pair_z in zs.windows(2) {
                 let lx = (pair_x[0] + pair_x[1]) / 2;
                 let lz = (pair_z[0] + pair_z[1]) / 2;
-                if !footprint.contains(&(lx, lz)) { continue; }
+                if !footprint.contains(&(lx, lz)) {
+                    continue;
+                }
                 for &fy in story_ys.iter().skip(1) {
                     if world.get_id(lx, fy - 1, lz) == 0 && world.get_id(lx, fy, lz) != 0 {
                         world.set_id(lx, fy - 1, lz, b_light);
@@ -2626,8 +3221,20 @@ pub fn build_interior_structure_with_report(world: &mut World, args: &Value) -> 
             let layer_fp = if si == 0 {
                 footprint.clone()
             } else {
-                let fp_s = detect_interior_footprint(world, x0, z0, x1, z1, fy + 1, (fy + floor_h - 1).min(y1));
-                if fp_s.len() >= 9 { fp_s } else { footprint.clone() }
+                let fp_s = detect_interior_footprint(
+                    world,
+                    x0,
+                    z0,
+                    x1,
+                    z1,
+                    fy + 1,
+                    (fy + floor_h - 1).min(y1),
+                );
+                if fp_s.len() >= 9 {
+                    fp_s
+                } else {
+                    footprint.clone()
+                }
             };
             let ceil_y = if si + 1 < story_ys.len() {
                 story_ys[si + 1]
@@ -2641,7 +3248,8 @@ pub fn build_interior_structure_with_report(world: &mut World, args: &Value) -> 
             let rtype = normalize_room_type(raw_rt, si, span_x.min(span_z));
             let pal = build_interior_palette(world, args, rtype);
             let protected = compute_protected_cells(world, &layer_fp, fy, stair_guard);
-            let (placed, feats) = furnish_story_room(world, &layer_fp, fy, ceil_y, rtype, &pal, &protected);
+            let (placed, feats) =
+                furnish_story_room(world, &layer_fp, fy, ceil_y, rtype, &pal, &protected);
             total_furnish_blocks += placed;
             story_reports.push(json!({
                 "story_index": si + 1,
@@ -2728,8 +3336,16 @@ mod tests {
                 }
             }
         }
-        assert!(total > 600, "Expected rich roof shell blocks, got {}", total);
-        assert!(subblocks > 80, "Expected slope-matched stairs/slabs anti-aliasing, got {}", subblocks);
+        assert!(
+            total > 600,
+            "Expected rich roof shell blocks, got {}",
+            total
+        );
+        assert!(
+            subblocks > 80,
+            "Expected slope-matched stairs/slabs anti-aliasing, got {}",
+            subblocks
+        );
         // Hollow interior right under center of roof 1
         assert_eq!(w.get_id(0, 73, 0), 0, "Roof interior should stay hollow!");
     }
@@ -2823,8 +3439,16 @@ mod tests {
         w.commit_tx();
 
         // Verify upper story floor slab at y=69 exists INSIDE walls (and NOT outside at x=10!)
-        assert_ne!(w.get_id(4, 69, 4), 0, "Upper interior floor slab at y=69 should be generated!");
-        assert_eq!(w.get_id(10, 69, 0), 0, "Interior floor slab must NEVER poke outside shell walls!");
+        assert_ne!(
+            w.get_id(4, 69, 4),
+            0,
+            "Upper interior floor slab at y=69 should be generated!"
+        );
+        assert_eq!(
+            w.get_id(10, 69, 0),
+            0,
+            "Interior floor slab must NEVER poke outside shell walls!"
+        );
 
         // Verify exposed roof trusses generated inside attic (y=75..81)
         let mut truss_blocks = 0usize;
@@ -2838,16 +3462,31 @@ mod tests {
                 }
             }
         }
-        assert!(truss_blocks >= 15, "Expected exposed roof trusses inside attic, got {}", truss_blocks);
+        assert!(
+            truss_blocks >= 15,
+            "Expected exposed roof trusses inside attic, got {}",
+            truss_blocks
+        );
 
         // Verify real Minecraft 0.6x1.8 player walkability audit reaches BOTH ground & upper stories via the spiral staircase!
         let report = analyze_interior(&w, [-9, 64, -9, 9, 84, 10], Some([0, 65, 9]), 12).unwrap();
-        assert!(!report.rooms.is_empty(), "Interior audit should discover rooms");
-        let reachable = report.rooms.iter().filter(|r| r.reachable_by_player).count();
+        assert!(
+            !report.rooms.is_empty(),
+            "Interior audit should discover rooms"
+        );
+        let reachable = report
+            .rooms
+            .iter()
+            .filter(|r| r.reachable_by_player)
+            .count();
         assert!(
             reachable >= 2,
             "Player (0.6x1.8) should walk from exterior up spiral staircase to upper floor! rooms={:?}",
-            report.rooms.iter().map(|r| (r.floor_y, r.reachable_by_player, r.min_headroom)).collect::<Vec<_>>()
+            report
+                .rooms
+                .iter()
+                .map(|r| (r.floor_y, r.reachable_by_player, r.min_headroom))
+                .collect::<Vec<_>>()
         );
     }
 
@@ -2868,7 +3507,11 @@ mod tests {
         )
         .unwrap();
         // Verify interior center (0, 67, 0) is cleanly hollow AND enclosed on all horizontal rays!
-        assert_eq!(w.get_id(0, 67, 0), 0, "Oblique pitched_hall interior should be hollow");
+        assert_eq!(
+            w.get_id(0, 67, 0),
+            0,
+            "Oblique pitched_hall interior should be hollow"
+        );
         // Verify 3D flood-fill from interior (0, 67, 0) CANNOT leak out through diagonal wall pinholes!
         let mut vis: HashSet<(i32, i32, i32)> = HashSet::new();
         let mut q: VecDeque<(i32, i32, i32)> = VecDeque::new();
@@ -2880,24 +3523,45 @@ mod tests {
                 escaped = true;
                 break;
             }
-            for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+            for (dx, dy, dz) in [
+                (1, 0, 0),
+                (-1, 0, 0),
+                (0, 1, 0),
+                (0, -1, 0),
+                (0, 0, 1),
+                (0, 0, -1),
+            ] {
                 let np = (x + dx, y + dy, z + dz);
                 if w.get_id(np.0, np.1, np.2) == 0 && vis.insert(np) {
                     q.push_back(np);
                 }
             }
         }
-        assert!(!escaped, "30-degree watertight pitched_hall must have ZERO diagonal wall/roof leaks!");
+        assert!(
+            !escaped,
+            "30-degree watertight pitched_hall must have ZERO diagonal wall/roof leaks!"
+        );
 
         // 2) Render using Authentic Minecraft Vanilla Shader mode (GPU or CPU fallback) and check non-empty PNG!
         let vcfg = crate::gpu::RenderSettings::vanilla();
         let png = crate::raycast::render_camera_png_ex(
             &w,
-            &crate::raycast::CameraView::new([22.0, 82.0, 22.0], [0.0, 70.0, 0.0], 50.0, [320, 200], 180.0, "day", None),
+            &crate::raycast::CameraView::new(
+                [22.0, 82.0, 22.0],
+                [0.0, 70.0, 0.0],
+                50.0,
+                [320, 200],
+                180.0,
+                "day",
+                None,
+            ),
             &vcfg,
             None,
         );
-        assert!(png.len() > 2000 && &png[0..4] == b"\x89PNG", "Vanilla renderer should output valid PNG");
+        assert!(
+            png.len() > 2000 && &png[0..4] == b"\x89PNG",
+            "Vanilla renderer should output valid PNG"
+        );
     }
 
     #[test]
@@ -2955,7 +3619,11 @@ mod tests {
         // Verify real 0.6x1.8 player walkability + zero bare/dark/blocked-doorway issues!
         let audit = analyze_interior(&w, [-9, 64, -9, 9, 77, 10], Some([0, 65, 9]), 12).unwrap();
         let reachable = audit.rooms.iter().filter(|r| r.reachable_by_player).count();
-        assert!(reachable >= 2, "Both furnished stories must remain 100% reachable! rooms={:?}", audit.rooms);
+        assert!(
+            reachable >= 2,
+            "Both furnished stories must remain 100% reachable! rooms={:?}",
+            audit.rooms
+        );
         assert!(
             audit.doorway_clearance_issues.is_empty(),
             "Furnishing must NEVER block entrance doorway! issues={:?}",

@@ -1,6 +1,6 @@
-use super::{j_bool, j_f32, j_i32, j_str, put, slab_for, stair_for, wall_for, ArchPalette};
+use super::{ArchPalette, j_bool, j_f32, j_i32, j_str, put, slab_for, stair_for, wall_for};
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 // ============================================================================
 // Pillar 2A: Meso CGA Facade Compiler (Base-Shaft-Crown + 4..8 Block Relief)
@@ -180,14 +180,20 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
     let height = j_i32(args, "height", j_i32(args, "h", 26)).clamp(10, 140);
 
     // Determine origin (ox, oz), tangent (tx, tz), inward normal (ix, iz), and wall width
-    let (ox, oz, tx, tz, ix, iz, width) = if args.get("x0").is_some() && args.get("x1").is_some() && matches!(facing.as_str(), "north" | "south") {
+    let (ox, oz, tx, tz, ix, iz, width) = if args.get("x0").is_some()
+        && args.get("x1").is_some()
+        && matches!(facing.as_str(), "north" | "south")
+    {
         let a0 = j_i32(args, "x0", 0);
         let a1 = j_i32(args, "x1", 32);
         let z = j_i32(args, "z0", j_i32(args, "z", 0));
         let (xa, xb) = (a0.min(a1), a0.max(a1));
         let in_z = if facing == "south" { -1 } else { 1 };
         (xa, z, 1, 0, 0, in_z, (xb - xa + 1).max(7))
-    } else if args.get("z0").is_some() && args.get("z1").is_some() && matches!(facing.as_str(), "east" | "west") {
+    } else if args.get("z0").is_some()
+        && args.get("z1").is_some()
+        && matches!(facing.as_str(), "east" | "west")
+    {
         let b0 = j_i32(args, "z0", 0);
         let b1 = j_i32(args, "z1", 32);
         let x = j_i32(args, "x0", j_i32(args, "x", 0));
@@ -217,7 +223,13 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
         3
     };
     let relief = j_i32(args, "relief_depth", auto_relief).clamp(2, 8);
-    let default_bay = if width >= 44 { 11 } else if width >= 24 { 9 } else { 7 };
+    let default_bay = if width >= 44 {
+        11
+    } else if width >= 24 {
+        9
+    } else {
+        7
+    };
     let bay_w = j_i32(args, "bay_width", default_bay).clamp(5, 17);
     let rhythm = j_str(args, "bay_rhythm", "abcba").to_lowercase();
     let arch_style = j_str(
@@ -237,8 +249,18 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
     let miter_corners = j_bool(args, "miter_corners", false);
 
     // Base-Shaft-Crown Tripartite split
-    let base_h = j_i32(args, "base_h", ((height as f32 * 0.24).round() as i32).clamp(5, 14)).min(height - 6);
-    let crown_h = j_i32(args, "crown_h", ((height as f32 * 0.16).round() as i32).clamp(4, 10)).min(height - base_h - 3);
+    let base_h = j_i32(
+        args,
+        "base_h",
+        ((height as f32 * 0.24).round() as i32).clamp(5, 14),
+    )
+    .min(height - 6);
+    let crown_h = j_i32(
+        args,
+        "crown_h",
+        ((height as f32 * 0.16).round() as i32).clamp(4, 10),
+    )
+    .min(height - base_h - 3);
     let shaft_h = (height - base_h - crown_h).max(4);
     let floors = j_i32(args, "floors", (shaft_h / 7).max(1)).clamp(1, 10);
     let floor_step = (shaft_h as f32 / floors as f32).max(4.0);
@@ -304,7 +326,13 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                 }
                 if vy == base_h - 1 {
                     // Crisp protruding water-table cornice between Base and Shaft
-                    set_local(world, u, vy, (mid_wall_d - 1).max(0), &stair_for(&pal.trim, in_face, "bottom"));
+                    set_local(
+                        world,
+                        u,
+                        vy,
+                        (mid_wall_d - 1).max(0),
+                        &stair_for(&pal.trim, in_face, "bottom"),
+                    );
                 }
             }
 
@@ -342,14 +370,27 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                         }
                     } else if cy == crown_h - 1 {
                         // Top parapet / cornice cap
-                        let is_merlon = arch_style == "pointed_gothic" && (u % 2 == 1) && d == overhang_out;
+                        let is_merlon =
+                            arch_style == "pointed_gothic" && (u % 2 == 1) && d == overhang_out;
                         if is_merlon {
                             set_local(world, u, vy, d, &slab_for(&pal.trim, "bottom"));
                         } else {
-                            set_local(world, u, vy, d, if d <= 0 { &pal.trim } else { &pal.cornice });
+                            set_local(
+                                world,
+                                u,
+                                vy,
+                                d,
+                                if d <= 0 { &pal.trim } else { &pal.cornice },
+                            );
                         }
                     } else {
-                        set_local(world, u, vy, d, if d <= 0 { &pal.trim } else { &pal.wall_accent });
+                        set_local(
+                            world,
+                            u,
+                            vy,
+                            d,
+                            if d <= 0 { &pal.trim } else { &pal.wall_accent },
+                        );
                     }
                 }
             }
@@ -362,7 +403,13 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                 for d in (mid_wall_d - 1).max(0)..inner_wall_d {
                     set_local(world, u, fy, d, &pal.trim);
                 }
-                set_local(world, u, fy, (mid_wall_d - 1).max(0), &slab_for(&pal.trim, "top"));
+                set_local(
+                    world,
+                    u,
+                    fy,
+                    (mid_wall_d - 1).max(0),
+                    &slab_for(&pal.trim, "top"),
+                );
                 if u == 0 || u == width - 1 || u % 2 == 0 {
                     set_local(world, u, fy, 0, &slab_for(&pal.trim, "top"));
                 }
@@ -375,14 +422,31 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
     for (bi, &(u_start, bw, role)) in bays.iter().enumerate() {
         let u_end = u_start + bw - 1;
         let is_focal = role == "focal";
-        let pier_w = if bw >= 8 && (is_focal || bi == 0 || bi == bays.len() - 1) { 2 } else { 1 };
+        let pier_w = if bw >= 8 && (is_focal || bi == 0 || bi == bays.len() - 1) {
+            2
+        } else {
+            1
+        };
 
         // Projecting Giant-Order Pilasters / Buttresses at bay boundaries (full height, d=0..inner_wall_d)
         for &pier_side in &[0, 1] {
-            let pu0 = if pier_side == 0 { u_start } else { (u_end - pier_w + 1).max(u_start) };
-            let pu1 = if pier_side == 0 { (u_start + pier_w - 1).min(u_end) } else { u_end };
-            let is_outer_corner = (bi == 0 && pier_side == 0) || (bi == bays.len() - 1 && pier_side == 1);
-            let outer_d = if is_outer_corner || is_focal { 0 } else { 1.min(mid_wall_d) };
+            let pu0 = if pier_side == 0 {
+                u_start
+            } else {
+                (u_end - pier_w + 1).max(u_start)
+            };
+            let pu1 = if pier_side == 0 {
+                (u_start + pier_w - 1).min(u_end)
+            } else {
+                u_end
+            };
+            let is_outer_corner =
+                (bi == 0 && pier_side == 0) || (bi == bays.len() - 1 && pier_side == 1);
+            let outer_d = if is_outer_corner || is_focal {
+                0
+            } else {
+                1.min(mid_wall_d)
+            };
             for pu in pu0..=pu1 {
                 for vy in 0..(base_h + shaft_h) {
                     let d_cur = if vy < base_h {
@@ -393,7 +457,10 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                     for d in d_cur..inner_wall_d {
                         let mat = if vy < base_h {
                             &pal.dark_stone
-                        } else if vy == base_h || vy == base_h + shaft_h - 1 || (is_outer_corner && (vy % 2 == 0)) {
+                        } else if vy == base_h
+                            || vy == base_h + shaft_h - 1
+                            || (is_outer_corner && (vy % 2 == 0))
+                        {
                             &pal.trim
                         } else {
                             &pal.pillar
@@ -402,7 +469,13 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                     }
                     // Decorative pilaster capital & stepped buttress shoulder
                     if vy == base_h + shaft_h - 2 && d_cur > 0 {
-                        set_local(world, pu, vy, d_cur - 1, &stair_for(&pal.trim, in_face, "top"));
+                        set_local(
+                            world,
+                            pu,
+                            vy,
+                            d_cur - 1,
+                            &stair_for(&pal.trim, in_face, "top"),
+                        );
                     }
                 }
             }
@@ -430,7 +503,13 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                 let u_rel = (u - open_u0) as f32 + 0.5;
                 for vy in portal_y0..(portal_y0 + portal_h) {
                     let v_rel = (vy - portal_y0) as f32 + 0.5;
-                    let inside = inside_arch_opening(u_rel, v_rel, open_w as f32, portal_h as f32, &arch_style);
+                    let inside = inside_arch_opening(
+                        u_rel,
+                        v_rel,
+                        open_w as f32,
+                        portal_h as f32,
+                        &arch_style,
+                    );
                     if inside {
                         if is_focal && has_ground_portal {
                             // Deep shadowed monumental entry portal (walkable!)
@@ -442,7 +521,10 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                             for d in 0..inner_wall_d {
                                 set_local(world, u, vy, d, "air");
                             }
-                            if vy > portal_y0 && vy <= portal_y0 + portal_h - 2 && glazing_density > 0.15 {
+                            if vy > portal_y0
+                                && vy <= portal_y0 + portal_h - 2
+                                && glazing_density > 0.15
+                            {
                                 set_local(world, u, vy, inner_wall_d, &pal.glass);
                             }
                         }
@@ -474,7 +556,11 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                     continue;
                 }
                 // Narrower window on standard bays, grand tall compound window on focal/accent bays
-                let pad_u = if is_focal || role == "accent" || open_w <= 4 { 0 } else { 1 };
+                let pad_u = if is_focal || role == "accent" || open_w <= 4 {
+                    0
+                } else {
+                    1
+                };
                 let wu0 = open_u0 + pad_u;
                 let wu1 = open_u1 - pad_u;
                 let win_w = wu1 - wu0 + 1;
@@ -486,7 +572,13 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                 for u in (wu0 - 1).max(u_start)..=(wu1 + 1).min(u_end) {
                     set_local(world, u, fy0 - 1, mid_wall_d, &pal.trim);
                     if is_focal && f == 0 && mid_wall_d >= 1 {
-                        set_local(world, u, fy0 - 1, mid_wall_d - 1, &slab_for(&pal.trim, "top"));
+                        set_local(
+                            world,
+                            u,
+                            fy0 - 1,
+                            mid_wall_d - 1,
+                            &slab_for(&pal.trim, "top"),
+                        );
                         set_local(world, u, fy0, mid_wall_d - 1, &wall_for(&pal.trim));
                     }
                 }
@@ -500,7 +592,13 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                     let u_rel = (u - wu0) as f32 + 0.5;
                     for vy in fy0..=fy1 {
                         let v_rel = (vy - fy0) as f32 + 0.5;
-                        let inside = inside_arch_opening(u_rel, v_rel, win_w as f32, win_h as f32, &arch_style);
+                        let inside = inside_arch_opening(
+                            u_rel,
+                            v_rel,
+                            win_w as f32,
+                            win_h as f32,
+                            &arch_style,
+                        );
                         if inside {
                             // Deep shadow recess from outer relief face to inner_wall_d - 1
                             for d in 0..inner_wall_d {
@@ -515,10 +613,18 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
                                 && vy > transom_y
                                 && (u - mid_u).abs() <= 1
                                 && (vy - (transom_y + (fy1 - transom_y) / 2)).abs() <= 1
-                                && ((u - mid_u).abs() + (vy - (transom_y + (fy1 - transom_y) / 2)).abs() == 1);
+                                && ((u - mid_u).abs()
+                                    + (vy - (transom_y + (fy1 - transom_y) / 2)).abs()
+                                    == 1);
 
                             if is_mullion || is_transom || is_rose_center {
-                                set_local(world, u, vy, (inner_wall_d - 1).max(mid_wall_d), &wall_for(&pal.trim));
+                                set_local(
+                                    world,
+                                    u,
+                                    vy,
+                                    (inner_wall_d - 1).max(mid_wall_d),
+                                    &wall_for(&pal.trim),
+                                );
                             }
                             set_local(world, u, vy, inner_wall_d, &pal.glass);
                         } else if vy >= fy0 + win_h / 2 {
@@ -551,4 +657,3 @@ pub fn build_cga_facade(world: &mut World, args: &Value) -> Value {
         "bays": bay_reports
     })
 }
-

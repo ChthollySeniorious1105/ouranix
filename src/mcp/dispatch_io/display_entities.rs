@@ -1,7 +1,7 @@
 use crate::mcp::text_ok;
 use crate::projects::now_unix;
 use crate::server::{AppState, WsEvent};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub(super) fn dispatch(
@@ -13,17 +13,19 @@ pub(super) fn dispatch(
     match tool {
         "ouranix_spawn_display_entities" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let raw_list: Vec<&Value> = if let Some(arr) = args.get("entries").and_then(|v| v.as_array()) {
-                arr.iter().take(500).collect()
-            } else {
-                vec![args]
-            };
+            let raw_list: Vec<&Value> =
+                if let Some(arr) = args.get("entries").and_then(|v| v.as_array()) {
+                    arr.iter().take(500).collect()
+                } else {
+                    vec![args]
+                };
             if raw_list.is_empty() {
                 return Err("entries must contain at least one Display Entity spec".into());
             }
             let (spawned, all_displays, info) = {
                 let mut w = wf.world.write();
-                let mut added: Vec<crate::world::DisplayEntity> = Vec::with_capacity(raw_list.len());
+                let mut added: Vec<crate::world::DisplayEntity> =
+                    Vec::with_capacity(raw_list.len());
                 let base_ts = now_unix() % 100000;
                 for (i, item) in raw_list.iter().enumerate() {
                     let kind_raw = item
@@ -60,11 +62,13 @@ pub(super) fn dispatch(
                         item.get(k)
                             .and_then(|v| v.as_array())
                             .filter(|a| a.len() >= 3)
-                            .map(|a| [
-                                a[0].as_f64().unwrap_or(def[0] as f64) as f32,
-                                a[1].as_f64().unwrap_or(def[1] as f64) as f32,
-                                a[2].as_f64().unwrap_or(def[2] as f64) as f32,
-                            ])
+                            .map(|a| {
+                                [
+                                    a[0].as_f64().unwrap_or(def[0] as f64) as f32,
+                                    a[1].as_f64().unwrap_or(def[1] as f64) as f32,
+                                    a[2].as_f64().unwrap_or(def[2] as f64) as f32,
+                                ]
+                            })
                             .unwrap_or(def)
                     };
                     let scale = parse_vec3("scale", [1.0, 1.0, 1.0]);
@@ -124,7 +128,11 @@ pub(super) fn dispatch(
                     let billboard = match item
                         .get("billboard")
                         .and_then(|v| v.as_str())
-                        .unwrap_or(if kind == "text_display" { "center" } else { "fixed" })
+                        .unwrap_or(if kind == "text_display" {
+                            "center"
+                        } else {
+                            "fixed"
+                        })
                         .to_lowercase()
                         .as_str()
                     {
@@ -140,7 +148,10 @@ pub(super) fn dispatch(
                         .and_then(|v| v.as_f64())
                         .unwrap_or(2.5)
                         .clamp(0.1, 64.0) as f32;
-                    let glow_color = item.get("glow_color").and_then(|v| v.as_i64()).map(|n| n as i32);
+                    let glow_color = item
+                        .get("glow_color")
+                        .and_then(|v| v.as_i64())
+                        .map(|n| n as i32);
                     let tag = item
                         .get("tag")
                         .and_then(|v| v.as_str())
@@ -152,7 +163,9 @@ pub(super) fn dispatch(
                         .and_then(|v| v.as_str())
                         .filter(|s| !s.trim().is_empty())
                         .map(|s| s.trim().to_string())
-                        .unwrap_or_else(|| format!("de-{}-{}", base_ts, w.display_entities.len() + 1));
+                        .unwrap_or_else(|| {
+                            format!("de-{}-{}", base_ts, w.display_entities.len() + 1)
+                        });
 
                     let de = crate::world::DisplayEntity {
                         id,
@@ -206,7 +219,11 @@ pub(super) fn dispatch(
         }
         "ouranix_list_display_entities" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let tag_f = args.get("tag").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
+            let tag_f = args
+                .get("tag")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
             let w = wf.world.read();
             let list: Vec<&crate::world::DisplayEntity> = w
                 .display_entities
@@ -223,8 +240,16 @@ pub(super) fn dispatch(
         }
         "ouranix_clear_display_entities" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let id_f = args.get("id").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
-            let tag_f = args.get("tag").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
+            let id_f = args
+                .get("id")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+            let tag_f = args
+                .get("tag")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
             let all_flag = args.get("all").and_then(|v| v.as_bool()).unwrap_or(false);
             let bounds_f = args.get("bounds").and_then(|v| v.as_array()).and_then(|a| {
                 if a.len() == 6 {
@@ -234,7 +259,14 @@ pub(super) fn dispatch(
                     let x1 = a[3].as_f64().unwrap_or(0.0);
                     let y1 = a[4].as_f64().unwrap_or(0.0);
                     let z1 = a[5].as_f64().unwrap_or(0.0);
-                    Some([x0.min(x1), y0.min(y1), z0.min(z1), x0.max(x1), y0.max(y1), z0.max(z1)])
+                    Some([
+                        x0.min(x1),
+                        y0.min(y1),
+                        z0.min(z1),
+                        x0.max(x1),
+                        y0.max(y1),
+                        z0.max(z1),
+                    ])
                 } else {
                     None
                 }
@@ -247,16 +279,25 @@ pub(super) fn dispatch(
                 } else {
                     w.retain_display_entities(|d| {
                         if let Some(tid) = id_f
-                            && d.id == tid { return false; }
+                            && d.id == tid
+                        {
+                            return false;
+                        }
                         if let Some(tg) = tag_f
-                            && d.tag == tg { return false; }
+                            && d.tag == tg
+                        {
+                            return false;
+                        }
                         if let Some(b) = bounds_f
-                            && d.pos[0] >= b[0] && d.pos[0] <= b[3]
-                                && d.pos[1] >= b[1] && d.pos[1] <= b[4]
-                                && d.pos[2] >= b[2] && d.pos[2] <= b[5]
-                            {
-                                return false;
-                            }
+                            && d.pos[0] >= b[0]
+                            && d.pos[0] <= b[3]
+                            && d.pos[1] >= b[1]
+                            && d.pos[1] <= b[4]
+                            && d.pos[2] >= b[2]
+                            && d.pos[2] <= b[5]
+                        {
+                            return false;
+                        }
                         true
                     })
                 };

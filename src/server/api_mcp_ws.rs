@@ -1,23 +1,23 @@
-use crate::mesher::{mesh_chunks_parallel, mesh_lod_superchunk_binary};
-use crate::projects::{now_unix, WorkflowEntry};
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Query, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
-use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
-use axum::response::{IntoResponse, Response};
-use axum::Json;
-use futures_util::{SinkExt, StreamExt};
-use rayon::prelude::*;
-use serde::Deserialize;
-use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
-use std::convert::Infallible;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
-use tokio::sync::mpsc;
 use super::api_assets::WorldQuery;
 use super::security::cors_headers_for;
 use super::{AppState, WsEvent};
+use crate::mesher::{mesh_chunks_parallel, mesh_lod_superchunk_binary};
+use crate::projects::{WorkflowEntry, now_unix};
+use axum::Json;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use futures_util::{SinkExt, StreamExt};
+use rayon::prelude::*;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use tokio::sync::mpsc;
 
 static SSE_SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -37,7 +37,10 @@ impl Drop for SseSessionGuard {
     }
 }
 
-pub(super) async fn mcp_options_handler(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+pub(super) async fn mcp_options_handler(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
     (StatusCode::NO_CONTENT, cors_headers_for(&st, &headers)).into_response()
 }
 
@@ -45,7 +48,10 @@ pub(super) async fn mcp_options_handler(State(st): State<Arc<AppState>>, headers
 /// - When an MCP client opens a server-notification SSE channel (`Accept: text/event-stream`),
 ///   keep it cleanly alive so strict Streamable HTTP harnesses never log 405 errors.
 /// - Otherwise return human-friendly JSON endpoint discovery listing all 3 transports (`/mcp`, `/sse`, `mcp-stdio`).
-pub(super) async fn mcp_get_handler(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+pub(super) async fn mcp_get_handler(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
     let ch = cors_headers_for(&st, &headers);
     let accept = headers
         .get(header::ACCEPT)
@@ -53,14 +59,14 @@ pub(super) async fn mcp_get_handler(State(st): State<Arc<AppState>>, headers: He
         .unwrap_or("");
     if accept.contains("text/event-stream") {
         let (_tx, rx) = mpsc::unbounded_channel::<String>();
-        let stream = futures_util::stream::unfold(
-            (rx, _tx),
-            |(mut rx, tx_keep)| async move {
-                rx.recv()
-                    .await
-                    .map(|msg| (Ok::<SseEvent, Infallible>(SseEvent::default().event("message").data(msg)), (rx, tx_keep)))
-            },
-        );
+        let stream = futures_util::stream::unfold((rx, _tx), |(mut rx, tx_keep)| async move {
+            rx.recv().await.map(|msg| {
+                (
+                    Ok::<SseEvent, Infallible>(SseEvent::default().event("message").data(msg)),
+                    (rx, tx_keep),
+                )
+            })
+        });
         let sse = Sse::new(stream).keep_alive(
             KeepAlive::new()
                 .interval(std::time::Duration::from_secs(15))
@@ -93,11 +99,11 @@ pub(super) async fn mcp_get_handler(State(st): State<Arc<AppState>>, headers: He
         .into_response()
 }
 
-pub(super) async fn mcp_delete_handler(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if let Some(sid) = headers
-        .get("mcp-session-id")
-        .and_then(|v| v.to_str().ok())
-    {
+pub(super) async fn mcp_delete_handler(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    if let Some(sid) = headers.get("mcp-session-id").and_then(|v| v.to_str().ok()) {
         st.sse_sessions.write().remove(sid);
     }
     (StatusCode::NO_CONTENT, cors_headers_for(&st, &headers)).into_response()
@@ -126,9 +132,10 @@ pub(super) async fn mcp_http_handler(
         }
     });
     if !sid.is_empty()
-        && let Ok(hv) = HeaderValue::from_str(&sid) {
-            h.insert(HeaderName::from_static("mcp-session-id"), hv);
-        }
+        && let Ok(hv) = HeaderValue::from_str(&sid)
+    {
+        h.insert(HeaderName::from_static("mcp-session-id"), hv);
+    }
 
     let accept = headers
         .get(header::ACCEPT)
@@ -140,22 +147,35 @@ pub(super) async fn mcp_http_handler(
 
     let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
         .unwrap_or_else(crate::weak_mode::default_profile);
-    let domain_filter = crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
-    match crate::mcp::handle_mcp_payload_with_options(st, req, q.world.as_deref(), eff_profile, &domain_filter).await {
+    let domain_filter =
+        crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
+    match crate::mcp::handle_mcp_payload_with_options(
+        st,
+        req,
+        q.world.as_deref(),
+        eff_profile,
+        &domain_filter,
+    )
+    .await
+    {
         Some(resp) => {
             if let Some(pv) = resp
                 .get("result")
                 .and_then(|r| r.get("protocolVersion"))
                 .and_then(|v| v.as_str())
-                && let Ok(hv) = HeaderValue::from_str(pv) {
-                    h.insert(HeaderName::from_static("mcp-protocol-version"), hv);
-                }
+                && let Ok(hv) = HeaderValue::from_str(pv)
+            {
+                h.insert(HeaderName::from_static("mcp-protocol-version"), hv);
+            }
             if wants_sse_only {
                 let body = format!(
                     "event: message\ndata: {}\n\n",
                     serde_json::to_string(&resp).unwrap_or_default()
                 );
-                h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream; charset=utf-8"));
+                h.insert(
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("text/event-stream; charset=utf-8"),
+                );
                 h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
                 (StatusCode::OK, h, body).into_response()
             } else {
@@ -181,13 +201,28 @@ pub(super) async fn mcp_sse_handler(
     if let Some(w) = q.world.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         ep_qs.push_str(&format!("&world={}", w));
     }
-    if let Some(p) = q.profile.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(p) = q
+        .profile
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         ep_qs.push_str(&format!("&profile={}", p));
     }
-    if let Some(d) = q.domains.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(d) = q
+        .domains
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         ep_qs.push_str(&format!("&domains={}", d));
     }
-    if let Some(ex) = q.exclude.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(ex) = q
+        .exclude
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         ep_qs.push_str(&format!("&exclude={}", ex));
     }
     let endpoint_url = format!("/messages?{}", ep_qs);
@@ -226,17 +261,26 @@ pub(super) async fn mcp_messages_handler(
     let sid = q.session_id.clone();
     let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
         .unwrap_or_else(crate::weak_mode::default_profile);
-    let domain_filter = crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
-    let resp_opt =
-        crate::mcp::handle_mcp_payload_with_options(st.clone(), req, q.world.as_deref(), eff_profile, &domain_filter)
-            .await;
+    let domain_filter =
+        crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
+    let resp_opt = crate::mcp::handle_mcp_payload_with_options(
+        st.clone(),
+        req,
+        q.world.as_deref(),
+        eff_profile,
+        &domain_filter,
+    )
+    .await;
     if let Some(resp) = resp_opt {
         if let Some(ref s) = sid {
             let tx_opt = st.sse_sessions.read().get(s).cloned();
             if let Some(tx) = tx_opt
-                && tx.send(serde_json::to_string(&resp).unwrap_or_default()).is_ok() {
-                    return (StatusCode::ACCEPTED, h).into_response();
-                }
+                && tx
+                    .send(serde_json::to_string(&resp).unwrap_or_default())
+                    .is_ok()
+            {
+                return (StatusCode::ACCEPTED, h).into_response();
+            }
         }
         return (StatusCode::OK, h, Json(resp)).into_response();
     }
@@ -248,7 +292,8 @@ pub(super) async fn ws_handler(
     State(st): State<Arc<AppState>>,
     Query(q): Query<WorldQuery>,
 ) -> Response {
-    ws.on_upgrade(move |socket| handle_ws_client(socket, st, q.world)).into_response()
+    ws.on_upgrade(move |socket| handle_ws_client(socket, st, q.world))
+        .into_response()
 }
 
 pub(super) struct ClientView {
@@ -296,7 +341,9 @@ pub(super) async fn sync_client_view(
         // Exact near-box eviction (matches uNearBox 1:1 -> zero overlap Z-fighting!)
         let mut evict_near: Vec<(i32, i32)> = Vec::new();
         for &(cx, cz) in &view.sent_near {
-            if (cx - view.cam_cx).abs().max((cz - view.cam_cz).abs()) > eff_r || !w.chunks.contains_key(&(cx, cz)) {
+            if (cx - view.cam_cx).abs().max((cz - view.cam_cz).abs()) > eff_r
+                || !w.chunks.contains_key(&(cx, cz))
+            {
                 evict_near.push((cx, cz));
             }
         }
@@ -309,7 +356,11 @@ pub(super) async fn sync_client_view(
         for &(sx, sz) in &view.sent_lod1 {
             let center_cx = sx * 4 + 2;
             let center_cz = sz * 4 + 2;
-            if (center_cx - view.cam_cx).abs().max((center_cz - view.cam_cz).abs()) > lod1_r + 8 {
+            if (center_cx - view.cam_cx)
+                .abs()
+                .max((center_cz - view.cam_cz).abs())
+                > lod1_r + 8
+            {
                 evict_lod1.push((sx, sz));
             }
         }
@@ -418,7 +469,9 @@ pub(super) async fn sync_client_view(
         let pairs: Vec<[i32; 2]> = to_evict_near.iter().map(|&(x, z)| [x, z]).collect();
         if sender
             .send(Message::Text(
-                json!({ "type": "evict_chunks", "chunks": pairs }).to_string().into(),
+                json!({ "type": "evict_chunks", "chunks": pairs })
+                    .to_string()
+                    .into(),
             ))
             .await
             .is_err()
@@ -430,7 +483,9 @@ pub(super) async fn sync_client_view(
         let pairs: Vec<[i32; 2]> = to_evict_lod1.iter().map(|&(x, z)| [x, z]).collect();
         if sender
             .send(Message::Text(
-                json!({ "type": "evict_lod1", "chunks": pairs }).to_string().into(),
+                json!({ "type": "evict_lod1", "chunks": pairs })
+                    .to_string()
+                    .into(),
             ))
             .await
             .is_err()
@@ -455,7 +510,11 @@ pub(super) async fn sync_client_view(
     true
 }
 
-pub(super) async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world_opt: Option<String>) {
+pub(super) async fn handle_ws_client(
+    socket: WebSocket,
+    st: Arc<AppState>,
+    world_opt: Option<String>,
+) {
     let (mut sender, mut receiver) = socket.split();
     let wf = st.workflows.get_or_create(world_opt.as_deref(), None);
     let mut rx_world = wf.tx_ws.subscribe();
@@ -466,13 +525,13 @@ pub(super) async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world
     let _ = sender
         .send(Message::Text(
             json!({
-                "type": "workflows_updated",
-                "workflows": roster,
-                "active_id": *st.workflows.active_id.read(),
-                "viewing_id": wf.id,
-                "port": st.port,
-                "gpu": crate::gpu::gpu_status(),
-                    })
+            "type": "workflows_updated",
+            "workflows": roster,
+            "active_id": *st.workflows.active_id.read(),
+            "viewing_id": wf.id,
+            "port": st.port,
+            "gpu": crate::gpu::gpu_status(),
+                })
             .to_string()
             .into(),
         ))
@@ -483,12 +542,21 @@ pub(super) async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world
         (w.info(), w.annotations.clone(), w.display_entities.clone())
     };
     let (init_cx, init_cz) = match &info.bounds {
-        Some(b) => (((b.min_x + b.max_x) / 2).div_euclid(16), ((b.min_z + b.max_z) / 2).div_euclid(16)),
+        Some(b) => (
+            ((b.min_x + b.max_x) / 2).div_euclid(16),
+            ((b.min_z + b.max_z) / 2).div_euclid(16),
+        ),
         None => (0, 0),
     };
     let (atlas_ver, atlas_cols, mod_cnt, mod_blk_cnt, head_cnt) = {
         let m = st.mods.read();
-        (m.atlas_version, m.grid_cols, m.mods.len(), m.blocks.len(), m.custom_heads.len())
+        (
+            m.atlas_version,
+            m.grid_cols,
+            m.mods.len(),
+            m.blocks.len(),
+            m.custom_heads.len(),
+        )
     };
     let _ = sender
         .send(Message::Text(
@@ -531,12 +599,17 @@ pub(super) async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world
         while let Some(Ok(msg)) = receiver.next().await {
             if let Message::Text(txt) = msg
                 && let Ok(v) = serde_json::from_str::<Value>(&txt)
-                    && v.get("type").and_then(|t| t.as_str()) == Some("cam_pos") {
-                        let x = v.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0) as i32;
-                        let z = v.get("z").and_then(|n| n.as_f64()).unwrap_or(0.0) as i32;
-                        let r = v.get("near_r").and_then(|n| n.as_i64()).unwrap_or(36).clamp(12, 64) as i32;
-                        let _ = tx_cam.try_send((x.div_euclid(16), z.div_euclid(16), r));
-                    }
+                && v.get("type").and_then(|t| t.as_str()) == Some("cam_pos")
+            {
+                let x = v.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0) as i32;
+                let z = v.get("z").and_then(|n| n.as_f64()).unwrap_or(0.0) as i32;
+                let r = v
+                    .get("near_r")
+                    .and_then(|n| n.as_i64())
+                    .unwrap_or(36)
+                    .clamp(12, 64) as i32;
+                let _ = tx_cam.try_send((x.div_euclid(16), z.div_euclid(16), r));
+            }
         }
     });
 
@@ -825,17 +898,20 @@ pub(super) async fn api_set_config(
         let mut uc = st.user_config.write();
         uc.prompt_perturbation = pp_snap.clone();
         if let Some(v) = req.default_mc_version
-            && !v.trim().is_empty() {
-                uc.default_mc_version = v;
-            }
+            && !v.trim().is_empty()
+        {
+            uc.default_mc_version = v;
+        }
         if let Some(t) = req.time_of_day
-            && !t.trim().is_empty() {
-                uc.time_of_day = t;
-            }
+            && !t.trim().is_empty()
+        {
+            uc.time_of_day = t;
+        }
         if let Some(q) = req.render_quality
-            && !q.trim().is_empty() {
-                uc.render_quality = q;
-            }
+            && !q.trim().is_empty()
+        {
+            uc.render_quality = q;
+        }
         if let Some(w) = req.last_world_id {
             uc.last_world_id = if w.trim().is_empty() { None } else { Some(w) };
         }
@@ -890,13 +966,14 @@ pub(super) fn push_point_marker(
 
 pub(super) fn parse_xyz_val(v: &Value) -> Option<[i32; 3]> {
     if let Some(a) = v.as_array()
-        && a.len() >= 3 {
-            return Some([
-                a[0].as_i64()? as i32,
-                a[1].as_i64()? as i32,
-                a[2].as_i64()? as i32,
-            ]);
-        }
+        && a.len() >= 3
+    {
+        return Some([
+            a[0].as_i64()? as i32,
+            a[1].as_i64()? as i32,
+            a[2].as_i64()? as i32,
+        ]);
+    }
     if let Some(o) = v.as_object() {
         if let (Some(x), Some(y), Some(z)) = (
             o.get("x").and_then(|n| n.as_i64()),
@@ -915,16 +992,48 @@ pub(super) fn parse_xyz_val(v: &Value) -> Option<[i32; 3]> {
 pub(super) fn collect_enclosure_markers(enc: &Value, out: &mut Vec<Value>) {
     if let Some(samples) = enc.get("samples").and_then(|v| v.as_object()) {
         for (key, lbl, sev, hint) in [
-            ("roof_open_holes", "屋顶破洞/漏天缺口", "error", "补齐屋顶缺失瓦面/塔顶四角封板或加装天窗玻璃"),
-            ("roof_pinholes", "屋面/穹顶针孔漏风", "error", "点击「一键补封屋顶/墙缝」自动在瓦下补望板"),
-            ("eave_overhang_gaps", "挑檐/斗拱脱节缝", "error", "补齐挑檐底部连续过渡块"),
-            ("wall_ceiling_seams", "收分墙顶漏风缝", "error", "点击「一键补封屋顶/墙缝」封闭收分缝隙"),
-            ("partial_shell_gaps", "单层楼梯/半砖漏光缝", "warn", "在楼梯/半砖背侧加一层实心背衬"),
+            (
+                "roof_open_holes",
+                "屋顶破洞/漏天缺口",
+                "error",
+                "补齐屋顶缺失瓦面/塔顶四角封板或加装天窗玻璃",
+            ),
+            (
+                "roof_pinholes",
+                "屋面/穹顶针孔漏风",
+                "error",
+                "点击「一键补封屋顶/墙缝」自动在瓦下补望板",
+            ),
+            (
+                "eave_overhang_gaps",
+                "挑檐/斗拱脱节缝",
+                "error",
+                "补齐挑檐底部连续过渡块",
+            ),
+            (
+                "wall_ceiling_seams",
+                "收分墙顶漏风缝",
+                "error",
+                "点击「一键补封屋顶/墙缝」封闭收分缝隙",
+            ),
+            (
+                "partial_shell_gaps",
+                "单层楼梯/半砖漏光缝",
+                "warn",
+                "在楼梯/半砖背侧加一层实心背衬",
+            ),
         ] {
             if let Some(arr) = samples.get(key).and_then(|v| v.as_array()) {
                 for item in arr.iter().take(24) {
                     if let Some(pos) = parse_xyz_val(item) {
-                        push_point_marker(out, key, sev, pos, format!("{} [{},{},{}]", lbl, pos[0], pos[1], pos[2]), hint);
+                        push_point_marker(
+                            out,
+                            key,
+                            sev,
+                            pos,
+                            format!("{} [{},{},{}]", lbl, pos[0], pos[1], pos[2]),
+                            hint,
+                        );
                     }
                 }
             }
@@ -942,7 +1051,12 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
             if let Some(clusters) = report.get("clusters").and_then(|v| v.as_array()) {
                 for cl in clusters.iter().take(60) {
                     let sz = cl.get("size").and_then(|v| v.as_u64()).unwrap_or(1);
-                    if let Some(b) = cl.get("bbox").or_else(|| cl.get("bounds")).and_then(|v| v.as_array()).filter(|a| a.len() == 6) {
+                    if let Some(b) = cl
+                        .get("bbox")
+                        .or_else(|| cl.get("bounds"))
+                        .and_then(|v| v.as_array())
+                        .filter(|a| a.len() == 6)
+                    {
                         let x0 = b[0].as_i64().unwrap_or(0) as i32;
                         let y0 = b[1].as_i64().unwrap_or(0) as i32;
                         let z0 = b[2].as_i64().unwrap_or(0) as i32;
@@ -960,36 +1074,72 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
                             "fix_hint": "删除悬空残块或补齐支撑落地"
                         }));
                     } else if let Some(pos) = cl.get("sample").and_then(parse_xyz_val) {
-                        push_point_marker(&mut markers, "floating_cluster", "error", pos, format!("浮空簇 ({} 块)", sz), "清理浮空残块或加支撑");
+                        push_point_marker(
+                            &mut markers,
+                            "floating_cluster",
+                            "error",
+                            pos,
+                            format!("浮空簇 ({} 块)", sz),
+                            "清理浮空残块或加支撑",
+                        );
                     }
                 }
             }
         }
         "audit_interior" => {
-            if let Some(d_arr) = report.get("doorway_clearance_issues").and_then(|v| v.as_array()) {
+            if let Some(d_arr) = report
+                .get("doorway_clearance_issues")
+                .and_then(|v| v.as_array())
+            {
                 for d in d_arr.iter().take(24) {
                     if let Some(pos) = parse_xyz_val(d) {
-                        let reason = d.get("issue").or_else(|| d.get("reason")).and_then(|v| v.as_str()).unwrap_or("门洞净空受阻");
-                        push_point_marker(&mut markers, "doorway_blocked", "error", pos, format!("门洞异常：{}", reason), "清空门洞前后 0.6×1.8 通行净空");
+                        let reason = d
+                            .get("issue")
+                            .or_else(|| d.get("reason"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("门洞净空受阻");
+                        push_point_marker(
+                            &mut markers,
+                            "doorway_blocked",
+                            "error",
+                            pos,
+                            format!("门洞异常：{}", reason),
+                            "清空门洞前后 0.6×1.8 通行净空",
+                        );
                     }
                 }
             }
             if let Some(rooms) = report.get("rooms").and_then(|v| v.as_array()) {
                 for r in rooms.iter().take(24) {
-                    let reach = r.get("reachable_by_player").and_then(|v| v.as_bool()).unwrap_or(true);
-                    let flags: Vec<&str> = r.get("flags").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+                    let reach = r
+                        .get("reachable_by_player")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true);
+                    let flags: Vec<&str> = r
+                        .get("flags")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+                        .unwrap_or_default();
                     if (!reach || !flags.is_empty())
-                        && let Some(b) = r.get("bounds").and_then(|v| v.as_array()).filter(|a| a.len() == 6) {
-                            let x0 = b[0].as_i64().unwrap_or(0) as i32;
-                            let y0 = b[1].as_i64().unwrap_or(0) as i32;
-                            let z0 = b[2].as_i64().unwrap_or(0) as i32;
-                            let x1 = b[3].as_i64().unwrap_or(x0 as i64) as i32;
-                            let y1 = b[4].as_i64().unwrap_or(y0 as i64) as i32;
-                            let z1 = b[5].as_i64().unwrap_or(z0 as i64) as i32;
-                            let rid = r.get("room_id").and_then(|v| v.as_u64()).unwrap_or(0);
-                            let tag = if !reach { "不可达密室".to_string() } else { format!("房间 #{} 告警: {}", rid, flags.join("/")) };
-                            let id = markers.len() + 1;
-                            markers.push(json!({
+                        && let Some(b) = r
+                            .get("bounds")
+                            .and_then(|v| v.as_array())
+                            .filter(|a| a.len() == 6)
+                    {
+                        let x0 = b[0].as_i64().unwrap_or(0) as i32;
+                        let y0 = b[1].as_i64().unwrap_or(0) as i32;
+                        let z0 = b[2].as_i64().unwrap_or(0) as i32;
+                        let x1 = b[3].as_i64().unwrap_or(x0 as i64) as i32;
+                        let y1 = b[4].as_i64().unwrap_or(y0 as i64) as i32;
+                        let z1 = b[5].as_i64().unwrap_or(z0 as i64) as i32;
+                        let rid = r.get("room_id").and_then(|v| v.as_u64()).unwrap_or(0);
+                        let tag = if !reach {
+                            "不可达密室".to_string()
+                        } else {
+                            format!("房间 #{} 告警: {}", rid, flags.join("/"))
+                        };
+                        let id = markers.len() + 1;
+                        markers.push(json!({
                                 "id": id,
                                 "kind": if !reach { "unreachable_room" } else { "room_flag" },
                                 "severity": if !reach { "error" } else { "warn" },
@@ -998,7 +1148,7 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
                                 "label": tag,
                                 "fix_hint": "检查门洞连通性、室内暖光灯具或使用 interior_structure(furnish=true) 自动陈设"
                             }));
-                        }
+                    }
                 }
             }
         }
@@ -1008,13 +1158,26 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
             }
             if let Some(fixes) = report.get("fixes").and_then(|v| v.as_array()) {
                 for f in fixes {
-                    let code = f.get("code").and_then(|v| v.as_str()).unwrap_or("CHINESE_DEFECT");
+                    let code = f
+                        .get("code")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("CHINESE_DEFECT");
                     let sev = f.get("severity").and_then(|v| v.as_str()).unwrap_or("warn");
-                    let hint = f.get("detail").and_then(|v| v.as_str()).unwrap_or("查看中式构造审计建议");
+                    let hint = f
+                        .get("detail")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("查看中式构造审计建议");
                     if let Some(coords) = f.get("sample_coords").and_then(|v| v.as_array()) {
                         for it in coords.iter().take(12) {
                             if let Some(pos) = parse_xyz_val(it) {
-                                push_point_marker(&mut markers, code, sev, pos, format!("{} [{},{},{}]", code, pos[0], pos[1], pos[2]), hint);
+                                push_point_marker(
+                                    &mut markers,
+                                    code,
+                                    sev,
+                                    pos,
+                                    format!("{} [{},{},{}]", code, pos[0], pos[1], pos[2]),
+                                    hint,
+                                );
                             }
                         }
                     }
@@ -1023,7 +1186,14 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
                             if let Some(arr) = sv.as_array() {
                                 for it in arr.iter().take(12) {
                                     if let Some(pos) = parse_xyz_val(it) {
-                                        push_point_marker(&mut markers, code, sev, pos, format!("{} [{},{},{}]", code, pos[0], pos[1], pos[2]), hint);
+                                        push_point_marker(
+                                            &mut markers,
+                                            code,
+                                            sev,
+                                            pos,
+                                            format!("{} [{},{},{}]", code, pos[0], pos[1], pos[2]),
+                                            hint,
+                                        );
                                     }
                                 }
                             }
@@ -1037,22 +1207,47 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
             if let Some(enc) = report.get("enclosure_audit") {
                 collect_enclosure_markers(enc, &mut markers);
             }
-            if let Some(fl) = report.get("floating_summary").or_else(|| report.get("floating")) {
+            if let Some(fl) = report
+                .get("floating_summary")
+                .or_else(|| report.get("floating"))
+            {
                 let mut sub = extract_audit_markers("audit_floating", fl);
                 markers.append(&mut sub);
             }
-            for (sec, lbl) in [("foundation_gaps", "地基悬空缝"), ("stair_headbumps", "楼梯碰头预警")] {
-                if let Some(arr) = report.get(sec).and_then(|v| v.get("samples")).and_then(|v| v.as_array()) {
+            for (sec, lbl) in [
+                ("foundation_gaps", "地基悬空缝"),
+                ("stair_headbumps", "楼梯碰头预警"),
+            ] {
+                if let Some(arr) = report
+                    .get(sec)
+                    .and_then(|v| v.get("samples"))
+                    .and_then(|v| v.as_array())
+                {
                     for it in arr.iter().take(20) {
                         if let Some(pos) = parse_xyz_val(it) {
-                            push_point_marker(&mut markers, sec, "error", pos, format!("{} [{},{},{}]", lbl, pos[0], pos[1], pos[2]), "补齐落地台基或提升楼梯净空 ≥ 3 格");
+                            push_point_marker(
+                                &mut markers,
+                                sec,
+                                "error",
+                                pos,
+                                format!("{} [{},{},{}]", lbl, pos[0], pos[1], pos[2]),
+                                "补齐落地台基或提升楼梯净空 ≥ 3 格",
+                            );
                         }
                     }
                 }
             }
-            if let Some(fwp) = report.get("flat_wall_panels").and_then(|v| v.get("panels")).and_then(|v| v.as_array()) {
+            if let Some(fwp) = report
+                .get("flat_wall_panels")
+                .and_then(|v| v.get("panels"))
+                .and_then(|v| v.as_array())
+            {
                 for p in fwp.iter().take(12) {
-                    if let Some(b) = p.get("bbox").and_then(|v| v.as_array()).filter(|a| a.len() == 6) {
+                    if let Some(b) = p
+                        .get("bbox")
+                        .and_then(|v| v.as_array())
+                        .filter(|a| a.len() == 6)
+                    {
                         let x0 = b[0].as_i64().unwrap_or(0) as i32;
                         let y0 = b[1].as_i64().unwrap_or(0) as i32;
                         let z0 = b[2].as_i64().unwrap_or(0) as i32;
@@ -1061,7 +1256,10 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
                         let z1 = b[5].as_i64().unwrap_or(z0 as i64) as i32;
                         let pw = p.get("width").and_then(|v| v.as_i64()).unwrap_or(0);
                         let ph = p.get("height").and_then(|v| v.as_i64()).unwrap_or(0);
-                        let blk = p.get("dominant_block").and_then(|v| v.as_str()).unwrap_or("wall");
+                        let blk = p
+                            .get("dominant_block")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("wall");
                         let id = markers.len() + 1;
                         markers.push(json!({
                             "id": id,
@@ -1075,11 +1273,25 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
                     }
                 }
             }
-            if let Some(mi) = report.get("micro").and_then(|v| v.get("issues")).and_then(|v| v.as_array()) {
+            if let Some(mi) = report
+                .get("micro")
+                .and_then(|v| v.get("issues"))
+                .and_then(|v| v.as_array())
+            {
                 for it in mi.iter().take(24) {
                     if let Some(pos) = parse_xyz_val(it) {
-                        let k = it.get("kind").and_then(|v| v.as_str()).unwrap_or("micro_issue");
-                        push_point_marker(&mut markers, k, "warn", pos, format!("微观缺陷 {} [{},{},{}]", k, pos[0], pos[1], pos[2]), "检查断门/断床/反装活板门或浮空小饰件");
+                        let k = it
+                            .get("kind")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("micro_issue");
+                        push_point_marker(
+                            &mut markers,
+                            k,
+                            "warn",
+                            pos,
+                            format!("微观缺陷 {} [{},{},{}]", k, pos[0], pos[1], pos[2]),
+                            "检查断门/断床/反装活板门或浮空小饰件",
+                        );
                     }
                 }
             }
@@ -1116,10 +1328,21 @@ pub(super) async fn api_audit_run(
         if let Some(b) = req.bounds {
             seal_args["bounds"] = json!(b);
         }
-        if let Ok(res) = crate::mcp::execute_tool(st.clone(), "ouranix_resolve_world", &seal_args, Some(&wf.id)).await
-            && let Some(txt) = res.get("content").and_then(|c| c.get(0)).and_then(|x| x.get("text")).and_then(|v| v.as_str()) {
-                sealed_info = serde_json::from_str::<Value>(txt).ok();
-            }
+        if let Ok(res) = crate::mcp::execute_tool(
+            st.clone(),
+            "ouranix_resolve_world",
+            &seal_args,
+            Some(&wf.id),
+        )
+        .await
+            && let Some(txt) = res
+                .get("content")
+                .and_then(|c| c.get(0))
+                .and_then(|x| x.get("text"))
+                .and_then(|v| v.as_str())
+        {
+            sealed_info = serde_json::from_str::<Value>(txt).ok();
+        }
     }
 
     let mut args = json!({
@@ -1130,7 +1353,8 @@ pub(super) async fn api_audit_run(
         args["bounds"] = json!(b);
     }
 
-    match crate::mcp::execute_tool(st.clone(), "ouranix_inspect_region", &args, Some(&wf.id)).await {
+    match crate::mcp::execute_tool(st.clone(), "ouranix_inspect_region", &args, Some(&wf.id)).await
+    {
         Ok(res) => {
             let parsed = res
                 .get("content")
@@ -1186,7 +1410,11 @@ mod tests {
             ),
         )
         .await;
-        assert!(full_resp.starts_with("HTTP/1.1 200"), "POST /mcp failed: {}", full_resp);
+        assert!(
+            full_resp.starts_with("HTTP/1.1 200"),
+            "POST /mcp failed: {}",
+            full_resp
+        );
         let full_body = full_resp.split("\r\n\r\n").nth(1).unwrap_or("");
         let full_j: serde_json::Value = serde_json::from_str(full_body).unwrap();
         assert_eq!(full_j["result"]["tools"].as_array().unwrap().len(), 49);
@@ -1201,7 +1429,11 @@ mod tests {
             ),
         )
         .await;
-        assert!(weak_resp.starts_with("HTTP/1.1 200"), "POST /mcp?profile=weak failed: {}", weak_resp);
+        assert!(
+            weak_resp.starts_with("HTTP/1.1 200"),
+            "POST /mcp?profile=weak failed: {}",
+            weak_resp
+        );
         let weak_body = weak_resp.split("\r\n\r\n").nth(1).unwrap_or("");
         let weak_j: serde_json::Value = serde_json::from_str(weak_body).unwrap();
         assert_eq!(weak_j["result"]["tools"].as_array().unwrap().len(), 14);
@@ -1227,4 +1459,3 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
-

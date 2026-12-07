@@ -10,45 +10,89 @@ pub enum BlockShape {
     SlabTop,
     /// facing: 0=north(-z), 1=south(+z), 2=west(-x), 3=east(+x);
     /// shape_kind: 0=straight, 1=outer_left, 2=outer_right, 3=inner_left, 4=inner_right
-    Stair { facing: u8, top: bool, shape_kind: u8 },
+    Stair {
+        facing: u8,
+        top: bool,
+        shape_kind: u8,
+    },
     WallPost,
     FencePost,
-    FenceGate { facing: u8, open: bool },
+    FenceGate {
+        facing: u8,
+        open: bool,
+    },
     PaneThin,
-    Trapdoor { facing: u8, top: bool, open: bool },
-    Door { facing: u8, open: bool },
-    Sign { wall: bool, facing: u8 },
-    Banner { wall: bool, facing: u8 },
+    Trapdoor {
+        facing: u8,
+        top: bool,
+        open: bool,
+    },
+    Door {
+        facing: u8,
+        open: bool,
+    },
+    Sign {
+        wall: bool,
+        facing: u8,
+    },
+    Banner {
+        wall: bool,
+        facing: u8,
+    },
     Bed,
-    WallFlat { facing: u8 },
+    WallFlat {
+        facing: u8,
+    },
     PressurePlate,
-    Lantern { hanging: bool },
+    Lantern {
+        hanging: bool,
+    },
     /// axis: 0=y, 1=x, 2=z
-    ChainRod { axis: u8 },
+    ChainRod {
+        axis: u8,
+    },
     /// axis: 0=y, 1=x, 2=z
-    EndRod { axis: u8 },
+    EndRod {
+        axis: u8,
+    },
     Carpet,
     Torch,
-    WallTorch { facing: u8 },
+    WallTorch {
+        facing: u8,
+    },
     CrossPlant,
     Campfire,
-    FlowerPot { potted: bool },
-    Anvil { facing: u8 },
-    Grindstone { facing: u8, face: u8 },
+    FlowerPot {
+        potted: bool,
+    },
+    Anvil {
+        facing: u8,
+    },
+    Grindstone {
+        facing: u8,
+        face: u8,
+    },
     Hopper,
     ChestLike,
-    Lectern { facing: u8 },
+    Lectern {
+        facing: u8,
+    },
     Cauldron,
     Bell,
-    HangingSign { facing: u8 },
+    HangingSign {
+        facing: u8,
+    },
     /// Flowing or source fluid (water / lava): level 0 = source (8/9 height), 1..=7 = sloping, 8..=15 = falling full block
-    Fluid { level: u8, is_lava: bool },
+    Fluid {
+        level: u8,
+        is_lava: bool,
+    },
 }
 
 #[derive(Debug, Clone)]
 pub struct BlockVisual {
-    pub full_spec: String,   // e.g. "minecraft:deepslate_tile_stairs[facing=north,half=bottom]"
-    pub base_name: String,   // e.g. "deepslate_tile_stairs"
+    pub full_spec: String, // e.g. "minecraft:deepslate_tile_stairs[facing=north,half=bottom]"
+    pub base_name: String, // e.g. "deepslate_tile_stairs"
     pub top_tile: u16,
     pub side_tile: u16,
     pub bottom_tile: u16,
@@ -67,9 +111,10 @@ fn extract_prop<'a>(full_spec: &'a str, key: &str) -> Option<&'a str> {
     let inner = full_spec[start + 1..].trim_end_matches(']');
     for kv in inner.split(',') {
         if let Some(eq) = kv.find('=')
-            && kv[..eq].trim() == key {
-                return Some(kv[eq + 1..].trim());
-            }
+            && kv[..eq].trim() == key
+        {
+            return Some(kv[eq + 1..].trim());
+        }
     }
     None
 }
@@ -159,9 +204,15 @@ where
 
 pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
     if base == "water" {
-        return BlockShape::Fluid { level: parse_fluid_level(full_spec), is_lava: false };
+        return BlockShape::Fluid {
+            level: parse_fluid_level(full_spec),
+            is_lava: false,
+        };
     } else if base == "lava" {
-        return BlockShape::Fluid { level: parse_fluid_level(full_spec), is_lava: true };
+        return BlockShape::Fluid {
+            level: parse_fluid_level(full_spec),
+            is_lava: true,
+        };
     }
     if base.ends_with("_slab") {
         match extract_prop(full_spec, "type").or_else(|| extract_prop(full_spec, "half")) {
@@ -179,7 +230,11 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
             Some("inner_right") => 4,
             _ => 0,
         };
-        BlockShape::Stair { facing, top, shape_kind }
+        BlockShape::Stair {
+            facing,
+            top,
+            shape_kind,
+        }
     } else if base.ends_with("_wall") {
         BlockShape::WallPost
     } else if base.ends_with("_fence_gate") {
@@ -200,19 +255,35 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
         let open = matches!(extract_prop(full_spec, "open"), Some("true"));
         BlockShape::Door { facing, open }
     } else if base.ends_with("_hanging_sign") {
-        BlockShape::HangingSign { facing: parse_facing(full_spec) }
+        BlockShape::HangingSign {
+            facing: parse_facing(full_spec),
+        }
     } else if base.ends_with("_wall_sign") {
-        BlockShape::Sign { wall: true, facing: parse_facing(full_spec) }
+        BlockShape::Sign {
+            wall: true,
+            facing: parse_facing(full_spec),
+        }
     } else if base.ends_with("_sign") {
-        BlockShape::Sign { wall: false, facing: parse_facing(full_spec) }
+        BlockShape::Sign {
+            wall: false,
+            facing: parse_facing(full_spec),
+        }
     } else if base.ends_with("_wall_banner") {
-        BlockShape::Banner { wall: true, facing: parse_facing(full_spec) }
+        BlockShape::Banner {
+            wall: true,
+            facing: parse_facing(full_spec),
+        }
     } else if base.ends_with("_banner") {
-        BlockShape::Banner { wall: false, facing: parse_facing(full_spec) }
+        BlockShape::Banner {
+            wall: false,
+            facing: parse_facing(full_spec),
+        }
     } else if base.ends_with("_bed") {
         BlockShape::Bed
     } else if base == "ladder" || base == "vine" || base == "glow_lichen" {
-        BlockShape::WallFlat { facing: parse_facing(full_spec) }
+        BlockShape::WallFlat {
+            facing: parse_facing(full_spec),
+        }
     } else if base.ends_with("_pressure_plate") || base.ends_with("_button") {
         BlockShape::PressurePlate
     } else if base == "lantern"
@@ -221,7 +292,11 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
     {
         let hanging = matches!(extract_prop(full_spec, "hanging"), Some("true"));
         BlockShape::Lantern { hanging }
-    } else if base == "chain" || base == "iron_chain" || base == "copper_chain" || base.ends_with("_chain") {
+    } else if base == "chain"
+        || base == "iron_chain"
+        || base == "copper_chain"
+        || base.ends_with("_chain")
+    {
         let axis = match extract_prop(full_spec, "axis") {
             Some("x") => 1,
             Some("z") => 2,
@@ -238,16 +313,23 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
     } else if base == "campfire" || base == "soul_campfire" {
         BlockShape::Campfire
     } else if base == "flower_pot" || base.starts_with("potted_") {
-        BlockShape::FlowerPot { potted: base.starts_with("potted_") }
+        BlockShape::FlowerPot {
+            potted: base.starts_with("potted_"),
+        }
     } else if base == "anvil" || base == "chipped_anvil" || base == "damaged_anvil" {
-        BlockShape::Anvil { facing: parse_facing(full_spec) }
+        BlockShape::Anvil {
+            facing: parse_facing(full_spec),
+        }
     } else if base == "grindstone" {
         let face = match extract_prop(full_spec, "face") {
             Some("wall") => 1,
             Some("ceiling") => 2,
             _ => 0,
         };
-        BlockShape::Grindstone { facing: parse_facing(full_spec), face }
+        BlockShape::Grindstone {
+            facing: parse_facing(full_spec),
+            face,
+        }
     } else if base == "hopper" {
         BlockShape::Hopper
     } else if base == "chest"
@@ -258,7 +340,9 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
     {
         BlockShape::ChestLike
     } else if base == "lectern" {
-        BlockShape::Lectern { facing: parse_facing(full_spec) }
+        BlockShape::Lectern {
+            facing: parse_facing(full_spec),
+        }
     } else if base == "cauldron" || base.ends_with("_cauldron") {
         BlockShape::Cauldron
     } else if base == "bell" {
@@ -268,7 +352,9 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
         || base == "redstone_wall_torch"
         || base == "copper_wall_torch"
     {
-        BlockShape::WallTorch { facing: parse_facing(full_spec) }
+        BlockShape::WallTorch {
+            facing: parse_facing(full_spec),
+        }
     } else if base.ends_with("_carpet")
         || base == "snow"
         || base == "lily_pad"
@@ -292,19 +378,65 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
         BlockShape::Torch
     } else if matches!(
         base,
-        "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "poppy" | "dandelion" | "golden_dandelion" | "blue_orchid"
-        | "allium" | "cornflower" | "oxeye_daisy" | "lily_of_the_valley"
-        | "rose_bush" | "peony" | "lilac" | "sunflower" | "wither_rose" | "torchflower" | "pitcher_plant"
-        | "dead_bush" | "sweet_berry_bush" | "sugar_cane" | "bamboo" | "bamboo_sapling"
-        | "big_dripleaf" | "big_dripleaf_stem" | "small_dripleaf" | "cobweb"
-        | "cave_vines" | "cave_vines_plant" | "weeping_vines" | "weeping_vines_plant"
-        | "twisting_vines" | "twisting_vines_plant"
-        | "bush" | "firefly_bush" | "cactus_flower" | "short_dry_grass" | "tall_dry_grass"
-        | "open_eyeblossom" | "closed_eyeblossom"
-        | "hanging_roots" | "crimson_roots" | "warped_roots"
-        | "crimson_fungus" | "warped_fungus" | "nether_sprouts"
-        | "mangrove_propagule" | "spore_blossom" | "sea_pickle"
-        | "seagrass" | "tall_seagrass" | "kelp" | "kelp_plant" | "wheat" | "carrots" | "potatoes" | "beetroots"
+        "grass"
+            | "short_grass"
+            | "tall_grass"
+            | "fern"
+            | "large_fern"
+            | "poppy"
+            | "dandelion"
+            | "golden_dandelion"
+            | "blue_orchid"
+            | "allium"
+            | "cornflower"
+            | "oxeye_daisy"
+            | "lily_of_the_valley"
+            | "rose_bush"
+            | "peony"
+            | "lilac"
+            | "sunflower"
+            | "wither_rose"
+            | "torchflower"
+            | "pitcher_plant"
+            | "dead_bush"
+            | "sweet_berry_bush"
+            | "sugar_cane"
+            | "bamboo"
+            | "bamboo_sapling"
+            | "big_dripleaf"
+            | "big_dripleaf_stem"
+            | "small_dripleaf"
+            | "cobweb"
+            | "cave_vines"
+            | "cave_vines_plant"
+            | "weeping_vines"
+            | "weeping_vines_plant"
+            | "twisting_vines"
+            | "twisting_vines_plant"
+            | "bush"
+            | "firefly_bush"
+            | "cactus_flower"
+            | "short_dry_grass"
+            | "tall_dry_grass"
+            | "open_eyeblossom"
+            | "closed_eyeblossom"
+            | "hanging_roots"
+            | "crimson_roots"
+            | "warped_roots"
+            | "crimson_fungus"
+            | "warped_fungus"
+            | "nether_sprouts"
+            | "mangrove_propagule"
+            | "spore_blossom"
+            | "sea_pickle"
+            | "seagrass"
+            | "tall_seagrass"
+            | "kelp"
+            | "kelp_plant"
+            | "wheat"
+            | "carrots"
+            | "potatoes"
+            | "beetroots"
     ) || base.ends_with("_tulip")
         || base.ends_with("_sapling")
         || base.ends_with("_cluster")
@@ -370,16 +502,33 @@ fn build_vanilla_baked_model(
         bamboo_stalk_tile,
     } = tiles;
     use crate::mod_models::{
-        BakedBlockModel, BakedBox, BakedFace, FACE_DOWN, FACE_EAST, FACE_NORTH, FACE_SOUTH, FACE_UP, FACE_WEST,
+        BakedBlockModel, BakedBox, BakedFace, FACE_DOWN, FACE_EAST, FACE_NORTH, FACE_SOUTH,
+        FACE_UP, FACE_WEST,
     };
 
     const S: f32 = 1.0 / 16.0;
     const UV_PAD: f32 = 0.08; // micro-inset in MC texels so NearestFilter never bleeds into adjacent transparent sprite pixels!
     let mk_face_tile = |ftile: u16, uv: [f32; 4]| -> BakedFace {
-        let u0 = if uv[0] <= uv[2] { uv[0] + UV_PAD } else { uv[0] - UV_PAD };
-        let u1 = if uv[0] <= uv[2] { uv[2] - UV_PAD } else { uv[2] + UV_PAD };
-        let v0 = if uv[1] <= uv[3] { uv[1] + UV_PAD } else { uv[1] - UV_PAD };
-        let v1 = if uv[1] <= uv[3] { uv[3] - UV_PAD } else { uv[3] + UV_PAD };
+        let u0 = if uv[0] <= uv[2] {
+            uv[0] + UV_PAD
+        } else {
+            uv[0] - UV_PAD
+        };
+        let u1 = if uv[0] <= uv[2] {
+            uv[2] - UV_PAD
+        } else {
+            uv[2] + UV_PAD
+        };
+        let v0 = if uv[1] <= uv[3] {
+            uv[1] + UV_PAD
+        } else {
+            uv[1] - UV_PAD
+        };
+        let v1 = if uv[1] <= uv[3] {
+            uv[3] - UV_PAD
+        } else {
+            uv[3] + UV_PAD
+        };
         BakedFace {
             present: true,
             tile: ftile,
@@ -390,7 +539,13 @@ fn build_vanilla_baked_model(
         }
     };
     let mk_face = |uv: [f32; 4]| -> BakedFace { mk_face_tile(tile, uv) };
-    let mk_box_tile = |ftile: u16, bmin: [f32; 3], bmax: [f32; 3], side_uv: [f32; 4], top_uv: [f32; 4], bot_uv: [f32; 4]| -> BakedBox {
+    let mk_box_tile = |ftile: u16,
+                       bmin: [f32; 3],
+                       bmax: [f32; 3],
+                       side_uv: [f32; 4],
+                       top_uv: [f32; 4],
+                       bot_uv: [f32; 4]|
+     -> BakedBox {
         let mut faces = [BakedFace::default(); 6];
         faces[FACE_UP] = mk_face_tile(ftile, top_uv);
         faces[FACE_DOWN] = mk_face_tile(ftile, bot_uv);
@@ -407,9 +562,12 @@ fn build_vanilla_baked_model(
             faces,
         }
     };
-    let mk_box = |bmin: [f32; 3], bmax: [f32; 3], side_uv: [f32; 4], top_uv: [f32; 4], bot_uv: [f32; 4]| -> BakedBox {
-        mk_box_tile(tile, bmin, bmax, side_uv, top_uv, bot_uv)
-    };
+    let mk_box = |bmin: [f32; 3],
+                  bmax: [f32; 3],
+                  side_uv: [f32; 4],
+                  top_uv: [f32; 4],
+                  bot_uv: [f32; 4]|
+     -> BakedBox { mk_box_tile(tile, bmin, bmax, side_uv, top_uv, bot_uv) };
     let mat3_mul = |a: [[f32; 3]; 3], b: [[f32; 3]; 3]| -> [[f32; 3]; 3] {
         let mut out = [[0.0f32; 3]; 3];
         for r in 0..3 {
@@ -484,13 +642,43 @@ fn build_vanilla_baked_model(
             ));
             // 3) Top handle ring (standing) OR full 3-link hanging ceiling chain (hanging=true)!
             if hanging {
-                boxes.push(mk_chain_plane(10.0, 12.0, [11.0, 10.0, 14.0, 12.0], rot_y(45.0)));
-                boxes.push(mk_chain_plane(10.0, 12.0, [11.0, 10.0, 14.0, 12.0], rot_y(-45.0)));
-                boxes.push(mk_chain_plane(11.0, 15.0, [11.0, 1.0, 14.0, 5.0], rot_y(-45.0)));
-                boxes.push(mk_chain_plane(14.0, 16.0, [11.0, 6.0, 14.0, 8.0], rot_y(45.0)));
+                boxes.push(mk_chain_plane(
+                    10.0,
+                    12.0,
+                    [11.0, 10.0, 14.0, 12.0],
+                    rot_y(45.0),
+                ));
+                boxes.push(mk_chain_plane(
+                    10.0,
+                    12.0,
+                    [11.0, 10.0, 14.0, 12.0],
+                    rot_y(-45.0),
+                ));
+                boxes.push(mk_chain_plane(
+                    11.0,
+                    15.0,
+                    [11.0, 1.0, 14.0, 5.0],
+                    rot_y(-45.0),
+                ));
+                boxes.push(mk_chain_plane(
+                    14.0,
+                    16.0,
+                    [11.0, 6.0, 14.0, 8.0],
+                    rot_y(45.0),
+                ));
             } else {
-                boxes.push(mk_chain_plane(9.0, 11.0, [11.0, 10.0, 14.0, 12.0], rot_y(45.0)));
-                boxes.push(mk_chain_plane(9.0, 11.0, [11.0, 10.0, 14.0, 12.0], rot_y(-45.0)));
+                boxes.push(mk_chain_plane(
+                    9.0,
+                    11.0,
+                    [11.0, 10.0, 14.0, 12.0],
+                    rot_y(45.0),
+                ));
+                boxes.push(mk_chain_plane(
+                    9.0,
+                    11.0,
+                    [11.0, 10.0, 14.0, 12.0],
+                    rot_y(-45.0),
+                ));
             }
             Some(Arc::new(BakedBlockModel {
                 boxes,
@@ -501,13 +689,23 @@ fn build_vanilla_baked_model(
         BlockShape::ChainRod { axis } => {
             // Exact Mojang chain.json: two crossed ±45° 3x16 px strips using UV [0,0,3,16] & [3,0,6,16]!
             let axis_r = match axis {
-                1 => rot_z(90.0), // X-axis horizontal chain
-                2 => rot_x(90.0), // Z-axis horizontal chain
+                1 => rot_z(90.0),                                         // X-axis horizontal chain
+                2 => rot_x(90.0),                                         // Z-axis horizontal chain
                 _ => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], // Y-axis vertical chain
             };
             let boxes = vec![
-                mk_chain_plane(0.0, 16.0, [0.0, 0.0, 3.0, 16.0], mat3_mul(axis_r, rot_y(45.0))),
-                mk_chain_plane(0.0, 16.0, [3.0, 0.0, 6.0, 16.0], mat3_mul(axis_r, rot_y(-45.0))),
+                mk_chain_plane(
+                    0.0,
+                    16.0,
+                    [0.0, 0.0, 3.0, 16.0],
+                    mat3_mul(axis_r, rot_y(45.0)),
+                ),
+                mk_chain_plane(
+                    0.0,
+                    16.0,
+                    [3.0, 0.0, 6.0, 16.0],
+                    mat3_mul(axis_r, rot_y(-45.0)),
+                ),
             ];
             Some(Arc::new(BakedBlockModel {
                 boxes,
@@ -531,17 +729,44 @@ fn build_vanilla_baked_model(
             let is_lightning = base.contains("lightning_rod");
             let raw_boxes = if is_lightning {
                 vec![
-                    mk_box([7.0, 0.0, 7.0], [9.0, 12.0, 9.0], [0.0, 4.0, 2.0, 16.0], [0.0, 0.0, 2.0, 2.0], [0.0, 0.0, 2.0, 2.0]),
-                    mk_box([6.0, 12.0, 6.0], [10.0, 16.0, 10.0], [0.0, 0.0, 4.0, 4.0], [0.0, 0.0, 4.0, 4.0], [0.0, 0.0, 4.0, 4.0]),
+                    mk_box(
+                        [7.0, 0.0, 7.0],
+                        [9.0, 12.0, 9.0],
+                        [0.0, 4.0, 2.0, 16.0],
+                        [0.0, 0.0, 2.0, 2.0],
+                        [0.0, 0.0, 2.0, 2.0],
+                    ),
+                    mk_box(
+                        [6.0, 12.0, 6.0],
+                        [10.0, 16.0, 10.0],
+                        [0.0, 0.0, 4.0, 4.0],
+                        [0.0, 0.0, 4.0, 4.0],
+                        [0.0, 0.0, 4.0, 4.0],
+                    ),
                 ]
             } else {
                 // Authentic Mojang end_rod.json
                 vec![
-                    mk_box([6.0, 0.0, 6.0], [10.0, 1.0, 10.0], [2.0, 6.0, 6.0, 7.0], [2.0, 2.0, 6.0, 6.0], [2.0, 2.0, 6.0, 6.0]),
-                    mk_box([7.0, 1.0, 7.0], [9.0, 16.0, 9.0], [0.0, 0.0, 2.0, 15.0], [0.0, 0.0, 2.0, 2.0], [0.0, 0.0, 2.0, 2.0]),
+                    mk_box(
+                        [6.0, 0.0, 6.0],
+                        [10.0, 1.0, 10.0],
+                        [2.0, 6.0, 6.0, 7.0],
+                        [2.0, 2.0, 6.0, 6.0],
+                        [2.0, 2.0, 6.0, 6.0],
+                    ),
+                    mk_box(
+                        [7.0, 1.0, 7.0],
+                        [9.0, 16.0, 9.0],
+                        [0.0, 0.0, 2.0, 15.0],
+                        [0.0, 0.0, 2.0, 2.0],
+                        [0.0, 0.0, 2.0, 2.0],
+                    ),
                 ]
             };
-            let boxes = raw_boxes.into_iter().map(|b| apply_center_rot(b, facing_r)).collect();
+            let boxes = raw_boxes
+                .into_iter()
+                .map(|b| apply_center_rot(b, facing_r))
+                .collect();
             Some(Arc::new(BakedBlockModel {
                 boxes,
                 casts_shadow: false,
@@ -553,13 +778,48 @@ fn build_vanilla_baked_model(
             // 2 dark oak wood legs + 2 stone pivot brackets + central grinding wheel, rotated for floor/wall/ceiling x N/S/W/E!
             let raw_boxes = [
                 // Left & right dark oak legs
-                mk_box_tile(dark_oak_tile, [2.0, 0.0, 6.0], [4.0, 7.0, 10.0], [0.0, 0.0, 4.0, 7.0], [0.0, 0.0, 2.0, 4.0], [0.0, 0.0, 2.0, 4.0]),
-                mk_box_tile(dark_oak_tile, [12.0, 0.0, 6.0], [14.0, 7.0, 10.0], [0.0, 0.0, 4.0, 7.0], [0.0, 0.0, 2.0, 4.0], [0.0, 0.0, 2.0, 4.0]),
+                mk_box_tile(
+                    dark_oak_tile,
+                    [2.0, 0.0, 6.0],
+                    [4.0, 7.0, 10.0],
+                    [0.0, 0.0, 4.0, 7.0],
+                    [0.0, 0.0, 2.0, 4.0],
+                    [0.0, 0.0, 2.0, 4.0],
+                ),
+                mk_box_tile(
+                    dark_oak_tile,
+                    [12.0, 0.0, 6.0],
+                    [14.0, 7.0, 10.0],
+                    [0.0, 0.0, 4.0, 7.0],
+                    [0.0, 0.0, 2.0, 4.0],
+                    [0.0, 0.0, 2.0, 4.0],
+                ),
                 // Left & right stone pivot arms supporting the axle
-                mk_box_tile(stone_tile, [2.0, 7.0, 5.0], [4.0, 13.0, 11.0], [0.0, 0.0, 6.0, 6.0], [0.0, 0.0, 2.0, 6.0], [0.0, 0.0, 2.0, 6.0]),
-                mk_box_tile(stone_tile, [12.0, 7.0, 5.0], [14.0, 13.0, 11.0], [0.0, 0.0, 6.0, 6.0], [0.0, 0.0, 2.0, 6.0], [0.0, 0.0, 2.0, 6.0]),
+                mk_box_tile(
+                    stone_tile,
+                    [2.0, 7.0, 5.0],
+                    [4.0, 13.0, 11.0],
+                    [0.0, 0.0, 6.0, 6.0],
+                    [0.0, 0.0, 2.0, 6.0],
+                    [0.0, 0.0, 2.0, 6.0],
+                ),
+                mk_box_tile(
+                    stone_tile,
+                    [12.0, 7.0, 5.0],
+                    [14.0, 13.0, 11.0],
+                    [0.0, 0.0, 6.0, 6.0],
+                    [0.0, 0.0, 2.0, 6.0],
+                    [0.0, 0.0, 2.0, 6.0],
+                ),
                 // Central round grinding wheel (8x12x12 px)
-                mk_box_tile(tile, [4.0, 4.0, 2.0], [12.0, 16.0, 14.0], [2.0, 2.0, 14.0, 14.0], [4.0, 2.0, 12.0, 14.0], [4.0, 2.0, 12.0, 14.0]),
+                mk_box_tile(
+                    tile,
+                    [4.0, 4.0, 2.0],
+                    [12.0, 16.0, 14.0],
+                    [2.0, 2.0, 14.0, 14.0],
+                    [4.0, 2.0, 12.0, 14.0],
+                    [4.0, 2.0, 12.0, 14.0],
+                ),
             ];
             let rx = match face {
                 1 => rot_x(-90.0), // wall-mounted: base legs attach flush to back wall, wheel projects outward!
@@ -576,7 +836,13 @@ fn build_vanilla_baked_model(
             let need_rot = face != 0 || facing != 0;
             let boxes = raw_boxes
                 .into_iter()
-                .map(|b| if need_rot { apply_center_rot(b, rot) } else { b })
+                .map(|b| {
+                    if need_rot {
+                        apply_center_rot(b, rot)
+                    } else {
+                        b
+                    }
+                })
                 .collect();
             Some(Arc::new(BakedBlockModel {
                 boxes,
@@ -698,9 +964,30 @@ fn build_vanilla_baked_model(
             if base == "brewing_stand" {
                 let mut boxes = Vec::with_capacity(7);
                 // 1) Three 2px-tall cobblestone pedestal feet (exact Mojang brewing_stand.json footprint)
-                boxes.push(mk_box_tile(cobble_tile, [9.0, 0.0, 5.0], [15.0, 2.0, 11.0], [0.0, 14.0, 6.0, 16.0], [9.0, 5.0, 15.0, 11.0], [9.0, 5.0, 15.0, 11.0]));
-                boxes.push(mk_box_tile(cobble_tile, [2.0, 0.0, 1.0], [8.0, 2.0, 7.0], [0.0, 14.0, 6.0, 16.0], [2.0, 1.0, 8.0, 7.0], [2.0, 1.0, 8.0, 7.0]));
-                boxes.push(mk_box_tile(cobble_tile, [2.0, 0.0, 9.0], [8.0, 2.0, 15.0], [0.0, 14.0, 6.0, 16.0], [2.0, 9.0, 8.0, 15.0], [2.0, 9.0, 8.0, 15.0]));
+                boxes.push(mk_box_tile(
+                    cobble_tile,
+                    [9.0, 0.0, 5.0],
+                    [15.0, 2.0, 11.0],
+                    [0.0, 14.0, 6.0, 16.0],
+                    [9.0, 5.0, 15.0, 11.0],
+                    [9.0, 5.0, 15.0, 11.0],
+                ));
+                boxes.push(mk_box_tile(
+                    cobble_tile,
+                    [2.0, 0.0, 1.0],
+                    [8.0, 2.0, 7.0],
+                    [0.0, 14.0, 6.0, 16.0],
+                    [2.0, 1.0, 8.0, 7.0],
+                    [2.0, 1.0, 8.0, 7.0],
+                ));
+                boxes.push(mk_box_tile(
+                    cobble_tile,
+                    [2.0, 0.0, 9.0],
+                    [8.0, 2.0, 15.0],
+                    [0.0, 14.0, 6.0, 16.0],
+                    [2.0, 9.0, 8.0, 15.0],
+                    [2.0, 9.0, 8.0, 15.0],
+                ));
                 // 2) Central vertical blaze rod (2x14x2 px) sampling exact center blaze rod strip [7,2,9,16]
                 boxes.push(mk_box(
                     [7.0, 0.0, 7.0],
@@ -754,7 +1041,12 @@ fn build_vanilla_baked_model(
                     1 => &[(8.0, 8.0, 6.0)],
                     2 => &[(6.0, 8.0, 6.0), (10.0, 7.0, 5.0)],
                     3 => &[(6.0, 7.0, 6.0), (10.0, 7.0, 5.0), (8.0, 10.0, 3.5)],
-                    _ => &[(6.0, 6.0, 6.0), (10.0, 6.0, 5.0), (6.0, 10.0, 4.0), (10.0, 10.0, 6.5)],
+                    _ => &[
+                        (6.0, 6.0, 6.0),
+                        (10.0, 6.0, 5.0),
+                        (6.0, 10.0, 4.0),
+                        (10.0, 10.0, 6.5),
+                    ],
                 };
                 let mut boxes = Vec::with_capacity(specs.len() * 2);
                 for &(cx, cz, h_px) in specs {
@@ -829,8 +1121,21 @@ fn build_vanilla_baked_model(
 
             if base == "lever" {
                 let mut boxes = Vec::with_capacity(2);
-                boxes.push(mk_box_tile(cobble_tile, [5.0, 0.0, 4.0], [11.0, 3.0, 12.0], [0.0, 13.0, 8.0, 16.0], [5.0, 4.0, 11.0, 12.0], [5.0, 4.0, 11.0, 12.0]));
-                let stick = mk_box([7.0, 1.0, 7.0], [9.0, 11.0, 9.0], [7.0, 6.0, 9.0, 16.0], [7.0, 6.0, 9.0, 8.0], [7.0, 14.0, 9.0, 16.0]);
+                boxes.push(mk_box_tile(
+                    cobble_tile,
+                    [5.0, 0.0, 4.0],
+                    [11.0, 3.0, 12.0],
+                    [0.0, 13.0, 8.0, 16.0],
+                    [5.0, 4.0, 11.0, 12.0],
+                    [5.0, 4.0, 11.0, 12.0],
+                ));
+                let stick = mk_box(
+                    [7.0, 1.0, 7.0],
+                    [9.0, 11.0, 9.0],
+                    [7.0, 6.0, 9.0, 16.0],
+                    [7.0, 6.0, 9.0, 8.0],
+                    [7.0, 14.0, 9.0, 16.0],
+                );
                 let powered = matches!(extract_prop(full_spec, "powered"), Some("true"));
                 let tilt = if powered { rot_x(-35.0) } else { rot_x(35.0) };
                 boxes.push(apply_center_rot(stick, tilt));
@@ -847,7 +1152,11 @@ fn build_vanilla_baked_model(
                 if !b.has_rot {
                     apply_center_rot(b, r)
                 } else {
-                    let dt = [b.trans[0] - pivot[0], b.trans[1] - pivot[1], b.trans[2] - pivot[2]];
+                    let dt = [
+                        b.trans[0] - pivot[0],
+                        b.trans[1] - pivot[1],
+                        b.trans[2] - pivot[2],
+                    ];
                     let rdt = mat3_vec(r, dt);
                     b.rot = mat3_mul(r, b.rot);
                     b.trans = [rdt[0] + pivot[0], rdt[1] + pivot[1], rdt[2] + pivot[2]];
@@ -982,39 +1291,135 @@ fn build_vanilla_baked_model(
                 match pose {
                     "sitting" => {
                         // Seated legs extended forward toward +Z, arms resting down
-                        boxes.push(mk_box([4.6, 0.0, 8.8], [7.4, 2.8, 13.8], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
-                        boxes.push(mk_box([8.6, 0.0, 8.8], [11.4, 2.8, 13.8], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
-                        boxes.push(mk_box([2.2, 2.0, 6.5], [4.4, 7.6, 9.5], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
-                        boxes.push(mk_box([11.6, 2.0, 6.5], [13.8, 7.6, 9.5], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
+                        boxes.push(mk_box(
+                            [4.6, 0.0, 8.8],
+                            [7.4, 2.8, 13.8],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        ));
+                        boxes.push(mk_box(
+                            [8.6, 0.0, 8.8],
+                            [11.4, 2.8, 13.8],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        ));
+                        boxes.push(mk_box(
+                            [2.2, 2.0, 6.5],
+                            [4.4, 7.6, 9.5],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        ));
+                        boxes.push(mk_box(
+                            [11.6, 2.0, 6.5],
+                            [13.8, 7.6, 9.5],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        ));
                     }
                     "star" => {
                         // Arms & legs spread wide in cheerful star pose
-                        let l_arm = mk_box([1.8, 5.5, 6.6], [4.2, 11.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
-                        let r_arm = mk_box([11.8, 5.5, 6.6], [14.2, 11.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        let l_arm = mk_box(
+                            [1.8, 5.5, 6.6],
+                            [4.2, 11.2, 9.4],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        );
+                        let r_arm = mk_box(
+                            [11.8, 5.5, 6.6],
+                            [14.2, 11.2, 9.4],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        );
                         boxes.push(apply_center_rot(l_arm, rot_z(-42.0)));
                         boxes.push(apply_center_rot(r_arm, rot_z(42.0)));
-                        let l_leg = mk_box([4.2, 0.2, 6.4], [7.0, 4.2, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
-                        let r_leg = mk_box([9.0, 0.2, 6.4], [11.8, 4.2, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        let l_leg = mk_box(
+                            [4.2, 0.2, 6.4],
+                            [7.0, 4.2, 9.6],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        );
+                        let r_leg = mk_box(
+                            [9.0, 0.2, 6.4],
+                            [11.8, 4.2, 9.6],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        );
                         boxes.push(apply_center_rot(l_leg, rot_z(-18.0)));
                         boxes.push(apply_center_rot(r_leg, rot_z(18.0)));
                     }
                     "running" => {
                         // Mid-stride running pose: opposite arm/leg swing along Z
-                        let l_arm = mk_box([2.2, 3.6, 6.6], [4.4, 9.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
-                        let r_arm = mk_box([11.6, 3.6, 6.6], [13.8, 9.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        let l_arm = mk_box(
+                            [2.2, 3.6, 6.6],
+                            [4.4, 9.2, 9.4],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        );
+                        let r_arm = mk_box(
+                            [11.6, 3.6, 6.6],
+                            [13.8, 9.2, 9.4],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        );
                         boxes.push(apply_center_rot(l_arm, rot_x(-30.0)));
                         boxes.push(apply_center_rot(r_arm, rot_x(30.0)));
-                        let l_leg = mk_box([4.6, 0.2, 6.4], [7.4, 4.2, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
-                        let r_leg = mk_box([8.6, 0.2, 6.4], [11.4, 4.2, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        let l_leg = mk_box(
+                            [4.6, 0.2, 6.4],
+                            [7.4, 4.2, 9.6],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        );
+                        let r_leg = mk_box(
+                            [8.6, 0.2, 6.4],
+                            [11.4, 4.2, 9.6],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        );
                         boxes.push(apply_center_rot(l_leg, rot_x(26.0)));
                         boxes.push(apply_center_rot(r_leg, rot_x(-26.0)));
                     }
                     _ => {
                         // Standing pose
-                        boxes.push(mk_box([4.6, 0.0, 6.4], [7.4, 4.0, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
-                        boxes.push(mk_box([8.6, 0.0, 6.4], [11.4, 4.0, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
-                        boxes.push(mk_box([2.2, 3.2, 6.6], [4.4, 9.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
-                        boxes.push(mk_box([11.6, 3.2, 6.6], [13.8, 9.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
+                        boxes.push(mk_box(
+                            [4.6, 0.0, 6.4],
+                            [7.4, 4.0, 9.6],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        ));
+                        boxes.push(mk_box(
+                            [8.6, 0.0, 6.4],
+                            [11.4, 4.0, 9.6],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        ));
+                        boxes.push(mk_box(
+                            [2.2, 3.2, 6.6],
+                            [4.4, 9.2, 9.4],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        ));
+                        boxes.push(mk_box(
+                            [11.6, 3.2, 6.6],
+                            [13.8, 9.2, 9.4],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                            [2.0, 2.0, 14.0, 14.0],
+                        ));
                     }
                 }
                 let rot_deg = match extract_prop(full_spec, "facing") {
@@ -1025,7 +1430,10 @@ fn build_vanilla_baked_model(
                 };
                 if rot_deg != 0.0 {
                     let r = rot_y(rot_deg);
-                    boxes = boxes.into_iter().map(|b| compose_center_rot(b, r)).collect();
+                    boxes = boxes
+                        .into_iter()
+                        .map(|b| compose_center_rot(b, r))
+                        .collect();
                 }
                 return Some(Arc::new(BakedBlockModel {
                     boxes,
@@ -1079,8 +1487,17 @@ fn build_vanilla_baked_model(
                 let specs: &[(f32, f32, f32, f32, f32)] = match count {
                     1 => &[(6.0, 6.0, 10.0, 10.0, 6.5)],
                     2 => &[(3.0, 7.0, 7.0, 11.0, 6.5), (9.0, 5.0, 13.0, 9.0, 5.5)],
-                    3 => &[(2.0, 8.0, 6.0, 12.0, 6.5), (7.0, 3.0, 11.0, 7.0, 5.5), (10.0, 9.0, 14.0, 13.0, 6.0)],
-                    _ => &[(2.0, 2.0, 6.0, 6.0, 6.5), (9.0, 2.0, 13.0, 6.0, 5.5), (2.0, 9.0, 6.0, 13.0, 6.0), (9.0, 9.0, 13.0, 13.0, 5.0)],
+                    3 => &[
+                        (2.0, 8.0, 6.0, 12.0, 6.5),
+                        (7.0, 3.0, 11.0, 7.0, 5.5),
+                        (10.0, 9.0, 14.0, 13.0, 6.0),
+                    ],
+                    _ => &[
+                        (2.0, 2.0, 6.0, 6.0, 6.5),
+                        (9.0, 2.0, 13.0, 6.0, 5.5),
+                        (2.0, 9.0, 6.0, 13.0, 6.0),
+                        (9.0, 9.0, 13.0, 13.0, 5.0),
+                    ],
                 };
                 let mut boxes = Vec::with_capacity(specs.len() * 2);
                 for &(x0, z0, x1, z1, h) in specs {
@@ -1117,8 +1534,16 @@ pub fn block_tint_kind(base: &str, face_slot: u8) -> u8 {
     if (base == "grass_block" && face_slot == 0)
         || matches!(
             base,
-            "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern"
-            | "bush" | "sugar_cane" | "vine" | "lily_pad" | "potted_fern"
+            "grass"
+                | "short_grass"
+                | "tall_grass"
+                | "fern"
+                | "large_fern"
+                | "bush"
+                | "sugar_cane"
+                | "vine"
+                | "lily_pad"
+                | "potted_fern"
         )
     {
         1
@@ -1145,8 +1570,10 @@ pub fn block_tint_kind(base: &str, face_slot: u8) -> u8 {
 pub fn camera_tint_code(base: &str) -> u8 {
     match base {
         "grass_block" => 1,
-        "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "bush" | "sugar_cane" | "vine" | "lily_pad" | "potted_fern" => 2,
-        "oak_leaves" | "jungle_leaves" | "acacia_leaves" | "dark_oak_leaves" | "mangrove_leaves" => 3,
+        "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "bush" | "sugar_cane"
+        | "vine" | "lily_pad" | "potted_fern" => 2,
+        "oak_leaves" | "jungle_leaves" | "acacia_leaves" | "dark_oak_leaves"
+        | "mangrove_leaves" => 3,
         "spruce_leaves" => 4,
         "birch_leaves" => 5,
         _ => 0,
@@ -1162,13 +1589,23 @@ pub fn biome_tint_code(biome_name: &str, tint_kind: u8) -> u8 {
     let b = biome_name.strip_prefix("minecraft:").unwrap_or(biome_name);
     if b.contains("cherry") || b.contains("jungle") || b.contains("lush") {
         2 // vivid spring/tropical emerald
-    } else if b.contains("snow") || b.contains("taiga") || b.contains("jagged") || b.contains("frozen") || b.contains("grove") || b.contains("windswept") {
+    } else if b.contains("snow")
+        || b.contains("taiga")
+        || b.contains("jagged")
+        || b.contains("frozen")
+        || b.contains("grove")
+        || b.contains("windswept")
+    {
         3 // cool alpine pine teal
     } else if b.contains("desert") || b.contains("badlands") || b.contains("savanna") {
         4 // warm dry ochre-olive
     } else if b.contains("swamp") || b.contains("mangrove") {
         5 // dark moody marsh moss
-    } else if b.contains("pale") || b.contains("basalt") || b.contains("stony") || b.contains("void") {
+    } else if b.contains("pale")
+        || b.contains("basalt")
+        || b.contains("stony")
+        || b.contains("void")
+    {
         6 // cool desaturated ash-green
     } else {
         1 // classic lush meadow / plains / forest green
@@ -1245,7 +1682,11 @@ pub fn build_sub_boxes_ex(
             out[0] = [0.0, 0.5, 0.0, 1.0, 1.0, 1.0];
             n = 1;
         }
-        BlockShape::Stair { facing, top, shape_kind } => {
+        BlockShape::Stair {
+            facing,
+            top,
+            shape_kind,
+        } => {
             let (by0, by1, sy0, sy1) = if top {
                 (0.5, 1.0, 0.0, 0.5)
             } else {
@@ -1265,24 +1706,44 @@ pub fn build_sub_boxes_ex(
             match shape_kind {
                 1 => {
                     // outer_left
-                    out[1] = match facing { 0 => nw, 1 => se, 2 => sw, _ => ne };
+                    out[1] = match facing {
+                        0 => nw,
+                        1 => se,
+                        2 => sw,
+                        _ => ne,
+                    };
                     n = 2;
                 }
                 2 => {
                     // outer_right
-                    out[1] = match facing { 0 => ne, 1 => sw, 2 => nw, _ => se };
+                    out[1] = match facing {
+                        0 => ne,
+                        1 => sw,
+                        2 => nw,
+                        _ => se,
+                    };
                     n = 2;
                 }
                 3 => {
                     // inner_left
                     out[1] = straight;
-                    out[2] = match facing { 0 => sw, 1 => ne, 2 => se, _ => nw };
+                    out[2] = match facing {
+                        0 => sw,
+                        1 => ne,
+                        2 => se,
+                        _ => nw,
+                    };
                     n = 3;
                 }
                 4 => {
                     // inner_right
                     out[1] = straight;
-                    out[2] = match facing { 0 => se, 1 => nw, 2 => ne, _ => sw };
+                    out[2] = match facing {
+                        0 => se,
+                        1 => nw,
+                        2 => ne,
+                        _ => sw,
+                    };
                     n = 3;
                 }
                 _ => {
@@ -1302,19 +1763,43 @@ pub fn build_sub_boxes_ex(
             } else {
                 out[n] = [0.25, 0.0, 0.25, 0.75, 1.0, 0.75];
                 n += 1;
-                if conn_xn { out[n] = [0.0, 0.0, 0.3125, 0.25, wy1, 0.6875]; n += 1; }
-                if conn_xp { out[n] = [0.75, 0.0, 0.3125, 1.0, wy1, 0.6875]; n += 1; }
-                if conn_zn { out[n] = [0.3125, 0.0, 0.0, 0.6875, wy1, 0.25]; n += 1; }
-                if conn_zp { out[n] = [0.3125, 0.0, 0.75, 0.6875, wy1, 1.0]; n += 1; }
+                if conn_xn {
+                    out[n] = [0.0, 0.0, 0.3125, 0.25, wy1, 0.6875];
+                    n += 1;
+                }
+                if conn_xp {
+                    out[n] = [0.75, 0.0, 0.3125, 1.0, wy1, 0.6875];
+                    n += 1;
+                }
+                if conn_zn {
+                    out[n] = [0.3125, 0.0, 0.0, 0.6875, wy1, 0.25];
+                    n += 1;
+                }
+                if conn_zp {
+                    out[n] = [0.3125, 0.0, 0.75, 0.6875, wy1, 1.0];
+                    n += 1;
+                }
             }
         }
         BlockShape::FencePost => {
             out[n] = [0.375, 0.0, 0.375, 0.625, 1.0, 0.625];
             n += 1;
-            if conn_xn { out[n] = [0.0, 0.50, 0.4375, 0.375, 0.875, 0.5625]; n += 1; }
-            if conn_xp { out[n] = [0.625, 0.50, 0.4375, 1.0, 0.875, 0.5625]; n += 1; }
-            if conn_zn { out[n] = [0.4375, 0.50, 0.0, 0.5625, 0.875, 0.375]; n += 1; }
-            if conn_zp { out[n] = [0.4375, 0.50, 0.625, 0.5625, 0.875, 1.0]; n += 1; }
+            if conn_xn {
+                out[n] = [0.0, 0.50, 0.4375, 0.375, 0.875, 0.5625];
+                n += 1;
+            }
+            if conn_xp {
+                out[n] = [0.625, 0.50, 0.4375, 1.0, 0.875, 0.5625];
+                n += 1;
+            }
+            if conn_zn {
+                out[n] = [0.4375, 0.50, 0.0, 0.5625, 0.875, 0.375];
+                n += 1;
+            }
+            if conn_zp {
+                out[n] = [0.4375, 0.50, 0.625, 0.5625, 0.875, 1.0];
+                n += 1;
+            }
         }
         BlockShape::FenceGate { facing, open } => {
             let along_x = facing == 0 || facing == 1;
@@ -1339,14 +1824,30 @@ pub fn build_sub_boxes_ex(
         BlockShape::PaneThin => {
             out[n] = [0.4375, 0.0, 0.4375, 0.5625, 1.0, 0.5625];
             n += 1;
-            if conn_xn { out[n] = [0.0, 0.0, 0.4375, 0.4375, 1.0, 0.5625]; n += 1; }
-            if conn_xp { out[n] = [0.5625, 0.0, 0.4375, 1.0, 1.0, 0.5625]; n += 1; }
-            if conn_zn { out[n] = [0.4375, 0.0, 0.0, 0.5625, 1.0, 0.4375]; n += 1; }
-            if conn_zp { out[n] = [0.4375, 0.0, 0.5625, 0.5625, 1.0, 1.0]; n += 1; }
+            if conn_xn {
+                out[n] = [0.0, 0.0, 0.4375, 0.4375, 1.0, 0.5625];
+                n += 1;
+            }
+            if conn_xp {
+                out[n] = [0.5625, 0.0, 0.4375, 1.0, 1.0, 0.5625];
+                n += 1;
+            }
+            if conn_zn {
+                out[n] = [0.4375, 0.0, 0.0, 0.5625, 1.0, 0.4375];
+                n += 1;
+            }
+            if conn_zp {
+                out[n] = [0.4375, 0.0, 0.5625, 0.5625, 1.0, 1.0];
+                n += 1;
+            }
         }
         BlockShape::Trapdoor { facing, top, open } => {
             out[0] = if !open {
-                if top { [0.0, 0.8125, 0.0, 1.0, 1.0, 1.0] } else { [0.0, 0.0, 0.0, 1.0, 0.1875, 1.0] }
+                if top {
+                    [0.0, 0.8125, 0.0, 1.0, 1.0, 1.0]
+                } else {
+                    [0.0, 0.0, 0.0, 1.0, 0.1875, 1.0]
+                }
             } else {
                 match facing {
                     0 => [0.0, 0.0, 0.8125, 1.0, 1.0, 1.0],
@@ -1588,7 +2089,14 @@ pub struct ModBlockVisual {
     pub model_def: Option<Arc<crate::mod_models::ModBlockModelDef>>,
 }
 
-pub type BlockSpecInspection = (String, String, bool, bool, bool, Option<BTreeMap<String, Vec<String>>>);
+pub type BlockSpecInspection = (
+    String,
+    String,
+    bool,
+    bool,
+    bool,
+    Option<BTreeMap<String, Vec<String>>>,
+);
 pub type CatalogColorEntry = (String, u16, u16, [u8; 3], bool, bool, bool);
 
 #[derive(Clone)]
@@ -1614,7 +2122,8 @@ impl Palette {
     }
 
     pub fn load_with_auto_mc_jar(assets_dir: &Path, allow_auto_mc_jar: bool) -> Self {
-        let loaded = crate::base_atlas::load_or_synthesize_base_atlas_ex(assets_dir, allow_auto_mc_jar);
+        let loaded =
+            crate::base_atlas::load_or_synthesize_base_atlas_ex(assets_dir, allow_auto_mc_jar);
         Self::from_loaded_atlas(loaded)
     }
 
@@ -1705,7 +2214,10 @@ impl Palette {
             ("cracked_stone_brick_wall", "stone_brick_wall"),
             ("cracked_deepslate_brick_wall", "deepslate_brick_wall"),
             ("cracked_deepslate_tile_wall", "deepslate_tile_wall"),
-            ("cracked_polished_blackstone_brick_wall", "polished_blackstone_brick_wall"),
+            (
+                "cracked_polished_blackstone_brick_wall",
+                "polished_blackstone_brick_wall",
+            ),
             ("cracked_nether_brick_wall", "nether_brick_wall"),
             // Non-existent vanilla MC 1.21.11 stairs/slabs -> closest authentic vanilla variant!
             ("smooth_stone_stairs", "stone_stairs"),
@@ -1715,8 +2227,14 @@ impl Palette {
             ("cracked_deepslate_brick_slab", "deepslate_brick_slab"),
             ("cracked_deepslate_tile_stairs", "deepslate_tile_stairs"),
             ("cracked_deepslate_tile_slab", "deepslate_tile_slab"),
-            ("cracked_polished_blackstone_brick_stairs", "polished_blackstone_brick_stairs"),
-            ("cracked_polished_blackstone_brick_slab", "polished_blackstone_brick_slab"),
+            (
+                "cracked_polished_blackstone_brick_stairs",
+                "polished_blackstone_brick_stairs",
+            ),
+            (
+                "cracked_polished_blackstone_brick_slab",
+                "polished_blackstone_brick_slab",
+            ),
             ("cut_sandstone_stairs", "sandstone_stairs"),
             ("cut_red_sandstone_stairs", "red_sandstone_stairs"),
             ("quartz_brick_stairs", "quartz_stairs"),
@@ -1800,15 +2318,24 @@ impl Palette {
 
     fn fallback_valid_mc_block(&self, base_clean: &str) -> String {
         // 1. Try stripping common modifier prefixes (e.g. polished_andesite_wall -> andesite_wall)
-        for prefix in ["polished_", "smooth_", "cracked_", "chiseled_", "cut_", "mossy_", "waxed_"] {
+        for prefix in [
+            "polished_",
+            "smooth_",
+            "cracked_",
+            "chiseled_",
+            "cut_",
+            "mossy_",
+            "waxed_",
+        ] {
             if let Some(rest) = base_clean.strip_prefix(prefix) {
                 if self.is_valid_mc_block(rest) {
                     return rest.to_string();
                 }
                 if let Some(al) = self.aliases.get(rest)
-                    && self.is_valid_mc_block(al) {
-                        return al.clone();
-                    }
+                    && self.is_valid_mc_block(al)
+                {
+                    return al.clone();
+                }
             }
         }
         // 2. Simple plural / _block / _planks forms (only when valid in official MC 1.21.11!)
@@ -1832,7 +2359,11 @@ impl Palette {
             if self.is_valid_mc_block(&as_bwall) {
                 return as_bwall;
             }
-            return if stem.contains("diorite") || stem.contains("quartz") || stem.contains("calcite") || stem.contains("white") {
+            return if stem.contains("diorite")
+                || stem.contains("quartz")
+                || stem.contains("calcite")
+                || stem.contains("white")
+            {
                 "diorite_wall".to_string()
             } else if stem.contains("granite") || stem.contains("red_sand") {
                 "granite_wall".to_string()
@@ -1840,11 +2371,18 @@ impl Palette {
                 "sandstone_wall".to_string()
             } else if stem.contains("deepslate") || stem.contains("basalt") {
                 "polished_deepslate_wall".to_string()
-            } else if stem.contains("blackstone") || stem.contains("obsidian") || stem.contains("dark") {
+            } else if stem.contains("blackstone")
+                || stem.contains("obsidian")
+                || stem.contains("dark")
+            {
                 "blackstone_wall".to_string()
-            } else if stem.contains("copper") || stem.contains("prismarine") || stem.contains("cyan") {
+            } else if stem.contains("copper")
+                || stem.contains("prismarine")
+                || stem.contains("cyan")
+            {
                 "prismarine_wall".to_string()
-            } else if stem.contains("brick") || stem.contains("terracotta") || stem.contains("red") {
+            } else if stem.contains("brick") || stem.contains("terracotta") || stem.contains("red")
+            {
                 "brick_wall".to_string()
             } else if stem.contains("tuff") {
                 "tuff_wall".to_string()
@@ -1875,7 +2413,16 @@ impl Palette {
         if let Some(stem) = base_clean.strip_suffix("_door") {
             return if stem.contains("copper") {
                 "copper_door".to_string()
-            } else if stem.contains("stone") || stem.contains("andesite") || stem.contains("diorite") || stem.contains("granite") || stem.contains("deepslate") || stem.contains("blackstone") || stem.contains("brick") || stem.contains("quartz") || stem.contains("tuff") {
+            } else if stem.contains("stone")
+                || stem.contains("andesite")
+                || stem.contains("diorite")
+                || stem.contains("granite")
+                || stem.contains("deepslate")
+                || stem.contains("blackstone")
+                || stem.contains("brick")
+                || stem.contains("quartz")
+                || stem.contains("tuff")
+            {
                 "iron_door".to_string()
             } else {
                 "dark_oak_door".to_string()
@@ -1884,7 +2431,16 @@ impl Palette {
         if let Some(stem) = base_clean.strip_suffix("_trapdoor") {
             return if stem.contains("copper") {
                 "copper_trapdoor".to_string()
-            } else if stem.contains("stone") || stem.contains("andesite") || stem.contains("diorite") || stem.contains("granite") || stem.contains("deepslate") || stem.contains("blackstone") || stem.contains("brick") || stem.contains("quartz") || stem.contains("tuff") {
+            } else if stem.contains("stone")
+                || stem.contains("andesite")
+                || stem.contains("diorite")
+                || stem.contains("granite")
+                || stem.contains("deepslate")
+                || stem.contains("blackstone")
+                || stem.contains("brick")
+                || stem.contains("quartz")
+                || stem.contains("tuff")
+            {
                 "iron_trapdoor".to_string()
             } else {
                 "spruce_trapdoor".to_string()
@@ -1907,11 +2463,16 @@ impl Palette {
     /// and automatically substitutes newer vanilla blocks when targeting older MC versions!
     /// Any unmapped vanilla block or dropped incompatible property emits an explicit `[Ouranix WARN]`
     /// instead of silently discarding state.
-    pub fn normalize_spec_for(&self, raw: &str, target_ver: crate::mc_version::McVersion) -> (String, String) {
+    pub fn normalize_spec_for(
+        &self,
+        raw: &str,
+        target_ver: crate::mc_version::McVersion,
+    ) -> (String, String) {
         let (full, base, warnings) = self.normalize_spec_for_with_warnings(raw, target_ver);
         if !warnings.is_empty() {
-            static WARNED_SPECS: std::sync::OnceLock<parking_lot::Mutex<HashSet<(String, &'static str)>>> =
-                std::sync::OnceLock::new();
+            static WARNED_SPECS: std::sync::OnceLock<
+                parking_lot::Mutex<HashSet<(String, &'static str)>>,
+            > = std::sync::OnceLock::new();
             let cache = WARNED_SPECS.get_or_init(|| parking_lot::Mutex::new(HashSet::new()));
             let key = (raw.trim().to_lowercase(), target_ver.as_str());
             let mut g = cache.lock();
@@ -2005,13 +2566,14 @@ impl Palette {
         // 3. Keep blockstate properties ONLY when compatible with the final resolved block!
         if resolved_canonical.ends_with("_shelf") && resolved == "chiseled_bookshelf" {
             if let Some(p) = props_part
-                && let Some(facing) = extract_prop(p, "facing") {
-                    return (
-                        format!("minecraft:chiseled_bookshelf[facing={}]", facing),
-                        resolved,
-                        warnings,
-                    );
-                }
+                && let Some(facing) = extract_prop(p, "facing")
+            {
+                return (
+                    format!("minecraft:chiseled_bookshelf[facing={}]", facing),
+                    resolved,
+                    warnings,
+                );
+            }
             if let Some(p) = props_part {
                 warnings.push(format!(
                     "WARN: dropped shelf properties '{}' when adapting '{}' -> '{}' for MC {}",
@@ -2021,7 +2583,11 @@ impl Palette {
                     target_ver.as_str()
                 ));
             }
-            return ("minecraft:chiseled_bookshelf".to_string(), resolved, warnings);
+            return (
+                "minecraft:chiseled_bookshelf".to_string(),
+                resolved,
+                warnings,
+            );
         }
 
         let keep_props = match props_part {
@@ -2050,7 +2616,9 @@ impl Palette {
 
         // Canonicalize common LLM slab typo: `*_slab[half=top|bottom|double]` -> valid MC Java `type=top|bottom|double`!
         let fixed_props: Option<String> = match (props_part, keep_props) {
-            (Some(p), true) if resolved.ends_with("_slab") && p.contains("half=") && !p.contains("type=") => {
+            (Some(p), true)
+                if resolved.ends_with("_slab") && p.contains("half=") && !p.contains("type=") =>
+            {
                 Some(p.replace("half=", "type="))
             }
             (Some(p), true) => Some(p.to_string()),
@@ -2118,8 +2686,14 @@ impl Palette {
             }
             "carpet" => BlockShape::Carpet,
             "torch" => BlockShape::Torch,
-            "sign" => BlockShape::Sign { wall: false, facing: parse_facing(full_spec) },
-            "banner" => BlockShape::Banner { wall: false, facing: parse_facing(full_spec) },
+            "sign" => BlockShape::Sign {
+                wall: false,
+                facing: parse_facing(full_spec),
+            },
+            "banner" => BlockShape::Banner {
+                wall: false,
+                facing: parse_facing(full_spec),
+            },
             "bed" => BlockShape::Bed,
             "cross_plant" => BlockShape::CrossPlant,
             _ => BlockShape::FullCube,
@@ -2133,7 +2707,10 @@ impl Palette {
         self.tile_px = reg.tile_px;
         self.atlas_px = reg.atlas_px;
         self.atlas_rgba = Arc::clone(&reg.atlas_rgba);
-        let rp_rgb = reg.active_resource_pack.as_ref().map(|rp| &rp.rgb_overrides);
+        let rp_rgb = reg
+            .active_resource_pack
+            .as_ref()
+            .map(|rp| &rp.rgb_overrides);
         self.mod_blocks.clear();
         for (k, mb) in &reg.blocks {
             self.mod_blocks.insert(
@@ -2177,36 +2754,37 @@ impl Palette {
                 let short = block_key.strip_prefix("minecraft:").unwrap_or(block_key);
                 if matches!(short, "player_head" | "player_wall_head")
                     && let Some(hid) = extract_prop(&vis.full_spec, "ouranix_head")
-                        && let Some(ch) = self.custom_heads.get(hid) {
-                            let is_wall = short.contains("_wall_");
-                            let rotation = extract_prop(&vis.full_spec, "rotation")
-                                .and_then(|s| s.parse::<u8>().ok())
-                                .unwrap_or(0)
-                                & 15;
-                            let wall_facing = match extract_prop(&vis.full_spec, "facing") {
-                                Some("south") => 1,
-                                Some("east") => 2,
-                                Some("west") => 3,
-                                _ => 0,
-                            };
-                            vis.top_tile = ch.face_tiles[crate::custom_heads::HEAD_TOP];
-                            vis.side_tile = ch.face_tiles[crate::custom_heads::HEAD_FRONT];
-                            vis.bottom_tile = ch.face_tiles[crate::custom_heads::HEAD_BOTTOM];
-                            vis.rgb = ch.avg_rgb;
-                            vis.transparent = false;
-                            vis.emissive = ch.emissive;
-                            vis.is_full_cube = false;
-                            vis.baked_model = Some(crate::custom_heads::build_custom_head_baked_model(
-                                is_wall,
-                                rotation,
-                                wall_facing,
-                                ch.face_tiles,
-                                ch.hat_tiles,
-                                ch.hat_masks,
-                            ));
-                            refreshed_any = true;
-                            continue;
-                        }
+                    && let Some(ch) = self.custom_heads.get(hid)
+                {
+                    let is_wall = short.contains("_wall_");
+                    let rotation = extract_prop(&vis.full_spec, "rotation")
+                        .and_then(|s| s.parse::<u8>().ok())
+                        .unwrap_or(0)
+                        & 15;
+                    let wall_facing = match extract_prop(&vis.full_spec, "facing") {
+                        Some("south") => 1,
+                        Some("east") => 2,
+                        Some("west") => 3,
+                        _ => 0,
+                    };
+                    vis.top_tile = ch.face_tiles[crate::custom_heads::HEAD_TOP];
+                    vis.side_tile = ch.face_tiles[crate::custom_heads::HEAD_FRONT];
+                    vis.bottom_tile = ch.face_tiles[crate::custom_heads::HEAD_BOTTOM];
+                    vis.rgb = ch.avg_rgb;
+                    vis.transparent = false;
+                    vis.emissive = ch.emissive;
+                    vis.is_full_cube = false;
+                    vis.baked_model = Some(crate::custom_heads::build_custom_head_baked_model(
+                        is_wall,
+                        rotation,
+                        wall_facing,
+                        ch.face_tiles,
+                        ch.hat_tiles,
+                        ch.hat_masks,
+                    ));
+                    refreshed_any = true;
+                    continue;
+                }
                 if let Some(ov_rgb) = rp_rgb.and_then(|m| m.get(short)) {
                     vis.rgb = *ov_rgb;
                 } else if let Some(mb) = self.meta_blocks.get(short) {
@@ -2214,12 +2792,21 @@ impl Palette {
                 }
             } else {
                 if let Some(mb) = self.mod_blocks.get(block_key) {
-                    let shape = Self::classify_mod_shape(&mb.shape_hint, &vis.base_name, &vis.full_spec);
+                    let shape =
+                        Self::classify_mod_shape(&mb.shape_hint, &vis.base_name, &vis.full_spec);
                     let transparent = mb.transparent && !matches!(shape, BlockShape::CrossPlant);
                     let baked = mb
                         .model_def
                         .as_ref()
-                        .and_then(|d| d.bake_for_spec(&vis.full_spec, &mb.properties, transparent, mb.emissive, mb.has_cutout))
+                        .and_then(|d| {
+                            d.bake_for_spec(
+                                &vis.full_spec,
+                                &mb.properties,
+                                transparent,
+                                mb.emissive,
+                                mb.has_cutout,
+                            )
+                        })
                         .map(Arc::new);
                     let is_full = match &baked {
                         Some(bm) => bm.is_opaque_full_cube,
@@ -2238,7 +2825,11 @@ impl Palette {
                 } else {
                     // Mod was removed or unloaded: reset stale tile indices & custom models to safe vanilla fallback!
                     let (ft, frgb) = fallback_tile;
-                    if vis.top_tile != ft || vis.side_tile != ft || vis.bottom_tile != ft || vis.baked_model.is_some() {
+                    if vis.top_tile != ft
+                        || vis.side_tile != ft
+                        || vis.bottom_tile != ft
+                        || vis.baked_model.is_some()
+                    {
                         vis.top_tile = ft;
                         vis.side_tile = ft;
                         vis.bottom_tile = ft;
@@ -2260,7 +2851,9 @@ impl Palette {
         if block_key.starts_with("minecraft:") {
             return None;
         }
-        self.mod_blocks.get(block_key).map(|m| m.properties.contains_key(prop))
+        self.mod_blocks
+            .get(block_key)
+            .map(|m| m.properties.contains_key(prop))
     }
 
     /// Returns the full declared blockstate property map (`prop_name -> allowed_values`) for any loaded modded block.
@@ -2289,17 +2882,15 @@ impl Palette {
             let src_off = py * row_bytes;
             let dst_off = ((ty * tpx + py) * apx + tx * tpx) * 4;
             if dst_off + row_bytes <= dst.len() {
-                dst[dst_off..dst_off + row_bytes].copy_from_slice(&tile_rgba[src_off..src_off + row_bytes]);
+                dst[dst_off..dst_off + row_bytes]
+                    .copy_from_slice(&tile_rgba[src_off..src_off + row_bytes]);
             }
         }
     }
 
     /// Inspect a block spec against the active vanilla atlas + imported mod registry without mutating the palette.
     /// Returns `(canonical_full_spec, base_name, is_air, is_modded, is_known, mod_properties)`.
-    pub fn inspect_block_spec(
-        &self,
-        raw: &str,
-    ) -> BlockSpecInspection {
+    pub fn inspect_block_spec(&self, raw: &str) -> BlockSpecInspection {
         let (full, base) = self.normalize_spec(raw);
         let block_key = full.split('[').next().unwrap_or(&full);
         if full == "minecraft:air"
@@ -2308,7 +2899,14 @@ impl Palette {
             || block_key == "minecraft:void_air"
             || raw.trim().is_empty()
         {
-            return ("minecraft:air".to_string(), "air".to_string(), true, false, true, None);
+            return (
+                "minecraft:air".to_string(),
+                "air".to_string(),
+                true,
+                false,
+                true,
+                None,
+            );
         }
         if !block_key.starts_with("minecraft:") {
             if let Some(mb) = self.mod_blocks.get(block_key) {
@@ -2325,10 +2923,22 @@ impl Palette {
                 .is_some_and(|u| self.meta_blocks.contains_key(u))
             || matches!(
                 base.as_str(),
-                "chain" | "grass" | "wall_torch" | "soul_wall_torch" | "redstone_wall_torch"
-                    | "player_wall_head" | "skeleton_wall_skull" | "zombie_wall_head"
-                    | "creeper_wall_head" | "dragon_wall_head" | "piglin_wall_head"
-                    | "wither_skeleton_wall_skull" | "water" | "lava" | "light" | "barrier"
+                "chain"
+                    | "grass"
+                    | "wall_torch"
+                    | "soul_wall_torch"
+                    | "redstone_wall_torch"
+                    | "player_wall_head"
+                    | "skeleton_wall_skull"
+                    | "zombie_wall_head"
+                    | "creeper_wall_head"
+                    | "dragon_wall_head"
+                    | "piglin_wall_head"
+                    | "wither_skeleton_wall_skull"
+                    | "water"
+                    | "lava"
+                    | "light"
+                    | "barrier"
             )
             || base.ends_with("_wall_sign")
             || base.ends_with("_wall_hanging_sign")
@@ -2368,7 +2978,13 @@ impl Palette {
             return Err("Block specification cannot be empty.".to_string());
         }
         let s = trimmed.to_ascii_lowercase();
-        if s == "air" || s == "minecraft:air" || s == "cave_air" || s == "minecraft:cave_air" || s == "void_air" || s == "minecraft:void_air" {
+        if s == "air"
+            || s == "minecraft:air"
+            || s == "cave_air"
+            || s == "minecraft:cave_air"
+            || s == "void_air"
+            || s == "minecraft:void_air"
+        {
             return Ok("minecraft:air".to_string());
         }
         // Check explicit non-minecraft mod namespace first
@@ -2379,7 +2995,11 @@ impl Palette {
                 if self.mod_blocks.contains_key(block_key) {
                     return Ok(s);
                 }
-                if self.mod_blocks.keys().any(|k| k.starts_with(&format!("{}:", ns))) {
+                if self
+                    .mod_blocks
+                    .keys()
+                    .any(|k| k.starts_with(&format!("{}:", ns)))
+                {
                     return Err(format!(
                         "Unknown modded block '{}' in loaded namespace '{}'. Call `ouranix_list_mod_blocks(namespace='{}')` to inspect available blocks.",
                         trimmed, ns, ns
@@ -2391,8 +3011,11 @@ impl Palette {
                 ));
             }
         }
-        let (full, _resolved_base, warnings) = self.normalize_spec_for_with_warnings(trimmed, self.target_version);
-        let unmapped = warnings.iter().any(|w| w.starts_with("WARN: unmapped vanilla block"));
+        let (full, _resolved_base, warnings) =
+            self.normalize_spec_for_with_warnings(trimmed, self.target_version);
+        let unmapped = warnings
+            .iter()
+            .any(|w| w.starts_with("WARN: unmapped vanilla block"));
         if !unmapped {
             return Ok(full);
         }
@@ -2447,7 +3070,15 @@ impl Palette {
                 let baked = mb
                     .model_def
                     .as_ref()
-                    .and_then(|d| d.bake_for_spec(&full, &mb.properties, transparent, mb.emissive, mb.has_cutout))
+                    .and_then(|d| {
+                        d.bake_for_spec(
+                            &full,
+                            &mb.properties,
+                            transparent,
+                            mb.emissive,
+                            mb.has_cutout,
+                        )
+                    })
                     .map(Arc::new);
                 let is_full = match &baked {
                     Some(bm) => bm.is_opaque_full_cube,
@@ -2475,8 +3106,13 @@ impl Palette {
                     Some(f) => (f.side, f.rgb),
                     None => (0, [150, 150, 150]),
                 };
-                let transparent = base.contains("glass") || base.contains("pane") || base.contains("bars");
-                let emissive = base.contains("lantern") || base.contains("lamp") || base.contains("glow") || base.contains("light") || base.contains("candle");
+                let transparent =
+                    base.contains("glass") || base.contains("pane") || base.contains("bars");
+                let emissive = base.contains("lantern")
+                    || base.contains("lamp")
+                    || base.contains("glow")
+                    || base.contains("light")
+                    || base.contains("candle");
                 BlockVisual {
                     full_spec: full.clone(),
                     base_name: base.clone(),
@@ -2521,7 +3157,9 @@ impl Palette {
                 Some("west") => 3,
                 _ => 0,
             };
-            if let Some(ch) = extract_prop(&full, "ouranix_head").and_then(|hid| self.custom_heads.get(hid)) {
+            if let Some(ch) =
+                extract_prop(&full, "ouranix_head").and_then(|hid| self.custom_heads.get(hid))
+            {
                 BlockVisual {
                     full_spec: full.clone(),
                     base_name: base.clone(),
@@ -2586,72 +3224,156 @@ impl Palette {
         } else if let Some(e) = self
             .meta_blocks
             .get(&base)
-            .or_else(|| base.strip_prefix("waxed_").and_then(|u| self.meta_blocks.get(u)))
+            .or_else(|| {
+                base.strip_prefix("waxed_")
+                    .and_then(|u| self.meta_blocks.get(u))
+            })
             .or_else(|| match base.as_str() {
                 "chain" => self.meta_blocks.get("iron_chain"),
-                "grass" | "tall_grass" | "seagrass" | "tall_seagrass" => self.meta_blocks.get("short_grass"),
+                "grass" | "tall_grass" | "seagrass" | "tall_seagrass" => {
+                    self.meta_blocks.get("short_grass")
+                }
                 "large_fern" => self.meta_blocks.get("fern"),
-                "leaf_litter" => self.meta_blocks.get("dead_bush").or_else(|| self.meta_blocks.get("podzol")),
+                "leaf_litter" => self
+                    .meta_blocks
+                    .get("dead_bush")
+                    .or_else(|| self.meta_blocks.get("podzol")),
                 "moss_carpet" => self.meta_blocks.get("moss_block"),
                 "rose_bush" => self.meta_blocks.get("poppy"),
-                "peony" => self.meta_blocks.get("pink_petals").or_else(|| self.meta_blocks.get("pink_tulip")),
+                "peony" => self
+                    .meta_blocks
+                    .get("pink_petals")
+                    .or_else(|| self.meta_blocks.get("pink_tulip")),
                 "lilac" => self.meta_blocks.get("allium"),
                 "sunflower" => self.meta_blocks.get("dandelion"),
-                "torchflower" | "torchflower_crop" => self.meta_blocks.get("orange_tulip").or_else(|| self.meta_blocks.get("poppy")),
-                "pitcher_plant" | "pitcher_crop" => self.meta_blocks.get("blue_orchid").or_else(|| self.meta_blocks.get("cornflower")),
-                "sweet_berry_bush" | "azalea" => self.meta_blocks.get("azalea_leaves").or_else(|| self.meta_blocks.get("bush")),
-                "flowering_azalea" => self.meta_blocks.get("flowering_azalea_leaves").or_else(|| self.meta_blocks.get("azalea_leaves")),
-                "bamboo" | "bamboo_sapling" | "kelp" | "kelp_plant" | "big_dripleaf" | "big_dripleaf_stem" | "small_dripleaf" => self.meta_blocks.get("sugar_cane"),
+                "torchflower" | "torchflower_crop" => self
+                    .meta_blocks
+                    .get("orange_tulip")
+                    .or_else(|| self.meta_blocks.get("poppy")),
+                "pitcher_plant" | "pitcher_crop" => self
+                    .meta_blocks
+                    .get("blue_orchid")
+                    .or_else(|| self.meta_blocks.get("cornflower")),
+                "sweet_berry_bush" | "azalea" => self
+                    .meta_blocks
+                    .get("azalea_leaves")
+                    .or_else(|| self.meta_blocks.get("bush")),
+                "flowering_azalea" => self
+                    .meta_blocks
+                    .get("flowering_azalea_leaves")
+                    .or_else(|| self.meta_blocks.get("azalea_leaves")),
+                "bamboo" | "bamboo_sapling" | "kelp" | "kelp_plant" | "big_dripleaf"
+                | "big_dripleaf_stem" | "small_dripleaf" => self.meta_blocks.get("sugar_cane"),
                 "cactus" | "dried_kelp_block" => self.meta_blocks.get("moss_block"),
                 "melon" => self.meta_blocks.get("lime_terracotta"),
-                "pumpkin" => self.meta_blocks.get("carved_pumpkin").or_else(|| self.meta_blocks.get("orange_terracotta")),
-                "mushroom_stem" => self.meta_blocks.get("bone_block").or_else(|| self.meta_blocks.get("calcite")),
-                "dirt_path" => self.meta_blocks.get("packed_mud").or_else(|| self.meta_blocks.get("coarse_dirt")),
+                "pumpkin" => self
+                    .meta_blocks
+                    .get("carved_pumpkin")
+                    .or_else(|| self.meta_blocks.get("orange_terracotta")),
+                "mushroom_stem" => self
+                    .meta_blocks
+                    .get("bone_block")
+                    .or_else(|| self.meta_blocks.get("calcite")),
+                "dirt_path" => self
+                    .meta_blocks
+                    .get("packed_mud")
+                    .or_else(|| self.meta_blocks.get("coarse_dirt")),
                 "glass_pane" => self.meta_blocks.get("glass"),
                 "wheat" => self.meta_blocks.get("hay_block"),
                 "carrots" | "potatoes" | "beetroots" => self.meta_blocks.get("short_grass"),
                 "nether_wart" => self.meta_blocks.get("nether_wart_block"),
-                "mangrove_roots" => self.meta_blocks.get("mangrove_log").or_else(|| self.meta_blocks.get("dark_oak_log")),
-                "muddy_mangrove_roots" => self.meta_blocks.get("mud").or_else(|| self.meta_blocks.get("mud_bricks")),
+                "mangrove_roots" => self
+                    .meta_blocks
+                    .get("mangrove_log")
+                    .or_else(|| self.meta_blocks.get("dark_oak_log")),
+                "muddy_mangrove_roots" => self
+                    .meta_blocks
+                    .get("mud")
+                    .or_else(|| self.meta_blocks.get("mud_bricks")),
                 "wall_torch" => self.meta_blocks.get("torch"),
                 "soul_wall_torch" => self.meta_blocks.get("soul_torch"),
                 "redstone_wall_torch" => self.meta_blocks.get("redstone_torch"),
-                "copper_wall_torch" => self.meta_blocks.get("copper_torch").or_else(|| self.meta_blocks.get("torch")),
+                "copper_wall_torch" => self
+                    .meta_blocks
+                    .get("copper_torch")
+                    .or_else(|| self.meta_blocks.get("torch")),
                 "campfire" => self.meta_blocks.get("oak_log"),
-                "soul_campfire" => self.meta_blocks.get("soul_soil").or_else(|| self.meta_blocks.get("oak_log")),
+                "soul_campfire" => self
+                    .meta_blocks
+                    .get("soul_soil")
+                    .or_else(|| self.meta_blocks.get("oak_log")),
                 "honey_block" => self.meta_blocks.get("honeycomb_block"),
                 "pointed_dripstone" => self.meta_blocks.get("dripstone_block"),
                 "chest" | "trapped_chest" | "crafting_table" => self.meta_blocks.get("oak_planks"),
                 "ender_chest" => self.meta_blocks.get("obsidian"),
                 "copper_chest" | "copper_door" => self.meta_blocks.get("copper_block"),
-                "exposed_copper_chest" | "exposed_copper_door" => self.meta_blocks.get("exposed_copper"),
-                "weathered_copper_chest" | "weathered_copper_door" => self.meta_blocks.get("weathered_copper"),
-                "oxidized_copper_chest" | "oxidized_copper_door" => self.meta_blocks.get("oxidized_copper"),
+                "exposed_copper_chest" | "exposed_copper_door" => {
+                    self.meta_blocks.get("exposed_copper")
+                }
+                "weathered_copper_chest" | "weathered_copper_door" => {
+                    self.meta_blocks.get("weathered_copper")
+                }
+                "oxidized_copper_chest" | "oxidized_copper_door" => {
+                    self.meta_blocks.get("oxidized_copper")
+                }
                 "iron_door" | "heavy_weighted_pressure_plate" => self.meta_blocks.get("iron_block"),
                 "light_weighted_pressure_plate" => self.meta_blocks.get("gold_block"),
-                "scaffolding" => self.meta_blocks.get("bamboo_planks").or_else(|| self.meta_blocks.get("oak_planks")),
+                "scaffolding" => self
+                    .meta_blocks
+                    .get("bamboo_planks")
+                    .or_else(|| self.meta_blocks.get("oak_planks")),
                 "cake" => self.meta_blocks.get("white_wool"),
                 // Authentic material-matched fallback tiles for utility/detail vanilla blocks not directly keyed in atlas_meta["blocks"]!
                 "loom" | "lectern" | "beehive" | "bee_nest" => self.meta_blocks.get("oak_planks"),
-                "chiseled_bookshelf" => self.meta_blocks.get("oak_planks").or_else(|| self.meta_blocks.get("bookshelf")),
+                "chiseled_bookshelf" => self
+                    .meta_blocks
+                    .get("oak_planks")
+                    .or_else(|| self.meta_blocks.get("bookshelf")),
                 "barrel" | "composter" => self.meta_blocks.get("spruce_planks"),
-                "cartography_table" | "jukebox" | "note_block" => self.meta_blocks.get("dark_oak_planks"),
+                "cartography_table" | "jukebox" | "note_block" => {
+                    self.meta_blocks.get("dark_oak_planks")
+                }
                 "fletching_table" => self.meta_blocks.get("birch_planks"),
-                "smithing_table" | "cauldron" | "water_cauldron" | "lava_cauldron" | "powder_snow_cauldron" | "hopper" => self.meta_blocks.get("deepslate_tiles").or_else(|| self.meta_blocks.get("polished_deepslate")),
-                "blast_furnace" | "smoker" => self.meta_blocks.get("polished_deepslate").or_else(|| self.meta_blocks.get("polished_andesite")),
-                "crafter" => self.meta_blocks.get("tuff_bricks").or_else(|| self.meta_blocks.get("polished_andesite")),
-                "grindstone" | "stonecutter" | "daylight_detector" => self.meta_blocks.get("polished_andesite").or_else(|| self.meta_blocks.get("smooth_stone")),
+                "smithing_table"
+                | "cauldron"
+                | "water_cauldron"
+                | "lava_cauldron"
+                | "powder_snow_cauldron"
+                | "hopper" => self
+                    .meta_blocks
+                    .get("deepslate_tiles")
+                    .or_else(|| self.meta_blocks.get("polished_deepslate")),
+                "blast_furnace" | "smoker" => self
+                    .meta_blocks
+                    .get("polished_deepslate")
+                    .or_else(|| self.meta_blocks.get("polished_andesite")),
+                "crafter" => self
+                    .meta_blocks
+                    .get("tuff_bricks")
+                    .or_else(|| self.meta_blocks.get("polished_andesite")),
+                "grindstone" | "stonecutter" | "daylight_detector" => self
+                    .meta_blocks
+                    .get("polished_andesite")
+                    .or_else(|| self.meta_blocks.get("smooth_stone")),
                 "bell" => self.meta_blocks.get("gold_block"),
-                "decorated_pot" => self.meta_blocks.get("terracotta").or_else(|| self.meta_blocks.get("bricks")),
-                "piston" | "sticky_piston" | "observer" | "dispenser" | "dropper" => {
-                    self.meta_blocks.get("cobblestone").or_else(|| self.meta_blocks.get("stone"))
-                }
+                "decorated_pot" => self
+                    .meta_blocks
+                    .get("terracotta")
+                    .or_else(|| self.meta_blocks.get("bricks")),
+                "piston" | "sticky_piston" | "observer" | "dispenser" | "dropper" => self
+                    .meta_blocks
+                    .get("cobblestone")
+                    .or_else(|| self.meta_blocks.get("stone")),
                 "piston_head" => self.meta_blocks.get("oak_planks"),
-                "turtle_egg" => self.meta_blocks.get("bone_block").or_else(|| self.meta_blocks.get("calcite")),
+                "turtle_egg" => self
+                    .meta_blocks
+                    .get("bone_block")
+                    .or_else(|| self.meta_blocks.get("calcite")),
                 "redstone_wire" => self.meta_blocks.get("redstone_block"),
-                "rail" | "powered_rail" | "detector_rail" | "activator_rail" => {
-                    self.meta_blocks.get("iron_bars").or_else(|| self.meta_blocks.get("iron_block"))
-                }
+                "rail" | "powered_rail" | "detector_rail" | "activator_rail" => self
+                    .meta_blocks
+                    .get("iron_bars")
+                    .or_else(|| self.meta_blocks.get("iron_block")),
                 "golden_dandelion" => self.meta_blocks.get("dandelion"),
                 other => {
                     if other.starts_with("potted_") {
@@ -2689,23 +3411,45 @@ impl Palette {
                         } else {
                             "copper_block"
                         };
-                        return self.meta_blocks.get(cu).or_else(|| self.meta_blocks.get("copper_block"));
+                        return self
+                            .meta_blocks
+                            .get(cu)
+                            .or_else(|| self.meta_blocks.get("copper_block"));
                     }
                     // MC 26.3 wool/concrete stairs & slabs: pull exact colored wool/concrete texture from atlas!
-                    if let Some(stem) = other.strip_suffix("_stairs").or_else(|| other.strip_suffix("_slab"))
-                        && let Some(found) = self.meta_blocks.get(stem) {
-                            return Some(found);
-                        }
+                    if let Some(stem) = other
+                        .strip_suffix("_stairs")
+                        .or_else(|| other.strip_suffix("_slab"))
+                        && let Some(found) = self.meta_blocks.get(stem)
+                    {
+                        return Some(found);
+                    }
                     crate::mc_version::McVersion::sub_post_12111(other)
                         .and_then(|sub| self.meta_blocks.get(sub))
                 }
             })
         {
             let shape = classify_shape(&base, &full);
-            let cobble_tile = self.meta_blocks.get("cobblestone").map(|c| c.side).unwrap_or(e.side);
-            let dark_oak_tile = self.meta_blocks.get("dark_oak_planks").map(|c| c.side).unwrap_or(e.side);
-            let stone_tile = self.meta_blocks.get("stone").map(|c| c.side).unwrap_or(e.side);
-            let bamboo_stalk_tile = self.meta_blocks.get("bamboo_block").map(|c| c.side).unwrap_or(e.side);
+            let cobble_tile = self
+                .meta_blocks
+                .get("cobblestone")
+                .map(|c| c.side)
+                .unwrap_or(e.side);
+            let dark_oak_tile = self
+                .meta_blocks
+                .get("dark_oak_planks")
+                .map(|c| c.side)
+                .unwrap_or(e.side);
+            let stone_tile = self
+                .meta_blocks
+                .get("stone")
+                .map(|c| c.side)
+                .unwrap_or(e.side);
+            let bamboo_stalk_tile = self
+                .meta_blocks
+                .get("bamboo_block")
+                .map(|c| c.side)
+                .unwrap_or(e.side);
             let baked_model = build_vanilla_baked_model(
                 &base,
                 &full,
@@ -2733,12 +3477,16 @@ impl Palette {
                 )
                 || base.ends_with("_bars");
             let transparent = (e.transparent && !is_cutout_shape) || base.contains("glass_pane");
-            let campfire_unlit = matches!(shape, BlockShape::Campfire) && matches!(extract_prop(&full, "lit"), Some("false"));
-            let candle_unlit = (base == "candle" || base.ends_with("_candle")) && !matches!(extract_prop(&full, "lit"), Some("true"));
+            let campfire_unlit = matches!(shape, BlockShape::Campfire)
+                && matches!(extract_prop(&full, "lit"), Some("false"));
+            let candle_unlit = (base == "candle" || base.ends_with("_candle"))
+                && !matches!(extract_prop(&full, "lit"), Some("true"));
             let is_lightning = base.ends_with("lightning_rod");
-            let lightning_unlit = is_lightning && !matches!(extract_prop(&full, "powered"), Some("true"));
+            let lightning_unlit =
+                is_lightning && !matches!(extract_prop(&full, "powered"), Some("true"));
             let is_copper_bulb = base.ends_with("copper_bulb");
-            let copper_bulb_lit = is_copper_bulb && matches!(extract_prop(&full, "lit"), Some("true"));
+            let copper_bulb_lit =
+                is_copper_bulb && matches!(extract_prop(&full, "lit"), Some("true"));
             let copper_bulb_unlit = is_copper_bulb && !copper_bulb_lit;
             let emissive = !campfire_unlit
                 && !candle_unlit
@@ -2746,7 +3494,12 @@ impl Palette {
                 && !copper_bulb_unlit
                 && (e.emissive
                     || copper_bulb_lit
-                    || matches!(shape, BlockShape::Lantern { .. } | BlockShape::Torch | BlockShape::WallTorch { .. })
+                    || matches!(
+                        shape,
+                        BlockShape::Lantern { .. }
+                            | BlockShape::Torch
+                            | BlockShape::WallTorch { .. }
+                    )
                     || (matches!(shape, BlockShape::EndRod { .. }) && !is_lightning)
                     || base.contains("beacon")
                     || base == "conduit");
@@ -2780,7 +3533,10 @@ impl Palette {
                 || base.contains("glow")
                 || base.contains("froglight")
                 || base.contains("beacon")
-                || matches!(shape, BlockShape::EndRod { .. } | BlockShape::Torch | BlockShape::WallTorch { .. });
+                || matches!(
+                    shape,
+                    BlockShape::EndRod { .. } | BlockShape::Torch | BlockShape::WallTorch { .. }
+                );
             BlockVisual {
                 full_spec: full.clone(),
                 base_name: base.clone(),
@@ -2812,10 +3568,7 @@ impl Palette {
     /// Atlas tile index for still water (used by `waterlogged=true` overlays across WebGL2/GPU/CPU renderers).
     #[inline]
     pub fn water_tile(&self) -> u16 {
-        self.meta_blocks
-            .get("water")
-            .map(|e| e.top)
-            .unwrap_or(0)
+        self.meta_blocks.get("water").map(|e| e.top).unwrap_or(0)
     }
 
     /// Resolve a Minecraft item ID (e.g. `"minecraft:nether_star"`, `"minecraft:oak_fence"`,
@@ -2831,35 +3584,71 @@ impl Palette {
             return hit;
         }
         // Emissive / glowing hero items
-        if matches!(unwaxed, "nether_star" | "sea_lantern" | "end_rod" | "end_crystal" | "beacon") {
+        if matches!(
+            unwaxed,
+            "nether_star" | "sea_lantern" | "end_rod" | "end_crystal" | "beacon"
+        ) {
             let t = pick("sea_lantern")
                 .or_else(|| pick("quartz_block"))
                 .map(|v| v.0)
                 .unwrap_or(0);
             return (t, true);
         }
-        if matches!(unwaxed, "glowstone_dust" | "blaze_rod" | "blaze_powder" | "magma_cream" | "glow_berries" | "glow_ink_sac") {
-            let t = pick("glowstone").or_else(|| pick("shroomlight")).map(|v| v.0).unwrap_or(0);
+        if matches!(
+            unwaxed,
+            "glowstone_dust"
+                | "blaze_rod"
+                | "blaze_powder"
+                | "magma_cream"
+                | "glow_berries"
+                | "glow_ink_sac"
+        ) {
+            let t = pick("glowstone")
+                .or_else(|| pick("shroomlight"))
+                .map(|v| v.0)
+                .unwrap_or(0);
             return (t, true);
         }
-        if unwaxed.ends_with("_lantern") || unwaxed == "lantern" || unwaxed.ends_with("_torch") || unwaxed == "torch" {
-            let t = pick("lantern").or_else(|| pick("glowstone")).map(|v| v.0).unwrap_or(0);
+        if unwaxed.ends_with("_lantern")
+            || unwaxed == "lantern"
+            || unwaxed.ends_with("_torch")
+            || unwaxed == "torch"
+        {
+            let t = pick("lantern")
+                .or_else(|| pick("glowstone"))
+                .map(|v| v.0)
+                .unwrap_or(0);
             return (t, true);
         }
         // Named decorative / resource items
         let mapped_block: Option<&str> = match unwaxed {
-            "amethyst_shard" | "amethyst_cluster" | "large_amethyst_bud" | "medium_amethyst_bud" | "small_amethyst_bud" => Some("amethyst_block"),
+            "amethyst_shard"
+            | "amethyst_cluster"
+            | "large_amethyst_bud"
+            | "medium_amethyst_bud"
+            | "small_amethyst_bud" => Some("amethyst_block"),
             "book" | "writable_book" | "written_book" | "enchanted_book" => Some("bookshelf"),
             "emerald" => Some("emerald_block"),
             "diamond" | "heart_of_the_sea" => Some("diamond_block"),
-            "gold_ingot" | "gold_nugget" | "raw_gold" | "clock" | "bell" | "spyglass" | "golden_apple" | "enchanted_golden_apple" | "golden_carrot" => Some("gold_block"),
-            "iron_ingot" | "iron_nugget" | "raw_iron" | "compass" | "bucket" | "shears" | "chain" | "iron_chain" => Some("iron_block"),
+            "gold_ingot"
+            | "gold_nugget"
+            | "raw_gold"
+            | "clock"
+            | "bell"
+            | "spyglass"
+            | "golden_apple"
+            | "enchanted_golden_apple"
+            | "golden_carrot" => Some("gold_block"),
+            "iron_ingot" | "iron_nugget" | "raw_iron" | "compass" | "bucket" | "shears"
+            | "chain" | "iron_chain" => Some("iron_block"),
             "redstone" | "apple" | "sweet_berries" => Some("redstone_block"),
             "lapis_lazuli" => Some("lapis_block"),
-            "quartz" | "paper" | "map" | "filled_map" | "feather" | "bone" | "sugar" | "snowball" | "egg" => Some("bone_block"),
+            "quartz" | "paper" | "map" | "filled_map" | "feather" | "bone" | "sugar"
+            | "snowball" | "egg" => Some("bone_block"),
             "coal" | "charcoal" | "flint" | "ink_sac" => Some("coal_block"),
             "brick" | "flower_pot" | "decorated_pot" => Some("bricks"),
-            "stick" | "bowl" | "barrel" | "chest" | "trapped_chest" | "crafting_table" | "lectern" => Some("oak_planks"),
+            "stick" | "bowl" | "barrel" | "chest" | "trapped_chest" | "crafting_table"
+            | "lectern" => Some("oak_planks"),
             "glass_pane" | "glass_bottle" => Some("glass"),
             "potion" | "splash_potion" | "lingering_potion" => Some("light_blue_stained_glass"),
             "honey_bottle" | "honeycomb" => Some("honeycomb_block"),
@@ -2959,7 +3748,9 @@ impl Palette {
         match base {
             "stone" | "smooth_stone" => ("stone_stairs", "stone_slab"),
             "cobblestone" => ("cobblestone_stairs", "cobblestone_slab"),
-            "mossy_cobblestone" | "moss_block" => ("mossy_cobblestone_stairs", "mossy_cobblestone_slab"),
+            "mossy_cobblestone" | "moss_block" => {
+                ("mossy_cobblestone_stairs", "mossy_cobblestone_slab")
+            }
             "andesite" => ("andesite_stairs", "andesite_slab"),
             "polished_andesite" => ("polished_andesite_stairs", "polished_andesite_slab"),
             "diorite" => ("diorite_stairs", "diorite_slab"),
@@ -2970,30 +3761,54 @@ impl Palette {
             "polished_tuff" => ("polished_tuff_stairs", "polished_tuff_slab"),
             "tuff_brick" | "tuff_bricks" => ("tuff_brick_stairs", "tuff_brick_slab"),
             "stone_brick" | "stone_bricks" => ("stone_brick_stairs", "stone_brick_slab"),
-            "mossy_stone_brick" | "mossy_stone_bricks" => ("mossy_stone_brick_stairs", "mossy_stone_brick_slab"),
+            "mossy_stone_brick" | "mossy_stone_bricks" => {
+                ("mossy_stone_brick_stairs", "mossy_stone_brick_slab")
+            }
             "cobbled_deepslate" => ("cobbled_deepslate_stairs", "cobbled_deepslate_slab"),
-            "deepslate_tile" | "deepslate_tiles" => ("deepslate_tile_stairs", "deepslate_tile_slab"),
-            "deepslate_brick" | "deepslate_bricks" => ("deepslate_brick_stairs", "deepslate_brick_slab"),
-            "polished_deepslate" | "deepslate" => ("polished_deepslate_stairs", "polished_deepslate_slab"),
+            "deepslate_tile" | "deepslate_tiles" => {
+                ("deepslate_tile_stairs", "deepslate_tile_slab")
+            }
+            "deepslate_brick" | "deepslate_bricks" => {
+                ("deepslate_brick_stairs", "deepslate_brick_slab")
+            }
+            "polished_deepslate" | "deepslate" => {
+                ("polished_deepslate_stairs", "polished_deepslate_slab")
+            }
             "blackstone" => ("blackstone_stairs", "blackstone_slab"),
             "polished_blackstone" => ("polished_blackstone_stairs", "polished_blackstone_slab"),
-            "polished_blackstone_brick" | "polished_blackstone_bricks" | "obsidian" | "crying_obsidian" => {
-                ("polished_blackstone_brick_stairs", "polished_blackstone_brick_slab")
-            }
+            "polished_blackstone_brick"
+            | "polished_blackstone_bricks"
+            | "obsidian"
+            | "crying_obsidian" => (
+                "polished_blackstone_brick_stairs",
+                "polished_blackstone_brick_slab",
+            ),
             "brick" | "bricks" | "terracotta" | "red_terracotta" => ("brick_stairs", "brick_slab"),
             "nether_brick" | "nether_bricks" => ("nether_brick_stairs", "nether_brick_slab"),
-            "red_nether_brick" | "red_nether_bricks" | "red_concrete" => ("red_nether_brick_stairs", "red_nether_brick_slab"),
+            "red_nether_brick" | "red_nether_bricks" | "red_concrete" => {
+                ("red_nether_brick_stairs", "red_nether_brick_slab")
+            }
             "mud_brick" | "mud_bricks" => ("mud_brick_stairs", "mud_brick_slab"),
             "resin_brick" | "resin_bricks" => ("resin_brick_stairs", "resin_brick_slab"),
-            "end_stone_brick" | "end_stone_bricks" => ("end_stone_brick_stairs", "end_stone_brick_slab"),
-            "prismarine_brick" | "prismarine_bricks" | "blue_ice" => ("prismarine_brick_stairs", "prismarine_brick_slab"),
+            "end_stone_brick" | "end_stone_bricks" => {
+                ("end_stone_brick_stairs", "end_stone_brick_slab")
+            }
+            "prismarine_brick" | "prismarine_bricks" | "blue_ice" => {
+                ("prismarine_brick_stairs", "prismarine_brick_slab")
+            }
             "dark_prismarine" | "green_terracotta" | "green_concrete" => {
                 ("dark_prismarine_stairs", "dark_prismarine_slab")
             }
             "prismarine" | "packed_ice" => ("prismarine_stairs", "prismarine_slab"),
-            "oxidized_copper" | "oxidized_cut_copper" | "lime_concrete" => ("oxidized_cut_copper_stairs", "oxidized_cut_copper_slab"),
-            "weathered_copper" | "weathered_cut_copper" => ("weathered_cut_copper_stairs", "weathered_cut_copper_slab"),
-            "exposed_copper" | "exposed_cut_copper" => ("exposed_cut_copper_stairs", "exposed_cut_copper_slab"),
+            "oxidized_copper" | "oxidized_cut_copper" | "lime_concrete" => {
+                ("oxidized_cut_copper_stairs", "oxidized_cut_copper_slab")
+            }
+            "weathered_copper" | "weathered_cut_copper" => {
+                ("weathered_cut_copper_stairs", "weathered_cut_copper_slab")
+            }
+            "exposed_copper" | "exposed_cut_copper" => {
+                ("exposed_cut_copper_stairs", "exposed_cut_copper_slab")
+            }
             "copper_block" | "cut_copper" => ("cut_copper_stairs", "cut_copper_slab"),
             "quartz" | "quartz_block" | "quartz_bricks" => ("quartz_stairs", "quartz_slab"),
             "smooth_quartz" | "white_concrete" | "calcite" => {
@@ -3005,8 +3820,12 @@ impl Palette {
             "red_sandstone" | "smooth_red_sandstone" | "cut_red_sandstone" | "orange_concrete" => {
                 ("red_sandstone_stairs", "red_sandstone_slab")
             }
-            "purpur" | "purpur_block" | "purple_concrete" | "amethyst_block" => ("purpur_stairs", "purpur_slab"),
-            "pink_concrete" | "pink_terracotta" | "cherry_planks" | "cherry" => ("cherry_stairs", "cherry_slab"),
+            "purpur" | "purpur_block" | "purple_concrete" | "amethyst_block" => {
+                ("purpur_stairs", "purpur_slab")
+            }
+            "pink_concrete" | "pink_terracotta" | "cherry_planks" | "cherry" => {
+                ("cherry_stairs", "cherry_slab")
+            }
             "spruce_planks" | "spruce" => ("spruce_stairs", "spruce_slab"),
             "oak_planks" | "oak" => ("oak_stairs", "oak_slab"),
             "dark_oak_planks" | "dark_oak" => ("dark_oak_stairs", "dark_oak_slab"),
@@ -3065,14 +3884,44 @@ impl Palette {
         if q.is_empty() {
             // Curated quick-start architectural essentials when search bar is empty
             const STARTERS: &[&str] = &[
-                "stone_bricks", "deepslate_bricks", "deepslate_tiles", "oak_planks", "spruce_planks",
-                "dark_oak_planks", "birch_planks", "cherry_planks", "pale_oak_planks", "calcite",
-                "smooth_quartz", "smooth_sandstone", "terracotta", "white_concrete", "bricks",
-                "polished_andesite", "polished_deepslate", "copper_block", "oxidized_copper",
-                "oak_log", "spruce_log", "glass", "tinted_glass", "lantern", "soul_lantern",
-                "glowstone", "sea_lantern", "grass_block", "oak_leaves", "cherry_leaves",
-                "water", "oak_stairs", "stone_brick_stairs", "deepslate_tile_stairs",
-                "oak_slab", "stone_brick_slab", "oak_fence", "cobblestone_wall",
+                "stone_bricks",
+                "deepslate_bricks",
+                "deepslate_tiles",
+                "oak_planks",
+                "spruce_planks",
+                "dark_oak_planks",
+                "birch_planks",
+                "cherry_planks",
+                "pale_oak_planks",
+                "calcite",
+                "smooth_quartz",
+                "smooth_sandstone",
+                "terracotta",
+                "white_concrete",
+                "bricks",
+                "polished_andesite",
+                "polished_deepslate",
+                "copper_block",
+                "oxidized_copper",
+                "oak_log",
+                "spruce_log",
+                "glass",
+                "tinted_glass",
+                "lantern",
+                "soul_lantern",
+                "glowstone",
+                "sea_lantern",
+                "grass_block",
+                "oak_leaves",
+                "cherry_leaves",
+                "water",
+                "oak_stairs",
+                "stone_brick_stairs",
+                "deepslate_tile_stairs",
+                "oak_slab",
+                "stone_brick_slab",
+                "oak_fence",
+                "cobblestone_wall",
             ];
             for &name in STARTERS {
                 if let Some(e) = self.meta_blocks.get(name) {
@@ -3087,7 +3936,10 @@ impl Palette {
                 hits.push((1, mk.clone(), mv.side_tile.max(mv.top_tile), true));
             }
             hits.truncate(lim);
-            return hits.into_iter().map(|(_, id, tile, m)| (id, tile, m)).collect();
+            return hits
+                .into_iter()
+                .map(|(_, id, tile, m)| (id, tile, m))
+                .collect();
         }
 
         for (name, e) in &self.meta_blocks {
@@ -3103,7 +3955,12 @@ impl Palette {
             } else {
                 continue;
             };
-            hits.push((rank, format!("minecraft:{}", name), e.side.max(e.top), false));
+            hits.push((
+                rank,
+                format!("minecraft:{}", name),
+                e.side.max(e.top),
+                false,
+            ));
         }
 
         for (id, mv) in &self.mod_blocks {
@@ -3123,7 +3980,9 @@ impl Palette {
 
         hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
         hits.truncate(lim);
-        hits.into_iter().map(|(_, id, tile, m)| (id, tile, m)).collect()
+        hits.into_iter()
+            .map(|(_, id, tile, m)| (id, tile, m))
+            .collect()
     }
 
     /// Return all vanilla + loaded mod blocks with `(name, side_tile, top_tile, fallback_rgb, transparent, emissive, is_mod)`
@@ -3230,9 +4089,10 @@ impl Palette {
             return (e.rgb, e.transparent);
         }
         if let Some(al) = self.aliases.get(short)
-            && let Some(e) = self.meta_blocks.get(al.as_str()) {
-                return (e.rgb, e.transparent);
-            }
+            && let Some(e) = self.meta_blocks.get(al.as_str())
+        {
+            return (e.rgb, e.transparent);
+        }
         ([200, 196, 188], false)
     }
 }
@@ -3240,22 +4100,124 @@ impl Palette {
 fn is_vanilla_architectural_block(base: &str) -> bool {
     // Reject technical, redstone, mob, ore, foliage-tinted-grayscale, or unbuildable utility blocks
     const REJECT_SUBSTR: &[&str] = &[
-        "ore", "command", "structure", "jigsaw", "barrier", "spawner", "vault", "trial",
-        "piston", "observer", "dispenser", "dropper", "hopper", "crafter", "furnace",
-        "smoker", "barrel", "chest", "shulker", "bed", "door", "trapdoor", "stairs",
-        "slab", "wall", "fence", "pane", "bars", "glass", "carpet", "banner", "sign",
-        "button", "pressure_plate", "rail", "torch", "lantern", "campfire", "candle",
-        "flower", "sapling", "grass", "fern", "vine", "leaves", "coral", "kelp", "lily",
-        "pumpkin", "melon", "cactus", "sponge", "tnt", "cake", "anvil", "cauldron",
-        "brewing", "enchanting", "lectern", "loom", "cartography", "fletching", "smithing",
-        "stonecutter", "grindstone", "composter", "beehive", "bee_nest", "jukebox",
-        "note_block", "bookshelf", "target", "sculk", "froglight", "shroomlight", "glowstone",
-        "glazed_terracotta", "infested", "mycelium", "podzol", "farmland", "dirt_path",
-        "bedrock", "dragon", "head", "skull", "egg", "slime", "honey", "web", "water",
-        "lava", "fire", "portal", "end_frame", "end_stone", "nether_wart", "ancient_debris",
-        "raw_", "budding", "amethyst", "creaking", "resin_clump", "dried_kelp", "hay_block",
-        "suspicious", "decorated_pot", "chiseled_bookshelf", "shelf", "grate", "bulb",
-        "heavy_core", "beacon", "conduit", "respawn", "lodestone", "bell", "chain",
+        "ore",
+        "command",
+        "structure",
+        "jigsaw",
+        "barrier",
+        "spawner",
+        "vault",
+        "trial",
+        "piston",
+        "observer",
+        "dispenser",
+        "dropper",
+        "hopper",
+        "crafter",
+        "furnace",
+        "smoker",
+        "barrel",
+        "chest",
+        "shulker",
+        "bed",
+        "door",
+        "trapdoor",
+        "stairs",
+        "slab",
+        "wall",
+        "fence",
+        "pane",
+        "bars",
+        "glass",
+        "carpet",
+        "banner",
+        "sign",
+        "button",
+        "pressure_plate",
+        "rail",
+        "torch",
+        "lantern",
+        "campfire",
+        "candle",
+        "flower",
+        "sapling",
+        "grass",
+        "fern",
+        "vine",
+        "leaves",
+        "coral",
+        "kelp",
+        "lily",
+        "pumpkin",
+        "melon",
+        "cactus",
+        "sponge",
+        "tnt",
+        "cake",
+        "anvil",
+        "cauldron",
+        "brewing",
+        "enchanting",
+        "lectern",
+        "loom",
+        "cartography",
+        "fletching",
+        "smithing",
+        "stonecutter",
+        "grindstone",
+        "composter",
+        "beehive",
+        "bee_nest",
+        "jukebox",
+        "note_block",
+        "bookshelf",
+        "target",
+        "sculk",
+        "froglight",
+        "shroomlight",
+        "glowstone",
+        "glazed_terracotta",
+        "infested",
+        "mycelium",
+        "podzol",
+        "farmland",
+        "dirt_path",
+        "bedrock",
+        "dragon",
+        "head",
+        "skull",
+        "egg",
+        "slime",
+        "honey",
+        "web",
+        "water",
+        "lava",
+        "fire",
+        "portal",
+        "end_frame",
+        "end_stone",
+        "nether_wart",
+        "ancient_debris",
+        "raw_",
+        "budding",
+        "amethyst",
+        "creaking",
+        "resin_clump",
+        "dried_kelp",
+        "hay_block",
+        "suspicious",
+        "decorated_pot",
+        "chiseled_bookshelf",
+        "shelf",
+        "grate",
+        "bulb",
+        "heavy_core",
+        "beacon",
+        "conduit",
+        "respawn",
+        "lodestone",
+        "bell",
+        "chain",
     ];
     for sub in REJECT_SUBSTR {
         if base.contains(sub) {
@@ -3263,32 +4225,106 @@ fn is_vanilla_architectural_block(base: &str) -> bool {
         }
     }
     const ALLOW_SUFFIX: &[&str] = &[
-        "_planks", "_concrete", "_concrete_powder", "_terracotta", "_wool", "_bricks",
-        "_tiles", "_log", "_wood", "_hyphae", "_stem", "_copper", "_sandstone", "_quartz",
-        "_prismarine", "_deepslate", "_blackstone", "_basalt", "_tuff", "_stone", "_granite",
-        "_diorite", "_andesite", "_mud", "_block",
+        "_planks",
+        "_concrete",
+        "_concrete_powder",
+        "_terracotta",
+        "_wool",
+        "_bricks",
+        "_tiles",
+        "_log",
+        "_wood",
+        "_hyphae",
+        "_stem",
+        "_copper",
+        "_sandstone",
+        "_quartz",
+        "_prismarine",
+        "_deepslate",
+        "_blackstone",
+        "_basalt",
+        "_tuff",
+        "_stone",
+        "_granite",
+        "_diorite",
+        "_andesite",
+        "_mud",
+        "_block",
     ];
     const ALLOW_EXACT: &[&str] = &[
-        "stone", "cobblestone", "mossy_cobblestone", "smooth_stone", "bricks", "calcite",
-        "andesite", "diorite", "granite", "tuff", "deepslate", "cobbled_deepslate",
-        "blackstone", "gilded_blackstone", "basalt", "smooth_basalt", "polished_basalt",
-        "sandstone", "red_sandstone", "prismarine", "dark_prismarine", "terracotta",
-        "clay", "packed_mud", "mud", "coarse_dirt", "rooted_dirt", "dirt", "gravel",
-        "sand", "red_sand", "snow_block", "powder_snow", "packed_ice", "blue_ice",
-        "moss_block", "pale_moss_block", "bone_block", "quartz_pillar", "purpur_pillar",
-        "obsidian", "crying_obsidian", "netherrack", "ochre_froglight",
+        "stone",
+        "cobblestone",
+        "mossy_cobblestone",
+        "smooth_stone",
+        "bricks",
+        "calcite",
+        "andesite",
+        "diorite",
+        "granite",
+        "tuff",
+        "deepslate",
+        "cobbled_deepslate",
+        "blackstone",
+        "gilded_blackstone",
+        "basalt",
+        "smooth_basalt",
+        "polished_basalt",
+        "sandstone",
+        "red_sandstone",
+        "prismarine",
+        "dark_prismarine",
+        "terracotta",
+        "clay",
+        "packed_mud",
+        "mud",
+        "coarse_dirt",
+        "rooted_dirt",
+        "dirt",
+        "gravel",
+        "sand",
+        "red_sand",
+        "snow_block",
+        "powder_snow",
+        "packed_ice",
+        "blue_ice",
+        "moss_block",
+        "pale_moss_block",
+        "bone_block",
+        "quartz_pillar",
+        "purpur_pillar",
+        "obsidian",
+        "crying_obsidian",
+        "netherrack",
+        "ochre_froglight",
     ];
     if ALLOW_EXACT.contains(&base) {
         return true;
     }
-    if base.starts_with("stripped_") && (base.ends_with("_log") || base.ends_with("_wood") || base.ends_with("_stem") || base.ends_with("_hyphae")) {
+    if base.starts_with("stripped_")
+        && (base.ends_with("_log")
+            || base.ends_with("_wood")
+            || base.ends_with("_stem")
+            || base.ends_with("_hyphae"))
+    {
         return true;
     }
-    if base.ends_with("_log") || base.ends_with("_wood") || base.ends_with("_hyphae") || base.ends_with("_stem") {
+    if base.ends_with("_log")
+        || base.ends_with("_wood")
+        || base.ends_with("_hyphae")
+        || base.ends_with("_stem")
+    {
         return true;
     }
     // Skip rare metal/gem treasure blocks except copper/iron/gold
-    if matches!(base, "diamond_block" | "emerald_block" | "lapis_block" | "redstone_block" | "coal_block" | "netherite_block") {
+    if matches!(
+        base,
+        "diamond_block"
+            | "emerald_block"
+            | "lapis_block"
+            | "redstone_block"
+            | "coal_block"
+            | "netherite_block"
+    ) {
         return false;
     }
     ALLOW_SUFFIX.iter().any(|suf| base.ends_with(suf))
@@ -3303,31 +4339,65 @@ mod tests {
     fn canonicalizes_nonexistent_mc12111_blocks() {
         let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
         let pal = Palette::load(&assets);
-        assert!(pal.valid_blocks.len() >= 1000, "Expected full MC 1.21.11 valid_blocks registry");
+        assert!(
+            pal.valid_blocks.len() >= 1000,
+            "Expected full MC 1.21.11 valid_blocks registry"
+        );
         // Every entry in atlas_meta.json must be a real MC 1.21.11 block!
         for k in pal.meta_blocks.keys() {
-            assert!(pal.valid_blocks.contains(k), "Invalid MC 1.21.11 block in atlas_meta: {}", k);
+            assert!(
+                pal.valid_blocks.contains(k),
+                "Invalid MC 1.21.11 block in atlas_meta: {}",
+                k
+            );
         }
         // Core bugfix: polished_andesite_wall (and siblings) MUST canonicalize to real vanilla walls!
-        assert_eq!(pal.normalize_spec("polished_andesite_wall"), ("minecraft:andesite_wall".into(), "andesite_wall".into()));
+        assert_eq!(
+            pal.normalize_spec("polished_andesite_wall"),
+            ("minecraft:andesite_wall".into(), "andesite_wall".into())
+        );
         assert_eq!(
             pal.normalize_spec("minecraft:polished_andesite_wall[north=low,up=true]"),
-            ("minecraft:andesite_wall[north=low,up=true]".into(), "andesite_wall".into())
+            (
+                "minecraft:andesite_wall[north=low,up=true]".into(),
+                "andesite_wall".into()
+            )
         );
-        assert_eq!(pal.normalize_spec("polished_diorite_wall").1, "diorite_wall");
-        assert_eq!(pal.normalize_spec("polished_granite_wall").1, "granite_wall");
+        assert_eq!(
+            pal.normalize_spec("polished_diorite_wall").1,
+            "diorite_wall"
+        );
+        assert_eq!(
+            pal.normalize_spec("polished_granite_wall").1,
+            "granite_wall"
+        );
         assert_eq!(pal.normalize_spec("stone_wall").1, "andesite_wall");
         assert_eq!(pal.normalize_spec("smooth_stone_wall").1, "andesite_wall");
         assert_eq!(pal.normalize_spec("smooth_stone_stairs").1, "stone_stairs");
         assert_eq!(pal.normalize_spec("chain").1, "iron_chain");
         // Cross-shape remap (wood wall -> wood fence) MUST strip incompatible wall props!
-        assert_eq!(pal.normalize_spec("oak_wall[north=low,up=true]"), ("minecraft:oak_fence".into(), "oak_fence".into()));
+        assert_eq!(
+            pal.normalize_spec("oak_wall[north=low,up=true]"),
+            ("minecraft:oak_fence".into(), "oak_fence".into())
+        );
         // Valid vanilla blocks stay completely unchanged!
-        assert_eq!(pal.normalize_spec("polished_deepslate_wall").1, "polished_deepslate_wall");
-        assert_eq!(pal.normalize_spec("polished_tuff_wall").1, "polished_tuff_wall");
-        assert_eq!(pal.normalize_spec("polished_blackstone_wall").1, "polished_blackstone_wall");
+        assert_eq!(
+            pal.normalize_spec("polished_deepslate_wall").1,
+            "polished_deepslate_wall"
+        );
+        assert_eq!(
+            pal.normalize_spec("polished_tuff_wall").1,
+            "polished_tuff_wall"
+        );
+        assert_eq!(
+            pal.normalize_spec("polished_blackstone_wall").1,
+            "polished_blackstone_wall"
+        );
         assert_eq!(pal.normalize_spec("andesite_wall").1, "andesite_wall");
-        assert_eq!(pal.normalize_spec("oak_wood[axis=x]").0, "minecraft:oak_wood[axis=x]");
+        assert_eq!(
+            pal.normalize_spec("oak_wood[axis=x]").0,
+            "minecraft:oak_wood[axis=x]"
+        );
 
         // Namespaced vanilla IDs MUST NOT be shadowed by bare informal aliases!
         assert_eq!(pal.normalize_spec("grass").1, "grass_block");
@@ -3350,7 +4420,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp_mods);
         std::fs::create_dir_all(&tmp_mods).unwrap();
         let mut pal = Palette::load(&assets);
-        let fallback_tile = pal.meta_blocks.get("stone_bricks").map(|e| e.side).unwrap_or(0);
+        let fallback_tile = pal
+            .meta_blocks
+            .get("stone_bricks")
+            .map(|e| e.side)
+            .unwrap_or(0);
 
         let mut reg = crate::mods::ModRegistry::init(assets, tmp_mods.clone());
         reg.blocks.insert(
@@ -3427,11 +4501,14 @@ mod tests {
                 "{} must use crisp alpha-cutout opaque pass (not translucent matTrans)",
                 spec
             );
-            assert!(!vis.is_full_cube, "{} with baked_model must NOT be marked is_full_cube", spec);
-            let bm = vis
-                .baked_model
-                .as_ref()
-                .unwrap_or_else(|| panic!("{} must have authentic Mojang 3D BakedBlockModel", spec));
+            assert!(
+                !vis.is_full_cube,
+                "{} with baked_model must NOT be marked is_full_cube",
+                spec
+            );
+            let bm = vis.baked_model.as_ref().unwrap_or_else(|| {
+                panic!("{} must have authentic Mojang 3D BakedBlockModel", spec)
+            });
             assert!(!bm.boxes.is_empty(), "{} expected >=1 boxes, got 0", spec);
             // Verify every present face has valid UV inside [0..1]
             let mut present_faces = 0usize;
@@ -3448,7 +4525,12 @@ mod tests {
                     }
                 }
             }
-            assert!(present_faces >= 4, "{} expected >=4 rendered faces, got {}", spec, present_faces);
+            assert!(
+                present_faces >= 4,
+                "{} expected >=4 rendered faces, got {}",
+                spec,
+                present_faces
+            );
         }
         // Hanging lantern specifically includes body + cap + 4 crossed ceiling chain link planes = 6 boxes!
         let hl = pal.get_or_insert("lantern[hanging=true]");
@@ -3480,27 +4562,60 @@ mod tests {
             let gid = pal.get_or_insert(gs);
             let gv = pal.vis(gid);
             assert!(!gv.is_full_cube && !gv.transparent);
-            let gbm = gv.baked_model.as_ref().expect("grindstone must use 5-box multi-material baked model");
-            assert_eq!(gbm.boxes.len(), 5, "grindstone expected 5 boxes (2 wood legs + 2 stone pivots + wheel)");
+            let gbm = gv
+                .baked_model
+                .as_ref()
+                .expect("grindstone must use 5-box multi-material baked model");
+            assert_eq!(
+                gbm.boxes.len(),
+                5,
+                "grindstone expected 5 boxes (2 wood legs + 2 stone pivots + wheel)"
+            );
             // Distinct tile IDs between wood legs and stone wheel!
             assert_ne!(gbm.boxes[0].faces[0].tile, gbm.boxes[4].faces[0].tile);
         }
-        for lad in ["ladder[facing=north]", "ladder[facing=south]", "ladder[facing=west]", "ladder[facing=east]", "vine[facing=north]"] {
+        for lad in [
+            "ladder[facing=north]",
+            "ladder[facing=south]",
+            "ladder[facing=west]",
+            "ladder[facing=east]",
+            "vine[facing=north]",
+        ] {
             let lid = pal.get_or_insert(lad);
             let lv = pal.vis(lid);
             assert!(!lv.is_full_cube && !lv.transparent);
-            let lbm = lv.baked_model.as_ref().expect("ladder/vine must use thin double-sided plane baked model");
+            let lbm = lv
+                .baked_model
+                .as_ref()
+                .expect("ladder/vine must use thin double-sided plane baked model");
             assert_eq!(lbm.boxes.len(), 1);
             assert!(!lbm.casts_shadow);
             let pf = lbm.boxes[0].faces.iter().filter(|f| f.present).count();
-            assert_eq!(pf, 2, "{} must emit ONLY front+back faces (0 edge caps), got {}", lad, pf);
+            assert_eq!(
+                pf, 2,
+                "{} must emit ONLY front+back faces (0 edge caps), got {}",
+                lad, pf
+            );
         }
-        for plant in ["sugar_cane", "bamboo", "bamboo[leaves=none]", "bamboo_sapling"] {
+        for plant in [
+            "sugar_cane",
+            "bamboo",
+            "bamboo[leaves=none]",
+            "bamboo_sapling",
+        ] {
             let pid = pal.get_or_insert(plant);
             let pv = pal.vis(pid);
-            assert_eq!(pv.shape, BlockShape::CrossPlant, "{} must classify as CrossPlant", plant);
+            assert_eq!(
+                pv.shape,
+                BlockShape::CrossPlant,
+                "{} must classify as CrossPlant",
+                plant
+            );
             assert!(!pv.is_full_cube && !pv.transparent);
-            let pbm = pv.baked_model.as_ref().expect("sugar_cane/bamboo must use baked CrossPlant model");
+            let pbm = pv
+                .baked_model
+                .as_ref()
+                .expect("sugar_cane/bamboo must use baked CrossPlant model");
             assert!(!pbm.casts_shadow);
             assert!(!pbm.boxes.is_empty());
         }
@@ -3509,7 +4624,7 @@ mod tests {
     #[test]
     fn test_cross_version_blockstate_roundtrip_matrix_and_unmapped_warn() {
         use crate::export_mca::{export_litematic_with_version, export_world_mc12111};
-        use crate::import_world::{import_schematic_bytes, import_world_or_schem, ImportOptions};
+        use crate::import_world::{ImportOptions, import_schematic_bytes, import_world_or_schem};
         use crate::mc_version::McVersion;
         use crate::world::World;
 
@@ -3523,7 +4638,9 @@ mod tests {
         );
         assert!(!fb_base.is_empty());
         assert!(
-            warns_unmapped.iter().any(|w| w.contains("WARN: unmapped vanilla block")),
+            warns_unmapped
+                .iter()
+                .any(|w| w.contains("WARN: unmapped vanilla block")),
             "Unmapped block must emit explicit WARN, got: {:?}",
             warns_unmapped
         );
@@ -3542,7 +4659,9 @@ mod tests {
             McVersion::V1_21_11,
         );
         assert!(
-            warns_drop.iter().any(|w| w.contains("WARN: unmapped vanilla block")),
+            warns_drop
+                .iter()
+                .any(|w| w.contains("WARN: unmapped vanilla block")),
             "Expected unmapped WARN: {:?}",
             warns_drop
         );
@@ -3551,29 +4670,88 @@ mod tests {
         type RoundtripCase<'a> = ((i32, i32, i32), &'a str, &'a [&'a str]);
         let test_states: &[RoundtripCase<'_>] = &[
             // Facing + half + shape + waterlogged on stairs
-            ((0, 64, 0), "oak_stairs[facing=east,half=top,shape=inner_left,waterlogged=true]", &["facing=east", "half=top", "shape=inner_left", "waterlogged=true"]),
+            (
+                (0, 64, 0),
+                "oak_stairs[facing=east,half=top,shape=inner_left,waterlogged=true]",
+                &[
+                    "facing=east",
+                    "half=top",
+                    "shape=inner_left",
+                    "waterlogged=true",
+                ],
+            ),
             // Slab top / bottom / double + waterlogged + half->type canonicalization
-            ((1, 64, 0), "stone_brick_slab[type=top,waterlogged=true]", &["type=top", "waterlogged=true"]),
-            ((2, 64, 0), "deepslate_tile_slab[type=bottom,waterlogged=false]", &["type=bottom"]),
+            (
+                (1, 64, 0),
+                "stone_brick_slab[type=top,waterlogged=true]",
+                &["type=top", "waterlogged=true"],
+            ),
+            (
+                (2, 64, 0),
+                "deepslate_tile_slab[type=bottom,waterlogged=false]",
+                &["type=bottom"],
+            ),
             ((3, 64, 0), "spruce_slab[type=double]", &["type=double"]),
             // Fence & Wall & Pane connection states + waterlogged
-            ((4, 64, 0), "oak_fence[east=true,north=true,south=false,waterlogged=true,west=false]", &["east=true", "north=true", "waterlogged=true"]),
-            ((5, 64, 0), "stone_brick_wall[east=none,north=tall,south=low,up=true,waterlogged=true,west=none]", &["north=tall", "south=low", "up=true", "waterlogged=true"]),
-            ((6, 64, 0), "glass_pane[east=false,north=true,south=true,waterlogged=false,west=false]", &["north=true", "south=true"]),
+            (
+                (4, 64, 0),
+                "oak_fence[east=true,north=true,south=false,waterlogged=true,west=false]",
+                &["east=true", "north=true", "waterlogged=true"],
+            ),
+            (
+                (5, 64, 0),
+                "stone_brick_wall[east=none,north=tall,south=low,up=true,waterlogged=true,west=none]",
+                &["north=tall", "south=low", "up=true", "waterlogged=true"],
+            ),
+            (
+                (6, 64, 0),
+                "glass_pane[east=false,north=true,south=true,waterlogged=false,west=false]",
+                &["north=true", "south=true"],
+            ),
             // Facing + open + half + waterlogged on trapdoor & hanging lantern & chain axis
-            ((7, 64, 0), "spruce_trapdoor[facing=west,half=top,open=true,waterlogged=true]", &["facing=west", "half=top", "open=true", "waterlogged=true"]),
-            ((8, 64, 0), "lantern[hanging=true,waterlogged=true]", &["hanging=true", "waterlogged=true"]),
-            ((9, 64, 0), "iron_chain[axis=y,waterlogged=true]", &["axis=y", "waterlogged=true"]),
+            (
+                (7, 64, 0),
+                "spruce_trapdoor[facing=west,half=top,open=true,waterlogged=true]",
+                &["facing=west", "half=top", "open=true", "waterlogged=true"],
+            ),
+            (
+                (8, 64, 0),
+                "lantern[hanging=true,waterlogged=true]",
+                &["hanging=true", "waterlogged=true"],
+            ),
+            (
+                (9, 64, 0),
+                "iron_chain[axis=y,waterlogged=true]",
+                &["axis=y", "waterlogged=true"],
+            ),
             // Cross-version downgraded stairs/slabs MUST preserve facing/type/waterlogged losslessly!
-            ((10, 64, 0), "tuff_brick_stairs[facing=south,half=bottom,shape=outer_right,waterlogged=true]", &["facing=south", "half=bottom", "shape=outer_right", "waterlogged=true"]),
-            ((11, 64, 0), "poplar_slab[type=top,waterlogged=true]", &["type=top", "waterlogged=true"]),
+            (
+                (10, 64, 0),
+                "tuff_brick_stairs[facing=south,half=bottom,shape=outer_right,waterlogged=true]",
+                &[
+                    "facing=south",
+                    "half=bottom",
+                    "shape=outer_right",
+                    "waterlogged=true",
+                ],
+            ),
+            (
+                (11, 64, 0),
+                "poplar_slab[type=top,waterlogged=true]",
+                &["type=top", "waterlogged=true"],
+            ),
         ];
 
         let tmp = std::env::temp_dir().join(format!("ouranix_xver_matrix_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
-        for ver in [McVersion::V1_20_1, McVersion::V1_21_1, McVersion::V1_21_11, McVersion::V26_3] {
+        for ver in [
+            McVersion::V1_20_1,
+            McVersion::V1_21_1,
+            McVersion::V1_21_11,
+            McVersion::V26_3,
+        ] {
             let mut src = World::new(&assets);
             src.set_mc_version(ver, false);
             for &((x, y, z), spec, _) in test_states {
@@ -3583,24 +4761,46 @@ mod tests {
 
             // A) Litematica round-trip (v6 on 1.20.1, v7 on 1.21.1 / 1.21.11 / 26.3)
             let lit_dir = tmp.join(format!("lit_{}", ver.as_str()));
-            let lit_res = export_litematic_with_version(&src, None, &lit_dir, Some("matrix"), Some(ver), None).unwrap();
+            let lit_res = export_litematic_with_version(
+                &src,
+                None,
+                &lit_dir,
+                Some("matrix"),
+                Some(ver),
+                None,
+            )
+            .unwrap();
             let lit_bytes = std::fs::read(&lit_res.path).unwrap();
             let mut dst_lit = World::new(&assets);
             dst_lit.set_mc_version(ver, false);
-            let lit_opts = ImportOptions { offset: [0, 64, 0], ..Default::default() };
-            let _ = import_schematic_bytes(&mut dst_lit, &lit_bytes, &lit_res.filename, &lit_opts).unwrap();
+            let lit_opts = ImportOptions {
+                offset: [0, 64, 0],
+                ..Default::default()
+            };
+            let _ = import_schematic_bytes(&mut dst_lit, &lit_bytes, &lit_res.filename, &lit_opts)
+                .unwrap();
 
             // B) Full Anvil / 26.3 decentralized world save round-trip
             let save_dir = tmp.join(format!("save_{}", ver.as_str()));
-            let w_res = export_world_mc12111(&src, &save_dir, &assets, Some("matrix"), Some(ver)).unwrap();
+            let w_res =
+                export_world_mc12111(&src, &save_dir, &assets, Some("matrix"), Some(ver)).unwrap();
             let mut dst_world = World::new(&assets);
             dst_world.set_mc_version(ver, false);
             let w_opts = ImportOptions::default();
-            let _ = import_world_or_schem(&mut dst_world, Path::new(&w_res.world_dir), &w_opts).unwrap();
+            let _ = import_world_or_schem(&mut dst_world, Path::new(&w_res.world_dir), &w_opts)
+                .unwrap();
 
             for &((x, y, z), raw_spec, must_keep) in test_states {
-                let got_lit = dst_lit.palette.vis(dst_lit.get_id(x, y, z)).full_spec.clone();
-                let got_w = dst_world.palette.vis(dst_world.get_id(x, y, z)).full_spec.clone();
+                let got_lit = dst_lit
+                    .palette
+                    .vis(dst_lit.get_id(x, y, z))
+                    .full_spec
+                    .clone();
+                let got_w = dst_world
+                    .palette
+                    .vis(dst_world.get_id(x, y, z))
+                    .full_spec
+                    .clone();
                 for prop in must_keep {
                     assert!(
                         got_lit.contains(prop),
@@ -3621,11 +4821,23 @@ mod tests {
                 }
             }
             // Verify 26.3 native preservation of poplar_slab vs 1.21.11 downgrade to birch_slab
-            let poplar_lit = dst_lit.palette.vis(dst_lit.get_id(11, 64, 0)).base_name.clone();
+            let poplar_lit = dst_lit
+                .palette
+                .vis(dst_lit.get_id(11, 64, 0))
+                .base_name
+                .clone();
             if ver == McVersion::V26_3 {
-                assert_eq!(poplar_lit, "poplar_slab", "MC 26.3 Litematica v7 must preserve poplar_slab natively");
+                assert_eq!(
+                    poplar_lit, "poplar_slab",
+                    "MC 26.3 Litematica v7 must preserve poplar_slab natively"
+                );
             } else {
-                assert_eq!(poplar_lit, "birch_slab", "MC {} must map poplar_slab -> birch_slab", ver.as_str());
+                assert_eq!(
+                    poplar_lit,
+                    "birch_slab",
+                    "MC {} must map poplar_slab -> birch_slab",
+                    ver.as_str()
+                );
             }
         }
         let _ = std::fs::remove_dir_all(&tmp);

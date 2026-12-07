@@ -34,9 +34,15 @@ pub struct PlanSketchRequest {
     pub clear_first: bool,
 }
 
-fn default_plan_origin() -> [i32; 3] { [-64, 64, -64] }
-fn default_plan_scale() -> i32 { 2 }
-fn default_true() -> bool { true }
+fn default_plan_origin() -> [i32; 3] {
+    [-64, 64, -64]
+}
+fn default_plan_scale() -> i32 {
+    2
+}
+fn default_true() -> bool {
+    true
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PlanZoneSummary {
@@ -66,7 +72,10 @@ fn det_hash_2d(x: i32, z: i32, seed: u32) -> u32 {
 
 fn zone_label(code: u8) -> (&'static str, &'static str) {
     match code {
-        1 => ("主殿/核心地标", "请在此台基白模上精雕主殿/城堡/塔楼主体与屋顶"),
+        1 => (
+            "主殿/核心地标",
+            "请在此台基白模上精雕主殿/城堡/塔楼主体与屋顶",
+        ),
         2 => ("城墙防线", "请沿此防御城墙深化箭楼、城门与马道"),
         3 => ("河道/护城河", "水域与驳岸区域，可增加拱桥与码头细节"),
         4 => ("林地/庭院", "自然植被与花园造景区域"),
@@ -82,10 +91,18 @@ fn mark_dirty_xz(dirty: &mut HashSet<(i32, i32)>, x: i32, z: i32) {
     dirty.insert((cx, cz));
     let lx = x.rem_euclid(16);
     let lz = z.rem_euclid(16);
-    if lx == 0 { dirty.insert((cx - 1, cz)); }
-    if lx == 15 { dirty.insert((cx + 1, cz)); }
-    if lz == 0 { dirty.insert((cx, cz - 1)); }
-    if lz == 15 { dirty.insert((cx, cz + 1)); }
+    if lx == 0 {
+        dirty.insert((cx - 1, cz));
+    }
+    if lx == 15 {
+        dirty.insert((cx + 1, cz));
+    }
+    if lz == 0 {
+        dirty.insert((cx, cz - 1));
+    }
+    if lz == 15 {
+        dirty.insert((cx, cz + 1));
+    }
 }
 
 fn place_botanical_plan_tree(
@@ -131,7 +148,11 @@ pub fn apply_plan_sketch_to_world(
         return Err("平面画板网格尺寸需在 4..=256 之间".to_string());
     }
     if req.cells.len() != req.grid_w * req.grid_h {
-        return Err(format!("网格数据长度不匹配：收到 {}，期望 {}", req.cells.len(), req.grid_w * req.grid_h));
+        return Err(format!(
+            "网格数据长度不匹配：收到 {}，期望 {}",
+            req.cells.len(),
+            req.grid_w * req.grid_h
+        ));
     }
     let sc = req.scale.clamp(1, 4);
     let bw = req.grid_w * sc as usize;
@@ -151,7 +172,9 @@ pub fn apply_plan_sketch_to_world(
     for gz in 0..req.grid_h {
         for gx in 0..req.grid_w {
             let c = req.cells[gz * req.grid_w + gx];
-            if c == 0 { continue; }
+            if c == 0 {
+                continue;
+            }
             for dz in 0..sc as usize {
                 for dx in 0..sc as usize {
                     blk_zone[(gz * sc as usize + dz) * bw + (gx * sc as usize + dx)] = c;
@@ -189,7 +212,9 @@ pub fn apply_plan_sketch_to_world(
 
     if req.clear_first {
         let old_keys: Vec<(i32, i32)> = w.chunks.keys().copied().collect();
-        for ck in old_keys { dirty.insert(ck); }
+        for ck in old_keys {
+            dirty.insert(ck);
+        }
         w.chunks.clear();
         w.block_entities.clear();
         w.display_entities.clear();
@@ -208,7 +233,9 @@ pub fn apply_plan_sketch_to_world(
     for bz in 0..bh {
         for bx in 0..bw {
             let zc = blk_zone[bz * bw + bx];
-            if zc == 0 { continue; }
+            if zc == 0 {
+                continue;
+            }
             let wx = ox + bx as i32;
             let wz = oz + bz as i32;
             let h = det_hash_2d(wx, wz, 71);
@@ -227,16 +254,29 @@ pub fn apply_plan_sketch_to_world(
                 // 1: Keep / Main Landmark — tiered stone plinth (+2) + whitebox architectural shell (h=10) with arched openings!
                 1 => {
                     for dy in 0..=2 {
-                        let mat = if dy == 2 { sb } else if is_edge { pd } else { stone };
+                        let mat = if dy == 2 {
+                            sb
+                        } else if is_edge {
+                            pd
+                        } else {
+                            stone
+                        };
                         w.set_id(wx, oy + dy, wz, mat);
                         blocks_written += 1;
                     }
                     if is_edge {
                         let corner_post = (bx % 4 == 0) && (bz % 4 == 0);
                         for dy in 3..=11 {
-                            let is_open = !corner_post && (4..=7).contains(&dy) && ((bx + bz) % 4 == 2);
+                            let is_open =
+                                !corner_post && (4..=7).contains(&dy) && ((bx + bz) % 4 == 2);
                             if !is_open {
-                                let mat = if corner_post || dy == 11 { pd } else if dy == 3 { sb } else { calcite };
+                                let mat = if corner_post || dy == 11 {
+                                    pd
+                                } else if dy == 3 {
+                                    sb
+                                } else {
+                                    calcite
+                                };
                                 w.set_id(wx, oy + dy, wz, mat);
                                 blocks_written += 1;
                             }
@@ -265,7 +305,12 @@ pub fn apply_plan_sketch_to_world(
                 }
                 // 3: River / Moat — carved 3-deep water channel + sand/gravel bed!
                 3 => {
-                    w.set_id(wx, oy - 3, wz, if h.is_multiple_of(3) { gravel } else { sand });
+                    w.set_id(
+                        wx,
+                        oy - 3,
+                        wz,
+                        if h.is_multiple_of(3) { gravel } else { sand },
+                    );
                     for dy in -2..=0 {
                         w.set_id(wx, oy + dy, wz, water);
                         blocks_written += 1;
@@ -349,7 +394,9 @@ pub fn apply_plan_sketch_to_world(
         for bx in 0..bw {
             let idx = bz * bw + bx;
             let zc = blk_zone[idx];
-            if zc == 0 || visited[idx] { continue; }
+            if zc == 0 || visited[idx] {
+                continue;
+            }
             let mut q = VecDeque::new();
             visited[idx] = true;
             q.push_back((bx, bz));
@@ -357,9 +404,11 @@ pub fn apply_plan_sketch_to_world(
             let mut area = 0usize;
             while let Some((cx, cz)) = q.pop_front() {
                 area += 1;
-                x0 = x0.min(cx); x1 = x1.max(cx);
-                z0 = z0.min(cz); z1 = z1.max(cz);
-                for (dx, dz) in [(1isize,0),(-1,0),(0,1),(0,-1)] {
+                x0 = x0.min(cx);
+                x1 = x1.max(cx);
+                z0 = z0.min(cz);
+                z1 = z1.max(cz);
+                for (dx, dz) in [(1isize, 0), (-1, 0), (0, 1), (0, -1)] {
                     let nx = cx as isize + dx;
                     let nz = cz as isize + dz;
                     if nx >= 0 && nz >= 0 && nx < bw as isize && nz < bh as isize {
@@ -371,13 +420,27 @@ pub fn apply_plan_sketch_to_world(
                     }
                 }
             }
-            if area < 9 { continue; }
+            if area < 9 {
+                continue;
+            }
             let (zname, _) = zone_label(zc);
-            let top_y = match zc { 1 => oy + 12, 2 => oy + 6, 6 => oy + 5, _ => oy + 2 };
+            let top_y = match zc {
+                1 => oy + 12,
+                2 => oy + 6,
+                6 => oy + 5,
+                _ => oy + 2,
+            };
             zones.push(PlanZoneSummary {
                 zone_code: zc,
                 zone_name: zname.to_string(),
-                bounds: [ox + x0 as i32, oy, oz + z0 as i32, ox + x1 as i32, top_y, oz + z1 as i32],
+                bounds: [
+                    ox + x0 as i32,
+                    oy,
+                    oz + z0 as i32,
+                    ox + x1 as i32,
+                    top_y,
+                    oz + z1 as i32,
+                ],
                 area_blocks: area,
             });
         }
@@ -386,7 +449,10 @@ pub fn apply_plan_sketch_to_world(
 
     let mut pins_created = 0usize;
     if req.create_pins {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         for (i, z) in zones.iter().take(12).enumerate() {
             let (zn, hint) = zone_label(z.zone_code);
             let pid = format!("plan-{}-{}", now, i + 1);
@@ -458,13 +524,27 @@ pub struct HeightmapImportConfig {
     pub clear_first: bool,
 }
 
-fn default_hm_dim() -> usize { 192 }
-fn default_hm_base() -> i32 { 56 }
-fn default_hm_peak() -> i32 { 76 }
-fn default_hm_water() -> i32 { 64 }
-fn default_one_f32() -> f32 { 1.0 }
-fn default_hm_drops() -> u32 { 24_000 }
-fn default_hm_theme() -> String { "temperate".to_string() }
+fn default_hm_dim() -> usize {
+    192
+}
+fn default_hm_base() -> i32 {
+    56
+}
+fn default_hm_peak() -> i32 {
+    76
+}
+fn default_hm_water() -> i32 {
+    64
+}
+fn default_one_f32() -> f32 {
+    1.0
+}
+fn default_hm_drops() -> u32 {
+    24_000
+}
+fn default_hm_theme() -> String {
+    "temperate".to_string()
+}
 
 impl Default for HeightmapImportConfig {
     fn default() -> Self {
@@ -499,12 +579,20 @@ pub struct HeightmapImportResult {
 }
 
 /// Fast CPU fallback hydraulic erosion when `--no-gpu` is enabled.
-fn cpu_erode_heightmap(heights: &mut [f32], w: usize, d: usize, droplets: u32, strength: f32) -> Vec<f32> {
+fn cpu_erode_heightmap(
+    heights: &mut [f32],
+    w: usize,
+    d: usize,
+    droplets: u32,
+    strength: f32,
+) -> Vec<f32> {
     let mut deposit_map = vec![0.0f32; w * d];
     let n_drops = droplets.min(40_000);
     for di in 0..n_drops {
-        let mut x = ((det_hash_2d(di as i32, 13, 91) as f32 / u32::MAX as f32) * (w - 3) as f32) + 1.0;
-        let mut z = ((det_hash_2d(di as i32, 57, 37) as f32 / u32::MAX as f32) * (d - 3) as f32) + 1.0;
+        let mut x =
+            ((det_hash_2d(di as i32, 13, 91) as f32 / u32::MAX as f32) * (w - 3) as f32) + 1.0;
+        let mut z =
+            ((det_hash_2d(di as i32, 57, 37) as f32 / u32::MAX as f32) * (d - 3) as f32) + 1.0;
         let mut vx = 0.0f32;
         let mut vz = 0.0f32;
         let mut water = 1.0f32;
@@ -517,18 +605,26 @@ fn cpu_erode_heightmap(heights: &mut [f32], w: usize, d: usize, droplets: u32, s
             vx = vx * 0.45 - gx * 0.55;
             vz = vz * 0.45 - gz * 0.55;
             let len = (vx * vx + vz * vz).sqrt();
-            if len < 1e-4 { break; }
+            if len < 1e-4 {
+                break;
+            }
             vx /= len;
             vz /= len;
             let nx = x + vx;
             let nz = z + vz;
-            if nx < 1.0 || nz < 1.0 || nx >= (w - 2) as f32 || nz >= (d - 2) as f32 { break; }
+            if nx < 1.0 || nz < 1.0 || nx >= (w - 2) as f32 || nz >= (d - 2) as f32 {
+                break;
+            }
             let nix = nx as usize;
             let niz = nz as usize;
             let dh = heights[niz * w + nix] - heights[iz * w + ix];
             let cap = (-dh).max(0.02) * water * 3.2 * strength;
             if sed > cap || dh > 0.0 {
-                let dep = if dh > 0.0 { dh.min(sed) } else { (sed - cap) * 0.35 };
+                let dep = if dh > 0.0 {
+                    dh.min(sed)
+                } else {
+                    (sed - cap) * 0.35
+                };
                 sed -= dep;
                 heights[iz * w + ix] += dep;
                 deposit_map[iz * w + ix] += dep;
@@ -585,7 +681,8 @@ pub fn import_heightmap_png_to_world(
             let p10 = img.get_pixel(x1, y0).0[0] as f32 / 65535.0;
             let p01 = img.get_pixel(x0, y1).0[0] as f32 / 65535.0;
             let p11 = img.get_pixel(x1, y1).0[0] as f32 / 65535.0;
-            let lum = (p00 * (1.0 - fx) + p10 * fx) * (1.0 - fy) + (p01 * (1.0 - fx) + p11 * fx) * fy;
+            let lum =
+                (p00 * (1.0 - fx) + p10 * fx) * (1.0 - fy) + (p01 * (1.0 - fx) + p11 * fx) * fy;
             hmap[gz * wb + gx] = base_y + lum.clamp(0.0, 1.0).powf(gamma) * peak;
         }
     }
@@ -627,11 +724,14 @@ pub fn import_heightmap_png_to_world(
     let mut min_y_seen = i32::MAX;
     let mut max_y_seen = i32::MIN;
     let floor_y = (cfg.base_y - 6).max(w.min_y_limit);
-    let snow_line = cfg.base_y + ((peak * if theme_l == "alpine" { 0.52 } else { 0.78 }).round() as i32);
+    let snow_line =
+        cfg.base_y + ((peak * if theme_l == "alpine" { 0.52 } else { 0.78 }).round() as i32);
 
     w.begin_tx("高度图地形导入", false);
     if cfg.clear_first {
-        for ck in w.chunks.keys().copied().collect::<Vec<_>>() { dirty.insert(ck); }
+        for ck in w.chunks.keys().copied().collect::<Vec<_>>() {
+            dirty.insert(ck);
+        }
         w.chunks.clear();
         w.block_entities.clear();
         w.display_entities.clear();
@@ -657,23 +757,67 @@ pub fn import_heightmap_png_to_world(
             let h = det_hash_2d(wx, wz, 551);
 
             let (top_blk, sub_blk, biome_id) = if hy < water_y - 1 {
-                (if h.is_multiple_of(3) { gravel } else { sand }, stone, "minecraft:river")
+                (
+                    if h.is_multiple_of(3) { gravel } else { sand },
+                    stone,
+                    "minecraft:river",
+                )
             } else if hy <= water_y + 1 && slope < 1.1 && theme_l != "volcanic" {
-                (if h.is_multiple_of(4) { gravel } else { sand }, sandstone, "minecraft:beach")
+                (
+                    if h.is_multiple_of(4) { gravel } else { sand },
+                    sandstone,
+                    "minecraft:beach",
+                )
             } else if theme_l == "desert" {
-                if slope > 1.35 { (sandstone, sandstone, "minecraft:badlands") } else { (sand, sandstone, "minecraft:desert") }
+                if slope > 1.35 {
+                    (sandstone, sandstone, "minecraft:badlands")
+                } else {
+                    (sand, sandstone, "minecraft:desert")
+                }
             } else if theme_l == "volcanic" {
-                if slope > 1.1 { (blackstone, deepslate, "minecraft:basalt_deltas") } else { (basalt, blackstone, "minecraft:basalt_deltas") }
+                if slope > 1.1 {
+                    (blackstone, deepslate, "minecraft:basalt_deltas")
+                } else {
+                    (basalt, blackstone, "minecraft:basalt_deltas")
+                }
             } else if hy >= snow_line && slope < 1.6 {
                 (snow, stone, "minecraft:snowy_peaks")
             } else if slope > 1.30 {
-                (if dep < -0.2 || h.is_multiple_of(3) { andesite } else { stone }, deepslate, "minecraft:stony_peaks")
+                (
+                    if dep < -0.2 || h.is_multiple_of(3) {
+                        andesite
+                    } else {
+                        stone
+                    },
+                    deepslate,
+                    "minecraft:stony_peaks",
+                )
             } else if dep > 0.25 {
-                (if h.is_multiple_of(2) { coarse_dirt } else { gravel }, dirt, "minecraft:meadow")
+                (
+                    if h.is_multiple_of(2) {
+                        coarse_dirt
+                    } else {
+                        gravel
+                    },
+                    dirt,
+                    "minecraft:meadow",
+                )
             } else if theme_l == "cherry" {
-                (if h.is_multiple_of(6) { moss } else { grass }, dirt, "minecraft:cherry_grove")
+                (
+                    if h.is_multiple_of(6) { moss } else { grass },
+                    dirt,
+                    "minecraft:cherry_grove",
+                )
             } else {
-                (if h.is_multiple_of(7) { moss } else { grass }, dirt, if theme_l == "alpine" { "minecraft:taiga" } else { "minecraft:plains" })
+                (
+                    if h.is_multiple_of(7) { moss } else { grass },
+                    dirt,
+                    if theme_l == "alpine" {
+                        "minecraft:taiga"
+                    } else {
+                        "minecraft:plains"
+                    },
+                )
             };
 
             let col_bottom = floor_y.min(hy - 4);
@@ -729,7 +873,13 @@ pub fn import_heightmap_png_to_world(
         let sp = match sp_kind {
             2 => "cherry",
             1 => "alpine_spruce",
-            _ => if h.is_multiple_of(3) { "birch" } else { "oak" },
+            _ => {
+                if h.is_multiple_of(3) {
+                    "birch"
+                } else {
+                    "oak"
+                }
+            }
         };
         place_botanical_plan_tree(w, &mut dirty, [tx, ty, tz], sp, th, h, &mut blocks_written);
         trees_planted += 1;
@@ -795,9 +945,15 @@ mod tests {
         };
         let (res, dirty) = apply_plan_sketch_to_world(&mut w, &req).unwrap();
         assert!(res.blocks_written > 1000);
-        assert!(res.pins_created >= 2, "Expected auto-generated AI zone pins!");
+        assert!(
+            res.pins_created >= 2,
+            "Expected auto-generated AI zone pins!"
+        );
         assert!(!dirty.is_empty());
-        assert!(w.undo().is_some(), "Plan sketch must be atomically undoable!");
+        assert!(
+            w.undo().is_some(),
+            "Plan sketch must be atomically undoable!"
+        );
 
         // 2) Test Synthetic Grayscale Mountain PNG -> 3D Terrain + Hydraulic Erosion + Trees!
         let mut img = image::GrayImage::new(32, 32);
@@ -810,7 +966,8 @@ mod tests {
             }
         }
         let mut png_bytes = Cursor::new(Vec::new());
-        img.write_to(&mut png_bytes, image::ImageFormat::Png).unwrap();
+        img.write_to(&mut png_bytes, image::ImageFormat::Png)
+            .unwrap();
         let hm_cfg = HeightmapImportConfig {
             width_blocks: 48,
             depth_blocks: 48,
@@ -823,7 +980,8 @@ mod tests {
             clear_first: true,
             ..Default::default()
         };
-        let (hres, hdirty) = import_heightmap_png_to_world(&mut w, &png_bytes.into_inner(), &hm_cfg).unwrap();
+        let (hres, hdirty) =
+            import_heightmap_png_to_world(&mut w, &png_bytes.into_inner(), &hm_cfg).unwrap();
         assert!(hres.blocks_written > 5000);
         assert!(hres.max_y > hres.water_y + 15);
         assert!(!hdirty.is_empty());

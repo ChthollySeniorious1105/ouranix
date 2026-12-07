@@ -13,17 +13,23 @@
 
 use crate::palette::BlockShape;
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 fn j_str<'a>(v: &'a Value, k: &str, d: &'a str) -> &'a str {
     v.get(k).and_then(|x| x.as_str()).unwrap_or(d)
 }
 fn j_i32(v: &Value, k: &str, d: i32) -> i32 {
-    v.get(k).and_then(|x| x.as_i64()).map(|n| n as i32).unwrap_or(d)
+    v.get(k)
+        .and_then(|x| x.as_i64())
+        .map(|n| n as i32)
+        .unwrap_or(d)
 }
 fn j_f32(v: &Value, k: &str, d: f32) -> f32 {
-    v.get(k).and_then(|x| x.as_f64()).map(|n| n as f32).unwrap_or(d)
+    v.get(k)
+        .and_then(|x| x.as_f64())
+        .map(|n| n as f32)
+        .unwrap_or(d)
 }
 fn j_bool(v: &Value, k: &str, d: bool) -> bool {
     v.get(k).and_then(|x| x.as_bool()).unwrap_or(d)
@@ -192,7 +198,10 @@ fn is_autumn_canopy_block(world: &World, id: u16) -> bool {
         None => return false,
     };
     bn.ends_with("_stained_glass")
-        || matches!(bn, "nether_wart_block" | "yellow_terracotta" | "orange_terracotta")
+        || matches!(
+            bn,
+            "nether_wart_block" | "yellow_terracotta" | "orange_terracotta"
+        )
 }
 
 /// Detect whether `(x, y, z)` sits inside a botanical tree trunk/branch/canopy (unstripped `*_wood`
@@ -202,7 +211,8 @@ fn is_tree_canopy_context(world: &World, x: i32, y: i32, z: i32) -> bool {
     let cid = world.get_id(x, y, z);
     let b1 = world.get_id(x, y - 1, z);
     let a1 = world.get_id(x, y + 1, z);
-    let self_or_vert_bark = is_bark_wood(world, cid) || is_bark_wood(world, b1) || is_bark_wood(world, a1);
+    let self_or_vert_bark =
+        is_bark_wood(world, cid) || is_bark_wood(world, b1) || is_bark_wood(world, a1);
     let mut nearby_bark = self_or_vert_bark;
     let mut foliage_hits = 0usize;
     let mut autumn_hits = 0usize;
@@ -415,10 +425,16 @@ fn detect_roof_open_holes(
             if has_lintel {
                 for &(dx, dz) in &[(1, 0), (0, 1)] {
                     let hit_pos = (1..=3).any(|s| {
-                        is_glazed_or_closed_envelope(world, world.get_id(wx + dx * s, y_f + 2, wz + dz * s))
+                        is_glazed_or_closed_envelope(
+                            world,
+                            world.get_id(wx + dx * s, y_f + 2, wz + dz * s),
+                        )
                     });
                     let hit_neg = (1..=3).any(|s| {
-                        is_glazed_or_closed_envelope(world, world.get_id(wx - dx * s, y_f + 2, wz - dz * s))
+                        is_glazed_or_closed_envelope(
+                            world,
+                            world.get_id(wx - dx * s, y_f + 2, wz - dz * s),
+                        )
                     });
                     if hit_pos && hit_neg {
                         return true;
@@ -530,7 +546,15 @@ fn detect_roof_open_holes(
                             // Prefer immediate neighboring roof height if adjacent to a roof edge
                             let mut nb_ys = Vec::new();
                             for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                                let ny = lookup_top_any(world, top_any, hx + dx, hz + dz, qy0, qy1, stride);
+                                let ny = lookup_top_any(
+                                    world,
+                                    top_any,
+                                    hx + dx,
+                                    hz + dz,
+                                    qy0,
+                                    qy1,
+                                    stride,
+                                );
                                 if ny >= y_f + 3 {
                                     nb_ys.push(ny);
                                 }
@@ -577,7 +601,11 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
     // resolves exact off-stride columns on demand so parity bugs are impossible!
     let span_x = (qx1 - qx0 + 1).max(1);
     let span_z = (qz1 - qz0 + 1).max(1);
-    let stride = if (span_x as u64) * (span_z as u64) > 90_000 { 2 } else { 1 };
+    let stride = if (span_x as u64) * (span_z as u64) > 90_000 {
+        2
+    } else {
+        1
+    };
 
     let (mut ox0, mut oy0, mut oz0) = (i32::MAX, i32::MAX, i32::MAX);
     let (mut ox1, mut oy1, mut oz1) = (i32::MIN, i32::MIN, i32::MIN);
@@ -647,7 +675,10 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                 break;
             }
         }
-        if air_below < 2 || !found_floor || is_terrain_or_foliage(world, world.get_id(x, local_floor_y, z)) {
+        if air_below < 2
+            || !found_floor
+            || is_terrain_or_foliage(world, world.get_id(x, local_floor_y, z))
+        {
             return None;
         }
         let check_y1 = (y - 3).max(local_floor_y + 1).max(oy0);
@@ -677,9 +708,7 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                         hit1 = true;
                     }
                 }
-                if !hit2
-                    && let Some(cy2) = check_y2
-                {
+                if !hit2 && let Some(cy2) = check_y2 {
                     let nid2 = world.get_id(nx, cy2, nz);
                     if nid2 != 0
                         && !is_terrain_or_foliage(world, nid2)
@@ -737,8 +766,13 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
     };
 
     // 1b. TRUE 2D Wall-Bounded Roofed-Chamber Open Sky-Hole Scan (`ROOF_OPEN_HOLE`)
-    let (roof_open_hole_count, roof_open_holes, _open_hole_seals) =
-        detect_roof_open_holes(world, &top_any, [ox0, oy0, oz0, ox1, oy1, oz1], (qy0, qy1), stride);
+    let (roof_open_hole_count, roof_open_holes, _open_hole_seals) = detect_roof_open_holes(
+        world,
+        &top_any,
+        [ox0, oy0, oz0, ox1, oy1, oz1],
+        (qy0, qy1),
+        stride,
+    );
 
     let mut roof_pinholes: Vec<[i32; 3]> = Vec::new();
     let mut roof_pinhole_count = 0usize;
@@ -802,7 +836,8 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             let mut ext_lip = false;
             for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
                 let ny_out = lookup_top_any(world, &top_any, x + dx, z + dz, qy0, qy1, stride);
-                if ny_out < ty - 1 && !is_wind_passable(world, world.get_id(x - dx, ty - 1, z - dz)) {
+                if ny_out < ty - 1 && !is_wind_passable(world, world.get_id(x - dx, ty - 1, z - dz))
+                {
                     ext_lip = true;
                     break;
                 }
@@ -811,7 +846,12 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
         } else {
             false
         };
-        if top_is_partial && !is_watertight_flat_slab && !is_exterior_wall_overhang && !below1_sealed && has_interior_cavity_below(x, ty, z).is_some() {
+        if top_is_partial
+            && !is_watertight_flat_slab
+            && !is_exterior_wall_overhang
+            && !below1_sealed
+            && has_interior_cavity_below(x, ty, z).is_some()
+        {
             roof_pinhole_count += 1;
             if roof_pinholes.len() < 12 {
                 roof_pinholes.push([x, ty, z]);
@@ -830,7 +870,8 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                 }
                 let drop = ty - ny;
                 if (2..=12).contains(&drop) {
-                    let cav = *cached_cavity.get_or_insert_with(|| has_interior_cavity_below(x, ty, z));
+                    let cav =
+                        *cached_cavity.get_or_insert_with(|| has_interior_cavity_below(x, ty, z));
                     let Some(local_floor_y) = cav else {
                         break;
                     };
@@ -879,7 +920,8 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             if bid == 0 {
                 gap_air += 1;
             } else if (1..=4).contains(&gap_air)
-                && (is_glazed_or_closed_envelope(world, bid) || is_partial_roof_or_shell(world, bid))
+                && (is_glazed_or_closed_envelope(world, bid)
+                    || is_partial_roof_or_shell(world, bid))
             {
                 lower_deck_y = Some(yy);
                 break;
@@ -900,7 +942,9 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
             {
                 // Verify ALL inward steps 1..=3 along (-edx, -edz) are genuinely wind-passable air
                 // (never teleporting through a solid exterior facade wall!) AND lead under a roofed interior!
-                let path_open = (1..=3).all(|s| is_wind_passable(world, world.get_id(x - edx * s, y_gap, z - edz * s)));
+                let path_open = (1..=3).all(|s| {
+                    is_wind_passable(world, world.get_id(x - edx * s, y_gap, z - edz * s))
+                });
                 if path_open {
                     let ix = x - edx * 3;
                     let iz = z - edz * 3;
@@ -918,7 +962,11 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
 
     // 3. Scan interior wall tops & tier setbacks for WALL_CEILING_SEAM (thin 1..2-block horizontal slits!)
     //    and PARTIAL_BLOCK_SHELL_GAP!
-    let seam_stride = if (span_x as u64) * (span_z as u64) > 64_000 { 2 } else { 1 };
+    let seam_stride = if (span_x as u64) * (span_z as u64) > 64_000 {
+        2
+    } else {
+        1
+    };
     let mut zs = oz0 + 2;
     while zs <= oz1 - 2 {
         let mut xs = ox0 + 2;
@@ -947,10 +995,20 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                             let a_pos = world.get_id(xs + dx, y, zs + dz) == 0;
                             let a_neg = world.get_id(xs - dx, y, zs - dz) == 0;
                             if a_pos && a_neg {
-                                let up_pos = is_opaque_cube(world, world.get_id(xs + dx * 2, y + 2, zs + dz * 2))
-                                    || is_opaque_cube(world, world.get_id(xs + dx, y + 2, zs + dz));
-                                let up_neg = is_opaque_cube(world, world.get_id(xs - dx * 2, y + 2, zs - dz * 2))
-                                    || is_opaque_cube(world, world.get_id(xs - dx, y + 2, zs - dz));
+                                let up_pos = is_opaque_cube(
+                                    world,
+                                    world.get_id(xs + dx * 2, y + 2, zs + dz * 2),
+                                ) || is_opaque_cube(
+                                    world,
+                                    world.get_id(xs + dx, y + 2, zs + dz),
+                                );
+                                let up_neg = is_opaque_cube(
+                                    world,
+                                    world.get_id(xs - dx * 2, y + 2, zs - dz * 2),
+                                ) || is_opaque_cube(
+                                    world,
+                                    world.get_id(xs - dx, y + 2, zs - dz),
+                                );
                                 if (up_pos ^ up_neg)
                                     && !is_tree_canopy_context(world, xs, y, zs)
                                     && let Some((edx, edz)) = escapes_horizontally(xs, y, zs)
@@ -959,19 +1017,44 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                                     // (>=2 blocks unobstructed air into an interior chamber AND air drops below
                                     // the wall-top elevation at step 1 or 2, NOT a 1-block-tall exterior shadow
                                     // groove running sideways along a solid cornice wall!)
-                                    let in1_open = is_wind_passable(world, world.get_id(xs - edx, y, zs - edz));
-                                    let in2_open = is_wind_passable(world, world.get_id(xs - edx * 2, y, zs - edz * 2));
-                                    let in3_open = is_wind_passable(world, world.get_id(xs - edx * 3, y, zs - edz * 3));
+                                    let in1_open = is_wind_passable(
+                                        world,
+                                        world.get_id(xs - edx, y, zs - edz),
+                                    );
+                                    let in2_open = is_wind_passable(
+                                        world,
+                                        world.get_id(xs - edx * 2, y, zs - edz * 2),
+                                    );
+                                    let in3_open = is_wind_passable(
+                                        world,
+                                        world.get_id(xs - edx * 3, y, zs - edz * 3),
+                                    );
                                     let ix = xs - edx * 3;
                                     let iz = zs - edz * 3;
-                                    let enters_room_volume = is_wind_passable(world, world.get_id(xs - edx, y - 1, zs - edz))
-                                        || is_wind_passable(world, world.get_id(xs - edx, y + 1, zs - edz))
-                                        || is_wind_passable(world, world.get_id(xs - edx * 2, y - 1, zs - edz * 2))
-                                        || is_wind_passable(world, world.get_id(xs - edx * 2, y + 1, zs - edz * 2))
-                                        || is_wind_passable(world, world.get_id(ix, y - 1, iz))
-                                        || is_wind_passable(world, world.get_id(ix, y + 1, iz));
-                                    let ta_in = lookup_top_any(world, &top_any, ix, iz, qy0, qy1, stride);
-                                    if in1_open && in2_open && in3_open && enters_room_volume && ta_in > y + 1 && has_interior_cavity_below(ix, ta_in, iz).is_some() {
+                                    let enters_room_volume =
+                                        is_wind_passable(
+                                            world,
+                                            world.get_id(xs - edx, y - 1, zs - edz),
+                                        ) || is_wind_passable(
+                                            world,
+                                            world.get_id(xs - edx, y + 1, zs - edz),
+                                        ) || is_wind_passable(
+                                            world,
+                                            world.get_id(xs - edx * 2, y - 1, zs - edz * 2),
+                                        ) || is_wind_passable(
+                                            world,
+                                            world.get_id(xs - edx * 2, y + 1, zs - edz * 2),
+                                        ) || is_wind_passable(world, world.get_id(ix, y - 1, iz))
+                                            || is_wind_passable(world, world.get_id(ix, y + 1, iz));
+                                    let ta_in =
+                                        lookup_top_any(world, &top_any, ix, iz, qy0, qy1, stride);
+                                    if in1_open
+                                        && in2_open
+                                        && in3_open
+                                        && enters_room_volume
+                                        && ta_in > y + 1
+                                        && has_interior_cavity_below(ix, ta_in, iz).is_some()
+                                    {
                                         wall_ceiling_seam_count += 1;
                                         if wall_ceiling_seams.len() < 12 {
                                             wall_ceiling_seams.push([xs, y, zs]);
@@ -995,8 +1078,24 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
                             let id_p = world.get_id(xs + dx, y, zs + dz);
                             let id_n = world.get_id(xs - dx, y, zs - dz);
                             if id_p == 0 && id_n == 0 {
-                                let tp = lookup_top_any(world, &top_any, xs + dx, zs + dz, qy0, qy1, stride);
-                                let tn = lookup_top_any(world, &top_any, xs - dx, zs - dz, qy0, qy1, stride);
+                                let tp = lookup_top_any(
+                                    world,
+                                    &top_any,
+                                    xs + dx,
+                                    zs + dz,
+                                    qy0,
+                                    qy1,
+                                    stride,
+                                );
+                                let tn = lookup_top_any(
+                                    world,
+                                    &top_any,
+                                    xs - dx,
+                                    zs - dz,
+                                    qy0,
+                                    qy1,
+                                    stride,
+                                );
                                 if (tp < y && tn > y + 3) || (tn < y && tp > y + 3) {
                                     partial_shell_gap_count += 1;
                                     if partial_shell_gaps.len() < 12 {
@@ -1075,7 +1174,8 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
     }
 
     score = score.clamp(0, 100);
-    let critical_leaks = roof_open_hole_count + roof_pinhole_count + eave_gap_count + wall_ceiling_seam_count;
+    let critical_leaks =
+        roof_open_hole_count + roof_pinhole_count + eave_gap_count + wall_ceiling_seam_count;
     let grade = match score {
         92..=100 => "S",
         80..=91 => "A",
@@ -1197,7 +1297,10 @@ pub fn seal_world_enclosure(
                         break;
                     }
                 }
-                if air_below < 2 || !found_floor || is_terrain_or_foliage(world, world.get_id(x, local_floor_y, z)) {
+                if air_below < 2
+                    || !found_floor
+                    || is_terrain_or_foliage(world, world.get_id(x, local_floor_y, z))
+                {
                     return None;
                 }
                 let check_y1 = (y - 3).max(local_floor_y + 1).max(oy0);
@@ -1227,9 +1330,7 @@ pub fn seal_world_enclosure(
                                 hit1 = true;
                             }
                         }
-                        if !hit2
-                            && let Some(cy2) = check_y2
-                        {
+                        if !hit2 && let Some(cy2) = check_y2 {
                             let nid2 = world.get_id(nx, cy2, nz);
                             if nid2 != 0
                                 && !is_terrain_or_foliage(world, nid2)
@@ -1258,8 +1359,13 @@ pub fn seal_world_enclosure(
             };
 
             // 1a. Patch detected sky-open roof holes inside enclosed roofed chambers
-            let (_, _, open_holes) =
-                detect_roof_open_holes(world, &top_any, [ox0, oy0, oz0, ox1, oy1, oz1], (ya, yb), 1);
+            let (_, _, open_holes) = detect_roof_open_holes(
+                world,
+                &top_any,
+                [ox0, oy0, oz0, ox1, oy1, oz1],
+                (ya, yb),
+                1,
+            );
             for (hx, hy, hz) in open_holes {
                 if world.get_id(hx, hy, hz) == 0 && placed_set.insert((hx, hy, hz)) {
                     to_place.push((hx, hy, hz));
@@ -1281,7 +1387,8 @@ pub fn seal_world_enclosure(
                 }
                 let top_vis = world.palette.vis(tid);
                 let top_is_partial = is_partial_roof_or_shell(world, tid);
-                let top_is_slab = matches!(top_vis.shape, BlockShape::SlabTop | BlockShape::SlabBottom);
+                let top_is_slab =
+                    matches!(top_vis.shape, BlockShape::SlabTop | BlockShape::SlabBottom);
                 let below1_sealed = is_glazed_or_closed_envelope(world, world.get_id(x, ty - 1, z));
 
                 let mut min_steep_nb = ty;
@@ -1292,7 +1399,8 @@ pub fn seal_world_enclosure(
                     if let Some(&ny) = top_any.get(&(x + dx, z + dz)) {
                         let drop = ty - ny;
                         if (2..=12).contains(&drop) {
-                            let cav = *cached_cav.get_or_insert_with(|| has_interior_cavity(x, ty, z));
+                            let cav =
+                                *cached_cav.get_or_insert_with(|| has_interior_cavity(x, ty, z));
                             if let Some(local_floor_y) = cav
                                 && (drop <= 4 || ny > local_floor_y + 3)
                             {
@@ -1300,7 +1408,10 @@ pub fn seal_world_enclosure(
                                 let mut has_gap = false;
                                 for ym in y_lo..ty {
                                     if !is_glazed_or_closed_envelope(world, world.get_id(x, ym, z))
-                                        && !is_glazed_or_closed_envelope(world, world.get_id(x + dx, ym, z + dz))
+                                        && !is_glazed_or_closed_envelope(
+                                            world,
+                                            world.get_id(x + dx, ym, z + dz),
+                                        )
                                     {
                                         has_gap = true;
                                         break;
@@ -1337,7 +1448,9 @@ pub fn seal_world_enclosure(
                     let mut ext_lip = false;
                     for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
                         let ny_out = top_any.get(&(x + dx, z + dz)).copied().unwrap_or(i32::MIN);
-                        if ny_out < ty - 1 && !is_wind_passable(world, world.get_id(x - dx, ty - 1, z - dz)) {
+                        if ny_out < ty - 1
+                            && !is_wind_passable(world, world.get_id(x - dx, ty - 1, z - dz))
+                        {
                             ext_lip = true;
                             break;
                         }
@@ -1350,7 +1463,9 @@ pub fn seal_world_enclosure(
                     && !is_watertight_flat_slab
                     && !is_ext_overhang
                     && !below1_sealed
-                    && cached_cav.unwrap_or_else(|| has_interior_cavity(x, ty, z)).is_some();
+                    && cached_cav
+                        .unwrap_or_else(|| has_interior_cavity(x, ty, z))
+                        .is_some();
 
                 if has_steep_drop || needs_partial_backing {
                     let y_fill_bot = if has_steep_drop {
@@ -1393,7 +1508,10 @@ pub fn seal_world_enclosure(
                         }
                     }
                     if !blocked {
-                        let ta_out = top_any.get(&(x + dx * 24, z + dz * 24)).copied().unwrap_or(i32::MIN);
+                        let ta_out = top_any
+                            .get(&(x + dx * 24, z + dz * 24))
+                            .copied()
+                            .unwrap_or(i32::MIN);
                         if ta_out < y {
                             return Some((dx, dz));
                         }
@@ -1417,27 +1535,65 @@ pub fn seal_world_enclosure(
                         let b2 = is_opaque_cube(world, world.get_id(x, y - 2, z));
                         let a1_id = world.get_id(x, y + 1, z);
                         let a1 = is_glazed_or_closed_envelope(world, a1_id);
-                        let a2 = a1_id == 0 && is_glazed_or_closed_envelope(world, world.get_id(x, y + 2, z));
+                        let a2 = a1_id == 0
+                            && is_glazed_or_closed_envelope(world, world.get_id(x, y + 2, z));
                         if b1 && b2 && (a1 || a2) && !is_tree_canopy_context(world, x, y, z) {
                             for &(dx, dz) in &[(1, 0), (0, 1)] {
-                                if world.get_id(x + dx, y, z + dz) == 0 && world.get_id(x - dx, y, z - dz) == 0 {
-                                    let up_pos = is_opaque_cube(world, world.get_id(x + dx * 2, y + 2, z + dz * 2))
-                                        || is_opaque_cube(world, world.get_id(x + dx, y + 2, z + dz));
-                                    let up_neg = is_opaque_cube(world, world.get_id(x - dx * 2, y + 2, z - dz * 2))
-                                        || is_opaque_cube(world, world.get_id(x - dx, y + 2, z - dz));
+                                if world.get_id(x + dx, y, z + dz) == 0
+                                    && world.get_id(x - dx, y, z - dz) == 0
+                                {
+                                    let up_pos = is_opaque_cube(
+                                        world,
+                                        world.get_id(x + dx * 2, y + 2, z + dz * 2),
+                                    ) || is_opaque_cube(
+                                        world,
+                                        world.get_id(x + dx, y + 2, z + dz),
+                                    );
+                                    let up_neg = is_opaque_cube(
+                                        world,
+                                        world.get_id(x - dx * 2, y + 2, z - dz * 2),
+                                    ) || is_opaque_cube(
+                                        world,
+                                        world.get_id(x - dx, y + 2, z - dz),
+                                    );
                                     if (up_pos ^ up_neg)
                                         && let Some((edx, edz)) = escapes_horizontally(x, y, z)
                                     {
-                                        let in1 = is_wind_passable(world, world.get_id(x - edx, y, z - edz));
-                                        let in2 = is_wind_passable(world, world.get_id(x - edx * 2, y, z - edz * 2));
-                                        let in3 = is_wind_passable(world, world.get_id(x - edx * 3, y, z - edz * 3));
-                                        let enters_room = is_wind_passable(world, world.get_id(x - edx, y - 1, z - edz))
-                                            || is_wind_passable(world, world.get_id(x - edx, y + 1, z - edz))
-                                            || is_wind_passable(world, world.get_id(x - edx * 2, y - 1, z - edz * 2))
-                                            || is_wind_passable(world, world.get_id(x - edx * 2, y + 1, z - edz * 2))
-                                            || is_wind_passable(world, world.get_id(x - edx * 3, y - 1, z - edz * 3))
-                                            || is_wind_passable(world, world.get_id(x - edx * 3, y + 1, z - edz * 3));
-                                        let ta_in = top_any.get(&(x - edx * 3, z - edz * 3)).copied().unwrap_or(i32::MIN);
+                                        let in1 = is_wind_passable(
+                                            world,
+                                            world.get_id(x - edx, y, z - edz),
+                                        );
+                                        let in2 = is_wind_passable(
+                                            world,
+                                            world.get_id(x - edx * 2, y, z - edz * 2),
+                                        );
+                                        let in3 = is_wind_passable(
+                                            world,
+                                            world.get_id(x - edx * 3, y, z - edz * 3),
+                                        );
+                                        let enters_room = is_wind_passable(
+                                            world,
+                                            world.get_id(x - edx, y - 1, z - edz),
+                                        ) || is_wind_passable(
+                                            world,
+                                            world.get_id(x - edx, y + 1, z - edz),
+                                        ) || is_wind_passable(
+                                            world,
+                                            world.get_id(x - edx * 2, y - 1, z - edz * 2),
+                                        ) || is_wind_passable(
+                                            world,
+                                            world.get_id(x - edx * 2, y + 1, z - edz * 2),
+                                        ) || is_wind_passable(
+                                            world,
+                                            world.get_id(x - edx * 3, y - 1, z - edz * 3),
+                                        ) || is_wind_passable(
+                                            world,
+                                            world.get_id(x - edx * 3, y + 1, z - edz * 3),
+                                        );
+                                        let ta_in = top_any
+                                            .get(&(x - edx * 3, z - edz * 3))
+                                            .copied()
+                                            .unwrap_or(i32::MIN);
                                         if in1 && in2 && in3 && enters_room && ta_in > y + 1 {
                                             if placed_set.insert((x, y, z)) {
                                                 to_place.push((x, y, z));
@@ -1576,7 +1732,8 @@ impl ChineseEraProfile {
                 default_trim_border: 1.5,
                 dougong_col_ratio: 0.30,
             },
-            "ming" | "qing" | "ming_qing" | "ming_qing_official" | "imperial" | "gongcheng_zuofa" => Self {
+            "ming" | "qing" | "ming_qing" | "ming_qing_official" | "imperial"
+            | "gongcheng_zuofa" => Self {
                 name: "ming_qing_official",
                 label: "明清官式《工程做法则例》（五举→六五举→七五举→九举·高峻威严·利落起翘）",
                 purlin_pts: build_jujia_pts(&[0.50, 0.65, 0.75, 0.90]),
@@ -1591,21 +1748,23 @@ impl ChineseEraProfile {
                 default_trim_border: 2.0,
                 dougong_col_ratio: 0.20,
             },
-            "jiangnan" | "southern" | "jiangnan_southern" | "suzhou" | "fujian" | "minnan" => Self {
-                name: "jiangnan_southern",
-                label: "江南/苏式/闽粤发戗（轻盈柔折·水戗嫩戗大冲高翘如飞翼）",
-                purlin_pts: build_song_juzhe_pts(4, 0.115),
-                height_to_span: 0.295,
-                eave_overhang_frac: 0.23,
-                shengqi_frac: 0.055,
-                wing_flare_frac: 0.17,
-                wing_lift_frac: 0.26,
-                corner_zone: 0.42,
-                double_rafter: true,
-                fly_rafter_depth: 2.5,
-                default_trim_border: 0.0,
-                dougong_col_ratio: 0.24,
-            },
+            "jiangnan" | "southern" | "jiangnan_southern" | "suzhou" | "fujian" | "minnan" => {
+                Self {
+                    name: "jiangnan_southern",
+                    label: "江南/苏式/闽粤发戗（轻盈柔折·水戗嫩戗大冲高翘如飞翼）",
+                    purlin_pts: build_song_juzhe_pts(4, 0.115),
+                    height_to_span: 0.295,
+                    eave_overhang_frac: 0.23,
+                    shengqi_frac: 0.055,
+                    wing_flare_frac: 0.17,
+                    wing_lift_frac: 0.26,
+                    corner_zone: 0.42,
+                    double_rafter: true,
+                    fly_rafter_depth: 2.5,
+                    default_trim_border: 0.0,
+                    dougong_col_ratio: 0.24,
+                }
+            }
             "shanxi" | "vernacular_shanxi" | "gulou" | "northern_tower" => Self {
                 name: "vernacular_shanxi",
                 label: "晋陕北方重楼/鼓楼（劲健举架·深挑有力·琉璃剪边）",
@@ -1722,7 +1881,8 @@ fn eval_purlin_spline(pts: &[(f32, f32)], u_in: f32) -> f32 {
     let h10 = t3 - 2.0 * t2 + t;
     let h01 = -2.0 * t3 + 3.0 * t2;
     let h11 = t3 - t2;
-    (h00 * pts[seg].1 + h10 * h * m[seg] + h01 * pts[seg + 1].1 + h11 * h * m[seg + 1]).clamp(0.0, 1.0)
+    (h00 * pts[seg].1 + h10 * h * m[seg] + h01 * pts[seg + 1].1 + h11 * h * m[seg + 1])
+        .clamp(0.0, 1.0)
 }
 
 /// C²-continuous quintic smoothstep `s5(t) in [0..1]` (`f'=0, f''=0` at both ends).
@@ -1869,7 +2029,11 @@ impl EastAsianPalette {
             },
         };
         let ov = |dst: &mut String, k: &str| {
-            if let Some(s) = args.get(k).and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+            if let Some(s) = args
+                .get(k)
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+            {
                 *dst = s.trim().trim_start_matches("minecraft:").to_string();
             }
         };
@@ -1895,8 +2059,15 @@ impl EastAsianPalette {
 /// Format a log/wood block with exact axis orientation (`axis=x|y|z`), safely falling back for non-axis blocks.
 fn oriented_timber(world: &mut World, base: &str, axis: char) -> u16 {
     let clean = base.trim().split('[').next().unwrap_or(base).trim();
-    if clean.ends_with("_log") || clean.ends_with("_wood") || clean.ends_with("_stem") || clean.ends_with("_hyphae") || clean.ends_with("_pillar") {
-        world.palette.get_or_insert(&format!("{}[axis={}]", clean, axis))
+    if clean.ends_with("_log")
+        || clean.ends_with("_wood")
+        || clean.ends_with("_stem")
+        || clean.ends_with("_hyphae")
+        || clean.ends_with("_pillar")
+    {
+        world
+            .palette
+            .get_or_insert(&format!("{}[axis={}]", clean, axis))
     } else {
         world.palette.get_or_insert(base)
     }
@@ -1929,7 +2100,10 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
 
     // Allow custom bottom-up `purlin_ratios` (e.g. `[0.5, 0.65, 0.75, 0.9]`) or top-down `juzhe_fold`!
     if let Some(arr) = args.get("purlin_ratios").and_then(|v| v.as_array()) {
-        let pitches: Vec<f32> = arr.iter().filter_map(|x| x.as_f64().map(|n| n as f32)).collect();
+        let pitches: Vec<f32> = arr
+            .iter()
+            .filter_map(|x| x.as_f64().map(|n| n as f32))
+            .collect();
         if pitches.len() >= 2 {
             era.purlin_pts = build_jujia_pts(&pitches);
         }
@@ -1943,13 +2117,14 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
     // Small pavilions/teahouses/corridors (min_span <= 16) default to light sleek eaves instead of heavy 5-layer hall carpentry;
     // Medium halls (17..=28) default to clean single-tier rafters; Large monumental halls (>= 29) engage full 5-layer double rafters!
     // Explicit caller parameters ALWAYS override these scale-aware defaults.
-    let (scale_tier, def_rib_relief, def_trim_cap, def_rafter_struct, def_double_rafter) = if min_span <= 16 {
-        ("small_thin_eave", 0.25f32, 1.0f32, false, false)
-    } else if min_span <= 28 {
-        ("medium_single_rafter", 0.35f32, 1.5f32, true, false)
-    } else {
-        ("large_five_layer", 0.45f32, 5.0f32, true, era.double_rafter)
-    };
+    let (scale_tier, def_rib_relief, def_trim_cap, def_rafter_struct, def_double_rafter) =
+        if min_span <= 16 {
+            ("small_thin_eave", 0.25f32, 1.0f32, false, false)
+        } else if min_span <= 28 {
+            ("medium_single_rafter", 0.35f32, 1.5f32, true, false)
+        } else {
+            ("large_five_layer", 0.45f32, 5.0f32, true, era.double_rafter)
+        };
     let default_h = ((min_half * 2.0) * era.height_to_span).round() as i32;
     let height = j_i32(args, "height", default_h).clamp(4, 64);
 
@@ -1964,13 +2139,38 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
     let tile_mode = j_str(args, "tile_mode", "geometric_rib").to_lowercase();
     let rib_pitch = j_i32(args, "rib_pitch", 2).clamp(2, 4);
     let rib_relief = j_f32(args, "rib_relief", def_rib_relief).clamp(0.0, 0.75);
-    let trim_border = j_f32(args, "trim_border_width", era.default_trim_border.min(def_trim_cap)).clamp(0.0, 5.0);
+    let trim_border = j_f32(
+        args,
+        "trim_border_width",
+        era.default_trim_border.min(def_trim_cap),
+    )
+    .clamp(0.0, 5.0);
 
-    let shengqi = j_f32(args, "shengqi", (min_half * era.shengqi_frac * 1.65).clamp(0.9, 3.0)).clamp(0.0, 4.5);
-    let wing_lift = j_f32(args, "wing_lift", (min_half * era.wing_lift_frac).clamp(0.8, 5.2)).clamp(0.0, 8.5);
-    let wing_flare = j_f32(args, "wing_flare", (min_half * era.wing_flare_frac).clamp(0.6, 2.8)).clamp(0.0, 6.5);
+    let shengqi = j_f32(
+        args,
+        "shengqi",
+        (min_half * era.shengqi_frac * 1.65).clamp(0.9, 3.0),
+    )
+    .clamp(0.0, 4.5);
+    let wing_lift = j_f32(
+        args,
+        "wing_lift",
+        (min_half * era.wing_lift_frac).clamp(0.8, 5.2),
+    )
+    .clamp(0.0, 8.5);
+    let wing_flare = j_f32(
+        args,
+        "wing_flare",
+        (min_half * era.wing_flare_frac).clamp(0.6, 2.8),
+    )
+    .clamp(0.0, 6.5);
     let corner_zone = j_f32(args, "corner_zone", era.corner_zone).clamp(0.20, 0.55);
-    let eave_depth = j_f32(args, "eave_depth", (min_half * era.eave_overhang_frac).clamp(2.0, 7.5)).clamp(1.5, 10.0);
+    let eave_depth = j_f32(
+        args,
+        "eave_depth",
+        (min_half * era.eave_overhang_frac).clamp(2.0, 7.5),
+    )
+    .clamp(1.5, 10.0);
     let double_rafter = j_bool(args, "double_rafter", def_double_rafter);
     let fly_depth = if double_rafter {
         j_f32(args, "fly_rafter_depth", era.fly_rafter_depth).clamp(1.5, 4.0)
@@ -1979,7 +2179,8 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
     };
     let rafter_structure = j_bool(args, "rafter_structure", def_rafter_struct);
 
-    let shoushan = j_i32(args, "shoushan", ((rx as f32) * 0.28).round() as i32).clamp(2, (rx - 3).max(2));
+    let shoushan =
+        j_i32(args, "shoushan", ((rx as f32) * 0.28).round() as i32).clamp(2, (rx - 3).max(2));
     let watertight = j_bool(args, "watertight", true);
     let trapdoor_wadang = j_bool(args, "trapdoor_wadang", true);
     let coffered_ceiling = j_bool(args, "coffered_ceiling", true);
@@ -1987,9 +2188,8 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
 
     let pal = EastAsianPalette::from_preset(palette_preset, args);
     let purlin_pts = era.purlin_pts.clone();
-    let eval_section = |t: f32| -> f32 {
-        y_eave as f32 + (height as f32) * eval_purlin_spline(&purlin_pts, t)
-    };
+    let eval_section =
+        |t: f32| -> f32 { y_eave as f32 + (height as f32) * eval_purlin_spline(&purlin_pts, t) };
 
     let rxf = rx as f32;
     let rzf = rz as f32;
@@ -2017,16 +2217,15 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
                 let eff_cz = corner_zone.max(0.38);
                 let fx_start = rzf * (1.0 - eff_cz);
                 let fz_start = rxf * (1.0 - eff_cz);
-                let fx_t = ((az - fx_start) / (rzf * eff_cz + wing_flare * 0.85).max(1.0)).clamp(0.0, 1.0);
-                let fz_t = ((ax - fz_start) / (rxf * eff_cz + wing_flare * 0.85).max(1.0)).clamp(0.0, 1.0);
+                let fx_t =
+                    ((az - fx_start) / (rzf * eff_cz + wing_flare * 0.85).max(1.0)).clamp(0.0, 1.0);
+                let fz_t =
+                    ((ax - fz_start) / (rxf * eff_cz + wing_flare * 0.85).max(1.0)).clamp(0.0, 1.0);
                 // Smooth convex-to-concave quadratic flare (`t^1.65`) guarantees every flared eave step
                 // has full face-adjacent shoulder support while tapering smoothly to a crisp corner tip!
                 let curve_x = fx_t.powf(1.65);
                 let curve_z = fz_t.powf(1.65);
-                (
-                    rxf + wing_flare * curve_x,
-                    rzf + wing_flare * curve_z,
-                )
+                (rxf + wing_flare * curve_x, rzf + wing_flare * curve_z)
             };
 
             if ax > lim_x + 0.30 || az > lim_z + 0.30 {
@@ -2058,8 +2257,10 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             let corner_l = if is_gable_only {
                 sq_lift
             } else {
-                let c_min = ((nx.min(nz) - (1.0 - corner_zone.max(0.40))) / corner_zone.max(0.40)).clamp(0.0, 1.0);
-                let c_max = ((nx.max(nz) - (1.0 - corner_zone.max(0.40))) / corner_zone.max(0.40)).clamp(0.0, 1.0);
+                let c_min = ((nx.min(nz) - (1.0 - corner_zone.max(0.40))) / corner_zone.max(0.40))
+                    .clamp(0.0, 1.0);
+                let c_max = ((nx.max(nz) - (1.0 - corner_zone.max(0.40))) / corner_zone.max(0.40))
+                    .clamp(0.0, 1.0);
                 let corner_u = (c_min * c_max).sqrt();
                 // Gentle gradual quadratic-cubic upturn (`u^1.9`) so the whole corner wing lifts smoothly
                 // instead of snapping vertically at the single last pixel!
@@ -2107,9 +2308,7 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
                     };
                     (t_h, d)
                 }
-                "yingshan" | "xuanshan" | "gable" => {
-                    (tz, if lz > 0 { "north" } else { "south" })
-                }
+                "yingshan" | "xuanshan" | "gable" => (tz, if lz > 0 { "north" } else { "south" }),
                 // Default: authentic Xieshan (`歇山顶`) with inset `收山` gables at ±bf_x
                 _ => {
                     if ax <= bf_x {
@@ -2168,15 +2367,23 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
     let purlin_x = oriented_timber(world, &pal.purlin_log, 'x');
     let purlin_z = oriented_timber(world, &pal.purlin_log, 'z');
     let corner_beam_id = oriented_timber(world, &pal.purlin_log, 'y');
-    let rafter_tip_top_id = world.palette.get_or_insert(&format!("{}[type=top]", pal.rafter_tip_slab));
+    let rafter_tip_top_id = world
+        .palette
+        .get_or_insert(&format!("{}[type=top]", pal.rafter_tip_slab));
 
     let field_full_id = world.palette.get_or_insert(&pal.tile_field_full);
-    let field_slab_bot_id = world.palette.get_or_insert(&format!("{}[type=bottom]", pal.tile_field_slab));
+    let field_slab_bot_id = world
+        .palette
+        .get_or_insert(&format!("{}[type=bottom]", pal.tile_field_slab));
     let alt_full_id = world.palette.get_or_insert(&pal.tile_alt_full);
-    let alt_slab_bot_id = world.palette.get_or_insert(&format!("{}[type=bottom]", pal.tile_alt_slab));
+    let alt_slab_bot_id = world
+        .palette
+        .get_or_insert(&format!("{}[type=bottom]", pal.tile_alt_slab));
 
     let trim_full_id = world.palette.get_or_insert(&pal.trim_full);
-    let trim_slab_bot_id = world.palette.get_or_insert(&format!("{}[type=bottom]", pal.trim_slab));
+    let trim_slab_bot_id = world
+        .palette
+        .get_or_insert(&format!("{}[type=bottom]", pal.trim_slab));
     let ridge_full_id = world.palette.get_or_insert(&pal.ridge_full);
     let ridge_acc_id = world.palette.get_or_insert(&pal.ridge_accent);
 
@@ -2237,7 +2444,8 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             yi_base - 1
         };
 
-        let is_horn_tip = !is_gable_only && (lx as f32).abs() > rxf + 0.2 && (lz as f32).abs() > rzf + 0.2;
+        let is_horn_tip =
+            !is_gable_only && (lx as f32).abs() > rxf + 0.2 && (lz as f32).abs() > rzf + 0.2;
         if !is_rim {
             for ys in y_sheath_bot..=(yi_base - 1) {
                 world.set_id(wx, ys, wz, wangban_id);
@@ -2249,7 +2457,16 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             wangban_placed += 1;
         } else {
             // Outer eave nose (`小连檐 / 望板收口`) directly beneath eave lip
-            world.set_id(wx, yi_base - 1, wz, if is_rafter_col { rafter_tip_top_id } else { wangban_id });
+            world.set_id(
+                wx,
+                yi_base - 1,
+                wz,
+                if is_rafter_col {
+                    rafter_tip_top_id
+                } else {
+                    wangban_id
+                },
+            );
             wangban_placed += 1;
         }
 
@@ -2260,7 +2477,12 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
                 // Heavy diagonal `老角梁` (Main Corner Hip Beam) + `仔角梁` (Upturned Subsidiary Corner Beam)
                 world.set_id(wx, y_under, wz, corner_beam_id);
                 if ed > 1.2 {
-                    world.set_id(wx, y_under - 1, wz, if slope_along_z { purlin_x } else { purlin_z });
+                    world.set_id(
+                        wx,
+                        y_under - 1,
+                        wz,
+                        if slope_along_z { purlin_x } else { purlin_z },
+                    );
                 }
                 corner_beam_placed += 1;
             } else if double_rafter && ed <= fly_depth + 0.5 {
@@ -2278,10 +2500,19 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
                 }
             } else {
                 // LAYER 2: Lower Tier `檐椽` (Round Eave Rafters) — perpendicular to eave, spaced 1-on/1-off!
-                let stepped_eave_band = double_rafter && ed > fly_depth + 0.5 && ed <= fly_depth + 2.2;
-                let y_rafter = if stepped_eave_band { y_under - 1 } else { y_under };
+                let stepped_eave_band =
+                    double_rafter && ed > fly_depth + 0.5 && ed <= fly_depth + 2.2;
+                let y_rafter = if stepped_eave_band {
+                    y_under - 1
+                } else {
+                    y_under
+                };
                 if is_rafter_col {
-                    let raf_id = if slope_along_z { eave_rafter_z } else { eave_rafter_x };
+                    let raf_id = if slope_along_z {
+                        eave_rafter_z
+                    } else {
+                        eave_rafter_x
+                    };
                     world.set_id(wx, y_rafter, wz, raf_id);
                     rafter_placed += 1;
                 }
@@ -2292,7 +2523,10 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
                     purlin_placed += 1;
                 }
                 // LAYER 1: Horizontal `槫 / 檩` Purlins parallel to eave at authentic historical purlin stations!
-                let on_purlin_station = purlin_pts.iter().skip(1).any(|&(u_st, _)| (t_eff - u_st).abs() <= 0.032);
+                let on_purlin_station = purlin_pts
+                    .iter()
+                    .skip(1)
+                    .any(|&(u_st, _)| (t_eff - u_st).abs() <= 0.032);
                 if on_purlin_station && ed > eave_depth {
                     let p_id = if slope_along_z { purlin_x } else { purlin_z };
                     world.set_id(wx, y_rafter - 1, wz, p_id);
@@ -2313,7 +2547,16 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
 
         // If raised 3D rib stepped up by +1 full voxel above `yi_base`, keep base opaque so zero pinhole forms!
         if yi > yi_base {
-            world.set_id(wx, yi_base, wz, if is_trim_band { trim_full_id } else { field_full_id });
+            world.set_id(
+                wx,
+                yi_base,
+                wz,
+                if is_trim_band {
+                    trim_full_id
+                } else {
+                    field_full_id
+                },
+            );
         }
 
         let (use_full, use_slab_bot, use_stair_base) = if is_trim_band {
@@ -2322,10 +2565,17 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             (alt_full_id, alt_slab_bot_id, pal.tile_alt_stair.as_str())
         } else {
             // DEFAULT `geometric_rib` & `monochrome`: 100% unified authentic tile material across the roof field!
-            (field_full_id, field_slab_bot_id, pal.tile_field_stair.as_str())
+            (
+                field_full_id,
+                field_slab_bot_id,
+                pal.tile_field_stair.as_str(),
+            )
         };
 
-        let stair_id = world.palette.get_or_insert(&format!("{}[facing={},half=bottom,shape=straight]", use_stair_base, in_dir));
+        let stair_id = world.palette.get_or_insert(&format!(
+            "{}[facing={},half=bottom,shape=straight]",
+            use_stair_base, in_dir
+        ));
 
         if is_rim {
             // Keep outer eave edge continuous & crisp (NEVER alternating full/slab battlement teeth!).
@@ -2342,14 +2592,21 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             }
             // Subtle 0.18-block `瓦当` fascia micro-detail tucked cleanly on the shadowed underside (`yi - 1`)
             // of large monumental eaves — NEVER jutting out at `yi` as crenellated sawtooth teeth!
-            if trapdoor_wadang && scale_tier == "large_five_layer" && is_rib && ed <= 0.85 && !is_horn_tip {
+            if trapdoor_wadang
+                && scale_tier == "large_five_layer"
+                && is_rib
+                && ed <= 0.85
+                && !is_horn_tip
+            {
                 let (ox, oz, out_f) = match in_dir {
                     "north" => (0, 1, "south"),
                     "south" => (0, -1, "north"),
                     "west" => (1, 0, "east"),
                     _ => (-1, 0, "west"),
                 };
-                if !surf.contains_key(&(lx + ox, lz + oz)) && world.get_id(wx + ox, yi - 1, wz + oz) == 0 {
+                if !surf.contains_key(&(lx + ox, lz + oz))
+                    && world.get_id(wx + ox, yi - 1, wz + oz) == 0
+                {
                     let td_id = world.palette.get_or_insert(&format!(
                         "{}[facing={},half=top,open=true]",
                         pal.wadang_trapdoor, out_f
@@ -2380,7 +2637,11 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             let yr = eval_section(t).floor() as i32;
             if yr > y_gbase {
                 for y in y_gbase..yr {
-                    let id = if w == 0 || y == y_gbase { gable_frame_id } else { gable_wall_id };
+                    let id = if w == 0 || y == y_gbase {
+                        gable_frame_id
+                    } else {
+                        gable_wall_id
+                    };
                     if is_x {
                         world.set_id(cx + g_wall_pos * sign, y, cz + w, id);
                         world.set_id(cx + (g_wall_pos - 1) * sign, y, cz + w, wangban_id);
@@ -2393,19 +2654,55 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             // Overhanging `博风板` & `垂脊`
             if is_x {
                 world.set_id(cx + bf * sign, yr, cz + w, ridge_full_id);
-                world.set_id(cx + bf * sign, yr + 1, cz + w, if w.rem_euclid(2) == 0 { trim_slab_bot_id } else { field_slab_bot_id });
+                world.set_id(
+                    cx + bf * sign,
+                    yr + 1,
+                    cz + w,
+                    if w.rem_euclid(2) == 0 {
+                        trim_slab_bot_id
+                    } else {
+                        field_slab_bot_id
+                    },
+                );
             } else {
                 world.set_id(cx + w, yr, cz + bf * sign, ridge_full_id);
-                world.set_id(cx + w, yr + 1, cz + bf * sign, if w.rem_euclid(2) == 0 { trim_slab_bot_id } else { field_slab_bot_id });
+                world.set_id(
+                    cx + w,
+                    yr + 1,
+                    cz + bf * sign,
+                    if w.rem_euclid(2) == 0 {
+                        trim_slab_bot_id
+                    } else {
+                        field_slab_bot_id
+                    },
+                );
             }
         }
     };
 
-    if matches!(roof_style.as_str(), "xieshan" | "cruciform_xieshan" | "cruciform" | "cross_xieshan" | "yingshan" | "xuanshan" | "gable") {
+    if matches!(
+        roof_style.as_str(),
+        "xieshan"
+            | "cruciform_xieshan"
+            | "cruciform"
+            | "cross_xieshan"
+            | "yingshan"
+            | "xuanshan"
+            | "gable"
+    ) {
         let bfx = if is_gable_only { rx } else { bf_x as i32 };
         for x in -bfx..=bfx {
             world.set_id(cx + x, y_ridge, cz, ridge_full_id);
-            world.set_id(cx + x, y_ridge + 1, cz, if x.rem_euclid(2) == 0 { ridge_acc_id } else { ridge_full_id });
+            world.set_id(
+                cx + x,
+                y_ridge + 1,
+                cz,
+                if x.rem_euclid(2) == 0 {
+                    ridge_acc_id
+                } else {
+                    ridge_full_id
+                },
+            );
             world.set_id(cx + x, y_ridge + 2, cz, trim_slab_bot_id);
         }
         for sx in [-1i32, 1i32] {
@@ -2416,11 +2713,23 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             place_gable_end(world, true, sx, bfx, rz - 2);
         }
     }
-    if matches!(roof_style.as_str(), "cruciform_xieshan" | "cruciform" | "cross_xieshan") {
+    if matches!(
+        roof_style.as_str(),
+        "cruciform_xieshan" | "cruciform" | "cross_xieshan"
+    ) {
         let bfz = bf_z as i32;
         for z in -bfz..=bfz {
             world.set_id(cx, y_ridge, cz + z, ridge_full_id);
-            world.set_id(cx, y_ridge + 1, cz + z, if z.rem_euclid(2) == 0 { ridge_acc_id } else { ridge_full_id });
+            world.set_id(
+                cx,
+                y_ridge + 1,
+                cz + z,
+                if z.rem_euclid(2) == 0 {
+                    ridge_acc_id
+                } else {
+                    ridge_full_id
+                },
+            );
             world.set_id(cx, y_ridge + 2, cz + z, trim_slab_bot_id);
         }
         for sz in [-1i32, 1i32] {
@@ -2431,7 +2740,16 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             place_gable_end(world, false, sz, bfz, rx - 2);
         }
         for dy in 1..=5 {
-            world.set_id(cx, y_ridge + dy, cz, if dy % 2 == 1 { ridge_acc_id } else { ridge_full_id });
+            world.set_id(
+                cx,
+                y_ridge + dy,
+                cz,
+                if dy % 2 == 1 {
+                    ridge_acc_id
+                } else {
+                    ridge_full_id
+                },
+            );
         }
         let rod = world.palette.get_or_insert("lightning_rod");
         world.set_id(cx, y_ridge + 6, cz, rod);
@@ -2536,7 +2854,14 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
     let clear_stale = j_bool(args, "clear_stale_columns", true);
     let perimeter_only = j_bool(args, "perimeter_only", false);
     let add_lintels = j_bool(args, "add_lintels", true);
-    let add_shengqi = j_bool(args, "shengqi_rise", matches!(era.name, "tang_liao" | "song_jin" | "yuan" | "vernacular_shanxi"));
+    let add_shengqi = j_bool(
+        args,
+        "shengqi_rise",
+        matches!(
+            era.name,
+            "tang_liao" | "song_jin" | "yuan" | "vernacular_shanxi"
+        ),
+    );
 
     let col_block = j_str(args, "column", "stripped_mangrove_wood");
     let base_block = j_str(args, "column_base", "polished_andesite");
@@ -2546,12 +2871,18 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
 
     // 1. Parse or synthesize canonical symmetric ODD-BAY `x_axes` & `z_axes`!
     let parse_axes = |k: &str| -> Option<Vec<i32>> {
-        args.get(k).and_then(|v| v.as_array()).map(|a| {
-            let mut xs: Vec<i32> = a.iter().filter_map(|x| x.as_i64().map(|n| n as i32)).collect();
-            xs.sort_unstable();
-            xs.dedup();
-            xs
-        }).filter(|v| v.len() >= 2)
+        args.get(k)
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                let mut xs: Vec<i32> = a
+                    .iter()
+                    .filter_map(|x| x.as_i64().map(|n| n as i32))
+                    .collect();
+                xs.sort_unstable();
+                xs.dedup();
+                xs
+            })
+            .filter(|v| v.len() >= 2)
     };
 
     let x_axes: Vec<i32> = parse_axes("x_axes").unwrap_or_else(|| {
@@ -2597,9 +2928,10 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
         for item in arr {
             if let Some(pair) = item.as_array()
                 && pair.len() >= 2
-                    && let (Some(ox), Some(oz)) = (pair[0].as_i64(), pair[1].as_i64()) {
-                        omit_set.insert((ox as i32, oz as i32));
-                    }
+                && let (Some(ox), Some(oz)) = (pair[0].as_i64(), pair[1].as_i64())
+            {
+                omit_set.insert((ox as i32, oz as i32));
+            }
         }
     }
 
@@ -2622,11 +2954,23 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
     // Optional `baosha_wings` sharing canonical grid coordinates
     if let Some(wings) = args.get("baosha_wings").and_then(|v| v.as_array()) {
         for w in wings {
-            let wxs: Vec<i32> = w.get("x_axes").and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|x| x.as_i64().map(|n| n as i32)).collect())
+            let wxs: Vec<i32> = w
+                .get("x_axes")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_i64().map(|n| n as i32))
+                        .collect()
+                })
                 .unwrap_or_default();
-            let wzs: Vec<i32> = w.get("z_axes").and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|x| x.as_i64().map(|n| n as i32)).collect())
+            let wzs: Vec<i32> = w
+                .get("z_axes")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_i64().map(|n| n as i32))
+                        .collect()
+                })
                 .unwrap_or_default();
             for &wx in &wxs {
                 for &wz in &wzs {
@@ -2684,7 +3028,9 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
 
     // 4. Place Grounded Columns (`柱础` + `柱身` + `生起` corner rise)
     let base_id = world.palette.get_or_insert(base_block);
-    let base_slab_id = world.palette.get_or_insert(&format!("{}[type=bottom]", base_slab_block));
+    let base_slab_id = world
+        .palette
+        .get_or_insert(&format!("{}[type=bottom]", base_slab_block));
     let beam_id = world.palette.get_or_insert(beam_block);
     let accent_id = world.palette.get_or_insert(lintel_accent);
 
@@ -2700,7 +3046,11 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
         } else {
             for dx in -1i32..=1i32 {
                 for dz in -1i32..=1i32 {
-                    let id = if dx.abs() == 1 && dz.abs() == 1 { base_slab_id } else { base_id };
+                    let id = if dx.abs() == 1 && dz.abs() == 1 {
+                        base_slab_id
+                    } else {
+                        base_id
+                    };
                     world.set_id(px + dx, y_base, pz + dz, id);
                 }
             }
@@ -2754,7 +3104,9 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
                 if x == x_min || x == x_max {
                     continue;
                 }
-                let has_col_on_x = placed_cols.iter().any(|&(px, pz, _)| px == x && pz > z_min && pz < z_max);
+                let has_col_on_x = placed_cols
+                    .iter()
+                    .any(|&(px, pz, _)| px == x && pz > z_min && pz < z_max);
                 if has_col_on_x {
                     for z in z_min..=z_max {
                         world.set_id(x, y_beam_top, z, beam_id);
@@ -2766,7 +3118,9 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
                 if z == z_min || z == z_max {
                     continue;
                 }
-                let has_col_on_z = placed_cols.iter().any(|&(px, pz, _)| pz == z && px > x_min && px < x_max);
+                let has_col_on_z = placed_cols
+                    .iter()
+                    .any(|&(px, pz, _)| pz == z && px > x_min && px < x_max);
                 if has_col_on_z {
                     for x in x_min..=x_max {
                         world.set_id(x, y_beam_top, z, beam_id);
@@ -2780,7 +3134,9 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
     let bays_x_count = x_axes.len().saturating_sub(1);
     let bays_z_count = z_axes.len().saturating_sub(1);
     let center_x = (x_min + x_max) / 2;
-    let center_axis_clear = !placed_cols.iter().any(|&(x, z, _)| (x - center_x).abs() <= 1 && (z == z_min || z == z_max));
+    let center_axis_clear = !placed_cols
+        .iter()
+        .any(|&(x, z, _)| (x - center_x).abs() <= 1 && (z == z_min || z == z_max));
 
     json!({
         "ok": true,
@@ -2808,8 +3164,16 @@ pub fn build_chinese_column_grid(world: &mut World, args: &Value) -> Value {
 fn lab_delta_e(world: &World, id_a: u16, id_b: u16) -> f32 {
     let ra = world.palette.vis(id_a).rgb;
     let rb = world.palette.vis(id_b).rgb;
-    let la = crate::color_gradient::rgb_to_lab([ra[0] as f32 / 255.0, ra[1] as f32 / 255.0, ra[2] as f32 / 255.0]);
-    let lb = crate::color_gradient::rgb_to_lab([rb[0] as f32 / 255.0, rb[1] as f32 / 255.0, rb[2] as f32 / 255.0]);
+    let la = crate::color_gradient::rgb_to_lab([
+        ra[0] as f32 / 255.0,
+        ra[1] as f32 / 255.0,
+        ra[2] as f32 / 255.0,
+    ]);
+    let lb = crate::color_gradient::rgb_to_lab([
+        rb[0] as f32 / 255.0,
+        rb[1] as f32 / 255.0,
+        rb[2] as f32 / 255.0,
+    ]);
     let dl = la[0] - lb[0];
     let da = la[1] - lb[1];
     let db = la[2] - lb[2];
@@ -2986,7 +3350,9 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
         let sh_a = world.palette.vis(id).shape;
         for &(dx, dz) in &[(1, 0), (0, 1)] {
             let nk = (x + dx, z + dz);
-            let Some(&(ny, nid)) = roof_cols.get(&nk) else { continue; };
+            let Some(&(ny, nid)) = roof_cols.get(&nk) else {
+                continue;
+            };
             let ned = eave_dist.get(&nk).copied().unwrap_or(6);
             if ned < 3 {
                 continue;
@@ -3064,7 +3430,8 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
     } else {
         100.0
     };
-    let rafter_rhythm_ok = rafter_coverage_pct >= 22.0 && (eave_rafter_gaps > 0 || rafter_coverage_pct >= 38.0);
+    let rafter_rhythm_ok =
+        rafter_coverage_pct >= 22.0 && (eave_rafter_gaps > 0 || rafter_coverage_pct >= 38.0);
 
     // ---- CHECK 3: UNNATURAL_FEIYAN_CURVE (举折曲率、举高比与翼角顺滑度) ----
     let mut rx0 = i32::MAX;
@@ -3106,10 +3473,21 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
     }
     let mut concavity = 0.05f32;
     if sec_pts.len() >= 6 {
-        let y_e = sec_pts.iter().min_by(|a, b| a.0.total_cmp(&b.0)).map(|p| p.1).unwrap_or(ry_min as f32);
-        let y_r = sec_pts.iter().max_by(|a, b| a.0.total_cmp(&b.0)).map(|p| p.1).unwrap_or(ry_max as f32);
+        let y_e = sec_pts
+            .iter()
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|p| p.1)
+            .unwrap_or(ry_min as f32);
+        let y_r = sec_pts
+            .iter()
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|p| p.1)
+            .unwrap_or(ry_max as f32);
         let span_y = (y_r - y_e).max(1.0);
-        if let Some(mid) = sec_pts.iter().min_by(|a, b| (a.0 - 0.5).abs().total_cmp(&(b.0 - 0.5).abs())) {
+        if let Some(mid) = sec_pts
+            .iter()
+            .min_by(|a, b| (a.0 - 0.5).abs().total_cmp(&(b.0 - 0.5).abs()))
+        {
             let h_mid_norm = (mid.1 - y_e) / span_y;
             concavity = 0.5 - h_mid_norm; // > 0 means authentic concave `举折反宇`!
         }
@@ -3118,7 +3496,9 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
     // Measure outer eave smoothness (max 2nd-difference kink along south/north perimeter edge!)
     let mut eave_ys: Vec<(i32, i32)> = roof_cols
         .iter()
-        .filter(|(k, _)| eave_dist.get(*k).copied().unwrap_or(9) == 0 && (k.1 == rz1 || k.1 == rz1 - 1))
+        .filter(|(k, _)| {
+            eave_dist.get(*k).copied().unwrap_or(9) == 0 && (k.1 == rz1 || k.1 == rz1 - 1)
+        })
         .map(|(&(x, _), &(ty, _))| (x, ty))
         .collect();
     eave_ys.sort_unstable_by_key(|p| p.0);
@@ -3146,21 +3526,25 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
     };
 
     // ---- CHECK 4: MESSY_COLUMN_GRID (柱网混乱、重叠挤柱与未删干净残柱检测) ----
-    let (col_y_lo, col_y_hi) = if let Some(arr) = args.get("column_y_range").and_then(|v| v.as_array()) {
-        if arr.len() >= 2 {
-            (
-                arr[0].as_i64().unwrap_or((oy0 + 2) as i64) as i32,
-                arr[1].as_i64().unwrap_or((oy0 + 10) as i64) as i32,
-            )
+    let (col_y_lo, col_y_hi) =
+        if let Some(arr) = args.get("column_y_range").and_then(|v| v.as_array()) {
+            if arr.len() >= 2 {
+                (
+                    arr[0].as_i64().unwrap_or((oy0 + 2) as i64) as i32,
+                    arr[1].as_i64().unwrap_or((oy0 + 10) as i64) as i32,
+                )
+            } else {
+                (
+                    oy0 + ((h as f32) * 0.14).floor() as i32,
+                    oy0 + ((h as f32) * 0.38).ceil() as i32,
+                )
+            }
         } else {
-            (oy0 + ((h as f32) * 0.14).floor() as i32, oy0 + ((h as f32) * 0.38).ceil() as i32)
-        }
-    } else {
-        (
-            oy0 + ((h as f32) * 0.14).floor().max(2.0) as i32,
-            (oy0 + ((h as f32) * 0.38).ceil().max(7.0) as i32).min(oy1 - 2),
-        )
-    };
+            (
+                oy0 + ((h as f32) * 0.14).floor().max(2.0) as i32,
+                (oy0 + ((h as f32) * 0.38).ceil().max(7.0) as i32).min(oy1 - 2),
+            )
+        };
     let band_h = (col_y_hi - col_y_lo + 1).max(3);
 
     // Find vertical timber/column cells occupying >= 70% of the story column band
@@ -3223,11 +3607,17 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
             let ccz = (cz0 + cz1) / 2;
             // Trace full vertical extent of this pillar shaft
             let mut yb = col_y_lo;
-            while yb > oy0 && world.get_id(ccx, yb - 1, ccz) != 0 && is_timber_or_column_mat(world, world.get_id(ccx, yb - 1, ccz)) {
+            while yb > oy0
+                && world.get_id(ccx, yb - 1, ccz) != 0
+                && is_timber_or_column_mat(world, world.get_id(ccx, yb - 1, ccz))
+            {
                 yb -= 1;
             }
             let mut yt = col_y_hi;
-            while yt < oy1 && world.get_id(ccx, yt + 1, ccz) != 0 && is_timber_or_column_mat(world, world.get_id(ccx, yt + 1, ccz)) {
+            while yt < oy1
+                && world.get_id(ccx, yt + 1, ccz) != 0
+                && is_timber_or_column_mat(world, world.get_id(ccx, yt + 1, ccz))
+            {
                 yt += 1;
             }
             let floating_base = yb > oy0 && world.get_id(ccx, yb - 1, ccz) == 0;
@@ -3242,7 +3632,9 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
             // Also supported if `yt` itself joins into a horizontal tie-beam/lintel extending laterally past the shaft!
             if !top_supported {
                 for &(dx, dz) in &[(2, 0), (-2, 0), (0, 2), (0, -2)] {
-                    if world.get_id(ccx + dx, yt, ccz + dz) != 0 || world.get_id(ccx + dx, yt - 1, ccz + dz) != 0 {
+                    if world.get_id(ccx + dx, yt, ccz + dz) != 0
+                        || world.get_id(ccx + dx, yt - 1, ccz + dz) != 0
+                    {
                         top_supported = true;
                         break;
                     }
@@ -3316,8 +3708,12 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
     }
 
     // ---- CHECK 5: Embed Airtightness (`audit_enclosure`) Summary ----
-    let enc_opt = run_enclosure_audit(world, &json!({ "bounds": [ox0, oy0, oz0, ox1, oy1, oz1] })).ok();
-    let enc_leaks = enc_opt.as_ref().and_then(|e| e["total_leaks"].as_u64()).unwrap_or(0);
+    let enc_opt =
+        run_enclosure_audit(world, &json!({ "bounds": [ox0, oy0, oz0, ox1, oy1, oz1] })).ok();
+    let enc_leaks = enc_opt
+        .as_ref()
+        .and_then(|e| e["total_leaks"].as_u64())
+        .unwrap_or(0);
 
     // ---- Score (0..100) & Actionable Chinese Tectonic Fixes ----
     let mut score = 100i32;
@@ -3345,7 +3741,11 @@ pub fn run_chinese_audit(world: &World, args: &Value) -> Result<Value, String> {
     } else {
         "large_five_layer"
     };
-    let wangban_min_pct = if scale_tier == "small_thin_eave" { 60.0 } else { 92.0 };
+    let wangban_min_pct = if scale_tier == "small_thin_eave" {
+        60.0
+    } else {
+        92.0
+    };
 
     if field_cells >= 20 && wangban_pct < wangban_min_pct {
         score -= (14 + ((wangban_min_pct - wangban_pct) * 0.4) as i32).min(26);
@@ -3499,7 +3899,9 @@ mod tests {
     fn test_v1010_enclosure_audit_catches_roof_pinhole_and_auto_seal_fixes_it() {
         let mut w = test_world();
         let stone = w.palette.get_or_insert("stone_bricks");
-        let stair = w.palette.get_or_insert("deepslate_tile_stairs[facing=north,half=bottom]");
+        let stair = w
+            .palette
+            .get_or_insert("deepslate_tile_stairs[facing=north,half=bottom]");
         // Build a 13x10x13 enclosed stone hall with a steep unbacked single-layer stair roof!
         for x in -6i32..=6i32 {
             for z in -6i32..=6i32 {
@@ -3520,7 +3922,8 @@ mod tests {
             }
         }
 
-        let rep_before = run_enclosure_audit(&w, &json!({ "bounds": [-7, 10, -7, 7, 32, 7] })).unwrap();
+        let rep_before =
+            run_enclosure_audit(&w, &json!({ "bounds": [-7, 10, -7, 7, 32, 7] })).unwrap();
         assert!(
             rep_before["roof_pinhole_leaks"].as_u64().unwrap() > 0,
             "Expected unbacked steep stair roof to trigger ROOF_PINHOLE_LEAK, got: {}",
@@ -3529,10 +3932,21 @@ mod tests {
         assert!(!rep_before["passed"].as_bool().unwrap());
 
         // Now run v1.0.10 auto_seal_roof -> should seal every pinhole!
-        let (r_sealed, _s_sealed, _) = seal_world_enclosure(&mut w, Some([-7, 10, -7, 7, 32, 7]), true, true, "dark_oak_planks");
-        assert!(r_sealed > 20, "Expected auto_seal_roof to place sheathing, placed {}", r_sealed);
+        let (r_sealed, _s_sealed, _) = seal_world_enclosure(
+            &mut w,
+            Some([-7, 10, -7, 7, 32, 7]),
+            true,
+            true,
+            "dark_oak_planks",
+        );
+        assert!(
+            r_sealed > 20,
+            "Expected auto_seal_roof to place sheathing, placed {}",
+            r_sealed
+        );
 
-        let rep_after = run_enclosure_audit(&w, &json!({ "bounds": [-7, 10, -7, 7, 32, 7] })).unwrap();
+        let rep_after =
+            run_enclosure_audit(&w, &json!({ "bounds": [-7, 10, -7, 7, 32, 7] })).unwrap();
         assert_eq!(
             rep_after["roof_pinhole_leaks"].as_u64().unwrap(),
             0,
@@ -3581,7 +3995,8 @@ mod tests {
         assert!(res["corner_beam_voxels"].as_u64().unwrap() > 10);
         assert!(res["ceiling_voxels"].as_u64().unwrap() > 200);
 
-        let audit = run_enclosure_audit(&w, &json!({ "bounds": [-24, 10, -24, 24, 50, 24] })).unwrap();
+        let audit =
+            run_enclosure_audit(&w, &json!({ "bounds": [-24, 10, -24, 24, 50, 24] })).unwrap();
         assert_eq!(
             audit["roof_pinhole_leaks"].as_u64().unwrap(),
             0,
@@ -3597,11 +4012,20 @@ mod tests {
         let song = ChineseEraProfile::from_name("song_jin");
         let qing = ChineseEraProfile::from_name("ming_qing_official");
         let jiangnan = ChineseEraProfile::from_name("jiangnan_southern");
-        assert!(tang.height_to_span < song.height_to_span && song.height_to_span < qing.height_to_span);
-        assert!(jiangnan.wing_lift_frac > song.wing_lift_frac && song.wing_lift_frac > tang.wing_lift_frac);
+        assert!(
+            tang.height_to_span < song.height_to_span && song.height_to_span < qing.height_to_span
+        );
+        assert!(
+            jiangnan.wing_lift_frac > song.wing_lift_frac
+                && song.wing_lift_frac > tang.wing_lift_frac
+        );
         // Song 《营造法式》 spline must be strictly concave at midpoint (`h(0.5) < 0.44`)
         let mid_song = eval_purlin_spline(&song.purlin_pts, 0.5);
-        assert!(mid_song < 0.44 && mid_song > 0.30, "Song Juzhe midpoint should be authentically concave, got {}", mid_song);
+        assert!(
+            mid_song < 0.44 && mid_song > 0.30,
+            "Song Juzhe midpoint should be authentically concave, got {}",
+            mid_song
+        );
 
         // 2) Build a complete clean Song hall using canonical `chinese_column_grid` + `east_asian_roof`!
         let mut w = test_world();
@@ -3629,8 +4053,15 @@ mod tests {
         );
         assert_eq!(col_rep["odd_bay_verified"].as_bool(), Some(true));
         assert_eq!(col_rep["center_axis_clear"].as_bool(), Some(true));
-        assert!(col_rep["stale_blocks_cleared"].as_u64().unwrap() >= 10, "Stale column must be wiped!");
-        assert_eq!(w.get_id(5, 15, 4), 0, "Stale off-axis column residue should be completely deleted!");
+        assert!(
+            col_rep["stale_blocks_cleared"].as_u64().unwrap() >= 10,
+            "Stale column must be wiped!"
+        );
+        assert_eq!(
+            w.get_id(5, 15, 4),
+            0,
+            "Stale off-axis column residue should be completely deleted!"
+        );
 
         let roof_rep = build_east_asian_roof(
             &mut w,
@@ -3648,19 +4079,29 @@ mod tests {
         );
         assert_eq!(roof_rep["ok"].as_bool(), Some(true));
 
-        let ch_audit = run_chinese_audit(&w, &json!({ "bounds": [-28, 10, -22, 28, 46, 22] })).unwrap();
+        let ch_audit =
+            run_chinese_audit(&w, &json!({ "bounds": [-28, 10, -22, 28, 46, 22] })).unwrap();
         assert!(
-            ch_audit["roof_tiling"]["flat_zebra_ratio_pct"].as_f64().unwrap() < 2.0,
+            ch_audit["roof_tiling"]["flat_zebra_ratio_pct"]
+                .as_f64()
+                .unwrap()
+                < 2.0,
             "Unified 3D geometric tile ribs must have <2% flat zebra color noise! Got: {}",
             ch_audit
         );
         assert!(
-            ch_audit["roof_tiling"]["geometric_rib_pairs"].as_u64().unwrap() > 200,
+            ch_audit["roof_tiling"]["geometric_rib_pairs"]
+                .as_u64()
+                .unwrap()
+                > 200,
             "Unified 3D geometric tile ribs must have rich 3D height-relief pairs! Got: {}",
             ch_audit
         );
         assert!(
-            ch_audit["roof_carpentry"]["wangban_coverage_pct"].as_f64().unwrap() >= 95.0,
+            ch_audit["roof_carpentry"]["wangban_coverage_pct"]
+                .as_f64()
+                .unwrap()
+                >= 95.0,
             "Wangban sheathing coverage must be >=95%! Got: {}",
             ch_audit
         );
@@ -3692,7 +4133,11 @@ mod tests {
             for z in -10..=10 {
                 w_bad.set_id(x, 10, z, bad_floor);
                 // Flat zebra alternating black/white roof with NO wangban underneath!
-                let id = if (x + z).rem_euclid(2) == 0 { dark_tile } else { light_tile };
+                let id = if (x + z).rem_euclid(2) == 0 {
+                    dark_tile
+                } else {
+                    light_tile
+                };
                 w_bad.set_id(x, 22, z, id);
             }
         }
@@ -3704,34 +4149,54 @@ mod tests {
             w_bad.set_id(-6, y, 6, bad_col);
             w_bad.set_id(6, y, 6, bad_col);
         }
-        let bad_rep = run_chinese_audit(&w_bad, &json!({ "bounds": [-16, 10, -12, 16, 26, 12] })).unwrap();
+        let bad_rep =
+            run_chinese_audit(&w_bad, &json!({ "bounds": [-16, 10, -12, 16, 26, 12] })).unwrap();
         let codes: Vec<&str> = bad_rep["fixes"]
             .as_array()
             .unwrap()
             .iter()
             .filter_map(|f| f["code"].as_str())
             .collect();
-        assert!(codes.contains(&"ROOF_COLOR_NOISE_ZEBRA"), "Must catch flat zebra color noise! Got: {:?}", codes);
-        assert!(codes.contains(&"MISSING_WANGBAN_SHEATHING"), "Must catch missing wangban! Got: {:?}", codes);
-        assert!(codes.contains(&"MESSY_COLUMN_GRID"), "Must catch crowded duplicate columns! Got: {:?}", codes);
+        assert!(
+            codes.contains(&"ROOF_COLOR_NOISE_ZEBRA"),
+            "Must catch flat zebra color noise! Got: {:?}",
+            codes
+        );
+        assert!(
+            codes.contains(&"MISSING_WANGBAN_SHEATHING"),
+            "Must catch missing wangban! Got: {:?}",
+            codes
+        );
+        assert!(
+            codes.contains(&"MESSY_COLUMN_GRID"),
+            "Must catch crowded duplicate columns! Got: {:?}",
+            codes
+        );
     }
 
     #[test]
     fn test_v111_scale_proportional_chinese_roof_defaults_and_thin_eave_audit() {
         // 1. Small pavilion (rx=7, rz=7 => min_span=14 <= 16) defaults to sleek thin eaves!
         let mut w_small = test_world();
-        let res_small = build_east_asian_roof(&mut w_small, &json!({
-            "era_profile": "jiangnan_southern",
-            "roof_style": "cuanjian",
-            "cx": 0, "y": 14, "cz": 0, "rx": 7, "rz": 7
-        }));
+        let res_small = build_east_asian_roof(
+            &mut w_small,
+            &json!({
+                "era_profile": "jiangnan_southern",
+                "roof_style": "cuanjian",
+                "cx": 0, "y": 14, "cz": 0, "rx": 7, "rz": 7
+            }),
+        );
         assert_eq!(res_small["scale_tier"], "small_thin_eave");
         assert_eq!(res_small["double_rafter"], false);
         assert_eq!(res_small["rafter_structure"], false);
         assert!(res_small["trim_border_width"].as_f64().unwrap_or(9.0) <= 1.0);
 
-        let audit_small = run_chinese_audit(&w_small, &json!({ "bounds": [-12, 8, -12, 12, 28, 12] })).unwrap();
-        assert_eq!(audit_small["roof_carpentry"]["scale_tier"], "small_thin_eave");
+        let audit_small =
+            run_chinese_audit(&w_small, &json!({ "bounds": [-12, 8, -12, 12, 28, 12] })).unwrap();
+        assert_eq!(
+            audit_small["roof_carpentry"]["scale_tier"],
+            "small_thin_eave"
+        );
         let small_codes: Vec<&str> = audit_small["fixes"]
             .as_array()
             .unwrap()
@@ -3746,11 +4211,14 @@ mod tests {
 
         // 2. Large monumental hall (rx=18, rz=16 => min_span=32 >= 29) engages full 5-layer double rafters!
         let mut w_big = test_world();
-        let res_big = build_east_asian_roof(&mut w_big, &json!({
-            "era_profile": "song_jin",
-            "roof_style": "xieshan",
-            "cx": 0, "y": 18, "cz": 0, "rx": 18, "rz": 16
-        }));
+        let res_big = build_east_asian_roof(
+            &mut w_big,
+            &json!({
+                "era_profile": "song_jin",
+                "roof_style": "xieshan",
+                "cx": 0, "y": 18, "cz": 0, "rx": 18, "rz": 16
+            }),
+        );
         assert_eq!(res_big["scale_tier"], "large_five_layer");
         assert_eq!(res_big["double_rafter"], true);
         assert_eq!(res_big["rafter_structure"], true);
@@ -3777,11 +4245,14 @@ mod tests {
                 }
             }
         }
-        let _ = build_east_asian_roof(&mut w, &json!({
-            "era_profile": "jiangnan_southern",
-            "roof_style": "xieshan",
-            "cx": 0, "y": 71, "cz": 0, "rx": 8, "rz": 7, "watertight": true
-        }));
+        let _ = build_east_asian_roof(
+            &mut w,
+            &json!({
+                "era_profile": "jiangnan_southern",
+                "roof_style": "xieshan",
+                "cx": 0, "y": 71, "cz": 0, "rx": 8, "rz": 7, "watertight": true
+            }),
+        );
         // Plant willow, cherry, and autumn maple trees right next to the pavilion!
         let _ = crate::botanical::build_custom_tree_with_report(
             &mut w,
@@ -3796,10 +4267,25 @@ mod tests {
             &json!({ "x": -13, "y": 64, "z": 9, "species": "maple", "height": 10, "seed": 404 }),
         );
 
-        let (_, _, _) = seal_world_enclosure(&mut w, Some([-26, 63, -26, 26, 92, 26]), true, true, "spruce_planks");
-        let rep = run_enclosure_audit(&w, &json!({ "bounds": [-26, 63, -26, 26, 92, 26] })).unwrap();
-        assert_eq!(rep["roof_pinhole_leaks"], 0, "Botanical trees must not trigger roof pinholes: {}", rep);
-        assert_eq!(rep["wall_ceiling_seams"], 0, "Botanical trees must not trigger wall-ceiling seams: {}", rep);
+        let (_, _, _) = seal_world_enclosure(
+            &mut w,
+            Some([-26, 63, -26, 26, 92, 26]),
+            true,
+            true,
+            "spruce_planks",
+        );
+        let rep =
+            run_enclosure_audit(&w, &json!({ "bounds": [-26, 63, -26, 26, 92, 26] })).unwrap();
+        assert_eq!(
+            rep["roof_pinhole_leaks"], 0,
+            "Botanical trees must not trigger roof pinholes: {}",
+            rep
+        );
+        assert_eq!(
+            rep["wall_ceiling_seams"], 0,
+            "Botanical trees must not trigger wall-ceiling seams: {}",
+            rep
+        );
 
         // Verify auto_seal placed ZERO spruce_planks anywhere inside the willow, cherry, or maple trees!
         let seal_id = w.palette.get_or_insert("spruce_planks");
@@ -3816,7 +4302,10 @@ mod tests {
                 }
             }
         }
-        assert_eq!(tree_vandalized, 0, "auto_seal must place 0 spruce_planks inside botanical tree crowns!");
+        assert_eq!(
+            tree_vandalized, 0,
+            "auto_seal must place 0 spruce_planks inside botanical tree crowns!"
+        );
     }
 
     #[test]
@@ -3847,7 +4336,12 @@ mod tests {
                 }
             }
         }
-        assert!(max_x >= 20 && max_z >= 13, "Corner horn should sweep outward: max=({},{})", max_x, max_z);
+        assert!(
+            max_x >= 20 && max_z >= 13,
+            "Corner horn should sweep outward: max=({},{})",
+            max_x,
+            max_z
+        );
         // Far off-diagonal square-ear cell `(max_x, rz)` MUST be empty (no giant square crab-claw box!)
         let mut off_diag_blocks = 0usize;
         for y in 62..=78 {
@@ -3903,7 +4397,8 @@ mod tests {
         // Leave an intentional 1-block open window at (0, 68, 21) to ensure safe auto_seal_seams NEVER bricks it shut!
         w.set_id(0, 68, 21, 0);
 
-        let before = run_enclosure_audit(&w, &json!({ "bounds": [-23, 64, -23, 23, 80, 23] })).unwrap();
+        let before =
+            run_enclosure_audit(&w, &json!({ "bounds": [-23, 64, -23, 23, 80, 23] })).unwrap();
         assert_eq!(
             before["roof_open_holes"].as_u64().unwrap(),
             9,
@@ -3914,15 +4409,42 @@ mod tests {
 
         // Run surgical auto-seal: must seal ONLY the 9 open holes, NOT thicken the flat opaque roof (~1700 blocks)
         // and NOT brick shut the intentional 1-block window at (0, 68, 21)!
-        let (r_sealed, s_sealed, _) = seal_world_enclosure(&mut w, Some([-23, 64, -23, 23, 80, 23]), true, true, "dark_oak_planks");
-        assert_eq!(r_sealed, 9, "Surgical auto_seal_roof must seal ONLY the 9 open holes, not thicken the flat roof (placed {})", r_sealed);
-        assert_eq!(s_sealed, 0, "Surgical auto_seal_seams must NOT brick shut an intentional 1-block wall window (placed {})", s_sealed);
-        assert_eq!(w.get_id(0, 68, 21), 0, "Intentional 1-block window must remain open!");
-        assert_eq!(w.get_id(10, 75, 10), 0, "Flat opaque roof underside must NOT be thickened!");
+        let (r_sealed, s_sealed, _) = seal_world_enclosure(
+            &mut w,
+            Some([-23, 64, -23, 23, 80, 23]),
+            true,
+            true,
+            "dark_oak_planks",
+        );
+        assert_eq!(
+            r_sealed, 9,
+            "Surgical auto_seal_roof must seal ONLY the 9 open holes, not thicken the flat roof (placed {})",
+            r_sealed
+        );
+        assert_eq!(
+            s_sealed, 0,
+            "Surgical auto_seal_seams must NOT brick shut an intentional 1-block wall window (placed {})",
+            s_sealed
+        );
+        assert_eq!(
+            w.get_id(0, 68, 21),
+            0,
+            "Intentional 1-block window must remain open!"
+        );
+        assert_eq!(
+            w.get_id(10, 75, 10),
+            0,
+            "Flat opaque roof underside must NOT be thickened!"
+        );
 
-        let after = run_enclosure_audit(&w, &json!({ "bounds": [-23, 64, -23, 23, 80, 23] })).unwrap();
+        let after =
+            run_enclosure_audit(&w, &json!({ "bounds": [-23, 64, -23, 23, 80, 23] })).unwrap();
         assert_eq!(after["roof_open_holes"].as_u64().unwrap(), 0);
-        assert_eq!(after["passed"], true, "After sealing 9 holes, hall must pass cleanly: {}", after);
+        assert_eq!(
+            after["passed"], true,
+            "After sealing 9 holes, hall must pass cleanly: {}",
+            after
+        );
 
         // 2. Watertight `parametric_vault(vault_type="dome")` on an enclosed hall must have 0 dome springing leaks!
         let mut wd = test_world();
@@ -3942,15 +4464,33 @@ mod tests {
                 }
             }
         }
-        crate::arch_geom::build_parametric_vault(&mut wd, &json!({
-            "vault_type": "dome", "cx": 0, "y": 73, "cz": 0,
-            "w": 16, "d": 16, "h": 11, "spring_h": 0,
-            "web": "oxidized_copper", "rib": "weathered_copper", "trim": "gold_block"
-        }));
-        let d_rep = run_enclosure_audit(&wd, &json!({ "bounds": [-12, 64, -12, 12, 90, 12] })).unwrap();
-        assert_eq!(d_rep["roof_open_holes"].as_u64().unwrap(), 0, "Watertight dome must have 0 open holes: {}", d_rep);
-        assert_eq!(d_rep["roof_pinhole_leaks"].as_u64().unwrap(), 0, "Watertight dome springing must have 0 drum gaps: {}", d_rep);
-        assert_eq!(d_rep["passed"], true, "Watertight dome hall must pass enclosure audit: {}", d_rep);
+        crate::arch_geom::build_parametric_vault(
+            &mut wd,
+            &json!({
+                "vault_type": "dome", "cx": 0, "y": 73, "cz": 0,
+                "w": 16, "d": 16, "h": 11, "spring_h": 0,
+                "web": "oxidized_copper", "rib": "weathered_copper", "trim": "gold_block"
+            }),
+        );
+        let d_rep =
+            run_enclosure_audit(&wd, &json!({ "bounds": [-12, 64, -12, 12, 90, 12] })).unwrap();
+        assert_eq!(
+            d_rep["roof_open_holes"].as_u64().unwrap(),
+            0,
+            "Watertight dome must have 0 open holes: {}",
+            d_rep
+        );
+        assert_eq!(
+            d_rep["roof_pinhole_leaks"].as_u64().unwrap(),
+            0,
+            "Watertight dome springing must have 0 drum gaps: {}",
+            d_rep
+        );
+        assert_eq!(
+            d_rep["passed"], true,
+            "Watertight dome hall must pass enclosure audit: {}",
+            d_rep
+        );
 
         // 3. Slab typo canonicalization (`half=top` -> `type=top`) + `audit_micro` floating-on-bottom-slab catch!
         let mut ws = test_world();
@@ -3962,15 +4502,33 @@ mod tests {
         let candle = ws.palette.get_or_insert("white_candle[candles=3]");
         ws.set_id(0, 64, 0, bot_slab);
         ws.set_id(0, 65, 0, candle);
-        let (micro_bad, _) = crate::ops_geom::op_inspect_region(&mut ws, &json!({
-            "mode": "audit_micro", "bounds": [-2, 63, -2, 2, 67, 2]
-        })).unwrap();
-        assert_eq!(micro_bad["unsupported_decor"].as_array().unwrap().len(), 1, "Candle on bottom slab must be flagged: {}", micro_bad);
+        let (micro_bad, _) = crate::ops_geom::op_inspect_region(
+            &mut ws,
+            &json!({
+                "mode": "audit_micro", "bounds": [-2, 63, -2, 2, 67, 2]
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            micro_bad["unsupported_decor"].as_array().unwrap().len(),
+            1,
+            "Candle on bottom slab must be flagged: {}",
+            micro_bad
+        );
         ws.set_id(0, 64, 0, top_slab);
-        let (micro_ok, _) = crate::ops_geom::op_inspect_region(&mut ws, &json!({
-            "mode": "audit_micro", "bounds": [-2, 63, -2, 2, 67, 2]
-        })).unwrap();
-        assert_eq!(micro_ok["unsupported_decor"].as_array().unwrap().len(), 0, "Candle on top slab must pass: {}", micro_ok);
+        let (micro_ok, _) = crate::ops_geom::op_inspect_region(
+            &mut ws,
+            &json!({
+                "mode": "audit_micro", "bounds": [-2, 63, -2, 2, 67, 2]
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            micro_ok["unsupported_decor"].as_array().unwrap().len(),
+            0,
+            "Candle on top slab must pass: {}",
+            micro_ok
+        );
     }
 
     #[test]
@@ -4007,19 +4565,47 @@ mod tests {
         w.set_id(3, 67, 3, wbanner);
 
         let report = audit_block_attachments(&w, [-6, 64, -6, 6, 72, 6]);
-        assert!(report.gravity_violations >= 1, "Must catch hanging sand attached only sideways: {:?}", report.violations);
+        assert!(
+            report.gravity_violations >= 1,
+            "Must catch hanging sand attached only sideways: {:?}",
+            report.violations
+        );
         let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
-        assert!(rules.contains(&"gravity_support_below"), "Missing gravity violation: {:?}", rules);
-        assert!(rules.contains(&"wall_mounted_facing"), "Missing wall_torch/wall_banner violation: {:?}", rules);
-        assert!(rules.contains(&"hanging_ceiling_support"), "Missing hanging lantern violation: {:?}", rules);
-        assert!(rules.contains(&"chain_attachment"), "Missing floating chain violation: {:?}", rules);
+        assert!(
+            rules.contains(&"gravity_support_below"),
+            "Missing gravity violation: {:?}",
+            rules
+        );
+        assert!(
+            rules.contains(&"wall_mounted_facing"),
+            "Missing wall_torch/wall_banner violation: {:?}",
+            rules
+        );
+        assert!(
+            rules.contains(&"hanging_ceiling_support"),
+            "Missing hanging lantern violation: {:?}",
+            rules
+        );
+        assert!(
+            rules.contains(&"chain_attachment"),
+            "Missing floating chain violation: {:?}",
+            rules
+        );
         // Supported wall torch at (2,67,0) and supported hanging lantern at (1,67,1) MUST NOT be flagged
-        assert!(!report.violations.iter().any(|v| v.pos == [2, 67, 0]), "Supported wall_torch falsely flagged");
-        assert!(!report.violations.iter().any(|v| v.pos == [1, 67, 1]), "Supported hanging lantern falsely flagged");
+        assert!(
+            !report.violations.iter().any(|v| v.pos == [2, 67, 0]),
+            "Supported wall_torch falsely flagged"
+        );
+        assert!(
+            !report.violations.iter().any(|v| v.pos == [1, 67, 1]),
+            "Supported hanging lantern falsely flagged"
+        );
 
         // 6. Diagonal cantilevered eave ornament (upturned slab tip diagonally off a roof corner) -> EXEMPTED!
         let mut we = test_world();
-        let roof_st = we.palette.get_or_insert("deepslate_tile_stairs[facing=north]");
+        let roof_st = we
+            .palette
+            .get_or_insert("deepslate_tile_stairs[facing=north]");
         let roof_sl = we.palette.get_or_insert("deepslate_tile_slab[type=bottom]");
         let plank = we.palette.get_or_insert("spruce_planks");
         for y in 64..=68 {
@@ -4032,8 +4618,17 @@ mod tests {
         let (fl, _) = crate::ops_geom::op_inspect_region(&mut we, &json!({
             "mode": "audit_floating", "bounds": [-2, 64, -2, 4, 72, 4], "auto_remove_max_size": 0
         })).unwrap();
-        assert_eq!(fl["floating_clusters"].as_u64().unwrap(), 0, "Diagonal eave corner slab tip should be exempted: {}", fl);
-        assert!(fl["exempted_eave_ornaments"].as_u64().unwrap() >= 1, "Must record exempted diagonal eave ornament: {}", fl);
+        assert_eq!(
+            fl["floating_clusters"].as_u64().unwrap(),
+            0,
+            "Diagonal eave corner slab tip should be exempted: {}",
+            fl
+        );
+        assert!(
+            fl["exempted_eave_ornaments"].as_u64().unwrap() >= 1,
+            "Must record exempted diagonal eave ornament: {}",
+            fl
+        );
     }
 }
 
@@ -4158,7 +4753,12 @@ pub fn classify_attachment_rule(base_name: &str, full_spec: &str) -> Option<Bloc
     // 4. Wall-mounted blocks (torches, banners, signs, ladders, levers, buttons, tripwire hooks)
     if matches!(
         base_name,
-        "wall_torch" | "soul_wall_torch" | "redstone_wall_torch" | "copper_wall_torch" | "ladder" | "tripwire_hook"
+        "wall_torch"
+            | "soul_wall_torch"
+            | "redstone_wall_torch"
+            | "copper_wall_torch"
+            | "ladder"
+            | "tripwire_hook"
     ) || base_name.ends_with("_wall_banner")
         || base_name.ends_with("_wall_sign")
         || base_name.ends_with("_wall_hanging_sign")
@@ -4174,8 +4774,10 @@ pub fn classify_attachment_rule(base_name: &str, full_spec: &str) -> Option<Bloc
     }
 
     // 6. Aquatic submerged flora (kelp, seagrass, sea pickles, corals)
-    if matches!(base_name, "kelp" | "kelp_plant" | "seagrass" | "tall_seagrass" | "sea_pickle")
-        || (base_name.ends_with("_coral") && !base_name.ends_with("_coral_block"))
+    if matches!(
+        base_name,
+        "kelp" | "kelp_plant" | "seagrass" | "tall_seagrass" | "sea_pickle"
+    ) || (base_name.ends_with("_coral") && !base_name.ends_with("_coral_block"))
         || base_name.ends_with("_coral_fan")
         || base_name.ends_with("_coral_wall_fan")
     {
@@ -4198,7 +4800,10 @@ pub fn classify_attachment_rule(base_name: &str, full_spec: &str) -> Option<Bloc
 
     // 8. Ceiling-hung decorative/nature blocks
     if base_name.ends_with("_hanging_sign")
-        || matches!(base_name, "hanging_roots" | "spore_blossom" | "weeping_vines" | "weeping_vines_plant")
+        || matches!(
+            base_name,
+            "hanging_roots" | "spore_blossom" | "weeping_vines" | "weeping_vines_plant"
+        )
     {
         return Some(BlockAttachmentRule::HangingCeilingSupport);
     }
@@ -4238,12 +4843,21 @@ fn is_water_or_ice_block(world: &World, x: i32, y: i32, z: i32) -> bool {
     let vis = world.palette.vis(id);
     vis.is_water
         || vis.is_waterlogged
-        || matches!(vis.base_name.as_str(), "ice" | "packed_ice" | "blue_ice" | "frosted_ice")
+        || matches!(
+            vis.base_name.as_str(),
+            "ice" | "packed_ice" | "blue_ice" | "frosted_ice"
+        )
 }
 
 /// True if `(x, y, z)` rests on a grounded water body or ice surface (walking down through water
 /// up to 64 blocks to confirm the water rests on solid bed / query boundary rather than floating in sky).
-pub fn is_water_or_ice_grounded_support(world: &World, x: i32, y: i32, z: i32, min_y_bound: i32) -> bool {
+pub fn is_water_or_ice_grounded_support(
+    world: &World,
+    x: i32,
+    y: i32,
+    z: i32,
+    min_y_bound: i32,
+) -> bool {
     if !is_water_or_ice_block(world, x, y - 1, z) {
         return false;
     }
@@ -4295,7 +4909,12 @@ fn has_solid_top_surface(world: &World, x: i32, y: i32, z: i32) -> bool {
 }
 
 /// Evaluate whether a single block at `(x, y, z)` violates its `BlockAttachmentRule`.
-pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<AttachmentViolation> {
+pub fn check_block_attachment(
+    world: &World,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> Option<AttachmentViolation> {
     let id = world.get_id(x, y, z);
     if id == 0 {
         return None;
@@ -4315,7 +4934,13 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                 block: spec.to_string(),
                 rule,
                 expected_support: [x, y - 1, z],
-                reason: format!("Gravity block '{}' has no support underneath at ({},{},{})", bn, x, y - 1, z),
+                reason: format!(
+                    "Gravity block '{}' has no support underneath at ({},{},{})",
+                    bn,
+                    x,
+                    y - 1,
+                    z
+                ),
             })
         }
         BlockAttachmentRule::StandingFloorSupport => {
@@ -4336,7 +4961,13 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                 block: spec.to_string(),
                 rule,
                 expected_support: [x, y - 1, z],
-                reason: format!("Standing '{}' lacks solid top-face support below at ({},{},{})", bn, x, y - 1, z),
+                reason: format!(
+                    "Standing '{}' lacks solid top-face support below at ({},{},{})",
+                    bn,
+                    x,
+                    y - 1,
+                    z
+                ),
             })
         }
         BlockAttachmentRule::HangingCeilingSupport => {
@@ -4348,15 +4979,27 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                 block: spec.to_string(),
                 rule,
                 expected_support: [x, y + 1, z],
-                reason: format!("Hanging '{}' lacks ceiling/chain support above at ({},{},{})", bn, x, y + 1, z),
+                reason: format!(
+                    "Hanging '{}' lacks ceiling/chain support above at ({},{},{})",
+                    bn,
+                    x,
+                    y + 1,
+                    z
+                ),
             })
         }
         BlockAttachmentRule::ChainAttachment => {
             let axis = spec_prop(spec, "axis").unwrap_or("y");
             let supported = match axis {
-                "x" => is_non_fluid_block(world, x - 1, y, z) || is_non_fluid_block(world, x + 1, y, z),
-                "z" => is_non_fluid_block(world, x, y, z - 1) || is_non_fluid_block(world, x, y, z + 1),
-                _ => is_non_fluid_block(world, x, y + 1, z) || is_non_fluid_block(world, x, y - 1, z),
+                "x" => {
+                    is_non_fluid_block(world, x - 1, y, z) || is_non_fluid_block(world, x + 1, y, z)
+                }
+                "z" => {
+                    is_non_fluid_block(world, x, y, z - 1) || is_non_fluid_block(world, x, y, z + 1)
+                }
+                _ => {
+                    is_non_fluid_block(world, x, y + 1, z) || is_non_fluid_block(world, x, y - 1, z)
+                }
             };
             if supported {
                 return None;
@@ -4371,7 +5014,10 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                 block: spec.to_string(),
                 rule,
                 expected_support: exp,
-                reason: format!("Chain (axis={}) has no axial anchor block along its axis", axis),
+                reason: format!(
+                    "Chain (axis={}) has no axial anchor block along its axis",
+                    axis
+                ),
             })
         }
         BlockAttachmentRule::WallMountedFacing => {
@@ -4387,7 +5033,13 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                             block: spec.to_string(),
                             rule,
                             expected_support: [x, y - 1, z],
-                            reason: format!("Floor-mounted '{}' lacks support below at ({},{},{})", bn, x, y - 1, z),
+                            reason: format!(
+                                "Floor-mounted '{}' lacks support below at ({},{},{})",
+                                bn,
+                                x,
+                                y - 1,
+                                z
+                            ),
                         });
                     }
                     Some("ceiling") => {
@@ -4399,7 +5051,13 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                             block: spec.to_string(),
                             rule,
                             expected_support: [x, y + 1, z],
-                            reason: format!("Ceiling-mounted '{}' lacks support above at ({},{},{})", bn, x, y + 1, z),
+                            reason: format!(
+                                "Ceiling-mounted '{}' lacks support above at ({},{},{})",
+                                bn,
+                                x,
+                                y + 1,
+                                z
+                            ),
                         });
                     }
                     _ => {}
@@ -4428,7 +5086,10 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                     block: spec.to_string(),
                     rule,
                     expected_support: [x, y + 1, z],
-                    reason: format!("Wall hanging sign '{}' lacks side bar or ceiling support", bn),
+                    reason: format!(
+                        "Wall hanging sign '{}' lacks side bar or ceiling support",
+                        bn
+                    ),
                 });
             }
             let explicit_facing = spec_prop(spec, "facing");
@@ -4489,7 +5150,13 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                 block: spec.to_string(),
                 rule,
                 expected_support: [x, y - 1, z],
-                reason: format!("Water-surface '{}' requires water/ice underneath at ({},{},{})", bn, x, y - 1, z),
+                reason: format!(
+                    "Water-surface '{}' requires water/ice underneath at ({},{},{})",
+                    bn,
+                    x,
+                    y - 1,
+                    z
+                ),
             })
         }
         BlockAttachmentRule::AquaticSubmergedSupport => {
@@ -4509,13 +5176,21 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                 block: spec.to_string(),
                 rule,
                 expected_support: [x, y - 1, z],
-                reason: format!("Aquatic '{}' lacks underwater floor/wall support at ({},{},{})", bn, x, y - 1, z),
+                reason: format!(
+                    "Aquatic '{}' lacks underwater floor/wall support at ({},{},{})",
+                    bn,
+                    x,
+                    y - 1,
+                    z
+                ),
             })
         }
         BlockAttachmentRule::VineAttachment => {
             let ok = match bn {
                 "cave_vines" | "cave_vines_plant" => is_non_fluid_block(world, x, y + 1, z),
-                "twisting_vines" | "twisting_vines_plant" => y <= world.min_y_limit || is_non_fluid_block(world, x, y - 1, z),
+                "twisting_vines" | "twisting_vines_plant" => {
+                    y <= world.min_y_limit || is_non_fluid_block(world, x, y - 1, z)
+                }
                 "vine" => {
                     is_non_fluid_block(world, x, y + 1, z)
                         || is_non_fluid_block(world, x + 1, y, z)
@@ -4541,7 +5216,10 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                 block: spec.to_string(),
                 rule,
                 expected_support: [x, y + 1, z],
-                reason: format!("Vine/lichen '{}' has no adjacent surface or parent vine anchor", bn),
+                reason: format!(
+                    "Vine/lichen '{}' has no adjacent surface or parent vine anchor",
+                    bn
+                ),
             })
         }
     }

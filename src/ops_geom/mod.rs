@@ -8,18 +8,26 @@ mod rhai_sculpt;
 #[cfg(test)]
 mod tests;
 
-pub use geometry::{op_build_rotated, op_sculpt_curve, op_set_biome, op_terrain_brush, op_template};
+pub use geometry::{
+    op_build_rotated, op_sculpt_curve, op_set_biome, op_template, op_terrain_brush,
+};
 pub use inspect::{op_erode_terrain, op_inspect_region, op_survey_map};
 pub use replace_and_be::{op_replace_blocks, op_set_block_entity};
-pub use rhai_sculpt::{claim_region, op_eval_sculpt, EvalSculptReport};
+pub use rhai_sculpt::{EvalSculptReport, claim_region, op_eval_sculpt};
 
 #[inline]
 pub(super) fn j_i32(v: &Value, k: &str, def: i32) -> i32 {
-    v.get(k).and_then(|x| x.as_i64()).map(|x| x as i32).unwrap_or(def)
+    v.get(k)
+        .and_then(|x| x.as_i64())
+        .map(|x| x as i32)
+        .unwrap_or(def)
 }
 #[inline]
 pub(super) fn j_f32(v: &Value, k: &str, def: f32) -> f32 {
-    v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(def)
+    v.get(k)
+        .and_then(|x| x.as_f64())
+        .map(|x| x as f32)
+        .unwrap_or(def)
 }
 #[inline]
 pub(super) fn j_bool(v: &Value, k: &str, def: bool) -> bool {
@@ -153,13 +161,14 @@ pub(super) fn parse_points(v: &Value, key: &str) -> Vec<[f32; 3]> {
     if let Some(arr) = v.get(key).and_then(|x| x.as_array()) {
         for item in arr {
             if let Some(a) = item.as_array()
-                && a.len() >= 3 {
-                    out.push([
-                        a[0].as_f64().unwrap_or(0.0) as f32,
-                        a[1].as_f64().unwrap_or(64.0) as f32,
-                        a[2].as_f64().unwrap_or(0.0) as f32,
-                    ]);
-                }
+                && a.len() >= 3
+            {
+                out.push([
+                    a[0].as_f64().unwrap_or(0.0) as f32,
+                    a[1].as_f64().unwrap_or(64.0) as f32,
+                    a[2].as_f64().unwrap_or(0.0) as f32,
+                ]);
+            }
         }
     }
     out

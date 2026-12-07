@@ -21,13 +21,14 @@ mod tests;
 
 pub use manifest::tools_manifest;
 pub use protocol::{
-    canonical_tool_name, execute_tool, execute_tool_with_profile, handle_mcp_jsonrpc_with_options,
-    handle_mcp_jsonrpc_with_profile, handle_mcp_payload, handle_mcp_payload_with_options,
-    handle_mcp_payload_with_profile, negotiate_protocol_version, McpDomainFilter,
+    CaptureDedupCache, McpDomainFilter, canonical_tool_name, execute_tool,
+    execute_tool_with_profile, handle_mcp_jsonrpc_with_options, handle_mcp_jsonrpc_with_profile,
+    handle_mcp_payload, handle_mcp_payload_with_options, handle_mcp_payload_with_profile,
+    negotiate_protocol_version,
 };
 
 use crate::server::AppState;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub(super) fn text_ok(v: Value) -> Value {
@@ -42,23 +43,35 @@ pub(super) async fn execute_tool_inner(
     args: &Value,
     query_world: Option<&str>,
 ) -> Result<Value, String> {
-    let arg_world = args.get("world_id").and_then(|v| v.as_str()).or(query_world);
+    let arg_world = args
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(query_world);
     let resolved_owned;
     let eff_args: &Value = if contracts::has_unresolved_at_ref(args) {
         let wf = state.workflows.get_or_create(arg_world, None);
         let uid = wf.world.read().uid;
-        resolved_owned = crate::tcp_weak::resolve_world_part_refs(&wf.id, uid, args, None)?;
+        resolved_owned = state
+            .tcp_part_ledger
+            .resolve_world_part_refs(&wf.id, uid, args, None)?;
         &resolved_owned
     } else {
         args
     };
     contracts::validate_tool_args(tool, eff_args)?;
-    let arg_world = eff_args.get("world_id").and_then(|v| v.as_str()).or(query_world);
+    let arg_world = eff_args
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(query_world);
     let agent_id = eff_args.get("agent_id").and_then(|v| v.as_str());
 
     match tool {
-        "ouranix_template" => tool_template::handle_template(state, eff_args, arg_world, agent_id).await,
-        "ouranix_capture_camera" => tool_camera::handle_capture_camera(state, eff_args, arg_world).await,
+        "ouranix_template" => {
+            tool_template::handle_template(state, eff_args, arg_world, agent_id).await
+        }
+        "ouranix_capture_camera" => {
+            tool_camera::handle_capture_camera(state, eff_args, arg_world).await
+        }
         _ if dispatch_build::handles(tool) => {
             dispatch_build::dispatch(state, tool, eff_args, arg_world, agent_id).await
         }

@@ -2158,6 +2158,17 @@ function escHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function safeImgSrc(u) {
+  const s = String(u ?? '').trim();
+  if (s.startsWith('/') || s.startsWith('data:image/')) return escHtml(s);
+  return '';
+}
+
+function safeCssHex(s) {
+  const v = String(s ?? '').trim();
+  return /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : '#888888';
+}
+
 function escAttrJson(arr) {
   return escHtml(JSON.stringify(arr));
 }
@@ -3197,8 +3208,8 @@ window.runExportDatapack = async () => {
     if (!res.ok || !data.ok) throw new Error(data.error || '生成数据包失败');
     const r = data.result;
     box.style.display = 'block';
-    box.innerHTML = `已生成 <strong>${escHtml(r.filename)}</strong> (MC ${r.mc_version} · pack_format ${r.pack_format})<br/>
-      共 ${r.total_blocks.toLocaleString()} 方块 → RLE 压缩为 ${r.total_commands.toLocaleString()} 条指令 (${r.total_batches} 帧 · 预计 ~${r.estimated_duration_sec} 秒 · 顺序: ${r.order_used})<br/>
+    box.innerHTML = `已生成 <strong>${escHtml(r.filename)}</strong> (MC ${escHtml(r.mc_version)} · pack_format ${escHtml(r.pack_format)})<br/>
+      共 ${r.total_blocks.toLocaleString()} 方块 → RLE 压缩为 ${r.total_commands.toLocaleString()} 条指令 (${r.total_batches} 帧 · 预计 ~${r.estimated_duration_sec} 秒 · 顺序: ${escHtml(r.order_used)})<br/>
       游戏内命令：<code>/reload</code> → <code>/function ouranix:build_start</code>（暂停 <code>build_pause</code> / 瞬间建成 <code>build_instant</code>）`;
     showToast(`自动生长数据包已下载: ${r.filename}`, 4200);
     const a = document.createElement('a');
@@ -4907,7 +4918,7 @@ window.solveCielabGradient = async () => {
     if (sw) {
       sw.innerHTML = (solvedGradientData.stops || []).map((st, i) => `
         <span class="grad-chip" data-click="selectBrushBlockWithToast" data-click-args="${escAttrJson([st.block])}" title="#${i + 1} ${escHtml(st.block)} · 实际色 ${escHtml(st.block_hex)} · ΔE=${st.delta_e.toFixed(1)} · 粗糙度=${st.roughness.toFixed(2)}">
-          <span class="grad-dot" style="background:${escHtml(st.block_hex)};"></span>
+          <span class="grad-dot" style="background:${safeCssHex(st.block_hex)};"></span>
           <span>${escHtml(st.block.replace(/^minecraft:/, ''))}</span>
         </span>
       `).join('');
@@ -5414,7 +5425,7 @@ function renderVariantsUi() {
   }
   listEl.innerHTML = activeVariants.map((v) => `
     <div class="var-card${v.active ? ' active' : ''}">
-      ${v.thumbnail ? `<img class="var-thumb" src="${v.thumbnail}" alt="" />` : `<div class="var-thumb" style="display:flex;align-items:center;justify-content:center;font-size:16px;">${uiIcon('variants')}</div>`}
+      ${safeImgSrc(v.thumbnail) ? `<img class="var-thumb" src="${safeImgSrc(v.thumbnail)}" alt="" />` : `<div class="var-thumb" style="display:flex;align-items:center;justify-content:center;font-size:16px;">${uiIcon('variants')}</div>`}
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
         <div style="display:flex;align-items:center;gap:5px;">
           <strong style="font-size:11.5px;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(v.name)}</strong>
@@ -5764,7 +5775,7 @@ window.previewPerturbPrompt = async () => {
       ? `<div style="font-size:10px;color:#9ba4b4;margin-top:4px;">原词已锁定坐标（自动跳过防冲突）：${escHtml(data.locked_physical_axes.join(', '))}</div>`
       : '';
     out.style.display = 'block';
-    out.innerHTML = `<div style="margin-bottom:5px;">${tplHtml}</div><div style="font-size:10.5px;color:var(--ink-2);">seed: <code style="color:#a78bfa;">${data.used_seed}</code> · 开槽 ${data.active_slot_count || 0}/${data.max_slots || 0} · 物理坐标 ${(data.orthogonal_coords || []).length}/${data.max_coords || 0}</div><div style="margin-top:4px;">${tags}</div>${coords}${lockedNote}`;
+    out.innerHTML = `<div style="margin-bottom:5px;">${tplHtml}</div><div style="font-size:10.5px;color:var(--ink-2);">seed: <code style="color:#a78bfa;">${escHtml(data.used_seed)}</code> · 开槽 ${data.active_slot_count || 0}/${data.max_slots || 0} · 物理坐标 ${(data.orthogonal_coords || []).length}/${data.max_coords || 0}</div><div style="margin-top:4px;">${tags}</div>${coords}${lockedNote}`;
   } catch (e) {
     out.style.display = 'block';
     out.innerText = '预览失败: ' + (e.message || e);
@@ -5933,7 +5944,7 @@ window.runAuditCheck = async (mode, autoSeal = false) => {
       : '';
     const verdict = markers.length === 0
       ? `<strong style="color:#34d399;">${uiIcon('check')} ${escHtml(mode)} 体检通过（0 处缺陷）</strong>`
-      : `<strong style="color:#fca5a5;">${uiIcon('warn')}️ ${escHtml(mode)} 检出 ${markers.length} 处缺陷</strong>（红/黄线框已高亮，点击下方条目瞬移定位）`;
+      : `<strong style="color:#fca5a5;">${uiIcon('warn')} ${escHtml(mode)} 检出 ${markers.length} 处缺陷</strong>（红/黄线框已高亮，点击下方条目瞬移定位）`;
     if (sumEl) sumEl.innerHTML = `${verdict}${sealInfo}`;
     showToast(markers.length === 0 ? `${mode} 通过！` : `检出 ${markers.length} 处问题并已在 3D 视口红框标记`, 2400);
   } catch (e) {

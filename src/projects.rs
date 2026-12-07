@@ -1,13 +1,13 @@
 use crate::server::WsEvent;
-use crate::world::{Section16, World, SECTION_LEN};
-use flate2::write::ZlibEncoder;
+use crate::world::{SECTION_LEN, Section16, World};
 use flate2::Compression;
+use flate2::write::ZlibEncoder;
+use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use parking_lot::RwLock;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast;
@@ -26,10 +26,7 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8], keep_bak: bool) -> Result<()
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Create dir failed: {}", e))?;
     }
-    let fname = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file");
+    let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("file");
     let tmp_path = path.with_file_name(format!("{}.tmp", fname));
     {
         let mut f = fs::File::create(&tmp_path)
@@ -76,7 +73,9 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8], keep_bak: bool) -> Result<()
     Err(format!(
         "Atomic rename {} failed after retry: {}",
         path.display(),
-        last_err.map(|e| e.to_string()).unwrap_or_else(|| "unknown".into())
+        last_err
+            .map(|e| e.to_string())
+            .unwrap_or_else(|| "unknown".into())
     ))
 }
 
@@ -250,36 +249,38 @@ impl WorkflowManager {
                 let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
                 let is_autosave = fname.ends_with(".autosave.json");
                 if let Ok(txt) = fs::read_to_string(&p)
-                    && let Ok(meta) = serde_json::from_str::<SavedProjectMeta>(&txt) {
-                        if let Some(existing) = map.get(&meta.id) {
-                            // If an autosave is strictly newer than the primary saved meta, surface its fresher stats!
-                            let prev_ts = existing.saved_at.read().unwrap_or(0);
-                            if is_autosave && meta.saved_at > prev_ts {
-                                *existing.updated_at.write() = meta.saved_at;
-                                *existing.cached_chunks.write() = meta.chunk_count;
-                                *existing.cached_blocks.write() = meta.non_air_blocks;
-                                *existing.last_activity.write() = "发现自动恢复快照（点击加载继续编辑）".to_string();
-                            }
-                            continue;
+                    && let Ok(meta) = serde_json::from_str::<SavedProjectMeta>(&txt)
+                {
+                    if let Some(existing) = map.get(&meta.id) {
+                        // If an autosave is strictly newer than the primary saved meta, surface its fresher stats!
+                        let prev_ts = existing.saved_at.read().unwrap_or(0);
+                        if is_autosave && meta.saved_at > prev_ts {
+                            *existing.updated_at.write() = meta.saved_at;
+                            *existing.cached_chunks.write() = meta.chunk_count;
+                            *existing.cached_blocks.write() = meta.non_air_blocks;
+                            *existing.last_activity.write() =
+                                "发现自动恢复快照（点击加载继续编辑）".to_string();
                         }
-                        let wf = Arc::new(WorkflowEntry::new(
-                            meta.id.clone(),
-                            meta.title.clone(),
-                            &assets_dir,
-                            Some(&mods),
-                            false,
-                        ));
-                        *wf.saved_at.write() = Some(meta.saved_at);
-                        *wf.updated_at.write() = meta.saved_at;
-                        *wf.cached_chunks.write() = meta.chunk_count;
-                        *wf.cached_blocks.write() = meta.non_air_blocks;
-                        *wf.last_activity.write() = if is_autosave {
-                            "自动备份恢复快照（点击加载继续编辑）".to_string()
-                        } else {
-                            "已保存存档（点击加载继续编辑）".to_string()
-                        };
-                        map.insert(meta.id, wf);
+                        continue;
                     }
+                    let wf = Arc::new(WorkflowEntry::new(
+                        meta.id.clone(),
+                        meta.title.clone(),
+                        &assets_dir,
+                        Some(&mods),
+                        false,
+                    ));
+                    *wf.saved_at.write() = Some(meta.saved_at);
+                    *wf.updated_at.write() = meta.saved_at;
+                    *wf.cached_chunks.write() = meta.chunk_count;
+                    *wf.cached_blocks.write() = meta.non_air_blocks;
+                    *wf.last_activity.write() = if is_autosave {
+                        "自动备份恢复快照（点击加载继续编辑）".to_string()
+                    } else {
+                        "已保存存档（点击加载继续编辑）".to_string()
+                    };
+                    map.insert(meta.id, wf);
+                }
             }
         }
 
@@ -295,7 +296,11 @@ impl WorkflowManager {
             map.insert("default".to_string(), def);
         }
 
-        let first_id = map.keys().next().cloned().unwrap_or_else(|| "default".to_string());
+        let first_id = map
+            .keys()
+            .next()
+            .cloned()
+            .unwrap_or_else(|| "default".to_string());
         Self {
             entries: RwLock::new(map),
             active_id: RwLock::new(first_id),
@@ -323,7 +328,9 @@ impl WorkflowManager {
 
     #[inline]
     pub fn touch_access(&self, wf: &WorkflowEntry) {
-        let seq = self.access_clock.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let seq = self
+            .access_clock
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         *wf.last_access_seq.write() = seq;
     }
 
@@ -374,25 +381,35 @@ impl WorkflowManager {
                     let info = w.info();
                     let title = wf.title.read().clone();
                     let ts = now_unix();
-                    encode_world_ovz_with_mods(&w, Some(&reg)).ok().map(|bytes| {
-                        let meta = SavedProjectMeta {
-                            id: wf.id.clone(),
-                            title,
-                            min_y_limit: info.min_y_limit,
-                            max_y_limit: info.max_y_limit,
-                            spawn: info.spawn,
-                            chunk_count: info.chunk_count,
-                            non_air_blocks: info.non_air_blocks,
-                            saved_at: ts,
-                        };
-                        (bytes, meta, w.revision, info.chunk_count, info.non_air_blocks)
-                    })
+                    encode_world_ovz_with_mods(&w, Some(&reg))
+                        .ok()
+                        .map(|bytes| {
+                            let meta = SavedProjectMeta {
+                                id: wf.id.clone(),
+                                title,
+                                min_y_limit: info.min_y_limit,
+                                max_y_limit: info.max_y_limit,
+                                spawn: info.spawn,
+                                chunk_count: info.chunk_count,
+                                non_air_blocks: info.non_air_blocks,
+                                saved_at: ts,
+                            };
+                            (
+                                bytes,
+                                meta,
+                                w.revision,
+                                info.chunk_count,
+                                info.non_air_blocks,
+                            )
+                        })
                 }
             };
             let Some((bytes, meta, rev, chunk_count, non_air_blocks)) = snap_opt else {
                 continue;
             };
-            let bin_path = self.projects_dir.join(format!("{}.autosave.ouranix", wf.id));
+            let bin_path = self
+                .projects_dir
+                .join(format!("{}.autosave.ouranix", wf.id));
             let meta_path = self.projects_dir.join(format!("{}.autosave.json", wf.id));
             let meta_str = serde_json::to_string_pretty(&meta).unwrap_or_default();
             if write_file_atomic(&bin_path, &bytes, false).is_ok()
@@ -408,7 +425,8 @@ impl WorkflowManager {
                     *wf.last_autosave_rev.write() = rev;
                     *wf.loaded.write() = false;
                     *wf.status.write() = "saved".to_string();
-                    *wf.last_activity.write() = "空闲世界已 LRU 落盘释放内存（下次访问自动恢复）".to_string();
+                    *wf.last_activity.write() =
+                        "空闲世界已 LRU 落盘释放内存（下次访问自动恢复）".to_string();
                     evicted += 1;
                 }
             }
@@ -465,7 +483,9 @@ impl WorkflowManager {
                 rolled_back += 1;
                 if !dirty.is_empty() {
                     let mut chunk_list: Vec<(i32, i32)> = dirty.into_iter().collect();
-                    chunk_list.sort_by_key(|&(cx, cz)| (cx as i64) * (cx as i64) + (cz as i64) * (cz as i64));
+                    chunk_list.sort_by_key(|&(cx, cz)| {
+                        (cx as i64) * (cx as i64) + (cz as i64) * (cz as i64)
+                    });
                     let info = w.info();
                     let info_json = serde_json::json!({
                         "type": "world_info",
@@ -555,12 +575,20 @@ impl WorkflowManager {
             .values()
             .map(|e| e.summary(&self.projects_dir, &active))
             .collect();
-        out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| a.id.cmp(&b.id)));
+        out.sort_by(|a, b| {
+            b.updated_at
+                .cmp(&a.updated_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
         out
     }
 
     /// Resolve existing workflow or create a fresh parallel workflow on the fly!
-    pub fn get_or_create(&self, world_id_opt: Option<&str>, title_hint: Option<&str>) -> Arc<WorkflowEntry> {
+    pub fn get_or_create(
+        &self,
+        world_id_opt: Option<&str>,
+        title_hint: Option<&str>,
+    ) -> Arc<WorkflowEntry> {
         let target_id = match world_id_opt {
             Some(raw) if !raw.trim().is_empty() => sanitize_world_id(raw),
             _ => self.active_id.read().clone(),
@@ -593,7 +621,11 @@ impl WorkflowManager {
         wf
     }
 
-    fn read_best_snapshot_bytes(&self, id: &str, prefer_autosave: bool) -> Result<Vec<Vec<u8>>, String> {
+    fn read_best_snapshot_bytes(
+        &self,
+        id: &str,
+        prefer_autosave: bool,
+    ) -> Result<Vec<Vec<u8>>, String> {
         let primary = self.projects_dir.join(format!("{}.ouranix", id));
         let bak = self.projects_dir.join(format!("{}.ouranix.bak", id));
         let autosave = self.projects_dir.join(format!("{}.autosave.ouranix", id));
@@ -608,7 +640,10 @@ impl WorkflowManager {
         };
 
         let mut candidates: Vec<PathBuf> = Vec::new();
-        if prefer_autosave && autosave.is_file() && (!primary.is_file() || mtime(&autosave) >= mtime(&primary)) {
+        if prefer_autosave
+            && autosave.is_file()
+            && (!primary.is_file() || mtime(&autosave) >= mtime(&primary))
+        {
             candidates.push(autosave.clone());
         }
         if primary.is_file() {
@@ -661,9 +696,10 @@ impl WorkflowManager {
             let reg = self.mods.read();
             let ex: HashSet<String> = reg.custom_heads.keys().cloned().collect();
             let need_emb = embedded.iter().any(|d| !ex.contains(&d.id));
-            let need_sk = skulls
-                .iter()
-                .any(|(s, _)| !s.head_id.is_empty() && !ex.contains(&crate::custom_heads::sanitize_head_id(&s.head_id)));
+            let need_sk = skulls.iter().any(|(s, _)| {
+                !s.head_id.is_empty()
+                    && !ex.contains(&crate::custom_heads::sanitize_head_id(&s.head_id))
+            });
             (need_emb || need_sk, reg.library_dir.clone(), ex)
         };
 
@@ -685,7 +721,11 @@ impl WorkflowManager {
                 if seen.contains(&hid) {
                     continue;
                 }
-                if let Some(def) = crate::custom_heads::try_rehydrate_head_from_skull(&sk, cname.as_deref(), &lib_dir) {
+                if let Some(def) = crate::custom_heads::try_rehydrate_head_from_skull(
+                    &sk,
+                    cname.as_deref(),
+                    &lib_dir,
+                ) {
                     seen.insert(def.id.clone());
                     to_load.push(def);
                 }
@@ -793,7 +833,10 @@ impl WorkflowManager {
             .map_err(|e| format!("Save metadata failed: {}", e))?;
 
         // Manual save supersedes any temporary crash-recovery autosave snapshot
-        let _ = fs::remove_file(self.projects_dir.join(format!("{}.autosave.ouranix", wf.id)));
+        let _ = fs::remove_file(
+            self.projects_dir
+                .join(format!("{}.autosave.ouranix", wf.id)),
+        );
         let _ = fs::remove_file(self.projects_dir.join(format!("{}.autosave.json", wf.id)));
 
         *wf.last_saved_rev.write() = saved_rev;
@@ -831,23 +874,27 @@ impl WorkflowManager {
                 } else {
                     let info = w.info();
                     let title = wf.title.read().clone();
-                    encode_world_ovz_with_mods(&w, Some(&reg)).ok().map(|bytes| {
-                        let meta = SavedProjectMeta {
-                            id: wf.id.clone(),
-                            title,
-                            min_y_limit: info.min_y_limit,
-                            max_y_limit: info.max_y_limit,
-                            spawn: info.spawn,
-                            chunk_count: info.chunk_count,
-                            non_air_blocks: info.non_air_blocks,
-                            saved_at: now,
-                        };
-                        (bytes, meta, w.revision)
-                    })
+                    encode_world_ovz_with_mods(&w, Some(&reg))
+                        .ok()
+                        .map(|bytes| {
+                            let meta = SavedProjectMeta {
+                                id: wf.id.clone(),
+                                title,
+                                min_y_limit: info.min_y_limit,
+                                max_y_limit: info.max_y_limit,
+                                spawn: info.spawn,
+                                chunk_count: info.chunk_count,
+                                non_air_blocks: info.non_air_blocks,
+                                saved_at: now,
+                            };
+                            (bytes, meta, w.revision)
+                        })
                 }
             };
             if let Some((bytes, meta, rev)) = snap_opt {
-                let bin_path = self.projects_dir.join(format!("{}.autosave.ouranix", wf.id));
+                let bin_path = self
+                    .projects_dir
+                    .join(format!("{}.autosave.ouranix", wf.id));
                 let meta_path = self.projects_dir.join(format!("{}.autosave.json", wf.id));
                 let meta_str = serde_json::to_string_pretty(&meta).unwrap_or_default();
                 if write_file_atomic(&bin_path, &bytes, false).is_ok()
@@ -920,7 +967,11 @@ impl WorkflowManager {
         }
         let mut act = self.active_id.write();
         if !entries.contains_key(act.as_str()) {
-            *act = entries.keys().next().cloned().unwrap_or_else(|| "default".to_string());
+            *act = entries
+                .keys()
+                .next()
+                .cloned()
+                .unwrap_or_else(|| "default".to_string());
         }
         drop(act);
         drop(entries);
@@ -1026,14 +1077,11 @@ pub fn encode_world_ovz_with_mods(
 
     // Optional Embedded Custom Player Head definitions tail (v1.0.10, 100% self-contained `.ouranix` snapshots!)
     // Ensures custom heads NEVER turn into blank fallback cubes when `library/custom_heads/` is empty or moved!
-    let mut head_ids: std::collections::BTreeSet<String> = world.embedded_custom_heads.keys().cloned().collect();
+    let mut head_ids: std::collections::BTreeSet<String> =
+        world.embedded_custom_heads.keys().cloned().collect();
     for vis in &world.palette.id_to_vis {
         if let Some(after) = vis.full_spec.split("ouranix_head=").nth(1) {
-            let hid = after
-                .split([',', ']'])
-                .next()
-                .unwrap_or("")
-                .trim();
+            let hid = after.split([',', ']']).next().unwrap_or("").trim();
             if !hid.is_empty() {
                 head_ids.insert(hid.to_string());
             }
@@ -1041,9 +1089,10 @@ pub fn encode_world_ovz_with_mods(
     }
     for be in world.block_entities.values() {
         if let Some(ref sk) = be.skull
-            && !sk.head_id.trim().is_empty() {
-                head_ids.insert(crate::custom_heads::sanitize_head_id(&sk.head_id));
-            }
+            && !sk.head_id.trim().is_empty()
+        {
+            head_ids.insert(crate::custom_heads::sanitize_head_id(&sk.head_id));
+        }
     }
     let mut embedded_defs: Vec<&crate::custom_heads::CustomHeadDef> = Vec::new();
     for hid in &head_ids {
@@ -1098,23 +1147,27 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
 
     let mut off = 0usize;
     let ru16 = |b: &[u8], o: &mut usize| -> Result<u16, String> {
-        if *o + 2 > b.len() { return Err("EOF u16".into()); }
+        if *o + 2 > b.len() {
+            return Err("EOF u16".into());
+        }
         let v = u16::from_le_bytes([b[*o], b[*o + 1]]);
         *o += 2;
         Ok(v)
     };
     let ru32 = |b: &[u8], o: &mut usize| -> Result<u32, String> {
-        if *o + 4 > b.len() { return Err("EOF u32".into()); }
+        if *o + 4 > b.len() {
+            return Err("EOF u32".into());
+        }
         let v = u32::from_le_bytes([b[*o], b[*o + 1], b[*o + 2], b[*o + 3]]);
         *o += 4;
         Ok(v)
     };
-    let ri32 = |b: &[u8], o: &mut usize| -> Result<i32, String> {
-        Ok(ru32(b, o)? as i32)
-    };
+    let ri32 = |b: &[u8], o: &mut usize| -> Result<i32, String> { Ok(ru32(b, o)? as i32) };
 
     let nlen = ru16(&raw, &mut off)? as usize;
-    if off + nlen > raw.len() { return Err("EOF name".into()); }
+    if off + nlen > raw.len() {
+        return Err("EOF name".into());
+    }
     let name = String::from_utf8_lossy(&raw[off..off + nlen]).into_owned();
     off += nlen;
     let min_y = ri32(&raw, &mut off)?;
@@ -1130,7 +1183,9 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
     let mut raw_specs: Vec<String> = Vec::with_capacity(pcount);
     for _ in 0..pcount {
         let slen = ru16(&raw, &mut off)? as usize;
-        if off + slen > raw.len() { return Err("EOF palette".into()); }
+        if off + slen > raw.len() {
+            return Err("EOF palette".into());
+        }
         let spec = std::str::from_utf8(&raw[off..off + slen]).unwrap_or("minecraft:air");
         off += slen;
         raw_specs.push(spec.to_string());
@@ -1152,50 +1207,62 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
     if is_v3 {
         let mut p = off + sec_bytes;
         if p + 2 <= raw.len()
-            && let Ok(bcount) = ru16(&raw, &mut p) {
-                let mut ok = true;
-                for _ in 0..bcount {
-                    match ru16(&raw, &mut p) {
-                        Ok(blen) if p + (blen as usize) <= raw.len() => p += blen as usize,
-                        _ => { ok = false; break; }
+            && let Ok(bcount) = ru16(&raw, &mut p)
+        {
+            let mut ok = true;
+            for _ in 0..bcount {
+                match ru16(&raw, &mut p) {
+                    Ok(blen) if p + (blen as usize) <= raw.len() => p += blen as usize,
+                    _ => {
+                        ok = false;
+                        break;
                     }
                 }
-                if ok && p + 4 <= raw.len()
-                    && let Ok(ccount) = ru32(&raw, &mut p) {
-                        let cbytes = (ccount as usize).saturating_mul(24);
-                        if p.checked_add(cbytes).is_some_and(|end| end <= raw.len()) {
-                            p += cbytes;
-                            // Skip 3 optional JSON tails: block_entities, annotations, display_entities
-                            for _ in 0..3 {
-                                if p + 4 <= raw.len() {
-                                    if let Ok(tlen) = ru32(&raw, &mut p) {
-                                        p = p.saturating_add(tlen as usize).min(raw.len());
-                                    } else {
-                                        ok = false;
-                                        break;
-                                    }
-                                } else {
-                                    ok = false;
-                                    break;
-                                }
+            }
+            if ok
+                && p + 4 <= raw.len()
+                && let Ok(ccount) = ru32(&raw, &mut p)
+            {
+                let cbytes = (ccount as usize).saturating_mul(24);
+                if p.checked_add(cbytes).is_some_and(|end| end <= raw.len()) {
+                    p += cbytes;
+                    // Skip 3 optional JSON tails: block_entities, annotations, display_entities
+                    for _ in 0..3 {
+                        if p + 4 <= raw.len() {
+                            if let Ok(tlen) = ru32(&raw, &mut p) {
+                                p = p.saturating_add(tlen as usize).min(raw.len());
+                            } else {
+                                ok = false;
+                                break;
                             }
-                            if ok && p + 4 <= raw.len()
-                                && let Ok(vm_len) = ru32(&raw, &mut p) {
-                                    let vlen = vm_len as usize;
-                                    if vlen > 0 && p + vlen <= raw.len()
-                                        && let Ok(vm) = serde_json::from_slice::<serde_json::Value>(&raw[p..p + vlen]) {
-                                            if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str())
-                                                && let Ok(parsed) = crate::mc_version::McVersion::parse(vs) {
-                                                    target_ver = parsed;
-                                                }
-                                            if let Some(ld) = vm.get("mod_loader").and_then(|v| v.as_str()) {
-                                                target_loader = crate::mc_version::normalize_mod_loader(ld);
-                                            }
-                                        }
-                                }
+                        } else {
+                            ok = false;
+                            break;
                         }
                     }
+                    if ok
+                        && p + 4 <= raw.len()
+                        && let Ok(vm_len) = ru32(&raw, &mut p)
+                    {
+                        let vlen = vm_len as usize;
+                        if vlen > 0
+                            && p + vlen <= raw.len()
+                            && let Ok(vm) =
+                                serde_json::from_slice::<serde_json::Value>(&raw[p..p + vlen])
+                        {
+                            if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str())
+                                && let Ok(parsed) = crate::mc_version::McVersion::parse(vs)
+                            {
+                                target_ver = parsed;
+                            }
+                            if let Some(ld) = vm.get("mod_loader").and_then(|v| v.as_str()) {
+                                target_loader = crate::mc_version::normalize_mod_loader(ld);
+                            }
+                        }
+                    }
+                }
             }
+        }
     }
     world.mc_version = target_ver;
     world.palette.target_version = target_ver;
@@ -1237,7 +1304,9 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
         let mut b_remap: Vec<u8> = Vec::with_capacity(bcount);
         for _ in 0..bcount {
             let blen = ru16(&raw, &mut off)? as usize;
-            if off + blen > raw.len() { break; }
+            if off + blen > raw.len() {
+                break;
+            }
             let bname = std::str::from_utf8(&raw[off..off + blen]).unwrap_or("minecraft:plains");
             off += blen;
             b_remap.push(world.get_or_insert_biome(bname));
@@ -1245,7 +1314,9 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
         if off + 4 <= raw.len() {
             let ccount = ru32(&raw, &mut off)? as usize;
             for _ in 0..ccount {
-                if off + 24 > raw.len() { break; }
+                if off + 24 > raw.len() {
+                    break;
+                }
                 let cx = ri32(&raw, &mut off)?;
                 let cz = ri32(&raw, &mut off)?;
                 let mut grid = [0u8; 16];
@@ -1261,63 +1332,86 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
         }
         if off + 4 <= raw.len() {
             let be_len = ru32(&raw, &mut off)? as usize;
-            if be_len > 0 && off + be_len <= raw.len()
-                && let Ok(list) = serde_json::from_slice::<Vec<([i32; 3], crate::world::BlockEntityData)>>(&raw[off..off + be_len]) {
-                    for (p, data) in list {
-                        world.block_entities.insert((p[0], p[1], p[2]), data);
-                    }
+            if be_len > 0
+                && off + be_len <= raw.len()
+                && let Ok(list) = serde_json::from_slice::<
+                    Vec<([i32; 3], crate::world::BlockEntityData)>,
+                >(&raw[off..off + be_len])
+            {
+                for (p, data) in list {
+                    world.block_entities.insert((p[0], p[1], p[2]), data);
                 }
+            }
             off = (off + be_len).min(raw.len());
         }
         if off + 4 <= raw.len() {
             let ann_len = ru32(&raw, &mut off)? as usize;
-            if ann_len > 0 && off + ann_len <= raw.len()
-                && let Ok(anns) = serde_json::from_slice::<Vec<crate::world::SpatialAnnotation>>(&raw[off..off + ann_len]) {
-                    world.annotations = anns;
-                }
+            if ann_len > 0
+                && off + ann_len <= raw.len()
+                && let Ok(anns) = serde_json::from_slice::<Vec<crate::world::SpatialAnnotation>>(
+                    &raw[off..off + ann_len],
+                )
+            {
+                world.annotations = anns;
+            }
             off = (off + ann_len).min(raw.len());
         }
         if off + 4 <= raw.len() {
             let disp_len = ru32(&raw, &mut off)? as usize;
-            if disp_len > 0 && off + disp_len <= raw.len()
-                && let Ok(disps) = serde_json::from_slice::<Vec<crate::world::DisplayEntity>>(&raw[off..off + disp_len]) {
-                    world.display_entities = disps;
-                }
+            if disp_len > 0
+                && off + disp_len <= raw.len()
+                && let Ok(disps) = serde_json::from_slice::<Vec<crate::world::DisplayEntity>>(
+                    &raw[off..off + disp_len],
+                )
+            {
+                world.display_entities = disps;
+            }
             off = (off + disp_len).min(raw.len());
         }
         if off + 4 <= raw.len() {
             let vm_len = ru32(&raw, &mut off)? as usize;
-            if vm_len > 0 && off + vm_len <= raw.len()
-                && let Ok(vm) = serde_json::from_slice::<serde_json::Value>(&raw[off..off + vm_len]) {
-                    if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str())
-                        && let Ok(parsed) = crate::mc_version::McVersion::parse(vs) {
-                            world.mc_version = parsed;
-                            world.palette.target_version = parsed;
-                        }
-                    if let Some(ld) = vm.get("mod_loader").and_then(|v| v.as_str()) {
-                        world.mod_loader = crate::mc_version::normalize_mod_loader(ld);
-                    }
+            if vm_len > 0
+                && off + vm_len <= raw.len()
+                && let Ok(vm) = serde_json::from_slice::<serde_json::Value>(&raw[off..off + vm_len])
+            {
+                if let Some(vs) = vm.get("mc_version").and_then(|v| v.as_str())
+                    && let Ok(parsed) = crate::mc_version::McVersion::parse(vs)
+                {
+                    world.mc_version = parsed;
+                    world.palette.target_version = parsed;
                 }
+                if let Some(ld) = vm.get("mod_loader").and_then(|v| v.as_str()) {
+                    world.mod_loader = crate::mc_version::normalize_mod_loader(ld);
+                }
+            }
             off = (off + vm_len).min(raw.len());
         }
         if off + 4 <= raw.len() {
             let heads_len = ru32(&raw, &mut off)? as usize;
-            if heads_len > 0 && off + heads_len <= raw.len()
-                && let Ok(defs) = serde_json::from_slice::<Vec<crate::custom_heads::CustomHeadDef>>(&raw[off..off + heads_len]) {
-                    for def in defs {
-                        if !def.id.is_empty() && def.decode_faces().is_ok() {
-                            world.embedded_custom_heads.insert(def.id.clone(), def);
-                        }
+            if heads_len > 0
+                && off + heads_len <= raw.len()
+                && let Ok(defs) = serde_json::from_slice::<Vec<crate::custom_heads::CustomHeadDef>>(
+                    &raw[off..off + heads_len],
+                )
+            {
+                for def in defs {
+                    if !def.id.is_empty() && def.decode_faces().is_ok() {
+                        world.embedded_custom_heads.insert(def.id.clone(), def);
                     }
                 }
+            }
             off = (off + heads_len).min(raw.len());
         }
         if off + 4 <= raw.len() {
             let ve_len = ru32(&raw, &mut off)? as usize;
-            if ve_len > 0 && off + ve_len <= raw.len()
-                && let Ok(ves) = serde_json::from_slice::<Vec<crate::world::VanillaEntity>>(&raw[off..off + ve_len]) {
-                    world.vanilla_entities = ves;
-                }
+            if ve_len > 0
+                && off + ve_len <= raw.len()
+                && let Ok(ves) = serde_json::from_slice::<Vec<crate::world::VanillaEntity>>(
+                    &raw[off..off + ve_len],
+                )
+            {
+                world.vanilla_entities = ves;
+            }
         }
     }
     world.revision = world.revision.wrapping_add(1);
@@ -1340,7 +1434,10 @@ mod tests {
         let grass_id = src.palette.get_or_insert("short_grass");
         let chain_id = src.palette.get_or_insert("iron_chain[axis=y]");
         assert_eq!(src.palette.vis(grass_id).full_spec, "minecraft:grass");
-        assert_eq!(src.palette.vis(chain_id).full_spec, "minecraft:chain[axis=y]");
+        assert_eq!(
+            src.palette.vis(chain_id).full_spec,
+            "minecraft:chain[axis=y]"
+        );
         src.set_id(0, 64, 0, grass_id);
         src.set_id(1, 64, 0, chain_id);
 
@@ -1357,8 +1454,14 @@ mod tests {
 
         let g_spec = &dst.palette.vis(dst.get_id(0, 64, 0)).full_spec;
         let c_spec = &dst.palette.vis(dst.get_id(1, 64, 0)).full_spec;
-        assert_eq!(g_spec, "minecraft:grass", "1.20.1 grass must NOT turn into grass_block or short_grass on reload");
-        assert_eq!(c_spec, "minecraft:chain[axis=y]", "1.20.1 chain must NOT turn into iron_chain on reload");
+        assert_eq!(
+            g_spec, "minecraft:grass",
+            "1.20.1 grass must NOT turn into grass_block or short_grass on reload"
+        );
+        assert_eq!(
+            c_spec, "minecraft:chain[axis=y]",
+            "1.20.1 chain must NOT turn into iron_chain on reload"
+        );
     }
 
     #[test]
@@ -1371,7 +1474,10 @@ mod tests {
         fs::create_dir_all(&tmp_proj).unwrap();
         fs::create_dir_all(&tmp_mods).unwrap();
 
-        let mods = Arc::new(RwLock::new(crate::mods::ModRegistry::init(assets.clone(), tmp_mods.clone())));
+        let mods = Arc::new(RwLock::new(crate::mods::ModRegistry::init(
+            assets.clone(),
+            tmp_mods.clone(),
+        )));
         let mgr = WorkflowManager::init(assets.clone(), tmp_proj.clone(), mods.clone());
         let wf = mgr.get_or_create(Some("alpha"), Some("Alpha"));
         {
@@ -1437,7 +1543,10 @@ mod tests {
         fs::create_dir_all(&mods_b).unwrap();
 
         // 1. Machine A: paint a 2-layer 3D custom head, place it, and save `.ouranix`
-        let reg_a = Arc::new(RwLock::new(crate::mods::ModRegistry::init(assets.clone(), mods_a)));
+        let reg_a = Arc::new(RwLock::new(crate::mods::ModRegistry::init(
+            assets.clone(),
+            mods_a,
+        )));
         let head_def = crate::custom_heads::parse_custom_head_from_args(&serde_json::json!({
             "head_id": "test_jade_lantern",
             "custom_name": "测试翡翠宫灯",
@@ -1450,7 +1559,8 @@ mod tests {
         .expect("parse custom head");
         {
             let mut m = reg_a.write();
-            m.register_custom_head(head_def, true).expect("register head");
+            m.register_custom_head(head_def, true)
+                .expect("register head");
         }
         let mgr_a = WorkflowManager::init(assets.clone(), proj_a.clone(), reg_a.clone());
         let wf_a = mgr_a.get_or_create(Some("head_room"), Some("Head Room"));
@@ -1458,13 +1568,20 @@ mod tests {
             let m = reg_a.read();
             let mut w = wf_a.world.write();
             w.palette.sync_from_mods(&m);
-            let bid = w.palette.get_or_insert("minecraft:player_head[rotation=2,ouranix_head=test_jade_lantern]");
+            let bid = w
+                .palette
+                .get_or_insert("minecraft:player_head[rotation=2,ouranix_head=test_jade_lantern]");
             w.set_id(2, 65, 2, bid);
         }
-        mgr_a.save_workflow(Some("head_room")).expect("save head_room");
+        mgr_a
+            .save_workflow(Some("head_room"))
+            .expect("save head_room");
 
         // 2. Machine B: brand-new empty `library/custom_heads/` (0 persisted heads on disk!), open same `.ouranix`!
-        let reg_b = Arc::new(RwLock::new(crate::mods::ModRegistry::init(assets.clone(), mods_b)));
+        let reg_b = Arc::new(RwLock::new(crate::mods::ModRegistry::init(
+            assets.clone(),
+            mods_b,
+        )));
         assert_eq!(reg_b.read().custom_heads.len(), 0);
         let mgr_b = WorkflowManager::init(assets, proj_a.clone(), reg_b.clone());
         let wf_b = mgr_b.get_or_create(Some("head_room"), None);
@@ -1472,21 +1589,29 @@ mod tests {
         // Embedded custom head MUST auto-rehydrate into ModRegistry & World palette & OCH2 WebGL2 chunk mesh!
         let (head_tiles, atlas_ver) = {
             let m = reg_b.read();
-            let rh = m
-                .custom_heads
-                .get("test_jade_lantern")
-                .expect("embedded custom head must auto-rehydrate on load even with empty library/");
+            let rh = m.custom_heads.get("test_jade_lantern").expect(
+                "embedded custom head must auto-rehydrate on load even with empty library/",
+            );
             assert!(rh.hat_tiles.is_some(), "3D hat layer must be preserved");
             (rh.face_tiles, m.atlas_version)
         };
-        assert!(atlas_ver >= 2, "atlas_version must bump when embedded heads load");
+        assert!(
+            atlas_ver >= 2,
+            "atlas_version must bump when embedded heads load"
+        );
 
         let w_b = wf_b.world.read();
         let vis = w_b.palette.vis(w_b.get_id(2, 65, 2));
         assert_eq!(vis.side_tile, head_tiles[crate::custom_heads::HEAD_FRONT]);
         assert!(vis.emissive);
-        let bm = vis.baked_model.as_ref().expect("head must have 3D baked_model");
-        assert!(bm.boxes.len() > 1, "head must include core cube + 3D extruded hat relief boxes");
+        let bm = vis
+            .baked_model
+            .as_ref()
+            .expect("head must have 3D baked_model");
+        assert!(
+            bm.boxes.len() > 1,
+            "head must include core cube + 3D extruded hat relief boxes"
+        );
 
         // Verify binary OCH2 WebGL2 mesh contains the custom head's dynamic tile index & hi-res UV flag (bit0|bit4 = 17)
         let bin = crate::mesher::mesh_chunk_binary(&w_b, 0, 0);
@@ -1503,7 +1628,10 @@ mod tests {
                 break;
             }
         }
-        assert!(saw_custom_tile, "OCH2 mesh must emit custom head dynamic tile + hi-res UV flag for WebGL2!");
+        assert!(
+            saw_custom_tile,
+            "OCH2 mesh must emit custom head dynamic tile + hi-res UV flag for WebGL2!"
+        );
 
         let _ = fs::remove_dir_all(&tmp_root_a);
         let _ = fs::remove_dir_all(&tmp_root_b);
@@ -1514,7 +1642,10 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("ouranix_lru_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let mods = Arc::new(RwLock::new(crate::mods::ModRegistry::init(assets.clone(), tmp.join("mods"))));
+        let mods = Arc::new(RwLock::new(crate::mods::ModRegistry::init(
+            assets.clone(),
+            tmp.join("mods"),
+        )));
         let mgr = WorkflowManager::init(assets, tmp.join("projects"), mods);
         // Cap resident worlds at 2 and undo stack at 4
         mgr.set_memory_limits(2, 4);
@@ -1529,7 +1660,10 @@ mod tests {
                 w.set_id(x, 64, 0, stone);
             }
             w.commit_tx();
-            let diff1 = w.last_diff_summary().cloned().expect("diff_summary recorded");
+            let diff1 = w
+                .last_diff_summary()
+                .cloned()
+                .expect("diff_summary recorded");
             assert_eq!(diff1.changed_voxels, 4);
             assert_eq!(diff1.bbox, Some([0, 64, 0, 3, 64, 0]));
             assert_eq!(diff1.material_deltas[0], ("stone_bricks".to_string(), 4));
@@ -1541,7 +1675,9 @@ mod tests {
             w.commit_tx();
 
             // Scoped bbox undo on ONLY [10..12] leaves tower_base [0..3] intact!
-            let (lbl, rev, _) = w.undo_in_bbox([10, 64, 0, 12, 64, 0], None, 1).expect("bbox undo");
+            let (lbl, rev, _) = w
+                .undo_in_bbox([10, 64, 0, 12, 64, 0], None, 1)
+                .expect("bbox undo");
             assert_eq!(lbl, "gold_trim");
             assert_eq!(rev, 3);
             assert_eq!(w.get_id(11, 64, 0), 0);
@@ -1567,13 +1703,26 @@ mod tests {
             w.set_id(0, 64, 0, b);
         }
         let _wf_c = mgr.get_or_create(Some("world_c"), Some("World C"));
-        assert!(mgr.resident_world_count() <= 2, "Resident world count must stay <= 2, got {}", mgr.resident_world_count());
-        assert!(!*wf_a.loaded.read(), "Idle LRU world_a should have been evicted from RAM!");
-        assert!(wf_a.world.read().chunks.is_empty(), "Evicted world_a chunks must be freed from RAM!");
+        assert!(
+            mgr.resident_world_count() <= 2,
+            "Resident world count must stay <= 2, got {}",
+            mgr.resident_world_count()
+        );
+        assert!(
+            !*wf_a.loaded.read(),
+            "Idle LRU world_a should have been evicted from RAM!"
+        );
+        assert!(
+            wf_a.world.read().chunks.is_empty(),
+            "Evicted world_a chunks must be freed from RAM!"
+        );
 
         // Transparent lazy reload on next access restores the exact marker block!
         let wf_a_reloaded = mgr.get_or_create(Some("world_a"), None);
-        assert!(*wf_a_reloaded.loaded.read(), "world_a must transparently reload on access");
+        assert!(
+            *wf_a_reloaded.loaded.read(),
+            "world_a must transparently reload on access"
+        );
         let w = wf_a_reloaded.world.read();
         assert_eq!(w.palette.vis(w.get_id(5, 70, 5)).base_name, "gold_block");
 

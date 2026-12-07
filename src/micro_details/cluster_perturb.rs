@@ -1,6 +1,5 @@
 use super::*;
 
-
 /// Select a maximally diverse One-to-Many reference cluster (`K = 2..=8`) from matched recipes
 /// and automatically induce their `shared_invariants` (family grammar) and `variation_axes`
 /// (freedom space), intentionally omitting raw voxel coordinates to prevent verbatim copy-paste!
@@ -184,20 +183,21 @@ pub fn study_detail_cluster_with_seed(
         }));
     }
 
-    let split_common_vs_variant = |freq: &HashMap<String, usize>, thresh: f32| -> (Vec<String>, Vec<String>) {
-        let mut common = Vec::new();
-        let mut variant = Vec::new();
-        let mut pairs: Vec<(&String, &usize)> = freq.iter().collect();
-        pairs.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
-        for (k_str, &cnt) in pairs {
-            if (cnt as f32) / n >= thresh {
-                common.push(k_str.clone());
-            } else {
-                variant.push(k_str.clone());
+    let split_common_vs_variant =
+        |freq: &HashMap<String, usize>, thresh: f32| -> (Vec<String>, Vec<String>) {
+            let mut common = Vec::new();
+            let mut variant = Vec::new();
+            let mut pairs: Vec<(&String, &usize)> = freq.iter().collect();
+            pairs.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+            for (k_str, &cnt) in pairs {
+                if (cnt as f32) / n >= thresh {
+                    common.push(k_str.clone());
+                } else {
+                    variant.push(k_str.clone());
+                }
             }
-        }
-        (common, variant)
-    };
+            (common, variant)
+        };
 
     let (shared_roles, variant_roles) = split_common_vs_variant(&role_freq, 0.50);
     let (shared_joints, variant_joints) = split_common_vs_variant(&joint_freq, 0.50);
@@ -368,39 +368,135 @@ struct PhysicalCoordOpt {
 }
 
 const PHYS_RELIEF_OPTS: &[PhysicalCoordOpt] = &[
-    PhysicalCoordOpt { code: "flat_ground", zh: "平坦开阔地面（0~2格微差，无陡崖无瀑布）", en: "flat open ground (0-2b relief, no cliffs or waterfalls)" },
-    PhysicalCoordOpt { code: "gentle_terraces", zh: "缓坡微起伏阶地（3~8格温和坡度，无高崖跌瀑）", en: "gentle rolling terraces (3-8b slope, no cliff waterfall)" },
-    PhysicalCoordOpt { code: "water_islet", zh: "环水孤洲/湖心半岛（建筑坐落水中岛礁或三面临水端头）", en: "water-surrounded islet or peninsula (anchored amid open water)" },
-    PhysicalCoordOpt { code: "flat_water_channel", zh: "平缓水岸/平直微弯水巷（两岸平齐无山崖瀑布）", en: "level waterfront channel / twin flat banks (no mountain cliff)" },
-    PhysicalCoordOpt { code: "steep_ridge_cliff", zh: "陡坡山脊/高崖峭壁（15~30+格显著高差）", en: "steep ridge or cliff face (15-30+b vertical drop)" },
-    PhysicalCoordOpt { code: "sunken_basin", zh: "外高内低下沉盆地/台地凹谷（围合聚气地势）", en: "sunken stepped basin / terraced hollow (enclosed outer rim)" },
+    PhysicalCoordOpt {
+        code: "flat_ground",
+        zh: "平坦开阔地面（0~2格微差，无陡崖无瀑布）",
+        en: "flat open ground (0-2b relief, no cliffs or waterfalls)",
+    },
+    PhysicalCoordOpt {
+        code: "gentle_terraces",
+        zh: "缓坡微起伏阶地（3~8格温和坡度，无高崖跌瀑）",
+        en: "gentle rolling terraces (3-8b slope, no cliff waterfall)",
+    },
+    PhysicalCoordOpt {
+        code: "water_islet",
+        zh: "环水孤洲/湖心半岛（建筑坐落水中岛礁或三面临水端头）",
+        en: "water-surrounded islet or peninsula (anchored amid open water)",
+    },
+    PhysicalCoordOpt {
+        code: "flat_water_channel",
+        zh: "平缓水岸/平直微弯水巷（两岸平齐无山崖瀑布）",
+        en: "level waterfront channel / twin flat banks (no mountain cliff)",
+    },
+    PhysicalCoordOpt {
+        code: "steep_ridge_cliff",
+        zh: "陡坡山脊/高崖峭壁（15~30+格显著高差）",
+        en: "steep ridge or cliff face (15-30+b vertical drop)",
+    },
+    PhysicalCoordOpt {
+        code: "sunken_basin",
+        zh: "外高内低下沉盆地/台地凹谷（围合聚气地势）",
+        en: "sunken stepped basin / terraced hollow (enclosed outer rim)",
+    },
 ];
 
 const PHYS_ORIENT_OPTS: &[PhysicalCoordOpt] = &[
-    PhysicalCoordOpt { code: "south", zh: "主立面朝南（+Z，建筑主体偏北）", en: "primary facade facing South (+Z, massing North)" },
-    PhysicalCoordOpt { code: "east", zh: "主立面朝东（+X，建筑主体偏西）", en: "primary facade facing East (+X, massing West)" },
-    PhysicalCoordOpt { code: "west", zh: "主立面朝西（-X，建筑主体偏东）", en: "primary facade facing West (-X, massing East)" },
-    PhysicalCoordOpt { code: "north", zh: "主立面朝北（-Z，建筑主体偏南）", en: "primary facade facing North (-Z, massing South)" },
-    PhysicalCoordOpt { code: "diagonal_se", zh: "主轴东南 45° 斜向展开（破除正交网格）", en: "diagonal SE 45-deg primary axis (off-grid layout)" },
-    PhysicalCoordOpt { code: "diagonal_sw", zh: "主轴西南 45° 斜向展开（破除正交网格）", en: "diagonal SW 45-deg primary axis (off-grid layout)" },
+    PhysicalCoordOpt {
+        code: "south",
+        zh: "主立面朝南（+Z，建筑主体偏北）",
+        en: "primary facade facing South (+Z, massing North)",
+    },
+    PhysicalCoordOpt {
+        code: "east",
+        zh: "主立面朝东（+X，建筑主体偏西）",
+        en: "primary facade facing East (+X, massing West)",
+    },
+    PhysicalCoordOpt {
+        code: "west",
+        zh: "主立面朝西（-X，建筑主体偏东）",
+        en: "primary facade facing West (-X, massing East)",
+    },
+    PhysicalCoordOpt {
+        code: "north",
+        zh: "主立面朝北（-Z，建筑主体偏南）",
+        en: "primary facade facing North (-Z, massing South)",
+    },
+    PhysicalCoordOpt {
+        code: "diagonal_se",
+        zh: "主轴东南 45° 斜向展开（破除正交网格）",
+        en: "diagonal SE 45-deg primary axis (off-grid layout)",
+    },
+    PhysicalCoordOpt {
+        code: "diagonal_sw",
+        zh: "主轴西南 45° 斜向展开（破除正交网格）",
+        en: "diagonal SW 45-deg primary axis (off-grid layout)",
+    },
 ];
 
 const PHYS_MASSING_OPTS: &[PhysicalCoordOpt] = &[
-    PhysicalCoordOpt { code: "horizontal_courtyard", zh: "低矮宽广围合院落（内向中庭，高宽比 < 0.5）", en: "low wide enclosed courtyard massing (inward court, H/W < 0.5)" },
-    PhysicalCoordOpt { code: "vertical_tower", zh: "纵深拔起的多层高耸主焦（垂直天际线，高宽比 > 1.1）", en: "tall vertical multi-tier focal massing (vertical skyline, H/W > 1.1)" },
-    PhysicalCoordOpt { code: "linear_street", zh: "沿街/沿巷线性带状连排（紧凑界面与转角巷道）", en: "compact linear street / alley frontage with corner turn" },
-    PhysicalCoordOpt { code: "asymmetric_cluster", zh: "高低错落非对称多体量折角组团（L/U 形主副翼）", en: "asymmetric stepped multi-wing L/U cluster" },
-    PhysicalCoordOpt { code: "spanning_bridge_mass", zh: "跨通道/跨水架空串联式构筑（以跨体/连廊为主轴）", en: "spanning over-channel / elevated gallery-linked composition" },
-    PhysicalCoordOpt { code: "radial_central_pavilion", zh: "中心辐射式多边形/十字开敞独栋焦点（四周通透）", en: "central radial polygonal / cruciform open focal massing" },
+    PhysicalCoordOpt {
+        code: "horizontal_courtyard",
+        zh: "低矮宽广围合院落（内向中庭，高宽比 < 0.5）",
+        en: "low wide enclosed courtyard massing (inward court, H/W < 0.5)",
+    },
+    PhysicalCoordOpt {
+        code: "vertical_tower",
+        zh: "纵深拔起的多层高耸主焦（垂直天际线，高宽比 > 1.1）",
+        en: "tall vertical multi-tier focal massing (vertical skyline, H/W > 1.1)",
+    },
+    PhysicalCoordOpt {
+        code: "linear_street",
+        zh: "沿街/沿巷线性带状连排（紧凑界面与转角巷道）",
+        en: "compact linear street / alley frontage with corner turn",
+    },
+    PhysicalCoordOpt {
+        code: "asymmetric_cluster",
+        zh: "高低错落非对称多体量折角组团（L/U 形主副翼）",
+        en: "asymmetric stepped multi-wing L/U cluster",
+    },
+    PhysicalCoordOpt {
+        code: "spanning_bridge_mass",
+        zh: "跨通道/跨水架空串联式构筑（以跨体/连廊为主轴）",
+        en: "spanning over-channel / elevated gallery-linked composition",
+    },
+    PhysicalCoordOpt {
+        code: "radial_central_pavilion",
+        zh: "中心辐射式多边形/十字开敞独栋焦点（四周通透）",
+        en: "central radial polygonal / cruciform open focal massing",
+    },
 ];
 
 const PHYS_SEASON_OPTS: &[PhysicalCoordOpt] = &[
-    PhysicalCoordOpt { code: "spring_morning", zh: "春日清晨（柔和晨光、新绿与浅色早花）", en: "spring morning (soft dawn light, fresh greenery & blossoms)" },
-    PhysicalCoordOpt { code: "summer_noon", zh: "盛夏晴昼（高仰角明影、浓荫深绿高对比）", en: "summer bright noon (crisp high-sun shadows, deep lush foliage)" },
-    PhysicalCoordOpt { code: "autumn_dusk", zh: "深秋黄昏（低角度暖金斜阳、红黄霜叶）", en: "autumn golden dusk (low warm sun, amber & crimson foliage)" },
-    PhysicalCoordOpt { code: "winter_snow", zh: "初冬霁雪（冷白轻雪覆顶、室内暖灯冷暖对比）", en: "crisp winter snow (snow-dusted roofs & warm interior glow)" },
-    PhysicalCoordOpt { code: "rainy_overcast", zh: "烟雨微阴（湿润深色石面青苔、水雾柔光）", en: "misty overcast rain (damp dark stone, moss & soft mist light)" },
-    PhysicalCoordOpt { code: "twilight_lantern", zh: "暮色蓝调（蓝灰微暮天空、暖黄灯火主控焦点）", en: "blue-hour twilight (cool indigo sky, warm architectural glow)" },
+    PhysicalCoordOpt {
+        code: "spring_morning",
+        zh: "春日清晨（柔和晨光、新绿与浅色早花）",
+        en: "spring morning (soft dawn light, fresh greenery & blossoms)",
+    },
+    PhysicalCoordOpt {
+        code: "summer_noon",
+        zh: "盛夏晴昼（高仰角明影、浓荫深绿高对比）",
+        en: "summer bright noon (crisp high-sun shadows, deep lush foliage)",
+    },
+    PhysicalCoordOpt {
+        code: "autumn_dusk",
+        zh: "深秋黄昏（低角度暖金斜阳、红黄霜叶）",
+        en: "autumn golden dusk (low warm sun, amber & crimson foliage)",
+    },
+    PhysicalCoordOpt {
+        code: "winter_snow",
+        zh: "初冬霁雪（冷白轻雪覆顶、室内暖灯冷暖对比）",
+        en: "crisp winter snow (snow-dusted roofs & warm interior glow)",
+    },
+    PhysicalCoordOpt {
+        code: "rainy_overcast",
+        zh: "烟雨微阴（湿润深色石面青苔、水雾柔光）",
+        en: "misty overcast rain (damp dark stone, moss & soft mist light)",
+    },
+    PhysicalCoordOpt {
+        code: "twilight_lantern",
+        zh: "暮色蓝调（蓝灰微暮天空、暖黄灯火主控焦点）",
+        en: "blue-hour twilight (cool indigo sky, warm architectural glow)",
+    },
 ];
 
 /// Detect physical axes explicitly constrained by the user's original prompt so orthogonal
@@ -410,10 +506,42 @@ fn detect_locked_physical_axes(prompt_lower: &str) -> (HashSet<&'static str>, bo
 
     // 1. Concrete landform / hydrology cues lock `relief_profile` (note: generic meta-word "地形" does NOT lock!)
     for kw in [
-        "水乡", "弯溪", "临水", "河畔", "溪畔", "运河", "水巷", "孤岛", "湖心", "海滨", "海岸",
-        "悬崖", "峭壁", "陡崖", "峡谷", "平地", "平原", "沙漠", "雪山", "梯田", "山坡", "盆地",
-        "waterfront", "canal", "creek", "river", "island", "islet", "cliff", "canyon", "flat ground",
-        "plain", "desert", "coastal", "hillside", "basin",
+        "水乡",
+        "弯溪",
+        "临水",
+        "河畔",
+        "溪畔",
+        "运河",
+        "水巷",
+        "孤岛",
+        "湖心",
+        "海滨",
+        "海岸",
+        "悬崖",
+        "峭壁",
+        "陡崖",
+        "峡谷",
+        "平地",
+        "平原",
+        "沙漠",
+        "雪山",
+        "梯田",
+        "山坡",
+        "盆地",
+        "waterfront",
+        "canal",
+        "creek",
+        "river",
+        "island",
+        "islet",
+        "cliff",
+        "canyon",
+        "flat ground",
+        "plain",
+        "desert",
+        "coastal",
+        "hillside",
+        "basin",
     ] {
         if prompt_lower.contains(kw) {
             locked.insert("relief_profile");
@@ -423,9 +551,24 @@ fn detect_locked_physical_axes(prompt_lower: &str) -> (HashSet<&'static str>, bo
 
     // 2. Explicit compass facing locks `orientation_axis`
     for kw in [
-        "坐北朝南", "坐南朝北", "坐西朝东", "坐东朝西", "朝东", "朝西", "朝北", "朝南",
-        "面东", "面西", "面北", "面南", "斜向45", "facing south", "facing north",
-        "facing east", "facing west", "diagonal axis",
+        "坐北朝南",
+        "坐南朝北",
+        "坐西朝东",
+        "坐东朝西",
+        "朝东",
+        "朝西",
+        "朝北",
+        "朝南",
+        "面东",
+        "面西",
+        "面北",
+        "面南",
+        "斜向45",
+        "facing south",
+        "facing north",
+        "facing east",
+        "facing west",
+        "diagonal axis",
     ] {
         if prompt_lower.contains(kw) {
             locked.insert("orientation_axis");
@@ -435,9 +578,28 @@ fn detect_locked_physical_axes(prompt_lower: &str) -> (HashSet<&'static str>, bo
 
     // 3. Explicit massing topology locks `massing_silhouette`
     for kw in [
-        "四合院", "围屋", "土楼", "l形", "l型", "u形", "回字", "八角", "十字形", "连排街",
-        "高塔", "宝塔", "钟塔", "灯塔", "摩天", "courtyard house", "octagonal", "cruciform",
-        "pagoda", "tower", "skyscraper", "rowhouse",
+        "四合院",
+        "围屋",
+        "土楼",
+        "l形",
+        "l型",
+        "u形",
+        "回字",
+        "八角",
+        "十字形",
+        "连排街",
+        "高塔",
+        "宝塔",
+        "钟塔",
+        "灯塔",
+        "摩天",
+        "courtyard house",
+        "octagonal",
+        "cruciform",
+        "pagoda",
+        "tower",
+        "skyscraper",
+        "rowhouse",
     ] {
         if prompt_lower.contains(kw) {
             locked.insert("massing_silhouette");
@@ -445,15 +607,26 @@ fn detect_locked_physical_axes(prompt_lower: &str) -> (HashSet<&'static str>, bo
         }
     }
     // Low explicit story count excludes `vertical_tower` without locking other compatible silhouettes!
-    let low_story_only = ["一层", "单层", "二层", "两层", "平房", "single-story", "one-story", "two-story", "2-story"]
-        .iter()
-        .any(|kw| prompt_lower.contains(kw));
+    let low_story_only = [
+        "一层",
+        "单层",
+        "二层",
+        "两层",
+        "平房",
+        "single-story",
+        "one-story",
+        "two-story",
+        "2-story",
+    ]
+    .iter()
+    .any(|kw| prompt_lower.contains(kw));
 
     // 4. Explicit season / weather / time-of-day locks `season_light`
     for kw in [
-        "春日", "暮春", "初春", "盛夏", "夏日", "深秋", "初秋", "秋意", "冬日", "初冬", "雪景", "残雪", "飘雪",
-        "雨夜", "烟雨", "清晨", "黄昏", "傍晚", "夜景", "夜晚", "月夜",
-        "spring", "summer", "autumn", "fall ", "winter", "snow", "rainy", "overcast", "morning", "dusk", "sunset", "night", "twilight",
+        "春日", "暮春", "初春", "盛夏", "夏日", "深秋", "初秋", "秋意", "冬日", "初冬", "雪景",
+        "残雪", "飘雪", "雨夜", "烟雨", "清晨", "黄昏", "傍晚", "夜景", "夜晚", "月夜", "spring",
+        "summer", "autumn", "fall ", "winter", "snow", "rainy", "overcast", "morning", "dusk",
+        "sunset", "night", "twilight",
     ] {
         if prompt_lower.contains(kw) {
             locked.insert("season_light");
@@ -477,10 +650,30 @@ fn sample_orthogonal_physical_coords(
     let (locked, low_story_only) = detect_locked_physical_axes(&plower);
 
     let all_axes: &[(&str, &str, &str, &[PhysicalCoordOpt])] = &[
-        ("relief_profile", "地势地貌", "Terrain Relief", PHYS_RELIEF_OPTS),
-        ("orientation_axis", "主轴朝向", "Orientation", PHYS_ORIENT_OPTS),
-        ("massing_silhouette", "体量轮廓", "Massing Silhouette", PHYS_MASSING_OPTS),
-        ("season_light", "时节光影", "Season & Light", PHYS_SEASON_OPTS),
+        (
+            "relief_profile",
+            "地势地貌",
+            "Terrain Relief",
+            PHYS_RELIEF_OPTS,
+        ),
+        (
+            "orientation_axis",
+            "主轴朝向",
+            "Orientation",
+            PHYS_ORIENT_OPTS,
+        ),
+        (
+            "massing_silhouette",
+            "体量轮廓",
+            "Massing Silhouette",
+            PHYS_MASSING_OPTS,
+        ),
+        (
+            "season_light",
+            "时节光影",
+            "Season & Light",
+            PHYS_SEASON_OPTS,
+        ),
     ];
 
     let mut unlocked: Vec<(&str, &str, &str, &[PhysicalCoordOpt])> = all_axes
@@ -502,7 +695,9 @@ fn sample_orthogonal_physical_coords(
         let filtered: Vec<PhysicalCoordOpt> = opts
             .iter()
             .copied()
-            .filter(|o| !(axis_key == "massing_silhouette" && low_story_only && o.code == "vertical_tower"))
+            .filter(|o| {
+                !(axis_key == "massing_silhouette" && low_story_only && o.code == "vertical_tower")
+            })
             .collect();
         if filtered.is_empty() {
             continue;
@@ -532,7 +727,11 @@ fn sample_orthogonal_physical_coords(
 struct XorShift64(u64);
 impl XorShift64 {
     fn new(seed: u64) -> Self {
-        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+        Self(if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        })
     }
     fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
@@ -556,7 +755,10 @@ fn split_prompt_chunks(prompt: &str) -> Vec<(String, String)> {
     let mut i = 0usize;
     while i < chars.len() {
         let ch = chars[i];
-        if matches!(ch, '，' | ',' | '、' | '；' | ';' | '+' | '＋' | '。' | '\n') {
+        if matches!(
+            ch,
+            '，' | ',' | '、' | '；' | ';' | '+' | '＋' | '。' | '\n'
+        ) {
             let mut sep = ch.to_string();
             i += 1;
             while i < chars.len() && chars[i] == ' ' {
@@ -660,7 +862,9 @@ pub fn perturb_prompt_chunks(
         });
     }
 
-    let is_cjk = trimmed.chars().any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
+    let is_cjk = trimmed
+        .chars()
+        .any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
     let raw_chunks = split_prompt_chunks(trimmed);
     let n_chunks = raw_chunks.len();
     let mut rng = XorShift64::new(used_seed);
@@ -669,7 +873,7 @@ pub fn perturb_prompt_chunks(
     let mut sites: Vec<(usize, bool)> = Vec::with_capacity(n_chunks * 2);
     for idx in 0..n_chunks {
         sites.push((idx, false)); // before chunk
-        sites.push((idx, true));  // after chunk
+        sites.push((idx, true)); // after chunk
     }
     for i in (1..sites.len()).rev() {
         let j = (rng.next_u64() as usize) % (i + 1);
@@ -702,7 +906,11 @@ pub fn perturb_prompt_chunks(
 
     // If intensity >= 0.40 (balanced or higher) and caller did not override leave_blank_prob,
     // guarantee at least 1 open slot when all dice rolled blank so moderate+ runs reliably diversify.
-    if active_count == 0 && leave_blank_override.is_none() && cfg.intensity >= 0.40 && !sites.is_empty() {
+    if active_count == 0
+        && leave_blank_override.is_none()
+        && cfg.intensity >= 0.40
+        && !sites.is_empty()
+    {
         let (cidx, is_after) = sites[0];
         if is_after {
             after_open[cidx] = true;
@@ -712,8 +920,16 @@ pub fn perturb_prompt_chunks(
         active_count = 1;
     }
 
-    let before_tok = if is_cjk { "【+自拟前修饰】" } else { "[+expand before] " };
-    let after_tok = if is_cjk { "【+自拟后修饰】" } else { " [+expand after]" };
+    let before_tok = if is_cjk {
+        "【+自拟前修饰】"
+    } else {
+        "[+expand before] "
+    };
+    let after_tok = if is_cjk {
+        "【+自拟后修饰】"
+    } else {
+        " [+expand after]"
+    };
 
     let mut slot_template = String::new();
     let mut chunk_reports: Vec<Value> = Vec::with_capacity(n_chunks);
@@ -780,4 +996,3 @@ pub fn perturb_prompt_chunks(
         "model_expansion_protocol": "ZERO hardcoded architectural style/era/motif vocabulary is used! (1) YOU (the model) freely invent 1 concise, physically buildable, non-contradictory modifier for each active `expand_before` / `expand_after` slot (`【+自拟前修饰】`/`【+自拟后修饰】`) and leave every `leave_blank` chunk untouched; (2) HONOR the rolled pure physical/geometric `orthogonal_coords` (relief, compass orientation, 3D massing silhouette, season/light — automatically excluding any axis already locked by the user) to genuinely break default cliff+waterfall+south-facing comfort-zone layouts while preserving 100% of the user's original intent!"
     })
 }
-

@@ -1,13 +1,13 @@
-use crate::mc_version::{normalize_mod_loader, McVersion};
+use super::protocol::check_agent_region_for_args;
+use super::text_ok;
+use crate::mc_version::{McVersion, normalize_mod_loader};
 use crate::ops;
 use crate::ops_geom;
 use crate::projects::{now_unix, sanitize_world_id};
-use crate::server::{broadcast_workflow_dirty, AppState, WsEvent};
+use crate::server::{AppState, WsEvent, broadcast_workflow_dirty};
 use base64::Engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
-use super::protocol::check_agent_region_for_args;
-use super::text_ok;
 
 pub(super) fn handles(tool: &str) -> bool {
     matches!(
@@ -46,6 +46,18 @@ pub(super) fn handles(tool: &str) -> bool {
     )
 }
 
+/// Offload heavy synchronous voxel computation and write locks onto Tokio's blocking pool
+/// so concurrent requests never starve async network/WebSocket workers.
+async fn run_blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("Blocking worker failed: {}", e))?
+}
+
 pub(super) async fn dispatch(
     state: Arc<AppState>,
     tool: &str,
@@ -77,14 +89,16 @@ pub(super) async fn dispatch(
                     .to_string(),
             ));
             broadcast_workflow_dirty(&state, &wf, dirty, "已加载保存快照");
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "world": info })))
+            Ok(text_ok(
+                json!({ "ok": true, "world_id": wf.id, "world": info }),
+            ))
         }
         "ouranix_delete_world" => {
             let wid = arg_world.ok_or("Missing required 'world_id'")?;
             state.workflows.delete_workflow(wid)?;
-            crate::tcp_weak::clear_world_tcp_state(wid);
-            crate::weak_mode::clear_world_weak_ledger(wid);
-            super::protocol::clear_world_capture_dedup(wid);
+            state.tcp_part_ledger.clear_world(wid);
+            state.weak_ledger.clear_world(wid);
+            state.capture_dedup.clear_world(wid);
             Ok(text_ok(json!({ "ok": true, "deleted": wid })))
         }
         "ouranix_world_info" => {
@@ -97,10 +111,17 @@ pub(super) async fn dispatch(
             Ok(text_ok(info))
         }
         "ouranix_new_world" => {
-            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("Ouranix_Realm").to_string();
+            let name = args
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Ouranix_Realm")
+                .to_string();
             let min_y = args.get("min_y").and_then(|v| v.as_i64()).unwrap_or(-64) as i32;
             let max_y = args.get("max_y").and_then(|v| v.as_i64()).unwrap_or(1023) as i32;
-            let activate = args.get("activate").and_then(|v| v.as_bool()).unwrap_or(true);
+            let activate = args
+                .get("activate")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
             let mc_ver = match args.get("mc_version").and_then(|v| v.as_str()) {
                 Some(vs) if !vs.trim().is_empty() => McVersion::parse(vs)?,
                 _ => McVersion::V1_21_11,
@@ -114,7 +135,9 @@ pub(super) async fn dispatch(
                 .map(sanitize_world_id)
                 .unwrap_or_else(|| sanitize_world_id(&name));
 
-            let wf = state.workflows.get_or_create(Some(&derived_id), Some(&name));
+            let wf = state
+                .workflows
+                .get_or_create(Some(&derived_id), Some(&name));
             *wf.title.write() = name.clone();
             let (removed, info) = {
                 let mut w = wf.world.write();
@@ -124,9 +147,9 @@ pub(super) async fn dispatch(
                 w.mod_loader = mod_loader;
                 (rem, w.info())
             };
-            crate::tcp_weak::clear_world_tcp_state(&wf.id);
-            crate::weak_mode::clear_world_weak_ledger(&wf.id);
-            super::protocol::clear_world_capture_dedup(&wf.id);
+            state.tcp_part_ledger.clear_world(&wf.id);
+            state.weak_ledger.clear_world(&wf.id);
+            state.capture_dedup.clear_world(&wf.id);
             *wf.status.write() = "building".to_string();
             *wf.last_activity.write() = format!("新建 MC {} 世界 {}", mc_ver.as_str(), name);
             *wf.updated_at.write() = now_unix();
@@ -144,28 +167,37 @@ pub(super) async fn dispatch(
         }
         "ouranix_sculpt_terrain" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let (dirty, prev_rev) = {
-                let mut w = wf.world.write();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let tool_b = tool.to_string();
+            let (dirty, prev_rev) = run_blocking(move || {
+                let mut w = wf_b.world.write();
                 let pr = w.revision;
-                check_agent_region_for_args(&w, args)?;
-                super::contracts::validate_world_block_args(&w, tool, args)?;
-                (ops::op_sculpt_terrain(&mut w, args), pr)
-            };
+                check_agent_region_for_args(&w, &args_b)?;
+                super::contracts::validate_world_block_args(&w, &tool_b, &args_b)?;
+                Ok((ops::op_sculpt_terrain(&mut w, &args_b), pr))
+            })
+            .await?;
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, "雕刻实时地形");
             let (info, diff) = {
                 let w = wf.world.read();
                 (w.info(), w.diff_summary_for_rev(prev_rev))
             };
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff, "world": info })))
+            Ok(text_ok(
+                json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff, "world": info }),
+            ))
         }
         "ouranix_erode_terrain" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let (rep, dirty) = {
-                let mut w = wf.world.write();
-                check_agent_region_for_args(&w, args)?;
-                ops_geom::op_erode_terrain(&mut w, args)?
-            };
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let (rep, dirty) = run_blocking(move || {
+                let mut w = wf_b.world.write();
+                check_agent_region_for_args(&w, &args_b)?;
+                ops_geom::op_erode_terrain(&mut w, &args_b)
+            })
+            .await?;
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(&state, &wf, dirty, "GPU 水力侵蚀地貌");
             }
@@ -173,7 +205,10 @@ pub(super) async fn dispatch(
         }
         "ouranix_get_annotations" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let inc_res = args.get("include_resolved").and_then(|v| v.as_bool()).unwrap_or(false);
+            let inc_res = args
+                .get("include_resolved")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let w = wf.world.read();
             let items: Vec<Value> = w
                 .annotations
@@ -185,8 +220,12 @@ pub(super) async fn dispatch(
                     let sy = w.surface_y(a.x, a.z, None);
                     let bounds = match (a.x1, a.y1, a.z1) {
                         (Some(x1), Some(y1), Some(z1)) => Some(json!([
-                            a.x.min(x1), a.y.min(y1), a.z.min(z1),
-                            a.x.max(x1), a.y.max(y1), a.z.max(z1)
+                            a.x.min(x1),
+                            a.y.min(y1),
+                            a.z.min(z1),
+                            a.x.max(x1),
+                            a.y.max(y1),
+                            a.z.max(z1)
                         ])),
                         _ => None,
                     };
@@ -203,13 +242,21 @@ pub(super) async fn dispatch(
                     })
                 })
                 .collect();
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "count": items.len(), "annotations": items })))
+            Ok(text_ok(
+                json!({ "ok": true, "world_id": wf.id, "count": items.len(), "annotations": items }),
+            ))
         }
         "ouranix_resolve_annotation" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let target_id = args.get("id").and_then(|v| v.as_str());
-            let resolve_all = args.get("resolve_all").and_then(|v| v.as_bool()).unwrap_or(false);
-            let do_delete = args.get("delete").and_then(|v| v.as_bool()).unwrap_or(false);
+            let resolve_all = args
+                .get("resolve_all")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let do_delete = args
+                .get("delete")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let (changed, all) = {
                 let mut w = wf.world.write();
                 let mut cnt = 0usize;
@@ -223,78 +270,120 @@ pub(super) async fn dispatch(
                     cnt = before - w.annotations.len();
                 } else {
                     for a in &mut w.annotations {
-                        if (resolve_all || target_id == Some(a.id.as_str()))
-                            && !a.resolved {
-                                a.resolved = true;
-                                cnt += 1;
-                            }
+                        if (resolve_all || target_id == Some(a.id.as_str())) && !a.resolved {
+                            a.resolved = true;
+                            cnt += 1;
+                        }
                     }
                 }
                 (cnt, w.annotations.clone())
             };
             let _ = wf.tx_ws.send(WsEvent::Text(
-                json!({ "type": "annotations_updated", "world_id": wf.id, "annotations": all }).to_string(),
+                json!({ "type": "annotations_updated", "world_id": wf.id, "annotations": all })
+                    .to_string(),
             ));
-            Ok(text_ok(json!({ "ok": true, "updated": changed, "remaining_unresolved": all.iter().filter(|a| !a.resolved).count() })))
+            Ok(text_ok(
+                json!({ "ok": true, "updated": changed, "remaining_unresolved": all.iter().filter(|a| !a.resolved).count() }),
+            ))
         }
         "ouranix_terrain_brush" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("raise");
-            let dirty = {
-                let mut w = wf.world.write();
-                check_agent_region_for_args(&w, args)?;
-                ops_geom::op_terrain_brush(&mut w, args)?
-            };
+            let mode = args
+                .get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("raise")
+                .to_string();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let dirty = run_blocking(move || {
+                let mut w = wf_b.world.write();
+                check_agent_region_for_args(&w, &args_b)?;
+                ops_geom::op_terrain_brush(&mut w, &args_b)
+            })
+            .await?;
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("地形笔刷 {}", mode));
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "mode": mode, "dirty_chunks": n })))
+            Ok(text_ok(
+                json!({ "ok": true, "world_id": wf.id, "mode": mode, "dirty_chunks": n }),
+            ))
         }
         "ouranix_sculpt_curve" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let ct = args.get("curve_type").and_then(|v| v.as_str()).unwrap_or("catmull_rom");
-            let dirty = {
-                let mut w = wf.world.write();
-                check_agent_region_for_args(&w, args)?;
-                super::contracts::validate_world_block_args(&w, tool, args)?;
-                ops_geom::op_sculpt_curve(&mut w, args)?
-            };
+            let ct = args
+                .get("curve_type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("catmull_rom")
+                .to_string();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let tool_b = tool.to_string();
+            let dirty = run_blocking(move || {
+                let mut w = wf_b.world.write();
+                check_agent_region_for_args(&w, &args_b)?;
+                super::contracts::validate_world_block_args(&w, &tool_b, &args_b)?;
+                ops_geom::op_sculpt_curve(&mut w, &args_b)
+            })
+            .await?;
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("参数曲线雕刻 {}", ct));
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "curve_type": ct, "dirty_chunks": n })))
+            Ok(text_ok(
+                json!({ "ok": true, "world_id": wf.id, "curve_type": ct, "dirty_chunks": n }),
+            ))
         }
         "ouranix_build_rotated" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("hollow_box");
-            let dirty = {
-                let mut w = wf.world.write();
-                check_agent_region_for_args(&w, args)?;
-                super::contracts::validate_world_block_args(&w, tool, args)?;
-                let d = ops_geom::op_build_rotated(&mut w, args)?;
-                if let Some(pid) = args.get("part_id").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+            let kind = args
+                .get("kind")
+                .and_then(|v| v.as_str())
+                .unwrap_or("hollow_box")
+                .to_string();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let tool_b = tool.to_string();
+            let kind_b = kind.clone();
+            let ledger = state.tcp_part_ledger.clone();
+            let dirty = run_blocking(move || {
+                let mut w = wf_b.world.write();
+                check_agent_region_for_args(&w, &args_b)?;
+                super::contracts::validate_world_block_args(&w, &tool_b, &args_b)?;
+                let d = ops_geom::op_build_rotated(&mut w, &args_b)?;
+                if let Some(pid) = args_b
+                    .get("part_id")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
                     && let Some(bounds) = w.last_tx_bounds
                 {
-                    crate::tcp_weak::record_external_part(
-                        &wf.id,
+                    ledger.record_part(
+                        &wf_b.id,
                         w.uid,
                         crate::tcp_weak::PartRecordSpec {
                             explicit_id: Some(pid),
                             op: "build_rotated",
-                            kind,
+                            kind: &kind_b,
                             bounds,
                             blocks: w.last_tx_blocks,
                             revision: w.revision,
                         },
                     );
                 }
-                d
-            };
+                Ok(d)
+            })
+            .await?;
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("旋转构筑 {}", kind));
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "kind": kind, "dirty_chunks": n })))
+            Ok(text_ok(
+                json!({ "ok": true, "world_id": wf.id, "kind": kind, "dirty_chunks": n }),
+            ))
         }
         "ouranix_eval_sculpt" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let (rep, dirty) = ops_geom::op_eval_sculpt(&wf.world, args, agent_id)?;
+            let world_arc = wf.world.clone();
+            let args_b = args.clone();
+            let agent_owned = agent_id.map(|s| s.to_string());
+            let (rep, dirty) = run_blocking(move || {
+                ops_geom::op_eval_sculpt(&world_arc, &args_b, agent_owned.as_deref())
+            })
+            .await?;
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(&state, &wf, dirty, &format!("脚本雕刻 · {}", rep.label));
             }
@@ -327,16 +416,38 @@ pub(super) async fn dispatch(
                     None
                 }
             });
-            let auto_stairs = args.get("auto_stairs").and_then(|v| v.as_bool()).unwrap_or(true);
-            let auto_waterlog = args.get("auto_waterlog").and_then(|v| v.as_bool()).unwrap_or(true);
-            let auto_leaves = args.get("auto_leaves").and_then(|v| v.as_bool()).unwrap_or(true);
-            let auto_seal_roof = args.get("auto_seal_roof").and_then(|v| v.as_bool()).unwrap_or(false);
-            let auto_seal_seams = args.get("auto_seal_seams").and_then(|v| v.as_bool()).unwrap_or(false);
-            let seal_block = args.get("seal_block").and_then(|v| v.as_str()).unwrap_or("dark_oak_planks");
-            let (rep, dirty) = {
-                let mut w = wf.world.write();
-                super::contracts::validate_world_block_args(&w, tool, args)?;
-                crate::resolve::resolve_world_v1010(
+            let auto_stairs = args
+                .get("auto_stairs")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let auto_waterlog = args
+                .get("auto_waterlog")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let auto_leaves = args
+                .get("auto_leaves")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let auto_seal_roof = args
+                .get("auto_seal_roof")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let auto_seal_seams = args
+                .get("auto_seal_seams")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let seal_block = args
+                .get("seal_block")
+                .and_then(|v| v.as_str())
+                .unwrap_or("dark_oak_planks")
+                .to_string();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let tool_b = tool.to_string();
+            let (rep, dirty) = run_blocking(move || {
+                let mut w = wf_b.world.write();
+                super::contracts::validate_world_block_args(&w, &tool_b, &args_b)?;
+                Ok(crate::resolve::resolve_world_v1010(
                     &mut w,
                     &crate::resolve::ResolveOpts {
                         bounds,
@@ -345,10 +456,11 @@ pub(super) async fn dispatch(
                         auto_leaves,
                         auto_seal_roof,
                         auto_seal_seams,
-                        seal_block,
+                        seal_block: &seal_block,
                     },
-                )
-            };
+                ))
+            })
+            .await?;
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(&state, &wf, dirty, "校正方块连接与含水状态");
             }
@@ -363,7 +475,8 @@ pub(super) async fn dispatch(
                 (l, all)
             };
             let _ = wf.tx_ws.send(WsEvent::Text(
-                json!({ "type": "regions_updated", "world_id": wf.id, "regions": all_locks }).to_string(),
+                json!({ "type": "regions_updated", "world_id": wf.id, "regions": all_locks })
+                    .to_string(),
             ));
             Ok(text_ok(json!({ "ok": true, "region": lock })))
         }
@@ -386,9 +499,12 @@ pub(super) async fn dispatch(
                 (cnt, all)
             };
             let _ = wf.tx_ws.send(WsEvent::Text(
-                json!({ "type": "regions_updated", "world_id": wf.id, "regions": all_locks }).to_string(),
+                json!({ "type": "regions_updated", "world_id": wf.id, "regions": all_locks })
+                    .to_string(),
             ));
-            Ok(text_ok(json!({ "ok": true, "released": removed, "remaining": all_locks.len() })))
+            Ok(text_ok(
+                json!({ "ok": true, "released": removed, "remaining": all_locks.len() }),
+            ))
         }
         "ouranix_list_regions" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -397,20 +513,26 @@ pub(super) async fn dispatch(
         }
         "ouranix_sky_island" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let (dirty, prev_rev) = {
-                let mut w = wf.world.write();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let tool_b = tool.to_string();
+            let (dirty, prev_rev) = run_blocking(move || {
+                let mut w = wf_b.world.write();
                 let pr = w.revision;
-                check_agent_region_for_args(&w, args)?;
-                super::contracts::validate_world_block_args(&w, tool, args)?;
-                (ops::op_sky_island(&mut w, args), pr)
-            };
+                check_agent_region_for_args(&w, &args_b)?;
+                super::contracts::validate_world_block_args(&w, &tool_b, &args_b)?;
+                Ok((ops::op_sky_island(&mut w, &args_b), pr))
+            })
+            .await?;
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, "雕刻浮空悬崖岛");
             let (info, diff) = {
                 let w = wf.world.read();
                 (w.info(), w.diff_summary_for_rev(prev_rev))
             };
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff, "world": info })))
+            Ok(text_ok(
+                json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff, "world": info }),
+            ))
         }
         "ouranix_fill_box" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -419,10 +541,13 @@ pub(super) async fn dispatch(
                 let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
                 let d = ops::op_fill_box(&mut w, args)?;
-                if let Some(pid) = args.get("part_id").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+                if let Some(pid) = args
+                    .get("part_id")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
                     && let Some(bounds) = w.last_tx_bounds
                 {
-                    crate::tcp_weak::record_external_part(
+                    state.tcp_part_ledger.record_part(
                         &wf.id,
                         w.uid,
                         crate::tcp_weak::PartRecordSpec {
@@ -440,7 +565,9 @@ pub(super) async fn dispatch(
             let n = dirty.len();
             let diff = wf.world.read().diff_summary_for_rev(prev_rev);
             broadcast_workflow_dirty(&state, &wf, dirty, "区域体块编辑");
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff })))
+            Ok(text_ok(
+                json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff }),
+            ))
         }
         "ouranix_set_blocks" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -453,8 +580,18 @@ pub(super) async fn dispatch(
             };
             let n = dirty.len();
             let diff = wf.world.read().diff_summary_for_rev(prev_rev);
-            broadcast_workflow_dirty(&state, &wf, dirty, if sv_stats.is_some() { "子体素高精度编译" } else { "精雕方块细节" });
-            let mut out = json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff });
+            broadcast_workflow_dirty(
+                &state,
+                &wf,
+                dirty,
+                if sv_stats.is_some() {
+                    "子体素高精度编译"
+                } else {
+                    "精雕方块细节"
+                },
+            );
+            let mut out =
+                json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff });
             if let Some(st) = sv_stats {
                 out["subvoxel_stats"] = serde_json::to_value(st).unwrap();
             }
@@ -462,16 +599,22 @@ pub(super) async fn dispatch(
         }
         "ouranix_replace_blocks" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let ((mut rep, dirty), prev_rev) = {
-                let mut w = wf.world.write();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let ((mut rep, dirty), prev_rev) = run_blocking(move || {
+                let mut w = wf_b.world.write();
                 let pr = w.revision;
-                check_agent_region_for_args(&w, args)?;
-                (ops_geom::op_replace_blocks(&mut w, args)?, pr)
-            };
+                check_agent_region_for_args(&w, &args_b)?;
+                Ok((ops_geom::op_replace_blocks(&mut w, &args_b)?, pr))
+            })
+            .await?;
             if let Some(obj) = rep.as_object_mut()
                 && let Some(diff) = wf.world.read().diff_summary_for_rev(prev_rev)
             {
-                obj.insert("diff_summary".into(), serde_json::to_value(diff).unwrap_or(Value::Null));
+                obj.insert(
+                    "diff_summary".into(),
+                    serde_json::to_value(diff).unwrap_or(Value::Null),
+                );
             }
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(&state, &wf, dirty, "材质替换与做旧");
@@ -487,19 +630,25 @@ pub(super) async fn dispatch(
                 .trim()
                 .to_ascii_lowercase();
             if mode_lc == "audit_craft" {
-                let rep = {
-                    let w = wf.world.read();
-                    crate::weak_mode::run_craft_audit(&w, args)?
-                };
+                let wf_b = wf.clone();
+                let args_b = args.clone();
+                let rep = run_blocking(move || {
+                    let w = wf_b.world.read();
+                    crate::weak_mode::run_craft_audit(&w, &args_b)
+                })
+                .await?;
                 return Ok(text_ok(rep));
             }
             if mode_lc == "set_intent" {
                 let intent_val = args.get("intent").unwrap_or(args);
-                let ledger: crate::craft_eval::IntentLedger = serde_json::from_value(intent_val.clone())
-                    .map_err(|e| format!("Invalid intent ledger payload: {}", e))?;
+                let ledger: crate::craft_eval::IntentLedger =
+                    serde_json::from_value(intent_val.clone())
+                        .map_err(|e| format!("Invalid intent ledger payload: {}", e))?;
                 let out = {
                     let mut w = wf.world.write();
-                    if ledger.is_empty() && args.get("clear").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    if ledger.is_empty()
+                        && args.get("clear").and_then(|v| v.as_bool()).unwrap_or(false)
+                    {
                         w.intent_ledger = None;
                     } else {
                         w.intent_ledger = Some(ledger.clone());
@@ -534,10 +683,16 @@ pub(super) async fn dispatch(
                 let bounds_opt = args.get("bounds").and_then(|v| v.as_array()).and_then(|a| {
                     if a.len() == 6 {
                         Some([
-                            a[0].as_i64()? as i32, a[1].as_i64()? as i32, a[2].as_i64()? as i32,
-                            a[3].as_i64()? as i32, a[4].as_i64()? as i32, a[5].as_i64()? as i32,
+                            a[0].as_i64()? as i32,
+                            a[1].as_i64()? as i32,
+                            a[2].as_i64()? as i32,
+                            a[3].as_i64()? as i32,
+                            a[4].as_i64()? as i32,
+                            a[5].as_i64()? as i32,
                         ])
-                    } else { None }
+                    } else {
+                        None
+                    }
                 });
                 let rep = {
                     let w = wf.world.read();
@@ -545,10 +700,13 @@ pub(super) async fn dispatch(
                 };
                 return Ok(text_ok(serde_json::to_value(rep).unwrap()));
             }
-            let (rep, dirty) = {
-                let mut w = wf.world.write();
-                ops_geom::op_inspect_region(&mut w, args)?
-            };
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let (rep, dirty) = run_blocking(move || {
+                let mut w = wf_b.world.write();
+                ops_geom::op_inspect_region(&mut w, &args_b)
+            })
+            .await?;
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(&state, &wf, dirty, "清理浮空碎片");
             }
@@ -556,7 +714,12 @@ pub(super) async fn dispatch(
         }
         "ouranix_set_block_entity" => {
             // Action 1: List all saved/registered custom heads (zero hardcoded presets!) + 2-layer craft guide
-            if args.get("action").and_then(|v| v.as_str()).map(|s| s.trim().eq_ignore_ascii_case("list_heads")).unwrap_or(false) {
+            if args
+                .get("action")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().eq_ignore_ascii_case("list_heads"))
+                .unwrap_or(false)
+            {
                 let saved: Vec<Value> = {
                     let m = state.mods.read();
                     m.custom_heads
@@ -585,8 +748,16 @@ pub(super) async fn dispatch(
             }
 
             let is_head_entry = |v: &Value| -> bool {
-                let k = v.get("kind").and_then(|x| x.as_str()).unwrap_or("").trim().to_lowercase();
-                if matches!(k.as_str(), "player_head" | "player_wall_head" | "custom_head" | "skull" | "head") {
+                let k = v
+                    .get("kind")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_lowercase();
+                if matches!(
+                    k.as_str(),
+                    "player_head" | "player_wall_head" | "custom_head" | "skull" | "head"
+                ) {
                     return true;
                 }
                 if let Some(b) = v.get("block").and_then(|x| x.as_str()) {
@@ -622,7 +793,9 @@ pub(super) async fn dispatch(
                     || v.get("texture_url").is_some()
             };
 
-            let raw_entries: Vec<&Value> = if let Some(arr) = args.get("entries").and_then(|v| v.as_array()) {
+            let raw_entries: Vec<&Value> = if let Some(arr) =
+                args.get("entries").and_then(|v| v.as_array())
+            {
                 if arr.is_empty() {
                     return Err("ouranix_set_block_entity 'entries' array cannot be empty".into());
                 }
@@ -682,28 +855,33 @@ pub(super) async fn dispatch(
                         .filter(|s| !s.is_empty())
                         .map(crate::custom_heads::sanitize_head_id);
 
-                    let reg_head = if let (Some(hid), false) = (&explicit_hid, has_paint_payload(entry)) {
-                        let existing = state.mods.read().custom_heads.get(hid).cloned();
-                        if let Some(ex) = existing {
-                            ex
+                    let reg_head =
+                        if let (Some(hid), false) = (&explicit_hid, has_paint_payload(entry)) {
+                            let existing = state.mods.read().custom_heads.get(hid).cloned();
+                            if let Some(ex) = existing {
+                                ex
+                            } else {
+                                let def = crate::custom_heads::parse_custom_head_from_args(entry)?;
+                                let mut mg = state.mods.write();
+                                let rh = mg.register_custom_head(def, true)?;
+                                atlas_changed = true;
+                                rh
+                            }
                         } else {
                             let def = crate::custom_heads::parse_custom_head_from_args(entry)?;
                             let mut mg = state.mods.write();
                             let rh = mg.register_custom_head(def, true)?;
                             atlas_changed = true;
                             rh
-                        }
-                    } else {
-                        let def = crate::custom_heads::parse_custom_head_from_args(entry)?;
-                        let mut mg = state.mods.write();
-                        let rh = mg.register_custom_head(def, true)?;
-                        atlas_changed = true;
-                        rh
-                    };
+                        };
 
                     last_head_id = Some(reg_head.def.id.clone());
                     let mut profile = reg_head.def.to_skull_profile();
-                    if let Some(nbs) = entry.get("note_block_sound").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+                    if let Some(nbs) = entry
+                        .get("note_block_sound")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.trim().is_empty())
+                    {
                         profile.note_block_sound = Some(nbs.trim().to_string());
                     }
                     let custom_name = entry
@@ -715,13 +893,15 @@ pub(super) async fn dispatch(
 
                     // Default mount orientation parsed from explicit flags or `block` string
                     let blk_str = entry.get("block").and_then(|v| v.as_str()).unwrap_or("");
-                    let def_wall = entry
-                        .get("wall")
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or_else(|| {
-                            let k = entry.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-                            k.eq_ignore_ascii_case("player_wall_head") || blk_str.to_lowercase().contains("wall_head")
-                        });
+                    let def_wall =
+                        entry
+                            .get("wall")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or_else(|| {
+                                let k = entry.get("kind").and_then(|v| v.as_str()).unwrap_or("");
+                                k.eq_ignore_ascii_case("player_wall_head")
+                                    || blk_str.to_lowercase().contains("wall_head")
+                            });
                     let def_rot = entry
                         .get("rotation")
                         .and_then(|v| v.as_i64())
@@ -760,10 +940,20 @@ pub(super) async fn dispatch(
                         for pv in pos_arr {
                             if let Some(a) = pv.as_array() {
                                 if a.len() >= 3 {
-                                    let px = a[0].as_i64().ok_or("Invalid integer x in positions")? as i32;
-                                    let py = a[1].as_i64().ok_or("Invalid integer y in positions")? as i32;
-                                    let pz = a[2].as_i64().ok_or("Invalid integer z in positions")? as i32;
-                                    let rot = a.get(3).and_then(|v| v.as_i64()).map(|r| r.rem_euclid(16) as u8).unwrap_or(def_rot);
+                                    let px =
+                                        a[0].as_i64().ok_or("Invalid integer x in positions")?
+                                            as i32;
+                                    let py =
+                                        a[1].as_i64().ok_or("Invalid integer y in positions")?
+                                            as i32;
+                                    let pz =
+                                        a[2].as_i64().ok_or("Invalid integer z in positions")?
+                                            as i32;
+                                    let rot = a
+                                        .get(3)
+                                        .and_then(|v| v.as_i64())
+                                        .map(|r| r.rem_euclid(16) as u8)
+                                        .unwrap_or(def_rot);
                                     placements.push(PendingHeadPlacement {
                                         head_id: reg_head.def.id.clone(),
                                         x: px,
@@ -777,12 +967,33 @@ pub(super) async fn dispatch(
                                     });
                                 }
                             } else if let Some(po) = pv.as_object() {
-                                let px = po.get("x").and_then(|v| v.as_i64()).ok_or("Missing x in positions object")? as i32;
-                                let py = po.get("y").and_then(|v| v.as_i64()).ok_or("Missing y in positions object")? as i32;
-                                let pz = po.get("z").and_then(|v| v.as_i64()).ok_or("Missing z in positions object")? as i32;
-                                let is_w = po.get("wall").and_then(|v| v.as_bool()).unwrap_or(def_wall);
-                                let rot = po.get("rotation").and_then(|v| v.as_i64()).map(|r| r.rem_euclid(16) as u8).unwrap_or(def_rot);
-                                let fac = po.get("facing").and_then(|v| v.as_str()).map(norm_facing).unwrap_or_else(|| def_facing.clone());
+                                let px = po
+                                    .get("x")
+                                    .and_then(|v| v.as_i64())
+                                    .ok_or("Missing x in positions object")?
+                                    as i32;
+                                let py = po
+                                    .get("y")
+                                    .and_then(|v| v.as_i64())
+                                    .ok_or("Missing y in positions object")?
+                                    as i32;
+                                let pz = po
+                                    .get("z")
+                                    .and_then(|v| v.as_i64())
+                                    .ok_or("Missing z in positions object")?
+                                    as i32;
+                                let is_w =
+                                    po.get("wall").and_then(|v| v.as_bool()).unwrap_or(def_wall);
+                                let rot = po
+                                    .get("rotation")
+                                    .and_then(|v| v.as_i64())
+                                    .map(|r| r.rem_euclid(16) as u8)
+                                    .unwrap_or(def_rot);
+                                let fac = po
+                                    .get("facing")
+                                    .and_then(|v| v.as_str())
+                                    .map(norm_facing)
+                                    .unwrap_or_else(|| def_facing.clone());
                                 placements.push(PendingHeadPlacement {
                                     head_id: reg_head.def.id.clone(),
                                     x: px,
@@ -837,7 +1048,8 @@ pub(super) async fn dispatch(
                 };
 
                 // 3. Place head blocks + skull BlockEntityData inside atomic transaction (Undo/Redo supported!)
-                let mut total_dirty: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
+                let mut total_dirty: std::collections::HashSet<(i32, i32)> =
+                    std::collections::HashSet::new();
                 let mut placed_summary: Vec<Value> = Vec::new();
                 if !placements.is_empty() {
                     let mut w = wf.world.write();
@@ -847,7 +1059,8 @@ pub(super) async fn dispatch(
                         w.palette.sync_from_mods(&m);
                         for pl in &placements {
                             if let Some(rh) = m.custom_heads.get(&pl.head_id) {
-                                w.embedded_custom_heads.insert(pl.head_id.clone(), rh.def.clone());
+                                w.embedded_custom_heads
+                                    .insert(pl.head_id.clone(), rh.def.clone());
                             }
                         }
                     }
@@ -855,9 +1068,16 @@ pub(super) async fn dispatch(
                     w.begin_tx("custom_head", false);
                     for pl in &placements {
                         let spec = if pl.is_wall {
-                            format!("minecraft:player_wall_head[facing={},ouranix_head={}]", pl.facing, pl.head_id)
+                            format!(
+                                "minecraft:player_wall_head[facing={},ouranix_head={}]",
+                                pl.facing, pl.head_id
+                            )
                         } else {
-                            format!("minecraft:player_head[rotation={},ouranix_head={}]", pl.rotation & 15, pl.head_id)
+                            format!(
+                                "minecraft:player_head[rotation={},ouranix_head={}]",
+                                pl.rotation & 15,
+                                pl.head_id
+                            )
                         };
                         let bid = w.palette.get_or_insert(&spec);
                         w.set_id(pl.x, pl.y, pl.z, bid);
@@ -920,54 +1140,73 @@ pub(super) async fn dispatch(
                     "export_note": "Exports as 100% pure vanilla minecraft:player_head / player_wall_head + authentic MC 1.20.1 SkullOwner or MC 1.21+ profile NBT; official 64×64 Minecraft skin PNG saved under library/custom_heads/<id>.png."
                 });
 
-                let want_preview = args.get("preview").and_then(|v| v.as_bool()).unwrap_or(false);
-                if want_preview
-                    && let Some(ref hid) = last_head_id {
-                        let mods_guard = state.mods.read();
-                        if let Ok(png_bytes) = crate::custom_heads::render_custom_head_preview_png(hid, &state.assets_dir, &mods_guard) {
-                            let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
-                            return Ok(json!({
-                                "content": [
-                                    { "type": "image", "data": b64, "mimeType": "image/png" },
-                                    { "type": "text", "text": serde_json::to_string_pretty(&rep).unwrap_or_default() }
-                                ]
-                            }));
-                        }
+                let want_preview = args
+                    .get("preview")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                if want_preview && let Some(ref hid) = last_head_id {
+                    let mods_guard = state.mods.read();
+                    if let Ok(png_bytes) = crate::custom_heads::render_custom_head_preview_png(
+                        hid,
+                        &state.assets_dir,
+                        &mods_guard,
+                    ) {
+                        let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+                        return Ok(json!({
+                            "content": [
+                                { "type": "image", "data": b64, "mimeType": "image/png" },
+                                { "type": "text", "text": serde_json::to_string_pretty(&rep).unwrap_or_default() }
+                            ]
+                        }));
                     }
+                }
                 Ok(text_ok(rep))
             }
         }
         "ouranix_build_structure" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("hall_box").to_string();
-            let ((dirty, details), prev_rev, part_json) = {
-                let mut w = wf.world.write();
+            let kind = args
+                .get("kind")
+                .and_then(|v| v.as_str())
+                .unwrap_or("hall_box")
+                .to_string();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let kind_b = kind.clone();
+            let ledger = state.tcp_part_ledger.clone();
+            let ((dirty, details), prev_rev, part_json) = run_blocking(move || {
+                let mut w = wf_b.world.write();
                 let pr = w.revision;
-                check_agent_region_for_args(&w, args)?;
-                let res = ops::op_build_structure_with_report(&mut w, args)?;
-                let pj = if let Some(pid) = args.get("part_id").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+                check_agent_region_for_args(&w, &args_b)?;
+                let res = ops::op_build_structure_with_report(&mut w, &args_b)?;
+                let pj = if let Some(pid) = args_b
+                    .get("part_id")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
                     && let Some(bounds) = w.last_tx_bounds
                 {
                     Some(
-                        crate::tcp_weak::record_external_part(
-                            &wf.id,
-                            w.uid,
-                            crate::tcp_weak::PartRecordSpec {
-                                explicit_id: Some(pid),
-                                op: "build_structure",
-                                kind: &kind,
-                                bounds,
-                                blocks: w.last_tx_blocks,
-                                revision: w.revision,
-                            },
-                        )
-                        .to_anchor_json(),
+                        ledger
+                            .record_part(
+                                &wf_b.id,
+                                w.uid,
+                                crate::tcp_weak::PartRecordSpec {
+                                    explicit_id: Some(pid),
+                                    op: "build_structure",
+                                    kind: &kind_b,
+                                    bounds,
+                                    blocks: w.last_tx_blocks,
+                                    revision: w.revision,
+                                },
+                            )
+                            .to_anchor_json(),
                     )
                 } else {
                     None
                 };
-                (res, pr, pj)
-            };
+                Ok((res, pr, pj))
+            })
+            .await?;
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", kind));
             let (info, diff) = {
@@ -985,39 +1224,61 @@ pub(super) async fn dispatch(
         }
         "ouranix_build_blueprint" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("蓝图建筑").to_string();
-            let (dirty, prev_rev) = {
-                let mut w = wf.world.write();
+            let title = args
+                .get("title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("蓝图建筑")
+                .to_string();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let (dirty, prev_rev) = run_blocking(move || {
+                let mut w = wf_b.world.write();
                 let pr = w.revision;
-                (ops::op_build_blueprint(&mut w, args)?, pr)
-            };
+                Ok((ops::op_build_blueprint(&mut w, &args_b)?, pr))
+            })
+            .await?;
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", title));
             let (info, diff) = {
                 let w = wf.world.read();
                 (w.info(), w.diff_summary_for_rev(prev_rev))
             };
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "title": title, "dirty_chunks": n, "diff_summary": diff, "world": info })))
+            Ok(text_ok(
+                json!({ "ok": true, "world_id": wf.id, "title": title, "dirty_chunks": n, "diff_summary": diff, "world": info }),
+            ))
         }
         "ouranix_scatter_forest" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let (dirty, prev_rev) = {
-                let mut w = wf.world.write();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let (dirty, prev_rev) = run_blocking(move || {
+                let mut w = wf_b.world.write();
                 let pr = w.revision;
-                check_agent_region_for_args(&w, args)?;
-                (ops::op_scatter_forest(&mut w, args), pr)
-            };
+                check_agent_region_for_args(&w, &args_b)?;
+                Ok((ops::op_scatter_forest(&mut w, &args_b), pr))
+            })
+            .await?;
             let n = dirty.len();
             let diff = wf.world.read().diff_summary_for_rev(prev_rev);
             broadcast_workflow_dirty(&state, &wf, dirty, "种植定制生态林");
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff })))
+            Ok(text_ok(
+                json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff }),
+            ))
         }
         "ouranix_query_surface" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let cx = args.get("cx").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             let cz = args.get("cz").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let radius = args.get("radius").and_then(|v| v.as_i64()).unwrap_or(40).clamp(4, 256) as i32;
-            let step = args.get("step").and_then(|v| v.as_i64()).unwrap_or(10).clamp(1, 64) as i32;
+            let radius = args
+                .get("radius")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(40)
+                .clamp(4, 256) as i32;
+            let step = args
+                .get("step")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(10)
+                .clamp(1, 64) as i32;
             let w = wf.world.read();
             let mut samples = Vec::new();
             let mut z = cz - radius;
@@ -1026,12 +1287,16 @@ pub(super) async fn dispatch(
                 while x <= cx + radius {
                     let sy = w.surface_y(x, z, None);
                     let bid = w.get_id(x, sy, z);
-                    samples.push(json!({ "x": x, "z": z, "y": sy, "block": w.palette.vis(bid).base_name }));
+                    samples.push(
+                        json!({ "x": x, "z": z, "y": sy, "block": w.palette.vis(bid).base_name }),
+                    );
                     x += step;
                 }
                 z += step;
             }
-            Ok(text_ok(json!({ "world_id": wf.id, "center_y": w.surface_y(cx, cz, None), "samples": samples })))
+            Ok(text_ok(
+                json!({ "world_id": wf.id, "center_y": w.surface_y(cx, cz, None), "samples": samples }),
+            ))
         }
         "ouranix_undo" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -1059,12 +1324,22 @@ pub(super) async fn dispatch(
                 .and_then(|v| v.as_str())
                 .map(|s| s.trim())
                 .filter(|s| !s.is_empty());
-            let steps = args.get("steps").and_then(|v| v.as_u64()).unwrap_or(1).clamp(1, 16) as usize;
+            let steps = args
+                .get("steps")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(1)
+                .clamp(1, 16) as usize;
             let prev_rev = wf.world.read().revision;
-            let res = state.workflows.undo_workflow_scoped(&wf, bbox_opt, label_opt, steps);
+            let res = state
+                .workflows
+                .undo_workflow_scoped(&wf, bbox_opt, label_opt, steps);
             let (all_displays, info, diff) = {
                 let w = wf.world.read();
-                (w.display_entities.clone(), w.info(), w.diff_summary_for_rev(prev_rev))
+                (
+                    w.display_entities.clone(),
+                    w.info(),
+                    w.diff_summary_for_rev(prev_rev),
+                )
             };
             match res {
                 Some((label, reverted, dirty)) => {
@@ -1095,7 +1370,9 @@ pub(super) async fn dispatch(
                         "diff_summary": diff
                     })))
                 }
-                None => Ok(text_ok(json!({ "ok": false, "message": "Nothing to undo" }))),
+                None => Ok(text_ok(
+                    json!({ "ok": false, "message": "Nothing to undo" }),
+                )),
             }
         }
         "ouranix_redo" => {
@@ -1118,9 +1395,13 @@ pub(super) async fn dispatch(
                         })
                         .to_string(),
                     ));
-                    Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "redone": label })))
+                    Ok(text_ok(
+                        json!({ "ok": true, "world_id": wf.id, "redone": label }),
+                    ))
                 }
-                None => Ok(text_ok(json!({ "ok": false, "message": "Nothing to redo" }))),
+                None => Ok(text_ok(
+                    json!({ "ok": false, "message": "Nothing to redo" }),
+                )),
             }
         }
         _ => Err(super::protocol::suggest_similar_tools(tool)),
@@ -1147,22 +1428,55 @@ mod tests {
         .await
         .expect("fill_box should succeed");
         let fill_txt = r_fill["content"][0]["text"].as_str().unwrap_or("");
-        assert!(fill_txt.contains("\"ok\": true"), "Unexpected fill_box output: {}", fill_txt);
+        assert!(
+            fill_txt.contains("\"ok\": true"),
+            "Unexpected fill_box output: {}",
+            fill_txt
+        );
 
         let wf = st.workflows.get_or_create(Some("ut_build"), None);
         assert!(wf.world.read().get_id(1, 64, 1) != 0);
 
-        let r_undo = dispatch(st.clone(), "ouranix_undo", &json!({}), Some("ut_build"), None)
-            .await
-            .expect("undo should succeed");
-        assert!(r_undo["content"][0]["text"].as_str().unwrap_or("").contains("\"ok\": true"));
-        assert_eq!(wf.world.read().get_id(1, 64, 1), 0, "Undo must clear placed stone_bricks");
+        let r_undo = dispatch(
+            st.clone(),
+            "ouranix_undo",
+            &json!({}),
+            Some("ut_build"),
+            None,
+        )
+        .await
+        .expect("undo should succeed");
+        assert!(
+            r_undo["content"][0]["text"]
+                .as_str()
+                .unwrap_or("")
+                .contains("\"ok\": true")
+        );
+        assert_eq!(
+            wf.world.read().get_id(1, 64, 1),
+            0,
+            "Undo must clear placed stone_bricks"
+        );
 
-        let r_redo = dispatch(st.clone(), "ouranix_redo", &json!({}), Some("ut_build"), None)
-            .await
-            .expect("redo should succeed");
-        assert!(r_redo["content"][0]["text"].as_str().unwrap_or("").contains("\"ok\": true"));
-        assert!(wf.world.read().get_id(1, 64, 1) != 0, "Redo must restore stone_bricks");
+        let r_redo = dispatch(
+            st.clone(),
+            "ouranix_redo",
+            &json!({}),
+            Some("ut_build"),
+            None,
+        )
+        .await
+        .expect("redo should succeed");
+        assert!(
+            r_redo["content"][0]["text"]
+                .as_str()
+                .unwrap_or("")
+                .contains("\"ok\": true")
+        );
+        assert!(
+            wf.world.read().get_id(1, 64, 1) != 0,
+            "Redo must restore stone_bricks"
+        );
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

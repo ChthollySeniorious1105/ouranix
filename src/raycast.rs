@@ -1,4 +1,6 @@
-use crate::palette::{build_sub_boxes, camera_tint_code, fluid_corner_heights, shape_connects, BlockShape};
+use crate::palette::{
+    BlockShape, build_sub_boxes, camera_tint_code, fluid_corner_heights, shape_connects,
+};
 use crate::world::World;
 use image::{ImageBuffer, Rgba};
 use rayon::prelude::*;
@@ -35,15 +37,17 @@ pub fn collect_emissive_lights(
             }
             let by0 = sy * 16;
             if let Some(cy) = clip_y
-                && by0 > cy {
-                    continue;
-                }
+                && by0 > cy
+            {
+                continue;
+            }
             for ly in 0..16 {
                 let wy = by0 + ly as i32;
                 if let Some(cy) = clip_y
-                    && wy > cy {
-                        continue;
-                    }
+                    && wy > cy
+                {
+                    continue;
+                }
                 for lz in 0..16 {
                     let wz = bz0 + lz as i32;
                     for lx in 0..16 {
@@ -59,14 +63,20 @@ pub fn collect_emissive_lights(
                         let px = wx as f32 + 0.5;
                         let py = wy as f32 + 0.5;
                         let pz = wz as f32 + 0.5;
-                        let d2 = (px - focus[0]).powi(2) + (py - focus[1]).powi(2) + (pz - focus[2]).powi(2);
+                        let d2 = (px - focus[0]).powi(2)
+                            + (py - focus[1]).powi(2)
+                            + (pz - focus[2]).powi(2);
                         if d2 > 96.0 * 96.0 {
                             continue;
                         }
                         let bn = vis.base_name.as_str();
                         let (rgb, rad, inten) = if bn.contains("soul_") {
                             ([0.35, 0.85, 1.00], 7.5, 1.15)
-                        } else if bn == "sea_lantern" || bn == "beacon" || bn == "end_rod" || bn.contains("pearlescent") {
+                        } else if bn == "sea_lantern"
+                            || bn == "beacon"
+                            || bn == "end_rod"
+                            || bn.contains("pearlescent")
+                        {
                             ([0.80, 0.94, 1.00], 8.5, 1.15)
                         } else if bn.contains("redstone") {
                             ([1.00, 0.35, 0.25], 5.5, 0.85)
@@ -92,7 +102,10 @@ fn apply_camera_tint_cpu(rgb: [f32; 3], tint_c: u8, hit_axis: u8, hit_sign: i8) 
         return rgb;
     }
     // Grayscale-aware tinting: avoid double-darkening already pre-tinted green atlas tiles!
-    let chroma = (rgb[0] - rgb[1]).abs().max((rgb[1] - rgb[2]).abs()).max((rgb[0] - rgb[2]).abs());
+    let chroma = (rgb[0] - rgb[1])
+        .abs()
+        .max((rgb[1] - rgb[2]).abs())
+        .max((rgb[0] - rgb[2]).abs());
     if chroma > 0.06 {
         return rgb;
     }
@@ -135,8 +148,20 @@ fn compute_voxel_ao_cpu(
     let s2 = if v < 0.5 { -1 } else { 1 };
     let w1 = (u - 0.5).abs() * 2.0;
     let w2 = (v - 0.5).abs() * 2.0;
-    let o1 = is_ao_occ_cpu(world, ox + t1[0] * s1, oy + t1[1] * s1, oz + t1[2] * s1, clip_y);
-    let o2 = is_ao_occ_cpu(world, ox + t2[0] * s2, oy + t2[1] * s2, oz + t2[2] * s2, clip_y);
+    let o1 = is_ao_occ_cpu(
+        world,
+        ox + t1[0] * s1,
+        oy + t1[1] * s1,
+        oz + t1[2] * s1,
+        clip_y,
+    );
+    let o2 = is_ao_occ_cpu(
+        world,
+        ox + t2[0] * s2,
+        oy + t2[1] * s2,
+        oz + t2[2] * s2,
+        clip_y,
+    );
     let oc = is_ao_occ_cpu(
         world,
         ox + t1[0] * s1 + t2[0] * s2,
@@ -145,9 +170,15 @@ fn compute_voxel_ao_cpu(
         clip_y,
     );
     let mut dark = 0.0f32;
-    if o1 { dark += w1 * 0.25; }
-    if o2 { dark += w2 * 0.25; }
-    if oc || (o1 && o2) { dark += w1 * w2 * 0.16; }
+    if o1 {
+        dark += w1 * 0.25;
+    }
+    if o2 {
+        dark += w2 * 0.25;
+    }
+    if oc || (o1 && o2) {
+        dark += w1 * w2 * 0.16;
+    }
     (1.0 - dark).clamp(0.46, 1.0)
 }
 
@@ -169,7 +200,11 @@ fn gather_point_lights_cpu(
         3 => 1.55,
         _ => 0.55,
     };
-    let sp = [hp[0] + nrm[0] * 0.18, hp[1] + nrm[1] * 0.18, hp[2] + nrm[2] * 0.18];
+    let sp = [
+        hp[0] + nrm[0] * 0.18,
+        hp[1] + nrm[1] * 0.18,
+        hp[2] + nrm[2] * 0.18,
+    ];
     let mut acc = [0.0f32; 3];
     for &(lp, lc) in lights {
         let rad = lp[3];
@@ -229,7 +264,15 @@ fn sky_color(dy: f32, sun_dot: f32, time_mode: u8) -> [f32; 3] {
 }
 
 /// Fast DDA shadow ray test with empty-section skipping!
-fn trace_shadow(world: &World, ox: f32, oy: f32, oz: f32, sun: [f32; 3], max_dist: f32, clip_y: Option<i32>) -> f32 {
+fn trace_shadow(
+    world: &World,
+    ox: f32,
+    oy: f32,
+    oz: f32,
+    sun: [f32; 3],
+    max_dist: f32,
+    clip_y: Option<i32>,
+) -> f32 {
     let mut x = ox.floor() as i32;
     let mut y = oy.floor() as i32;
     let mut z = oz.floor() as i32;
@@ -238,13 +281,37 @@ fn trace_shadow(world: &World, ox: f32, oy: f32, oz: f32, sun: [f32; 3], max_dis
     let step_y = if sun[1] >= 0.0 { 1 } else { -1 };
     let step_z = if sun[2] >= 0.0 { 1 } else { -1 };
 
-    let tdx = if sun[0].abs() > 1e-6 { (1.0 / sun[0]).abs() } else { 1e9 };
-    let tdy = if sun[1].abs() > 1e-6 { (1.0 / sun[1]).abs() } else { 1e9 };
-    let tdz = if sun[2].abs() > 1e-6 { (1.0 / sun[2]).abs() } else { 1e9 };
+    let tdx = if sun[0].abs() > 1e-6 {
+        (1.0 / sun[0]).abs()
+    } else {
+        1e9
+    };
+    let tdy = if sun[1].abs() > 1e-6 {
+        (1.0 / sun[1]).abs()
+    } else {
+        1e9
+    };
+    let tdz = if sun[2].abs() > 1e-6 {
+        (1.0 / sun[2]).abs()
+    } else {
+        1e9
+    };
 
-    let mut tmx = if sun[0] > 0.0 { ((x + 1) as f32 - ox) * tdx } else { (ox - x as f32) * tdx };
-    let mut tmy = if sun[1] > 0.0 { ((y + 1) as f32 - oy) * tdy } else { (oy - y as f32) * tdy };
-    let mut tmz = if sun[2] > 0.0 { ((z + 1) as f32 - oz) * tdz } else { (oz - z as f32) * tdz };
+    let mut tmx = if sun[0] > 0.0 {
+        ((x + 1) as f32 - ox) * tdx
+    } else {
+        (ox - x as f32) * tdx
+    };
+    let mut tmy = if sun[1] > 0.0 {
+        ((y + 1) as f32 - oy) * tdy
+    } else {
+        (oy - y as f32) * tdy
+    };
+    let mut tmz = if sun[2] > 0.0 {
+        ((z + 1) as f32 - oz) * tdz
+    } else {
+        (oz - z as f32) * tdz
+    };
 
     let max_y_eff = clip_y.map_or(world.max_y_limit, |cy| world.max_y_limit.min(cy));
     let mut dist = 0.0f32;
@@ -269,7 +336,10 @@ fn trace_shadow(world: &World, ox: f32, oy: f32, oz: f32, sun: [f32; 3], max_dis
         if id != 0 {
             let v = world.palette.vis(id);
             if v.is_full_cube
-                || matches!(v.shape, BlockShape::SlabBottom | BlockShape::SlabTop | BlockShape::Stair { .. })
+                || matches!(
+                    v.shape,
+                    BlockShape::SlabBottom | BlockShape::SlabTop | BlockShape::Stair { .. }
+                )
                 || v.baked_model.as_ref().is_some_and(|b| b.casts_shadow)
             {
                 return 0.58;
@@ -337,9 +407,27 @@ struct CustomRayHit {
 #[inline]
 fn face_from_axis_sign(axis: u8, sgn: i8) -> usize {
     match axis {
-        1 => if sgn > 0 { 0 } else { 1 },
-        0 => if sgn > 0 { 2 } else { 3 },
-        _ => if sgn > 0 { 4 } else { 5 },
+        1 => {
+            if sgn > 0 {
+                0
+            } else {
+                1
+            }
+        }
+        0 => {
+            if sgn > 0 {
+                2
+            } else {
+                3
+            }
+        }
+        _ => {
+            if sgn > 0 {
+                4
+            } else {
+                5
+            }
+        }
     }
 }
 
@@ -490,7 +578,11 @@ fn intersect_custom_model_cpu(
 
     for b in &baked.boxes {
         let (ro_l, rd_l) = if b.has_rot {
-            let dl = [local_o[0] - b.trans[0], local_o[1] - b.trans[1], local_o[2] - b.trans[2]];
+            let dl = [
+                local_o[0] - b.trans[0],
+                local_o[1] - b.trans[1],
+                local_o[2] - b.trans[2],
+            ];
             (
                 crate::mod_models::mat3_transpose_vec(b.rot, dl),
                 crate::mod_models::mat3_transpose_vec(b.rot, rd),
@@ -554,7 +646,10 @@ fn intersect_custom_model_cpu(
         // Test entry face first (allowing slight negative tolerance for flush rotated bounds & overhanging eaves);
         // if absent or cutout-transparent, test exit (interior) face so hollow/filigree props render cleanly!
         let min_en = (t_min_bound - 0.5).max(0.0);
-        let candidates = [(t_en, en_ax, en_sg, false, min_en), (t_ex, ex_ax, ex_sg, true, (t_min_bound - 1e-3).max(0.0))];
+        let candidates = [
+            (t_en, en_ax, en_sg, false, min_en),
+            (t_ex, ex_ax, ex_sg, true, (t_min_bound - 1e-3).max(0.0)),
+        ];
         for (tc, ax, sg, is_back, min_t_ok) in candidates {
             if tc < min_t_ok || tc >= best_t {
                 continue;
@@ -564,7 +659,11 @@ fn intersect_custom_model_cpu(
             if !bf.present {
                 continue;
             }
-            let hp_l = [ro_l[0] + rd_l[0] * tc, ro_l[1] + rd_l[1] * tc, ro_l[2] + rd_l[2] * tc];
+            let hp_l = [
+                ro_l[0] + rd_l[0] * tc,
+                ro_l[1] + rd_l[1] * tc,
+                ro_l[2] + rd_l[2] * tc,
+            ];
             let (s, t) = local_box_st(fidx, hp_l, b.bmin, b.bmax);
             let uv = crate::mod_models::map_face_uv(bf.uv, bf.uv_rot, s, t);
             let tex = world.palette.sample_tile(bf.tile, uv[0], uv[1]);
@@ -632,12 +731,18 @@ pub fn render_camera_png_with_meta(
     let w = view.width.clamp(160, 3840);
     let h = view.height.clamp(120, 2160);
     let max_dist = view.max_dist.clamp(64.0, 16000.0);
-    let eff_view = CameraView { width: w, height: h, max_dist, ..*view };
+    let eff_view = CameraView {
+        width: w,
+        height: h,
+        max_dist,
+        ..*view
+    };
     let rgba_out = render_camera_rgba_with_meta(world, &eff_view, settings, on_progress);
     let img: ImageBuffer<Rgba<u8>, Vec<u8>> =
         ImageBuffer::from_raw(w, h, rgba_out.bytes).expect("RGBA buffer size mismatch");
     let mut out = Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png).expect("PNG encode failed");
+    img.write_to(&mut out, image::ImageFormat::Png)
+        .expect("PNG encode failed");
     let png = out.into_inner();
     let bytes = if world.display_entities.is_empty() {
         png
@@ -680,8 +785,15 @@ pub fn render_camera_rgba_with_meta(
     let w = view.width.clamp(160, 3840);
     let h = view.height.clamp(120, 2160);
     let max_dist = view.max_dist.clamp(64.0, 16000.0);
-    let eff_view = CameraView { width: w, height: h, max_dist, ..*view };
-    if let Some(gpu_rgba) = crate::gpu::gpu_render_camera_rgba_ex(world, &eff_view, settings, on_progress) {
+    let eff_view = CameraView {
+        width: w,
+        height: h,
+        max_dist,
+        ..*view
+    };
+    if let Some(gpu_rgba) =
+        crate::gpu::gpu_render_camera_rgba_ex(world, &eff_view, settings, on_progress)
+    {
         return RenderOutput {
             bytes: gpu_rgba,
             renderer: "gpu_wgpu",
@@ -699,7 +811,16 @@ pub fn render_camera_rgba_cpu_only(
     eff_view: &CameraView<'_>,
     settings: &crate::gpu::RenderSettings,
 ) -> Vec<u8> {
-    let CameraView { cam, look_at, fov_deg, width: w, height: h, max_dist, time_of_day, clip_y } = *eff_view;
+    let CameraView {
+        cam,
+        look_at,
+        fov_deg,
+        width: w,
+        height: h,
+        max_dist,
+        time_of_day,
+        clip_y,
+    } = *eff_view;
     let time_mode: u8 = match time_of_day.to_lowercase().as_str() {
         "sunset" | "dusk" | "golden" | "golden_hour" => 1,
         "twilight" | "evening" => 2,
@@ -719,7 +840,11 @@ pub fn render_camera_rgba_cpu_only(
     let fl = (fx * fx + fy * fy + fz * fz).sqrt().max(1e-5);
     let fwd = [fx / fl, fy / fl, fz / fl];
 
-    let up_ref = if fwd[1].abs() > 0.98 { [0.0, 0.0, -1.0] } else { [0.0, 1.0, 0.0] };
+    let up_ref = if fwd[1].abs() > 0.98 {
+        [0.0, 0.0, -1.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     let rx = fwd[1] * up_ref[2] - fwd[2] * up_ref[1];
     let ry = fwd[2] * up_ref[0] - fwd[0] * up_ref[2];
     let rz = fwd[0] * up_ref[1] - fwd[1] * up_ref[0];
@@ -731,12 +856,16 @@ pub fn render_camera_rgba_cpu_only(
         right[0] * fwd[1] - right[1] * fwd[0],
     ];
 
-    let sun_raw = settings.sun_dir_override.unwrap_or_else(|| match time_mode {
-        1 => [0.78f32, 0.28, 0.56],
-        2 | 3 => [-0.45f32, 0.58, -0.68],
-        _ => [0.64f32, 0.58, 0.50],
-    });
-    let sl = (sun_raw[0] * sun_raw[0] + sun_raw[1] * sun_raw[1] + sun_raw[2] * sun_raw[2]).sqrt().max(1e-5);
+    let sun_raw = settings
+        .sun_dir_override
+        .unwrap_or_else(|| match time_mode {
+            1 => [0.78f32, 0.28, 0.56],
+            2 | 3 => [-0.45f32, 0.58, -0.68],
+            _ => [0.64f32, 0.58, 0.50],
+        });
+    let sl = (sun_raw[0] * sun_raw[0] + sun_raw[1] * sun_raw[1] + sun_raw[2] * sun_raw[2])
+        .sqrt()
+        .max(1e-5);
     let sun = [sun_raw[0] / sl, sun_raw[1] / sl, sun_raw[2] / sl];
 
     let aspect = w as f32 / h as f32;
@@ -1377,7 +1506,9 @@ pub fn render_turnaround_png(
     let max_d = (dist * 3.5 + 128.0).clamp(256.0, 16000.0);
     let cut_y = clip_y_opt.unwrap_or_else(|| {
         let h_span = (y1 - y0).max(1);
-        (y0 + ((h_span * 45) / 100).max(2)).min(y1.saturating_sub(1)).max(y0 + 1)
+        (y0 + ((h_span * 45) / 100).max(2))
+            .min(y1.saturating_sub(1))
+            .max(y0 + 1)
     });
     let warm_tod = if time_of_day.eq_ignore_ascii_case("day") || time_of_day.is_empty() {
         "sunset"
@@ -1392,10 +1523,22 @@ pub fn render_turnaround_png(
     let l_mid = [cx, cy, cz];
     let l_cut = [cx, (y0 as f32 + 1.5).min(cut_y as f32), cz];
 
-    let p1 = render_camera_png(world, &CameraView::new(c1, l_mid, fov_deg, [pw, ph], max_d, "day", None));
-    let p2 = render_camera_png(world, &CameraView::new(c2, l_mid, fov_deg, [pw, ph], max_d, "day", None));
-    let p3 = render_camera_png(world, &CameraView::new(c3, l_mid, fov_deg, [pw, ph], max_d, warm_tod, None));
-    let p4 = render_camera_png(world, &CameraView::new(c4, l_cut, fov_deg, [pw, ph], max_d, "day", Some(cut_y)));
+    let p1 = render_camera_png(
+        world,
+        &CameraView::new(c1, l_mid, fov_deg, [pw, ph], max_d, "day", None),
+    );
+    let p2 = render_camera_png(
+        world,
+        &CameraView::new(c2, l_mid, fov_deg, [pw, ph], max_d, "day", None),
+    );
+    let p3 = render_camera_png(
+        world,
+        &CameraView::new(c3, l_mid, fov_deg, [pw, ph], max_d, warm_tod, None),
+    );
+    let p4 = render_camera_png(
+        world,
+        &CameraView::new(c4, l_cut, fov_deg, [pw, ph], max_d, "day", Some(cut_y)),
+    );
 
     let full_w = pw * 2;
     let full_h = ph * 2;
@@ -1411,7 +1554,15 @@ pub fn render_turnaround_png(
     for (bytes, ox, oy, tag) in panels {
         if let Ok(im) = crate::io_guard::decode_image_standard(bytes) {
             let mut rgba = im.to_rgba8();
-            crate::vision::draw_text_badge(&mut rgba, [8, 8], tag, 1, [254, 240, 138], [10, 16, 28], 0.80);
+            crate::vision::draw_text_badge(
+                &mut rgba,
+                [8, 8],
+                tag,
+                1,
+                [254, 240, 138],
+                [10, 16, 28],
+                0.80,
+            );
             for y in 0..ph.min(rgba.height()) {
                 for x in 0..pw.min(rgba.width()) {
                     canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1431,7 +1582,9 @@ pub fn render_turnaround_png(
     }
 
     let mut out = Cursor::new(Vec::new());
-    canvas.write_to(&mut out, image::ImageFormat::Png).expect("Turnaround PNG encode failed");
+    canvas
+        .write_to(&mut out, image::ImageFormat::Png)
+        .expect("Turnaround PNG encode failed");
     let meta = serde_json::json!({
         "preset": "turnaround",
         "bounds": [x0, y0, z0, x1, y1, z1],
@@ -1487,7 +1640,11 @@ pub fn render_multiscale_png(
     let max_d = (macro_dist * 3.5 + 160.0).clamp(320.0, 16000.0);
 
     // Panel 1: Macro 3/4 Silhouette (warm golden light or requested time_of_day)
-    let c_macro = [cx + macro_dist * 0.84, cy + macro_dist * 0.44, cz + macro_dist * 0.88];
+    let c_macro = [
+        cx + macro_dist * 0.84,
+        cy + macro_dist * 0.44,
+        cz + macro_dist * 0.88,
+    ];
     let l_macro = [cx, cy, cz];
 
     // Panel 2: Fifth Facade High Bird's-Eye (daylight clarity)
@@ -1495,13 +1652,21 @@ pub fn render_multiscale_png(
     let l_top = [cx, y0 as f32 + h_span * 0.35, cz];
 
     // Panel 3: Meso Elevation (mid-distance South-East 3/4 to read Base-Shaft-Crown & relief shadows)
-    let c_meso = [cx + meso_dist * 0.42, y0 as f32 + h_span * 0.46, cz + meso_dist * 0.96];
+    let c_meso = [
+        cx + meso_dist * 0.42,
+        y0 as f32 + h_span * 0.46,
+        cz + meso_dist * 0.96,
+    ];
     let l_meso = [cx, y0 as f32 + h_span * 0.48, cz];
 
     // Panel 4: Micro Street-Level 1.62m Eye-Height facing front portal / slope grounding!
     let micro_cam_x = cx + (w_span * 0.12).min(8.0);
     let micro_cam_z = z1 as f32 + (micro_dist - d_span * 0.5).clamp(10.0, 22.0);
-    let ground_front = world.surface_y(micro_cam_x.round() as i32, micro_cam_z.round() as i32, Some(y1));
+    let ground_front = world.surface_y(
+        micro_cam_x.round() as i32,
+        micro_cam_z.round() as i32,
+        Some(y1),
+    );
     let eye_y = if ground_front > world.min_y_limit {
         (ground_front as f32 + 2.62).max(y0 as f32 + 2.62)
     } else {
@@ -1523,10 +1688,30 @@ pub fn render_multiscale_png(
         time_of_day
     };
 
-    let p1 = render_camera_png_ex(world, &CameraView::new(c_macro, l_macro, fov_deg, [pw, ph], max_d, hero_tod, None), &settings, None);
-    let p2 = render_camera_png_ex(world, &CameraView::new(c_top, l_top, 46.0, [pw, ph], max_d, "day", None), &settings, None);
-    let p3 = render_camera_png_ex(world, &CameraView::new(c_meso, l_meso, 44.0, [pw, ph], max_d, "day", None), &settings, None);
-    let p4 = render_camera_png_ex(world, &CameraView::new(c_micro, l_micro, 52.0, [pw, ph], max_d, hero_tod, None), &settings, None);
+    let p1 = render_camera_png_ex(
+        world,
+        &CameraView::new(c_macro, l_macro, fov_deg, [pw, ph], max_d, hero_tod, None),
+        &settings,
+        None,
+    );
+    let p2 = render_camera_png_ex(
+        world,
+        &CameraView::new(c_top, l_top, 46.0, [pw, ph], max_d, "day", None),
+        &settings,
+        None,
+    );
+    let p3 = render_camera_png_ex(
+        world,
+        &CameraView::new(c_meso, l_meso, 44.0, [pw, ph], max_d, "day", None),
+        &settings,
+        None,
+    );
+    let p4 = render_camera_png_ex(
+        world,
+        &CameraView::new(c_micro, l_micro, 52.0, [pw, ph], max_d, hero_tod, None),
+        &settings,
+        None,
+    );
 
     let full_w = pw * 2;
     let full_h = ph * 2;
@@ -1544,7 +1729,15 @@ pub fn render_multiscale_png(
     for (bytes, ox, oy, tag) in panels {
         if let Ok(im) = crate::io_guard::decode_image_standard(bytes) {
             let mut rgba = im.to_rgba8();
-            crate::vision::draw_text_badge(&mut rgba, [8, 8], tag, 1, [167, 243, 208], [10, 16, 28], 0.82);
+            crate::vision::draw_text_badge(
+                &mut rgba,
+                [8, 8],
+                tag,
+                1,
+                [167, 243, 208],
+                [10, 16, 28],
+                0.82,
+            );
             for y in 0..ph.min(rgba.height()) {
                 for x in 0..pw.min(rgba.width()) {
                     canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1563,7 +1756,9 @@ pub fn render_multiscale_png(
     }
 
     let mut out = Cursor::new(Vec::new());
-    canvas.write_to(&mut out, image::ImageFormat::Png).expect("Multiscale PNG encode failed");
+    canvas
+        .write_to(&mut out, image::ImageFormat::Png)
+        .expect("Multiscale PNG encode failed");
     let meta = serde_json::json!({
         "preset": "multiscale",
         "quality": quality,
@@ -1619,28 +1814,44 @@ pub fn render_closeups_png(
     let shots: [([f32; 3], [f32; 3], &str, &str); 4] = [
         // 1. Front Entrance & Foundation Base (+Z front looking slightly down at doorway & steps)
         (
-            [cx + sx * 0.16, y_low + d_close * 0.22, z1 as f32 + d_close * 0.85],
+            [
+                cx + sx * 0.16,
+                y_low + d_close * 0.22,
+                z1 as f32 + d_close * 0.85,
+            ],
             [cx, y_low, cz + sz * 0.25],
             "1 ENTRANCE & BASE",
             "Front Entrance & Foundation Close-Up",
         ),
         // 2. Roofline, Eaves, Gable & Chimney (+X/+Z upper oblique)
         (
-            [x1 as f32 + d_close * 0.62, y_hi + d_close * 0.30, z1 as f32 + d_close * 0.62],
+            [
+                x1 as f32 + d_close * 0.62,
+                y_hi + d_close * 0.30,
+                z1 as f32 + d_close * 0.62,
+            ],
             [cx, y_hi, cz],
             "2 ROOFLINE & EAVES",
             "Roofline, Overhang & Chimney Close-Up",
         ),
         // 3. Corner Relief, Shutters & Side Facade (-X/+Z grazing angle)
         (
-            [x0 as f32 - d_close * 0.70, y_mid + d_close * 0.16, z1 as f32 + d_close * 0.52],
+            [
+                x0 as f32 - d_close * 0.70,
+                y_mid + d_close * 0.16,
+                z1 as f32 + d_close * 0.52,
+            ],
             [cx - sx * 0.15, y_mid, cz],
             "3 CORNER RELIEF",
             "Corner Wall Relief & Side Trim Close-Up",
         ),
         // 4. Back Facade & Yard Edge (-X/-Z rear)
         (
-            [x0 as f32 - d_close * 0.55, y_mid + d_close * 0.28, z0 as f32 - d_close * 0.78],
+            [
+                x0 as f32 - d_close * 0.55,
+                y_mid + d_close * 0.28,
+                z0 as f32 - d_close * 0.78,
+            ],
             [cx, y_mid, cz - sz * 0.15],
             "4 BACK & YARD",
             "Back Facade & Perimeter Yard Close-Up",
@@ -1653,17 +1864,32 @@ pub fn render_closeups_png(
     let offsets = [(0u32, 0u32), (pw, 0u32), (0u32, ph), (pw, ph)];
 
     for (idx, ((cam, look, tag, _), &(ox, oy))) in shots.iter().zip(offsets.iter()).enumerate() {
-        let png = render_camera_png(world, &CameraView::new(*cam, *look, tight_fov, [pw, ph], max_d, time_of_day, None));
+        let png = render_camera_png(
+            world,
+            &CameraView::new(*cam, *look, tight_fov, [pw, ph], max_d, time_of_day, None),
+        );
         if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
             let mut rgba = im.to_rgba8();
             if overlay_grid {
                 crate::vision::overlay_a1_c3_grid(&mut rgba, false);
             }
             if overlay_axes {
-                let b_arg = if idx == 0 { Some([x0, y0, z0, x1, y1, z1]) } else { None };
+                let b_arg = if idx == 0 {
+                    Some([x0, y0, z0, x1, y1, z1])
+                } else {
+                    None
+                };
                 crate::vision::overlay_camera_axes_hud(&mut rgba, *cam, *look, b_arg, None);
             }
-            crate::vision::draw_text_badge(&mut rgba, [8, 8], tag, 1, [254, 240, 138], [10, 16, 28], 0.82);
+            crate::vision::draw_text_badge(
+                &mut rgba,
+                [8, 8],
+                tag,
+                1,
+                [254, 240, 138],
+                [10, 16, 28],
+                0.82,
+            );
             for y in 0..ph.min(rgba.height()) {
                 for x in 0..pw.min(rgba.width()) {
                     canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1683,7 +1909,9 @@ pub fn render_closeups_png(
     }
 
     let mut out = Cursor::new(Vec::new());
-    canvas.write_to(&mut out, image::ImageFormat::Png).expect("Closeups PNG encode failed");
+    canvas
+        .write_to(&mut out, image::ImageFormat::Png)
+        .expect("Closeups PNG encode failed");
     let meta = serde_json::json!({
         "preset": "closeups",
         "bounds": [x0, y0, z0, x1, y1, z1],
@@ -1752,7 +1980,9 @@ pub fn camera_for_named_view(
     let dist = if is_ortho {
         span_max * 2.2 + 24.0
     } else {
-        let half_rad = (fov_deg.clamp(18.0, 90.0).to_radians() * 0.5).tan().max(0.15);
+        let half_rad = (fov_deg.clamp(18.0, 90.0).to_radians() * 0.5)
+            .tan()
+            .max(0.15);
         ((span_max * 0.68) / half_rad).max(span_max * 1.15)
     };
     let cam = [cx + ux * dist, cy + uy * dist, cz + uz * dist];
@@ -1760,7 +1990,8 @@ pub fn camera_for_named_view(
     let max_d = (dist + span_max * 2.5 + 96.0).clamp(256.0, 16000.0);
 
     let fov_param = if is_ortho {
-        let horiz_span = (sx * rx.abs().max(fx.abs()) + sz * rz.abs().max(fz.abs())).min(sx.hypot(sz));
+        let horiz_span =
+            (sx * rx.abs().max(fx.abs()) + sz * rz.abs().max(fz.abs())).min(sx.hypot(sz));
         let eff_w = if v == "front" || v == "back" {
             if fx.abs() > 0.5 { sz } else { sx }
         } else if v == "left" || v == "right" || v == "side" {
@@ -1775,7 +2006,9 @@ pub fn camera_for_named_view(
         } else {
             sy * 1.05 + (uy.abs() * span_max * 0.45)
         };
-        let oh = (eff_h * 0.62).max((eff_w * 0.62) / aspect.max(0.5)).max(3.0);
+        let oh = (eff_h * 0.62)
+            .max((eff_w * 0.62) / aspect.max(0.5))
+            .max(3.0);
         -oh
     } else {
         fov_deg
@@ -1831,8 +2064,12 @@ pub fn render_ortho_elevations_png(
     let full_h = ph * 2;
     let mut canvas: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::new(full_w, full_h);
     for (idx, &(vname, tag, ox, oy)) in specs.iter().enumerate() {
-        let (cam, look, neg_oh, max_d) = camera_for_named_view(norm_b, vname, front_axis, true, 45.0, aspect);
-        let png = render_camera_png(world, &CameraView::new(cam, look, neg_oh, [pw, ph], max_d, time_of_day, None));
+        let (cam, look, neg_oh, max_d) =
+            camera_for_named_view(norm_b, vname, front_axis, true, 45.0, aspect);
+        let png = render_camera_png(
+            world,
+            &CameraView::new(cam, look, neg_oh, [pw, ph], max_d, time_of_day, None),
+        );
         if let Ok(im) = crate::io_guard::decode_image_standard(&png) {
             let mut rgba = im.to_rgba8();
             if overlay_grid {
@@ -1842,7 +2079,15 @@ pub fn render_ortho_elevations_png(
                 let b_arg = if idx == 0 { Some(norm_b) } else { None };
                 crate::vision::overlay_camera_axes_hud(&mut rgba, cam, look, b_arg, None);
             }
-            crate::vision::draw_text_badge(&mut rgba, [8, 8], tag, 1, [125, 245, 255], [10, 16, 28], 0.84);
+            crate::vision::draw_text_badge(
+                &mut rgba,
+                [8, 8],
+                tag,
+                1,
+                [125, 245, 255],
+                [10, 16, 28],
+                0.84,
+            );
             for y in 0..ph.min(rgba.height()) {
                 for x in 0..pw.min(rgba.width()) {
                     canvas.put_pixel(ox + x, oy + y, *rgba.get_pixel(x, y));
@@ -1862,7 +2107,9 @@ pub fn render_ortho_elevations_png(
     }
 
     let mut out = Cursor::new(Vec::new());
-    canvas.write_to(&mut out, image::ImageFormat::Png).expect("Ortho elevations PNG encode failed");
+    canvas
+        .write_to(&mut out, image::ImageFormat::Png)
+        .expect("Ortho elevations PNG encode failed");
     let meta = serde_json::json!({
         "preset": "ortho_elevations",
         "projection": "ortho",
@@ -1897,13 +2144,14 @@ fn parse_mc_color_rgb(name: &str) -> [u8; 3] {
     let s = name.trim().to_lowercase();
     if let Some(hex) = s.strip_prefix('#')
         && hex.len() == 6
-            && let (Ok(r), Ok(g), Ok(b)) = (
-                u8::from_str_radix(&hex[0..2], 16),
-                u8::from_str_radix(&hex[2..4], 16),
-                u8::from_str_radix(&hex[4..6], 16),
-            ) {
-                return [r, g, b];
-            }
+        && let (Ok(r), Ok(g), Ok(b)) = (
+            u8::from_str_radix(&hex[0..2], 16),
+            u8::from_str_radix(&hex[2..4], 16),
+            u8::from_str_radix(&hex[4..6], 16),
+        )
+    {
+        return [r, g, b];
+    }
     match s.as_str() {
         "gold" => [255, 198, 66],
         "yellow" => [255, 255, 92],
@@ -1945,9 +2193,17 @@ fn raster_tri(
     alpha: f32,
 ) {
     let min_x = p0[0].min(p1[0]).min(p2[0]).floor().max(0.0) as i32;
-    let max_x = p0[0].max(p1[0]).max(p2[0]).ceil().min(img.width() as f32 - 1.0) as i32;
+    let max_x = p0[0]
+        .max(p1[0])
+        .max(p2[0])
+        .ceil()
+        .min(img.width() as f32 - 1.0) as i32;
     let min_y = p0[1].min(p1[1]).min(p2[1]).floor().max(0.0) as i32;
-    let max_y = p0[1].max(p1[1]).max(p2[1]).ceil().min(img.height() as f32 - 1.0) as i32;
+    let max_y = p0[1]
+        .max(p1[1])
+        .max(p2[1])
+        .ceil()
+        .min(img.height() as f32 - 1.0) as i32;
     let area = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p2[0] - p0[0]) * (p1[1] - p0[1]);
     if area.abs() < 0.25 {
         return;
@@ -1970,60 +2226,166 @@ fn raster_tri(
 /// Minimal crisp 5x7 pixel bitmap glyphs for legible ASCII `text_display` rendering in offline GPU/CPU captures!
 fn glyph_5x7(c: char) -> [u8; 7] {
     match c.to_ascii_uppercase() {
-        'A' => [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
-        'B' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110],
-        'C' => [0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110],
-        'D' => [0b11100, 0b10010, 0b10001, 0b10001, 0b10001, 0b10010, 0b11100],
-        'E' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111],
-        'F' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000],
-        'G' => [0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110],
-        'H' => [0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
-        'I' => [0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
-        'J' => [0b00111, 0b00010, 0b00010, 0b00010, 0b10010, 0b10010, 0b01100],
-        'K' => [0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001],
-        'L' => [0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111],
-        'M' => [0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001],
-        'N' => [0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001],
-        'O' => [0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
-        'P' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000],
-        'Q' => [0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101],
-        'R' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001],
-        'S' => [0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110],
-        'T' => [0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100],
-        'U' => [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
-        'V' => [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100],
-        'W' => [0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001],
-        'X' => [0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001],
-        'Y' => [0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100],
-        'Z' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111],
-        '0' => [0b01110, 0b10011, 0b10101, 0b10101, 0b11001, 0b10001, 0b01110],
-        '1' => [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
-        '2' => [0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111],
-        '3' => [0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110],
-        '4' => [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
-        '5' => [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
-        '6' => [0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110],
-        '7' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
-        '8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
-        '9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110],
-        '-' => [0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000],
-        '_' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111],
-        '=' => [0b00000, 0b00000, 0b11111, 0b00000, 0b11111, 0b00000, 0b00000],
-        '+' => [0b00000, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0b00000],
-        '.' | '·' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100],
-        ',' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00100, 0b00100, 0b01000],
-        ':' => [0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b00000],
-        '/' => [0b00001, 0b00010, 0b00010, 0b00100, 0b01000, 0b01000, 0b10000],
-        '|' => [0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100],
-        '(' => [0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010],
-        ')' => [0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000],
-        '[' => [0b01110, 0b01000, 0b01000, 0b01000, 0b01000, 0b01000, 0b01110],
-        ']' => [0b01110, 0b00010, 0b00010, 0b00010, 0b00010, 0b00010, 0b01110],
-        '#' => [0b01010, 0b11111, 0b01010, 0b01010, 0b11111, 0b01010, 0b00000],
-        '!' => [0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100],
-        '?' => [0b01110, 0b10001, 0b00010, 0b00100, 0b00100, 0b00000, 0b00100],
+        'A' => [
+            0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001,
+        ],
+        'B' => [
+            0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110,
+        ],
+        'C' => [
+            0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110,
+        ],
+        'D' => [
+            0b11100, 0b10010, 0b10001, 0b10001, 0b10001, 0b10010, 0b11100,
+        ],
+        'E' => [
+            0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111,
+        ],
+        'F' => [
+            0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000,
+        ],
+        'G' => [
+            0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110,
+        ],
+        'H' => [
+            0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001,
+        ],
+        'I' => [
+            0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+        ],
+        'J' => [
+            0b00111, 0b00010, 0b00010, 0b00010, 0b10010, 0b10010, 0b01100,
+        ],
+        'K' => [
+            0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001,
+        ],
+        'L' => [
+            0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111,
+        ],
+        'M' => [
+            0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001,
+        ],
+        'N' => [
+            0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001,
+        ],
+        'O' => [
+            0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,
+        ],
+        'P' => [
+            0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000,
+        ],
+        'Q' => [
+            0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101,
+        ],
+        'R' => [
+            0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001,
+        ],
+        'S' => [
+            0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110,
+        ],
+        'T' => [
+            0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100,
+        ],
+        'U' => [
+            0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,
+        ],
+        'V' => [
+            0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100,
+        ],
+        'W' => [
+            0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001,
+        ],
+        'X' => [
+            0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001,
+        ],
+        'Y' => [
+            0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100,
+        ],
+        'Z' => [
+            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111,
+        ],
+        '0' => [
+            0b01110, 0b10011, 0b10101, 0b10101, 0b11001, 0b10001, 0b01110,
+        ],
+        '1' => [
+            0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+        ],
+        '2' => [
+            0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111,
+        ],
+        '3' => [
+            0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110,
+        ],
+        '4' => [
+            0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010,
+        ],
+        '5' => [
+            0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110,
+        ],
+        '6' => [
+            0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110,
+        ],
+        '7' => [
+            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000,
+        ],
+        '8' => [
+            0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,
+        ],
+        '9' => [
+            0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110,
+        ],
+        '-' => [
+            0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000,
+        ],
+        '_' => [
+            0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111,
+        ],
+        '=' => [
+            0b00000, 0b00000, 0b11111, 0b00000, 0b11111, 0b00000, 0b00000,
+        ],
+        '+' => [
+            0b00000, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0b00000,
+        ],
+        '.' | '·' => [
+            0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100,
+        ],
+        ',' => [
+            0b00000, 0b00000, 0b00000, 0b00000, 0b00100, 0b00100, 0b01000,
+        ],
+        ':' => [
+            0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b00000,
+        ],
+        '/' => [
+            0b00001, 0b00010, 0b00010, 0b00100, 0b01000, 0b01000, 0b10000,
+        ],
+        '|' => [
+            0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100,
+        ],
+        '(' => [
+            0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010,
+        ],
+        ')' => [
+            0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000,
+        ],
+        '[' => [
+            0b01110, 0b01000, 0b01000, 0b01000, 0b01000, 0b01000, 0b01110,
+        ],
+        ']' => [
+            0b01110, 0b00010, 0b00010, 0b00010, 0b00010, 0b00010, 0b01110,
+        ],
+        '#' => [
+            0b01010, 0b11111, 0b01010, 0b01010, 0b11111, 0b01010, 0b00000,
+        ],
+        '!' => [
+            0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100,
+        ],
+        '?' => [
+            0b01110, 0b10001, 0b00010, 0b00100, 0b00100, 0b00000, 0b00100,
+        ],
         ' ' => [0; 7],
-        _ => [0b01110, 0b10101, 0b11111, 0b00100, 0b11111, 0b00100, 0b01110],
+        _ => [
+            0b01110, 0b10101, 0b11111, 0b00100, 0b11111, 0b00100, 0b01110,
+        ],
     }
 }
 
@@ -2065,7 +2427,15 @@ fn composite_display_entities_overlay(
     world: &World,
     view: &CameraView<'_>,
 ) -> Vec<u8> {
-    let CameraView { cam, look_at, fov_deg, width: w, height: h, max_dist, .. } = *view;
+    let CameraView {
+        cam,
+        look_at,
+        fov_deg,
+        width: w,
+        height: h,
+        max_dist,
+        ..
+    } = *view;
     let mut img = match crate::io_guard::decode_image_standard(&png_bytes) {
         Ok(im) => im.to_rgba8(),
         Err(_) => return png_bytes,
@@ -2076,7 +2446,11 @@ fn composite_display_entities_overlay(
     let fz = look_at[2] - cam[2];
     let fl = (fx * fx + fy * fy + fz * fz).sqrt().max(1e-5);
     let fwd = [fx / fl, fy / fl, fz / fl];
-    let up_ref = if fwd[1].abs() > 0.98 { [0.0, 0.0, -1.0] } else { [0.0, 1.0, 0.0] };
+    let up_ref = if fwd[1].abs() > 0.98 {
+        [0.0, 0.0, -1.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     let rx = fwd[1] * up_ref[2] - fwd[2] * up_ref[1];
     let ry = fwd[2] * up_ref[0] - fwd[0] * up_ref[2];
     let rz = fwd[0] * up_ref[1] - fwd[1] * up_ref[0];
@@ -2120,15 +2494,25 @@ fn composite_display_entities_overlay(
             let cy = de.pos[1] as f32 + de.translation[1];
             let cz = de.pos[2] as f32 + de.translation[2];
             let d = (cx - cam[0]) * fwd[0] + (cy - cam[1]) * fwd[1] + (cz - cam[2]) * fwd[2];
-            if d > 0.15 && d < max_dist { Some((idx, d)) } else { None }
+            if d > 0.15 && d < max_dist {
+                Some((idx, d))
+            } else {
+                None
+            }
         })
         .collect();
     order.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
     // Unit cube vertices [0..1]^3 and 6 CCW faces + shading factors
     const VERTS: [[f32; 3]; 8] = [
-        [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0],
-        [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [0.0, 1.0, 1.0],
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [1.0, 0.0, 1.0],
+        [1.0, 1.0, 1.0],
+        [0.0, 1.0, 1.0],
     ];
     const FACES: [([usize; 4], [f32; 3], f32); 6] = [
         ([3, 2, 6, 7], [0.0, 1.0, 0.0], 1.00),  // +Y
@@ -2157,7 +2541,11 @@ fn composite_display_entities_overlay(
                 let mut wv = [[0.0f32; 3]; 8];
                 let mut pv = [None; 8];
                 for i in 0..8 {
-                    let sv = [VERTS[i][0] * de.scale[0], VERTS[i][1] * de.scale[1], VERTS[i][2] * de.scale[2]];
+                    let sv = [
+                        VERTS[i][0] * de.scale[0],
+                        VERTS[i][1] * de.scale[1],
+                        VERTS[i][2] * de.scale[2],
+                    ];
                     let rv = rotate_vec3_quat(sv, q);
                     wv[i] = [
                         de.pos[0] as f32 + de.translation[0] + rv[0],
@@ -2180,7 +2568,11 @@ fn composite_display_entities_overlay(
                     if let (Some((p0, _)), Some((p1, _)), Some((p2, _)), Some((p3, _))) =
                         (pv[fi[0]], pv[fi[1]], pv[fi[2]], pv[fi[3]])
                     {
-                        let s = if de.bright { (shade * 1.10).min(1.15) } else { shade };
+                        let s = if de.bright {
+                            (shade * 1.10).min(1.15)
+                        } else {
+                            shade
+                        };
                         let col = [
                             ((base_rgb[0] as f32) * s).clamp(0.0, 255.0) as u8,
                             ((base_rgb[1] as f32) * s).clamp(0.0, 255.0) as u8,
@@ -2198,7 +2590,8 @@ fn composite_display_entities_overlay(
                     if txt.is_empty() {
                         continue;
                     }
-                    let pix = ((0.065 * de.scale[1].max(0.5) * px_per_block).round() as i32).clamp(1, 5);
+                    let pix =
+                        ((0.065 * de.scale[1].max(0.5) * px_per_block).round() as i32).clamp(1, 5);
                     let char_w = 6 * pix;
                     let text_w = (txt.len() as i32) * char_w - pix;
                     let text_h = 7 * pix;
@@ -2216,7 +2609,11 @@ fn composite_display_entities_overlay(
                             (((de.background as u32) >> 8) & 0xFF) as u8,
                             ((de.background as u32) & 0xFF) as u8,
                         ];
-                        let use_col = if bg_col == [0, 0, 0] { [14, 18, 28] } else { bg_col };
+                        let use_col = if bg_col == [0, 0, 0] {
+                            [14, 18, 28]
+                        } else {
+                            bg_col
+                        };
                         for y in y0..=(y0 + rh) {
                             for x in x0..=(x0 + rw) {
                                 let border = x == x0 || x == x0 + rw || y == y0 || y == y0 + rh;
@@ -2262,9 +2659,14 @@ fn composite_display_entities_overlay(
                 ];
                 if let Some(([sx, sy], _)) = project(p) {
                     let px_per_block = hf / (2.0 * depth * half_h).max(0.01);
-                    let r = (0.42 * de.scale[0].max(de.scale[1]) * px_per_block).clamp(5.0, 42.0) as i32;
+                    let r = (0.42 * de.scale[0].max(de.scale[1]) * px_per_block).clamp(5.0, 42.0)
+                        as i32;
                     let col = if let Some(gc) = de.glow_color {
-                        [((gc >> 16) & 255) as u8, ((gc >> 8) & 255) as u8, (gc & 255) as u8]
+                        [
+                            ((gc >> 16) & 255) as u8,
+                            ((gc >> 8) & 255) as u8,
+                            (gc & 255) as u8,
+                        ]
                     } else {
                         [255, 224, 102]
                     };
@@ -2283,7 +2685,8 @@ fn composite_display_entities_overlay(
     }
 
     let mut out = Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png).expect("PNG overlay encode failed");
+    img.write_to(&mut out, image::ImageFormat::Png)
+        .expect("PNG overlay encode failed");
     out.into_inner()
 }
 
@@ -2293,7 +2696,16 @@ pub fn sample_camera_depth_grid(
     world: &World,
     view: &CameraView<'_>,
 ) -> Vec<Option<([i32; 3], u16)>> {
-    let CameraView { cam, look_at, fov_deg, width: grid_w, height: grid_h, max_dist, clip_y, .. } = *view;
+    let CameraView {
+        cam,
+        look_at,
+        fov_deg,
+        width: grid_w,
+        height: grid_h,
+        max_dist,
+        clip_y,
+        ..
+    } = *view;
     let w = grid_w.clamp(16, 256);
     let h = grid_h.clamp(12, 192);
     let max_dist = max_dist.clamp(64.0, 16000.0);
@@ -2303,7 +2715,11 @@ pub fn sample_camera_depth_grid(
     let fz = look_at[2] - cam[2];
     let fl = (fx * fx + fy * fy + fz * fz).sqrt().max(1e-5);
     let fwd = [fx / fl, fy / fl, fz / fl];
-    let up_ref = if fwd[1].abs() > 0.98 { [0.0, 0.0, -1.0] } else { [0.0, 1.0, 0.0] };
+    let up_ref = if fwd[1].abs() > 0.98 {
+        [0.0, 0.0, -1.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     let rx = fwd[1] * up_ref[2] - fwd[2] * up_ref[1];
     let ry = fwd[2] * up_ref[0] - fwd[0] * up_ref[2];
     let rz = fwd[0] * up_ref[1] - fwd[1] * up_ref[0];
@@ -2328,7 +2744,11 @@ pub fn sample_camera_depth_grid(
         Some(b) => b,
         None => return vec![None; (w * h) as usize],
     };
-    let bmin = [bounds.min_x as f32 - 1.0, bounds.min_y as f32 - 1.0, bounds.min_z as f32 - 1.0];
+    let bmin = [
+        bounds.min_x as f32 - 1.0,
+        bounds.min_y as f32 - 1.0,
+        bounds.min_z as f32 - 1.0,
+    ];
     let bmax_y = match clip_y {
         Some(cy) => (bounds.max_y as f32 + 2.0).min((cy + 1) as f32 + 0.05),
         None => bounds.max_y as f32 + 2.0,
@@ -2393,16 +2813,40 @@ pub fn sample_camera_depth_grid(
                 let step_x = if rd[0] >= 0.0 { 1 } else { -1 };
                 let step_y = if rd[1] >= 0.0 { 1 } else { -1 };
                 let step_z = if rd[2] >= 0.0 { 1 } else { -1 };
-                let tdx = if rd[0].abs() > 1e-7 { (1.0 / rd[0]).abs() } else { 1e9 };
-                let tdy = if rd[1].abs() > 1e-7 { (1.0 / rd[1]).abs() } else { 1e9 };
-                let tdz = if rd[2].abs() > 1e-7 { (1.0 / rd[2]).abs() } else { 1e9 };
+                let tdx = if rd[0].abs() > 1e-7 {
+                    (1.0 / rd[0]).abs()
+                } else {
+                    1e9
+                };
+                let tdy = if rd[1].abs() > 1e-7 {
+                    (1.0 / rd[1]).abs()
+                } else {
+                    1e9
+                };
+                let tdz = if rd[2].abs() > 1e-7 {
+                    (1.0 / rd[2]).abs()
+                } else {
+                    1e9
+                };
 
                 let mut ix = ox.floor() as i32;
                 let mut iy = oy.floor() as i32;
                 let mut iz = oz.floor() as i32;
-                let mut tmx = if rd[0] > 0.0 { ((ix + 1) as f32 - ox) * tdx } else { (ox - ix as f32) * tdx };
-                let mut tmy = if rd[1] > 0.0 { ((iy + 1) as f32 - oy) * tdy } else { (oy - iy as f32) * tdy };
-                let mut tmz = if rd[2] > 0.0 { ((iz + 1) as f32 - oz) * tdz } else { (oz - iz as f32) * tdz };
+                let mut tmx = if rd[0] > 0.0 {
+                    ((ix + 1) as f32 - ox) * tdx
+                } else {
+                    (ox - ix as f32) * tdx
+                };
+                let mut tmy = if rd[1] > 0.0 {
+                    ((iy + 1) as f32 - oy) * tdy
+                } else {
+                    (oy - iy as f32) * tdy
+                };
+                let mut tmz = if rd[2] > 0.0 {
+                    ((iz + 1) as f32 - oz) * tdz
+                } else {
+                    (oz - iz as f32) * tdz
+                };
                 let mut cur_t = 0.0f32;
                 let limit_t = t_exit - start_t;
                 let mut hit: Option<([i32; 3], u16)> = None;
@@ -2416,14 +2860,31 @@ pub fn sample_camera_depth_grid(
                     let col = match world.chunks.get(&(cx, cz)) {
                         Some(c) if c.non_air > 0 => c,
                         _ => {
-                            let jump = next_cell16_t(ox, rd[0], cx).min(next_cell16_t(oz, rd[2], cz));
-                            cur_t = if jump <= cur_t + 1e-4 { cur_t + 0.02 } else { jump + 1e-4 };
+                            let jump =
+                                next_cell16_t(ox, rd[0], cx).min(next_cell16_t(oz, rd[2], cz));
+                            cur_t = if jump <= cur_t + 1e-4 {
+                                cur_t + 0.02
+                            } else {
+                                jump + 1e-4
+                            };
                             ix = (ox + rd[0] * cur_t).floor() as i32;
                             iy = (oy + rd[1] * cur_t).floor() as i32;
                             iz = (oz + rd[2] * cur_t).floor() as i32;
-                            tmx = if rd[0] > 0.0 { ((ix + 1) as f32 - ox) * tdx } else { (ox - ix as f32) * tdx };
-                            tmy = if rd[1] > 0.0 { ((iy + 1) as f32 - oy) * tdy } else { (oy - iy as f32) * tdy };
-                            tmz = if rd[2] > 0.0 { ((iz + 1) as f32 - oz) * tdz } else { (oz - iz as f32) * tdz };
+                            tmx = if rd[0] > 0.0 {
+                                ((ix + 1) as f32 - ox) * tdx
+                            } else {
+                                (ox - ix as f32) * tdx
+                            };
+                            tmy = if rd[1] > 0.0 {
+                                ((iy + 1) as f32 - oy) * tdy
+                            } else {
+                                (oy - iy as f32) * tdy
+                            };
+                            tmz = if rd[2] > 0.0 {
+                                ((iz + 1) as f32 - oz) * tdz
+                            } else {
+                                (oz - iz as f32) * tdz
+                            };
                             continue;
                         }
                     };
@@ -2434,20 +2895,40 @@ pub fn sample_camera_depth_grid(
                             let jump = next_cell16_t(ox, rd[0], cx)
                                 .min(next_cell16_t(oy, rd[1], sy))
                                 .min(next_cell16_t(oz, rd[2], cz));
-                            cur_t = if jump <= cur_t + 1e-4 { cur_t + 0.02 } else { jump + 1e-4 };
+                            cur_t = if jump <= cur_t + 1e-4 {
+                                cur_t + 0.02
+                            } else {
+                                jump + 1e-4
+                            };
                             ix = (ox + rd[0] * cur_t).floor() as i32;
                             iy = (oy + rd[1] * cur_t).floor() as i32;
                             iz = (oz + rd[2] * cur_t).floor() as i32;
-                            tmx = if rd[0] > 0.0 { ((ix + 1) as f32 - ox) * tdx } else { (ox - ix as f32) * tdx };
-                            tmy = if rd[1] > 0.0 { ((iy + 1) as f32 - oy) * tdy } else { (oy - iy as f32) * tdy };
-                            tmz = if rd[2] > 0.0 { ((iz + 1) as f32 - oz) * tdz } else { (oz - iz as f32) * tdz };
+                            tmx = if rd[0] > 0.0 {
+                                ((ix + 1) as f32 - ox) * tdx
+                            } else {
+                                (ox - ix as f32) * tdx
+                            };
+                            tmy = if rd[1] > 0.0 {
+                                ((iy + 1) as f32 - oy) * tdy
+                            } else {
+                                (oy - iy as f32) * tdy
+                            };
+                            tmz = if rd[2] > 0.0 {
+                                ((iz + 1) as f32 - oz) * tdz
+                            } else {
+                                (oz - iz as f32) * tdz
+                            };
                             continue;
                         }
                     };
                     let id = if clip_y.is_some_and(|cy| iy > cy) {
                         0
                     } else {
-                        sec.get(ix.rem_euclid(16) as usize, iy.rem_euclid(16) as usize, iz.rem_euclid(16) as usize)
+                        sec.get(
+                            ix.rem_euclid(16) as usize,
+                            iy.rem_euclid(16) as usize,
+                            iz.rem_euclid(16) as usize,
+                        )
                     };
                     if id != 0 {
                         hit = Some(([ix, iy, iz], id));
@@ -2539,7 +3020,13 @@ fn block_shape_label(shape: BlockShape) -> &'static str {
         BlockShape::Cauldron => "cauldron",
         BlockShape::Bell => "bell",
         BlockShape::HangingSign { .. } => "hanging_sign",
-        BlockShape::Fluid { is_lava, .. } => if is_lava { "lava_fluid" } else { "water_fluid" },
+        BlockShape::Fluid { is_lava, .. } => {
+            if is_lava {
+                "lava_fluid"
+            } else {
+                "water_fluid"
+            }
+        }
     }
 }
 
@@ -2657,29 +3144,35 @@ fn eval_single_block_ray(
     }
     if is_missing || vis_opt.is_none() {
         // Classic unmistakable purple-black 4x4 missing-texture checkerboard cube
-        if let Some((t_en, ax, sg, _, _, _)) = intersect_aabb_both(ro, rd, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
-            && t_en >= 0.0 {
-                let hp = [ro[0] + rd[0] * t_en, ro[1] + rd[1] * t_en, ro[2] + rd[2] * t_en];
-                let (u, v) = match ax {
-                    1 => (hp[0], hp[2]),
-                    0 => (hp[2], 1.0 - hp[1]),
-                    _ => (hp[0], 1.0 - hp[1]),
-                };
-                let cx = (u.clamp(0.0, 0.9999) * 4.0).floor() as i32;
-                let cy = (v.clamp(0.0, 0.9999) * 4.0).floor() as i32;
-                let base = if ((cx + cy) & 1) == 0 {
-                    [0.97f32, 0.04, 0.95]
-                } else {
-                    [0.09f32, 0.09, 0.11]
-                };
-                let n = match ax {
-                    0 => [sg as f32, 0.0, 0.0],
-                    1 => [0.0, sg as f32, 0.0],
-                    _ => [0.0, 0.0, sg as f32],
-                };
-                let sh = preview_face_shade(n, false);
-                return [base[0] * sh, base[1] * sh, base[2] * sh, 1.0];
-            }
+        if let Some((t_en, ax, sg, _, _, _)) =
+            intersect_aabb_both(ro, rd, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+            && t_en >= 0.0
+        {
+            let hp = [
+                ro[0] + rd[0] * t_en,
+                ro[1] + rd[1] * t_en,
+                ro[2] + rd[2] * t_en,
+            ];
+            let (u, v) = match ax {
+                1 => (hp[0], hp[2]),
+                0 => (hp[2], 1.0 - hp[1]),
+                _ => (hp[0], 1.0 - hp[1]),
+            };
+            let cx = (u.clamp(0.0, 0.9999) * 4.0).floor() as i32;
+            let cy = (v.clamp(0.0, 0.9999) * 4.0).floor() as i32;
+            let base = if ((cx + cy) & 1) == 0 {
+                [0.97f32, 0.04, 0.95]
+            } else {
+                [0.09f32, 0.09, 0.11]
+            };
+            let n = match ax {
+                0 => [sg as f32, 0.0, 0.0],
+                1 => [0.0, sg as f32, 0.0],
+                _ => [0.0, 0.0, sg as f32],
+            };
+            let sh = preview_face_shade(n, false);
+            return [base[0] * sh, base[1] * sh, base[2] * sh, 1.0];
+        }
         return [0.0, 0.0, 0.0, 0.0];
     }
 
@@ -2697,7 +3190,9 @@ fn eval_single_block_ray(
             } else {
                 (ro, rd)
             };
-            let Some((t_en, en_ax, en_sg, t_ex, ex_ax, ex_sg)) = intersect_aabb_both(ro_l, rd_l, b.bmin, b.bmax) else {
+            let Some((t_en, en_ax, en_sg, t_ex, ex_ax, ex_sg)) =
+                intersect_aabb_both(ro_l, rd_l, b.bmin, b.bmax)
+            else {
                 continue;
             };
             for (tc, ax, sg, is_back) in [(t_en, en_ax, en_sg, false), (t_ex, ex_ax, ex_sg, true)] {
@@ -2709,7 +3204,11 @@ fn eval_single_block_ray(
                 if !bf.present {
                     continue;
                 }
-                let hp_l = [ro_l[0] + rd_l[0] * tc, ro_l[1] + rd_l[1] * tc, ro_l[2] + rd_l[2] * tc];
+                let hp_l = [
+                    ro_l[0] + rd_l[0] * tc,
+                    ro_l[1] + rd_l[1] * tc,
+                    ro_l[2] + rd_l[2] * tc,
+                ];
                 let (s, t) = local_box_st(fidx, hp_l, b.bmin, b.bmax);
                 let uv = crate::mod_models::map_face_uv(bf.uv, bf.uv_rot, s, t);
                 let tex = palette.sample_tile(bf.tile, uv[0], uv[1]);
@@ -2739,15 +3238,27 @@ fn eval_single_block_ray(
                     n_l
                 };
                 let (dom_ax, dom_sg) = dominant_axis_sign(n_w);
-                let tint_c = if bf.tint { 2 } else { camera_tint_code(&vis.base_name) };
+                let tint_c = if bf.tint {
+                    2
+                } else {
+                    camera_tint_code(&vis.base_name)
+                };
                 let base_rgb = apply_camera_tint_cpu(
-                    [tex[0] as f32 / 255.0, tex[1] as f32 / 255.0, tex[2] as f32 / 255.0],
+                    [
+                        tex[0] as f32 / 255.0,
+                        tex[1] as f32 / 255.0,
+                        tex[2] as f32 / 255.0,
+                    ],
                     tint_c,
                     dom_ax,
                     dom_sg,
                 );
                 let sh = preview_face_shade(n_w, vis.emissive);
-                hits.push((tc, [base_rgb[0] * sh, base_rgb[1] * sh, base_rgb[2] * sh], alpha));
+                hits.push((
+                    tc,
+                    [base_rgb[0] * sh, base_rgb[1] * sh, base_rgb[2] * sh],
+                    alpha,
+                ));
             }
         }
     } else if vis.shape == BlockShape::CrossPlant {
@@ -2776,13 +3287,21 @@ fn eval_single_block_ray(
             }
             let tint_c = camera_tint_code(&vis.base_name);
             let base_rgb = apply_camera_tint_cpu(
-                [tex[0] as f32 / 255.0, tex[1] as f32 / 255.0, tex[2] as f32 / 255.0],
+                [
+                    tex[0] as f32 / 255.0,
+                    tex[1] as f32 / 255.0,
+                    tex[2] as f32 / 255.0,
+                ],
                 tint_c,
                 2,
                 1,
             );
             let sh = if vis.emissive { 1.04 } else { 0.92 };
-            hits.push((tc, [base_rgb[0] * sh, base_rgb[1] * sh, base_rgb[2] * sh], 1.0));
+            hits.push((
+                tc,
+                [base_rgb[0] * sh, base_rgb[1] * sh, base_rgb[2] * sh],
+                1.0,
+            ));
         }
     } else {
         let mut box_list: Vec<[f32; 6]> = Vec::new();
@@ -2795,7 +3314,9 @@ fn eval_single_block_ray(
         for b in &box_list {
             let bmin = [b[0], b[1], b[2]];
             let bmax = [b[3], b[4], b[5]];
-            let Some((t_en, en_ax, en_sg, t_ex, ex_ax, ex_sg)) = intersect_aabb_both(ro, rd, bmin, bmax) else {
+            let Some((t_en, en_ax, en_sg, t_ex, ex_ax, ex_sg)) =
+                intersect_aabb_both(ro, rd, bmin, bmax)
+            else {
                 continue;
             };
             for (tc, ax, sg, is_back) in [(t_en, en_ax, en_sg, false), (t_ex, ex_ax, ex_sg, true)] {
@@ -2836,13 +3357,21 @@ fn eval_single_block_ray(
                 let eff_n = if is_back { [-n[0], -n[1], -n[2]] } else { n };
                 let tint_c = camera_tint_code(&vis.base_name);
                 let base_rgb = apply_camera_tint_cpu(
-                    [tex[0] as f32 / 255.0, tex[1] as f32 / 255.0, tex[2] as f32 / 255.0],
+                    [
+                        tex[0] as f32 / 255.0,
+                        tex[1] as f32 / 255.0,
+                        tex[2] as f32 / 255.0,
+                    ],
                     tint_c,
                     ax,
                     sg,
                 );
                 let sh = preview_face_shade(eff_n, vis.emissive);
-                hits.push((tc, [base_rgb[0] * sh, base_rgb[1] * sh, base_rgb[2] * sh], alpha));
+                hits.push((
+                    tc,
+                    [base_rgb[0] * sh, base_rgb[1] * sh, base_rgb[2] * sh],
+                    alpha,
+                ));
             }
         }
     }
@@ -2889,12 +3418,22 @@ fn render_single_block_tile_rgba(
         (bmin[1] + bmax[1]) * 0.5,
         (bmin[2] + bmax[2]) * 0.5,
     ];
-    let vl = (view_from_dir[0] * view_from_dir[0] + view_from_dir[1] * view_from_dir[1] + view_from_dir[2] * view_from_dir[2])
+    let vl = (view_from_dir[0] * view_from_dir[0]
+        + view_from_dir[1] * view_from_dir[1]
+        + view_from_dir[2] * view_from_dir[2])
         .sqrt()
         .max(1e-5);
-    let vdir = [view_from_dir[0] / vl, view_from_dir[1] / vl, view_from_dir[2] / vl];
+    let vdir = [
+        view_from_dir[0] / vl,
+        view_from_dir[1] / vl,
+        view_from_dir[2] / vl,
+    ];
     let fwd = [-vdir[0], -vdir[1], -vdir[2]];
-    let up_ref = if fwd[1].abs() > 0.98 { [0.0, 0.0, -1.0] } else { [0.0, 1.0, 0.0] };
+    let up_ref = if fwd[1].abs() > 0.98 {
+        [0.0, 0.0, -1.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     let rx = fwd[1] * up_ref[2] - fwd[2] * up_ref[1];
     let ry = fwd[2] * up_ref[0] - fwd[0] * up_ref[2];
     let rz = fwd[0] * up_ref[1] - fwd[1] * up_ref[0];
@@ -2937,7 +3476,12 @@ fn render_single_block_tile_rgba(
         center[2] + vdir[2] * cam_dist,
     ];
 
-    const RGSS_2X: &[(f32, f32)] = &[(-0.25, -0.375), (0.375, -0.25), (-0.375, 0.25), (0.25, 0.375)];
+    const RGSS_2X: &[(f32, f32)] = &[
+        (-0.25, -0.375),
+        (0.375, -0.25),
+        (-0.375, 0.25),
+        (0.25, 0.375),
+    ];
     const SINGLE_1X: &[(f32, f32)] = &[(0.0, 0.0)];
     let taps = if ssaa >= 2 { RGSS_2X } else { SINGLE_1X };
     let inv_taps = 1.0 / taps.len() as f32;
@@ -2959,9 +3503,12 @@ fn render_single_block_tile_rgba(
                         ];
                         (o, fwd)
                     } else {
-                        let dx = fwd[0] + right[0] * (ndc_x * persp_half) + up[0] * (ndc_y * persp_half);
-                        let dy = fwd[1] + right[1] * (ndc_x * persp_half) + up[1] * (ndc_y * persp_half);
-                        let dz = fwd[2] + right[2] * (ndc_x * persp_half) + up[2] * (ndc_y * persp_half);
+                        let dx =
+                            fwd[0] + right[0] * (ndc_x * persp_half) + up[0] * (ndc_y * persp_half);
+                        let dy =
+                            fwd[1] + right[1] * (ndc_x * persp_half) + up[1] * (ndc_y * persp_half);
+                        let dz =
+                            fwd[2] + right[2] * (ndc_x * persp_half) + up[2] * (ndc_y * persp_half);
                         let dl = (dx * dx + dy * dy + dz * dz).sqrt().max(1e-6);
                         (cam, [dx / dl, dy / dl, dz / dl])
                     };
@@ -3027,45 +3574,24 @@ pub fn render_block_states_preview(
             let id = scratch.palette.get_or_insert(&canonical);
             Some(scratch.palette.vis(id).clone())
         };
-        resolved.push((idx + 1, input_label.clone(), canonical, base, is_air, is_modded, is_known, mod_props, vis_opt));
+        resolved.push((
+            idx + 1,
+            input_label.clone(),
+            canonical,
+            base,
+            is_air,
+            is_modded,
+            is_known,
+            mod_props,
+            vis_opt,
+        ));
     }
 
     let palette_ref = &scratch.palette;
     resolved
         .into_par_iter()
-        .map(|(index, input_label, canonical_spec, base_name, is_air, is_modded, is_known, properties, vis_opt)| {
-            let is_missing = !is_air && !is_known;
-            let rgba = render_single_block_tile_rgba(
-                palette_ref,
-                vis_opt.as_ref(),
-                (is_air, is_missing),
-                sz,
-                view_from_dir,
-                ortho,
-                2,
-            );
-            let mut png = Vec::new();
-            if let Some(img) = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(sz, sz, rgba.clone()) {
-                let _ = img.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png);
-            }
-            let (has_custom_model, box_count, shape_name, rgb, transparent, emissive) = match vis_opt {
-                Some(ref v) => {
-                    let (hc, bc) = match &v.baked_model {
-                        Some(bm) => (true, bm.boxes.len()),
-                        None => (false, if v.shape == BlockShape::FullCube { 1 } else { build_sub_boxes(v.shape, false, false, false, false).1 }),
-                    };
-                    (hc, bc, block_shape_label(v.shape).to_string(), v.rgb, v.transparent, v.emissive)
-                }
-                None => (
-                    false,
-                    0,
-                    if is_air { "air".to_string() } else { "missing".to_string() },
-                    if is_air { [0, 0, 0] } else { [248, 0, 245] },
-                    is_air,
-                    false,
-                ),
-            };
-            BlockStatePreviewItem {
+        .map(
+            |(
                 index,
                 input_label,
                 canonical_spec,
@@ -3073,18 +3599,81 @@ pub fn render_block_states_preview(
                 is_air,
                 is_modded,
                 is_known,
-                has_custom_model,
-                box_count,
-                shape_name,
-                rgb,
-                transparent,
-                emissive,
                 properties,
-                tile_size: sz,
-                rgba,
-                png,
-            }
-        })
+                vis_opt,
+            )| {
+                let is_missing = !is_air && !is_known;
+                let rgba = render_single_block_tile_rgba(
+                    palette_ref,
+                    vis_opt.as_ref(),
+                    (is_air, is_missing),
+                    sz,
+                    view_from_dir,
+                    ortho,
+                    2,
+                );
+                let mut png = Vec::new();
+                if let Some(img) = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(sz, sz, rgba.clone())
+                {
+                    let _ = img.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png);
+                }
+                let (has_custom_model, box_count, shape_name, rgb, transparent, emissive) =
+                    match vis_opt {
+                        Some(ref v) => {
+                            let (hc, bc) = match &v.baked_model {
+                                Some(bm) => (true, bm.boxes.len()),
+                                None => (
+                                    false,
+                                    if v.shape == BlockShape::FullCube {
+                                        1
+                                    } else {
+                                        build_sub_boxes(v.shape, false, false, false, false).1
+                                    },
+                                ),
+                            };
+                            (
+                                hc,
+                                bc,
+                                block_shape_label(v.shape).to_string(),
+                                v.rgb,
+                                v.transparent,
+                                v.emissive,
+                            )
+                        }
+                        None => (
+                            false,
+                            0,
+                            if is_air {
+                                "air".to_string()
+                            } else {
+                                "missing".to_string()
+                            },
+                            if is_air { [0, 0, 0] } else { [248, 0, 245] },
+                            is_air,
+                            false,
+                        ),
+                    };
+                BlockStatePreviewItem {
+                    index,
+                    input_label,
+                    canonical_spec,
+                    base_name,
+                    is_air,
+                    is_modded,
+                    is_known,
+                    has_custom_model,
+                    box_count,
+                    shape_name,
+                    rgb,
+                    transparent,
+                    emissive,
+                    properties,
+                    tile_size: sz,
+                    rgba,
+                    png,
+                }
+            },
+        )
         .collect()
 }
 
@@ -3109,7 +3698,11 @@ fn draw_ascii_5x7(
                             let px = cx + rx * scale + sx;
                             let py = y0 + (ry as i32) * scale + sy;
                             if px >= 0 && py >= 0 && px < bw && py < bh {
-                                buf.put_pixel(px as u32, py as u32, Rgba([color[0], color[1], color[2], 255]));
+                                buf.put_pixel(
+                                    px as u32,
+                                    py as u32,
+                                    Rgba([color[0], color[1], color[2], 255]),
+                                );
                             }
                         }
                     }
@@ -3174,7 +3767,14 @@ pub fn compose_block_states_contact_sheet(
         yaw_deg,
         pitch_deg
     );
-    draw_ascii_5x7(&mut img, 12, 11, &header_txt, 2.min(((out_w / 320).max(1)) as i32), [226, 232, 240]);
+    draw_ascii_5x7(
+        &mut img,
+        12,
+        11,
+        &header_txt,
+        2.min(((out_w / 320).max(1)) as i32),
+        [226, 232, 240],
+    );
 
     for (i, item) in items.iter().enumerate() {
         let col = (i as u32) % cols;
@@ -3189,14 +3789,25 @@ pub fn compose_block_states_contact_sheet(
                 let bg = if chk { [25u8, 30, 41] } else { [33u8, 39, 53] };
                 let src_idx = ((ty * tile_sz + tx) * 4) as usize;
                 let (sr, sg, sb, sa) = if src_idx + 3 < item.rgba.len() {
-                    (item.rgba[src_idx], item.rgba[src_idx + 1], item.rgba[src_idx + 2], item.rgba[src_idx + 3])
+                    (
+                        item.rgba[src_idx],
+                        item.rgba[src_idx + 1],
+                        item.rgba[src_idx + 2],
+                        item.rgba[src_idx + 3],
+                    )
                 } else {
                     (0, 0, 0, 0)
                 };
                 let a = sa as f32 / 255.0;
-                let r = (sr as f32 * a + bg[0] as f32 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
-                let g = (sg as f32 * a + bg[1] as f32 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
-                let b = (sb as f32 * a + bg[2] as f32 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
+                let r = (sr as f32 * a + bg[0] as f32 * (1.0 - a))
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+                let g = (sg as f32 * a + bg[1] as f32 * (1.0 - a))
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+                let b = (sb as f32 * a + bg[2] as f32 * (1.0 - a))
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
                 img.put_pixel(x0 + tx, y0 + ty, Rgba([r, g, b, 255]));
             }
         }
@@ -3236,7 +3847,15 @@ pub fn compose_block_states_contact_sheet(
         } else {
             [125, 211, 252]
         };
-        crate::vision::draw_text_badge(&mut img, [(x0 + 6) as i32, (y0 + 6) as i32], &idx_tag, 1, idx_fg, [10, 14, 24], 0.86);
+        crate::vision::draw_text_badge(
+            &mut img,
+            [(x0 + 6) as i32, (y0 + 6) as i32],
+            &idx_tag,
+            1,
+            idx_fg,
+            [10, 14, 24],
+            0.86,
+        );
 
         // Top-right trait badge (MISSING / AIR / MOD 3D / MOD)
         let trait_tag = if !item.is_known {
@@ -3253,13 +3872,24 @@ pub fn compose_block_states_contact_sheet(
         if let Some((tt, tfg, tbg)) = trait_tag {
             let tw = (tt.len() as u32) * 6 + 10;
             if cell_w > tw + 8 {
-                crate::vision::draw_text_badge(&mut img, [(x0 + cell_w - tw - 6) as i32, (y0 + 6) as i32], tt, 1, tfg, tbg, 0.88);
+                crate::vision::draw_text_badge(
+                    &mut img,
+                    [(x0 + cell_w - tw - 6) as i32, (y0 + 6) as i32],
+                    tt,
+                    1,
+                    tfg,
+                    tbg,
+                    0.88,
+                );
             }
         }
 
         // 2-line bottom caption: line 1 = block ID (strip minecraft: for readability), line 2 = properties or shape
         let (id_part, props_part) = match item.canonical_spec.find('[') {
-            Some(pos) => (&item.canonical_spec[..pos], item.canonical_spec[pos + 1..].trim_end_matches(']')),
+            Some(pos) => (
+                &item.canonical_spec[..pos],
+                item.canonical_spec[pos + 1..].trim_end_matches(']'),
+            ),
             None => (item.canonical_spec.as_str(), ""),
         };
         let short_id = id_part.strip_prefix("minecraft:").unwrap_or(id_part);
@@ -3275,9 +3905,27 @@ pub fn compose_block_states_contact_sheet(
             item.shape_name.clone()
         };
         let line2 = truncate_ascii(&line2_raw, max_ch);
-        draw_ascii_5x7(&mut img, (x0 + 6) as i32, (y0 + tile_sz + 6) as i32, &line1, 1, [241, 245, 249]);
-        let l2_col = if !item.is_known { [248, 113, 113] } else { [148, 163, 184] };
-        draw_ascii_5x7(&mut img, (x0 + 6) as i32, (y0 + tile_sz + 19) as i32, &line2, 1, l2_col);
+        draw_ascii_5x7(
+            &mut img,
+            (x0 + 6) as i32,
+            (y0 + tile_sz + 6) as i32,
+            &line1,
+            1,
+            [241, 245, 249],
+        );
+        let l2_col = if !item.is_known {
+            [248, 113, 113]
+        } else {
+            [148, 163, 184]
+        };
+        draw_ascii_5x7(
+            &mut img,
+            (x0 + 6) as i32,
+            (y0 + tile_sz + 19) as i32,
+            &line2,
+            1,
+            l2_col,
+        );
     }
 
     let mut out = Vec::new();
@@ -3305,18 +3953,36 @@ mod preview_tests {
         cfg.transparent_bg = true;
         let rgba = render_camera_rgba_ex(
             &world,
-            &CameraView::new([3.5, 66.5, 3.5], [0.5, 64.5, 0.5], -1.4, [160, 160], 64.0, "day", None),
+            &CameraView::new(
+                [3.5, 66.5, 3.5],
+                [0.5, 64.5, 0.5],
+                -1.4,
+                [160, 160],
+                64.0,
+                "day",
+                None,
+            ),
             &cfg,
             None,
         );
         assert_eq!(rgba.len(), 160 * 160 * 4);
-        assert_eq!(rgba[3], 0, "Top-left sky corner must be fully transparent (alpha=0)");
+        assert_eq!(
+            rgba[3], 0,
+            "Top-left sky corner must be fully transparent (alpha=0)"
+        );
         let center_idx = (80 * 160 + 80) * 4;
-        assert_eq!(rgba[center_idx + 3], 255, "Center stone_bricks pixel must be opaque");
+        assert_eq!(
+            rgba[center_idx + 3],
+            255,
+            "Center stone_bricks pixel must be opaque"
+        );
 
         // 2. Verify render_block_states_preview (vanilla directional, stained glass, cross plant, air, missing)
         let specs = vec![
-            ("oak_stairs_n_top".into(), "minecraft:oak_stairs[facing=north,half=top]".into()),
+            (
+                "oak_stairs_n_top".into(),
+                "minecraft:oak_stairs[facing=north,half=top]".into(),
+            ),
             ("red_glass".into(), "minecraft:red_stained_glass".into()),
             ("poppy".into(), "minecraft:poppy".into()),
             ("lantern".into(), "minecraft:lantern[hanging=true]".into()),
@@ -3332,11 +3998,25 @@ mod preview_tests {
         assert!(items[0].rgba[c + 3] > 200);
         // Red stained glass must have semi-transparent alpha and red channel dominance
         let glass_a = items[1].rgba[c + 3];
-        assert!(glass_a > 20 && glass_a < 250, "Expected translucent glass alpha, got {}", glass_a);
+        assert!(
+            glass_a > 20 && glass_a < 250,
+            "Expected translucent glass alpha, got {}",
+            glass_a
+        );
         assert!(items[1].rgba[c] > items[1].rgba[c + 1]);
         // Poppy cross plant must have non-empty pixels
-        let poppy_nonempty = items[2].rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 20).count();
-        assert!(poppy_nonempty > 300, "Poppy cross-plant rendered too few pixels: {}", poppy_nonempty);
+        let poppy_nonempty = items[2]
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[3] > 20)
+            .count();
+        assert!(
+            poppy_nonempty > 300,
+            "Poppy cross-plant rendered too few pixels: {}",
+            poppy_nonempty
+        );
         // Air must be 100% transparent
         assert!(items[4].is_air && items[4].rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 0));
         // Unknown modded block must flag is_known=false and draw purple-black missing cube
@@ -3393,11 +4073,22 @@ mod preview_tests {
         w.set_id(0, 64, 0, sb);
         let out = render_camera_png_with_meta(
             &w,
-            &CameraView::new([4.0, 67.0, 4.0], [0.5, 64.5, 0.5], 50.0, [160, 120], 64.0, "day", None),
+            &CameraView::new(
+                [4.0, 67.0, 4.0],
+                [0.5, 64.5, 0.5],
+                50.0,
+                [160, 120],
+                64.0,
+                "day",
+                None,
+            ),
             &crate::gpu::RenderSettings::standard(),
             None,
         );
-        assert!(out.bytes.starts_with(&[137, 80, 78, 71]), "Expected valid PNG output");
+        assert!(
+            out.bytes.starts_with(&[137, 80, 78, 71]),
+            "Expected valid PNG output"
+        );
         assert!(
             out.renderer == "cpu_fallback" || out.renderer == "gpu_wgpu",
             "Unexpected renderer tag: {}",
@@ -3435,7 +4126,15 @@ mod preview_tests {
             }
         }
 
-        let view = CameraView::new([14.0, 74.0, 14.0], [0.0, 65.0, 0.0], 48.0, [160, 120], 96.0, "day", None);
+        let view = CameraView::new(
+            [14.0, 74.0, 14.0],
+            [0.0, 65.0, 0.0],
+            48.0,
+            [160, 120],
+            96.0,
+            "day",
+            None,
+        );
         let cfg = crate::gpu::RenderSettings::standard();
         let cpu_rgba = render_camera_rgba_cpu_only(&w, &view, &cfg);
         assert_eq!(cpu_rgba.len(), 160 * 120 * 4);
@@ -3452,7 +4151,8 @@ mod preview_tests {
         assert!(
             p90.saturating_sub(p10) >= 40,
             "Standard render must exhibit crisp sunlit-vs-shadow luminance contrast (p10={}, p90={})",
-            p10, p90
+            p10,
+            p90
         );
 
         // If GPU renderer is active, assert pixel-level RGB parity between GPU and CPU standard outputs!
@@ -3461,7 +4161,12 @@ mod preview_tests {
             assert_eq!(auto_out.bytes.len(), cpu_rgba.len());
             let mut abs_diff_sum = 0u64;
             let n = (160 * 120) as u64;
-            for (cp, gp) in cpu_rgba.as_chunks::<4>().0.iter().zip(auto_out.bytes.as_chunks::<4>().0.iter()) {
+            for (cp, gp) in cpu_rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(auto_out.bytes.as_chunks::<4>().0.iter())
+            {
                 abs_diff_sum += (cp[0] as i32 - gp[0] as i32).unsigned_abs() as u64
                     + (cp[1] as i32 - gp[1] as i32).unsigned_abs() as u64
                     + (cp[2] as i32 - gp[2] as i32).unsigned_abs() as u64;

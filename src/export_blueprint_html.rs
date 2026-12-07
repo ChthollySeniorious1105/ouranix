@@ -1,6 +1,6 @@
 use base64::Engine;
-use flate2::write::GzEncoder;
 use flate2::Compression;
+use flate2::write::GzEncoder;
 use image::codecs::png::PngEncoder;
 use image::{ColorType, ImageEncoder};
 use serde::Serialize;
@@ -147,7 +147,8 @@ pub fn export_blueprint_html(
 
     // Build compact local palette (index 0 = air, 1..N = unique non-air blockstates)
     let mut id_to_local: HashMap<u16, u16> = HashMap::new();
-    let mut local_palette: Vec<serde_json::Value> = vec![json!({"id":"air","base":"air","props":"","dir":"","half":"","rgb":[0,0,0],"spr":""})];
+    let mut local_palette: Vec<serde_json::Value> =
+        vec![json!({"id":"air","base":"air","props":"","dir":"","half":"","rgb":[0,0,0],"spr":""})];
     let mut layers_json: Vec<serde_json::Value> = Vec::new();
     let mut total_blocks = 0usize;
 
@@ -217,7 +218,11 @@ pub fn export_blueprint_html(
         }
         if layer_non_air > 0 {
             debug_assert_eq!(
-                rle.as_chunks::<2>().0.iter().map(|c| c[1] as usize).sum::<usize>(),
+                rle.as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| c[1] as usize)
+                    .sum::<usize>(),
                 layer_cells
             );
             let mut mats: Vec<(u16, usize)> = layer_counts.into_iter().collect();
@@ -278,8 +283,12 @@ pub fn export_blueprint_html(
         "palette": local_palette,
         "layers": layers_json,
     });
-    let payload_bytes = serde_json::to_vec(&payload).map_err(|e| format!("序列化蓝图数据失败: {}", e))?;
-    let mut gz = GzEncoder::new(Vec::with_capacity(payload_bytes.len() / 4), Compression::best());
+    let payload_bytes =
+        serde_json::to_vec(&payload).map_err(|e| format!("序列化蓝图数据失败: {}", e))?;
+    let mut gz = GzEncoder::new(
+        Vec::with_capacity(payload_bytes.len() / 4),
+        Compression::best(),
+    );
     gz.write_all(&payload_bytes)
         .map_err(|e| format!("压缩蓝图数据失败: {}", e))?;
     let gz_bytes = gz.finish().map_err(|e| format!("完成压缩失败: {}", e))?;
@@ -1080,7 +1089,9 @@ mod tests {
         let mut w = World::new(&assets);
         w.name = "LegoTower".to_string();
         let sb = w.palette.get_or_insert("stone_bricks");
-        let st = w.palette.get_or_insert("oak_stairs[facing=north,half=bottom]");
+        let st = w
+            .palette
+            .get_or_insert("oak_stairs[facing=north,half=bottom]");
         let lt = w.palette.get_or_insert("lantern");
         for x in 0..4 {
             for z in 0..4 {
@@ -1109,7 +1120,13 @@ mod tests {
         assert!(!html.contains("https://"));
 
         // Adversarial XSS payload + placeholder-collision token in title MUST be strictly escaped & never double-replaced!
-        let xss = export_blueprint_html(&w, &tmp, Some("<img src=x onerror='alert(1)'>__DATA_GZ_B64__"), None).unwrap();
+        let xss = export_blueprint_html(
+            &w,
+            &tmp,
+            Some("<img src=x onerror='alert(1)'>__DATA_GZ_B64__"),
+            None,
+        )
+        .unwrap();
         let xhtml = fs::read_to_string(&xss.path).unwrap();
         assert!(!xhtml.contains("<img src=x onerror='alert(1)'>"));
         assert!(xhtml.contains("&lt;img src=x onerror=&#39;alert(1)&#39;&gt;__DATA_GZ_B64__"));

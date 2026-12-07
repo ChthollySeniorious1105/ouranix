@@ -11,8 +11,8 @@
 //!   extracted vanilla/RP `.jar`); `paint_gradient_region` writes atomically inside the caller's `TxRecord`.
 
 use crate::ops_geom::fbm3;
-use crate::palette::{classify_shape, BlockShape};
-use crate::sculpt_tools::{mark_dirty_with_neighbors, place_preserving_state, BrushMask};
+use crate::palette::{BlockShape, classify_shape};
+use crate::sculpt_tools::{BrushMask, mark_dirty_with_neighbors, place_preserving_state};
 use crate::world::World;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -149,10 +149,18 @@ pub struct SolveGradientReq {
     pub face: String,
 }
 
-fn def_steps() -> usize { 6 }
-fn def_true() -> bool { true }
-fn def_max_rough() -> f32 { 0.24 }
-fn def_face() -> String { "side".to_string() }
+fn def_steps() -> usize {
+    6
+}
+fn def_true() -> bool {
+    true
+}
+fn def_max_rough() -> f32 {
+    0.24
+}
+fn def_face() -> String {
+    "side".to_string()
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SolvedGradientStop {
@@ -189,29 +197,174 @@ pub fn is_architectural_gradient_block(short: &str, exclude_gravity: bool) -> bo
     }
     // Exclude technical/operator, functional GUI, redstone, interactive, spawner, liquid, nature & fragile blocks
     const BAD_SUBS: &[&str] = &[
-        "command_block", "command", "structure_", "jigsaw", "barrier", "light", "debug",
-        "test_block", "test_instance_block", "spawner", "vault", "lever", "tripwire",
-        "piston", "observer", "dispenser", "dropper", "hopper", "crafter", "furnace", "smoker",
-        "anvil", "crafting_table", "enchanting", "brewing", "beacon", "conduit", "portal", "gateway",
-        "shulker", "chest", "barrel", "bed", "door", "trapdoor", "button", "pressure_plate", "rail",
-        "sign", "banner", "head", "skull", "sapling", "leaves", "flower", "tulip", "orchid",
-        "poppy", "dandelion", "fern", "grass", "vine", "bush", "kelp", "seagrass", "coral",
-        "dead_", "tnt", "cake", "candle", "lantern", "torch", "campfire", "chain", "bars", "pane",
-        "fence", "wall", "stairs", "slab", "carpet", "snow", "ice", "infested_", "moving_",
-        "redstone", "repeater", "comparator", "target", "daylight", "sculk", "calibrated_",
-        "lectern", "loom", "cartography", "fletching", "smithing", "stonecutter", "grindstone",
-        "bell", "cauldron", "composter", "respawn_anchor", "lodestone", "jukebox", "note_block",
-        "bee_", "beehive", "egg", "frogspawn", "amethyst_bud", "amethyst_cluster", "budding_",
-        "pointed_dripstone", "scaffolding", "cobweb", "ladder", "glass", "slime", "honey",
-        "potted_", "farmland", "dirt_path", "mycelium", "podzol", "creaking_heart", "heavy_core",
-        "decorated_pot", "bookshelf", "shelf", "copper_grate", "copper_bulb", "copper_golem",
-        "lightning_rod", "end_rod", "cactus", "sugar_cane", "bamboo", "chorus_", "pumpkin",
-        "melon", "jack_o_lantern", "sponge", "suspicious_", "glazed_terracotta", "ore",
-        "bedrock", "reinforced_deepslate", "fire", "stem", "hyphae", "leaf_litter", "pink_petals",
-        "wildflowers", "lily_pad", "dripleaf", "glow_lichen", "hanging_roots", "spore_blossom",
-        "propagule", "sea_pickle", "wheat", "carrot", "potato", "beetroot", "nether_wart",
-        "berry", "eyeblossom", "azalea", "cocoa", "resin_clump", "pale_hanging_moss",
-        "mushroom", "nether_sprouts", "roots", "fungus", "pitcher", "bubble_column",
+        "command_block",
+        "command",
+        "structure_",
+        "jigsaw",
+        "barrier",
+        "light",
+        "debug",
+        "test_block",
+        "test_instance_block",
+        "spawner",
+        "vault",
+        "lever",
+        "tripwire",
+        "piston",
+        "observer",
+        "dispenser",
+        "dropper",
+        "hopper",
+        "crafter",
+        "furnace",
+        "smoker",
+        "anvil",
+        "crafting_table",
+        "enchanting",
+        "brewing",
+        "beacon",
+        "conduit",
+        "portal",
+        "gateway",
+        "shulker",
+        "chest",
+        "barrel",
+        "bed",
+        "door",
+        "trapdoor",
+        "button",
+        "pressure_plate",
+        "rail",
+        "sign",
+        "banner",
+        "head",
+        "skull",
+        "sapling",
+        "leaves",
+        "flower",
+        "tulip",
+        "orchid",
+        "poppy",
+        "dandelion",
+        "fern",
+        "grass",
+        "vine",
+        "bush",
+        "kelp",
+        "seagrass",
+        "coral",
+        "dead_",
+        "tnt",
+        "cake",
+        "candle",
+        "lantern",
+        "torch",
+        "campfire",
+        "chain",
+        "bars",
+        "pane",
+        "fence",
+        "wall",
+        "stairs",
+        "slab",
+        "carpet",
+        "snow",
+        "ice",
+        "infested_",
+        "moving_",
+        "redstone",
+        "repeater",
+        "comparator",
+        "target",
+        "daylight",
+        "sculk",
+        "calibrated_",
+        "lectern",
+        "loom",
+        "cartography",
+        "fletching",
+        "smithing",
+        "stonecutter",
+        "grindstone",
+        "bell",
+        "cauldron",
+        "composter",
+        "respawn_anchor",
+        "lodestone",
+        "jukebox",
+        "note_block",
+        "bee_",
+        "beehive",
+        "egg",
+        "frogspawn",
+        "amethyst_bud",
+        "amethyst_cluster",
+        "budding_",
+        "pointed_dripstone",
+        "scaffolding",
+        "cobweb",
+        "ladder",
+        "glass",
+        "slime",
+        "honey",
+        "potted_",
+        "farmland",
+        "dirt_path",
+        "mycelium",
+        "podzol",
+        "creaking_heart",
+        "heavy_core",
+        "decorated_pot",
+        "bookshelf",
+        "shelf",
+        "copper_grate",
+        "copper_bulb",
+        "copper_golem",
+        "lightning_rod",
+        "end_rod",
+        "cactus",
+        "sugar_cane",
+        "bamboo",
+        "chorus_",
+        "pumpkin",
+        "melon",
+        "jack_o_lantern",
+        "sponge",
+        "suspicious_",
+        "glazed_terracotta",
+        "ore",
+        "bedrock",
+        "reinforced_deepslate",
+        "fire",
+        "stem",
+        "hyphae",
+        "leaf_litter",
+        "pink_petals",
+        "wildflowers",
+        "lily_pad",
+        "dripleaf",
+        "glow_lichen",
+        "hanging_roots",
+        "spore_blossom",
+        "propagule",
+        "sea_pickle",
+        "wheat",
+        "carrot",
+        "potato",
+        "beetroot",
+        "nether_wart",
+        "berry",
+        "eyeblossom",
+        "azalea",
+        "cocoa",
+        "resin_clump",
+        "pale_hanging_moss",
+        "mushroom",
+        "nether_sprouts",
+        "roots",
+        "fungus",
+        "pitcher",
+        "bubble_column",
     ];
     for sub in BAD_SUBS {
         if short.contains(sub) {
@@ -257,20 +410,24 @@ fn build_gradient_candidates(world: &World, req: &SolveGradientReq) -> Vec<Candi
                 continue;
             }
         } else if req.exclude_gravity
-            && (short.ends_with("_concrete_powder") || short == "sand" || short == "red_sand" || short == "gravel")
+            && (short.ends_with("_concrete_powder")
+                || short == "sand"
+                || short == "red_sand"
+                || short == "gravel")
         {
             continue;
         }
 
         let tile = if use_top { top_tile } else { side_tile };
-        let (rgb, roughness, coverage) = world
-            .palette
-            .sample_tile_pixel_stats(tile)
-            .unwrap_or((
-                [fallback_rgb[0] as f32 / 255.0, fallback_rgb[1] as f32 / 255.0, fallback_rgb[2] as f32 / 255.0],
-                0.12,
-                1.0,
-            ));
+        let (rgb, roughness, coverage) = world.palette.sample_tile_pixel_stats(tile).unwrap_or((
+            [
+                fallback_rgb[0] as f32 / 255.0,
+                fallback_rgb[1] as f32 / 255.0,
+                fallback_rgb[2] as f32 / 255.0,
+            ],
+            0.12,
+            1.0,
+        ));
         if coverage < 0.95 {
             continue; // Skip partial cutout sprites!
         }
@@ -288,7 +445,11 @@ fn build_gradient_candidates(world: &World, req: &SolveGradientReq) -> Vec<Candi
     out
 }
 
-pub fn resolve_stop_lab(world: &World, stop: &str, use_top: bool) -> Result<([f32; 3], [f32; 3]), String> {
+pub fn resolve_stop_lab(
+    world: &World,
+    stop: &str,
+    use_top: bool,
+) -> Result<([f32; 3], [f32; 3]), String> {
     let trimmed = stop.trim();
     if let Some(rgb) = parse_hex_rgb(trimmed) {
         return Ok((rgb, rgb_to_lab(rgb)));
@@ -296,7 +457,8 @@ pub fn resolve_stop_lab(world: &World, stop: &str, use_top: bool) -> Result<([f3
     // Look up live block color from active atlas!
     let short = trimmed.split('[').next().unwrap_or(trimmed).trim();
     let short_no_ns = short.strip_prefix("minecraft:").unwrap_or(short);
-    for (name, side_tile, top_tile, fallback_rgb, _, _, _) in world.palette.catalog_color_entries() {
+    for (name, side_tile, top_tile, fallback_rgb, _, _, _) in world.palette.catalog_color_entries()
+    {
         if name.eq_ignore_ascii_case(short) || name.eq_ignore_ascii_case(short_no_ns) {
             let tile = if use_top { top_tile } else { side_tile };
             let rgb = world
@@ -315,7 +477,10 @@ pub fn resolve_stop_lab(world: &World, stop: &str, use_top: bool) -> Result<([f3
 }
 
 /// Solve the perceptually smoothest N-block CIELAB gradient ramp from 2..=6 Hex or Block stops!
-pub fn solve_color_gradient(world: &World, req: &SolveGradientReq) -> Result<SolveGradientResult, String> {
+pub fn solve_color_gradient(
+    world: &World,
+    req: &SolveGradientReq,
+) -> Result<SolveGradientResult, String> {
     if req.stops.len() < 2 {
         return Err("色号渐变求解至少需要 2 个起止色号或方块名".into());
     }
@@ -339,7 +504,11 @@ pub fn solve_color_gradient(world: &World, req: &SolveGradientReq) -> Result<Sol
     let mut prev_rough: Option<f32> = None;
 
     for i in 0..n_steps {
-        let u = if n_steps <= 1 { 0.0 } else { i as f32 / (n_steps - 1) as f32 };
+        let u = if n_steps <= 1 {
+            0.0
+        } else {
+            i as f32 / (n_steps - 1) as f32
+        };
         let segs = (stop_labs.len() - 1) as f32;
         let scaled = (u * segs).min(segs - 1e-6);
         let seg_i = scaled.floor() as usize;
@@ -363,7 +532,9 @@ pub fn solve_color_gradient(world: &World, req: &SolveGradientReq) -> Result<Sol
             }
             let de = lab_distance(target_lab, c.lab);
             // Slight roughness coherence penalty keeps adjacent blocks visually harmonious like oil paint!
-            let rough_pen = prev_rough.map(|pr| (c.roughness - pr).abs() * 14.0).unwrap_or(0.0);
+            let rough_pen = prev_rough
+                .map(|pr| (c.roughness - pr).abs() * 14.0)
+                .unwrap_or(0.0);
             let score = de + rough_pen;
             if score < best_score {
                 best_score = score;
@@ -452,10 +623,18 @@ pub struct PaintGradientReq {
     #[serde(default = "def_seed")]
     pub seed: u32,
 }
-fn def_paint_mode() -> String { "vertical".to_string() }
-fn def_noise_str() -> f32 { 0.16 }
-fn def_noise_sc() -> f32 { 1.0 }
-fn def_seed() -> u32 { 1001 }
+fn def_paint_mode() -> String {
+    "vertical".to_string()
+}
+fn def_noise_str() -> f32 {
+    0.16
+}
+fn def_noise_sc() -> f32 {
+    1.0
+}
+fn def_seed() -> u32 {
+    1001
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PaintGradientResult {
@@ -468,7 +647,14 @@ pub struct PaintGradientResult {
 
 #[inline]
 fn is_voxel_exposed(w: &World, x: i32, y: i32, z: i32) -> bool {
-    for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+    for (dx, dy, dz) in [
+        (1, 0, 0),
+        (-1, 0, 0),
+        (0, 1, 0),
+        (0, -1, 0),
+        (0, 0, 1),
+        (0, 0, -1),
+    ] {
         let nb = w.get_id(x + dx, y + dy, z + dz);
         if nb == 0 || w.palette.vis(nb).transparent {
             return true;
@@ -522,7 +708,13 @@ fn estimate_baked_ao_openness(w: &World, x: i32, y: i32, z: i32) -> f32 {
                     continue;
                 }
                 // Bias upward hemisphere more strongly so eaves & arches cast deep authentic shadows!
-                let up_bias = if dy > 0 { 1.55 } else if dy == 0 { 1.0 } else { 0.45 };
+                let up_bias = if dy > 0 {
+                    1.55
+                } else if dy == 0 {
+                    1.0
+                } else {
+                    0.45
+                };
                 let wt = up_bias / d2.sqrt();
                 total_w += wt;
                 let nb = w.get_id(x + dx, y + dy, z + dz);
@@ -533,7 +725,11 @@ fn estimate_baked_ao_openness(w: &World, x: i32, y: i32, z: i32) -> f32 {
         }
     }
     // Remap typical exposed surface range (~0.25..0.85) cleanly onto [0..1]
-    let raw = if total_w > 1e-4 { open_w / total_w } else { 0.5 };
+    let raw = if total_w > 1e-4 {
+        open_w / total_w
+    } else {
+        0.5
+    };
     ((raw - 0.22) / 0.62).clamp(0.0, 1.0)
 }
 
@@ -586,10 +782,16 @@ pub fn paint_gradient_region(
     let [x0, y0, z0, x1, y1, z1] = bounds;
     let vol = (x1 - x0 + 1) as i64 * (y1 - y0 + 1) as i64 * (z1 - z0 + 1) as i64;
     if vol <= 0 || vol > 4_000_000 {
-        return Err(format!("渐变区域体积 {} 格超出单次处理上限 (4,000,000 格)", vol));
+        return Err(format!(
+            "渐变区域体积 {} 格超出单次处理上限 (4,000,000 格)",
+            vol
+        ));
     }
 
-    let ramp_ids: Vec<u16> = ramp_names.iter().map(|s| w.palette.get_or_insert(s)).collect();
+    let ramp_ids: Vec<u16> = ramp_names
+        .iter()
+        .map(|s| w.palette.get_or_insert(s))
+        .collect();
     let mode_l = req.mode.trim().to_lowercase();
     let sun_raw = req.sun_dir.unwrap_or([0.55, 0.72, 0.42]);
     let sl = (sun_raw[0] * sun_raw[0] + sun_raw[1] * sun_raw[1] + sun_raw[2] * sun_raw[2])
@@ -618,12 +820,15 @@ pub fn paint_gradient_region(
                     continue;
                 }
                 if let Some(ref mask) = req.mask
-                    && !mask.matches(w, wx, wy, wz, cur) {
-                        continue;
-                    }
+                    && !mask.matches(w, wx, wy, wz, cur)
+                {
+                    continue;
+                }
                 let mut t = match mode_l.as_str() {
                     "radial" => {
-                        let d = (((wx as f32 - cx).powi(2) + (wz as f32 - cz).powi(2)).sqrt() / max_r).clamp(0.0, 1.0);
+                        let d = (((wx as f32 - cx).powi(2) + (wz as f32 - cz).powi(2)).sqrt()
+                            / max_r)
+                            .clamp(0.0, 1.0);
                         1.0 - d // center = bright/end, outer rim = dark/start
                     }
                     "directional_light" | "light" => {
@@ -652,7 +857,14 @@ pub fn paint_gradient_region(
                     t = 1.0 - t;
                 }
                 if n_str > 0.001 {
-                    let nf = (fbm3(wx as f32 * n_sc, wy as f32 * n_sc, wz as f32 * n_sc, req.seed) - 0.5) * 2.0 * n_str;
+                    let nf = (fbm3(
+                        wx as f32 * n_sc,
+                        wy as f32 * n_sc,
+                        wz as f32 * n_sc,
+                        req.seed,
+                    ) - 0.5)
+                        * 2.0
+                        * n_str;
                     t = (t + nf).clamp(0.0, 0.9999);
                 } else {
                     t = t.clamp(0.0, 0.9999);
@@ -722,7 +934,15 @@ pub fn hue_diff_deg(a: f32, b: f32) -> f32 {
 /// Check if a candidate block has a real matching stairs/slab family in MC (not just generic stone/stone_brick fallback).
 fn has_native_stair_slab(world: &World, block: &str) -> bool {
     let short = block.split(':').next_back().unwrap_or(block);
-    if matches!(short, "stone" | "cobblestone" | "stone_bricks" | "mossy_stone_bricks" | "mossy_cobblestone" | "smooth_stone") {
+    if matches!(
+        short,
+        "stone"
+            | "cobblestone"
+            | "stone_bricks"
+            | "mossy_stone_bricks"
+            | "mossy_cobblestone"
+            | "smooth_stone"
+    ) {
         return true;
     }
     let (st, _sl) = world.palette.stair_slab_pair(short);
@@ -737,15 +957,59 @@ fn is_refined_palette_block(block: &str, role: &str) -> bool {
         return false;
     }
     const EXCLUDE_ANY: &[&str] = &[
-        "raw_iron", "raw_gold", "raw_copper", "dripstone_block", "coal_block", "diamond_block",
-        "emerald_block", "lapis_block", "iron_block", "gold_block", "netherite_block",
-        "hay_block", "bone_block", "dried_kelp", "magma_block", "soul_soil", "soul_sand",
-        "netherrack", "sponge", "tnt", "melon", "pumpkin", "note_block", "jukebox",
-        "bookshelf", "sculk", "mushroom_block", "mushroom_stem", "shroomlight", "coral_block",
-        "wart_block", "ochre_froglight", "verdant_froglight", "pearlescent_froglight",
-        "glowstone", "sea_lantern", "end_stone", "purpur_pillar", "obsidian", "crying_obsidian",
-        "clay", "gravel", "dirt", "mud", "moss_block", "rooted_dirt", "coarse_dirt",
-        "snow_block", "powder_snow", "packed_ice", "blue_ice", "ice", "bedrock",
+        "raw_iron",
+        "raw_gold",
+        "raw_copper",
+        "dripstone_block",
+        "coal_block",
+        "diamond_block",
+        "emerald_block",
+        "lapis_block",
+        "iron_block",
+        "gold_block",
+        "netherite_block",
+        "hay_block",
+        "bone_block",
+        "dried_kelp",
+        "magma_block",
+        "soul_soil",
+        "soul_sand",
+        "netherrack",
+        "sponge",
+        "tnt",
+        "melon",
+        "pumpkin",
+        "note_block",
+        "jukebox",
+        "bookshelf",
+        "sculk",
+        "mushroom_block",
+        "mushroom_stem",
+        "shroomlight",
+        "coral_block",
+        "wart_block",
+        "ochre_froglight",
+        "verdant_froglight",
+        "pearlescent_froglight",
+        "glowstone",
+        "sea_lantern",
+        "end_stone",
+        "purpur_pillar",
+        "obsidian",
+        "crying_obsidian",
+        "clay",
+        "gravel",
+        "dirt",
+        "mud",
+        "moss_block",
+        "rooted_dirt",
+        "coarse_dirt",
+        "snow_block",
+        "powder_snow",
+        "packed_ice",
+        "blue_ice",
+        "ice",
+        "bedrock",
     ];
     for ex in EXCLUDE_ANY {
         if short == *ex || short.contains(ex) {
@@ -758,12 +1022,20 @@ fn is_refined_palette_block(block: &str, role: &str) -> bool {
             return false;
         }
     }
-    if short.ends_with("_wool") || short.ends_with("_concrete_powder") || short.contains("_glazed_") {
+    if short.ends_with("_wool") || short.ends_with("_concrete_powder") || short.contains("_glazed_")
+    {
         return false;
     }
     match role {
-        "foundation" | "road" => !short.ends_with("_log") && !short.ends_with("_wood") && !short.ends_with("_planks"),
-        "roof" => !short.ends_with("_log") && !short.ends_with("_wood") && !short.ends_with("_concrete") && !short.ends_with("_terracotta"),
+        "foundation" | "road" => {
+            !short.ends_with("_log") && !short.ends_with("_wood") && !short.ends_with("_planks")
+        }
+        "roof" => {
+            !short.ends_with("_log")
+                && !short.ends_with("_wood")
+                && !short.ends_with("_concrete")
+                && !short.ends_with("_terracotta")
+        }
         "wall" => !short.ends_with("_log") && !short.ends_with("_wood"),
         _ => true,
     }
@@ -774,7 +1046,10 @@ fn is_refined_palette_block(block: &str, role: &str) -> bool {
 /// (`analogous` | `complementary_muted` | `split_complementary` | `earth_tonal`) and solves
 /// perceptually balanced `foundation`, `wall_ramp`, `trim`, `roof_ramp`, `accent`, and `road_ramp`
 /// blocks directly from the live active texture atlas.
-pub fn solve_palette_harmony(world: &World, args: &serde_json::Value) -> Result<serde_json::Value, String> {
+pub fn solve_palette_harmony(
+    world: &World,
+    args: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let anchor = args
         .get("anchor")
         .or_else(|| args.get("seed_block"))
@@ -801,13 +1076,23 @@ pub fn solve_palette_harmony(world: &World, args: &serde_json::Value) -> Result<
         .unwrap_or("darker")
         .trim()
         .to_ascii_lowercase();
-    let exclude_gravity = args.get("exclude_gravity").and_then(|v| v.as_bool()).unwrap_or(true);
-    let include_mods = args.get("include_mods").and_then(|v| v.as_bool()).unwrap_or(true);
+    let exclude_gravity = args
+        .get("exclude_gravity")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let include_mods = args
+        .get("include_mods")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
 
     let (anchor_rgb, anchor_lab) = resolve_stop_lab(world, anchor, false)?;
     let [la, ca, ha] = lab_to_lch(anchor_lab);
     // For near-neutral anchors (C* < 4), give a subtle natural warm/cool reference hue based on lightness
-    let base_h = if ca < 4.0 { if la > 60.0 { 68.0 } else { 225.0 } } else { ha };
+    let base_h = if ca < 4.0 {
+        if la > 60.0 { 68.0 } else { 225.0 }
+    } else {
+        ha
+    };
 
     let cands = build_gradient_candidates(
         world,
@@ -910,14 +1195,26 @@ pub fn solve_palette_harmony(world: &World, args: &serde_json::Value) -> Result<
     let wall_c = (ca * chroma_scale).clamp(2.0, 22.0);
     let mut wall_ramp = Vec::with_capacity(3);
     for &dl in &[-10.0f32, 0.0, 9.0] {
-        let (bn, _, _) = pick_closest([(wall_mid_l + dl).clamp(26.0, 94.0), wall_c, base_h], "wall", false, 26.0, &mut used);
+        let (bn, _, _) = pick_closest(
+            [(wall_mid_l + dl).clamp(26.0, 94.0), wall_c, base_h],
+            "wall",
+            false,
+            26.0,
+            &mut used,
+        );
         wall_ramp.push(bn);
     }
     let wall_primary = wall_ramp[1].clone();
 
     // 2. Foundation (grounded masonry/stone with native stair/slab, low chroma)
     let fnd_l = (wall_mid_l - contrast_span - 8.0).clamp(18.0, 44.0);
-    let (foundation, _, _) = pick_closest([fnd_l, (wall_c * 0.45).clamp(1.0, 12.0), base_h], "foundation", true, 15.0, &mut used);
+    let (foundation, _, _) = pick_closest(
+        [fnd_l, (wall_c * 0.45).clamp(1.0, 12.0), base_h],
+        "foundation",
+        true,
+        15.0,
+        &mut used,
+    );
 
     // 3. Structural trim / pillar (clear tonal separation >= contrast_span from wall, native stair/slab)
     let trim_l = if wall_mid_l >= 56.0 {
@@ -925,7 +1222,17 @@ pub fn solve_palette_harmony(world: &World, args: &serde_json::Value) -> Result<
     } else {
         (wall_mid_l + contrast_span).clamp(64.0, 88.0)
     };
-    let (trim, _, _) = pick_closest([trim_l, (wall_c * 0.75).clamp(2.0, 18.0), (base_h + 8.0) % 360.0], "trim", true, 22.0, &mut used);
+    let (trim, _, _) = pick_closest(
+        [
+            trim_l,
+            (wall_c * 0.75).clamp(2.0, 18.0),
+            (base_h + 8.0) % 360.0,
+        ],
+        "trim",
+        true,
+        22.0,
+        &mut used,
+    );
 
     // 4. Roof ramp (3 cohesive blocks with harmony hue shift, HARD-REQUIRING native stair/slab on primary!)
     let roof_h = (base_h + roof_dh).rem_euclid(360.0);
@@ -950,7 +1257,13 @@ pub fn solve_palette_harmony(world: &World, args: &serde_json::Value) -> Result<
     // 5. Accent (10% focal character block, controlled saturation <= 38)
     let accent_h = (base_h + accent_dh).rem_euclid(360.0);
     let accent_l = if wall_mid_l >= 58.0 { 48.0 } else { 66.0 };
-    let (accent, _, _) = pick_closest([accent_l, (ca * 1.1).clamp(16.0, 34.0), accent_h], "accent", false, 38.0, &mut used);
+    let (accent, _, _) = pick_closest(
+        [accent_l, (ca * 1.1).clamp(16.0, 34.0), accent_h],
+        "accent",
+        false,
+        38.0,
+        &mut used,
+    );
 
     // 6. Grounded neutral road/plaza ramp (3 masonry blocks, low chroma <= 10)
     let mut road_ramp = Vec::with_capacity(3);
@@ -1100,7 +1413,12 @@ mod tests {
         .unwrap();
         assert_eq!(solved.palette.len(), 6);
         let uniq: HashSet<&String> = solved.palette.iter().collect();
-        assert_eq!(uniq.len(), 6, "Expected 6 distinct gradient blocks, got {:?}", solved.palette);
+        assert_eq!(
+            uniq.len(),
+            6,
+            "Expected 6 distinct gradient blocks, got {:?}",
+            solved.palette
+        );
         // Verify monotonically rising lightness from dark indigo to warm cream!
         let l_start = rgb_to_lab([
             solved.stops[0].rgb[0] as f32 / 255.0,
@@ -1112,7 +1430,12 @@ mod tests {
             solved.stops[5].rgb[1] as f32 / 255.0,
             solved.stops[5].rgb[2] as f32 / 255.0,
         ])[0];
-        assert!(l_end > l_start + 30.0, "Expected dark->bright LAB progression: {} -> {}", l_start, l_end);
+        assert!(
+            l_end > l_start + 30.0,
+            "Expected dark->bright LAB progression: {} -> {}",
+            l_start,
+            l_end
+        );
 
         // 2) Build a 7x7x7 stone block & paint with `baked_ao` mode (exposed top crest brighter than recessed base!)
         let st = w.palette.get_or_insert("stone");
@@ -1144,10 +1467,21 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(res.blocks_painted > 150, "Expected exterior shell painted, got {}", res.blocks_painted);
+        assert!(
+            res.blocks_painted > 150,
+            "Expected exterior shell painted, got {}",
+            res.blocks_painted
+        );
         // Interior core (3, 67, 3) MUST remain untouched stone when `only_exposed = true`!
-        assert_eq!(w.get_id(3, 67, 3), st, "only_exposed=true must leave interior core untouched!");
-        assert!(w.undo().is_some(), "Gradient paint must be atomically undoable!");
+        assert_eq!(
+            w.get_id(3, 67, 3),
+            st,
+            "only_exposed=true must leave interior core untouched!"
+        );
+        assert!(
+            w.undo().is_some(),
+            "Gradient paint must be atomically undoable!"
+        );
 
         // 3) Pure CIELAB palette harmony solver (zero hardcoded styles!) + clash auditor
         let harm = solve_palette_harmony(
@@ -1170,13 +1504,21 @@ mod tests {
         clash_map.insert("magenta_concrete".to_string(), 120);
         clash_map.insert("lime_concrete".to_string(), 120);
         let clash_rep = audit_palette_harmony_lab(&w, &clash_map, 360);
-        assert_eq!(clash_rep["harmony_clash"], true, "Expected neon clash flagged: {}", clash_rep);
+        assert_eq!(
+            clash_rep["harmony_clash"], true,
+            "Expected neon clash flagged: {}",
+            clash_rep
+        );
 
         let mut calm_map = HashMap::new();
         calm_map.insert("calcite".to_string(), 180);
         calm_map.insert("deepslate_tiles".to_string(), 120);
         calm_map.insert("spruce_planks".to_string(), 60);
         let calm_rep = audit_palette_harmony_lab(&w, &calm_map, 360);
-        assert_eq!(calm_rep["harmony_clash"], false, "Calm palette must not flag clash: {}", calm_rep);
+        assert_eq!(
+            calm_rep["harmony_clash"], false,
+            "Calm palette must not flag clash: {}",
+            calm_rep
+        );
     }
 }

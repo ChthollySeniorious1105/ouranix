@@ -1,18 +1,18 @@
-use crate::gpu::{gpu_status, RenderSettings};
+use crate::gpu::{RenderSettings, gpu_status};
 use crate::raycast::render_camera_rgba_ex;
 use crate::world::{TxRecord, World};
 use image::{ImageBuffer, Rgba};
+use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use parking_lot::RwLock;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct StudioKeyframe {
@@ -105,19 +105,45 @@ pub struct StudioRenderRequest {
     pub name: Option<String>,
 }
 
-fn default_mode() -> String { "poster".to_string() }
-fn default_quality() -> String { "cinematic".to_string() }
-fn default_tod() -> String { "sunset".to_string() }
-fn default_weather() -> String { "clear".to_string() }
-fn default_fov() -> f32 { 48.0 }
-fn default_elev() -> f32 { 26.0 }
-fn default_dist_scale() -> f32 { 1.0 }
-fn default_one() -> f32 { 1.0 }
-fn default_exposure() -> f32 { 1.08 }
-fn default_bloom() -> f32 { 0.42 }
-fn default_bgm_vol() -> f32 { 0.72 }
-fn default_true() -> bool { true }
-fn default_strategy() -> String { "auto".to_string() }
+fn default_mode() -> String {
+    "poster".to_string()
+}
+fn default_quality() -> String {
+    "cinematic".to_string()
+}
+fn default_tod() -> String {
+    "sunset".to_string()
+}
+fn default_weather() -> String {
+    "clear".to_string()
+}
+fn default_fov() -> f32 {
+    48.0
+}
+fn default_elev() -> f32 {
+    26.0
+}
+fn default_dist_scale() -> f32 {
+    1.0
+}
+fn default_one() -> f32 {
+    1.0
+}
+fn default_exposure() -> f32 {
+    1.08
+}
+fn default_bloom() -> f32 {
+    0.42
+}
+fn default_bgm_vol() -> f32 {
+    0.72
+}
+fn default_true() -> bool {
+    true
+}
+fn default_strategy() -> String {
+    "auto".to_string()
+}
 
 impl Default for StudioRenderRequest {
     fn default() -> Self {
@@ -200,15 +226,30 @@ pub struct StudioCapabilities {
 
 /// Discover `ffmpeg` on PATH or common Windows WinGet / macOS Homebrew install locations.
 pub fn find_ffmpeg() -> Option<PathBuf> {
-    let exe_name = if cfg!(target_os = "windows") { "ffmpeg.exe" } else { "ffmpeg" };
-    if let Ok(out) = Command::new(exe_name).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status()
-        && out.success() {
-            return Some(PathBuf::from(exe_name));
-        }
+    let exe_name = if cfg!(target_os = "windows") {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    };
+    if let Ok(out) = Command::new(exe_name)
+        .arg("-version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        && out.success()
+    {
+        return Some(PathBuf::from(exe_name));
+    }
     let mut candidates: Vec<PathBuf> = Vec::new();
     if cfg!(target_os = "windows") {
         if let Ok(local) = std::env::var("LOCALAPPDATA") {
-            candidates.push(PathBuf::from(&local).join("Microsoft").join("WinGet").join("Links").join("ffmpeg.exe"));
+            candidates.push(
+                PathBuf::from(&local)
+                    .join("Microsoft")
+                    .join("WinGet")
+                    .join("Links")
+                    .join("ffmpeg.exe"),
+            );
         }
         candidates.push(PathBuf::from(r"C:\ffmpeg\bin\ffmpeg.exe"));
         candidates.push(PathBuf::from(r"C:\Program Files\ffmpeg\bin\ffmpeg.exe"));
@@ -222,7 +263,10 @@ pub fn find_ffmpeg() -> Option<PathBuf> {
 
 /// Probe best H.264 encoder supported by this machine's `ffmpeg` + GPU (`h264_nvenc` / `h264_videotoolbox` / `libx264`).
 pub fn detect_best_video_encoder(ffmpeg: &Path) -> &'static str {
-    let Ok(out) = Command::new(ffmpeg).args(["-hide_banner", "-encoders"]).output() else {
+    let Ok(out) = Command::new(ffmpeg)
+        .args(["-hide_banner", "-encoders"])
+        .output()
+    else {
         return "libx264";
     };
     let text = String::from_utf8_lossy(&out.stdout);
@@ -234,9 +278,20 @@ pub fn detect_best_video_encoder(ffmpeg: &Path) -> &'static str {
         // Verify NVENC actually initializes on this driver with a tiny 1-frame null encode (NVENC requires >=145px width!)
         let probe = Command::new(ffmpeg)
             .args([
-                "-hide_banner", "-loglevel", "error",
-                "-f", "lavfi", "-i", "color=c=black:s=256x144:d=0.04",
-                "-frames:v", "1", "-c:v", "h264_nvenc", "-f", "null", "-",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=black:s=256x144:d=0.04",
+                "-frames:v",
+                "1",
+                "-c:v",
+                "h264_nvenc",
+                "-f",
+                "null",
+                "-",
             ])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -268,7 +323,9 @@ pub fn studio_capabilities() -> StudioCapabilities {
         gpu_backend: gs.backend,
         max_resolution: [3840, 2160],
         ffmpeg_available: ff.is_some(),
-        ffmpeg_path: ff.map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
+        ffmpeg_path: ff
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default(),
         video_encoder: enc,
         supported_modes: vec!["poster", "orbit", "timelapse", "keyframe"],
     }
@@ -278,9 +335,19 @@ fn sanitize_stem(raw: &str) -> String {
     let s: String = raw
         .trim()
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
-    if s.is_empty() { "Ouranix_Studio".to_string() } else { s }
+    if s.is_empty() {
+        "Ouranix_Studio".to_string()
+    } else {
+        s
+    }
 }
 
 fn even_dim(v: u32, lo: u32, hi: u32) -> u32 {
@@ -296,7 +363,12 @@ struct FramingRig {
     max_dist: f32,
 }
 
-fn compute_auto_framing(world: &World, fov_deg: f32, distance_scale: f32, aspect: f32) -> Result<FramingRig, String> {
+fn compute_auto_framing(
+    world: &World,
+    fov_deg: f32,
+    distance_scale: f32,
+    aspect: f32,
+) -> Result<FramingRig, String> {
     let b = world
         .info()
         .bounds
@@ -307,15 +379,21 @@ fn compute_auto_framing(world: &World, fov_deg: f32, distance_scale: f32, aspect
     let cx = (b.min_x + b.max_x + 1) as f32 * 0.5;
     let cy = b.min_y as f32 + h * 0.44;
     let cz = (b.min_z + b.max_z + 1) as f32 * 0.5;
-    let radius = ((w * 0.5).powi(2) + (h * 0.5).powi(2) + (d * 0.5).powi(2)).sqrt().max(6.0);
-    let half_fov_tan = (fov_deg.clamp(15.0, 110.0).to_radians() * 0.5).tan().max(0.28);
+    let radius = ((w * 0.5).powi(2) + (h * 0.5).powi(2) + (d * 0.5).powi(2))
+        .sqrt()
+        .max(6.0);
+    let half_fov_tan = (fov_deg.clamp(15.0, 110.0).to_radians() * 0.5)
+        .tan()
+        .max(0.28);
     // In 9:16 portrait mode (aspect < 1.0), horizontal FOV narrows, so widen camera distance moderately so the silhouette fills ~75% of the frame!
     let portrait_boost = if aspect < 0.95 {
         (0.76 / aspect.clamp(0.45, 0.95)).clamp(1.0, 1.28)
     } else {
         1.0
     };
-    let orbit_dist = (radius * 0.86 / half_fov_tan).max(radius * 1.48) * portrait_boost * distance_scale.clamp(0.45, 2.5);
+    let orbit_dist = (radius * 0.86 / half_fov_tan).max(radius * 1.48)
+        * portrait_boost
+        * distance_scale.clamp(0.45, 2.5);
     let max_dist = (orbit_dist + radius * 3.5).clamp(256.0, 8000.0);
     Ok(FramingRig {
         center: [cx, cy, cz],
@@ -337,7 +415,12 @@ fn orbit_camera_pos(rig: &FramingRig, look_at: [f32; 3], yaw_rad: f32, elev_deg:
     ]
 }
 
-fn build_render_settings(req: &StudioRenderRequest, default_ssaa: u32, time_sec: f32, sweep_t: Option<f32>) -> RenderSettings {
+fn build_render_settings(
+    req: &StudioRenderRequest,
+    default_ssaa: u32,
+    time_sec: f32,
+    sweep_t: Option<f32>,
+) -> RenderSettings {
     let q_low = req.quality.trim().to_lowercase();
     let is_vanilla = matches!(q_low.as_str(), "vanilla" | "mc_vanilla" | "classic");
     let cinematic = !is_vanilla && q_low != "standard";
@@ -350,16 +433,48 @@ fn build_render_settings(req: &StudioRenderRequest, default_ssaa: u32, time_sec:
     };
     cfg.ssaa = req.ssaa.unwrap_or(default_ssaa).clamp(1, 2);
     cfg.time_sec = time_sec;
-    cfg.fog_density = if is_vanilla { 0.0 } else { req.fog_density.clamp(0.0, 2.5) };
-    cfg.gi_strength = if is_vanilla { 0.0 } else { req.gi_strength.clamp(0.0, 2.0) };
-    cfg.exposure = if is_vanilla { 1.0 } else { req.exposure.clamp(0.5, 2.0) };
-    cfg.sun_softness = if is_vanilla || !req.soft_shadows { 0.0 } else { 0.044 };
+    cfg.fog_density = if is_vanilla {
+        0.0
+    } else {
+        req.fog_density.clamp(0.0, 2.5)
+    };
+    cfg.gi_strength = if is_vanilla {
+        0.0
+    } else {
+        req.gi_strength.clamp(0.0, 2.0)
+    };
+    cfg.exposure = if is_vanilla {
+        1.0
+    } else {
+        req.exposure.clamp(0.5, 2.0)
+    };
+    cfg.sun_softness = if is_vanilla || !req.soft_shadows {
+        0.0
+    } else {
+        0.044
+    };
     cfg.water_reflections = !is_vanilla && req.water_reflections;
-    cfg.dof_aperture = if is_vanilla { 0.0 } else { req.dof_aperture.clamp(0.0, 1.2) };
+    cfg.dof_aperture = if is_vanilla {
+        0.0
+    } else {
+        req.dof_aperture.clamp(0.0, 1.2)
+    };
     cfg.dof_focus_dist = req.dof_focus_dist.unwrap_or(0.0).max(0.0);
-    cfg.bloom_strength = if is_vanilla { 0.0 } else { req.bloom_strength.clamp(0.0, 2.0) };
-    cfg.weather = if is_vanilla { "clear".to_string() } else { req.weather.clone() };
-    cfg.weather_intensity = if is_vanilla { 0.0 } else { req.weather_intensity.clamp(0.0, 1.8) };
+    cfg.bloom_strength = if is_vanilla {
+        0.0
+    } else {
+        req.bloom_strength.clamp(0.0, 2.0)
+    };
+    cfg.weather = if is_vanilla {
+        "clear".to_string()
+    } else {
+        req.weather.clone()
+    };
+    cfg.weather_intensity = if is_vanilla {
+        0.0
+    } else {
+        req.weather_intensity.clamp(0.0, 1.8)
+    };
 
     if let Some(t) = sweep_t {
         let tod_low = req.time_of_day.trim().to_lowercase();
@@ -433,12 +548,16 @@ fn prepare_timelapse_timeline(
                 .unwrap_or_else(|| "建造步骤".to_string());
 
             // Fast extraction for BlockDeltas; snapshot diff for CompressedSnapshots!
-            let is_deltas = matches!(scratch.redo_stack.last(), Some(TxRecord::BlockDeltas { .. }));
+            let is_deltas = matches!(
+                scratch.redo_stack.last(),
+                Some(TxRecord::BlockDeltas { .. })
+            );
             if is_deltas {
                 let mut changes: Vec<(i32, i32, i32, u16)> = Vec::new();
                 if let Some(TxRecord::BlockDeltas { deltas, .. }) = scratch.redo_stack.last() {
                     // Collapse multiple writes to same (x,y,z) within one tx to final value
-                    let mut final_map: HashMap<(i32, i32, i32), u16> = HashMap::with_capacity(deltas.len());
+                    let mut final_map: HashMap<(i32, i32, i32), u16> =
+                        HashMap::with_capacity(deltas.len());
                     for &(x, y, z, _, new_v) in deltas {
                         final_map.insert((x, y, z), new_v);
                     }
@@ -467,8 +586,12 @@ fn prepare_timelapse_timeline(
                     let bc = before_chunks.get(&ck);
                     let ac = scratch.chunks.get(&ck);
                     let mut sys: HashSet<i32> = HashSet::new();
-                    if let Some(c) = bc { sys.extend(c.sections.keys().copied()); }
-                    if let Some(c) = ac { sys.extend(c.sections.keys().copied()); }
+                    if let Some(c) = bc {
+                        sys.extend(c.sections.keys().copied());
+                    }
+                    if let Some(c) = ac {
+                        sys.extend(c.sections.keys().copied());
+                    }
                     let bx0 = ck.0 * 16;
                     let bz0 = ck.1 * 16;
                     for sy in sys {
@@ -481,7 +604,12 @@ fn prepare_timelapse_timeline(
                                     let old_v = bs.map_or(0, |s| s.get(lx, ly, lz));
                                     let new_v = as_.map_or(0, |s| s.get(lx, ly, lz));
                                     if old_v != new_v {
-                                        changes.push((bx0 + lx as i32, by0 + ly as i32, bz0 + lz as i32, new_v));
+                                        changes.push((
+                                            bx0 + lx as i32,
+                                            by0 + ly as i32,
+                                            bz0 + lz as i32,
+                                            new_v,
+                                        ));
                                     }
                                 }
                             }
@@ -511,7 +639,11 @@ fn prepare_timelapse_timeline(
     }
 
     // Fallback / explicit architectural growth mode ("layer_rise" or "radial_bloom")
-    let strat = if want == "radial_bloom" { "radial_bloom" } else { "layer_rise" };
+    let strat = if want == "radial_bloom" {
+        "radial_bloom"
+    } else {
+        "layer_rise"
+    };
     let total_non_air: usize = scratch.chunks.values().map(|c| c.non_air).sum();
     if strat == "layer_rise" && total_non_air > 600_000 {
         // Mega-world (>600k blocks): zero-reupload GPU clip_y vertical rise sweep!
@@ -526,18 +658,27 @@ fn prepare_timelapse_timeline(
 
     let mut all_blocks: Vec<(i32, i32, i32, u16)> = Vec::with_capacity(total_non_air);
     for (&(ccx, ccz), col) in &scratch.chunks {
-        if col.non_air == 0 { continue; }
+        if col.non_air == 0 {
+            continue;
+        }
         let bx0 = ccx * 16;
         let bz0 = ccz * 16;
         for (&sy, sec) in &col.sections {
-            if sec.non_air == 0 { continue; }
+            if sec.non_air == 0 {
+                continue;
+            }
             let by0 = sy * 16;
             for ly in 0..16 {
                 for lz in 0..16 {
                     for lx in 0..16 {
                         let id = sec.get(lx, ly, lz);
                         if id != 0 {
-                            all_blocks.push((bx0 + lx as i32, by0 + ly as i32, bz0 + lz as i32, id));
+                            all_blocks.push((
+                                bx0 + lx as i32,
+                                by0 + ly as i32,
+                                bz0 + lz as i32,
+                                id,
+                            ));
                         }
                     }
                 }
@@ -604,7 +745,11 @@ fn write_phase_subtitles_ass(
     }
     spans.push((cur_start, frame_step_names.len(), cur_lbl));
 
-    let font = if cfg!(target_os = "macos") { "PingFang SC" } else { "Microsoft YaHei" };
+    let font = if cfg!(target_os = "macos") {
+        "PingFang SC"
+    } else {
+        "Microsoft YaHei"
+    };
     let font_sz = if w < h {
         ((w as f32) * 0.052).round().clamp(30.0, 62.0) as u32
     } else {
@@ -708,10 +853,27 @@ fn spawn_ffmpeg_pipe(spec: &FfmpegPipeSpec<'_>) -> Result<std::process::Child, S
     }
     match encoder {
         "h264_nvenc" => {
-            cmd.args(["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "19", "-b:v", "0"]);
+            cmd.args([
+                "-c:v",
+                "h264_nvenc",
+                "-preset",
+                "p4",
+                "-rc",
+                "vbr",
+                "-cq",
+                "19",
+                "-b:v",
+                "0",
+            ]);
         }
         "h264_videotoolbox" => {
-            let br = if w >= 3000 { "32M" } else if w >= 1800 { "16M" } else { "8M" };
+            let br = if w >= 3000 {
+                "32M"
+            } else if w >= 1800 {
+                "16M"
+            } else {
+                "8M"
+            };
             cmd.args(["-c:v", "h264_videotoolbox", "-b:v", br]);
         }
         "mpeg4" => {
@@ -851,8 +1013,20 @@ impl KeyframeSpline {
         };
 
         let i = seg as isize;
-        let cam = catmull_rom_3(get_cam(i - 1), get_cam(i), get_cam(i + 1), get_cam(i + 2), u);
-        let look = catmull_rom_3(get_look(i - 1), get_look(i), get_look(i + 1), get_look(i + 2), u);
+        let cam = catmull_rom_3(
+            get_cam(i - 1),
+            get_cam(i),
+            get_cam(i + 1),
+            get_cam(i + 2),
+            u,
+        );
+        let look = catmull_rom_3(
+            get_look(i - 1),
+            get_look(i),
+            get_look(i + 1),
+            get_look(i + 2),
+            u,
+        );
         let f0 = self.kfs[seg].fov_deg.unwrap_or(self.default_fov);
         let f1 = self.kfs[seg + 1].fov_deg.unwrap_or(self.default_fov);
         let smooth_u = u * u * (3.0 - 2.0 * u);
@@ -865,7 +1039,10 @@ impl KeyframeSpline {
         let tc = t.clamp(0.0, 1.0);
         // Gentle S-curve blend (65% linear cruise + 35% smoothstep ease)
         let s_target = 0.65 * tc + 0.35 * (tc * tc * (3.0 - 2.0 * tc));
-        let idx = match self.lut_s.binary_search_by(|v| v.partial_cmp(&s_target).unwrap_or(std::cmp::Ordering::Equal)) {
+        let idx = match self.lut_s.binary_search_by(|v| {
+            v.partial_cmp(&s_target)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        }) {
             Ok(i) => i,
             Err(i) => i.saturating_sub(1),
         };
@@ -885,56 +1062,156 @@ impl KeyframeSpline {
 /// Crisp 5x7 ASCII bitmap glyph table for Cinema Corner Watermark Pill (zero font file dependency!).
 fn glyph_5x7(ch: char) -> [u8; 7] {
     match ch.to_ascii_uppercase() {
-        'A' => [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
-        'B' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110],
-        'C' => [0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110],
-        'D' => [0b11100, 0b10010, 0b10001, 0b10001, 0b10001, 0b10010, 0b11100],
-        'E' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111],
-        'F' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000],
-        'G' => [0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110],
-        'H' => [0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
-        'I' => [0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
-        'J' => [0b00111, 0b00010, 0b00010, 0b00010, 0b10010, 0b10010, 0b01100],
-        'K' => [0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001],
-        'L' => [0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111],
-        'M' => [0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001],
-        'N' => [0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001],
-        'O' => [0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
-        'P' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000],
-        'Q' => [0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101],
-        'R' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001],
-        'S' => [0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110],
-        'T' => [0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100],
-        'U' => [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
-        'V' => [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100],
-        'W' => [0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001],
-        'X' => [0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001],
-        'Y' => [0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100],
-        'Z' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111],
-        '0' => [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
-        '1' => [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
-        '2' => [0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111],
-        '3' => [0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110],
-        '4' => [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
-        '5' => [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
-        '6' => [0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110],
-        '7' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
-        '8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
-        '9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110],
-        '.' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100],
-        ',' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00100, 0b00100, 0b01000],
-        ':' => [0b00000, 0b01100, 0b01100, 0b00000, 0b01100, 0b01100, 0b00000],
-        '-' => [0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000],
-        '_' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111],
-        '/' => [0b00001, 0b00010, 0b00010, 0b00100, 0b01000, 0b01000, 0b10000],
-        '|' => [0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100],
-        '+' => [0b00000, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0b00000],
-        '(' => [0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010],
-        ')' => [0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000],
-        '·' | '*' => [0b00000, 0b00000, 0b00100, 0b01110, 0b00100, 0b00000, 0b00000],
-        '#' => [0b01010, 0b11111, 0b01010, 0b01010, 0b11111, 0b01010, 0b00000],
-        '!' => [0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100],
-        '%' => [0b11001, 0b11010, 0b00010, 0b00100, 0b01000, 0b01011, 0b10011],
+        'A' => [
+            0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001,
+        ],
+        'B' => [
+            0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110,
+        ],
+        'C' => [
+            0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110,
+        ],
+        'D' => [
+            0b11100, 0b10010, 0b10001, 0b10001, 0b10001, 0b10010, 0b11100,
+        ],
+        'E' => [
+            0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111,
+        ],
+        'F' => [
+            0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000,
+        ],
+        'G' => [
+            0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110,
+        ],
+        'H' => [
+            0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001,
+        ],
+        'I' => [
+            0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+        ],
+        'J' => [
+            0b00111, 0b00010, 0b00010, 0b00010, 0b10010, 0b10010, 0b01100,
+        ],
+        'K' => [
+            0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001,
+        ],
+        'L' => [
+            0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111,
+        ],
+        'M' => [
+            0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001,
+        ],
+        'N' => [
+            0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001,
+        ],
+        'O' => [
+            0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,
+        ],
+        'P' => [
+            0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000,
+        ],
+        'Q' => [
+            0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101,
+        ],
+        'R' => [
+            0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001,
+        ],
+        'S' => [
+            0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110,
+        ],
+        'T' => [
+            0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100,
+        ],
+        'U' => [
+            0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,
+        ],
+        'V' => [
+            0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100,
+        ],
+        'W' => [
+            0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001,
+        ],
+        'X' => [
+            0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001,
+        ],
+        'Y' => [
+            0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100,
+        ],
+        'Z' => [
+            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111,
+        ],
+        '0' => [
+            0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110,
+        ],
+        '1' => [
+            0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+        ],
+        '2' => [
+            0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111,
+        ],
+        '3' => [
+            0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110,
+        ],
+        '4' => [
+            0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010,
+        ],
+        '5' => [
+            0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110,
+        ],
+        '6' => [
+            0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110,
+        ],
+        '7' => [
+            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000,
+        ],
+        '8' => [
+            0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,
+        ],
+        '9' => [
+            0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110,
+        ],
+        '.' => [
+            0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100,
+        ],
+        ',' => [
+            0b00000, 0b00000, 0b00000, 0b00000, 0b00100, 0b00100, 0b01000,
+        ],
+        ':' => [
+            0b00000, 0b01100, 0b01100, 0b00000, 0b01100, 0b01100, 0b00000,
+        ],
+        '-' => [
+            0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000,
+        ],
+        '_' => [
+            0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111,
+        ],
+        '/' => [
+            0b00001, 0b00010, 0b00010, 0b00100, 0b01000, 0b01000, 0b10000,
+        ],
+        '|' => [
+            0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100,
+        ],
+        '+' => [
+            0b00000, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0b00000,
+        ],
+        '(' => [
+            0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010,
+        ],
+        ')' => [
+            0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000,
+        ],
+        '·' | '*' => [
+            0b00000, 0b00000, 0b00100, 0b01110, 0b00100, 0b00000, 0b00000,
+        ],
+        '#' => [
+            0b01010, 0b11111, 0b01010, 0b01010, 0b11111, 0b01010, 0b00000,
+        ],
+        '!' => [
+            0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100,
+        ],
+        '%' => [
+            0b11001, 0b11010, 0b00010, 0b00100, 0b01000, 0b01011, 0b10011,
+        ],
         _ => [0b00000; 7],
     }
 }
@@ -957,7 +1234,11 @@ pub fn apply_cinema_letterbox(rgba: &mut [u8], w: u32, h: u32) -> u32 {
         let top_row = (y as usize) * row_bytes;
         let bot_row = ((h - 1 - y) as usize) * row_bytes;
         let is_rim = y + 1 == bar_h;
-        let px: [u8; 4] = if is_rim { [28, 34, 48, 255] } else { [4, 6, 10, 255] };
+        let px: [u8; 4] = if is_rim {
+            [28, 34, 48, 255]
+        } else {
+            [4, 6, 10, 255]
+        };
         for x in 0..(w as usize) {
             let ti = top_row + x * 4;
             let bi = bot_row + x * 4;
@@ -982,7 +1263,13 @@ fn stamp_cinema_watermark_ex(rgba: &mut [u8], w: u32, h: u32, text: &str, bottom
     if clean.is_empty() || w < 200 || h < 120 {
         return;
     }
-    let sc: i32 = if w >= 2400 { 3 } else if w >= 1100 { 2 } else { 1 };
+    let sc: i32 = if w >= 2400 {
+        3
+    } else if w >= 1100 {
+        2
+    } else {
+        1
+    };
     let char_adv = 6 * sc;
     let glyph_h = 7 * sc;
     let pad_x = 12 * sc;
@@ -991,7 +1278,13 @@ fn stamp_cinema_watermark_ex(rgba: &mut [u8], w: u32, h: u32, text: &str, bottom
     let text_w = (clean.len() as i32) * char_adv - sc;
     let pill_w = (pad_x * 2 + emblem_w + text_w).min(w as i32 - 20);
     let pill_h = glyph_h + pad_y * 2;
-    let margin = if w >= 2400 { 40 } else if w >= 1100 { 24 } else { 14 };
+    let margin = if w >= 2400 {
+        40
+    } else if w >= 1100 {
+        24
+    } else {
+        14
+    };
     let x0 = (w as i32 - pill_w - margin).max(4);
     let y0 = (h as i32 - pill_h - margin - bottom_pad.max(0)).max(4);
     let x1 = (x0 + pill_w).min(w as i32 - 1);
@@ -1072,7 +1365,15 @@ fn stamp_cinema_watermark_ex(rgba: &mut [u8], w: u32, h: u32, text: &str, bottom
                 if (bits >> (4 - rx)) & 1 != 0 {
                     for sy in 0..sc {
                         for sx in 0..sc {
-                            blend_px(rgba, cx + rx * sc + sx, cy + (ry as i32) * sc + sy, tr, tg, tb, 0.95);
+                            blend_px(
+                                rgba,
+                                cx + rx * sc + sx,
+                                cy + (ry as i32) * sc + sy,
+                                tr,
+                                tg,
+                                tb,
+                                0.95,
+                            );
                         }
                     }
                 }
@@ -1112,8 +1413,12 @@ pub fn execute_studio_render(
         "CPU Rayon Fallback".to_string()
     };
 
-    let req_w_est = req.width.unwrap_or(if mode == "poster" { 3840 } else { 1920 }) as f32;
-    let req_h_est = req.height.unwrap_or(if mode == "poster" { 2160 } else { 1080 }) as f32;
+    let req_w_est = req
+        .width
+        .unwrap_or(if mode == "poster" { 3840 } else { 1920 }) as f32;
+    let req_h_est = req
+        .height
+        .unwrap_or(if mode == "poster" { 2160 } else { 1080 }) as f32;
     let aspect_est = (req_w_est / req_h_est.max(1.0)).clamp(0.45, 3.0);
     let rig = compute_auto_framing(&scratch, req.fov_deg, req.distance_scale, aspect_est)?;
     let look_at = req.look_at.unwrap_or(rig.center);
@@ -1123,7 +1428,11 @@ pub fn execute_studio_render(
         .unwrap_or(0);
     let base_stem = sanitize_stem(req.name.as_deref().unwrap_or(&scratch.name));
     let total_blocks_world = scratch.info().non_air_blocks;
-    let watermark_label = req.watermark_text.as_deref().map(|s| s.trim()).filter(|s| !s.is_empty())
+    let watermark_label = req
+        .watermark_text
+        .as_deref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
         .map(|s| s.to_string())
         .unwrap_or_else(|| {
             let blk_str = if total_blocks_world >= 1_000_000 {
@@ -1147,9 +1456,9 @@ pub fn execute_studio_render(
     if mode == "poster" {
         let w = even_dim(req.width.unwrap_or(3840), 320, 3840);
         let h = even_dim(req.height.unwrap_or(2160), 240, 2160);
-        let cam = req.cam.unwrap_or_else(|| {
-            orbit_camera_pos(&rig, look_at, 0.72, req.elevation_deg)
-        });
+        let cam = req
+            .cam
+            .unwrap_or_else(|| orbit_camera_pos(&rig, look_at, 0.72, req.elevation_deg));
         let poster_sweep = if matches!(
             req.time_of_day.trim().to_lowercase().as_str(),
             "sweep" | "day_to_night" | "dusk_transition" | "day2night"
@@ -1166,7 +1475,10 @@ pub fn execute_studio_render(
             s.width = w;
             s.height = h;
             s.frame_total = 1;
-            s.stage = format!("正在渲染 {}×{} {} 海报 ({}x SSAA)...", w, h, quality, settings.ssaa);
+            s.stage = format!(
+                "正在渲染 {}×{} {} 海报 ({}x SSAA)...",
+                w, h, quality, settings.ssaa
+            );
             s.encoder = "png_lossless".to_string();
         });
 
@@ -1181,7 +1493,15 @@ pub fn execute_studio_render(
 
         let mut rgba = render_camera_rgba_ex(
             &scratch,
-            &crate::raycast::CameraView::new(cam, look_at, req.fov_deg, [w, h], rig.max_dist, &req.time_of_day, None),
+            &crate::raycast::CameraView::new(
+                cam,
+                look_at,
+                req.fov_deg,
+                [w, h],
+                rig.max_dist,
+                &req.time_of_day,
+                None,
+            ),
             &settings,
             Some(&mut progress_cb),
         );
@@ -1261,7 +1581,11 @@ pub fn execute_studio_render(
         update_job(&jobs_store, job_id, |s| {
             s.stage = "正在重建建筑生长事务时间线...".to_string();
         });
-        Some(prepare_timelapse_timeline(&mut scratch, &rig, &req.timelapse_strategy))
+        Some(prepare_timelapse_timeline(
+            &mut scratch,
+            &rig,
+            &req.timelapse_strategy,
+        ))
     } else {
         None
     };
@@ -1279,7 +1603,11 @@ pub fn execute_studio_render(
         (enc.to_string(), fname.clone(), exports_dir.join(&fname))
     } else {
         let fname = format!("{}_{}_frames_{}.zip", base_stem, mode, ts);
-        ("png_zip_fallback".to_string(), fname.clone(), exports_dir.join(&fname))
+        (
+            "png_zip_fallback".to_string(),
+            fname.clone(),
+            exports_dir.join(&fname),
+        )
     };
 
     update_job(&jobs_store, job_id, |s| {
@@ -1291,7 +1619,10 @@ pub fn execute_studio_render(
         s.encoder = encoder_name.clone();
         s.timelapse_strategy = strat_label.clone();
         s.history_steps = hist_steps;
-        s.stage = format!("开始 GPU 渲染 {} 帧 ({}×{} @ {}fps · {})", total_frames, w, h, fps, encoder_name);
+        s.stage = format!(
+            "开始 GPU 渲染 {} 帧 ({}×{} @ {}fps · {})",
+            total_frames, w, h, fps, encoder_name
+        );
     });
 
     // If timelapse uses block-streaming, reset scratch to step 0 and flatten weighted frame schedule!
@@ -1309,7 +1640,11 @@ pub fn execute_studio_render(
             scratch.revision = scratch.revision.wrapping_add(1);
 
             // Compute proportional frame counts per step using sqrt(count) weighting so detail steps stay crisp!
-            let weights: Vec<f64> = tl.steps.iter().map(|(_, v)| (v.len().max(1) as f64).sqrt()).collect();
+            let weights: Vec<f64> = tl
+                .steps
+                .iter()
+                .map(|(_, v)| (v.len().max(1) as f64).sqrt())
+                .collect();
             let sum_w: f64 = weights.iter().sum::<f64>().max(1.0);
             let n_steps = tl.steps.len();
             let mut alloc: Vec<u32> = Vec::with_capacity(n_steps);
@@ -1379,11 +1714,7 @@ pub fn execute_studio_render(
         .filter(|s| !s.is_empty())
         .map(|s| {
             let p = PathBuf::from(s);
-            if p.is_file() {
-                p
-            } else {
-                exports_dir.join(s)
-            }
+            if p.is_file() { p } else { exports_dir.join(s) }
         })
         .filter(|p| p.is_file());
 
@@ -1458,7 +1789,8 @@ pub fn execute_studio_render(
         }
 
         // Camera path: Keyframe Catmull-Rom spline OR seamless 360° Orbit OR ease-in-out Timelapse crane!
-        let (frame_cam, frame_look, frame_fov, sweep_t_val) = if let Some(ref sp) = keyframe_spline {
+        let (frame_cam, frame_look, frame_fov, sweep_t_val) = if let Some(ref sp) = keyframe_spline
+        {
             let (kc, kl, kf) = sp.sample(t);
             (kc, kl, kf, t)
         } else {
@@ -1469,17 +1801,38 @@ pub fn execute_studio_render(
             };
             let yaw = start_yaw + orbit_rad * cam_t;
             let elev = req.elevation_deg + 4.2 * (cam_t * std::f32::consts::TAU).sin();
-            (orbit_camera_pos(&rig, look_at, yaw, elev), look_at, req.fov_deg, cam_t)
+            (
+                orbit_camera_pos(&rig, look_at, yaw, elev),
+                look_at,
+                req.fov_deg,
+                cam_t,
+            )
         };
 
-        let sweep_opt = if is_time_sweep { Some(sweep_t_val) } else { None };
+        let sweep_opt = if is_time_sweep {
+            Some(sweep_t_val)
+        } else {
+            None
+        };
         let settings = build_render_settings(req, default_ssaa, time_sec, sweep_opt);
         // Zero-overhead partial VRAM/palette patch of animated `.png.mcmeta` tiles (water/lava/sea_lantern/mods!)
-        crate::anim_tex::apply_anim_frame_for_render(&mut scratch.palette, time_sec, &mut anim_prev_keys);
+        crate::anim_tex::apply_anim_frame_for_render(
+            &mut scratch.palette,
+            time_sec,
+            &mut anim_prev_keys,
+        );
 
         let mut rgba = render_camera_rgba_ex(
             &scratch,
-            &crate::raycast::CameraView::new(frame_cam, frame_look, frame_fov, [w, h], rig.max_dist, &req.time_of_day, frame_clip_y),
+            &crate::raycast::CameraView::new(
+                frame_cam,
+                frame_look,
+                frame_fov,
+                [w, h],
+                rig.max_dist,
+                &req.time_of_day,
+                frame_clip_y,
+            ),
             &settings,
             None,
         );
@@ -1494,19 +1847,22 @@ pub fn execute_studio_render(
 
         if let Some(ref mut child) = ff_child {
             if let Some(ref mut stdin) = child.stdin
-                && let Err(e) = stdin.write_all(&rgba) {
-                    let _ = child.kill();
-                    return Err(format!("写入 ffmpeg 帧数据失败 (frame {}): {}", fi, e));
-                }
+                && let Err(e) = stdin.write_all(&rgba)
+            {
+                let _ = child.kill();
+                return Err(format!("写入 ffmpeg 帧数据失败 (frame {}): {}", fi, e));
+            }
         } else if let Some(ref mut zw) = zip_writer
             && (fi % zip_stride == 0 || fi + 1 == total_frames)
-                && let Some(img) = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(w, h, rgba) {
-                    let mut pbuf = Cursor::new(Vec::new());
-                    let _ = img.write_to(&mut pbuf, image::ImageFormat::Png);
-                    let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-                    let _ = zw.start_file(format!("frame_{:04}.png", fi), opts);
-                    let _ = zw.write_all(&pbuf.into_inner());
-                }
+            && let Some(img) = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(w, h, rgba)
+        {
+            let mut pbuf = Cursor::new(Vec::new());
+            let _ = img.write_to(&mut pbuf, image::ImageFormat::Png);
+            let opts =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            let _ = zw.start_file(format!("frame_{:04}.png", fi), opts);
+            let _ = zw.write_all(&pbuf.into_inner());
+        }
 
         if fi % 4 == 0 || fi + 1 == total_frames {
             let p = ((fi + 1) as f32 / total_frames as f32 * 0.96).clamp(0.0, 0.96);
@@ -1530,19 +1886,26 @@ pub fn execute_studio_render(
             s.progress = 0.98;
             s.stage = "正在封装 MP4 视频流 (+faststart)...".to_string();
         });
-        let output = child.wait_with_output().map_err(|e| format!("等待 ffmpeg 完成失败: {}", e))?;
+        let output = child
+            .wait_with_output()
+            .map_err(|e| format!("等待 ffmpeg 完成失败: {}", e))?;
         if let Some(ref ap) = temp_ass_path {
             let _ = fs::remove_file(ap);
         }
         if !output.status.success() {
             let stderr_s = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("ffmpeg 编码失败 ({}): {}", output.status, stderr_s.trim()));
+            return Err(format!(
+                "ffmpeg 编码失败 ({}): {}",
+                output.status,
+                stderr_s.trim()
+            ));
         }
     } else if let Some(zw) = zip_writer {
         if let Some(ref ap) = temp_ass_path {
             let _ = fs::remove_file(ap);
         }
-        zw.finish().map_err(|e| format!("完成 ZIP 帧包失败: {}", e))?;
+        zw.finish()
+            .map_err(|e| format!("完成 ZIP 帧包失败: {}", e))?;
     }
 
     let sz_mb = fs::metadata(&out_path)
@@ -1582,9 +1945,15 @@ pub fn execute_studio_render(
 // Universal In-Game Camera Path Exporter (ReplayMod / CineDirector / Vanilla .mcfunction)
 // =============================================================================
 
-fn default_path_duration() -> f32 { 12.0 }
-fn default_path_fps() -> u32 { 30 }
-fn default_path_format() -> String { "all".to_string() }
+fn default_path_duration() -> f32 {
+    12.0
+}
+fn default_path_fps() -> u32 {
+    30
+}
+fn default_path_format() -> String {
+    "all".to_string()
+}
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CameraPathExportRequest {
@@ -1841,12 +2210,19 @@ fn build_cinedirector_json(
     serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_string())
 }
 
-fn build_vanilla_mcfunction(preset_name: &str, spline: &KeyframeSpline, duration_sec: f32) -> String {
+fn build_vanilla_mcfunction(
+    preset_name: &str,
+    spline: &KeyframeSpline,
+    duration_sec: f32,
+) -> String {
     // Pure Vanilla 20 TPS Spectator tick-driven camera spline (works across MC 1.20.1 - 26.3, zero mods!)
     let total_ticks = ((duration_sec * 20.0).round() as usize).clamp(20, 2400);
     let samples = sample_camera_spline(spline, duration_sec, total_ticks);
     let mut out = String::with_capacity(samples.len() * 88 + 512);
-    out.push_str(&format!("# Ouranix In-Game Vanilla Camera Flythrough: {}\n", preset_name));
+    out.push_str(&format!(
+        "# Ouranix In-Game Vanilla Camera Flythrough: {}\n",
+        preset_name
+    ));
     out.push_str(&format!(
         "# Duration: {:.2}s ({} ticks @ 20 TPS) | Compatible: Minecraft Java 1.20.1 - 26.3 (No Mods Required)\n",
         duration_sec,
@@ -1885,7 +2261,9 @@ pub fn export_camera_path(
     } else if let Some(w) = world_opt {
         auto_orbit_keyframes(w, default_fov)?
     } else {
-        return Err("导出游戏内运镜轨道至少需要 2 个关键帧（或提供非空世界自动生成环绕轨道）".to_string());
+        return Err(
+            "导出游戏内运镜轨道至少需要 2 个关键帧（或提供非空世界自动生成环绕轨道）".to_string(),
+        );
     };
     let spline = KeyframeSpline::build(&kfs, default_fov)?;
     let duration_sec = req.duration_sec.clamp(2.0, 120.0);
@@ -1893,7 +2271,9 @@ pub fn export_camera_path(
     let sample_count = ((duration_sec * fps as f32).round() as usize).clamp(12, 3600);
     let samples = sample_camera_spline(&spline, duration_sec, sample_count);
 
-    let world_name = world_opt.map(|w| w.name.as_str()).unwrap_or("Ouranix_Scene");
+    let world_name = world_opt
+        .map(|w| w.name.as_str())
+        .unwrap_or("Ouranix_Scene");
     let stem = sanitize_stem(req.name.as_deref().unwrap_or(world_name));
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1946,7 +2326,8 @@ pub fn export_camera_path(
             let out_path = exports_dir.join(&fname);
             let f = File::create(&out_path).map_err(|e| format!("创建轨道打包 ZIP 失败: {}", e))?;
             let mut zw = ZipWriter::new(f);
-            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            let opts =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
             let f_replay = format!("{}_replaymod_timeline.json", stem);
             let f_cine = format!("{}_cinedirector_spline.json", stem);
             let f_mcf = format!("{}_vanilla_flythrough.mcfunction", stem);
@@ -1957,7 +2338,14 @@ pub fn export_camera_path(
                  1. {} -> Import into ReplayMod Keyframe Repository for Iris/OptiFine shader filming.\n\
                  2. {} -> Catmull-Rom spline + dense samples for CineDirector / CameraUtils / Blender.\n\
                  3. {} -> Zero-mod Vanilla Spectator 20 TPS /tp flythrough (MC 1.20.1 - 26.3).\n",
-                stem, duration_sec, kfs.len(), samples.len(), fps, f_replay, f_cine, f_mcf
+                stem,
+                duration_sec,
+                kfs.len(),
+                samples.len(),
+                fps,
+                f_replay,
+                f_cine,
+                f_mcf
             );
             for (name, content) in [
                 (f_replay.as_str(), replay_json.as_bytes()),
@@ -1970,7 +2358,8 @@ pub fn export_camera_path(
                 zw.write_all(content)
                     .map_err(|e| format!("ZIP 写入内容 {} 失败: {}", name, e))?;
             }
-            zw.finish().map_err(|e| format!("封装轨道 ZIP 失败: {}", e))?;
+            zw.finish()
+                .map_err(|e| format!("封装轨道 ZIP 失败: {}", e))?;
             (
                 fname,
                 vec![f_replay, f_cine, f_mcf, "README.txt".to_string()],
@@ -2054,7 +2443,9 @@ mod tests {
             time_of_day: "sunset".into(),
             ..Default::default()
         };
-        let res_p = execute_studio_render(w.clone_for_studio(false), &tmp, &req_p, "test-poster", None).unwrap();
+        let res_p =
+            execute_studio_render(w.clone_for_studio(false), &tmp, &req_p, "test-poster", None)
+                .unwrap();
         assert_eq!(res_p.status, "done");
         assert!(Path::new(&res_p.path).is_file());
 
@@ -2071,7 +2462,9 @@ mod tests {
             timelapse_strategy: "auto".into(),
             ..Default::default()
         };
-        let res_tl = execute_studio_render(w.clone_for_studio(true), &tmp, &req_tl, "test-tl", None).unwrap();
+        let res_tl =
+            execute_studio_render(w.clone_for_studio(true), &tmp, &req_tl, "test-tl", None)
+                .unwrap();
         assert_eq!(res_tl.status, "done");
         assert_eq!(res_tl.timelapse_strategy, "history");
         assert_eq!(res_tl.history_steps, 3);
@@ -2090,8 +2483,12 @@ mod tests {
             scene.name = "LakesidePavilion".to_string();
             let sb = scene.palette.get_or_insert("stone_bricks");
             let pd = scene.palette.get_or_insert("polished_deepslate");
-            let dt = scene.palette.get_or_insert("deepslate_tile_stairs[facing=north,half=bottom]");
-            let dt_s = scene.palette.get_or_insert("deepslate_tile_stairs[facing=south,half=bottom]");
+            let dt = scene
+                .palette
+                .get_or_insert("deepslate_tile_stairs[facing=north,half=bottom]");
+            let dt_s = scene
+                .palette
+                .get_or_insert("deepslate_tile_stairs[facing=south,half=bottom]");
             let oak = scene.palette.get_or_insert("oak_planks");
             let sp = scene.palette.get_or_insert("spruce_log[axis=y]");
             let water = scene.palette.get_or_insert("water");
@@ -2122,9 +2519,17 @@ mod tests {
             // Step 2: Colonnade pillars & Gothic arches (for Tyndall sunbeams!)
             scene.begin_tx("石柱与连拱廊", false);
             for &(px, pz) in &[
-                (-8, -8), (-4, -8), (0, -8), (4, -8), (8, -8),
-                (-8, 2), (-4, 2), (4, 2), (8, 2),
-                (-8, -3), (8, -3),
+                (-8, -8),
+                (-4, -8),
+                (0, -8),
+                (4, -8),
+                (8, -8),
+                (-8, 2),
+                (-4, 2),
+                (4, 2),
+                (8, 2),
+                (-8, -3),
+                (8, -3),
             ] {
                 for y in 64..=72 {
                     scene.set_id(px, y, pz, if y == 64 || y == 72 { pd } else { sb });
@@ -2168,7 +2573,9 @@ mod tests {
                         scene.set_id(x, y, z_b, dt_s);
                         if step > 0 {
                             for zi in (z_b + 1)..z_f {
-                                if x.abs() == 8 { scene.set_id(x, y, zi, oak); }
+                                if x.abs() == 8 {
+                                    scene.set_id(x, y, zi, oak);
+                                }
                             }
                         }
                     }
@@ -2176,7 +2583,9 @@ mod tests {
             }
             // Two flanking trees for dappled soft shadows!
             for &(tx, tz) in &[(-14, 0), (14, -1)] {
-                for y in 64..=70 { scene.set_id(tx, y, tz, sp); }
+                for y in 64..=70 {
+                    scene.set_id(tx, y, tz, sp);
+                }
                 for dy in 0..=3 {
                     let r = 3 - dy / 2;
                     for dx in -r..=r {
@@ -2192,7 +2601,13 @@ mod tests {
 
             // Step 4: Warm lanterns & glowing hearth (for GI & water reflections!)
             scene.begin_tx("暖光灯笼与氛围照明", false);
-            for &(lx, ly, lz) in &[(-4, 71, 2), (4, 71, 2), (0, 72, -3), (-4, 68, -4), (4, 68, -4)] {
+            for &(lx, ly, lz) in &[
+                (-4, 71, 2),
+                (4, 71, 2),
+                (0, 72, -3),
+                (-4, 68, -4),
+                (4, 68, -4),
+            ] {
                 scene.set_id(lx, ly, lz, lant);
             }
             scene.set_id(0, 65, -3, glow);
@@ -2203,22 +2618,85 @@ mod tests {
             let cam_hero = [18.0, 72.5, 22.0];
             let look_hero = [0.0, 69.5, -2.0];
             // A) Standard Sunset (before)
-            let std_png = crate::raycast::render_camera_png(&scene, &crate::raycast::CameraView::new(cam_hero, look_hero, 48.0, [1280, 720], 400.0, "sunset", None));
+            let std_png = crate::raycast::render_camera_png(
+                &scene,
+                &crate::raycast::CameraView::new(
+                    cam_hero,
+                    look_hero,
+                    48.0,
+                    [1280, 720],
+                    400.0,
+                    "sunset",
+                    None,
+                ),
+            );
             fs::write(vdir.join("01_standard_sunset.png"), &std_png).unwrap();
             // B) Cinematic Sunset (2x SSAA, volumetric god rays, soft shadows, water reflections, warm GI)
             let cin_cfg = RenderSettings::cinematic();
-            let cin_sun = crate::raycast::render_camera_png_ex(&scene, &crate::raycast::CameraView::new(cam_hero, look_hero, 48.0, [1280, 720], 400.0, "sunset", None), &cin_cfg, None);
+            let cin_sun = crate::raycast::render_camera_png_ex(
+                &scene,
+                &crate::raycast::CameraView::new(
+                    cam_hero,
+                    look_hero,
+                    48.0,
+                    [1280, 720],
+                    400.0,
+                    "sunset",
+                    None,
+                ),
+                &cin_cfg,
+                None,
+            );
             fs::write(vdir.join("02_cinematic_sunset.png"), &cin_sun).unwrap();
             // C) Cinematic Bright Day
-            let cin_day = crate::raycast::render_camera_png_ex(&scene, &crate::raycast::CameraView::new(cam_hero, look_hero, 48.0, [1280, 720], 400.0, "day", None), &cin_cfg, None);
+            let cin_day = crate::raycast::render_camera_png_ex(
+                &scene,
+                &crate::raycast::CameraView::new(
+                    cam_hero,
+                    look_hero,
+                    48.0,
+                    [1280, 720],
+                    400.0,
+                    "day",
+                    None,
+                ),
+                &cin_cfg,
+                None,
+            );
             fs::write(vdir.join("03_cinematic_day.png"), &cin_day).unwrap();
             // D) Cinematic Warm Lantern Night (with True Pre-ACES HDR Bloom!)
-            let cin_night = crate::raycast::render_camera_png_ex(&scene, &crate::raycast::CameraView::new(cam_hero, look_hero, 48.0, [1280, 720], 400.0, "night", None), &cin_cfg, None);
+            let cin_night = crate::raycast::render_camera_png_ex(
+                &scene,
+                &crate::raycast::CameraView::new(
+                    cam_hero,
+                    look_hero,
+                    48.0,
+                    [1280, 720],
+                    400.0,
+                    "night",
+                    None,
+                ),
+                &cin_cfg,
+                None,
+            );
             fs::write(vdir.join("04_cinematic_night.png"), &cin_night).unwrap();
             // E) Backlit Tyndall God Rays shot looking across the canal & colonnade toward the low golden sun!
             let mut gr_cfg = RenderSettings::cinematic();
             gr_cfg.fog_density = 1.45;
-            let cin_godrays = crate::raycast::render_camera_png_ex(&scene, &crate::raycast::CameraView::new([-14.0, 67.2, -12.0], [3.0, 69.5, 4.0], 54.0, [1280, 720], 400.0, "sunset", None), &gr_cfg, None);
+            let cin_godrays = crate::raycast::render_camera_png_ex(
+                &scene,
+                &crate::raycast::CameraView::new(
+                    [-14.0, 67.2, -12.0],
+                    [3.0, 69.5, 4.0],
+                    54.0,
+                    [1280, 720],
+                    400.0,
+                    "sunset",
+                    None,
+                ),
+                &gr_cfg,
+                None,
+            );
             fs::write(vdir.join("06_cinematic_godrays.png"), &cin_godrays).unwrap();
             // F) Pro Max Night HDR Bloom (0.85) + Cinema Corner Watermark Pill!
             let wm_req = StudioRenderRequest {
@@ -2235,8 +2713,18 @@ mod tests {
                 name: Some("Lantern_Courtyard".into()),
                 ..Default::default()
             };
-            let wm_res = execute_studio_render(scene.clone_for_studio(false), &vdir, &wm_req, "verify-wm", None).unwrap();
-            let _ = fs::copy(&wm_res.path, vdir.join("07_promax_hdr_bloom_night_watermark.png"));
+            let wm_res = execute_studio_render(
+                scene.clone_for_studio(false),
+                &vdir,
+                &wm_req,
+                "verify-wm",
+                None,
+            )
+            .unwrap();
+            let _ = fs::copy(
+                &wm_res.path,
+                vdir.join("07_promax_hdr_bloom_night_watermark.png"),
+            );
 
             // G) Pro Max Physical Thin-Lens Bokeh DOF (aperture=0.42 focused on pavilion!) + Watermark
             let dof_req = StudioRenderRequest {
@@ -2255,7 +2743,14 @@ mod tests {
                 name: Some("Pavilion_Bokeh".into()),
                 ..Default::default()
             };
-            let dof_res = execute_studio_render(scene.clone_for_studio(false), &vdir, &dof_req, "verify-dof", None).unwrap();
+            let dof_res = execute_studio_render(
+                scene.clone_for_studio(false),
+                &vdir,
+                &dof_req,
+                "verify-dof",
+                None,
+            )
+            .unwrap();
             let _ = fs::copy(&dof_res.path, vdir.join("08_promax_bokeh_dof_sunset.png"));
 
             // H) Pro Max Catmull-Rom 4-Keyframe Fly-Through MP4 (3s @ 60fps = 180 frames)!
@@ -2271,15 +2766,38 @@ mod tests {
                 bloom_strength: 0.55,
                 watermark: true,
                 keyframes: vec![
-                    StudioKeyframe { cam: [18.0, 72.0, 22.0], look_at: [0.0, 68.5, -2.0], fov_deg: Some(48.0) },
-                    StudioKeyframe { cam: [7.0, 68.0, 12.0], look_at: [0.0, 68.2, -2.0], fov_deg: Some(54.0) },
-                    StudioKeyframe { cam: [-9.0, 68.5, 7.0], look_at: [0.0, 69.0, -3.0], fov_deg: Some(52.0) },
-                    StudioKeyframe { cam: [-16.0, 76.0, -14.0], look_at: [0.0, 68.0, 0.0], fov_deg: Some(46.0) },
+                    StudioKeyframe {
+                        cam: [18.0, 72.0, 22.0],
+                        look_at: [0.0, 68.5, -2.0],
+                        fov_deg: Some(48.0),
+                    },
+                    StudioKeyframe {
+                        cam: [7.0, 68.0, 12.0],
+                        look_at: [0.0, 68.2, -2.0],
+                        fov_deg: Some(54.0),
+                    },
+                    StudioKeyframe {
+                        cam: [-9.0, 68.5, 7.0],
+                        look_at: [0.0, 69.0, -3.0],
+                        fov_deg: Some(52.0),
+                    },
+                    StudioKeyframe {
+                        cam: [-16.0, 76.0, -14.0],
+                        look_at: [0.0, 68.0, 0.0],
+                        fov_deg: Some(46.0),
+                    },
                 ],
                 name: Some("Pavilion_Keyframe".into()),
                 ..Default::default()
             };
-            let kf_res = execute_studio_render(scene.clone_for_studio(false), &vdir, &kf_req, "verify-kf", None).unwrap();
+            let kf_res = execute_studio_render(
+                scene.clone_for_studio(false),
+                &vdir,
+                &kf_req,
+                "verify-kf",
+                None,
+            )
+            .unwrap();
             eprintln!("VERIFY STUDIO KEYFRAME MP4: {:?}", kf_res);
 
             // I) Dynamic Weather 1: Rainy Night (sky-exposed wet stone puddle reflections + rain streaks + warm lantern bloom)
@@ -2300,8 +2818,18 @@ mod tests {
                 name: Some("Pavilion_Rain".into()),
                 ..Default::default()
             };
-            let rain_res = execute_studio_render(scene.clone_for_studio(false), &vdir, &rain_req, "verify-rain", None).unwrap();
-            let _ = fs::copy(&rain_res.path, vdir.join("11_weather_rain_puddles_night.png"));
+            let rain_res = execute_studio_render(
+                scene.clone_for_studio(false),
+                &vdir,
+                &rain_req,
+                "verify-rain",
+                None,
+            )
+            .unwrap();
+            let _ = fs::copy(
+                &rain_res.path,
+                vdir.join("11_weather_rain_puddles_night.png"),
+            );
 
             // J) Dynamic Weather 2: Snowy Twilight (sky-exposed frost dusting + drifting bokeh snowflakes)
             let snow_req = StudioRenderRequest {
@@ -2321,7 +2849,14 @@ mod tests {
                 name: Some("Pavilion_Snow".into()),
                 ..Default::default()
             };
-            let snow_res = execute_studio_render(scene.clone_for_studio(false), &vdir, &snow_req, "verify-snow", None).unwrap();
+            let snow_res = execute_studio_render(
+                scene.clone_for_studio(false),
+                &vdir,
+                &snow_req,
+                "verify-snow",
+                None,
+            )
+            .unwrap();
             let _ = fs::copy(&snow_res.path, vdir.join("12_weather_snow_twilight.png"));
 
             // K) Dynamic Weather 3: Summer Night Fireflies (warm pulsing HDR fireflies pre-Bloom!)
@@ -2342,7 +2877,14 @@ mod tests {
                 name: Some("Pavilion_Fireflies".into()),
                 ..Default::default()
             };
-            let ff_res = execute_studio_render(scene.clone_for_studio(false), &vdir, &ff_req, "verify-fireflies", None).unwrap();
+            let ff_res = execute_studio_render(
+                scene.clone_for_studio(false),
+                &vdir,
+                &ff_req,
+                "verify-fireflies",
+                None,
+            )
+            .unwrap();
             let _ = fs::copy(&ff_res.path, vdir.join("13_weather_fireflies_night.png"));
 
             // L) 9:16 Vertical Shorts Timelapse (720x1280) with Chinese ASS Phase Subtitles + Real WAV BGM!
@@ -2367,16 +2909,28 @@ mod tests {
                 name: Some("Pavilion_Vertical_9x16".into()),
                 ..Default::default()
             };
-            let vert_res = execute_studio_render(scene.clone_for_studio(true), &vdir, &vert_req, "verify-vert", None).unwrap();
+            let vert_res = execute_studio_render(
+                scene.clone_for_studio(true),
+                &vdir,
+                &vert_req,
+                "verify-vert",
+                None,
+            )
+            .unwrap();
             eprintln!("VERIFY VERTICAL 9:16 SUBTITLES + BGM MP4: {:?}", vert_res);
             if let Some(ff) = find_ffmpeg() {
                 let _ = Command::new(&ff)
                     .args([
                         "-y",
-                        "-ss", "1.80",
-                        "-i", &vert_res.path,
-                        "-frames:v", "1",
-                        &vdir.join("14_vertical_9x16_subtitles_frame.png").to_string_lossy(),
+                        "-ss",
+                        "1.80",
+                        "-i",
+                        &vert_res.path,
+                        "-frames:v",
+                        "1",
+                        &vdir
+                            .join("14_vertical_9x16_subtitles_frame.png")
+                            .to_string_lossy(),
                     ])
                     .status();
             }
@@ -2458,7 +3012,14 @@ mod tests {
                 weather_intensity: 1.0,
                 ..Default::default()
             };
-            let res = execute_studio_render(w.clone_for_studio(false), &tmp, &req, &format!("w-{}", weather), None).unwrap();
+            let res = execute_studio_render(
+                w.clone_for_studio(false),
+                &tmp,
+                &req,
+                &format!("w-{}", weather),
+                None,
+            )
+            .unwrap();
             assert_eq!(res.status, "done");
             assert!(Path::new(&res.path).is_file());
         }
@@ -2484,7 +3045,9 @@ mod tests {
             watermark: true,
             ..Default::default()
         };
-        let res_v = execute_studio_render(w.clone_for_studio(true), &tmp, &req_v, "v012-vert", None).unwrap();
+        let res_v =
+            execute_studio_render(w.clone_for_studio(true), &tmp, &req_v, "v012-vert", None)
+                .unwrap();
         assert_eq!(res_v.status, "done");
         assert_eq!(res_v.width, 360);
         assert_eq!(res_v.height, 640);
@@ -2495,17 +3058,31 @@ mod tests {
         // If ffprobe is available, verify BOTH 360x640 video AND AAC audio stream exist in the exported MP4!
         if let Ok(out) = Command::new("ffprobe")
             .args([
-                "-v", "error",
-                "-show_entries", "stream=codec_type,codec_name,width,height",
-                "-of", "compact=p=0",
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type,codec_name,width,height",
+                "-of",
+                "compact=p=0",
                 &res_v.path,
             ])
             .output()
-            && out.status.success() {
-                let txt = String::from_utf8_lossy(&out.stdout);
-                assert!(txt.contains("codec_type=video") && txt.contains("width=360") && txt.contains("height=640"), "Missing 9:16 video stream: {}", txt);
-                assert!(txt.contains("codec_type=audio") && txt.contains("codec_name=aac"), "Missing muxed AAC BGM audio stream: {}", txt);
-            }
+            && out.status.success()
+        {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                txt.contains("codec_type=video")
+                    && txt.contains("width=360")
+                    && txt.contains("height=640"),
+                "Missing 9:16 video stream: {}",
+                txt
+            );
+            assert!(
+                txt.contains("codec_type=audio") && txt.contains("codec_name=aac"),
+                "Missing muxed AAC BGM audio stream: {}",
+                txt
+            );
+        }
 
         let _ = fs::remove_dir_all(&tmp);
     }
@@ -2532,9 +3109,21 @@ mod tests {
 
         // 1) Catmull-Rom Spline sanity: endpoints match and midpoint interpolates smoothly!
         let kfs = vec![
-            StudioKeyframe { cam: [12.0, 70.0, 12.0], look_at: [0.0, 65.0, 0.0], fov_deg: Some(46.0) },
-            StudioKeyframe { cam: [0.0, 68.0, 14.0], look_at: [0.0, 65.5, 0.0], fov_deg: Some(52.0) },
-            StudioKeyframe { cam: [-12.0, 71.0, 10.0], look_at: [0.0, 65.0, 0.0], fov_deg: Some(48.0) },
+            StudioKeyframe {
+                cam: [12.0, 70.0, 12.0],
+                look_at: [0.0, 65.0, 0.0],
+                fov_deg: Some(46.0),
+            },
+            StudioKeyframe {
+                cam: [0.0, 68.0, 14.0],
+                look_at: [0.0, 65.5, 0.0],
+                fov_deg: Some(52.0),
+            },
+            StudioKeyframe {
+                cam: [-12.0, 71.0, 10.0],
+                look_at: [0.0, 65.0, 0.0],
+                fov_deg: Some(48.0),
+            },
         ];
         let sp = KeyframeSpline::build(&kfs, 48.0).unwrap();
         let (c0, _, f0) = sp.sample(0.0);
@@ -2558,7 +3147,9 @@ mod tests {
             watermark: true,
             ..Default::default()
         };
-        let poster_res = execute_studio_render(w.clone_for_studio(false), &tmp, &req, "pm-poster", None).unwrap();
+        let poster_res =
+            execute_studio_render(w.clone_for_studio(false), &tmp, &req, "pm-poster", None)
+                .unwrap();
         assert_eq!(poster_res.status, "done");
         assert!(Path::new(&poster_res.path).is_file());
 
@@ -2577,7 +3168,8 @@ mod tests {
             keyframes: kfs,
             ..Default::default()
         };
-        let kf_res = execute_studio_render(w.clone_for_studio(false), &tmp, &kf_req, "pm-kf", None).unwrap();
+        let kf_res =
+            execute_studio_render(w.clone_for_studio(false), &tmp, &kf_req, "pm-kf", None).unwrap();
         assert_eq!(kf_res.status, "done");
         assert_eq!(kf_res.mode, "keyframe");
         assert_eq!(kf_res.frame_total, 30);
@@ -2589,7 +3181,8 @@ mod tests {
     #[test]
     fn test_v141_letterbox_day_to_night_and_camera_path_exports() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-        let tmp = std::env::temp_dir().join(format!("ouranix_test_v141_cam_path_{}", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("ouranix_test_v141_cam_path_{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
@@ -2597,7 +3190,11 @@ mod tests {
         let (w, h) = (320u32, 180u32);
         let mut buf = vec![200u8; (w * h * 4) as usize];
         let bar_h = apply_cinema_letterbox(&mut buf, w, h);
-        assert!((18..=30).contains(&bar_h), "Expected ~22px letterbox bar on 320x180, got {}", bar_h);
+        assert!(
+            (18..=30).contains(&bar_h),
+            "Expected ~22px letterbox bar on 320x180, got {}",
+            bar_h
+        );
         // Top-left matte pixel must be dark black matte; center pixel untouched
         assert_eq!(&buf[0..4], &[4, 6, 10, 255]);
         let mid_idx = (((h / 2) * w + (w / 2)) * 4) as usize;
@@ -2615,15 +3212,32 @@ mod tests {
         let y0 = s0.sun_dir_override.unwrap()[1];
         let ym = sm.sun_dir_override.unwrap()[1];
         let y1 = s1.sun_dir_override.unwrap()[1];
-        assert!(y0 > 0.50 && ym < y0 && y1 < -0.18, "day_to_night must descend smoothly: y0={}, ym={}, y1={}", y0, ym, y1);
+        assert!(
+            y0 > 0.50 && ym < y0 && y1 < -0.18,
+            "day_to_night must descend smoothly: y0={}, ym={}, y1={}",
+            y0,
+            ym,
+            y1
+        );
 
         // 3) Minecraft Java yaw/pitch coordinate convention verification
         let (yaw_s, pitch_h) = cam_look_to_mc_yaw_pitch([0.0, 64.0, 0.0], [0.0, 64.0, 10.0]);
-        assert!(yaw_s.abs() < 0.01 && pitch_h.abs() < 0.01, "+Z should be yaw=0, pitch=0");
+        assert!(
+            yaw_s.abs() < 0.01 && pitch_h.abs() < 0.01,
+            "+Z should be yaw=0, pitch=0"
+        );
         let (yaw_e, _) = cam_look_to_mc_yaw_pitch([0.0, 64.0, 0.0], [10.0, 64.0, 0.0]);
-        assert!((yaw_e + 90.0).abs() < 0.01, "+X should be yaw=-90, got {}", yaw_e);
+        assert!(
+            (yaw_e + 90.0).abs() < 0.01,
+            "+X should be yaw=-90, got {}",
+            yaw_e
+        );
         let (_, pitch_down) = cam_look_to_mc_yaw_pitch([0.0, 74.0, 0.0], [0.0, 64.0, 0.0]);
-        assert!((pitch_down - 90.0).abs() < 0.01, "-Y should be pitch=+90, got {}", pitch_down);
+        assert!(
+            (pitch_down - 90.0).abs() < 0.01,
+            "-Y should be pitch=+90, got {}",
+            pitch_down
+        );
 
         // 4) Export all camera path formats (replaymod, cinedirector, mcfunction, all ZIP) + auto-orbit fallback
         let mut world = World::new(&assets);
@@ -2635,53 +3249,85 @@ mod tests {
             }
         }
         let kfs = vec![
-            StudioKeyframe { cam: [18.0, 76.0, 18.0], look_at: [0.0, 66.0, 0.0], fov_deg: Some(46.0) },
-            StudioKeyframe { cam: [-18.0, 78.0, 16.0], look_at: [0.0, 66.0, 0.0], fov_deg: Some(50.0) },
-            StudioKeyframe { cam: [-16.0, 72.0, -18.0], look_at: [0.0, 66.0, 0.0], fov_deg: Some(48.0) },
+            StudioKeyframe {
+                cam: [18.0, 76.0, 18.0],
+                look_at: [0.0, 66.0, 0.0],
+                fov_deg: Some(46.0),
+            },
+            StudioKeyframe {
+                cam: [-18.0, 78.0, 16.0],
+                look_at: [0.0, 66.0, 0.0],
+                fov_deg: Some(50.0),
+            },
+            StudioKeyframe {
+                cam: [-16.0, 72.0, -18.0],
+                look_at: [0.0, 66.0, 0.0],
+                fov_deg: Some(48.0),
+            },
         ];
 
-        let r_rm = export_camera_path(&CameraPathExportRequest {
-            keyframes: kfs.clone(),
-            duration_sec: 10.0,
-            fps: 30,
-            format: "replaymod".into(),
-            fov_deg: Some(48.0),
-            name: Some("SeleneTest".into()),
-        }, Some(&world), &tmp).unwrap();
+        let r_rm = export_camera_path(
+            &CameraPathExportRequest {
+                keyframes: kfs.clone(),
+                duration_sec: 10.0,
+                fps: 30,
+                format: "replaymod".into(),
+                fov_deg: Some(48.0),
+                name: Some("SeleneTest".into()),
+            },
+            Some(&world),
+            &tmp,
+        )
+        .unwrap();
         let rm_txt = fs::read_to_string(&r_rm.path).unwrap();
         assert!(rm_txt.contains("catmull-rom-spline") && rm_txt.contains("camera:position"));
 
-        let r_cd = export_camera_path(&CameraPathExportRequest {
-            keyframes: kfs.clone(),
-            duration_sec: 6.0,
-            fps: 20,
-            format: "cinedirector".into(),
-            fov_deg: Some(48.0),
-            name: Some("SeleneTest".into()),
-        }, Some(&world), &tmp).unwrap();
+        let r_cd = export_camera_path(
+            &CameraPathExportRequest {
+                keyframes: kfs.clone(),
+                duration_sec: 6.0,
+                fps: 20,
+                format: "cinedirector".into(),
+                fov_deg: Some(48.0),
+                name: Some("SeleneTest".into()),
+            },
+            Some(&world),
+            &tmp,
+        )
+        .unwrap();
         let cd_txt = fs::read_to_string(&r_cd.path).unwrap();
         assert!(cd_txt.contains("ouranix.camera_path.v1") && cd_txt.contains("\"samples\""));
 
-        let r_mcf = export_camera_path(&CameraPathExportRequest {
-            keyframes: kfs,
-            duration_sec: 4.0,
-            fps: 20,
-            format: "mcfunction".into(),
-            fov_deg: Some(48.0),
-            name: Some("SeleneTest".into()),
-        }, Some(&world), &tmp).unwrap();
+        let r_mcf = export_camera_path(
+            &CameraPathExportRequest {
+                keyframes: kfs,
+                duration_sec: 4.0,
+                fps: 20,
+                format: "mcfunction".into(),
+                fov_deg: Some(48.0),
+                name: Some("SeleneTest".into()),
+            },
+            Some(&world),
+            &tmp,
+        )
+        .unwrap();
         let mcf_txt = fs::read_to_string(&r_mcf.path).unwrap();
         assert!(mcf_txt.contains("ouranix_cam=0") && mcf_txt.contains("run tp @s "));
 
         // Auto-orbit fallback with empty keyframes -> full ZIP bundle
-        let r_all = export_camera_path(&CameraPathExportRequest {
-            keyframes: Vec::new(),
-            duration_sec: 8.0,
-            fps: 30,
-            format: "all".into(),
-            fov_deg: None,
-            name: None,
-        }, Some(&world), &tmp).unwrap();
+        let r_all = export_camera_path(
+            &CameraPathExportRequest {
+                keyframes: Vec::new(),
+                duration_sec: 8.0,
+                fps: 30,
+                format: "all".into(),
+                fov_deg: None,
+                name: None,
+            },
+            Some(&world),
+            &tmp,
+        )
+        .unwrap();
         assert!(r_all.filename.ends_with(".zip"));
         assert_eq!(r_all.keyframe_count, 5);
         assert_eq!(r_all.files_included.len(), 4);

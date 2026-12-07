@@ -29,7 +29,9 @@ pub use connector::{build_seam_blend, build_site_connector, build_terrain_grade}
 pub use facade::build_cga_facade;
 pub use massing::{build_macro_massing, build_urban_parcel_fabric};
 pub use roof::build_multi_wing_roof;
-pub use site::{analyze_site_constraints, build_site_grounding, carve_perimeter_drain, check_drainage_bfs};
+pub use site::{
+    analyze_site_constraints, build_site_grounding, carve_perimeter_drain, check_drainage_bfs,
+};
 
 // ============================================================================
 // Shared JSON, PRNG, Terrain & Style Palette Helpers
@@ -44,11 +46,17 @@ pub(super) fn j_str<'a>(v: &'a Value, k: &str, def: &'a str) -> &'a str {
 }
 
 pub(super) fn j_i32(v: &Value, k: &str, def: i32) -> i32 {
-    v.get(k).and_then(|x| x.as_i64()).map(|n| n as i32).unwrap_or(def)
+    v.get(k)
+        .and_then(|x| x.as_i64())
+        .map(|n| n as i32)
+        .unwrap_or(def)
 }
 
 pub(super) fn j_f32(v: &Value, k: &str, def: f32) -> f32 {
-    v.get(k).and_then(|x| x.as_f64()).map(|n| n as f32).unwrap_or(def)
+    v.get(k)
+        .and_then(|x| x.as_f64())
+        .map(|n| n as f32)
+        .unwrap_or(def)
 }
 
 pub(super) fn j_bool(v: &Value, k: &str, def: bool) -> bool {
@@ -83,7 +91,12 @@ impl Rng64 {
 
 /// Natural solid terrain surface Y at (x, z), skipping leaves/logs/flora/snow/air so trees
 /// never distort slope gradients or foundation grounding!
-pub(super) fn terrain_ground_y(world: &World, x: i32, z: i32, max_y_hint: Option<i32>) -> Option<(i32, bool)> {
+pub(super) fn terrain_ground_y(
+    world: &World,
+    x: i32,
+    z: i32,
+    max_y_hint: Option<i32>,
+) -> Option<(i32, bool)> {
     let top = world.surface_y(x, z, max_y_hint);
     if top <= world.min_y_limit {
         return None;
@@ -440,11 +453,21 @@ impl ArchPalette {
         let pal = args.get("palette").unwrap_or(args);
         let ov = |slot: &mut String, keys: &[&str]| {
             for k in keys {
-                if let Some(s) = pal.get(*k).and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                if let Some(s) = pal
+                    .get(*k)
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                {
                     *slot = s.to_string();
                     return;
                 }
-                if let Some(s) = args.get(*k).and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                if let Some(s) = args
+                    .get(*k)
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                {
                     *slot = s.to_string();
                     return;
                 }
@@ -472,21 +495,33 @@ impl ArchPalette {
 }
 
 pub(super) fn stair_for(base: &str, facing: &str, half: &str) -> String {
-    let bare = base.split('[').next().unwrap_or(base).trim_start_matches("minecraft:");
+    let bare = base
+        .split('[')
+        .next()
+        .unwrap_or(base)
+        .trim_start_matches("minecraft:");
     let st = derive_subblock_name(bare, "_stairs")
         .unwrap_or_else(|| Palette::stair_slab_pair_for_base(bare).0.to_string());
     format!("{}[facing={},half={}]", st, facing, half)
 }
 
 pub(super) fn slab_for(base: &str, kind: &str) -> String {
-    let bare = base.split('[').next().unwrap_or(base).trim_start_matches("minecraft:");
+    let bare = base
+        .split('[')
+        .next()
+        .unwrap_or(base)
+        .trim_start_matches("minecraft:");
     let sl = derive_subblock_name(bare, "_slab")
         .unwrap_or_else(|| Palette::stair_slab_pair_for_base(bare).1.to_string());
     format!("{}[type={}]", sl, kind)
 }
 
 pub(super) fn wall_for(base: &str) -> String {
-    let bare = base.split('[').next().unwrap_or(base).trim_start_matches("minecraft:");
+    let bare = base
+        .split('[')
+        .next()
+        .unwrap_or(base)
+        .trim_start_matches("minecraft:");
     if let Some(w) = derive_subblock_name(bare, "_wall") {
         // Guard against invalid vanilla walls
         if !matches!(
@@ -526,7 +561,11 @@ pub(super) fn wall_for(base: &str) -> String {
         "brick_wall".into()
     } else if bare.contains("tuff") {
         "tuff_brick_wall".into()
-    } else if bare.contains("diorite") || bare.contains("quartz") || bare.contains("calcite") || bare.contains("white") {
+    } else if bare.contains("diorite")
+        || bare.contains("quartz")
+        || bare.contains("calcite")
+        || bare.contains("white")
+    {
         "diorite_wall".into()
     } else {
         "stone_brick_wall".into()
@@ -590,4 +629,3 @@ pub(super) fn compass_dir(dx: f64, dz: f64) -> &'static str {
         "NE"
     }
 }
-

@@ -1,5 +1,5 @@
 use crate::mc_version::McVersion;
-use crate::world::{sec_idx, TxRecord, World};
+use crate::world::{TxRecord, World, sec_idx};
 use serde::Serialize;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -7,8 +7,8 @@ use std::fs;
 use std::io::{Cursor, Write};
 use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DatapackExportResult {
@@ -57,7 +57,9 @@ fn adapt_block_cmd(full_spec: &str, ver: McVersion) -> String {
         }
     });
     let props_part = clean_props.as_deref();
-    let (ns, raw) = base_part.split_once(':').unwrap_or(("minecraft", base_part));
+    let (ns, raw) = base_part
+        .split_once(':')
+        .unwrap_or(("minecraft", base_part));
     let raw_cmd = if ns != "minecraft" {
         match props_part {
             Some(p) => format!("{}:{}{}", ns, raw, p),
@@ -139,18 +141,23 @@ fn collect_ordered_placements(
         // Also emit any pre-existing non-air base blocks first (sorted bottom-up)
         let mut base_blocks: Vec<(i32, i32, i32, u16)> = Vec::new();
         for (&(ccx, ccz), col) in &scratch.chunks {
-            if col.non_air == 0 { continue; }
+            if col.non_air == 0 {
+                continue;
+            }
             let bx0 = ccx * 16;
             let bz0 = ccz * 16;
             for (&sy, sec) in &col.sections {
-                if sec.non_air == 0 { continue; }
+                if sec.non_air == 0 {
+                    continue;
+                }
                 let by0 = sy * 16;
                 for ly in 0..16 {
                     for lz in 0..16 {
                         for lx in 0..16 {
                             let id = sec.blocks[sec_idx(lx, ly, lz)];
                             if id != 0 {
-                                let (wx, wy, wz) = (bx0 + lx as i32, by0 + ly as i32, bz0 + lz as i32);
+                                let (wx, wy, wz) =
+                                    (bx0 + lx as i32, by0 + ly as i32, bz0 + lz as i32);
                                 if in_bounds(wx, wy, wz) {
                                     base_blocks.push((wx, wy, wz, id));
                                 }
@@ -164,11 +171,15 @@ fn collect_ordered_placements(
         ordered.extend(base_blocks);
 
         while !scratch.redo_stack.is_empty() {
-            let is_deltas = matches!(scratch.redo_stack.last(), Some(TxRecord::BlockDeltas { .. }));
+            let is_deltas = matches!(
+                scratch.redo_stack.last(),
+                Some(TxRecord::BlockDeltas { .. })
+            );
             let mut step_changes: Vec<(i32, i32, i32, u16)> = Vec::new();
             if is_deltas {
                 if let Some(TxRecord::BlockDeltas { deltas, .. }) = scratch.redo_stack.last() {
-                    let mut final_map: HashMap<(i32, i32, i32), u16> = HashMap::with_capacity(deltas.len());
+                    let mut final_map: HashMap<(i32, i32, i32), u16> =
+                        HashMap::with_capacity(deltas.len());
                     for &(x, y, z, _, new_v) in deltas {
                         if in_bounds(x, y, z) {
                             final_map.insert((x, y, z), new_v);
@@ -186,8 +197,12 @@ fn collect_ordered_placements(
                     let bc = before.get(&ck);
                     let ac = scratch.chunks.get(&ck);
                     let mut sys: HashSet<i32> = HashSet::new();
-                    if let Some(c) = bc { sys.extend(c.sections.keys().copied()); }
-                    if let Some(c) = ac { sys.extend(c.sections.keys().copied()); }
+                    if let Some(c) = bc {
+                        sys.extend(c.sections.keys().copied());
+                    }
+                    if let Some(c) = ac {
+                        sys.extend(c.sections.keys().copied());
+                    }
                     let bx0 = ck.0 * 16;
                     let bz0 = ck.1 * 16;
                     for sy in sys {
@@ -200,7 +215,9 @@ fn collect_ordered_placements(
                                 let wz = bz0 + lz as i32;
                                 for lx in 0..16 {
                                     let wx = bx0 + lx as i32;
-                                    if !in_bounds(wx, wy, wz) { continue; }
+                                    if !in_bounds(wx, wy, wz) {
+                                        continue;
+                                    }
                                     let ov = bs.map_or(0, |s| s.get(lx, ly, lz));
                                     let nv = as_.map_or(0, |s| s.get(lx, ly, lz));
                                     if ov != nv {
@@ -224,23 +241,37 @@ fn collect_ordered_placements(
     // Architectural Layer-Rise or Radial-Bloom ordering
     let mut blocks: Vec<(i32, i32, i32, u16)> = Vec::new();
     for (&(ccx, ccz), col) in &world.chunks {
-        if col.non_air == 0 { continue; }
+        if col.non_air == 0 {
+            continue;
+        }
         let bx0 = ccx * 16;
         let bz0 = ccz * 16;
-        if bx0 + 15 < min_x || bx0 > max_x || bz0 + 15 < min_z || bz0 > max_z { continue; }
+        if bx0 + 15 < min_x || bx0 > max_x || bz0 + 15 < min_z || bz0 > max_z {
+            continue;
+        }
         for (&sy, sec) in &col.sections {
-            if sec.non_air == 0 { continue; }
+            if sec.non_air == 0 {
+                continue;
+            }
             let by0 = sy * 16;
-            if by0 + 15 < min_y || by0 > max_y { continue; }
+            if by0 + 15 < min_y || by0 > max_y {
+                continue;
+            }
             for ly in 0..16 {
                 let wy = by0 + ly as i32;
-                if wy < min_y || wy > max_y { continue; }
+                if wy < min_y || wy > max_y {
+                    continue;
+                }
                 for lz in 0..16 {
                     let wz = bz0 + lz as i32;
-                    if wz < min_z || wz > max_z { continue; }
+                    if wz < min_z || wz > max_z {
+                        continue;
+                    }
                     for lx in 0..16 {
                         let wx = bx0 + lx as i32;
-                        if wx < min_x || wx > max_x { continue; }
+                        if wx < min_x || wx > max_x {
+                            continue;
+                        }
                         let id = sec.blocks[sec_idx(lx, ly, lz)];
                         if id != 0 {
                             blocks.push((wx, wy, wz, id));
@@ -294,13 +325,19 @@ fn emit_rle_commands(
                 break;
             }
         }
-        let blk = id_to_cmd.get(&id).map(|s| s.as_str()).unwrap_or("minecraft:air");
+        let blk = id_to_cmd
+            .get(&id)
+            .map(|s| s.as_str())
+            .unwrap_or("minecraft:air");
         let dx0 = x0 - origin[0];
         let dy0 = y0 - origin[1];
         let dz0 = z0 - origin[2];
         if x1 > x0 {
             let dx1 = x1 - origin[0];
-            cmds.push(format!("fill ~{} ~{} ~{} ~{} ~{} ~{} {}", dx0, dy0, dz0, dx1, dy0, dz0, blk));
+            cmds.push(format!(
+                "fill ~{} ~{} ~{} ~{} ~{} ~{} {}",
+                dx0, dy0, dz0, dx1, dy0, dz0, blk
+            ));
         } else {
             cmds.push(format!("setblock ~{} ~{} ~{} {}", dx0, dy0, dz0, blk));
         }
@@ -371,7 +408,13 @@ pub fn export_build_datapack(
     name: &str,
     opts: &DatapackExportOpts<'_>,
 ) -> Result<DatapackExportResult, String> {
-    let DatapackExportOpts { mc_version, blocks_per_tick, order, sound_fx, bounds } = *opts;
+    let DatapackExportOpts {
+        mc_version,
+        blocks_per_tick,
+        order,
+        sound_fx,
+        bounds,
+    } = *opts;
     let t0 = Instant::now();
     fs::create_dir_all(exports_dir).map_err(|e| format!("创建导出目录失败: {}", e))?;
 
@@ -414,7 +457,12 @@ pub fn export_build_datapack(
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
     // 1) pack.mcmeta (includes min_format / max_format for MC 1.21.11 & 26.3!)
-    let desc = format!("Ouranix Pro Auto-Build: {} ({} blocks, MC {})", stem, total_blocks, mc_version.as_str());
+    let desc = format!(
+        "Ouranix Pro Auto-Build: {} ({} blocks, MC {})",
+        stem,
+        total_blocks,
+        mc_version.as_str()
+    );
     let pack_mcmeta = if pf >= 88 {
         json!({
             "pack": {
@@ -434,8 +482,12 @@ pub fn export_build_datapack(
     };
     zw.start_file("pack.mcmeta", opts)
         .map_err(|e| format!("写入 pack.mcmeta 失败: {}", e))?;
-    zw.write_all(serde_json::to_string_pretty(&pack_mcmeta).unwrap().as_bytes())
-        .map_err(|e| format!("写入 pack.mcmeta 内容失败: {}", e))?;
+    zw.write_all(
+        serde_json::to_string_pretty(&pack_mcmeta)
+            .unwrap()
+            .as_bytes(),
+    )
+    .map_err(|e| format!("写入 pack.mcmeta 内容失败: {}", e))?;
 
     // 2) Minecraft function tags (load.json & tick.json)
     zw.start_file(format!("{}/load.json", tag_dir), opts)
@@ -525,7 +577,8 @@ execute if score #state ouranix_run matches 1 if score #state ouranix_turbo matc
     // Turbo step runs 12 batches per tick so massive 100k+ builds finish in ~2-4 seconds without hitting maxCommandChainLength!
     let mut turbo_fn = String::new();
     for _ in 0..12 {
-        turbo_fn.push_str("execute if score #state ouranix_run matches 1 run function ouranix:step\n");
+        turbo_fn
+            .push_str("execute if score #state ouranix_run matches 1 run function ouranix:step\n");
     }
     zw.start_file(format!("{}/step_turbo.mcfunction", fn_dir), opts)
         .map_err(|e| format!("写入 step_turbo.mcfunction 失败: {}", e))?;
@@ -709,35 +762,83 @@ mod tests {
         w.commit_tx();
 
         // 1) Export for MC 26.3 -> singular `function/` dir, pack_format=121, authentic poplar_planks!
-        let r26 = export_build_datapack(&w, &tmp, "CastleGate", &DatapackExportOpts { mc_version: McVersion::V26_3, blocks_per_tick: 16, order: "auto", sound_fx: true, bounds: None }).unwrap();
+        let r26 = export_build_datapack(
+            &w,
+            &tmp,
+            "CastleGate",
+            &DatapackExportOpts {
+                mc_version: McVersion::V26_3,
+                blocks_per_tick: 16,
+                order: "auto",
+                sound_fx: true,
+                bounds: None,
+            },
+        )
+        .unwrap();
         assert_eq!(r26.pack_format, 121);
         assert_eq!(r26.function_dir, "data/ouranix/function");
         assert_eq!(r26.order_used, "history");
-        assert!(r26.total_commands < r26.total_blocks, "X-axis RLE /fill should compress commands!");
+        assert!(
+            r26.total_commands < r26.total_blocks,
+            "X-axis RLE /fill should compress commands!"
+        );
 
         let f26 = fs::File::open(&r26.path).unwrap();
         let mut z26 = zip::ZipArchive::new(f26).unwrap();
         let mut meta26 = String::new();
-        z26.by_name("pack.mcmeta").unwrap().read_to_string(&mut meta26).unwrap();
-        assert!(meta26.contains("\"pack_format\": 121") && meta26.contains("\"min_format\": 121"));
-        assert!(z26.by_name("data/minecraft/tags/function/tick.json").is_ok());
-        assert!(z26.by_name("data/ouranix/function/build_start.mcfunction").is_ok());
-        let mut last_b = String::new();
-        z26.by_name(&format!("data/ouranix/function/b_{:04}.mcfunction", r26.total_batches - 1))
+        z26.by_name("pack.mcmeta")
             .unwrap()
-            .read_to_string(&mut last_b)
+            .read_to_string(&mut meta26)
             .unwrap();
-        assert!(last_b.contains("minecraft:poplar_planks"), "26.3 datapack must preserve poplar_planks");
+        assert!(meta26.contains("\"pack_format\": 121") && meta26.contains("\"min_format\": 121"));
+        assert!(
+            z26.by_name("data/minecraft/tags/function/tick.json")
+                .is_ok()
+        );
+        assert!(
+            z26.by_name("data/ouranix/function/build_start.mcfunction")
+                .is_ok()
+        );
+        let mut last_b = String::new();
+        z26.by_name(&format!(
+            "data/ouranix/function/b_{:04}.mcfunction",
+            r26.total_batches - 1
+        ))
+        .unwrap()
+        .read_to_string(&mut last_b)
+        .unwrap();
+        assert!(
+            last_b.contains("minecraft:poplar_planks"),
+            "26.3 datapack must preserve poplar_planks"
+        );
         assert!(last_b.contains("fill ~"), "Expected RLE fill compression");
 
         // 2) Export SAME world downgraded to MC 1.20.1 -> plural `functions/` dir, pack_format=15, poplar_planks downgraded!
-        let r20 = export_build_datapack(&w, &tmp, "CastleGate", &DatapackExportOpts { mc_version: McVersion::V1_20_1, blocks_per_tick: 32, order: "layer_rise", sound_fx: false, bounds: None }).unwrap();
+        let r20 = export_build_datapack(
+            &w,
+            &tmp,
+            "CastleGate",
+            &DatapackExportOpts {
+                mc_version: McVersion::V1_20_1,
+                blocks_per_tick: 32,
+                order: "layer_rise",
+                sound_fx: false,
+                bounds: None,
+            },
+        )
+        .unwrap();
         assert_eq!(r20.pack_format, 15);
         assert_eq!(r20.function_dir, "data/ouranix/functions");
         let f20 = fs::File::open(&r20.path).unwrap();
         let mut z20 = zip::ZipArchive::new(f20).unwrap();
-        assert!(z20.by_name("data/minecraft/tags/functions/tick.json").is_ok());
-        assert!(z20.by_name("data/ouranix/functions/build_start.mcfunction").is_ok());
+        assert!(
+            z20.by_name("data/minecraft/tags/functions/tick.json")
+                .is_ok()
+        );
+        assert!(
+            z20.by_name("data/ouranix/functions/build_start.mcfunction")
+                .is_ok()
+        );
         let mut all_b20 = String::new();
         for bi in 0..r20.total_batches {
             z20.by_name(&format!("data/ouranix/functions/b_{:04}.mcfunction", bi))
@@ -745,21 +846,53 @@ mod tests {
                 .read_to_string(&mut all_b20)
                 .unwrap();
         }
-        assert!(!all_b20.contains("poplar_planks"), "1.20.1 datapack must substitute 26.3 blocks!");
-        assert!(all_b20.contains("birch_planks"), "poplar_planks should downgrade cleanly to birch_planks");
+        assert!(
+            !all_b20.contains("poplar_planks"),
+            "1.20.1 datapack must substitute 26.3 blocks!"
+        );
+        assert!(
+            all_b20.contains("birch_planks"),
+            "poplar_planks should downgrade cleanly to birch_planks"
+        );
 
         // 3) Adversarial newline & Windows-reserved-name injection in build name and modded block spec!
         let evil_blk = w.palette.get_or_insert("evilmod:brick\nop @a");
         w.set_id(0, 66, 0, evil_blk);
-        let r_evil = export_build_datapack(&w, &tmp, "CON\"}\nop @a", &DatapackExportOpts { mc_version: McVersion::V1_21_11, blocks_per_tick: 32, order: "layer_rise", sound_fx: false, bounds: None }).unwrap();
+        let r_evil = export_build_datapack(
+            &w,
+            &tmp,
+            "CON\"}\nop @a",
+            &DatapackExportOpts {
+                mc_version: McVersion::V1_21_11,
+                blocks_per_tick: 32,
+                order: "layer_rise",
+                sound_fx: false,
+                bounds: None,
+            },
+        )
+        .unwrap();
         let f_evil = fs::File::open(&r_evil.path).unwrap();
         let mut z_evil = zip::ZipArchive::new(f_evil).unwrap();
         let mut load_txt = String::new();
-        z_evil.by_name("data/ouranix/function/load.mcfunction").unwrap().read_to_string(&mut load_txt).unwrap();
-        assert!(!load_txt.lines().any(|l| l.trim() == "op @a"), "Newline command injection leaked into load.mcfunction!");
+        z_evil
+            .by_name("data/ouranix/function/load.mcfunction")
+            .unwrap()
+            .read_to_string(&mut load_txt)
+            .unwrap();
+        assert!(
+            !load_txt.lines().any(|l| l.trim() == "op @a"),
+            "Newline command injection leaked into load.mcfunction!"
+        );
         let mut b0_txt = String::new();
-        z_evil.by_name("data/ouranix/function/b_0000.mcfunction").unwrap().read_to_string(&mut b0_txt).unwrap();
-        assert!(!b0_txt.lines().any(|l| l.trim() == "op @a"), "Newline command injection leaked into batch mcfunction!");
+        z_evil
+            .by_name("data/ouranix/function/b_0000.mcfunction")
+            .unwrap()
+            .read_to_string(&mut b0_txt)
+            .unwrap();
+        assert!(
+            !b0_txt.lines().any(|l| l.trim() == "op @a"),
+            "Newline command injection leaked into batch mcfunction!"
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }

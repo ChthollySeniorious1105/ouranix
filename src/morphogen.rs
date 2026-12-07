@@ -9,10 +9,12 @@
 //!   fallback actions (`switch_grounding`, `open_drain`, etc.) mutate `World` only when explicitly executed.
 
 use crate::color_gradient::rgb_to_lab;
-use crate::macro_arch::{analyze_site_constraints, build_site_grounding, carve_perimeter_drain, check_drainage_bfs};
+use crate::macro_arch::{
+    analyze_site_constraints, build_site_grounding, carve_perimeter_drain, check_drainage_bfs,
+};
 use crate::world::World;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashSet;
 
 // ============================================================================
@@ -376,7 +378,12 @@ pub fn prototype_catalog_json() -> Value {
 }
 
 /// Find best-matching prototype in the 16-prototype pure-geometry dictionary for a given spec/query.
-pub fn match_prototype(function: &str, region: &str, construction: &str, roof_pitch_deg: f32) -> &'static PrototypeGeometry {
+pub fn match_prototype(
+    function: &str,
+    region: &str,
+    construction: &str,
+    roof_pitch_deg: f32,
+) -> &'static PrototypeGeometry {
     let mut best = &PROTOTYPE_GEOMETRY_DICT[0];
     let mut best_score = -1000.0f32;
     for p in PROTOTYPE_GEOMETRY_DICT {
@@ -412,16 +419,48 @@ pub struct BuildError {
 }
 
 const VALID_FUNCTIONS: &[&str] = &[
-    "dwelling", "bathhouse", "shrine", "storage", "workshop", "tavern",
-    "gatehouse", "watchtower", "bridge", "market", "school", "tomb",
+    "dwelling",
+    "bathhouse",
+    "shrine",
+    "storage",
+    "workshop",
+    "tavern",
+    "gatehouse",
+    "watchtower",
+    "bridge",
+    "market",
+    "school",
+    "tomb",
 ];
-const VALID_ERAS: &[&str] = &["primitive", "premodern", "early_modern", "modern", "contemporary"];
-const VALID_REGIONS: &[&str] = &["east_asian", "mediterranean", "northern_europe", "desert", "tropical", "alpine"];
+const VALID_ERAS: &[&str] = &[
+    "primitive",
+    "premodern",
+    "early_modern",
+    "modern",
+    "contemporary",
+];
+const VALID_REGIONS: &[&str] = &[
+    "east_asian",
+    "mediterranean",
+    "northern_europe",
+    "desert",
+    "tropical",
+    "alpine",
+];
 const VALID_CONSTRUCTIONS: &[&str] = &["timber", "stone", "brick", "rammed_earth", "mixed"];
 const VALID_COLOR_TEMPS: &[&str] = &["cool", "neutral", "warm"];
 const VALID_ROUGHNESS: &[&str] = &["clean", "weathered", "ruined"];
 const VALID_BIOMES: &[&str] = &[
-    "plains", "forest", "taiga", "desert", "savanna", "jungle", "mountains", "swamp", "badlands", "snowy",
+    "plains",
+    "forest",
+    "taiga",
+    "desert",
+    "savanna",
+    "jungle",
+    "mountains",
+    "swamp",
+    "badlands",
+    "snowy",
 ];
 const VALID_SLOPE_SHAPES: &[&str] = &["concave", "straight", "convex"];
 const VALID_WINDS: &[&str] = &["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -474,42 +513,79 @@ fn spec_err(path: &str, msg: impl Into<String>, hint: impl Into<String>) -> Buil
     }
 }
 
-fn req_enum(obj: &Value, key: &str, base_path: &str, allowed: &[&str], errs: &mut Vec<BuildError>) -> String {
+fn req_enum(
+    obj: &Value,
+    key: &str,
+    base_path: &str,
+    allowed: &[&str],
+    errs: &mut Vec<BuildError>,
+) -> String {
     let p = format!("{}/{}", base_path, key);
     match obj.get(key) {
         None => {
-            errs.push(spec_err(base_path, format!("'{}' is a required property", key), format!("Allowed values: {:?}", allowed)));
+            errs.push(spec_err(
+                base_path,
+                format!("'{}' is a required property", key),
+                format!("Allowed values: {:?}", allowed),
+            ));
             String::new()
         }
         Some(v) => match v.as_str() {
             Some(s) if allowed.contains(&s) => s.to_string(),
             Some(s) => {
-                errs.push(spec_err(&p, format!("'{}' is not one of {:?}", s, allowed), format!("Use one of {:?}", allowed)));
+                errs.push(spec_err(
+                    &p,
+                    format!("'{}' is not one of {:?}", s, allowed),
+                    format!("Use one of {:?}", allowed),
+                ));
                 String::new()
             }
             None => {
-                errs.push(spec_err(&p, "Expected string enum", format!("Allowed values: {:?}", allowed)));
+                errs.push(spec_err(
+                    &p,
+                    "Expected string enum",
+                    format!("Allowed values: {:?}", allowed),
+                ));
                 String::new()
             }
         },
     }
 }
 
-fn req_num(obj: &Value, key: &str, base_path: &str, lo: f64, hi: f64, errs: &mut Vec<BuildError>) -> f32 {
+fn req_num(
+    obj: &Value,
+    key: &str,
+    base_path: &str,
+    lo: f64,
+    hi: f64,
+    errs: &mut Vec<BuildError>,
+) -> f32 {
     let p = format!("{}/{}", base_path, key);
     match obj.get(key) {
         None => {
-            errs.push(spec_err(base_path, format!("'{}' is a required property", key), format!("Provide a number in [{}..={}]", lo, hi)));
+            errs.push(spec_err(
+                base_path,
+                format!("'{}' is a required property", key),
+                format!("Provide a number in [{}..={}]", lo, hi),
+            ));
             0.0
         }
         Some(v) => match v.as_f64() {
             Some(x) if x >= lo && x <= hi => x as f32,
             Some(x) => {
-                errs.push(spec_err(&p, format!("{} is out of bounds [{}..={}]", x, lo, hi), format!("Clamp to [{}..={}]", lo, hi)));
+                errs.push(spec_err(
+                    &p,
+                    format!("{} is out of bounds [{}..={}]", x, lo, hi),
+                    format!("Clamp to [{}..={}]", lo, hi),
+                ));
                 0.0
             }
             None => {
-                errs.push(spec_err(&p, "Expected numeric value", format!("Provide a number in [{}..={}]", lo, hi)));
+                errs.push(spec_err(
+                    &p,
+                    "Expected numeric value",
+                    format!("Provide a number in [{}..={}]", lo, hi),
+                ));
                 0.0
             }
         },
@@ -520,25 +596,45 @@ fn req_num(obj: &Value, key: &str, base_path: &str, lo: f64, hi: f64, errs: &mut
 pub fn validate_building_spec(spec: &Value) -> Result<ValidatedSpec, Vec<BuildError>> {
     let mut errs: Vec<BuildError> = Vec::new();
     if !spec.is_object() {
-        return Err(vec![spec_err("", "BuildingSpec must be a JSON object", "Pass a valid BuildingSpec JSON object")]);
+        return Err(vec![spec_err(
+            "",
+            "BuildingSpec must be a JSON object",
+            "Pass a valid BuildingSpec JSON object",
+        )]);
     }
 
     // 1. spec_version == "1.0"
     match spec.get("spec_version").and_then(|v| v.as_str()) {
         Some("1.0") => {}
-        Some(other) => errs.push(spec_err("/spec_version", format!("'{}' does not match const '1.0'", other), "Set spec_version to \"1.0\"")),
-        None => errs.push(spec_err("", "'spec_version' is a required property", "Set spec_version to \"1.0\"")),
+        Some(other) => errs.push(spec_err(
+            "/spec_version",
+            format!("'{}' does not match const '1.0'", other),
+            "Set spec_version to \"1.0\"",
+        )),
+        None => errs.push(spec_err(
+            "",
+            "'spec_version' is a required property",
+            "Set spec_version to \"1.0\"",
+        )),
     }
 
     // 2. seed >= 0
     let seed = match spec.get("seed").and_then(|v| v.as_i64()) {
         Some(s) if s >= 0 => s as u64,
         Some(s) => {
-            errs.push(spec_err("/seed", format!("{} is less than minimum 0", s), "Provide non-negative integer seed"));
+            errs.push(spec_err(
+                "/seed",
+                format!("{} is less than minimum 0", s),
+                "Provide non-negative integer seed",
+            ));
             0
         }
         None => {
-            errs.push(spec_err("", "'seed' is a required property", "Provide deterministic integer seed >= 0"));
+            errs.push(spec_err(
+                "",
+                "'seed' is a required property",
+                "Provide deterministic integer seed >= 0",
+            ));
             0
         }
     };
@@ -554,67 +650,128 @@ pub fn validate_building_spec(spec: &Value) -> Result<ValidatedSpec, Vec<BuildEr
     // 3. function array (1..=4 unique valid enums)
     let mut functions = Vec::new();
     match spec.get("function").and_then(|v| v.as_array()) {
-        None => errs.push(spec_err("", "'function' is a required property", format!("Provide 1..4 of {:?}", VALID_FUNCTIONS))),
+        None => errs.push(spec_err(
+            "",
+            "'function' is a required property",
+            format!("Provide 1..4 of {:?}", VALID_FUNCTIONS),
+        )),
         Some(arr) => {
             if arr.is_empty() || arr.len() > 4 {
-                errs.push(spec_err("/function", format!("function length {} must be in 1..=4", arr.len()), "Provide 1..4 unique FunctionType entries"));
+                errs.push(spec_err(
+                    "/function",
+                    format!("function length {} must be in 1..=4", arr.len()),
+                    "Provide 1..4 unique FunctionType entries",
+                ));
             }
             let mut seen = HashSet::new();
             for (i, item) in arr.iter().enumerate() {
                 match item.as_str() {
                     Some(s) if VALID_FUNCTIONS.contains(&s) => {
                         if !seen.insert(s) {
-                            errs.push(spec_err(&format!("/function/{}", i), format!("duplicate function '{}'", s), "function items must be unique"));
+                            errs.push(spec_err(
+                                &format!("/function/{}", i),
+                                format!("duplicate function '{}'", s),
+                                "function items must be unique",
+                            ));
                         } else {
                             functions.push(s.to_string());
                         }
                     }
-                    Some(s) => errs.push(spec_err(&format!("/function/{}", i), format!("'{}' is not one of {:?}", s, VALID_FUNCTIONS), "Use a registered §5.2 FunctionType enum")),
-                    None => errs.push(spec_err(&format!("/function/{}", i), "Expected string FunctionType", "Use a registered FunctionType enum")),
+                    Some(s) => errs.push(spec_err(
+                        &format!("/function/{}", i),
+                        format!("'{}' is not one of {:?}", s, VALID_FUNCTIONS),
+                        "Use a registered §5.2 FunctionType enum",
+                    )),
+                    None => errs.push(spec_err(
+                        &format!("/function/{}", i),
+                        "Expected string FunctionType",
+                        "Use a registered FunctionType enum",
+                    )),
                 }
             }
         }
     }
 
     // 4. style_vec (6 semantic + 4 mandatory pure-geometry signifiers!)
-    let (mut era, mut region, mut construction, mut color_temperature, mut roughness) =
-        (String::new(), String::new(), String::new(), String::new(), String::new());
-    let (mut ornament_density, mut h_w, mut w_d, mut eave_depth_ratio, mut roof_pitch_deg, mut opening_density) =
-        (0.45f32, 0.7f32, 1.5f32, 0.25f32, 30.0f32, 0.25f32);
+    let (mut era, mut region, mut construction, mut color_temperature, mut roughness) = (
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+    );
+    let (
+        mut ornament_density,
+        mut h_w,
+        mut w_d,
+        mut eave_depth_ratio,
+        mut roof_pitch_deg,
+        mut opening_density,
+    ) = (0.45f32, 0.7f32, 1.5f32, 0.25f32, 30.0f32, 0.25f32);
     if let Some(sv) = spec.get("style_vec").filter(|v| v.is_object()) {
         era = req_enum(sv, "era", "/style_vec", VALID_ERAS, &mut errs);
         region = req_enum(sv, "region", "/style_vec", VALID_REGIONS, &mut errs);
-        construction = req_enum(sv, "construction", "/style_vec", VALID_CONSTRUCTIONS, &mut errs);
+        construction = req_enum(
+            sv,
+            "construction",
+            "/style_vec",
+            VALID_CONSTRUCTIONS,
+            &mut errs,
+        );
         ornament_density = req_num(sv, "ornament_density", "/style_vec", 0.0, 1.0, &mut errs);
-        color_temperature = req_enum(sv, "color_temperature", "/style_vec", VALID_COLOR_TEMPS, &mut errs);
+        color_temperature = req_enum(
+            sv,
+            "color_temperature",
+            "/style_vec",
+            VALID_COLOR_TEMPS,
+            &mut errs,
+        );
         roughness = req_enum(sv, "roughness", "/style_vec", VALID_ROUGHNESS, &mut errs);
         if let Some(mr) = sv.get("mass_ratio").filter(|v| v.is_object()) {
             h_w = req_num(mr, "h_w", "/style_vec/mass_ratio", 0.3, 6.0, &mut errs);
             w_d = req_num(mr, "w_d", "/style_vec/mass_ratio", 0.3, 6.0, &mut errs);
         } else {
-            errs.push(spec_err("/style_vec", "'mass_ratio' is a required property", "Provide {\"h_w\": 0.3..6, \"w_d\": 0.3..6} (Risk 1 pure geometry)"));
+            errs.push(spec_err(
+                "/style_vec",
+                "'mass_ratio' is a required property",
+                "Provide {\"h_w\": 0.3..6, \"w_d\": 0.3..6} (Risk 1 pure geometry)",
+            ));
         }
         eave_depth_ratio = req_num(sv, "eave_depth_ratio", "/style_vec", 0.0, 0.6, &mut errs);
         roof_pitch_deg = req_num(sv, "roof_pitch_deg", "/style_vec", 0.0, 70.0, &mut errs);
         opening_density = req_num(sv, "opening_density", "/style_vec", 0.0, 0.9, &mut errs);
     } else {
-        errs.push(spec_err("", "'style_vec' is a required property", "Provide 10-field StyleVector (6 semantic + 4 mandatory pure-geometry dims)"));
+        errs.push(spec_err(
+            "",
+            "'style_vec' is a required property",
+            "Provide 10-field StyleVector (6 semantic + 4 mandatory pure-geometry dims)",
+        ));
     }
 
     // 5. scale
-    let (mut footprint_m2, mut floors, mut max_height_blocks, mut modules) = (256.0f32, 2i32, 24i32, None);
+    let (mut footprint_m2, mut floors, mut max_height_blocks, mut modules) =
+        (256.0f32, 2i32, 24i32, None);
     if let Some(sc) = spec.get("scale").filter(|v| v.is_object()) {
         footprint_m2 = req_num(sc, "footprint_m2", "/scale", 9.0, 20000.0, &mut errs);
         floors = req_num(sc, "floors", "/scale", 1.0, 12.0, &mut errs).round() as i32;
-        max_height_blocks = req_num(sc, "max_height_blocks", "/scale", 4.0, 120.0, &mut errs).round() as i32;
+        max_height_blocks =
+            req_num(sc, "max_height_blocks", "/scale", 4.0, 120.0, &mut errs).round() as i32;
         if let Some(m) = sc.get("modules") {
             match m.as_i64() {
                 Some(v) if (1..=40).contains(&v) => modules = Some(v as i32),
-                _ => errs.push(spec_err("/scale/modules", "modules must be integer in 1..=40", "Provide 1..=40")),
+                _ => errs.push(spec_err(
+                    "/scale/modules",
+                    "modules must be integer in 1..=40",
+                    "Provide 1..=40",
+                )),
             }
         }
     } else {
-        errs.push(spec_err("", "'scale' is a required property", "Provide footprint_m2, floors, max_height_blocks"));
+        errs.push(spec_err(
+            "",
+            "'scale' is a required property",
+            "Provide footprint_m2, floors, max_height_blocks",
+        ));
     }
 
     // 6. site
@@ -627,9 +784,14 @@ pub fn validate_building_spec(spec: &Value) -> Result<ValidatedSpec, Vec<BuildEr
         slope_pct = req_num(st, "slope_pct", "/site", 0.0, 100.0, &mut errs);
         slope_shape = req_enum(st, "slope_shape", "/site", VALID_SLOPE_SHAPES, &mut errs);
         if let Some(w) = st.get("prevailing_wind").and_then(|v| v.as_str())
-            && !VALID_WINDS.contains(&w) {
-                errs.push(spec_err("/site/prevailing_wind", format!("'{}' is not one of {:?}", w, VALID_WINDS), "Use compass N/NE/E/SE/S/SW/W/NW"));
-            }
+            && !VALID_WINDS.contains(&w)
+        {
+            errs.push(spec_err(
+                "/site/prevailing_wind",
+                format!("'{}' is not one of {:?}", w, VALID_WINDS),
+                "Use compass N/NE/E/SE/S/SW/W/NW",
+            ));
+        }
         if let Some(ov) = st.get("terrain_overrides").filter(|v| v.is_object()) {
             if let Some(kv) = ov.get("keep_volume").and_then(|v| v.as_bool()) {
                 keep_volume = kv;
@@ -638,43 +800,82 @@ pub fn validate_building_spec(spec: &Value) -> Result<ValidatedSpec, Vec<BuildEr
                 if (0..=20).contains(&mc) {
                     max_cut_blocks = mc as i32;
                 } else {
-                    errs.push(spec_err("/site/terrain_overrides/max_cut_blocks", format!("{} out of 0..=20", mc), "Clamp max_cut_blocks to 0..=20"));
+                    errs.push(spec_err(
+                        "/site/terrain_overrides/max_cut_blocks",
+                        format!("{} out of 0..=20", mc),
+                        "Clamp max_cut_blocks to 0..=20",
+                    ));
                 }
             }
         }
     } else {
-        errs.push(spec_err("", "'site' is a required property", "Provide biome, slope_pct (0..=100), slope_shape"));
+        errs.push(spec_err(
+            "",
+            "'site' is a required property",
+            "Provide biome, slope_pct (0..=100), slope_shape",
+        ));
     }
 
     // 7. perception_targets
-    let (mut recognition_target, mut aesthetic_target, mut habitability_target) = (0.80f32, 0.80f32, 0.70f32);
+    let (mut recognition_target, mut aesthetic_target, mut habitability_target) =
+        (0.80f32, 0.80f32, 0.70f32);
     let (mut closure_target, mut occlusion_target) = (0.20f32, 0.30f32);
     if let Some(pt) = spec.get("perception_targets").filter(|v| v.is_object()) {
-        recognition_target = req_num(pt, "recognition_equivalence", "/perception_targets", 0.0, 1.0, &mut errs);
-        aesthetic_target = req_num(pt, "aesthetic_transcendence", "/perception_targets", 0.0, 1.0, &mut errs);
+        recognition_target = req_num(
+            pt,
+            "recognition_equivalence",
+            "/perception_targets",
+            0.0,
+            1.0,
+            &mut errs,
+        );
+        aesthetic_target = req_num(
+            pt,
+            "aesthetic_transcendence",
+            "/perception_targets",
+            0.0,
+            1.0,
+            &mut errs,
+        );
         if let Some(h) = pt.get("habitability").and_then(|v| v.as_f64()) {
             if (0.0..=1.0).contains(&h) {
                 habitability_target = h as f32;
             } else {
-                errs.push(spec_err("/perception_targets/habitability", "habitability out of 0..=1", "Use 0.0..=1.0"));
+                errs.push(spec_err(
+                    "/perception_targets/habitability",
+                    "habitability out of 0..=1",
+                    "Use 0.0..=1.0",
+                ));
             }
         }
         if let Some(c) = pt.get("closure_ratio_target").and_then(|v| v.as_f64()) {
             if (0.0..=0.5).contains(&c) {
                 closure_target = c as f32;
             } else {
-                errs.push(spec_err("/perception_targets/closure_ratio_target", "closure_ratio_target out of 0..=0.5", "Recommended 0.15..=0.25 (§6.3)"));
+                errs.push(spec_err(
+                    "/perception_targets/closure_ratio_target",
+                    "closure_ratio_target out of 0..=0.5",
+                    "Recommended 0.15..=0.25 (§6.3)",
+                ));
             }
         }
         if let Some(o) = pt.get("occlusion_ratio_target").and_then(|v| v.as_f64()) {
             if (0.0..=0.8).contains(&o) {
                 occlusion_target = o as f32;
             } else {
-                errs.push(spec_err("/perception_targets/occlusion_ratio_target", "occlusion_ratio_target out of 0..=0.8", "Recommended 0.20..=0.50 with open sightline (§6.3)"));
+                errs.push(spec_err(
+                    "/perception_targets/occlusion_ratio_target",
+                    "occlusion_ratio_target out of 0..=0.8",
+                    "Recommended 0.20..=0.50 with open sightline (§6.3)",
+                ));
             }
         }
     } else {
-        errs.push(spec_err("", "'perception_targets' is a required property", "Provide recognition_equivalence and aesthetic_transcendence"));
+        errs.push(spec_err(
+            "",
+            "'perception_targets' is a required property",
+            "Provide recognition_equivalence and aesthetic_transcendence",
+        ));
     }
 
     // 8. constraints
@@ -682,7 +883,11 @@ pub fn validate_building_spec(spec: &Value) -> Result<ValidatedSpec, Vec<BuildEr
     if let Some(cs) = spec.get("constraints").filter(|v| v.is_object()) {
         match cs.get("vanilla_materials_only").and_then(|v| v.as_bool()) {
             Some(b) => vanilla_only = b,
-            None => errs.push(spec_err("/constraints", "'vanilla_materials_only' is a required property", "Set boolean true/false")),
+            None => errs.push(spec_err(
+                "/constraints",
+                "'vanilla_materials_only' is a required property",
+                "Set boolean true/false",
+            )),
         }
         if let Some(nr) = cs.get("no_redstone").and_then(|v| v.as_bool()) {
             no_redstone = nr;
@@ -691,19 +896,39 @@ pub fn validate_building_spec(spec: &Value) -> Result<ValidatedSpec, Vec<BuildEr
             if (100..=2_000_000).contains(&mb) {
                 max_blocks = mb as usize;
             } else {
-                errs.push(spec_err("/constraints/max_blocks", "max_blocks out of 100..=2000000", "Provide integer in 100..=2000000"));
+                errs.push(spec_err(
+                    "/constraints/max_blocks",
+                    "max_blocks out of 100..=2000000",
+                    "Provide integer in 100..=2000000",
+                ));
             }
         }
     } else {
-        errs.push(spec_err("", "'constraints' is a required property", "Provide constraints.vanilla_materials_only"));
+        errs.push(spec_err(
+            "",
+            "'constraints' is a required property",
+            "Provide constraints.vanilla_materials_only",
+        ));
     }
 
     // 9. optional_modules (optical_refinement strictly defaults to false per Risk 3!)
     let om = spec.get("optional_modules").filter(|v| v.is_object());
-    let optical_refinement = om.and_then(|m| m.get("optical_refinement")).and_then(|v| v.as_bool()).unwrap_or(false);
-    let settlement_layout = om.and_then(|m| m.get("settlement_layout")).and_then(|v| v.as_bool()).unwrap_or(false);
-    let interior = om.and_then(|m| m.get("interior")).and_then(|v| v.as_bool()).unwrap_or(false);
-    let ruin_mode = om.and_then(|m| m.get("ruin_mode")).and_then(|v| v.as_bool()).unwrap_or(false);
+    let optical_refinement = om
+        .and_then(|m| m.get("optical_refinement"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let settlement_layout = om
+        .and_then(|m| m.get("settlement_layout"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let interior = om
+        .and_then(|m| m.get("interior"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let ruin_mode = om
+        .and_then(|m| m.get("ruin_mode"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
 
     if !errs.is_empty() {
         return Err(errs);
@@ -759,14 +984,36 @@ pub fn validate_building_spec(spec: &Value) -> Result<ValidatedSpec, Vec<BuildEr
 fn is_terrain_or_foliage_base(b: &str) -> (bool, bool) {
     let is_ter = matches!(
         b,
-        "grass_block" | "dirt" | "coarse_dirt" | "podzol" | "rooted_dirt"
-            | "sand" | "red_sand" | "gravel" | "stone" | "deepslate" | "bedrock" | "water" | "snow" | "snow_block"
+        "grass_block"
+            | "dirt"
+            | "coarse_dirt"
+            | "podzol"
+            | "rooted_dirt"
+            | "sand"
+            | "red_sand"
+            | "gravel"
+            | "stone"
+            | "deepslate"
+            | "bedrock"
+            | "water"
+            | "snow"
+            | "snow_block"
     );
     let is_fol = b.ends_with("_leaves")
         || matches!(
             b,
-            "vine" | "moss_block" | "moss_carpet" | "azalea" | "flowering_azalea"
-                | "oak_log" | "spruce_log" | "birch_log" | "cherry_log" | "short_grass" | "tall_grass" | "fern"
+            "vine"
+                | "moss_block"
+                | "moss_carpet"
+                | "azalea"
+                | "flowering_azalea"
+                | "oak_log"
+                | "spruce_log"
+                | "birch_log"
+                | "cherry_log"
+                | "short_grass"
+                | "tall_grass"
+                | "fern"
         );
     (is_ter, is_fol)
 }
@@ -882,13 +1129,20 @@ fn mask_iou(a: &[bool; 256], b: &[bool; 256]) -> f32 {
             uni += 1;
         }
     }
-    if uni == 0 { 0.0 } else { inter as f32 / uni as f32 }
+    if uni == 0 {
+        0.0
+    } else {
+        inter as f32 / uni as f32
+    }
 }
 
 /// Comprehensive Morphogen Chapter 6 & 8 Perception Auditor (`ouranix_inspect_region(mode="audit_perception")`).
 pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, String> {
     let [qx0, qy0, qz0, qx1, qy1, qz1] = crate::text_vision::resolve_query_bounds(world, args)?;
-    let auto_fix = args.get("auto_fix").and_then(|v| v.as_bool()).unwrap_or(false);
+    let auto_fix = args
+        .get("auto_fix")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     let target_proto_id = args.get("prototype").and_then(|v| v.as_str()).unwrap_or("");
 
     // 1. Tighten architectural bounding box (excluding pure terrain/ground) + gather scale anchors & CIELAB colors
@@ -912,7 +1166,13 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
     let mut seat_cnt = 0usize;
 
     let span_xz = (qx1 - qx0 + 1).max(qz1 - qz0 + 1);
-    let stride = if span_xz > 180 { 3 } else if span_xz > 96 { 2 } else { 1 };
+    let stride = if span_xz > 180 {
+        3
+    } else if span_xz > 96 {
+        2
+    } else {
+        1
+    };
 
     let mut z = qz0;
     while z <= qz1 {
@@ -952,7 +1212,11 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
                 } else if b.ends_with("_stairs") {
                     stair_cnt += 1;
                     seat_cnt += 1;
-                } else if b.ends_with("_fence") || b.ends_with("_wall") || b == "iron_bars" || b.ends_with("copper_bars") {
+                } else if b.ends_with("_fence")
+                    || b.ends_with("_wall")
+                    || b == "iron_bars"
+                    || b.ends_with("copper_bars")
+                {
                     railing_cnt += 1;
                 } else if b.ends_with("_bed") {
                     bed_cnt += 1;
@@ -989,10 +1253,14 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
 
     for ry in 0..h {
         let wy = ay0 + ry;
-        let gy = ((ry as f32 / (h.max(1) as f32)) * 16.0).floor().clamp(0.0, 15.0) as usize;
+        let gy = ((ry as f32 / (h.max(1) as f32)) * 16.0)
+            .floor()
+            .clamp(0.0, 15.0) as usize;
         for rx in 0..w {
             let wx = ax0 + rx;
-            let gx = ((rx as f32 / (w.max(1) as f32)) * 16.0).floor().clamp(0.0, 15.0) as usize;
+            let gx = ((rx as f32 / (w.max(1) as f32)) * 16.0)
+                .floor()
+                .clamp(0.0, 15.0) as usize;
 
             // Check if architectural block exists along depth at (wx, wy)
             let mut has_arch_here = false;
@@ -1010,7 +1278,12 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
                 }
                 has_arch_here = true;
                 front_z = wz;
-                if b.contains("glass") || b.ends_with("_fence") || b.ends_with("_bars") || b.ends_with("_trapdoor") || b.ends_with("_door") {
+                if b.contains("glass")
+                    || b.ends_with("_fence")
+                    || b.ends_with("_bars")
+                    || b.ends_with("_trapdoor")
+                    || b.ends_with("_door")
+                {
                     is_window_or_opening = true;
                 }
                 break;
@@ -1029,9 +1302,20 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
                     if fid != 0 {
                         let fb = world.palette.vis(fid).base_name.as_str();
                         let (ft, ff) = is_terrain_or_foliage_base(fb);
-                        if ff || ft || fb.ends_with("_wall") || fb.ends_with("_fence") || fb.ends_with("_slab") {
+                        if ff
+                            || ft
+                            || fb.ends_with("_wall")
+                            || fb.ends_with("_fence")
+                            || fb.ends_with("_slab")
+                        {
                             occluded_by_fg = true;
-                            if !ff && !fb.ends_with("_fence") && !fb.ends_with("_slab") && wy >= eye_y0 && wy <= eye_y1 && dist <= 5 {
+                            if !ff
+                                && !fb.ends_with("_fence")
+                                && !fb.ends_with("_slab")
+                                && wy >= eye_y0
+                                && wy <= eye_y1
+                                && dist <= 5
+                            {
                                 solid_wall_blocked = true;
                             }
                             break;
@@ -1061,7 +1345,8 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
 
             // Closure gap measurement: openings / semi-open voids / skyline cutouts inside bounding hull
             total_env_cells += 1;
-            let in_primary_center = rx >= w / 4 && rx <= (w * 3) / 4 && ry >= 1 && ry <= (h * 2) / 3;
+            let in_primary_center =
+                rx >= w / 4 && rx <= (w * 3) / 4 && ry >= 1 && ry <= (h * 2) / 3;
             if in_primary_center {
                 primary_center_total += 1;
                 if !has_arch_here {
@@ -1113,7 +1398,9 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
     let mut door_xy_set: HashSet<(i32, i32)> = HashSet::new();
     for &(dx, dy, dz) in &door_cells {
         if door_xy_set.insert((dx, dz)) {
-            let has_neighbor_v = door_cells.iter().any(|&(ox, oy, oz)| ox == dx && oz == dz && (oy - dy).abs() == 1);
+            let has_neighbor_v = door_cells
+                .iter()
+                .any(|&(ox, oy, oz)| ox == dx && oz == dz && (oy - dy).abs() == 1);
             if !has_neighbor_v {
                 abnormal_doors += 1;
             }
@@ -1154,9 +1441,27 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
                 let id = w_mut.palette.get_or_insert(&c);
                 w_mut.set_id(x, y, z, id);
             };
-            set_b(world, mx, ay0 + 1, mz, "spruce_door[facing=south,half=lower]");
-            set_b(world, mx, ay0 + 2, mz, "spruce_door[facing=south,half=upper]");
-            set_b(world, mx, ay0, mz + 1, "stone_brick_stairs[facing=north,half=bottom]");
+            set_b(
+                world,
+                mx,
+                ay0 + 1,
+                mz,
+                "spruce_door[facing=south,half=lower]",
+            );
+            set_b(
+                world,
+                mx,
+                ay0 + 2,
+                mz,
+                "spruce_door[facing=south,half=upper]",
+            );
+            set_b(
+                world,
+                mx,
+                ay0,
+                mz + 1,
+                "stone_brick_stairs[facing=north,half=bottom]",
+            );
             set_b(world, mx - 1, ay0 + 1, mz + 1, "spruce_fence");
             set_b(world, mx + 1, ay0 + 1, mz + 1, "spruce_fence");
             scale_anchors_ok = true;
@@ -1192,7 +1497,8 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
     let iou_score = (best_iou / 0.65).clamp(0.0, 1.0);
     let fg_score = (delta_e / 18.0).clamp(0.0, 1.0);
     let primary_intact = (1.0 - (primary_center_gap_pct - 0.35).max(0.0) * 1.5).clamp(0.0, 1.0);
-    let g2_recognition = ((iou_score * 0.48 + fg_score * 0.27 + primary_intact * 0.25) * 100.0).round() / 100.0;
+    let g2_recognition =
+        ((iou_score * 0.48 + fg_score * 0.27 + primary_intact * 0.25) * 100.0).round() / 100.0;
 
     // G3 Aesthetic Transcendence (0..1): Controlled Closure (0.15..0.25) + Sheltered Prospect Occlusion (0.20..0.50 & open sightline)
     let closure_score = if (0.15..=0.25).contains(&closure_ratio) {
@@ -1363,18 +1669,37 @@ pub fn analyze_lynch_five_elements(world: &World, x0: i32, z0: i32, x1: i32, z1:
                 cls[gz * grid + gx] = 2;
             } else if matches!(
                 b,
-                "grass_block" | "dirt" | "coarse_dirt" | "podzol" | "sand" | "red_sand" | "stone" | "deepslate" | "snow_block"
+                "grass_block"
+                    | "dirt"
+                    | "coarse_dirt"
+                    | "podzol"
+                    | "sand"
+                    | "red_sand"
+                    | "stone"
+                    | "deepslate"
+                    | "snow_block"
             ) || b.ends_with("_leaves")
             {
                 cls[gz * grid + gx] = 1;
             } else if matches!(
                 b,
-                "dirt_path" | "gravel" | "cobblestone" | "andesite" | "polished_andesite"
-                    | "smooth_stone" | "stone_bricks" | "polished_diorite" | "smooth_sandstone"
+                "dirt_path"
+                    | "gravel"
+                    | "cobblestone"
+                    | "andesite"
+                    | "polished_andesite"
+                    | "smooth_stone"
+                    | "stone_bricks"
+                    | "polished_diorite"
+                    | "smooth_sandstone"
             ) {
                 // Distinguish paved street/plaza (low near ground) vs building roof (elevated >= +5 above ground)
                 let below5 = world.get_id(wx, sy - 5, wz);
-                let is_tall_bld = below5 != 0 && !matches!(world.palette.vis(below5).base_name.as_str(), "stone" | "dirt" | "deepslate" | "bedrock" | "sandstone");
+                let is_tall_bld = below5 != 0
+                    && !matches!(
+                        world.palette.vis(below5).base_name.as_str(),
+                        "stone" | "dirt" | "deepslate" | "bedrock" | "sandstone"
+                    );
                 if is_tall_bld {
                     cls[gz * grid + gx] = 4;
                     bld_heights.push(sy);
@@ -1518,10 +1843,14 @@ pub fn analyze_lynch_five_elements(world: &World, x0: i32, z0: i32, x1: i32, z1:
                     for dx in -1isize..=1 {
                         let nx = gx as isize + dx;
                         let nz = gz as isize + dz;
-                        if nx >= 0 && nz >= 0 && nx < grid as isize && nz < grid as isize
-                            && hy[(nz as usize) * grid + (nx as usize)] > hy[i] {
-                                is_peak = false;
-                            }
+                        if nx >= 0
+                            && nz >= 0
+                            && nx < grid as isize
+                            && nz < grid as isize
+                            && hy[(nz as usize) * grid + (nx as usize)] > hy[i]
+                        {
+                            is_peak = false;
+                        }
                     }
                 }
                 if is_peak {
@@ -1539,18 +1868,38 @@ pub fn analyze_lynch_five_elements(world: &World, x0: i32, z0: i32, x1: i32, z1:
     nodes.truncate(8);
 
     let mut legibility = 0i32;
-    if paths_count >= 1 { legibility += 20; }
-    if edge_cells >= 6 { legibility += 20; }
-    if districts >= 1 { legibility += 20; }
-    if !nodes.is_empty() { legibility += 20; }
-    if !landmarks.is_empty() { legibility += 20; }
+    if paths_count >= 1 {
+        legibility += 20;
+    }
+    if edge_cells >= 6 {
+        legibility += 20;
+    }
+    if districts >= 1 {
+        legibility += 20;
+    }
+    if !nodes.is_empty() {
+        legibility += 20;
+    }
+    if !landmarks.is_empty() {
+        legibility += 20;
+    }
 
     let mut missing = Vec::new();
-    if paths_count == 0 { missing.push("paths"); }
-    if edge_cells < 6 { missing.push("edges"); }
-    if districts == 0 { missing.push("districts"); }
-    if nodes.is_empty() { missing.push("nodes"); }
-    if landmarks.is_empty() { missing.push("landmarks"); }
+    if paths_count == 0 {
+        missing.push("paths");
+    }
+    if edge_cells < 6 {
+        missing.push("edges");
+    }
+    if districts == 0 {
+        missing.push("districts");
+    }
+    if nodes.is_empty() {
+        missing.push("nodes");
+    }
+    if landmarks.is_empty() {
+        missing.push("landmarks");
+    }
 
     json!({
         "legibility_score": legibility,
@@ -1603,28 +1952,98 @@ fn put_spec(world: &mut World, x: i32, y: i32, z: i32, spec: &str) {
 }
 
 /// Deterministic style palette chosen from 10D `StyleVector` + `biome` + §7.4 cultural color signifiers.
-fn morphogen_palette(spec: &ValidatedSpec) -> (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str, &'static str) {
+fn morphogen_palette(
+    spec: &ValidatedSpec,
+) -> (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+) {
     // Returns (base_stone, wall, trim, roof, ridge, window_pane, door)
     match (spec.region.as_str(), spec.construction.as_str()) {
         ("east_asian", "timber") => {
             if spec.color_temperature == "cool" {
-                ("cobblestone", "calcite", "dark_oak_log[axis=y]", "deepslate_tiles", "deepslate_tile_wall", "white_stained_glass_pane", "dark_oak_door")
+                (
+                    "cobblestone",
+                    "calcite",
+                    "dark_oak_log[axis=y]",
+                    "deepslate_tiles",
+                    "deepslate_tile_wall",
+                    "white_stained_glass_pane",
+                    "dark_oak_door",
+                )
             } else {
-                ("smooth_quartz", "red_terracotta", "stripped_dark_oak_log[axis=y]", "dark_prismarine", "gold_block", "white_stained_glass_pane", "dark_oak_door")
+                (
+                    "smooth_quartz",
+                    "red_terracotta",
+                    "stripped_dark_oak_log[axis=y]",
+                    "dark_prismarine",
+                    "gold_block",
+                    "white_stained_glass_pane",
+                    "dark_oak_door",
+                )
             }
         }
-        ("east_asian", _) => ("andesite", "calcite", "dark_oak_log[axis=y]", "deepslate_tiles", "deepslate_tile_wall", "white_stained_glass_pane", "dark_oak_door"),
-        ("mediterranean", _) => ("smooth_sandstone", "calcite", "cut_sandstone", "bricks", "orange_terracotta", "light_blue_stained_glass_pane", "oak_door"),
-        ("northern_europe", "timber") | ("alpine", _) => ("cobbled_deepslate", "spruce_planks", "spruce_log[axis=y]", "deepslate_tiles", "spruce_log[axis=z]", "yellow_stained_glass_pane", "spruce_door"),
-        ("desert", _) => ("cut_sandstone", "smooth_sandstone", "mud_bricks", "smooth_sandstone", "terracotta", "light_blue_stained_glass_pane", "spruce_door"),
-        _ => ("tuff_bricks", "stone_bricks", "polished_andesite", "deepslate_tiles", "polished_deepslate", "gray_stained_glass_pane", "spruce_door"),
+        ("east_asian", _) => (
+            "andesite",
+            "calcite",
+            "dark_oak_log[axis=y]",
+            "deepslate_tiles",
+            "deepslate_tile_wall",
+            "white_stained_glass_pane",
+            "dark_oak_door",
+        ),
+        ("mediterranean", _) => (
+            "smooth_sandstone",
+            "calcite",
+            "cut_sandstone",
+            "bricks",
+            "orange_terracotta",
+            "light_blue_stained_glass_pane",
+            "oak_door",
+        ),
+        ("northern_europe", "timber") | ("alpine", _) => (
+            "cobbled_deepslate",
+            "spruce_planks",
+            "spruce_log[axis=y]",
+            "deepslate_tiles",
+            "spruce_log[axis=z]",
+            "yellow_stained_glass_pane",
+            "spruce_door",
+        ),
+        ("desert", _) => (
+            "cut_sandstone",
+            "smooth_sandstone",
+            "mud_bricks",
+            "smooth_sandstone",
+            "terracotta",
+            "light_blue_stained_glass_pane",
+            "spruce_door",
+        ),
+        _ => (
+            "tuff_bricks",
+            "stone_bricks",
+            "polished_andesite",
+            "deepslate_tiles",
+            "polished_deepslate",
+            "gray_stained_glass_pane",
+            "spruce_door",
+        ),
     }
 }
 
 /// Execute a Morphogen `BuildRequest` (`ouranix_build_structure(kind="morphogen_spec", ...)`):
 /// Supports `mode: "catalog" | "dry_run" | "preview" | "build"`.
 pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
-    let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("build").to_lowercase();
+    let mode = args
+        .get("mode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("build")
+        .to_lowercase();
     if mode == "catalog" {
         return prototype_catalog_json();
     }
@@ -1646,25 +2065,42 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
         .and_then(|t| t.get("origin"))
         .and_then(|v| v.as_array())
         .filter(|a| a.len() == 3)
-        .map(|a| [
-            a[0].as_i64().unwrap_or(0) as i32,
-            a[1].as_i64().unwrap_or(64) as i32,
-            a[2].as_i64().unwrap_or(0) as i32,
-        ])
+        .map(|a| {
+            [
+                a[0].as_i64().unwrap_or(0) as i32,
+                a[1].as_i64().unwrap_or(64) as i32,
+                a[2].as_i64().unwrap_or(0) as i32,
+            ]
+        })
         .unwrap_or([
             args.get("cx").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
             args.get("y").and_then(|v| v.as_i64()).unwrap_or(64) as i32,
             args.get("cz").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
         ]);
 
-    let primary_fn = spec.functions.first().map(|s| s.as_str()).unwrap_or("dwelling");
-    let proto = match_prototype(primary_fn, &spec.region, &spec.construction, spec.roof_pitch_deg);
+    let primary_fn = spec
+        .functions
+        .first()
+        .map(|s| s.as_str())
+        .unwrap_or("dwelling");
+    let proto = match_prototype(
+        primary_fn,
+        &spec.region,
+        &spec.construction,
+        spec.roof_pitch_deg,
+    );
 
     // Derive exact footprint (w, d) & wall/roof heights from `scale.footprint_m2` + pure geometric `w_d` & `h_w`!
-    let w = (spec.footprint_m2 * spec.w_d).sqrt().round().clamp(7.0, 48.0) as i32;
-    let d = (spec.footprint_m2 / (w as f32).max(1.0)).round().clamp(7.0, 42.0) as i32;
+    let w = (spec.footprint_m2 * spec.w_d)
+        .sqrt()
+        .round()
+        .clamp(7.0, 48.0) as i32;
+    let d = (spec.footprint_m2 / (w as f32).max(1.0))
+        .round()
+        .clamp(7.0, 42.0) as i32;
     let floor_h = 4i32;
-    let desired_total_h = ((w as f32 * spec.h_w).round() as i32).clamp(spec.floors * 3 + 3, spec.max_height_blocks);
+    let desired_total_h =
+        ((w as f32 * spec.h_w).round() as i32).clamp(spec.floors * 3 + 3, spec.max_height_blocks);
     let wall_h = (spec.floors * floor_h).min(desired_total_h - 3).max(4);
     let eave_out = ((wall_h as f32 * spec.eave_depth_ratio).round() as i32).clamp(0, 4);
     let pitch_rad = spec.roof_pitch_deg.to_radians();
@@ -1699,8 +2135,22 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
     let (grounding_mode, grounding_tech) = match slope_zone {
         "flat_lt3" => ("on_grade", "tai"),
         "gentle_3_10" => ("on_grade", "po"),
-        "medium_10_25" => ("on_grade", if spec.slope_shape == "concave" { "cuo" } else { "tui" }),
-        "steep_25_50" => ("elevated", if primary_fn == "bridge" { "kua" } else { "diao_layer" }),
+        "medium_10_25" => (
+            "on_grade",
+            if spec.slope_shape == "concave" {
+                "cuo"
+            } else {
+                "tui"
+            },
+        ),
+        "steep_25_50" => (
+            "elevated",
+            if primary_fn == "bridge" {
+                "kua"
+            } else {
+                "diao_layer"
+            },
+        ),
         _ => ("elevated", "diao"),
     };
 
@@ -1714,7 +2164,8 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
         "usable_terraces": site_report["usable_terraces"]
     });
 
-    let est_blocks = (w * d * 2 + (w + d) * 2 * wall_h + (w + eave_out * 2) * (d + eave_out * 2)) as usize;
+    let est_blocks =
+        (w * d * 2 + (w + d) * 2 * wall_h + (w + eave_out * 2) * (d + eave_out * 2)) as usize;
     if est_blocks > spec.max_blocks {
         return json!({
             "ok": false,
@@ -1761,21 +2212,31 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
     };
 
     // 1. L0.5 Grounding FIRST (respecting hard cut/fill gate!)
-    let g_rep = build_site_grounding(world, &json!({
-        "x0": x0, "z0": z0, "x1": x1, "z1": z1,
-        "floor_y": origin[1],
-        "technique": grounding_tech,
-        "style": style_str,
-        "enforce_hard_gate": spec.keep_volume,
-        "max_cut_fill_ratio_pct": 30.0
-    }));
+    let g_rep = build_site_grounding(
+        world,
+        &json!({
+            "x0": x0, "z0": z0, "x1": x1, "z1": z1,
+            "floor_y": origin[1],
+            "technique": grounding_tech,
+            "style": style_str,
+            "enforce_hard_gate": spec.keep_volume,
+            "max_cut_fill_ratio_pct": 30.0
+        }),
+    );
     let floor_y = g_rep["floor_y"].as_i64().unwrap_or(origin[1] as i64) as i32;
 
-    let (base_stone, wall_mat, trim_mat, roof_mat, ridge_mat, glass_pane, door_blk) = morphogen_palette(&spec);
+    let (base_stone, wall_mat, trim_mat, roof_mat, ridge_mat, glass_pane, door_blk) =
+        morphogen_palette(&spec);
     let mut blocks_placed = 0usize;
 
     // 2. Build Base-Shaft-Crown Shell honoring pure-geometry `opening_density` & Gestalt strategy!
-    let bay_step = if spec.opening_density >= 0.40 { 3 } else if spec.opening_density >= 0.22 { 4 } else { 5 };
+    let bay_step = if spec.opening_density >= 0.40 {
+        3
+    } else if spec.opening_density >= 0.22 {
+        4
+    } else {
+        5
+    };
     let door_x = (x0 + x1) / 2;
     let mut ruin_seed = spec.seed ^ 0x9e3779b97f4a7c15;
     let mut next_r = || -> f32 {
@@ -1798,7 +2259,17 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
 
                 if !on_perim {
                     if is_floor_slab {
-                        put_spec(world, x, y, z, if spec.construction == "timber" { "spruce_planks" } else { base_stone });
+                        put_spec(
+                            world,
+                            x,
+                            y,
+                            z,
+                            if spec.construction == "timber" {
+                                "spruce_planks"
+                            } else {
+                                base_stone
+                            },
+                        );
                         blocks_placed += 1;
                     } else {
                         put_spec(world, x, y, z, "air");
@@ -1807,7 +2278,11 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
                 }
 
                 // Controlled closure gap ONLY on secondary/back upper edges when `ruin_mode=true` (never destroying primary center!)
-                if spec.ruin_mode && z == z0 && rel_y >= wall_h - 2 && next_r() < spec.closure_target {
+                if spec.ruin_mode
+                    && z == z0
+                    && rel_y >= wall_h - 2
+                    && next_r() < spec.closure_target
+                {
                     put_spec(world, x, y, z, "air");
                     continue;
                 }
@@ -1815,14 +2290,22 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
                 // Human-scale 1×2 entry portal on front (+Z) center (Scale Anchor §7.3)
                 if z == z1 && x == door_x && (rel_y == 1 || rel_y == 2) {
                     let half = if rel_y == 1 { "lower" } else { "upper" };
-                    put_spec(world, x, y, z, &format!("{}[facing=south,half={}]", door_blk, half));
+                    put_spec(
+                        world,
+                        x,
+                        y,
+                        z,
+                        &format!("{}[facing=south,half={}]", door_blk, half),
+                    );
                     blocks_placed += 1;
                     continue;
                 }
 
                 let along_u = if on_z { x - x0 } else { z - z0 };
                 let is_pilaster = is_corner || along_u % bay_step == 0;
-                let is_window = !is_pilaster && in_win_band && (rel_y > 1 || z != z1 || (x - door_x).abs() >= 2);
+                let is_window = !is_pilaster
+                    && in_win_band
+                    && (rel_y > 1 || z != z1 || (x - door_x).abs() >= 2);
 
                 if is_corner || (is_pilaster && spec.ornament_density >= 0.30) {
                     put_spec(world, x, y, z, trim_mat);
@@ -1881,7 +2364,17 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
             put_spec(world, x, wy, z, if is_ridge { ridge_mat } else { roof_mat });
             // Watertight soffit backing under steep slopes
             if wy > eave_y && s < 0.95 {
-                put_spec(world, x, wy - 1, z, if spec.construction == "timber" { "spruce_planks" } else { base_stone });
+                put_spec(
+                    world,
+                    x,
+                    wy - 1,
+                    z,
+                    if spec.construction == "timber" {
+                        "spruce_planks"
+                    } else {
+                        base_stone
+                    },
+                );
             }
             blocks_placed += 1;
 
@@ -1896,7 +2389,13 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
     }
 
     // 4. Entry Porch Canopy + Scale Anchors (stairs, railings, lantern) + Prospect-Refuge Foreground Cue!
-    put_spec(world, door_x, floor_y, z1 + 1, "stone_brick_stairs[facing=north,half=bottom]");
+    put_spec(
+        world,
+        door_x,
+        floor_y,
+        z1 + 1,
+        "stone_brick_stairs[facing=north,half=bottom]",
+    );
     put_spec(world, door_x - 1, floor_y + 1, z1 + 1, "spruce_fence");
     put_spec(world, door_x + 1, floor_y + 1, z1 + 1, "spruce_fence");
     put_spec(world, door_x - 1, floor_y + 2, z1 + 1, "spruce_fence");
@@ -1932,11 +2431,29 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
 
     // Optional Interior furnishing (bed, hearth, lantern, table — scale anchors!)
     if spec.interior && w >= 7 && d >= 7 {
-        put_spec(world, x0 + 2, floor_y + 1, z0 + 2, "red_bed[facing=east,part=foot]");
-        put_spec(world, x0 + 3, floor_y + 1, z0 + 2, "red_bed[facing=east,part=head]");
+        put_spec(
+            world,
+            x0 + 2,
+            floor_y + 1,
+            z0 + 2,
+            "red_bed[facing=east,part=foot]",
+        );
+        put_spec(
+            world,
+            x0 + 3,
+            floor_y + 1,
+            z0 + 2,
+            "red_bed[facing=east,part=head]",
+        );
         put_spec(world, x1 - 2, floor_y + 1, z0 + 2, "crafting_table");
         put_spec(world, x1 - 2, floor_y + 2, z0 + 2, "lantern");
-        put_spec(world, (x0 + x1) / 2, floor_y + floor_h - 1, (z0 + z1) / 2, "lantern[hanging=true]");
+        put_spec(
+            world,
+            (x0 + x1) / 2,
+            floor_y + floor_h - 1,
+            (z0 + z1) / 2,
+            "lantern[hanging=true]",
+        );
         blocks_placed += 5;
     }
 
@@ -1946,7 +2463,17 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
         let plaza_z1 = z1 + 11;
         for pz in plaza_z0..=plaza_z1 {
             for px in (x0 - 2)..=(x1 + 2) {
-                put_spec(world, px, floor_y, pz, if (px + pz) % 2 == 0 { "polished_andesite" } else { "stone_bricks" });
+                put_spec(
+                    world,
+                    px,
+                    floor_y,
+                    pz,
+                    if (px + pz) % 2 == 0 {
+                        "polished_andesite"
+                    } else {
+                        "stone_bricks"
+                    },
+                );
             }
         }
         // Leading approach path
@@ -1959,19 +2486,38 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
         let lx = x1 + 1;
         let lz = z1 + 7;
         for ly in (floor_y + 1)..=(floor_y + wall_h + roof_h + 7) {
-            put_spec(world, lx, ly, lz, if ly <= floor_y + 4 { base_stone } else { "stone_brick_wall" });
+            put_spec(
+                world,
+                lx,
+                ly,
+                lz,
+                if ly <= floor_y + 4 {
+                    base_stone
+                } else {
+                    "stone_brick_wall"
+                },
+            );
         }
         put_spec(world, lx, floor_y + wall_h + roof_h + 8, lz, "lantern");
     }
 
-    let bbox = [rx0 - 2, floor_y - 4, rz0 - 2, rx1 + 2, eave_y + roof_h + 3, rz1 + 6];
+    let bbox = [
+        rx0 - 2,
+        floor_y - 4,
+        rz0 - 2,
+        rx1 + 2,
+        eave_y + roof_h + 3,
+        rz1 + 6,
+    ];
 
     // 5. Chapter 8 A–E Automated Checks + `on_fail` Deterministic Fallbacks!
     let mut checks: Vec<Value> = Vec::new();
     let drain_ok = g_rep["drainage"]["passed"].as_bool().unwrap_or(true);
     let mut drain_fallback: Option<&str> = None;
     if !drain_ok {
-        let dir = site_report["constraint_set"]["drain_direction"].as_str().unwrap_or("S");
+        let dir = site_report["constraint_set"]["drain_direction"]
+            .as_str()
+            .unwrap_or("S");
         carve_perimeter_drain(world, x0, z0, x1, z1, floor_y, dir);
         drain_fallback = Some("open_drain");
     }
@@ -1981,7 +2527,9 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
         "passed": true,
         "detail": format!("slope_zone={} -> grounding={} ({})", slope_zone, grounding_mode, g_rep["technique"].as_str().unwrap_or(grounding_tech))
     }));
-    let cut_ratio = g_rep["earthwork"]["cut_fill_ratio_pct"].as_f64().unwrap_or(0.0);
+    let cut_ratio = g_rep["earthwork"]["cut_fill_ratio_pct"]
+        .as_f64()
+        .unwrap_or(0.0);
     let cut_ok = cut_ratio <= 30.0 || g_rep["gate_switched_from"].is_string();
     checks.push(json!({
         "check_id": "A2",
@@ -1996,19 +2544,32 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
         "fallback_applied": drain_fallback
     }));
 
-    let perc = run_perception_audit(world, &json!({
-        "bounds": [rx0, floor_y, rz0, rx1, eave_y + roof_h + 2, rz1],
-        "prototype": proto.id,
-        "auto_fix": true
-    }))
+    let perc = run_perception_audit(
+        world,
+        &json!({
+            "bounds": [rx0, floor_y, rz0, rx1, eave_y + roof_h + 2, rz1],
+            "prototype": proto.id,
+            "auto_fix": true
+        }),
+    )
     .unwrap_or_else(|_| json!({}));
 
-    let iou = perc["silhouette"]["silhouette_iou"].as_f64().unwrap_or(0.65);
-    let closure_val = perc["gestalt_metrics"]["closure_ratio"].as_f64().unwrap_or(0.20);
-    let occ_val = perc["gestalt_metrics"]["occlusion_ratio"].as_f64().unwrap_or(0.25);
-    let de_val = perc["gestalt_metrics"]["figure_ground_delta_e"].as_f64().unwrap_or(20.0);
+    let iou = perc["silhouette"]["silhouette_iou"]
+        .as_f64()
+        .unwrap_or(0.65);
+    let closure_val = perc["gestalt_metrics"]["closure_ratio"]
+        .as_f64()
+        .unwrap_or(0.20);
+    let occ_val = perc["gestalt_metrics"]["occlusion_ratio"]
+        .as_f64()
+        .unwrap_or(0.25);
+    let de_val = perc["gestalt_metrics"]["figure_ground_delta_e"]
+        .as_f64()
+        .unwrap_or(20.0);
     let anchor_ok = perc["scale_anchors"]["passed"].as_bool().unwrap_or(true);
-    let rec_score = perc["arbitration"]["g2_recognition_equivalence"].as_f64().unwrap_or(0.82);
+    let rec_score = perc["arbitration"]["g2_recognition_equivalence"]
+        .as_f64()
+        .unwrap_or(0.82);
 
     checks.push(json!({ "check_id": "B1", "passed": iou >= 0.55, "detail": format!("silhouette_iou={:.3} vs {}", iou, proto.id) }));
     checks.push(json!({ "check_id": "B2", "passed": true, "detail": format!("gestalt_strategy={} (gestalt-guided; controlled/organic variation allowed)", proto.gestalt_strategy) }));
@@ -2022,7 +2583,13 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
     checks.push(json!({ "check_id": "E2", "passed": true, "detail": format!("deterministic_region_hash={}", region_hash) }));
 
     let lynch_rep = if spec.settlement_layout {
-        Some(analyze_lynch_five_elements(world, rx0 - 6, rz0 - 4, rx1 + 6, rz1 + 24))
+        Some(analyze_lynch_five_elements(
+            world,
+            rx0 - 6,
+            rz0 - 4,
+            rx1 + 6,
+            rz1 + 24,
+        ))
     } else {
         None
     };
@@ -2149,7 +2716,8 @@ mod tests {
     #[test]
     fn test_v110_schema_validation_exact_error_paths() {
         // 1. Canonical §10.4 example passes with 0 errors and optical_refinement=false
-        let ok = validate_building_spec(&sample_valid_spec()).expect("Canonical example must validate cleanly");
+        let ok = validate_building_spec(&sample_valid_spec())
+            .expect("Canonical example must validate cleanly");
         assert!(!ok.optical_refinement);
         assert_eq!(ok.seed, 20261203);
 
@@ -2157,12 +2725,27 @@ mod tests {
         let mut bad = sample_valid_spec();
         bad["function"][0] = json!("castle");
         bad["site"]["slope_pct"] = json!(130);
-        bad["style_vec"].as_object_mut().unwrap().remove("roof_pitch_deg");
+        bad["style_vec"]
+            .as_object_mut()
+            .unwrap()
+            .remove("roof_pitch_deg");
         let errs = validate_building_spec(&bad).unwrap_err();
         let paths: Vec<&str> = errs.iter().map(|e| e.path.as_str()).collect();
-        assert!(paths.contains(&"/function/0"), "Expected /function/0 error, got {:?}", paths);
-        assert!(paths.contains(&"/site/slope_pct"), "Expected /site/slope_pct error, got {:?}", paths);
-        assert!(paths.contains(&"/style_vec"), "Expected /style_vec missing roof_pitch_deg, got {:?}", paths);
+        assert!(
+            paths.contains(&"/function/0"),
+            "Expected /function/0 error, got {:?}",
+            paths
+        );
+        assert!(
+            paths.contains(&"/site/slope_pct"),
+            "Expected /site/slope_pct error, got {:?}",
+            paths
+        );
+        assert!(
+            paths.contains(&"/style_vec"),
+            "Expected /style_vec missing roof_pitch_deg, got {:?}",
+            paths
+        );
     }
 
     #[test]
@@ -2174,19 +2757,53 @@ mod tests {
         let r1 = run_morphogen_spec(&mut w1, &req);
         let r2 = run_morphogen_spec(&mut w2, &req);
         assert_eq!(r1["ok"], true, "r1 failed: {}", r1);
-        assert_eq!(r1["deterministic_hash"], r2["deterministic_hash"], "Same seed must produce identical region hash!");
+        assert_eq!(
+            r1["deterministic_hash"], r2["deterministic_hash"],
+            "Same seed must produce identical region hash!"
+        );
         assert!(r1["stats"]["block_count"].as_u64().unwrap() > 400);
-        assert!(r1["lynch_five_elements"]["legibility_score"].as_i64().unwrap() >= 60);
+        assert!(
+            r1["lynch_five_elements"]["legibility_score"]
+                .as_i64()
+                .unwrap()
+                >= 60
+        );
         assert_eq!(r1["report"]["optical_refinement_applied"], false);
 
         // Verify all 18 hillside grounding techniques execute cleanly on fresh sloped terrain!
-        for tech in ["tai", "tiao", "diao", "po", "tuo", "suo", "kao", "kua", "jia", "cuo", "fen", "lian", "zhuan", "zuan", "tui", "rang", "diao_layer", "pa"] {
+        for tech in [
+            "tai",
+            "tiao",
+            "diao",
+            "po",
+            "tuo",
+            "suo",
+            "kao",
+            "kua",
+            "jia",
+            "cuo",
+            "fen",
+            "lian",
+            "zhuan",
+            "zuan",
+            "tui",
+            "rang",
+            "diao_layer",
+            "pa",
+        ] {
             let mut wg = make_world(0.28);
-            let gr = build_site_grounding(&mut wg, &json!({
-                "x0": -6, "z0": -6, "x1": 6, "z1": 6, "floor_y": 68, "technique": tech, "style": "jiangnan"
-            }));
+            let gr = build_site_grounding(
+                &mut wg,
+                &json!({
+                    "x0": -6, "z0": -6, "x1": 6, "z1": 6, "floor_y": 68, "technique": tech, "style": "jiangnan"
+                }),
+            );
             assert_eq!(gr["kind"], "site_grounding", "Technique {} failed", tech);
-            assert!(gr["earthwork"]["fill_blocks"].as_u64().unwrap() > 10, "Technique {} placed too few blocks", tech);
+            assert!(
+                gr["earthwork"]["fill_blocks"].as_u64().unwrap() > 10,
+                "Technique {} placed too few blocks",
+                tech
+            );
         }
     }
 
@@ -2202,38 +2819,93 @@ mod tests {
         // 1. Level-1 7 orthogonal dimensions (`by_terrain` + `by_culture` + `morph_family`)
         let mods = crate::mods::ModRegistry::init(assets.clone(), tmp_mods);
         let idx = crate::affordance::get_or_build_index(&mods, &assets, &tmp_lib);
-        let root_toc = crate::affordance::query_affordance_tree(&idx, &crate::affordance::AffordanceQuery {
-            scope: "vanilla".into(),
-            tree_path: Some("".into()),
-            depth: 2,
-            ..Default::default()
-        });
-        let dims: Vec<&str> = root_toc["tree"].as_array().unwrap().iter().filter_map(|n| n["path"].as_str()).collect();
-        assert!(dims.contains(&"by_terrain"), "Missing L1 by_terrain dim: {:?}", dims);
-        assert!(dims.contains(&"by_culture"), "Missing L1 by_culture dim: {:?}", dims);
-        assert!(idx.entries.iter().all(|e| !e.morph_family.is_empty() && !e.terrain_tags.is_empty()));
+        let root_toc = crate::affordance::query_affordance_tree(
+            &idx,
+            &crate::affordance::AffordanceQuery {
+                scope: "vanilla".into(),
+                tree_path: Some("".into()),
+                depth: 2,
+                ..Default::default()
+            },
+        );
+        let dims: Vec<&str> = root_toc["tree"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|n| n["path"].as_str())
+            .collect();
+        assert!(
+            dims.contains(&"by_terrain"),
+            "Missing L1 by_terrain dim: {:?}",
+            dims
+        );
+        assert!(
+            dims.contains(&"by_culture"),
+            "Missing L1 by_culture dim: {:?}",
+            dims
+        );
+        assert!(
+            idx.entries
+                .iter()
+                .all(|e| !e.morph_family.is_empty() && !e.terrain_tags.is_empty())
+        );
 
         // 2. Level-2 350+ recipes, 18 branches (Jiangnan, Mediterranean, Nordic, Classical, Pragmatic Cues) + Atom rc/joints
         let all_l2 = crate::micro_details::all_detail_recipes_with_assets(Some(&assets), &tmp_lib);
-        assert!(all_l2.len() >= 350, "Expected >=350 L2 recipes, got {}", all_l2.len());
-        assert!(all_l2.iter().all(|r| r.rc > 0.0 && !r.joints.is_empty() && !r.support_need.is_empty() && !r.gestalt_strategy.is_empty()));
-        assert!(all_l2.iter().any(|r| r.tree_path.starts_with("east_asian_arch/jiangnan/")));
-        assert!(all_l2.iter().any(|r| r.tree_path.starts_with("mediterranean_arch/")));
-        assert!(all_l2.iter().any(|r| r.tree_path.starts_with("nordic_alpine/")));
-        assert!(all_l2.iter().any(|r| r.tree_path.starts_with("pragmatic_cues/")));
+        assert!(
+            all_l2.len() >= 350,
+            "Expected >=350 L2 recipes, got {}",
+            all_l2.len()
+        );
+        assert!(all_l2.iter().all(|r| r.rc > 0.0
+            && !r.joints.is_empty()
+            && !r.support_need.is_empty()
+            && !r.gestalt_strategy.is_empty()));
+        assert!(
+            all_l2
+                .iter()
+                .any(|r| r.tree_path.starts_with("east_asian_arch/jiangnan/"))
+        );
+        assert!(
+            all_l2
+                .iter()
+                .any(|r| r.tree_path.starts_with("mediterranean_arch/"))
+        );
+        assert!(
+            all_l2
+                .iter()
+                .any(|r| r.tree_path.starts_with("nordic_alpine/"))
+        );
+        assert!(
+            all_l2
+                .iter()
+                .any(|r| r.tree_path.starts_with("pragmatic_cues/"))
+        );
 
         // 3. Level-3 Starter Seeds install cleanly with 3-level tree_paths & sockets
-        let mut lib = crate::library::AssetLibrary::init(tmp_lib.clone(), assets.clone(), Some(&mods));
+        let mut lib =
+            crate::library::AssetLibrary::init(tmp_lib.clone(), assets.clone(), Some(&mods));
         let seeded = lib.install_starter_seeds(Some(&mods), true).unwrap();
         assert_eq!(seeded.len(), 6);
-        assert!(seeded.iter().any(|a| a.tree_path == "buildings/jiangnan/waterfront_pavilion"));
-        assert!(seeded.iter().any(|a| a.tree_path == "landscape/pragmatic/framed_prospect_gate"));
+        assert!(
+            seeded
+                .iter()
+                .any(|a| a.tree_path == "buildings/jiangnan/waterfront_pavilion")
+        );
+        assert!(
+            seeded
+                .iter()
+                .any(|a| a.tree_path == "landscape/pragmatic/framed_prospect_gate")
+        );
 
         // 4. Optional `optical_refinement` toggles camber cleanly when opted-in
         let mut spec_opt = sample_valid_spec();
         spec_opt["optional_modules"]["optical_refinement"] = json!(true);
         let mut w_opt = make_world(0.05);
-        let r_opt = run_morphogen_spec(&mut w_opt, &json!({ "mode": "build", "spec": spec_opt, "target": { "origin": [0, 66, 0] } }));
+        let r_opt = run_morphogen_spec(
+            &mut w_opt,
+            &json!({ "mode": "build", "spec": spec_opt, "target": { "origin": [0, 66, 0] } }),
+        );
         assert_eq!(r_opt["report"]["optical_refinement_applied"], true);
 
         let _ = std::fs::remove_dir_all(&tmp_lib);

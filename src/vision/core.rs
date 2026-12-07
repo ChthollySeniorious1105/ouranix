@@ -1,7 +1,7 @@
 use crate::palette::Palette;
 use image::imageops::FilterType;
 use image::{ImageBuffer, Rgba, RgbaImage};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::Cursor;
 use std::path::Path;
@@ -82,13 +82,27 @@ pub(crate) fn blend_px(img: &mut RgbaImage, x: i32, y: i32, rgb: [u8; 3], alpha:
     let p = img.get_pixel_mut(ux, uy);
     let a = alpha.clamp(0.0, 1.0);
     let inv = 1.0 - a;
-    p[0] = (p[0] as f32 * inv + rgb[0] as f32 * a).round().clamp(0.0, 255.0) as u8;
-    p[1] = (p[1] as f32 * inv + rgb[1] as f32 * a).round().clamp(0.0, 255.0) as u8;
-    p[2] = (p[2] as f32 * inv + rgb[2] as f32 * a).round().clamp(0.0, 255.0) as u8;
+    p[0] = (p[0] as f32 * inv + rgb[0] as f32 * a)
+        .round()
+        .clamp(0.0, 255.0) as u8;
+    p[1] = (p[1] as f32 * inv + rgb[1] as f32 * a)
+        .round()
+        .clamp(0.0, 255.0) as u8;
+    p[2] = (p[2] as f32 * inv + rgb[2] as f32 * a)
+        .round()
+        .clamp(0.0, 255.0) as u8;
     p[3] = 255;
 }
 
-pub fn draw_rect_fill(img: &mut RgbaImage, x0: i32, y0: i32, w: i32, h: i32, rgb: [u8; 3], alpha: f32) {
+pub fn draw_rect_fill(
+    img: &mut RgbaImage,
+    x0: i32,
+    y0: i32,
+    w: i32,
+    h: i32,
+    rgb: [u8; 3],
+    alpha: f32,
+) {
     for y in y0..(y0 + h) {
         for x in x0..(x0 + w) {
             blend_px(img, x, y, rgb, alpha);
@@ -96,13 +110,27 @@ pub fn draw_rect_fill(img: &mut RgbaImage, x0: i32, y0: i32, w: i32, h: i32, rgb
     }
 }
 
-pub fn draw_line_blend(img: &mut RgbaImage, x0: i32, y0: i32, x1: i32, y1: i32, rgb: [u8; 3], alpha: f32) {
+pub fn draw_line_blend(
+    img: &mut RgbaImage,
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+    rgb: [u8; 3],
+    alpha: f32,
+) {
     let dx = (x1 - x0) as f32;
     let dy = (y1 - y0) as f32;
     let steps = dx.abs().max(dy.abs()).ceil().max(1.0) as i32;
     for i in 0..=steps {
         let t = i as f32 / steps as f32;
-        blend_px(img, (x0 as f32 + dx * t).round() as i32, (y0 as f32 + dy * t).round() as i32, rgb, alpha);
+        blend_px(
+            img,
+            (x0 as f32 + dx * t).round() as i32,
+            (y0 as f32 + dy * t).round() as i32,
+            rgb,
+            alpha,
+        );
     }
 }
 
@@ -140,7 +168,13 @@ pub fn draw_text_badge(
                 if (bits & (1 << (4 - col))) != 0 {
                     for sy in 0..sc {
                         for sx in 0..sc {
-                            blend_px(img, gx + col * sc + sx, gy + (row as i32) * sc + sy, fg, 0.96);
+                            blend_px(
+                                img,
+                                gx + col * sc + sx,
+                                gy + (row as i32) * sc + sy,
+                                fg,
+                                0.96,
+                            );
                         }
                     }
                 }
@@ -188,8 +222,24 @@ pub fn overlay_a1_c3_grid(img: &mut RgbaImage, show_ruler: bool) {
             draw_line_blend(img, 0, ty, tick, ty, [255, 255, 255], 0.85);
             if p == 2 || p == 5 || p == 8 {
                 let lbl = format!("{}%", p * 10);
-                draw_text_badge(img, [tx - 10, tick + 2], &lbl, 1, [240, 248, 255], [12, 18, 28], 0.68);
-                draw_text_badge(img, [tick + 2, ty - 5], &lbl, 1, [240, 248, 255], [12, 18, 28], 0.68);
+                draw_text_badge(
+                    img,
+                    [tx - 10, tick + 2],
+                    &lbl,
+                    1,
+                    [240, 248, 255],
+                    [12, 18, 28],
+                    0.68,
+                );
+                draw_text_badge(
+                    img,
+                    [tick + 2, ty - 5],
+                    &lbl,
+                    1,
+                    [240, 248, 255],
+                    [12, 18, 28],
+                    0.68,
+                );
             }
         }
     }
@@ -200,7 +250,15 @@ pub fn overlay_a1_c3_grid(img: &mut RgbaImage, show_ruler: bool) {
             let cx = (w * col) / 3 + 6;
             let cy = (h * row) / 3 + if row == 0 && show_ruler { 22 } else { 6 };
             let tag = format!("{}{}", cols[col as usize], row + 1);
-            draw_text_badge(img, [cx, cy], &tag, scale, [125, 245, 255], [12, 20, 32], 0.72);
+            draw_text_badge(
+                img,
+                [cx, cy],
+                &tag,
+                scale,
+                [125, 245, 255],
+                [12, 20, 32],
+                0.72,
+            );
         }
     }
 }
@@ -254,16 +312,43 @@ pub fn overlay_camera_axes_hud(
     if let Some(cy) = clip_y_opt {
         hud.push_str(&format!(" | CLIP Y<={}", cy));
     }
-    draw_text_badge(img, [8, h - 22], &hud, 1, [241, 245, 249], [10, 16, 28], 0.78);
+    draw_text_badge(
+        img,
+        [8, h - 22],
+        &hud,
+        1,
+        [241, 245, 249],
+        [10, 16, 28],
+        0.78,
+    );
     if let Some(b) = bounds_opt {
-        let btxt = format!("BOX X[{}..{}] Y[{}..{}] Z[{}..{}]", b[0], b[3], b[1], b[4], b[2], b[5]);
-        draw_text_badge(img, [8, h - 38], &btxt, 1, [148, 226, 255], [10, 16, 28], 0.72);
+        let btxt = format!(
+            "BOX X[{}..{}] Y[{}..{}] Z[{}..{}]",
+            b[0], b[3], b[1], b[4], b[2], b[5]
+        );
+        draw_text_badge(
+            img,
+            [8, h - 38],
+            &btxt,
+            1,
+            [148, 226, 255],
+            [10, 16, 28],
+            0.72,
+        );
     }
 
     let r = 24i32;
     let cx = w - r - 14;
     let cy = r + 14;
-    draw_rect_fill(img, cx - r - 6, cy - r - 6, (r + 6) * 2, (r + 6) * 2, [10, 16, 28], 0.72);
+    draw_rect_fill(
+        img,
+        cx - r - 6,
+        cy - r - 6,
+        (r + 6) * 2,
+        (r + 6) * 2,
+        [10, 16, 28],
+        0.72,
+    );
     let rx = -fz;
     let rz = fx;
     let dirs = [
@@ -280,7 +365,10 @@ pub fn overlay_camera_axes_hud(
         draw_line_blend(img, cx, cy, ex, ey, col, 0.92);
         let lx = cx + (sx * (r - 1) as f32).round() as i32 - 3;
         let ly = cy + (sy * (r - 1) as f32).round() as i32 - 4;
-        for (row_i, &bits) in glyph_5x7(lbl.chars().next().unwrap_or('N')).iter().enumerate() {
+        for (row_i, &bits) in glyph_5x7(lbl.chars().next().unwrap_or('N'))
+            .iter()
+            .enumerate()
+        {
             for c_i in 0..5 {
                 if (bits & (1 << (4 - c_i))) != 0 {
                     blend_px(img, lx + c_i, ly + row_i as i32, col, 0.98);
@@ -341,9 +429,15 @@ pub fn rgb_to_oklab(rgb: [u8; 3]) -> [f32; 3] {
     let r = srgb_to_linear(rgb[0]);
     let g = srgb_to_linear(rgb[1]);
     let b = srgb_to_linear(rgb[2]);
-    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).max(0.0).cbrt();
-    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).max(0.0).cbrt();
-    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).max(0.0).cbrt();
+    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b)
+        .max(0.0)
+        .cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b)
+        .max(0.0)
+        .cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b)
+        .max(0.0)
+        .cbrt();
     [
         0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
         1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
@@ -554,11 +648,14 @@ pub fn compute_sobel_edges(img: &RgbaImage) -> Vec<u8> {
         let r1 = y * w;
         let r2 = (y + 1) * w;
         for x in 1..(w - 1) {
-            let gx = -lum[r0 + x - 1] + lum[r0 + x + 1]
-                - 2.0 * lum[r1 + x - 1] + 2.0 * lum[r1 + x + 1]
-                - lum[r2 + x - 1] + lum[r2 + x + 1];
+            let gx = -lum[r0 + x - 1] + lum[r0 + x + 1] - 2.0 * lum[r1 + x - 1]
+                + 2.0 * lum[r1 + x + 1]
+                - lum[r2 + x - 1]
+                + lum[r2 + x + 1];
             let gy = -lum[r0 + x - 1] - 2.0 * lum[r0 + x] - lum[r0 + x + 1]
-                + lum[r2 + x - 1] + 2.0 * lum[r2 + x] + lum[r2 + x + 1];
+                + lum[r2 + x - 1]
+                + 2.0 * lum[r2 + x]
+                + lum[r2 + x + 1];
             let mag = (gx * gx + gy * gy).sqrt() * 0.45;
             out[r1 + x] = mag.clamp(0.0, 255.0) as u8;
         }
@@ -581,7 +678,11 @@ fn render_edge_blueprint_image(src: &RgbaImage, max_w: u32, max_h: u32) -> RgbaI
             let base_r = p[0] as f32 * 0.20 + 8.0;
             let base_g = p[1] as f32 * 0.22 + 12.0;
             let base_b = p[2] as f32 * 0.26 + 20.0;
-            let boost = if e > 0.14 { ((e - 0.14) / 0.86).powf(0.75) } else { 0.0 };
+            let boost = if e > 0.14 {
+                ((e - 0.14) / 0.86).powf(0.75)
+            } else {
+                0.0
+            };
             let r = (base_r + boost * 225.0).clamp(0.0, 255.0) as u8;
             let g = (base_g + boost * 245.0).clamp(0.0, 255.0) as u8;
             let b = (base_b + boost * 255.0).clamp(0.0, 255.0) as u8;
@@ -590,7 +691,15 @@ fn render_edge_blueprint_image(src: &RgbaImage, max_w: u32, max_h: u32) -> RgbaI
     }
     overlay_a1_c3_grid(&mut out, true);
     let oh = out.height() as i32;
-    draw_text_badge(&mut out, [10, oh - 26], "REF SOBEL STRUCTURAL EDGES (A1-C3)", 1, [254, 240, 138], [10, 16, 28], 0.84);
+    draw_text_badge(
+        &mut out,
+        [10, oh - 26],
+        "REF SOBEL STRUCTURAL EDGES (A1-C3)",
+        1,
+        [254, 240, 138],
+        [10, 16, 28],
+        0.84,
+    );
     out
 }
 
@@ -653,7 +762,9 @@ pub(crate) fn extract_foreground_mask_raw(img: &RgbaImage, grid_w: u32, grid_h: 
             if !is_bg[idx]
                 && (p[3] < 128
                     || (edges[idx] < 34
-                        && bg_seeds.iter().any(|&s| lab_dist2(labs[idx], s).sqrt() < 0.14)))
+                        && bg_seeds
+                            .iter()
+                            .any(|&s| lab_dist2(labs[idx], s).sqrt() < 0.14)))
             {
                 is_bg[idx] = true;
                 q.push_back((x, y));
@@ -759,7 +870,9 @@ fn analyze_silhouette_geometry(img: &RgbaImage) -> SilhouetteSummary {
     let mut skyline_16 = Vec::with_capacity(16);
     for b in 0..16 {
         let bx0 = min_x + ((max_x - min_x + 1) * b) / 16;
-        let bx1 = (min_x + ((max_x - min_x + 1) * (b + 1)) / 16).max(bx0 + 1).min(w);
+        let bx1 = (min_x + ((max_x - min_x + 1) * (b + 1)) / 16)
+            .max(bx0 + 1)
+            .min(w);
         let mut top_y = max_y;
         for x in bx0..bx1 {
             for y in min_y..=max_y {
@@ -769,7 +882,8 @@ fn analyze_silhouette_geometry(img: &RgbaImage) -> SilhouetteSummary {
                 }
             }
         }
-        let h_pct = ((max_y.saturating_sub(top_y)) as f32 / (max_y - min_y).max(1) as f32 * 100.0).round();
+        let h_pct =
+            ((max_y.saturating_sub(top_y)) as f32 / (max_y - min_y).max(1) as f32 * 100.0).round();
         skyline_16.push(h_pct);
     }
 
@@ -861,7 +975,11 @@ pub fn overlay_reference_edges_on_render(ref_panel: &RgbaImage, ren_panel: &mut 
             if e > 38 {
                 let strength = ((e as f32 - 38.0) / 140.0).clamp(0.28, 0.90);
                 // Crisp amber-cyan ghost outline so roofline, chimney, dormer & window deviations jump right out!
-                let col = if e > 95 { [255u8, 230, 64] } else { [56u8, 240, 255] };
+                let col = if e > 95 {
+                    [255u8, 230, 64]
+                } else {
+                    [56u8, 240, 255]
+                };
                 blend_px(ren_panel, x as i32, y as i32, col, strength);
             }
         }
@@ -898,22 +1016,28 @@ pub fn compute_visual_diff_metrics(
     };
 
     let (aligned_iou_pct, framing_offset_pct, framing_scale_ratio) =
-        crate::vision::arch::compute_aligned_silhouette_metrics(&m_ref, &m_ren, gw as usize, gh as usize);
+        crate::vision::arch::compute_aligned_silhouette_metrics(
+            &m_ref,
+            &m_ren,
+            gw as usize,
+            gh as usize,
+        );
     let ref_lp = crate::vision::arch::estimate_lighting_and_wb(ref_panel, &m_ref);
 
     let s_ref = analyze_silhouette_geometry(ref_panel);
     let s_ren = analyze_silhouette_geometry(ren_panel);
-    let sky_mae = if s_ref.skyline_16.len() == s_ren.skyline_16.len() && !s_ref.skyline_16.is_empty() {
-        let sum: f32 = s_ref
-            .skyline_16
-            .iter()
-            .zip(s_ren.skyline_16.iter())
-            .map(|(a, b)| (a - b).abs())
-            .sum();
-        ((sum / s_ref.skyline_16.len() as f32) * 10.0).round() / 10.0
-    } else {
-        0.0
-    };
+    let sky_mae =
+        if s_ref.skyline_16.len() == s_ren.skyline_16.len() && !s_ref.skyline_16.is_empty() {
+            let sum: f32 = s_ref
+                .skyline_16
+                .iter()
+                .zip(s_ren.skyline_16.iter())
+                .map(|(a, b)| (a - b).abs())
+                .sum();
+            ((sum / s_ref.skyline_16.len() as f32) * 10.0).round() / 10.0
+        } else {
+            0.0
+        };
 
     let ratio_rel = s_ren.aspect_wh / s_ref.aspect_wh.max(0.05);
     let aspect_verdict = if ratio_rel < 0.84 {
@@ -929,7 +1053,12 @@ pub fn compute_visual_diff_metrics(
     let mut cell_drifts: Vec<(f32, Value)> = Vec::with_capacity(9);
     for r in 0..3 {
         for (c, &col_ch) in cols.iter().enumerate() {
-            let roi = [c as f32 / 3.0, r as f32 / 3.0, (c + 1) as f32 / 3.0, (r + 1) as f32 / 3.0];
+            let roi = [
+                c as f32 / 3.0,
+                r as f32 / 3.0,
+                (c + 1) as f32 / 3.0,
+                (r + 1) as f32 / 3.0,
+            ];
             let mut s1 = Vec::new();
             let mut s2 = Vec::new();
             collect_roi_lab_samples(ref_panel, roi, &mut s1);
@@ -994,26 +1123,27 @@ pub fn compute_visual_diff_metrics(
         ));
     }
     if let Some(wc) = worst_cells.first()
-        && wc["oklab_delta"].as_f64().unwrap_or(0.0) > 0.14 {
-            let block_list = wc["ref_vanilla_hints"]
-                .as_array()
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|v| v.as_str())
-                        .collect::<Vec<_>>()
-                        .join(" / ")
-                })
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "vanilla palette match".to_string());
-            hints.push(format!(
-                "Largest color mismatch in cell {} (delta={:.2}: ref {} vs render {}; try {})",
-                wc["cell"].as_str().unwrap_or("?"),
-                wc["oklab_delta"].as_f64().unwrap_or(0.0),
-                wc["ref_hex"].as_str().unwrap_or("?"),
-                wc["render_hex"].as_str().unwrap_or("?"),
-                block_list
-            ));
-        }
+        && wc["oklab_delta"].as_f64().unwrap_or(0.0) > 0.14
+    {
+        let block_list = wc["ref_vanilla_hints"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" / ")
+            })
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "vanilla palette match".to_string());
+        hints.push(format!(
+            "Largest color mismatch in cell {} (delta={:.2}: ref {} vs render {}; try {})",
+            wc["cell"].as_str().unwrap_or("?"),
+            wc["oklab_delta"].as_f64().unwrap_or(0.0),
+            wc["ref_hex"].as_str().unwrap_or("?"),
+            wc["render_hex"].as_str().unwrap_or("?"),
+            block_list
+        ));
+    }
 
     json!({
         "silhouette_iou_pct": iou_pct,
@@ -1063,7 +1193,9 @@ fn parse_tile_roi(tile: &str) -> Option<([f32; 4], String)> {
 
 fn resize_fit(img: &RgbaImage, max_w: u32, max_h: u32) -> RgbaImage {
     let (w, h) = (img.width().max(1), img.height().max(1));
-    let scale = (max_w as f32 / w as f32).min(max_h as f32 / h as f32).min(1.0);
+    let scale = (max_w as f32 / w as f32)
+        .min(max_h as f32 / h as f32)
+        .min(1.0);
     if scale >= 0.999 {
         return img.clone();
     }
@@ -1072,15 +1204,22 @@ fn resize_fit(img: &RgbaImage, max_w: u32, max_h: u32) -> RgbaImage {
     image::imageops::resize(img, nw, nh, FilterType::Lanczos3)
 }
 
-pub(crate) fn crop_region_rgba(img: &RgbaImage, roi: [f32; 4], target_w: u32, target_h: u32) -> RgbaImage {
+pub(crate) fn crop_region_rgba(
+    img: &RgbaImage,
+    roi: [f32; 4],
+    target_w: u32,
+    target_h: u32,
+) -> RgbaImage {
     let (w, h) = (img.width().max(1), img.height().max(1));
     let x0 = ((roi[0].clamp(0.0, 0.98) * w as f32).floor() as u32).min(w - 1);
     let y0 = ((roi[1].clamp(0.0, 0.98) * h as f32).floor() as u32).min(h - 1);
     let x1 = ((roi[2].clamp(0.02, 1.0) * w as f32).ceil() as u32).clamp(x0 + 1, w);
     let y1 = ((roi[3].clamp(0.02, 1.0) * h as f32).ceil() as u32).clamp(y0 + 1, h);
     let sub = image::imageops::crop_imm(img, x0, y0, x1 - x0, y1 - y0).to_image();
-    let mut canvas: RgbaImage = ImageBuffer::from_pixel(target_w, target_h, Rgba([16, 22, 34, 255]));
-    let s = (target_w as f32 / sub.width().max(1) as f32).min(target_h as f32 / sub.height().max(1) as f32);
+    let mut canvas: RgbaImage =
+        ImageBuffer::from_pixel(target_w, target_h, Rgba([16, 22, 34, 255]));
+    let s = (target_w as f32 / sub.width().max(1) as f32)
+        .min(target_h as f32 / sub.height().max(1) as f32);
     let nw = ((sub.width() as f32 * s).round() as u32).clamp(1, target_w);
     let nh = ((sub.height() as f32 * s).round() as u32).clamp(1, target_h);
     let resized = image::imageops::resize(&sub, nw, nh, FilterType::Lanczos3);
@@ -1101,7 +1240,14 @@ pub(crate) fn crop_region_rgba(img: &RgbaImage, roi: [f32; 4], target_w: u32, ta
 /// - Always includes `single_view_geometry` (silhouette bbox, aspect ratio, skyline profile, high-detail tiles, recommended voxel scale!).
 pub type ReferenceAnalysisOutput = (Vec<(String, Vec<u8>)>, Value);
 pub type CamPoseTuple = ([f32; 3], [f32; 3], f32, f32, Option<i32>);
-pub type WorldCamPose<'a> = (&'a crate::world::World, [f32; 3], [f32; 3], f32, f32, Option<i32>);
+pub type WorldCamPose<'a> = (
+    &'a crate::world::World,
+    [f32; 3],
+    [f32; 3],
+    f32,
+    f32,
+    Option<i32>,
+);
 pub type VisualHullOutput = (Vec<u8>, Value, Vec<[i32; 3]>);
 
 pub fn analyze_reference_image(
@@ -1132,13 +1278,30 @@ pub fn analyze_reference_image(
             let y0 = c[1].min(c[3]).clamp(0.0, 0.98);
             let x1 = c[0].max(c[2]).clamp(x0 + 0.02, 1.0);
             let y1 = c[1].max(c[3]).clamp(y0 + 0.02, 1.0);
-            ([x0, y0, x1, y1], format!("CROP {:.0}%-{:.0}%X {:.0}%-{:.0}%Y", x0 * 100.0, x1 * 100.0, y0 * 100.0, y1 * 100.0))
+            (
+                [x0, y0, x1, y1],
+                format!(
+                    "CROP {:.0}%-{:.0}%X {:.0}%-{:.0}%Y",
+                    x0 * 100.0,
+                    x1 * 100.0,
+                    y0 * 100.0,
+                    y1 * 100.0
+                ),
+            )
         })
         .or_else(|| tile_opt.and_then(parse_tile_roi));
 
     if let Some((roi, lbl)) = explicit_roi {
         let mut zoomed = crop_region_rgba(&src, roi, out_w, out_h);
-        draw_text_badge(&mut zoomed, [10, 10], &format!("REF ZOOM {}", lbl), 2, [254, 240, 138], [12, 18, 30], 0.82);
+        draw_text_badge(
+            &mut zoomed,
+            [10, 10],
+            &format!("REF ZOOM {}", lbl),
+            2,
+            [254, 240, 138],
+            [12, 18, 30],
+            0.82,
+        );
         let roi_swatches = extract_roi_swatches(&src, roi, 5, &swatches, 3);
         let meta = json!({
             "preset": "analyze_ref",
@@ -1174,7 +1337,15 @@ pub fn analyze_reference_image(
             crate::vision::arch::draw_salient_boxes_overlay(&mut grid_img, &salient_rois);
         }
         let gh = grid_img.height() as i32;
-        draw_text_badge(&mut grid_img, [10, gh - 26], "REF A1-C3 GRID + 15% EDGE GUIDES", 1, [241, 245, 249], [10, 16, 28], 0.80);
+        draw_text_badge(
+            &mut grid_img,
+            [10, gh - 26],
+            "REF A1-C3 GRID + 15% EDGE GUIDES",
+            1,
+            [241, 245, 249],
+            [10, 16, 28],
+            0.80,
+        );
         images.push(("grid".into(), encode_png(&grid_img)));
     }
     if want_crops {
@@ -1190,14 +1361,42 @@ pub fn analyze_reference_image(
         let full_h = ph * 2;
         let mut sheet: RgbaImage = ImageBuffer::from_pixel(full_w, full_h, Rgba([16, 22, 34, 255]));
         let specs: [([f32; 4], u32, u32, &str); 4] = [
-            ([0.00, fg_y0, 0.58, (ym + overlap_y).min(1.0)], 0, 0, "1 TL A1-B2"),
-            ([0.42, fg_y0, 1.00, (ym + overlap_y).min(1.0)], pw, 0, "2 TR B1-C2"),
-            ([0.00, (ym - overlap_y).max(0.0), 0.58, fg_y1], 0, ph, "3 BL A2-B3"),
-            ([0.42, (ym - overlap_y).max(0.0), 1.00, fg_y1], pw, ph, "4 BR B2-C3"),
+            (
+                [0.00, fg_y0, 0.58, (ym + overlap_y).min(1.0)],
+                0,
+                0,
+                "1 TL A1-B2",
+            ),
+            (
+                [0.42, fg_y0, 1.00, (ym + overlap_y).min(1.0)],
+                pw,
+                0,
+                "2 TR B1-C2",
+            ),
+            (
+                [0.00, (ym - overlap_y).max(0.0), 0.58, fg_y1],
+                0,
+                ph,
+                "3 BL A2-B3",
+            ),
+            (
+                [0.42, (ym - overlap_y).max(0.0), 1.00, fg_y1],
+                pw,
+                ph,
+                "4 BR B2-C3",
+            ),
         ];
         for (roi, ox, oy, tag) in specs {
             let mut tile_img = crop_region_rgba(&src, roi, pw, ph);
-            draw_text_badge(&mut tile_img, [8, 8], tag, 2, [254, 240, 138], [10, 16, 28], 0.82);
+            draw_text_badge(
+                &mut tile_img,
+                [8, 8],
+                tag,
+                2,
+                [254, 240, 138],
+                [10, 16, 28],
+                0.82,
+            );
             for y in 0..ph {
                 for x in 0..pw {
                     sheet.put_pixel(ox + x, oy + y, *tile_img.get_pixel(x, y));
@@ -1220,7 +1419,14 @@ pub fn analyze_reference_image(
         images.push(("sobel_edges".into(), encode_png(&edge_img)));
     }
     let salient_details = if want_salient {
-        let (sal_sheet, det) = crate::vision::arch::render_salient_crops_sheet(&src, &albedo_img, &salient_rois, &swatches, out_w, out_h);
+        let (sal_sheet, det) = crate::vision::arch::render_salient_crops_sheet(
+            &src,
+            &albedo_img,
+            &salient_rois,
+            &swatches,
+            out_w,
+            out_h,
+        );
         images.push(("salient_crops".into(), encode_png(&sal_sheet)));
         det
     } else {
@@ -1250,7 +1456,12 @@ pub fn analyze_reference_image(
     for r in 0..3 {
         for (c, &col_ch) in cols.iter().enumerate() {
             let key = format!("{}{}", col_ch, r + 1);
-            let roi = [c as f32 / 3.0, r as f32 / 3.0, (c + 1) as f32 / 3.0, (r + 1) as f32 / 3.0];
+            let roi = [
+                c as f32 / 3.0,
+                r as f32 / 3.0,
+                (c + 1) as f32 / 3.0,
+                (r + 1) as f32 / 3.0,
+            ];
             grid_palette.insert(key, json!(extract_roi_swatches(&src, roi, 2, &swatches, 2)));
         }
     }
@@ -1308,11 +1519,19 @@ pub fn compose_side_by_side_diff_with_metrics_ex(
     let mut metrics = compute_visual_diff_metrics(palette, &left_panel, &ren_img);
     if let Some((w, cam, look_at, fov_deg, max_dist, clip_y)) = world_cam {
         let fix_boxes = crate::vision::arch::compute_3d_fix_boxes(
-                w,
-                &left_panel,
-                &ren_img,
-                &crate::raycast::CameraView::new(cam, look_at, fov_deg, [0, 0], max_dist, "day", clip_y),
-            );
+            w,
+            &left_panel,
+            &ren_img,
+            &crate::raycast::CameraView::new(
+                cam,
+                look_at,
+                fov_deg,
+                [0, 0],
+                max_dist,
+                "day",
+                clip_y,
+            ),
+        );
         if !fix_boxes.is_empty() {
             metrics["fix_boxes_world"] = json!(fix_boxes);
         }
@@ -1335,8 +1554,24 @@ pub fn compose_side_by_side_diff_with_metrics_ex(
         (false, true) => "RENDER + REF EDGES",
         (false, false) => "OURANIX RENDER",
     };
-    draw_text_badge(&mut left_panel, [8, 8], "REFERENCE", sc, [254, 240, 138], [10, 16, 28], 0.84);
-    draw_text_badge(&mut ren_img, [8, 8], r_tag, sc, [125, 245, 255], [10, 16, 28], 0.84);
+    draw_text_badge(
+        &mut left_panel,
+        [8, 8],
+        "REFERENCE",
+        sc,
+        [254, 240, 138],
+        [10, 16, 28],
+        0.84,
+    );
+    draw_text_badge(
+        &mut ren_img,
+        [8, 8],
+        r_tag,
+        sc,
+        [125, 245, 255],
+        [10, 16, 28],
+        0.84,
+    );
 
     let div = 4u32;
     let mut canvas: RgbaImage = ImageBuffer::from_pixel(pw * 2 + div, ph, Rgba([22, 30, 44, 255]));
@@ -1356,7 +1591,15 @@ pub fn compose_side_by_side_diff_with_metrics(
     overlay_grid: bool,
     edge_overlay: bool,
 ) -> Result<(Vec<u8>, Value), String> {
-    compose_side_by_side_diff_with_metrics_ex(None, palette, ref_path, render_png_bytes, overlay_grid, edge_overlay, false)
+    compose_side_by_side_diff_with_metrics_ex(
+        None,
+        palette,
+        ref_path,
+        render_png_bytes,
+        overlay_grid,
+        edge_overlay,
+        false,
+    )
 }
 
 pub fn compose_side_by_side_diff(
@@ -1381,8 +1624,24 @@ pub fn compose_side_by_side_diff(
         overlay_a1_c3_grid(&mut ren_img, false);
     }
     let sc = if pw >= 720 { 2 } else { 1 };
-    draw_text_badge(&mut left_panel, [8, 8], "REFERENCE", sc, [254, 240, 138], [10, 16, 28], 0.84);
-    draw_text_badge(&mut ren_img, [8, 8], "OURANIX RENDER", sc, [125, 245, 255], [10, 16, 28], 0.84);
+    draw_text_badge(
+        &mut left_panel,
+        [8, 8],
+        "REFERENCE",
+        sc,
+        [254, 240, 138],
+        [10, 16, 28],
+        0.84,
+    );
+    draw_text_badge(
+        &mut ren_img,
+        [8, 8],
+        "OURANIX RENDER",
+        sc,
+        [125, 245, 255],
+        [10, 16, 28],
+        0.84,
+    );
 
     let div = 4u32;
     let mut canvas: RgbaImage = ImageBuffer::from_pixel(pw * 2 + div, ph, Rgba([22, 30, 44, 255]));
@@ -1421,7 +1680,13 @@ pub fn analyze_multiview_references(
     }
     let swatches = VanillaSwatchIndex::from_palette(palette);
     let n = views.len().min(12);
-    let cols_grid = if n == 1 { 1u32 } else if n <= 6 { 2u32 } else { 3u32 };
+    let cols_grid = if n == 1 {
+        1u32
+    } else if n <= 6 {
+        2u32
+    } else {
+        3u32
+    };
     let rows_grid = (n as u32).div_ceil(cols_grid);
     let pw = (width / cols_grid).clamp(320, 760);
     let ph = (height / rows_grid.max(1)).clamp(200, 480);
@@ -1491,11 +1756,27 @@ pub fn analyze_multiview_references(
         for pct in [0.25f32, 0.50, 0.75] {
             let yy = (ph as f32 * pct).round() as i32;
             for x in (0..pw as i32).step_by(10) {
-                draw_line_blend(&mut tile, x, yy, (x + 4).min(pw as i32 - 1), yy, [255, 168, 76], 0.45);
+                draw_line_blend(
+                    &mut tile,
+                    x,
+                    yy,
+                    (x + 4).min(pw as i32 - 1),
+                    yy,
+                    [255, 168, 76],
+                    0.45,
+                );
             }
         }
         let badge = format!("{} {} ({})", idx + 1, v.view.to_ascii_uppercase(), v.label);
-        draw_text_badge(&mut tile, [8, 8], &badge, 1, [254, 240, 138], [10, 16, 28], 0.85);
+        draw_text_badge(
+            &mut tile,
+            [8, 8],
+            &badge,
+            1,
+            [254, 240, 138],
+            [10, 16, 28],
+            0.85,
+        );
 
         let gx = (idx as u32 % cols_grid) * (pw + div);
         let gy = (idx as u32 / cols_grid) * (ph + div);
@@ -1564,10 +1845,19 @@ pub fn compose_multiview_diff_ex(
 
     for (idx, item) in items.iter().enumerate() {
         let vname = item.view;
-        let ref_raw = std::fs::read(item.ref_path)
-            .map_err(|e| format!("Failed to read view '{}' ref {:?}: {}", vname, item.ref_path, e))?;
+        let ref_raw = std::fs::read(item.ref_path).map_err(|e| {
+            format!(
+                "Failed to read view '{}' ref {:?}: {}",
+                vname, item.ref_path, e
+            )
+        })?;
         let ref_im = crate::io_guard::decode_image_standard(&ref_raw)
-            .map_err(|e| format!("Failed to decode view '{}' ref {:?}: {}", vname, item.ref_path, e))?
+            .map_err(|e| {
+                format!(
+                    "Failed to decode view '{}' ref {:?}: {}",
+                    vname, item.ref_path, e
+                )
+            })?
             .to_rgba8();
         let mut ren_im = crate::io_guard::decode_image_standard(item.render_png)
             .map_err(|e| format!("Failed to decode view '{}' render PNG: {}", vname, e))?
@@ -1582,11 +1872,11 @@ pub fn compose_multiview_diff_ex(
 
         if let (Some(w), Some((vc, vl, vf, vmax, cy))) = (world_opt, item.cam) {
             let fix_boxes = crate::vision::arch::compute_3d_fix_boxes(
-                    w,
-                    &left,
-                    &ren_im,
-                    &crate::raycast::CameraView::new(vc, vl, vf, [0, 0], vmax, "day", cy),
-                );
+                w,
+                &left,
+                &ren_im,
+                &crate::raycast::CameraView::new(vc, vl, vf, [0, 0], vmax, "day", cy),
+            );
             if !fix_boxes.is_empty() {
                 m["fix_boxes_world"] = json!(fix_boxes);
             }
@@ -1612,8 +1902,24 @@ pub fn compose_multiview_diff_ex(
             (false, true) => format!("{} {} RENDER+EDGES", idx + 1, vname.to_ascii_uppercase()),
             (false, false) => format!("{} {} RENDER", idx + 1, vname.to_ascii_uppercase()),
         };
-        draw_text_badge(&mut left, [6, 6], &l_tag, 1, [254, 240, 138], [10, 16, 28], 0.85);
-        draw_text_badge(&mut ren_im, [6, 6], &r_tag, 1, [125, 245, 255], [10, 16, 28], 0.85);
+        draw_text_badge(
+            &mut left,
+            [6, 6],
+            &l_tag,
+            1,
+            [254, 240, 138],
+            [10, 16, 28],
+            0.85,
+        );
+        draw_text_badge(
+            &mut ren_im,
+            [6, 6],
+            &r_tag,
+            1,
+            [125, 245, 255],
+            [10, 16, 28],
+            0.85,
+        );
 
         let div = 4u32;
         let mut row: RgbaImage = ImageBuffer::from_pixel(pw * 2 + div, ph, Rgba([22, 30, 44, 255]));
@@ -1692,7 +1998,8 @@ struct HullViewMask {
 }
 
 fn load_cropped_silhouette_mask(path: &str, view: &str) -> Result<HullViewMask, String> {
-    let raw = std::fs::read(path).map_err(|e| format!("Failed to read view '{}' ({}): {}", view, path, e))?;
+    let raw = std::fs::read(path)
+        .map_err(|e| format!("Failed to read view '{}' ({}): {}", view, path, e))?;
     let src = crate::io_guard::decode_image_standard(&raw)
         .map_err(|e| format!("Failed to decode view '{}' ({}): {}", view, path, e))?
         .to_rgba8();
@@ -1861,7 +2168,11 @@ pub fn compute_visual_hull(
         for z in 0..dim_d {
             let mut s = String::with_capacity(dim_w);
             for x in 0..dim_w {
-                s.push(if grid[(y_cl * dim_d + z) * dim_w + x] { '#' } else { '.' });
+                s.push(if grid[(y_cl * dim_d + z) * dim_w + x] {
+                    '#'
+                } else {
+                    '.'
+                });
             }
             rows.push(s);
         }
@@ -1874,40 +2185,79 @@ pub fn compute_visual_hull(
     // Render crisp 2x2 Visual Hull Blueprint Preview PNG!
     let pw = 360u32;
     let ph = 270u32;
-    let mut canvas: RgbaImage = ImageBuffer::from_pixel(pw * 2 + 4, ph * 2 + 4, Rgba([14, 20, 32, 255]));
-    let draw_ascii_panel = |img: &mut RgbaImage, ox: u32, oy: u32, rows: &[String], col: [u8; 3], tag: &str| {
-        let rh = rows.len().max(1);
-        let rw = rows.first().map(|r| r.len()).unwrap_or(1).max(1);
-        let cell = ((pw - 32) / rw as u32).min((ph - 44) / rh as u32).max(2);
-        let sx0 = ox + (pw - cell * rw as u32) / 2;
-        let sy0 = oy + 26 + (ph - 32 - cell * rh as u32) / 2;
-        for (ry, r) in rows.iter().enumerate() {
-            for (rx, ch) in r.chars().enumerate() {
-                if ch == '#' {
-                    draw_rect_fill(
-                        img,
-                        (sx0 + rx as u32 * cell) as i32,
-                        (sy0 + ry as u32 * cell) as i32,
-                        (cell.saturating_sub(1)).max(1) as i32,
-                        (cell.saturating_sub(1)).max(1) as i32,
-                        col,
-                        0.92,
-                    );
+    let mut canvas: RgbaImage =
+        ImageBuffer::from_pixel(pw * 2 + 4, ph * 2 + 4, Rgba([14, 20, 32, 255]));
+    let draw_ascii_panel =
+        |img: &mut RgbaImage, ox: u32, oy: u32, rows: &[String], col: [u8; 3], tag: &str| {
+            let rh = rows.len().max(1);
+            let rw = rows.first().map(|r| r.len()).unwrap_or(1).max(1);
+            let cell = ((pw - 32) / rw as u32).min((ph - 44) / rh as u32).max(2);
+            let sx0 = ox + (pw - cell * rw as u32) / 2;
+            let sy0 = oy + 26 + (ph - 32 - cell * rh as u32) / 2;
+            for (ry, r) in rows.iter().enumerate() {
+                for (rx, ch) in r.chars().enumerate() {
+                    if ch == '#' {
+                        draw_rect_fill(
+                            img,
+                            (sx0 + rx as u32 * cell) as i32,
+                            (sy0 + ry as u32 * cell) as i32,
+                            (cell.saturating_sub(1)).max(1) as i32,
+                            (cell.saturating_sub(1)).max(1) as i32,
+                            col,
+                            0.92,
+                        );
+                    }
                 }
             }
-        }
-        draw_text_badge(img, [ox as i32 + 8, oy as i32 + 6], tag, 1, [254, 240, 138], [10, 16, 28], 0.85);
-    };
+            draw_text_badge(
+                img,
+                [ox as i32 + 8, oy as i32 + 6],
+                tag,
+                1,
+                [254, 240, 138],
+                [10, 16, 28],
+                0.85,
+            );
+        };
 
     let plan_lo = make_xz_slice(y_lo);
     let plan_mid = make_xz_slice(y_mid);
     let plan_hi = make_xz_slice(y_hi);
-    draw_ascii_panel(&mut canvas, 0, 0, &front_xy, [56, 224, 248], &format!("1 FRONT HULL XY ({}x{})", dim_w, dim_h));
-    draw_ascii_panel(&mut canvas, pw + 4, 0, &side_zy, [129, 199, 132], &format!("2 SIDE HULL ZY ({}x{})", dim_d, dim_h));
-    draw_ascii_panel(&mut canvas, 0, ph + 4, &plan_lo, [250, 204, 21], &format!("3 BASE PLAN Y={} ({}x{})", y_lo, dim_w, dim_d));
-    draw_ascii_panel(&mut canvas, pw + 4, ph + 4, &plan_hi, [244, 114, 182], &format!("4 UPPER PLAN Y={}", y_hi));
+    draw_ascii_panel(
+        &mut canvas,
+        0,
+        0,
+        &front_xy,
+        [56, 224, 248],
+        &format!("1 FRONT HULL XY ({}x{})", dim_w, dim_h),
+    );
+    draw_ascii_panel(
+        &mut canvas,
+        pw + 4,
+        0,
+        &side_zy,
+        [129, 199, 132],
+        &format!("2 SIDE HULL ZY ({}x{})", dim_d, dim_h),
+    );
+    draw_ascii_panel(
+        &mut canvas,
+        0,
+        ph + 4,
+        &plan_lo,
+        [250, 204, 21],
+        &format!("3 BASE PLAN Y={} ({}x{})", y_lo, dim_w, dim_d),
+    );
+    draw_ascii_panel(
+        &mut canvas,
+        pw + 4,
+        ph + 4,
+        &plan_hi,
+        [244, 114, 182],
+        &format!("4 UPPER PLAN Y={}", y_hi),
+    );
 
-    let fill_pct = ((filled.len() as f32 / (dim_w * dim_h * dim_d).max(1) as f32) * 1000.0).round() / 10.0;
+    let fill_pct =
+        ((filled.len() as f32 / (dim_w * dim_h * dim_d).max(1) as f32) * 1000.0).round() / 10.0;
     let meta = json!({
         "preset": "visual_hull",
         "views_used": masks.iter().map(|m| m.view.clone()).collect::<Vec<_>>(),
@@ -1965,61 +2315,138 @@ mod tests {
         ref_img.save(&tmp_ref).unwrap();
 
         // 2. Analyze single image in `all` mode (grid + crops_2x2 + sobel_edges + salient_crops + structure + albedo + depth!)
-        let (imgs, meta) = analyze_reference_image(&w.palette, &tmp_ref, "all", None, None, 960, 640).unwrap();
-        assert_eq!(imgs.len(), 4, "Expected grid + crops_2x2 + sobel_edges + salient_crops");
+        let (imgs, meta) =
+            analyze_reference_image(&w.palette, &tmp_ref, "all", None, None, 960, 640).unwrap();
+        assert_eq!(
+            imgs.len(),
+            4,
+            "Expected grid + crops_2x2 + sobel_edges + salient_crops"
+        );
         assert_eq!(imgs[0].0, "grid");
         assert_eq!(imgs[1].0, "crops_2x2");
         assert_eq!(imgs[2].0, "sobel_edges");
         assert_eq!(imgs[3].0, "salient_crops");
         assert!(imgs.iter().all(|(_, b)| b.starts_with(b"\x89PNG")));
-        assert_eq!(meta["vanilla_palette_by_cell"].as_object().unwrap().len(), 9);
-        assert!(meta["single_view_geometry"]["aspect_w_over_h"].as_f64().unwrap() > 0.5);
+        assert_eq!(
+            meta["vanilla_palette_by_cell"].as_object().unwrap().len(),
+            9
+        );
+        assert!(
+            meta["single_view_geometry"]["aspect_w_over_h"]
+                .as_f64()
+                .unwrap()
+                > 0.5
+        );
         // Watermark in top-right corner MUST be stripped so peak stays centered near 50% (not 1% or 95%)!
         let peak_x = meta["single_view_geometry"]["peak_x_pct"].as_f64().unwrap();
-        assert!((35.0..=65.0).contains(&peak_x), "Watermark contaminated peak_x_pct={}", peak_x);
-        assert_eq!(meta["single_view_geometry"]["high_detail_tiles"].as_array().unwrap().len(), 3);
-        assert!(meta["architectural_structure"]["symmetry_score_pct"].as_f64().unwrap() >= 75.0);
-        assert!(meta["architectural_structure"]["roof_pitch_deg"].as_f64().unwrap() > 15.0);
-        assert!(meta["lighting_profile"]["inferred_time_of_day"].as_str().is_some());
-        assert!(!meta["albedo_debiased_palette"]["mid_facade_band"].as_array().unwrap().is_empty());
+        assert!(
+            (35.0..=65.0).contains(&peak_x),
+            "Watermark contaminated peak_x_pct={}",
+            peak_x
+        );
+        assert_eq!(
+            meta["single_view_geometry"]["high_detail_tiles"]
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        );
+        assert!(
+            meta["architectural_structure"]["symmetry_score_pct"]
+                .as_f64()
+                .unwrap()
+                >= 75.0
+        );
+        assert!(
+            meta["architectural_structure"]["roof_pitch_deg"]
+                .as_f64()
+                .unwrap()
+                > 15.0
+        );
+        assert!(
+            meta["lighting_profile"]["inferred_time_of_day"]
+                .as_str()
+                .is_some()
+        );
+        assert!(
+            !meta["albedo_debiased_palette"]["mid_facade_band"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
         assert!(meta["depth_layers"]["recommended_depth_relief_blocks"].is_object());
         assert_eq!(meta["salient_regions"].as_array().unwrap().len(), 4);
 
         // 3. Full-resolution Tile zoom (`tile="B2"`) and explicit `crop` zoom
-        let (z_imgs, z_meta) = analyze_reference_image(&w.palette, &tmp_ref, "both", None, Some("B2"), 640, 480).unwrap();
+        let (z_imgs, z_meta) =
+            analyze_reference_image(&w.palette, &tmp_ref, "both", None, Some("B2"), 640, 480)
+                .unwrap();
         assert_eq!(z_imgs.len(), 1);
         assert_eq!(z_meta["mode"], "zoom");
         assert_eq!(z_meta["zoom_label"], "B2");
-        let (c_imgs, c_meta) =
-            analyze_reference_image(&w.palette, &tmp_ref, "both", Some([0.1, 0.1, 0.5, 0.5]), None, 640, 480).unwrap();
+        let (c_imgs, c_meta) = analyze_reference_image(
+            &w.palette,
+            &tmp_ref,
+            "both",
+            Some([0.1, 0.1, 0.5, 0.5]),
+            None,
+            640,
+            480,
+        )
+        .unwrap();
         assert_eq!(c_imgs.len(), 1);
         assert_eq!(c_meta["mode"], "zoom");
 
         // 4. Multi-View Reference Intake + Auto-Curation + Colorized Visual Hull Back-Projection!
         let mv_views = vec![
-            MultiViewInput { view: "front".into(), path: tmp_ref.to_string_lossy().into(), label: "Front".into() },
-            MultiViewInput { view: "right".into(), path: tmp_ref.to_string_lossy().into(), label: "Right".into() },
+            MultiViewInput {
+                view: "front".into(),
+                path: tmp_ref.to_string_lossy().into(),
+                label: "Front".into(),
+            },
+            MultiViewInput {
+                view: "right".into(),
+                path: tmp_ref.to_string_lossy().into(),
+                label: "Right".into(),
+            },
         ];
-        let (curated, cur_meta) = crate::vision::arch::curate_multiview_candidates(&mv_views, 4).unwrap();
+        let (curated, cur_meta) =
+            crate::vision::arch::curate_multiview_candidates(&mv_views, 4).unwrap();
         assert!(!curated.is_empty());
         assert_eq!(cur_meta["candidates_scanned"], 2);
 
-        let (mv_png, mv_meta) = analyze_multiview_references(&w.palette, &mv_views, 960, 540).unwrap();
+        let (mv_png, mv_meta) =
+            analyze_multiview_references(&w.palette, &mv_views, 960, 540).unwrap();
         assert!(mv_png.starts_with(b"\x89PNG"));
         assert_eq!(mv_meta["view_count"], 2);
-        assert!(!mv_meta["fused_albedo_vanilla_palette"]["mid_facade_band"].as_array().unwrap().is_empty());
+        assert!(
+            !mv_meta["fused_albedo_vanilla_palette"]["mid_facade_band"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
 
         let (hull_png, hull_meta, hull_vox) = compute_visual_hull(&mv_views, 16).unwrap();
         assert!(hull_png.starts_with(b"\x89PNG"));
-        assert!(!hull_vox.is_empty(), "Visual hull should carve a non-empty 3D envelope!");
+        assert!(
+            !hull_vox.is_empty(),
+            "Visual hull should carve a non-empty 3D envelope!"
+        );
         let dims = [
             hull_meta["derived_dims_whd"][0].as_u64().unwrap() as usize,
             hull_meta["derived_dims_whd"][1].as_u64().unwrap() as usize,
             hull_meta["derived_dims_whd"][2].as_u64().unwrap() as usize,
         ];
         assert_eq!(dims[0], 16);
-        assert!(!hull_meta["ascii_front_elevation_xy"].as_array().unwrap().is_empty());
-        let (col_vox, col_png, col_meta) = crate::vision::arch::colorize_visual_hull(&w.palette, &mv_views, &hull_vox, dims).unwrap();
+        assert!(
+            !hull_meta["ascii_front_elevation_xy"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        let (col_vox, col_png, col_meta) =
+            crate::vision::arch::colorize_visual_hull(&w.palette, &mv_views, &hull_vox, dims)
+                .unwrap();
         assert!(col_png.starts_with(b"\x89PNG"));
         assert!(!col_vox.is_empty());
         assert_eq!(col_meta["colorized"], true);
@@ -2043,42 +2470,88 @@ mod tests {
         let (ortho_png, ortho_meta) = render_ortho_elevations_png(
             &w,
             [0, 64, 0, 6, 67, 2],
-            &crate::raycast::OrthoElevationOpts { front_axis: "+z", width: 640, height: 480, time_of_day: "day", overlay_grid: true, overlay_axes: true },
+            &crate::raycast::OrthoElevationOpts {
+                front_axis: "+z",
+                width: 640,
+                height: 480,
+                time_of_day: "day",
+                overlay_grid: true,
+                overlay_axes: true,
+            },
         );
         assert!(ortho_png.starts_with(b"\x89PNG"));
         assert_eq!(ortho_meta["preset"], "ortho_elevations");
         assert_eq!(ortho_meta["projection"], "ortho");
 
-        let (close_png, close_meta) = render_closeups_png(&w, [0, 64, 0, 6, 67, 2], 640, 480, "day", true, true);
+        let (close_png, close_meta) =
+            render_closeups_png(&w, [0, 64, 0, 6, 67, 2], 640, 480, "day", true, true);
         assert!(close_png.starts_with(b"\x89PNG"));
         assert_eq!(close_meta["preset"], "closeups");
 
         let (matched_cam, matched_fov, match_rep) = crate::vision::arch::auto_match_camera_pose(
             &w,
             &tmp_ref,
-            &crate::raycast::CameraView::new([3.5, 66.0, 14.0], [3.5, 65.5, 1.0], 54.0, [224, 140], 128.0, "day", None),
+            &crate::raycast::CameraView::new(
+                [3.5, 66.0, 14.0],
+                [3.5, 65.5, 1.0],
+                54.0,
+                [224, 140],
+                128.0,
+                "day",
+                None,
+            ),
         )
         .unwrap();
         assert!(match_rep["iou_after_pct"].as_f64().is_some());
 
         let raw_ren = render_camera_png(
             &w,
-            &crate::raycast::CameraView::new(matched_cam, [3.5, 65.5, 1.0], matched_fov, [320, 240], 128.0, "day", None),
+            &crate::raycast::CameraView::new(
+                matched_cam,
+                [3.5, 65.5, 1.0],
+                matched_fov,
+                [320, 240],
+                128.0,
+                "day",
+                None,
+            ),
         );
         let (diff_png, diff_metrics) = compose_side_by_side_diff_with_metrics_ex(
             Some((&w, matched_cam, [3.5, 65.5, 1.0], matched_fov, 128.0, None)),
-            &w.palette, &tmp_ref, &raw_ren, true, true, true,
-        ).unwrap();
+            &w.palette,
+            &tmp_ref,
+            &raw_ren,
+            true,
+            true,
+            true,
+        )
+        .unwrap();
         assert!(diff_png.starts_with(b"\x89PNG"));
-        assert!(diff_metrics["aligned_silhouette_iou_pct"].as_f64().is_some());
+        assert!(
+            diff_metrics["aligned_silhouette_iou_pct"]
+                .as_f64()
+                .is_some()
+        );
         assert!(!diff_metrics["worst_cells"].as_array().unwrap().is_empty());
 
         let (mvd_png, mvd_meta) = compose_multiview_diff_ex(
             Some(&w),
             &w.palette,
             &[
-                MultiViewDiffItem { view: "front", ref_path: tmp_ref.as_path(), render_png: raw_ren.as_slice(), cam: Some((matched_cam, [3.5, 65.5, 1.0], matched_fov, 128.0, None)), matched_pose: Some(match_rep.clone()) },
-                MultiViewDiffItem { view: "right", ref_path: tmp_ref.as_path(), render_png: raw_ren.as_slice(), cam: Some((matched_cam, [3.5, 65.5, 1.0], matched_fov, 128.0, None)), matched_pose: None },
+                MultiViewDiffItem {
+                    view: "front",
+                    ref_path: tmp_ref.as_path(),
+                    render_png: raw_ren.as_slice(),
+                    cam: Some((matched_cam, [3.5, 65.5, 1.0], matched_fov, 128.0, None)),
+                    matched_pose: Some(match_rep.clone()),
+                },
+                MultiViewDiffItem {
+                    view: "right",
+                    ref_path: tmp_ref.as_path(),
+                    render_png: raw_ren.as_slice(),
+                    cam: Some((matched_cam, [3.5, 65.5, 1.0], matched_fov, 128.0, None)),
+                    matched_pose: None,
+                },
             ],
             true,
             true,
@@ -2089,7 +2562,11 @@ mod tests {
         assert_eq!(mvd_meta["view_count"], 2);
         assert_eq!(mvd_meta["edge_overlay"], true);
         assert_eq!(mvd_meta["semantic_overlay"], true);
-        assert!(mvd_meta["mean_aligned_silhouette_iou_pct"].as_f64().is_some());
+        assert!(
+            mvd_meta["mean_aligned_silhouette_iou_pct"]
+                .as_f64()
+                .is_some()
+        );
 
         let _ = std::fs::remove_file(&tmp_ref);
     }

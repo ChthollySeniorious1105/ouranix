@@ -1,16 +1,16 @@
-use crate::audit_log::{now_unix_ms, sanitize_query_for_audit, AuditRecord};
+use super::AppState;
+use crate::audit_log::{AuditRecord, now_unix_ms, sanitize_query_for_audit};
+use axum::Json;
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use futures_util::FutureExt;
 use serde_json::json;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Instant;
-use super::AppState;
 
 /// Default maximum concurrent in-flight HTTP requests on `/api/*`, `/mcp`, `/sse`, `/messages`
 /// (matches Pure-TCP `MAX_TCP_CONNECTIONS = 64`).
@@ -59,20 +59,35 @@ impl HttpRateLimiter {
     pub fn check(&mut self, client_key: &str) -> Result<(), u64> {
         let now = Instant::now();
         if !self.buckets.contains_key(client_key) && self.buckets.len() >= MAX_RATE_BUCKETS {
-            // Evict the oldest bucket so untrusted spoofed headers cannot grow memory unboundedly.
-            if let Some(oldest_key) = self
+            // Only evict idle buckets that have already refilled to full `burst` so rotating
+            // keys/IPs can NEVER evict an actively-throttled client and reset its rate limit.
+            let full_threshold = self.burst - 1e-6;
+            let evict_idle = self
                 .buckets
                 .iter()
+                .filter(|(_, b)| {
+                    let elapsed = now.saturating_duration_since(b.last_refill).as_secs_f64();
+                    (b.tokens + elapsed * self.refill_per_sec).min(self.burst) >= full_threshold
+                })
                 .min_by_key(|(_, b)| b.last_refill)
-                .map(|(k, _)| k.clone())
-            {
-                self.buckets.remove(&oldest_key);
+                .map(|(k, _)| k.clone());
+            match evict_idle {
+                Some(k) => {
+                    self.buckets.remove(&k);
+                }
+                None => {
+                    // All MAX_RATE_BUCKETS slots belong to actively-consuming clients: reject overflow.
+                    return Err(1);
+                }
             }
         }
-        let b = self.buckets.entry(client_key.to_string()).or_insert_with(|| TokenBucket {
-            tokens: self.burst,
-            last_refill: now,
-        });
+        let b = self
+            .buckets
+            .entry(client_key.to_string())
+            .or_insert_with(|| TokenBucket {
+                tokens: self.burst,
+                last_refill: now,
+            });
         let elapsed = now.saturating_duration_since(b.last_refill).as_secs_f64();
         b.tokens = (b.tokens + elapsed * self.refill_per_sec).min(self.burst);
         b.last_refill = now;
@@ -128,19 +143,15 @@ fn is_rate_and_concurrency_guarded(path: &str) -> bool {
     path.starts_with("/api/") || path == "/mcp" || path == "/sse" || path == "/messages"
 }
 
-
 /// Extract bare hostname from a `Host` header value (handles `127.0.0.1:7860`, `localhost`, `[::1]:7860`).
 pub(crate) fn extract_host_name(raw_host: &str) -> String {
     let trimmed = raw_host.trim();
     if let Some(rest) = trimmed.strip_prefix('[')
-        && let Some(end) = rest.find(']') {
-            return rest[..end].to_ascii_lowercase();
-        }
-    trimmed
-        .split(':')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase()
+        && let Some(end) = rest.find(']')
+    {
+        return rest[..end].to_ascii_lowercase();
+    }
+    trimmed.split(':').next().unwrap_or("").to_ascii_lowercase()
 }
 
 /// Extract bare hostname from an HTTP `Origin` header value (`http://localhost:7860` -> `localhost`).
@@ -154,11 +165,7 @@ pub(crate) fn extract_origin_host(raw_origin: &str) -> Option<String> {
         .or_else(|| trimmed.strip_prefix("https://"))?;
     let authority = after_scheme.split('/').next().unwrap_or("");
     let host = extract_host_name(authority);
-    if host.is_empty() {
-        None
-    } else {
-        Some(host)
-    }
+    if host.is_empty() { None } else { Some(host) }
 }
 
 pub(crate) fn is_local_hostname(host: &str) -> bool {
@@ -181,9 +188,11 @@ pub(super) fn constant_time_eq(a: &str, b: &str) -> bool {
 pub(super) fn extract_query_param(query: &str, key: &str) -> Option<String> {
     for pair in query.split('&') {
         if let Some((k, v)) = pair.split_once('=')
-            && k == key && !v.is_empty() {
-                return Some(v.to_string());
-            }
+            && k == key
+            && !v.is_empty()
+        {
+            return Some(v.to_string());
+        }
     }
     None
 }
@@ -192,36 +201,51 @@ pub(super) fn extract_cookie_value(headers: &HeaderMap, name: &str) -> Option<St
     let raw = headers.get(header::COOKIE)?.to_str().ok()?;
     for part in raw.split(';') {
         if let Some((k, v)) = part.trim().split_once('=')
-            && k.trim() == name && !v.trim().is_empty() {
-                return Some(v.trim().to_string());
-            }
+            && k.trim() == name
+            && !v.trim().is_empty()
+        {
+            return Some(v.trim().to_string());
+        }
     }
     None
 }
 
-pub(super) fn request_has_valid_token(headers: &HeaderMap, query: Option<&str>, expected: &str) -> bool {
-    if let Some(auth) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok())
-        && let Some(tok) = auth.trim().strip_prefix("Bearer ").or_else(|| auth.trim().strip_prefix("bearer "))
-            && constant_time_eq(tok.trim(), expected) {
-                return true;
-            }
+pub(super) fn request_has_valid_token(
+    headers: &HeaderMap,
+    query: Option<&str>,
+    expected: &str,
+) -> bool {
+    if let Some(auth) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        && let Some(tok) = auth
+            .trim()
+            .strip_prefix("Bearer ")
+            .or_else(|| auth.trim().strip_prefix("bearer "))
+        && constant_time_eq(tok.trim(), expected)
+    {
+        return true;
+    }
     if let Some(tok) = headers
         .get("x-ouranix-token")
         .or_else(|| headers.get("x-ouranos-token"))
         .and_then(|v| v.to_str().ok())
-        && constant_time_eq(tok.trim(), expected) {
-            return true;
-        }
+        && constant_time_eq(tok.trim(), expected)
+    {
+        return true;
+    }
     if let Some(q) = query
         && let Some(tok) = extract_query_param(q, "token")
-            && constant_time_eq(&tok, expected) {
-                return true;
-            }
+        && constant_time_eq(&tok, expected)
+    {
+        return true;
+    }
     if let Some(tok) = extract_cookie_value(headers, "ouranix_token")
         .or_else(|| extract_cookie_value(headers, "ouranos_token"))
-        && constant_time_eq(&tok, expected) {
-            return true;
-        }
+        && constant_time_eq(&tok, expected)
+    {
+        return true;
+    }
     false
 }
 
@@ -234,7 +258,10 @@ pub(super) async fn catch_panic_middleware(
     next: Next,
 ) -> Response {
     let path = req.uri().path().to_string();
-    match std::panic::AssertUnwindSafe(next.run(req)).catch_unwind().await {
+    match std::panic::AssertUnwindSafe(next.run(req))
+        .catch_unwind()
+        .await
+    {
         Ok(resp) => resp,
         Err(payload) => {
             let msg = if let Some(s) = payload.downcast_ref::<&str>() {
@@ -279,7 +306,10 @@ pub(super) async fn security_and_cors_middleware(
     let path = req.uri().path().to_string();
     let query = req.uri().query().map(|s| s.to_string());
     let headers = req.headers().clone();
-    let peer_addr = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|ci| ci.0);
+    let peer_addr = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ci| ci.0);
     let client_key = rate_limit_client_key(&st, &headers, peer_addr);
     let op_label = format!("{} {}", method.as_str(), path);
 
@@ -458,7 +488,10 @@ pub(super) async fn security_and_cors_middleware(
                 status: "rate_limited",
                 duration_ms: t0.elapsed().as_millis() as u64,
                 args_summary: sanitize_query_for_audit(query.as_deref()),
-                error: Some(format!("HTTP rate limit exceeded (retry_after={}s)", retry_after)),
+                error: Some(format!(
+                    "HTTP rate limit exceeded (retry_after={}s)",
+                    retry_after
+                )),
             });
             let mut resp = (
                 StatusCode::TOO_MANY_REQUESTS,
@@ -514,10 +547,17 @@ pub(super) async fn security_and_cors_middleware(
 
     // 5. Audit mutating HTTP API endpoints (`/mcp` logs per-tool inside `mcp::protocol`)
     let is_mutating_api = path.starts_with("/api/")
-        && matches!(method, Method::POST | Method::DELETE | Method::PUT | Method::PATCH);
+        && matches!(
+            method,
+            Method::POST | Method::DELETE | Method::PUT | Method::PATCH
+        );
     if is_mutating_api {
         let code = resp.status().as_u16();
-        let status_label = if resp.status().is_success() { "ok" } else { "error" };
+        let status_label = if resp.status().is_success() {
+            "ok"
+        } else {
+            "error"
+        };
         let world_id = query.as_deref().and_then(|q| {
             extract_query_param(q, "world").or_else(|| extract_query_param(q, "world_id"))
         });
@@ -545,9 +585,15 @@ pub(super) async fn security_and_cors_middleware(
 }
 
 pub(super) fn apply_security_headers(headers: &mut HeaderMap) {
-    headers.entry(header::X_CONTENT_TYPE_OPTIONS).or_insert_with(|| HeaderValue::from_static("nosniff"));
-    headers.entry(header::REFERRER_POLICY).or_insert_with(|| HeaderValue::from_static("no-referrer"));
-    headers.entry(header::X_FRAME_OPTIONS).or_insert_with(|| HeaderValue::from_static("DENY"));
+    headers
+        .entry(header::X_CONTENT_TYPE_OPTIONS)
+        .or_insert_with(|| HeaderValue::from_static("nosniff"));
+    headers
+        .entry(header::REFERRER_POLICY)
+        .or_insert_with(|| HeaderValue::from_static("no-referrer"));
+    headers
+        .entry(header::X_FRAME_OPTIONS)
+        .or_insert_with(|| HeaderValue::from_static("DENY"));
     headers.entry(header::CONTENT_SECURITY_POLICY).or_insert_with(|| {
         // Strict zero-`'unsafe-inline'` script-src: all UI events use declarative delegation (`web/js/ui_bindings.js`),
         // and the single static `<script type="importmap">` in `web/index.html` is pinned by exact SHA-256 hash.
@@ -556,7 +602,6 @@ pub(super) fn apply_security_headers(headers: &mut HeaderMap) {
         )
     });
 }
-
 
 pub(super) fn cors_headers_for(st: &AppState, req_headers: &HeaderMap) -> HeaderMap {
     let mut h = HeaderMap::new();
@@ -584,11 +629,10 @@ pub(super) fn cors_headers_for(st: &AppState, req_headers: &HeaderMap) -> Header
                     || (st.allow_remote && !req_host.is_empty() && orig_host == req_host)
             })
             .unwrap_or(false);
-        if allowed
-            && let Ok(hv) = HeaderValue::from_str(orig) {
-                h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, hv);
-                h.insert(header::VARY, HeaderValue::from_static("Origin"));
-            }
+        if allowed && let Ok(hv) = HeaderValue::from_str(orig) {
+            h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, hv);
+            h.insert(header::VARY, HeaderValue::from_static("Origin"));
+        }
     }
     h.insert(
         header::ACCESS_CONTROL_ALLOW_METHODS,
@@ -604,4 +648,3 @@ pub(super) fn cors_headers_for(st: &AppState, req_headers: &HeaderMap) -> Header
     );
     h
 }
-

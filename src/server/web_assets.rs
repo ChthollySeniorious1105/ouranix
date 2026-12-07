@@ -14,7 +14,8 @@ fn disk_asset(web_dir: &Path, path: &str) -> Option<std::path::PathBuf> {
         return None;
     }
     let root = web_dir.canonicalize().ok()?;
-    let file = crate::io_guard::resolve_confined_existing_file(&web_dir.join(dir), filename).ok()?;
+    let file =
+        crate::io_guard::resolve_confined_existing_file(&web_dir.join(dir), filename).ok()?;
     let file = file.canonicalize().ok()?;
     file.starts_with(root).then_some(file)
 }
@@ -31,9 +32,13 @@ pub(super) async fn serve(web_dir: &Path, path: &str, content_type: &'static str
     };
     match bytes {
         Some(bytes) => (
-            [(header::CONTENT_TYPE, content_type), (header::CACHE_CONTROL, "no-cache")],
+            [
+                (header::CONTENT_TYPE, content_type),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
             bytes,
-        ).into_response(),
+        )
+            .into_response(),
         None => (StatusCode::NOT_FOUND, "Web asset not found").into_response(),
     }
 }
@@ -51,15 +56,26 @@ mod tests {
             ("js/studio.js", "application/javascript; charset=utf-8"),
             ("js/ui_bindings.js", "application/javascript; charset=utf-8"),
             ("js/manual.js", "application/javascript; charset=utf-8"),
-            ("js/client_jar_modal.js", "application/javascript; charset=utf-8"),
-            ("vendor/three.module.min.js", "application/javascript; charset=utf-8"),
-            ("vendor/OrbitControls.js", "application/javascript; charset=utf-8"),
+            (
+                "js/client_jar_modal.js",
+                "application/javascript; charset=utf-8",
+            ),
+            (
+                "vendor/three.module.min.js",
+                "application/javascript; charset=utf-8",
+            ),
+            (
+                "vendor/OrbitControls.js",
+                "application/javascript; charset=utf-8",
+            ),
         ] {
             let response = serve(Path::new(""), path, content_type).await;
             assert_eq!(response.status(), StatusCode::OK, "{path}");
             assert_eq!(response.headers()[header::CONTENT_TYPE], content_type);
             assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
-            let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
             assert_eq!(body.as_ref(), embedded_asset(path).unwrap());
         }
         assert!(embedded_asset("../Cargo.toml").is_none());

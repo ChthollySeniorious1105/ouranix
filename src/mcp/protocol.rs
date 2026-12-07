@@ -2,10 +2,10 @@ use super::execute_tool_inner;
 use super::manifest::tools_manifest;
 use crate::server::AppState;
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 /// Optional multi-agent spatial region lock verification for any edit tool carrying `agent_id`.
@@ -18,47 +18,49 @@ pub(super) fn check_agent_region_for_args(w: &World, args: &Value) -> Result<(),
         return Ok(());
     }
     // Extract approximate XZ edit bounding box from common arguments
-    let bounds_opt: Option<(i32, i32, i32, i32)> = if let Some(b) = args.get("bounds").and_then(|v| v.as_array()) {
-        if b.len() == 6 {
-            Some((
-                b[0].as_i64().unwrap_or(0) as i32,
-                b[3].as_i64().unwrap_or(0) as i32,
-                b[2].as_i64().unwrap_or(0) as i32,
-                b[5].as_i64().unwrap_or(0) as i32,
-            ))
-        } else {
-            None
-        }
-    } else if args.get("x0").is_some() && args.get("x1").is_some() {
-        let x0 = args["x0"].as_i64().unwrap_or(0) as i32;
-        let x1 = args["x1"].as_i64().unwrap_or(x0 as i64) as i32;
-        let z0 = args["z0"].as_i64().unwrap_or(0) as i32;
-        let z1 = args["z1"].as_i64().unwrap_or(z0 as i64) as i32;
-        Some((x0, x1, z0, z1))
-    } else if args.get("cx").is_some() && args.get("cz").is_some() {
-        let cx = args["cx"].as_f64().unwrap_or(0.0) as i32;
-        let cz = args["cz"].as_f64().unwrap_or(0.0) as i32;
-        let rx = args
-            .get("rx")
-            .or_else(|| args.get("radius"))
-            .or_else(|| args.get("w"))
-            .and_then(|v| v.as_f64())
-            .unwrap_or(16.0) as i32;
-        let rz = args
-            .get("rz")
-            .or_else(|| args.get("radius"))
-            .or_else(|| args.get("d"))
-            .and_then(|v| v.as_f64())
-            .unwrap_or(rx as f64) as i32;
-        Some((cx - rx, cx + rx, cz - rz, cz + rz))
-    } else if let Some(pts) = args.get("points").and_then(|v| v.as_array()) {
-        let mut x0 = i32::MAX;
-        let mut x1 = i32::MIN;
-        let mut z0 = i32::MAX;
-        let mut z1 = i32::MIN;
-        for p in pts {
-            if let Some(a) = p.as_array()
-                && a.len() >= 3 {
+    let bounds_opt: Option<(i32, i32, i32, i32)> =
+        if let Some(b) = args.get("bounds").and_then(|v| v.as_array()) {
+            if b.len() == 6 {
+                Some((
+                    b[0].as_i64().unwrap_or(0) as i32,
+                    b[3].as_i64().unwrap_or(0) as i32,
+                    b[2].as_i64().unwrap_or(0) as i32,
+                    b[5].as_i64().unwrap_or(0) as i32,
+                ))
+            } else {
+                None
+            }
+        } else if args.get("x0").is_some() && args.get("x1").is_some() {
+            let x0 = args["x0"].as_i64().unwrap_or(0) as i32;
+            let x1 = args["x1"].as_i64().unwrap_or(x0 as i64) as i32;
+            let z0 = args["z0"].as_i64().unwrap_or(0) as i32;
+            let z1 = args["z1"].as_i64().unwrap_or(z0 as i64) as i32;
+            Some((x0, x1, z0, z1))
+        } else if args.get("cx").is_some() && args.get("cz").is_some() {
+            let cx = args["cx"].as_f64().unwrap_or(0.0) as i32;
+            let cz = args["cz"].as_f64().unwrap_or(0.0) as i32;
+            let rx = args
+                .get("rx")
+                .or_else(|| args.get("radius"))
+                .or_else(|| args.get("w"))
+                .and_then(|v| v.as_f64())
+                .unwrap_or(16.0) as i32;
+            let rz = args
+                .get("rz")
+                .or_else(|| args.get("radius"))
+                .or_else(|| args.get("d"))
+                .and_then(|v| v.as_f64())
+                .unwrap_or(rx as f64) as i32;
+            Some((cx - rx, cx + rx, cz - rz, cz + rz))
+        } else if let Some(pts) = args.get("points").and_then(|v| v.as_array()) {
+            let mut x0 = i32::MAX;
+            let mut x1 = i32::MIN;
+            let mut z0 = i32::MAX;
+            let mut z1 = i32::MIN;
+            for p in pts {
+                if let Some(a) = p.as_array()
+                    && a.len() >= 3
+                {
                     let x = a[0].as_f64().unwrap_or(0.0) as i32;
                     let z = a[2].as_f64().unwrap_or(0.0) as i32;
                     x0 = x0.min(x);
@@ -66,108 +68,144 @@ pub(super) fn check_agent_region_for_args(w: &World, args: &Value) -> Result<(),
                     z0 = z0.min(z);
                     z1 = z1.max(z);
                 }
-        }
-        if x0 <= x1 { Some((x0, x1, z0, z1)) } else { None }
-    } else if let Some(blks) = args.get("blocks").and_then(|v| v.as_array()) {
-        let mut x0 = i32::MAX;
-        let mut x1 = i32::MIN;
-        let mut z0 = i32::MAX;
-        let mut z1 = i32::MIN;
-        for b in blks {
-            let x = b.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let z = b.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            x0 = x0.min(x);
-            x1 = x1.max(x);
-            z0 = z0.min(z);
-            z1 = z1.max(z);
-        }
-        if x0 <= x1 { Some((x0, x1, z0, z1)) } else { None }
-    } else if let Some(layers) = args.get("layers").and_then(|v| v.as_array()) {
-        let (ox, oz) = if let Some(arr) = args.get("origin").and_then(|v| v.as_array()) {
-            (
-                arr.first().and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                arr.get(2).and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-            )
-        } else {
-            (
-                args.get("ox").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                args.get("oz").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-            )
-        };
-        let plane = args.get("plane").and_then(|v| v.as_str()).unwrap_or("xz").trim().to_ascii_lowercase();
-        let mut x0 = ox;
-        let mut x1 = ox;
-        let mut z0 = oz;
-        let mut z1 = oz;
-        for (li, layer) in layers.iter().enumerate() {
-            let rows_opt = layer
-                .as_array()
-                .or_else(|| layer.get("rows").and_then(|v| v.as_array()));
-            let mut max_cols = 0i32;
-            let mut n_rows = 0i32;
-            if let Some(rows) = rows_opt {
-                n_rows = (rows.len() as i32 - 1).max(0);
-                for r in rows {
-                    if let Some(s) = r.as_str() {
-                        let w_chars = s.chars().filter(|c| !c.is_whitespace()).count() as i32;
-                        max_cols = max_cols.max((w_chars - 1).max(0));
+            }
+            if x0 <= x1 {
+                Some((x0, x1, z0, z1))
+            } else {
+                None
+            }
+        } else if let Some(blks) = args.get("blocks").and_then(|v| v.as_array()) {
+            let mut x0 = i32::MAX;
+            let mut x1 = i32::MIN;
+            let mut z0 = i32::MAX;
+            let mut z1 = i32::MIN;
+            for b in blks {
+                let x = b.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let z = b.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                x0 = x0.min(x);
+                x1 = x1.max(x);
+                z0 = z0.min(z);
+                z1 = z1.max(z);
+            }
+            if x0 <= x1 {
+                Some((x0, x1, z0, z1))
+            } else {
+                None
+            }
+        } else if let Some(layers) = args.get("layers").and_then(|v| v.as_array()) {
+            let (ox, oz) = if let Some(arr) = args.get("origin").and_then(|v| v.as_array()) {
+                (
+                    arr.first().and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                    arr.get(2).and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                )
+            } else {
+                (
+                    args.get("ox").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                    args.get("oz").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                )
+            };
+            let plane = args
+                .get("plane")
+                .and_then(|v| v.as_str())
+                .unwrap_or("xz")
+                .trim()
+                .to_ascii_lowercase();
+            let mut x0 = ox;
+            let mut x1 = ox;
+            let mut z0 = oz;
+            let mut z1 = oz;
+            for (li, layer) in layers.iter().enumerate() {
+                let rows_opt = layer
+                    .as_array()
+                    .or_else(|| layer.get("rows").and_then(|v| v.as_array()));
+                let mut max_cols = 0i32;
+                let mut n_rows = 0i32;
+                if let Some(rows) = rows_opt {
+                    n_rows = (rows.len() as i32 - 1).max(0);
+                    for r in rows {
+                        if let Some(s) = r.as_str() {
+                            let w_chars = s.chars().filter(|c| !c.is_whitespace()).count() as i32;
+                            max_cols = max_cols.max((w_chars - 1).max(0));
+                        }
+                    }
+                }
+                match plane.as_str() {
+                    "xy" => {
+                        let wz = layer
+                            .get("z")
+                            .and_then(|v| v.as_i64())
+                            .map(|v| v as i32)
+                            .or_else(|| {
+                                layer
+                                    .get("dz")
+                                    .or_else(|| layer.get("d"))
+                                    .and_then(|v| v.as_i64())
+                                    .map(|v| oz + v as i32)
+                            })
+                            .unwrap_or(oz + li as i32);
+                        x1 = x1.max(ox + max_cols);
+                        z0 = z0.min(wz);
+                        z1 = z1.max(wz);
+                    }
+                    "zy" | "yz" => {
+                        let wx = layer
+                            .get("x")
+                            .and_then(|v| v.as_i64())
+                            .map(|v| v as i32)
+                            .or_else(|| {
+                                layer
+                                    .get("dx")
+                                    .or_else(|| layer.get("d"))
+                                    .and_then(|v| v.as_i64())
+                                    .map(|v| ox + v as i32)
+                            })
+                            .unwrap_or(ox + li as i32);
+                        x0 = x0.min(wx);
+                        x1 = x1.max(wx);
+                        z1 = z1.max(oz + max_cols);
+                    }
+                    _ => {
+                        x1 = x1.max(ox + max_cols);
+                        z1 = z1.max(oz + n_rows);
                     }
                 }
             }
-            match plane.as_str() {
-                "xy" => {
-                    let wz = layer
-                        .get("z")
-                        .and_then(|v| v.as_i64())
-                        .map(|v| v as i32)
-                        .or_else(|| layer.get("dz").or_else(|| layer.get("d")).and_then(|v| v.as_i64()).map(|v| oz + v as i32))
-                        .unwrap_or(oz + li as i32);
-                    x1 = x1.max(ox + max_cols);
-                    z0 = z0.min(wz);
-                    z1 = z1.max(wz);
-                }
-                "zy" | "yz" => {
-                    let wx = layer
-                        .get("x")
-                        .and_then(|v| v.as_i64())
-                        .map(|v| v as i32)
-                        .or_else(|| layer.get("dx").or_else(|| layer.get("d")).and_then(|v| v.as_i64()).map(|v| ox + v as i32))
-                        .unwrap_or(ox + li as i32);
-                    x0 = x0.min(wx);
-                    x1 = x1.max(wx);
-                    z1 = z1.max(oz + max_cols);
-                }
-                _ => {
-                    x1 = x1.max(ox + max_cols);
-                    z1 = z1.max(oz + n_rows);
+            Some((x0, x1, z0, z1))
+        } else if let Some(ents) = args.get("entries").and_then(|v| v.as_array()) {
+            let mut x0 = i32::MAX;
+            let mut x1 = i32::MIN;
+            let mut z0 = i32::MAX;
+            let mut z1 = i32::MIN;
+            for e in ents {
+                if let (Some(x), Some(z)) = (
+                    e.get("x").and_then(|v| v.as_i64()),
+                    e.get("z").and_then(|v| v.as_i64()),
+                ) {
+                    x0 = x0.min(x as i32);
+                    x1 = x1.max(x as i32);
+                    z0 = z0.min(z as i32);
+                    z1 = z1.max(z as i32);
                 }
             }
-        }
-        Some((x0, x1, z0, z1))
-    } else if let Some(ents) = args.get("entries").and_then(|v| v.as_array()) {
-        let mut x0 = i32::MAX;
-        let mut x1 = i32::MIN;
-        let mut z0 = i32::MAX;
-        let mut z1 = i32::MIN;
-        for e in ents {
-            if let (Some(x), Some(z)) = (e.get("x").and_then(|v| v.as_i64()), e.get("z").and_then(|v| v.as_i64())) {
-                x0 = x0.min(x as i32);
-                x1 = x1.max(x as i32);
-                z0 = z0.min(z as i32);
-                z1 = z1.max(z as i32);
+            if x0 <= x1 {
+                Some((x0, x1, z0, z1))
+            } else {
+                None
             }
-        }
-        if x0 <= x1 { Some((x0, x1, z0, z1)) } else { None }
-    } else if let (Some(x), Some(z)) = (args.get("x").and_then(|v| v.as_i64()), args.get("z").and_then(|v| v.as_i64())) {
-        Some((x as i32, x as i32, z as i32, z as i32))
-    } else {
-        None
-    };
+        } else if let (Some(x), Some(z)) = (
+            args.get("x").and_then(|v| v.as_i64()),
+            args.get("z").and_then(|v| v.as_i64()),
+        ) {
+            Some((x as i32, x as i32, z as i32, z as i32))
+        } else {
+            None
+        };
 
     if let Some((x0, x1, z0, z1)) = bounds_opt
-        && let Some(err) = w.check_region_conflict(Some(agent), x0, x1, z0, z1) {
-            return Err(err);
-        }
+        && let Some(err) = w.check_region_conflict(Some(agent), x0, x1, z0, z1)
+    {
+        return Err(err);
+    }
     Ok(())
 }
 
@@ -284,17 +322,19 @@ impl McpDomainFilter {
         let short_lc = name_lc.strip_prefix("ouranix_").unwrap_or(&name_lc);
 
         if !self.include_domains.is_empty() {
-            let matched = self.include_domains.iter().any(|inc| {
-                doms.contains(&inc.as_str()) || inc == &name_lc || inc == short_lc
-            });
+            let matched = self
+                .include_domains
+                .iter()
+                .any(|inc| doms.contains(&inc.as_str()) || inc == &name_lc || inc == short_lc);
             if !matched {
                 return false;
             }
         }
         if !self.exclude_domains.is_empty() {
-            let excluded = self.exclude_domains.iter().any(|exc| {
-                doms.contains(&exc.as_str()) || exc == &name_lc || exc == short_lc
-            });
+            let excluded = self
+                .exclude_domains
+                .iter()
+                .any(|exc| doms.contains(&exc.as_str()) || exc == &name_lc || exc == short_lc);
             if excluded {
                 return false;
             }
@@ -343,7 +383,14 @@ pub async fn handle_mcp_payload_with_profile(
     query_world: Option<&str>,
     profile: crate::weak_mode::McpProfile,
 ) -> Option<Value> {
-    handle_mcp_payload_with_options(state, payload, query_world, profile, &McpDomainFilter::default()).await
+    handle_mcp_payload_with_options(
+        state,
+        payload,
+        query_world,
+        profile,
+        &McpDomainFilter::default(),
+    )
+    .await
 }
 
 pub async fn handle_mcp_payload_with_options(
@@ -363,8 +410,14 @@ pub async fn handle_mcp_payload_with_options(
         }
         let mut responses = Vec::new();
         for item in items {
-            if let Some(r) =
-                handle_mcp_jsonrpc_with_options(state.clone(), item, query_world, profile, domain_filter).await
+            if let Some(r) = handle_mcp_jsonrpc_with_options(
+                state.clone(),
+                item,
+                query_world,
+                profile,
+                domain_filter,
+            )
+            .await
             {
                 responses.push(r);
             }
@@ -385,7 +438,14 @@ pub async fn handle_mcp_jsonrpc_with_profile(
     query_world: Option<&str>,
     profile: crate::weak_mode::McpProfile,
 ) -> Option<Value> {
-    handle_mcp_jsonrpc_with_options(state, req, query_world, profile, &McpDomainFilter::default()).await
+    handle_mcp_jsonrpc_with_options(
+        state,
+        req,
+        query_world,
+        profile,
+        &McpDomainFilter::default(),
+    )
+    .await
 }
 
 pub async fn handle_mcp_jsonrpc_with_options(
@@ -417,7 +477,7 @@ pub async fn handle_mcp_jsonrpc_with_options(
                 concat!(
                     "Ouranix v",
                     env!("CARGO_PKG_VERSION"),
-                    " (Windows/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 49 MCP tools (use `?domains=world,build,camera,export` to prune schemas; `?profile=weak` for 14-tool guided mode). ",
+                    " (Windows/Linux/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 49 MCP tools (use `?domains=world,build,camera,export` to prune schemas; `?profile=weak` for 14-tool guided mode). ",
                     "Targets MC 1.20.1/1.21.1/1.21.11/26.3 and exports `.litematic` (v6/v7), `.schem`, `.schematic`, `.mca` (incl. in-place `patch_world_dir`), `.glb`, and HTML blueprints. ",
                     "Offline renderer (`ouranix_capture_camera`): GPU wgpu + CPU fallback (`vanilla`/`standard`/`cinematic`), posters, orbit/timelapse MP4. ",
                     "Strictly opt-in only (never use unless explicitly requested): Display Entities (`ouranix_spawn_display_entities`), Custom Player Heads (`ouranix_set_block_entity`), and AI-painted Resource Packs (`ouranix_import_mod`)."
@@ -466,8 +526,28 @@ pub async fn handle_mcp_jsonrpc_with_options(
         _ => Err(format!("Unknown MCP method: {}", method)),
     };
 
+    let is_tool_call = method == "tools/call";
     let resp = match result {
         Ok(res) => json!({ "jsonrpc": "2.0", "id": id.unwrap_or(Value::Null), "result": res }),
+        Err(msg) if is_tool_call => {
+            if msg.starts_with("Unknown Ouranix tool ") {
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id.unwrap_or(Value::Null),
+                    "error": { "code": -32602, "message": msg }
+                })
+            } else {
+                // MCP specification: tool validation & execution errors return result.isError = true.
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id.unwrap_or(Value::Null),
+                    "result": {
+                        "isError": true,
+                        "content": [{ "type": "text", "text": msg }]
+                    }
+                })
+            }
+        }
         Err(msg) => {
             json!({
                 "jsonrpc": "2.0",
@@ -490,36 +570,46 @@ struct CaptureDedupState {
 }
 
 const MAX_CAPTURE_DEDUP_WORLDS: usize = 64;
-static CAPTURE_DEDUP_CACHE: std::sync::OnceLock<parking_lot::Mutex<std::collections::HashMap<String, CaptureDedupState>>> =
-    std::sync::OnceLock::new();
-static CAPTURE_DEDUP_CLOCK: AtomicU64 = AtomicU64::new(1);
 
-pub(super) fn clear_world_capture_dedup(world_id: &str) {
-    if let Some(cache) = CAPTURE_DEDUP_CACHE.get() {
-        cache.lock().remove(world_id);
+/// Per-`AppState` bounded camera-capture deduplication cache (zero process-global mutable singletons).
+#[derive(Default)]
+pub struct CaptureDedupCache {
+    inner: parking_lot::Mutex<std::collections::HashMap<String, CaptureDedupState>>,
+    clock: AtomicU64,
+}
+
+impl CaptureDedupCache {
+    pub fn new() -> Self {
+        Self {
+            inner: parking_lot::Mutex::new(std::collections::HashMap::new()),
+            clock: AtomicU64::new(1),
+        }
     }
-}
 
-#[cfg(test)]
-pub fn capture_dedup_world_count() -> usize {
-    CAPTURE_DEDUP_CACHE.get().map(|c| c.lock().len()).unwrap_or(0)
-}
+    pub fn clear_world(&self, world_id: &str) {
+        self.inner.lock().remove(world_id);
+    }
 
-fn evict_capture_dedup_if_needed(
-    guard: &mut std::collections::HashMap<String, CaptureDedupState>,
-    keep_id: &str,
-) {
-    while guard.len() > MAX_CAPTURE_DEDUP_WORLDS {
-        let oldest = guard
-            .iter()
-            .filter(|(k, _)| k.as_str() != keep_id)
-            .min_by_key(|(_, v)| v.last_access)
-            .map(|(k, _)| k.clone());
-        match oldest {
-            Some(k) => {
-                guard.remove(&k);
+    pub fn world_count(&self) -> usize {
+        self.inner.lock().len()
+    }
+
+    fn evict_if_needed(
+        guard: &mut std::collections::HashMap<String, CaptureDedupState>,
+        keep_id: &str,
+    ) {
+        while guard.len() > MAX_CAPTURE_DEDUP_WORLDS {
+            let oldest = guard
+                .iter()
+                .filter(|(k, _)| k.as_str() != keep_id)
+                .min_by_key(|(_, v)| v.last_access)
+                .map(|(k, _)| k.clone());
+            match oldest {
+                Some(k) => {
+                    guard.remove(&k);
+                }
+                None => break,
             }
-            None => break,
         }
     }
 }
@@ -568,13 +658,20 @@ fn capture_args_signature(args: &Value) -> String {
         }
         _ => args.clone(),
     };
-    if let Some(cmp) = args.get("compare_image").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+    if let Some(cmp) = args
+        .get("compare_image")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
         && let Ok(md) = fs::metadata(cmp)
-            && let Ok(mt) = md.modified()
-                && let Ok(dur) = mt.duration_since(UNIX_EPOCH)
-                    && let Some(obj) = cleaned.as_object_mut() {
-                        obj.insert("__compare_mtime_ns".to_string(), json!(dur.as_nanos().to_string()));
-                    }
+        && let Ok(mt) = md.modified()
+        && let Ok(dur) = mt.duration_since(UNIX_EPOCH)
+        && let Some(obj) = cleaned.as_object_mut()
+    {
+        obj.insert(
+            "__compare_mtime_ns".to_string(),
+            json!(dur.as_nanos().to_string()),
+        );
+    }
     serde_json::to_string(&canonicalize_json(&cleaned)).unwrap_or_default()
 }
 
@@ -583,7 +680,11 @@ fn check_capture_dedup(
     arg_world: Option<&str>,
     args: &Value,
 ) -> Option<(String, u64, Option<String>)> {
-    if args.get("force_render").and_then(|v| v.as_bool()).unwrap_or(false) {
+    if args
+        .get("force_render")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
         return None;
     }
     let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or("");
@@ -593,16 +694,24 @@ fn check_capture_dedup(
     let wf = state.workflows.get_or_create(arg_world, None);
     let (uid, rev, atlas_ptr, atlas_px) = {
         let w = wf.world.read();
-        (w.uid, w.revision, Arc::as_ptr(&w.palette.atlas_rgba) as usize, w.palette.atlas_px)
+        (
+            w.uid,
+            w.revision,
+            Arc::as_ptr(&w.palette.atlas_rgba) as usize,
+            w.palette.atlas_px,
+        )
     };
     let sig = capture_args_signature(args);
-    let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::new()));
-    let guard = cache.lock();
+    let guard = state.capture_dedup.inner.lock();
     let st = guard.get(&wf.id)?;
-    if st.world_uid == uid && st.revision == rev && st.atlas_ptr == atlas_ptr && st.atlas_px == atlas_px
-        && let Some((_, saved)) = st.entries.iter().find(|(k, _)| k == &sig) {
-            return Some((wf.id.clone(), rev, saved.clone()));
-        }
+    if st.world_uid == uid
+        && st.revision == rev
+        && st.atlas_ptr == atlas_ptr
+        && st.atlas_px == atlas_px
+        && let Some((_, saved)) = st.entries.iter().find(|(k, _)| k == &sig)
+    {
+        return Some((wf.id.clone(), rev, saved.clone()));
+    }
     None
 }
 
@@ -614,7 +723,10 @@ fn record_capture_dedup(state: &AppState, arg_world: Option<&str>, args: &Value,
     let has_image = res
         .get("content")
         .and_then(|v| v.as_array())
-        .map(|arr| arr.iter().any(|item| item.get("type").and_then(|t| t.as_str()) == Some("image")))
+        .map(|arr| {
+            arr.iter()
+                .any(|item| item.get("type").and_then(|t| t.as_str()) == Some("image"))
+        })
         .unwrap_or(false);
     if !has_image {
         return;
@@ -628,7 +740,11 @@ fn record_capture_dedup(state: &AppState, arg_world: Option<&str>, args: &Value,
                     item.get("text")
                         .and_then(|t| t.as_str())
                         .and_then(|txt| serde_json::from_str::<Value>(txt).ok())
-                        .and_then(|j| j.get("saved_path").and_then(|p| p.as_str()).map(|s| s.to_string()))
+                        .and_then(|j| {
+                            j.get("saved_path")
+                                .and_then(|p| p.as_str())
+                                .map(|s| s.to_string())
+                        })
                 } else {
                     None
                 }
@@ -637,24 +753,30 @@ fn record_capture_dedup(state: &AppState, arg_world: Option<&str>, args: &Value,
     let wf = state.workflows.get_or_create(arg_world, None);
     let (uid, rev, atlas_ptr, atlas_px) = {
         let w = wf.world.read();
-        (w.uid, w.revision, Arc::as_ptr(&w.palette.atlas_rgba) as usize, w.palette.atlas_px)
+        (
+            w.uid,
+            w.revision,
+            Arc::as_ptr(&w.palette.atlas_rgba) as usize,
+            w.palette.atlas_px,
+        )
     };
     let sig = capture_args_signature(args);
-    let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::new()));
-    let mut guard = cache.lock();
-    let tick = CAPTURE_DEDUP_CLOCK.fetch_add(1, Ordering::Relaxed);
+    let mut guard = state.capture_dedup.inner.lock();
+    let tick = state.capture_dedup.clock.fetch_add(1, Ordering::Relaxed);
     if !guard.contains_key(&wf.id) {
-        evict_capture_dedup_if_needed(&mut guard, &wf.id);
+        CaptureDedupCache::evict_if_needed(&mut guard, &wf.id);
     }
     {
-        let entry = guard.entry(wf.id.clone()).or_insert_with(|| CaptureDedupState {
-            world_uid: uid,
-            revision: rev,
-            atlas_ptr,
-            atlas_px,
-            last_access: tick,
-            entries: Vec::new(),
-        });
+        let entry = guard
+            .entry(wf.id.clone())
+            .or_insert_with(|| CaptureDedupState {
+                world_uid: uid,
+                revision: rev,
+                atlas_ptr,
+                atlas_px,
+                last_access: tick,
+                entries: Vec::new(),
+            });
         entry.last_access = tick;
         if entry.world_uid != uid
             || entry.revision != rev
@@ -673,7 +795,7 @@ fn record_capture_dedup(state: &AppState, arg_world: Option<&str>, args: &Value,
         }
         entry.entries.push((sig, saved_path));
     }
-    evict_capture_dedup_if_needed(&mut guard, &wf.id);
+    CaptureDedupCache::evict_if_needed(&mut guard, &wf.id);
 }
 
 fn edit_distance(a: &str, b: &str) -> usize {
@@ -699,19 +821,22 @@ pub(super) fn suggest_similar_tools(raw_tool: &str) -> String {
         "fill_box" | "box" | "edit_box" | "ouranix_edit_box" => Some("`ouranix_fill_box`"),
         "set_blocks" | "place_blocks" | "set_block" => Some("`ouranix_set_blocks`"),
         "replace_blocks" | "replace" | "weather" => Some("`ouranix_replace_blocks`"),
-        "build_tree" | "tree" | "custom_tree" | "ouranix_build_tree" | "ouranix_tree" => {
-            Some("`ouranix_build_structure` with `kind='tree'` (and `species='bonsai_pine'|'willow'|'cherry'|'maple'|'ginkgo'|...`)")
+        "build_tree" | "tree" | "custom_tree" | "ouranix_build_tree" | "ouranix_tree" => Some(
+            "`ouranix_build_structure` with `kind='tree'` (and `species='bonsai_pine'|'willow'|'cherry'|'maple'|'ginkgo'|...`)",
+        ),
+        "waterfall" | "garden_rock" | "garden_path" | "garden_bridge" | "interior_structure"
+        | "east_asian_roof" => Some("`ouranix_build_structure` (pass that name in `kind`)"),
+        "capture_camera"
+        | "render"
+        | "render_view"
+        | "screenshot"
+        | "camera"
+        | "ouranix_render_view" => Some("`ouranix_capture_camera`"),
+        "audit" | "audit_enclosure" | "audit_floating" | "audit_interior" | "inspect"
+        | "inspect_region" => Some("`ouranix_inspect_region`"),
+        "export" | "export_world" | "export_litematic" | "litematic" => {
+            Some("`ouranix_export_world`")
         }
-        "waterfall" | "garden_rock" | "garden_path" | "garden_bridge" | "interior_structure" | "east_asian_roof" => {
-            Some("`ouranix_build_structure` (pass that name in `kind`)")
-        }
-        "capture_camera" | "render" | "render_view" | "screenshot" | "camera" | "ouranix_render_view" => {
-            Some("`ouranix_capture_camera`")
-        }
-        "audit" | "audit_enclosure" | "audit_floating" | "audit_interior" | "inspect" | "inspect_region" => {
-            Some("`ouranix_inspect_region`")
-        }
-        "export" | "export_world" | "export_litematic" | "litematic" => Some("`ouranix_export_world`"),
         "undo" => Some("`ouranix_undo`"),
         "redo" => Some("`ouranix_redo`"),
         "terrain" | "sculpt_terrain" => Some("`ouranix_sculpt_terrain`"),
@@ -719,7 +844,10 @@ pub(super) fn suggest_similar_tools(raw_tool: &str) -> String {
         _ => None,
     };
     if let Some(h) = alias_hint {
-        return format!("Unknown Ouranix tool '{}'. Did you mean {}? Call `tools/list` for all 49 tools.", raw_tool, h);
+        return format!(
+            "Unknown Ouranix tool '{}'. Did you mean {}? Call `tools/list` for all 49 tools.",
+            raw_tool, h
+        );
     }
     let manifest = tools_manifest();
     let mut scored: Vec<(f64, String)> = manifest
@@ -743,9 +871,17 @@ pub(super) fn suggest_similar_tools(raw_tool: &str) -> String {
         })
         .unwrap_or_default();
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    let top: Vec<String> = scored.into_iter().take(3).filter(|(s, _)| *s > 0.25).map(|(_, n)| format!("`{}`", n)).collect();
+    let top: Vec<String> = scored
+        .into_iter()
+        .take(3)
+        .filter(|(s, _)| *s > 0.25)
+        .map(|(_, n)| format!("`{}`", n))
+        .collect();
     if top.is_empty() {
-        format!("Unknown Ouranix tool '{}'. Call `tools/list` to inspect all 49 valid tool names.", raw_tool)
+        format!(
+            "Unknown Ouranix tool '{}'. Call `tools/list` to inspect all 49 valid tool names.",
+            raw_tool
+        )
     } else {
         format!(
             "Unknown Ouranix tool '{}'. Did you mean: {}? Call `tools/list` for all 49 tools.",
@@ -771,10 +907,12 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
                 .filter(|k| !obj.contains_key(*k))
                 .collect();
             if !missing_corners.is_empty() {
-                let bad_keys: Vec<&str> = ["min", "max", "from", "to", "start", "end", "pos1", "pos2", "bounds"]
-                    .into_iter()
-                    .filter(|k| obj.contains_key(*k))
-                    .collect();
+                let bad_keys: Vec<&str> = [
+                    "min", "max", "from", "to", "start", "end", "pos1", "pos2", "bounds",
+                ]
+                .into_iter()
+                .filter(|k| obj.contains_key(*k))
+                .collect();
                 let extra = if bad_keys.is_empty() {
                     String::new()
                 } else {
@@ -819,7 +957,12 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
             }
         }
         "ouranix_build_structure" => {
-            if obj.get("kind").and_then(|v| v.as_str()).map(|s| s.trim().is_empty()).unwrap_or(true) {
+            if obj
+                .get("kind")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(true)
+            {
                 let bad: Vec<&str> = ["type", "structure", "structure_type", "preset", "mode"]
                     .into_iter()
                     .filter(|k| obj.contains_key(*k))
@@ -844,8 +987,12 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
             }
         }
         "ouranix_replace_blocks" => {
-            let solve_only = obj.get("solve_palette_only").and_then(|v| v.as_bool()).unwrap_or(false);
-            let has_grad_mode = obj.contains_key("gradient_mode") || obj.contains_key("gradient_stops");
+            let solve_only = obj
+                .get("solve_palette_only")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let has_grad_mode =
+                obj.contains_key("gradient_mode") || obj.contains_key("gradient_stops");
             let has_to = obj.contains_key("to") || obj.contains_key("to_palette");
             let has_bad = ["old", "new", "source", "target", "find", "replace"]
                 .into_iter()
@@ -857,19 +1004,18 @@ fn validate_common_arg_pitfalls(tool: &str, args: &Value) -> Result<(), String> 
                 );
             }
         }
-        "ouranix_inspect_region"
-            if !obj.contains_key("mode") => {
-                let bad: Vec<&str> = ["action", "type", "audit", "kind"]
-                    .into_iter()
-                    .filter(|k| obj.contains_key(*k))
-                    .collect();
-                if !bad.is_empty() {
-                    return Err(format!(
-                        "Invalid args for 'ouranix_inspect_region': use 'mode' instead of {:?}. Valid modes: palette_stats, blocks, slice_2d, audit_floating, audit_micro, audit_interior, audit_enclosure, audit_chinese, audit_macro, audit_perception, text_audit, material_list. Example: {{\"mode\": \"audit_enclosure\"}}",
-                        bad
-                    ));
-                }
+        "ouranix_inspect_region" if !obj.contains_key("mode") => {
+            let bad: Vec<&str> = ["action", "type", "audit", "kind"]
+                .into_iter()
+                .filter(|k| obj.contains_key(*k))
+                .collect();
+            if !bad.is_empty() {
+                return Err(format!(
+                    "Invalid args for 'ouranix_inspect_region': use 'mode' instead of {:?}. Valid modes: palette_stats, blocks, slice_2d, audit_floating, audit_micro, audit_interior, audit_enclosure, audit_chinese, audit_macro, audit_perception, text_audit, material_list. Example: {{\"mode\": \"audit_enclosure\"}}",
+                    bad
+                ));
             }
+        }
         _ => {}
     }
     Ok(())
@@ -881,25 +1027,28 @@ fn enrich_tool_error(tool: &str, err: String) -> String {
     }
     let manifest = tools_manifest();
     if let Some(arr) = manifest.as_array()
-        && let Some(tdef) = arr.iter().find(|t| t.get("name").and_then(|v| v.as_str()) == Some(tool)) {
-            let schema = tdef.get("inputSchema");
-            let req: Vec<&str> = schema
-                .and_then(|s| s.get("required"))
-                .and_then(|r| r.as_array())
-                .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
-                .unwrap_or_default();
-            let props: Vec<&str> = schema
-                .and_then(|s| s.get("properties"))
-                .and_then(|p| p.as_object())
-                .map(|m| m.keys().take(10).map(|s| s.as_str()).collect())
-                .unwrap_or_default();
-            if !req.is_empty() || !props.is_empty() {
-                return format!(
-                    "{} | Fix Hint for '{}': required={:?}, key_params={:?}",
-                    err, tool, req, props
-                );
-            }
+        && let Some(tdef) = arr
+            .iter()
+            .find(|t| t.get("name").and_then(|v| v.as_str()) == Some(tool))
+    {
+        let schema = tdef.get("inputSchema");
+        let req: Vec<&str> = schema
+            .and_then(|s| s.get("required"))
+            .and_then(|r| r.as_array())
+            .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+            .unwrap_or_default();
+        let props: Vec<&str> = schema
+            .and_then(|s| s.get("properties"))
+            .and_then(|p| p.as_object())
+            .map(|m| m.keys().take(10).map(|s| s.as_str()).collect())
+            .unwrap_or_default();
+        if !req.is_empty() || !props.is_empty() {
+            return format!(
+                "{} | Fix Hint for '{}': required={:?}, key_params={:?}",
+                err, tool, req, props
+            );
         }
+    }
     err
 }
 
@@ -929,7 +1078,18 @@ pub async fn execute_tool_with_profile(
 
     if profile == crate::weak_mode::McpProfile::Full {
         let res = execute_tool_core(state.clone(), tool, args, query_world).await;
-        record_mcp_audit(&state, McpAuditCtx { tool, args, query_world, profile: profile_str, blocked_by_gate: false }, t0, &res);
+        record_mcp_audit(
+            &state,
+            McpAuditCtx {
+                tool,
+                args,
+                query_world,
+                profile: profile_str,
+                blocked_by_gate: false,
+            },
+            t0,
+            &res,
+        );
         return res;
     }
 
@@ -937,18 +1097,32 @@ pub async fn execute_tool_with_profile(
     // 1. Auto-upgrade basic structure primitives (`hall_box`, `cyl_tower`, `courtyard_wall`, `roof_spire`)
     //    to `detail_level='high'`, default `inspect_region` to `audit_craft`, and enable resolve auto-sealing.
     let eff_args = crate::weak_mode::augment_weak_args(tool, args);
-    let arg_world = eff_args.get("world_id").and_then(|v| v.as_str()).or(query_world);
+    let arg_world = eff_args
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(query_world);
 
     // 2. Hard craft gate BEFORE `ouranix_export_world` (blocks flat grey boxes & floating caps!)
     if tool == "ouranix_export_world" {
         let wf = state.workflows.get_or_create(arg_world, None);
         let gate_res = {
             let w = wf.world.read();
-            crate::weak_mode::enforce_weak_export_gate(&w, &wf.id, &eff_args)
+            state.weak_ledger.enforce_export_gate(&w, &wf.id, &eff_args)
         };
         if let Err(blocked_resp) = gate_res {
             let ok_blocked = Ok(blocked_resp);
-            record_mcp_audit(&state, McpAuditCtx { tool, args: &eff_args, query_world, profile: profile_str, blocked_by_gate: true }, t0, &ok_blocked);
+            record_mcp_audit(
+                &state,
+                McpAuditCtx {
+                    tool,
+                    args: &eff_args,
+                    query_world,
+                    profile: profile_str,
+                    blocked_by_gate: true,
+                },
+                t0,
+                &ok_blocked,
+            );
             return ok_blocked;
         }
     }
@@ -958,7 +1132,18 @@ pub async fn execute_tool_with_profile(
         Ok(v) => v,
         Err(e) => {
             let err_res: Result<Value, String> = Err(e);
-            record_mcp_audit(&state, McpAuditCtx { tool, args: &eff_args, query_world, profile: profile_str, blocked_by_gate: false }, t0, &err_res);
+            record_mcp_audit(
+                &state,
+                McpAuditCtx {
+                    tool,
+                    args: &eff_args,
+                    query_world,
+                    profile: profile_str,
+                    blocked_by_gate: false,
+                },
+                t0,
+                &err_res,
+            );
             return err_res;
         }
     };
@@ -967,13 +1152,26 @@ pub async fn execute_tool_with_profile(
     let wf = state.workflows.get_or_create(arg_world, None);
     {
         let w = wf.world.read();
-        crate::weak_mode::record_weak_progress(&w, &wf.id, tool, &eff_args, &res);
+        state
+            .weak_ledger
+            .record_progress(&w, &wf.id, tool, &eff_args, &res);
         if tool != "ouranix_list_worlds" && tool != "ouranix_delete_world" {
-            crate::weak_mode::attach_weak_coach(&w, &wf.id, tool, &mut res);
+            state.weak_ledger.attach_coach(&w, &wf.id, tool, &mut res);
         }
     }
     let out = Ok(res);
-    record_mcp_audit(&state, McpAuditCtx { tool, args: &eff_args, query_world, profile: profile_str, blocked_by_gate: false }, t0, &out);
+    record_mcp_audit(
+        &state,
+        McpAuditCtx {
+            tool,
+            args: &eff_args,
+            query_world,
+            profile: profile_str,
+            blocked_by_gate: false,
+        },
+        t0,
+        &out,
+    );
     out
 }
 
@@ -987,7 +1185,18 @@ pub async fn execute_tool(
     let canon = canonical_tool_name(tool);
     let tool = canon.as_ref();
     let res = execute_tool_core(state.clone(), tool, args, query_world).await;
-    record_mcp_audit(&state, McpAuditCtx { tool, args, query_world, profile: "full", blocked_by_gate: false }, t0, &res);
+    record_mcp_audit(
+        &state,
+        McpAuditCtx {
+            tool,
+            args,
+            query_world,
+            profile: "full",
+            blocked_by_gate: false,
+        },
+        t0,
+        &res,
+    );
     res
 }
 
@@ -1005,7 +1214,13 @@ fn record_mcp_audit(
     t0: std::time::Instant,
     result: &Result<Value, String>,
 ) {
-    let McpAuditCtx { tool, args, query_world, profile, blocked_by_gate } = ctx;
+    let McpAuditCtx {
+        tool,
+        args,
+        query_world,
+        profile,
+        blocked_by_gate,
+    } = ctx;
     let actor = args
         .get("agent_id")
         .and_then(|v| v.as_str())
@@ -1018,7 +1233,10 @@ fn record_mcp_audit(
         .or(query_world)
         .map(|s| s.to_string());
     let (status, error) = if blocked_by_gate {
-        ("blocked", Some("Blocked by weak-mode craft export gate".to_string()))
+        (
+            "blocked",
+            Some("Blocked by weak-mode craft export gate".to_string()),
+        )
     } else {
         match result {
             Ok(_) => ("ok", None),
@@ -1047,7 +1265,10 @@ async fn execute_tool_core(
 ) -> Result<Value, String> {
     validate_common_arg_pitfalls(tool, args)?;
 
-    let arg_world = args.get("world_id").and_then(|v| v.as_str()).or(query_world);
+    let arg_world = args
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .or(query_world);
     if tool == "ouranix_capture_camera"
         && let Some((wid, rev, saved_path)) = check_capture_dedup(&state, arg_world, args)
     {
@@ -1094,10 +1315,17 @@ mod tests {
         assert_eq!(negotiate_protocol_version(Some("unknown")), "2025-03-26");
 
         let hint = suggest_similar_tools("build_tree");
-        assert!(hint.contains("ouranix_build_structure"), "Expected helpful hint: {}", hint);
+        assert!(
+            hint.contains("ouranix_build_structure"),
+            "Expected helpful hint: {}",
+            hint
+        );
 
         let bad_fill = validate_common_arg_pitfalls("ouranix_fill_box", &json!({"x0": 0}));
-        assert!(bad_fill.is_err(), "Incomplete fill_box must be caught early");
+        assert!(
+            bad_fill.is_err(),
+            "Incomplete fill_box must be caught early"
+        );
 
         let (st, tmp) = make_test_app_state("mcp_protocol");
         let unknown = handle_mcp_payload_with_profile(
@@ -1108,7 +1336,45 @@ mod tests {
         )
         .await
         .expect("JSON-RPC response expected");
-        assert_eq!(unknown["error"]["code"], json!(-32601));
+        assert_eq!(
+            unknown["error"]["code"],
+            json!(-32602),
+            "Unknown tool must return JSON-RPC -32602 Invalid params"
+        );
+
+        let unknown_method = handle_mcp_payload_with_profile(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":70,"method":"nonexistent/method","params":{}}),
+            None,
+            crate::weak_mode::McpProfile::Full,
+        )
+        .await
+        .expect("JSON-RPC response expected");
+        assert_eq!(
+            unknown_method["error"]["code"],
+            json!(-32601),
+            "Unknown JSON-RPC method must return -32601"
+        );
+
+        let bad_dims = handle_mcp_payload_with_profile(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":71,"method":"tools/call","params":{"name":"ouranix_build_structure","arguments":{"kind":"hall_box","cx":0,"y":64,"cz":0,"w":-5,"h":8,"d":8}}}),
+            None,
+            crate::weak_mode::McpProfile::Full,
+        )
+        .await
+        .expect("MCP tool error response expected");
+        assert!(
+            bad_dims.get("error").is_none(),
+            "Tool execution error must use result.isError=true, not JSON-RPC error: {}",
+            bad_dims
+        );
+        assert_eq!(
+            bad_dims["result"]["isError"],
+            json!(true),
+            "Tool execution error must set isError=true: {}",
+            bad_dims
+        );
 
         let notif = handle_mcp_payload_with_profile(
             st.clone(),
@@ -1120,7 +1386,8 @@ mod tests {
         assert!(notif.is_none(), "JSON-RPC notifications must return None");
 
         // Dynamic MCP capability domain pruning (?domains=...&exclude=...) without Weak-Mode export blocks!
-        let f_inc = McpDomainFilter::from_query(Some("build,camera,export"), Some("ouranix_build_mapart"));
+        let f_inc =
+            McpDomainFilter::from_query(Some("build,camera,export"), Some("ouranix_build_mapart"));
         let list_pruned = handle_mcp_payload_with_options(
             st.clone(),
             json!({"jsonrpc":"2.0","id":8,"method":"tools/list","params":{}}),
@@ -1139,9 +1406,19 @@ mod tests {
         assert!(names.contains(&"ouranix_fill_box".to_string()));
         assert!(names.contains(&"ouranix_capture_camera".to_string()));
         assert!(names.contains(&"ouranix_export_litematic".to_string()));
-        assert!(!names.contains(&"ouranix_build_mapart".to_string()), "Excluded tool must be removed");
-        assert!(!names.contains(&"ouranix_spawn_display_entities".to_string()), "Unselected domain must be pruned");
-        assert!(names.len() < 25, "Domain pruning must substantially shrink schema count, got {}", names.len());
+        assert!(
+            !names.contains(&"ouranix_build_mapart".to_string()),
+            "Excluded tool must be removed"
+        );
+        assert!(
+            !names.contains(&"ouranix_spawn_display_entities".to_string()),
+            "Unselected domain must be pruned"
+        );
+        assert!(
+            names.len() < 25,
+            "Domain pruning must substantially shrink schema count, got {}",
+            names.len()
+        );
 
         let f_exc = McpDomainFilter::from_query(None, Some("display,mods"));
         let list_exc = handle_mcp_payload_with_options(
@@ -1163,13 +1440,13 @@ mod tests {
         assert!(!exc_names.contains(&"ouranix_import_mod".to_string()));
         assert!(exc_names.contains(&"ouranix_export_world".to_string()));
 
-        // Verify CAPTURE_DEDUP_CACHE LRU eviction stays bounded <= 64 worlds
+        // Verify CaptureDedupCache LRU eviction stays bounded <= 64 worlds (scoped per AppState!)
+        let dedup = CaptureDedupCache::new();
         {
-            let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::new()));
-            let mut guard = cache.lock();
+            let mut guard = dedup.inner.lock();
             for i in 0..80u64 {
                 let wid = format!("lru_cap_w_{}", i);
-                evict_capture_dedup_if_needed(&mut guard, &wid);
+                CaptureDedupCache::evict_if_needed(&mut guard, &wid);
                 guard.insert(
                     wid.clone(),
                     CaptureDedupState {
@@ -1177,17 +1454,16 @@ mod tests {
                         revision: 1,
                         atlas_ptr: 0,
                         atlas_px: 16,
-                        last_access: CAPTURE_DEDUP_CLOCK.fetch_add(1, Ordering::Relaxed),
+                        last_access: dedup.clock.fetch_add(1, Ordering::Relaxed),
                         entries: Vec::new(),
                     },
                 );
-                evict_capture_dedup_if_needed(&mut guard, &wid);
+                CaptureDedupCache::evict_if_needed(&mut guard, &wid);
             }
         }
-        assert!(capture_dedup_world_count() <= MAX_CAPTURE_DEDUP_WORLDS);
-        clear_world_capture_dedup("lru_cap_w_79");
+        assert!(dedup.world_count() <= MAX_CAPTURE_DEDUP_WORLDS);
+        dedup.clear_world("lru_cap_w_79");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
-

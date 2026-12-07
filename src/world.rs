@@ -1,6 +1,6 @@
 use crate::palette::Palette;
-use flate2::write::ZlibEncoder;
 use flate2::Compression;
+use flate2::write::ZlibEncoder;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
@@ -25,7 +25,10 @@ pub struct Section16 {
 impl Section16 {
     pub fn new_empty() -> Self {
         Self {
-            blocks: vec![0u16; SECTION_LEN].into_boxed_slice().try_into().unwrap(),
+            blocks: vec![0u16; SECTION_LEN]
+                .into_boxed_slice()
+                .try_into()
+                .unwrap(),
             non_air: 0,
         }
     }
@@ -225,7 +228,11 @@ fn decompress_chunk_map(data: &[u8]) -> HashMap<(i32, i32), Option<ChunkCol>> {
     out
 }
 
-pub type BlockEntityDelta = ((i32, i32, i32), Option<BlockEntityData>, Option<BlockEntityData>);
+pub type BlockEntityDelta = (
+    (i32, i32, i32),
+    Option<BlockEntityData>,
+    Option<BlockEntityData>,
+);
 
 /// Atomic Undo/Redo Transaction with Zlib-compressed massive snapshots, block-entity, biome & Display Entity tracking!
 #[derive(Clone)]
@@ -259,15 +266,53 @@ impl TxRecord {
 
     pub fn byte_size(&self) -> usize {
         match self {
-            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot, ve_snapshot } => {
-                let de_b = de_snapshot.as_ref().map(|(a, b)| (a.len() + b.len()) * 256).unwrap_or(0);
-                let ve_b = ve_snapshot.as_ref().map(|(a, b)| (a.len() + b.len()) * 192).unwrap_or(0);
-                label.len() + deltas.len() * 20 + be_deltas.len() * 256 + biome_deltas.len() * 16 + de_b + ve_b
+            TxRecord::BlockDeltas {
+                label,
+                deltas,
+                be_deltas,
+                biome_deltas,
+                de_snapshot,
+                ve_snapshot,
+            } => {
+                let de_b = de_snapshot
+                    .as_ref()
+                    .map(|(a, b)| (a.len() + b.len()) * 256)
+                    .unwrap_or(0);
+                let ve_b = ve_snapshot
+                    .as_ref()
+                    .map(|(a, b)| (a.len() + b.len()) * 192)
+                    .unwrap_or(0);
+                label.len()
+                    + deltas.len() * 20
+                    + be_deltas.len() * 256
+                    + biome_deltas.len() * 16
+                    + de_b
+                    + ve_b
             }
-            TxRecord::CompressedSnapshots { label, before_z, after_z, be_deltas, biome_deltas, de_snapshot, ve_snapshot } => {
-                let de_b = de_snapshot.as_ref().map(|(a, b)| (a.len() + b.len()) * 256).unwrap_or(0);
-                let ve_b = ve_snapshot.as_ref().map(|(a, b)| (a.len() + b.len()) * 192).unwrap_or(0);
-                label.len() + before_z.len() + after_z.len() + be_deltas.len() * 256 + biome_deltas.len() * 16 + de_b + ve_b
+            TxRecord::CompressedSnapshots {
+                label,
+                before_z,
+                after_z,
+                be_deltas,
+                biome_deltas,
+                de_snapshot,
+                ve_snapshot,
+            } => {
+                let de_b = de_snapshot
+                    .as_ref()
+                    .map(|(a, b)| (a.len() + b.len()) * 256)
+                    .unwrap_or(0);
+                let ve_b = ve_snapshot
+                    .as_ref()
+                    .map(|(a, b)| (a.len() + b.len()) * 192)
+                    .unwrap_or(0);
+                label.len()
+                    + before_z.len()
+                    + after_z.len()
+                    + be_deltas.len() * 256
+                    + biome_deltas.len() * 16
+                    + de_b
+                    + ve_b
             }
         }
     }
@@ -375,11 +420,11 @@ pub struct DisplayEntity {
     #[serde(default = "default_display_scale")]
     pub scale: [f32; 3],
     #[serde(default)]
-    pub yaw: f32,   // degrees around Y
+    pub yaw: f32, // degrees around Y
     #[serde(default)]
     pub pitch: f32, // degrees around X
     #[serde(default)]
-    pub roll: f32,  // degrees around Z
+    pub roll: f32, // degrees around Z
     #[serde(default)]
     pub translation: [f32; 3],
     #[serde(default)]
@@ -406,12 +451,24 @@ pub struct DisplayEntity {
     pub tag: String, // optional grouping tag for easy batch removal
 }
 
-fn default_display_scale() -> [f32; 3] { [1.0, 1.0, 1.0] }
-fn default_text_color() -> String { "white".to_string() }
-fn default_display_bg() -> i32 { 0x40000000 }
-fn default_billboard() -> String { "fixed".to_string() }
-fn default_true() -> bool { true }
-fn default_view_range() -> f32 { 2.5 }
+fn default_display_scale() -> [f32; 3] {
+    [1.0, 1.0, 1.0]
+}
+fn default_text_color() -> String {
+    "white".to_string()
+}
+fn default_display_bg() -> i32 {
+    0x40000000
+}
+fn default_billboard() -> String {
+    "fixed".to_string()
+}
+fn default_true() -> bool {
+    true
+}
+fn default_view_range() -> f32 {
+    2.5
+}
 
 /// Convert intuitive Euler angles `(yaw_deg, pitch_deg, roll_deg)` -> unit quaternion `[qx, qy, qz, qw]` for MC Display `left_rotation`!
 pub fn euler_to_quat_mc(yaw_deg: f32, pitch_deg: f32, roll_deg: f32) -> [f32; 4] {
@@ -531,7 +588,8 @@ pub struct World {
     pub templates: HashMap<String, VoxelTemplate>,
     pub region_locks: HashMap<String, RegionLock>,
     pub block_entities: HashMap<(i32, i32, i32), BlockEntityData>,
-    pub embedded_custom_heads: std::collections::BTreeMap<String, crate::custom_heads::CustomHeadDef>,
+    pub embedded_custom_heads:
+        std::collections::BTreeMap<String, crate::custom_heads::CustomHeadDef>,
     pub display_entities: Vec<DisplayEntity>,
     pub vanilla_entities: Vec<VanillaEntity>,
     pub annotations: Vec<SpatialAnnotation>,
@@ -574,7 +632,10 @@ impl World {
     }
 
     pub fn new_with_auto_mc_jar(assets_dir: &Path, allow_auto_mc_jar: bool) -> Self {
-        Self::new_with_palette(Palette::load_with_auto_mc_jar(assets_dir, allow_auto_mc_jar))
+        Self::new_with_palette(Palette::load_with_auto_mc_jar(
+            assets_dir,
+            allow_auto_mc_jar,
+        ))
     }
 
     fn new_with_palette(palette: Palette) -> Self {
@@ -731,7 +792,11 @@ impl World {
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: self.intent_ledger.clone(),
-            undo_stack: if include_history { self.undo_stack.clone() } else { Vec::new() },
+            undo_stack: if include_history {
+                self.undo_stack.clone()
+            } else {
+                Vec::new()
+            },
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
             last_tx_bounds: self.last_tx_bounds,
@@ -880,7 +945,8 @@ impl World {
                 // Unspecified agent is treated as coordinator/user override unless explicitly multi-agent
                 continue;
             }
-            let overlap = xa <= lock.max_x && xb >= lock.min_x && za <= lock.max_z && zb >= lock.min_z;
+            let overlap =
+                xa <= lock.max_x && xb >= lock.min_x && za <= lock.max_z && zb >= lock.min_z;
             if overlap {
                 return Some(format!(
                     "Region conflict with lock '{}' owned by agent '{}' ([{}..{}, {}..{}])",
@@ -993,10 +1059,11 @@ impl World {
         let biome_deltas = std::mem::take(&mut self.tx_biome_deltas);
         for &(ck, idx, old_b, _) in biome_deltas.iter().rev() {
             if let Some(col) = self.chunks.get_mut(&ck)
-                && idx < 16 {
-                    col.biomes[idx] = old_b;
-                    dirty.insert(ck);
-                }
+                && idx < 16
+            {
+                col.biomes[idx] = old_b;
+                dirty.insert(ck);
+            }
         }
         let be_deltas = std::mem::take(&mut self.tx_be_deltas);
         for (pos, old_be, _) in be_deltas.iter().rev() {
@@ -1259,24 +1326,27 @@ impl World {
         let de_snapshot = self.tx_de_before.take().and_then(|before| {
             // Only store snapshot if display_entities actually changed (or len/ids differ)
             let changed = before.len() != self.display_entities.len()
-                || before.iter().zip(self.display_entities.iter()).any(|(a, b)| {
-                    a.id != b.id
-                        || a.pos != b.pos
-                        || a.scale != b.scale
-                        || a.yaw != b.yaw
-                        || a.pitch != b.pitch
-                        || a.roll != b.roll
-                        || a.translation != b.translation
-                        || a.block_spec != b.block_spec
-                        || a.item_id != b.item_id
-                        || a.text != b.text
-                        || a.text_color != b.text_color
-                        || a.bold != b.bold
-                        || a.background != b.background
-                        || a.billboard != b.billboard
-                        || a.bright != b.bright
-                        || a.tag != b.tag
-                });
+                || before
+                    .iter()
+                    .zip(self.display_entities.iter())
+                    .any(|(a, b)| {
+                        a.id != b.id
+                            || a.pos != b.pos
+                            || a.scale != b.scale
+                            || a.yaw != b.yaw
+                            || a.pitch != b.pitch
+                            || a.roll != b.roll
+                            || a.translation != b.translation
+                            || a.block_spec != b.block_spec
+                            || a.item_id != b.item_id
+                            || a.text != b.text
+                            || a.text_color != b.text_color
+                            || a.bold != b.bold
+                            || a.background != b.background
+                            || a.billboard != b.billboard
+                            || a.bright != b.bright
+                            || a.tag != b.tag
+                    });
             if changed {
                 Some((before, self.display_entities.clone()))
             } else {
@@ -1343,7 +1413,8 @@ impl World {
             let bn = self.palette.vis(bid).base_name.clone();
             *merged_mat.entry(bn).or_insert(0) += delta;
         }
-        let mut mat_vec: Vec<(String, i64)> = merged_mat.into_iter().filter(|&(_, d)| d != 0).collect();
+        let mut mat_vec: Vec<(String, i64)> =
+            merged_mat.into_iter().filter(|&(_, d)| d != 0).collect();
         mat_vec.sort_by(|a, b| b.1.abs().cmp(&a.1.abs()).then_with(|| a.0.cmp(&b.0)));
         mat_vec.truncate(12);
 
@@ -1420,9 +1491,10 @@ impl World {
         let old = if val == 0 {
             if !self.block_entities.is_empty()
                 && let Some(old_be) = self.block_entities.remove(&(x, y, z))
-                    && self.tx_active {
-                        self.tx_be_deltas.push(((x, y, z), Some(old_be), None));
-                    }
+                && self.tx_active
+            {
+                self.tx_be_deltas.push(((x, y, z), Some(old_be), None));
+            }
             if let Some(col) = self.chunks.get_mut(&(cx, cz)) {
                 let o = col.set(lx, y, lz, 0);
                 if col.non_air == 0 {
@@ -1494,9 +1566,11 @@ impl World {
         let cz = z.div_euclid(16);
         let hi = max_y.unwrap_or(self.max_y_limit);
         if let Some(col) = self.chunks.get(&(cx, cz))
-            && let Some(ty) = col.top_solid_y(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize, hi) {
-                return ty;
-            }
+            && let Some(ty) =
+                col.top_solid_y(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize, hi)
+        {
+            return ty;
+        }
         0
     }
 
@@ -1516,22 +1590,34 @@ impl World {
         let rec = self.undo_stack.pop()?;
         let mut dirty = HashSet::new();
         let label = match &rec {
-            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot, ve_snapshot } => {
+            TxRecord::BlockDeltas {
+                label,
+                deltas,
+                be_deltas,
+                biome_deltas,
+                de_snapshot,
+                ve_snapshot,
+            } => {
                 for &(x, y, z, old, _) in deltas.iter().rev() {
                     self.set_id_raw_no_tx(x, y, z, old);
                     dirty.insert((x.div_euclid(16), z.div_euclid(16)));
                 }
                 for &(ck, idx, old_b, _) in biome_deltas.iter().rev() {
                     if let Some(col) = self.chunks.get_mut(&ck)
-                        && idx < 16 {
-                            col.biomes[idx] = old_b;
-                            dirty.insert(ck);
-                        }
+                        && idx < 16
+                    {
+                        col.biomes[idx] = old_b;
+                        dirty.insert(ck);
+                    }
                 }
                 for (pos, old_be, _) in be_deltas.iter().rev() {
                     match old_be {
-                        Some(d) => { self.block_entities.insert(*pos, d.clone()); }
-                        None => { self.block_entities.remove(pos); }
+                        Some(d) => {
+                            self.block_entities.insert(*pos, d.clone());
+                        }
+                        None => {
+                            self.block_entities.remove(pos);
+                        }
                     }
                 }
                 if let Some((before_de, _)) = de_snapshot {
@@ -1542,7 +1628,15 @@ impl World {
                 }
                 label.clone()
             }
-            TxRecord::CompressedSnapshots { label, before_z, be_deltas, biome_deltas, de_snapshot, ve_snapshot, .. } => {
+            TxRecord::CompressedSnapshots {
+                label,
+                before_z,
+                be_deltas,
+                biome_deltas,
+                de_snapshot,
+                ve_snapshot,
+                ..
+            } => {
                 let before = decompress_chunk_map(before_z);
                 for (ck, col_opt) in before {
                     match col_opt {
@@ -1557,15 +1651,20 @@ impl World {
                 }
                 for &(ck, idx, old_b, _) in biome_deltas.iter().rev() {
                     if let Some(col) = self.chunks.get_mut(&ck)
-                        && idx < 16 {
-                            col.biomes[idx] = old_b;
-                            dirty.insert(ck);
-                        }
+                        && idx < 16
+                    {
+                        col.biomes[idx] = old_b;
+                        dirty.insert(ck);
+                    }
                 }
                 for (pos, old_be, _) in be_deltas.iter().rev() {
                     match old_be {
-                        Some(d) => { self.block_entities.insert(*pos, d.clone()); }
-                        None => { self.block_entities.remove(pos); }
+                        Some(d) => {
+                            self.block_entities.insert(*pos, d.clone());
+                        }
+                        None => {
+                            self.block_entities.remove(pos);
+                        }
                     }
                 }
                 if let Some((before_de, _)) = de_snapshot {
@@ -1606,10 +1705,14 @@ impl World {
 
         if idx + 1 == self.undo_stack.len() {
             let (lbl, dirty) = self.undo()?;
-            let reverted = self.redo_stack.last().map(|r| match r {
-                TxRecord::BlockDeltas { deltas, .. } => deltas.len(),
-                TxRecord::CompressedSnapshots { .. } => dirty.len() * 64,
-            }).unwrap_or(0);
+            let reverted = self
+                .redo_stack
+                .last()
+                .map(|r| match r {
+                    TxRecord::BlockDeltas { deltas, .. } => deltas.len(),
+                    TxRecord::CompressedSnapshots { .. } => dirty.len() * 64,
+                })
+                .unwrap_or(0);
             return Some((lbl, reverted, dirty));
         }
 
@@ -1618,7 +1721,9 @@ impl World {
         let mut reverted = 0usize;
         self.begin_tx(&format!("partial_undo:{}", matched_label), false);
         match &rec {
-            TxRecord::BlockDeltas { deltas, be_deltas, .. } => {
+            TxRecord::BlockDeltas {
+                deltas, be_deltas, ..
+            } => {
                 for &(x, y, z, old, new_v) in deltas.iter().rev() {
                     if self.get_id(x, y, z) == new_v {
                         self.set_id(x, y, z, old);
@@ -1632,7 +1737,12 @@ impl World {
                     }
                 }
             }
-            TxRecord::CompressedSnapshots { before_z, after_z, be_deltas, .. } => {
+            TxRecord::CompressedSnapshots {
+                before_z,
+                after_z,
+                be_deltas,
+                ..
+            } => {
                 let before = decompress_chunk_map(before_z);
                 let after = decompress_chunk_map(after_z);
                 for (&(cx, cz), after_opt) in &after {
@@ -1652,7 +1762,8 @@ impl World {
                                 for lx in 0..16 {
                                     let wx = cx * 16 + lx as i32;
                                     let b_id = before_opt.map(|c| c.get(lx, wy, lz)).unwrap_or(0);
-                                    let a_id = after_opt.as_ref().map(|c| c.get(lx, wy, lz)).unwrap_or(0);
+                                    let a_id =
+                                        after_opt.as_ref().map(|c| c.get(lx, wy, lz)).unwrap_or(0);
                                     if b_id != a_id && self.get_id(wx, wy, wz) == a_id {
                                         self.set_id(wx, wy, wz, b_id);
                                         reverted += 1;
@@ -1716,12 +1827,20 @@ impl World {
             }
             let mut hit_in_rec = false;
             match rec {
-                TxRecord::BlockDeltas { label, deltas, be_deltas, .. } => {
+                TxRecord::BlockDeltas {
+                    label,
+                    deltas,
+                    be_deltas,
+                    ..
+                } => {
                     for &(x, y, z, old, _new_v) in deltas.iter().rev() {
                         if x >= bx0 && x <= bx1 && y >= by0 && y <= by1 && z >= bz0 && z <= bz1 {
                             if seen_pos.insert((x, y, z)) {
                                 restores.push((x, y, z, old));
-                            } else if let Some(prev) = restores.iter_mut().find(|r| r.0 == x && r.1 == y && r.2 == z) {
+                            } else if let Some(prev) = restores
+                                .iter_mut()
+                                .find(|r| r.0 == x && r.1 == y && r.2 == z)
+                            {
                                 // Earlier transaction overrides target state for multi-step bbox revert
                                 prev.3 = old;
                             }
@@ -1729,7 +1848,13 @@ impl World {
                         }
                     }
                     for (pos, old_be, _) in be_deltas.iter().rev() {
-                        if pos.0 >= bx0 && pos.0 <= bx1 && pos.1 >= by0 && pos.1 <= by1 && pos.2 >= bz0 && pos.2 <= bz1 {
+                        if pos.0 >= bx0
+                            && pos.0 <= bx1
+                            && pos.1 >= by0
+                            && pos.1 <= by1
+                            && pos.2 >= bz0
+                            && pos.2 <= bz1
+                        {
                             be_restores.push((*pos, old_be.clone()));
                             hit_in_rec = true;
                         }
@@ -1738,7 +1863,13 @@ impl World {
                         matched_labels.push(label.clone());
                     }
                 }
-                TxRecord::CompressedSnapshots { label, before_z, after_z, be_deltas, .. } => {
+                TxRecord::CompressedSnapshots {
+                    label,
+                    before_z,
+                    after_z,
+                    be_deltas,
+                    ..
+                } => {
                     let before = decompress_chunk_map(before_z);
                     let after = decompress_chunk_map(after_z);
                     for cx in cx0..=cx1 {
@@ -1768,12 +1899,17 @@ impl World {
                                         let wz = cz * 16 + lz as i32;
                                         for lx in lx_lo..=lx_hi {
                                             let wx = cx * 16 + lx as i32;
-                                            let b_id = b_sec.map(|s| s.get(lx, ly, lz)).unwrap_or(0);
-                                            let a_id = a_sec.map(|s| s.get(lx, ly, lz)).unwrap_or(0);
+                                            let b_id =
+                                                b_sec.map(|s| s.get(lx, ly, lz)).unwrap_or(0);
+                                            let a_id =
+                                                a_sec.map(|s| s.get(lx, ly, lz)).unwrap_or(0);
                                             if b_id != a_id {
                                                 if seen_pos.insert((wx, wy, wz)) {
                                                     restores.push((wx, wy, wz, b_id));
-                                                } else if let Some(prev) = restores.iter_mut().find(|r| r.0 == wx && r.1 == wy && r.2 == wz) {
+                                                } else if let Some(prev) = restores
+                                                    .iter_mut()
+                                                    .find(|r| r.0 == wx && r.1 == wy && r.2 == wz)
+                                                {
                                                     prev.3 = b_id;
                                                 }
                                                 hit_in_rec = true;
@@ -1785,7 +1921,13 @@ impl World {
                         }
                     }
                     for (pos, old_be, _) in be_deltas.iter().rev() {
-                        if pos.0 >= bx0 && pos.0 <= bx1 && pos.1 >= by0 && pos.1 <= by1 && pos.2 >= bz0 && pos.2 <= bz1 {
+                        if pos.0 >= bx0
+                            && pos.0 <= bx1
+                            && pos.1 >= by0
+                            && pos.1 <= by1
+                            && pos.2 >= bz0
+                            && pos.2 <= bz1
+                        {
                             be_restores.push((*pos, old_be.clone()));
                             hit_in_rec = true;
                         }
@@ -1801,7 +1943,10 @@ impl World {
             return None;
         }
         let summary_label = matched_labels.join(",");
-        self.begin_tx(&format!("partial_undo_bbox:{}", summary_label), restores.len() > 80_000);
+        self.begin_tx(
+            &format!("partial_undo_bbox:{}", summary_label),
+            restores.len() > 80_000,
+        );
         let mut reverted = 0usize;
         for (x, y, z, old) in restores {
             if self.get_id(x, y, z) != old {
@@ -1823,22 +1968,34 @@ impl World {
         let rec = self.redo_stack.pop()?;
         let mut dirty = HashSet::new();
         let label = match &rec {
-            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot, ve_snapshot } => {
+            TxRecord::BlockDeltas {
+                label,
+                deltas,
+                be_deltas,
+                biome_deltas,
+                de_snapshot,
+                ve_snapshot,
+            } => {
                 for &(x, y, z, _, new_v) in deltas.iter() {
                     self.set_id_raw_no_tx(x, y, z, new_v);
                     dirty.insert((x.div_euclid(16), z.div_euclid(16)));
                 }
                 for &(ck, idx, _, new_b) in biome_deltas.iter() {
                     if let Some(col) = self.chunks.get_mut(&ck)
-                        && idx < 16 {
-                            col.biomes[idx] = new_b;
-                            dirty.insert(ck);
-                        }
+                        && idx < 16
+                    {
+                        col.biomes[idx] = new_b;
+                        dirty.insert(ck);
+                    }
                 }
                 for (pos, _, new_be) in be_deltas.iter() {
                     match new_be {
-                        Some(d) => { self.block_entities.insert(*pos, d.clone()); }
-                        None => { self.block_entities.remove(pos); }
+                        Some(d) => {
+                            self.block_entities.insert(*pos, d.clone());
+                        }
+                        None => {
+                            self.block_entities.remove(pos);
+                        }
                     }
                 }
                 if let Some((_, after_de)) = de_snapshot {
@@ -1849,7 +2006,15 @@ impl World {
                 }
                 label.clone()
             }
-            TxRecord::CompressedSnapshots { label, after_z, be_deltas, biome_deltas, de_snapshot, ve_snapshot, .. } => {
+            TxRecord::CompressedSnapshots {
+                label,
+                after_z,
+                be_deltas,
+                biome_deltas,
+                de_snapshot,
+                ve_snapshot,
+                ..
+            } => {
                 let after = decompress_chunk_map(after_z);
                 for (ck, col_opt) in after {
                     match col_opt {
@@ -1864,15 +2029,20 @@ impl World {
                 }
                 for &(ck, idx, _, new_b) in biome_deltas.iter() {
                     if let Some(col) = self.chunks.get_mut(&ck)
-                        && idx < 16 {
-                            col.biomes[idx] = new_b;
-                            dirty.insert(ck);
-                        }
+                        && idx < 16
+                    {
+                        col.biomes[idx] = new_b;
+                        dirty.insert(ck);
+                    }
                 }
                 for (pos, _, new_be) in be_deltas.iter() {
                     match new_be {
-                        Some(d) => { self.block_entities.insert(*pos, d.clone()); }
-                        None => { self.block_entities.remove(pos); }
+                        Some(d) => {
+                            self.block_entities.insert(*pos, d.clone());
+                        }
+                        None => {
+                            self.block_entities.remove(pos);
+                        }
                     }
                 }
                 if let Some((_, after_de)) = de_snapshot {
@@ -1904,10 +2074,7 @@ impl World {
                 }
             }
         } else {
-            self.chunks
-                .entry((cx, cz))
-                .or_default()
-                .set(lx, y, lz, val);
+            self.chunks.entry((cx, cz)).or_default().set(lx, y, lz, val);
         }
     }
 
@@ -1997,7 +2164,12 @@ impl World {
             if de.kind == "block_display" && !de.block_spec.is_empty() {
                 let (ns, _) = self.palette.normalize_spec_for(&de.block_spec, ver);
                 if ns != de.block_spec {
-                    let old_b = de.block_spec.split('[').next().unwrap_or(&de.block_spec).to_string();
+                    let old_b = de
+                        .block_spec
+                        .split('[')
+                        .next()
+                        .unwrap_or(&de.block_spec)
+                        .to_string();
                     let new_b = ns.split('[').next().unwrap_or(&ns).to_string();
                     substitutions.entry(old_b).or_insert(new_b);
                     let _ = self.palette.get_or_insert(&ns);
@@ -2012,42 +2184,44 @@ impl World {
 
     pub fn info(&self) -> WorldInfo {
         let mut non_air = 0usize;
-        let mut min_cx = i32::MAX;
-        let mut max_cx = i32::MIN;
-        let mut min_cz = i32::MAX;
-        let mut max_cz = i32::MIN;
-        let mut min_sy = i32::MAX;
-        let mut max_sy = i32::MIN;
+        let mut used_states = vec![false; self.palette.id_to_vis.len()];
+        let mut used_biomes = [false; 256];
 
-        for (&(cx, cz), col) in &self.chunks {
+        for col in self.chunks.values() {
             if col.non_air == 0 {
                 continue;
             }
             non_air += col.non_air;
-            min_cx = min_cx.min(cx);
-            max_cx = max_cx.max(cx);
-            min_cz = min_cz.min(cz);
-            max_cz = max_cz.max(cz);
-            if let Some(&sy0) = col.sections.keys().next() {
-                min_sy = min_sy.min(sy0);
+            for &b in &col.biomes {
+                used_biomes[b as usize] = true;
             }
-            if let Some(&sy1) = col.sections.keys().next_back() {
-                max_sy = max_sy.max(sy1);
+            for sec in col.sections.values() {
+                if sec.non_air == 0 {
+                    continue;
+                }
+                for &id in sec.blocks.iter() {
+                    if id != 0 {
+                        let idx = id as usize;
+                        if idx < used_states.len() {
+                            used_states[idx] = true;
+                        }
+                    }
+                }
             }
         }
 
-        let bounds = if non_air > 0 {
-            Some(WorldBounds {
-                min_x: min_cx * 16,
-                max_x: max_cx * 16 + 15,
-                min_y: min_sy * 16,
-                max_y: max_sy * 16 + 15,
-                min_z: min_cz * 16,
-                max_z: max_cz * 16 + 15,
-            })
-        } else {
-            None
-        };
+        let unique_states = used_states.into_iter().filter(|&used| used).count();
+        let unique_biomes = used_biomes.into_iter().filter(|&used| used).count();
+        let bounds = self
+            .occupied_bounds()
+            .map(|[min_x, min_y, min_z, max_x, max_y, max_z]| WorldBounds {
+                min_x,
+                max_x,
+                min_y,
+                max_y,
+                min_z,
+                max_z,
+            });
 
         let undo_bytes: usize = self.undo_stack.iter().map(|r| r.byte_size()).sum::<usize>()
             + self.redo_stack.iter().map(|r| r.byte_size()).sum::<usize>();
@@ -2060,8 +2234,8 @@ impl World {
             max_y_limit: self.max_y_limit,
             chunk_count: self.chunks.len(),
             non_air_blocks: non_air,
-            unique_states: self.palette.id_to_vis.len(),
-            unique_biomes: self.biome_palette.len(),
+            unique_states,
+            unique_biomes,
             bounds,
             spawn: self.spawn,
             undo_depth: self.undo_stack.len(),
@@ -2138,12 +2312,24 @@ impl World {
                         for lx in 0..16usize {
                             if sec.get(lx, ly, lz) != 0 {
                                 let wx = bx0 + lx as i32;
-                                if wx < min_x { min_x = wx; }
-                                if wx > max_x { max_x = wx; }
-                                if wy < min_y { min_y = wy; }
-                                if wy > max_y { max_y = wy; }
-                                if wz < min_z { min_z = wz; }
-                                if wz > max_z { max_z = wz; }
+                                if wx < min_x {
+                                    min_x = wx;
+                                }
+                                if wx > max_x {
+                                    max_x = wx;
+                                }
+                                if wy < min_y {
+                                    min_y = wy;
+                                }
+                                if wy > max_y {
+                                    max_y = wy;
+                                }
+                                if wz < min_z {
+                                    min_z = wz;
+                                }
+                                if wz > max_z {
+                                    max_z = wz;
+                                }
                             }
                         }
                     }
@@ -2155,6 +2341,64 @@ impl World {
         } else {
             None
         }
+    }
+
+    /// Resolve effective export bounds when `exclude_pedestal == true`:
+    /// raises `min_y` to strip solid subsurface terrain foundation slabs (e.g. the 16-layer stone
+    /// pad created by `sculpt_terrain(profile="flat")`) while keeping the surface layer and all
+    /// architectural voxels intact.
+    pub fn export_bounds_without_pedestal(&self, explicit: Option<[i32; 6]>) -> Option<[i32; 6]> {
+        let mut b = explicit.or_else(|| self.occupied_bounds())?;
+        if let Some([_, ay0, _, _, _, _]) = self.arch_edit_bounds {
+            let cut_y = (ay0 - 1).clamp(b[1], b[4]);
+            b[1] = b[1].max(cut_y);
+            return Some(b);
+        }
+        let mut cut_y = b[1];
+        for y in b[1]..b[4] {
+            let mut total = 0usize;
+            let mut sub_soil = 0usize;
+            for (&(cx, cz), col) in &self.chunks {
+                if col.non_air == 0 {
+                    continue;
+                }
+                let bx0 = cx * 16;
+                let bz0 = cz * 16;
+                if bx0 + 15 < b[0] || bx0 > b[3] || bz0 + 15 < b[2] || bz0 > b[5] {
+                    continue;
+                }
+                for lz in 0..16usize {
+                    let wz = bz0 + lz as i32;
+                    if wz < b[2] || wz > b[5] {
+                        continue;
+                    }
+                    for lx in 0..16usize {
+                        let wx = bx0 + lx as i32;
+                        if wx < b[0] || wx > b[3] {
+                            continue;
+                        }
+                        let id = col.get(lx, y, lz);
+                        if id != 0 {
+                            total += 1;
+                            let base = self.palette.vis(id).base_name.as_str();
+                            if matches!(
+                                base,
+                                "stone" | "deepslate" | "bedrock" | "dirt" | "andesite" | "tuff"
+                            ) {
+                                sub_soil += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            if total > 0 && sub_soil * 100 >= total * 90 {
+                cut_y = y + 1;
+            } else {
+                break;
+            }
+        }
+        b[1] = b[1].max(cut_y.min(b[4]));
+        Some(b)
     }
 }
 
@@ -2176,7 +2420,12 @@ mod tests {
         w.set_id(1, 64, 0, sign);
         let orig_be = BlockEntityData {
             kind: "sign".into(),
-            front_lines: vec!["Before".into(), "Line2".into(), String::new(), String::new()],
+            front_lines: vec![
+                "Before".into(),
+                "Line2".into(),
+                String::new(),
+                String::new(),
+            ],
             back_lines: vec![String::new(); 4],
             text_color: "black".into(),
             glowing: false,
@@ -2216,25 +2465,46 @@ mod tests {
                 }
             }
         }
-        assert!(w.tx_use_snapshots, "Expected transaction to escalate to snapshots");
+        assert!(
+            w.tx_use_snapshots,
+            "Expected transaction to escalate to snapshots"
+        );
         w.commit_tx();
 
         assert_eq!(w.get_id(0, 64, 0), gold);
         assert_eq!(w.get_id(1, 64, 0), 0);
         assert!(!w.block_entities.contains_key(&(1, 64, 0)));
-        assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().custom_name.as_deref(), Some("NewSign"));
+        assert_eq!(
+            w.block_entities
+                .get(&(2, 64, 0))
+                .unwrap()
+                .custom_name
+                .as_deref(),
+            Some("NewSign")
+        );
         assert_eq!(w.get_id(10, 10, 10), gold);
         assert_eq!(w.get_id(54, 89, 54), gold);
 
         // Undo MUST restore exact pre-tx state (including blocks touched BEFORE escalation + block entities!)
         let undone = w.undo();
         assert!(undone.is_some());
-        assert_eq!(w.get_id(0, 64, 0), stone, "Pre-escalation overwrite must undo cleanly");
-        assert_eq!(w.get_id(1, 64, 0), sign, "Pre-escalation erase must undo cleanly");
+        assert_eq!(
+            w.get_id(0, 64, 0),
+            stone,
+            "Pre-escalation overwrite must undo cleanly"
+        );
+        assert_eq!(
+            w.get_id(1, 64, 0),
+            sign,
+            "Pre-escalation erase must undo cleanly"
+        );
         assert_eq!(w.get_id(2, 64, 0), 0);
         assert_eq!(w.get_id(10, 10, 10), 0);
         assert_eq!(w.get_id(54, 89, 54), 0);
-        assert_eq!(w.block_entities.get(&(1, 64, 0)).unwrap().front_lines[0], "Before");
+        assert_eq!(
+            w.block_entities.get(&(1, 64, 0)).unwrap().front_lines[0],
+            "Before"
+        );
         assert!(!w.block_entities.contains_key(&(2, 64, 0)));
 
         // Redo MUST restore exact post-tx state
@@ -2244,7 +2514,10 @@ mod tests {
         assert_eq!(w.get_id(1, 64, 0), 0);
         assert_eq!(w.get_id(54, 89, 54), gold);
         assert!(!w.block_entities.contains_key(&(1, 64, 0)));
-        assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0], "After");
+        assert_eq!(
+            w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0],
+            "After"
+        );
 
         // Block-entity-only delta transaction (no block ID change) must also Undo/Redo cleanly
         w.begin_tx("be_only", false);
@@ -2254,11 +2527,20 @@ mod tests {
         };
         w.set_block_entity(2, 64, 0, edited_be);
         w.commit_tx();
-        assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0], "Edited");
+        assert_eq!(
+            w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0],
+            "Edited"
+        );
         assert!(w.undo().is_some());
-        assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0], "After");
+        assert_eq!(
+            w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0],
+            "After"
+        );
         assert!(w.redo().is_some());
-        assert_eq!(w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0], "Edited");
+        assert_eq!(
+            w.block_entities.get(&(2, 64, 0)).unwrap().front_lines[0],
+            "Edited"
+        );
 
         // Full-state Undo/Redo for Display Entities & Biomes!
         let cherry = w.get_or_insert_biome("minecraft:cherry_grove");
@@ -2291,12 +2573,27 @@ mod tests {
         assert_eq!(w.chunks.get(&(0, 0)).unwrap().get_biome_local(0, 0), cherry);
 
         assert!(w.undo().is_some());
-        assert!(w.display_entities.is_empty(), "Display Entity must undo cleanly");
-        assert_eq!(w.chunks.get(&(0, 0)).unwrap().get_biome_local(0, 0), plains, "Biome must undo cleanly");
+        assert!(
+            w.display_entities.is_empty(),
+            "Display Entity must undo cleanly"
+        );
+        assert_eq!(
+            w.chunks.get(&(0, 0)).unwrap().get_biome_local(0, 0),
+            plains,
+            "Biome must undo cleanly"
+        );
 
         assert!(w.redo().is_some());
-        assert_eq!(w.display_entities.len(), 1, "Display Entity must redo cleanly");
-        assert_eq!(w.chunks.get(&(0, 0)).unwrap().get_biome_local(0, 0), cherry, "Biome must redo cleanly");
+        assert_eq!(
+            w.display_entities.len(),
+            1,
+            "Display Entity must redo cleanly"
+        );
+        assert_eq!(
+            w.chunks.get(&(0, 0)).unwrap().get_biome_local(0, 0),
+            cherry,
+            "Biome must redo cleanly"
+        );
     }
 
     #[test]
@@ -2345,8 +2642,15 @@ mod tests {
         assert!(!w.has_active_tx());
         assert_eq!(w.get_id(0, 64, 0), stone, "Original block must be restored");
         assert_eq!(w.get_id(5, 70, 5), 0, "Partial block must be removed");
-        assert!(w.display_entities.is_empty(), "Partial display entity must be removed");
-        assert_eq!(w.undo_stack.len(), undo_before, "Undo stack must remain uncorrupted");
+        assert!(
+            w.display_entities.is_empty(),
+            "Partial display entity must be removed"
+        );
+        assert_eq!(
+            w.undo_stack.len(),
+            undo_before,
+            "Undo stack must remain uncorrupted"
+        );
 
         // Simulated mid-op panic inside massive snapshot transaction
         w.begin_tx("panicked_snapshot_op", true);
@@ -2357,5 +2661,62 @@ mod tests {
         assert_eq!(w.get_id(0, 64, 0), stone);
         assert_eq!(w.get_id(32, 64, 32), 0);
         assert_eq!(w.undo_stack.len(), undo_before);
+    }
+
+    #[test]
+    fn test_world_info_reports_exact_bounds_real_counts_and_pedestal_strip() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        let empty = w.info();
+        assert_eq!(empty.non_air_blocks, 0);
+        assert_eq!(
+            empty.unique_states, 0,
+            "Empty world must report 0 unique_states"
+        );
+        assert_eq!(
+            empty.unique_biomes, 0,
+            "Empty world must report 0 unique_biomes"
+        );
+        assert!(empty.bounds.is_none());
+
+        // Small build straddling x=-5..=5 must report exact 11-wide bounds (NOT 32x16x16 chunk bounds!)
+        let stone = w.palette.get_or_insert("stone");
+        let grass = w.palette.get_or_insert("grass_block");
+        let oak = w.palette.get_or_insert("oak_planks");
+        for y in 48..63 {
+            for z in -5..=5 {
+                for x in -5..=5 {
+                    w.set_id(x, y, z, stone);
+                }
+            }
+        }
+        for z in -5..=5 {
+            for x in -5..=5 {
+                w.set_id(x, 63, z, grass);
+            }
+        }
+        w.set_id(0, 64, 0, oak);
+        w.set_id(2, 66, -1, oak);
+
+        let info = w.info();
+        let b = info.bounds.expect("populated bounds");
+        assert_eq!(
+            (b.min_x, b.max_x, b.min_y, b.max_y, b.min_z, b.max_z),
+            (-5, 5, 48, 66, -5, 5)
+        );
+        assert_eq!(info.unique_states, 3, "Only 3 block states actually used");
+        assert_eq!(
+            info.unique_biomes, 1,
+            "Only 1 default biome present across populated chunks"
+        );
+
+        let stripped = w
+            .export_bounds_without_pedestal(None)
+            .expect("pedestal stripped bounds");
+        assert_eq!(
+            stripped[1], 63,
+            "15-layer subsurface stone slab (y=48..62) must be stripped while keeping y=63 surface"
+        );
+        assert_eq!(stripped[4], 66);
     }
 }

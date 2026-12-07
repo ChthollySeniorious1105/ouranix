@@ -2,61 +2,80 @@ use super::*;
 use serde_json::json;
 use std::sync::Arc;
 
-    #[test]
-    fn test_mcp_protocol_negotiation_and_manifest_neutrality() {
-        assert_eq!(negotiate_protocol_version(Some("2024-11-05")), "2024-11-05");
-        assert_eq!(negotiate_protocol_version(Some("2025-03-26")), "2025-03-26");
-        assert_eq!(negotiate_protocol_version(Some("2025-06-18")), "2025-06-18");
-        assert_eq!(negotiate_protocol_version(Some("2025-11-25")), "2025-11-25");
-        assert_eq!(negotiate_protocol_version(Some("9999-01-01")), "2025-03-26");
-        assert_eq!(negotiate_protocol_version(None), "2025-03-26");
+#[test]
+fn test_mcp_protocol_negotiation_and_manifest_neutrality() {
+    assert_eq!(negotiate_protocol_version(Some("2024-11-05")), "2024-11-05");
+    assert_eq!(negotiate_protocol_version(Some("2025-03-26")), "2025-03-26");
+    assert_eq!(negotiate_protocol_version(Some("2025-06-18")), "2025-06-18");
+    assert_eq!(negotiate_protocol_version(Some("2025-11-25")), "2025-11-25");
+    assert_eq!(negotiate_protocol_version(Some("9999-01-01")), "2025-03-26");
+    assert_eq!(negotiate_protocol_version(None), "2025-03-26");
 
-        let tools = tools_manifest();
-        let arr = tools.as_array().unwrap();
-        assert_eq!(arr.len(), 49, "Exact 49 MCP tools invariant must hold");
-        let serialized = tools.to_string().to_lowercase();
-        assert!(!serialized.contains("antigravity"), "Tool manifest should stay client-neutral");
+    let tools = tools_manifest();
+    let arr = tools.as_array().unwrap();
+    assert_eq!(arr.len(), 49, "Exact 49 MCP tools invariant must hold");
+    let serialized = tools.to_string().to_lowercase();
+    assert!(
+        !serialized.contains("antigravity"),
+        "Tool manifest should stay client-neutral"
+    );
 
-        // Regression guard: ensure no tool or property description was truncated mid-sentence
-        // and core builder APIs (Rhai, subvoxel, parametric roofs, study_cluster, real camera presets) stay documented.
-        for tool in arr {
-            let tname = tool["name"].as_str().unwrap_or("<unnamed>");
-            let tdesc = tool["description"].as_str().unwrap_or("");
-            assert!(!tdesc.is_empty() && !tdesc.ends_with('|'), "Broken tool description for {}", tname);
-            if let Some(props) = tool["inputSchema"]["properties"].as_object() {
-                for (pname, pdef) in props {
-                    if let Some(pdesc) = pdef.get("description").and_then(|v| v.as_str()) {
-                        assert!(
-                            !pdesc.ends_with('|') && !pdesc.ends_with('(') && !pdesc.ends_with(':'),
-                            "Truncated property description at {}.{} -> {:?}",
-                            tname,
-                            pname,
-                            pdesc
-                        );
-                        assert_eq!(
-                            pdesc.matches('(').count(),
-                            pdesc.matches(')').count(),
-                            "Unbalanced parens in {}.{}",
-                            tname,
-                            pname
-                        );
-                    }
+    // Regression guard: ensure no tool or property description was truncated mid-sentence
+    // and core builder APIs (Rhai, subvoxel, parametric roofs, study_cluster, real camera presets) stay documented.
+    for tool in arr {
+        let tname = tool["name"].as_str().unwrap_or("<unnamed>");
+        let tdesc = tool["description"].as_str().unwrap_or("");
+        assert!(
+            !tdesc.is_empty() && !tdesc.ends_with('|'),
+            "Broken tool description for {}",
+            tname
+        );
+        if let Some(props) = tool["inputSchema"]["properties"].as_object() {
+            for (pname, pdef) in props {
+                if let Some(pdesc) = pdef.get("description").and_then(|v| v.as_str()) {
+                    assert!(
+                        !pdesc.ends_with('|') && !pdesc.ends_with('(') && !pdesc.ends_with(':'),
+                        "Truncated property description at {}.{} -> {:?}",
+                        tname,
+                        pname,
+                        pdesc
+                    );
+                    assert_eq!(
+                        pdesc.matches('(').count(),
+                        pdesc.matches(')').count(),
+                        "Unbalanced parens in {}.{}",
+                        tname,
+                        pname
+                    );
                 }
             }
         }
-        let find_tool = |name: &str| arr.iter().find(|t| t["name"] == name).unwrap().to_string();
-        let eval_doc = find_tool("ouranix_eval_sculpt");
-        assert!(eval_doc.contains("set(") && eval_doc.contains("SUBVOXEL_SCALE") && eval_doc.contains("4x4x4"));
-        let struct_doc = find_tool("ouranix_build_structure");
-        assert!(struct_doc.contains("parametric_roof") && struct_doc.contains("macro_massing") && struct_doc.contains("east_asian_roof"));
-        let cam_doc = find_tool("ouranix_capture_camera");
-        assert!(cam_doc.contains("analyze_ref") && cam_doc.contains("closeups") && !cam_doc.contains("closeup_grid"));
     }
+    let find_tool = |name: &str| arr.iter().find(|t| t["name"] == name).unwrap().to_string();
+    let eval_doc = find_tool("ouranix_eval_sculpt");
+    assert!(
+        eval_doc.contains("set(")
+            && eval_doc.contains("SUBVOXEL_SCALE")
+            && eval_doc.contains("4x4x4")
+    );
+    let struct_doc = find_tool("ouranix_build_structure");
+    assert!(
+        struct_doc.contains("parametric_roof")
+            && struct_doc.contains("macro_massing")
+            && struct_doc.contains("east_asian_roof")
+    );
+    let cam_doc = find_tool("ouranix_capture_camera");
+    assert!(
+        cam_doc.contains("analyze_ref")
+            && cam_doc.contains("closeups")
+            && !cam_doc.contains("closeup_grid")
+    );
+}
 
-    #[test]
-    fn test_mcp_batch_and_standard_probe_methods() {
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async {
+#[test]
+fn test_mcp_batch_and_standard_probe_methods() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranix_test_mcp_universal");
             let _ = std::fs::remove_dir_all(&tmp);
@@ -90,6 +109,9 @@ use std::sync::Arc;
                 audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
                 http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
                 http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(false))),
+        tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
+        capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
+        weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
             });
 
             // 1. Batch JSON-RPC containing notification + initialize (2024-11-05) + resources/list + prompts/list + ping
@@ -203,12 +225,12 @@ use std::sync::Arc;
             srv.abort();
             let _ = std::fs::remove_dir_all(&tmp);
         });
-    }
+}
 
-    #[test]
-    fn test_v114_self_healing_error_hints_and_capture_dedup() {
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async {
+#[test]
+fn test_v114_self_healing_error_hints_and_capture_dedup() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranix_test_v114_dx_upgrades");
             let _ = std::fs::remove_dir_all(&tmp);
@@ -242,6 +264,9 @@ use std::sync::Arc;
                 audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
                 http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
                 http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(false))),
+        tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
+        capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
+        weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
             });
 
             // 1. Unknown tool -> actionable suggestion
@@ -326,12 +351,12 @@ use std::sync::Arc;
 
             let _ = std::fs::remove_dir_all(&tmp);
         });
-    }
+}
 
-    #[test]
-    fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async {
+#[test]
+fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
             let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
             let tmp = std::env::temp_dir().join("ouranix_test_v120_weak_profile");
             let _ = std::fs::remove_dir_all(&tmp);
@@ -365,6 +390,9 @@ use std::sync::Arc;
                 audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
                 http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
                 http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(false))),
+        tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
+        capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
+        weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
             });
 
             // 1. Flagship Full profile still returns exact 49 tools & zero _weak_coach!
@@ -527,12 +555,12 @@ use std::sync::Arc;
 
             let _ = std::fs::remove_dir_all(&tmp);
         });
-    }
+}
 
-    #[test]
-    fn test_no_abba_deadlock_concurrent_library_save_and_paste_scatter() {
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async {
+#[test]
+fn test_no_abba_deadlock_concurrent_library_save_and_paste_scatter() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
             let tmp = std::env::temp_dir().join(format!(
                 "ouranix_abba_test_{}",
                 crate::projects::now_unix()
@@ -568,6 +596,9 @@ use std::sync::Arc;
                 audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
                 http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
                 http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(false))),
+        tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
+        capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
+        weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
             });
 
             // Seed world with a small solid block and save initial asset so paste/scatter has a real target
@@ -622,4 +653,4 @@ use std::sync::Arc;
             assert!(res.is_ok(), "Concurrent save + paste timed out (ABBA deadlock regression!)");
             let _ = std::fs::remove_dir_all(&tmp);
         });
-    }
+}

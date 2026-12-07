@@ -1,8 +1,8 @@
-use crate::projects::{now_unix, WorkflowEntry, WorkflowManager};
+use crate::projects::{WorkflowEntry, WorkflowManager, now_unix};
+use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::middleware;
 use axum::routing::{delete, get, post};
-use axum::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -15,17 +15,16 @@ mod api_assets;
 mod api_mcp_ws;
 mod api_world;
 mod security;
-mod web_assets;
 #[cfg(test)]
 mod tests;
+mod web_assets;
 
 pub use api_assets::notify_library_updated;
-pub use security::{HttpRateLimiter, DEFAULT_HTTP_MAX_CONCURRENT};
 use api_assets::*;
 use api_mcp_ws::*;
 use api_world::*;
+pub use security::{DEFAULT_HTTP_MAX_CONCURRENT, HttpRateLimiter};
 use security::{catch_panic_middleware, security_and_cors_middleware};
-
 
 /// Zero-Backpressure WebSocket event channel!
 /// Instead of broadcasting 16,384 raw mesh blobs into RAM, we broadcast compact dirty chunk coordinates
@@ -39,9 +38,15 @@ pub enum WsEvent {
     },
 }
 
-fn default_cfg_mc_ver() -> String { "1.21.11".to_string() }
-fn default_cfg_time_of_day() -> String { "day".to_string() }
-fn default_cfg_render_quality() -> String { "cinematic".to_string() }
+fn default_cfg_mc_ver() -> String {
+    "1.21.11".to_string()
+}
+fn default_cfg_time_of_day() -> String {
+    "day".to_string()
+}
+fn default_cfg_render_quality() -> String {
+    "cinematic".to_string()
+}
 
 /// Local persistent user configuration stored atomically at `<root>/ouranix_config.json` (v1.1.3).
 /// Survives restarts so Ouranix Studio slider intensity, MC version, viewport preferences, and last workflow stick!
@@ -74,10 +79,11 @@ impl Default for OuranixUserConfig {
 impl OuranixUserConfig {
     pub fn load(path: &std::path::Path) -> Self {
         if let Ok(raw) = fs::read_to_string(path)
-            && let Ok(mut cfg) = serde_json::from_str::<OuranixUserConfig>(&raw) {
-                cfg.prompt_perturbation.intensity = cfg.prompt_perturbation.intensity.clamp(0.0, 1.0);
-                return cfg;
-            }
+            && let Ok(mut cfg) = serde_json::from_str::<OuranixUserConfig>(&raw)
+        {
+            cfg.prompt_perturbation.intensity = cfg.prompt_perturbation.intensity.clamp(0.0, 1.0);
+            return cfg;
+        }
         Self::default()
     }
 
@@ -105,7 +111,8 @@ pub struct AppState {
     pub user_config: Arc<parking_lot::RwLock<OuranixUserConfig>>,
     pub config_path: PathBuf,
     pub sse_sessions: Arc<parking_lot::RwLock<HashMap<String, mpsc::UnboundedSender<String>>>>,
-    pub studio_jobs: Arc<parking_lot::RwLock<HashMap<String, crate::studio_render::StudioJobStatus>>>,
+    pub studio_jobs:
+        Arc<parking_lot::RwLock<HashMap<String, crate::studio_render::StudioJobStatus>>>,
     pub assets_dir: PathBuf,
     pub exports_dir: PathBuf,
     /// Empty selects embedded assets; a non-empty path explicitly enables disk overrides.
@@ -127,6 +134,12 @@ pub struct AppState {
     pub http_inflight_sem: Arc<tokio::sync::Semaphore>,
     /// Token-bucket HTTP rate limiter keyed by client identity.
     pub http_rate_limiter: Arc<parking_lot::Mutex<HttpRateLimiter>>,
+    /// Per-instance spatial part & checkpoint ledger (shared between Pure-TCP and MCP `@part.anchor`).
+    pub tcp_part_ledger: Arc<crate::tcp_weak::TcpPartLedger>,
+    /// Per-instance camera-capture deduplication cache.
+    pub capture_dedup: Arc<crate::mcp::CaptureDedupCache>,
+    /// Per-instance weak-mode 6-stage progress ledger.
+    pub weak_ledger: Arc<crate::weak_mode::WeakLedger>,
 }
 
 pub fn broadcast_workflow_dirty(
@@ -142,7 +155,13 @@ pub fn broadcast_workflow_dirty(
     let info = wf.world.read().info();
     let (atlas_ver, atlas_cols, mod_cnt, mod_blk_cnt, head_cnt) = {
         let m = state.mods.read();
-        (m.atlas_version, m.grid_cols, m.mods.len(), m.blocks.len(), m.custom_heads.len())
+        (
+            m.atlas_version,
+            m.grid_cols,
+            m.mods.len(),
+            m.blocks.len(),
+            m.custom_heads.len(),
+        )
     };
     let info_json = json!({
         "type": "world_info",
@@ -192,13 +211,19 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                 .options(mcp_options_handler),
         )
         .route("/sse", get(mcp_sse_handler).options(mcp_options_handler))
-        .route("/messages", post(mcp_messages_handler).options(mcp_options_handler))
+        .route(
+            "/messages",
+            post(mcp_messages_handler).options(mcp_options_handler),
+        )
         .route("/api/auth/session", post(api_auth_session))
         .route("/api/info", get(api_info))
         .route("/api/gpu", get(api_gpu))
         .route("/api/minimap.png", get(api_minimap_png))
         .route("/api/regions", get(api_regions))
-        .route("/api/annotations", get(api_get_annotations).post(api_add_annotation))
+        .route(
+            "/api/annotations",
+            get(api_get_annotations).post(api_add_annotation),
+        )
         .route("/api/annotations/clear", post(api_clear_annotations))
         .route("/api/annotations/{id}", delete(api_delete_annotation))
         .route("/api/mods", get(api_list_mods))
@@ -219,12 +244,30 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/library/paste", post(api_library_paste))
         .route("/api/library/export_pack", post(api_library_export_pack))
         .route("/api/library/{id}", delete(api_library_delete))
-        .route("/api/display_entities", get(api_list_display_entities).post(api_spawn_display_entities))
-        .route("/api/display_entities/clear", post(api_clear_display_entities))
-        .route("/api/display_entities/update", post(api_update_display_entity))
-        .route("/api/display_entities/delete", post(api_delete_display_entity))
-        .route("/api/display_entities/mirror", post(api_mirror_display_entities))
-        .route("/api/display_entities/mcfunction", post(api_display_entities_mcfunction))
+        .route(
+            "/api/display_entities",
+            get(api_list_display_entities).post(api_spawn_display_entities),
+        )
+        .route(
+            "/api/display_entities/clear",
+            post(api_clear_display_entities),
+        )
+        .route(
+            "/api/display_entities/update",
+            post(api_update_display_entity),
+        )
+        .route(
+            "/api/display_entities/delete",
+            post(api_delete_display_entity),
+        )
+        .route(
+            "/api/display_entities/mirror",
+            post(api_mirror_display_entities),
+        )
+        .route(
+            "/api/display_entities/mcfunction",
+            post(api_display_entities_mcfunction),
+        )
         .route("/api/color/solve_gradient", post(api_color_solve_gradient))
         .route("/api/color/paint_region", post(api_color_paint_region))
         .route("/api/variants/list", get(api_variants_list))
@@ -234,7 +277,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/variants/delete", post(api_variants_delete))
         .route("/api/variants/commit", post(api_variants_commit))
         .route("/api/mc_version", post(api_set_mc_version))
-        .route("/api/workflows", get(api_list_workflows).post(api_create_workflow))
+        .route(
+            "/api/workflows",
+            get(api_list_workflows).post(api_create_workflow),
+        )
         .route("/api/workflows/{id}/select", post(api_select_workflow))
         .route("/api/workflows/{id}/save", post(api_save_workflow))
         .route("/api/workflows/{id}/load", post(api_load_workflow))
@@ -247,17 +293,29 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/export_schematic", post(api_export_schematic))
         .route("/api/export_glb", post(api_export_glb))
         .route("/api/export_html", post(api_export_html))
-        .route("/api/export_blueprint_html", post(api_export_blueprint_html))
+        .route(
+            "/api/export_blueprint_html",
+            post(api_export_blueprint_html),
+        )
         .route("/api/export_datapack", post(api_export_datapack))
         .route("/api/resource_packs", get(api_list_resource_packs))
         .route(
             "/api/resource_pack/upload",
             post(api_upload_resource_pack).layer(DefaultBodyLimit::max(512 * 1024 * 1024)),
         )
-        .route("/api/resource_pack/activate", post(api_activate_resource_pack))
+        .route(
+            "/api/resource_pack/activate",
+            post(api_activate_resource_pack),
+        )
         .route("/api/resource_pack/paint", post(api_paint_resource_pack))
-        .route("/api/resource_pack/download/{filename}", get(api_download_resource_pack))
-        .route("/api/resource_pack/{filename}", delete(api_delete_resource_pack))
+        .route(
+            "/api/resource_pack/download/{filename}",
+            get(api_download_resource_pack),
+        )
+        .route(
+            "/api/resource_pack/{filename}",
+            delete(api_delete_resource_pack),
+        )
         .route(
             "/api/client_jar/upload",
             post(api_upload_client_jar).layer(DefaultBodyLimit::max(128 * 1024 * 1024)),
@@ -307,17 +365,29 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/studio/capabilities", get(api_studio_capabilities))
         .route("/api/studio/render", post(api_studio_render))
         .route("/api/studio/job/{id}", get(api_studio_job))
-        .route("/api/studio/export_camera_path", post(api_studio_export_camera_path))
+        .route(
+            "/api/studio/export_camera_path",
+            post(api_studio_export_camera_path),
+        )
         .route(
             "/api/prompt_perturbation",
             get(api_get_prompt_perturbation).post(api_set_prompt_perturbation),
         )
-        .route("/api/prompt_perturbation/preview", post(api_preview_prompt_perturbation))
+        .route(
+            "/api/prompt_perturbation/preview",
+            post(api_preview_prompt_perturbation),
+        )
         .route("/api/config", get(api_get_config).post(api_set_config))
         .route("/api/audit/run", post(api_audit_run))
         .route("/api/download/{filename}", get(api_download))
-        .layer(middleware::from_fn_with_state(state.clone(), security_and_cors_middleware))
-        .layer(middleware::from_fn_with_state(state.clone(), catch_panic_middleware))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            security_and_cors_middleware,
+        ))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            catch_panic_middleware,
+        ))
         .with_state(state)
 }
 
@@ -327,7 +397,10 @@ pub(crate) fn make_test_app_state(tag: &str) -> (Arc<AppState>, PathBuf) {
 }
 
 #[cfg(test)]
-pub(crate) fn make_test_app_state_with_remote(tag: &str, allow_remote: bool) -> (Arc<AppState>, PathBuf) {
+pub(crate) fn make_test_app_state_with_remote(
+    tag: &str,
+    allow_remote: bool,
+) -> (Arc<AppState>, PathBuf) {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let assets = manifest.join("assets");
     let web = manifest.join("web");
@@ -347,11 +420,9 @@ pub(crate) fn make_test_app_state_with_remote(tag: &str, allow_remote: bool) -> 
         assets.clone(),
         tmp.join("mods"),
     )));
-    let lib = Arc::new(parking_lot::RwLock::new(crate::library::AssetLibrary::init(
-        tmp.join("library"),
-        assets.clone(),
-        None,
-    )));
+    let lib = Arc::new(parking_lot::RwLock::new(
+        crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None),
+    ));
     let wf = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
     let st = Arc::new(AppState {
         workflows: wf,
@@ -374,7 +445,12 @@ pub(crate) fn make_test_app_state_with_remote(tag: &str, allow_remote: bool) -> 
         auth_token: None,
         audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
         http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(DEFAULT_HTTP_MAX_CONCURRENT)),
-        http_rate_limiter: Arc::new(parking_lot::Mutex::new(HttpRateLimiter::for_mode(allow_remote))),
+        http_rate_limiter: Arc::new(parking_lot::Mutex::new(HttpRateLimiter::for_mode(
+            allow_remote,
+        ))),
+        tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
+        capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
+        weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
     });
     (st, tmp)
 }

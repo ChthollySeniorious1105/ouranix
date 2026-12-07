@@ -1,6 +1,6 @@
 use crate::world::World;
 use base64::Engine;
-use image::{imageops::FilterType, ImageBuffer, Rgba};
+use image::{ImageBuffer, Rgba, imageops::FilterType};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
@@ -24,66 +24,426 @@ struct MapColorDef {
 }
 
 const MAP_COLORS: &[MapColorDef] = &[
-    MapColorDef { rgb: [127, 178, 56],  block_full: "slime_block",          block_carpet: Some("grass_block"),         block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [247, 233, 163], block_full: "birch_planks",         block_carpet: Some("birch_planks"),        block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [199, 199, 199], block_full: "mushroom_stem",        block_carpet: Some("mushroom_stem"),       block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [255, 0, 0],     block_full: "redstone_block",       block_carpet: None,                        block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [160, 160, 255], block_full: "packed_ice",           block_carpet: Some("packed_ice"),          block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [167, 167, 167], block_full: "iron_block",           block_carpet: Some("iron_block"),          block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [0, 124, 0],     block_full: "oak_leaves[persistent=true]", block_carpet: Some("oak_leaves[persistent=true]"), block_concrete_terra: None,           block_wool: None },
-    MapColorDef { rgb: [255, 255, 255], block_full: "white_concrete",       block_carpet: Some("white_carpet"),        block_concrete_terra: Some("white_concrete"),         block_wool: Some("white_wool") },
-    MapColorDef { rgb: [164, 168, 184], block_full: "clay",                 block_carpet: Some("clay"),                block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [151, 109, 77],  block_full: "granite",              block_carpet: Some("granite"),             block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [112, 112, 112], block_full: "stone",                block_carpet: Some("cobblestone"),         block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [143, 119, 72],  block_full: "oak_planks",           block_carpet: Some("oak_planks"),          block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [255, 252, 245], block_full: "quartz_block",         block_carpet: Some("diorite"),             block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [216, 127, 51],  block_full: "orange_concrete",      block_carpet: Some("orange_carpet"),       block_concrete_terra: Some("orange_concrete"),        block_wool: Some("orange_wool") },
-    MapColorDef { rgb: [178, 76, 216],  block_full: "magenta_concrete",     block_carpet: Some("magenta_carpet"),      block_concrete_terra: Some("magenta_concrete"),       block_wool: Some("magenta_wool") },
-    MapColorDef { rgb: [102, 153, 216], block_full: "light_blue_concrete",  block_carpet: Some("light_blue_carpet"),   block_concrete_terra: Some("light_blue_concrete"),    block_wool: Some("light_blue_wool") },
-    MapColorDef { rgb: [229, 229, 51],  block_full: "yellow_concrete",      block_carpet: Some("yellow_carpet"),       block_concrete_terra: Some("yellow_concrete"),        block_wool: Some("yellow_wool") },
-    MapColorDef { rgb: [127, 204, 25],  block_full: "lime_concrete",        block_carpet: Some("lime_carpet"),         block_concrete_terra: Some("lime_concrete"),          block_wool: Some("lime_wool") },
-    MapColorDef { rgb: [242, 127, 165], block_full: "pink_concrete",        block_carpet: Some("pink_carpet"),         block_concrete_terra: Some("pink_concrete"),          block_wool: Some("pink_wool") },
-    MapColorDef { rgb: [76, 76, 76],    block_full: "gray_concrete",        block_carpet: Some("gray_carpet"),         block_concrete_terra: Some("gray_concrete"),          block_wool: Some("gray_wool") },
-    MapColorDef { rgb: [153, 153, 153], block_full: "light_gray_concrete",  block_carpet: Some("light_gray_carpet"),   block_concrete_terra: Some("light_gray_concrete"),    block_wool: Some("light_gray_wool") },
-    MapColorDef { rgb: [76, 127, 153],  block_full: "cyan_concrete",        block_carpet: Some("cyan_carpet"),         block_concrete_terra: Some("cyan_concrete"),          block_wool: Some("cyan_wool") },
-    MapColorDef { rgb: [127, 63, 178],  block_full: "purple_concrete",      block_carpet: Some("purple_carpet"),       block_concrete_terra: Some("purple_concrete"),        block_wool: Some("purple_wool") },
-    MapColorDef { rgb: [51, 76, 178],   block_full: "blue_concrete",        block_carpet: Some("blue_carpet"),         block_concrete_terra: Some("blue_concrete"),          block_wool: Some("blue_wool") },
-    MapColorDef { rgb: [102, 76, 51],   block_full: "brown_concrete",       block_carpet: Some("brown_carpet"),        block_concrete_terra: Some("brown_concrete"),         block_wool: Some("brown_wool") },
-    MapColorDef { rgb: [102, 127, 51],  block_full: "green_concrete",       block_carpet: Some("green_carpet"),        block_concrete_terra: Some("green_concrete"),         block_wool: Some("green_wool") },
-    MapColorDef { rgb: [153, 51, 51],   block_full: "red_concrete",         block_carpet: Some("red_carpet"),          block_concrete_terra: Some("red_concrete"),           block_wool: Some("red_wool") },
-    MapColorDef { rgb: [25, 25, 25],    block_full: "black_concrete",       block_carpet: Some("black_carpet"),        block_concrete_terra: Some("black_concrete"),         block_wool: Some("black_wool") },
-    MapColorDef { rgb: [250, 238, 77],  block_full: "gold_block",           block_carpet: None,                        block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [92, 219, 213],  block_full: "prismarine_bricks",    block_carpet: Some("prismarine_bricks"),   block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [74, 128, 255],  block_full: "lapis_block",          block_carpet: None,                        block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [0, 217, 58],    block_full: "emerald_block",        block_carpet: None,                        block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [129, 86, 49],   block_full: "spruce_planks",        block_carpet: Some("spruce_planks"),       block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [112, 2, 0],     block_full: "nether_bricks",        block_carpet: Some("netherrack"),          block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [209, 177, 161], block_full: "white_terracotta",     block_carpet: Some("white_terracotta"),    block_concrete_terra: Some("white_terracotta"),       block_wool: None },
-    MapColorDef { rgb: [159, 82, 36],   block_full: "orange_terracotta",    block_carpet: Some("orange_terracotta"),   block_concrete_terra: Some("orange_terracotta"),      block_wool: None },
-    MapColorDef { rgb: [149, 87, 108],  block_full: "magenta_terracotta",   block_carpet: Some("magenta_terracotta"),  block_concrete_terra: Some("magenta_terracotta"),     block_wool: None },
-    MapColorDef { rgb: [112, 108, 138], block_full: "light_blue_terracotta",block_carpet: Some("light_blue_terracotta"),block_concrete_terra: Some("light_blue_terracotta"), block_wool: None },
-    MapColorDef { rgb: [186, 133, 36],  block_full: "yellow_terracotta",    block_carpet: Some("yellow_terracotta"),   block_concrete_terra: Some("yellow_terracotta"),      block_wool: None },
-    MapColorDef { rgb: [103, 117, 53],  block_full: "lime_terracotta",      block_carpet: Some("lime_terracotta"),     block_concrete_terra: Some("lime_terracotta"),        block_wool: None },
-    MapColorDef { rgb: [160, 77, 78],   block_full: "pink_terracotta",      block_carpet: Some("pink_terracotta"),     block_concrete_terra: Some("pink_terracotta"),        block_wool: None },
-    MapColorDef { rgb: [57, 41, 35],    block_full: "gray_terracotta",      block_carpet: Some("gray_terracotta"),     block_concrete_terra: Some("gray_terracotta"),        block_wool: None },
-    MapColorDef { rgb: [135, 107, 98],  block_full: "light_gray_terracotta",block_carpet: Some("light_gray_terracotta"),block_concrete_terra: Some("light_gray_terracotta"), block_wool: None },
-    MapColorDef { rgb: [87, 92, 92],    block_full: "cyan_terracotta",      block_carpet: Some("cyan_terracotta"),     block_concrete_terra: Some("cyan_terracotta"),        block_wool: None },
-    MapColorDef { rgb: [122, 73, 88],   block_full: "purple_terracotta",    block_carpet: Some("purple_terracotta"),   block_concrete_terra: Some("purple_terracotta"),      block_wool: None },
-    MapColorDef { rgb: [76, 62, 92],    block_full: "blue_terracotta",      block_carpet: Some("blue_terracotta"),     block_concrete_terra: Some("blue_terracotta"),        block_wool: None },
-    MapColorDef { rgb: [76, 50, 35],    block_full: "brown_terracotta",     block_carpet: Some("brown_terracotta"),    block_concrete_terra: Some("brown_terracotta"),       block_wool: None },
-    MapColorDef { rgb: [76, 82, 42],    block_full: "green_terracotta",     block_carpet: Some("green_terracotta"),    block_concrete_terra: Some("green_terracotta"),       block_wool: None },
-    MapColorDef { rgb: [142, 60, 46],   block_full: "red_terracotta",       block_carpet: Some("red_terracotta"),      block_concrete_terra: Some("red_terracotta"),         block_wool: None },
-    MapColorDef { rgb: [37, 22, 16],    block_full: "black_terracotta",     block_carpet: Some("black_terracotta"),    block_concrete_terra: Some("black_terracotta"),       block_wool: None },
-    MapColorDef { rgb: [189, 48, 49],   block_full: "crimson_nylium",       block_carpet: Some("crimson_nylium"),      block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [148, 63, 97],   block_full: "crimson_planks",       block_carpet: Some("crimson_planks"),      block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [92, 25, 29],    block_full: "crimson_hyphae",       block_carpet: Some("crimson_hyphae"),      block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [22, 126, 134],  block_full: "warped_nylium",        block_carpet: Some("warped_nylium"),       block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [58, 142, 140],  block_full: "warped_planks",        block_carpet: Some("warped_planks"),       block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [86, 44, 62],    block_full: "warped_hyphae",        block_carpet: Some("warped_hyphae"),       block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [20, 180, 133],  block_full: "warped_wart_block",    block_carpet: Some("warped_wart_block"),   block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [100, 100, 100], block_full: "deepslate",            block_carpet: Some("cobbled_deepslate"),   block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [216, 175, 147], block_full: "raw_iron_block",       block_carpet: None,                        block_concrete_terra: None,                           block_wool: None },
-    MapColorDef { rgb: [127, 167, 150], block_full: "verdant_froglight",    block_carpet: None,                        block_concrete_terra: None,                           block_wool: None },
+    MapColorDef {
+        rgb: [127, 178, 56],
+        block_full: "slime_block",
+        block_carpet: Some("grass_block"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [247, 233, 163],
+        block_full: "birch_planks",
+        block_carpet: Some("birch_planks"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [199, 199, 199],
+        block_full: "mushroom_stem",
+        block_carpet: Some("mushroom_stem"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [255, 0, 0],
+        block_full: "redstone_block",
+        block_carpet: None,
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [160, 160, 255],
+        block_full: "packed_ice",
+        block_carpet: Some("packed_ice"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [167, 167, 167],
+        block_full: "iron_block",
+        block_carpet: Some("iron_block"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [0, 124, 0],
+        block_full: "oak_leaves[persistent=true]",
+        block_carpet: Some("oak_leaves[persistent=true]"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [255, 255, 255],
+        block_full: "white_concrete",
+        block_carpet: Some("white_carpet"),
+        block_concrete_terra: Some("white_concrete"),
+        block_wool: Some("white_wool"),
+    },
+    MapColorDef {
+        rgb: [164, 168, 184],
+        block_full: "clay",
+        block_carpet: Some("clay"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [151, 109, 77],
+        block_full: "granite",
+        block_carpet: Some("granite"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [112, 112, 112],
+        block_full: "stone",
+        block_carpet: Some("cobblestone"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [143, 119, 72],
+        block_full: "oak_planks",
+        block_carpet: Some("oak_planks"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [255, 252, 245],
+        block_full: "quartz_block",
+        block_carpet: Some("diorite"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [216, 127, 51],
+        block_full: "orange_concrete",
+        block_carpet: Some("orange_carpet"),
+        block_concrete_terra: Some("orange_concrete"),
+        block_wool: Some("orange_wool"),
+    },
+    MapColorDef {
+        rgb: [178, 76, 216],
+        block_full: "magenta_concrete",
+        block_carpet: Some("magenta_carpet"),
+        block_concrete_terra: Some("magenta_concrete"),
+        block_wool: Some("magenta_wool"),
+    },
+    MapColorDef {
+        rgb: [102, 153, 216],
+        block_full: "light_blue_concrete",
+        block_carpet: Some("light_blue_carpet"),
+        block_concrete_terra: Some("light_blue_concrete"),
+        block_wool: Some("light_blue_wool"),
+    },
+    MapColorDef {
+        rgb: [229, 229, 51],
+        block_full: "yellow_concrete",
+        block_carpet: Some("yellow_carpet"),
+        block_concrete_terra: Some("yellow_concrete"),
+        block_wool: Some("yellow_wool"),
+    },
+    MapColorDef {
+        rgb: [127, 204, 25],
+        block_full: "lime_concrete",
+        block_carpet: Some("lime_carpet"),
+        block_concrete_terra: Some("lime_concrete"),
+        block_wool: Some("lime_wool"),
+    },
+    MapColorDef {
+        rgb: [242, 127, 165],
+        block_full: "pink_concrete",
+        block_carpet: Some("pink_carpet"),
+        block_concrete_terra: Some("pink_concrete"),
+        block_wool: Some("pink_wool"),
+    },
+    MapColorDef {
+        rgb: [76, 76, 76],
+        block_full: "gray_concrete",
+        block_carpet: Some("gray_carpet"),
+        block_concrete_terra: Some("gray_concrete"),
+        block_wool: Some("gray_wool"),
+    },
+    MapColorDef {
+        rgb: [153, 153, 153],
+        block_full: "light_gray_concrete",
+        block_carpet: Some("light_gray_carpet"),
+        block_concrete_terra: Some("light_gray_concrete"),
+        block_wool: Some("light_gray_wool"),
+    },
+    MapColorDef {
+        rgb: [76, 127, 153],
+        block_full: "cyan_concrete",
+        block_carpet: Some("cyan_carpet"),
+        block_concrete_terra: Some("cyan_concrete"),
+        block_wool: Some("cyan_wool"),
+    },
+    MapColorDef {
+        rgb: [127, 63, 178],
+        block_full: "purple_concrete",
+        block_carpet: Some("purple_carpet"),
+        block_concrete_terra: Some("purple_concrete"),
+        block_wool: Some("purple_wool"),
+    },
+    MapColorDef {
+        rgb: [51, 76, 178],
+        block_full: "blue_concrete",
+        block_carpet: Some("blue_carpet"),
+        block_concrete_terra: Some("blue_concrete"),
+        block_wool: Some("blue_wool"),
+    },
+    MapColorDef {
+        rgb: [102, 76, 51],
+        block_full: "brown_concrete",
+        block_carpet: Some("brown_carpet"),
+        block_concrete_terra: Some("brown_concrete"),
+        block_wool: Some("brown_wool"),
+    },
+    MapColorDef {
+        rgb: [102, 127, 51],
+        block_full: "green_concrete",
+        block_carpet: Some("green_carpet"),
+        block_concrete_terra: Some("green_concrete"),
+        block_wool: Some("green_wool"),
+    },
+    MapColorDef {
+        rgb: [153, 51, 51],
+        block_full: "red_concrete",
+        block_carpet: Some("red_carpet"),
+        block_concrete_terra: Some("red_concrete"),
+        block_wool: Some("red_wool"),
+    },
+    MapColorDef {
+        rgb: [25, 25, 25],
+        block_full: "black_concrete",
+        block_carpet: Some("black_carpet"),
+        block_concrete_terra: Some("black_concrete"),
+        block_wool: Some("black_wool"),
+    },
+    MapColorDef {
+        rgb: [250, 238, 77],
+        block_full: "gold_block",
+        block_carpet: None,
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [92, 219, 213],
+        block_full: "prismarine_bricks",
+        block_carpet: Some("prismarine_bricks"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [74, 128, 255],
+        block_full: "lapis_block",
+        block_carpet: None,
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [0, 217, 58],
+        block_full: "emerald_block",
+        block_carpet: None,
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [129, 86, 49],
+        block_full: "spruce_planks",
+        block_carpet: Some("spruce_planks"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [112, 2, 0],
+        block_full: "nether_bricks",
+        block_carpet: Some("netherrack"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [209, 177, 161],
+        block_full: "white_terracotta",
+        block_carpet: Some("white_terracotta"),
+        block_concrete_terra: Some("white_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [159, 82, 36],
+        block_full: "orange_terracotta",
+        block_carpet: Some("orange_terracotta"),
+        block_concrete_terra: Some("orange_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [149, 87, 108],
+        block_full: "magenta_terracotta",
+        block_carpet: Some("magenta_terracotta"),
+        block_concrete_terra: Some("magenta_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [112, 108, 138],
+        block_full: "light_blue_terracotta",
+        block_carpet: Some("light_blue_terracotta"),
+        block_concrete_terra: Some("light_blue_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [186, 133, 36],
+        block_full: "yellow_terracotta",
+        block_carpet: Some("yellow_terracotta"),
+        block_concrete_terra: Some("yellow_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [103, 117, 53],
+        block_full: "lime_terracotta",
+        block_carpet: Some("lime_terracotta"),
+        block_concrete_terra: Some("lime_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [160, 77, 78],
+        block_full: "pink_terracotta",
+        block_carpet: Some("pink_terracotta"),
+        block_concrete_terra: Some("pink_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [57, 41, 35],
+        block_full: "gray_terracotta",
+        block_carpet: Some("gray_terracotta"),
+        block_concrete_terra: Some("gray_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [135, 107, 98],
+        block_full: "light_gray_terracotta",
+        block_carpet: Some("light_gray_terracotta"),
+        block_concrete_terra: Some("light_gray_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [87, 92, 92],
+        block_full: "cyan_terracotta",
+        block_carpet: Some("cyan_terracotta"),
+        block_concrete_terra: Some("cyan_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [122, 73, 88],
+        block_full: "purple_terracotta",
+        block_carpet: Some("purple_terracotta"),
+        block_concrete_terra: Some("purple_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [76, 62, 92],
+        block_full: "blue_terracotta",
+        block_carpet: Some("blue_terracotta"),
+        block_concrete_terra: Some("blue_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [76, 50, 35],
+        block_full: "brown_terracotta",
+        block_carpet: Some("brown_terracotta"),
+        block_concrete_terra: Some("brown_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [76, 82, 42],
+        block_full: "green_terracotta",
+        block_carpet: Some("green_terracotta"),
+        block_concrete_terra: Some("green_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [142, 60, 46],
+        block_full: "red_terracotta",
+        block_carpet: Some("red_terracotta"),
+        block_concrete_terra: Some("red_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [37, 22, 16],
+        block_full: "black_terracotta",
+        block_carpet: Some("black_terracotta"),
+        block_concrete_terra: Some("black_terracotta"),
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [189, 48, 49],
+        block_full: "crimson_nylium",
+        block_carpet: Some("crimson_nylium"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [148, 63, 97],
+        block_full: "crimson_planks",
+        block_carpet: Some("crimson_planks"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [92, 25, 29],
+        block_full: "crimson_hyphae",
+        block_carpet: Some("crimson_hyphae"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [22, 126, 134],
+        block_full: "warped_nylium",
+        block_carpet: Some("warped_nylium"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [58, 142, 140],
+        block_full: "warped_planks",
+        block_carpet: Some("warped_planks"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [86, 44, 62],
+        block_full: "warped_hyphae",
+        block_carpet: Some("warped_hyphae"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [20, 180, 133],
+        block_full: "warped_wart_block",
+        block_carpet: Some("warped_wart_block"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [100, 100, 100],
+        block_full: "deepslate",
+        block_carpet: Some("cobbled_deepslate"),
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [216, 175, 147],
+        block_full: "raw_iron_block",
+        block_carpet: None,
+        block_concrete_terra: None,
+        block_wool: None,
+    },
+    MapColorDef {
+        rgb: [127, 167, 150],
+        block_full: "verdant_froglight",
+        block_carpet: None,
+        block_concrete_terra: None,
+        block_wool: None,
+    },
 ];
 
 #[derive(Debug, Clone)]
@@ -97,10 +457,10 @@ pub struct MapArtConfig {
     pub brightness: f32,        // -0.5..=0.5 (default 0.0)
     pub contrast: f32,          // 0.5..=2.0 (default 1.0)
     pub saturation: f32,        // 0.0..=2.0 (default 1.0)
-    pub max_height: i32,        // 0 = unlimited; >0 caps staircase height (e.g. 240 for strict Vanilla 384)
-    pub origin: [i32; 3],       // world origin [x0, base_y, z0]
-    pub align_grid: bool,       // snap origin XZ to vanilla 128x128 map grid (128*n - 64)
-    pub support_block: String,  // block placed under carpets/gravity blocks (default "cobblestone")
+    pub max_height: i32, // 0 = unlimited; >0 caps staircase height (e.g. 240 for strict Vanilla 384)
+    pub origin: [i32; 3], // world origin [x0, base_y, z0]
+    pub align_grid: bool, // snap origin XZ to vanilla 128x128 map grid (128*n - 64)
+    pub support_block: String, // block placed under carpets/gravity blocks (default "cobblestone")
     pub noobline_block: String, // north reference row block at z0-1 (default "cobblestone")
     pub clear_first: bool,
 }
@@ -188,9 +548,15 @@ fn rgb_f_to_oklab(r: f32, g: f32, b: f32) -> [f32; 3] {
     let lg = srgb_to_linear(g.clamp(0.0, 1.0));
     let lb = srgb_to_linear(b.clamp(0.0, 1.0));
 
-    let l = (0.412_221_46 * lr + 0.536_332_55 * lg + 0.051_445_995 * lb).max(0.0).cbrt();
-    let m = (0.211_903_5 * lr + 0.680_699_5 * lg + 0.107_396_96 * lb).max(0.0).cbrt();
-    let s = (0.088_302_46 * lr + 0.281_718_85 * lg + 0.629_978_7 * lb).max(0.0).cbrt();
+    let l = (0.412_221_46 * lr + 0.536_332_55 * lg + 0.051_445_995 * lb)
+        .max(0.0)
+        .cbrt();
+    let m = (0.211_903_5 * lr + 0.680_699_5 * lg + 0.107_396_96 * lb)
+        .max(0.0)
+        .cbrt();
+    let s = (0.088_302_46 * lr + 0.281_718_85 * lg + 0.629_978_7 * lb)
+        .max(0.0)
+        .cbrt();
 
     [
         0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
@@ -255,13 +621,31 @@ fn nearest_entry(pal: &[ActiveEntry], r: f32, g: f32, b: f32) -> usize {
 
 const BAYER4: [[f32; 4]; 4] = [
     [0.0 / 16.0 - 0.5, 0.0, 2.0 / 16.0 - 0.5, 10.0 / 16.0 - 0.5],
-    [12.0 / 16.0 - 0.5, 4.0 / 16.0 - 0.5, 14.0 / 16.0 - 0.5, 6.0 / 16.0 - 0.5],
-    [3.0 / 16.0 - 0.5, 11.0 / 16.0 - 0.5, 1.0 / 16.0 - 0.5, 9.0 / 16.0 - 0.5],
-    [15.0 / 16.0 - 0.5, 7.0 / 16.0 - 0.5, 13.0 / 16.0 - 0.5, 5.0 / 16.0 - 0.5],
+    [
+        12.0 / 16.0 - 0.5,
+        4.0 / 16.0 - 0.5,
+        14.0 / 16.0 - 0.5,
+        6.0 / 16.0 - 0.5,
+    ],
+    [
+        3.0 / 16.0 - 0.5,
+        11.0 / 16.0 - 0.5,
+        1.0 / 16.0 - 0.5,
+        9.0 / 16.0 - 0.5,
+    ],
+    [
+        15.0 / 16.0 - 0.5,
+        7.0 / 16.0 - 0.5,
+        13.0 / 16.0 - 0.5,
+        5.0 / 16.0 - 0.5,
+    ],
 ];
 
 fn needs_support(block: &str) -> bool {
-    block.ends_with("_carpet") || block.ends_with("_pressure_plate") || block == "sand" || block == "gravel"
+    block.ends_with("_carpet")
+        || block.ends_with("_pressure_plate")
+        || block == "sand"
+        || block == "gravel"
 }
 
 /// Snap an arbitrary world coordinate to the nearest vanilla 128×128 filled_map corner (`128*n - 64`)
@@ -370,13 +754,16 @@ fn solve_mapart(img_bytes: &[u8], cfg: &MapArtConfig) -> Result<SolvedMapArt, St
 
     // Resize according to fit mode: cover (crop-fill) | contain (letterbox) | stretch
     let resized: ImageBuffer<Rgba<u8>, Vec<u8>> = match cfg.fit.as_str() {
-        "stretch" => image::imageops::resize(&src_rgba, width as u32, depth as u32, FilterType::Lanczos3),
+        "stretch" => {
+            image::imageops::resize(&src_rgba, width as u32, depth as u32, FilterType::Lanczos3)
+        }
         "contain" => {
             let scale = (width as f64 / sw as f64).min(depth as f64 / sh as f64);
             let nw = ((sw as f64 * scale).round() as u32).clamp(1, width as u32);
             let nh = ((sh as f64 * scale).round() as u32).clamp(1, depth as u32);
             let tmp = image::imageops::resize(&src_rgba, nw, nh, FilterType::Lanczos3);
-            let mut canvas = ImageBuffer::from_pixel(width as u32, depth as u32, Rgba([24, 24, 28, 255]));
+            let mut canvas =
+                ImageBuffer::from_pixel(width as u32, depth as u32, Rgba([24, 24, 28, 255]));
             let ox = (width as u32 - nw) / 2;
             let oy = (depth as u32 - nh) / 2;
             image::imageops::overlay(&mut canvas, &tmp, ox as i64, oy as i64);
@@ -490,8 +877,16 @@ fn solve_mapart(img_bytes: &[u8], cfg: &MapArtConfig) -> Result<SolvedMapArt, St
 
     // Solve per-column 3D staircase heights + generate exact in-game Map Preview PNG!
     let base_y = cfg.origin[1];
-    let ox = if cfg.align_grid { snap_map_grid(cfg.origin[0]) } else { cfg.origin[0] };
-    let oz = if cfg.align_grid { snap_map_grid(cfg.origin[2]) } else { cfg.origin[2] };
+    let ox = if cfg.align_grid {
+        snap_map_grid(cfg.origin[0])
+    } else {
+        cfg.origin[0]
+    };
+    let oz = if cfg.align_grid {
+        snap_map_grid(cfg.origin[2])
+    } else {
+        cfg.origin[2]
+    };
 
     let mut heights: Vec<Vec<i32>> = Vec::with_capacity(width);
     let mut min_y = i32::MAX;
@@ -512,11 +907,20 @@ fn solve_mapart(img_bytes: &[u8], cfg: &MapArtConfig) -> Result<SolvedMapArt, St
     }
 
     // Render exact in-game filled_map preview PNG (using actual solved neighbor heights!)
-    let mut preview_img: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::new(width as u32, depth as u32);
+    let mut preview_img: ImageBuffer<Rgba<u8>, Vec<u8>> =
+        ImageBuffer::new(width as u32, depth as u32);
     let mut mat_counts: HashMap<String, usize> = HashMap::new();
     let mut support_blocks = 0usize;
-    let sup_name = if cfg.support_block.trim().is_empty() { "cobblestone" } else { cfg.support_block.trim() };
-    let noob_name = if cfg.noobline_block.trim().is_empty() { "cobblestone" } else { cfg.noobline_block.trim() };
+    let sup_name = if cfg.support_block.trim().is_empty() {
+        "cobblestone"
+    } else {
+        cfg.support_block.trim()
+    };
+    let noob_name = if cfg.noobline_block.trim().is_empty() {
+        "cobblestone"
+    } else {
+        cfg.noobline_block.trim()
+    };
 
     for x in 0..width {
         *mat_counts.entry(noob_name.to_string()).or_insert(0) += 1;
@@ -535,8 +939,16 @@ fn solve_mapart(img_bytes: &[u8], cfg: &MapArtConfig) -> Result<SolvedMapArt, St
             let px_rgb = if actual_shade == e.shade {
                 e.rgb
             } else {
-                let prev_mul = match e.shade { 0 => 180.0, 1 => 220.0, _ => 255.0 };
-                let new_mul = match actual_shade { 0 => 180.0, 1 => 220.0, _ => 255.0 };
+                let prev_mul = match e.shade {
+                    0 => 180.0,
+                    1 => 220.0,
+                    _ => 255.0,
+                };
+                let new_mul = match actual_shade {
+                    0 => 180.0,
+                    1 => 220.0,
+                    _ => 255.0,
+                };
                 let ratio = new_mul / prev_mul;
                 [
                     ((e.rgb[0] as f32 * ratio).round().clamp(0.0, 255.0)) as u8,
@@ -544,7 +956,11 @@ fn solve_mapart(img_bytes: &[u8], cfg: &MapArtConfig) -> Result<SolvedMapArt, St
                     ((e.rgb[2] as f32 * ratio).round().clamp(0.0, 255.0)) as u8,
                 ]
             };
-            preview_img.put_pixel(x as u32, z as u32, Rgba([px_rgb[0], px_rgb[1], px_rgb[2], 255]));
+            preview_img.put_pixel(
+                x as u32,
+                z as u32,
+                Rgba([px_rgb[0], px_rgb[1], px_rgb[2], 255]),
+            );
 
             *mat_counts.entry(e.block.to_string()).or_insert(0) += 1;
             if needs_support(e.block) {
@@ -627,14 +1043,28 @@ pub fn build_mapart_in_world(
     if cfg.clear_first {
         let clean: String = label_name
             .chars()
-            .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+            .map(|c| {
+                if c.is_alphanumeric() || c == '_' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
-        let wname = if clean.is_empty() { "Ouranix_MapArt".to_string() } else { clean };
+        let wname = if clean.is_empty() {
+            "Ouranix_MapArt".to_string()
+        } else {
+            clean
+        };
         removed_chunks = world.reset(wname, -64, 1023);
     }
 
     // Ensure world vertical limits cover the full staircase + support block cleanly
-    let actual_min_y = if solved.support_blocks > 0 { solved.min_y - 1 } else { solved.min_y };
+    let actual_min_y = if solved.support_blocks > 0 {
+        solved.min_y - 1
+    } else {
+        solved.min_y
+    };
     if solved.max_y > world.max_y_limit {
         let span = (((solved.max_y + 16) - world.min_y_limit + 15) / 16) * 16;
         world.max_y_limit = world.min_y_limit + span - 1;
@@ -644,15 +1074,25 @@ pub fn build_mapart_in_world(
     }
 
     let [ox, _, oz] = solved.origin;
-    let sup_name = if cfg.support_block.trim().is_empty() { "cobblestone" } else { cfg.support_block.trim() };
-    let noob_name = if cfg.noobline_block.trim().is_empty() { "cobblestone" } else { cfg.noobline_block.trim() };
+    let sup_name = if cfg.support_block.trim().is_empty() {
+        "cobblestone"
+    } else {
+        cfg.support_block.trim()
+    };
+    let noob_name = if cfg.noobline_block.trim().is_empty() {
+        "cobblestone"
+    } else {
+        cfg.noobline_block.trim()
+    };
     let id_support = world.palette.get_or_insert(sup_name);
     let id_noob = world.palette.get_or_insert(noob_name);
 
     // Pre-cache palette IDs for all chosen block types
     let mut block_ids: HashMap<&'static str, u16> = HashMap::new();
     for e in &solved.chosen {
-        block_ids.entry(e.block).or_insert_with(|| world.palette.get_or_insert(e.block));
+        block_ids
+            .entry(e.block)
+            .or_insert_with(|| world.palette.get_or_insert(e.block));
     }
 
     world.begin_tx(&format!("立体地图画 {}", label_name), true);
@@ -677,7 +1117,11 @@ pub fn build_mapart_in_world(
     let dirty = world.commit_tx();
 
     // Update spawn point cleanly near the south-center overlooking the map art
-    world.spawn = [ox + (solved.width as i32) / 2, solved.max_y + 12, oz + solved.depth as i32 + 4];
+    world.spawn = [
+        ox + (solved.width as i32) / 2,
+        solved.max_y + 12,
+        oz + solved.depth as i32 + 4,
+    ];
 
     let total_blocks = solved.width * solved.depth + solved.support_blocks + solved.noobline_blocks;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&solved.preview_png);
@@ -769,7 +1213,8 @@ mod mapart_tests {
 
         let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
         let mut w = World::new(&assets);
-        let (rep, dirty, _) = build_mapart_in_world(&mut w, &png, &cfg, "mapart_test").expect("build_mapart should succeed");
+        let (rep, dirty, _) = build_mapart_in_world(&mut w, &png, &cfg, "mapart_test")
+            .expect("build_mapart should succeed");
         assert!(rep.dirty_chunks > 0 && !dirty.is_empty());
         assert!(w.info().non_air_blocks >= 128 * 128);
     }

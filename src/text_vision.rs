@@ -11,11 +11,14 @@
 
 use crate::palette::BlockShape;
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 fn j_i32(v: &Value, k: &str, def: i32) -> i32 {
-    v.get(k).and_then(|x| x.as_i64()).map(|x| x as i32).unwrap_or(def)
+    v.get(k)
+        .and_then(|x| x.as_i64())
+        .map(|x| x as i32)
+        .unwrap_or(def)
 }
 
 fn j_bool(v: &Value, k: &str, def: bool) -> bool {
@@ -25,15 +28,23 @@ fn j_bool(v: &Value, k: &str, def: bool) -> bool {
 /// Resolve query bounds from `bounds: [x0,y0,z0,x1,y1,z1]` or `x0..z1` or tight world bounds.
 pub fn resolve_query_bounds(world: &World, args: &Value) -> Result<[i32; 6], String> {
     if let Some(arr) = args.get("bounds").and_then(|v| v.as_array())
-        && arr.len() == 6 {
-            let x0 = arr[0].as_i64().unwrap_or(0) as i32;
-            let y0 = arr[1].as_i64().unwrap_or(0) as i32;
-            let z0 = arr[2].as_i64().unwrap_or(0) as i32;
-            let x1 = arr[3].as_i64().unwrap_or(0) as i32;
-            let y1 = arr[4].as_i64().unwrap_or(0) as i32;
-            let z1 = arr[5].as_i64().unwrap_or(0) as i32;
-            return Ok([x0.min(x1), y0.min(y1), z0.min(z1), x0.max(x1), y0.max(y1), z0.max(z1)]);
-        }
+        && arr.len() == 6
+    {
+        let x0 = arr[0].as_i64().unwrap_or(0) as i32;
+        let y0 = arr[1].as_i64().unwrap_or(0) as i32;
+        let z0 = arr[2].as_i64().unwrap_or(0) as i32;
+        let x1 = arr[3].as_i64().unwrap_or(0) as i32;
+        let y1 = arr[4].as_i64().unwrap_or(0) as i32;
+        let z1 = arr[5].as_i64().unwrap_or(0) as i32;
+        return Ok([
+            x0.min(x1),
+            y0.min(y1),
+            z0.min(z1),
+            x0.max(x1),
+            y0.max(y1),
+            z0.max(z1),
+        ]);
+    }
     if args.get("x0").is_some() && args.get("x1").is_some() {
         let x0 = j_i32(args, "x0", 0);
         let y0 = j_i32(args, "y0", world.min_y_limit);
@@ -41,7 +52,14 @@ pub fn resolve_query_bounds(world: &World, args: &Value) -> Result<[i32; 6], Str
         let x1 = j_i32(args, "x1", x0);
         let y1 = j_i32(args, "y1", world.max_y_limit);
         let z1 = j_i32(args, "z1", z0);
-        return Ok([x0.min(x1), y0.min(y1), z0.min(z1), x0.max(x1), y0.max(y1), z0.max(z1)]);
+        return Ok([
+            x0.min(x1),
+            y0.min(y1),
+            z0.min(z1),
+            x0.max(x1),
+            y0.max(y1),
+            z0.max(z1),
+        ]);
     }
     if let Some(b) = world.info().bounds {
         return Ok([b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z]);
@@ -52,10 +70,7 @@ pub fn resolve_query_bounds(world: &World, args: &Value) -> Result<[i32; 6], Str
 type OccupiedRegionScan = ([i32; 6], usize, usize, HashMap<String, usize>);
 
 /// Find tight occupied non-air bounds inside `[xa..=xb, ya..=yb, za..=zb]` plus material histogram.
-fn scan_occupied(
-    world: &World,
-    q: [i32; 6],
-) -> Option<OccupiedRegionScan> {
+fn scan_occupied(world: &World, q: [i32; 6]) -> Option<OccupiedRegionScan> {
     let [xa, ya, za, xb, yb, zb] = q;
     let cx0 = xa.div_euclid(16);
     let cx1 = xb.div_euclid(16);
@@ -283,7 +298,8 @@ fn analyze_facades(world: &World, occ: [i32; 6]) -> (i32, i32, Vec<FacadeAudit>)
                         continue;
                     }
                     let vis = world.palette.vis(id);
-                    if vis.is_water || vis.base_name == "lava" || vis.base_name.ends_with("_leaves") {
+                    if vis.is_water || vis.base_name == "lava" || vis.base_name.ends_with("_leaves")
+                    {
                         continue;
                     }
                     let is_win = is_glazing_or_opening_block(&vis.base_name);
@@ -310,7 +326,10 @@ fn analyze_facades(world: &World, occ: [i32; 6]) -> (i32, i32, Vec<FacadeAudit>)
             0.0
         };
         let layer_min_cells = ((covered as f64) * 0.05).ceil().max(2.0) as usize;
-        let depth_layers = depth_hist.values().filter(|&&c| c >= layer_min_cells).count();
+        let depth_layers = depth_hist
+            .values()
+            .filter(|&&c| c >= layer_min_cells)
+            .count();
         let window_ratio_pct = if covered > 0 {
             (win_cells as f64 / covered as f64) * 100.0
         } else {
@@ -339,10 +358,9 @@ fn analyze_facades(world: &World, occ: [i32; 6]) -> (i32, i32, Vec<FacadeAudit>)
                             asym_samples.push(ca);
                         }
                     }
-                    (_, Some((_, _, cb)))
-                        if asym_samples.len() < 4 => {
-                            asym_samples.push(cb);
-                        }
+                    (_, Some((_, _, cb))) if asym_samples.len() < 4 => {
+                        asym_samples.push(cb);
+                    }
                     _ => {}
                 }
             }
@@ -440,7 +458,11 @@ fn scan_foundation_and_headbumps(
 
                         // 1. Foundation gap: solid structural wall/pillar block near base (oy0+1..=oy0+3)
                         //    that has air below AND another solid wall/pillar directly above (not roof eaves or canopy!)
-                        if wy > oy0 && wy <= oy0 + 3 && vis.is_full_cube && !is_foliage_or_ground_cover(&vis.base_name) {
+                        if wy > oy0
+                            && wy <= oy0 + 3
+                            && vis.is_full_cube
+                            && !is_foliage_or_ground_cover(&vis.base_name)
+                        {
                             let below = world.get_id(wx, wy - 1, wz);
                             if below == 0 {
                                 let above = world.get_id(wx, wy + 1, wz);
@@ -470,17 +492,29 @@ fn scan_foundation_and_headbumps(
                         if let BlockShape::Stair { top: false, .. } = vis.shape {
                             let above1_pass = is_passable_headspace(world, wx, wy + 1, wz);
                             let above2_id = world.get_id(wx, wy + 2, wz);
-                            if above1_pass && above2_id != 0 && world.palette.vis(above2_id).is_full_cube {
+                            if above1_pass
+                                && above2_id != 0
+                                && world.palette.vis(above2_id).is_full_cube
+                            {
                                 // Only count stairs that look like walkable steps (have an adjacent stair or floor)
-                                let has_walk_adj = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
-                                    let nid = world.get_id(wx + dx, wy, wz + dz);
-                                    let nid_lo = world.get_id(wx + dx, wy - 1, wz + dz);
-                                    let nid_hi = world.get_id(wx + dx, wy + 1, wz + dz);
-                                    matches!(world.palette.vis(nid).shape, BlockShape::Stair { top: false, .. })
-                                        || matches!(world.palette.vis(nid_lo).shape, BlockShape::Stair { top: false, .. })
-                                        || matches!(world.palette.vis(nid_hi).shape, BlockShape::Stair { top: false, .. })
-                                        || (nid_lo != 0 && world.palette.vis(nid_lo).is_full_cube && is_passable_headspace(world, wx + dx, wy, wz + dz))
-                                });
+                                let has_walk_adj =
+                                    [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
+                                        let nid = world.get_id(wx + dx, wy, wz + dz);
+                                        let nid_lo = world.get_id(wx + dx, wy - 1, wz + dz);
+                                        let nid_hi = world.get_id(wx + dx, wy + 1, wz + dz);
+                                        matches!(
+                                            world.palette.vis(nid).shape,
+                                            BlockShape::Stair { top: false, .. }
+                                        ) || matches!(
+                                            world.palette.vis(nid_lo).shape,
+                                            BlockShape::Stair { top: false, .. }
+                                        ) || matches!(
+                                            world.palette.vis(nid_hi).shape,
+                                            BlockShape::Stair { top: false, .. }
+                                        ) || (nid_lo != 0
+                                            && world.palette.vis(nid_lo).is_full_cube
+                                            && is_passable_headspace(world, wx + dx, wy, wz + dz))
+                                    });
                                 if has_walk_adj {
                                     headbump_total += 1;
                                     if headbump_samples.len() < 12 {
@@ -495,7 +529,12 @@ fn scan_foundation_and_headbumps(
         }
     }
 
-    (foundation_total, foundation_samples, headbump_total, headbump_samples)
+    (
+        foundation_total,
+        foundation_samples,
+        headbump_total,
+        headbump_samples,
+    )
 }
 
 /// Unified, read-only Architectural Quality Compiler (`ouranix_inspect_region(mode="text_audit")`).
@@ -522,16 +561,27 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             json!({ "block": k, "count": c, "pct": pct })
         })
         .collect();
-    let top1_pct = sorted_mats.first().map(|(_, c)| *c as f64 * 100.0 / non_air as f64).unwrap_or(0.0);
-    let top3_pct: f64 = sorted_mats.iter().take(3).map(|(_, c)| *c as f64 * 100.0 / non_air as f64).sum();
+    let top1_pct = sorted_mats
+        .first()
+        .map(|(_, c)| *c as f64 * 100.0 / non_air as f64)
+        .unwrap_or(0.0);
+    let top3_pct: f64 = sorted_mats
+        .iter()
+        .take(3)
+        .map(|(_, c)| *c as f64 * 100.0 / non_air as f64)
+        .sum();
     let sub_voxel_pct = ((sub_voxel as f64 / non_air as f64) * 1000.0).round() / 10.0;
 
     // 2. 4-Facade Relief, Glazing & Symmetry Audit
     let (wall_y0, wall_y1, facades) = analyze_facades(world, occ);
 
     // 3. Foundation Gaps & Stair Head-Bumps
-    let (foundation_gap_count, foundation_gap_samples, stair_headbump_count, stair_headbump_samples) =
-        scan_foundation_and_headbumps(world, occ);
+    let (
+        foundation_gap_count,
+        foundation_gap_samples,
+        stair_headbump_count,
+        stair_headbump_samples,
+    ) = scan_foundation_and_headbumps(world, occ);
 
     // 4. Reuse existing `audit_micro` (100% read-only)
     let micro_args = json!({ "mode": "audit_micro", "bounds": occ });
@@ -561,7 +611,11 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             .and_then(|v| v.as_array())
             .and_then(|a| {
                 if a.len() == 3 {
-                    Some([a[0].as_i64()? as i32, a[1].as_i64()? as i32, a[2].as_i64()? as i32])
+                    Some([
+                        a[0].as_i64()? as i32,
+                        a[1].as_i64()? as i32,
+                        a[2].as_i64()? as i32,
+                    ])
                 } else {
                     None
                 }
@@ -614,7 +668,12 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
     let mut score: i32 = 100;
     let mut fixes: Vec<Value> = Vec::new();
 
-    let push_fix = |fixes: &mut Vec<Value>, severity: &str, code: &str, msg: String, coords: Value, tool: &str| {
+    let push_fix = |fixes: &mut Vec<Value>,
+                    severity: &str,
+                    code: &str,
+                    msg: String,
+                    coords: Value,
+                    tool: &str| {
         if fixes.len() < 15 {
             fixes.push(json!({
                 "severity": severity,
@@ -639,14 +698,25 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
     };
 
     if let Some(ref fl) = float_res {
-        let fc = fl.get("floating_clusters").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-        let fv = fl.get("floating_voxels").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+        let fc = fl
+            .get("floating_clusters")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let fv = fl
+            .get("floating_voxels")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
         if fc > 0 {
             score -= ((fc as i32) * 4).min(18);
             let sample_bboxes: Vec<Value> = fl
                 .get("clusters")
                 .and_then(|v| v.as_array())
-                .map(|a| a.iter().take(6).filter_map(|c| c.get("bbox").cloned()).collect())
+                .map(|a| {
+                    a.iter()
+                        .take(6)
+                        .filter_map(|c| c.get("bbox").cloned())
+                        .collect()
+                })
                 .unwrap_or_default();
             push_fix(
                 &mut fixes,
@@ -665,26 +735,38 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             &mut fixes,
             "error",
             "FOUNDATION_GAP",
-            format!("{} base wall/pillar column(s) hover over air — extend foundation down to ground", foundation_gap_count),
+            format!(
+                "{} base wall/pillar column(s) hover over air — extend foundation down to ground",
+                foundation_gap_count
+            ),
             json!(foundation_gap_samples.iter().take(6).collect::<Vec<_>>()),
             "ouranix_fill_box",
         );
     }
 
-    let inc_doors = micro_res.get("incomplete_doors").and_then(|v| v.as_array()).map_or(0, |a| a.len());
+    let inc_doors = micro_res
+        .get("incomplete_doors")
+        .and_then(|v| v.as_array())
+        .map_or(0, |a| a.len());
     if inc_doors > 0 {
         score -= ((inc_doors as i32) * 5).min(15);
         push_fix(
             &mut fixes,
             "error",
             "INCOMPLETE_DOOR",
-            format!("{} door block(s) missing matching upper/lower half", inc_doors),
+            format!(
+                "{} door block(s) missing matching upper/lower half",
+                inc_doors
+            ),
             json!(extract_positions(micro_res.get("incomplete_doors"), 6)),
             "ouranix_set_blocks",
         );
     }
 
-    let inc_beds = micro_res.get("incomplete_beds").and_then(|v| v.as_array()).map_or(0, |a| a.len());
+    let inc_beds = micro_res
+        .get("incomplete_beds")
+        .and_then(|v| v.as_array())
+        .map_or(0, |a| a.len());
     if inc_beds > 0 {
         score -= ((inc_beds as i32) * 4).min(12);
         push_fix(
@@ -697,46 +779,73 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
         );
     }
 
-    let unsup_decor = micro_res.get("unsupported_decor").and_then(|v| v.as_array()).map_or(0, |a| a.len());
+    let unsup_decor = micro_res
+        .get("unsupported_decor")
+        .and_then(|v| v.as_array())
+        .map_or(0, |a| a.len());
     if unsup_decor > 0 {
         score -= ((unsup_decor as i32) * 2).min(12);
         push_fix(
             &mut fixes,
             "warn",
             "UNSUPPORTED_DECOR",
-            format!("{} lantern/torch/sign/pot/wall-decor block(s) missing support block", unsup_decor),
+            format!(
+                "{} lantern/torch/sign/pot/wall-decor block(s) missing support block",
+                unsup_decor
+            ),
             json!(extract_positions(micro_res.get("unsupported_decor"), 6)),
             "ouranix_set_blocks",
         );
     }
 
-    let float_trap = micro_res.get("floating_open_trapdoors").and_then(|v| v.as_array()).map_or(0, |a| a.len());
+    let float_trap = micro_res
+        .get("floating_open_trapdoors")
+        .and_then(|v| v.as_array())
+        .map_or(0, |a| a.len());
     if float_trap > 0 {
         score -= ((float_trap as i32) * 2).min(10);
         push_fix(
             &mut fixes,
             "warn",
             "REVERSED_OR_FLOATING_TRAPDOOR",
-            format!("{} open trapdoor(s) floating or facing backwards against hinge wall", float_trap),
-            json!(extract_positions(micro_res.get("floating_open_trapdoors"), 6)),
+            format!(
+                "{} open trapdoor(s) floating or facing backwards against hinge wall",
+                float_trap
+            ),
+            json!(extract_positions(
+                micro_res.get("floating_open_trapdoors"),
+                6
+            )),
             "ouranix_set_blocks",
         );
     }
 
-    let unjoined_stairs = micro_res.get("unjoined_stair_corners").and_then(|v| v.as_array()).map_or(0, |a| a.len());
+    let unjoined_stairs = micro_res
+        .get("unjoined_stair_corners")
+        .and_then(|v| v.as_array())
+        .map_or(0, |a| a.len());
     if unjoined_stairs > 0 {
         score -= 4;
         push_fix(
             &mut fixes,
             "warn",
             "UNJOINED_STAIR_CORNERS",
-            format!("{} perpendicular stair corner(s) still shape=straight", unjoined_stairs),
-            json!(extract_positions(micro_res.get("unjoined_stair_corners"), 6)),
+            format!(
+                "{} perpendicular stair corner(s) still shape=straight",
+                unjoined_stairs
+            ),
+            json!(extract_positions(
+                micro_res.get("unjoined_stair_corners"),
+                6
+            )),
             "ouranix_resolve_world",
         );
     }
 
-    let blocked_doors = micro_res.get("blocked_doorways").and_then(|v| v.as_array()).map_or(0, |a| a.len());
+    let blocked_doors = micro_res
+        .get("blocked_doorways")
+        .and_then(|v| v.as_array())
+        .map_or(0, |a| a.len());
     if blocked_doors > 0 {
         score -= ((blocked_doors as i32) * 4).min(12);
         push_fix(
@@ -755,7 +864,10 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             &mut fixes,
             "error",
             "STAIR_HEADBUMP",
-            format!("{} walkable stair step(s) have a solid ceiling at y+2 (player head-bump)", stair_headbump_count),
+            format!(
+                "{} walkable stair step(s) have a solid ceiling at y+2 (player head-bump)",
+                stair_headbump_count
+            ),
             json!(stair_headbump_samples.iter().take(6).collect::<Vec<_>>()),
             "ouranix_set_blocks",
         );
@@ -782,7 +894,10 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
                 &mut fixes,
                 "warn",
                 "BLIND_WALL",
-                format!("{} facade has {:.1}% window/opening ratio — consider framed windows or niches", f.side, f.window_ratio_pct),
+                format!(
+                    "{} facade has {:.1}% window/opening ratio — consider framed windows or niches",
+                    f.side, f.window_ratio_pct
+                ),
                 json!([]),
                 "ouranix_set_blocks",
             );
@@ -790,26 +905,41 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
     }
 
     if let Some(ref int_s) = interior_summary {
-        let unreach = int_s.get("unreachable_room_coords").and_then(|v| v.as_array()).map_or(0, |a| a.len());
+        let unreach = int_s
+            .get("unreachable_room_coords")
+            .and_then(|v| v.as_array())
+            .map_or(0, |a| a.len());
         if unreach > 0 {
             score -= ((unreach as i32) * 5).min(15);
             push_fix(
                 &mut fixes,
                 "error",
                 "UNREACHABLE_ROOM",
-                format!("{} interior room(s) unreachable by 0.6x1.8 player walkability BFS", unreach),
-                int_s.get("unreachable_room_coords").cloned().unwrap_or(json!([])),
+                format!(
+                    "{} interior room(s) unreachable by 0.6x1.8 player walkability BFS",
+                    unreach
+                ),
+                int_s
+                    .get("unreachable_room_coords")
+                    .cloned()
+                    .unwrap_or(json!([])),
                 "ouranix_set_blocks",
             );
         }
-        let dark = int_s.get("dark_room_coords").and_then(|v| v.as_array()).map_or(0, |a| a.len());
+        let dark = int_s
+            .get("dark_room_coords")
+            .and_then(|v| v.as_array())
+            .map_or(0, |a| a.len());
         if dark > 0 {
             score -= ((dark as i32) * 2).min(8);
             push_fix(
                 &mut fixes,
                 "warn",
                 "DARK_INTERIOR_ROOM",
-                format!("{} interior room(s) lack light sources (lantern/sea_lantern/glowstone)", dark),
+                format!(
+                    "{} interior room(s) lack light sources (lantern/sea_lantern/glowstone)",
+                    dark
+                ),
                 int_s.get("dark_room_coords").cloned().unwrap_or(json!([])),
                 "ouranix_set_blocks",
             );
@@ -822,7 +952,10 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             &mut fixes,
             "warn",
             "MONOTONE_MATERIAL",
-            format!("Single material accounts for {:.1}% of build — apply CIELAB gradient/weathering or trim contrast", top1_pct),
+            format!(
+                "Single material accounts for {:.1}% of build — apply CIELAB gradient/weathering or trim contrast",
+                top1_pct
+            ),
             json!([]),
             "ouranix_replace_blocks",
         );
@@ -833,30 +966,55 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
             &mut fixes,
             "tip",
             "LOW_SUBVOXEL_DETAIL",
-            format!("Sub-voxel detail ratio is only {:.1}% — add stairs/slabs/walls/trapdoors for finer silhouette relief", sub_voxel_pct),
+            format!(
+                "Sub-voxel detail ratio is only {:.1}% — add stairs/slabs/walls/trapdoors for finer silhouette relief",
+                sub_voxel_pct
+            ),
             json!([]),
             "ouranix_set_blocks",
         );
     }
 
     // 6. Auto-embed Airtightness / Enclosure Leak Audit (`audit_enclosure`), Flat-Wall Panel Scan & Macro/Cluster Audit!
-    let enclosure_audit_opt = crate::enclosure::run_enclosure_audit(world, &json!({ "bounds": occ })).ok();
+    let enclosure_audit_opt =
+        crate::enclosure::run_enclosure_audit(world, &json!({ "bounds": occ })).ok();
     let mut has_critical_enclosure_leak = false;
     if let Some(ref enc) = enclosure_audit_opt {
-        let ro = enc.get("roof_open_holes").and_then(|v| v.as_u64()).unwrap_or(0);
-        let rp = enc.get("roof_pinhole_leaks").and_then(|v| v.as_u64()).unwrap_or(0);
-        let eg = enc.get("eave_overhang_gaps").and_then(|v| v.as_u64()).unwrap_or(0);
-        let ws = enc.get("wall_ceiling_seams").and_then(|v| v.as_u64()).unwrap_or(0);
+        let ro = enc
+            .get("roof_open_holes")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let rp = enc
+            .get("roof_pinhole_leaks")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let eg = enc
+            .get("eave_overhang_gaps")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let ws = enc
+            .get("wall_ceiling_seams")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
         let crit = ro + rp + eg + ws;
         if crit > 0 {
             has_critical_enclosure_leak = true;
             score -= (10 + (crit as i32) / 10).min(24);
             if let Some(efixes) = enc.get("fixes").and_then(|v| v.as_array()) {
                 for ef in efixes {
-                    let code = ef.get("code").and_then(|v| v.as_str()).unwrap_or("ENCLOSURE_LEAK");
-                    let sev = ef.get("severity").and_then(|v| v.as_str()).unwrap_or("error");
+                    let code = ef
+                        .get("code")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("ENCLOSURE_LEAK");
+                    let sev = ef
+                        .get("severity")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("error");
                     let det = ef.get("detail").and_then(|v| v.as_str()).unwrap_or("");
-                    let tool = ef.get("suggested_tool").and_then(|v| v.as_str()).unwrap_or("ouranix_resolve_world(auto_seal_roof=true)");
+                    let tool = ef
+                        .get("suggested_tool")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("ouranix_resolve_world(auto_seal_roof=true)");
                     let coords = ef.get("sample_coords").cloned().unwrap_or(json!([]));
                     push_fix(&mut fixes, sev, code, det.to_string(), coords, tool);
                 }
@@ -905,29 +1063,39 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
         .as_ref()
         .and_then(|ma| ma.get("cluster_regularity").cloned());
     if let Some(ref ma) = macro_audit_opt
-        && let Some(mfixes) = ma.get("fixes").and_then(|v| v.as_array()) {
-            for mf in mfixes {
-                let code = mf.get("code").and_then(|v| v.as_str()).unwrap_or("MACRO_ISSUE");
-                if code == "FLAT_BLANK_WALL_PANEL" {
-                    continue; // Already reported with exact coordinates in step 6b
-                }
-                let sev = mf.get("severity").and_then(|v| v.as_str()).unwrap_or("warn");
-                let det = mf.get("detail").and_then(|v| v.as_str()).unwrap_or("");
-                let tool = mf.get("suggested_tool").and_then(|v| v.as_str()).unwrap_or("ouranix_build_structure");
-                if code == "SHALLOW_MACRO_RELIEF" || code == "RIGID_CLUSTER_GRID" {
-                    score -= 6;
-                } else if matches!(
-                    code,
-                    "FLAT_FIFTH_FACADE"
-                        | "MONOTONOUS_WALL_GRID"
-                        | "MISSING_TRIPARTITE_HIERARCHY"
-                        | "CLONED_CLUSTER_MASSES"
-                ) {
-                    score -= 4;
-                }
-                push_fix(&mut fixes, sev, code, det.to_string(), json!([]), tool);
+        && let Some(mfixes) = ma.get("fixes").and_then(|v| v.as_array())
+    {
+        for mf in mfixes {
+            let code = mf
+                .get("code")
+                .and_then(|v| v.as_str())
+                .unwrap_or("MACRO_ISSUE");
+            if code == "FLAT_BLANK_WALL_PANEL" {
+                continue; // Already reported with exact coordinates in step 6b
             }
+            let sev = mf
+                .get("severity")
+                .and_then(|v| v.as_str())
+                .unwrap_or("warn");
+            let det = mf.get("detail").and_then(|v| v.as_str()).unwrap_or("");
+            let tool = mf
+                .get("suggested_tool")
+                .and_then(|v| v.as_str())
+                .unwrap_or("ouranix_build_structure");
+            if code == "SHALLOW_MACRO_RELIEF" || code == "RIGID_CLUSTER_GRID" {
+                score -= 6;
+            } else if matches!(
+                code,
+                "FLAT_FIFTH_FACADE"
+                    | "MONOTONOUS_WALL_GRID"
+                    | "MISSING_TRIPARTITE_HIERARCHY"
+                    | "CLONED_CLUSTER_MASSES"
+            ) {
+                score -= 4;
+            }
+            push_fix(&mut fixes, sev, code, det.to_string(), json!([]), tool);
         }
+    }
 
     if has_critical_enclosure_leak {
         score = score.min(82);
@@ -941,23 +1109,21 @@ pub fn run_text_audit(world: &mut World, args: &Value) -> Result<Value, String> 
         _ => "D",
     };
 
-    let perception_summary = crate::morphogen::run_perception_audit(
-        world,
-        &json!({ "bounds": occ, "auto_fix": false }),
-    )
-    .ok()
-    .map(|p| {
-        json!({
-            "perception_score": p["perception_score"],
-            "perception_grade": p["perception_grade"],
-            "closure_ratio": p["gestalt_metrics"]["closure_ratio"],
-            "occlusion_ratio": p["gestalt_metrics"]["occlusion_ratio"],
-            "sightline_open_pct": p["gestalt_metrics"]["sightline_open_pct"],
-            "silhouette_iou": p["silhouette"]["silhouette_iou"],
-            "matched_prototype": p["silhouette"]["matched_prototype"],
-            "scale_anchors_ok": p["scale_anchors"]["passed"]
-        })
-    });
+    let perception_summary =
+        crate::morphogen::run_perception_audit(world, &json!({ "bounds": occ, "auto_fix": false }))
+            .ok()
+            .map(|p| {
+                json!({
+                    "perception_score": p["perception_score"],
+                    "perception_grade": p["perception_grade"],
+                    "closure_ratio": p["gestalt_metrics"]["closure_ratio"],
+                    "occlusion_ratio": p["gestalt_metrics"]["occlusion_ratio"],
+                    "sightline_open_pct": p["gestalt_metrics"]["sightline_open_pct"],
+                    "silhouette_iou": p["silhouette"]["silhouette_iou"],
+                    "matched_prototype": p["silhouette"]["matched_prototype"],
+                    "scale_anchors_ok": p["scale_anchors"]["passed"]
+                })
+            });
 
     Ok(json!({
         "ok": true,
@@ -1018,7 +1184,11 @@ fn pick_semantic_char(base: &str, used: &HashSet<char>) -> char {
         &['~', 'W', 'L']
     } else if base.contains("glass") || base.contains("bars") {
         &['G', 'g', 'I']
-    } else if base.contains("lantern") || base.contains("glow") || base.contains("torch") || base.contains("lamp") {
+    } else if base.contains("lantern")
+        || base.contains("glow")
+        || base.contains("torch")
+        || base.contains("lamp")
+    {
         &['*', 'L', 'O']
     } else if base.ends_with("_leaves") || base.contains("vine") || base.contains("moss") {
         &['F', 'f', 'V']
@@ -1026,17 +1196,30 @@ fn pick_semantic_char(base: &str, used: &HashSet<char>) -> char {
         &['^', 'T', 'S']
     } else if base.ends_with("_slab") {
         &['_', 's', 'T']
-    } else if base.contains("deepslate") || base.contains("blackstone") || base.contains("obsidian") {
+    } else if base.contains("deepslate") || base.contains("blackstone") || base.contains("obsidian")
+    {
         &['D', 'K', 'N']
     } else if base.contains("brick") {
         &['B', 'b', 'M']
-    } else if base.contains("planks") || base.contains("log") || base.contains("wood") || base.contains("stem") {
+    } else if base.contains("planks")
+        || base.contains("log")
+        || base.contains("wood")
+        || base.contains("stem")
+    {
         &['W', 'P', 'H']
     } else if base.contains("copper") || base.contains("terracotta") || base.contains("tile") {
         &['R', 'C', 'T']
-    } else if base.contains("quartz") || base.contains("calcite") || base.contains("snow") || base.contains("white") {
+    } else if base.contains("quartz")
+        || base.contains("calcite")
+        || base.contains("snow")
+        || base.contains("white")
+    {
         &['Q', 'C', 'Y']
-    } else if base.contains("stone") || base.contains("andesite") || base.contains("cobble") || base.contains("tuff") {
+    } else if base.contains("stone")
+        || base.contains("andesite")
+        || base.contains("cobble")
+        || base.contains("tuff")
+    {
         &['S', 'A', 'E']
     } else if base.contains("door") || base.contains("gate") {
         &['+', 'E', 'U']
@@ -1117,7 +1300,9 @@ pub fn render_ascii_views(world: &mut World, args: &Value) -> Result<Value, Stri
     }
     text_out.push('\n');
     if include_depth {
-        text_out.push_str("DEPTH MAP: 0=outermost eave/trim, 1..9=recessed N blocks inward, +=>=10, .=air\n");
+        text_out.push_str(
+            "DEPTH MAP: 0=outermost eave/trim, 1..9=recessed N blocks inward, +=>=10, .=air\n",
+        );
     }
 
     let mut views_json = serde_json::Map::new();
@@ -1173,10 +1358,17 @@ pub fn render_ascii_views(world: &mut World, args: &Value) -> Result<Value, Stri
             dep_lines.push(format!("Y={:>4}| {}", wy, drow));
         }
 
-        text_out.push_str(&format!("\n--- {} (scale {}x{} -> {}x{}) ---\n", title, span_u, h, cols_u, rows_y));
+        text_out.push_str(&format!(
+            "\n--- {} (scale {}x{} -> {}x{}) ---\n",
+            title, span_u, h, cols_u, rows_y
+        ));
         if include_depth && cols_u <= 38 {
             // Side-by-side Material | Relief-Depth when compact!
-            text_out.push_str(&format!("{:<width$}  |  RELIEF DEPTH\n", "MATERIAL", width = (cols_u as usize + 8)));
+            text_out.push_str(&format!(
+                "{:<width$}  |  RELIEF DEPTH\n",
+                "MATERIAL",
+                width = (cols_u as usize + 8)
+            ));
             for (ml, dl) in mat_lines.iter().zip(dep_lines.iter()) {
                 let d_only = dl.split_once("| ").map(|(_, r)| r).unwrap_or(dl);
                 text_out.push_str(&format!("{}  |  {}\n", ml, d_only));
@@ -1236,7 +1428,9 @@ pub fn render_ascii_views(world: &mut World, args: &Value) -> Result<Value, Stri
                 let tier = if h <= 1 {
                     9
                 } else {
-                    (((wy - oy0) as f64 / (h - 1) as f64) * 9.0).round().clamp(0.0, 9.0) as u8
+                    (((wy - oy0) as f64 / (h - 1) as f64) * 9.0)
+                        .round()
+                        .clamp(0.0, 9.0) as u8
                 };
                 hrow.push((b'0' + tier) as char);
             } else {
@@ -1248,9 +1442,16 @@ pub fn render_ascii_views(world: &mut World, args: &Value) -> Result<Value, Stri
         top_h_lines.push(format!("Z={:>4}| {}", wz, hrow));
     }
 
-    text_out.push_str(&format!("\n--- TOP FOOTPRINT & HEIGHTMAP (X={}..{}, Z={}..{}) ---\n", ox0, ox1, oz0, oz1));
+    text_out.push_str(&format!(
+        "\n--- TOP FOOTPRINT & HEIGHTMAP (X={}..{}, Z={}..{}) ---\n",
+        ox0, ox1, oz0, oz1
+    ));
     if top_cols <= 38 {
-        text_out.push_str(&format!("{:<width$}  |  HEIGHT(0=min,9=max)\n", "TOP MATERIAL", width = (top_cols as usize + 8)));
+        text_out.push_str(&format!(
+            "{:<width$}  |  HEIGHT(0=min,9=max)\n",
+            "TOP MATERIAL",
+            width = (top_cols as usize + 8)
+        ));
         for (ml, hl) in top_mat_lines.iter().zip(top_h_lines.iter()) {
             let h_only = hl.split_once("| ").map(|(_, r)| r).unwrap_or(hl);
             text_out.push_str(&format!("{}  |  {}\n", ml, h_only));
@@ -1308,7 +1509,10 @@ pub fn render_ascii_views(world: &mut World, args: &Value) -> Result<Value, Stri
             }
             s_lines.push(format!("Z={:>4}| {}", wz, srow));
         }
-        text_out.push_str(&format!("\n--- FLOOR SLICE Y={} (X={}..{}, Z={}..{}) ---\n", sy, ox0, ox1, oz0, oz1));
+        text_out.push_str(&format!(
+            "\n--- FLOOR SLICE Y={} (X={}..{}, Z={}..{}) ---\n",
+            sy, ox0, ox1, oz0, oz1
+        ));
         for sl in &s_lines {
             text_out.push_str(sl);
             text_out.push('\n');
@@ -1354,7 +1558,9 @@ mod tests {
 
         let sb = w.palette.get_or_insert("stone_bricks");
         let oak = w.palette.get_or_insert("oak_planks");
-        let stair = w.palette.get_or_insert("oak_stairs[facing=north,half=bottom]");
+        let stair = w
+            .palette
+            .get_or_insert("oak_stairs[facing=north,half=bottom]");
         let lantern_bad = w.palette.get_or_insert("lantern[hanging=true]");
         let door_low = w.palette.get_or_insert("oak_door[facing=south,half=lower]");
         let glass = w.palette.get_or_insert("glass_pane");
@@ -1391,9 +1597,19 @@ mod tests {
         assert_eq!(audit["ok"], true);
         assert_eq!(audit["mode"], "text_audit");
         assert!(audit["micro_summary"]["incomplete_doors"].as_u64().unwrap() >= 1);
-        assert!(audit["micro_summary"]["unsupported_decor"].as_u64().unwrap() >= 1);
+        assert!(
+            audit["micro_summary"]["unsupported_decor"]
+                .as_u64()
+                .unwrap()
+                >= 1
+        );
         assert!(audit["stair_headbumps"]["count"].as_u64().unwrap() >= 1);
-        assert!(audit["floating_summary"]["floating_clusters"].as_u64().unwrap() >= 1);
+        assert!(
+            audit["floating_summary"]["floating_clusters"]
+                .as_u64()
+                .unwrap()
+                >= 1
+        );
 
         let fixes = audit["fixes"].as_array().unwrap();
         let codes: Vec<&str> = fixes.iter().filter_map(|f| f["code"].as_str()).collect();
@@ -1405,8 +1621,11 @@ mod tests {
         assert!(audit["score"].as_i64().unwrap() < 90);
 
         // Test ASCII views rendering
-        let ascii = render_ascii_views(&mut w, &json!({ "include_depth": true, "include_audit": false }))
-            .expect("ascii_views should succeed");
+        let ascii = render_ascii_views(
+            &mut w,
+            &json!({ "include_depth": true, "include_audit": false }),
+        )
+        .expect("ascii_views should succeed");
         assert_eq!(ascii["ok"], true);
         let txt = ascii["rendered_text"].as_str().unwrap();
         assert!(txt.contains("NORTH (-Z face"));

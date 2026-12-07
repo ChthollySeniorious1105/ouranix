@@ -397,7 +397,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.4.3", port: int =
         r_conflict = mcp("tools/call", {"name": "ouranix_fill_box", "arguments": {
             "agent_id": "agent-beta", "x0": 2, "y0": 65, "z0": 2, "x1": 6, "y1": 68, "z1": 6, "block": "stone"
         }}, world="wf-a")
-        assert "error" in r_conflict, f"Expected region conflict error for agent-beta, got {r_conflict}"
+        assert r_conflict.get("result", {}).get("isError") is True or "error" in r_conflict, f"Expected region conflict error for agent-beta, got {r_conflict}"
         r_rel = mcp("tools/call", {"name": "ouranix_release_region", "arguments": {"region_id": "zone-1"}}, world="wf-a")
         assert "error" not in r_rel
 
@@ -1299,7 +1299,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.4.3", port: int =
         wall_j = json.loads(r_wall["result"]["content"][0]["text"])
         assert wall_j["total_matched"] >= 50, f"Expected >=50 wall_cladding blocks, got {wall_j['total_matched']}"
         r_head_rej = mcp("tools/call", {"name": "ouranix_set_block_entity", "arguments": {"world_id": "default", "x": 0, "y": 64, "z": 0, "kind": "skull", "preset": "plush_cat"}})
-        assert "error" in r_head_rej, f"Expected preset to be rejected in v1.0.8, got {r_head_rej}"
+        assert r_head_rej.get("result", {}).get("isError") is True or "error" in r_head_rej, f"Expected preset to be rejected in v1.0.8, got {r_head_rej}"
         r_head_ok = mcp("tools/call", {"name": "ouranix_set_block_entity", "arguments": {
             "world_id": "default", "x": 1, "y": 64, "z": 1, "kind": "skull",
             "head_id": "smoke_gold_lantern", "material": "metal", "preview": True,

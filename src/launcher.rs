@@ -46,10 +46,15 @@ pub fn announce(address: SocketAddr, profile: &str, tcp_port: u16) {
         // Run separately and reap the opener without blocking the HTTP server startup.
         std::thread::spawn(move || {
             let result = browser_command(&url, std::env::consts::OS)
-                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
             match result {
                 Ok(status) if status.success() => {}
-                result => eprintln!("[Ouranix] Cannot open browser ({result:?}). Open {url} manually."),
+                result => {
+                    eprintln!("[Ouranix] Cannot open browser ({result:?}). Open {url} manually.")
+                }
             }
         });
     }
@@ -75,7 +80,11 @@ mod tests {
     fn every_browser_command_receives_the_resolved_studio_url() {
         let url = studio_url("127.0.0.1:18760".parse().unwrap());
         for (os, program, expected) in [
-            ("windows", "cmd.exe", vec!["/D", "/C", "start", "", url.as_str()]),
+            (
+                "windows",
+                "cmd.exe",
+                vec!["/D", "/C", "start", "", url.as_str()],
+            ),
             ("macos", "open", vec![url.as_str()]),
             ("linux", "xdg-open", vec![url.as_str()]),
         ] {

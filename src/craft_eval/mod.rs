@@ -20,10 +20,9 @@
 //!   architectural bounding box (excluding terrain base, water, and foliage). Very small props
 //!   (`< 40` architectural blocks) have limited column/roof signal and use neutral fallbacks.
 
-
 use crate::palette::BlockShape;
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub mod geometry;
@@ -35,19 +34,19 @@ pub mod spatial;
 mod tests;
 
 pub use geometry::{
-    evaluate_eave_overhang, evaluate_rhythm_symmetry, evaluate_roof_silhouette, EaveOverhangReport,
-    RhythmSymmetryReport, RoofSilhouetteReport,
+    EaveOverhangReport, RhythmSymmetryReport, RoofSilhouetteReport, evaluate_eave_overhang,
+    evaluate_rhythm_symmetry, evaluate_roof_silhouette,
 };
 pub use intent::{
-    evaluate_intent_ledger, is_non_botanical_context, IntentEvalReport, IntentLedger,
-    ReferenceProfile,
+    IntentEvalReport, IntentLedger, ReferenceProfile, evaluate_intent_ledger,
+    is_non_botanical_context,
 };
 pub use material::{
-    classify_material_register, evaluate_material_coherence, is_anomalous_non_arch_block,
-    is_strictly_anomalous_block, is_thematic_end_exotic_block, is_thematic_nether_sculk_block,
-    MaterialCoherenceReport, MaterialRegister,
+    MaterialCoherenceReport, MaterialRegister, classify_material_register,
+    evaluate_material_coherence, is_anomalous_non_arch_block, is_strictly_anomalous_block,
+    is_thematic_end_exotic_block, is_thematic_nether_sculk_block,
 };
-pub use spatial::{evaluate_spatial_interior, SpatialInteriorReport};
+pub use spatial::{SpatialInteriorReport, evaluate_spatial_interior};
 
 pub(super) fn glob_match(pat: &str, text: &str) -> bool {
     let p = pat.strip_prefix("minecraft:").unwrap_or(pat);
@@ -80,7 +79,6 @@ pub(super) fn glob_match(pat: &str, text: &str) -> bool {
     true
 }
 
-
 fn is_canopy_leaf_block(bn: &str) -> bool {
     bn.ends_with("_leaves")
         || bn == "nether_wart_block"
@@ -95,7 +93,15 @@ fn is_canopy_leaf_block(bn: &str) -> bool {
 fn is_ground_terrain_mat(bn: &str) -> bool {
     matches!(
         bn,
-        "grass_block" | "dirt" | "coarse_dirt" | "rooted_dirt" | "podzol" | "mycelium" | "moss_block" | "sand" | "gravel"
+        "grass_block"
+            | "dirt"
+            | "coarse_dirt"
+            | "rooted_dirt"
+            | "podzol"
+            | "mycelium"
+            | "moss_block"
+            | "sand"
+            | "gravel"
     )
 }
 
@@ -341,7 +347,11 @@ pub(super) fn estimate_principal_frame(cols: &[(i32, i32)]) -> PrincipalFrame {
 /// Discover all significant 2D connected architectural building components inside `eff_bounds`
 /// (area >= 25 cols OR >= 15% of the largest building, capped at top 4) so multi-building
 /// compounds evaluate secondary pavilions/wings alongside the primary hall instead of ignoring them.
-pub(super) fn discover_arch_components(world: &World, eff_bounds: [i32; 6], ground_y: i32) -> Vec<([i32; 6], usize)> {
+pub(super) fn discover_arch_components(
+    world: &World,
+    eff_bounds: [i32; 6],
+    ground_y: i32,
+) -> Vec<([i32; 6], usize)> {
     let [x0, y0, z0, x1, y1, z1] = eff_bounds;
     let span_x = (x1 - x0 + 1).max(1);
     let span_z = (z1 - z0 + 1).max(1);
@@ -493,7 +503,6 @@ pub(super) fn is_nature_or_terrain(bn: &str) -> bool {
         )
 }
 
-
 // ============================================================================
 // 7. COMBINED SIGNED QUALITY EVALUATION & PAIRWISE A/B COMPARATOR
 // ============================================================================
@@ -611,7 +620,10 @@ impl SignedQualityReport {
     }
 }
 
-pub fn evaluate_signed_quality(world: &World, inp: &PositiveQualityInput<'_>) -> SignedQualityReport {
+pub fn evaluate_signed_quality(
+    world: &World,
+    inp: &PositiveQualityInput<'_>,
+) -> SignedQualityReport {
     let components = discover_arch_components(world, inp.eff_bounds, inp.ground_y);
     let evaluated_buildings_count = components.len();
     let primary_bounds = components[0].0;
@@ -634,7 +646,11 @@ pub fn evaluate_signed_quality(world: &World, inp: &PositiveQualityInput<'_>) ->
             evaluate_rhythm_symmetry(world, primary_bounds, inp.ground_y, inp.intent),
         )
     } else {
-        let total_area: f64 = components.iter().map(|(_, a)| *a as f64).sum::<f64>().max(1.0);
+        let total_area: f64 = components
+            .iter()
+            .map(|(_, a)| *a as f64)
+            .sum::<f64>()
+            .max(1.0);
         let mut r_rep = evaluate_roof_silhouette(world, primary_bounds, inp.ground_y, inp.intent);
         let mut e_rep = evaluate_eave_overhang(world, primary_bounds, inp.ground_y);
         let mut s_rep = evaluate_rhythm_symmetry(world, primary_bounds, inp.ground_y, inp.intent);
@@ -661,7 +677,8 @@ pub fn evaluate_signed_quality(world: &World, inp: &PositiveQualityInput<'_>) ->
     };
 
     // Axis 6 (Orthogonal Spatial & Interior Walkability — closes solid movie-set facade shell loophole!)
-    let spatial_interior = evaluate_spatial_interior(world, primary_bounds, inp.ground_y, inp.intent);
+    let spatial_interior =
+        evaluate_spatial_interior(world, primary_bounds, inp.ground_y, inp.intent);
 
     // Axis 5: 3D Massing & Relief (anti-gaming coherence-weighted!)
     let relief_norm = (inp.facade_relief_score as f64 / 75.0).clamp(0.0, 1.0);
@@ -670,15 +687,25 @@ pub fn evaluate_signed_quality(world: &World, inp: &PositiveQualityInput<'_>) ->
     let coh_factor = (1.0 - ((inp.chaotic_subblock_pct - 20.0).max(0.0) / 55.0)).clamp(0.15, 1.0);
     let sculpt_norm = (inp.subblock_sculpt_pct / 28.0).clamp(0.0, 1.0) * coh_factor;
     let spam_drop = (inp.liveliness_spam_penalty as f64 / 30.0).clamp(0.0, 0.85);
-    let massing_relief_axis = (relief_norm * 0.35 + tier_norm * 0.25 + non_box_norm * 0.20 + sculpt_norm * 0.20 - spam_drop)
-        .clamp(0.0, 1.0);
+    let massing_relief_axis =
+        (relief_norm * 0.35 + tier_norm * 0.25 + non_box_norm * 0.20 + sculpt_norm * 0.20
+            - spam_drop)
+            .clamp(0.0, 1.0);
 
     // Axis 7: Site Integration (biome-context-aware: arid/arctic/nether/industrial/interior contexts
     // redistribute foliage weight onto lighting & varied ground so desert temples never plant fake trees!)
-    let non_botanical_context = is_non_botanical_context(inp.intent, inp.dom_ground_block, &material.dominant_register);
+    let non_botanical_context = is_non_botanical_context(
+        inp.intent,
+        inp.dom_ground_block,
+        &material.dominant_register,
+    );
     let light_norm = (inp.light_sources as f64 / 12.0).clamp(0.0, 1.0);
     let foliage_norm = (inp.foliage_blocks as f64 / 80.0).clamp(0.0, 1.0);
-    let ground_norm = if inp.ground_is_monotone_stone { 0.15 } else { 1.0 };
+    let ground_norm = if inp.ground_is_monotone_stone {
+        0.15
+    } else {
+        1.0
+    };
     let site_integration_axis = if non_botanical_context {
         (light_norm * 0.50 + ground_norm * 0.50).clamp(0.0, 1.0)
     } else {
@@ -701,7 +728,12 @@ pub fn evaluate_signed_quality(world: &World, inp: &PositiveQualityInput<'_>) ->
         || inp
             .intent
             .and_then(|i| i.roof_profile.as_deref())
-            .map(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "flat" | "dome" | "crenellated"))
+            .map(|s| {
+                matches!(
+                    s.trim().to_ascii_lowercase().as_str(),
+                    "flat" | "dome" | "crenellated"
+                )
+            })
             .unwrap_or(false)
         || matches!(roof.detected_profile.as_str(), "dome" | "crenellated")
         || (roof.detected_profile == "flat" && roof.axis_score >= 0.55);
@@ -724,24 +756,21 @@ pub fn evaluate_signed_quality(world: &World, inp: &PositiveQualityInput<'_>) ->
             + site_integration_axis * 8.0
     };
 
-    let intent_eval = inp
-        .intent
-        .filter(|i| !i.is_empty())
-        .map(|il| {
-            evaluate_intent_ledger(
-                world,
-                inp.eff_bounds,
-                inp.ground_y,
-                inp.arch_counts,
-                inp.arch_total,
-                inp.silhouette_tiers,
-                &material,
-                &roof,
-                &eave,
-                &rhythm,
-                il,
-            )
-        });
+    let intent_eval = inp.intent.filter(|i| !i.is_empty()).map(|il| {
+        evaluate_intent_ledger(
+            world,
+            inp.eff_bounds,
+            inp.ground_y,
+            inp.arch_counts,
+            inp.arch_total,
+            inp.silhouette_tiers,
+            &material,
+            &roof,
+            &eave,
+            &rhythm,
+            il,
+        )
+    });
 
     // If a reference_profile is provided, gently blend signed progress toward reference (+0..6 pts)
     if let Some(ref ie) = intent_eval
@@ -751,7 +780,10 @@ pub fn evaluate_signed_quality(world: &World, inp: &PositiveQualityInput<'_>) ->
         positive_total = positive_total * 0.90 + as_val * 0.10;
     }
 
-    let intent_penalty = intent_eval.as_ref().map(|i| i.unfulfilled_penalty).unwrap_or(0.0);
+    let intent_penalty = intent_eval
+        .as_ref()
+        .map(|i| i.unfulfilled_penalty)
+        .unwrap_or(0.0);
     // Continuous, strictly monotonic, NON-SATURATING attenuation:
     // Using smooth exponential decay `positive_total * exp(-negative_loss / 100.0)` ensures:
     //   1. No ceiling saturation at 100 (positive axes span realistic ~50..96 headroom).
@@ -883,7 +915,10 @@ pub fn compare_saved_variants(world: &World, args: &Value) -> Result<Value, Stri
     let vb_key = args
         .get("variant_b")
         .and_then(|v| v.as_str())
-        .ok_or_else(|| "compare_variants requires `variant_b` (variant id/name, or `variant_a` + `variant_b`).".to_string())?
+        .ok_or_else(|| {
+            "compare_variants requires `variant_b` (variant id/name, or `variant_a` + `variant_b`)."
+                .to_string()
+        })?
         .trim();
 
     let build_candidate = |key: &str| -> Result<(World, String), String> {
@@ -907,4 +942,3 @@ pub fn compare_saved_variants(world: &World, args: &Value) -> Result<Value, Stri
     let (wb, lb) = build_candidate(vb_key)?;
     compare_world_states(&wa, &wb, &la, &lb, args)
 }
-

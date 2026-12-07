@@ -1,6 +1,6 @@
 use crate::export_mca::export_litematic;
 use crate::import_world::{
-    import_schematic_bytes, transform_block_spec, transform_local_xz, ImportOptions,
+    ImportOptions, import_schematic_bytes, transform_block_spec, transform_local_xz,
 };
 use crate::mods::ModRegistry;
 use crate::projects::{now_unix, write_file_atomic};
@@ -8,7 +8,7 @@ use crate::raycast::render_camera_png;
 use crate::world::World;
 use image::{ImageBuffer, Rgba};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::{Cursor, Write};
@@ -23,7 +23,7 @@ pub struct AssetSocket {
     pub pos: [i32; 3], // Local [x, y, z] inside [0..w, 0..h, 0..d]
     pub dir: String,   // "north" | "south" | "east" | "west" | "up" | "down"
     #[serde(default)]
-    pub kind: String,  // Optional compatibility class, e.g. "wall", "road", "corridor"
+    pub kind: String, // Optional compatibility class, e.g. "wall", "road", "corridor"
 }
 
 /// Persistent metadata stored in `<root>/library/<id>.meta.json`.
@@ -155,9 +155,10 @@ pub fn sanitize_asset_id(raw: &str) -> String {
         if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
             out.push(ch);
         } else if (ch.is_whitespace() || ch == '.' || ch == '/' || ch == '\\' || ch == ':')
-            && !out.ends_with('_') {
-                out.push('_');
-            }
+            && !out.ends_with('_')
+        {
+            out.push('_');
+        }
     }
     let clean = out.trim_matches(|c| c == '_' || c == '-').to_string();
     if clean.is_empty() {
@@ -178,10 +179,20 @@ pub fn normalize_category(raw: &str) -> String {
     } else {
         let s: String = c
             .chars()
-            .map(|ch| if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' { ch } else { '_' })
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+                    ch
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let t = s.trim_matches('_').to_string();
-        if t.is_empty() { "structure".to_string() } else { t }
+        if t.is_empty() {
+            "structure".to_string()
+        } else {
+            t
+        }
     }
 }
 
@@ -262,7 +273,13 @@ pub fn normalize_tree_path(raw: &str, fallback_cat: &str) -> String {
             s.trim()
                 .to_lowercase()
                 .chars()
-                .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
                 .collect::<String>()
                 .trim_matches('_')
                 .to_string()
@@ -298,9 +315,17 @@ pub fn apply_palette_remap(spec: &str, remap: &HashMap<String, String>) -> Strin
     if let Some(dst) = remap.get(head).or_else(|| remap.get(clean_base)) {
         let d = dst.trim();
         if d.contains('[') {
-            return if d.contains(':') { d.to_string() } else { format!("minecraft:{}", d) };
+            return if d.contains(':') {
+                d.to_string()
+            } else {
+                format!("minecraft:{}", d)
+            };
         }
-        let d_full = if d.contains(':') { d.to_string() } else { format!("minecraft:{}", d) };
+        let d_full = if d.contains(':') {
+            d.to_string()
+        } else {
+            format!("minecraft:{}", d)
+        };
         return format!("{}{}", d_full, props);
     }
 
@@ -417,23 +442,63 @@ fn render_asset_thumbnail(staging: &World) -> Vec<u8> {
         cy + dist * pitch.sin(),
         cz + dist * pitch.cos() * yaw.cos(),
     ];
-    render_camera_png(staging, &crate::raycast::CameraView::new(cam, [cx, cy, cz], 42.0, [256, 256], (dist * 3.0).max(96.0), "day", None))
+    render_camera_png(
+        staging,
+        &crate::raycast::CameraView::new(
+            cam,
+            [cx, cy, cz],
+            42.0,
+            [256, 256],
+            (dist * 3.0).max(96.0),
+            "day",
+            None,
+        ),
+    )
 }
 
 /// Minimal 5x7 pixel bitmap font for contact-sheet index badges (#1..#9) with zero font dependencies!
-fn draw_digit_5x7(img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, x0: u32, y0: u32, ch: char, scale: u32, col: Rgba<u8>) {
+fn draw_digit_5x7(
+    img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>,
+    x0: u32,
+    y0: u32,
+    ch: char,
+    scale: u32,
+    col: Rgba<u8>,
+) {
     let rows: [u8; 7] = match ch {
-        '#' => [0b01010, 0b11111, 0b01010, 0b01010, 0b11111, 0b01010, 0b00000],
-        '0' => [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
-        '1' => [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
-        '2' => [0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111],
-        '3' => [0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110],
-        '4' => [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
-        '5' => [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
-        '6' => [0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110],
-        '7' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
-        '8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
-        '9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110],
+        '#' => [
+            0b01010, 0b11111, 0b01010, 0b01010, 0b11111, 0b01010, 0b00000,
+        ],
+        '0' => [
+            0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110,
+        ],
+        '1' => [
+            0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+        ],
+        '2' => [
+            0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111,
+        ],
+        '3' => [
+            0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110,
+        ],
+        '4' => [
+            0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010,
+        ],
+        '5' => [
+            0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110,
+        ],
+        '6' => [
+            0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110,
+        ],
+        '7' => [
+            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000,
+        ],
+        '8' => [
+            0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,
+        ],
+        '9' => [
+            0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110,
+        ],
         _ => [0; 7],
     };
     let (iw, ih) = img.dimensions();
@@ -493,13 +558,14 @@ impl AssetLibrary {
             if fname.ends_with(".meta.json") {
                 if let Ok(txt) = fs::read_to_string(&p)
                     && let Ok(mut meta) = serde_json::from_str::<AssetMeta>(&txt)
-                        && self.litematic_path(&meta.id).is_file() {
-                            meta.has_thumbnail = self.thumb_path(&meta.id).is_file();
-                            if meta.tree_path.trim().is_empty() {
-                                meta.tree_path = normalize_tree_path(&meta.category, "general");
-                            }
-                            self.index.insert(meta.id.clone(), meta);
-                        }
+                    && self.litematic_path(&meta.id).is_file()
+                {
+                    meta.has_thumbnail = self.thumb_path(&meta.id).is_file();
+                    if meta.tree_path.trim().is_empty() {
+                        meta.tree_path = normalize_tree_path(&meta.category, "general");
+                    }
+                    self.index.insert(meta.id.clone(), meta);
+                }
             } else if let Some(ext) = p.extension().and_then(|s| s.to_str()) {
                 let ext_l = ext.to_lowercase();
                 if matches!(ext_l.as_str(), "litematic" | "schem" | "schematic" | "nbt") {
@@ -521,7 +587,10 @@ impl AssetLibrary {
                     category: "imported".to_string(),
                     tree_path: Some("imported".to_string()),
                     tags: vec!["imported".to_string()],
-                    description: format!("Auto-indexed from {}", sp.file_name().and_then(|s| s.to_str()).unwrap_or("")),
+                    description: format!(
+                        "Auto-indexed from {}",
+                        sp.file_name().and_then(|s| s.to_str()).unwrap_or("")
+                    ),
                     anchor: None,
                     facing: Some("north".to_string()),
                     sockets: Vec::new(),
@@ -534,7 +603,11 @@ impl AssetLibrary {
 
     pub fn list_all(&self) -> Vec<AssetMeta> {
         let mut out: Vec<AssetMeta> = self.index.values().cloned().collect();
-        out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| a.id.cmp(&b.id)));
+        out.sort_by(|a, b| {
+            b.updated_at
+                .cmp(&a.updated_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
         out
     }
 
@@ -573,11 +646,20 @@ impl AssetLibrary {
                 "buildings/medieval" => ("中世纪 / 哥特 / 欧式建筑", "Medieval & Gothic Buildings"),
                 "buildings/modern" => ("现代 / 极简 / 商业建筑", "Modern & Contemporary Buildings"),
                 "buildings/cyber_scifi" => ("赛博朋克 / 科幻设施", "Cyberpunk & Sci-Fi Buildings"),
-                "buildings/desert_byzantine" => ("荒漠 / 拜占庭 / 绿洲建筑", "Desert & Byzantine Buildings"),
+                "buildings/desert_byzantine" => {
+                    ("荒漠 / 拜占庭 / 绿洲建筑", "Desert & Byzantine Buildings")
+                }
                 "buildings/fantasy" => ("奇幻 / 精灵 / 魔法建筑", "Fantasy & Elven Buildings"),
-                "trees_nature" | "trees" => ("定制古树 / 园林植物与自然景石", "Custom Trees, Gardens & Rocks"),
-                "props_street" | "props" => ("街景小品 / 道具与市场陈设", "Street Props & Furnishings"),
-                "modular_kits" | "modular" => ("模块化标准墙段 / 拱廊组件包", "Modular Architectural Kits"),
+                "trees_nature" | "trees" => (
+                    "定制古树 / 园林植物与自然景石",
+                    "Custom Trees, Gardens & Rocks",
+                ),
+                "props_street" | "props" => {
+                    ("街景小品 / 道具与市场陈设", "Street Props & Furnishings")
+                }
+                "modular_kits" | "modular" => {
+                    ("模块化标准墙段 / 拱廊组件包", "Modular Architectural Kits")
+                }
                 "vehicles" | "ships" => ("载具 / 车船 / 列车与飞艇", "Vehicles, Ships & Aircraft"),
                 "interiors" | "interior" => ("室内成套房间与家具组", "Interior Rooms & Furniture"),
                 "custom_heads" => ("自定义 3D 装饰头颅", "Custom Decorative Player Heads"),
@@ -602,9 +684,9 @@ impl AssetLibrary {
                     && (!path.starts_with(pref)
                         || path.len() <= pref.len()
                         || path.as_bytes()[pref.len()] != b'/')
-                    {
-                        continue;
-                    }
+                {
+                    continue;
+                }
                 let d = path.split('/').filter(|s| !s.is_empty()).count();
                 if d == base_d + 1 {
                     let seg = path.rsplit('/').next().unwrap_or(path);
@@ -682,14 +764,26 @@ impl AssetLibrary {
     }
 
     pub fn search(&self, q: &AssetSearchQuery) -> Vec<AssetMeta> {
-        let needle = q.query.as_ref().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
-        let cat = q.category.as_ref().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty() && s != "all");
+        let needle = q
+            .query
+            .as_ref()
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty());
+        let cat = q
+            .category
+            .as_ref()
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty() && s != "all");
         let tp_f = q
             .tree_path
             .as_ref()
             .map(|s| s.trim().trim_matches('/').to_lowercase())
             .filter(|s| !s.is_empty() && s != "all");
-        let sk_need = q.socket_kind.as_ref().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+        let sk_need = q
+            .socket_kind
+            .as_ref()
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty());
         let tag_needs: Vec<String> = q
             .tags
             .iter()
@@ -702,13 +796,23 @@ impl AssetLibrary {
             .values()
             .filter(|a| {
                 if let Some(ref c) = cat {
-                    let eff_tp = if a.tree_path.is_empty() { a.category.to_lowercase() } else { a.tree_path.to_lowercase() };
-                    if a.category.to_lowercase() != *c && !(eff_tp == *c || eff_tp.starts_with(&format!("{}/", c))) {
+                    let eff_tp = if a.tree_path.is_empty() {
+                        a.category.to_lowercase()
+                    } else {
+                        a.tree_path.to_lowercase()
+                    };
+                    if a.category.to_lowercase() != *c
+                        && !(eff_tp == *c || eff_tp.starts_with(&format!("{}/", c)))
+                    {
                         return false;
                     }
                 }
                 if let Some(ref tp) = tp_f {
-                    let eff_tp = if a.tree_path.is_empty() { a.category.to_lowercase() } else { a.tree_path.to_lowercase() };
+                    let eff_tp = if a.tree_path.is_empty() {
+                        a.category.to_lowercase()
+                    } else {
+                        a.tree_path.to_lowercase()
+                    };
                     if !(eff_tp == *tp || eff_tp.starts_with(&format!("{}/", tp))) {
                         return false;
                     }
@@ -720,19 +824,28 @@ impl AssetLibrary {
                     return false;
                 }
                 if let Some(ref sk) = sk_need
-                    && !a.sockets.iter().any(|s| s.kind.to_lowercase() == *sk) {
-                        return false;
-                    }
+                    && !a.sockets.iter().any(|s| s.kind.to_lowercase() == *sk)
+                {
+                    return false;
+                }
                 if let Some([mx, my, mz]) = q.max_size
-                    && ((mx > 0 && a.size[0] > mx) || (my > 0 && a.size[1] > my) || (mz > 0 && a.size[2] > mz)) {
-                        return false;
-                    }
+                    && ((mx > 0 && a.size[0] > mx)
+                        || (my > 0 && a.size[1] > my)
+                        || (mz > 0 && a.size[2] > mz))
+                {
+                    return false;
+                }
                 if let Some([mnx, mny, mnz]) = q.min_size
-                    && (a.size[0] < mnx || a.size[1] < mny || a.size[2] < mnz) {
-                        return false;
-                    }
+                    && (a.size[0] < mnx || a.size[1] < mny || a.size[2] < mnz)
+                {
+                    return false;
+                }
                 for tn in &tag_needs {
-                    if !a.tags.iter().any(|t| t.to_lowercase() == *tn || t.to_lowercase().contains(tn)) {
+                    if !a
+                        .tags
+                        .iter()
+                        .any(|t| t.to_lowercase() == *tn || t.to_lowercase().contains(tn))
+                    {
                         return false;
                     }
                 }
@@ -743,7 +856,10 @@ impl AssetLibrary {
                     let in_cat = a.category.to_lowercase().contains(n);
                     let in_tp = a.tree_path.to_lowercase().contains(n);
                     let in_tags = a.tags.iter().any(|t| t.to_lowercase().contains(n));
-                    let in_pal = a.palette_summary.iter().any(|p| p.to_lowercase().contains(n));
+                    let in_pal = a
+                        .palette_summary
+                        .iter()
+                        .any(|p| p.to_lowercase().contains(n));
                     if !(in_id || in_name || in_desc || in_cat || in_tp || in_tags || in_pal) {
                         return false;
                     }
@@ -753,7 +869,11 @@ impl AssetLibrary {
             .cloned()
             .collect();
 
-        matched.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| a.id.cmp(&b.id)));
+        matched.sort_by(|a, b| {
+            b.updated_at
+                .cmp(&a.updated_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
         let lim = if q.limit == 0 { 40 } else { q.limit.min(200) };
         matched.into_iter().skip(q.offset).take(lim).collect()
     }
@@ -784,7 +904,11 @@ impl AssetLibrary {
 
     /// Persist a staged World (normalized to origin `[0, 0, 0]`) as a complete library asset:
     /// `<id>.litematic` + `<id>.meta.json` + `<id>.png` isometric thumbnail.
-    pub fn persist_staged_world(&mut self, staging: &World, params: SaveAssetParams) -> Result<AssetMeta, String> {
+    pub fn persist_staged_world(
+        &mut self,
+        staging: &World,
+        params: SaveAssetParams,
+    ) -> Result<AssetMeta, String> {
         let occ = staging
             .occupied_bounds()
             .ok_or_else(|| "Cannot save empty asset (zero non-air blocks)".to_string())?;
@@ -810,9 +934,10 @@ impl AssetLibrary {
                     let vis = staging.palette.vis(id);
                     let head = vis.full_spec.split('[').next().unwrap_or(&vis.full_spec);
                     if let Some((ns, _)) = head.split_once(':')
-                        && ns != "minecraft" {
-                            mod_ns.insert(ns.to_string());
-                        }
+                        && ns != "minecraft"
+                    {
+                        mod_ns.insert(ns.to_string());
+                    }
                     let key = if head.starts_with("minecraft:") {
                         vis.base_name.clone()
                     } else {
@@ -826,9 +951,10 @@ impl AssetLibrary {
             if de.kind == "block_display" && !de.block_spec.is_empty() {
                 let head = de.block_spec.split('[').next().unwrap_or(&de.block_spec);
                 if let Some((ns, _)) = head.split_once(':')
-                    && ns != "minecraft" {
-                        mod_ns.insert(ns.to_string());
-                    }
+                    && ns != "minecraft"
+                {
+                    mod_ns.insert(ns.to_string());
+                }
             }
         }
         let mut pal_vec: Vec<(String, usize)> = counts.into_iter().collect();
@@ -883,16 +1009,25 @@ impl AssetLibrary {
 
         // Export lossless .litematic to a temp dir then atomically move/write into library/<id>.litematic
         let tmp_dir = self.library_dir.join("_tmp_export");
-        fs::create_dir_all(&tmp_dir).map_err(|e| format!("Create temp library dir failed: {}", e))?;
-        let lit_res = export_litematic(staging, Some([x0, y0, z0, x1, y1, z1]), &tmp_dir, Some(&id), None)?;
-        let lit_bytes = fs::read(&lit_res.path).map_err(|e| format!("Read staged litematic failed: {}", e))?;
+        fs::create_dir_all(&tmp_dir)
+            .map_err(|e| format!("Create temp library dir failed: {}", e))?;
+        let lit_res = export_litematic(
+            staging,
+            Some([x0, y0, z0, x1, y1, z1]),
+            &tmp_dir,
+            Some(&id),
+            None,
+        )?;
+        let lit_bytes =
+            fs::read(&lit_res.path).map_err(|e| format!("Read staged litematic failed: {}", e))?;
         let _ = fs::remove_file(&lit_res.path);
         let _ = fs::remove_dir(&tmp_dir);
         write_file_atomic(&self.litematic_path(&id), &lit_bytes, false)?;
 
         // Render and atomically write crisp 256x256 isometric thumbnail PNG
         let thumb_png = render_asset_thumbnail(staging);
-        let has_thumb = !thumb_png.is_empty() && write_file_atomic(&self.thumb_path(&id), &thumb_png, false).is_ok();
+        let has_thumb = !thumb_png.is_empty()
+            && write_file_atomic(&self.thumb_path(&id), &thumb_png, false).is_ok();
 
         let now = now_unix();
         let prev_created = self.index.get(&id).map(|m| m.created_at).unwrap_or(now);
@@ -944,7 +1079,10 @@ impl AssetLibrary {
             .saturating_mul((yb as i64) - (ya as i64) + 1)
             .saturating_mul((zb as i64) - (za as i64) + 1);
         if vol <= 0 || vol > 4_000_000 {
-            return Err(format!("Asset selection volume invalid or too large ({} voxels; max 4M)", vol));
+            return Err(format!(
+                "Asset selection volume invalid or too large ({} voxels; max 4M)",
+                vol
+            ));
         }
 
         // Compute tight occupied sub-box if trim_air is enabled
@@ -1029,7 +1167,11 @@ impl AssetLibrary {
                 && de.pos[2] <= tz1 as f64 + 1.5
             {
                 let mut rel = de.clone();
-                rel.pos = [de.pos[0] - tx0 as f64, de.pos[1] - ty0 as f64, de.pos[2] - tz0 as f64];
+                rel.pos = [
+                    de.pos[0] - tx0 as f64,
+                    de.pos[1] - ty0 as f64,
+                    de.pos[2] - tz0 as f64,
+                ];
                 if rel.kind == "block_display" && !rel.block_spec.is_empty() {
                     let _ = staging.palette.get_or_insert(&rel.block_spec);
                 }
@@ -1094,15 +1236,25 @@ impl AssetLibrary {
         mods: Option<&ModRegistry>,
     ) -> Result<Vec<AssetMeta>, String> {
         if !src_path.exists() {
-            return Err(format!("Asset source path does not exist: {}", src_path.display()));
+            return Err(format!(
+                "Asset source path does not exist: {}",
+                src_path.display()
+            ));
         }
         if src_path.is_file() {
-            let ext = src_path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+            let ext = src_path
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_lowercase();
             let raw = fs::read(src_path).map_err(|e| format!("Read file failed: {}", e))?;
             if ext == "zip" {
                 return self.import_pack_zip(&raw, mods);
             }
-            let fname = src_path.file_name().and_then(|s| s.to_str()).unwrap_or("asset.litematic");
+            let fname = src_path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("asset.litematic");
             let meta = self.import_schematic_bytes_as_asset(&raw, fname, base_params, mods)?;
             return Ok(vec![meta]);
         }
@@ -1114,48 +1266,71 @@ impl AssetLibrary {
             .as_deref()
             .map(|s| normalize_tree_path(s, ""))
             .filter(|s| !s.is_empty());
-        let mut stack = vec![(src_path.to_path_buf(), base_params.category.clone(), base_tp)];
+        let mut stack = vec![(
+            src_path.to_path_buf(),
+            base_params.category.clone(),
+            base_tp,
+        )];
         while let Some((dir, cat_hint, tp_hint)) = stack.pop() {
             let Ok(rd) = fs::read_dir(&dir) else { continue };
             for ent in rd.flatten() {
                 let p = ent.path();
                 if p.is_dir() {
-                    let folder = p.file_name().and_then(|s| s.to_str()).unwrap_or("imported").to_string();
+                    let folder = p
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("imported")
+                        .to_string();
                     let sub_cat = if cat_hint.is_empty() {
                         folder.clone()
                     } else {
                         cat_hint.clone()
                     };
                     let sub_tp = match &tp_hint {
-                        Some(base) => Some(normalize_tree_path(&format!("{}/{}", base, folder), "imported")),
+                        Some(base) => Some(normalize_tree_path(
+                            &format!("{}/{}", base, folder),
+                            "imported",
+                        )),
                         None => Some(normalize_tree_path(&folder, "imported")),
                     };
                     stack.push((p, sub_cat, sub_tp));
                 } else if p.is_file() {
-                    let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+                    let ext = p
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                        .to_lowercase();
                     if matches!(ext.as_str(), "litematic" | "schem" | "schematic" | "nbt")
-                        && let Ok(raw) = fs::read(&p) {
-                            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("asset");
-                            let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("asset.litematic");
-                            let mut pr = SaveAssetParams {
-                                id: None,
-                                name: stem.to_string(),
-                                category: if cat_hint.is_empty() { "imported".to_string() } else { cat_hint.clone() },
-                                tree_path: tp_hint.clone(),
-                                tags: base_params.tags.clone(),
-                                description: base_params.description.clone(),
-                                anchor: None,
-                                facing: base_params.facing.clone(),
-                                sockets: Vec::new(),
-                                trim_air: true,
-                            };
-                            if !pr.category.is_empty() {
-                                pr.tags.push(pr.category.clone());
-                            }
-                            if let Ok(m) = self.import_schematic_bytes_as_asset(&raw, fname, pr, mods) {
-                                imported.push(m);
-                            }
+                        && let Ok(raw) = fs::read(&p)
+                    {
+                        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("asset");
+                        let fname = p
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("asset.litematic");
+                        let mut pr = SaveAssetParams {
+                            id: None,
+                            name: stem.to_string(),
+                            category: if cat_hint.is_empty() {
+                                "imported".to_string()
+                            } else {
+                                cat_hint.clone()
+                            },
+                            tree_path: tp_hint.clone(),
+                            tags: base_params.tags.clone(),
+                            description: base_params.description.clone(),
+                            anchor: None,
+                            facing: base_params.facing.clone(),
+                            sockets: Vec::new(),
+                            trim_air: true,
+                        };
+                        if !pr.category.is_empty() {
+                            pr.tags.push(pr.category.clone());
                         }
+                        if let Ok(m) = self.import_schematic_bytes_as_asset(&raw, fname, pr, mods) {
+                            imported.push(m);
+                        }
+                    }
                 }
             }
         }
@@ -1202,14 +1377,17 @@ impl AssetLibrary {
             let oy = pad + gy * (cell + pad);
 
             if let Ok(png_bytes) = fs::read(self.thumb_path(&meta.id))
-                && let Ok(dyn_im) = crate::io_guard::decode_image_texture(&png_bytes) {
-                    let rgba = dyn_im.resize_exact(cell, cell, image::imageops::FilterType::Triangle).to_rgba8();
-                    for py in 0..cell {
-                        for px in 0..cell {
-                            canvas.put_pixel(ox + px, oy + py, *rgba.get_pixel(px, py));
-                        }
+                && let Ok(dyn_im) = crate::io_guard::decode_image_texture(&png_bytes)
+            {
+                let rgba = dyn_im
+                    .resize_exact(cell, cell, image::imageops::FilterType::Triangle)
+                    .to_rgba8();
+                for py in 0..cell {
+                    for px in 0..cell {
+                        canvas.put_pixel(ox + px, oy + py, *rgba.get_pixel(px, py));
                     }
                 }
+            }
             // Draw crisp high-contrast corner index badge (#1..#9)
             for by in 6..34u32 {
                 for bx in 6..52u32 {
@@ -1217,8 +1395,22 @@ impl AssetLibrary {
                 }
             }
             let num_ch = char::from_digit((i + 1) as u32, 10).unwrap_or('?');
-            draw_digit_5x7(&mut canvas, ox + 12, oy + 11, '#', 2, Rgba([56, 189, 248, 255]));
-            draw_digit_5x7(&mut canvas, ox + 28, oy + 11, num_ch, 2, Rgba([255, 255, 255, 255]));
+            draw_digit_5x7(
+                &mut canvas,
+                ox + 12,
+                oy + 11,
+                '#',
+                2,
+                Rgba([56, 189, 248, 255]),
+            );
+            draw_digit_5x7(
+                &mut canvas,
+                ox + 28,
+                oy + 11,
+                num_ch,
+                2,
+                Rgba([255, 255, 255, 255]),
+            );
 
             legend.push(json!({
                 "index": i + 1,
@@ -1344,14 +1536,26 @@ impl AssetLibrary {
         for (inst_i, &(tx, ty_in, tz, rot_deg)) in targets.iter().enumerate() {
             let turns = (rot_deg / 90).rem_euclid(4);
             let (anc_tx, anc_tz) = if opts.use_anchor {
-                transform_local_xz(meta.anchor[0], meta.anchor[2], sw, sd, turns, opts.mirror_x, opts.mirror_z)
+                transform_local_xz(
+                    meta.anchor[0],
+                    meta.anchor[2],
+                    sw,
+                    sd,
+                    turns,
+                    opts.mirror_x,
+                    opts.mirror_z,
+                )
             } else {
                 (0, 0)
             };
             let anc_y = if opts.use_anchor { meta.anchor[1] } else { 0 };
             let ground_y = if opts.auto_ground {
                 let sy = world.surface_y(tx, tz, None);
-                if sy > world.min_y_limit { sy + 1 } else { ty_in }
+                if sy > world.min_y_limit {
+                    sy + 1
+                } else {
+                    ty_in
+                }
             } else {
                 ty_in
             };
@@ -1378,7 +1582,8 @@ impl AssetLibrary {
                     cached
                 } else {
                     let remapped = apply_palette_remap(raw_spec, &opts.palette_remap);
-                    let transformed = transform_block_spec(&remapped, turns, opts.mirror_x, opts.mirror_z);
+                    let transformed =
+                        transform_block_spec(&remapped, turns, opts.mirror_x, opts.mirror_z);
                     let nid = world.palette.get_or_insert(&transformed);
                     cache.insert(raw_spec.clone(), nid);
                     nid
@@ -1386,7 +1591,8 @@ impl AssetLibrary {
                 if opts.skip_air && bid == 0 {
                     continue;
                 }
-                let (fx, fz) = transform_local_xz(*lx, *lz, sw, sd, turns, opts.mirror_x, opts.mirror_z);
+                let (fx, fz) =
+                    transform_local_xz(*lx, *lz, sw, sd, turns, opts.mirror_x, opts.mirror_z);
                 let wx = ox + fx;
                 let wy = oy + *ly;
                 let wz = oz + fz;
@@ -1426,15 +1632,24 @@ impl AssetLibrary {
 
             // Paste Block Entities (signs, banners, chests, barrels, bookshelves) at exact transformed coords
             for (&(bx, by, bz), be) in &staging.block_entities {
-                let (fx, fz) = transform_local_xz(bx, bz, sw, sd, turns, opts.mirror_x, opts.mirror_z);
+                let (fx, fz) =
+                    transform_local_xz(bx, bz, sw, sd, turns, opts.mirror_x, opts.mirror_z);
                 world.set_block_entity(ox + fx, oy + by, oz + fz, be.clone());
                 be_placed += 1;
             }
 
             // Paste Display Entities with rotated/mirrored world coordinates, yaw & remapped block_spec!
             for (di, de) in staging.display_entities.iter().enumerate() {
-                let mut mx = if opts.mirror_x { sw as f64 - de.pos[0] } else { de.pos[0] };
-                let mut mz = if opts.mirror_z { sd as f64 - de.pos[2] } else { de.pos[2] };
+                let mut mx = if opts.mirror_x {
+                    sw as f64 - de.pos[0]
+                } else {
+                    de.pos[0]
+                };
+                let mut mz = if opts.mirror_z {
+                    sd as f64 - de.pos[2]
+                } else {
+                    de.pos[2]
+                };
                 let (fx, fz) = match turns {
                     1 => (sd as f64 - mz, mx),
                     2 => (sw as f64 - mx, sd as f64 - mz),
@@ -1455,7 +1670,8 @@ impl AssetLibrary {
                 new_de.yaw = (yaw - (turns as f32) * 90.0).rem_euclid(360.0);
                 if new_de.kind == "block_display" && !new_de.block_spec.is_empty() {
                     let remapped = apply_palette_remap(&new_de.block_spec, &opts.palette_remap);
-                    let transformed = transform_block_spec(&remapped, turns, opts.mirror_x, opts.mirror_z);
+                    let transformed =
+                        transform_block_spec(&remapped, turns, opts.mirror_x, opts.mirror_z);
                     let (norm, _) = world.palette.normalize_spec(&transformed);
                     let _ = world.palette.get_or_insert(&norm);
                     new_de.block_spec = norm;
@@ -1469,7 +1685,15 @@ impl AssetLibrary {
                 .sockets
                 .iter()
                 .map(|s| {
-                    let (fx, fz) = transform_local_xz(s.pos[0], s.pos[2], sw, sd, turns, opts.mirror_x, opts.mirror_z);
+                    let (fx, fz) = transform_local_xz(
+                        s.pos[0],
+                        s.pos[2],
+                        sw,
+                        sd,
+                        turns,
+                        opts.mirror_x,
+                        opts.mirror_z,
+                    );
                     let wpos = [ox + fx, oy + s.pos[1], oz + fz];
                     let wdir = transform_dir(&s.dir, turns, opts.mirror_x, opts.mirror_z);
                     let step = dir_to_step(&wdir);
@@ -1507,7 +1731,6 @@ impl AssetLibrary {
             dirty,
         ))
     }
-
 }
 
 pub struct SnapSocketTarget<'a> {
@@ -1577,14 +1800,17 @@ impl AssetLibrary {
                 .ok_or_else(|| format!("Asset '{}' has no sockets", meta.id))?
         };
 
-        let turns_cw = if let (Some(src_i), Some(dst_i)) = (dir_cw_index(&chosen.dir), dir_cw_index(want_dir)) {
+        let turns_cw = if let (Some(src_i), Some(dst_i)) =
+            (dir_cw_index(&chosen.dir), dir_cw_index(want_dir))
+        {
             (dst_i - src_i).rem_euclid(4)
         } else {
             (opts.rotate_y / 90).rem_euclid(4)
         };
         let rot_deg = turns_cw * 90;
         let [sw, _sh, sd] = meta.size;
-        let (sx, sz) = transform_local_xz(chosen.pos[0], chosen.pos[2], sw, sd, turns_cw, false, false);
+        let (sx, sz) =
+            transform_local_xz(chosen.pos[0], chosen.pos[2], sw, sd, turns_cw, false, false);
         let step = dir_to_step(&target_dir);
         let attach_x = target_pos[0] + step[0];
         let attach_y = target_pos[1] + step[1];
@@ -1664,7 +1890,11 @@ impl AssetLibrary {
             .iter()
             .map(|b| {
                 let s = b.trim().to_lowercase();
-                if s.contains(':') { s } else { format!("minecraft:{}", s) }
+                if s.contains(':') {
+                    s
+                } else {
+                    format!("minecraft:{}", s)
+                }
             })
             .collect();
 
@@ -1677,14 +1907,11 @@ impl AssetLibrary {
             }
             let px = xa + (next_u64() % span_x) as i32;
             let pz = za + (next_u64() % span_z) as i32;
-            if accepted
-                .iter()
-                .any(|&(ax, _, az, _, _, _)| {
-                    let dx = (px - ax) as i64;
-                    let dz = (pz - az) as i64;
-                    dx * dx + dz * dz < spacing2
-                })
-            {
+            if accepted.iter().any(|&(ax, _, az, _, _, _)| {
+                let dx = (px - ax) as i64;
+                let dz = (pz - az) as i64;
+                dx * dx + dz * dz < spacing2
+            }) {
                 continue;
             }
             let sy = world.surface_y(px, pz, None);
@@ -1701,7 +1928,12 @@ impl AssetLibrary {
                 let bname = world
                     .chunks
                     .get(&(cx, cz))
-                    .map(|c| world.biome_name(c.get_biome_local(px.rem_euclid(16) as usize, pz.rem_euclid(16) as usize)))
+                    .map(|c| {
+                        world.biome_name(c.get_biome_local(
+                            px.rem_euclid(16) as usize,
+                            pz.rem_euclid(16) as usize,
+                        ))
+                    })
                     .unwrap_or("minecraft:plains");
                 if !biome_filter.iter().any(|b| b == bname) {
                     continue;
@@ -1721,7 +1953,11 @@ impl AssetLibrary {
                 continue;
             }
             let var_idx = (next_u64() as usize) % metas.len();
-            let rot = if random_rotate { ((next_u64() % 4) as i32) * 90 } else { 0 };
+            let rot = if random_rotate {
+                ((next_u64() % 4) as i32) * 90
+            } else {
+                0
+            };
             let mir = random_mirror && (next_u64() & 1 == 1);
             accepted.push((px, sy + 1, pz, var_idx, rot, mir));
         }
@@ -1763,7 +1999,8 @@ impl AssetLibrary {
             let staging = &staged_list[vi];
             let [sw, sh, sd] = meta.size;
             let turns = (rot_deg / 90).rem_euclid(4);
-            let (anc_tx, anc_tz) = transform_local_xz(meta.anchor[0], meta.anchor[2], sw, sd, turns, mir_x, false);
+            let (anc_tx, anc_tz) =
+                transform_local_xz(meta.anchor[0], meta.anchor[2], sw, sd, turns, mir_x, false);
             let ox = px - anc_tx;
             let oy = py - meta.anchor[1];
             let oz = pz - anc_tz;
@@ -1792,11 +2029,21 @@ impl AssetLibrary {
                                 }
                                 let bid = *local_cache.entry(sid).or_insert_with(|| {
                                     let raw_spec = &staging.palette.vis(sid).full_spec;
-                                    let remapped = apply_palette_remap(raw_spec, &base_opts.palette_remap);
-                                    let transformed = transform_block_spec(&remapped, turns, mir_x, false);
+                                    let remapped =
+                                        apply_palette_remap(raw_spec, &base_opts.palette_remap);
+                                    let transformed =
+                                        transform_block_spec(&remapped, turns, mir_x, false);
                                     world.palette.get_or_insert(&transformed)
                                 });
-                                let (fx, fz) = transform_local_xz(bx0 + lx as i32, bz0 + lz as i32, sw, sd, turns, mir_x, false);
+                                let (fx, fz) = transform_local_xz(
+                                    bx0 + lx as i32,
+                                    bz0 + lz as i32,
+                                    sw,
+                                    sd,
+                                    turns,
+                                    mir_x,
+                                    false,
+                                );
                                 let wx = ox + fx;
                                 let wy = oy + by0 + ly as i32;
                                 let wz = oz + fz;
@@ -1832,7 +2079,11 @@ impl AssetLibrary {
                 total_be += 1;
             }
             for (di, de) in staging.display_entities.iter().enumerate() {
-                let mx = if mir_x { sw as f64 - de.pos[0] } else { de.pos[0] };
+                let mx = if mir_x {
+                    sw as f64 - de.pos[0]
+                } else {
+                    de.pos[0]
+                };
                 let mz = de.pos[2];
                 let (fx, fz) = match turns {
                     1 => (sd as f64 - mz, mx),
@@ -1846,7 +2097,8 @@ impl AssetLibrary {
                 let yaw = if mir_x { -new_de.yaw } else { new_de.yaw };
                 new_de.yaw = (yaw - (turns as f32) * 90.0).rem_euclid(360.0);
                 if new_de.kind == "block_display" && !new_de.block_spec.is_empty() {
-                    let remapped = apply_palette_remap(&new_de.block_spec, &base_opts.palette_remap);
+                    let remapped =
+                        apply_palette_remap(&new_de.block_spec, &base_opts.palette_remap);
                     let transformed = transform_block_spec(&remapped, turns, mir_x, false);
                     let (norm, _) = world.palette.normalize_spec(&transformed);
                     let _ = world.palette.get_or_insert(&norm);
@@ -1894,7 +2146,9 @@ impl AssetLibrary {
     ) -> Result<(String, PathBuf, usize), String> {
         let mut selected: Vec<&AssetMeta> = if let Some(ids) = ids_opt {
             ids.iter().filter_map(|id| self.get(id)).collect()
-        } else if let Some(cat) = category_opt.filter(|s| !s.trim().is_empty() && !s.eq_ignore_ascii_case("all")) {
+        } else if let Some(cat) =
+            category_opt.filter(|s| !s.trim().is_empty() && !s.eq_ignore_ascii_case("all"))
+        {
             let c_low = cat.trim().trim_matches('/').to_lowercase();
             let pref = format!("{}/", c_low);
             self.index
@@ -1905,7 +2159,9 @@ impl AssetLibrary {
                     } else {
                         m.tree_path.trim().trim_matches('/').to_lowercase()
                     };
-                    m.category.to_lowercase() == c_low || eff_tp == c_low || eff_tp.starts_with(&pref)
+                    m.category.to_lowercase() == c_low
+                        || eff_tp == c_low
+                        || eff_tp.starts_with(&pref)
                 })
                 .collect()
         } else {
@@ -1919,9 +2175,11 @@ impl AssetLibrary {
         let safe_pack = sanitize_asset_id(pack_name);
         let filename = format!("{}_asset_pack.zip", safe_pack);
         let zip_path = out_dir.join(&filename);
-        let f = fs::File::create(&zip_path).map_err(|e| format!("Create pack zip failed: {}", e))?;
+        let f =
+            fs::File::create(&zip_path).map_err(|e| format!("Create pack zip failed: {}", e))?;
         let mut zw = ZipWriter::new(f);
-        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let opts =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
         let manifest = json!({
             "format": "ouranix_asset_pack_v1",
@@ -1931,24 +2189,32 @@ impl AssetLibrary {
             "asset_count": selected.len(),
             "assets": selected.iter().map(|m| &m.id).collect::<Vec<_>>(),
         });
-        zw.start_file("manifest.json", opts).map_err(|e| e.to_string())?;
-        zw.write_all(serde_json::to_string_pretty(&manifest).unwrap_or_default().as_bytes())
+        zw.start_file("manifest.json", opts)
             .map_err(|e| e.to_string())?;
+        zw.write_all(
+            serde_json::to_string_pretty(&manifest)
+                .unwrap_or_default()
+                .as_bytes(),
+        )
+        .map_err(|e| e.to_string())?;
 
         for m in &selected {
             let lp = self.litematic_path(&m.id);
             if let Ok(b) = fs::read(&lp) {
-                zw.start_file(format!("{}.litematic", m.id), opts).map_err(|e| e.to_string())?;
+                zw.start_file(format!("{}.litematic", m.id), opts)
+                    .map_err(|e| e.to_string())?;
                 zw.write_all(&b).map_err(|e| e.to_string())?;
             }
             let mp = self.meta_path(&m.id);
             if let Ok(b) = fs::read(&mp) {
-                zw.start_file(format!("{}.meta.json", m.id), opts).map_err(|e| e.to_string())?;
+                zw.start_file(format!("{}.meta.json", m.id), opts)
+                    .map_err(|e| e.to_string())?;
                 zw.write_all(&b).map_err(|e| e.to_string())?;
             }
             let tp = self.thumb_path(&m.id);
             if let Ok(b) = fs::read(&tp) {
-                zw.start_file(format!("{}.png", m.id), opts).map_err(|e| e.to_string())?;
+                zw.start_file(format!("{}.png", m.id), opts)
+                    .map_err(|e| e.to_string())?;
                 zw.write_all(&b).map_err(|e| e.to_string())?;
             }
         }
@@ -1957,7 +2223,11 @@ impl AssetLibrary {
     }
 
     /// Import an Ouranix `.zip` Asset Pack (or ANY `.zip` containing `.litematic`/`.schem`/`.schematic`/`.nbt` files!)
-    pub fn import_pack_zip(&mut self, zip_bytes: &[u8], mods: Option<&ModRegistry>) -> Result<Vec<AssetMeta>, String> {
+    pub fn import_pack_zip(
+        &mut self,
+        zip_bytes: &[u8],
+        mods: Option<&ModRegistry>,
+    ) -> Result<Vec<AssetMeta>, String> {
         let mut za = ZipArchive::new(Cursor::new(zip_bytes))
             .map_err(|e| format!("Invalid asset pack zip: {}", e))?;
 
@@ -1997,7 +2267,10 @@ impl AssetLibrary {
             } else if let Some(ext) = Path::new(&fname).extension().and_then(|s| s.to_str()) {
                 let ext_l = ext.to_lowercase();
                 if matches!(ext_l.as_str(), "litematic" | "schem" | "schematic" | "nbt") {
-                    let stem = Path::new(&fname).file_stem().and_then(|s| s.to_str()).unwrap_or("asset");
+                    let stem = Path::new(&fname)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("asset");
                     schem_entries.push((sanitize_asset_id(stem), name, buf));
                 }
             }
@@ -2011,10 +2284,12 @@ impl AssetLibrary {
                 if arc_name.to_lowercase().ends_with(".litematic") {
                     write_file_atomic(&self.litematic_path(&id), &raw, false)?;
                     if let Some(png) = thumb_map.remove(&id_hint) {
-                        meta.has_thumbnail = write_file_atomic(&self.thumb_path(&id), &png, false).is_ok();
+                        meta.has_thumbnail =
+                            write_file_atomic(&self.thumb_path(&id), &png, false).is_ok();
                     } else if let Ok(staging) = self.load_asset_staging(&meta) {
                         let png = render_asset_thumbnail(&staging);
-                        meta.has_thumbnail = write_file_atomic(&self.thumb_path(&id), &png, false).is_ok();
+                        meta.has_thumbnail =
+                            write_file_atomic(&self.thumb_path(&id), &png, false).is_ok();
                     }
                     meta.updated_at = now_unix();
                     let m_str = serde_json::to_string_pretty(&meta).unwrap_or_default();
@@ -2081,7 +2356,17 @@ impl AssetLibrary {
             for z in 0..=6 {
                 for x in 0..=6 {
                     let edge = x == 0 || x == 6 || z == 0 || z == 6;
-                    put_b(&mut w, x, 0, z, if edge { "mossy_stone_bricks" } else { "andesite" });
+                    put_b(
+                        &mut w,
+                        x,
+                        0,
+                        z,
+                        if edge {
+                            "mossy_stone_bricks"
+                        } else {
+                            "andesite"
+                        },
+                    );
                     if edge && !((x == 3 && (z == 0 || z == 6)) || (z == 3 && (x == 0 || x == 6))) {
                         put_b(&mut w, x, 1, z, "spruce_stairs[facing=north,half=bottom]");
                     }
@@ -2113,7 +2398,11 @@ impl AssetLibrary {
                                 x,
                                 5 + layer + i32::from(corner && layer == 0),
                                 z,
-                                if layer == 3 { "deepslate_tile_slab[type=bottom]" } else { "deepslate_tiles" },
+                                if layer == 3 {
+                                    "deepslate_tile_slab[type=bottom]"
+                                } else {
+                                    "deepslate_tiles"
+                                },
                             );
                         }
                     }
@@ -2126,13 +2415,30 @@ impl AssetLibrary {
                 name: "江南临水四角亭".into(),
                 category: "buildings".into(),
                 tree_path: Some("buildings/jiangnan/waterfront_pavilion".into()),
-                tags: vec!["starter".into(), "jiangnan".into(), "chinese".into(), "pavilion".into(), "waterfront".into()],
-                description: "Morphogen 江南粉墙黛瓦临水四角亭原型，带四向廊道接口与美人靠坐凳。".into(),
+                tags: vec![
+                    "starter".into(),
+                    "jiangnan".into(),
+                    "chinese".into(),
+                    "pavilion".into(),
+                    "waterfront".into(),
+                ],
+                description: "Morphogen 江南粉墙黛瓦临水四角亭原型，带四向廊道接口与美人靠坐凳。"
+                    .into(),
                 anchor: Some([4, 0, 4]),
                 facing: Some("south".into()),
                 sockets: vec![
-                    AssetSocket { name: "north_corridor".into(), pos: [4, 1, 0], dir: "north".into(), kind: "corridor".into() },
-                    AssetSocket { name: "south_corridor".into(), pos: [4, 1, 8], dir: "south".into(), kind: "corridor".into() },
+                    AssetSocket {
+                        name: "north_corridor".into(),
+                        pos: [4, 1, 0],
+                        dir: "north".into(),
+                        kind: "corridor".into(),
+                    },
+                    AssetSocket {
+                        name: "south_corridor".into(),
+                        pos: [4, 1, 8],
+                        dir: "south".into(),
+                        kind: "corridor".into(),
+                    },
                 ],
                 trim_air: true,
             };
@@ -2146,7 +2452,17 @@ impl AssetLibrary {
             let mut w = make_staging(mods);
             for z in 0..=4 {
                 for x in 0..=6 {
-                    put_b(&mut w, x, 0, z, if (x + z) % 2 == 0 { "smooth_sandstone" } else { "terracotta" });
+                    put_b(
+                        &mut w,
+                        x,
+                        0,
+                        z,
+                        if (x + z) % 2 == 0 {
+                            "smooth_sandstone"
+                        } else {
+                            "terracotta"
+                        },
+                    );
                 }
             }
             for &px in &[0, 6] {
@@ -2155,12 +2471,34 @@ impl AssetLibrary {
                 put_b(&mut w, px, 3, 0, "smooth_sandstone");
                 put_b(&mut w, px, 4, 0, "chiseled_sandstone");
             }
-            put_b(&mut w, 1, 4, 0, "smooth_sandstone_stairs[facing=west,half=top]");
-            put_b(&mut w, 5, 4, 0, "smooth_sandstone_stairs[facing=east,half=top]");
+            put_b(
+                &mut w,
+                1,
+                4,
+                0,
+                "smooth_sandstone_stairs[facing=west,half=top]",
+            );
+            put_b(
+                &mut w,
+                5,
+                4,
+                0,
+                "smooth_sandstone_stairs[facing=east,half=top]",
+            );
             for x in 0..=6 {
                 put_b(&mut w, x, 5, 0, "calcite");
                 for z in 0..=4 {
-                    put_b(&mut w, x, 5, z, if z == 0 { "calcite" } else { "spruce_slab[type=top]" });
+                    put_b(
+                        &mut w,
+                        x,
+                        5,
+                        z,
+                        if z == 0 {
+                            "calcite"
+                        } else {
+                            "spruce_slab[type=top]"
+                        },
+                    );
                     let ry = 6 + (z / 2);
                     put_b(&mut w, x, ry, z, "brick_stairs[facing=south,half=bottom]");
                 }
@@ -2176,13 +2514,29 @@ impl AssetLibrary {
                 name: "地中海白灰拱廊单间".into(),
                 category: "buildings".into(),
                 tree_path: Some("buildings/mediterranean/courtyard_loggia".into()),
-                tags: vec!["starter".into(), "mediterranean".into(), "loggia".into(), "arch".into()],
-                description: "地中海暖砂岩半圆拱廊模块化标准间，支持左右无缝拼接（loggia_bay 接口）。".into(),
+                tags: vec![
+                    "starter".into(),
+                    "mediterranean".into(),
+                    "loggia".into(),
+                    "arch".into(),
+                ],
+                description:
+                    "地中海暖砂岩半圆拱廊模块化标准间，支持左右无缝拼接（loggia_bay 接口）。".into(),
                 anchor: Some([3, 0, 2]),
                 facing: Some("north".into()),
                 sockets: vec![
-                    AssetSocket { name: "west_bay".into(), pos: [0, 1, 2], dir: "west".into(), kind: "loggia_bay".into() },
-                    AssetSocket { name: "east_bay".into(), pos: [6, 1, 2], dir: "east".into(), kind: "loggia_bay".into() },
+                    AssetSocket {
+                        name: "west_bay".into(),
+                        pos: [0, 1, 2],
+                        dir: "west".into(),
+                        kind: "loggia_bay".into(),
+                    },
+                    AssetSocket {
+                        name: "east_bay".into(),
+                        pos: [6, 1, 2],
+                        dir: "east".into(),
+                        kind: "loggia_bay".into(),
+                    },
                 ],
                 trim_air: true,
             };
@@ -2205,10 +2559,34 @@ impl AssetLibrary {
                 }
             }
             for z in 0..=4 {
-                put_b(&mut w, 0, 4, z, "deepslate_tile_stairs[facing=east,half=bottom]");
-                put_b(&mut w, 4, 4, z, "deepslate_tile_stairs[facing=west,half=bottom]");
-                put_b(&mut w, 1, 5, z, "deepslate_tile_stairs[facing=east,half=bottom]");
-                put_b(&mut w, 3, 5, z, "deepslate_tile_stairs[facing=west,half=bottom]");
+                put_b(
+                    &mut w,
+                    0,
+                    4,
+                    z,
+                    "deepslate_tile_stairs[facing=east,half=bottom]",
+                );
+                put_b(
+                    &mut w,
+                    4,
+                    4,
+                    z,
+                    "deepslate_tile_stairs[facing=west,half=bottom]",
+                );
+                put_b(
+                    &mut w,
+                    1,
+                    5,
+                    z,
+                    "deepslate_tile_stairs[facing=east,half=bottom]",
+                );
+                put_b(
+                    &mut w,
+                    3,
+                    5,
+                    z,
+                    "deepslate_tile_stairs[facing=west,half=bottom]",
+                );
                 put_b(&mut w, 2, 6, z, "deepslate_tile_slab[type=bottom]");
             }
             put_b(&mut w, 2, 7, 0, "spruce_fence");
@@ -2220,13 +2598,21 @@ impl AssetLibrary {
                 name: "北欧陡坡防雪木门廊".into(),
                 category: "buildings".into(),
                 tree_path: Some("buildings/nordic/steep_gable_porch".into()),
-                tags: vec!["starter".into(), "nordic".into(), "alpine".into(), "porch".into()],
+                tags: vec![
+                    "starter".into(),
+                    "nordic".into(),
+                    "alpine".into(),
+                    "porch".into(),
+                ],
                 description: "寒带 55° 陡坡抗雪板岩门廊，含尺度锚点入口与深木框架。".into(),
                 anchor: Some([2, 0, 2]),
                 facing: Some("north".into()),
-                sockets: vec![
-                    AssetSocket { name: "rear_facade".into(), pos: [2, 1, 4], dir: "south".into(), kind: "facade_entry".into() },
-                ],
+                sockets: vec![AssetSocket {
+                    name: "rear_facade".into(),
+                    pos: [2, 1, 4],
+                    dir: "south".into(),
+                    kind: "facade_entry".into(),
+                }],
                 trim_air: true,
             };
             if let Ok(m) = self.save_from_world(&w, [0, 0, 0, 4, 7, 4], params, mods) {
@@ -2260,21 +2646,49 @@ impl AssetLibrary {
                     put_b(&mut w, x, y, 2, "gray_stained_glass_pane");
                 }
             }
-            put_b(&mut w, 2, 5, 1, "smooth_sandstone_stairs[facing=west,half=top]");
-            put_b(&mut w, 4, 5, 1, "smooth_sandstone_stairs[facing=east,half=top]");
+            put_b(
+                &mut w,
+                2,
+                5,
+                1,
+                "smooth_sandstone_stairs[facing=west,half=top]",
+            );
+            put_b(
+                &mut w,
+                4,
+                5,
+                1,
+                "smooth_sandstone_stairs[facing=east,half=top]",
+            );
             put_b(&mut w, 3, 5, 1, "chiseled_resin_bricks");
             let params = SaveAssetParams {
                 id: Some("starter_baroque_bay".into()),
                 name: "巴洛克双联柱拱券标准间".into(),
                 category: "buildings".into(),
                 tree_path: Some("buildings/classical/baroque_arch_bay".into()),
-                tags: vec!["starter".into(), "baroque".into(), "classical".into(), "facade".into()],
-                description: "3 格深景深巴洛克双联柱与鎏金拱心石标准立面单元，支持横向拼接。".into(),
+                tags: vec![
+                    "starter".into(),
+                    "baroque".into(),
+                    "classical".into(),
+                    "facade".into(),
+                ],
+                description: "3 格深景深巴洛克双联柱与鎏金拱心石标准立面单元，支持横向拼接。"
+                    .into(),
                 anchor: Some([3, 0, 1]),
                 facing: Some("north".into()),
                 sockets: vec![
-                    AssetSocket { name: "west_bay".into(), pos: [0, 1, 1], dir: "west".into(), kind: "facade_bay".into() },
-                    AssetSocket { name: "east_bay".into(), pos: [6, 1, 1], dir: "east".into(), kind: "facade_bay".into() },
+                    AssetSocket {
+                        name: "west_bay".into(),
+                        pos: [0, 1, 1],
+                        dir: "west".into(),
+                        kind: "facade_bay".into(),
+                    },
+                    AssetSocket {
+                        name: "east_bay".into(),
+                        pos: [6, 1, 1],
+                        dir: "east".into(),
+                        kind: "facade_bay".into(),
+                    },
                 ],
                 trim_air: true,
             };
@@ -2309,13 +2723,31 @@ impl AssetLibrary {
                 name: "瞭望-庇护前景框景门".into(),
                 category: "landscape".into(),
                 tree_path: Some("landscape/pragmatic/framed_prospect_gate".into()),
-                tags: vec!["starter".into(), "pragmatic".into(), "prospect_refuge".into(), "gate".into(), "garden".into()],
-                description: "Morphogen 语用学前景半遮蔽框景门：顶棚庇护+两侧花篱+中央通透视线引导至地标。".into(),
+                tags: vec![
+                    "starter".into(),
+                    "pragmatic".into(),
+                    "prospect_refuge".into(),
+                    "gate".into(),
+                    "garden".into(),
+                ],
+                description:
+                    "Morphogen 语用学前景半遮蔽框景门：顶棚庇护+两侧花篱+中央通透视线引导至地标。"
+                        .into(),
                 anchor: Some([3, 0, 1]),
                 facing: Some("north".into()),
                 sockets: vec![
-                    AssetSocket { name: "entry_path".into(), pos: [3, 0, 0], dir: "north".into(), kind: "path".into() },
-                    AssetSocket { name: "exit_path".into(), pos: [3, 0, 2], dir: "south".into(), kind: "path".into() },
+                    AssetSocket {
+                        name: "entry_path".into(),
+                        pos: [3, 0, 0],
+                        dir: "north".into(),
+                        kind: "path".into(),
+                    },
+                    AssetSocket {
+                        name: "exit_path".into(),
+                        pos: [3, 0, 2],
+                        dir: "south".into(),
+                        kind: "path".into(),
+                    },
                 ],
                 trim_air: true,
             };
@@ -2349,7 +2781,17 @@ impl AssetLibrary {
                 }
             }
             for y in 2..=7 {
-                put_b(&mut w, 3, y, 3, if y <= 4 { "smooth_sandstone" } else { "sandstone_wall" });
+                put_b(
+                    &mut w,
+                    3,
+                    y,
+                    3,
+                    if y <= 4 {
+                        "smooth_sandstone"
+                    } else {
+                        "sandstone_wall"
+                    },
+                );
             }
             put_b(&mut w, 3, 8, 3, "gold_block");
             put_b(&mut w, 3, 9, 3, "lightning_rod");
@@ -2362,15 +2804,41 @@ impl AssetLibrary {
                 name: "林奇节点广场与地标方尖碑".into(),
                 category: "landscape".into(),
                 tree_path: Some("landscape/lynch/landmark_node_plaza".into()),
-                tags: vec!["starter".into(), "lynch".into(), "landmark".into(), "node".into(), "plaza".into()],
+                tags: vec![
+                    "starter".into(),
+                    "lynch".into(),
+                    "landmark".into(),
+                    "node".into(),
+                    "plaza".into(),
+                ],
                 description: "Lynch 认知地图节点+标志物锚点：用于街道交汇处重建空间可读性。".into(),
                 anchor: Some([3, 0, 3]),
                 facing: Some("north".into()),
                 sockets: vec![
-                    AssetSocket { name: "north_path".into(), pos: [3, 0, 0], dir: "north".into(), kind: "path".into() },
-                    AssetSocket { name: "south_path".into(), pos: [3, 0, 6], dir: "south".into(), kind: "path".into() },
-                    AssetSocket { name: "east_path".into(), pos: [6, 0, 3], dir: "east".into(), kind: "path".into() },
-                    AssetSocket { name: "west_path".into(), pos: [0, 0, 3], dir: "west".into(), kind: "path".into() },
+                    AssetSocket {
+                        name: "north_path".into(),
+                        pos: [3, 0, 0],
+                        dir: "north".into(),
+                        kind: "path".into(),
+                    },
+                    AssetSocket {
+                        name: "south_path".into(),
+                        pos: [3, 0, 6],
+                        dir: "south".into(),
+                        kind: "path".into(),
+                    },
+                    AssetSocket {
+                        name: "east_path".into(),
+                        pos: [6, 0, 3],
+                        dir: "east".into(),
+                        kind: "path".into(),
+                    },
+                    AssetSocket {
+                        name: "west_path".into(),
+                        pos: [0, 0, 3],
+                        dir: "west".into(),
+                        kind: "path".into(),
+                    },
                 ],
                 trim_air: true,
             };
@@ -2386,7 +2854,11 @@ impl AssetLibrary {
     /// Returns a maximally diverse set of 2..=8 saved assets' ABSTRACT metadata with induced
     /// `shared_invariants` and `variation_axes`, omitting raw voxel data so the agent learns
     /// family grammar & variation freedom instead of copy-pasting whole library structures!
-    pub fn study_library_cluster(&self, query: &AssetSearchQuery, target_count: usize) -> (Vec<String>, Value) {
+    pub fn study_library_cluster(
+        &self,
+        query: &AssetSearchQuery,
+        target_count: usize,
+    ) -> (Vec<String>, Value) {
         let mut q = query.clone();
         q.limit = 64;
         q.offset = 0;
@@ -2485,7 +2957,9 @@ impl AssetLibrary {
                 *tag_freq.entry(t.clone()).or_insert(0) += 1;
             }
             for sk in &m.sockets {
-                *sock_freq.entry(format!("{}:{}", sk.kind, sk.dir)).or_insert(0) += 1;
+                *sock_freq
+                    .entry(format!("{}:{}", sk.kind, sk.dir))
+                    .or_insert(0) += 1;
             }
             w_min = w_min.min(m.size[0]);
             w_max = w_max.max(m.size[0]);
@@ -2508,20 +2982,21 @@ impl AssetLibrary {
             }));
         }
 
-        let split_freq = |map: &HashMap<String, usize>, thresh: f32| -> (Vec<String>, Vec<String>) {
-            let mut common = Vec::new();
-            let mut var = Vec::new();
-            let mut pairs: Vec<(&String, &usize)> = map.iter().collect();
-            pairs.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
-            for (k_s, &c) in pairs {
-                if (c as f32) / n >= thresh {
-                    common.push(k_s.clone());
-                } else {
-                    var.push(k_s.clone());
+        let split_freq =
+            |map: &HashMap<String, usize>, thresh: f32| -> (Vec<String>, Vec<String>) {
+                let mut common = Vec::new();
+                let mut var = Vec::new();
+                let mut pairs: Vec<(&String, &usize)> = map.iter().collect();
+                pairs.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+                for (k_s, &c) in pairs {
+                    if (c as f32) / n >= thresh {
+                        common.push(k_s.clone());
+                    } else {
+                        var.push(k_s.clone());
+                    }
                 }
-            }
-            (common, var)
-        };
+                (common, var)
+            };
         let (shared_pal, accent_pal) = split_freq(&pal_freq, 0.5);
         let (shared_tags, variant_tags) = split_freq(&tag_freq, 0.5);
         let (shared_socks, variant_socks) = split_freq(&sock_freq, 0.5);
@@ -2574,7 +3049,9 @@ mod tests {
         // 1. Build a modular 5x3x3 wall segment with oak stairs, sign BlockEntity & text DisplayEntity!
         let mut w = World::new(&assets_dir);
         let oak = w.palette.get_or_insert("oak_planks");
-        let stair = w.palette.get_or_insert("oak_stairs[facing=north,half=bottom]");
+        let stair = w
+            .palette
+            .get_or_insert("oak_stairs[facing=north,half=bottom]");
         let sign = w.palette.get_or_insert("oak_sign[rotation=4]");
         for x in 10..=14 {
             w.set_id(x, 64, 10, oak);
@@ -2582,18 +3059,23 @@ mod tests {
             w.set_id(x, 66, 10, stair);
         }
         w.set_id(12, 65, 11, sign);
-        w.set_block_entity(12, 65, 11, BlockEntityData {
-            kind: "sign".into(),
-            front_lines: vec!["Wall".into(), "Mod".into(), String::new(), String::new()],
-            back_lines: vec![String::new(); 4],
-            text_color: "black".into(),
-            glowing: false,
-            patterns: Vec::new(),
-            items: Vec::new(),
-            custom_name: None,
-            skull: None,
-            align_items_to_bottom: false,
-        });
+        w.set_block_entity(
+            12,
+            65,
+            11,
+            BlockEntityData {
+                kind: "sign".into(),
+                front_lines: vec!["Wall".into(), "Mod".into(), String::new(), String::new()],
+                back_lines: vec![String::new(); 4],
+                text_color: "black".into(),
+                glowing: false,
+                patterns: Vec::new(),
+                items: Vec::new(),
+                custom_name: None,
+                skull: None,
+                align_items_to_bottom: false,
+            },
+        );
         w.push_display_entity(DisplayEntity {
             id: "de-wall-1".into(),
             kind: "block_display".into(),
@@ -2630,8 +3112,18 @@ mod tests {
                     anchor: Some([2, 0, 0]),
                     facing: Some("north".into()),
                     sockets: vec![
-                        AssetSocket { name: "west".into(), pos: [0, 0, 0], dir: "west".into(), kind: "wall".into() },
-                        AssetSocket { name: "east".into(), pos: [4, 0, 0], dir: "east".into(), kind: "wall".into() },
+                        AssetSocket {
+                            name: "west".into(),
+                            pos: [0, 0, 0],
+                            dir: "west".into(),
+                            kind: "wall".into(),
+                        },
+                        AssetSocket {
+                            name: "east".into(),
+                            pos: [4, 0, 0],
+                            dir: "east".into(),
+                            kind: "wall".into(),
+                        },
                     ],
                     trim_air: true,
                 },
@@ -2678,15 +3170,34 @@ mod tests {
             foundation_max_drop: 8,
         };
         let (rep, _) = lib
-            .paste_asset_into_world(&mut dst, "wall_seg", &[(2, 64, 0, 0)], &paste_opts, None, None)
+            .paste_asset_into_world(
+                &mut dst,
+                "wall_seg",
+                &[(2, 64, 0, 0)],
+                &paste_opts,
+                None,
+                None,
+            )
             .unwrap();
         assert_eq!(rep.blocks_placed, 16);
         assert_eq!(rep.block_entities_placed, 1);
         assert_eq!(rep.display_entities_placed, 1);
-        assert!(rep.foundations_placed > 0, "Expected hillside foundation down to y=60");
-        assert_eq!(dst.palette.vis(dst.get_id(0, 64, 0)).base_name, "spruce_planks");
-        assert_eq!(dst.palette.vis(dst.get_id(0, 66, 0)).base_name, "spruce_stairs");
-        assert_eq!(dst.display_entities[0].block_spec, "minecraft:spruce_planks");
+        assert!(
+            rep.foundations_placed > 0,
+            "Expected hillside foundation down to y=60"
+        );
+        assert_eq!(
+            dst.palette.vis(dst.get_id(0, 64, 0)).base_name,
+            "spruce_planks"
+        );
+        assert_eq!(
+            dst.palette.vis(dst.get_id(0, 66, 0)).base_name,
+            "spruce_stairs"
+        );
+        assert_eq!(
+            dst.display_entities[0].block_spec,
+            "minecraft:spruce_planks"
+        );
         // Full-state Undo MUST remove blocks, BE, DE, AND foundations cleanly!
         assert!(dst.undo().is_some());
         assert_eq!(dst.get_id(0, 64, 0), 0);
@@ -2694,11 +3205,26 @@ mod tests {
         assert!(dst.display_entities.is_empty());
 
         // 4. Modular Socket Snapping: place segment #1 at (0, 64, 0) unanchored, then snap segment #2 onto its east socket!
-        let base_opts = PasteAssetOptions { use_anchor: false, palette_remap: remap.clone(), ..Default::default() };
+        let base_opts = PasteAssetOptions {
+            use_anchor: false,
+            palette_remap: remap.clone(),
+            ..Default::default()
+        };
         let (seg1, _) = lib
-            .paste_asset_into_world(&mut dst, "wall_seg", &[(0, 64, 0, 0)], &base_opts, None, None)
+            .paste_asset_into_world(
+                &mut dst,
+                "wall_seg",
+                &[(0, 64, 0, 0)],
+                &base_opts,
+                None,
+                None,
+            )
             .unwrap();
-        let east_sock = seg1.sockets_world.iter().find(|s| s.name == "east").unwrap();
+        let east_sock = seg1
+            .sockets_world
+            .iter()
+            .find(|s| s.name == "east")
+            .unwrap();
         assert_eq!(east_sock.pos, [4, 64, 0]);
         assert_eq!(east_sock.dir, "east");
         let (seg2, _) = lib
@@ -2715,7 +3241,11 @@ mod tests {
                 None,
             )
             .unwrap();
-        assert_eq!(seg2.bounds.unwrap()[0], 5, "Snapped module must start flush at x=5");
+        assert_eq!(
+            seg2.bounds.unwrap()[0],
+            5,
+            "Snapped module must start flush at x=5"
+        );
         assert_eq!(seg2.bounds.unwrap()[3], 9, "Snapped module must end at x=9");
 
         // 5. Multi-variant Poisson-disk natural scatter!
@@ -2741,7 +3271,9 @@ mod tests {
         assert!(scat_rep["placed_instances"].as_u64().unwrap() >= 2);
 
         // 6. Export .zip Asset Pack & re-import into a brand-new empty library!
-        let (_fname, zip_path, cnt) = lib.export_pack_zip("medieval_kit", Some("modular"), None, &exp_dir).unwrap();
+        let (_fname, zip_path, cnt) = lib
+            .export_pack_zip("medieval_kit", Some("modular"), None, &exp_dir)
+            .unwrap();
         assert_eq!(cnt, 1);
         let zip_bytes = fs::read(&zip_path).unwrap();
         let lib2_dir = tmp.join("library_reimp");
@@ -2767,8 +3299,19 @@ mod tests {
         let (ids, rep) = lib.study_library_cluster(&AssetSearchQuery::default(), 4);
         assert_eq!(ids.len(), 4);
         assert_eq!(rep["paradigm"], "one_to_many_invariant_induction");
-        assert!(rep["do_not_copy_protocol"].as_str().unwrap_or("").contains("Do NOT clone"));
-        assert!(rep["variation_axes"]["distinct_tree_paths"].as_array().unwrap().len() >= 3);
+        assert!(
+            rep["do_not_copy_protocol"]
+                .as_str()
+                .unwrap_or("")
+                .contains("Do NOT clone")
+        );
+        assert!(
+            rep["variation_axes"]["distinct_tree_paths"]
+                .as_array()
+                .unwrap()
+                .len()
+                >= 3
+        );
         assert_eq!(rep["specimens"].as_array().unwrap().len(), 4);
 
         let _ = fs::remove_dir_all(&tmp);

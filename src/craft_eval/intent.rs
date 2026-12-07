@@ -1,13 +1,13 @@
 //! User-declared Intent Ledger, reference profile targets, and verifiable commitment evaluator.
 
 use super::{
-    glob_match, EaveOverhangReport, MaterialCoherenceReport, RhythmSymmetryReport,
-    RoofSilhouetteReport,
+    EaveOverhangReport, MaterialCoherenceReport, RhythmSymmetryReport, RoofSilhouetteReport,
+    glob_match,
 };
 use crate::color_gradient::{lab_to_lch, resolve_stop_lab};
 use crate::world::World;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 // ============================================================================
@@ -120,18 +120,37 @@ pub fn is_non_botanical_context(
         let c = ctx.trim().to_ascii_lowercase();
         if matches!(
             c.as_str(),
-            "arid" | "desert" | "arctic" | "snow" | "tundra" | "nether" | "end" | "industrial" | "interior" | "minimal" | "scifi" | "cyberpunk"
+            "arid"
+                | "desert"
+                | "arctic"
+                | "snow"
+                | "tundra"
+                | "nether"
+                | "end"
+                | "industrial"
+                | "interior"
+                | "minimal"
+                | "scifi"
+                | "cyberpunk"
         ) {
             return true;
         }
-        if matches!(c.as_str(), "temperate" | "garden" | "forest" | "lush" | "tropical") {
+        if matches!(
+            c.as_str(),
+            "temperate" | "garden" | "forest" | "lush" | "tropical"
+        ) {
             return false;
         }
     }
-    if matches!(dominant_register, "thematic_nether_sculk" | "thematic_end_exotic") {
+    if matches!(
+        dominant_register,
+        "thematic_nether_sculk" | "thematic_end_exotic"
+    ) {
         return true;
     }
-    let g = dom_ground_block.strip_prefix("minecraft:").unwrap_or(dom_ground_block);
+    let g = dom_ground_block
+        .strip_prefix("minecraft:")
+        .unwrap_or(dom_ground_block);
     matches!(
         g,
         "sand"
@@ -156,7 +175,6 @@ pub fn is_non_botanical_context(
     )
 }
 
-
 // ============================================================================
 // 6. INTENT LEDGER VERIFICATION & REFERENCE TARGET PROGRESS
 // ============================================================================
@@ -180,7 +198,9 @@ fn check_water_contact(world: &World, eff_bounds: [i32; 6], ground_y: i32) -> bo
         for x in (x0 - margin)..=(x1 + margin) {
             for y in (ground_y - 2)..=(ground_y + 1) {
                 let id = world.get_id(x, y, z);
-                if id != 0 && (world.palette.vis(id).is_water || world.palette.vis(id).is_waterlogged) {
+                if id != 0
+                    && (world.palette.vis(id).is_water || world.palette.vis(id).is_waterlogged)
+                {
                     water_cells += 1;
                     if water_cells >= 8 {
                         return true;
@@ -217,16 +237,24 @@ pub fn evaluate_intent_ledger(
         let ok = match exp.as_str() {
             "any" => true,
             "natural_timber_mineral" | "natural" => {
-                mat.natural_share >= 0.90 && mat.register_intrusions.is_empty() && mat.anomalous_blocks.is_empty()
+                mat.natural_share >= 0.90
+                    && mat.register_intrusions.is_empty()
+                    && mat.anomalous_blocks.is_empty()
             }
             "natural_mineral" => {
-                mat.dominant_register == "natural_mineral" && mat.register_intrusions.is_empty() && mat.anomalous_blocks.is_empty()
+                mat.dominant_register == "natural_mineral"
+                    && mat.register_intrusions.is_empty()
+                    && mat.anomalous_blocks.is_empty()
             }
             "natural_timber" => {
-                mat.dominant_register == "natural_timber" && mat.register_intrusions.is_empty() && mat.anomalous_blocks.is_empty()
+                mat.dominant_register == "natural_timber"
+                    && mat.register_intrusions.is_empty()
+                    && mat.anomalous_blocks.is_empty()
             }
             "neutral_plaster_timber" => {
-                mat.natural_share >= 0.90 && mat.register_intrusions.is_empty() && mat.anomalous_blocks.is_empty()
+                mat.natural_share >= 0.90
+                    && mat.register_intrusions.is_empty()
+                    && mat.anomalous_blocks.is_empty()
             }
             "nether_sculk" | "thematic_nether_sculk" => {
                 mat.dominant_register == "thematic_nether_sculk" && mat.anomalous_blocks.is_empty()
@@ -234,7 +262,9 @@ pub fn evaluate_intent_ledger(
             "end_exotic" | "thematic_end_exotic" => {
                 mat.dominant_register == "thematic_end_exotic" && mat.anomalous_blocks.is_empty()
             }
-            "ornate_ceramic" => mat.register_intrusions.is_empty() && mat.anomalous_blocks.is_empty(),
+            "ornate_ceramic" => {
+                mat.register_intrusions.is_empty() && mat.anomalous_blocks.is_empty()
+            }
             "synthetic_modern" => mat.anomalous_blocks.is_empty(),
             _ => mat.dominant_register == exp && mat.anomalous_blocks.is_empty(),
         };
@@ -266,7 +296,11 @@ pub fn evaluate_intent_ledger(
             if cnt == 0 {
                 continue;
             }
-            if intent.forbidden_blocks.iter().any(|pat| glob_match(pat, bn)) {
+            if intent
+                .forbidden_blocks
+                .iter()
+                .any(|pat| glob_match(pat, bn))
+            {
                 hits.push(bn.clone());
             }
         }
@@ -527,22 +561,34 @@ pub fn evaluate_intent_ledger(
         if let Some(tlr) = rp.target_lightness_range {
             let s = (1.0 - (mat.lightness_range - tlr).abs() / 45.0).clamp(0.0, 1.0);
             terms.push(s);
-            details.insert("lightness_range_err".to_string(), json!(((mat.lightness_range - tlr).abs() * 10.0).round() / 10.0));
+            details.insert(
+                "lightness_range_err".to_string(),
+                json!(((mat.lightness_range - tlr).abs() * 10.0).round() / 10.0),
+            );
         }
         if let Some(tov) = rp.target_overhang_depth {
             let s = (1.0 - (eave.mean_projection_depth - tov).abs() / 2.5).clamp(0.0, 1.0);
             terms.push(s);
-            details.insert("overhang_depth_err".to_string(), json!(((eave.mean_projection_depth - tov).abs() * 100.0).round() / 100.0));
+            details.insert(
+                "overhang_depth_err".to_string(),
+                json!(((eave.mean_projection_depth - tov).abs() * 100.0).round() / 100.0),
+            );
         }
         if let Some(tc) = rp.target_roof_concavity {
             let s = (1.0 - (roof.concavity_ratio - tc).abs() / 1.5).clamp(0.0, 1.0);
             terms.push(s);
-            details.insert("concavity_err".to_string(), json!(((roof.concavity_ratio - tc).abs() * 100.0).round() / 100.0));
+            details.insert(
+                "concavity_err".to_string(),
+                json!(((roof.concavity_ratio - tc).abs() * 100.0).round() / 100.0),
+            );
         }
         if let Some(ts) = rp.target_symmetry {
             let s = (1.0 - (rhythm.column_symmetry - ts).abs()).clamp(0.0, 1.0);
             terms.push(s);
-            details.insert("symmetry_err".to_string(), json!(((rhythm.column_symmetry - ts).abs() * 100.0).round() / 100.0));
+            details.insert(
+                "symmetry_err".to_string(),
+                json!(((rhythm.column_symmetry - ts).abs() * 100.0).round() / 100.0),
+            );
         }
         let align_score = if terms.is_empty() {
             100.0
@@ -572,4 +618,3 @@ pub fn evaluate_intent_ledger(
         defects,
     }
 }
-

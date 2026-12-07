@@ -1,9 +1,12 @@
 use super::facade::build_cga_facade;
 use super::roof::build_multi_wing_roof;
 use super::site::build_site_grounding;
-use super::{j_bool, j_f32, j_i32, j_str, put, slab_for, stair_for, terrain_ground_y, wall_for, ArchPalette, Rng64};
+use super::{
+    ArchPalette, Rng64, j_bool, j_f32, j_i32, j_str, put, slab_for, stair_for, terrain_ground_y,
+    wall_for,
+};
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashSet;
 
 // ============================================================================
@@ -41,21 +44,48 @@ impl MassWing {
             v.get("x1").and_then(|x| x.as_i64()),
             v.get("z1").and_then(|x| x.as_i64()),
         ) {
-            (a0.min(a1) as i32, b0.min(b1) as i32, a0.max(a1) as i32, b0.max(b1) as i32)
+            (
+                a0.min(a1) as i32,
+                b0.min(b1) as i32,
+                a0.max(a1) as i32,
+                b0.max(b1) as i32,
+            )
         } else {
             let cx = j_i32(v, "cx", 0);
             let cz = j_i32(v, "cz", 0);
             let w = j_i32(v, "w", j_i32(v, "width", 26)).max(6);
             let d = j_i32(v, "d", j_i32(v, "depth", 20)).max(6);
-            (cx - w / 2, cz - d / 2, cx - w / 2 + w - 1, cz - d / 2 + d - 1)
+            (
+                cx - w / 2,
+                cz - d / 2,
+                cx - w / 2 + w - 1,
+                cz - d / 2 + d - 1,
+            )
         };
         let role = j_str(v, "role", if idx == 0 { "main" } else { "wing" }).to_lowercase();
-        let floors = j_i32(v, "floors", if role == "tower" { 6 } else if role == "main" { 3 } else { 2 }).clamp(1, 16);
+        let floors = j_i32(
+            v,
+            "floors",
+            if role == "tower" {
+                6
+            } else if role == "main" {
+                3
+            } else {
+                2
+            },
+        )
+        .clamp(1, 16);
         let floor_h = j_i32(v, "floor_h", if role == "main" { 7 } else { 6 }).clamp(4, 14);
         let height = j_i32(v, "height", floors * floor_h + 5).clamp(8, 160);
         let w = x1 - x0 + 1;
         let d = z1 - z0 + 1;
-        let def_relief = if w.max(d) >= 40 { 5 } else if w.max(d) >= 22 { 4 } else { 3 };
+        let def_relief = if w.max(d) >= 40 {
+            5
+        } else if w.max(d) >= 22 {
+            4
+        } else {
+            3
+        };
         let def_profile = match def_style {
             "chinese" | "tang_song" | "japanese" => "concave_eave",
             "steampunk" | "victorian" => "mansard",
@@ -86,9 +116,26 @@ impl MassWing {
             bay_rhythm: j_str(v, "bay_rhythm", "abcba").to_lowercase(),
             roof_profile: j_str(v, "roof_profile", def_profile).to_lowercase(),
             roof_pitch_deg: j_f32(v, "roof_pitch_deg", 38.0).clamp(12.0, 68.0),
-            eave_depth: j_i32(v, "eave_depth", if def_style == "chinese" || def_style == "japanese" { 4 } else { 2 }).clamp(0, 6),
+            eave_depth: j_i32(
+                v,
+                "eave_depth",
+                if def_style == "chinese" || def_style == "japanese" {
+                    4
+                } else {
+                    2
+                },
+            )
+            .clamp(0, 6),
             ridge_axis: j_str(v, "ridge_axis", "auto").to_lowercase(),
-            corner_lift: j_f32(v, "corner_lift", if def_profile == "concave_eave" { 2.5 } else { 0.0 }),
+            corner_lift: j_f32(
+                v,
+                "corner_lift",
+                if def_profile == "concave_eave" {
+                    2.5
+                } else {
+                    0.0
+                },
+            ),
             yaw: j_f32(v, "yaw", 0.0),
         }
     }
@@ -132,7 +179,8 @@ fn stamp_rotated_wing(
                         };
                         target.palette.get_or_insert(&tr)
                     });
-                    let idx = ((y - by0) as usize * sd + (z - bz0) as usize) * sw + (x - bx0) as usize;
+                    let idx =
+                        ((y - by0) as usize * sd + (z - bz0) as usize) * sw + (x - bx0) as usize;
                     src_grid[idx] = mapped;
                 }
             }
@@ -158,7 +206,13 @@ fn stamp_rotated_wing(
     let ix1 = max_x.ceil() as i32;
     let iz0 = min_z.floor() as i32;
     let iz1 = max_z.ceil() as i32;
-    let offsets: &[[f32; 2]] = &[[0.0, 0.0], [-0.26, -0.26], [0.26, -0.26], [-0.26, 0.26], [0.26, 0.26]];
+    let offsets: &[[f32; 2]] = &[
+        [0.0, 0.0],
+        [-0.26, -0.26],
+        [0.26, -0.26],
+        [-0.26, 0.26],
+        [0.26, 0.26],
+    ];
     let mut placed = 0usize;
     let mut footprint_xz: HashSet<(i32, i32)> = HashSet::new();
     for wy in by0..=by1 {
@@ -227,14 +281,30 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
         // Sensible default multi-wing L-plan + tower composition around (cx, cz)
         let cx = j_i32(args, "cx", 0);
         let cz = j_i32(args, "cz", 0);
-        wings.push(MassWing::from_value(&json!({"id":"main_hall","cx":cx,"cz":cz,"w":38,"d":22,"floors":3,"role":"main"}), 0, def_base_y, style));
-        wings.push(MassWing::from_value(&json!({"id":"east_wing","cx":cx+16,"cz":cz+16,"w":18,"d":26,"floors":2,"role":"wing"}), 1, def_base_y, style));
+        wings.push(MassWing::from_value(
+            &json!({"id":"main_hall","cx":cx,"cz":cz,"w":38,"d":22,"floors":3,"role":"main"}),
+            0,
+            def_base_y,
+            style,
+        ));
+        wings.push(MassWing::from_value(
+            &json!({"id":"east_wing","cx":cx+16,"cz":cz+16,"w":18,"d":26,"floors":2,"role":"wing"}),
+            1,
+            def_base_y,
+            style,
+        ));
         wings.push(MassWing::from_value(&json!({"id":"bell_tower","cx":cx-18,"cz":cz-8,"w":12,"d":12,"floors":6,"role":"tower"}), 2, def_base_y, style));
     }
 
     // Separate courtyard voids from solid wings
-    let solid_wings: Vec<&MassWing> = wings.iter().filter(|w| w.role != "courtyard_void").collect();
-    let voids: Vec<&MassWing> = wings.iter().filter(|w| w.role == "courtyard_void").collect();
+    let solid_wings: Vec<&MassWing> = wings
+        .iter()
+        .filter(|w| w.role != "courtyard_void")
+        .collect();
+    let voids: Vec<&MassWing> = wings
+        .iter()
+        .filter(|w| w.role == "courtyard_void")
+        .collect();
 
     if phase == "greybox" || phase == "massing" {
         // Ultra-clean architectural Greybox Massing (colour-coded by structural role!)
@@ -251,7 +321,12 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
                 let blk = if y < w.base_y + base_h { b_blk } else { s_blk };
                 for z in w.z0..=w.z1 {
                     for x in w.x0..=w.x1 {
-                        let shell = x == w.x0 || x == w.x1 || z == w.z0 || z == w.z1 || y == w.base_y || y == shaft_top - 1;
+                        let shell = x == w.x0
+                            || x == w.x1
+                            || z == w.z0
+                            || z == w.z1
+                            || y == w.base_y
+                            || y == shaft_top - 1;
                         if shell {
                             put(world, x, y, z, blk);
                         } else {
@@ -261,12 +336,21 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
                 }
             }
             // Stepped roof silhouette prism
-            let roof_h = if w.role == "tower" { 14 } else { ((w.x1 - w.x0 + 1).min(w.z1 - w.z0 + 1) / 3).clamp(4, 16) };
+            let roof_h = if w.role == "tower" {
+                14
+            } else {
+                ((w.x1 - w.x0 + 1).min(w.z1 - w.z0 + 1) / 3).clamp(4, 16)
+            };
             for ry in 0..roof_h {
                 let inset = (ry * ((w.x1 - w.x0).min(w.z1 - w.z0) / 2)) / roof_h.max(1);
                 for z in (w.z0 + inset)..=(w.z1 - inset) {
                     for x in (w.x0 + inset)..=(w.x1 - inset) {
-                        if x == w.x0 + inset || x == w.x1 - inset || z == w.z0 + inset || z == w.z1 - inset || ry == roof_h - 1 {
+                        if x == w.x0 + inset
+                            || x == w.x1 - inset
+                            || z == w.z0 + inset
+                            || z == w.z1 - inset
+                            || ry == roof_h - 1
+                        {
                             put(world, x, shaft_top + ry, z, r_blk);
                         }
                     }
@@ -327,11 +411,25 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
         if w.role == "bridge" {
             // Arched sky-bridge deck, vaulted underside & parapets
             let along_x = (w.x1 - w.x0) >= (w.z1 - w.z0);
-            let span = if along_x { w.x1 - w.x0 + 1 } else { w.z1 - w.z0 + 1 };
+            let span = if along_x {
+                w.x1 - w.x0 + 1
+            } else {
+                w.z1 - w.z0 + 1
+            };
             for z in w.z0..=w.z1 {
                 for x in w.x0..=w.x1 {
-                    let edge = if along_x { z == w.z0 || z == w.z1 } else { x == w.x0 || x == w.x1 };
-                    put(dst, x, w.base_y, z, if edge { &pal.trim } else { &pal.floor });
+                    let edge = if along_x {
+                        z == w.z0 || z == w.z1
+                    } else {
+                        x == w.x0 || x == w.x1
+                    };
+                    put(
+                        dst,
+                        x,
+                        w.base_y,
+                        z,
+                        if edge { &pal.trim } else { &pal.floor },
+                    );
                     if edge {
                         put(dst, x, w.base_y + 1, z, &wall_for(&pal.trim));
                         let u = if along_x { x - w.x0 } else { z - w.z0 };
@@ -344,7 +442,17 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
                     let t = ((u as f32 / (span.max(1) as f32)) * 2.0 - 1.0).abs();
                     let arch_drop = (t * t * 5.0).round() as i32;
                     for d_y in 1..=arch_drop {
-                        put(dst, x, w.base_y - d_y, z, if edge { &pal.dark_stone } else { &pal.base_stone });
+                        put(
+                            dst,
+                            x,
+                            w.base_y - d_y,
+                            z,
+                            if edge {
+                                &pal.dark_stone
+                            } else {
+                                &pal.base_stone
+                            },
+                        );
                     }
                 }
             }
@@ -389,7 +497,12 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
         let st_cx = (ix0 + ix1) / 2;
         let st_cz = (iz0 + iz1) / 2;
         if ix1 - ix0 >= 4 && iz1 - iz0 >= 4 {
-            let dirs = [(1, 0, "south"), (0, 1, "west"), (-1, 0, "north"), (0, -1, "east")];
+            let dirs = [
+                (1, 0, "south"),
+                (0, 1, "west"),
+                (-1, 0, "north"),
+                (0, -1, "east"),
+            ];
             for step_y in 1..(w.height - 4) {
                 let wy = w.base_y + step_y;
                 put(dst, st_cx, wy, st_cz, &pal.pillar);
@@ -399,16 +512,34 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
                         put(dst, st_cx + dx, wy + hy, st_cz + dz, "air");
                     }
                 }
-                put(dst, st_cx + dx, wy, st_cz + dz, &stair_for(&pal.trim, sf, "bottom"));
+                put(
+                    dst,
+                    st_cx + dx,
+                    wy,
+                    st_cz + dz,
+                    &stair_for(&pal.trim, sf, "bottom"),
+                );
             }
         }
 
         // 2. Build all 4 Meso CGA Facades on each solid wing!
         let faces = [
-            ("south", json!({"x0": w.x0, "x1": w.x1, "z0": w.z1, "facing": "south"})),
-            ("north", json!({"x0": w.x0, "x1": w.x1, "z0": w.z0, "facing": "north"})),
-            ("east",  json!({"z0": w.z0, "z1": w.z1, "x0": w.x1, "facing": "east"})),
-            ("west",  json!({"z0": w.z0, "z1": w.z1, "x0": w.x0, "facing": "west"})),
+            (
+                "south",
+                json!({"x0": w.x0, "x1": w.x1, "z0": w.z1, "facing": "south"}),
+            ),
+            (
+                "north",
+                json!({"x0": w.x0, "x1": w.x1, "z0": w.z0, "facing": "north"}),
+            ),
+            (
+                "east",
+                json!({"z0": w.z0, "z1": w.z1, "x0": w.x1, "facing": "east"}),
+            ),
+            (
+                "west",
+                json!({"z0": w.z0, "z1": w.z1, "x0": w.x0, "facing": "west"}),
+            ),
         ];
         for (_fname, fbase) in faces {
             let mut fa = fbase;
@@ -432,9 +563,7 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
         let collar_y = w.base_y + w.height - 1;
         for z in w.z0..=w.z1 {
             for x in w.x0..=w.x1 {
-                if (x < ix0 || x > ix1 || z < iz0 || z > iz1)
-                    && dst.get_id(x, collar_y, z) == 0
-                {
+                if (x < ix0 || x > ix1 || z < iz0 || z > iz1) && dst.get_id(x, collar_y, z) == 0 {
                     put(dst, x, collar_y, z, &pal.cornice);
                 }
             }
@@ -451,7 +580,13 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
             for z in w.z0..=w.z1 {
                 for x in w.x0..=w.x1 {
                     let on_edge = x == w.x0 || x == w.x1 || z == w.z0 || z == w.z1;
-                    put(dst, x, eave_y, z, if on_edge { &pal.trim } else { &pal.soffit });
+                    put(
+                        dst,
+                        x,
+                        eave_y,
+                        z,
+                        if on_edge { &pal.trim } else { &pal.soffit },
+                    );
                 }
             }
             let spire_h = (r_max * 2.8).round() as i32;
@@ -459,22 +594,42 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
                 let t = sy as f32 / (spire_h.max(1) as f32);
                 let t_next = ((sy + 1).min(spire_h) as f32) / (spire_h.max(1) as f32);
                 let r_cur = r_max * (1.0 - t).powf(1.25);
-                let r_next = if sy == spire_h { 0.0 } else { r_max * (1.0 - t_next).powf(1.25) };
-                let inner_r = if sy == spire_h { 0.0 } else { (r_cur - 1.4).min(r_next - 0.5).max(0.0) };
+                let r_next = if sy == spire_h {
+                    0.0
+                } else {
+                    r_max * (1.0 - t_next).powf(1.25)
+                };
+                let inner_r = if sy == spire_h {
+                    0.0
+                } else {
+                    (r_cur - 1.4).min(r_next - 0.5).max(0.0)
+                };
                 let ri = (r_cur + 0.35).ceil() as i32;
                 for dz in -ri..=ri {
                     for dx in -ri..=ri {
                         let dist = (dx as f32).hypot(dz as f32);
                         if dist <= r_cur + 0.35 && dist >= inner_r {
                             let is_rib = dx == 0 || dz == 0 || dx.abs() == dz.abs();
-                            put(dst, cx + dx, eave_y + sy, cz + dz, if is_rib { &pal.ridge } else { &pal.roof });
+                            put(
+                                dst,
+                                cx + dx,
+                                eave_y + sy,
+                                cz + dz,
+                                if is_rib { &pal.ridge } else { &pal.roof },
+                            );
                         }
                     }
                 }
             }
             // Finial needle
             for fy in 1..=5 {
-                put(dst, cx, eave_y + spire_h + fy, cz, if fy <= 2 { &pal.ridge } else { "lightning_rod" });
+                put(
+                    dst,
+                    cx,
+                    eave_y + spire_h + fy,
+                    cz,
+                    if fy <= 2 { &pal.ridge } else { "lightning_rod" },
+                );
             }
         }
         g_rep
@@ -505,7 +660,14 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
             }
             let wcx = (w.x0 + w.x1) as f32 * 0.5;
             let wcz = (w.z0 + w.z1) as f32 * 0.5;
-            let _ = stamp_rotated_wing(&scratch, world, (wcx, w.base_y, wcz), w.yaw, &pal.base_stone, auto_ground && w.role != "bridge");
+            let _ = stamp_rotated_wing(
+                &scratch,
+                world,
+                (wcx, w.base_y, wcz),
+                w.yaw,
+                &pal.base_stone,
+                auto_ground && w.role != "bridge",
+            );
             rotated_wings_count += 1;
             continue;
         }
@@ -593,7 +755,13 @@ pub fn build_macro_massing(world: &mut World, args: &Value) -> Value {
                     put(world, x, v.base_y + 1, z, &slab_for(&pal.trim, "bottom"));
                 } else {
                     let pat = ((x + z) & 1) == 0;
-                    put(world, x, v.base_y, z, if pat { &pal.floor } else { &pal.base_stone });
+                    put(
+                        world,
+                        x,
+                        v.base_y,
+                        z,
+                        if pat { &pal.floor } else { &pal.base_stone },
+                    );
                 }
             }
         }
@@ -629,11 +797,12 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
 
     let parse_range = |key: &str, d0: i32, d1: i32| -> (i32, i32) {
         if let Some(arr) = args.get(key).and_then(|v| v.as_array())
-            && arr.len() >= 2 {
-                let a = arr[0].as_i64().unwrap_or(d0 as i64) as i32;
-                let b = arr[1].as_i64().unwrap_or(d1 as i64) as i32;
-                return (a.min(b), a.max(b));
-            }
+            && arr.len() >= 2
+        {
+            let a = arr[0].as_i64().unwrap_or(d0 as i64) as i32;
+            let b = arr[1].as_i64().unwrap_or(d1 as i64) as i32;
+            return (a.min(b), a.max(b));
+        }
         (d0, d1)
     };
     let (pw_min, pw_max) = parse_range("parcel_width_range", 7, 13);
@@ -648,11 +817,12 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
     if let Some(arr) = args.get("road_points").and_then(|v| v.as_array()) {
         for p in arr {
             if let Some(pa) = p.as_array()
-                && pa.len() >= 2 {
-                    let x = pa[0].as_f64().unwrap_or(0.0) as f32;
-                    let z = pa[1].as_f64().unwrap_or(0.0) as f32;
-                    pts.push((x, z));
-                }
+                && pa.len() >= 2
+            {
+                let x = pa[0].as_f64().unwrap_or(0.0) as f32;
+                let z = pa[1].as_f64().unwrap_or(0.0) as f32;
+                pts.push((x, z));
+            }
         }
     }
     if pts.len() < 2 {
@@ -694,22 +864,81 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
 
     // Style-specific roof & wall variant palettes for natural organic district variety
     let roof_variants: &[&str] = match style {
-        "tang_song" | "chinese" => &["deepslate_tiles", "dark_prismarine", "polished_deepslate", "gray_terracotta"],
-        "japanese_machiya" | "japanese" => &["deepslate_tiles", "deepslate_bricks", "blackstone", "oxidized_cut_copper"],
-        "victorian_mansard" | "steampunk" => &["oxidized_cut_copper", "weathered_cut_copper", "deepslate_tiles", "tuff_bricks"],
-        "desert_adobe" | "desert" => &["smooth_sandstone", "cut_sandstone", "terracotta", "mud_bricks"],
-        "cyberpunk_kowloon" | "cyberpunk" => &["deepslate_tiles", "gray_concrete", "cyan_terracotta", "polished_blackstone"],
-        "modern_coastal" | "modern" => &["white_concrete", "smooth_stone", "smooth_quartz", "light_gray_concrete"],
-        _ => &["spruce_planks", "deepslate_tiles", "terracotta", "bricks", "dark_oak_planks"],
+        "tang_song" | "chinese" => &[
+            "deepslate_tiles",
+            "dark_prismarine",
+            "polished_deepslate",
+            "gray_terracotta",
+        ],
+        "japanese_machiya" | "japanese" => &[
+            "deepslate_tiles",
+            "deepslate_bricks",
+            "blackstone",
+            "oxidized_cut_copper",
+        ],
+        "victorian_mansard" | "steampunk" => &[
+            "oxidized_cut_copper",
+            "weathered_cut_copper",
+            "deepslate_tiles",
+            "tuff_bricks",
+        ],
+        "desert_adobe" | "desert" => &[
+            "smooth_sandstone",
+            "cut_sandstone",
+            "terracotta",
+            "mud_bricks",
+        ],
+        "cyberpunk_kowloon" | "cyberpunk" => &[
+            "deepslate_tiles",
+            "gray_concrete",
+            "cyan_terracotta",
+            "polished_blackstone",
+        ],
+        "modern_coastal" | "modern" => &[
+            "white_concrete",
+            "smooth_stone",
+            "smooth_quartz",
+            "light_gray_concrete",
+        ],
+        _ => &[
+            "spruce_planks",
+            "deepslate_tiles",
+            "terracotta",
+            "bricks",
+            "dark_oak_planks",
+        ],
     };
     let wall_variants: &[&str] = match style {
         "tang_song" | "chinese" => &["white_concrete", "calcite", "diorite", "red_terracotta"],
-        "japanese_machiya" | "japanese" => &["calcite", "spruce_planks", "diorite", "stripped_spruce_log"],
+        "japanese_machiya" | "japanese" => {
+            &["calcite", "spruce_planks", "diorite", "stripped_spruce_log"]
+        }
         "victorian_mansard" | "steampunk" => &["bricks", "mud_bricks", "tuff_bricks", "terracotta"],
-        "desert_adobe" | "desert" => &["smooth_sandstone", "mud_bricks", "sandstone", "white_terracotta"],
-        "cyberpunk_kowloon" | "cyberpunk" => &["gray_concrete", "light_gray_concrete", "cyan_terracotta", "tuff_bricks"],
-        "modern_coastal" | "modern" => &["white_concrete", "calcite", "smooth_stone", "stripped_jungle_log"],
-        _ => &["calcite", "white_terracotta", "stripped_birch_log", "light_gray_terracotta", "smooth_sandstone"],
+        "desert_adobe" | "desert" => &[
+            "smooth_sandstone",
+            "mud_bricks",
+            "sandstone",
+            "white_terracotta",
+        ],
+        "cyberpunk_kowloon" | "cyberpunk" => &[
+            "gray_concrete",
+            "light_gray_concrete",
+            "cyan_terracotta",
+            "tuff_bricks",
+        ],
+        "modern_coastal" | "modern" => &[
+            "white_concrete",
+            "calcite",
+            "smooth_stone",
+            "stripped_jungle_log",
+        ],
+        _ => &[
+            "calcite",
+            "white_terracotta",
+            "stripped_birch_log",
+            "light_gray_terracotta",
+            "smooth_sandstone",
+        ],
     };
 
     // 1. Pave curved street following real terrain with curb edging & spaced lamps
@@ -725,21 +954,22 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                 let wz = (rz + nz * off).round() as i32;
                 if paved_xz.insert((wx, wz))
                     && let Some((gy, wat)) = terrain_ground_y(world, wx, wz, None)
-                        && !wat {
-                            let is_curb = off.abs() >= half_rw - 0.65;
-                            let mat = if is_curb {
-                                &base_pal.trim
-                            } else if ((wx * 7 + wz * 13) & 3) == 0 {
-                                &base_pal.dark_stone
-                            } else {
-                                &base_pal.base_stone
-                            };
-                            put(world, wx, gy, wz, mat);
-                            // Clear 5 blocks air above street
-                            for ay in 1..=5 {
-                                put(world, wx, gy + ay, wz, "air");
-                            }
-                        }
+                    && !wat
+                {
+                    let is_curb = off.abs() >= half_rw - 0.65;
+                    let mat = if is_curb {
+                        &base_pal.trim
+                    } else if ((wx * 7 + wz * 13) & 3) == 0 {
+                        &base_pal.dark_stone
+                    } else {
+                        &base_pal.base_stone
+                    };
+                    put(world, wx, gy, wz, mat);
+                    // Clear 5 blocks air above street
+                    for ay in 1..=5 {
+                        put(world, wx, gy + ay, wz, "air");
+                    }
+                }
                 off += 0.5;
             }
             // Streetlamp along alternate curbs every 13 blocks
@@ -767,7 +997,10 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
     let mut parcels_built = 0usize;
     let mut alleys_carved = 0usize;
     let mut parcel_records: Vec<Value> = Vec::new();
-    let has_jetty = matches!(style, "medieval_timber" | "gothic" | "tang_song" | "japanese_machiya" | "victorian_mansard");
+    let has_jetty = matches!(
+        style,
+        "medieval_timber" | "gothic" | "tang_song" | "japanese_machiya" | "victorian_mansard"
+    );
 
     for side_sign in sides {
         let mut s_idx: usize = 2;
@@ -780,7 +1013,9 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                 continue;
             }
 
-            let pw = rng.range_i32(pw_min, pw_max).min((road_len - 2 - s_idx) as i32);
+            let pw = rng
+                .range_i32(pw_min, pw_max)
+                .min((road_len - 2 - s_idx) as i32);
             if pw < 5 {
                 break;
             }
@@ -830,14 +1065,23 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
             // Street-side curb height sets ground floor naturally (no giant floating plinth!)
             let curb_x = (rx + nx * front_off).round() as i32;
             let curb_z = (rz + nz * front_off).round() as i32;
-            let curb_y = terrain_ground_y(world, curb_x, curb_z, None).map(|t| t.0).unwrap_or(max_gy);
+            let curb_y = terrain_ground_y(world, curb_x, curb_z, None)
+                .map(|t| t.0)
+                .unwrap_or(max_gy);
             let base_y = (curb_y + 1).max(min_gy + 1);
 
             let roof_mat = roof_variants[(rng.next_u64() as usize) % roof_variants.len()];
             let wall_mat = wall_variants[(rng.next_u64() as usize) % wall_variants.len()];
-            let awning_mat = if (parcels_built & 1) == 0 { &base_pal.awning_a } else { &base_pal.awning_b };
+            let awning_mat = if (parcels_built & 1) == 0 {
+                &base_pal.awning_a
+            } else {
+                &base_pal.awning_b
+            };
             let gable_faces_street = (rng.next_u64() & 1) == 0;
-            let roof_h = if matches!(style, "desert_adobe" | "modern_coastal" | "cyberpunk_kowloon") {
+            let roof_h = if matches!(
+                style,
+                "desert_adobe" | "modern_coastal" | "cyberpunk_kowloon"
+            ) {
                 2
             } else {
                 (pw.min(pd) / 2 + 1).clamp(3, 7)
@@ -860,9 +1104,11 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
 
                     let in_base_u = lu >= -0.05 && lu <= pw as f32 + 0.05;
                     let in_base_v = lv >= -0.05 && lv <= pd as f32 + 0.05;
-                    let in_jetty_v = lv >= (if has_jetty { -1.05 } else { -0.05 }) && lv <= pd as f32 + 0.05;
+                    let in_jetty_v =
+                        lv >= (if has_jetty { -1.05 } else { -0.05 }) && lv <= pd as f32 + 0.05;
                     let in_roof_u = lu >= -0.6 && lu <= pw as f32 + 0.6;
-                    let in_roof_v = lv >= (if has_jetty { -1.6 } else { -0.6 }) && lv <= pd as f32 + 0.6;
+                    let in_roof_v =
+                        lv >= (if has_jetty { -1.6 } else { -0.6 }) && lv <= pd as f32 + 0.6;
 
                     if !in_roof_u || !in_roof_v {
                         continue;
@@ -870,13 +1116,32 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
 
                     // Grounding below base_y down to real ground (open arched cellar on steep drop!)
                     if in_base_u && in_base_v {
-                        let gy = terrain_ground_y(world, wx, wz, Some(base_y)).map(|t| t.0).unwrap_or(min_gy);
-                        let on_edge = lu <= 0.6 || lu >= pw as f32 - 0.6 || lv <= 0.6 || lv >= pd as f32 - 0.6;
+                        let gy = terrain_ground_y(world, wx, wz, Some(base_y))
+                            .map(|t| t.0)
+                            .unwrap_or(min_gy);
+                        let on_edge = lu <= 0.6
+                            || lu >= pw as f32 - 0.6
+                            || lv <= 0.6
+                            || lv >= pd as f32 - 0.6;
                         for y in gy..base_y {
                             let drop_h = base_y - y;
-                            let is_open_arch = !on_edge || (drop_h <= 3 && (base_y - gy) >= 5 && (lu - u_half).abs() < u_half * 0.45 && lv >= pd as f32 - 0.7);
+                            let is_open_arch = !on_edge
+                                || (drop_h <= 3
+                                    && (base_y - gy) >= 5
+                                    && (lu - u_half).abs() < u_half * 0.45
+                                    && lv >= pd as f32 - 0.7);
                             if !is_open_arch {
-                                put(world, wx, y, wz, if on_edge { &base_pal.dark_stone } else { &base_pal.base_stone });
+                                put(
+                                    world,
+                                    wx,
+                                    y,
+                                    wz,
+                                    if on_edge {
+                                        &base_pal.dark_stone
+                                    } else {
+                                        &base_pal.base_stone
+                                    },
+                                );
                             }
                         }
                         put(world, wx, base_y, wz, &base_pal.floor);
@@ -891,7 +1156,17 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                                 // Ground floor shop awning overhanging street at vy == floor_h!
                                 if vy == floor_h && in_base_u && (-1.2..0.0).contains(&lv) {
                                     let stripe = (lu.floor() as i32) & 1 == 0;
-                                    put(world, wx, wy, wz, if stripe { awning_mat } else { &base_pal.awning_b });
+                                    put(
+                                        world,
+                                        wx,
+                                        wy,
+                                        wz,
+                                        if stripe {
+                                            awning_mat
+                                        } else {
+                                            &base_pal.awning_b
+                                        },
+                                    );
                                 }
                                 continue;
                             }
@@ -899,7 +1174,13 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                                 continue;
                             }
 
-                            let v_front = if is_ground { 0.0 } else if has_jetty { -1.0 } else { 0.0 };
+                            let v_front = if is_ground {
+                                0.0
+                            } else if has_jetty {
+                                -1.0
+                            } else {
+                                0.0
+                            };
                             let on_front = (lv - v_front).abs() <= 0.65;
                             let on_rear = (lv - pd as f32).abs() <= 0.65;
                             let on_side = lu <= 0.65 || lu >= pw as f32 - 0.65;
@@ -917,7 +1198,8 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                             }
 
                             // Street front doorway & shop window on ground floor; framed upper windows!
-                            let in_door = is_ground && on_front && (lu - u_half).abs() <= 0.85 && vy <= 3;
+                            let in_door =
+                                is_ground && on_front && (lu - u_half).abs() <= 0.85 && vy <= 3;
                             let local_fy = (vy - 1) % floor_h;
                             let win_u_slot = ((lu - 1.5).floor() as i32).rem_euclid(3) == 1;
                             let in_window = !is_corner
@@ -929,9 +1211,25 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                                 && lu < pw as f32 - 1.2;
 
                             if in_door {
-                                put(world, wx, wy, wz, if vy == 3 { &base_pal.trim } else { "air" });
+                                put(
+                                    world,
+                                    wx,
+                                    wy,
+                                    wz,
+                                    if vy == 3 { &base_pal.trim } else { "air" },
+                                );
                             } else if is_corner || is_floor_beam {
-                                put(world, wx, wy, wz, if is_ground { &base_pal.base_stone } else { &base_pal.wood });
+                                put(
+                                    world,
+                                    wx,
+                                    wy,
+                                    wz,
+                                    if is_ground {
+                                        &base_pal.base_stone
+                                    } else {
+                                        &base_pal.wood
+                                    },
+                                );
                             } else if in_window {
                                 put(world, wx, wy, wz, &base_pal.glass);
                             } else if is_ground {
@@ -942,15 +1240,28 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                         } else {
                             // Roof volume above wall_h
                             let ry = (vy - wall_h) as f32;
-                            if matches!(style, "desert_adobe" | "modern_coastal" | "cyberpunk_kowloon") {
+                            if matches!(
+                                style,
+                                "desert_adobe" | "modern_coastal" | "cyberpunk_kowloon"
+                            ) {
                                 // Flat roof with crenellated parapet & rooftop accent (badgir / pergola / HVAC)
                                 if ry <= 1.0 && in_base_u && in_jetty_v {
-                                    let on_edge = lu <= 0.7 || lu >= pw as f32 - 0.7 || lv <= 0.7 || lv >= pd as f32 - 0.7;
+                                    let on_edge = lu <= 0.7
+                                        || lu >= pw as f32 - 0.7
+                                        || lv <= 0.7
+                                        || lv >= pd as f32 - 0.7;
                                     if on_edge {
                                         put(world, wx, wy, wz, &base_pal.trim);
                                     }
-                                } else if ry <= 2.0 && style == "desert_adobe" && in_base_u && in_base_v {
-                                    let on_edge = lu <= 0.7 || lu >= pw as f32 - 0.7 || lv <= 0.7 || lv >= pd as f32 - 0.7;
+                                } else if ry <= 2.0
+                                    && style == "desert_adobe"
+                                    && in_base_u
+                                    && in_base_v
+                                {
+                                    let on_edge = lu <= 0.7
+                                        || lu >= pw as f32 - 0.7
+                                        || lv <= 0.7
+                                        || lv >= pd as f32 - 0.7;
                                     if on_edge && (((lu + lv).floor() as i32) & 1 == 0) {
                                         put(world, wx, wy, wz, &slab_for(&base_pal.trim, "bottom"));
                                     }
@@ -960,21 +1271,32 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                                 let (dist_ridge, half_span) = if gable_faces_street {
                                     ((lu - u_half).abs(), u_half + 0.6)
                                 } else {
-                                    ((lv - v_half).abs(), v_half + (if has_jetty { 1.6 } else { 0.6 }))
+                                    (
+                                        (lv - v_half).abs(),
+                                        v_half + (if has_jetty { 1.6 } else { 0.6 }),
+                                    )
                                 };
                                 let s = (dist_ridge / half_span.max(1.0)).clamp(0.0, 1.0);
-                                let target_ry = if matches!(style, "tang_song" | "japanese_machiya") {
+                                let target_ry = if matches!(style, "tang_song" | "japanese_machiya")
+                                {
                                     roof_h as f32 * (1.0 - s).powf(1.45)
                                 } else {
                                     roof_h as f32 * (1.0 - s)
                                 };
                                 if (ry - target_ry).abs() <= 0.75 {
                                     let is_ridge = dist_ridge <= 0.75;
-                                    put(world, wx, wy, wz, if is_ridge { &base_pal.ridge } else { roof_mat });
+                                    put(
+                                        world,
+                                        wx,
+                                        wy,
+                                        wz,
+                                        if is_ridge { &base_pal.ridge } else { roof_mat },
+                                    );
                                 } else if ry < target_ry && in_base_u && in_jetty_v {
                                     // Gable triangle wall closure at exposed ends
                                     let on_gable = if gable_faces_street {
-                                        (lv - (if has_jetty { -1.0 } else { 0.0 })).abs() <= 0.65 || (lv - pd as f32).abs() <= 0.65
+                                        (lv - (if has_jetty { -1.0 } else { 0.0 })).abs() <= 0.65
+                                            || (lv - pd as f32).abs() <= 0.65
                                     } else {
                                         lu <= 0.65 || lu >= pw as f32 - 0.65
                                     };
@@ -1015,7 +1337,9 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
         let (ex, ez, tx, tz) = *samples.last().unwrap();
         let node_cx = (ex + tx * 8.0).round() as i32;
         let node_cz = (ez + tz * 8.0).round() as i32;
-        let node_y = terrain_ground_y(world, node_cx, node_cz, None).map(|t| t.0).unwrap_or(64);
+        let node_y = terrain_ground_y(world, node_cx, node_cz, None)
+            .map(|t| t.0)
+            .unwrap_or(64);
         let pr = 7i32;
         for dz in -pr..=pr {
             for dx in -pr..=pr {
@@ -1023,7 +1347,17 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
                 if d2 <= pr * pr {
                     let px = node_cx + dx;
                     let pz = node_cz + dz;
-                    put(world, px, node_y, pz, if d2 <= 9 { &base_pal.trim } else { &base_pal.floor });
+                    put(
+                        world,
+                        px,
+                        node_y,
+                        pz,
+                        if d2 <= 9 {
+                            &base_pal.trim
+                        } else {
+                            &base_pal.floor
+                        },
+                    );
                     for cy in 1..=14 {
                         put(world, px, node_y + cy, pz, "air");
                     }
@@ -1037,13 +1371,35 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
         // Focal Landmark Obelisk / Clock-Pillar anchoring the Node Plaza
         for dz in -1..=1 {
             for dx in -1..=1 {
-                put(world, node_cx + dx, node_y + 1, node_cz + dz, &base_pal.dark_stone);
-                put(world, node_cx + dx, node_y + 2, node_cz + dz, &base_pal.base_stone);
+                put(
+                    world,
+                    node_cx + dx,
+                    node_y + 1,
+                    node_cz + dz,
+                    &base_pal.dark_stone,
+                );
+                put(
+                    world,
+                    node_cx + dx,
+                    node_y + 2,
+                    node_cz + dz,
+                    &base_pal.base_stone,
+                );
             }
         }
         let trim_wall = wall_for(&base_pal.trim);
         for ly in 3..=15 {
-            put(world, node_cx, node_y + ly, node_cz, if ly <= 9 { &base_pal.pillar } else { &trim_wall });
+            put(
+                world,
+                node_cx,
+                node_y + ly,
+                node_cz,
+                if ly <= 9 {
+                    &base_pal.pillar
+                } else {
+                    &trim_wall
+                },
+            );
         }
         put(world, node_cx, node_y + 16, node_cz, &base_pal.ridge);
         put(world, node_cx, node_y + 17, node_cz, "lightning_rod");
@@ -1068,4 +1424,3 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
         "sample_parcels": parcel_records.into_iter().take(12).collect::<Vec<_>>()
     })
 }
-

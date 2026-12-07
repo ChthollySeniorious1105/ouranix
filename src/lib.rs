@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ouranix Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 #![recursion_limit = "512"]
 
 pub mod affordance;

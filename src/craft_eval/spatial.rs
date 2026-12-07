@@ -1,9 +1,9 @@
 //! Interior spatial walkability, headroom, daylight, and exterior-to-interior reachability evaluator.
 
-use super::{is_arch_voxel, IntentLedger};
+use super::{IntentLedger, is_arch_voxel};
 use crate::palette::BlockShape;
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 // ============================================================================
@@ -119,14 +119,18 @@ pub fn evaluate_spatial_interior(
         while x <= x1 {
             for y in (wall_y0 + 2..=y1).rev() {
                 let id = world.get_id(x, y, z);
-                if is_arch_voxel(world, x, y, z, id, ground_y) && !is_walkable_passable(world, x, y, z) {
+                if is_arch_voxel(world, x, y, z, id, ground_y)
+                    && !is_walkable_passable(world, x, y, z)
+                {
                     roof_top.insert((x, z), y);
                     break;
                 }
             }
             for y in wall_y0..=lower_wall_y1 {
                 let id = world.get_id(x, y, z);
-                if is_arch_voxel(world, x, y, z, id, ground_y) && !is_walkable_passable(world, x, y, z) {
+                if is_arch_voxel(world, x, y, z, id, ground_y)
+                    && !is_walkable_passable(world, x, y, z)
+                {
                     has_wall_mass.insert((x, z));
                     break;
                 }
@@ -391,4 +395,3 @@ pub fn evaluate_spatial_interior(
         defects,
     }
 }
-

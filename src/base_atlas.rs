@@ -40,7 +40,8 @@ fn procedural_cache_lock() -> &'static RwLock<ProceduralCacheMap> {
 /// Deterministic 128-bit content hash (dual independent FNV-1a / Murmur-mixed lanes) for cache keying.
 fn hash_bytes_128(data: &[u8]) -> (u64, u64) {
     let mut h1: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut h2: u64 = 0x8422_2325_cbf2_9ce4 ^ (data.len() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut h2: u64 =
+        0x8422_2325_cbf2_9ce4 ^ (data.len() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     for (i, &b) in data.iter().enumerate() {
         h1 ^= b as u64;
         h1 = h1.wrapping_mul(0x0000_0100_0000_01b3);
@@ -97,21 +98,23 @@ struct Sha256 {
 
 impl Sha256 {
     const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
     ];
 
     fn new() -> Self {
         Self {
             h: [
-                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+                0x5be0cd19,
             ],
             buf: [0u8; 64],
             buf_len: 0,
@@ -354,7 +357,10 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
         || blk.contains("gate")
         || blk.contains("sign");
     let is_bookshelf = blk.contains("bookshelf") && h.role == FaceRole::Side;
-    let is_log = blk.contains("_log") || blk.contains("_stem") || blk.contains("_wood") || blk.contains("hyphae");
+    let is_log = blk.contains("_log")
+        || blk.contains("_stem")
+        || blk.contains("_wood")
+        || blk.contains("hyphae");
     let is_metal = blk.contains("copper")
         || blk.contains("iron_block")
         || blk.contains("gold_block")
@@ -411,7 +417,8 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                     (h.rgb, 78u8)
                 }
             } else if is_bars_or_chain {
-                let frame = x == 1 || x == 14 || y == 1 || y == 14 || x == 7 || x == 8 || y == 7 || y == 8;
+                let frame =
+                    x == 1 || x == 14 || y == 1 || y == 14 || x == 7 || x == 8 || y == 7 || y == 8;
                 if frame {
                     (scale_rgb(h.rgb, 0.88 + n * 0.24), 255u8)
                 } else {
@@ -420,7 +427,9 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
             } else if is_flower_or_plant {
                 let dx = (x as i32 - 8).abs();
                 let stem = dx <= 1 && y >= 6;
-                let crown = (2..=9).contains(&y) && (dx * dx + (y as i32 - 6) * (y as i32 - 6)) <= 20 && n > 0.22;
+                let crown = (2..=9).contains(&y)
+                    && (dx * dx + (y as i32 - 6) * (y as i32 - 6)) <= 20
+                    && n > 0.22;
                 if stem || crown {
                     (scale_rgb(h.rgb, 0.86 + n * 0.26), 255u8)
                 } else {
@@ -465,8 +474,15 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                     }
                 } else {
                     let brick_id = row * 4 + ((x + shift) / 8);
-                    let bevel_hi = if y % 4 == 1 { 0.11 } else if y % 4 == 3 { -0.08 } else { 0.0 };
-                    let shade = 0.96 + ((hash_u32(seed ^ brick_id) & 255) as f32 / 255.0) * 0.20 + bevel_hi;
+                    let bevel_hi = if y % 4 == 1 {
+                        0.11
+                    } else if y % 4 == 3 {
+                        -0.08
+                    } else {
+                        0.0
+                    };
+                    let shade =
+                        0.96 + ((hash_u32(seed ^ brick_id) & 255) as f32 / 255.0) * 0.20 + bevel_hi;
                     let base = if is_red_brick {
                         blend_rgb(h.rgb, [164, 78, 60], 0.24)
                     } else {
@@ -481,8 +497,17 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                 if seam_h || x == joint_x {
                     (scale_rgb(h.rgb, 0.72), 255u8)
                 } else {
-                    let bevel_hi = if y % 4 == 1 { 0.10 } else if y % 4 == 3 { -0.06 } else { 0.0 };
-                    let grain = 0.98 + hash_pixel(seed ^ plank_row, x / 3, y) * 0.18 + (n - 0.5) * 0.08 + bevel_hi;
+                    let bevel_hi = if y % 4 == 1 {
+                        0.10
+                    } else if y % 4 == 3 {
+                        -0.06
+                    } else {
+                        0.0
+                    };
+                    let grain = 0.98
+                        + hash_pixel(seed ^ plank_row, x / 3, y) * 0.18
+                        + (n - 0.5) * 0.08
+                        + bevel_hi;
                     (scale_rgb(h.rgb, grain), 255u8)
                 }
             } else if is_prismarine {
@@ -507,7 +532,11 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                     if outer_bark {
                         (scale_rgb(h.rgb, 0.76 + n * 0.12), 255u8)
                     } else {
-                        let band = if (ring as u32).is_multiple_of(2) { 1.14 } else { 0.96 };
+                        let band = if (ring as u32).is_multiple_of(2) {
+                            1.14
+                        } else {
+                            0.96
+                        };
                         (scale_rgb(h.rgb, band + (n - 0.5) * 0.08), 255u8)
                     }
                 } else {
@@ -540,8 +569,7 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                 let bevel_lo = (x == 14 || y == 14) && !border && !bevel_hi;
                 let diag = (((x as f32 + y as f32) / 30.0) - 0.5).abs();
                 let sheen = (1.0 - diag * 2.0).max(0.0) * 0.22;
-                let rivet = blk.contains("copper")
-                    && ((x == 3 || x == 12) && (y == 3 || y == 12));
+                let rivet = blk.contains("copper") && ((x == 3 || x == 12) && (y == 3 || y == 12));
                 let f = if border {
                     0.78
                 } else if rivet {
@@ -589,7 +617,8 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
 
     // Calibrate mean luminance of opaque procedural tiles back to `h.rgb` so mortar/seams
     // add tactile depth without systematically darkening or desaturating the palette!
-    if !h.transparent && !is_grass_side && !is_grass_top && !is_bookshelf && !is_lava && !h.emissive {
+    if !h.transparent && !is_grass_side && !is_grass_top && !is_bookshelf && !is_lava && !h.emissive
+    {
         let mut sr = 0.0f32;
         let mut sg = 0.0f32;
         let mut sb = 0.0f32;
@@ -604,7 +633,8 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
         }
         if cnt > 0.0 {
             let cur_lum = (sr * 0.299 + sg * 0.587 + sb * 0.114) / cnt;
-            let tgt_lum = h.rgb[0] as f32 * 0.299 + h.rgb[1] as f32 * 0.587 + h.rgb[2] as f32 * 0.114;
+            let tgt_lum =
+                h.rgb[0] as f32 * 0.299 + h.rgb[1] as f32 * 0.587 + h.rgb[2] as f32 * 0.114;
             if cur_lum > 4.0 && tgt_lum > 4.0 {
                 let gain = (tgt_lum / cur_lum).clamp(0.85, 1.24);
                 for px in tile.as_chunks_mut::<4>().0 {
@@ -682,7 +712,10 @@ fn pack_tiles_rgba_and_png(
     grid_cols: u32,
     tile_px: u32,
 ) -> (Vec<u8>, Vec<u8>) {
-    assert_eq!(tile_px, 16, "pack_tiles_rgba_and_png requires 16x16 base tiles");
+    assert_eq!(
+        tile_px, 16,
+        "pack_tiles_rgba_and_png requires 16x16 base tiles"
+    );
     let apx = grid_cols * tile_px;
     let mut rgba = vec![0u8; (apx as usize) * (apx as usize) * 4];
     for (tidx, tile) in tiles.iter().enumerate() {
@@ -731,7 +764,8 @@ pub fn jar_contains_vanilla_block_textures(path: &Path) -> bool {
     let Ok(mut zf) = ZipArchive::new(f) else {
         return false;
     };
-    zf.by_name("assets/minecraft/textures/block/stone.png").is_ok()
+    zf.by_name("assets/minecraft/textures/block/stone.png")
+        .is_ok()
 }
 
 pub fn jar_bytes_contain_vanilla_block_textures(bytes: &[u8]) -> bool {
@@ -741,7 +775,8 @@ pub fn jar_bytes_contain_vanilla_block_textures(bytes: &[u8]) -> bool {
     let Ok(mut zf) = ZipArchive::new(std::io::Cursor::new(bytes)) else {
         return false;
     };
-    zf.by_name("assets/minecraft/textures/block/stone.png").is_ok()
+    zf.by_name("assets/minecraft/textures/block/stone.png")
+        .is_ok()
 }
 
 /// Scan the dedicated `<ouranix_root>/client_jars/` directory (and immediate 1-level subdirs)
@@ -759,20 +794,21 @@ pub fn scan_client_jars_dir(dir: &Path) -> Option<PathBuf> {
         {
             candidates.push(p);
         } else if p.is_dir()
-            && let Ok(sub) = fs::read_dir(&p) {
-                for se in sub.flatten() {
-                    let sp = se.path();
-                    if sp.is_file()
-                        && sp
-                            .extension()
-                            .and_then(|s| s.to_str())
-                            .map(|e| e.eq_ignore_ascii_case("jar"))
-                            .unwrap_or(false)
-                    {
-                        candidates.push(sp);
-                    }
+            && let Ok(sub) = fs::read_dir(&p)
+        {
+            for se in sub.flatten() {
+                let sp = se.path();
+                if sp.is_file()
+                    && sp
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .map(|e| e.eq_ignore_ascii_case("jar"))
+                        .unwrap_or(false)
+                {
+                    candidates.push(sp);
                 }
             }
+        }
     }
     candidates.sort_by(|a, b| {
         let ma = fs::metadata(a).and_then(|m| m.modified()).ok();
@@ -798,8 +834,14 @@ fn jar_stamp_with_sha(path: &Path, sha256_hex: &str) -> String {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("client.jar");
-    format!("{}|{}|{}|{}|{}", ATLAS_EXTRACTOR_VERSION, name, len, mtime, sha256_hex)
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("client.jar");
+    format!(
+        "{}|{}|{}|{}|{}",
+        ATLAS_EXTRACTOR_VERSION, name, len, mtime, sha256_hex
+    )
 }
 
 fn jar_stamp(path: &Path) -> String {
@@ -823,9 +865,11 @@ fn stamp_sha256(stamp: &str) -> Option<String> {
 
 fn discover_explicit_or_folder_mc_jar(client_jars_dir: &Path) -> Option<(PathBuf, &'static str)> {
     if let Some(ref p) = *jar_override_lock().read()
-        && p.is_file() && jar_contains_vanilla_block_textures(p) {
-            return Some((p.clone(), "CLI --mc-jar"));
-        }
+        && p.is_file()
+        && jar_contains_vanilla_block_textures(p)
+    {
+        return Some((p.clone(), "CLI --mc-jar"));
+    }
     if let Ok(env_p) = std::env::var("OURANIX_MC_JAR") {
         let p = PathBuf::from(env_p.trim());
         if p.is_file() && jar_contains_vanilla_block_textures(&p) {
@@ -857,9 +901,11 @@ fn jar_version_score(path: &Path) -> u32 {
 /// Never downloads anything from the internet; only reads local launcher caches or explicit `--mc-jar`.
 pub fn discover_local_mc_jar() -> Option<PathBuf> {
     if let Some(ref p) = *jar_override_lock().read()
-        && p.is_file() && jar_contains_vanilla_block_textures(p) {
-            return Some(p.clone());
-        }
+        && p.is_file()
+        && jar_contains_vanilla_block_textures(p)
+    {
+        return Some(p.clone());
+    }
     if let Ok(env_p) = std::env::var("OURANIX_MC_JAR") {
         let p = PathBuf::from(env_p.trim());
         if p.is_file() && jar_contains_vanilla_block_textures(&p) {
@@ -870,19 +916,29 @@ pub fn discover_local_mc_jar() -> Option<PathBuf> {
 }
 
 fn scan_launcher_mc_jars() -> Option<PathBuf> {
-
     let mut search_roots: Vec<PathBuf> = Vec::new();
     if let Ok(appdata) = std::env::var("APPDATA") {
         let ad = PathBuf::from(appdata);
         search_roots.push(ad.join(".minecraft").join("versions"));
-        search_roots.push(ad.join("PrismLauncher").join("libraries").join("com").join("mojang").join("minecraft"));
+        search_roots.push(
+            ad.join("PrismLauncher")
+                .join("libraries")
+                .join("com")
+                .join("mojang")
+                .join("minecraft"),
+        );
         search_roots.push(ad.join("ModrinthApp").join("meta").join("versions"));
     }
     if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
         let h = PathBuf::from(home);
         search_roots.push(h.join(".gradle").join("caches").join("fabric-loom"));
         search_roots.push(h.join(".minecraft").join("versions"));
-        search_roots.push(h.join("Library").join("Application Support").join("minecraft").join("versions"));
+        search_roots.push(
+            h.join("Library")
+                .join("Application Support")
+                .join("minecraft")
+                .join("versions"),
+        );
         search_roots.push(
             h.join("Library")
                 .join("Application Support")
@@ -908,27 +964,37 @@ fn scan_launcher_mc_jars() -> Option<PathBuf> {
         };
         for entry in rd.flatten() {
             let p = entry.path();
-            if p.is_file() && p.extension().and_then(|s| s.to_str()).map(|e| e.eq_ignore_ascii_case("jar")).unwrap_or(false) {
+            if p.is_file()
+                && p.extension()
+                    .and_then(|s| s.to_str())
+                    .map(|e| e.eq_ignore_ascii_case("jar"))
+                    .unwrap_or(false)
+            {
                 candidates.push(p);
             } else if p.is_dir()
-                && let Ok(sub) = fs::read_dir(&p) {
-                    for se in sub.flatten() {
-                        let sp = se.path();
-                        if sp.is_file()
-                            && sp
-                                .extension()
-                                .and_then(|s| s.to_str())
-                                .map(|e| e.eq_ignore_ascii_case("jar"))
-                                .unwrap_or(false)
-                        {
-                            candidates.push(sp);
-                        }
+                && let Ok(sub) = fs::read_dir(&p)
+            {
+                for se in sub.flatten() {
+                    let sp = se.path();
+                    if sp.is_file()
+                        && sp
+                            .extension()
+                            .and_then(|s| s.to_str())
+                            .map(|e| e.eq_ignore_ascii_case("jar"))
+                            .unwrap_or(false)
+                    {
+                        candidates.push(sp);
                     }
                 }
+            }
         }
     }
 
-    candidates.sort_by(|a, b| jar_version_score(b).cmp(&jar_version_score(a)).then_with(|| b.cmp(a)));
+    candidates.sort_by(|a, b| {
+        jar_version_score(b)
+            .cmp(&jar_version_score(a))
+            .then_with(|| b.cmp(a))
+    });
     candidates
         .into_iter()
         .take(24)
@@ -1018,72 +1084,79 @@ fn load_or_synthesize_base_atlas_inner(
     // Fast path: reuse local gitignored `assets/atlas.png` cache if no newer/different priority `.jar` is waiting!
     if cache_matches_preferred
         && let Ok(raw_png) = fs::read(&atlas_path)
-            && let Ok(dyn_img) = crate::io_guard::decode_image_standard(&raw_png) {
-                let img = dyn_img.to_rgba8();
-                let (aw, ah) = img.dimensions();
-                if aw >= atlas_px && ah >= atlas_px {
-                    let raw_rgba = img.into_raw();
-                    let mut base_tiles: Vec<[u8; 1024]> = Vec::with_capacity(base_tile_count);
-                    for tidx in 0..base_tile_count {
-                        let tx = (tidx as u32) % base_grid;
-                        let ty = (tidx as u32) / base_grid;
-                        let mut tile = [0u8; 1024];
-                        for py in 0..16u32 {
-                            let src_off = (((ty * 16 + py) * aw + tx * 16) * 4) as usize;
-                            let dst_off = (py * 16 * 4) as usize;
-                            if src_off + 64 <= raw_rgba.len() {
-                                tile[dst_off..dst_off + 64]
-                                    .copy_from_slice(&raw_rgba[src_off..src_off + 64]);
-                            }
-                        }
-                        base_tiles.push(tile);
+        && let Ok(dyn_img) = crate::io_guard::decode_image_standard(&raw_png)
+    {
+        let img = dyn_img.to_rgba8();
+        let (aw, ah) = img.dimensions();
+        if aw >= atlas_px && ah >= atlas_px {
+            let raw_rgba = img.into_raw();
+            let mut base_tiles: Vec<[u8; 1024]> = Vec::with_capacity(base_tile_count);
+            for tidx in 0..base_tile_count {
+                let tx = (tidx as u32) % base_grid;
+                let ty = (tidx as u32) / base_grid;
+                let mut tile = [0u8; 1024];
+                for py in 0..16u32 {
+                    let src_off = (((ty * 16 + py) * aw + tx * 16) * 4) as usize;
+                    let dst_off = (py * 16 * 4) as usize;
+                    if src_off + 64 <= raw_rgba.len() {
+                        tile[dst_off..dst_off + 64]
+                            .copy_from_slice(&raw_rgba[src_off..src_off + 64]);
                     }
-                    let src_lbl = match &preferred_jar {
-                        Some((jp, origin)) => {
-                            let jn = jp.file_name().and_then(|s| s.to_str()).unwrap_or("client.jar");
-                            format!("{} ({}, cached)", origin, jn)
-                        }
-                        None => "Local Cache (assets/atlas.png)".to_string(),
-                    };
-                    let cached_stamp = fs::read_to_string(&stamp_path).unwrap_or_default();
-                    let mut diagnostics = fs::read_to_string(&diag_path)
-                        .ok()
-                        .and_then(|raw| serde_json::from_str::<AtlasDiagnostics>(&raw).ok())
-                        .unwrap_or_else(|| AtlasDiagnostics {
-                            atlas_mode: "vanilla_jar".to_string(),
-                            base_cache_hit: true,
-                            mod_cache_hit: false,
-                            jar_sha256: stamp_sha256(&cached_stamp),
-                            total_vanilla_blocks: vanilla_block_tiles.len(),
-                            extracted_vanilla_tiles: base_tile_count,
-                            ..Default::default()
-                        });
-                    diagnostics.atlas_mode = "vanilla_jar".to_string();
-                    diagnostics.base_cache_hit = true;
-                    if diagnostics.jar_sha256.is_none() {
-                        diagnostics.jar_sha256 = stamp_sha256(&cached_stamp);
-                    }
-                    return LoadedBaseAtlas {
-                        grid_cols: base_grid,
-                        tile_px,
-                        atlas_px,
-                        tile_count: base_tile_count,
-                        base_tiles,
-                        atlas_rgba: raw_rgba,
-                        atlas_png_bytes: raw_png,
-                        meta_str,
-                        base_meta_json,
-                        vanilla_block_tiles,
-                        source_label: src_lbl,
-                        is_procedural_fallback: false,
-                        client_jars_dir,
-                        diagnostics,
-                    };
                 }
+                base_tiles.push(tile);
             }
+            let src_lbl = match &preferred_jar {
+                Some((jp, origin)) => {
+                    let jn = jp
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("client.jar");
+                    format!("{} ({}, cached)", origin, jn)
+                }
+                None => "Local Cache (assets/atlas.png)".to_string(),
+            };
+            let cached_stamp = fs::read_to_string(&stamp_path).unwrap_or_default();
+            let mut diagnostics = fs::read_to_string(&diag_path)
+                .ok()
+                .and_then(|raw| serde_json::from_str::<AtlasDiagnostics>(&raw).ok())
+                .unwrap_or_else(|| AtlasDiagnostics {
+                    atlas_mode: "vanilla_jar".to_string(),
+                    base_cache_hit: true,
+                    mod_cache_hit: false,
+                    jar_sha256: stamp_sha256(&cached_stamp),
+                    total_vanilla_blocks: vanilla_block_tiles.len(),
+                    extracted_vanilla_tiles: base_tile_count,
+                    ..Default::default()
+                });
+            diagnostics.atlas_mode = "vanilla_jar".to_string();
+            diagnostics.base_cache_hit = true;
+            if diagnostics.jar_sha256.is_none() {
+                diagnostics.jar_sha256 = stamp_sha256(&cached_stamp);
+            }
+            return LoadedBaseAtlas {
+                grid_cols: base_grid,
+                tile_px,
+                atlas_px,
+                tile_count: base_tile_count,
+                base_tiles,
+                atlas_rgba: raw_rgba,
+                atlas_png_bytes: raw_png,
+                meta_str,
+                base_meta_json,
+                vanilla_block_tiles,
+                source_label: src_lbl,
+                is_procedural_fallback: false,
+                client_jars_dir,
+                diagnostics,
+            };
+        }
+    }
 
     // Cached 100% clean-room procedural 16x16 material pixel-art base tiles (O(1) repeat loads!)
-    assert_eq!(tile_px, 16, "atlas_meta.json tile_px must be 16 for base atlas synthesis");
+    assert_eq!(
+        tile_px, 16,
+        "atlas_meta.json tile_px must be 16 for base atlas synthesis"
+    );
     let (meta_h1, meta_h2) = hash_bytes_128(meta_str.as_bytes());
     let cache_key = (base_grid, tile_px, base_tile_count, meta_h1, meta_h2);
     let (mut base_tiles, cached_rgba, cached_png) = {
@@ -1118,102 +1191,99 @@ fn load_or_synthesize_base_atlas_inner(
             &jar_path,
             crate::io_guard::MAX_MC_JAR_BYTES,
             "local Minecraft client jar",
-        ) {
-            let jar_name = jar_path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("minecraft-client.jar")
-                .to_string();
-            if let Ok(overlay) = crate::resource_pack::parse_resource_pack_zip(
-                &jar_bytes,
-                &jar_name,
-                &vanilla_block_tiles,
-                base_tile_count,
-                16,
-            )
-                && overlay.info.replaced_tiles >= 64 {
-                    for (&tidx, px) in &overlay.tile_overrides {
-                        let idx = tidx as usize;
-                        if idx < base_tiles.len() && px.len() == 1024 {
-                            base_tiles[idx].copy_from_slice(px);
-                        }
-                    }
-                    let (atlas_rgba, atlas_png_bytes) =
-                        pack_tiles_rgba_and_png(&base_tiles, base_grid, tile_px);
-                    let jar_sha = sha256_bytes_hex(&jar_bytes);
-                    let stamp_str = jar_stamp_with_sha(&jar_path, &jar_sha);
-
-                    // Compute structured vanilla diagnostics (blocks missing textures in this client JAR)
-                    type VanillaTileEntry = (u16, u16, u16, [u8; 3]);
-                    let mut sorted_blocks: Vec<(&String, &VanillaTileEntry)> =
-                        vanilla_block_tiles.iter().collect();
-                    sorted_blocks.sort_by(|a, b| a.0.cmp(b.0));
-                    let mut missing_textures = Vec::new();
-                    let mut missing_texture_count = 0usize;
-                    let mut fallback_blocks = Vec::new();
-                    let mut fallback_block_count = 0usize;
-                    for (blk, &(top, side, bot, _)) in sorted_blocks {
-                        let ok = overlay.tile_overrides.contains_key(&top)
-                            && overlay.tile_overrides.contains_key(&side)
-                            && overlay.tile_overrides.contains_key(&bot);
-                        if !ok {
-                            fallback_block_count += 1;
-                            if fallback_blocks.len() < MAX_DIAGNOSTIC_SAMPLES {
-                                fallback_blocks.push(format!("minecraft:{}", blk));
-                            }
-                            missing_texture_count += 1;
-                            if missing_textures.len() < MAX_DIAGNOSTIC_SAMPLES {
-                                missing_textures.push(format!("minecraft:block/{}", blk));
-                            }
-                        }
-                    }
-                    let diagnostics = AtlasDiagnostics {
-                        atlas_mode: "vanilla_jar".to_string(),
-                        base_cache_hit: false,
-                        mod_cache_hit: false,
-                        jar_sha256: Some(jar_sha),
-                        total_vanilla_blocks: vanilla_block_tiles.len(),
-                        extracted_vanilla_tiles: overlay.info.replaced_tiles,
-                        missing_textures,
-                        missing_texture_count,
-                        unsupported_model_syntax: Vec::new(),
-                        unsupported_model_count: 0,
-                        fallback_blocks,
-                        fallback_block_count,
-                    };
-
-                    // Best-effort local disk cache (gitignored) + jar stamp (size+mtime+SHA-256) + diagnostics
-                    let _ = crate::projects::write_file_atomic(&atlas_path, &atlas_png_bytes, false);
-                    let _ = crate::projects::write_file_atomic(
-                        &stamp_path,
-                        stamp_str.as_bytes(),
-                        false,
-                    );
-                    if let Ok(diag_bytes) = serde_json::to_vec(&diagnostics) {
-                        let _ = crate::projects::write_file_atomic(&diag_path, &diag_bytes, false);
-                    }
-                    let resolved_label = format!(
-                        "{} ({}, {} tiles extracted locally)",
-                        origin_label, jar_name, overlay.info.replaced_tiles
-                    );
-                    return LoadedBaseAtlas {
-                        grid_cols: base_grid,
-                        tile_px,
-                        atlas_px,
-                        tile_count: base_tile_count,
-                        base_tiles,
-                        atlas_rgba,
-                        atlas_png_bytes,
-                        meta_str,
-                        base_meta_json,
-                        vanilla_block_tiles,
-                        source_label: resolved_label,
-                        is_procedural_fallback: false,
-                        client_jars_dir,
-                        diagnostics,
-                    };
+        )
+    {
+        let jar_name = jar_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("minecraft-client.jar")
+            .to_string();
+        if let Ok(overlay) = crate::resource_pack::parse_resource_pack_zip(
+            &jar_bytes,
+            &jar_name,
+            &vanilla_block_tiles,
+            base_tile_count,
+            16,
+        ) && overlay.info.replaced_tiles >= 64
+        {
+            for (&tidx, px) in &overlay.tile_overrides {
+                let idx = tidx as usize;
+                if idx < base_tiles.len() && px.len() == 1024 {
+                    base_tiles[idx].copy_from_slice(px);
                 }
+            }
+            let (atlas_rgba, atlas_png_bytes) =
+                pack_tiles_rgba_and_png(&base_tiles, base_grid, tile_px);
+            let jar_sha = sha256_bytes_hex(&jar_bytes);
+            let stamp_str = jar_stamp_with_sha(&jar_path, &jar_sha);
+
+            // Compute structured vanilla diagnostics (blocks missing textures in this client JAR)
+            type VanillaTileEntry = (u16, u16, u16, [u8; 3]);
+            let mut sorted_blocks: Vec<(&String, &VanillaTileEntry)> =
+                vanilla_block_tiles.iter().collect();
+            sorted_blocks.sort_by(|a, b| a.0.cmp(b.0));
+            let mut missing_textures = Vec::new();
+            let mut missing_texture_count = 0usize;
+            let mut fallback_blocks = Vec::new();
+            let mut fallback_block_count = 0usize;
+            for (blk, &(top, side, bot, _)) in sorted_blocks {
+                let ok = overlay.tile_overrides.contains_key(&top)
+                    && overlay.tile_overrides.contains_key(&side)
+                    && overlay.tile_overrides.contains_key(&bot);
+                if !ok {
+                    fallback_block_count += 1;
+                    if fallback_blocks.len() < MAX_DIAGNOSTIC_SAMPLES {
+                        fallback_blocks.push(format!("minecraft:{}", blk));
+                    }
+                    missing_texture_count += 1;
+                    if missing_textures.len() < MAX_DIAGNOSTIC_SAMPLES {
+                        missing_textures.push(format!("minecraft:block/{}", blk));
+                    }
+                }
+            }
+            let diagnostics = AtlasDiagnostics {
+                atlas_mode: "vanilla_jar".to_string(),
+                base_cache_hit: false,
+                mod_cache_hit: false,
+                jar_sha256: Some(jar_sha),
+                total_vanilla_blocks: vanilla_block_tiles.len(),
+                extracted_vanilla_tiles: overlay.info.replaced_tiles,
+                missing_textures,
+                missing_texture_count,
+                unsupported_model_syntax: Vec::new(),
+                unsupported_model_count: 0,
+                fallback_blocks,
+                fallback_block_count,
+            };
+
+            // Best-effort local disk cache (gitignored) + jar stamp (size+mtime+SHA-256) + diagnostics
+            let _ = crate::projects::write_file_atomic(&atlas_path, &atlas_png_bytes, false);
+            let _ = crate::projects::write_file_atomic(&stamp_path, stamp_str.as_bytes(), false);
+            if let Ok(diag_bytes) = serde_json::to_vec(&diagnostics) {
+                let _ = crate::projects::write_file_atomic(&diag_path, &diag_bytes, false);
+            }
+            let resolved_label = format!(
+                "{} ({}, {} tiles extracted locally)",
+                origin_label, jar_name, overlay.info.replaced_tiles
+            );
+            return LoadedBaseAtlas {
+                grid_cols: base_grid,
+                tile_px,
+                atlas_px,
+                tile_count: base_tile_count,
+                base_tiles,
+                atlas_rgba,
+                atlas_png_bytes,
+                meta_str,
+                base_meta_json,
+                vanilla_block_tiles,
+                source_label: resolved_label,
+                is_procedural_fallback: false,
+                client_jars_dir,
+                diagnostics,
+            };
         }
+    }
 
     let mut fallback_keys: Vec<&String> = vanilla_block_tiles.keys().collect();
     fallback_keys.sort();
@@ -1299,19 +1369,29 @@ mod tests {
             loaded.atlas_rgba.len(),
             (loaded.atlas_px as usize) * (loaded.atlas_px as usize) * 4
         );
-        assert!(is_valid_png_bytes(&loaded.atlas_png_bytes), "Synthesized PNG must decode cleanly");
+        assert!(
+            is_valid_png_bytes(&loaded.atlas_png_bytes),
+            "Synthesized PNG must decode cleanly"
+        );
         // Must NOT write procedural fallback PNG to disk so local MC JAR auto-upgrade stays clean
         assert!(!tmp_assets.join("atlas.png").exists());
 
         // Verify distinct material textures: stone_bricks opaque, glass translucent, grass_block top green
         let &(sb_top, _, _, _) = loaded.vanilla_block_tiles.get("stone_bricks").unwrap();
         let sb_tile = &loaded.base_tiles[sb_top as usize];
-        assert!(sb_tile.as_chunks::<4>().0.iter().all(|px| px[3] == 255), "stone_bricks must be opaque");
+        assert!(
+            sb_tile.as_chunks::<4>().0.iter().all(|px| px[3] == 255),
+            "stone_bricks must be opaque"
+        );
 
         let &(gl_top, _, _, _) = loaded.vanilla_block_tiles.get("glass").unwrap();
         let gl_tile = &loaded.base_tiles[gl_top as usize];
         let center_alpha = gl_tile[((8 * 16 + 8) * 4) + 3];
-        assert!(center_alpha < 150, "glass interior must be translucent, got alpha={}", center_alpha);
+        assert!(
+            center_alpha < 150,
+            "glass interior must be translucent, got alpha={}",
+            center_alpha
+        );
 
         // Verify Palette::load & ModRegistry::init both succeed cleanly without `atlas.png` on disk
         let pal = crate::palette::Palette::load(&tmp_assets);
@@ -1325,8 +1405,8 @@ mod tests {
     #[test]
     fn test_extracts_from_synthetic_minimal_mc_jar() {
         use std::io::Write;
-        use zip::write::SimpleFileOptions;
         use zip::ZipWriter;
+        use zip::write::SimpleFileOptions;
 
         let src_meta = Path::new("assets").join("atlas_meta.json");
         let meta_str = fs::read_to_string(&src_meta).unwrap();
@@ -1352,7 +1432,8 @@ mod tests {
             }
             let mut png = Vec::new();
             let enc = PngEncoder::new(&mut png);
-            enc.write_image(&raw, 16, 16, ColorType::Rgba8.into()).unwrap();
+            enc.write_image(&raw, 16, 16, ColorType::Rgba8.into())
+                .unwrap();
             png
         };
         let stone_png = make_solid_png([42, 173, 211, 255]);
@@ -1362,8 +1443,10 @@ mod tests {
         {
             let f = fs::File::create(&jar_path).unwrap();
             let mut zw = ZipWriter::new(f);
-            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-            zw.start_file("assets/minecraft/textures/block/stone.png", opts).unwrap();
+            let opts =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            zw.start_file("assets/minecraft/textures/block/stone.png", opts)
+                .unwrap();
             zw.write_all(&stone_png).unwrap();
             let mut added = 1usize;
             for (k, v) in blocks {
@@ -1402,25 +1485,39 @@ mod tests {
         );
         let &(st_top, _, _, _) = loaded.vanilla_block_tiles.get("stone").unwrap();
         let st_px = &loaded.base_tiles[st_top as usize][0..4];
-        assert_eq!(st_px, &[42, 173, 211, 255], "Extracted stone tile must reflect local JAR pixel!");
-        assert!(tmp_assets.join("atlas.png").is_file(), "Local cache should be written under tmp assets");
+        assert_eq!(
+            st_px,
+            &[42, 173, 211, 255],
+            "Extracted stone tile must reflect local JAR pixel!"
+        );
+        assert!(
+            tmp_assets.join("atlas.png").is_file(),
+            "Local cache should be written under tmp assets"
+        );
 
         // Also verify dedicated `<root>/client_jars/` folder takes priority over procedural fallback even when allow_auto_mc_jar=false!
         let _ = fs::remove_file(tmp_assets.join("atlas.png"));
         let _ = fs::remove_file(tmp_assets.join(".atlas_jar_stamp"));
         let fallback_first = load_or_synthesize_base_atlas_ex(&tmp_assets, false);
-        assert!(fallback_first.is_procedural_fallback, "Empty client_jars/ must report is_procedural_fallback=true");
+        assert!(
+            fallback_first.is_procedural_fallback,
+            "Empty client_jars/ must report is_procedural_fallback=true"
+        );
 
         let cj_dir = tmp.join("client_jars");
         fs::create_dir_all(&cj_dir).unwrap();
         fs::copy(&jar_path, cj_dir.join("1.21.11.jar")).unwrap();
         let loaded_folder = load_or_synthesize_base_atlas_ex(&tmp_assets, false);
         assert!(
-            !loaded_folder.is_procedural_fallback && loaded_folder.source_label.contains("Client JAR Folder"),
+            !loaded_folder.is_procedural_fallback
+                && loaded_folder.source_label.contains("Client JAR Folder"),
             "Expected Client JAR Folder priority extraction, got: {}",
             loaded_folder.source_label
         );
-        assert_eq!(&loaded_folder.base_tiles[st_top as usize][0..4], &[42, 173, 211, 255]);
+        assert_eq!(
+            &loaded_folder.base_tiles[st_top as usize][0..4],
+            &[42, 173, 211, 255]
+        );
         assert!(
             fs::read_to_string(tmp_assets.join(".atlas_jar_stamp"))
                 .unwrap()
@@ -1438,13 +1535,26 @@ mod tests {
         );
         assert!(!reloaded.diagnostics.base_cache_hit);
         assert_eq!(reloaded.diagnostics.atlas_mode, "vanilla_jar");
-        assert!(reloaded.diagnostics.jar_sha256.as_ref().map(|s| s.len() == 64).unwrap_or(false));
+        assert!(
+            reloaded
+                .diagnostics
+                .jar_sha256
+                .as_ref()
+                .map(|s| s.len() == 64)
+                .unwrap_or(false)
+        );
 
         // Repeat load with matching size+mtime+SHA-256 stamp must hit local disk cache!
         let cached_hit = load_or_synthesize_base_atlas_ex(&tmp_assets, false);
-        assert!(cached_hit.diagnostics.base_cache_hit, "second load with unchanged jar must hit cache");
+        assert!(
+            cached_hit.diagnostics.base_cache_hit,
+            "second load with unchanged jar must hit cache"
+        );
         assert!(cached_hit.source_label.contains("cached"));
-        assert_eq!(cached_hit.diagnostics.jar_sha256, reloaded.diagnostics.jar_sha256);
+        assert_eq!(
+            cached_hit.diagnostics.jar_sha256,
+            reloaded.diagnostics.jar_sha256
+        );
 
         // Tampering jar content (different stone color, even if written immediately in same second) must invalidate via SHA-256!
         let stone_png_v2 = make_solid_png([211, 66, 99, 255]);
@@ -1452,8 +1562,10 @@ mod tests {
         {
             let f = fs::File::create(&cj_jar).unwrap();
             let mut zw = ZipWriter::new(f);
-            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-            zw.start_file("assets/minecraft/textures/block/stone.png", opts).unwrap();
+            let opts =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            zw.start_file("assets/minecraft/textures/block/stone.png", opts)
+                .unwrap();
             zw.write_all(&stone_png_v2).unwrap();
             let mut added = 1usize;
             for (k, v) in blocks {
@@ -1487,8 +1599,14 @@ mod tests {
             !invalidated.diagnostics.base_cache_hit,
             "same-size/same-second modified jar must invalidate cache via SHA-256"
         );
-        assert_eq!(&invalidated.base_tiles[st_top as usize][0..4], &[211, 66, 99, 255]);
-        assert_ne!(invalidated.diagnostics.jar_sha256, reloaded.diagnostics.jar_sha256);
+        assert_eq!(
+            &invalidated.base_tiles[st_top as usize][0..4],
+            &[211, 66, 99, 255]
+        );
+        assert_ne!(
+            invalidated.diagnostics.jar_sha256,
+            reloaded.diagnostics.jar_sha256
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -50,31 +50,60 @@ fn wait_ready(port: u16) {
             if s.write_all(req.as_bytes()).is_ok() {
                 let mut buf = [0u8; 64];
                 if let Ok(n) = s.read(&mut buf)
-                    && n > 0 && std::str::from_utf8(&buf[..n]).unwrap_or("").starts_with("HTTP/1.1") {
-                        return;
-                    }
+                    && n > 0
+                    && std::str::from_utf8(&buf[..n])
+                        .unwrap_or("")
+                        .starts_with("HTTP/1.1")
+                {
+                    return;
+                }
             }
         }
         std::thread::sleep(Duration::from_millis(120));
     }
-    panic!("ouranix server on port {} did not become ready in time", port);
+    panic!(
+        "ouranix server on port {} did not become ready in time",
+        port
+    );
 }
 
 #[test]
 fn test_cli_help_exposes_remote_and_auth_flags() {
     let bin = env!("CARGO_BIN_EXE_ouranix");
 
-    let serve_help = Command::new(bin).args(["serve", "--help"]).output().expect("run serve --help");
+    let serve_help = Command::new(bin)
+        .args(["serve", "--help"])
+        .output()
+        .expect("run serve --help");
     assert!(serve_help.status.success());
     let out = String::from_utf8_lossy(&serve_help.stdout);
-    assert!(out.contains("--allow-remote"), "serve --help missing --allow-remote:\n{}", out);
-    assert!(out.contains("--trusted-proxy"), "serve --help missing --trusted-proxy:\n{}", out);
-    assert!(out.contains("--auth-token"), "serve --help missing --auth-token:\n{}", out);
+    assert!(
+        out.contains("--allow-remote"),
+        "serve --help missing --allow-remote:\n{}",
+        out
+    );
+    assert!(
+        out.contains("--trusted-proxy"),
+        "serve --help missing --trusted-proxy:\n{}",
+        out
+    );
+    assert!(
+        out.contains("--auth-token"),
+        "serve --help missing --auth-token:\n{}",
+        out
+    );
 
-    let tcp_help = Command::new(bin).args(["tcp", "--help"]).output().expect("run tcp --help");
+    let tcp_help = Command::new(bin)
+        .args(["tcp", "--help"])
+        .output()
+        .expect("run tcp --help");
     assert!(tcp_help.status.success());
     let tout = String::from_utf8_lossy(&tcp_help.stdout);
-    assert!(tout.contains("--token"), "tcp --help missing --token:\n{}", tout);
+    assert!(
+        tout.contains("--token"),
+        "tcp --help missing --token:\n{}",
+        tout
+    );
 }
 
 #[test]
@@ -105,7 +134,11 @@ fn test_live_binary_local_only_security_mcp_alias_and_tcp_bounds() {
         http_port,
         "GET /mcp HTTP/1.1\r\nHost: evil.rebind.example:7860\r\nConnection: close\r\n\r\n",
     );
-    assert!(r_dns.starts_with("HTTP/1.1 403"), "Expected 403 on evil Host, got:\n{}", r_dns);
+    assert!(
+        r_dns.starts_with("HTTP/1.1 403"),
+        "Expected 403 on evil Host, got:\n{}",
+        r_dns
+    );
 
     // 2. Cross-origin POST /mcp -> 403 Forbidden
     let r_csrf = send_http(
@@ -115,7 +148,11 @@ fn test_live_binary_local_only_security_mcp_alias_and_tcp_bounds() {
             http_port
         ),
     );
-    assert!(r_csrf.starts_with("HTTP/1.1 403"), "Expected 403 on cross-origin POST, got:\n{}", r_csrf);
+    assert!(
+        r_csrf.starts_with("HTTP/1.1 403"),
+        "Expected 403 on cross-origin POST, got:\n{}",
+        r_csrf
+    );
 
     // 3. Local MCP initialize -> 200 OK, serverInfo.name == "ouranix", zero wildcard CORS
     let init_body = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"int-test","version":"1"}}}"#;
@@ -128,18 +165,43 @@ fn test_live_binary_local_only_security_mcp_alias_and_tcp_bounds() {
             init_body
         ),
     );
-    assert!(r_init.starts_with("HTTP/1.1 200"), "Expected 200 on local initialize:\n{}", r_init);
-    assert!(!r_init.to_lowercase().contains("access-control-allow-origin: *"));
+    assert!(
+        r_init.starts_with("HTTP/1.1 200"),
+        "Expected 200 on local initialize:\n{}",
+        r_init
+    );
+    assert!(
+        !r_init
+            .to_lowercase()
+            .contains("access-control-allow-origin: *")
+    );
     assert!(r_init.contains("\"name\":\"ouranix\"") || r_init.contains("\"name\": \"ouranix\""));
 
     // 3b. Split zero-build frontend assets (`/`, `/studio.css`, `/js/studio.js`) serve cleanly with 200 OK
-    for (ep, ct) in [("/", "text/html"), ("/studio.css", "text/css"), ("/js/studio.js", "application/javascript")] {
+    for (ep, ct) in [
+        ("/", "text/html"),
+        ("/studio.css", "text/css"),
+        ("/js/studio.js", "application/javascript"),
+    ] {
         let r_web = send_http(
             http_port,
-            &format!("GET {} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n", ep, http_port),
+            &format!(
+                "GET {} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+                ep, http_port
+            ),
         );
-        assert!(r_web.starts_with("HTTP/1.1 200"), "Expected 200 for {}, got:\n{}", ep, &r_web[..r_web.len().min(200)]);
-        assert!(r_web.to_lowercase().contains(ct), "Expected {} for {}", ct, ep);
+        assert!(
+            r_web.starts_with("HTTP/1.1 200"),
+            "Expected 200 for {}, got:\n{}",
+            ep,
+            &r_web[..r_web.len().min(200)]
+        );
+        assert!(
+            r_web.to_lowercase().contains(ct),
+            "Expected {} for {}",
+            ct,
+            ep
+        );
     }
 
     // 4. Legacy `ouranos_world_info` MCP tool alias seamlessly dispatches to `ouranix_world_info`
@@ -153,8 +215,16 @@ fn test_live_binary_local_only_security_mcp_alias_and_tcp_bounds() {
             alias_body
         ),
     );
-    assert!(r_alias.starts_with("HTTP/1.1 200"), "Legacy alias HTTP failed:\n{}", r_alias);
-    assert!(r_alias.contains("chunk_count"), "Legacy ouranos_world_info should return world info:\n{}", r_alias);
+    assert!(
+        r_alias.starts_with("HTTP/1.1 200"),
+        "Legacy alias HTTP failed:\n{}",
+        r_alias
+    );
+    assert!(
+        r_alias.contains("chunk_count"),
+        "Legacy ouranos_world_info should return world info:\n{}",
+        r_alias
+    );
 
     // 5. Pure-TCP ping works cleanly on live tcp_port
     let mut tcp = TcpStream::connect(("127.0.0.1", tcp_port)).expect("connect tcp");
@@ -164,7 +234,11 @@ fn test_live_binary_local_only_security_mcp_alias_and_tcp_bounds() {
     let mut reader = BufReader::new(tcp);
     let mut line = String::new();
     reader.read_line(&mut line).unwrap();
-    assert!(line.contains("\"ok\":true") || line.contains("\"ok\": true"), "TCP ping failed: {}", line);
+    assert!(
+        line.contains("\"ok\":true") || line.contains("\"ok\": true"),
+        "TCP ping failed: {}",
+        line
+    );
 }
 
 #[test]
@@ -213,7 +287,11 @@ fn test_live_binary_remote_auth_token_and_legacy_header() {
         http_port,
         "GET /mcp HTTP/1.1\r\nHost: lan-host.local:7860\r\nOrigin: https://studio.lan\r\nConnection: close\r\n\r\n",
     );
-    assert!(r_401.starts_with("HTTP/1.1 401"), "Expected 401 without token:\n{}", r_401);
+    assert!(
+        r_401.starts_with("HTTP/1.1 401"),
+        "Expected 401 without token:\n{}",
+        r_401
+    );
 
     // Authenticated via legacy X-Ouranos-Token header -> 200 OK + reflected Origin
     let r_200 = send_http(
@@ -223,8 +301,16 @@ fn test_live_binary_remote_auth_token_and_legacy_header() {
             secret
         ),
     );
-    assert!(r_200.starts_with("HTTP/1.1 200"), "Expected 200 with legacy header:\n{}", r_200);
-    assert!(r_200.to_lowercase().contains("access-control-allow-origin: https://studio.lan"));
+    assert!(
+        r_200.starts_with("HTTP/1.1 200"),
+        "Expected 200 with legacy header:\n{}",
+        r_200
+    );
+    assert!(
+        r_200
+            .to_lowercase()
+            .contains("access-control-allow-origin: https://studio.lan")
+    );
 
     // Pure-TCP rejects unauthenticated frame, then accepts auth + ping
     let mut tcp = TcpStream::connect(("127.0.0.1", tcp_port)).expect("connect tcp auth");
@@ -234,12 +320,94 @@ fn test_live_binary_remote_auth_token_and_legacy_header() {
     let mut reader = BufReader::new(tcp.try_clone().unwrap());
     let mut l1 = String::new();
     reader.read_line(&mut l1).unwrap();
-    assert!(l1.contains("UNAUTHORIZED"), "Expected UNAUTHORIZED on TCP:\n{}", l1);
+    assert!(
+        l1.contains("UNAUTHORIZED"),
+        "Expected UNAUTHORIZED on TCP:\n{}",
+        l1
+    );
 
     tcp.write_all(format!("{{\"id\":2,\"op\":\"auth\",\"token\":\"{}\"}}\n", secret).as_bytes())
         .unwrap();
     tcp.flush().unwrap();
     let mut l2 = String::new();
     reader.read_line(&mut l2).unwrap();
-    assert!(l2.contains("\"ok\":true") || l2.contains("\"ok\": true"), "Expected TCP auth ok:\n{}", l2);
+    assert!(
+        l2.contains("\"ok\":true") || l2.contains("\"ok\": true"),
+        "Expected TCP auth ok:\n{}",
+        l2
+    );
+}
+
+#[test]
+fn test_allow_remote_without_auth_token_enforces_ephemeral_token() {
+    let bin = env!("CARGO_BIN_EXE_ouranix");
+    let http_port = free_port();
+    let tcp_port = free_port();
+
+    let mut child = Command::new(bin)
+        .args([
+            "serve",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &http_port.to_string(),
+            "--tcp-port",
+            &tcp_port.to_string(),
+            "--allow-remote",
+            "--no-gpu",
+        ])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .env_remove("OURANIX_AUTH_TOKEN")
+        .env_remove("OURANOS_AUTH_TOKEN")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn ouranix --allow-remote without explicit token");
+    let stderr = child.stderr.take().expect("capture stderr");
+    let _guard = ChildGuard(child);
+    wait_ready(http_port);
+
+    // Unauthenticated request MUST be rejected with 401 (never wide-open LAN exposure!)
+    let r_unauth = send_http(
+        http_port,
+        "GET /mcp HTTP/1.1\r\nHost: lan-host.local:7860\r\nConnection: close\r\n\r\n",
+    );
+    assert!(
+        r_unauth.starts_with("HTTP/1.1 401"),
+        "--allow-remote without --auth-token must auto-generate a token and return 401, got:\n{}",
+        r_unauth
+    );
+
+    // Extract the printed one-time session token from stderr and verify it authenticates cleanly
+    let mut err_reader = BufReader::new(stderr);
+    let mut token = String::new();
+    for _ in 0..40 {
+        let mut line = String::new();
+        if err_reader.read_line(&mut line).unwrap_or(0) == 0 {
+            break;
+        }
+        if let Some(rest) = line.split("Generated one-time session token:").nth(1) {
+            token = rest.trim().to_string();
+            break;
+        }
+    }
+    assert_eq!(
+        token.len(),
+        32,
+        "Expected 32-char hex ephemeral token in stderr, got {:?}",
+        token
+    );
+
+    let r_auth = send_http(
+        http_port,
+        &format!(
+            "GET /mcp HTTP/1.1\r\nHost: lan-host.local:7860\r\nAuthorization: Bearer {}\r\nConnection: close\r\n\r\n",
+            token
+        ),
+    );
+    assert!(
+        r_auth.starts_with("HTTP/1.1 200"),
+        "Auto-generated ephemeral token must authenticate cleanly, got:\n{}",
+        r_auth
+    );
 }

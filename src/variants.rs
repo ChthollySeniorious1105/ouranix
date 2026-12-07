@@ -11,7 +11,7 @@
 
 use crate::mc_version::McVersion;
 use crate::sculpt_tools::mark_dirty_with_neighbors;
-use crate::world::{euler_to_quat_mc, BlockEntityData, DisplayEntity, World};
+use crate::world::{BlockEntityData, DisplayEntity, World, euler_to_quat_mc};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -163,7 +163,8 @@ pub fn save_variant(w: &mut World, req: &SaveVariantReq) -> Result<VariantSummar
     };
 
     let [x0, y0, z0, x1, y1, z1] = raw_b;
-    let vol = (x1 - x0 + 1).max(1) as i64 * (y1 - y0 + 1).max(1) as i64 * (z1 - z0 + 1).max(1) as i64;
+    let vol =
+        (x1 - x0 + 1).max(1) as i64 * (y1 - y0 + 1).max(1) as i64 * (z1 - z0 + 1).max(1) as i64;
     if vol > 8_000_000 {
         return Err(format!(
             "选区体积过大 ({} 格，上限 8,000,000 格)，请先框选具体建筑或屋顶选区后再保存方案分支！",
@@ -184,7 +185,9 @@ pub fn save_variant(w: &mut World, req: &SaveVariantReq) -> Result<VariantSummar
 
     for cx in cx0..=cx1 {
         for cz in cz0..=cz1 {
-            let Some(col) = w.chunks.get(&(cx, cz)) else { continue };
+            let Some(col) = w.chunks.get(&(cx, cz)) else {
+                continue;
+            };
             let bx0 = cx * 16;
             let bz0 = cz * 16;
             for (&sy, sec) in col.sections.range(sy0..=sy1) {
@@ -194,15 +197,23 @@ pub fn save_variant(w: &mut World, req: &SaveVariantReq) -> Result<VariantSummar
                 let by0 = sy * 16;
                 for ly in 0..16usize {
                     let wy = by0 + ly as i32;
-                    if wy < y0 || wy > y1 { continue; }
+                    if wy < y0 || wy > y1 {
+                        continue;
+                    }
                     for lz in 0..16usize {
                         let wz = bz0 + lz as i32;
-                        if wz < z0 || wz > z1 { continue; }
+                        if wz < z0 || wz > z1 {
+                            continue;
+                        }
                         for lx in 0..16usize {
                             let wx = bx0 + lx as i32;
-                            if wx < x0 || wx > x1 { continue; }
+                            if wx < x0 || wx > x1 {
+                                continue;
+                            }
                             let id = sec.get(lx, ly, lz);
-                            if id == 0 { continue; }
+                            if id == 0 {
+                                continue;
+                            }
                             let pidx = *spec_to_local.entry(id).or_insert_with(|| {
                                 let idx = palette.len() as u16;
                                 palette.push(w.palette.vis(id).full_spec.clone());
@@ -219,7 +230,9 @@ pub fn save_variant(w: &mut World, req: &SaveVariantReq) -> Result<VariantSummar
     let block_entities: Vec<([i32; 3], BlockEntityData)> = w
         .block_entities
         .iter()
-        .filter(|&(&(bx, by, bz), _)| bx >= x0 && bx <= x1 && by >= y0 && by <= y1 && bz >= z0 && bz <= z1)
+        .filter(|&(&(bx, by, bz), _)| {
+            bx >= x0 && bx <= x1 && by >= y0 && by <= y1 && bz >= z0 && bz <= z1
+        })
         .map(|(&(bx, by, bz), be)| ([bx, by, bz], be.clone()))
         .collect();
 
@@ -237,7 +250,10 @@ pub fn save_variant(w: &mut World, req: &SaveVariantReq) -> Result<VariantSummar
         .and_then(|id| w.variants.iter().position(|v| v.id == id));
 
     if existing_idx.is_none() && w.variants.len() >= MAX_VARIANTS {
-        return Err(format!("单个世界最多保留 {} 个设计方案分支，请先删除或敲定旧方案！", MAX_VARIANTS));
+        return Err(format!(
+            "单个世界最多保留 {} 个设计方案分支，请先删除或敲定旧方案！",
+            MAX_VARIANTS
+        ));
     }
 
     let ts = now_unix();
@@ -294,7 +310,10 @@ pub fn save_variant(w: &mut World, req: &SaveVariantReq) -> Result<VariantSummar
 }
 
 /// Losslessly switch the world's region to the saved Design Variant (atomic inside `TxRecord` Undo/Redo!).
-pub fn apply_variant(w: &mut World, id: &str) -> Result<(VariantSummary, HashSet<(i32, i32)>), String> {
+pub fn apply_variant(
+    w: &mut World,
+    id: &str,
+) -> Result<(VariantSummary, HashSet<(i32, i32)>), String> {
     let var = w
         .variants
         .iter()
@@ -316,21 +335,31 @@ pub fn apply_variant(w: &mut World, id: &str) -> Result<(VariantSummary, HashSet
 
     for cx in cx0..=cx1 {
         for cz in cz0..=cz1 {
-            let Some(col) = w.chunks.get(&(cx, cz)) else { continue };
+            let Some(col) = w.chunks.get(&(cx, cz)) else {
+                continue;
+            };
             let bx0 = cx * 16;
             let bz0 = cz * 16;
             for (&sy, sec) in col.sections.range(sy0..=sy1) {
-                if sec.non_air == 0 { continue; }
+                if sec.non_air == 0 {
+                    continue;
+                }
                 let by0 = sy * 16;
                 for ly in 0..16usize {
                     let wy = by0 + ly as i32;
-                    if wy < y0 || wy > y1 { continue; }
+                    if wy < y0 || wy > y1 {
+                        continue;
+                    }
                     for lz in 0..16usize {
                         let wz = bz0 + lz as i32;
-                        if wz < z0 || wz > z1 { continue; }
+                        if wz < z0 || wz > z1 {
+                            continue;
+                        }
                         for lx in 0..16usize {
                             let wx = bx0 + lx as i32;
-                            if wx < x0 || wx > x1 { continue; }
+                            if wx < x0 || wx > x1 {
+                                continue;
+                            }
                             if sec.get(lx, ly, lz) != 0 {
                                 to_clear.push((wx, wy, wz));
                             }
@@ -359,18 +388,21 @@ pub fn apply_variant(w: &mut World, id: &str) -> Result<(VariantSummary, HashSet
     // 2) Restore variant voxels
     for &(dx, dy, dz, pidx) in &var.voxels {
         if let Some(&pid) = resolved_ids.get(pidx as usize)
-            && pid != 0 {
-                let (wx, wy, wz) = (x0 + dx, y0 + dy, z0 + dz);
-                w.set_id(wx, wy, wz, pid);
-                mark_dirty_with_neighbors(&mut dirty, wx, wz);
-            }
+            && pid != 0
+        {
+            let (wx, wy, wz) = (x0 + dx, y0 + dy, z0 + dz);
+            w.set_id(wx, wy, wz, pid);
+            mark_dirty_with_neighbors(&mut dirty, wx, wz);
+        }
     }
     // 3) Clear & restore block entities inside bounds
     let be_to_rm: Vec<(i32, i32, i32)> = w
         .block_entities
         .keys()
         .copied()
-        .filter(|&(bx, by, bz)| bx >= x0 && bx <= x1 && by >= y0 && by <= y1 && bz >= z0 && bz <= z1)
+        .filter(|&(bx, by, bz)| {
+            bx >= x0 && bx <= x1 && by >= y0 && by <= y1 && bz >= z0 && bz <= z1
+        })
         .collect();
     for pos in be_to_rm {
         w.remove_block_entity(pos.0, pos.1, pos.2);
@@ -446,7 +478,8 @@ pub fn commit_variant(
     let mut pruned = 0usize;
     if req.prune_others {
         let before = w.variants.len();
-        w.variants.retain(|v| v.id == req.id || v.group != target_group);
+        w.variants
+            .retain(|v| v.id == req.id || v.group != target_group);
         pruned = before.saturating_sub(w.variants.len());
     }
     Ok((summary, dirty, pruned))
@@ -514,23 +547,42 @@ pub struct DisplayMirrorReq {
     #[serde(default)]
     pub offset: Option<[f64; 3]>,
 }
-fn def_dup_mode() -> String { "duplicate".to_string() }
+fn def_dup_mode() -> String {
+    "duplicate".to_string()
+}
 
-pub fn update_display_entity(w: &mut World, req: &DisplayUpdateReq) -> Result<DisplayEntity, String> {
+pub fn update_display_entity(
+    w: &mut World,
+    req: &DisplayUpdateReq,
+) -> Result<DisplayEntity, String> {
     let idx = w
         .display_entities
         .iter()
         .position(|d| d.id == req.id)
         .ok_or_else(|| format!("未找到展示实体 '{}'", req.id))?;
     let mut updated = w.display_entities[idx].clone();
-    if let Some(p) = req.pos { updated.pos = p; }
-    if let Some(s) = req.scale {
-        updated.scale = [s[0].clamp(0.02, 24.0), s[1].clamp(0.02, 24.0), s[2].clamp(0.02, 24.0)];
+    if let Some(p) = req.pos {
+        updated.pos = p;
     }
-    if let Some(v) = req.yaw { updated.yaw = v; }
-    if let Some(v) = req.pitch { updated.pitch = v; }
-    if let Some(v) = req.roll { updated.roll = v; }
-    if let Some(t) = req.translation { updated.translation = t; }
+    if let Some(s) = req.scale {
+        updated.scale = [
+            s[0].clamp(0.02, 24.0),
+            s[1].clamp(0.02, 24.0),
+            s[2].clamp(0.02, 24.0),
+        ];
+    }
+    if let Some(v) = req.yaw {
+        updated.yaw = v;
+    }
+    if let Some(v) = req.pitch {
+        updated.pitch = v;
+    }
+    if let Some(v) = req.roll {
+        updated.roll = v;
+    }
+    if let Some(t) = req.translation {
+        updated.translation = t;
+    }
     if let Some(ref b) = req.block_spec {
         let trimmed = b.trim();
         if !trimmed.is_empty() {
@@ -538,20 +590,36 @@ pub fn update_display_entity(w: &mut World, req: &DisplayUpdateReq) -> Result<Di
             updated.block_spec = norm;
         }
     }
-    if let Some(ref it) = req.item_id { updated.item_id = it.trim().to_string(); }
-    if let Some(ref tx) = req.text { updated.text = tx.clone(); }
-    if let Some(ref tc) = req.text_color { updated.text_color = tc.trim().to_string(); }
-    if let Some(b) = req.bold { updated.bold = b; }
-    if let Some(bg) = req.background { updated.background = bg; }
+    if let Some(ref it) = req.item_id {
+        updated.item_id = it.trim().to_string();
+    }
+    if let Some(ref tx) = req.text {
+        updated.text = tx.clone();
+    }
+    if let Some(ref tc) = req.text_color {
+        updated.text_color = tc.trim().to_string();
+    }
+    if let Some(b) = req.bold {
+        updated.bold = b;
+    }
+    if let Some(bg) = req.background {
+        updated.background = bg;
+    }
     if let Some(ref bb) = req.billboard {
         let bbl = bb.trim().to_lowercase();
         if matches!(bbl.as_str(), "fixed" | "vertical" | "horizontal" | "center") {
             updated.billboard = bbl;
         }
     }
-    if let Some(br) = req.bright { updated.bright = br; }
-    if let Some(vr) = req.view_range { updated.view_range = vr.clamp(0.25, 16.0); }
-    if let Some(ref tg) = req.tag { updated.tag = tg.trim().to_string(); }
+    if let Some(br) = req.bright {
+        updated.bright = br;
+    }
+    if let Some(vr) = req.view_range {
+        updated.view_range = vr.clamp(0.25, 16.0);
+    }
+    if let Some(ref tg) = req.tag {
+        updated.tag = tg.trim().to_string();
+    }
 
     w.begin_tx("微调展示实体", false);
     w.replace_display_entity_at(idx, updated.clone());
@@ -563,21 +631,22 @@ pub fn mirror_or_duplicate_display_entities(
     w: &mut World,
     req: &DisplayMirrorReq,
 ) -> Result<Vec<DisplayEntity>, String> {
-    let sources: Vec<DisplayEntity> = if let Some(id) = req.id.as_deref().filter(|s| !s.trim().is_empty()) {
-        w.display_entities
-            .iter()
-            .filter(|d| d.id == id)
-            .cloned()
-            .collect()
-    } else if let Some(tag) = req.tag.as_deref().filter(|s| !s.trim().is_empty()) {
-        w.display_entities
-            .iter()
-            .filter(|d| d.tag == tag)
-            .cloned()
-            .collect()
-    } else {
-        return Err("请指定要复制或镜像的展示实体 `id` 或分组 `tag`！".into());
-    };
+    let sources: Vec<DisplayEntity> =
+        if let Some(id) = req.id.as_deref().filter(|s| !s.trim().is_empty()) {
+            w.display_entities
+                .iter()
+                .filter(|d| d.id == id)
+                .cloned()
+                .collect()
+        } else if let Some(tag) = req.tag.as_deref().filter(|s| !s.trim().is_empty()) {
+            w.display_entities
+                .iter()
+                .filter(|d| d.tag == tag)
+                .cloned()
+                .collect()
+        } else {
+            return Err("请指定要复制或镜像的展示实体 `id` 或分组 `tag`！".into());
+        };
     if sources.is_empty() {
         return Err("未找到匹配的展示实体！".into());
     }
@@ -669,7 +738,9 @@ pub struct DisplayMcFunctionReq {
     #[serde(default)]
     pub small: Option<bool>,
 }
-fn def_mcf_kind() -> String { "displays".to_string() }
+fn def_mcf_kind() -> String {
+    "displays".to_string()
+}
 
 fn format_block_state_snbt(spec: &str) -> String {
     let trimmed = spec.trim();
@@ -746,7 +817,9 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
         } else {
             format!("{{id:\"{}\",count:1}}", item_full)
         };
-        lines.push("# 隐形固定展示框 (Invisible + Fixed Item Frame — 可做盘子/挂件/门环/书桌道具)".into());
+        lines.push(
+            "# 隐形固定展示框 (Invisible + Fixed Item Frame — 可做盘子/挂件/门环/书桌道具)".into(),
+        );
         lines.push(format!(
             "summon minecraft:item_frame {:.2} {:.2} {:.2} {{Invisible:1b,Fixed:1b,Facing:{}b,Item:{}}}",
             p[0], p[1], p[2], facing, item_nbt
@@ -767,8 +840,16 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
         } else {
             format!("minecraft:{}", item_clean)
         };
-        let small = if req.small.unwrap_or(true) { "1b" } else { "0b" };
-        let pose_name = req.pose.as_deref().unwrap_or("holding_sword").to_lowercase();
+        let small = if req.small.unwrap_or(true) {
+            "1b"
+        } else {
+            "0b"
+        };
+        let pose_name = req
+            .pose
+            .as_deref()
+            .unwrap_or("holding_sword")
+            .to_lowercase();
         let pose_nbt = match pose_name.as_str() {
             "hanging_lantern" => "{RightArm:[-90f,0f,0f],Head:[0f,0f,0f]}",
             "pointing" => "{RightArm:[-75f,-15f,0f],LeftArm:[15f,0f,0f]}",
@@ -782,7 +863,10 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
         } else {
             format!("HandItems:[{{id:\"{}\",count:1}},{{}}]", item_full)
         };
-        lines.push("# 隐形定姿微缩盔甲架 (Poseable Invisible Armor Stand — 挂灯/武器架/微缩雕塑道具)".into());
+        lines.push(
+            "# 隐形定姿微缩盔甲架 (Poseable Invisible Armor Stand — 挂灯/武器架/微缩雕塑道具)"
+                .into(),
+        );
         lines.push(format!(
             "summon minecraft:armor_stand {:.2} {:.2} {:.2} {{Invisible:1b,Small:{},NoGravity:1b,Invulnerable:1b,ShowArms:1b,NoBasePlate:1b,{},Pose:{}}}",
             p[0], p[1], p[2], small, equip_nbt, pose_nbt
@@ -791,16 +875,19 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
     }
 
     // Default: Export Display Entities (filtered by id or tag, or all)
-    let list: Vec<&DisplayEntity> = if let Some(id) = req.id.as_deref().filter(|s| !s.trim().is_empty()) {
-        w.display_entities.iter().filter(|d| d.id == id).collect()
-    } else if let Some(tag) = req.tag.as_deref().filter(|s| !s.trim().is_empty()) {
-        w.display_entities.iter().filter(|d| d.tag == tag).collect()
-    } else {
-        w.display_entities.iter().collect()
-    };
+    let list: Vec<&DisplayEntity> =
+        if let Some(id) = req.id.as_deref().filter(|s| !s.trim().is_empty()) {
+            w.display_entities.iter().filter(|d| d.id == id).collect()
+        } else if let Some(tag) = req.tag.as_deref().filter(|s| !s.trim().is_empty()) {
+            w.display_entities.iter().filter(|d| d.tag == tag).collect()
+        } else {
+            w.display_entities.iter().collect()
+        };
 
     if list.is_empty() {
-        lines.push("# 当前世界暂无展示实体 — 在 Ouranix Studio 3D 视口中点击放置后再生成命令。".into());
+        lines.push(
+            "# 当前世界暂无展示实体 — 在 Ouranix Studio 3D 视口中点击放置后再生成命令。".into(),
+        );
         return lines.join("\n");
     }
 
@@ -819,25 +906,54 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
         let q = euler_to_quat_mc(de.yaw, de.pitch, de.roll);
         let tr = format!(
             "transformation:{{left_rotation:[{:.4}f,{:.4}f,{:.4}f,{:.4}f],right_rotation:[0f,0f,0f,1f],scale:[{:.3}f,{:.3}f,{:.3}f],translation:[{:.3}f,{:.3}f,{:.3}f]}}",
-            q[0], q[1], q[2], q[3],
-            de.scale[0], de.scale[1], de.scale[2],
-            de.translation[0], de.translation[1], de.translation[2]
+            q[0],
+            q[1],
+            q[2],
+            q[3],
+            de.scale[0],
+            de.scale[1],
+            de.scale[2],
+            de.translation[0],
+            de.translation[1],
+            de.translation[2]
         );
-        let bright_s = if de.bright { ",brightness:{block:15,sky:15}" } else { "" };
+        let bright_s = if de.bright {
+            ",brightness:{block:15,sky:15}"
+        } else {
+            ""
+        };
         let tag_s = if de.tag.trim().is_empty() {
             String::new()
         } else {
-            format!(",Tags:[\"{}\"]", crate::io_guard::escape_snbt_single_line(&de.tag))
+            format!(
+                ",Tags:[\"{}\"]",
+                crate::io_guard::escape_snbt_single_line(&de.tag)
+            )
         };
         let extra = match safe_kind {
             "item_display" => {
-                let it = if de.item_id.is_empty() { "minecraft:nether_star" } else { &de.item_id };
-                let clean_it = crate::io_guard::sanitize_mc_resource_id(it, "minecraft:nether_star");
-                let full_it = if clean_it.contains(':') { clean_it } else { format!("minecraft:{}", clean_it) };
-                if is_120 {
-                    format!(",item:{{id:\"{}\",Count:1b}},item_display:\"fixed\"", full_it)
+                let it = if de.item_id.is_empty() {
+                    "minecraft:nether_star"
                 } else {
-                    format!(",item:{{id:\"{}\",count:1}},item_display:\"fixed\"", full_it)
+                    &de.item_id
+                };
+                let clean_it =
+                    crate::io_guard::sanitize_mc_resource_id(it, "minecraft:nether_star");
+                let full_it = if clean_it.contains(':') {
+                    clean_it
+                } else {
+                    format!("minecraft:{}", clean_it)
+                };
+                if is_120 {
+                    format!(
+                        ",item:{{id:\"{}\",Count:1b}},item_display:\"fixed\"",
+                        full_it
+                    )
+                } else {
+                    format!(
+                        ",item:{{id:\"{}\",count:1}},item_display:\"fixed\"",
+                        full_it
+                    )
                 }
             }
             "text_display" => {
@@ -851,21 +967,31 @@ pub fn generate_creative_mcfunction(w: &World, req: &DisplayMcFunctionReq) -> St
                 } else {
                     format!(
                         ",text:'{{\"text\":\"{}\",\"color\":\"{}\",\"bold\":{}}}',background:{}",
-                        esc,
-                        col,
-                        de.bold,
-                        de.background
+                        esc, col, de.bold, de.background
                     )
                 }
             }
             _ => {
-                let bs = if de.block_spec.is_empty() { "minecraft:gold_block" } else { &de.block_spec };
+                let bs = if de.block_spec.is_empty() {
+                    "minecraft:gold_block"
+                } else {
+                    &de.block_spec
+                };
                 format!(",block_state:{}", format_block_state_snbt(bs))
             }
         };
         lines.push(format!(
             "summon minecraft:{} {:.3} {:.3} {:.3} {{{},billboard:\"{}\",view_range:{:.2}f{}{}{}}}",
-            safe_kind, de.pos[0], de.pos[1], de.pos[2], tr, safe_billboard, de.view_range, bright_s, tag_s, extra
+            safe_kind,
+            de.pos[0],
+            de.pos[1],
+            de.pos[2],
+            tr,
+            safe_billboard,
+            de.view_range,
+            bright_s,
+            tag_s,
+            extra
         ));
     }
     lines.join("\n")
@@ -1056,7 +1182,10 @@ mod tests {
                 small: Some(true),
             },
         );
-        assert!(mcf_stand.contains("minecraft:armor_stand") && mcf_stand.contains("Invisible:1b,Small:1b"));
+        assert!(
+            mcf_stand.contains("minecraft:armor_stand")
+                && mcf_stand.contains("Invisible:1b,Small:1b")
+        );
 
         // Commit Variant B with prune_others=true!
         let (_, _, pruned) = commit_variant(
@@ -1136,9 +1265,18 @@ mod tests {
         );
         // Header comment + exactly 2 summon lines; NEVER an injected `op @a` or `kill @e` line!
         let cmd_lines: Vec<&str> = mcf.lines().filter(|l| !l.starts_with('#')).collect();
-        assert_eq!(cmd_lines.len(), 2, "Newline injection created extra commands: {}", mcf);
+        assert_eq!(
+            cmd_lines.len(),
+            2,
+            "Newline injection created extra commands: {}",
+            mcf
+        );
         for line in &cmd_lines {
-            assert!(line.starts_with("summon minecraft:"), "Unexpected command line: {}", line);
+            assert!(
+                line.starts_with("summon minecraft:"),
+                "Unexpected command line: {}",
+                line
+            );
         }
 
         let frame_mcf = generate_creative_mcfunction(
@@ -1156,6 +1294,11 @@ mod tests {
             },
         );
         let frame_cmds: Vec<&str> = frame_mcf.lines().filter(|l| !l.starts_with('#')).collect();
-        assert_eq!(frame_cmds.len(), 1, "Item frame newline injection leaked: {}", frame_mcf);
+        assert_eq!(
+            frame_cmds.len(),
+            1,
+            "Item frame newline injection leaked: {}",
+            frame_mcf
+        );
     }
 }

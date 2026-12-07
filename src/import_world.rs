@@ -38,7 +38,10 @@ pub struct SchematicHeaderInfo {
 }
 
 /// Fast metadata-only schematic header inspector (powers live 3D Ghost Preview box in Ouranix Studio!).
-pub fn inspect_schematic_header(raw_bytes: &[u8], source_name: &str) -> Result<SchematicHeaderInfo, String> {
+pub fn inspect_schematic_header(
+    raw_bytes: &[u8],
+    source_name: &str,
+) -> Result<SchematicHeaderInfo, String> {
     let nbt_bytes = decompress_nbt_auto(raw_bytes)?;
     let root = NbtCur::new(&nbt_bytes).parse_root()?;
 
@@ -49,11 +52,23 @@ pub fn inspect_schematic_header(raw_bytes: &[u8], source_name: &str) -> Result<S
         let mut keys: Vec<&String> = regions_map.keys().collect();
         keys.sort();
         for rname in keys {
-            let Some(rc) = regions_map.get(rname).and_then(|v| v.as_compound()) else { continue };
-            let pos = rc.get("Position").and_then(|v| v.as_compound()).map(vec3_from_compound).unwrap_or([0, 0, 0]);
-            let sz = rc.get("Size").and_then(|v| v.as_compound()).map(vec3_from_compound).unwrap_or([0, 0, 0]);
+            let Some(rc) = regions_map.get(rname).and_then(|v| v.as_compound()) else {
+                continue;
+            };
+            let pos = rc
+                .get("Position")
+                .and_then(|v| v.as_compound())
+                .map(vec3_from_compound)
+                .unwrap_or([0, 0, 0]);
+            let sz = rc
+                .get("Size")
+                .and_then(|v| v.as_compound())
+                .map(vec3_from_compound)
+                .unwrap_or([0, 0, 0]);
             let (ax, ay, az) = (sz[0].abs(), sz[1].abs(), sz[2].abs());
-            if ax == 0 || ay == 0 || az == 0 { continue; }
+            if ax == 0 || ay == 0 || az == 0 {
+                continue;
+            }
             let sx = pos[0] + if sz[0] < 0 { sz[0] + 1 } else { 0 };
             let sy = pos[1] + if sz[1] < 0 { sz[1] + 1 } else { 0 };
             let sz0 = pos[2] + if sz[2] < 0 { sz[2] + 1 } else { 0 };
@@ -71,29 +86,51 @@ pub fn inspect_schematic_header(raw_bytes: &[u8], source_name: &str) -> Result<S
         let lit_ver = root.get("Version").and_then(|v| v.as_i32()).unwrap_or(6);
         return Ok(SchematicHeaderInfo {
             source: source_name.to_string(),
-            format: if lit_ver >= 7 { "litematic_v7".to_string() } else { "litematic".to_string() },
-            size: [g_max[0] - g_min[0] + 1, g_max[1] - g_min[1] + 1, g_max[2] - g_min[2] + 1],
+            format: if lit_ver >= 7 {
+                "litematic_v7".to_string()
+            } else {
+                "litematic".to_string()
+            },
+            size: [
+                g_max[0] - g_min[0] + 1,
+                g_max[1] - g_min[1] + 1,
+                g_max[2] - g_min[2] + 1,
+            ],
             regions: rnames,
         });
     }
 
     if let Some(sz_list) = root.get("size").and_then(|v| v.as_list())
-        && root.contains_key("blocks") && (root.contains_key("palette") || root.contains_key("palettes")) {
-            let sw = sz_list.first().and_then(|v| v.as_i32()).unwrap_or(1).max(1);
-            let sh = sz_list.get(1).and_then(|v| v.as_i32()).unwrap_or(1).max(1);
-            let sd = sz_list.get(2).and_then(|v| v.as_i32()).unwrap_or(1).max(1);
-            return Ok(SchematicHeaderInfo {
-                source: source_name.to_string(),
-                format: "vanilla_structure_nbt".to_string(),
-                size: [sw, sh, sd],
-                regions: vec!["Structure".to_string()],
-            });
-        }
+        && root.contains_key("blocks")
+        && (root.contains_key("palette") || root.contains_key("palettes"))
+    {
+        let sw = sz_list.first().and_then(|v| v.as_i32()).unwrap_or(1).max(1);
+        let sh = sz_list.get(1).and_then(|v| v.as_i32()).unwrap_or(1).max(1);
+        let sd = sz_list.get(2).and_then(|v| v.as_i32()).unwrap_or(1).max(1);
+        return Ok(SchematicHeaderInfo {
+            source: source_name.to_string(),
+            format: "vanilla_structure_nbt".to_string(),
+            size: [sw, sh, sd],
+            regions: vec!["Structure".to_string()],
+        });
+    }
 
-    let body = root.get("Schematic").and_then(|v| v.as_compound()).unwrap_or(&root);
-    let sw = body.get("Width").and_then(|v| v.as_i32()).ok_or("Missing schematic Width")?;
-    let sh = body.get("Height").and_then(|v| v.as_i32()).ok_or("Missing schematic Height")?;
-    let sd = body.get("Length").and_then(|v| v.as_i32()).ok_or("Missing schematic Length")?;
+    let body = root
+        .get("Schematic")
+        .and_then(|v| v.as_compound())
+        .unwrap_or(&root);
+    let sw = body
+        .get("Width")
+        .and_then(|v| v.as_i32())
+        .ok_or("Missing schematic Width")?;
+    let sh = body
+        .get("Height")
+        .and_then(|v| v.as_i32())
+        .ok_or("Missing schematic Height")?;
+    let sd = body
+        .get("Length")
+        .and_then(|v| v.as_i32())
+        .ok_or("Missing schematic Length")?;
     let fmt = if body.get("Blocks").and_then(|v| v.as_compound()).is_some() {
         "sponge_schem_v3"
     } else if body.contains_key("Palette") {
@@ -114,7 +151,7 @@ pub struct ImportOptions {
     pub offset: [i32; 3],
     pub crop: Option<[i32; 4]>, // [min_x, max_x, min_z, max_z]
     pub clear_first: bool,
-    pub rotate_y: i32,          // 0, 90, 180, 270 (clockwise around +Y)
+    pub rotate_y: i32, // 0, 90, 180, 270 (clockwise around +Y)
     pub mirror_x: bool,
     pub mirror_z: bool,
     pub skip_air: bool,
@@ -180,7 +217,10 @@ pub fn parse_ovox_bytes(data: &[u8]) -> Result<ParsedOvox, String> {
 
     let pal_count = read_u32(data, &mut off)? as usize;
     if pal_count > 65_536 {
-        return Err(format!("OVOX palette too large: {} entries (max 65536)", pal_count));
+        return Err(format!(
+            "OVOX palette too large: {} entries (max 65536)",
+            pal_count
+        ));
     }
     let mut palette: Vec<String> = Vec::with_capacity(pal_count);
     for _ in 0..pal_count {
@@ -246,7 +286,11 @@ pub fn parse_ovox_bytes(data: &[u8]) -> Result<ParsedOvox, String> {
         voxels.push(([x, y, z], pi));
     }
 
-    Ok(ParsedOvox { palette, boxes, voxels })
+    Ok(ParsedOvox {
+        palette,
+        boxes,
+        voxels,
+    })
 }
 
 pub fn apply_parsed_ovox(
@@ -447,7 +491,10 @@ impl<'a> NbtCur<'a> {
         Ok(n)
     }
     fn advance(&mut self, n: usize) -> Result<(), String> {
-        let next = self.pos.checked_add(n).ok_or_else(|| "NBT offset overflow".to_string())?;
+        let next = self
+            .pos
+            .checked_add(n)
+            .ok_or_else(|| "NBT offset overflow".to_string())?;
         if next > self.data.len() {
             return Err("NBT EOF".to_string());
         }
@@ -497,7 +544,11 @@ impl<'a> NbtCur<'a> {
     }
     fn str_raw(&mut self) -> Result<String, String> {
         let len = self.u16()? as usize;
-        if self.pos.checked_add(len).is_none_or(|end| end > self.data.len()) {
+        if self
+            .pos
+            .checked_add(len)
+            .is_none_or(|end| end > self.data.len())
+        {
             return Err("NBT EOF string".to_string());
         }
         self.charge(1, len.saturating_add(24))?;
@@ -539,10 +590,15 @@ impl<'a> NbtCur<'a> {
                 let mut keys = 0usize;
                 loop {
                     let ct = self.u8()?;
-                    if ct == 0 { break; }
+                    if ct == 0 {
+                        break;
+                    }
                     keys += 1;
                     if keys > MAX_NBT_COMPOUND_KEYS {
-                        return Err(format!("NBT Compound exceeded key limit ({})", MAX_NBT_COMPOUND_KEYS));
+                        return Err(format!(
+                            "NBT Compound exceeded key limit ({})",
+                            MAX_NBT_COMPOUND_KEYS
+                        ));
                     }
                     let nlen = self.u16()? as usize;
                     self.advance(nlen)?;
@@ -552,12 +608,16 @@ impl<'a> NbtCur<'a> {
             }
             11 => {
                 let n = self.non_neg_len(MAX_NBT_ARRAY_LEN / 4, "IntArray")?;
-                let bytes = n.checked_mul(4).ok_or_else(|| "NBT IntArray overflow".to_string())?;
+                let bytes = n
+                    .checked_mul(4)
+                    .ok_or_else(|| "NBT IntArray overflow".to_string())?;
                 self.advance(bytes)
             }
             12 => {
                 let n = self.non_neg_len(MAX_NBT_ARRAY_LEN / 8, "LongArray")?;
-                let bytes = n.checked_mul(8).ok_or_else(|| "NBT LongArray overflow".to_string())?;
+                let bytes = n
+                    .checked_mul(8)
+                    .ok_or_else(|| "NBT LongArray overflow".to_string())?;
                 self.advance(bytes)
             }
             _ => Err(format!("Unknown NBT tag {}", tag)),
@@ -577,7 +637,11 @@ impl<'a> NbtCur<'a> {
             6 => Ok(NbtVal::Double(f64::from_bits(self.i64()? as u64))),
             7 => {
                 let n = self.non_neg_len(MAX_NBT_ARRAY_LEN, "ByteArray")?;
-                if self.pos.checked_add(n).is_none_or(|end| end > self.data.len()) {
+                if self
+                    .pos
+                    .checked_add(n)
+                    .is_none_or(|end| end > self.data.len())
+                {
                     return Err("NBT EOF bytearray".to_string());
                 }
                 self.charge(0, n)?;
@@ -602,16 +666,28 @@ impl<'a> NbtCur<'a> {
                 let mut map = HashMap::new();
                 loop {
                     let ct = self.u8()?;
-                    if ct == 0 { break; }
+                    if ct == 0 {
+                        break;
+                    }
                     if map.len() >= MAX_NBT_COMPOUND_KEYS {
-                        return Err(format!("NBT Compound exceeded key limit ({})", MAX_NBT_COMPOUND_KEYS));
+                        return Err(format!(
+                            "NBT Compound exceeded key limit ({})",
+                            MAX_NBT_COMPOUND_KEYS
+                        ));
                     }
                     let name = self.str_raw()?;
                     if matches!(
                         name.as_str(),
-                        "BlockLight" | "SkyLight" | "Heightmaps"
-                        | "fluid_ticks" | "block_ticks" | "structures" | "PostProcessing"
-                        | "PendingBlockTicks" | "PendingFluidTicks" | "PreviewImageData"
+                        "BlockLight"
+                            | "SkyLight"
+                            | "Heightmaps"
+                            | "fluid_ticks"
+                            | "block_ticks"
+                            | "structures"
+                            | "PostProcessing"
+                            | "PendingBlockTicks"
+                            | "PendingFluidTicks"
+                            | "PreviewImageData"
                     ) {
                         self.skip_payload(ct, depth + 1)?;
                     } else {
@@ -623,24 +699,40 @@ impl<'a> NbtCur<'a> {
             }
             11 => {
                 let n = self.non_neg_len(MAX_NBT_ARRAY_LEN / 4, "IntArray")?;
-                let bytes = n.checked_mul(4).ok_or_else(|| "NBT IntArray overflow".to_string())?;
-                if self.pos.checked_add(bytes).is_none_or(|end| end > self.data.len()) {
+                let bytes = n
+                    .checked_mul(4)
+                    .ok_or_else(|| "NBT IntArray overflow".to_string())?;
+                if self
+                    .pos
+                    .checked_add(bytes)
+                    .is_none_or(|end| end > self.data.len())
+                {
                     return Err("NBT EOF IntArray".to_string());
                 }
                 self.charge(0, bytes)?;
                 let mut v = Vec::with_capacity(n.min(4096));
-                for _ in 0..n { v.push(self.i32()?); }
+                for _ in 0..n {
+                    v.push(self.i32()?);
+                }
                 Ok(NbtVal::IntArray(v))
             }
             12 => {
                 let n = self.non_neg_len(MAX_NBT_ARRAY_LEN / 8, "LongArray")?;
-                let bytes = n.checked_mul(8).ok_or_else(|| "NBT LongArray overflow".to_string())?;
-                if self.pos.checked_add(bytes).is_none_or(|end| end > self.data.len()) {
+                let bytes = n
+                    .checked_mul(8)
+                    .ok_or_else(|| "NBT LongArray overflow".to_string())?;
+                if self
+                    .pos
+                    .checked_add(bytes)
+                    .is_none_or(|end| end > self.data.len())
+                {
                     return Err("NBT EOF LongArray".to_string());
                 }
                 self.charge(0, bytes)?;
                 let mut v = Vec::with_capacity(n.min(4096));
-                for _ in 0..n { v.push(self.i64()?); }
+                for _ in 0..n {
+                    v.push(self.i64()?);
+                }
                 Ok(NbtVal::LongArray(v))
             }
             _ => Err(format!("Unknown NBT tag {}", tag)),
@@ -688,15 +780,19 @@ fn palette_entry_to_spec(entry: &HashMap<String, NbtVal>) -> String {
         .and_then(|v| v.as_str())
         .unwrap_or("minecraft:air");
     if let Some(props) = entry.get("Properties").and_then(|v| v.as_compound())
-        && !props.is_empty() {
-            let mut kvs: Vec<(&str, &str)> = props
-                .iter()
-                .filter_map(|(k, v)| v.as_str().map(|s| (k.as_str(), s)))
-                .collect();
-            kvs.sort_by_key(|&(k, _)| k);
-            let joined: Vec<String> = kvs.into_iter().map(|(k, v)| format!("{}={}", k, v)).collect();
-            return format!("{}[{}]", name, joined.join(","));
-        }
+        && !props.is_empty()
+    {
+        let mut kvs: Vec<(&str, &str)> = props
+            .iter()
+            .filter_map(|(k, v)| v.as_str().map(|s| (k.as_str(), s)))
+            .collect();
+        kvs.sort_by_key(|&(k, _)| k);
+        let joined: Vec<String> = kvs
+            .into_iter()
+            .map(|(k, v)| format!("{}={}", k, v))
+            .collect();
+        return format!("{}[{}]", name, joined.join(","));
+    }
     name.to_string()
 }
 
@@ -729,7 +825,12 @@ fn decode_varints(data: &[u8], expected: usize) -> Vec<u32> {
 // ============================================================================
 // Blockstate Orientation Transform (Mirror X/Z + Clockwise Y Rotation 0/90/180/270)
 // ============================================================================
-pub(crate) fn transform_block_spec(spec: &str, turns_cw: i32, mirror_x: bool, mirror_z: bool) -> String {
+pub(crate) fn transform_block_spec(
+    spec: &str,
+    turns_cw: i32,
+    mirror_x: bool,
+    mirror_z: bool,
+) -> String {
     let t = turns_cw.rem_euclid(4);
     if (t == 0 && !mirror_x && !mirror_z) || !spec.contains('[') {
         return spec.to_string();
@@ -844,12 +945,23 @@ pub(crate) fn transform_block_spec(spec: &str, turns_cw: i32, mirror_x: bool, mi
     }
 
     out_props.sort_by(|a, b| a.0.cmp(&b.0));
-    let joined: Vec<String> = out_props.into_iter().map(|(k, v)| format!("{}={}", k, v)).collect();
+    let joined: Vec<String> = out_props
+        .into_iter()
+        .map(|(k, v)| format!("{}={}", k, v))
+        .collect();
     format!("{}[{}]", head, joined.join(","))
 }
 
 #[inline]
-pub(crate) fn transform_local_xz(x: i32, z: i32, w: i32, d: i32, turns_cw: i32, mirror_x: bool, mirror_z: bool) -> (i32, i32) {
+pub(crate) fn transform_local_xz(
+    x: i32,
+    z: i32,
+    w: i32,
+    d: i32,
+    turns_cw: i32,
+    mirror_x: bool,
+    mirror_z: bool,
+) -> (i32, i32) {
     let mx = if mirror_x { w - 1 - x } else { x };
     let mz = if mirror_z { d - 1 - z } else { z };
     match turns_cw.rem_euclid(4) {
@@ -879,20 +991,37 @@ fn decode_nbt_text(val: &NbtVal) -> (String, Option<String>, bool) {
             let trimmed = s.trim();
             if trimmed.starts_with('{') && trimmed.ends_with('}') {
                 if let Ok(jv) = serde_json::from_str::<serde_json::Value>(trimmed) {
-                    let txt = jv.get("text").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                    let col = jv.get("color").and_then(|x| x.as_str()).map(|x| x.to_string());
+                    let txt = jv
+                        .get("text")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let col = jv
+                        .get("color")
+                        .and_then(|x| x.as_str())
+                        .map(|x| x.to_string());
                     let bold = jv.get("bold").and_then(|x| x.as_bool()).unwrap_or(false);
                     return (txt, col, bold);
                 }
-            } else if trimmed.starts_with('"') && trimmed.ends_with('"') && trimmed.len() >= 2
-                && let Ok(unq) = serde_json::from_str::<String>(trimmed) {
-                    return (unq, None, false);
-                }
+            } else if trimmed.starts_with('"')
+                && trimmed.ends_with('"')
+                && trimmed.len() >= 2
+                && let Ok(unq) = serde_json::from_str::<String>(trimmed)
+            {
+                return (unq, None, false);
+            }
             (s.clone(), None, false)
         }
         NbtVal::Compound(c) => {
-            let txt = c.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let col = c.get("color").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let txt = c
+                .get("text")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let col = c
+                .get("color")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
             let bold = c.get("bold").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
             (txt, col, bold)
         }
@@ -902,22 +1031,55 @@ fn decode_nbt_text(val: &NbtVal) -> (String, Option<String>, bool) {
 
 fn legacy_banner_code_to_pattern(code: &str) -> String {
     match code {
-        "bs" => "stripe_bottom", "ts" => "stripe_top", "ls" => "stripe_left", "rs" => "stripe_right",
-        "cs" => "stripe_center", "ms" => "stripe_middle", "drs" => "stripe_downright", "dls" => "stripe_downleft",
-        "ss" => "small_stripes", "cr" => "cross", "sc" => "straight_cross",
-        "ld" => "diagonal_left", "rd" => "diagonal_right", "lud" => "diagonal_up_left", "rud" => "diagonal_up_right",
-        "vh" => "half_vertical", "vhr" => "half_vertical_right", "hh" => "half_horizontal", "hhb" => "half_horizontal_bottom",
-        "bl" => "square_bottom_left", "br" => "square_bottom_right", "tl" => "square_top_left", "tr" => "square_top_right",
-        "bt" => "triangle_bottom", "tt" => "triangle_top", "bts" => "triangles_bottom", "tts" => "triangles_top",
-        "mc" => "circle", "mr" => "rhombus", "bo" => "border", "cbo" => "curly_border",
-        "bri" => "bricks", "gra" => "gradient", "gru" => "gradient_up", "cre" => "creeper",
-        "sku" => "skull", "flo" => "flower", "moj" => "mojang", "glb" => "globe", "pig" => "piglin",
+        "bs" => "stripe_bottom",
+        "ts" => "stripe_top",
+        "ls" => "stripe_left",
+        "rs" => "stripe_right",
+        "cs" => "stripe_center",
+        "ms" => "stripe_middle",
+        "drs" => "stripe_downright",
+        "dls" => "stripe_downleft",
+        "ss" => "small_stripes",
+        "cr" => "cross",
+        "sc" => "straight_cross",
+        "ld" => "diagonal_left",
+        "rd" => "diagonal_right",
+        "lud" => "diagonal_up_left",
+        "rud" => "diagonal_up_right",
+        "vh" => "half_vertical",
+        "vhr" => "half_vertical_right",
+        "hh" => "half_horizontal",
+        "hhb" => "half_horizontal_bottom",
+        "bl" => "square_bottom_left",
+        "br" => "square_bottom_right",
+        "tl" => "square_top_left",
+        "tr" => "square_top_right",
+        "bt" => "triangle_bottom",
+        "tt" => "triangle_top",
+        "bts" => "triangles_bottom",
+        "tts" => "triangles_top",
+        "mc" => "circle",
+        "mr" => "rhombus",
+        "bo" => "border",
+        "cbo" => "curly_border",
+        "bri" => "bricks",
+        "gra" => "gradient",
+        "gru" => "gradient_up",
+        "cre" => "creeper",
+        "sku" => "skull",
+        "flo" => "flower",
+        "moj" => "mojang",
+        "glb" => "globe",
+        "pig" => "piglin",
         other => other,
     }
     .to_string()
 }
 
-fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Option<BlockEntityData> {
+fn parse_block_entity_fields(
+    be_id: &str,
+    data: &HashMap<String, NbtVal>,
+) -> Option<BlockEntityData> {
     let short_id = be_id.strip_prefix("minecraft:").unwrap_or(be_id);
     let custom_name = data
         .get("CustomName")
@@ -939,7 +1101,11 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
                 if let Some(col) = ft.get("color").and_then(|v| v.as_str()) {
                     text_color = col.to_string();
                 }
-                glowing = ft.get("has_glowing_text").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
+                glowing = ft
+                    .get("has_glowing_text")
+                    .and_then(|v| v.as_i32())
+                    .unwrap_or(0)
+                    != 0;
                 if let Some(msgs) = ft.get("messages").and_then(|v| v.as_list()) {
                     for m in msgs.iter().take(4) {
                         front_lines.push(decode_nbt_text(m).0);
@@ -947,11 +1113,12 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
                 }
             }
             if let Some(bt) = data.get("back_text").and_then(|v| v.as_compound())
-                && let Some(msgs) = bt.get("messages").and_then(|v| v.as_list()) {
-                    for m in msgs.iter().take(4) {
-                        back_lines.push(decode_nbt_text(m).0);
-                    }
+                && let Some(msgs) = bt.get("messages").and_then(|v| v.as_list())
+            {
+                for m in msgs.iter().take(4) {
+                    back_lines.push(decode_nbt_text(m).0);
                 }
+            }
         }
         "banner" => {
             if let Some(plist) = data.get("patterns").and_then(|v| v.as_list()) {
@@ -971,7 +1138,11 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
                 for p in plist {
                     if let Some(pc) = p.as_compound() {
                         let pat = pc.get("Pattern").and_then(|v| v.as_str()).unwrap_or("");
-                        let col_idx = pc.get("Color").and_then(|v| v.as_i32()).unwrap_or(0).clamp(0, 15) as usize;
+                        let col_idx = pc
+                            .get("Color")
+                            .and_then(|v| v.as_i32())
+                            .unwrap_or(0)
+                            .clamp(0, 15) as usize;
                         if !pat.is_empty() {
                             patterns.push(BannerPattern {
                                 pattern: legacy_banner_code_to_pattern(pat),
@@ -1023,35 +1194,46 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
                 ..Default::default()
             };
             if let Some(prof) = data.get("profile").and_then(|v| v.as_compound()) {
-                sp.player_name = prof.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
+                sp.player_name = prof
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
                 if let Some(id_arr) = prof.get("id").and_then(|v| v.as_int_array())
-                    && id_arr.len() == 4 {
-                        sp.uuid = [id_arr[0], id_arr[1], id_arr[2], id_arr[3]];
-                    }
+                    && id_arr.len() == 4
+                {
+                    sp.uuid = [id_arr[0], id_arr[1], id_arr[2], id_arr[3]];
+                }
                 if let Some(props) = prof.get("properties").and_then(|v| v.as_list()) {
                     for pr in props {
                         if let Some(pc) = pr.as_compound()
                             && pc.get("name").and_then(|v| v.as_str()) == Some("textures")
-                                && let Some(val) = pc.get("value").and_then(|v| v.as_str()) {
-                                    sp.texture_value = Some(val.to_string());
-                                }
+                            && let Some(val) = pc.get("value").and_then(|v| v.as_str())
+                        {
+                            sp.texture_value = Some(val.to_string());
+                        }
                     }
                 }
             } else if let Some(owner) = data.get("SkullOwner").and_then(|v| v.as_compound()) {
-                sp.player_name = owner.get("Name").and_then(|v| v.as_str()).map(|s| s.to_string());
+                sp.player_name = owner
+                    .get("Name")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
                 if let Some(id_arr) = owner.get("Id").and_then(|v| v.as_int_array())
-                    && id_arr.len() == 4 {
-                        sp.uuid = [id_arr[0], id_arr[1], id_arr[2], id_arr[3]];
-                    }
+                    && id_arr.len() == 4
+                {
+                    sp.uuid = [id_arr[0], id_arr[1], id_arr[2], id_arr[3]];
+                }
                 if let Some(props) = owner.get("Properties").and_then(|v| v.as_compound())
-                    && let Some(texs) = props.get("textures").and_then(|v| v.as_list()) {
-                        for t in texs {
-                            if let Some(tc) = t.as_compound()
-                                && let Some(val) = tc.get("Value").and_then(|v| v.as_str()) {
-                                    sp.texture_value = Some(val.to_string());
-                                }
+                    && let Some(texs) = props.get("textures").and_then(|v| v.as_list())
+                {
+                    for t in texs {
+                        if let Some(tc) = t.as_compound()
+                            && let Some(val) = tc.get("Value").and_then(|v| v.as_str())
+                        {
+                            sp.texture_value = Some(val.to_string());
                         }
                     }
+                }
             }
             if sp.player_name.is_some()
                 || sp.texture_value.is_some()
@@ -1064,7 +1246,8 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
         _ => {}
     }
 
-    let has_sign_text = front_lines.iter().any(|s| !s.is_empty()) || back_lines.iter().any(|s| !s.is_empty());
+    let has_sign_text =
+        front_lines.iter().any(|s| !s.is_empty()) || back_lines.iter().any(|s| !s.is_empty());
     if !has_sign_text
         && patterns.is_empty()
         && items.is_empty()
@@ -1120,34 +1303,37 @@ fn parse_display_entity_nbt(
 
     if let Some(tr) = data.get("transformation").and_then(|v| v.as_compound()) {
         if let Some(sc) = tr.get("scale").and_then(|v| v.as_list())
-            && sc.len() >= 3 {
-                scale = [
-                    sc[0].as_f32().unwrap_or(1.0),
-                    sc[1].as_f32().unwrap_or(1.0),
-                    sc[2].as_f32().unwrap_or(1.0),
-                ];
-            }
+            && sc.len() >= 3
+        {
+            scale = [
+                sc[0].as_f32().unwrap_or(1.0),
+                sc[1].as_f32().unwrap_or(1.0),
+                sc[2].as_f32().unwrap_or(1.0),
+            ];
+        }
         if let Some(tl) = tr.get("translation").and_then(|v| v.as_list())
-            && tl.len() >= 3 {
-                translation = [
-                    tl[0].as_f32().unwrap_or(0.0),
-                    tl[1].as_f32().unwrap_or(0.0),
-                    tl[2].as_f32().unwrap_or(0.0),
-                ];
-            }
+            && tl.len() >= 3
+        {
+            translation = [
+                tl[0].as_f32().unwrap_or(0.0),
+                tl[1].as_f32().unwrap_or(0.0),
+                tl[2].as_f32().unwrap_or(0.0),
+            ];
+        }
         if let Some(lr) = tr.get("left_rotation").and_then(|v| v.as_list())
-            && lr.len() >= 4 {
-                let q = [
-                    lr[0].as_f32().unwrap_or(0.0),
-                    lr[1].as_f32().unwrap_or(0.0),
-                    lr[2].as_f32().unwrap_or(0.0),
-                    lr[3].as_f32().unwrap_or(1.0),
-                ];
-                let (y_d, p_d, r_d) = quat_to_euler_mc(q);
-                yaw = y_d;
-                pitch = p_d;
-                roll = r_d;
-            }
+            && lr.len() >= 4
+        {
+            let q = [
+                lr[0].as_f32().unwrap_or(0.0),
+                lr[1].as_f32().unwrap_or(0.0),
+                lr[2].as_f32().unwrap_or(0.0),
+                lr[3].as_f32().unwrap_or(1.0),
+            ];
+            let (y_d, p_d, r_d) = quat_to_euler_mc(q);
+            yaw = y_d;
+            pitch = p_d;
+            roll = r_d;
+        }
     }
 
     let billboard = data
@@ -1155,8 +1341,14 @@ fn parse_display_entity_nbt(
         .and_then(|v| v.as_str())
         .unwrap_or("fixed")
         .to_string();
-    let bright = data.get("brightness").and_then(|v| v.as_compound()).is_some();
-    let view_range = data.get("view_range").and_then(|v| v.as_f32()).unwrap_or(2.5);
+    let bright = data
+        .get("brightness")
+        .and_then(|v| v.as_compound())
+        .is_some();
+    let view_range = data
+        .get("view_range")
+        .and_then(|v| v.as_f32())
+        .unwrap_or(2.5);
     let glow_color = data.get("glow_color_override").and_then(|v| v.as_i32());
     let tag = data
         .get("Tags")
@@ -1171,7 +1363,10 @@ fn parse_display_entity_nbt(
     let mut text = String::new();
     let mut text_color = "white".to_string();
     let mut bold = false;
-    let background = data.get("background").and_then(|v| v.as_i32()).unwrap_or(0x40000000);
+    let background = data
+        .get("background")
+        .and_then(|v| v.as_i32())
+        .unwrap_or(0x40000000);
 
     match kind {
         "block_display" => {
@@ -1181,7 +1376,11 @@ fn parse_display_entity_nbt(
         }
         "item_display" => {
             if let Some(it) = data.get("item").and_then(|v| v.as_compound()) {
-                item_id = it.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                item_id = it
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
             }
         }
         "text_display" => {
@@ -1253,7 +1452,8 @@ fn parse_vanilla_entity_nbt(
         _ => return None,
     };
 
-    let raw_bp: Option<[i32; 3]> = if let Some(arr) = data.get("block_pos").and_then(|v| v.as_int_array())
+    let raw_bp: Option<[i32; 3]> = if let Some(arr) =
+        data.get("block_pos").and_then(|v| v.as_int_array())
         && arr.len() >= 3
     {
         Some([arr[0], arr[1], arr[2]])
@@ -1271,7 +1471,11 @@ fn parse_vanilla_entity_nbt(
     } else if let (Some(bp), Some(add)) = (raw_bp, bp_add) {
         Some([bp[0] + add[0], bp[1] + add[1], bp[2] + add[2]])
     } else {
-        Some([pos[0].floor() as i32, pos[1].floor() as i32, pos[2].floor() as i32])
+        Some([
+            pos[0].floor() as i32,
+            pos[1].floor() as i32,
+            pos[2].floor() as i32,
+        ])
     };
 
     let facing = data
@@ -1322,9 +1526,14 @@ fn parse_vanilla_entity_nbt(
     let fixed = data.get("Fixed").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
     let small = data.get("Small").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
     let show_arms = data.get("ShowArms").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
-    let no_base_plate = data.get("NoBasePlate").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
+    let no_base_plate = data
+        .get("NoBasePlate")
+        .and_then(|v| v.as_i32())
+        .unwrap_or(0)
+        != 0;
 
-    let mut equipment: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    let mut equipment: std::collections::BTreeMap<String, String> =
+        std::collections::BTreeMap::new();
     if kind == "armor_stand" {
         if let Some(eq) = data.get("equipment").and_then(|v| v.as_compound()) {
             for (slot_k, sv) in eq {
@@ -1389,7 +1598,15 @@ fn parse_vanilla_entity_nbt(
     })
 }
 
-fn transform_local_xz_f64(x: f64, z: f64, w: i32, d: i32, turns_cw: i32, mirror_x: bool, mirror_z: bool) -> (f64, f64) {
+fn transform_local_xz_f64(
+    x: f64,
+    z: f64,
+    w: i32,
+    d: i32,
+    turns_cw: i32,
+    mirror_x: bool,
+    mirror_z: bool,
+) -> (f64, f64) {
     let mx = if mirror_x { w as f64 - x } else { x };
     let mz = if mirror_z { d as f64 - z } else { z };
     match turns_cw.rem_euclid(4) {
@@ -1424,9 +1641,10 @@ fn apply_section_biomes(
                 let wx = base_x + bx * 4;
                 let wz = base_z + bz * 4;
                 if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = crop
-                    && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                        continue;
-                    }
+                    && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z)
+                {
+                    continue;
+                }
                 world.set_biome(wx, wz, bid);
             }
         }
@@ -1452,9 +1670,10 @@ fn apply_section_biomes(
             let wx = base_x + (bx as i32) * 4;
             let wz = base_z + (bz as i32) * 4;
             if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = crop
-                && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                    continue;
-                }
+                && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z)
+            {
+                continue;
+            }
             world.set_biome(wx, wz, bid);
         }
     }
@@ -1465,8 +1684,22 @@ fn apply_section_biomes(
 // (For MCEdit / WorldEdit .schematic files)
 // ============================================================================
 const DYE_COLORS: [&str; 16] = [
-    "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
-    "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black",
+    "white",
+    "orange",
+    "magenta",
+    "light_blue",
+    "yellow",
+    "lime",
+    "pink",
+    "gray",
+    "light_gray",
+    "cyan",
+    "purple",
+    "blue",
+    "brown",
+    "green",
+    "red",
+    "black",
 ];
 
 fn legacy_stair(base: &str, meta: u8) -> String {
@@ -1492,7 +1725,10 @@ fn legacy_door(base: &str, meta: u8) -> String {
             _ => "north",
         };
         let open = if (meta & 4) != 0 { "true" } else { "false" };
-        format!("minecraft:{}[facing={},half=lower,open={}]", base, facing, open)
+        format!(
+            "minecraft:{}[facing={},half=lower,open={}]",
+            base, facing, open
+        )
     }
 }
 
@@ -1520,13 +1756,15 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
             5 => "minecraft:andesite",
             6 => "minecraft:polished_andesite",
             _ => "minecraft:stone",
-        }.to_string(),
+        }
+        .to_string(),
         2 => "minecraft:grass_block".to_string(),
         3 => match m {
             1 => "minecraft:coarse_dirt",
             2 => "minecraft:podzol",
             _ => "minecraft:dirt",
-        }.to_string(),
+        }
+        .to_string(),
         4 => "minecraft:cobblestone".to_string(),
         5 => match m {
             1 => "minecraft:spruce_planks",
@@ -1535,7 +1773,8 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
             4 => "minecraft:acacia_planks",
             5 => "minecraft:dark_oak_planks",
             _ => "minecraft:oak_planks",
-        }.to_string(),
+        }
+        .to_string(),
         6 => match m & 7 {
             1 => "minecraft:spruce_sapling",
             2 => "minecraft:birch_sapling",
@@ -1543,17 +1782,28 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
             4 => "minecraft:acacia_sapling",
             5 => "minecraft:dark_oak_sapling",
             _ => "minecraft:oak_sapling",
-        }.to_string(),
+        }
+        .to_string(),
         7 => "minecraft:bedrock".to_string(),
         8 | 9 => "minecraft:water".to_string(),
         10 | 11 => "minecraft:lava".to_string(),
-        12 => if m == 1 { "minecraft:red_sand" } else { "minecraft:sand" }.to_string(),
+        12 => if m == 1 {
+            "minecraft:red_sand"
+        } else {
+            "minecraft:sand"
+        }
+        .to_string(),
         13 => "minecraft:gravel".to_string(),
         14 => "minecraft:gold_ore".to_string(),
         15 => "minecraft:iron_ore".to_string(),
         16 => "minecraft:coal_ore".to_string(),
         17 => {
-            let wood = match m & 3 { 1 => "spruce", 2 => "birch", 3 => "jungle", _ => "oak" };
+            let wood = match m & 3 {
+                1 => "spruce",
+                2 => "birch",
+                3 => "jungle",
+                _ => "oak",
+            };
             match (m >> 2) & 3 {
                 1 => format!("minecraft:{}_log[axis=x]", wood),
                 2 => format!("minecraft:{}_log[axis=z]", wood),
@@ -1566,8 +1816,14 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
             2 => "minecraft:birch_leaves[persistent=true]",
             3 => "minecraft:jungle_leaves[persistent=true]",
             _ => "minecraft:oak_leaves[persistent=true]",
-        }.to_string(),
-        19 => if m == 1 { "minecraft:wet_sponge" } else { "minecraft:sponge" }.to_string(),
+        }
+        .to_string(),
+        19 => if m == 1 {
+            "minecraft:wet_sponge"
+        } else {
+            "minecraft:sponge"
+        }
+        .to_string(),
         20 => "minecraft:glass".to_string(),
         21 => "minecraft:lapis_ore".to_string(),
         22 => "minecraft:lapis_block".to_string(),
@@ -1575,11 +1831,16 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
             1 => "minecraft:chiseled_sandstone",
             2 => "minecraft:cut_sandstone",
             _ => "minecraft:sandstone",
-        }.to_string(),
+        }
+        .to_string(),
         25 => "minecraft:note_block".to_string(),
         26 => "minecraft:red_bed".to_string(),
         30 => "minecraft:cobweb".to_string(),
-        31 => match m { 2 => "minecraft:fern", _ => "minecraft:short_grass" }.to_string(),
+        31 => match m {
+            2 => "minecraft:fern",
+            _ => "minecraft:short_grass",
+        }
+        .to_string(),
         32 => "minecraft:dead_bush".to_string(),
         35 => format!("minecraft:{}_wool", color),
         37 => "minecraft:dandelion".to_string(),
@@ -1593,7 +1854,8 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
             7 => "minecraft:pink_tulip",
             8 => "minecraft:oxeye_daisy",
             _ => "minecraft:poppy",
-        }.to_string(),
+        }
+        .to_string(),
         39 => "minecraft:brown_mushroom".to_string(),
         40 => "minecraft:red_mushroom".to_string(),
         41 => "minecraft:gold_block".to_string(),
@@ -1609,7 +1871,13 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
                 7 => "quartz_slab",
                 _ => "smooth_stone_slab",
             };
-            let ty = if id == 43 { "double" } else if (m & 8) != 0 { "top" } else { "bottom" };
+            let ty = if id == 43 {
+                "double"
+            } else if (m & 8) != 0 {
+                "top"
+            } else {
+                "bottom"
+            };
             format!("minecraft:{}[type={}]", base, ty)
         }
         45 => "minecraft:bricks".to_string(),
@@ -1631,13 +1899,23 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
         63 => format!("minecraft:oak_sign[rotation={}]", m),
         64 => legacy_door("oak_door", m),
         65 => {
-            let facing = match m { 2 => "north", 3 => "south", 4 => "west", _ => "east" };
+            let facing = match m {
+                2 => "north",
+                3 => "south",
+                4 => "west",
+                _ => "east",
+            };
             format!("minecraft:ladder[facing={}]", facing)
         }
         66 => "minecraft:rail".to_string(),
         67 => legacy_stair("cobblestone_stairs", m),
         68 => {
-            let facing = match m { 2 => "north", 3 => "south", 4 => "west", _ => "east" };
+            let facing = match m {
+                2 => "north",
+                3 => "south",
+                4 => "west",
+                _ => "east",
+            };
             format!("minecraft:oak_wall_sign[facing={}]", facing)
         }
         69 => "minecraft:lever".to_string(),
@@ -1663,18 +1941,31 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
         91 => "minecraft:jack_o_lantern".to_string(),
         95 => format!("minecraft:{}_stained_glass", color),
         96 | 167 => {
-            let base = if id == 167 { "iron_trapdoor" } else { "oak_trapdoor" };
-            let facing = match m & 3 { 0 => "north", 1 => "south", 2 => "west", _ => "east" };
+            let base = if id == 167 {
+                "iron_trapdoor"
+            } else {
+                "oak_trapdoor"
+            };
+            let facing = match m & 3 {
+                0 => "north",
+                1 => "south",
+                2 => "west",
+                _ => "east",
+            };
             let open = if (m & 4) != 0 { "true" } else { "false" };
             let half = if (m & 8) != 0 { "top" } else { "bottom" };
-            format!("minecraft:{}[facing={},half={},open={}]", base, facing, half, open)
+            format!(
+                "minecraft:{}[facing={},half={},open={}]",
+                base, facing, half, open
+            )
         }
         97 | 98 => match m {
             1 => "minecraft:mossy_stone_bricks",
             2 => "minecraft:cracked_stone_bricks",
             3 => "minecraft:chiseled_stone_bricks",
             _ => "minecraft:stone_bricks",
-        }.to_string(),
+        }
+        .to_string(),
         99 => "minecraft:brown_mushroom_block".to_string(),
         100 => "minecraft:red_mushroom_block".to_string(),
         101 => "minecraft:iron_bars".to_string(),
@@ -1682,11 +1973,23 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
         103 => "minecraft:melon".to_string(),
         106 => {
             let mut dirs = Vec::new();
-            if (m & 1) != 0 { dirs.push("south=true"); }
-            if (m & 2) != 0 { dirs.push("west=true"); }
-            if (m & 4) != 0 { dirs.push("north=true"); }
-            if (m & 8) != 0 { dirs.push("east=true"); }
-            if dirs.is_empty() { "minecraft:vine[north=true]".to_string() } else { format!("minecraft:vine[{}]", dirs.join(",")) }
+            if (m & 1) != 0 {
+                dirs.push("south=true");
+            }
+            if (m & 2) != 0 {
+                dirs.push("west=true");
+            }
+            if (m & 4) != 0 {
+                dirs.push("north=true");
+            }
+            if (m & 8) != 0 {
+                dirs.push("east=true");
+            }
+            if dirs.is_empty() {
+                "minecraft:vine[north=true]".to_string()
+            } else {
+                format!("minecraft:vine[{}]", dirs.join(","))
+            }
         }
         107 => legacy_fence_gate("oak_fence_gate", m),
         108 => legacy_stair("brick_stairs", m),
@@ -1710,7 +2013,13 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
                 5 => "dark_oak_slab",
                 _ => "oak_slab",
             };
-            let ty = if id == 125 { "double" } else if (m & 8) != 0 { "top" } else { "bottom" };
+            let ty = if id == 125 {
+                "double"
+            } else if (m & 8) != 0 {
+                "top"
+            } else {
+                "bottom"
+            };
             format!("minecraft:{}[type={}]", base, ty)
         }
         128 => legacy_stair("sandstone_stairs", m),
@@ -1721,7 +2030,12 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
         135 => legacy_stair("birch_stairs", m),
         136 => legacy_stair("jungle_stairs", m),
         138 => "minecraft:beacon".to_string(),
-        139 => if m == 1 { "minecraft:mossy_cobblestone_wall" } else { "minecraft:cobblestone_wall" }.to_string(),
+        139 => if m == 1 {
+            "minecraft:mossy_cobblestone_wall"
+        } else {
+            "minecraft:cobblestone_wall"
+        }
+        .to_string(),
         140 => "minecraft:flower_pot".to_string(),
         143 => "minecraft:oak_button".to_string(),
         145 => "minecraft:anvil".to_string(),
@@ -1735,14 +2049,16 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
             3 => "minecraft:quartz_pillar[axis=x]",
             4 => "minecraft:quartz_pillar[axis=z]",
             _ => "minecraft:quartz_block",
-        }.to_string(),
+        }
+        .to_string(),
         156 => legacy_stair("quartz_stairs", m),
         159 => format!("minecraft:{}_terracotta", color),
         160 => format!("minecraft:{}_stained_glass_pane", color),
         161 => match m & 3 {
             1 => "minecraft:dark_oak_leaves[persistent=true]",
             _ => "minecraft:acacia_leaves[persistent=true]",
-        }.to_string(),
+        }
+        .to_string(),
         162 => {
             let wood = if (m & 1) == 1 { "dark_oak" } else { "acacia" };
             match (m >> 2) & 3 {
@@ -1760,7 +2076,8 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
             1 => "minecraft:prismarine_bricks",
             2 => "minecraft:dark_prismarine",
             _ => "minecraft:prismarine",
-        }.to_string(),
+        }
+        .to_string(),
         169 => "minecraft:sea_lantern".to_string(),
         170 => "minecraft:hay_block".to_string(),
         171 => format!("minecraft:{}_carpet", color),
@@ -1774,20 +2091,33 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
             3 => "minecraft:large_fern",
             4 => "minecraft:rose_bush",
             _ => "minecraft:peony",
-        }.to_string(),
+        }
+        .to_string(),
         176 => format!("minecraft:white_banner[rotation={}]", m),
         177 => {
-            let facing = match m { 2 => "north", 3 => "south", 4 => "west", _ => "east" };
+            let facing = match m {
+                2 => "north",
+                3 => "south",
+                4 => "west",
+                _ => "east",
+            };
             format!("minecraft:white_wall_banner[facing={}]", facing)
         }
         179 => match m {
             1 => "minecraft:chiseled_red_sandstone",
             2 => "minecraft:cut_red_sandstone",
             _ => "minecraft:red_sandstone",
-        }.to_string(),
+        }
+        .to_string(),
         180 => legacy_stair("red_sandstone_stairs", m),
         181 | 182 => {
-            let ty = if id == 181 { "double" } else if (m & 8) != 0 { "top" } else { "bottom" };
+            let ty = if id == 181 {
+                "double"
+            } else if (m & 8) != 0 {
+                "top"
+            } else {
+                "bottom"
+            };
             format!("minecraft:red_sandstone_slab[type={}]", ty)
         }
         183 => legacy_fence_gate("spruce_fence_gate", m),
@@ -1810,7 +2140,13 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
         202 => "minecraft:purpur_pillar".to_string(),
         203 => legacy_stair("purpur_stairs", m),
         204 | 205 => {
-            let ty = if id == 204 { "double" } else if (m & 8) != 0 { "top" } else { "bottom" };
+            let ty = if id == 204 {
+                "double"
+            } else if (m & 8) != 0 {
+                "top"
+            } else {
+                "bottom"
+            };
             format!("minecraft:purpur_slab[type={}]", ty)
         }
         206 => "minecraft:end_stone_bricks".to_string(),
@@ -1822,7 +2158,10 @@ fn legacy_block_to_modern(id: u16, meta: u8) -> String {
         216 => "minecraft:bone_block".to_string(),
         217 => "minecraft:air".to_string(), // structure_void
         219..=234 => format!("minecraft:{}_shulker_box", DYE_COLORS[(id - 219) as usize]),
-        235..=250 => format!("minecraft:{}_glazed_terracotta", DYE_COLORS[(id - 235) as usize]),
+        235..=250 => format!(
+            "minecraft:{}_glazed_terracotta",
+            DYE_COLORS[(id - 235) as usize]
+        ),
         251 => format!("minecraft:{}_concrete", color),
         252 => format!("minecraft:{}_concrete_powder", color),
         _ => "minecraft:stone".to_string(),
@@ -1882,7 +2221,9 @@ impl PlacedTracker {
         if self.placed == 0 {
             None
         } else {
-            Some([self.min_x, self.min_y, self.min_z, self.max_x, self.max_y, self.max_z])
+            Some([
+                self.min_x, self.min_y, self.min_z, self.max_x, self.max_y, self.max_z,
+            ])
         }
     }
 }
@@ -1956,7 +2297,10 @@ pub fn apply_parsed_schematic(
     // ------------------------------------------------------------------------
     if let Some(regions_map) = root.get("Regions").and_then(|v| v.as_compound()) {
         let lit_version = root.get("Version").and_then(|v| v.as_i32()).unwrap_or(6);
-        let mc_data_version = root.get("MinecraftDataVersion").and_then(|v| v.as_i32()).unwrap_or(0);
+        let mc_data_version = root
+            .get("MinecraftDataVersion")
+            .and_then(|v| v.as_i32())
+            .unwrap_or(0);
         // When clearing & importing a MC 26.1+ (DataVersion >= 4780) Litematica v7 file,
         // auto-align world version to 26.3 so native 26.3 blocks (poplar, wool/concrete stairs) stay lossless!
         if opts.clear_first && mc_data_version >= 4780 {
@@ -1980,14 +2324,24 @@ pub fn apply_parsed_schematic(
         reg_names.sort();
         for rname in reg_names {
             if let Some(ref want) = opts.region
-                && !want.is_empty() && rname != want {
-                    continue;
-                }
+                && !want.is_empty()
+                && rname != want
+            {
+                continue;
+            }
             let Some(rc) = regions_map.get(rname).and_then(|v| v.as_compound()) else {
                 continue;
             };
-            let pos = rc.get("Position").and_then(|v| v.as_compound()).map(vec3_from_compound).unwrap_or([0, 0, 0]);
-            let sz = rc.get("Size").and_then(|v| v.as_compound()).map(vec3_from_compound).unwrap_or([0, 0, 0]);
+            let pos = rc
+                .get("Position")
+                .and_then(|v| v.as_compound())
+                .map(vec3_from_compound)
+                .unwrap_or([0, 0, 0]);
+            let sz = rc
+                .get("Size")
+                .and_then(|v| v.as_compound())
+                .map(vec3_from_compound)
+                .unwrap_or([0, 0, 0]);
             let ax = sz[0].abs();
             let ay = sz[1].abs();
             let az = sz[2].abs();
@@ -2003,7 +2357,10 @@ pub fn apply_parsed_schematic(
                 Some(p) if !p.is_empty() => p,
                 _ => continue,
             };
-            let states = rc.get("BlockStates").and_then(|v| v.as_long_array()).unwrap_or(&[]);
+            let states = rc
+                .get("BlockStates")
+                .and_then(|v| v.as_long_array())
+                .unwrap_or(&[]);
 
             g_min[0] = g_min[0].min(sx);
             g_min[1] = g_min[1].min(sy);
@@ -2048,7 +2405,11 @@ pub fn apply_parsed_schematic(
                     let raw_spec = palette_entry_to_spec(em);
                     let air = is_air_spec(&raw_spec);
                     let spec = transform_block_spec(&raw_spec, turns, opts.mirror_x, opts.mirror_z);
-                    let bid = if air { 0 } else { world.palette.get_or_insert(&spec) };
+                    let bid = if air {
+                        0
+                    } else {
+                        world.palette.get_or_insert(&spec)
+                    };
                     local_ids.push((bid, air));
                 } else {
                     local_ids.push((0, true));
@@ -2103,13 +2464,22 @@ pub fn apply_parsed_schematic(
                             continue;
                         }
                         let lx = base_lx + rx;
-                        let (tx, tz) = transform_local_xz(lx, lz, total_w, total_d, turns, opts.mirror_x, opts.mirror_z);
+                        let (tx, tz) = transform_local_xz(
+                            lx,
+                            lz,
+                            total_w,
+                            total_d,
+                            turns,
+                            opts.mirror_x,
+                            opts.mirror_z,
+                        );
                         let wx = ox + tx;
                         let wz = oz + tz;
                         if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                            && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                                continue;
-                            }
+                            && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z)
+                        {
+                            continue;
+                        }
                         world.set_id(wx, wy, wz, bid);
                         tracker.record(wx, wy, wz);
                     }
@@ -2119,25 +2489,40 @@ pub fn apply_parsed_schematic(
             // Import Litematica TileEntities (v6 & v7: signs, banners, chests, bookshelves, shelves!)
             if let Some(tes) = reg.tile_entities {
                 for te_val in tes {
-                    let Some(tc) = te_val.as_compound() else { continue };
+                    let Some(tc) = te_val.as_compound() else {
+                        continue;
+                    };
                     let rx = tc.get("x").and_then(|v| v.as_i32()).unwrap_or(0);
                     let ry = tc.get("y").and_then(|v| v.as_i32()).unwrap_or(0);
                     let rz = tc.get("z").and_then(|v| v.as_i32()).unwrap_or(0);
-                    let (tx, tz) = transform_local_xz(base_lx + rx, base_lz + rz, total_w, total_d, turns, opts.mirror_x, opts.mirror_z);
+                    let (tx, tz) = transform_local_xz(
+                        base_lx + rx,
+                        base_lz + rz,
+                        total_w,
+                        total_d,
+                        turns,
+                        opts.mirror_x,
+                        opts.mirror_z,
+                    );
                     let wx = ox + tx;
                     let wy = oy + base_ly + ry;
                     let wz = oz + tz;
                     if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                            continue;
-                        }
+                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z)
+                    {
+                        continue;
+                    }
                     // Litematica v7 may omit explicit `id` inside TileEntities; infer from placed block!
                     let inferred_id: Option<&str> = tc
                         .get("id")
                         .or_else(|| tc.get("Id"))
                         .and_then(|v| v.as_str())
                         .or_else(|| {
-                            let placed_base = world.palette.vis(world.get_id(wx, wy, wz)).base_name.as_str();
+                            let placed_base = world
+                                .palette
+                                .vis(world.get_id(wx, wy, wz))
+                                .base_name
+                                .as_str();
                             if placed_base.ends_with("_hanging_sign") {
                                 Some("minecraft:hanging_sign")
                             } else if placed_base.ends_with("_sign") {
@@ -2167,20 +2552,36 @@ pub fn apply_parsed_schematic(
             if let Some(ents) = reg.entities {
                 for ev in ents {
                     let Some(ec) = ev.as_compound() else { continue };
-                    let Some(eid) = ec.get("id").and_then(|v| v.as_str()) else { continue };
-                    let Some(pl) = ec.get("Pos").and_then(|v| v.as_list()) else { continue };
-                    if pl.len() < 3 { continue; }
+                    let Some(eid) = ec.get("id").and_then(|v| v.as_str()) else {
+                        continue;
+                    };
+                    let Some(pl) = ec.get("Pos").and_then(|v| v.as_list()) else {
+                        continue;
+                    };
+                    if pl.len() < 3 {
+                        continue;
+                    }
                     let px = base_lx as f64 + pl[0].as_f64().unwrap_or(0.0);
                     let py = base_ly as f64 + pl[1].as_f64().unwrap_or(0.0);
                     let pz = base_lz as f64 + pl[2].as_f64().unwrap_or(0.0);
-                    let (tx, tz) = transform_local_xz_f64(px, pz, total_w, total_d, turns, opts.mirror_x, opts.mirror_z);
+                    let (tx, tz) = transform_local_xz_f64(
+                        px,
+                        pz,
+                        total_w,
+                        total_d,
+                        turns,
+                        opts.mirror_x,
+                        opts.mirror_z,
+                    );
                     let wpos = [ox as f64 + tx, oy as f64 + py, oz as f64 + tz];
                     if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                        && ((wpos[0].floor() as i32) < cmin_x || (wpos[0].floor() as i32) > cmax_x
-                            || (wpos[2].floor() as i32) < cmin_z || (wpos[2].floor() as i32) > cmax_z)
-                        {
-                            continue;
-                        }
+                        && ((wpos[0].floor() as i32) < cmin_x
+                            || (wpos[0].floor() as i32) > cmax_x
+                            || (wpos[2].floor() as i32) < cmin_z
+                            || (wpos[2].floor() as i32) > cmax_z)
+                    {
+                        continue;
+                    }
                     let seq = world.display_entities.len() + 1;
                     if let Some(mut de) = parse_display_entity_nbt(eid, ec, wpos, seq) {
                         de.yaw = (de.yaw - (turns as f32) * 90.0).rem_euclid(360.0);
@@ -2197,14 +2598,16 @@ pub fn apply_parsed_schematic(
                             None
                         };
                         let vseq = world.vanilla_entities.len() + 1;
-                        if let Some(mut ve) = parse_vanilla_entity_nbt(eid, ec, wpos, bp_add, vseq) {
+                        if let Some(mut ve) = parse_vanilla_entity_nbt(eid, ec, wpos, bp_add, vseq)
+                        {
                             if turns != 0 {
                                 if ve.kind == "painting" {
                                     ve.facing = rotate_painting_facing_cw(ve.facing, turns);
                                 } else if ve.kind == "item_frame" || ve.kind == "glow_item_frame" {
                                     ve.facing = rotate_item_frame_facing_cw(ve.facing, turns);
                                 }
-                                ve.rotation[0] = (ve.rotation[0] + (turns as f32) * 90.0).rem_euclid(360.0);
+                                ve.rotation[0] =
+                                    (ve.rotation[0] + (turns as f32) * 90.0).rem_euclid(360.0);
                             }
                             world.push_vanilla_entity(ve);
                         }
@@ -2214,7 +2617,11 @@ pub fn apply_parsed_schematic(
         }
         let vanilla_entities_loaded = world.vanilla_entities.len().saturating_sub(ve_start_len);
         let dirty = world.commit_tx();
-        let (out_w, out_d) = if turns % 2 == 1 { (total_d, total_w) } else { (total_w, total_d) };
+        let (out_w, out_d) = if turns % 2 == 1 {
+            (total_d, total_w)
+        } else {
+            (total_w, total_d)
+        };
         let rep = ImportWorldReport {
             source: source_name.to_string(),
             format: if lit_version >= 7 {
@@ -2240,9 +2647,12 @@ pub fn apply_parsed_schematic(
     // ------------------------------------------------------------------------
     if let (Some(blocks_list), Some(pal_list)) = (
         root.get("blocks").and_then(|v| v.as_list()),
-        root.get("palette")
-            .and_then(|v| v.as_list())
-            .or_else(|| root.get("palettes").and_then(|v| v.as_list()).and_then(|p| p.first()).and_then(|v| v.as_list())),
+        root.get("palette").and_then(|v| v.as_list()).or_else(|| {
+            root.get("palettes")
+                .and_then(|v| v.as_list())
+                .and_then(|p| p.first())
+                .and_then(|v| v.as_list())
+        }),
     ) {
         let sz_list = root.get("size").and_then(|v| v.as_list());
         let (mut sw, mut sh, mut sd) = if let Some(sl) = sz_list {
@@ -2256,12 +2666,16 @@ pub fn apply_parsed_schematic(
         };
         // Ensure size covers all block positions
         for bv in blocks_list {
-            if let Some(pos) = bv.as_compound().and_then(|c| c.get("pos")).and_then(|v| v.as_list())
-                && pos.len() == 3 {
-                    sw = sw.max(pos[0].as_i32().unwrap_or(0) + 1);
-                    sh = sh.max(pos[1].as_i32().unwrap_or(0) + 1);
-                    sd = sd.max(pos[2].as_i32().unwrap_or(0) + 1);
-                }
+            if let Some(pos) = bv
+                .as_compound()
+                .and_then(|c| c.get("pos"))
+                .and_then(|v| v.as_list())
+                && pos.len() == 3
+            {
+                sw = sw.max(pos[0].as_i32().unwrap_or(0) + 1);
+                sh = sh.max(pos[1].as_i32().unwrap_or(0) + 1);
+                sd = sd.max(pos[2].as_i32().unwrap_or(0) + 1);
+            }
         }
         ensure_world_y_bounds(world, oy, oy + sh - 1);
 
@@ -2271,7 +2685,11 @@ pub fn apply_parsed_schematic(
                 let raw_spec = palette_entry_to_spec(em);
                 let air = is_air_spec(&raw_spec);
                 let spec = transform_block_spec(&raw_spec, turns, opts.mirror_x, opts.mirror_z);
-                let bid = if air { 0 } else { world.palette.get_or_insert(&spec) };
+                let bid = if air {
+                    0
+                } else {
+                    world.palette.get_or_insert(&spec)
+                };
                 local_ids.push((bid, air));
             } else {
                 local_ids.push((0, true));
@@ -2282,8 +2700,12 @@ pub fn apply_parsed_schematic(
         world.begin_tx(&label, true);
         for bv in blocks_list {
             let Some(bc) = bv.as_compound() else { continue };
-            let Some(pos) = bc.get("pos").and_then(|v| v.as_list()) else { continue };
-            if pos.len() < 3 { continue; }
+            let Some(pos) = bc.get("pos").and_then(|v| v.as_list()) else {
+                continue;
+            };
+            if pos.len() < 3 {
+                continue;
+            }
             let st_idx = bc.get("state").and_then(|v| v.as_i32()).unwrap_or(0) as usize;
             let (bid, is_air) = *local_ids.get(st_idx).unwrap_or(&(0, true));
             if is_air && opts.skip_air {
@@ -2297,9 +2719,10 @@ pub fn apply_parsed_schematic(
             let wy = oy + ly;
             let wz = oz + tz;
             if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                    continue;
-                }
+                && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z)
+            {
+                continue;
+            }
             world.set_id(wx, wy, wz, bid);
             tracker.record(wx, wy, wz);
         }
@@ -2329,9 +2752,21 @@ pub fn apply_parsed_schematic(
         .and_then(|v| v.as_compound())
         .unwrap_or(&root);
 
-    let width = body.get("Width").and_then(|v| v.as_i32()).ok_or("Unrecognized schematic NBT (missing Width / Regions / blocks)")?.max(0) as usize;
-    let height = body.get("Height").and_then(|v| v.as_i32()).ok_or("Missing Height")?.max(0) as usize;
-    let length = body.get("Length").and_then(|v| v.as_i32()).ok_or("Missing Length")?.max(0) as usize;
+    let width = body
+        .get("Width")
+        .and_then(|v| v.as_i32())
+        .ok_or("Unrecognized schematic NBT (missing Width / Regions / blocks)")?
+        .max(0) as usize;
+    let height = body
+        .get("Height")
+        .and_then(|v| v.as_i32())
+        .ok_or("Missing Height")?
+        .max(0) as usize;
+    let length = body
+        .get("Length")
+        .and_then(|v| v.as_i32())
+        .ok_or("Missing Length")?
+        .max(0) as usize;
     if width == 0 || height == 0 || length == 0 {
         return Err("Schematic has zero dimensions".to_string());
     }
@@ -2339,8 +2774,14 @@ pub fn apply_parsed_schematic(
 
     // Format 3: Sponge v3 (Blocks.Palette + Blocks.Data) or Sponge v2 (Palette + BlockData)
     let sponge_data = if let Some(blocks_c) = body.get("Blocks").and_then(|v| v.as_compound()) {
-        let pm = blocks_c.get("Palette").and_then(|v| v.as_compound()).ok_or("Missing Blocks.Palette")?;
-        let bd = blocks_c.get("Data").and_then(|v| v.as_byte_array()).ok_or("Missing Blocks.Data")?;
+        let pm = blocks_c
+            .get("Palette")
+            .and_then(|v| v.as_compound())
+            .ok_or("Missing Blocks.Palette")?;
+        let bd = blocks_c
+            .get("Data")
+            .and_then(|v| v.as_byte_array())
+            .ok_or("Missing Blocks.Data")?;
         let bes = blocks_c.get("BlockEntities").and_then(|v| v.as_list());
         let ents = body.get("Entities").and_then(|v| v.as_list());
         Some((pm, bd, bes, ents, true, "sponge_schem_v3"))
@@ -2355,13 +2796,18 @@ pub fn apply_parsed_schematic(
         None
     };
 
-    if let Some((pal_map, block_data_raw, sponge_bes, sponge_ents, is_v3, fmt_label)) = sponge_data {
+    if let Some((pal_map, block_data_raw, sponge_bes, sponge_ents, is_v3, fmt_label)) = sponge_data
+    {
         let mut id_map: HashMap<u32, (u16, bool)> = HashMap::new();
         for (raw_spec, val) in pal_map {
             if let Some(idx) = val.as_i32() {
                 let air = is_air_spec(raw_spec);
                 let spec = transform_block_spec(raw_spec, turns, opts.mirror_x, opts.mirror_z);
-                let wid = if air { 0 } else { world.palette.get_or_insert(&spec) };
+                let wid = if air {
+                    0
+                } else {
+                    world.palette.get_or_insert(&spec)
+                };
                 id_map.insert(idx as u32, (wid, air));
             }
         }
@@ -2384,13 +2830,22 @@ pub fn apply_parsed_schematic(
                     if is_air && opts.skip_air {
                         continue;
                     }
-                    let (tx, tz) = transform_local_xz(x as i32, z as i32, width as i32, length as i32, turns, opts.mirror_x, opts.mirror_z);
+                    let (tx, tz) = transform_local_xz(
+                        x as i32,
+                        z as i32,
+                        width as i32,
+                        length as i32,
+                        turns,
+                        opts.mirror_x,
+                        opts.mirror_z,
+                    );
                     let wx = ox + tx;
                     let wz = oz + tz;
                     if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                            continue;
-                        }
+                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z)
+                    {
+                        continue;
+                    }
                     world.set_id(wx, wy, wz, bid);
                     tracker.record(wx, wy, wz);
                 }
@@ -2400,18 +2855,39 @@ pub fn apply_parsed_schematic(
         // Import Sponge BlockEntities (v3: {Id, Pos, Data} | v2: {Id, Pos, ...})
         if let Some(bes) = sponge_bes {
             for be_val in bes {
-                let Some(bc) = be_val.as_compound() else { continue };
-                let Some(be_id) = bc.get("Id").or_else(|| bc.get("id")).and_then(|v| v.as_str()) else { continue };
-                let Some(pos_arr) = bc.get("Pos").and_then(|v| v.as_int_array()) else { continue };
-                if pos_arr.len() < 3 { continue; }
-                let (tx, tz) = transform_local_xz(pos_arr[0], pos_arr[2], width as i32, length as i32, turns, opts.mirror_x, opts.mirror_z);
+                let Some(bc) = be_val.as_compound() else {
+                    continue;
+                };
+                let Some(be_id) = bc
+                    .get("Id")
+                    .or_else(|| bc.get("id"))
+                    .and_then(|v| v.as_str())
+                else {
+                    continue;
+                };
+                let Some(pos_arr) = bc.get("Pos").and_then(|v| v.as_int_array()) else {
+                    continue;
+                };
+                if pos_arr.len() < 3 {
+                    continue;
+                }
+                let (tx, tz) = transform_local_xz(
+                    pos_arr[0],
+                    pos_arr[2],
+                    width as i32,
+                    length as i32,
+                    turns,
+                    opts.mirror_x,
+                    opts.mirror_z,
+                );
                 let wx = ox + tx;
                 let wy = oy + pos_arr[1];
                 let wz = oz + tz;
                 if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                    && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                        continue;
-                    }
+                    && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z)
+                {
+                    continue;
+                }
                 let data_map = if is_v3 {
                     bc.get("Data").and_then(|v| v.as_compound()).unwrap_or(bc)
                 } else {
@@ -2428,20 +2904,40 @@ pub fn apply_parsed_schematic(
         if let Some(ents) = sponge_ents {
             for ev in ents {
                 let Some(ec) = ev.as_compound() else { continue };
-                let Some(eid) = ec.get("Id").or_else(|| ec.get("id")).and_then(|v| v.as_str()) else { continue };
-                let Some(pl) = ec.get("Pos").and_then(|v| v.as_list()) else { continue };
-                if pl.len() < 3 { continue; }
+                let Some(eid) = ec
+                    .get("Id")
+                    .or_else(|| ec.get("id"))
+                    .and_then(|v| v.as_str())
+                else {
+                    continue;
+                };
+                let Some(pl) = ec.get("Pos").and_then(|v| v.as_list()) else {
+                    continue;
+                };
+                if pl.len() < 3 {
+                    continue;
+                }
                 let px = pl[0].as_f64().unwrap_or(0.0);
                 let py = pl[1].as_f64().unwrap_or(0.0);
                 let pz = pl[2].as_f64().unwrap_or(0.0);
-                let (tx, tz) = transform_local_xz_f64(px, pz, width as i32, length as i32, turns, opts.mirror_x, opts.mirror_z);
+                let (tx, tz) = transform_local_xz_f64(
+                    px,
+                    pz,
+                    width as i32,
+                    length as i32,
+                    turns,
+                    opts.mirror_x,
+                    opts.mirror_z,
+                );
                 let wpos = [ox as f64 + tx, oy as f64 + py, oz as f64 + tz];
                 if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                    && ((wpos[0].floor() as i32) < cmin_x || (wpos[0].floor() as i32) > cmax_x
-                        || (wpos[2].floor() as i32) < cmin_z || (wpos[2].floor() as i32) > cmax_z)
-                    {
-                        continue;
-                    }
+                    && ((wpos[0].floor() as i32) < cmin_x
+                        || (wpos[0].floor() as i32) > cmax_x
+                        || (wpos[2].floor() as i32) < cmin_z
+                        || (wpos[2].floor() as i32) > cmax_z)
+                {
+                    continue;
+                }
                 let data_map = if is_v3 {
                     ec.get("Data").and_then(|v| v.as_compound()).unwrap_or(ec)
                 } else {
@@ -2463,14 +2959,17 @@ pub fn apply_parsed_schematic(
                         None
                     };
                     let vseq = world.vanilla_entities.len() + 1;
-                    if let Some(mut ve) = parse_vanilla_entity_nbt(eid, data_map, wpos, bp_add, vseq) {
+                    if let Some(mut ve) =
+                        parse_vanilla_entity_nbt(eid, data_map, wpos, bp_add, vseq)
+                    {
                         if turns != 0 {
                             if ve.kind == "painting" {
                                 ve.facing = rotate_painting_facing_cw(ve.facing, turns);
                             } else if ve.kind == "item_frame" || ve.kind == "glow_item_frame" {
                                 ve.facing = rotate_item_frame_facing_cw(ve.facing, turns);
                             }
-                            ve.rotation[0] = (ve.rotation[0] + (turns as f32) * 90.0).rem_euclid(360.0);
+                            ve.rotation[0] =
+                                (ve.rotation[0] + (turns as f32) * 90.0).rem_euclid(360.0);
                         }
                         world.push_vanilla_entity(ve);
                     }
@@ -2479,7 +2978,11 @@ pub fn apply_parsed_schematic(
         }
         let vanilla_entities_loaded = world.vanilla_entities.len().saturating_sub(ve_start_len);
         let dirty = world.commit_tx();
-        let (out_w, out_d) = if turns % 2 == 1 { (length as i32, width as i32) } else { (width as i32, length as i32) };
+        let (out_w, out_d) = if turns % 2 == 1 {
+            (length as i32, width as i32)
+        } else {
+            (width as i32, length as i32)
+        };
         let rep = ImportWorldReport {
             source: source_name.to_string(),
             format: fmt_label.to_string(),
@@ -2531,32 +3034,54 @@ pub fn apply_parsed_schematic(
                         0
                     };
                     let leg_id = (hi << 8) | lo;
-                    let meta = if idx < data_bytes.len() { data_bytes[idx] & 0x0F } else { 0 };
+                    let meta = if idx < data_bytes.len() {
+                        data_bytes[idx] & 0x0F
+                    } else {
+                        0
+                    };
 
                     let (bid, is_air) = *cache.entry((leg_id, meta)).or_insert_with(|| {
                         let raw_spec = legacy_block_to_modern(leg_id, meta);
                         let air = is_air_spec(&raw_spec);
-                        let spec = transform_block_spec(&raw_spec, turns, opts.mirror_x, opts.mirror_z);
-                        let wid = if air { 0 } else { world.palette.get_or_insert(&spec) };
+                        let spec =
+                            transform_block_spec(&raw_spec, turns, opts.mirror_x, opts.mirror_z);
+                        let wid = if air {
+                            0
+                        } else {
+                            world.palette.get_or_insert(&spec)
+                        };
                         (wid, air)
                     });
                     if is_air && opts.skip_air {
                         continue;
                     }
-                    let (tx, tz) = transform_local_xz(x as i32, z as i32, width as i32, length as i32, turns, opts.mirror_x, opts.mirror_z);
+                    let (tx, tz) = transform_local_xz(
+                        x as i32,
+                        z as i32,
+                        width as i32,
+                        length as i32,
+                        turns,
+                        opts.mirror_x,
+                        opts.mirror_z,
+                    );
                     let wx = ox + tx;
                     let wz = oz + tz;
                     if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                            continue;
-                        }
+                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z)
+                    {
+                        continue;
+                    }
                     world.set_id(wx, wy, wz, bid);
                     tracker.record(wx, wy, wz);
                 }
             }
         }
         let dirty = world.commit_tx();
-        let (out_w, out_d) = if turns % 2 == 1 { (length as i32, width as i32) } else { (width as i32, length as i32) };
+        let (out_w, out_d) = if turns % 2 == 1 {
+            (length as i32, width as i32)
+        } else {
+            (width as i32, length as i32)
+        };
         let rep = ImportWorldReport {
             source: source_name.to_string(),
             format: "legacy_schematic".to_string(),
@@ -2587,7 +3112,11 @@ pub fn import_world_or_schem(
         return Err(format!("Path does not exist: {}", src_path.display()));
     }
 
-    let ext = src_path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+    let ext = src_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
     if src_path.is_file() && matches!(ext.as_str(), "litematic" | "schem" | "schematic" | "nbt") {
         let raw_file = fs::read(src_path).map_err(|e| format!("Read schematic failed: {}", e))?;
         let fname = src_path
@@ -2603,7 +3132,10 @@ pub fn import_world_or_schem(
     let mut removed_chunks = Vec::new();
     let label = format!(
         "导入 {}",
-        src_path.file_name().and_then(|s| s.to_str()).unwrap_or("world")
+        src_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("world")
     );
     if opts.clear_first {
         let name = src_path
@@ -2619,7 +3151,10 @@ pub fn import_world_or_schem(
     if src_path.is_file() && ext == "mca" {
         mca_files.push(src_path.to_path_buf());
     } else if src_path.is_dir() {
-        let dim_26 = src_path.join("dimensions").join("minecraft").join("overworld");
+        let dim_26 = src_path
+            .join("dimensions")
+            .join("minecraft")
+            .join("overworld");
         let reg_dir = if dim_26.join("region").is_dir() {
             detected_overworld_root = Some(dim_26.clone());
             dim_26.join("region")
@@ -2655,16 +3190,18 @@ pub fn import_world_or_schem(
             (opts.crop, mca.file_stem().and_then(|s| s.to_str()))
         {
             let parts: Vec<&str> = stem.split('.').collect();
-            if parts.len() == 3 && parts[0] == "r"
-                && let (Ok(rx), Ok(rz)) = (parts[1].parse::<i32>(), parts[2].parse::<i32>()) {
-                    let r_min_x = rx * 512 + ox;
-                    let r_max_x = r_min_x + 511;
-                    let r_min_z = rz * 512 + oz;
-                    let r_max_z = r_min_z + 511;
-                    if r_max_x < cmin_x || r_min_x > cmax_x || r_max_z < cmin_z || r_min_z > cmax_z {
-                        continue;
-                    }
+            if parts.len() == 3
+                && parts[0] == "r"
+                && let (Ok(rx), Ok(rz)) = (parts[1].parse::<i32>(), parts[2].parse::<i32>())
+            {
+                let r_min_x = rx * 512 + ox;
+                let r_max_x = r_min_x + 511;
+                let r_min_z = rz * 512 + oz;
+                let r_max_z = r_min_z + 511;
+                if r_max_x < cmin_x || r_min_x > cmax_x || r_max_z < cmin_z || r_min_z > cmax_z {
+                    continue;
                 }
+            }
         }
 
         let bytes = match fs::read(mca) {
@@ -2674,8 +3211,9 @@ pub fn import_world_or_schem(
 
         for slot in 0..1024usize {
             let hdr = slot * 4;
-            let sector_off =
-                ((bytes[hdr] as usize) << 16) | ((bytes[hdr + 1] as usize) << 8) | (bytes[hdr + 2] as usize);
+            let sector_off = ((bytes[hdr] as usize) << 16)
+                | ((bytes[hdr + 1] as usize) << 8)
+                | (bytes[hdr + 2] as usize);
             let sector_cnt = bytes[hdr + 3] as usize;
             if sector_off == 0 || sector_cnt == 0 {
                 continue;
@@ -2684,7 +3222,9 @@ pub fn import_world_or_schem(
             if pos + 5 > bytes.len() {
                 continue;
             }
-            let clen = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as usize;
+            let clen =
+                u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
+                    as usize;
             let comp_type = bytes[pos + 4];
             if clen < 2 || pos + 4 + clen > bytes.len() {
                 continue;
@@ -2728,9 +3268,13 @@ pub fn import_world_or_schem(
             let base_x = cx * 16 + ox;
             let base_z = cz * 16 + oz;
             if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                && (base_x + 15 < cmin_x || base_x > cmax_x || base_z + 15 < cmin_z || base_z > cmax_z) {
-                    continue;
-                }
+                && (base_x + 15 < cmin_x
+                    || base_x > cmax_x
+                    || base_z + 15 < cmin_z
+                    || base_z > cmax_z)
+            {
+                continue;
+            }
 
             let sections = match root.get("sections").and_then(|v| v.as_list()) {
                 Some(s) => s,
@@ -2746,9 +3290,10 @@ pub fn import_world_or_schem(
                     None => continue,
                 };
                 if chunk_biomes_compound.is_none()
-                    && let Some(bc) = sec.get("biomes").and_then(|v| v.as_compound()) {
-                        chunk_biomes_compound = Some(bc);
-                    }
+                    && let Some(bc) = sec.get("biomes").and_then(|v| v.as_compound())
+                {
+                    chunk_biomes_compound = Some(bc);
+                }
                 let sy = match sec.get("Y").and_then(|v| v.as_i32()) {
                     Some(y) => y,
                     None => continue,
@@ -2786,9 +3331,13 @@ pub fn import_world_or_schem(
                                     let wx = base_x + lx;
                                     let wz = base_z + lz;
                                     if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                                            continue;
-                                        }
+                                        && (wx < cmin_x
+                                            || wx > cmax_x
+                                            || wz < cmin_z
+                                            || wz > cmax_z)
+                                    {
+                                        continue;
+                                    }
                                     world.set_id(wx, base_y + ly, wz, bid);
                                     tracker.record(wx, base_y + ly, wz);
                                 }
@@ -2826,9 +3375,10 @@ pub fn import_world_or_schem(
                     let wx = base_x + lx;
                     let wz = base_z + lz;
                     if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                            continue;
-                        }
+                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z)
+                    {
+                        continue;
+                    }
                     world.set_id(wx, base_y + ly, wz, bid);
                     tracker.record(wx, base_y + ly, wz);
                 }
@@ -2842,18 +3392,29 @@ pub fn import_world_or_schem(
             // Import Anvil chunk block_entities (signs, banners, containers, bookshelves!)
             if let Some(bes) = root.get("block_entities").and_then(|v| v.as_list()) {
                 for be_val in bes {
-                    let Some(bc) = be_val.as_compound() else { continue };
-                    let Some(be_id) = bc.get("id").and_then(|v| v.as_str()) else { continue };
-                    let Some(bx) = bc.get("x").and_then(|v| v.as_i32()) else { continue };
-                    let Some(by) = bc.get("y").and_then(|v| v.as_i32()) else { continue };
-                    let Some(bz) = bc.get("z").and_then(|v| v.as_i32()) else { continue };
+                    let Some(bc) = be_val.as_compound() else {
+                        continue;
+                    };
+                    let Some(be_id) = bc.get("id").and_then(|v| v.as_str()) else {
+                        continue;
+                    };
+                    let Some(bx) = bc.get("x").and_then(|v| v.as_i32()) else {
+                        continue;
+                    };
+                    let Some(by) = bc.get("y").and_then(|v| v.as_i32()) else {
+                        continue;
+                    };
+                    let Some(bz) = bc.get("z").and_then(|v| v.as_i32()) else {
+                        continue;
+                    };
                     let wx = bx + ox;
                     let wy = by + oy;
                     let wz = bz + oz;
                     if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z) {
-                            continue;
-                        }
+                        && (wx < cmin_x || wx > cmax_x || wz < cmin_z || wz > cmax_z)
+                    {
+                        continue;
+                    }
                     if let Some(be_data) = parse_block_entity_fields(be_id, bc) {
                         world.set_block_entity(wx, wy, wz, be_data);
                     }
@@ -2870,7 +3431,9 @@ pub fn import_world_or_schem(
         Some(src_path.join("entities"))
     } else if src_path.is_dir()
         && src_path.file_name().and_then(|s| s.to_str()) == Some("region")
-        && src_path.parent().is_some_and(|p| p.join("entities").is_dir())
+        && src_path
+            .parent()
+            .is_some_and(|p| p.join("entities").is_dir())
     {
         src_path.parent().map(|p| p.join("entities"))
     } else {
@@ -2878,84 +3441,116 @@ pub fn import_world_or_schem(
     };
     let mut vanilla_entities_loaded = 0usize;
     if let Some(ent_dir) = ent_dir_opt
-        && let Ok(rd) = fs::read_dir(&ent_dir) {
-            for ent in rd.flatten() {
-                let ep = ent.path();
-                if ep.extension().and_then(|s| s.to_str()) != Some("mca") {
+        && let Ok(rd) = fs::read_dir(&ent_dir)
+    {
+        for ent in rd.flatten() {
+            let ep = ent.path();
+            if ep.extension().and_then(|s| s.to_str()) != Some("mca") {
+                continue;
+            }
+            let Ok(bytes) = fs::read(&ep) else { continue };
+            if bytes.len() < 8192 {
+                continue;
+            }
+            for slot in 0..1024usize {
+                let hdr = slot * 4;
+                let sector_off = ((bytes[hdr] as usize) << 16)
+                    | ((bytes[hdr + 1] as usize) << 8)
+                    | (bytes[hdr + 2] as usize);
+                let sector_cnt = bytes[hdr + 3] as usize;
+                if sector_off == 0 || sector_cnt == 0 {
                     continue;
                 }
-                let Ok(bytes) = fs::read(&ep) else { continue };
-                if bytes.len() < 8192 { continue; }
-                for slot in 0..1024usize {
-                    let hdr = slot * 4;
-                    let sector_off = ((bytes[hdr] as usize) << 16) | ((bytes[hdr + 1] as usize) << 8) | (bytes[hdr + 2] as usize);
-                    let sector_cnt = bytes[hdr + 3] as usize;
-                    if sector_off == 0 || sector_cnt == 0 { continue; }
-                    let pos = sector_off * 4096;
-                    if pos + 5 > bytes.len() { continue; }
-                    let clen = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as usize;
-                    let comp_type = bytes[pos + 4];
-                    if clen < 2 || pos + 4 + clen > bytes.len() { continue; }
-                    let payload = &bytes[pos + 5..pos + 4 + clen];
-                    let nbt_raw = match comp_type {
-                        1 => match crate::io_guard::read_gzip_bounded(
-                            payload,
-                            crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES,
-                            "MCA entity chunk gzip",
-                        ) {
-                            Ok(v) => v,
-                            Err(_) => continue,
-                        },
-                        2 => match crate::io_guard::read_zlib_bounded(
-                            payload,
-                            crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES,
-                            "MCA entity chunk zlib",
-                        ) {
-                            Ok(v) => v,
-                            Err(_) => continue,
-                        },
-                        3 if (payload.len() as u64) <= crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES => {
-                            payload.to_vec()
-                        }
-                        _ => continue,
+                let pos = sector_off * 4096;
+                if pos + 5 > bytes.len() {
+                    continue;
+                }
+                let clen = u32::from_be_bytes([
+                    bytes[pos],
+                    bytes[pos + 1],
+                    bytes[pos + 2],
+                    bytes[pos + 3],
+                ]) as usize;
+                let comp_type = bytes[pos + 4];
+                if clen < 2 || pos + 4 + clen > bytes.len() {
+                    continue;
+                }
+                let payload = &bytes[pos + 5..pos + 4 + clen];
+                let nbt_raw = match comp_type {
+                    1 => match crate::io_guard::read_gzip_bounded(
+                        payload,
+                        crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES,
+                        "MCA entity chunk gzip",
+                    ) {
+                        Ok(v) => v,
+                        Err(_) => continue,
+                    },
+                    2 => match crate::io_guard::read_zlib_bounded(
+                        payload,
+                        crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES,
+                        "MCA entity chunk zlib",
+                    ) {
+                        Ok(v) => v,
+                        Err(_) => continue,
+                    },
+                    3 if (payload.len() as u64)
+                        <= crate::io_guard::MAX_DECOMPRESSED_CHUNK_BYTES =>
+                    {
+                        payload.to_vec()
+                    }
+                    _ => continue,
+                };
+                let Ok(root) = NbtCur::new(&nbt_raw).parse_root() else {
+                    continue;
+                };
+                let Some(ents) = root.get("Entities").and_then(|v| v.as_list()) else {
+                    continue;
+                };
+                for ev in ents {
+                    let Some(ec) = ev.as_compound() else { continue };
+                    let Some(eid) = ec.get("id").and_then(|v| v.as_str()) else {
+                        continue;
                     };
-                    let Ok(root) = NbtCur::new(&nbt_raw).parse_root() else { continue };
-                    let Some(ents) = root.get("Entities").and_then(|v| v.as_list()) else { continue };
-                    for ev in ents {
-                        let Some(ec) = ev.as_compound() else { continue };
-                        let Some(eid) = ec.get("id").and_then(|v| v.as_str()) else { continue };
-                        let Some(pl) = ec.get("Pos").and_then(|v| v.as_list()) else { continue };
-                        if pl.len() < 3 { continue; }
-                        let wpos = [
-                            pl[0].as_f64().unwrap_or(0.0) + ox as f64,
-                            pl[1].as_f64().unwrap_or(0.0) + oy as f64,
-                            pl[2].as_f64().unwrap_or(0.0) + oz as f64,
-                        ];
-                        if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
-                            && ((wpos[0].floor() as i32) < cmin_x || (wpos[0].floor() as i32) > cmax_x
-                                || (wpos[2].floor() as i32) < cmin_z || (wpos[2].floor() as i32) > cmax_z)
-                            {
-                                continue;
-                            }
-                        let seq = world.display_entities.len() + 1;
-                        if let Some(mut de) = parse_display_entity_nbt(eid, ec, wpos, seq) {
-                            if de.kind == "block_display" && !de.block_spec.is_empty() {
-                                let (norm, _) = world.palette.normalize_spec(&de.block_spec);
-                                let _ = world.palette.get_or_insert(&norm);
-                                de.block_spec = norm;
-                            }
-                            world.push_display_entity(de);
-                        } else {
-                            let vseq = world.vanilla_entities.len() + 1;
-                            if let Some(ve) = parse_vanilla_entity_nbt(eid, ec, wpos, Some([ox, oy, oz]), vseq) {
-                                world.push_vanilla_entity(ve);
-                                vanilla_entities_loaded += 1;
-                            }
+                    let Some(pl) = ec.get("Pos").and_then(|v| v.as_list()) else {
+                        continue;
+                    };
+                    if pl.len() < 3 {
+                        continue;
+                    }
+                    let wpos = [
+                        pl[0].as_f64().unwrap_or(0.0) + ox as f64,
+                        pl[1].as_f64().unwrap_or(0.0) + oy as f64,
+                        pl[2].as_f64().unwrap_or(0.0) + oz as f64,
+                    ];
+                    if let Some([cmin_x, cmax_x, cmin_z, cmax_z]) = opts.crop
+                        && ((wpos[0].floor() as i32) < cmin_x
+                            || (wpos[0].floor() as i32) > cmax_x
+                            || (wpos[2].floor() as i32) < cmin_z
+                            || (wpos[2].floor() as i32) > cmax_z)
+                    {
+                        continue;
+                    }
+                    let seq = world.display_entities.len() + 1;
+                    if let Some(mut de) = parse_display_entity_nbt(eid, ec, wpos, seq) {
+                        if de.kind == "block_display" && !de.block_spec.is_empty() {
+                            let (norm, _) = world.palette.normalize_spec(&de.block_spec);
+                            let _ = world.palette.get_or_insert(&norm);
+                            de.block_spec = norm;
+                        }
+                        world.push_display_entity(de);
+                    } else {
+                        let vseq = world.vanilla_entities.len() + 1;
+                        if let Some(ve) =
+                            parse_vanilla_entity_nbt(eid, ec, wpos, Some([ox, oy, oz]), vseq)
+                        {
+                            world.push_vanilla_entity(ve);
+                            vanilla_entities_loaded += 1;
                         }
                     }
                 }
             }
         }
+    }
 
     let dirty = world.commit_tx();
     let bounds = tracker.bounds();
@@ -2997,7 +3592,9 @@ mod tests {
         src.name = "RoundtripTest".to_string();
         let sign_id = src.palette.get_or_insert("oak_sign[rotation=4]");
         let banner_id = src.palette.get_or_insert("red_banner[rotation=0]");
-        let shelf_id = src.palette.get_or_insert("chiseled_bookshelf[facing=north]");
+        let shelf_id = src
+            .palette
+            .get_or_insert("chiseled_bookshelf[facing=north]");
         src.set_id(2, 64, 2, sign_id);
         src.set_id(3, 64, 2, banner_id);
         src.set_id(4, 64, 2, shelf_id);
@@ -3011,42 +3608,69 @@ mod tests {
         }
 
         // Attach BlockEntityData to sign, banner, and chiseled bookshelf
-        src.set_block_entity(2, 64, 2, BlockEntityData {
-            kind: "sign".into(),
-            front_lines: vec!["Ouranix".into(), "v0.9.2".into(), String::new(), String::new()],
-            back_lines: vec!["Back".into(), String::new(), String::new(), String::new()],
-            text_color: "gold".into(),
-            glowing: true,
-            patterns: Vec::new(),
-            items: Vec::new(),
-            custom_name: None,
-            skull: None,
-            align_items_to_bottom: false,
-        });
-        src.set_block_entity(3, 64, 2, BlockEntityData {
-            kind: "banner".into(),
-            front_lines: Vec::new(),
-            back_lines: Vec::new(),
-            text_color: "black".into(),
-            glowing: false,
-            patterns: vec![BannerPattern { pattern: "minecraft:flower".into(), color: "yellow".into() }],
-            items: Vec::new(),
-            custom_name: None,
-            skull: None,
-            align_items_to_bottom: false,
-        });
-        src.set_block_entity(4, 64, 2, BlockEntityData {
-            kind: "chiseled_bookshelf".into(),
-            front_lines: Vec::new(),
-            back_lines: Vec::new(),
-            text_color: "black".into(),
-            glowing: false,
-            patterns: Vec::new(),
-            items: vec![SlotItem { slot: 0, id: "minecraft:book".into(), count: 1 }],
-            custom_name: Some("Archive".into()),
-            skull: None,
-            align_items_to_bottom: false,
-        });
+        src.set_block_entity(
+            2,
+            64,
+            2,
+            BlockEntityData {
+                kind: "sign".into(),
+                front_lines: vec![
+                    "Ouranix".into(),
+                    "v0.9.2".into(),
+                    String::new(),
+                    String::new(),
+                ],
+                back_lines: vec!["Back".into(), String::new(), String::new(), String::new()],
+                text_color: "gold".into(),
+                glowing: true,
+                patterns: Vec::new(),
+                items: Vec::new(),
+                custom_name: None,
+                skull: None,
+                align_items_to_bottom: false,
+            },
+        );
+        src.set_block_entity(
+            3,
+            64,
+            2,
+            BlockEntityData {
+                kind: "banner".into(),
+                front_lines: Vec::new(),
+                back_lines: Vec::new(),
+                text_color: "black".into(),
+                glowing: false,
+                patterns: vec![BannerPattern {
+                    pattern: "minecraft:flower".into(),
+                    color: "yellow".into(),
+                }],
+                items: Vec::new(),
+                custom_name: None,
+                skull: None,
+                align_items_to_bottom: false,
+            },
+        );
+        src.set_block_entity(
+            4,
+            64,
+            2,
+            BlockEntityData {
+                kind: "chiseled_bookshelf".into(),
+                front_lines: Vec::new(),
+                back_lines: Vec::new(),
+                text_color: "black".into(),
+                glowing: false,
+                patterns: Vec::new(),
+                items: vec![SlotItem {
+                    slot: 0,
+                    id: "minecraft:book".into(),
+                    count: 1,
+                }],
+                custom_name: Some("Archive".into()),
+                skull: None,
+                align_items_to_bottom: false,
+            },
+        );
 
         // Attach all 3 Display Entity kinds
         src.display_entities.push(DisplayEntity {
@@ -3116,35 +3740,92 @@ mod tests {
         // 1. Anvil .mca roundtrip (biomes + block_entities + entities/r.*.mca DisplayEntities)
         let exp_mca = export_world_mc12111(&src, &tmp, &assets, Some("rt_mca"), None).unwrap();
         let mut dst_mca = World::new(&assets);
-        let opts_clear = ImportOptions { clear_first: true, ..ImportOptions::default() };
+        let opts_clear = ImportOptions {
+            clear_first: true,
+            ..ImportOptions::default()
+        };
         import_world_or_schem(&mut dst_mca, Path::new(&exp_mca.world_dir), &opts_clear).unwrap();
         let col0 = dst_mca.chunks.get(&(0, 0)).expect("chunk (0,0)");
-        assert_eq!(dst_mca.biome_name(col0.get_biome_local(2, 2)), "minecraft:cherry_grove");
-        assert_eq!(dst_mca.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0], "Ouranix");
+        assert_eq!(
+            dst_mca.biome_name(col0.get_biome_local(2, 2)),
+            "minecraft:cherry_grove"
+        );
+        assert_eq!(
+            dst_mca.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0],
+            "Ouranix"
+        );
         assert!(dst_mca.block_entities.get(&(2, 64, 2)).unwrap().glowing);
-        assert_eq!(dst_mca.block_entities.get(&(3, 64, 2)).unwrap().patterns[0].color, "yellow");
-        assert_eq!(dst_mca.block_entities.get(&(4, 64, 2)).unwrap().items[0].id, "minecraft:book");
+        assert_eq!(
+            dst_mca.block_entities.get(&(3, 64, 2)).unwrap().patterns[0].color,
+            "yellow"
+        );
+        assert_eq!(
+            dst_mca.block_entities.get(&(4, 64, 2)).unwrap().items[0].id,
+            "minecraft:book"
+        );
         assert_eq!(dst_mca.display_entities.len(), 3);
-        assert!(dst_mca.display_entities.iter().any(|d| d.kind == "text_display" && d.text == "Hello v0.9.2" && d.bold));
-        assert!(dst_mca.display_entities.iter().any(|d| d.kind == "item_display" && d.item_id == "minecraft:nether_star"));
+        assert!(
+            dst_mca
+                .display_entities
+                .iter()
+                .any(|d| d.kind == "text_display" && d.text == "Hello v0.9.2" && d.bold)
+        );
+        assert!(
+            dst_mca
+                .display_entities
+                .iter()
+                .any(|d| d.kind == "item_display" && d.item_id == "minecraft:nether_star")
+        );
 
         // 2. Litematica .litematic roundtrip (TileEntities + Display Entities)
         let exp_lit = export_litematic(&src, None, &tmp, Some("rt_lit"), None).unwrap();
         let mut dst_lit = World::new(&assets);
-        let opts_off = ImportOptions { offset: [2, 64, 2], clear_first: true, ..ImportOptions::default() };
+        let opts_off = ImportOptions {
+            offset: [2, 64, 2],
+            clear_first: true,
+            ..ImportOptions::default()
+        };
         import_world_or_schem(&mut dst_lit, Path::new(&exp_lit.path), &opts_off).unwrap();
-        assert_eq!(dst_lit.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0], "Ouranix");
-        assert_eq!(dst_lit.block_entities.get(&(3, 64, 2)).unwrap().patterns.len(), 1);
-        assert_eq!(dst_lit.block_entities.get(&(4, 64, 2)).unwrap().items.len(), 1);
+        assert_eq!(
+            dst_lit.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0],
+            "Ouranix"
+        );
+        assert_eq!(
+            dst_lit
+                .block_entities
+                .get(&(3, 64, 2))
+                .unwrap()
+                .patterns
+                .len(),
+            1
+        );
+        assert_eq!(
+            dst_lit.block_entities.get(&(4, 64, 2)).unwrap().items.len(),
+            1
+        );
         assert_eq!(dst_lit.display_entities.len(), 3);
 
         // 3. Sponge .schem v3 roundtrip (BlockEntities + Display Entities)
         let exp_sch = export_schem_v3(&src, None, &tmp, Some("rt_sch"), None).unwrap();
         let mut dst_sch = World::new(&assets);
         import_world_or_schem(&mut dst_sch, Path::new(&exp_sch.path), &opts_off).unwrap();
-        assert_eq!(dst_sch.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0], "Ouranix");
-        assert_eq!(dst_sch.block_entities.get(&(3, 64, 2)).unwrap().patterns.len(), 1);
-        assert_eq!(dst_sch.block_entities.get(&(4, 64, 2)).unwrap().items.len(), 1);
+        assert_eq!(
+            dst_sch.block_entities.get(&(2, 64, 2)).unwrap().front_lines[0],
+            "Ouranix"
+        );
+        assert_eq!(
+            dst_sch
+                .block_entities
+                .get(&(3, 64, 2))
+                .unwrap()
+                .patterns
+                .len(),
+            1
+        );
+        assert_eq!(
+            dst_sch.block_entities.get(&(4, 64, 2)).unwrap().items.len(),
+            1
+        );
         assert_eq!(dst_sch.display_entities.len(), 3);
 
         // 4. Corrupt / deeply nested (including 10,000-level adversarial nesting) / bogus-length NBT MUST return Err without panicking!
@@ -3160,27 +3841,39 @@ mod tests {
         // 4b. Adversarial NBT width bombs (huge list len, negative len, TAG_End list, empty-compound heap bomb)
         let mut wide_list = vec![10, 0, 0, 9, 0, 1, b'l', 10]; // TAG_List of TAG_Compound
         wide_list.extend_from_slice(&10_000_000i32.to_be_bytes());
-        assert!(NbtCur::new(&wide_list).parse_root().is_err(), "10M-element NBT List width bomb must be rejected!");
+        assert!(
+            NbtCur::new(&wide_list).parse_root().is_err(),
+            "10M-element NBT List width bomb must be rejected!"
+        );
 
         let mut neg_list = vec![10, 0, 0, 9, 0, 1, b'l', 3];
         neg_list.extend_from_slice(&(-5i32).to_be_bytes());
-        assert!(NbtCur::new(&neg_list).parse_root().is_err(), "Negative NBT List length must be rejected!");
+        assert!(
+            NbtCur::new(&neg_list).parse_root().is_err(),
+            "Negative NBT List length must be rejected!"
+        );
 
         let mut end_list = vec![10, 0, 0, 9, 0, 1, b'l', 0];
         end_list.extend_from_slice(&100i32.to_be_bytes());
-        assert!(NbtCur::new(&end_list).parse_root().is_err(), "Non-empty TAG_End List must be rejected!");
+        assert!(
+            NbtCur::new(&end_list).parse_root().is_err(),
+            "Non-empty TAG_End List must be rejected!"
+        );
 
         // Heap-expansion bomb: 600,000 empty compounds (600 KB raw -> would exceed MAX_NBT_LIST_LEN)
         let mut empty_comp_bomb = vec![10, 0, 0, 9, 0, 1, b'c', 10];
         empty_comp_bomb.extend_from_slice(&600_000i32.to_be_bytes());
         empty_comp_bomb.extend(std::iter::repeat_n(0u8, 600_000));
         empty_comp_bomb.push(0);
-        assert!(NbtCur::new(&empty_comp_bomb).parse_root().is_err(), "600k empty-compound heap bomb must be rejected!");
+        assert!(
+            NbtCur::new(&empty_comp_bomb).parse_root().is_err(),
+            "600k empty-compound heap bomb must be rejected!"
+        );
 
         // 5. Adversarial gzip bomb (> MAX_DECOMPRESSED_NBT_BYTES) must be rejected cleanly by decompress_nbt_auto
         {
-            use flate2::write::GzEncoder;
             use flate2::Compression;
+            use flate2::write::GzEncoder;
             use std::io::Write;
             let mut enc = GzEncoder::new(Vec::new(), Compression::fast());
             let zeros = vec![0u8; 1024 * 1024];
@@ -3189,7 +3882,10 @@ mod tests {
                 enc.write_all(&zeros).unwrap();
             }
             let bomb = enc.finish().unwrap();
-            assert!(decompress_nbt_auto(&bomb).is_err(), "130 MiB zero-byte gzip bomb MUST be rejected!");
+            assert!(
+                decompress_nbt_auto(&bomb).is_err(),
+                "130 MiB zero-byte gzip bomb MUST be rejected!"
+            );
         }
 
         let _ = fs::remove_dir_all(&tmp);

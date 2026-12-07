@@ -1,5 +1,5 @@
 use crate::palette::{BlockShape, BlockVisual};
-use crate::world::{sec_idx, World};
+use crate::world::{World, sec_idx};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -42,7 +42,10 @@ fn build_spec(head: &str, mut props: Vec<(String, String)>) -> String {
     if props.is_empty() {
         head.to_string()
     } else {
-        let joined: Vec<String> = props.into_iter().map(|(k, v)| format!("{}={}", k, v)).collect();
+        let joined: Vec<String> = props
+            .into_iter()
+            .map(|(k, v)| format!("{}={}", k, v))
+            .collect();
         format!("{}[{}]", head, joined.join(","))
     }
 }
@@ -58,7 +61,10 @@ fn set_prop(props: &mut Vec<(String, String)>, key: &str, val: &str) {
 }
 
 fn get_prop<'a>(props: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    props.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+    props
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.as_str())
 }
 
 fn parse_facing_opt(props: &[(String, String)]) -> u8 {
@@ -105,7 +111,11 @@ fn dir_opp(f: u8) -> u8 {
     }
 }
 
-fn is_waterloggable(base: &str, props: &[(String, String)], mod_props: Option<&BTreeMap<String, Vec<String>>>) -> bool {
+fn is_waterloggable(
+    base: &str,
+    props: &[(String, String)],
+    mod_props: Option<&BTreeMap<String, Vec<String>>>,
+) -> bool {
     if let Some(mp) = mod_props {
         if !mp.contains_key("waterlogged") {
             return false;
@@ -133,9 +143,7 @@ fn is_waterloggable(base: &str, props: &[(String, String)], mod_props: Option<&B
 }
 
 fn vals_has(props: &BTreeMap<String, Vec<String>>, key: &str, val: &str) -> bool {
-    props
-        .get(key)
-        .is_some_and(|vs| vs.iter().any(|v| v == val))
+    props.get(key).is_some_and(|vs| vs.iter().any(|v| v == val))
 }
 
 fn is_multiface_attach_block(base: &str) -> bool {
@@ -154,7 +162,7 @@ fn is_multiface_attach_block(base: &str) -> bool {
 enum BoolConnMode {
     FencePaneLike, // connects to solid full cubes + same block + walls/fences/panes/railings/balconies/hedges
     SameBlockOnly, // e.g. mcwfurnitures:acacia_end_table (tables/sofas/furniture)
-    PipeLike,      // e.g. quark:encased_pipe / create:*_pipe / girder (6-way same-block or pipe/machine)
+    PipeLike, // e.g. quark:encased_pipe / create:*_pipe / girder (6-way same-block or pipe/machine)
 }
 
 #[derive(Debug, Clone)]
@@ -172,10 +180,10 @@ enum ConnKind {
     },
     BoolConnect {
         mode: BoolConnMode,
-        has_up_post: bool,      // `up` without `down` (e.g. ultramarine:carved_wooden_railing)
-        has_ud_6way: bool,      // both `up` and `down` (e.g. quark:encased_pipe)
-        has_extend: bool,       // quark:acacia_hedge
-        has_fencepart: bool,    // mcwfences:acorn_metal_fence (`top`/`bottom`)
+        has_up_post: bool, // `up` without `down` (e.g. ultramarine:carved_wooden_railing)
+        has_ud_6way: bool, // both `up` and `down` (e.g. quark:encased_pipe)
+        has_extend: bool,  // quark:acacia_hedge
+        has_fencepart: bool, // mcwfences:acorn_metal_fence (`top`/`bottom`)
     },
     McwBridgeDeck,
     McwBridgeStair {
@@ -331,7 +339,8 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
                 has_up_post: has_up && !has_down,
                 has_ud_6way: has_up && has_down,
                 has_extend: vals_has(mp, "extend", "true"),
-                has_fencepart: vals_has(mp, "fencepart", "top") && vals_has(mp, "fencepart", "bottom"),
+                has_fencepart: vals_has(mp, "fencepart", "top")
+                    && vals_has(mp, "fencepart", "bottom"),
             }
         } else if mp.contains_key("axis")
             && mp.contains_key("connect_north")
@@ -363,9 +372,14 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
             ConnKind::HorizRow {
                 prop_name: "connection",
                 facing: parse_facing_opt(&cur_props),
-                single_val: if vals_has(mp, "connection", "single") { "single" } else { "none" },
+                single_val: if vals_has(mp, "connection", "single") {
+                    "single"
+                } else {
+                    "none"
+                },
                 has_middle: vals_has(mp, "connection", "middle"),
-                has_corners: vals_has(mp, "connection", "left_corner") && vals_has(mp, "connection", "right_corner"),
+                has_corners: vals_has(mp, "connection", "left_corner")
+                    && vals_has(mp, "connection", "right_corner"),
             }
         } else if mp.contains_key("facing")
             && vals_has(mp, "shape", "left")
@@ -375,9 +389,14 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
             ConnKind::HorizRow {
                 prop_name: "shape",
                 facing: parse_facing_opt(&cur_props),
-                single_val: if vals_has(mp, "shape", "single") { "single" } else { "none" },
+                single_val: if vals_has(mp, "shape", "single") {
+                    "single"
+                } else {
+                    "none"
+                },
                 has_middle: vals_has(mp, "shape", "middle"),
-                has_corners: vals_has(mp, "shape", "left_corner") && vals_has(mp, "shape", "right_corner"),
+                has_corners: vals_has(mp, "shape", "left_corner")
+                    && vals_has(mp, "shape", "right_corner"),
             }
         } else if mp.contains_key("facing")
             && vals_has(mp, "tied", "left")
@@ -387,7 +406,11 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
             ConnKind::HorizRow {
                 prop_name: "tied",
                 facing: parse_facing_opt(&cur_props),
-                single_val: if vals_has(mp, "tied", "single") { "single" } else { "none" },
+                single_val: if vals_has(mp, "tied", "single") {
+                    "single"
+                } else {
+                    "none"
+                },
                 has_middle: false,
                 has_corners: false,
             }
@@ -397,7 +420,11 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
         {
             ConnKind::VertStack {
                 prop_name: "connection",
-                single_val: if vals_has(mp, "connection", "base") { "base" } else { "single" },
+                single_val: if vals_has(mp, "connection", "base") {
+                    "base"
+                } else {
+                    "single"
+                },
                 bottom_val: "bottom",
                 top_val: "top",
                 has_middle: vals_has(mp, "connection", "middle"),
@@ -410,7 +437,11 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
             let above_below = vals_has(mp, "part", "above") && vals_has(mp, "part", "below");
             ConnKind::VertStack {
                 prop_name: "part",
-                single_val: if vals_has(mp, "part", "base") { "base" } else { "single" },
+                single_val: if vals_has(mp, "part", "base") {
+                    "base"
+                } else {
+                    "single"
+                },
                 bottom_val: if above_below { "below" } else { "bottom" },
                 top_val: if above_below { "above" } else { "top" },
                 has_middle: vals_has(mp, "part", "middle"),
@@ -428,7 +459,10 @@ fn classify_plan(vis: &BlockVisual, mod_props: Option<&BTreeMap<String, Vec<Stri
                 has_middle: false,
                 two_state_only: true,
             }
-        } else if base.ends_with("_door") && vals_has(mp, "half", "lower") && vals_has(mp, "half", "upper") {
+        } else if base.ends_with("_door")
+            && vals_has(mp, "half", "lower")
+            && vals_has(mp, "half", "upper")
+        {
             ConnKind::DoorHalf {
                 facing: parse_facing_opt(&cur_props),
             }
@@ -492,7 +526,10 @@ pub fn resolve_world(
         for id in 1..n_pal {
             let vis = world.palette.id_to_vis[id].clone();
             if vis.base_name.ends_with("_leaves")
-                && world.palette.mod_block_allows_prop(&vis.full_spec, "persistent").unwrap_or(true)
+                && world
+                    .palette
+                    .mod_block_allows_prop(&vis.full_spec, "persistent")
+                    .unwrap_or(true)
             {
                 let (head, mut props) = parse_props(&vis.full_spec);
                 if get_prop(&props, "persistent") != Some("true") {
@@ -612,9 +649,10 @@ pub fn resolve_world(
                 let wy = sy * 16 + ly as i32;
                 let wz = cz * 16 + lz as i32;
                 if let Some([x0, y0, z0, x1, y1, z1]) = bounds
-                    && (wx < x0 || wx > x1 || wy < y0 || wy > y1 || wz < z0 || wz > z1) {
-                        continue;
-                    }
+                    && (wx < x0 || wx > x1 || wy < y0 || wy > y1 || wz < z0 || wz > z1)
+                {
+                    continue;
+                }
 
                 // 1. Leaves persistent=true
                 if let Some(&nid) = leaf_remap.get(&id) {
@@ -651,13 +689,24 @@ pub fn resolve_world(
 
                 // 3. Universal Vanilla + Modded Block Connection Solver!
                 match plan.conn {
-                    ConnKind::StairCorner { has_half, facing, top, family } if auto_stairs => {
+                    ConnKind::StairCorner {
+                        has_half,
+                        facing,
+                        top,
+                        family,
+                    } if auto_stairs => {
                         let (fdx, fdz) = dir_vec(facing);
                         let front_p = get_plan(world.get_id(wx + fdx, wy, wz + fdz));
                         let back_p = get_plan(world.get_id(wx - fdx, wy, wz - fdz));
 
                         let mut new_shape = "straight";
-                        if let ConnKind::StairCorner { has_half: fh, facing: ff, top: ft, family: ffam } = front_p.conn {
+                        if let ConnKind::StairCorner {
+                            has_half: fh,
+                            facing: ff,
+                            top: ft,
+                            family: ffam,
+                        } = front_p.conn
+                        {
                             let half_ok = !has_half || !fh || ft == top;
                             if ffam == family && half_ok && ff != facing && ff != dir_opp(facing) {
                                 let (odx, odz) = dir_vec(dir_opp(ff));
@@ -668,26 +717,40 @@ pub fn resolve_world(
                                     if sfam == family && sf == facing && (!has_half || !sh || st == top)
                                 );
                                 if !same_run {
-                                    new_shape = if ff == dir_ccw(facing) { "outer_left" } else { "outer_right" };
+                                    new_shape = if ff == dir_ccw(facing) {
+                                        "outer_left"
+                                    } else {
+                                        "outer_right"
+                                    };
                                 }
                             }
                         }
                         if new_shape == "straight"
-                            && let ConnKind::StairCorner { has_half: bh, facing: bf, top: bt, family: bfam } = back_p.conn {
-                                let half_ok = !has_half || !bh || bt == top;
-                                if bfam == family && half_ok && bf != facing && bf != dir_opp(facing) {
-                                    let (sdx, sdz) = dir_vec(bf);
-                                    let side_p = get_plan(world.get_id(wx + sdx, wy, wz + sdz));
-                                    let same_run = matches!(
-                                        side_p.conn,
-                                        ConnKind::StairCorner { has_half: sh, facing: sf, top: st, family: sfam }
-                                        if sfam == family && sf == facing && (!has_half || !sh || st == top)
-                                    );
-                                    if !same_run {
-                                        new_shape = if bf == dir_ccw(facing) { "inner_left" } else { "inner_right" };
-                                    }
+                            && let ConnKind::StairCorner {
+                                has_half: bh,
+                                facing: bf,
+                                top: bt,
+                                family: bfam,
+                            } = back_p.conn
+                        {
+                            let half_ok = !has_half || !bh || bt == top;
+                            if bfam == family && half_ok && bf != facing && bf != dir_opp(facing) {
+                                let (sdx, sdz) = dir_vec(bf);
+                                let side_p = get_plan(world.get_id(wx + sdx, wy, wz + sdz));
+                                let same_run = matches!(
+                                    side_p.conn,
+                                    ConnKind::StairCorner { has_half: sh, facing: sf, top: st, family: sfam }
+                                    if sfam == family && sf == facing && (!has_half || !sh || st == top)
+                                );
+                                if !same_run {
+                                    new_shape = if bf == dir_ccw(facing) {
+                                        "inner_left"
+                                    } else {
+                                        "inner_right"
+                                    };
                                 }
                             }
+                        }
 
                         let cur_shape = get_prop(&props, "shape").unwrap_or("straight");
                         if cur_shape != new_shape {
@@ -708,7 +771,8 @@ pub fn resolve_world(
                         let above_plan = get_plan(above_id);
                         let above_solid = above_id != 0
                             && above_id != water_id
-                            && (above_vis.is_full_cube || matches!(above_plan.conn, ConnKind::WallLowTall { .. }));
+                            && (above_vis.is_full_cube
+                                || matches!(above_plan.conn, ConnKind::WallLowTall { .. }));
                         let arm_val = |c: bool| -> &'static str {
                             if !c {
                                 "none"
@@ -723,7 +787,9 @@ pub fn resolve_world(
                         let se = arm_val(ce);
                         let sw = arm_val(cw);
                         let straight_run = (cn && cs && !ce && !cw) || (ce && cw && !cn && !cs);
-                        let su = if !straight_run || (above_id != 0 && above_id != water_id && !above_vis.is_full_cube) {
+                        let su = if !straight_run
+                            || (above_id != 0 && above_id != water_id && !above_vis.is_full_cube)
+                        {
                             "true"
                         } else {
                             "false"
@@ -804,11 +870,17 @@ pub fn resolve_world(
                         let (su_6, sd_6) = if has_ud_6way {
                             let bu = nb_ok(world.get_id(wx, wy + 1, wz));
                             let bd = nb_ok(world.get_id(wx, wy - 1, wz));
-                            (if bu { "true" } else { "false" }, if bd { "true" } else { "false" })
+                            (
+                                if bu { "true" } else { "false" },
+                                if bd { "true" } else { "false" },
+                            )
                         } else {
                             ("false", "false")
                         };
-                        if has_ud_6way && (get_prop(&props, "up") != Some(su_6) || get_prop(&props, "down") != Some(sd_6)) {
+                        if has_ud_6way
+                            && (get_prop(&props, "up") != Some(su_6)
+                                || get_prop(&props, "down") != Some(sd_6))
+                        {
                             diff = true;
                         }
 
@@ -893,8 +965,12 @@ pub fn resolve_world(
                             (false, true, false, true) => "corner_sw",
                             (true, false, true, false) => "corner_ne",
                             (true, false, false, true) => "corner_nw",
-                            (true, true, false, false) | (true, false, false, false) | (false, true, false, false) => "middle_ew",
-                            (false, false, true, true) | (false, false, true, false) | (false, false, false, true) => "middle_ns",
+                            (true, true, false, false)
+                            | (true, false, false, false)
+                            | (false, true, false, false) => "middle_ew",
+                            (false, false, true, true)
+                            | (false, false, true, false)
+                            | (false, false, false, true) => "middle_ns",
                             (false, false, false, false) => "base",
                         };
                         if get_prop(&props, "connection") != Some(new_conn) {
@@ -1033,22 +1109,32 @@ pub fn resolve_world(
                         let conn_ccw = same_row(ldx, ldz);
                         let conn_cw = same_row(rdx, rdz);
                         let mut new_val = match (conn_ccw, conn_cw) {
-                            (true, true) => if has_middle { "middle" } else { single_val },
+                            (true, true) => {
+                                if has_middle {
+                                    "middle"
+                                } else {
+                                    single_val
+                                }
+                            }
                             (true, false) => "left",
                             (false, true) => "right",
                             (false, false) => single_val,
                         };
-                        if has_corners && (new_val == single_val || new_val == "left" || new_val == "right") {
+                        if has_corners
+                            && (new_val == single_val || new_val == "left" || new_val == "right")
+                        {
                             let (fdx, fdz) = dir_vec(facing);
                             let fid = world.get_id(wx + fdx, wy, wz + fdz);
-                            if fid != 0 && get_plan(fid).head == plan.head
-                                && let ConnKind::HorizRow { facing: ff, .. } = get_plan(fid).conn {
-                                    if ff == dir_ccw(facing) {
-                                        new_val = "left_corner";
-                                    } else if ff == dir_cw(facing) {
-                                        new_val = "right_corner";
-                                    }
+                            if fid != 0
+                                && get_plan(fid).head == plan.head
+                                && let ConnKind::HorizRow { facing: ff, .. } = get_plan(fid).conn
+                            {
+                                if ff == dir_ccw(facing) {
+                                    new_val = "left_corner";
+                                } else if ff == dir_cw(facing) {
+                                    new_val = "right_corner";
                                 }
+                            }
                         }
                         if get_prop(&props, prop_name) != Some(new_val) {
                             set_prop(&mut props, prop_name, new_val);
@@ -1070,7 +1156,9 @@ pub fn resolve_world(
                         let has_neg = same_t(-dx, -dz);
                         let sl = if has_pos { "true" } else { "false" };
                         let sr = if has_neg { "true" } else { "false" };
-                        if get_prop(&props, "left") != Some(sl) || get_prop(&props, "right") != Some(sr) {
+                        if get_prop(&props, "left") != Some(sl)
+                            || get_prop(&props, "right") != Some(sr)
+                        {
                             set_prop(&mut props, "left", sl);
                             set_prop(&mut props, "right", sr);
                             mod_conn_hit = true;
@@ -1094,7 +1182,13 @@ pub fn resolve_world(
                             if has_up { bottom_val } else { top_val }
                         } else {
                             match (has_up, has_dn) {
-                                (true, true) => if has_middle { "middle" } else { bottom_val },
+                                (true, true) => {
+                                    if has_middle {
+                                        "middle"
+                                    } else {
+                                        bottom_val
+                                    }
+                                }
                                 (true, false) => bottom_val,
                                 (false, true) => top_val,
                                 (false, false) => single_val,
@@ -1113,9 +1207,19 @@ pub fn resolve_world(
                                 && (get_plan(nb_id).head == plan.head
                                     || world.palette.vis(nb_id).base_name.contains("gutter"))
                         };
-                        let sa = if is_same(world.get_id(wx, wy + 1, wz)) { "true" } else { "false" };
-                        let sb = if is_same(world.get_id(wx, wy - 1, wz)) { "true" } else { "false" };
-                        if get_prop(&props, "above") != Some(sa) || get_prop(&props, "below") != Some(sb) {
+                        let sa = if is_same(world.get_id(wx, wy + 1, wz)) {
+                            "true"
+                        } else {
+                            "false"
+                        };
+                        let sb = if is_same(world.get_id(wx, wy - 1, wz)) {
+                            "true"
+                        } else {
+                            "false"
+                        };
+                        if get_prop(&props, "above") != Some(sa)
+                            || get_prop(&props, "below") != Some(sb)
+                        {
                             set_prop(&mut props, "above", sa);
                             set_prop(&mut props, "below", sb);
                             mod_conn_hit = true;
@@ -1161,7 +1265,10 @@ pub fn resolve_world(
                                     let nb = &world.palette.vis(nid).base_name;
                                     if nb.contains("chain") {
                                         "chain"
-                                    } else if matches!(get_plan(nid).conn, ConnKind::QuarkPost { .. }) {
+                                    } else if matches!(
+                                        get_plan(nid).conn,
+                                        ConnKind::QuarkPost { .. }
+                                    ) {
                                         "other_post"
                                     } else {
                                         "none"
@@ -1196,7 +1303,11 @@ pub fn resolve_world(
                                     3 => "east",
                                     _ => "north",
                                 };
-                                set_prop(&mut props, "facing", get_prop(&bprops, "facing").unwrap_or(f_str));
+                                set_prop(
+                                    &mut props,
+                                    "facing",
+                                    get_prop(&bprops, "facing").unwrap_or(f_str),
+                                );
                                 if let Some(h) = get_prop(&bprops, "hinge") {
                                     set_prop(&mut props, "hinge", h);
                                 }
@@ -1286,11 +1397,17 @@ pub fn resolve_world_v1010(
         auto_seal_seams,
         seal_block,
     } = *opts;
-    let (mut rep, mut dirty) = resolve_world(world, bounds, auto_stairs, auto_waterlog, auto_leaves);
+    let (mut rep, mut dirty) =
+        resolve_world(world, bounds, auto_stairs, auto_waterlog, auto_leaves);
     if auto_seal_roof || auto_seal_seams {
         world.begin_tx("auto_seal_enclosure_v1010", false);
-        let (r_sealed, s_sealed, seal_dirty) =
-            crate::enclosure::seal_world_enclosure(world, bounds, auto_seal_roof, auto_seal_seams, seal_block);
+        let (r_sealed, s_sealed, seal_dirty) = crate::enclosure::seal_world_enclosure(
+            world,
+            bounds,
+            auto_seal_roof,
+            auto_seal_seams,
+            seal_block,
+        );
         let tx_dirty = world.commit_tx();
         dirty.extend(seal_dirty);
         dirty.extend(tx_dirty);
@@ -1316,14 +1433,28 @@ mod tests {
         fs::create_dir_all(&tmp_mods).unwrap();
         let mut reg = ModRegistry::init(assets.clone(), tmp_mods.clone());
 
-        let real_mods_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("Reference");
+        let real_mods_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("Reference");
         let has_real = real_mods_dir.is_dir()
-            && real_mods_dir.join("mcw-roofs-2.3.2-mc1.21.1neoforge.jar").is_file()
-            && real_mods_dir.join("mcw-bridges-3.1.2-mc1.21.1neoforge.jar").is_file()
-            && real_mods_dir.join("mcw-mcwfences-1.2.1-mc1.21.1neoforge.jar").is_file()
-            && real_mods_dir.join("mcw-mcwwindows-2.4.2-mc1.21.1neoforge.jar").is_file()
-            && real_mods_dir.join("mcw-furniture-3.4.1-mc1.21.1neoforge.jar").is_file()
-            && real_mods_dir.join("mcw-mcwstairs-1.0.2-mc1.21.1neoforge.jar").is_file()
+            && real_mods_dir
+                .join("mcw-roofs-2.3.2-mc1.21.1neoforge.jar")
+                .is_file()
+            && real_mods_dir
+                .join("mcw-bridges-3.1.2-mc1.21.1neoforge.jar")
+                .is_file()
+            && real_mods_dir
+                .join("mcw-mcwfences-1.2.1-mc1.21.1neoforge.jar")
+                .is_file()
+            && real_mods_dir
+                .join("mcw-mcwwindows-2.4.2-mc1.21.1neoforge.jar")
+                .is_file()
+            && real_mods_dir
+                .join("mcw-furniture-3.4.1-mc1.21.1neoforge.jar")
+                .is_file()
+            && real_mods_dir
+                .join("mcw-mcwstairs-1.0.2-mc1.21.1neoforge.jar")
+                .is_file()
             && real_mods_dir.join("ultramarine-1.21.1-0.7.jar").is_file()
             && real_mods_dir.join("Quark-4.1-489.jar").is_file();
 
@@ -1350,8 +1481,12 @@ mod tests {
         w.palette.sync_from_mods(&reg);
 
         // 1. Macaw's Lower Roof outer corner!
-        let r_n = w.palette.get_or_insert("mcwroofs:acacia_lower_roof[facing=north]");
-        let r_w = w.palette.get_or_insert("mcwroofs:acacia_lower_roof[facing=west]");
+        let r_n = w
+            .palette
+            .get_or_insert("mcwroofs:acacia_lower_roof[facing=north]");
+        let r_w = w
+            .palette
+            .get_or_insert("mcwroofs:acacia_lower_roof[facing=west]");
         w.set_id(0, 64, 0, r_n);
         w.set_id(0, 64, -1, r_w);
 
@@ -1362,13 +1497,17 @@ mod tests {
         w.set_id(7, 64, 0, tr);
 
         // 3. Macaw's Bridge middle (E-W 3 blocks)
-        let br = w.palette.get_or_insert("mcwbridges:acacia_log_bridge_middle");
+        let br = w
+            .palette
+            .get_or_insert("mcwbridges:acacia_log_bridge_middle");
         w.set_id(10, 64, 0, br);
         w.set_id(11, 64, 0, br);
         w.set_id(12, 64, 0, br);
 
         // 4. Macaw's Grass-Topped Wall (boolean 4-way, NO `up` property!)
-        let gw = w.palette.get_or_insert("mcwfences:andesite_grass_topped_wall");
+        let gw = w
+            .palette
+            .get_or_insert("mcwfences:andesite_grass_topped_wall");
         w.set_id(15, 64, 0, gw);
         w.set_id(16, 64, 0, gw);
 
@@ -1385,14 +1524,18 @@ mod tests {
         w.set_id(27, 64, 0, ur);
 
         // 7. Macaw's 2x2 Resizable Plank Window
-        let pw = w.palette.get_or_insert("mcwwindows:acacia_plank_window[facing=north]");
+        let pw = w
+            .palette
+            .get_or_insert("mcwwindows:acacia_plank_window[facing=north]");
         w.set_id(30, 64, 0, pw);
         w.set_id(31, 64, 0, pw);
         w.set_id(30, 65, 0, pw);
         w.set_id(31, 65, 0, pw);
 
         // 8. Macaw's Bookshelf Drawer horizontal 3-row
-        let bd = w.palette.get_or_insert("mcwfurnitures:acacia_bookshelf_drawer[facing=south]");
+        let bd = w
+            .palette
+            .get_or_insert("mcwfurnitures:acacia_bookshelf_drawer[facing=south]");
         w.set_id(35, 64, 0, bd);
         w.set_id(36, 64, 0, bd);
         w.set_id(37, 64, 0, bd);
@@ -1411,26 +1554,100 @@ mod tests {
         w.set_id(45, 65, 0, st);
 
         let (rep, _) = resolve_world(&mut w, None, true, true, true);
-        assert!(rep.mod_blocks_connected >= 15, "Expected >=15 modded blocks resolved, got {:?}", rep);
+        assert!(
+            rep.mod_blocks_connected >= 15,
+            "Expected >=15 modded blocks resolved, got {:?}",
+            rep
+        );
 
         let sp = |x, y, z| w.palette.vis(w.get_id(x, y, z)).full_spec.clone();
-        assert!(sp(0, 64, 0).contains("shape=outer_left"), "Roof corner failed: {}", sp(0, 64, 0));
-        assert!(sp(5, 64, 0).contains("part=top_end_90"), "Top roof end W failed: {}", sp(5, 64, 0));
-        assert!(sp(6, 64, 0).contains("part=switched_90"), "Top roof mid failed: {}", sp(6, 64, 0));
-        assert!(sp(7, 64, 0).contains("part=top_end_270"), "Top roof end E failed: {}", sp(7, 64, 0));
-        assert!(sp(11, 64, 0).contains("connection=middle_ns"), "Bridge middle failed: {}", sp(11, 64, 0));
-        assert!(sp(15, 64, 0).contains("east=true") && !sp(15, 64, 0).contains("up="), "Grass wall failed: {}", sp(15, 64, 0));
-        assert!(sp(20, 64, 0).contains("fencepart=bottom") && sp(20, 64, 0).contains("east=true"), "Acorn bottom failed: {}", sp(20, 64, 0));
-        assert!(sp(20, 65, 0).contains("fencepart=top"), "Acorn top failed: {}", sp(20, 65, 0));
-        assert!(sp(26, 64, 0).contains("east=true") && sp(26, 64, 0).contains("west=true") && sp(26, 64, 0).contains("up=false"), "Ultramarine railing mid failed: {}", sp(26, 64, 0));
-        assert!(sp(25, 64, 0).contains("up=true"), "Ultramarine railing end failed: {}", sp(25, 64, 0));
-        assert!(sp(30, 64, 0).contains("part=bot_r"), "Plank window BL failed: {}", sp(30, 64, 0));
-        assert!(sp(31, 65, 0).contains("part=top_l"), "Plank window TR failed: {}", sp(31, 65, 0));
-        assert!(sp(35, 64, 0).contains("connection=left"), "Drawer left failed: {}", sp(35, 64, 0));
-        assert!(sp(36, 64, 0).contains("connection=middle"), "Drawer mid failed: {}", sp(36, 64, 0));
-        assert!(sp(37, 64, 0).contains("connection=right"), "Drawer right failed: {}", sp(37, 64, 0));
-        assert!(sp(40, 65, 0).contains("extend=true") && sp(40, 65, 0).contains("east=true"), "Quark hedge failed: {}", sp(40, 65, 0));
-        assert!(sp(45, 64, 0).contains("east=tall"), "Ultramarine wall tall failed: {}", sp(45, 64, 0));
+        assert!(
+            sp(0, 64, 0).contains("shape=outer_left"),
+            "Roof corner failed: {}",
+            sp(0, 64, 0)
+        );
+        assert!(
+            sp(5, 64, 0).contains("part=top_end_90"),
+            "Top roof end W failed: {}",
+            sp(5, 64, 0)
+        );
+        assert!(
+            sp(6, 64, 0).contains("part=switched_90"),
+            "Top roof mid failed: {}",
+            sp(6, 64, 0)
+        );
+        assert!(
+            sp(7, 64, 0).contains("part=top_end_270"),
+            "Top roof end E failed: {}",
+            sp(7, 64, 0)
+        );
+        assert!(
+            sp(11, 64, 0).contains("connection=middle_ns"),
+            "Bridge middle failed: {}",
+            sp(11, 64, 0)
+        );
+        assert!(
+            sp(15, 64, 0).contains("east=true") && !sp(15, 64, 0).contains("up="),
+            "Grass wall failed: {}",
+            sp(15, 64, 0)
+        );
+        assert!(
+            sp(20, 64, 0).contains("fencepart=bottom") && sp(20, 64, 0).contains("east=true"),
+            "Acorn bottom failed: {}",
+            sp(20, 64, 0)
+        );
+        assert!(
+            sp(20, 65, 0).contains("fencepart=top"),
+            "Acorn top failed: {}",
+            sp(20, 65, 0)
+        );
+        assert!(
+            sp(26, 64, 0).contains("east=true")
+                && sp(26, 64, 0).contains("west=true")
+                && sp(26, 64, 0).contains("up=false"),
+            "Ultramarine railing mid failed: {}",
+            sp(26, 64, 0)
+        );
+        assert!(
+            sp(25, 64, 0).contains("up=true"),
+            "Ultramarine railing end failed: {}",
+            sp(25, 64, 0)
+        );
+        assert!(
+            sp(30, 64, 0).contains("part=bot_r"),
+            "Plank window BL failed: {}",
+            sp(30, 64, 0)
+        );
+        assert!(
+            sp(31, 65, 0).contains("part=top_l"),
+            "Plank window TR failed: {}",
+            sp(31, 65, 0)
+        );
+        assert!(
+            sp(35, 64, 0).contains("connection=left"),
+            "Drawer left failed: {}",
+            sp(35, 64, 0)
+        );
+        assert!(
+            sp(36, 64, 0).contains("connection=middle"),
+            "Drawer mid failed: {}",
+            sp(36, 64, 0)
+        );
+        assert!(
+            sp(37, 64, 0).contains("connection=right"),
+            "Drawer right failed: {}",
+            sp(37, 64, 0)
+        );
+        assert!(
+            sp(40, 65, 0).contains("extend=true") && sp(40, 65, 0).contains("east=true"),
+            "Quark hedge failed: {}",
+            sp(40, 65, 0)
+        );
+        assert!(
+            sp(45, 64, 0).contains("east=tall"),
+            "Ultramarine wall tall failed: {}",
+            sp(45, 64, 0)
+        );
 
         let _ = fs::remove_dir_all(&tmp_mods);
     }

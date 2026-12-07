@@ -1,7 +1,7 @@
 use crate::color_gradient::rgb_to_lab;
 use crate::palette::BlockShape;
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 #[inline]
@@ -96,7 +96,10 @@ pub fn detect_flat_blank_wall_panels(world: &World, bounds: [i32; 6]) -> Value {
                             break 'top_scan;
                         }
                         let vis = world.palette.vis(id);
-                        if vis.is_water || vis.base_name.ends_with("_leaves") || vis.base_name == "lava" {
+                        if vis.is_water
+                            || vis.base_name.ends_with("_leaves")
+                            || vis.base_name == "lava"
+                        {
                             continue;
                         }
                         let entry = top_solid.entry((wx, wz)).or_insert(i32::MIN);
@@ -264,7 +267,8 @@ pub fn detect_flat_blank_wall_panels(world: &World, bounds: [i32; 6]) -> Value {
             let area = comp.len();
             // Flag substantial coplanar blank wall slabs (>= 6 wide x >= 6 tall & >= 40 cells,
             // or wide blank bands >= 6 wide x >= 5 tall & >= 54 cells)
-            let is_large_flat = (pw >= 6 && ph >= 6 && area >= 40) || (pw >= 6 && ph >= 5 && area >= 54);
+            let is_large_flat =
+                (pw >= 6 && ph >= 6 && area >= 40) || (pw >= 6 && ph >= 5 && area >= 54);
             if !is_large_flat {
                 continue;
             }
@@ -280,10 +284,16 @@ pub fn detect_flat_blank_wall_panels(world: &World, bounds: [i32; 6]) -> Value {
             };
             let (bbox, center) = if di < 2 {
                 // ±Z plane (plane_c = z, u = x)
-                ([u0, y0, plane_c, u1, y1, plane_c], [(u0 + u1) / 2, (y0 + y1) / 2, plane_c])
+                (
+                    [u0, y0, plane_c, u1, y1, plane_c],
+                    [(u0 + u1) / 2, (y0 + y1) / 2, plane_c],
+                )
             } else {
                 // ±X plane (plane_c = x, u = z)
-                ([plane_c, y0, u0, plane_c, y1, u1], [plane_c, (y0 + y1) / 2, (u0 + u1) / 2])
+                (
+                    [plane_c, y0, u0, plane_c, y1, u1],
+                    [plane_c, (y0 + y1) / 2, (u0 + u1) / 2],
+                )
             };
             total_flat_cells += area;
             found_panels.push(FlatPanel {
@@ -333,11 +343,19 @@ pub fn detect_flat_blank_wall_panels(world: &World, bounds: [i32; 6]) -> Value {
 /// measures normalized Shannon orientation entropy (`0..1`), oblique/rotated edge ratio (`%`),
 /// per-building non-orthogonal rotation detection, centroid grid-alignment, and mass cloning —
 /// catching deadpan 0°/90° chessboard building stacking on large compounds & cities!
-pub fn analyze_cluster_regularity(world: &World, bounds: [i32; 6], allow_orthogonal_grid: bool) -> Value {
+pub fn analyze_cluster_regularity(
+    world: &World,
+    bounds: [i32; 6],
+    allow_orthogonal_grid: bool,
+) -> Value {
     let [ox0, oy0, oz0, ox1, oy1, oz1] = bounds;
     let sx = (ox1 - ox0 + 1).max(1);
     let sz = (oz1 - oz0 + 1).max(1);
-    let step = if (sx as u64) * (sz as u64) > 100_000 { 2 } else { 1 };
+    let step = if (sx as u64) * (sz as u64) > 100_000 {
+        2
+    } else {
+        1
+    };
     let gw = ((sx + step - 1) / step) as usize;
     let gd = ((sz + step - 1) / step) as usize;
 
@@ -644,7 +662,9 @@ pub fn analyze_cluster_regularity(world: &World, bounds: [i32; 6], allow_orthogo
             let lam1 = (tr + det_term) * 0.5;
             let lam2 = ((tr - det_term) * 0.5).max(1e-6);
             let aspect = (lam1 / lam2).sqrt();
-            let pca_deg = (0.5 * (2.0 * cxz).atan2(cxx - czz)).to_degrees().rem_euclid(90.0);
+            let pca_deg = (0.5 * (2.0 * cxz).atan2(cxx - czz))
+                .to_degrees()
+                .rem_euclid(90.0);
             let axis_dev_deg = pca_deg.min(90.0 - pca_deg);
 
             let bw = ((x1 - x0 + 1) as f64) * step as f64;
@@ -710,9 +730,12 @@ pub fn analyze_cluster_regularity(world: &World, bounds: [i32; 6], allow_orthogo
             if i == j {
                 continue;
             }
-            let dw = (buildings[i].bw - buildings[j].bw).abs() / buildings[i].bw.max(buildings[j].bw).max(1.0);
-            let dd = (buildings[i].bd - buildings[j].bd).abs() / buildings[i].bd.max(buildings[j].bd).max(1.0);
-            let dh = (buildings[i].max_h - buildings[j].max_h).abs() / buildings[i].max_h.max(buildings[j].max_h).max(1.0);
+            let dw = (buildings[i].bw - buildings[j].bw).abs()
+                / buildings[i].bw.max(buildings[j].bw).max(1.0);
+            let dd = (buildings[i].bd - buildings[j].bd).abs()
+                / buildings[i].bd.max(buildings[j].bd).max(1.0);
+            let dh = (buildings[i].max_h - buildings[j].max_h).abs()
+                / buildings[i].max_h.max(buildings[j].max_h).max(1.0);
             if dw <= 0.15 && dd <= 0.15 && dh <= 0.15 {
                 has_twin = true;
                 break;
@@ -742,7 +765,9 @@ pub fn analyze_cluster_regularity(world: &World, bounds: [i32; 6], allow_orthogo
     let orient_pts = (orientation_entropy / 0.70).min(1.0) * 40.0;
     let oblique_pts = (oblique_edge_pct / 26.0).min(1.0) * 28.0;
     let anti_grid_pts = (1.0 - (grid_aligned_pairs_pct / 100.0)).clamp(0.0, 1.0) * 16.0;
-    let variety_pts = ((1.0 - clone_mass_pct / 100.0) * 0.5 + (height_cv / 0.28).min(1.0) * 0.5).clamp(0.0, 1.0) * 16.0;
+    let variety_pts = ((1.0 - clone_mass_pct / 100.0) * 0.5 + (height_cv / 0.28).min(1.0) * 0.5)
+        .clamp(0.0, 1.0)
+        * 16.0;
     let spatial_entropy_score = (orient_pts + oblique_pts + anti_grid_pts + variety_pts)
         .round()
         .clamp(0.0, 100.0) as i32;
@@ -852,7 +877,19 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
                     top_id = id;
                 }
                 let b = vis.base_name.as_str();
-                if matches!(b, "grass_block" | "dirt" | "coarse_dirt" | "podzol" | "sand" | "red_sand" | "gravel" | "stone" | "deepslate" | "bedrock") {
+                if matches!(
+                    b,
+                    "grass_block"
+                        | "dirt"
+                        | "coarse_dirt"
+                        | "podzol"
+                        | "sand"
+                        | "red_sand"
+                        | "gravel"
+                        | "stone"
+                        | "deepslate"
+                        | "bedrock"
+                ) {
                     ter_rgb_sum[0] += vis.rgb[0] as f64;
                     ter_rgb_sum[1] += vis.rgb[1] as f64;
                     ter_rgb_sum[2] += vis.rgb[2] as f64;
@@ -892,7 +929,13 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
                 if id == 0 {
                     continue;
                 }
-                let band = if y < y_base_end { 0 } else if y < y_shaft_end { 1 } else { 2 };
+                let band = if y < y_base_end {
+                    0
+                } else if y < y_shaft_end {
+                    1
+                } else {
+                    2
+                };
                 *band_mats[band].entry(id).or_insert(0) += 1;
                 band_counts[band] += 1;
             }
@@ -911,7 +954,11 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
     let s_crown = top_set(&band_mats[2]);
     let jaccard = |a: &HashSet<u16>, b: &HashSet<u16>| -> f32 {
         let uni = a.union(b).count();
-        if uni == 0 { 1.0 } else { a.intersection(b).count() as f32 / uni as f32 }
+        if uni == 0 {
+            1.0
+        } else {
+            a.intersection(b).count() as f32 / uni as f32
+        }
     };
     let sim_bs = jaccard(&s_base, &s_shaft);
     let sim_sc = jaccard(&s_shaft, &s_crown);
@@ -1071,11 +1118,13 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
         100.0
     };
     let distinct_roof_tiers = top_y_hist.len();
-    let flat_fifth_facade = roof_cells >= 80 && dominant_plane_pct > 75.0 && distinct_roof_tiers <= 3;
+    let flat_fifth_facade =
+        roof_cells >= 80 && dominant_plane_pct > 75.0 && distinct_roof_tiers <= 3;
 
     // 4. Negative-Space Void Ratio inside occupied bbox
     let sampled_vol = ((w / stride).max(1) as f64) * ((d / stride).max(1) as f64) * (h as f64);
-    let void_ratio_pct = (((1.0 - (non_air as f64 / sampled_vol.max(1.0))).clamp(0.0, 1.0)) * 1000.0).round() / 10.0;
+    let void_ratio_pct =
+        (((1.0 - (non_air as f64 / sampled_vol.max(1.0))).clamp(0.0, 1.0)) * 1000.0).round() / 10.0;
 
     // 5. CIELAB Figure-Ground ΔE Color Contrast vs Surrounding Terrain
     let delta_e = if non_terrain_blocks > 0 && ter_cnt > 0 {
@@ -1091,7 +1140,8 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
         ];
         let lb = rgb_to_lab(br);
         let lt = rgb_to_lab(tr);
-        let de = ((lb[0] - lt[0]).powi(2) + (lb[1] - lt[1]).powi(2) + (lb[2] - lt[2]).powi(2)).sqrt();
+        let de =
+            ((lb[0] - lt[0]).powi(2) + (lb[1] - lt[1]).powi(2) + (lb[2] - lt[2]).powi(2)).sqrt();
         Some(((de * 10.0).round() / 10.0) as f64)
     } else {
         None
@@ -1137,15 +1187,16 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
         }));
     }
     if let Some(de) = delta_e
-        && de < 12.0 {
-            score -= 8;
-            fixes.push(json!({
+        && de < 12.0
+    {
+        score -= 8;
+        fixes.push(json!({
                 "severity": "warn",
                 "code": "LOW_FIGURE_GROUND_CONTRAST",
                 "detail": format!("Building-vs-terrain CIELAB contrast ΔE={:.1} (<12.0) — silhouette blends into terrain; strengthen contrast or dark cornice trim", de),
                 "suggested_tool": "ouranix_replace_blocks(gradient_mode='baked_ao', macro_painting=true)"
             }));
-        }
+    }
     if void_ratio_pct < 18.0 && w.max(d) >= 24 {
         score -= 8;
         fixes.push(json!({
@@ -1159,18 +1210,37 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
     // 6. v1.0.10 Auto-Embedded Airtightness / Leak Audit (`audit_enclosure`)!
     // Prevents ANY leaky macro build (open roof holes, dome/roof pinholes, eave gaps, wall-ceiling slits)
     // from falsely passing 1-shot or scoring S!
-    let include_enclosure = args.get("include_enclosure").and_then(|v| v.as_bool()).unwrap_or(true);
+    let include_enclosure = args
+        .get("include_enclosure")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
     let enclosure_opt = if include_enclosure {
-        crate::enclosure::run_enclosure_audit(world, &json!({ "bounds": [ox0, oy0, oz0, ox1, oy1, oz1] })).ok()
+        crate::enclosure::run_enclosure_audit(
+            world,
+            &json!({ "bounds": [ox0, oy0, oz0, ox1, oy1, oz1] }),
+        )
+        .ok()
     } else {
         None
     };
     let mut has_critical_enclosure_leak = false;
     if let Some(ref enc) = enclosure_opt {
-        let roof_open = enc.get("roof_open_holes").and_then(|v| v.as_u64()).unwrap_or(0);
-        let roof_pin = enc.get("roof_pinhole_leaks").and_then(|v| v.as_u64()).unwrap_or(0);
-        let eave_gap = enc.get("eave_overhang_gaps").and_then(|v| v.as_u64()).unwrap_or(0);
-        let wall_seam = enc.get("wall_ceiling_seams").and_then(|v| v.as_u64()).unwrap_or(0);
+        let roof_open = enc
+            .get("roof_open_holes")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let roof_pin = enc
+            .get("roof_pinhole_leaks")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let eave_gap = enc
+            .get("eave_overhang_gaps")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let wall_seam = enc
+            .get("wall_ceiling_seams")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
         let crit_leaks = roof_open + roof_pin + eave_gap + wall_seam;
         if crit_leaks > 0 {
             has_critical_enclosure_leak = true;
@@ -1214,8 +1284,12 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
         .get("allow_orthogonal_grid")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let cluster_regularity = analyze_cluster_regularity(world, [ox0, oy0, oz0, ox1, oy1, oz1], allow_orthogonal);
-    if cluster_regularity["rigid_cluster_grid"].as_bool().unwrap_or(false) {
+    let cluster_regularity =
+        analyze_cluster_regularity(world, [ox0, oy0, oz0, ox1, oy1, oz1], allow_orthogonal);
+    if cluster_regularity["rigid_cluster_grid"]
+        .as_bool()
+        .unwrap_or(false)
+    {
         score -= 14;
         fixes.push(json!({
             "severity": "warn",
@@ -1234,7 +1308,10 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
             "suggested_tool": "ouranix_build_rotated(kind='rotate_bounds'|'pitched_hall', yaw=22.5|30|-25) or ouranix_build_structure(kind='macro_massing', wings=[{..., yaw: 25}])"
         }));
     }
-    if cluster_regularity["cloned_cluster_masses"].as_bool().unwrap_or(false) {
+    if cluster_regularity["cloned_cluster_masses"]
+        .as_bool()
+        .unwrap_or(false)
+    {
         score -= 10;
         fixes.push(json!({
             "severity": "warn",
@@ -1303,7 +1380,14 @@ fn resolve_audit_bounds(world: &World, args: &Value) -> Option<[i32; 6]> {
         let x1 = b[3].as_i64().unwrap_or(0) as i32;
         let y1 = b[4].as_i64().unwrap_or(0) as i32;
         let z1 = b[5].as_i64().unwrap_or(0) as i32;
-        return Some([x0.min(x1), y0.min(y1), z0.min(z1), x0.max(x1), y0.max(y1), z0.max(z1)]);
+        return Some([
+            x0.min(x1),
+            y0.min(y1),
+            z0.min(z1),
+            x0.max(x1),
+            y0.max(y1),
+            z0.max(z1),
+        ]);
     }
     world.occupied_bounds()
 }
@@ -1409,8 +1493,16 @@ pub fn run_night_lighting_audit(world: &World, args: &Value) -> Value {
                             // Detect backlit window: any emissive voxel within 2 blocks on cardinal axes
                             let mut has_back = false;
                             'bk: for &(dx, dy, dz) in &[
-                                (-1, 0, 0), (1, 0, 0), (0, 0, -1), (0, 0, 1), (0, -1, 0), (0, 1, 0),
-                                (-2, 0, 0), (2, 0, 0), (0, 0, -2), (0, 0, 2),
+                                (-1, 0, 0),
+                                (1, 0, 0),
+                                (0, 0, -1),
+                                (0, 0, 1),
+                                (0, -1, 0),
+                                (0, 1, 0),
+                                (-2, 0, 0),
+                                (2, 0, 0),
+                                (0, 0, -2),
+                                (0, 0, 2),
                             ] {
                                 let nid = world.get_id(wx + dx, wy + dy, wz + dz);
                                 if nid != 0 && world.palette.vis(nid).emissive {
@@ -1489,7 +1581,8 @@ pub fn run_night_lighting_audit(world: &World, args: &Value) -> Value {
         }
     }
 
-    let active_tiers = (ground_lights > 0) as u8 + (mid_lights > 0) as u8 + (crown_lights > 0) as u8;
+    let active_tiers =
+        (ground_lights > 0) as u8 + (mid_lights > 0) as u8 + (crown_lights > 0) as u8;
     let emissive_ext_pct = if exterior_arch_voxels > 0 {
         (emissive_pts.len() as f64 * 1000.0 / exterior_arch_voxels as f64).round() / 10.0
     } else {
@@ -1799,7 +1892,13 @@ pub fn run_composition_audit(world: &World, args: &Value) -> Value {
         } else {
             (x - amin_x) as f32 / span_x as f32
         };
-        let bi = if u < 0.333 { 0 } else if u < 0.666 { 1 } else { 2 };
+        let bi = if u < 0.333 {
+            0
+        } else if u < 0.666 {
+            1
+        } else {
+            2
+        };
         depth_thirds[bi] += 1;
     }
     let tot_cols = arch_cols.len().max(1) as f64;
@@ -1826,7 +1925,11 @@ pub fn run_composition_audit(world: &World, args: &Value) -> Value {
         0.0
     };
     let var_sky = if !prof_vals.is_empty() {
-        prof_vals.iter().map(|v| (v - mean_sky).powi(2)).sum::<f64>() / prof_vals.len() as f64
+        prof_vals
+            .iter()
+            .map(|v| (v - mean_sky).powi(2))
+            .sum::<f64>()
+            / prof_vals.len() as f64
     } else {
         0.0
     };
@@ -1965,5 +2068,3 @@ pub fn run_composition_audit(world: &World, args: &Value) -> Value {
         "fixes": fixes
     })
 }
-
-

@@ -1,5 +1,7 @@
-use crate::palette::{biome_tint_code, block_tint_kind, build_sub_boxes, shape_connects, BlockShape};
-use crate::world::{sec_idx, World};
+use crate::palette::{
+    BlockShape, biome_tint_code, block_tint_kind, build_sub_boxes, shape_connects,
+};
+use crate::world::{World, sec_idx};
 use image::{ImageBuffer, Rgba};
 use serde::Serialize;
 use serde_json::json;
@@ -54,9 +56,17 @@ impl PrimBuilder {
             self.colors.push(colors[i]);
         }
         if flip_diag {
-            self.indices.extend_from_slice(&[base + 1, base + 2, base + 3, base + 1, base + 3, base]);
+            self.indices.extend_from_slice(&[
+                base + 1,
+                base + 2,
+                base + 3,
+                base + 1,
+                base + 3,
+                base,
+            ]);
         } else {
-            self.indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+            self.indices
+                .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
         }
     }
 
@@ -121,7 +131,13 @@ fn sanitize_stem(raw: &str) -> String {
     let s: String = raw
         .trim()
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     if s.is_empty() {
         "Ouranix_Model".to_string()
@@ -200,49 +216,105 @@ pub fn build_glb_bytes(
 
     // Full-cube 6 faces: (dir, normal, face_slot, corners, local_uvs, ua, va)
     // CCW winding looking from outside each face (matches glTF 2.0 standard!).
-    type GlbCubeFace = ([i32; 3], [f32; 3], u8, [[f32; 3]; 4], [[f32; 2]; 4], [i32; 3], [i32; 3]);
+    type GlbCubeFace = (
+        [i32; 3],
+        [f32; 3],
+        u8,
+        [[f32; 3]; 4],
+        [[f32; 2]; 4],
+        [i32; 3],
+        [i32; 3],
+    );
     const CUBE_FACES: [GlbCubeFace; 6] = [
         // +Y Top
         (
-            [0, 1, 0], [0.0, 1.0, 0.0], 0,
-            [[0.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]],
+            [0, 1, 0],
+            [0.0, 1.0, 0.0],
+            0,
+            [
+                [0.0, 1.0, 1.0],
+                [1.0, 1.0, 1.0],
+                [1.0, 1.0, 0.0],
+                [0.0, 1.0, 0.0],
+            ],
             [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
-            [1, 0, 0], [0, 0, 1],
+            [1, 0, 0],
+            [0, 0, 1],
         ),
         // -Y Bottom
         (
-            [0, -1, 0], [0.0, -1.0, 0.0], 2,
-            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0], [0.0, 0.0, 1.0]],
+            [0, -1, 0],
+            [0.0, -1.0, 0.0],
+            2,
+            [
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 0.0, 1.0],
+                [0.0, 0.0, 1.0],
+            ],
             [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
-            [1, 0, 0], [0, 0, 1],
+            [1, 0, 0],
+            [0, 0, 1],
         ),
         // +X East
         (
-            [1, 0, 0], [1.0, 0.0, 0.0], 1,
-            [[1.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]],
+            [1, 0, 0],
+            [1.0, 0.0, 0.0],
+            1,
+            [
+                [1.0, 0.0, 1.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [1.0, 1.0, 1.0],
+            ],
             [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
-            [0, 0, 1], [0, 1, 0],
+            [0, 0, 1],
+            [0, 1, 0],
         ),
         // -X West
         (
-            [-1, 0, 0], [-1.0, 0.0, 0.0], 1,
-            [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 1.0, 0.0]],
+            [-1, 0, 0],
+            [-1.0, 0.0, 0.0],
+            1,
+            [
+                [0.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [0.0, 1.0, 1.0],
+                [0.0, 1.0, 0.0],
+            ],
             [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
-            [0, 0, 1], [0, 1, 0],
+            [0, 0, 1],
+            [0, 1, 0],
         ),
         // +Z South
         (
-            [0, 0, 1], [0.0, 0.0, 1.0], 1,
-            [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [0.0, 1.0, 1.0]],
+            [0, 0, 1],
+            [0.0, 0.0, 1.0],
+            1,
+            [
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 1.0],
+                [1.0, 1.0, 1.0],
+                [0.0, 1.0, 1.0],
+            ],
             [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
-            [1, 0, 0], [0, 1, 0],
+            [1, 0, 0],
+            [0, 1, 0],
         ),
         // -Z North
         (
-            [0, 0, -1], [0.0, 0.0, -1.0], 1,
-            [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]],
+            [0, 0, -1],
+            [0.0, 0.0, -1.0],
+            1,
+            [
+                [1.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 1.0, 0.0],
+            ],
             [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
-            [1, 0, 0], [0, 1, 0],
+            [1, 0, 0],
+            [0, 1, 0],
         ),
     ];
 
@@ -256,7 +328,9 @@ pub fn build_glb_bytes(
         if bx0 + 15 < min_x || bx0 > max_x || bz0 + 15 < min_z || bz0 > max_z {
             continue;
         }
-        let Some(col) = world.chunks.get(&(cx, cz)) else { continue };
+        let Some(col) = world.chunks.get(&(cx, cz)) else {
+            continue;
+        };
         if col.non_air == 0 {
             continue;
         }
@@ -311,7 +385,8 @@ pub fn build_glb_bytes(
                                 is_occ(wx, wy, wz + 1),
                                 is_occ(wx, wy, wz - 1),
                             ];
-                            let bt_id = biome_tint_code(world.biome_name(col.get_biome_local(lx, lz)), 2);
+                            let bt_id =
+                                biome_tint_code(world.biome_name(col.get_biome_local(lx, lz)), 2);
                             for b in &baked.boxes {
                                 for fidx in 0..6usize {
                                     let bf = b.faces[fidx];
@@ -321,9 +396,13 @@ pub fn build_glb_bytes(
                                     if bf.cullface < 6 && occ6[bf.cullface as usize] {
                                         continue;
                                     }
-                                    let (raw_pts, sts) = crate::mod_models::box_face_corners(fidx, b.bmin, b.bmax);
+                                    let (raw_pts, sts) =
+                                        crate::mod_models::box_face_corners(fidx, b.bmin, b.bmax);
                                     let nrm = if b.has_rot {
-                                        crate::mod_models::mat3_vec(b.rot, crate::mod_models::face_normal(fidx))
+                                        crate::mod_models::mat3_vec(
+                                            b.rot,
+                                            crate::mod_models::face_normal(fidx),
+                                        )
                                     } else {
                                         crate::mod_models::face_normal(fidx)
                                     };
@@ -332,15 +411,27 @@ pub fn build_glb_bytes(
                                     for ci in 0..4 {
                                         let cw = if b.has_rot {
                                             let r = crate::mod_models::mat3_vec(b.rot, raw_pts[ci]);
-                                            [r[0] + b.trans[0], r[1] + b.trans[1], r[2] + b.trans[2]]
+                                            [
+                                                r[0] + b.trans[0],
+                                                r[1] + b.trans[1],
+                                                r[2] + b.trans[2],
+                                            ]
                                         } else {
                                             raw_pts[ci]
                                         };
                                         corners[ci] = [px + cw[0], py + cw[1], pz + cw[2]];
-                                        let muv = crate::mod_models::map_face_uv(bf.uv, bf.uv_rot, sts[ci][0], sts[ci][1]);
-                                        uvs[ci] = map_tile_uv(bf.tile, grid_cols, atlas_px, muv[0], muv[1]);
+                                        let muv = crate::mod_models::map_face_uv(
+                                            bf.uv, bf.uv_rot, sts[ci][0], sts[ci][1],
+                                        );
+                                        uvs[ci] = map_tile_uv(
+                                            bf.tile, grid_cols, atlas_px, muv[0], muv[1],
+                                        );
                                     }
-                                    let trgb = if bf.tint { biome_tint_rgb(bt_id) } else { [1.0, 1.0, 1.0] };
+                                    let trgb = if bf.tint {
+                                        biome_tint_rgb(bt_id)
+                                    } else {
+                                        [1.0, 1.0, 1.0]
+                                    };
                                     let col_u8 = [
                                         (trgb[0] * 255.0) as u8,
                                         (trgb[1] * 255.0) as u8,
@@ -355,11 +446,17 @@ pub fn build_glb_bytes(
 
                         // 2) Full Cube (with neighbor culling + per-corner baked AO + biome tint!)
                         if vis.shape == BlockShape::FullCube {
-                            for (fi, &(dir, nrm, face_slot, c_off, luvs, ua, va)) in CUBE_FACES.iter().enumerate() {
+                            for (fi, &(dir, nrm, face_slot, c_off, luvs, ua, va)) in
+                                CUBE_FACES.iter().enumerate()
+                            {
                                 let nx = wx + dir[0];
                                 let ny = wy + dir[1];
                                 let nz = wz + dir[2];
-                                let nb = if in_bounds(nx, ny, nz) { world.get_id(nx, ny, nz) } else { 0 };
+                                let nb = if in_bounds(nx, ny, nz) {
+                                    world.get_id(nx, ny, nz)
+                                } else {
+                                    0
+                                };
                                 if vis.transparent {
                                     if nb == id || (nb != 0 && world.palette.vis(nb).is_full_cube) {
                                         continue;
@@ -376,7 +473,10 @@ pub fn build_glb_bytes(
                                 let trgb = if vis.is_water {
                                     [0.24, 0.56, 0.88]
                                 } else if tk != 0 {
-                                    let tid = biome_tint_code(world.biome_name(col.get_biome_local(lx, lz)), tk);
+                                    let tid = biome_tint_code(
+                                        world.biome_name(col.get_biome_local(lx, lz)),
+                                        tk,
+                                    );
                                     biome_tint_rgb(tid)
                                 } else {
                                     [1.0, 1.0, 1.0]
@@ -391,19 +491,57 @@ pub fn build_glb_bytes(
                                 for ci in 0..4 {
                                     let c = c_off[ci];
                                     corners[ci] = [px + c[0], py + c[1], pz + c[2]];
-                                    uvs[ci] = map_tile_uv(tile, grid_cols, atlas_px, luvs[ci][0], luvs[ci][1]);
+                                    uvs[ci] = map_tile_uv(
+                                        tile,
+                                        grid_cols,
+                                        atlas_px,
+                                        luvs[ci][0],
+                                        luvs[ci][1],
+                                    );
                                     if !vis.emissive && !vis.transparent {
                                         // Derive corner signs along (ua, va) from corner local coordinates
                                         let su = match fi {
-                                            0 | 1 | 4 | 5 => if c[0] > 0.5 { 1 } else { -1 },
-                                            _ => if c[2] > 0.5 { 1 } else { -1 },
+                                            0 | 1 | 4 | 5 => {
+                                                if c[0] > 0.5 {
+                                                    1
+                                                } else {
+                                                    -1
+                                                }
+                                            }
+                                            _ => {
+                                                if c[2] > 0.5 {
+                                                    1
+                                                } else {
+                                                    -1
+                                                }
+                                            }
                                         };
                                         let sv = match fi {
-                                            0 | 1 => if c[2] > 0.5 { 1 } else { -1 },
-                                            _ => if c[1] > 0.5 { 1 } else { -1 },
+                                            0 | 1 => {
+                                                if c[2] > 0.5 {
+                                                    1
+                                                } else {
+                                                    -1
+                                                }
+                                            }
+                                            _ => {
+                                                if c[1] > 0.5 {
+                                                    1
+                                                } else {
+                                                    -1
+                                                }
+                                            }
                                         };
-                                        let s1 = is_occ(nx + ua[0] * su, ny + ua[1] * su, nz + ua[2] * su);
-                                        let s2 = is_occ(nx + va[0] * sv, ny + va[1] * sv, nz + va[2] * sv);
+                                        let s1 = is_occ(
+                                            nx + ua[0] * su,
+                                            ny + ua[1] * su,
+                                            nz + ua[2] * su,
+                                        );
+                                        let s2 = is_occ(
+                                            nx + va[0] * sv,
+                                            ny + va[1] * sv,
+                                            nz + va[2] * sv,
+                                        );
                                         let cr = is_occ(
                                             nx + ua[0] * su + va[0] * sv,
                                             ny + ua[1] * su + va[1] * sv,
@@ -432,12 +570,26 @@ pub fn build_glb_bytes(
                         let occ_zp = is_occ(wx, wy, wz + 1);
                         let occ_zn = is_occ(wx, wy, wz - 1);
                         let (cxn, cxp, czn, czp) = match vis.shape {
-                            BlockShape::WallPost | BlockShape::FencePost | BlockShape::PaneThin => (
-                                shape_connects(vis.shape, world.palette.vis(world.get_id(wx - 1, wy, wz))),
-                                shape_connects(vis.shape, world.palette.vis(world.get_id(wx + 1, wy, wz))),
-                                shape_connects(vis.shape, world.palette.vis(world.get_id(wx, wy, wz - 1))),
-                                shape_connects(vis.shape, world.palette.vis(world.get_id(wx, wy, wz + 1))),
-                            ),
+                            BlockShape::WallPost | BlockShape::FencePost | BlockShape::PaneThin => {
+                                (
+                                    shape_connects(
+                                        vis.shape,
+                                        world.palette.vis(world.get_id(wx - 1, wy, wz)),
+                                    ),
+                                    shape_connects(
+                                        vis.shape,
+                                        world.palette.vis(world.get_id(wx + 1, wy, wz)),
+                                    ),
+                                    shape_connects(
+                                        vis.shape,
+                                        world.palette.vis(world.get_id(wx, wy, wz - 1)),
+                                    ),
+                                    shape_connects(
+                                        vis.shape,
+                                        world.palette.vis(world.get_id(wx, wy, wz + 1)),
+                                    ),
+                                )
+                            }
                             _ => (false, false, false, false),
                         };
                         let (sub_boxes, n_boxes) = build_sub_boxes(vis.shape, cxn, cxp, czn, czp);
@@ -445,12 +597,68 @@ pub fn build_glb_bytes(
                             let [x0, y0, z0, x1, y1, z1] = *b;
                             type GlbSubFace = (bool, [f32; 3], u8, [[f32; 3]; 4], [[f32; 2]; 4]);
                             let sub_faces: [GlbSubFace; 6] = [
-                                (y1 >= 0.999 && occ_yp, [0.0, 1.0, 0.0], 0, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]),
-                                (y0 <= 0.001 && occ_yn, [0.0, -1.0, 0.0], 2, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]),
-                                (x1 >= 0.999 && occ_xp, [1.0, 0.0, 0.0], 1, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [[1.0 - z1, 1.0 - y0], [1.0 - z0, 1.0 - y0], [1.0 - z0, 1.0 - y1], [1.0 - z1, 1.0 - y1]]),
-                                (x0 <= 0.001 && occ_xn, [-1.0, 0.0, 0.0], 1, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [[z0, 1.0 - y0], [z1, 1.0 - y0], [z1, 1.0 - y1], [z0, 1.0 - y1]]),
-                                (z1 >= 0.999 && occ_zp, [0.0, 0.0, 1.0], 1, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [[x0, 1.0 - y0], [x1, 1.0 - y0], [x1, 1.0 - y1], [x0, 1.0 - y1]]),
-                                (z0 <= 0.001 && occ_zn, [0.0, 0.0, -1.0], 1, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [[1.0 - x1, 1.0 - y0], [1.0 - x0, 1.0 - y0], [1.0 - x0, 1.0 - y1], [1.0 - x1, 1.0 - y1]]),
+                                (
+                                    y1 >= 0.999 && occ_yp,
+                                    [0.0, 1.0, 0.0],
+                                    0,
+                                    [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]],
+                                    [[x0, z1], [x1, z1], [x1, z0], [x0, z0]],
+                                ),
+                                (
+                                    y0 <= 0.001 && occ_yn,
+                                    [0.0, -1.0, 0.0],
+                                    2,
+                                    [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+                                    [[x0, z0], [x1, z0], [x1, z1], [x0, z1]],
+                                ),
+                                (
+                                    x1 >= 0.999 && occ_xp,
+                                    [1.0, 0.0, 0.0],
+                                    1,
+                                    [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]],
+                                    [
+                                        [1.0 - z1, 1.0 - y0],
+                                        [1.0 - z0, 1.0 - y0],
+                                        [1.0 - z0, 1.0 - y1],
+                                        [1.0 - z1, 1.0 - y1],
+                                    ],
+                                ),
+                                (
+                                    x0 <= 0.001 && occ_xn,
+                                    [-1.0, 0.0, 0.0],
+                                    1,
+                                    [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]],
+                                    [
+                                        [z0, 1.0 - y0],
+                                        [z1, 1.0 - y0],
+                                        [z1, 1.0 - y1],
+                                        [z0, 1.0 - y1],
+                                    ],
+                                ),
+                                (
+                                    z1 >= 0.999 && occ_zp,
+                                    [0.0, 0.0, 1.0],
+                                    1,
+                                    [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
+                                    [
+                                        [x0, 1.0 - y0],
+                                        [x1, 1.0 - y0],
+                                        [x1, 1.0 - y1],
+                                        [x0, 1.0 - y1],
+                                    ],
+                                ),
+                                (
+                                    z0 <= 0.001 && occ_zn,
+                                    [0.0, 0.0, -1.0],
+                                    1,
+                                    [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]],
+                                    [
+                                        [1.0 - x1, 1.0 - y0],
+                                        [1.0 - x0, 1.0 - y0],
+                                        [1.0 - x0, 1.0 - y1],
+                                        [1.0 - x1, 1.0 - y1],
+                                    ],
+                                ),
                             ];
                             for (culled, nrm, face_slot, cc, luvs) in sub_faces {
                                 if culled {
@@ -463,7 +671,10 @@ pub fn build_glb_bytes(
                                 };
                                 let tk = block_tint_kind(&vis.base_name, face_slot);
                                 let trgb = if tk != 0 {
-                                    let tid = biome_tint_code(world.biome_name(col.get_biome_local(lx, lz)), tk);
+                                    let tid = biome_tint_code(
+                                        world.biome_name(col.get_biome_local(lx, lz)),
+                                        tk,
+                                    );
                                     biome_tint_rgb(tid)
                                 } else {
                                     [1.0, 1.0, 1.0]
@@ -478,7 +689,13 @@ pub fn build_glb_bytes(
                                 let mut uvs = [[0.0f32; 2]; 4];
                                 for ci in 0..4 {
                                     corners[ci] = [px + cc[ci][0], py + cc[ci][1], pz + cc[ci][2]];
-                                    uvs[ci] = map_tile_uv(tile, grid_cols, atlas_px, luvs[ci][0], luvs[ci][1]);
+                                    uvs[ci] = map_tile_uv(
+                                        tile,
+                                        grid_cols,
+                                        atlas_px,
+                                        luvs[ci][0],
+                                        luvs[ci][1],
+                                    );
                                 }
                                 target.push_quad(corners, nrm, uvs, [c8; 4], false);
                             }
@@ -489,8 +706,10 @@ pub fn build_glb_bytes(
         }
     }
 
-    let total_verts = prim_opaque.positions.len() + prim_trans.positions.len() + prim_emissive.positions.len();
-    let total_tris = (prim_opaque.indices.len() + prim_trans.indices.len() + prim_emissive.indices.len()) / 3;
+    let total_verts =
+        prim_opaque.positions.len() + prim_trans.positions.len() + prim_emissive.positions.len();
+    let total_tris =
+        (prim_opaque.indices.len() + prim_trans.indices.len() + prim_emissive.indices.len()) / 3;
     if total_tris == 0 {
         return Err("选定区域内没有可导出的可见方块几何体！".to_string());
     }
@@ -748,8 +967,8 @@ pub fn build_glb_bytes(
         "accessors": accessors
     });
 
-    let mut json_bytes = serde_json::to_vec(&gltf_json)
-        .map_err(|e| format!("序列化 glTF JSON 失败: {}", e))?;
+    let mut json_bytes =
+        serde_json::to_vec(&gltf_json).map_err(|e| format!("序列化 glTF JSON 失败: {}", e))?;
     while json_bytes.len() % 4 != 0 {
         json_bytes.push(0x20); // glTF 2.0 spec requires 0x20 (space) padding for JSON chunk!
     }
@@ -846,9 +1065,10 @@ fn extract_state_prop<'a>(spec: &'a str, key: &str) -> Option<&'a str> {
     let inner = spec[lb + 1..].trim_end_matches(']');
     for kv in inner.split(',') {
         if let Some(eq) = kv.find('=')
-            && kv[..eq].trim() == key {
-                return Some(kv[eq + 1..].trim());
-            }
+            && kv[..eq].trim() == key
+        {
+            return Some(kv[eq + 1..].trim());
+        }
     }
     None
 }
@@ -878,7 +1098,9 @@ fn prettify_item_name(item_id: &str) -> String {
 /// Returns `Vec<(item_id, qty)>` (empty for upper half of doors / head of beds / upper tall plants).
 fn normalize_survival_items(full_spec: &str) -> Vec<(String, u64)> {
     let base_full = full_spec.split('[').next().unwrap_or(full_spec).trim();
-    let (ns, raw_name) = base_full.split_once(':').unwrap_or(("minecraft", base_full));
+    let (ns, raw_name) = base_full
+        .split_once(':')
+        .unwrap_or(("minecraft", base_full));
     if raw_name == "air" || raw_name == "cave_air" || raw_name == "void_air" {
         return Vec::new();
     }
@@ -892,7 +1114,13 @@ fn normalize_survival_items(full_spec: &str) -> Vec<(String, u64)> {
     }
     if matches!(
         raw_name,
-        "tall_grass" | "large_fern" | "rose_bush" | "lilac" | "peony" | "sunflower" | "pitcher_plant"
+        "tall_grass"
+            | "large_fern"
+            | "rose_bush"
+            | "lilac"
+            | "peony"
+            | "sunflower"
+            | "pitcher_plant"
     ) && extract_state_prop(full_spec, "half") == Some("upper")
     {
         return Vec::new();
@@ -905,12 +1133,13 @@ fn normalize_survival_items(full_spec: &str) -> Vec<(String, u64)> {
 
     // Potted plants decompose into Flower Pot + the planted flower/sapling!
     if ns == "minecraft"
-        && let Some(plant) = raw_name.strip_prefix("potted_") {
-            return vec![
-                ("minecraft:flower_pot".to_string(), 1),
-                (format!("minecraft:{}", plant), 1),
-            ];
-        }
+        && let Some(plant) = raw_name.strip_prefix("potted_")
+    {
+        return vec![
+            ("minecraft:flower_pot".to_string(), 1),
+            (format!("minecraft:{}", plant), 1),
+        ];
+    }
 
     // Merge wall-mounted blockstates back into their inventory item ID
     let item_name = match raw_name {
@@ -923,7 +1152,9 @@ fn normalize_survival_items(full_spec: &str) -> Vec<(String, u64)> {
         "carrots" => "carrot".to_string(),
         "potatoes" => "potato".to_string(),
         "beetroots" => "beetroot_seeds".to_string(),
-        other if other.contains("_wall_hanging_sign") => other.replace("_wall_hanging_sign", "_hanging_sign"),
+        other if other.contains("_wall_hanging_sign") => {
+            other.replace("_wall_hanging_sign", "_hanging_sign")
+        }
         other if other.contains("_wall_sign") => other.replace("_wall_sign", "_sign"),
         other if other.contains("_wall_banner") => other.replace("_wall_banner", "_banner"),
         other if other.contains("_wall_head") => other.replace("_wall_head", "_head"),
@@ -958,36 +1189,41 @@ pub fn compute_material_list(world: &World, bounds: Option<[i32; 6]>) -> Materia
         let bx0 = cx * 16;
         let bz0 = cz * 16;
         if let Some((x0, _, z0, x1, _, z1)) = clip
-            && (bx0 + 15 < x0 || bx0 > x1 || bz0 + 15 < z0 || bz0 > z1) {
-                continue;
-            }
+            && (bx0 + 15 < x0 || bx0 > x1 || bz0 + 15 < z0 || bz0 > z1)
+        {
+            continue;
+        }
         for (&sy, sec) in &col.sections {
             if sec.non_air == 0 {
                 continue;
             }
             let by0 = sy * 16;
             if let Some((_, y0, _, _, y1, _)) = clip
-                && (by0 + 15 < y0 || by0 > y1) {
-                    continue;
-                }
+                && (by0 + 15 < y0 || by0 > y1)
+            {
+                continue;
+            }
             for ly in 0..16usize {
                 let wy = by0 + ly as i32;
                 if let Some((_, y0, _, _, y1, _)) = clip
-                    && (wy < y0 || wy > y1) {
-                        continue;
-                    }
+                    && (wy < y0 || wy > y1)
+                {
+                    continue;
+                }
                 for lz in 0..16usize {
                     let wz = bz0 + lz as i32;
                     if let Some((_, _, z0, _, _, z1)) = clip
-                        && (wz < z0 || wz > z1) {
-                            continue;
-                        }
+                        && (wz < z0 || wz > z1)
+                    {
+                        continue;
+                    }
                     for lx in 0..16usize {
                         let wx = bx0 + lx as i32;
                         if let Some((x0, _, _, x1, _, _)) = clip
-                            && (wx < x0 || wx > x1) {
-                                continue;
-                            }
+                            && (wx < x0 || wx > x1)
+                        {
+                            continue;
+                        }
                         let id = sec.blocks[sec_idx(lx, ly, lz)];
                         if id != 0 {
                             *id_counts.entry(id).or_insert(0) += 1;
@@ -1043,7 +1279,11 @@ pub fn compute_material_list(world: &World, bounds: Option<[i32; 6]>) -> Materia
         })
         .collect();
 
-    items.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.item_id.cmp(&b.item_id)));
+    items.sort_by(|a, b| {
+        b.count
+            .cmp(&a.count)
+            .then_with(|| a.item_id.cmp(&b.item_id))
+    });
 
     let total_items: u64 = items.iter().map(|i| i.count).sum();
     let total_stacks: u64 = items.iter().map(|i| i.total_stacks).sum();
@@ -1101,7 +1341,9 @@ pub fn format_bom_csv(rep: &MaterialListReport) -> String {
     let mut s = String::with_capacity(rep.items.len() * 72 + 128);
     // UTF-8 BOM so Microsoft Excel on Windows displays Chinese headers cleanly!
     s.push('\u{FEFF}');
-    s.push_str("序号,材料名称,方块ID,是否模组,总数量,潜影盒(1728),组(64),零头,合计组数,等效潜影盒,备注\n");
+    s.push_str(
+        "序号,材料名称,方块ID,是否模组,总数量,潜影盒(1728),组(64),零头,合计组数,等效潜影盒,备注\n",
+    );
     for (idx, it) in rep.items.iter().enumerate() {
         s.push_str(&format!(
             "{},\"{}\",\"{}\",{},{},{},{},{},{},{:.2},\"{}\"\n",
@@ -1164,7 +1406,9 @@ mod tests {
         // Build stone floor, double oak slab, oak stairs, door (lower+upper), water & lantern
         let stone = w.palette.get_or_insert("stone_bricks");
         let dslab = w.palette.get_or_insert("oak_slab[type=double]");
-        let stair_n = w.palette.get_or_insert("oak_stairs[facing=north,half=bottom]");
+        let stair_n = w
+            .palette
+            .get_or_insert("oak_stairs[facing=north,half=bottom]");
         let stair_s = w.palette.get_or_insert("oak_stairs[facing=south,half=top]");
         let door_lo = w.palette.get_or_insert("oak_door[facing=north,half=lower]");
         let door_hi = w.palette.get_or_insert("oak_door[facing=north,half=upper]");
@@ -1187,7 +1431,10 @@ mod tests {
         // 1) Verify GLB binary export (valid glTF 2.0 header + JSON + BIN + 3 materials!)
         let res = export_glb(&w, &tmp, "TestVilla", None, true, None).unwrap();
         assert!(res.vertices > 0 && res.triangles > 0);
-        assert_eq!(res.materials, 3, "Expected Opaque + Translucent + Emissive materials");
+        assert_eq!(
+            res.materials, 3,
+            "Expected Opaque + Translucent + Emissive materials"
+        );
         let bytes = fs::read(&res.path).unwrap();
         assert_eq!(&bytes[0..4], b"glTF");
         let ver = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
@@ -1196,7 +1443,8 @@ mod tests {
         assert_eq!(tot, bytes.len());
         let json_len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
         assert_eq!(&bytes[16..20], b"JSON");
-        let gltf_val: serde_json::Value = serde_json::from_slice(&bytes[20..20 + json_len]).unwrap();
+        let gltf_val: serde_json::Value =
+            serde_json::from_slice(&bytes[20..20 + json_len]).unwrap();
         assert_eq!(gltf_val["asset"]["version"], "2.0");
         assert_eq!(gltf_val["materials"].as_array().unwrap().len(), 3);
         assert_eq!(gltf_val["images"][0]["mimeType"], "image/png");

@@ -73,7 +73,10 @@ fn state_family(base: &str) -> Option<&'static str> {
         || base.ends_with("_stem")
         || base.ends_with("_hyphae")
         || base.ends_with("_pillar")
-        || matches!(base, "basalt" | "polished_basalt" | "chain" | "bone_block" | "hay_block")
+        || matches!(
+            base,
+            "basalt" | "polished_basalt" | "chain" | "bone_block" | "hay_block"
+        )
     {
         Some("axis")
     } else if base.ends_with("_pane") || base.ends_with("_bars") {
@@ -125,7 +128,10 @@ pub(super) fn matches_any_pattern(patterns: &[String], full_spec: &str, base_nam
 
 const MAX_BOUNDS_SCAN_VOLUME: i64 = 64_000_000;
 
-pub(super) fn parse_bounds_args(world: &World, args: &Value) -> Result<(i32, i32, i32, i32, i32, i32), String> {
+pub(super) fn parse_bounds_args(
+    world: &World,
+    args: &Value,
+) -> Result<(i32, i32, i32, i32, i32, i32), String> {
     let raw = if let Some(arr) = args.get("bounds").and_then(|v| v.as_array()) {
         if arr.len() == 6 {
             let x0 = arr[0].as_i64().unwrap_or(0) as i32;
@@ -134,7 +140,14 @@ pub(super) fn parse_bounds_args(world: &World, args: &Value) -> Result<(i32, i32
             let x1 = arr[3].as_i64().unwrap_or(0) as i32;
             let y1 = arr[4].as_i64().unwrap_or(0) as i32;
             let z1 = arr[5].as_i64().unwrap_or(0) as i32;
-            Some((x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1), z0.min(z1), z0.max(z1)))
+            Some((
+                x0.min(x1),
+                x0.max(x1),
+                y0.min(y1),
+                y0.max(y1),
+                z0.min(z1),
+                z0.max(z1),
+            ))
         } else {
             None
         }
@@ -145,8 +158,20 @@ pub(super) fn parse_bounds_args(world: &World, args: &Value) -> Result<(i32, i32
         let y1 = j_i32(args, "y1", world.max_y_limit);
         let z0 = j_i32(args, "z0", -32);
         let z1 = j_i32(args, "z1", 32);
-        Some((x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1), z0.min(z1), z0.max(z1)))
-    } else { world.info().bounds.map(|b| (b.min_x, b.max_x, b.min_y, b.max_y, b.min_z, b.max_z)) };
+        Some((
+            x0.min(x1),
+            x0.max(x1),
+            y0.min(y1),
+            y0.max(y1),
+            z0.min(z1),
+            z0.max(z1),
+        ))
+    } else {
+        world
+            .info()
+            .bounds
+            .map(|b| (b.min_x, b.max_x, b.min_y, b.max_y, b.min_z, b.max_z))
+    };
     let (ax0, ax1, ay0, ay1, az0, az1) =
         raw.ok_or_else(|| "World is empty and no bounds (x0..z1) were provided".to_string())?;
     let vol = ((ax1 as i64) - (ax0 as i64) + 1)
@@ -170,7 +195,12 @@ pub fn op_replace_blocks(
     let grad_stops: Vec<String> = args
         .get("gradient_stops")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
         .unwrap_or_default();
     let macro_painting = j_bool(args, "macro_painting", false);
     let grad_mode = {
@@ -221,7 +251,9 @@ pub fn op_replace_blocks(
 
     crate::mcp::contracts::validate_world_block_args(world, "ouranix_replace_blocks", args)?;
     let to_arg = args.get("to").or_else(|| args.get("to_block"));
-    if !grad_mode.is_empty() || (!grad_stops.is_empty() && to_arg.is_none() && args.get("to_palette").is_none()) {
+    if !grad_mode.is_empty()
+        || (!grad_stops.is_empty() && to_arg.is_none() && args.get("to_palette").is_none())
+    {
         // Parse optional bounds
         let bounds_opt = if args.get("bounds").is_some() || args.get("x0").is_some() {
             let (x0, x1, y0, y1, z0, z1) = parse_bounds_args(world, args)?;
@@ -236,9 +268,11 @@ pub fn op_replace_blocks(
             .map(|arr| {
                 arr.iter()
                     .filter_map(|it| {
-                        it.as_str()
-                            .map(|s| s.trim().to_string())
-                            .or_else(|| it.get("block").and_then(|b| b.as_str()).map(|s| s.trim().to_string()))
+                        it.as_str().map(|s| s.trim().to_string()).or_else(|| {
+                            it.get("block")
+                                .and_then(|b| b.as_str())
+                                .map(|s| s.trim().to_string())
+                        })
                     })
                     .filter(|s| !s.is_empty())
                     .collect()
@@ -250,13 +284,17 @@ pub fn op_replace_blocks(
             .and_then(|v| serde_json::from_value(v.clone()).ok());
         let mut from_list: Vec<String> = Vec::new();
         match args.get("from").or_else(|| args.get("from_block")) {
-            Some(Value::String(s)) if !s.trim().is_empty() && s.trim() != "*" => from_list.push(s.trim().to_string()),
+            Some(Value::String(s)) if !s.trim().is_empty() && s.trim() != "*" => {
+                from_list.push(s.trim().to_string())
+            }
             Some(Value::Array(arr)) => {
                 for it in arr {
                     if let Some(s) = it.as_str()
-                        && !s.trim().is_empty() && s.trim() != "*" {
-                            from_list.push(s.trim().to_string());
-                        }
+                        && !s.trim().is_empty()
+                        && s.trim() != "*"
+                    {
+                        from_list.push(s.trim().to_string());
+                    }
                 }
             }
             _ => {}
@@ -267,24 +305,44 @@ pub fn op_replace_blocks(
                 m.include_blocks = from_list;
             }
         }
-        let sun_dir = args.get("sun_dir").and_then(|v| v.as_array()).and_then(|a| {
-            if a.len() == 3 {
-                Some([a[0].as_f64()? as f32, a[1].as_f64()? as f32, a[2].as_f64()? as f32])
-            } else {
-                None
-            }
-        });
+        let sun_dir = args
+            .get("sun_dir")
+            .and_then(|v| v.as_array())
+            .and_then(|a| {
+                if a.len() == 3 {
+                    Some([
+                        a[0].as_f64()? as f32,
+                        a[1].as_f64()? as f32,
+                        a[2].as_f64()? as f32,
+                    ])
+                } else {
+                    None
+                }
+            });
         let paint_req = crate::color_gradient::PaintGradientReq {
             world_id: None,
             bounds: bounds_opt,
             palette: pal_vec,
             stops: grad_stops,
             steps: j_i32(args, "gradient_steps", 6).clamp(2, 16) as usize,
-            mode: if grad_mode.is_empty() { "vertical".to_string() } else { grad_mode },
+            mode: if grad_mode.is_empty() {
+                "vertical".to_string()
+            } else {
+                grad_mode
+            },
             invert: j_bool(args, "gradient_invert", false),
             sun_dir,
-            noise_strength: j_f32(args, "gradient_jitter", if macro_painting { 0.26 } else { 0.16 }),
-            noise_scale: j_f32(args, "noise_scale", if macro_painting { 0.055 } else { 0.18 }).max(0.03),
+            noise_strength: j_f32(
+                args,
+                "gradient_jitter",
+                if macro_painting { 0.26 } else { 0.16 },
+            ),
+            noise_scale: j_f32(
+                args,
+                "noise_scale",
+                if macro_painting { 0.055 } else { 0.18 },
+            )
+            .max(0.03),
             only_exposed: j_bool(args, "only_exposed", true),
             preserve_properties: j_bool(args, "preserve_properties", true),
             exclude_gravity: j_bool(args, "exclude_gravity", false),
@@ -335,21 +393,26 @@ pub fn op_replace_blocks(
                     targets.push((s.trim().to_string(), 1.0));
                 }
             } else if let Some(obj) = item.as_object()
-                && let Some(b) = obj.get("block").and_then(|v| v.as_str()) {
-                    let w = obj.get("weight").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
-                    if !b.trim().is_empty() && w > 0.0 {
-                        targets.push((b.trim().to_string(), w));
-                    }
+                && let Some(b) = obj.get("block").and_then(|v| v.as_str())
+            {
+                let w = obj.get("weight").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+                if !b.trim().is_empty() && w > 0.0 {
+                    targets.push((b.trim().to_string(), w));
                 }
+            }
         }
     }
     if targets.is_empty()
         && let Some(to_s) = to_arg.and_then(|v| v.as_str())
-            && !to_s.trim().is_empty() {
-                targets.push((to_s.trim().to_string(), 1.0));
-            }
+        && !to_s.trim().is_empty()
+    {
+        targets.push((to_s.trim().to_string(), 1.0));
+    }
     if targets.is_empty() {
-        return Err("ouranix_replace_blocks requires 'to' / 'to_block' (string) or 'to_palette' (array)".into());
+        return Err(
+            "ouranix_replace_blocks requires 'to' / 'to_block' (string) or 'to_palette' (array)"
+                .into(),
+        );
     }
     let total_w: f32 = targets.iter().map(|t| t.1).sum::<f32>().max(1e-6);
     let mut cum_targets: Vec<(String, f32)> = Vec::with_capacity(targets.len());
@@ -369,15 +432,18 @@ pub fn op_replace_blocks(
     let y_gradient = j_bool(args, "y_gradient", false);
     let gradient_invert = j_bool(args, "gradient_invert", false);
     let gradient_jitter = j_f32(args, "gradient_jitter", 0.18).clamp(0.0, 0.5);
-    let y_range_opt = args.get("y_range").and_then(|v| v.as_array()).and_then(|a| {
-        if a.len() >= 2 {
-            let a0 = a[0].as_i64()? as i32;
-            let a1 = a[1].as_i64()? as i32;
-            Some((a0.min(a1), a0.max(a1)))
-        } else {
-            None
-        }
-    });
+    let y_range_opt = args
+        .get("y_range")
+        .and_then(|v| v.as_array())
+        .and_then(|a| {
+            if a.len() >= 2 {
+                let a0 = a[0].as_i64()? as i32;
+                let a1 = a[1].as_i64()? as i32;
+                Some((a0.min(a1), a0.max(a1)))
+            } else {
+                None
+            }
+        });
     let seed = j_i32(args, "seed", 2026) as u32;
 
     // 3. Determine shape & bounding box
@@ -397,13 +463,29 @@ pub fn op_replace_blocks(
         let cz = j_i32(args, "cz", 0);
         let r = j_f32(args, "radius", 16.0).clamp(1.0, 256.0);
         let ri = r.ceil() as i32;
-        (cx - ri, cx + ri, cy - ri, cy + ri, cz - ri, cz + ri, Some((cx as f32, cy as f32, cz as f32, r * r)))
+        (
+            cx - ri,
+            cx + ri,
+            cy - ri,
+            cy + ri,
+            cz - ri,
+            cz + ri,
+            Some((cx as f32, cy as f32, cz as f32, r * r)),
+        )
     } else if shape == "box" {
         let (x0, x1, y0, y1, z0, z1) = parse_bounds_args(world, args)?;
         (x0, x1, y0, y1, z0, z1, None)
     } else {
         // Whole world
-        (i32::MIN / 2, i32::MAX / 2, world.min_y_limit, world.max_y_limit, i32::MIN / 2, i32::MAX / 2, None)
+        (
+            i32::MIN / 2,
+            i32::MAX / 2,
+            world.min_y_limit,
+            world.max_y_limit,
+            i32::MIN / 2,
+            i32::MAX / 2,
+            None,
+        )
     };
 
     // Pre-cache matching palette IDs
@@ -458,7 +540,9 @@ pub fn op_replace_blocks(
     let grad_span = ((grad_y1 - grad_y0).max(1)) as f32;
 
     for (cx, cz) in chunk_keys {
-        let Some(col) = world.chunks.get(&(cx, cz)) else { continue };
+        let Some(col) = world.chunks.get(&(cx, cz)) else {
+            continue;
+        };
         let bx0 = cx * 16;
         let bz0 = cz * 16;
         for (&sy, sec) in col.sections.range(sy_lo..=sy_hi) {
@@ -558,7 +642,8 @@ pub fn op_replace_blocks(
                                     noise_scale.max(2.0),
                                     seed.wrapping_add(97),
                                 );
-                                (0.60 * n + 0.40 * hash3(wx, wy, wz, seed.wrapping_add(131))).clamp(0.0, 0.9999)
+                                (0.60 * n + 0.40 * hash3(wx, wy, wz, seed.wrapping_add(131)))
+                                    .clamp(0.0, 0.9999)
                             } else {
                                 hash3(wx, wy, wz, seed.wrapping_add(131))
                             };
@@ -639,7 +724,6 @@ pub fn op_replace_blocks(
     ))
 }
 
-
 fn infer_be_kind(explicit: &str, base: &str) -> String {
     let e = explicit.trim().to_lowercase();
     if !e.is_empty() {
@@ -685,9 +769,10 @@ fn extract_facing(full_spec: &str) -> String {
         let inner = full_spec[br + 1..].trim_end_matches(']');
         for kv in inner.split(',') {
             if let Some(rest) = kv.trim().strip_prefix("facing=")
-                && matches!(rest, "north" | "south" | "east" | "west") {
-                    return rest.to_string();
-                }
+                && matches!(rest, "north" | "south" | "east" | "west")
+            {
+                return rest.to_string();
+            }
         }
     }
     "north".to_string()
@@ -712,28 +797,80 @@ pub fn op_set_block_entity(
     let mut summary: Vec<Value> = Vec::new();
 
     for entry in entries {
-        let x = entry.get("x").and_then(|v| v.as_i64()).ok_or("Missing integer 'x'")? as i32;
-        let y = entry.get("y").and_then(|v| v.as_i64()).ok_or("Missing integer 'y'")? as i32;
-        let z = entry.get("z").and_then(|v| v.as_i64()).ok_or("Missing integer 'z'")? as i32;
+        let x = entry
+            .get("x")
+            .and_then(|v| v.as_i64())
+            .ok_or("Missing integer 'x'")? as i32;
+        let y = entry
+            .get("y")
+            .and_then(|v| v.as_i64())
+            .ok_or("Missing integer 'y'")? as i32;
+        let z = entry
+            .get("z")
+            .and_then(|v| v.as_i64())
+            .ok_or("Missing integer 'z'")? as i32;
 
         let explicit_kind = j_str(entry, "kind", "");
         let kind_lc = explicit_kind.trim().to_lowercase();
-        if matches!(kind_lc.as_str(), "item_frame" | "glow_item_frame" | "painting" | "armor_stand") {
+        if matches!(
+            kind_lc.as_str(),
+            "item_frame" | "glow_item_frame" | "painting" | "armor_stand"
+        ) {
             let facing_str = j_str(entry, "facing", "south").trim().to_lowercase();
             let (facing_byte, default_pos, default_rot) = match kind_lc.as_str() {
                 "item_frame" | "glow_item_frame" => match facing_str.as_str() {
-                    "down" => (0u8, [x as f64 + 0.5, y as f64 + 0.96875, z as f64 + 0.5], [0.0f32, 90.0]),
-                    "up" => (1u8, [x as f64 + 0.5, y as f64 + 0.03125, z as f64 + 0.5], [0.0, -90.0]),
-                    "north" => (2u8, [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.96875], [180.0, 0.0]),
-                    "west" => (4u8, [x as f64 + 0.96875, y as f64 + 0.5, z as f64 + 0.5], [90.0, 0.0]),
-                    "east" => (5u8, [x as f64 + 0.03125, y as f64 + 0.5, z as f64 + 0.5], [-90.0, 0.0]),
-                    _ => (3u8, [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.03125], [0.0, 0.0]), // south
+                    "down" => (
+                        0u8,
+                        [x as f64 + 0.5, y as f64 + 0.96875, z as f64 + 0.5],
+                        [0.0f32, 90.0],
+                    ),
+                    "up" => (
+                        1u8,
+                        [x as f64 + 0.5, y as f64 + 0.03125, z as f64 + 0.5],
+                        [0.0, -90.0],
+                    ),
+                    "north" => (
+                        2u8,
+                        [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.96875],
+                        [180.0, 0.0],
+                    ),
+                    "west" => (
+                        4u8,
+                        [x as f64 + 0.96875, y as f64 + 0.5, z as f64 + 0.5],
+                        [90.0, 0.0],
+                    ),
+                    "east" => (
+                        5u8,
+                        [x as f64 + 0.03125, y as f64 + 0.5, z as f64 + 0.5],
+                        [-90.0, 0.0],
+                    ),
+                    _ => (
+                        3u8,
+                        [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.03125],
+                        [0.0, 0.0],
+                    ), // south
                 },
                 "painting" => match facing_str.as_str() {
-                    "west" => (1u8, [x as f64 + 0.96875, y as f64 + 0.5, z as f64 + 0.5], [90.0, 0.0]),
-                    "north" => (2u8, [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.96875], [180.0, 0.0]),
-                    "east" => (3u8, [x as f64 + 0.03125, y as f64 + 0.5, z as f64 + 0.5], [-90.0, 0.0]),
-                    _ => (0u8, [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.03125], [0.0, 0.0]), // south
+                    "west" => (
+                        1u8,
+                        [x as f64 + 0.96875, y as f64 + 0.5, z as f64 + 0.5],
+                        [90.0, 0.0],
+                    ),
+                    "north" => (
+                        2u8,
+                        [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.96875],
+                        [180.0, 0.0],
+                    ),
+                    "east" => (
+                        3u8,
+                        [x as f64 + 0.03125, y as f64 + 0.5, z as f64 + 0.5],
+                        [-90.0, 0.0],
+                    ),
+                    _ => (
+                        0u8,
+                        [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.03125],
+                        [0.0, 0.0],
+                    ), // south
                 },
                 _ => {
                     let yaw = entry
@@ -766,7 +903,10 @@ pub fn op_set_block_entity(
                 .and_then(|v| v.as_i64())
                 .unwrap_or(0)
                 .rem_euclid(8) as u8;
-            let map_id = entry.get("map_id").and_then(|v| v.as_i64()).map(|v| v as i32);
+            let map_id = entry
+                .get("map_id")
+                .and_then(|v| v.as_i64())
+                .map(|v| v as i32);
             let variant = entry
                 .get("variant")
                 .and_then(|v| v.as_str())
@@ -793,7 +933,11 @@ pub fn op_set_block_entity(
                 id: ve_id.clone(),
                 kind: kind_lc.clone(),
                 pos,
-                block_pos: if kind_lc == "armor_stand" { None } else { Some([x, y, z]) },
+                block_pos: if kind_lc == "armor_stand" {
+                    None
+                } else {
+                    Some([x, y, z])
+                },
                 facing: facing_byte,
                 rotation: default_rot,
                 item_id,
@@ -811,7 +955,9 @@ pub fn op_set_block_entity(
             world.push_vanilla_entity(ve);
             configured += 1;
             if summary.len() < 32 {
-                summary.push(serde_json::json!({ "x": x, "y": y, "z": z, "kind": kind_lc, "id": ve_id }));
+                summary.push(
+                    serde_json::json!({ "x": x, "y": y, "z": z, "kind": kind_lc, "id": ve_id }),
+                );
             }
             continue;
         }
@@ -871,14 +1017,30 @@ pub fn op_set_block_entity(
                         let pat = pair[0].as_str().unwrap_or("").trim().to_lowercase();
                         let col = pair[1].as_str().unwrap_or("white").trim().to_lowercase();
                         if !pat.is_empty() {
-                            patterns.push(BannerPattern { pattern: pat, color: col });
+                            patterns.push(BannerPattern {
+                                pattern: pat,
+                                color: col,
+                            });
                         }
                     }
                 } else if let Some(obj) = p.as_object() {
-                    let pat = obj.get("pattern").and_then(|v| v.as_str()).unwrap_or("").trim().to_lowercase();
-                    let col = obj.get("color").and_then(|v| v.as_str()).unwrap_or("white").trim().to_lowercase();
+                    let pat = obj
+                        .get("pattern")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_lowercase();
+                    let col = obj
+                        .get("color")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("white")
+                        .trim()
+                        .to_lowercase();
                     if !pat.is_empty() {
-                        patterns.push(BannerPattern { pattern: pat, color: col });
+                        patterns.push(BannerPattern {
+                            pattern: pat,
+                            color: col,
+                        });
                     }
                 }
             }
@@ -897,9 +1059,21 @@ pub fn op_set_block_entity(
                         });
                     }
                 } else if let Some(obj) = it.as_object() {
-                    let slot = obj.get("slot").and_then(|v| v.as_i64()).unwrap_or(idx as i64) as i8;
-                    let id = obj.get("id").and_then(|v| v.as_str()).unwrap_or("").trim().to_lowercase();
-                    let count = obj.get("count").and_then(|v| v.as_i64()).unwrap_or(1).clamp(1, 64) as i32;
+                    let slot = obj
+                        .get("slot")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(idx as i64) as i8;
+                    let id = obj
+                        .get("id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_lowercase();
+                    let count = obj
+                        .get("count")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(1)
+                        .clamp(1, 64) as i32;
                     if !id.is_empty() {
                         items.push(SlotItem { slot, id, count });
                     }

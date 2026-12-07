@@ -232,7 +232,9 @@ pub fn sanitize_safe_stem(raw: &str, default_stem: &str) -> String {
             }
         })
         .collect();
-    s = s.trim_matches(|c| c == '.' || c == ' ' || c == '_').to_string();
+    s = s
+        .trim_matches(|c| c == '.' || c == ' ' || c == '_')
+        .to_string();
     if s.is_empty() {
         return default_stem.to_string();
     }
@@ -264,7 +266,10 @@ pub fn validate_single_filename(raw: &str) -> Result<&str, String> {
                 '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0'
             )
         {
-            return Err(format!("Forbidden path character '{}' rejected", ch.escape_default()));
+            return Err(format!(
+                "Forbidden path character '{}' rejected",
+                ch.escape_default()
+            ));
         }
     }
     if is_windows_reserved_name(raw) {
@@ -289,7 +294,10 @@ pub fn strip_win_verbatim_prefix(p: &Path) -> PathBuf {
 /// 1. Validates filename (no `/`, `\`, `..`, `:`, control chars, trailing dot/space, Windows device names).
 /// 2. Rejects symlinks via `symlink_metadata` (and requires a regular file).
 /// 3. Canonicalizes both `root` and target, strips `\\?\`, and verifies `canon_target.starts_with(&canon_root)`.
-pub fn resolve_confined_existing_file(root: &Path, untrusted_filename: &str) -> Result<PathBuf, String> {
+pub fn resolve_confined_existing_file(
+    root: &Path,
+    untrusted_filename: &str,
+) -> Result<PathBuf, String> {
     let clean = validate_single_filename(untrusted_filename)?;
     let candidate = root.join(clean);
     let meta = fs::symlink_metadata(&candidate).map_err(|_| "File not found".to_string())?;
@@ -338,15 +346,25 @@ pub fn resolve_user_path_for_mode(
 
     let raw_p = Path::new(clean);
     if !allow_remote {
-        let meta = fs::metadata(raw_p).map_err(|_| format!("{} path not found: {}", label, clean))?;
+        let meta =
+            fs::metadata(raw_p).map_err(|_| format!("{} path not found: {}", label, clean))?;
         if meta.is_dir() && !allow_dir {
-            return Err(format!("Expected a file for {}, got directory: {}", label, clean));
+            return Err(format!(
+                "Expected a file for {}, got directory: {}",
+                label, clean
+            ));
         }
         if meta.is_file() && !allow_file {
-            return Err(format!("Expected a directory for {}, got file: {}", label, clean));
+            return Err(format!(
+                "Expected a directory for {}, got file: {}",
+                label, clean
+            ));
         }
         if !meta.is_file() && !meta.is_dir() {
-            return Err(format!("Unsupported filesystem object for {}: {}", label, clean));
+            return Err(format!(
+                "Unsupported filesystem object for {}: {}",
+                label, clean
+            ));
         }
         return fs::canonicalize(raw_p)
             .map(|p| strip_win_verbatim_prefix(&p))
@@ -355,7 +373,11 @@ pub fn resolve_user_path_for_mode(
 
     let canon_roots: Vec<PathBuf> = allowed_roots
         .iter()
-        .filter_map(|r| fs::canonicalize(r).ok().map(|p| strip_win_verbatim_prefix(&p)))
+        .filter_map(|r| {
+            fs::canonicalize(r)
+                .ok()
+                .map(|p| strip_win_verbatim_prefix(&p))
+        })
         .collect();
     if canon_roots.is_empty() {
         return Err(format!(
@@ -388,7 +410,10 @@ pub fn resolve_user_path_for_mode(
         let Ok(canon) = fs::canonicalize(&cand).map(|p| strip_win_verbatim_prefix(&p)) else {
             continue;
         };
-        if canon_roots.iter().any(|root| canon.starts_with(root) && canon != *root) {
+        if canon_roots
+            .iter()
+            .any(|root| canon.starts_with(root) && canon != *root)
+        {
             return Ok(canon);
         }
     }
@@ -410,7 +435,8 @@ pub fn sanitize_mc_resource_id(raw: &str, fallback: &str) -> String {
                 seen_colon = true;
                 out.push(':');
             }
-        } else if c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-' | '.' | '/') {
+        } else if c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-' | '.' | '/')
+        {
             out.push(c);
         }
     }
@@ -490,11 +516,11 @@ pub fn sanitize_header_filename(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flate2::write::GzEncoder;
     use flate2::Compression;
+    use flate2::write::GzEncoder;
     use std::io::Write;
-    use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
+    use zip::write::SimpleFileOptions;
 
     fn crc32_ieee(data: &[u8]) -> u32 {
         let mut crc: u32 = 0xFFFF_FFFF;
@@ -529,10 +555,17 @@ mod tests {
             enc.write_all(&block).unwrap();
         }
         let bomb = enc.finish().unwrap();
-        assert!(bomb.len() < 128 * 1024, "Expected high-ratio gzip bomb, got {} bytes", bomb.len());
+        assert!(
+            bomb.len() < 128 * 1024,
+            "Expected high-ratio gzip bomb, got {} bytes",
+            bomb.len()
+        );
 
         let res = read_gzip_bounded(&bomb, 4 * 1024 * 1024, "gzip_bomb_test");
-        assert!(res.is_err(), "Gzip bomb must be rejected before full decompression!");
+        assert!(
+            res.is_err(),
+            "Gzip bomb must be rejected before full decompression!"
+        );
         assert!(res.unwrap_err().contains("exceeded maximum allowed size"));
     }
 
@@ -541,7 +574,8 @@ mod tests {
         let mut buf = Cursor::new(Vec::new());
         {
             let mut zw = ZipWriter::new(&mut buf);
-            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            let opts =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
             zw.start_file("bomb.bin", opts).unwrap();
             let block = vec![0u8; 64 * 1024];
             for _ in 0..128 {
@@ -572,11 +606,18 @@ mod tests {
         ihdr.push(0); // filter
         ihdr.push(0); // interlace
         push_png_chunk(&mut png, b"IHDR", &ihdr);
-        push_png_chunk(&mut png, b"IDAT", &[0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]);
+        push_png_chunk(
+            &mut png,
+            b"IDAT",
+            &[0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01],
+        );
         push_png_chunk(&mut png, b"IEND", &[]);
 
         let res = decode_image_standard(&png);
-        assert!(res.is_err(), "100k×100k PNG header bomb must be rejected by image::Limits!");
+        assert!(
+            res.is_err(),
+            "100k×100k PNG header bomb must be rejected by image::Limits!"
+        );
     }
 
     #[test]
@@ -649,13 +690,21 @@ mod tests {
 
         let evil_html = "<img src=x onerror='alert(\"1\")'>&";
         let safe_html = escape_html_strict(evil_html);
-        assert!(!safe_html.contains('<') && !safe_html.contains('>') && !safe_html.contains('\'') && !safe_html.contains('"'));
+        assert!(
+            !safe_html.contains('<')
+                && !safe_html.contains('>')
+                && !safe_html.contains('\'')
+                && !safe_html.contains('"')
+        );
 
         // Resource ID single-colon edge cases
         assert_eq!(sanitize_mc_resource_id("a:b:c", "minecraft:stone"), "a:bc");
         assert_eq!(sanitize_mc_resource_id(":foo", "minecraft:stone"), "foo");
         assert_eq!(sanitize_mc_resource_id("foo:", "minecraft:stone"), "foo");
-        assert_eq!(sanitize_mc_resource_id("", "minecraft:stone"), "minecraft:stone");
+        assert_eq!(
+            sanitize_mc_resource_id("", "minecraft:stone"),
+            "minecraft:stone"
+        );
     }
 
     #[test]
@@ -676,20 +725,33 @@ mod tests {
 
         // Leading '-' rejected in BOTH local and remote modes (prevents ffmpeg flag injection)
         assert!(resolve_user_path_for_mode(false, &[&root], "-f", false, true, "bgm").is_err());
-        assert!(resolve_user_path_for_mode(true, &[&root], "-i inside.bin", false, true, "bgm").is_err());
+        assert!(
+            resolve_user_path_for_mode(true, &[&root], "-i inside.bin", false, true, "bgm")
+                .is_err()
+        );
 
         // Local desktop mode accepts explicit existing paths outside root
         let out_str = outside.to_string_lossy().to_string();
-        assert!(resolve_user_path_for_mode(false, &[&root], &out_str, false, true, "import").is_ok());
+        assert!(
+            resolve_user_path_for_mode(false, &[&root], &out_str, false, true, "import").is_ok()
+        );
 
         // Remote mode rejects out-of-workspace absolute & traversal paths, accepts inside-root paths
         let rem_abs = resolve_user_path_for_mode(true, &[&root], &out_str, false, true, "import");
         assert!(rem_abs.is_err());
         assert!(rem_abs.unwrap_err().contains("Remote mode"));
-        assert!(resolve_user_path_for_mode(true, &[&root], "../outside.bin", false, true, "import").is_err());
-        assert!(resolve_user_path_for_mode(true, &[&root], "sub/nested.bin", false, true, "import").is_ok());
+        assert!(
+            resolve_user_path_for_mode(true, &[&root], "../outside.bin", false, true, "import")
+                .is_err()
+        );
+        assert!(
+            resolve_user_path_for_mode(true, &[&root], "sub/nested.bin", false, true, "import")
+                .is_ok()
+        );
         assert!(resolve_user_path_for_mode(true, &[&root], "sub", true, false, "dir").is_ok());
-        assert!(resolve_user_path_for_mode(true, &[&root], "inside.bin", true, false, "dir").is_err());
+        assert!(
+            resolve_user_path_for_mode(true, &[&root], "inside.bin", true, false, "dir").is_err()
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -1,4 +1,7 @@
-use super::{eval_bezier_de_casteljau, eval_catmull_rom, fbm2, j_bool, j_f32, j_i32, j_str, parse_points, ridged2, smoothstep, v3_add, v3_cross, v3_len, v3_mul, v3_norm, v3_sub, value_noise2};
+use super::{
+    eval_bezier_de_casteljau, eval_catmull_rom, fbm2, j_bool, j_f32, j_i32, j_str, parse_points,
+    ridged2, smoothstep, v3_add, v3_cross, v3_len, v3_mul, v3_norm, v3_sub, value_noise2,
+};
 use crate::world::{VoxelTemplate, World};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -7,29 +10,33 @@ use std::f32::consts::TAU;
 pub fn op_sculpt_curve(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)>, String> {
     // Custom 3D Cross-Section Path Loft / Extrude mode when `loft_bounds: [x0,y0,z0,x1,y1,z1]` is provided!
     if let Some(arr) = args.get("loft_bounds").and_then(|v| v.as_array())
-        && arr.len() >= 6 {
-            let bounds = [
-                arr[0].as_i64().unwrap_or(0) as i32,
-                arr[1].as_i64().unwrap_or(64) as i32,
-                arr[2].as_i64().unwrap_or(0) as i32,
-                arr[3].as_i64().unwrap_or(0) as i32,
-                arr[4].as_i64().unwrap_or(64) as i32,
-                arr[5].as_i64().unwrap_or(0) as i32,
-            ];
-            let pts = parse_points(args, "points");
-            let req = crate::sculpt_tools::PathLoftReq {
-                world_id: None,
-                bounds,
-                points: pts,
-                curve_type: j_str(args, "curve_type", "catmull_rom").to_string(),
-                slice_axis: j_str(args, "slice_axis", "auto").to_string(),
-                repeat_length: args.get("repeat_length").and_then(|v| v.as_f64()).map(|x| x as f32),
-                skip_air: j_bool(args, "skip_air", true),
-                auto_resolve: j_bool(args, "auto_resolve", true),
-            };
-            let (_, dirty) = crate::sculpt_tools::apply_path_loft(world, &req)?;
-            return Ok(dirty);
-        }
+        && arr.len() >= 6
+    {
+        let bounds = [
+            arr[0].as_i64().unwrap_or(0) as i32,
+            arr[1].as_i64().unwrap_or(64) as i32,
+            arr[2].as_i64().unwrap_or(0) as i32,
+            arr[3].as_i64().unwrap_or(0) as i32,
+            arr[4].as_i64().unwrap_or(64) as i32,
+            arr[5].as_i64().unwrap_or(0) as i32,
+        ];
+        let pts = parse_points(args, "points");
+        let req = crate::sculpt_tools::PathLoftReq {
+            world_id: None,
+            bounds,
+            points: pts,
+            curve_type: j_str(args, "curve_type", "catmull_rom").to_string(),
+            slice_axis: j_str(args, "slice_axis", "auto").to_string(),
+            repeat_length: args
+                .get("repeat_length")
+                .and_then(|v| v.as_f64())
+                .map(|x| x as f32),
+            skip_air: j_bool(args, "skip_air", true),
+            auto_resolve: j_bool(args, "auto_resolve", true),
+        };
+        let (_, dirty) = crate::sculpt_tools::apply_path_loft(world, &req)?;
+        return Ok(dirty);
+    }
 
     let curve_type = j_str(args, "curve_type", "catmull_rom").to_lowercase();
     let cross_section = j_str(args, "cross_section", "circle").to_lowercase();
@@ -68,7 +75,10 @@ pub fn op_sculpt_curve(world: &mut World, args: &Value) -> Result<HashSet<(i32, 
     let approx_len = if curve_type == "helix" {
         ((TAU * helix_r * turns).powi(2) + helix_h * helix_h).sqrt()
     } else {
-        pts.windows(2).map(|w| v3_len(v3_sub(w[1], w[0]))).sum::<f32>().max(8.0)
+        pts.windows(2)
+            .map(|w| v3_len(v3_sub(w[1], w[0])))
+            .sum::<f32>()
+            .max(8.0)
     };
     let steps = j_i32(args, "steps", (approx_len * 2.2).ceil() as i32).clamp(16, 6000) as usize;
 
@@ -110,7 +120,10 @@ pub fn op_sculpt_curve(world: &mut World, args: &Value) -> Result<HashSet<(i32, 
         samples.push(sample_curve(i as f32 / steps as f32));
     }
 
-    world.begin_tx(&format!("sculpt_curve({})", curve_type), steps * (r_start.max(r_end) as usize + 1) > 4000);
+    world.begin_tx(
+        &format!("sculpt_curve({})", curve_type),
+        steps * (r_start.max(r_end) as usize + 1) > 4000,
+    );
     let mut dist_accum = 0.0f32;
     let mut next_pillar_dist = support_every as f32;
 
@@ -174,7 +187,12 @@ pub fn op_sculpt_curve(world: &mut World, args: &Value) -> Result<HashSet<(i32, 
                     }
                 }
                 let wp = v3_add(p, v3_add(v3_mul(right, u), v3_mul(up_n, v)));
-                world.set_id(wp[0].round() as i32, wp[1].round() as i32, wp[2].round() as i32, bid);
+                world.set_id(
+                    wp[0].round() as i32,
+                    wp[1].round() as i32,
+                    wp[2].round() as i32,
+                    bid,
+                );
             }
         }
 
@@ -207,7 +225,10 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
     let cx = j_f32(args, "cx", 0.0);
     let cz = j_f32(args, "cz", 0.0);
     let y0 = if let Some(s) = args.get("y").and_then(|v| v.as_str()) {
-        if matches!(s.trim().to_lowercase().as_str(), "auto_ground" | "auto" | "ground" | "surface") {
+        if matches!(
+            s.trim().to_lowercase().as_str(),
+            "auto_ground" | "auto" | "ground" | "surface"
+        ) {
             world.surface_y(cx.round() as i32, cz.round() as i32, None) as f32
         } else {
             64.0
@@ -233,11 +254,17 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
 
     let roof_str = j_str(args, "roof", "deepslate_tiles");
     let floor_str = j_str(args, "floor", "spruce_planks");
-    let b_wall = world.palette.get_or_insert(j_str(args, "wall", j_str(args, "block", "calcite")));
-    let b_trim = world.palette.get_or_insert(j_str(args, "trim", "deepslate_bricks"));
+    let b_wall = world
+        .palette
+        .get_or_insert(j_str(args, "wall", j_str(args, "block", "calcite")));
+    let b_trim = world
+        .palette
+        .get_or_insert(j_str(args, "trim", "deepslate_bricks"));
     let b_roof = world.palette.get_or_insert(roof_str);
     let b_floor = world.palette.get_or_insert(floor_str);
-    let b_win = world.palette.get_or_insert(j_str(args, "window", "light_blue_stained_glass"));
+    let b_win = world
+        .palette
+        .get_or_insert(j_str(args, "window", "light_blue_stained_glass"));
     let b_roof_slab = crate::arch_geom::derive_subblock_name(roof_str, "slab")
         .map(|s| world.palette.get_or_insert(&format!("{}[type=bottom]", s)));
     let b_floor_slab = crate::arch_geom::derive_subblock_name(floor_str, "slab")
@@ -280,8 +307,14 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
 
     // Optional Mode: Arbitrary-Angle Watertight Rotation of ANY Existing Region (`kind == "rotate_bounds"`)!
     if kind == "rotate_bounds" {
-        let Some(arr) = args.get("source_bounds").or_else(|| args.get("bounds")).and_then(|v| v.as_array()) else {
-            return Err("kind='rotate_bounds' requires `source_bounds: [x0,y0,z0,x1,y1,z1]`".into());
+        let Some(arr) = args
+            .get("source_bounds")
+            .or_else(|| args.get("bounds"))
+            .and_then(|v| v.as_array())
+        else {
+            return Err(
+                "kind='rotate_bounds' requires `source_bounds: [x0,y0,z0,x1,y1,z1]`".into(),
+            );
         };
         if arr.len() < 6 {
             return Err("source_bounds must have 6 integers [x0,y0,z0,x1,y1,z1]".into());
@@ -314,11 +347,14 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
                         } else {
                             *rot_map.entry(id).or_insert_with(|| {
                                 let spec = world.palette.vis(id).full_spec.clone();
-                                let tr = crate::import_world::transform_block_spec(&spec, turns_cw, false, false);
+                                let tr = crate::import_world::transform_block_spec(
+                                    &spec, turns_cw, false, false,
+                                );
                                 world.palette.get_or_insert(&tr)
                             })
                         };
-                        let idx = ((y - by0) as usize * sd + (z - bz0) as usize) * sw + (x - bx0) as usize;
+                        let idx = ((y - by0) as usize * sd + (z - bz0) as usize) * sw
+                            + (x - bx0) as usize;
                         src_grid[idx] = mapped;
                     }
                 }
@@ -327,35 +363,55 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
         let hsw = sw as f32 * 0.5;
         let hsd = sd as f32 * 0.5;
         let fsh = sh as f32;
-        let mut min_x = f32::MAX; let mut max_x = f32::MIN;
-        let mut min_y = f32::MAX; let mut max_y = f32::MIN;
-        let mut min_z = f32::MAX; let mut max_z = f32::MIN;
+        let mut min_x = f32::MAX;
+        let mut max_x = f32::MIN;
+        let mut min_y = f32::MAX;
+        let mut max_y = f32::MIN;
+        let mut min_z = f32::MAX;
+        let mut max_z = f32::MIN;
         for &lx in &[-hsw - 1.5, hsw + 1.5] {
             for &ly in &[-1.5, fsh + 1.5] {
                 for &lz in &[-hsd - 1.5, hsd + 1.5] {
                     let p = rot(lx, ly, lz);
-                    min_x = min_x.min(p[0]); max_x = max_x.max(p[0]);
-                    min_y = min_y.min(p[1]); max_y = max_y.max(p[1]);
-                    min_z = min_z.min(p[2]); max_z = max_z.max(p[2]);
+                    min_x = min_x.min(p[0]);
+                    max_x = max_x.max(p[0]);
+                    min_y = min_y.min(p[1]);
+                    max_y = max_y.max(p[1]);
+                    min_z = min_z.min(p[2]);
+                    max_z = max_z.max(p[2]);
                 }
             }
         }
-        let ix0 = min_x.floor() as i32; let ix1 = max_x.ceil() as i32;
+        let ix0 = min_x.floor() as i32;
+        let ix1 = max_x.ceil() as i32;
         let iy0 = (min_y.floor() as i32).max(world.min_y_limit);
         let iy1 = (max_y.ceil() as i32).min(world.max_y_limit);
-        let iz0 = min_z.floor() as i32; let iz1 = max_z.ceil() as i32;
+        let iz0 = min_z.floor() as i32;
+        let iz1 = max_z.ceil() as i32;
         let sample_src = |lx: f32, ly: f32, lz: f32| -> u16 {
             let sx = (lx + hsw).floor() as isize;
             let sy = ly.floor() as isize;
             let sz = (lz + hsd).floor() as isize;
-            if sx < 0 || sy < 0 || sz < 0 || sx >= sw as isize || sy >= sh as isize || sz >= sd as isize {
+            if sx < 0
+                || sy < 0
+                || sz < 0
+                || sx >= sw as isize
+                || sy >= sh as isize
+                || sz >= sd as isize
+            {
                 return 0;
             }
             src_grid[(sy as usize * sd + sz as usize) * sw + sx as usize]
         };
         let mut buf: HashMap<(i32, i32, i32), u16> = HashMap::new();
         let offsets: &[[f32; 3]] = if watertight {
-            &[[0.0, 0.0, 0.0], [-0.26, 0.0, -0.26], [0.26, 0.0, -0.26], [-0.26, 0.0, 0.26], [0.26, 0.0, 0.26]]
+            &[
+                [0.0, 0.0, 0.0],
+                [-0.26, 0.0, -0.26],
+                [0.26, 0.0, -0.26],
+                [-0.26, 0.0, 0.26],
+                [0.26, 0.0, 0.26],
+            ]
         } else {
             &[[0.0, 0.0, 0.0]]
         };
@@ -399,7 +455,11 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
 
     let hw = w * 0.5;
     let hd = d * 0.5;
-    let roof_extra_h = if kind == "pitched_hall" { j_f32(args, "roof_h", (w * 0.35).clamp(4.0, 18.0)) } else { 0.0 };
+    let roof_extra_h = if kind == "pitched_hall" {
+        j_f32(args, "roof_h", (w * 0.35).clamp(4.0, 18.0))
+    } else {
+        0.0
+    };
     let total_h = h + roof_extra_h;
     // Compute world-space AABB from 8 local corners
     let mut min_x = f32::MAX;
@@ -430,7 +490,10 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
     let iz1 = max_z.ceil() as i32;
     let vol = ((ix1 - ix0 + 1) as i64 * (iy1 - iy0 + 1) as i64 * (iz1 - iz0 + 1) as i64).max(0);
     if vol > 8_000_000 {
-        return Err(format!("Rotated bounding volume too large ({} voxels; max 8M)", vol));
+        return Err(format!(
+            "Rotated bounding volume too large ({} voxels; max 8M)",
+            vol
+        ));
     }
 
     // Pure point-sampling evaluator returning `Option<u16>` (Some(0) = explicit interior carve, Some(id) = solid, None = exterior)
@@ -472,10 +535,13 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
             }
             "pitched_hall" => {
                 // Complete oblique hall + arched windows + watertight pitched roof!
-                if lx.abs() <= hw + 1.5 && lz.abs() <= hd + 1.5 && ly >= 0.0 && ly <= total_h + 1.2 {
+                if lx.abs() <= hw + 1.5 && lz.abs() <= hd + 1.5 && ly >= 0.0 && ly <= total_h + 1.2
+                {
                     let roof_y = h + roof_extra_h * (1.0 - (lx.abs() / (hw + 1.4)).clamp(0.0, 1.0));
-                    if ly >= h - 0.3 && ly <= roof_y + wall_t * 0.65 && ly >= roof_y - wall_t * 0.85 {
-                        let is_eave = lz.abs() >= hd + 0.3 || lx.abs() <= 0.9 || lx.abs() >= hw + 0.5;
+                    if ly >= h - 0.3 && ly <= roof_y + wall_t * 0.65 && ly >= roof_y - wall_t * 0.85
+                    {
+                        let is_eave =
+                            lz.abs() >= hd + 0.3 || lx.abs() <= 0.9 || lx.abs() >= hw + 0.5;
                         if is_eave {
                             Some(b_trim)
                         } else if anti_alias && (roof_y - ly) > 0.15 && (roof_y - ly) < 0.62 {
@@ -553,7 +619,11 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
                 let rz = hd.max(1.0);
                 let r_norm = ((lx / rx).powi(2) + (lz / rz).powi(2)).sqrt();
                 if ly >= 0.0 && ly <= h && r_norm <= 1.0 {
-                    if hollow_c && r_norm < (1.0 - wall_t / rx.min(rz)).max(0.0) && ly > 1.0 && ly < h - 1.0 {
+                    if hollow_c
+                        && r_norm < (1.0 - wall_t / rx.min(rz)).max(0.0)
+                        && ly > 1.0
+                        && ly < h - 1.0
+                    {
                         Some(0)
                     } else if ly <= 1.0 || ly >= h - 1.0 {
                         Some(b_trim)
@@ -653,13 +723,14 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
                     for &[ox, oy, oz] in &SUB_OFFSETS[1..] {
                         let sp = inv_rot(wx as f32 + ox, wy as f32 + oy, wz as f32 + oz);
                         if let Some(id) = eval_local(sp[0], sp[1], sp[2])
-                            && id != 0 {
-                                solid_hits += 1;
-                                // Prefer structural trim/wall/roof over glass on seam overlaps
-                                if chosen == 0 || id == b_trim || (chosen == b_win && id != b_win) {
-                                    chosen = id;
-                                }
+                            && id != 0
+                        {
+                            solid_hits += 1;
+                            // Prefer structural trim/wall/roof over glass on seam overlaps
+                            if chosen == 0 || id == b_trim || (chosen == b_win && id != b_win) {
+                                chosen = id;
                             }
+                        }
                     }
                     // 2+ sub-samples hitting solid guarantees continuous 6-connected angled wall/roof!
                     if solid_hits >= 2 {
@@ -674,7 +745,12 @@ pub fn op_build_rotated(world: &mut World, args: &Value) -> Result<HashSet<(i32,
     // 6-Connected Diagonal Pinhole Sealing Pass:
     // Any interior air cell (`Some(0)`) directly 6-adjacent to untouched exterior (`None`) on a hollow
     // angled shell (except intentional arch openings!) is sealed with the adjacent solid material!
-    if watertight && matches!(kind.as_str(), "hollow_box" | "hall" | "pitched_hall" | "gable_roof") {
+    if watertight
+        && matches!(
+            kind.as_str(),
+            "hollow_box" | "hall" | "pitched_hall" | "gable_roof"
+        )
+    {
         let mut seals: Vec<(usize, u16)> = Vec::new();
         for ly_i in 1..gh.saturating_sub(1) {
             for lz_i in 1..gd.saturating_sub(1) {
@@ -744,13 +820,22 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
     let target_y = j_i32(args, "target_y", world.surface_y(cx, cz, None).max(64));
     let water_y = j_i32(args, "water_y", 62);
     let seed = j_i32(args, "seed", 2026) as u32;
-    let biome_opt = args.get("biome").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty());
+    let biome_opt = args
+        .get("biome")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty());
 
-    let id_top = world.palette.get_or_insert(j_str(args, "top", "grass_block"));
+    let id_top = world
+        .palette
+        .get_or_insert(j_str(args, "top", "grass_block"));
     let id_sub = world.palette.get_or_insert(j_str(args, "sub", "dirt"));
     let id_rock = world.palette.get_or_insert(j_str(args, "rock", "stone"));
-    let id_cliff = world.palette.get_or_insert(j_str(args, "cliff", "andesite"));
-    let id_snow = world.palette.get_or_insert(j_str(args, "snow", "snow_block"));
+    let id_cliff = world
+        .palette
+        .get_or_insert(j_str(args, "cliff", "andesite"));
+    let id_snow = world
+        .palette
+        .get_or_insert(j_str(args, "snow", "snow_block"));
     let id_water = world.palette.get_or_insert("water");
     let biome_id_opt = biome_opt.map(|b| world.get_or_insert_biome(b));
 
@@ -810,10 +895,14 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
                     let kr = 3i32;
                     for oz in -kr..=kr {
                         let nz = dz as i32 + oz;
-                        if nz < 0 || nz >= span as i32 { continue; }
+                        if nz < 0 || nz >= span as i32 {
+                            continue;
+                        }
                         for ox in -kr..=kr {
                             let nx = dx as i32 + ox;
-                            if nx < 0 || nx >= span as i32 { continue; }
+                            if nx < 0 || nx >= span as i32 {
+                                continue;
+                            }
                             acc += hm[nz as usize * span + nx as usize] as f32;
                             cnt += 1.0;
                         }
@@ -826,12 +915,15 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
                     let hx = hm[dz * span + dx.saturating_sub(1)] as f32;
                     let hz = hm[dz.saturating_sub(1) * span + dx] as f32;
                     let slope = (cur_h - hx).abs().max((cur_h - hz).abs());
-                    let gully = (1.0 - (2.0 * value_noise2(wx as f32, wz as f32, 14.0, seed + 41) - 1.0).abs()).powi(2);
+                    let gully = (1.0
+                        - (2.0 * value_noise2(wx as f32, wz as f32, 14.0, seed + 41) - 1.0).abs())
+                    .powi(2);
                     cur_h - falloff * strength * 0.45 * gully * (0.4 + slope * 0.25)
                 }
                 _ => cur_h, // paint_strata / paint_snow preserve height
             };
-            new_hm[idx] = (updated.round() as i32).clamp(world.min_y_limit + 2, world.max_y_limit - 4);
+            new_hm[idx] =
+                (updated.round() as i32).clamp(world.min_y_limit + 2, world.max_y_limit - 4);
         }
     }
 
@@ -867,7 +959,11 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
                     // Anti-zebra-stripe warped geological rock painting!
                     let warp = (fbm2(wx as f32, wz as f32, seed + 91) - 0.5) * 18.0;
                     let b_surf = if slope >= 2 {
-                        if ((h as f32 + warp) as i32).rem_euclid(11) < 5 { id_cliff } else { id_rock }
+                        if ((h as f32 + warp) as i32).rem_euclid(11) < 5 {
+                            id_cliff
+                        } else {
+                            id_rock
+                        }
                     } else {
                         id_top
                     };
@@ -876,7 +972,12 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
                         if h - d_i >= world.min_y_limit {
                             let cur = world.get_id(wx, h - d_i, wz);
                             if cur != 0 && cur != id_water {
-                                world.set_id(wx, h - d_i, wz, if slope >= 2 { id_rock } else { id_sub });
+                                world.set_id(
+                                    wx,
+                                    h - d_i,
+                                    wz,
+                                    if slope >= 2 { id_rock } else { id_sub },
+                                );
                             }
                         }
                     }
@@ -890,7 +991,11 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
                     world.set_id(wx, y, wz, if y <= water_y { id_water } else { 0 });
                 }
             } else if h > old_h {
-                let y_bot = if exists[idx] { old_h } else { (h - 14).max(world.min_y_limit + 1) };
+                let y_bot = if exists[idx] {
+                    old_h
+                } else {
+                    (h - 14).max(world.min_y_limit + 1)
+                };
                 for y in y_bot..=h {
                     let b = if y == h {
                         if slope >= 2 { id_cliff } else { id_top }
@@ -910,7 +1015,10 @@ pub fn op_terrain_brush(world: &mut World, args: &Value) -> Result<HashSet<(i32,
 /// --------------------------------------------------------------------------
 /// P1.4: In-Session Voxel Template Engine (Copy / Paste / Mirror / Rotate / Ground-Snap!)
 /// --------------------------------------------------------------------------
-pub fn op_template(world: &mut World, args: &Value) -> Result<(serde_json::Value, HashSet<(i32, i32)>), String> {
+pub fn op_template(
+    world: &mut World,
+    args: &Value,
+) -> Result<(serde_json::Value, HashSet<(i32, i32)>), String> {
     let action = j_str(args, "action", "list").to_lowercase();
     match action.as_str() {
         "list" => {
@@ -925,12 +1033,18 @@ pub fn op_template(world: &mut World, args: &Value) -> Result<(serde_json::Value
                     })
                 })
                 .collect();
-            Ok((serde_json::json!({ "ok": true, "templates": list }), HashSet::new()))
+            Ok((
+                serde_json::json!({ "ok": true, "templates": list }),
+                HashSet::new(),
+            ))
         }
         "delete" => {
             let name = j_str(args, "name", "").trim().to_string();
             let removed = world.templates.remove(&name).is_some();
-            Ok((serde_json::json!({ "ok": removed, "deleted": name }), HashSet::new()))
+            Ok((
+                serde_json::json!({ "ok": removed, "deleted": name }),
+                HashSet::new(),
+            ))
         }
         "copy" => {
             let name = j_str(args, "name", "").trim().to_string();
@@ -949,7 +1063,10 @@ pub fn op_template(world: &mut World, args: &Value) -> Result<(serde_json::Value
             let include_air = j_bool(args, "include_air", false);
             let vol = ((xb - xa + 1) as i64 * (yb - ya + 1) as i64 * (zb - za + 1) as i64).max(0);
             if vol > 2_000_000 {
-                return Err(format!("Template copy volume too large ({} voxels; max 2M)", vol));
+                return Err(format!(
+                    "Template copy volume too large ({} voxels; max 2M)",
+                    vol
+                ));
             }
             let mut voxels = Vec::new();
             for y in ya..=yb {
@@ -998,7 +1115,8 @@ pub fn op_template(world: &mut World, args: &Value) -> Result<(serde_json::Value
                     if let Some(a) = item.as_array() {
                         if a.len() >= 3 {
                             let rot_i = if a.len() >= 4 {
-                                (a[3].as_i64().unwrap_or(rotate_deg as i64) as i32 / 90).rem_euclid(4)
+                                (a[3].as_i64().unwrap_or(rotate_deg as i64) as i32 / 90)
+                                    .rem_euclid(4)
                             } else {
                                 turns
                             };
@@ -1013,14 +1131,23 @@ pub fn op_template(world: &mut World, args: &Value) -> Result<(serde_json::Value
                         let tx = obj.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
                         let ty = obj.get("y").and_then(|v| v.as_i64()).unwrap_or(64) as i32;
                         let tz = obj.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-                        let tr = (obj.get("rotate_y").and_then(|v| v.as_i64()).unwrap_or(rotate_deg as i64) as i32 / 90)
+                        let tr = (obj
+                            .get("rotate_y")
+                            .and_then(|v| v.as_i64())
+                            .unwrap_or(rotate_deg as i64) as i32
+                            / 90)
                             .rem_euclid(4);
                         targets.push((tx, ty, tz, tr));
                     }
                 }
             }
             if targets.is_empty() {
-                targets.push((j_i32(args, "x", 0), j_i32(args, "y", 64), j_i32(args, "z", 0), turns));
+                targets.push((
+                    j_i32(args, "x", 0),
+                    j_i32(args, "y", 64),
+                    j_i32(args, "z", 0),
+                    turns,
+                ));
             }
 
             let total_ops = tmpl.voxels.len() * targets.len();
@@ -1060,7 +1187,9 @@ pub fn op_template(world: &mut World, args: &Value) -> Result<(serde_json::Value
                         mapped
                     } else {
                         let spec = world.palette.vis(old_id).full_spec.clone();
-                        let rot_s = crate::import_world::transform_block_spec(&spec, tr, mirror_x, mirror_z);
+                        let rot_s = crate::import_world::transform_block_spec(
+                            &spec, tr, mirror_x, mirror_z,
+                        );
                         let nid = world.palette.get_or_insert(&rot_s);
                         rot_maps[tr as usize].insert(old_id, nid);
                         nid
@@ -1081,14 +1210,20 @@ pub fn op_template(world: &mut World, args: &Value) -> Result<(serde_json::Value
                 dirty,
             ))
         }
-        _ => Err(format!("Unknown template action '{}'; use copy|paste|list|delete", action)),
+        _ => Err(format!(
+            "Unknown template action '{}'; use copy|paste|list|delete",
+            action
+        )),
     }
 }
 
 /// --------------------------------------------------------------------------
 /// P2.1: Multi-Biome Painter (`ouranix_set_biome`)
 /// --------------------------------------------------------------------------
-pub fn op_set_biome(world: &mut World, args: &Value) -> Result<(serde_json::Value, HashSet<(i32, i32)>), String> {
+pub fn op_set_biome(
+    world: &mut World,
+    args: &Value,
+) -> Result<(serde_json::Value, HashSet<(i32, i32)>), String> {
     let biome_s = j_str(args, "biome", "minecraft:plains");
     let bid = world.get_or_insert_biome(biome_s);
     let shape = j_str(args, "shape", "circle").to_lowercase();

@@ -79,12 +79,18 @@ pub fn op_inspect_region(
                                     continue;
                                 }
                                 non_air += 1;
-                                ox0 = ox0.min(wx); ox1 = ox1.max(wx);
-                                oy0 = oy0.min(wy); oy1 = oy1.max(wy);
-                                oz0 = oz0.min(wz); oz1 = oz1.max(wz);
+                                ox0 = ox0.min(wx);
+                                ox1 = ox1.max(wx);
+                                oy0 = oy0.min(wy);
+                                oy1 = oy1.max(wy);
+                                oz0 = oz0.min(wz);
+                                oz1 = oz1.max(wz);
                                 let vis = world.palette.vis(gid);
                                 let key = if detailed {
-                                    vis.full_spec.strip_prefix("minecraft:").unwrap_or(&vis.full_spec).to_string()
+                                    vis.full_spec
+                                        .strip_prefix("minecraft:")
+                                        .unwrap_or(&vis.full_spec)
+                                        .to_string()
                                 } else {
                                     vis.base_name.clone()
                                 };
@@ -101,7 +107,11 @@ pub fn op_inspect_region(
                 .iter()
                 .take(top_n)
                 .map(|(k, c)| {
-                    let pct = if non_air > 0 { (*c as f64 * 1000.0 / non_air as f64).round() / 10.0 } else { 0.0 };
+                    let pct = if non_air > 0 {
+                        (*c as f64 * 1000.0 / non_air as f64).round() / 10.0
+                    } else {
+                        0.0
+                    };
                     serde_json::json!({ "block": k, "count": c, "pct": pct })
                 })
                 .collect();
@@ -152,15 +162,24 @@ pub fn op_inspect_region(
 
             if include_air {
                 if box_vol > 250_000 {
-                    return Err(format!("include_air=true box volume {} exceeds 250k safety limit; pass tighter bounds", box_vol));
+                    return Err(format!(
+                        "include_air=true box volume {} exceeds 250k safety limit; pass tighter bounds",
+                        box_vol
+                    ));
                 }
                 for wy in ya..=yb {
                     for wz in za..=zb {
                         for wx in xa..=xb {
                             let gid = world.get_id(wx, wy, wz);
                             let vis = world.palette.vis(gid);
-                            let short = vis.full_spec.strip_prefix("minecraft:").unwrap_or(&vis.full_spec);
-                            if !filter.is_empty() && !short.contains(filter) && !glob_match(filter, &vis.base_name) {
+                            let short = vis
+                                .full_spec
+                                .strip_prefix("minecraft:")
+                                .unwrap_or(&vis.full_spec);
+                            if !filter.is_empty()
+                                && !short.contains(filter)
+                                && !glob_match(filter, &vis.base_name)
+                            {
                                 continue;
                             }
                             total_matched += 1;
@@ -189,22 +208,38 @@ pub fn op_inspect_region(
                     let bx0 = cx * 16;
                     let bz0 = cz * 16;
                     for (&sy, sec) in col.sections.range(sy0..=sy1) {
-                        if sec.non_air == 0 { continue; }
+                        if sec.non_air == 0 {
+                            continue;
+                        }
                         let by0 = sy * 16;
                         for ly in 0..16 {
                             let wy = by0 + ly as i32;
-                            if wy < ya || wy > yb { continue; }
+                            if wy < ya || wy > yb {
+                                continue;
+                            }
                             for lz in 0..16 {
                                 let wz = bz0 + lz as i32;
-                                if wz < za || wz > zb { continue; }
+                                if wz < za || wz > zb {
+                                    continue;
+                                }
                                 for lx in 0..16 {
                                     let wx = bx0 + lx as i32;
-                                    if wx < xa || wx > xb { continue; }
+                                    if wx < xa || wx > xb {
+                                        continue;
+                                    }
                                     let gid = sec.get(lx, ly, lz);
-                                    if gid == 0 { continue; }
+                                    if gid == 0 {
+                                        continue;
+                                    }
                                     let vis = world.palette.vis(gid);
-                                    let short = vis.full_spec.strip_prefix("minecraft:").unwrap_or(&vis.full_spec);
-                                    if !filter.is_empty() && !short.contains(filter) && !glob_match(filter, &vis.base_name) {
+                                    let short = vis
+                                        .full_spec
+                                        .strip_prefix("minecraft:")
+                                        .unwrap_or(&vis.full_spec);
+                                    if !filter.is_empty()
+                                        && !short.contains(filter)
+                                        && !glob_match(filter, &vis.base_name)
+                                    {
                                         continue;
                                     }
                                     total_matched += 1;
@@ -267,7 +302,11 @@ pub fn op_inspect_region(
             let mut legend = serde_json::Map::new();
             legend.insert(".".into(), Value::String("air".into()));
             for (idx, (bn, _)) in top.iter().enumerate() {
-                let ch = if idx < SYMS.len() { SYMS[idx] as char } else { '?' };
+                let ch = if idx < SYMS.len() {
+                    SYMS[idx] as char
+                } else {
+                    '?'
+                };
                 blk_to_ch.insert(bn.clone(), ch);
                 if idx < SYMS.len() {
                     legend.insert(ch.to_string(), Value::String(bn.clone()));
@@ -331,21 +370,33 @@ pub fn op_inspect_region(
                 let bx0 = cx * 16;
                 let bz0 = cz * 16;
                 for (&sy, sec) in col.sections.range(sy0..=sy1) {
-                    if sec.non_air == 0 { continue; }
+                    if sec.non_air == 0 {
+                        continue;
+                    }
                     let by0 = sy * 16;
                     for ly in 0..16 {
                         let wy = by0 + ly as i32;
-                        if wy < ya || wy > yb { continue; }
+                        if wy < ya || wy > yb {
+                            continue;
+                        }
                         for lz in 0..16 {
                             let wz = bz0 + lz as i32;
-                            if wz < za || wz > zb { continue; }
+                            if wz < za || wz > zb {
+                                continue;
+                            }
                             for lx in 0..16 {
                                 let wx = bx0 + lx as i32;
-                                if wx < xa || wx > xb { continue; }
+                                if wx < xa || wx > xb {
+                                    continue;
+                                }
                                 let gid = sec.get(lx, ly, lz);
-                                if gid == 0 { continue; }
+                                if gid == 0 {
+                                    continue;
+                                }
                                 let bn = &world.palette.vis(gid).base_name;
-                                if bn == "water" || bn == "lava" { continue; }
+                                if bn == "water" || bn == "lava" {
+                                    continue;
+                                }
                                 if solids.len() >= MAX_AUDIT_VOXELS {
                                     return Err(format!(
                                         "audit_floating region exceeds {} solid voxels; inspect a tighter sub-box",
@@ -361,7 +412,9 @@ pub fn op_inspect_region(
 
             let is_solid_outside = |w: &World, x: i32, y: i32, z: i32| -> bool {
                 let id = w.get_id(x, y, z);
-                if id == 0 { return false; }
+                if id == 0 {
+                    return false;
+                }
                 let bn = &w.palette.vis(id).base_name;
                 bn != "water" && bn != "lava"
             };
@@ -369,7 +422,14 @@ pub fn op_inspect_region(
             type ConnectedComponent = (bool, Vec<(i32, i32, i32)>);
             let mut visited: HashSet<(i32, i32, i32)> = HashSet::with_capacity(solids.len());
             let mut comps: Vec<ConnectedComponent> = Vec::new();
-            let dirs = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
+            let dirs = [
+                (1, 0, 0),
+                (-1, 0, 0),
+                (0, 1, 0),
+                (0, -1, 0),
+                (0, 0, 1),
+                (0, 0, -1),
+            ];
 
             for &start in &solids {
                 if visited.contains(&start) {
@@ -399,10 +459,13 @@ pub fn op_inspect_region(
                                     | "seagrass"
                                     | "tall_seagrass"
                                     | "sea_pickle"
-                            ) || (bn.ends_with("_coral") && !bn.ends_with("_coral_block"))
+                            ) || (bn.ends_with("_coral")
+                                && !bn.ends_with("_coral_block"))
                                 || bn.ends_with("_coral_fan");
                             if is_water_supported_flora
-                                && crate::enclosure::is_water_or_ice_grounded_support(world, x, y, z, ya)
+                                && crate::enclosure::is_water_or_ice_grounded_support(
+                                    world, x, y, z, ya,
+                                )
                             {
                                 grounded = true;
                             }
@@ -428,10 +491,12 @@ pub fn op_inspect_region(
             }
 
             // Treat the single largest connected component as grounded anchor (works even for sky islands!)
-            if largest_is_grounded && !comps.is_empty()
-                && let Some((best_i, _)) = comps.iter().enumerate().max_by_key(|(_, c)| c.1.len()) {
-                    comps[best_i].0 = true;
-                }
+            if largest_is_grounded
+                && !comps.is_empty()
+                && let Some((best_i, _)) = comps.iter().enumerate().max_by_key(|(_, c)| c.1.len())
+            {
+                comps[best_i].0 = true;
+            }
 
             // Collect grounded voxels so diagonal cantilevered eave ornaments can be checked against grounded roof corners
             let mut grounded_solids: HashSet<(i32, i32, i32)> = HashSet::new();
@@ -453,7 +518,11 @@ pub fn op_inspect_region(
                 if grounded {
                     continue;
                 }
-                if crate::enclosure::is_diagonal_eave_ornament_exempt(world, &members, &grounded_solids) {
+                if crate::enclosure::is_diagonal_eave_ornament_exempt(
+                    world,
+                    &members,
+                    &grounded_solids,
+                ) {
                     exempted_eave_ornaments += 1;
                     continue;
                 }
@@ -462,11 +531,18 @@ pub fn op_inspect_region(
                 let (mut fy0, mut fy1) = (i32::MAX, i32::MIN);
                 let (mut fz0, mut fz1) = (i32::MAX, i32::MIN);
                 for &(x, y, z) in &members {
-                    fx0 = fx0.min(x); fx1 = fx1.max(x);
-                    fy0 = fy0.min(y); fy1 = fy1.max(y);
-                    fz0 = fz0.min(z); fz1 = fz1.max(z);
+                    fx0 = fx0.min(x);
+                    fx1 = fx1.max(x);
+                    fy0 = fy0.min(y);
+                    fy1 = fy1.max(y);
+                    fz0 = fz0.min(z);
+                    fz1 = fz1.max(z);
                 }
-                let sample_blk = world.palette.vis(world.get_id(members[0].0, members[0].1, members[0].2)).base_name.clone();
+                let sample_blk = world
+                    .palette
+                    .vis(world.get_id(members[0].0, members[0].1, members[0].2))
+                    .base_name
+                    .clone();
                 let will_remove = auto_remove_max > 0 && members.len() <= auto_remove_max;
                 if will_remove {
                     removed_clusters += 1;
@@ -494,7 +570,8 @@ pub fn op_inspect_region(
             };
 
             // Run MC physical gravity & directional/hanging attachment audit after any debris removal
-            let att_report = crate::enclosure::audit_block_attachments(world, [xa, ya, za, xb, yb, zb]);
+            let att_report =
+                crate::enclosure::audit_block_attachments(world, [xa, ya, za, xb, yb, zb]);
             let att_json: Vec<Value> = att_report
                 .violations
                 .iter()
@@ -538,9 +615,10 @@ pub fn op_inspect_region(
                 let inner = spec[start + 1..].trim_end_matches(']');
                 for kv in inner.split(',') {
                     if let Some(eq) = kv.find('=')
-                        && kv[..eq].trim() == key {
-                            return Some(kv[eq + 1..].trim());
-                        }
+                        && kv[..eq].trim() == key
+                    {
+                        return Some(kv[eq + 1..].trim());
+                    }
                 }
                 None
             }
@@ -626,9 +704,12 @@ pub fn op_inspect_region(
                                     sub_voxel_blocks += 1;
                                 }
                                 distinct_mats.insert(vis.base_name.clone());
-                                bx_min = bx_min.min(wx); bx_max = bx_max.max(wx);
-                                by_min = by_min.min(wy); by_max = by_max.max(wy);
-                                bz_min = bz_min.min(wz); bz_max = bz_max.max(wz);
+                                bx_min = bx_min.min(wx);
+                                bx_max = bx_max.max(wx);
+                                by_min = by_min.min(wy);
+                                by_max = by_max.max(wy);
+                                bz_min = bz_min.min(wz);
+                                bz_max = bz_max.max(wz);
 
                                 let base = vis.base_name.as_str();
                                 let spec = vis.full_spec.as_str();
@@ -640,20 +721,36 @@ pub fn op_inspect_region(
                                         let abv = world.palette.vis(world.get_id(wx, wy + 1, wz));
                                         if (!abv.base_name.ends_with("_door")
                                             || prop_val(&abv.full_spec, "half") != Some("upper"))
-                                            && incomplete_doors.len() < MAX_PER_CAT {
-                                                incomplete_doors.push(serde_json::json!({
+                                            && incomplete_doors.len() < MAX_PER_CAT
+                                        {
+                                            incomplete_doors.push(serde_json::json!({
                                                     "pos": [wx, wy, wz],
                                                     "block": spec,
                                                     "reason": "lower door missing matching half=upper above"
                                                 }));
-                                            }
+                                        }
                                         let facing = prop_val(spec, "facing").unwrap_or("north");
                                         let (bdx, bdz) = back_dir(facing);
-                                        let front_blocked = world.palette.vis(world.get_id(wx - bdx, wy, wz - bdz)).is_full_cube
-                                            || world.palette.vis(world.get_id(wx - bdx, wy + 1, wz - bdz)).is_full_cube;
-                                        let back_blocked = world.palette.vis(world.get_id(wx + bdx, wy, wz + bdz)).is_full_cube
-                                            || world.palette.vis(world.get_id(wx + bdx, wy + 1, wz + bdz)).is_full_cube;
-                                        if front_blocked && back_blocked && blocked_doorways.len() < MAX_PER_CAT {
+                                        let front_blocked = world
+                                            .palette
+                                            .vis(world.get_id(wx - bdx, wy, wz - bdz))
+                                            .is_full_cube
+                                            || world
+                                                .palette
+                                                .vis(world.get_id(wx - bdx, wy + 1, wz - bdz))
+                                                .is_full_cube;
+                                        let back_blocked = world
+                                            .palette
+                                            .vis(world.get_id(wx + bdx, wy, wz + bdz))
+                                            .is_full_cube
+                                            || world
+                                                .palette
+                                                .vis(world.get_id(wx + bdx, wy + 1, wz + bdz))
+                                                .is_full_cube;
+                                        if front_blocked
+                                            && back_blocked
+                                            && blocked_doorways.len() < MAX_PER_CAT
+                                        {
                                             blocked_doorways.push(serde_json::json!({
                                                 "pos": [wx, wy, wz],
                                                 "block": spec,
@@ -663,21 +760,28 @@ pub fn op_inspect_region(
                                     } else if half == "upper" {
                                         let blw = world.palette.vis(world.get_id(wx, wy - 1, wz));
                                         if !blw.base_name.ends_with("_door")
-                                            && incomplete_doors.len() < MAX_PER_CAT {
-                                                incomplete_doors.push(serde_json::json!({
-                                                    "pos": [wx, wy, wz],
-                                                    "block": spec,
-                                                    "reason": "upper door missing half=lower below"
-                                                }));
-                                            }
+                                            && incomplete_doors.len() < MAX_PER_CAT
+                                        {
+                                            incomplete_doors.push(serde_json::json!({
+                                                "pos": [wx, wy, wz],
+                                                "block": spec,
+                                                "reason": "upper door missing half=lower below"
+                                            }));
+                                        }
                                     }
                                 }
 
                                 // 2. Incomplete 2-block beds
                                 if base.ends_with("_bed") {
-                                    let has_pair = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
-                                        world.palette.vis(world.get_id(wx + dx, wy, wz + dz)).base_name == base
-                                    });
+                                    let has_pair = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(
+                                        |&(dx, dz)| {
+                                            world
+                                                .palette
+                                                .vis(world.get_id(wx + dx, wy, wz + dz))
+                                                .base_name
+                                                == base
+                                        },
+                                    );
                                     if !has_pair && incomplete_beds.len() < MAX_PER_CAT {
                                         incomplete_beds.push(serde_json::json!({
                                             "pos": [wx, wy, wz],
@@ -688,7 +792,8 @@ pub fn op_inspect_region(
                                 }
 
                                 // 3. Unsupported floor/ceiling/wall micro-decor
-                                let is_unlit_pergola_campfire = (base == "campfire" || base == "soul_campfire")
+                                let is_unlit_pergola_campfire = (base == "campfire"
+                                    || base == "soul_campfire")
                                     && prop_val(spec, "lit") == Some("false")
                                     && (!is_air_or_water(world, wx + 1, wy, wz)
                                         || !is_air_or_water(world, wx - 1, wy, wz)
@@ -697,32 +802,55 @@ pub fn op_inspect_region(
                                 let is_floor_decor = !is_unlit_pergola_campfire
                                     && (matches!(
                                         base,
-                                        "torch" | "soul_torch" | "redstone_torch" | "flower_pot" | "cake"
-                                            | "lectern" | "campfire" | "soul_campfire" | "brewing_stand"
-                                            | "rail" | "powered_rail" | "detector_rail" | "activator_rail"
-                                            | "candle" | "decorated_pot"
+                                        "torch"
+                                            | "soul_torch"
+                                            | "redstone_torch"
+                                            | "flower_pot"
+                                            | "cake"
+                                            | "lectern"
+                                            | "campfire"
+                                            | "soul_campfire"
+                                            | "brewing_stand"
+                                            | "rail"
+                                            | "powered_rail"
+                                            | "detector_rail"
+                                            | "activator_rail"
+                                            | "candle"
+                                            | "decorated_pot"
                                     ) || base.starts_with("potted_")
                                         || base.ends_with("_carpet")
                                         || base.ends_with("_pressure_plate")
                                         || base.ends_with("_candle"));
-                                let low_gap_support_reason = |world: &World, x: i32, y: i32, z: i32| -> Option<&'static str> {
-                                    let bid = world.get_id(x, y, z);
-                                    if bid == 0 {
-                                        return None;
-                                    }
-                                    match world.palette.vis(bid).shape {
-                                        crate::palette::BlockShape::SlabBottom => {
-                                            Some("floating 0.5 blocks above bottom slab — change support slab to [type=top] or full block")
+                                let low_gap_support_reason =
+                                    |world: &World,
+                                     x: i32,
+                                     y: i32,
+                                     z: i32|
+                                     -> Option<&'static str> {
+                                        let bid = world.get_id(x, y, z);
+                                        if bid == 0 {
+                                            return None;
                                         }
-                                        crate::palette::BlockShape::Trapdoor { open: false, top: false, .. } => {
-                                            Some("floating ~0.81 blocks above bottom trapdoor — change support trapdoor to [half=top] or full block")
+                                        match world.palette.vis(bid).shape {
+                                            crate::palette::BlockShape::SlabBottom => Some(
+                                                "floating 0.5 blocks above bottom slab — change support slab to [type=top] or full block",
+                                            ),
+                                            crate::palette::BlockShape::Trapdoor {
+                                                open: false,
+                                                top: false,
+                                                ..
+                                            } => Some(
+                                                "floating ~0.81 blocks above bottom trapdoor — change support trapdoor to [half=top] or full block",
+                                            ),
+                                            crate::palette::BlockShape::Stair {
+                                                top: false,
+                                                ..
+                                            } => Some(
+                                                "floating over lower half of upright stair — change support stair to [half=top] or full block",
+                                            ),
+                                            _ => None,
                                         }
-                                        crate::palette::BlockShape::Stair { top: false, .. } => {
-                                            Some("floating over lower half of upright stair — change support stair to [half=top] or full block")
-                                        }
-                                        _ => None,
-                                    }
-                                };
+                                    };
                                 if is_floor_decor && is_air_or_water(world, wx, wy - 1, wz) {
                                     if unsupported_decor.len() < MAX_PER_CAT {
                                         unsupported_decor.push(serde_json::json!({
@@ -732,7 +860,8 @@ pub fn op_inspect_region(
                                         }));
                                     }
                                 } else if is_floor_decor
-                                    && let Some(gap_reason) = low_gap_support_reason(world, wx, wy - 1, wz)
+                                    && let Some(gap_reason) =
+                                        low_gap_support_reason(world, wx, wy - 1, wz)
                                 {
                                     if unsupported_decor.len() < MAX_PER_CAT {
                                         unsupported_decor.push(serde_json::json!({
@@ -741,7 +870,11 @@ pub fn op_inspect_region(
                                             "reason": gap_reason
                                         }));
                                     }
-                                } else if base == "lantern" || base == "soul_lantern" || base == "copper_lantern" || base.ends_with("_lantern") {
+                                } else if base == "lantern"
+                                    || base == "soul_lantern"
+                                    || base == "copper_lantern"
+                                    || base.ends_with("_lantern")
+                                {
                                     let hanging = prop_val(spec, "hanging") == Some("true");
                                     if hanging && is_air_or_water(world, wx, wy + 1, wz) {
                                         if unsupported_decor.len() < MAX_PER_CAT {
@@ -751,16 +884,18 @@ pub fn op_inspect_region(
                                                 "reason": "hanging=true lantern has air above"
                                             }));
                                         }
-                                    } else if !hanging && is_air_or_water(world, wx, wy - 1, wz)
-                                        && unsupported_decor.len() < MAX_PER_CAT {
-                                            unsupported_decor.push(serde_json::json!({
+                                    } else if !hanging
+                                        && is_air_or_water(world, wx, wy - 1, wz)
+                                        && unsupported_decor.len() < MAX_PER_CAT
+                                    {
+                                        unsupported_decor.push(serde_json::json!({
                                                 "pos": [wx, wy, wz],
                                                 "block": spec,
                                                 "reason": "standing lantern has air below (set hanging=true or place support)"
                                             }));
-                                        }
-                                    else if !hanging
-                                        && let Some(gap_reason) = low_gap_support_reason(world, wx, wy - 1, wz)
+                                    } else if !hanging
+                                        && let Some(gap_reason) =
+                                            low_gap_support_reason(world, wx, wy - 1, wz)
                                         && unsupported_decor.len() < MAX_PER_CAT
                                     {
                                         unsupported_decor.push(serde_json::json!({
@@ -769,8 +904,12 @@ pub fn op_inspect_region(
                                             "reason": gap_reason
                                         }));
                                     }
-                                } else if base.ends_with("_hanging_sign") && !base.ends_with("_wall_hanging_sign") {
-                                    if is_air_or_water(world, wx, wy + 1, wz) && unsupported_decor.len() < MAX_PER_CAT {
+                                } else if base.ends_with("_hanging_sign")
+                                    && !base.ends_with("_wall_hanging_sign")
+                                {
+                                    if is_air_or_water(world, wx, wy + 1, wz)
+                                        && unsupported_decor.len() < MAX_PER_CAT
+                                    {
                                         unsupported_decor.push(serde_json::json!({
                                             "pos": [wx, wy, wz],
                                             "block": spec,
@@ -784,11 +923,14 @@ pub fn op_inspect_region(
                                     || base.ends_with("_wall_banner")
                                     || base == "ladder"
                                     || base == "tripwire_hook"
-                                    || (base.ends_with("_button") && prop_val(spec, "face") == Some("wall"))
+                                    || (base.ends_with("_button")
+                                        && prop_val(spec, "face") == Some("wall"))
                                 {
                                     let facing = prop_val(spec, "facing").unwrap_or("north");
                                     let (bdx, bdz) = back_dir(facing);
-                                    if is_air_or_water(world, wx + bdx, wy, wz + bdz) && unsupported_decor.len() < MAX_PER_CAT {
+                                    if is_air_or_water(world, wx + bdx, wy, wz + bdz)
+                                        && unsupported_decor.len() < MAX_PER_CAT
+                                    {
                                         unsupported_decor.push(serde_json::json!({
                                             "pos": [wx, wy, wz],
                                             "block": spec,
@@ -798,16 +940,30 @@ pub fn op_inspect_region(
                                 }
 
                                 // 4. Floating or reversed open trapdoors (classic AI micro-build error!)
-                                if base.ends_with("_trapdoor") && prop_val(spec, "open") == Some("true") {
+                                if base.ends_with("_trapdoor")
+                                    && prop_val(spec, "open") == Some("true")
+                                {
                                     let facing = prop_val(spec, "facing").unwrap_or("north");
                                     let (bdx, bdz) = back_dir(facing);
                                     let back_empty = is_air_or_water(world, wx + bdx, wy, wz + bdz);
                                     if back_empty {
-                                        let any_anchor = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
-                                            .iter()
-                                            .any(|&(dx, dy, dz)| !is_air_or_water(world, wx + dx, wy + dy, wz + dz));
-                                        let front_solid = !is_air_or_water(world, wx - bdx, wy, wz - bdz);
-                                        if (!any_anchor || front_solid) && floating_open_trapdoors.len() < MAX_PER_CAT {
+                                        let any_anchor = [
+                                            (1, 0, 0),
+                                            (-1, 0, 0),
+                                            (0, 1, 0),
+                                            (0, -1, 0),
+                                            (0, 0, 1),
+                                            (0, 0, -1),
+                                        ]
+                                        .iter()
+                                        .any(|&(dx, dy, dz)| {
+                                            !is_air_or_water(world, wx + dx, wy + dy, wz + dz)
+                                        });
+                                        let front_solid =
+                                            !is_air_or_water(world, wx - bdx, wy, wz - bdz);
+                                        if (!any_anchor || front_solid)
+                                            && floating_open_trapdoors.len() < MAX_PER_CAT
+                                        {
                                             floating_open_trapdoors.push(serde_json::json!({
                                                 "pos": [wx, wy, wz],
                                                 "block": spec,
@@ -822,30 +978,43 @@ pub fn op_inspect_region(
                                 }
 
                                 // 5. Unjoined perpendicular stair corners (hint to run ouranix_resolve_world)
-                                if let crate::palette::BlockShape::Stair { facing, top, shape_kind } = vis.shape
-                                    && shape_kind == 0 && unjoined_stair_corners.len() < MAX_PER_CAT {
-                                        let (fdx, fdz) = match facing {
-                                            0 => (0, -1),
-                                            1 => (0, 1),
-                                            2 => (-1, 0),
-                                            _ => (1, 0),
-                                        };
-                                        let opp = match facing { 0 => 1, 1 => 0, 2 => 3, _ => 2 };
-                                        let check_perp = |nx: i32, nz: i32| -> bool {
-                                            matches!(
-                                                world.palette.vis(world.get_id(nx, wy, nz)).shape,
-                                                crate::palette::BlockShape::Stair { facing: nf, top: nt, .. }
-                                                if nt == top && nf != facing && nf != opp
-                                            )
-                                        };
-                                        if check_perp(wx + fdx, wz + fdz) || check_perp(wx - fdx, wz - fdz) {
-                                            unjoined_stair_corners.push(serde_json::json!({
+                                if let crate::palette::BlockShape::Stair {
+                                    facing,
+                                    top,
+                                    shape_kind,
+                                } = vis.shape
+                                    && shape_kind == 0
+                                    && unjoined_stair_corners.len() < MAX_PER_CAT
+                                {
+                                    let (fdx, fdz) = match facing {
+                                        0 => (0, -1),
+                                        1 => (0, 1),
+                                        2 => (-1, 0),
+                                        _ => (1, 0),
+                                    };
+                                    let opp = match facing {
+                                        0 => 1,
+                                        1 => 0,
+                                        2 => 3,
+                                        _ => 2,
+                                    };
+                                    let check_perp = |nx: i32, nz: i32| -> bool {
+                                        matches!(
+                                            world.palette.vis(world.get_id(nx, wy, nz)).shape,
+                                            crate::palette::BlockShape::Stair { facing: nf, top: nt, .. }
+                                            if nt == top && nf != facing && nf != opp
+                                        )
+                                    };
+                                    if check_perp(wx + fdx, wz + fdz)
+                                        || check_perp(wx - fdx, wz - fdz)
+                                    {
+                                        unjoined_stair_corners.push(serde_json::json!({
                                                 "pos": [wx, wy, wz],
                                                 "block": spec,
                                                 "reason": "perpendicular stair neighbor still shape=straight (run ouranix_resolve_world)"
                                             }));
-                                        }
                                     }
+                                }
                             }
                         }
                     }
@@ -864,7 +1033,11 @@ pub fn op_inspect_region(
                 + unjoined_stair_corners.len()
                 + blocked_doorways.len();
             let bbox_size = if bx_max >= bx_min {
-                [bx_max - bx_min + 1, by_max - by_min + 1, bz_max - bz_min + 1]
+                [
+                    bx_max - bx_min + 1,
+                    by_max - by_min + 1,
+                    bz_max - bz_min + 1,
+                ]
             } else {
                 [0, 0, 0]
             };
@@ -906,7 +1079,12 @@ pub fn op_inspect_region(
                     }
                 });
             let max_rooms = j_i32(args, "max_rooms", 16).clamp(1, 24) as usize;
-            let rep = crate::interior::analyze_interior(world, [xa, ya, za, xb, yb, zb], walk_start, max_rooms)?;
+            let rep = crate::interior::analyze_interior(
+                world,
+                [xa, ya, za, xb, yb, zb],
+                walk_start,
+                max_rooms,
+            )?;
             Ok((rep.to_json(), HashSet::new()))
         }
         "text_audit" | "audit_all" => {
@@ -937,10 +1115,12 @@ pub fn op_inspect_region(
             let rep = crate::macro_arch::run_composition_audit(world, args);
             Ok((rep, HashSet::new()))
         }
-        _ => Err(format!("Unknown inspect mode '{}'; use palette_stats|blocks|slice_2d|audit_floating|audit_micro|audit_interior|text_audit|audit_macro|audit_enclosure|audit_chinese|audit_perception|audit_night_lighting|audit_composition|material_list", mode)),
+        _ => Err(format!(
+            "Unknown inspect mode '{}'; use palette_stats|blocks|slice_2d|audit_floating|audit_micro|audit_interior|text_audit|audit_macro|audit_enclosure|audit_chinese|audit_perception|audit_night_lighting|audit_composition|material_list",
+            mode
+        )),
     }
 }
-
 
 pub fn op_erode_terrain(
     world: &mut World,
@@ -987,7 +1167,12 @@ pub fn op_erode_terrain(
                         continue;
                     }
                     let bn = &world.palette.vis(id).base_name;
-                    if bn == "water" || bn.ends_with("_leaves") || bn.ends_with("_log") || bn == "short_grass" || bn == "fern" {
+                    if bn == "water"
+                        || bn.ends_with("_leaves")
+                        || bn.ends_with("_log")
+                        || bn == "short_grass"
+                        || bn == "fern"
+                    {
                         ty -= 1;
                         continue;
                     }
@@ -1001,18 +1186,29 @@ pub fn op_erode_terrain(
         }
     }
     if cnt_h == 0 {
-        return Err("No terrain found inside erosion bounds; sculpt terrain first or adjust cx/cz/rx/rz".into());
+        return Err(
+            "No terrain found inside erosion bounds; sculpt terrain first or adjust cx/cz/rx/rz"
+                .into(),
+        );
     }
     let avg_h = (sum_h / cnt_h) as f32;
     let heights_in: Vec<f32> = (0..w_span * d_span)
         .map(|i| if has_col[i] { orig_h[i] as f32 } else { avg_h })
         .collect();
 
-    let (eroded_h, wear, used_gpu) =
-        crate::ops::erode_heightmap_gpu_or_cpu(&heights_in, w_span, d_span, droplets, strength, seed);
+    let (eroded_h, wear, used_gpu) = crate::ops::erode_heightmap_gpu_or_cpu(
+        &heights_in,
+        w_span,
+        d_span,
+        droplets,
+        strength,
+        seed,
+    );
 
     let id_rock = world.palette.get_or_insert(j_str(args, "rock", "stone"));
-    let id_cliff = world.palette.get_or_insert(j_str(args, "cliff", "andesite"));
+    let id_cliff = world
+        .palette
+        .get_or_insert(j_str(args, "cliff", "andesite"));
     let id_tuff = world.palette.get_or_insert("tuff");
     let id_gravel = world.palette.get_or_insert(j_str(args, "scree", "gravel"));
     let id_cobble = world.palette.get_or_insert("cobblestone");
@@ -1045,7 +1241,13 @@ pub fn op_erode_terrain(
                 deposited_cols += 1;
                 for y in (oh + 1)..=nh {
                     let dep_blk = if y == nh {
-                        if nh >= snow_y { id_snow } else if (wx + wz).rem_euclid(3) == 0 { id_cobble } else { id_gravel }
+                        if nh >= snow_y {
+                            id_snow
+                        } else if (wx + wz).rem_euclid(3) == 0 {
+                            id_cobble
+                        } else {
+                            id_gravel
+                        }
                     } else {
                         id_rock
                     };
@@ -1054,10 +1256,20 @@ pub fn op_erode_terrain(
             }
             if repaint_strata && nh >= water_y {
                 if wv < -0.55 {
-                    let gully_blk = if (nh + (wx ^ wz)).rem_euclid(4) == 0 { id_tuff } else if wv < -1.4 { id_cliff } else { id_rock };
+                    let gully_blk = if (nh + (wx ^ wz)).rem_euclid(4) == 0 {
+                        id_tuff
+                    } else if wv < -1.4 {
+                        id_cliff
+                    } else {
+                        id_rock
+                    };
                     world.set_id(wx, nh, wz, gully_blk);
                 } else if wv > 0.35 && nh < snow_y {
-                    let scree_blk = if (wx + wz).rem_euclid(3) == 0 { id_cobble } else { id_gravel };
+                    let scree_blk = if (wx + wz).rem_euclid(3) == 0 {
+                        id_cobble
+                    } else {
+                        id_gravel
+                    };
                     world.set_id(wx, nh, wz, scree_blk);
                 }
             }
@@ -1100,13 +1312,28 @@ fn classify_surface_char(base: &str) -> char {
     if base == "sand" || base == "red_sand" || base.contains("sandstone") {
         return 'S';
     }
-    if base.contains("quartz") || base == "packed_ice" || base == "snow_block" || base == "snow" || base == "calcite" || base == "white_concrete" {
+    if base.contains("quartz")
+        || base == "packed_ice"
+        || base == "snow_block"
+        || base == "snow"
+        || base == "calcite"
+        || base == "white_concrete"
+    {
         return 'Q';
     }
-    if base.contains("red_") || base.contains("crimson") || base == "bricks" || base == "nether_bricks" || base == "terracotta" {
+    if base.contains("red_")
+        || base.contains("crimson")
+        || base == "bricks"
+        || base == "nether_bricks"
+        || base == "terracotta"
+    {
         return 'R';
     }
-    if base.contains("black") || base == "coal_block" || base == "obsidian" || base.contains("deepslate") {
+    if base.contains("black")
+        || base == "coal_block"
+        || base == "obsidian"
+        || base.contains("deepslate")
+    {
         return 'B';
     }
     if base.contains("leaves") || base.contains("log") || base.contains("wood") {
@@ -1129,7 +1356,14 @@ fn classify_surface_char(base: &str) -> char {
     {
         return 'G';
     }
-    if base == "stone" || base == "andesite" || base == "cobblestone" || base == "mossy_cobblestone" || base == "tuff" || base == "diorite" || base == "granite" {
+    if base == "stone"
+        || base == "andesite"
+        || base == "cobblestone"
+        || base == "mossy_cobblestone"
+        || base == "tuff"
+        || base == "diorite"
+        || base == "granite"
+    {
         return 'M';
     }
     'A'
@@ -1217,7 +1451,9 @@ pub fn op_survey_map(world: &World, args: &Value) -> Result<Value, String> {
             if cells_y[idx] == i32::MIN {
                 e_s.push('.');
             } else {
-                let d = (((cells_y[idx] - min_surf_y) as f64 / y_range) * 9.0).round().clamp(0.0, 9.0) as u8;
+                let d = (((cells_y[idx] - min_surf_y) as f64 / y_range) * 9.0)
+                    .round()
+                    .clamp(0.0, 9.0) as u8;
                 e_s.push((b'0' + d) as char);
             }
         }
@@ -1325,7 +1561,10 @@ pub fn op_survey_map(world: &World, args: &Value) -> Result<Value, String> {
     let mut peaks: Vec<Value> = Vec::new();
     let mut chosen_p: Vec<(usize, usize)> = Vec::new();
     for (py, gx, gz) in cand_peaks {
-        if chosen_p.iter().any(|&(px, pz)| px.abs_diff(gx) <= 2 && pz.abs_diff(gz) <= 2) {
+        if chosen_p
+            .iter()
+            .any(|&(px, pz)| px.abs_diff(gx) <= 2 && pz.abs_diff(gz) <= 2)
+        {
             continue;
         }
         let wx = x0 + ((gx as f64 + 0.5) * cell_x).floor() as i32;
@@ -1365,13 +1604,17 @@ pub fn op_survey_map(world: &World, args: &Value) -> Result<Value, String> {
 
     let include_constraints = j_bool(args, "include_constraints", true);
     let site_constraints = if include_constraints {
-        Some(crate::macro_arch::analyze_site_constraints(world, x0, z0, x1, z1))
+        Some(crate::macro_arch::analyze_site_constraints(
+            world, x0, z0, x1, z1,
+        ))
     } else {
         None
     };
     let include_lynch = j_bool(args, "include_lynch", true);
     let lynch_five_elements = if include_lynch {
-        Some(crate::morphogen::analyze_lynch_five_elements(world, x0, z0, x1, z1))
+        Some(crate::morphogen::analyze_lynch_five_elements(
+            world, x0, z0, x1, z1,
+        ))
     } else {
         None
     };
@@ -1425,8 +1668,14 @@ mod tests {
         let top_canon_id = w.palette.get_or_insert("mangrove_slab[type=top]");
         assert_eq!(w.palette.vis(bot_id).shape, BlockShape::SlabBottom);
         assert_eq!(w.palette.vis(top_alias_id).shape, BlockShape::SlabTop);
-        assert_eq!(top_alias_id, top_canon_id, "mangrove_slab[half=top] must canonicalize to mangrove_slab[type=top]");
-        assert_eq!(w.palette.vis(top_alias_id).full_spec, "minecraft:mangrove_slab[type=top]");
+        assert_eq!(
+            top_alias_id, top_canon_id,
+            "mangrove_slab[half=top] must canonicalize to mangrove_slab[type=top]"
+        );
+        assert_eq!(
+            w.palette.vis(top_alias_id).full_spec,
+            "minecraft:mangrove_slab[type=top]"
+        );
 
         // 2. Floor at y=64; table with bottom slab at (0,65,0) and top slab at (2,65,0)
         let planks = w.palette.get_or_insert("oak_planks");
@@ -1463,5 +1712,3 @@ mod tests {
         assert!(bad.iter().any(|e| e["pos"] == json!([1, 66, 0])));
     }
 }
-
-

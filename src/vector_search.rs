@@ -16,16 +16,18 @@
 //! query embedding endpoint (`OURANIX_EMBED_URL`, e.g. local Ollama `http://127.0.0.1:11434/v1/embeddings`)
 //! are available, blends neural cosine similarity with the built-in 336-dim hybrid architectural vector!
 
-use crate::affordance::{check_version_compat, resolve_tree_path, AffordanceEntry, AffordanceIndex};
+use crate::affordance::{
+    AffordanceEntry, AffordanceIndex, check_version_compat, resolve_tree_path,
+};
 use crate::library::AssetMeta;
 use crate::mc_version::McVersion;
-use crate::micro_details::{resolve_detail_tree_path, MicroDetailRecipe};
+use crate::micro_details::{MicroDetailRecipe, resolve_detail_tree_path};
+use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
-use parking_lot::RwLock;
 use std::sync::OnceLock;
 use std::time::UNIX_EPOCH;
 
@@ -38,110 +40,1611 @@ pub const TOTAL_DIMS: usize = CONCEPT_DIMS + HASH_DIMS + PHYS_DIMS; // 368
 /// Each tuple is `(axis_name, keywords)`.
 const CONCEPT_AXES: &[(&str, &[&str])] = &[
     // 0..19: Architectural Elements & Detail Categories
-    ("window", &["window", "win", "窗", "大窗", "小窗", "采光", "窗框", "窗棂", "窗台", "窗檐", "窗楣", "飘窗", "老虎窗", "落地窗", "玫瑰窗", "箭垛", "漏窗", "月洞", "百叶", "shutter", "mullion", "lancet", "bay", "dormer", "rose", "casement", "sill", "lintel", "glass_pane"]),
-    ("arch_curve", &["arch", "vault", "dome", "curve", "pointed", "round", "oval", "circular", "拱", "尖拱", "圆拱", "拱门", "拱窗", "拱券", "穹顶", "圆洞", "弧", "曲", "keystone", "拱心石"]),
-    ("roof_eave", &["roof", "eave", "gable", "pediment", "finial", "spire", "dougong", "pagoda", "屋顶", "屋檐", "挑檐", "山花", "屋脊", "脊饰", "宝顶", "塔尖", "塔刹", "斗拱", "雀替", "雨棚", "茅草", "thatch"]),
-    ("column_pillar", &["column", "pillar", "pilaster", "plinth", "capital", "shaft", "fluted", "corinthian", "doric", "柱", "罗马柱", "立柱", "细柱", "柱础", "柱头", "柱身", "壁柱", "凹槽"]),
-    ("corbel_bracket", &["corbel", "bracket", "console", "cantilever", "strut", "brace", "牛腿", "托架", "托座", "悬臂", "斜撑", "悬挑", "承托", "grindstone"]),
-    ("lighting", &["lamp", "lantern", "light", "chandelier", "sconce", "candle", "brazier", "streetlamp", "lamppost", "glow", "toro", "灯", "路灯", "街灯", "吊灯", "壁灯", "石灯", "石灯笼", "烛台", "蜡烛", "火盆", "提灯", "宫灯", "灯笼", "照明", "光源"]),
-    ("balcony_railing", &["balcony", "railing", "balustrade", "grille", "parapet", "fence", "bars", "grate", "mullion", "阳台", "栏杆", "护栏", "格栅", "铁艺", "铁栏杆", "窗花", "镂空"]),
-    ("plant_flower", &["flower", "flowerbox", "planter", "bonsai", "foliage", "vine", "moss", "leaf", "leaves", "tree", "shrub", "garden", "花", "花箱", "花盆", "盆景", "树池", "绿植", "植被", "藤蔓", "垂藤", "青苔", "苔藓", "杜鹃", "樱花", "园林", "庭院"]),
-    ("chimney_hearth", &["chimney", "fireplace", "hearth", "flue", "stove", "oven", "campfire", "smoke", "mantel", "烟囱", "壁炉", "炉膛", "炉灶", "烤炉", "营火", "烟道", "排烟"]),
-    ("bookshelf_study", &["bookshelf", "book", "library", "study", "desk", "lectern", "shelf", "cabinet", "loom", "drafting", "书架", "书柜", "空书架", "书桌", "书案", "书房", "图书馆", "讲台", "制图", "收纳"]),
-    ("seating_table", &["chair", "sofa", "bench", "stool", "seat", "table", "dining", "counter", "bar", "bed", "canopy", "椅", "餐椅", "沙发", "长椅", "坐垫", "餐桌", "桌子", "茶几", "吧台", "台面", "床", "四柱床"]),
-    ("water_plumbing", &["water", "fountain", "birdbath", "sink", "faucet", "tap", "basin", "cauldron", "well", "gutter", "downspout", "pipe", "shishi", "水", "喷泉", "鸟浴", "水钵", "洗手台", "水龙头", "水池", "井", "古井", "排水", "落水管", "惊鹿"]),
-    ("industrial_mech", &["steampunk", "industrial", "boiler", "valve", "lever", "gear", "cog", "wheel", "pulley", "winch", "cannon", "cart", "console", "breaker", "machine", "蒸汽", "工业", "锅炉", "阀门", "拉杆", "齿轮", "车轮", "滑轮", "绞盘", "手推车", "火炮", "配电", "仪表", "机械"]),
-    ("music_clock_prop", &["piano", "clock", "bell", "jukebox", "alchemy", "brewing", "tavern", "barrel", "market", "stall", "postbox", "bollard", "dock", "钢琴", "落地钟", "摆钟", "钟", "炼金", "酒馆", "酒桶", "市集", "摊位", "邮筒", "系缆桩", "码头"]),
-    ("hidden_face_tex", &["face", "back", "bottom", "side", "exposed", "hidden", "panel", "wainscot", "parquet", "tatami", "woven", "relief", "frieze", "vent", "rivet", "单面", "背面", "底面", "侧面", "露出", "隐藏", "饰板", "护墙", "拼花", "榻榻米", "草席", "浮雕", "回纹", "通风", "铆钉"]),
-    ("door_entry", &["door", "gate", "entry", "portal", "threshold", "archway", "门", "大门", "入口", "门廊", "门框", "拱门", "门槛"]),
-    ("wall_facade", &["wall", "facade", "exterior", "trim", "molding", "cladding", "墙", "立面", "外墙", "线脚", "腰线", "层次", "凹凸", "进深", "立体"]),
-    ("interior_room", &["interior", "room", "kitchen", "bath", "bedroom", "living", "hall", "室内", "客厅", "厨房", "卧室", "大厅", "走廊", "家具", "陈设"]),
-    ("street_plaza", &["street", "avenue", "plaza", "square", "alley", "road", "courtyard", "park", "harbor", "街", "街道", "大道", "广场", "小巷", "庭院", "公园", "港口"]),
-    ("fortress_defense", &["castle", "fortress", "tower", "battlement", "embrasure", "arrow", "dungeon", "城", "城堡", "要塞", "城墙", "塔楼", "防御", "地牢", "城门"]),
-
+    (
+        "window",
+        &[
+            "window",
+            "win",
+            "窗",
+            "大窗",
+            "小窗",
+            "采光",
+            "窗框",
+            "窗棂",
+            "窗台",
+            "窗檐",
+            "窗楣",
+            "飘窗",
+            "老虎窗",
+            "落地窗",
+            "玫瑰窗",
+            "箭垛",
+            "漏窗",
+            "月洞",
+            "百叶",
+            "shutter",
+            "mullion",
+            "lancet",
+            "bay",
+            "dormer",
+            "rose",
+            "casement",
+            "sill",
+            "lintel",
+            "glass_pane",
+        ],
+    ),
+    (
+        "arch_curve",
+        &[
+            "arch",
+            "vault",
+            "dome",
+            "curve",
+            "pointed",
+            "round",
+            "oval",
+            "circular",
+            "拱",
+            "尖拱",
+            "圆拱",
+            "拱门",
+            "拱窗",
+            "拱券",
+            "穹顶",
+            "圆洞",
+            "弧",
+            "曲",
+            "keystone",
+            "拱心石",
+        ],
+    ),
+    (
+        "roof_eave",
+        &[
+            "roof", "eave", "gable", "pediment", "finial", "spire", "dougong", "pagoda", "屋顶",
+            "屋檐", "挑檐", "山花", "屋脊", "脊饰", "宝顶", "塔尖", "塔刹", "斗拱", "雀替", "雨棚",
+            "茅草", "thatch",
+        ],
+    ),
+    (
+        "column_pillar",
+        &[
+            "column",
+            "pillar",
+            "pilaster",
+            "plinth",
+            "capital",
+            "shaft",
+            "fluted",
+            "corinthian",
+            "doric",
+            "柱",
+            "罗马柱",
+            "立柱",
+            "细柱",
+            "柱础",
+            "柱头",
+            "柱身",
+            "壁柱",
+            "凹槽",
+        ],
+    ),
+    (
+        "corbel_bracket",
+        &[
+            "corbel",
+            "bracket",
+            "console",
+            "cantilever",
+            "strut",
+            "brace",
+            "牛腿",
+            "托架",
+            "托座",
+            "悬臂",
+            "斜撑",
+            "悬挑",
+            "承托",
+            "grindstone",
+        ],
+    ),
+    (
+        "lighting",
+        &[
+            "lamp",
+            "lantern",
+            "light",
+            "chandelier",
+            "sconce",
+            "candle",
+            "brazier",
+            "streetlamp",
+            "lamppost",
+            "glow",
+            "toro",
+            "灯",
+            "路灯",
+            "街灯",
+            "吊灯",
+            "壁灯",
+            "石灯",
+            "石灯笼",
+            "烛台",
+            "蜡烛",
+            "火盆",
+            "提灯",
+            "宫灯",
+            "灯笼",
+            "照明",
+            "光源",
+        ],
+    ),
+    (
+        "balcony_railing",
+        &[
+            "balcony",
+            "railing",
+            "balustrade",
+            "grille",
+            "parapet",
+            "fence",
+            "bars",
+            "grate",
+            "mullion",
+            "阳台",
+            "栏杆",
+            "护栏",
+            "格栅",
+            "铁艺",
+            "铁栏杆",
+            "窗花",
+            "镂空",
+        ],
+    ),
+    (
+        "plant_flower",
+        &[
+            "flower",
+            "flowerbox",
+            "planter",
+            "bonsai",
+            "foliage",
+            "vine",
+            "moss",
+            "leaf",
+            "leaves",
+            "tree",
+            "shrub",
+            "garden",
+            "花",
+            "花箱",
+            "花盆",
+            "盆景",
+            "树池",
+            "绿植",
+            "植被",
+            "藤蔓",
+            "垂藤",
+            "青苔",
+            "苔藓",
+            "杜鹃",
+            "樱花",
+            "园林",
+            "庭院",
+        ],
+    ),
+    (
+        "chimney_hearth",
+        &[
+            "chimney",
+            "fireplace",
+            "hearth",
+            "flue",
+            "stove",
+            "oven",
+            "campfire",
+            "smoke",
+            "mantel",
+            "烟囱",
+            "壁炉",
+            "炉膛",
+            "炉灶",
+            "烤炉",
+            "营火",
+            "烟道",
+            "排烟",
+        ],
+    ),
+    (
+        "bookshelf_study",
+        &[
+            "bookshelf",
+            "book",
+            "library",
+            "study",
+            "desk",
+            "lectern",
+            "shelf",
+            "cabinet",
+            "loom",
+            "drafting",
+            "书架",
+            "书柜",
+            "空书架",
+            "书桌",
+            "书案",
+            "书房",
+            "图书馆",
+            "讲台",
+            "制图",
+            "收纳",
+        ],
+    ),
+    (
+        "seating_table",
+        &[
+            "chair",
+            "sofa",
+            "bench",
+            "stool",
+            "seat",
+            "table",
+            "dining",
+            "counter",
+            "bar",
+            "bed",
+            "canopy",
+            "椅",
+            "餐椅",
+            "沙发",
+            "长椅",
+            "坐垫",
+            "餐桌",
+            "桌子",
+            "茶几",
+            "吧台",
+            "台面",
+            "床",
+            "四柱床",
+        ],
+    ),
+    (
+        "water_plumbing",
+        &[
+            "water",
+            "fountain",
+            "birdbath",
+            "sink",
+            "faucet",
+            "tap",
+            "basin",
+            "cauldron",
+            "well",
+            "gutter",
+            "downspout",
+            "pipe",
+            "shishi",
+            "水",
+            "喷泉",
+            "鸟浴",
+            "水钵",
+            "洗手台",
+            "水龙头",
+            "水池",
+            "井",
+            "古井",
+            "排水",
+            "落水管",
+            "惊鹿",
+        ],
+    ),
+    (
+        "industrial_mech",
+        &[
+            "steampunk",
+            "industrial",
+            "boiler",
+            "valve",
+            "lever",
+            "gear",
+            "cog",
+            "wheel",
+            "pulley",
+            "winch",
+            "cannon",
+            "cart",
+            "console",
+            "breaker",
+            "machine",
+            "蒸汽",
+            "工业",
+            "锅炉",
+            "阀门",
+            "拉杆",
+            "齿轮",
+            "车轮",
+            "滑轮",
+            "绞盘",
+            "手推车",
+            "火炮",
+            "配电",
+            "仪表",
+            "机械",
+        ],
+    ),
+    (
+        "music_clock_prop",
+        &[
+            "piano",
+            "clock",
+            "bell",
+            "jukebox",
+            "alchemy",
+            "brewing",
+            "tavern",
+            "barrel",
+            "market",
+            "stall",
+            "postbox",
+            "bollard",
+            "dock",
+            "钢琴",
+            "落地钟",
+            "摆钟",
+            "钟",
+            "炼金",
+            "酒馆",
+            "酒桶",
+            "市集",
+            "摊位",
+            "邮筒",
+            "系缆桩",
+            "码头",
+        ],
+    ),
+    (
+        "hidden_face_tex",
+        &[
+            "face",
+            "back",
+            "bottom",
+            "side",
+            "exposed",
+            "hidden",
+            "panel",
+            "wainscot",
+            "parquet",
+            "tatami",
+            "woven",
+            "relief",
+            "frieze",
+            "vent",
+            "rivet",
+            "单面",
+            "背面",
+            "底面",
+            "侧面",
+            "露出",
+            "隐藏",
+            "饰板",
+            "护墙",
+            "拼花",
+            "榻榻米",
+            "草席",
+            "浮雕",
+            "回纹",
+            "通风",
+            "铆钉",
+        ],
+    ),
+    (
+        "door_entry",
+        &[
+            "door",
+            "gate",
+            "entry",
+            "portal",
+            "threshold",
+            "archway",
+            "门",
+            "大门",
+            "入口",
+            "门廊",
+            "门框",
+            "拱门",
+            "门槛",
+        ],
+    ),
+    (
+        "wall_facade",
+        &[
+            "wall", "facade", "exterior", "trim", "molding", "cladding", "墙", "立面", "外墙",
+            "线脚", "腰线", "层次", "凹凸", "进深", "立体",
+        ],
+    ),
+    (
+        "interior_room",
+        &[
+            "interior", "room", "kitchen", "bath", "bedroom", "living", "hall", "室内", "客厅",
+            "厨房", "卧室", "大厅", "走廊", "家具", "陈设",
+        ],
+    ),
+    (
+        "street_plaza",
+        &[
+            "street",
+            "avenue",
+            "plaza",
+            "square",
+            "alley",
+            "road",
+            "courtyard",
+            "park",
+            "harbor",
+            "街",
+            "街道",
+            "大道",
+            "广场",
+            "小巷",
+            "庭院",
+            "公园",
+            "港口",
+        ],
+    ),
+    (
+        "fortress_defense",
+        &[
+            "castle",
+            "fortress",
+            "tower",
+            "battlement",
+            "embrasure",
+            "arrow",
+            "dungeon",
+            "城",
+            "城堡",
+            "要塞",
+            "城墙",
+            "塔楼",
+            "防御",
+            "地牢",
+            "城门",
+        ],
+    ),
     // 20..34: Architectural Styles
-    ("style_medieval", &["medieval", "tudor", "european", "village", "中世纪", "欧式", "都铎", "村庄", "复古"]),
-    ("style_gothic", &["gothic", "cathedral", "pointed", "dark_gothic", "哥特", "大教堂", "尖拱", "暗黑"]),
-    ("style_baroque", &["baroque", "rococo", "opera", "palace", "french", "luxury", "ornate", "巴洛克", "洛可可", "歌剧院", "法式", "宫廷", "华丽", "豪宅"]),
-    ("style_neoclassical", &["neoclassical", "classical", "roman", "greek", "temple", "monumental", "新古典", "古典", "罗马", "神殿", "纪念碑"]),
-    ("style_victorian", &["victorian", "manor", "london", "维多利亚", "庄园", "英式"]),
-    ("style_chinese", &["chinese", "imperial", "tang", "song", "ming", "mingqing", "中式", "古建", "宫殿", "园林", "苏州", "飞檐", "红墙"]),
-    ("style_japanese", &["japanese", "east_asian", "zen", "shoji", "wafu", "日式", "和风", "东亚", "枯山水", "障子", "茶室"]),
-    ("style_modern", &["modern", "minimalist", "contemporary", "brutalist", "panoramic", "现代", "极简", "当代", "全景", "落地"]),
-    ("style_steampunk", &["steampunk", "industrial", "factory", "brass", "蒸汽朋克", "维多利亚工业", "工厂"]),
-    ("style_cyberpunk", &["cyberpunk", "scifi", "futuristic", "neon", "tech", "赛博", "科幻", "霓虹", "未来"]),
-    ("style_cottage", &["cottage", "rustic", "cozy", "farm", "cabin", "country", "农舍", "乡村", "小屋", "木屋", "田园"]),
-    ("style_fantasy", &["fantasy", "magic", "elf", "elven", "wizard", "relic", "奇幻", "魔法", "精灵", "秘术", "巫师"]),
-    ("style_nautical", &["nautical", "harbor", "ship", "pier", "dock", "pirate", "port", "航海", "帆船", "码头", "海港"]),
-    ("style_desert", &["desert", "byzantine", "arabic", "islamic", "sandstone", "荒漠", "拜占庭", "丝路", "沙漠"]),
-    ("style_tavern", &["tavern", "inn", "pub", "shop", "market", "酒馆", "客栈", "商铺", "集市"]),
-
+    (
+        "style_medieval",
+        &[
+            "medieval",
+            "tudor",
+            "european",
+            "village",
+            "中世纪",
+            "欧式",
+            "都铎",
+            "村庄",
+            "复古",
+        ],
+    ),
+    (
+        "style_gothic",
+        &[
+            "gothic",
+            "cathedral",
+            "pointed",
+            "dark_gothic",
+            "哥特",
+            "大教堂",
+            "尖拱",
+            "暗黑",
+        ],
+    ),
+    (
+        "style_baroque",
+        &[
+            "baroque",
+            "rococo",
+            "opera",
+            "palace",
+            "french",
+            "luxury",
+            "ornate",
+            "巴洛克",
+            "洛可可",
+            "歌剧院",
+            "法式",
+            "宫廷",
+            "华丽",
+            "豪宅",
+        ],
+    ),
+    (
+        "style_neoclassical",
+        &[
+            "neoclassical",
+            "classical",
+            "roman",
+            "greek",
+            "temple",
+            "monumental",
+            "新古典",
+            "古典",
+            "罗马",
+            "神殿",
+            "纪念碑",
+        ],
+    ),
+    (
+        "style_victorian",
+        &["victorian", "manor", "london", "维多利亚", "庄园", "英式"],
+    ),
+    (
+        "style_chinese",
+        &[
+            "chinese", "imperial", "tang", "song", "ming", "mingqing", "中式", "古建", "宫殿",
+            "园林", "苏州", "飞檐", "红墙",
+        ],
+    ),
+    (
+        "style_japanese",
+        &[
+            "japanese",
+            "east_asian",
+            "zen",
+            "shoji",
+            "wafu",
+            "日式",
+            "和风",
+            "东亚",
+            "枯山水",
+            "障子",
+            "茶室",
+        ],
+    ),
+    (
+        "style_modern",
+        &[
+            "modern",
+            "minimalist",
+            "contemporary",
+            "brutalist",
+            "panoramic",
+            "现代",
+            "极简",
+            "当代",
+            "全景",
+            "落地",
+        ],
+    ),
+    (
+        "style_steampunk",
+        &[
+            "steampunk",
+            "industrial",
+            "factory",
+            "brass",
+            "蒸汽朋克",
+            "维多利亚工业",
+            "工厂",
+        ],
+    ),
+    (
+        "style_cyberpunk",
+        &[
+            "cyberpunk",
+            "scifi",
+            "futuristic",
+            "neon",
+            "tech",
+            "赛博",
+            "科幻",
+            "霓虹",
+            "未来",
+        ],
+    ),
+    (
+        "style_cottage",
+        &[
+            "cottage", "rustic", "cozy", "farm", "cabin", "country", "农舍", "乡村", "小屋",
+            "木屋", "田园",
+        ],
+    ),
+    (
+        "style_fantasy",
+        &[
+            "fantasy", "magic", "elf", "elven", "wizard", "relic", "奇幻", "魔法", "精灵", "秘术",
+            "巫师",
+        ],
+    ),
+    (
+        "style_nautical",
+        &[
+            "nautical", "harbor", "ship", "pier", "dock", "pirate", "port", "航海", "帆船", "码头",
+            "海港",
+        ],
+    ),
+    (
+        "style_desert",
+        &[
+            "desert",
+            "byzantine",
+            "arabic",
+            "islamic",
+            "sandstone",
+            "荒漠",
+            "拜占庭",
+            "丝路",
+            "沙漠",
+        ],
+    ),
+    (
+        "style_tavern",
+        &[
+            "tavern", "inn", "pub", "shop", "market", "酒馆", "客栈", "商铺", "集市",
+        ],
+    ),
     // 35..46: Scale & Proportion Axes (Directly implements Scale-Relativity!)
-    ("scale_micro", &["micro", "small", "tiny", "mini", "compact", "narrow", "1x1", "1x2", "小", "小窗", "微型", "迷你", "紧凑", "窄", "极简", "单格", "精致"]),
-    ("scale_standard", &["standard", "medium", "mid", "regular", "normal", "标准", "中型", "常规", "多层", "住宅"]),
-    ("scale_grand", &["grand", "large", "big", "giant", "monumental", "cathedral", "palace", "tall", "大", "大窗", "宏大", "巨型", "大型", "殿堂", "大气", "通透", "双层", "落地"]),
-    ("prop_tall_slender", &["tall", "thin", "slender", "narrow", "vertical", "rod", "post", "pole", "chain", "spire", "高", "瘦", "细", "细长", "窄", "竖", "杆", "链"]),
-    ("prop_wide_broad", &["wide", "broad", "horizontal", "long", "panoramic", "triple", "宽", "阔", "横", "长", "连排", "全景"]),
-    ("prop_recessed_3d", &["recessed", "depth", "layered", "stepped", "protruding", "3d", "relief", "凹", "凸", "进深", "分层", "立体", "错层", "内退", "外扩"]),
-    ("prop_hanging", &["hanging", "pendant", "suspended", "ceiling", "chandelier", "悬", "挂", "吊", "垂", "顶挂"]),
-    ("prop_wall_mounted", &["wall", "sconce", "mounted", "bracket", "贴墙", "壁挂", "墙挂", "附墙"]),
-    ("prop_hollow_open", &["hollow", "open", "transparent", "cutout", "lattice", "grid", "镂空", "透明", "通透", "空心", "网格", "格栅"]),
-    ("prop_heavy_base", &["heavy", "pedestal", "base", "plinth", "anvil", "foundation", "厚重", "基座", "底座", "收腰", "稳重"]),
-    ("prop_symmetry", &["double", "twin", "symmetrical", "pair", "cross", "对称", "双臂", "双层", "十字", "成对"]),
-    ("prop_curved_octagonal", &["octagonal", "hex", "circle", "ring", "wheel", "八角", "圆", "环形", "轮"]),
-
+    (
+        "scale_micro",
+        &[
+            "micro", "small", "tiny", "mini", "compact", "narrow", "1x1", "1x2", "小", "小窗",
+            "微型", "迷你", "紧凑", "窄", "极简", "单格", "精致",
+        ],
+    ),
+    (
+        "scale_standard",
+        &[
+            "standard", "medium", "mid", "regular", "normal", "标准", "中型", "常规", "多层",
+            "住宅",
+        ],
+    ),
+    (
+        "scale_grand",
+        &[
+            "grand",
+            "large",
+            "big",
+            "giant",
+            "monumental",
+            "cathedral",
+            "palace",
+            "tall",
+            "大",
+            "大窗",
+            "宏大",
+            "巨型",
+            "大型",
+            "殿堂",
+            "大气",
+            "通透",
+            "双层",
+            "落地",
+        ],
+    ),
+    (
+        "prop_tall_slender",
+        &[
+            "tall", "thin", "slender", "narrow", "vertical", "rod", "post", "pole", "chain",
+            "spire", "高", "瘦", "细", "细长", "窄", "竖", "杆", "链",
+        ],
+    ),
+    (
+        "prop_wide_broad",
+        &[
+            "wide",
+            "broad",
+            "horizontal",
+            "long",
+            "panoramic",
+            "triple",
+            "宽",
+            "阔",
+            "横",
+            "长",
+            "连排",
+            "全景",
+        ],
+    ),
+    (
+        "prop_recessed_3d",
+        &[
+            "recessed",
+            "depth",
+            "layered",
+            "stepped",
+            "protruding",
+            "3d",
+            "relief",
+            "凹",
+            "凸",
+            "进深",
+            "分层",
+            "立体",
+            "错层",
+            "内退",
+            "外扩",
+        ],
+    ),
+    (
+        "prop_hanging",
+        &[
+            "hanging",
+            "pendant",
+            "suspended",
+            "ceiling",
+            "chandelier",
+            "悬",
+            "挂",
+            "吊",
+            "垂",
+            "顶挂",
+        ],
+    ),
+    (
+        "prop_wall_mounted",
+        &[
+            "wall", "sconce", "mounted", "bracket", "贴墙", "壁挂", "墙挂", "附墙",
+        ],
+    ),
+    (
+        "prop_hollow_open",
+        &[
+            "hollow",
+            "open",
+            "transparent",
+            "cutout",
+            "lattice",
+            "grid",
+            "镂空",
+            "透明",
+            "通透",
+            "空心",
+            "网格",
+            "格栅",
+        ],
+    ),
+    (
+        "prop_heavy_base",
+        &[
+            "heavy",
+            "pedestal",
+            "base",
+            "plinth",
+            "anvil",
+            "foundation",
+            "厚重",
+            "基座",
+            "底座",
+            "收腰",
+            "稳重",
+        ],
+    ),
+    (
+        "prop_symmetry",
+        &[
+            "double",
+            "twin",
+            "symmetrical",
+            "pair",
+            "cross",
+            "对称",
+            "双臂",
+            "双层",
+            "十字",
+            "成对",
+        ],
+    ),
+    (
+        "prop_curved_octagonal",
+        &[
+            "octagonal",
+            "hex",
+            "circle",
+            "ring",
+            "wheel",
+            "八角",
+            "圆",
+            "环形",
+            "轮",
+        ],
+    ),
     // 47..63: Material & Color Axes
-    ("mat_wood_light", &["birch", "pale_oak", "oak", "bamboo", "light_wood", "白桦", "橡木", "浅木", "竹", "原木"]),
-    ("mat_wood_dark", &["spruce", "dark_oak", "walnut", "mahogany", "timber", "云杉", "深色橡木", "深木", "红木", "实木", "木构", "木"]),
-    ("mat_stone_light", &["stone", "stone_brick", "andesite", "diorite", "cobblestone", "tuff", "石", "石砖", "圆石", "安山岩", "凝灰岩", "青石", "灰石"]),
-    ("mat_stone_dark", &["deepslate", "blackstone", "basalt", "obsidian", "slate", "dark_stone", "深板岩", "黑石", "玄武岩", "黑曜石", "深灰", "炭黑", "暗石"]),
-    ("mat_white_marble", &["quartz", "smooth_quartz", "marble", "calcite", "white", "ivory", "石英", "大理石", "纯白", "象牙白", "白墙", "白"]),
-    ("mat_brick_terracotta", &["brick", "terracotta", "red", "crimson", "mud_brick", "clay", "砖", "红砖", "陶瓦", "红陶", "赤红", "红"]),
-    ("mat_sandstone_warm", &["sandstone", "yellow", "warm", "beige", "ochre", "amber", "砂岩", "暖黄", "米白", "琥珀", "暖色", "暖光"]),
-    ("mat_copper_orange", &["copper", "raw_copper", "exposed_copper", "rust", "orange", "铜", "原铜", "红铜", "锈橙"]),
-    ("mat_copper_oxidized", &["oxidized", "weathered", "verdigris", "teal", "cyan", "prismarine", "warped", "氧化铜", "青铜", "铜绿", "青绿", "青蓝"]),
-    ("mat_iron_steel", &["iron", "steel", "metal", "cast_iron", "wrought_iron", "anvil", "chain", "铁", "锻铁", "铸铁", "钢铁", "金属", "黑铁"]),
-    ("mat_gold_brass", &["gold", "brass", "gilded", "bell", "金", "黄金", "黄铜", "镀金", "金色"]),
-    ("mat_glass_stained", &["glass", "stained", "pane", "crystal", "amethyst", "frosted", "玻璃", "彩玻", "彩绘玻璃", "磨砂", "水晶"]),
-    ("mat_foliage_green", &["green", "moss", "leaves", "azalea", "emerald", "kelp", "绿", "翠绿", "深绿", "叶", "草"]),
-    ("mat_fabric_wool", &["wool", "carpet", "banner", "cloth", "velvet", "cushion", "羊毛", "地毯", "绒面", "桌布", "布艺", "帷幔"]),
-    ("mat_glow_warm", &["warm_glow", "lantern", "campfire", "candle", "ochre_froglight", "shroomlight", "暖光", "烛光", "炉火", "黄光"]),
-    ("mat_glow_cool", &["cool_glow", "soul_lantern", "soul_campfire", "sea_lantern", "end_rod", "neon", "冷光", "蓝光", "幽蓝", "白光"]),
-    ("mat_carved_ornate", &["chiseled", "lodestone", "decorated", "carved", "engraved", "雕纹", "浮雕", "雕花", "精致", "纹章"]),
-
+    (
+        "mat_wood_light",
+        &[
+            "birch",
+            "pale_oak",
+            "oak",
+            "bamboo",
+            "light_wood",
+            "白桦",
+            "橡木",
+            "浅木",
+            "竹",
+            "原木",
+        ],
+    ),
+    (
+        "mat_wood_dark",
+        &[
+            "spruce",
+            "dark_oak",
+            "walnut",
+            "mahogany",
+            "timber",
+            "云杉",
+            "深色橡木",
+            "深木",
+            "红木",
+            "实木",
+            "木构",
+            "木",
+        ],
+    ),
+    (
+        "mat_stone_light",
+        &[
+            "stone",
+            "stone_brick",
+            "andesite",
+            "diorite",
+            "cobblestone",
+            "tuff",
+            "石",
+            "石砖",
+            "圆石",
+            "安山岩",
+            "凝灰岩",
+            "青石",
+            "灰石",
+        ],
+    ),
+    (
+        "mat_stone_dark",
+        &[
+            "deepslate",
+            "blackstone",
+            "basalt",
+            "obsidian",
+            "slate",
+            "dark_stone",
+            "深板岩",
+            "黑石",
+            "玄武岩",
+            "黑曜石",
+            "深灰",
+            "炭黑",
+            "暗石",
+        ],
+    ),
+    (
+        "mat_white_marble",
+        &[
+            "quartz",
+            "smooth_quartz",
+            "marble",
+            "calcite",
+            "white",
+            "ivory",
+            "石英",
+            "大理石",
+            "纯白",
+            "象牙白",
+            "白墙",
+            "白",
+        ],
+    ),
+    (
+        "mat_brick_terracotta",
+        &[
+            "brick",
+            "terracotta",
+            "red",
+            "crimson",
+            "mud_brick",
+            "clay",
+            "砖",
+            "红砖",
+            "陶瓦",
+            "红陶",
+            "赤红",
+            "红",
+        ],
+    ),
+    (
+        "mat_sandstone_warm",
+        &[
+            "sandstone",
+            "yellow",
+            "warm",
+            "beige",
+            "ochre",
+            "amber",
+            "砂岩",
+            "暖黄",
+            "米白",
+            "琥珀",
+            "暖色",
+            "暖光",
+        ],
+    ),
+    (
+        "mat_copper_orange",
+        &[
+            "copper",
+            "raw_copper",
+            "exposed_copper",
+            "rust",
+            "orange",
+            "铜",
+            "原铜",
+            "红铜",
+            "锈橙",
+        ],
+    ),
+    (
+        "mat_copper_oxidized",
+        &[
+            "oxidized",
+            "weathered",
+            "verdigris",
+            "teal",
+            "cyan",
+            "prismarine",
+            "warped",
+            "氧化铜",
+            "青铜",
+            "铜绿",
+            "青绿",
+            "青蓝",
+        ],
+    ),
+    (
+        "mat_iron_steel",
+        &[
+            "iron",
+            "steel",
+            "metal",
+            "cast_iron",
+            "wrought_iron",
+            "anvil",
+            "chain",
+            "铁",
+            "锻铁",
+            "铸铁",
+            "钢铁",
+            "金属",
+            "黑铁",
+        ],
+    ),
+    (
+        "mat_gold_brass",
+        &[
+            "gold", "brass", "gilded", "bell", "金", "黄金", "黄铜", "镀金", "金色",
+        ],
+    ),
+    (
+        "mat_glass_stained",
+        &[
+            "glass",
+            "stained",
+            "pane",
+            "crystal",
+            "amethyst",
+            "frosted",
+            "玻璃",
+            "彩玻",
+            "彩绘玻璃",
+            "磨砂",
+            "水晶",
+        ],
+    ),
+    (
+        "mat_foliage_green",
+        &[
+            "green", "moss", "leaves", "azalea", "emerald", "kelp", "绿", "翠绿", "深绿", "叶",
+            "草",
+        ],
+    ),
+    (
+        "mat_fabric_wool",
+        &[
+            "wool", "carpet", "banner", "cloth", "velvet", "cushion", "羊毛", "地毯", "绒面",
+            "桌布", "布艺", "帷幔",
+        ],
+    ),
+    (
+        "mat_glow_warm",
+        &[
+            "warm_glow",
+            "lantern",
+            "campfire",
+            "candle",
+            "ochre_froglight",
+            "shroomlight",
+            "暖光",
+            "烛光",
+            "炉火",
+            "黄光",
+        ],
+    ),
+    (
+        "mat_glow_cool",
+        &[
+            "cool_glow",
+            "soul_lantern",
+            "soul_campfire",
+            "sea_lantern",
+            "end_rod",
+            "neon",
+            "冷光",
+            "蓝光",
+            "幽蓝",
+            "白光",
+        ],
+    ),
+    (
+        "mat_carved_ornate",
+        &[
+            "chiseled",
+            "lodestone",
+            "decorated",
+            "carved",
+            "engraved",
+            "雕纹",
+            "浮雕",
+            "雕花",
+            "精致",
+            "纹章",
+        ],
+    ),
     // 64..95: v1.0.8 Expanded Civilizational, Roof, Modern, Cyberpunk, Fantasy, Agriculture, Terrain, Transport, Envelope & Mount Axes
-    ("east_asian_paifang_torii", &["paifang", "torii", "screen_wall", "guardian_lion", "chozuya", "machiya", "noren", "shoji", "moon_gate", "meirenkao", "engawa", "onsen", "牌坊", "鸟居", "影壁", "照壁", "石狮", "手水舍", "町屋", "暖帘", "月洞门", "美人靠", "缘侧", "温泉"]),
-    ("roof_dormer_corner_eave", &["dormer", "ridge_beast", "chiwen", "xuanyu", "bargeboard", "flying_eave", "corner_eave", "onion_dome", "pagoda_finial", "老虎窗", "脊兽", "鸱吻", "悬鱼", "飞檐", "翘角", "转角檐", "洋葱穹顶", "相轮"]),
-    ("desert_oasis_bazaar", &["mashrabiya", "horseshoe", "iwan", "bazaar", "caravan", "oasis", "palm", "persian", "chahar", "花砖窗", "马蹄拱", "伊万", "巴扎", "商队", "绿洲", "棕榈", "波斯"]),
-    ("modern_civic_street", &["bus_stop", "traffic_light", "phone_booth", "hydrant", "trashbin", "parasol", "escalator", "poolside", "curtain_wall", "公交站", "红绿灯", "电话亭", "消防栓", "垃圾桶", "遮阳伞", "扶梯", "泳池", "玻璃幕墙"]),
-    ("modern_rooftop_hvac", &["hvac", "condenser", "solar", "cooling_tower", "brise_soleil", "louver", "canopy", "空调", "外机", "太阳能", "光伏", "冷却塔", "遮阳百叶", "悬挑雨棚"]),
-    ("cyber_neon_holo", &["neon", "hologram", "holo", "billboard", "marquee", "blade_sign", "ad_pylon", "scanner_gate", "霓虹", "全息", "广告塔", "灯牌", "刀旗", "扫描闸门"]),
-    ("cyber_vents_reactor", &["exhaust", "turbine", "cable_tray", "conduit", "server_rack", "airlock", "reactor", "mech_arm", "排风扇", "涡轮", "电缆桥架", "管道簇", "服务器", "气闸", "反应堆", "机械臂"]),
-    ("fantasy_arcane_elven", &["elven", "moon_tree", "orrery", "rune", "summoning", "crystal_vein", "giant_mushroom", "mystic_spring", "精灵", "月树", "占星仪", "法阵", "符文", "水晶簇", "巨型蘑菇", "秘境泉"]),
-    ("agriculture_mill_farm", &["windmill", "waterwheel", "millstone", "flume", "apiary", "beehive", "winery", "stable", "greenhouse", "风车", "水车", "磨盘", "渡槽", "养蜂", "蜂箱", "酒窖", "马厩", "温室"]),
-    ("siege_fortress_heavy", &["drawbridge", "belfry", "ballista", "trebuchet", "blast_furnace", "headframe", "gantry_crane", "gear_wheel", "吊桥", "钟楼", "床弩", "攻城弩", "投石机", "高炉", "提升架", "龙门吊", "齿轮组"]),
-    ("terrain_cliff_retaining", &["cliff", "stilt", "viaduct", "retaining_wall", "weep_hole", "culvert", "terraced_steps", "悬崖", "断崖", "吊脚", "高架桥", "挡土墙", "排水孔", "涵洞", "护坡石阶"]),
-    ("terrain_water_bridge", &["stepping_stone", "waterfall", "cascade", "footbridge", "suspension_bridge", "rockery", "karesansui", "tsukubai", "踏步石", "汀步", "瀑布", "跌水", "拱桥", "吊桥", "假山", "太湖石", "枯山水", "蹲踞"]),
-    ("transport_carriage_road", &["wheelbarrow", "handcart", "carriage", "wagon", "hatchback", "car", "truck", "locomotive", "minecart", "独轮车", "马车", "蓬车", "小汽车", "货车", "蒸汽机车", "火车", "矿车"]),
-    ("transport_ship_airship", &["anchor", "rowboat", "container", "tallship", "mast", "crowsnest", "airship", "gondola", "shuttle", "hoverpad", "船锚", "划艇", "集装箱", "主桅", "帆船", "飞艇", "吊舱", "穿梭机", "停机坪"]),
-    ("interior_royal_sacred", &["altar", "pipe_organ", "throne", "sacred", "ceremonial", "canopy_throne", "祭坛", "圣坛", "管风琴", "王座", "宝座", "华盖", "礼拜堂"]),
-    ("interior_shop_craft", &["vitrine", "jewelry", "bakery", "tailor", "mirror", "apothecary", "shelving", "carpenter", "distillation", "enchanting", "展柜", "珠宝", "面包", "裁缝", "试衣镜", "药铺", "百宝柜", "木匠", "蒸馏", "附魔"]),
-    ("interior_bedroom_stairs", &["bunk_bed", "platform_bed", "wardrobe", "vanity", "salon", "attic", "ladder_shaft", "landing_stair", "mezzanine", "spiral_stair", "双层床", "双人床", "衣柜", "梳妆台", "客厅", "阁楼", "楼梯", "旋转楼梯", "回廊"]),
-    ("monuments_ruins_viking", &["ruin", "broken_column", "shattered_arch", "viking", "nordic", "dragon_prow", "obelisk", "memorial", "废墟", "断柱", "残垣", "残拱", "维京", "北欧", "龙首", "方尖碑", "纪念碑"]),
-    ("role_wall_cladding", &["wall_cladding", "cladding", "masonry", "brickwork", "plaster", "墙体主材", "外墙主材", "砌筑"]),
-    ("role_roof_tile", &["roof_tile", "shingle", "roofing", "slate_tile", "屋面瓦材", "坡顶瓦", "瓦材"]),
-    ("role_floor_paving", &["floor_paving", "paving", "flooring", "decking", "地面铺装", "广场砖", "铺地"]),
-    ("role_window_glazing", &["window_glazing", "glazing", "skylight", "curtain_glass", "采光玻璃", "透光面"]),
-    ("mount_floor", &["mount_floor", "freestanding", "落地", "地基放置"]),
-    ("mount_wall", &["mount_wall", "wall_mounted", "cantilevered", "贴墙", "挂墙", "墙挂"]),
-    ("mount_ceiling", &["mount_ceiling", "suspended", "overhead", "吊装", "顶挂", "悬吊"]),
-    ("safety_gravity_free", &["gravity_free", "no_gravity", "survival_safe", "无重力", "防塌方"]),
-    ("color_blue_indigo", &["blue", "indigo", "lapis", "navy", "cobalt", "深蓝", "靛蓝", "蓝釉"]),
-    ("color_purple_magenta", &["purple", "magenta", "amethyst", "violet", "紫", "洋红", "紫晶"]),
-    ("color_red_pink", &["red", "crimson", "cherry", "pink", "rose", "vermilion", "朱红", "樱粉", "绯红"]),
-    ("color_yellow_amber", &["yellow", "amber", "honey", "saffron", "明黄", "琥珀", "金黄"]),
-    ("mc_copper_age", &["copper_lantern", "copper_golem", "copper_chest", "copper_grate", "copper_bulb", "铜灯笼", "铜傀儡", "铜箱"]),
-    ("mc_pale_and_shelf", &["pale_oak", "creaking_heart", "resin_brick", "shelf", "firefly_bush", "leaf_litter", "wildflowers", "苍白橡木", "嘎枝之心", "置物架", "萤火虫灌木"]),
+    (
+        "east_asian_paifang_torii",
+        &[
+            "paifang",
+            "torii",
+            "screen_wall",
+            "guardian_lion",
+            "chozuya",
+            "machiya",
+            "noren",
+            "shoji",
+            "moon_gate",
+            "meirenkao",
+            "engawa",
+            "onsen",
+            "牌坊",
+            "鸟居",
+            "影壁",
+            "照壁",
+            "石狮",
+            "手水舍",
+            "町屋",
+            "暖帘",
+            "月洞门",
+            "美人靠",
+            "缘侧",
+            "温泉",
+        ],
+    ),
+    (
+        "roof_dormer_corner_eave",
+        &[
+            "dormer",
+            "ridge_beast",
+            "chiwen",
+            "xuanyu",
+            "bargeboard",
+            "flying_eave",
+            "corner_eave",
+            "onion_dome",
+            "pagoda_finial",
+            "老虎窗",
+            "脊兽",
+            "鸱吻",
+            "悬鱼",
+            "飞檐",
+            "翘角",
+            "转角檐",
+            "洋葱穹顶",
+            "相轮",
+        ],
+    ),
+    (
+        "desert_oasis_bazaar",
+        &[
+            "mashrabiya",
+            "horseshoe",
+            "iwan",
+            "bazaar",
+            "caravan",
+            "oasis",
+            "palm",
+            "persian",
+            "chahar",
+            "花砖窗",
+            "马蹄拱",
+            "伊万",
+            "巴扎",
+            "商队",
+            "绿洲",
+            "棕榈",
+            "波斯",
+        ],
+    ),
+    (
+        "modern_civic_street",
+        &[
+            "bus_stop",
+            "traffic_light",
+            "phone_booth",
+            "hydrant",
+            "trashbin",
+            "parasol",
+            "escalator",
+            "poolside",
+            "curtain_wall",
+            "公交站",
+            "红绿灯",
+            "电话亭",
+            "消防栓",
+            "垃圾桶",
+            "遮阳伞",
+            "扶梯",
+            "泳池",
+            "玻璃幕墙",
+        ],
+    ),
+    (
+        "modern_rooftop_hvac",
+        &[
+            "hvac",
+            "condenser",
+            "solar",
+            "cooling_tower",
+            "brise_soleil",
+            "louver",
+            "canopy",
+            "空调",
+            "外机",
+            "太阳能",
+            "光伏",
+            "冷却塔",
+            "遮阳百叶",
+            "悬挑雨棚",
+        ],
+    ),
+    (
+        "cyber_neon_holo",
+        &[
+            "neon",
+            "hologram",
+            "holo",
+            "billboard",
+            "marquee",
+            "blade_sign",
+            "ad_pylon",
+            "scanner_gate",
+            "霓虹",
+            "全息",
+            "广告塔",
+            "灯牌",
+            "刀旗",
+            "扫描闸门",
+        ],
+    ),
+    (
+        "cyber_vents_reactor",
+        &[
+            "exhaust",
+            "turbine",
+            "cable_tray",
+            "conduit",
+            "server_rack",
+            "airlock",
+            "reactor",
+            "mech_arm",
+            "排风扇",
+            "涡轮",
+            "电缆桥架",
+            "管道簇",
+            "服务器",
+            "气闸",
+            "反应堆",
+            "机械臂",
+        ],
+    ),
+    (
+        "fantasy_arcane_elven",
+        &[
+            "elven",
+            "moon_tree",
+            "orrery",
+            "rune",
+            "summoning",
+            "crystal_vein",
+            "giant_mushroom",
+            "mystic_spring",
+            "精灵",
+            "月树",
+            "占星仪",
+            "法阵",
+            "符文",
+            "水晶簇",
+            "巨型蘑菇",
+            "秘境泉",
+        ],
+    ),
+    (
+        "agriculture_mill_farm",
+        &[
+            "windmill",
+            "waterwheel",
+            "millstone",
+            "flume",
+            "apiary",
+            "beehive",
+            "winery",
+            "stable",
+            "greenhouse",
+            "风车",
+            "水车",
+            "磨盘",
+            "渡槽",
+            "养蜂",
+            "蜂箱",
+            "酒窖",
+            "马厩",
+            "温室",
+        ],
+    ),
+    (
+        "siege_fortress_heavy",
+        &[
+            "drawbridge",
+            "belfry",
+            "ballista",
+            "trebuchet",
+            "blast_furnace",
+            "headframe",
+            "gantry_crane",
+            "gear_wheel",
+            "吊桥",
+            "钟楼",
+            "床弩",
+            "攻城弩",
+            "投石机",
+            "高炉",
+            "提升架",
+            "龙门吊",
+            "齿轮组",
+        ],
+    ),
+    (
+        "terrain_cliff_retaining",
+        &[
+            "cliff",
+            "stilt",
+            "viaduct",
+            "retaining_wall",
+            "weep_hole",
+            "culvert",
+            "terraced_steps",
+            "悬崖",
+            "断崖",
+            "吊脚",
+            "高架桥",
+            "挡土墙",
+            "排水孔",
+            "涵洞",
+            "护坡石阶",
+        ],
+    ),
+    (
+        "terrain_water_bridge",
+        &[
+            "stepping_stone",
+            "waterfall",
+            "cascade",
+            "footbridge",
+            "suspension_bridge",
+            "rockery",
+            "karesansui",
+            "tsukubai",
+            "踏步石",
+            "汀步",
+            "瀑布",
+            "跌水",
+            "拱桥",
+            "吊桥",
+            "假山",
+            "太湖石",
+            "枯山水",
+            "蹲踞",
+        ],
+    ),
+    (
+        "transport_carriage_road",
+        &[
+            "wheelbarrow",
+            "handcart",
+            "carriage",
+            "wagon",
+            "hatchback",
+            "car",
+            "truck",
+            "locomotive",
+            "minecart",
+            "独轮车",
+            "马车",
+            "蓬车",
+            "小汽车",
+            "货车",
+            "蒸汽机车",
+            "火车",
+            "矿车",
+        ],
+    ),
+    (
+        "transport_ship_airship",
+        &[
+            "anchor",
+            "rowboat",
+            "container",
+            "tallship",
+            "mast",
+            "crowsnest",
+            "airship",
+            "gondola",
+            "shuttle",
+            "hoverpad",
+            "船锚",
+            "划艇",
+            "集装箱",
+            "主桅",
+            "帆船",
+            "飞艇",
+            "吊舱",
+            "穿梭机",
+            "停机坪",
+        ],
+    ),
+    (
+        "interior_royal_sacred",
+        &[
+            "altar",
+            "pipe_organ",
+            "throne",
+            "sacred",
+            "ceremonial",
+            "canopy_throne",
+            "祭坛",
+            "圣坛",
+            "管风琴",
+            "王座",
+            "宝座",
+            "华盖",
+            "礼拜堂",
+        ],
+    ),
+    (
+        "interior_shop_craft",
+        &[
+            "vitrine",
+            "jewelry",
+            "bakery",
+            "tailor",
+            "mirror",
+            "apothecary",
+            "shelving",
+            "carpenter",
+            "distillation",
+            "enchanting",
+            "展柜",
+            "珠宝",
+            "面包",
+            "裁缝",
+            "试衣镜",
+            "药铺",
+            "百宝柜",
+            "木匠",
+            "蒸馏",
+            "附魔",
+        ],
+    ),
+    (
+        "interior_bedroom_stairs",
+        &[
+            "bunk_bed",
+            "platform_bed",
+            "wardrobe",
+            "vanity",
+            "salon",
+            "attic",
+            "ladder_shaft",
+            "landing_stair",
+            "mezzanine",
+            "spiral_stair",
+            "双层床",
+            "双人床",
+            "衣柜",
+            "梳妆台",
+            "客厅",
+            "阁楼",
+            "楼梯",
+            "旋转楼梯",
+            "回廊",
+        ],
+    ),
+    (
+        "monuments_ruins_viking",
+        &[
+            "ruin",
+            "broken_column",
+            "shattered_arch",
+            "viking",
+            "nordic",
+            "dragon_prow",
+            "obelisk",
+            "memorial",
+            "废墟",
+            "断柱",
+            "残垣",
+            "残拱",
+            "维京",
+            "北欧",
+            "龙首",
+            "方尖碑",
+            "纪念碑",
+        ],
+    ),
+    (
+        "role_wall_cladding",
+        &[
+            "wall_cladding",
+            "cladding",
+            "masonry",
+            "brickwork",
+            "plaster",
+            "墙体主材",
+            "外墙主材",
+            "砌筑",
+        ],
+    ),
+    (
+        "role_roof_tile",
+        &[
+            "roof_tile",
+            "shingle",
+            "roofing",
+            "slate_tile",
+            "屋面瓦材",
+            "坡顶瓦",
+            "瓦材",
+        ],
+    ),
+    (
+        "role_floor_paving",
+        &[
+            "floor_paving",
+            "paving",
+            "flooring",
+            "decking",
+            "地面铺装",
+            "广场砖",
+            "铺地",
+        ],
+    ),
+    (
+        "role_window_glazing",
+        &[
+            "window_glazing",
+            "glazing",
+            "skylight",
+            "curtain_glass",
+            "采光玻璃",
+            "透光面",
+        ],
+    ),
+    (
+        "mount_floor",
+        &["mount_floor", "freestanding", "落地", "地基放置"],
+    ),
+    (
+        "mount_wall",
+        &[
+            "mount_wall",
+            "wall_mounted",
+            "cantilevered",
+            "贴墙",
+            "挂墙",
+            "墙挂",
+        ],
+    ),
+    (
+        "mount_ceiling",
+        &[
+            "mount_ceiling",
+            "suspended",
+            "overhead",
+            "吊装",
+            "顶挂",
+            "悬吊",
+        ],
+    ),
+    (
+        "safety_gravity_free",
+        &[
+            "gravity_free",
+            "no_gravity",
+            "survival_safe",
+            "无重力",
+            "防塌方",
+        ],
+    ),
+    (
+        "color_blue_indigo",
+        &[
+            "blue", "indigo", "lapis", "navy", "cobalt", "深蓝", "靛蓝", "蓝釉",
+        ],
+    ),
+    (
+        "color_purple_magenta",
+        &[
+            "purple", "magenta", "amethyst", "violet", "紫", "洋红", "紫晶",
+        ],
+    ),
+    (
+        "color_red_pink",
+        &[
+            "red",
+            "crimson",
+            "cherry",
+            "pink",
+            "rose",
+            "vermilion",
+            "朱红",
+            "樱粉",
+            "绯红",
+        ],
+    ),
+    (
+        "color_yellow_amber",
+        &[
+            "yellow", "amber", "honey", "saffron", "明黄", "琥珀", "金黄",
+        ],
+    ),
+    (
+        "mc_copper_age",
+        &[
+            "copper_lantern",
+            "copper_golem",
+            "copper_chest",
+            "copper_grate",
+            "copper_bulb",
+            "铜灯笼",
+            "铜傀儡",
+            "铜箱",
+        ],
+    ),
+    (
+        "mc_pale_and_shelf",
+        &[
+            "pale_oak",
+            "creaking_heart",
+            "resin_brick",
+            "shelf",
+            "firefly_bush",
+            "leaf_litter",
+            "wildflowers",
+            "苍白橡木",
+            "嘎枝之心",
+            "置物架",
+            "萤火虫灌木",
+        ],
+    ),
 ];
 
 const _: () = assert!(CONCEPT_AXES.len() == CONCEPT_DIMS);
@@ -179,9 +1682,10 @@ fn file_mtime_stamp(path: &Path) -> u64 {
     if let Ok(m) = fs::metadata(path) {
         h ^= m.len().rotate_left(13);
         if let Ok(t) = m.modified()
-            && let Ok(d) = t.duration_since(UNIX_EPOCH) {
-                return h ^ d.as_secs().wrapping_mul(0x9e3779b97f4a7c15) ^ (d.subsec_nanos() as u64);
-            }
+            && let Ok(d) = t.duration_since(UNIX_EPOCH)
+        {
+            return h ^ d.as_secs().wrapping_mul(0x9e3779b97f4a7c15) ^ (d.subsec_nanos() as u64);
+        }
     }
     0
 }
@@ -225,7 +1729,10 @@ pub struct PhysicalEmbedHints {
 
 /// Embed any bilingual Chinese/English architectural text (+ optional physical hints) into our
 /// L2-normalized 336-dim hybrid dense semantic vector.
-pub fn embed_text_hybrid(text: &str, phys: Option<&PhysicalEmbedHints>) -> ([f32; TOTAL_DIMS], Vec<String>) {
+pub fn embed_text_hybrid(
+    text: &str,
+    phys: Option<&PhysicalEmbedHints>,
+) -> ([f32; TOTAL_DIMS], Vec<String>) {
     let mut vec = [0.0f32; TOTAL_DIMS];
     let lower = text.to_lowercase();
     let mut matched_concepts: Vec<String> = Vec::new();
@@ -333,14 +1840,31 @@ pub fn embed_text_hybrid(text: &str, phys: Option<&PhysicalEmbedHints>) -> ([f32
     } else {
         // Infer lightweight physical priors by named concepts (immune to concept axis index shifts!)
         let has_c = |name: &str| matched_concepts.iter().any(|c| c == name);
-        if has_c("lighting") || has_c("cyber_neon_holo") { pbuf[8] = 0.8; }
-        if has_c("prop_hollow_open") || has_c("window") || has_c("role_window_glazing") { pbuf[7] = 0.6; pbuf[9] = 0.5; }
-        if has_c("hidden_face_tex") { pbuf[10] = 0.8; }
-        if has_c("scale_micro") { pbuf[11] = 1.0; }
-        if has_c("scale_standard") { pbuf[12] = 1.0; }
-        if has_c("scale_grand") { pbuf[13] = 1.0; }
-        if has_c("prop_tall_slender") { pbuf[6] = 0.7; }
-        if has_c("prop_wide_broad") { pbuf[6] = -0.6; }
+        if has_c("lighting") || has_c("cyber_neon_holo") {
+            pbuf[8] = 0.8;
+        }
+        if has_c("prop_hollow_open") || has_c("window") || has_c("role_window_glazing") {
+            pbuf[7] = 0.6;
+            pbuf[9] = 0.5;
+        }
+        if has_c("hidden_face_tex") {
+            pbuf[10] = 0.8;
+        }
+        if has_c("scale_micro") {
+            pbuf[11] = 1.0;
+        }
+        if has_c("scale_standard") {
+            pbuf[12] = 1.0;
+        }
+        if has_c("scale_grand") {
+            pbuf[13] = 1.0;
+        }
+        if has_c("prop_tall_slender") {
+            pbuf[6] = 0.7;
+        }
+        if has_c("prop_wide_broad") {
+            pbuf[6] = -0.6;
+        }
     }
     l2_normalize(&mut pbuf);
     for i in 0..PHYS_DIMS {
@@ -352,7 +1876,10 @@ pub fn embed_text_hybrid(text: &str, phys: Option<&PhysicalEmbedHints>) -> ([f32
 }
 
 /// Hot-load optional precomputed neural embeddings (`assets/ouranix_embeddings.json` + `library/custom_embeddings.json`).
-pub fn load_external_embeddings(assets_dir: &Path, library_dir: &Path) -> Option<ExternalEmbeddingCache> {
+pub fn load_external_embeddings(
+    assets_dir: &Path,
+    library_dir: &Path,
+) -> Option<ExternalEmbeddingCache> {
     let p1 = assets_dir.join("ouranix_embeddings.json");
     let p2 = library_dir.join("custom_embeddings.json");
     let stamp = file_mtime_stamp(&p1) ^ file_mtime_stamp(&p2).rotate_left(9);
@@ -363,9 +1890,10 @@ pub fn load_external_embeddings(assets_dir: &Path, library_dir: &Path) -> Option
     {
         let g = cell.read();
         if let Some(ref c) = *g
-            && c.stamp == stamp {
-                return Some(c.clone());
-            }
+            && c.stamp == stamp
+        {
+            return Some(c.clone());
+        }
     }
 
     let mut merged: HashMap<String, Vec<f32>> = HashMap::new();
@@ -373,22 +1901,23 @@ pub fn load_external_embeddings(assets_dir: &Path, library_dir: &Path) -> Option
     let mut dim = 0usize;
     for p in [&p1, &p2] {
         if let Ok(raw) = fs::read_to_string(p)
-            && let Ok(parsed) = serde_json::from_str::<ExternalEmbeddingFile>(&raw) {
-                if !parsed.model.is_empty() {
-                    model = parsed.model;
-                }
-                for (k, mut v) in parsed.vectors {
-                    if !v.is_empty() {
-                        if dim == 0 {
-                            dim = v.len();
-                        }
-                        if v.len() == dim {
-                            l2_normalize(&mut v);
-                            merged.insert(k, v);
-                        }
+            && let Ok(parsed) = serde_json::from_str::<ExternalEmbeddingFile>(&raw)
+        {
+            if !parsed.model.is_empty() {
+                model = parsed.model;
+            }
+            for (k, mut v) in parsed.vectors {
+                if !v.is_empty() {
+                    if dim == 0 {
+                        dim = v.len();
+                    }
+                    if v.len() == dim {
+                        l2_normalize(&mut v);
+                        merged.insert(k, v);
                     }
                 }
             }
+        }
     }
     if merged.is_empty() {
         return None;
@@ -440,9 +1969,21 @@ pub fn embed_affordance_entry(e: &AffordanceEntry) -> ([f32; TOTAL_DIMS], Vec<St
         emissive: Some(e.emissive),
         transparent: Some(e.transparent),
         distinct_faces: Some(e.faces.distinct_faces || !e.exposed_face_tips.is_empty()),
-        scale_micro: if e.tree_paths.iter().any(|p| p == "by_scale/micro") { 1.0 } else { 0.0 },
-        scale_standard: if e.tree_paths.iter().any(|p| p == "by_scale/standard") { 1.0 } else { 0.0 },
-        scale_grand: if e.tree_paths.iter().any(|p| p == "by_scale/grand") { 1.0 } else { 0.0 },
+        scale_micro: if e.tree_paths.iter().any(|p| p == "by_scale/micro") {
+            1.0
+        } else {
+            0.0
+        },
+        scale_standard: if e.tree_paths.iter().any(|p| p == "by_scale/standard") {
+            1.0
+        } else {
+            0.0
+        },
+        scale_grand: if e.tree_paths.iter().any(|p| p == "by_scale/grand") {
+            1.0
+        } else {
+            0.0
+        },
     };
     embed_text_hybrid(&doc, Some(&phys))
 }
@@ -476,9 +2017,28 @@ pub fn embed_detail_recipe(r: &MicroDetailRecipe) -> ([f32; TOTAL_DIMS], Vec<Str
         lab: None,
         bbox: Some([r.size[0] as f32, r.size[1] as f32, r.size[2] as f32]),
         hollow_pct: None,
-        emissive: Some(pal_sample.iter().any(|b| b.contains("lantern") || b.contains("candle") || b.contains("campfire") || b.contains("froglight") || b.contains("sea_lantern") || b.contains("end_rod") || b.contains("copper_bulb"))),
-        transparent: Some(pal_sample.iter().any(|b| b.contains("glass") || b.contains("bars") || b.contains("grate") || b.contains("leaves") || b.contains("water"))),
-        distinct_faces: Some(pal_sample.iter().any(|b| matches!(*b, "loom" | "barrel" | "blast_furnace" | "smoker" | "chiseled_bookshelf"))),
+        emissive: Some(pal_sample.iter().any(|b| {
+            b.contains("lantern")
+                || b.contains("candle")
+                || b.contains("campfire")
+                || b.contains("froglight")
+                || b.contains("sea_lantern")
+                || b.contains("end_rod")
+                || b.contains("copper_bulb")
+        })),
+        transparent: Some(pal_sample.iter().any(|b| {
+            b.contains("glass")
+                || b.contains("bars")
+                || b.contains("grate")
+                || b.contains("leaves")
+                || b.contains("water")
+        })),
+        distinct_faces: Some(pal_sample.iter().any(|b| {
+            matches!(
+                *b,
+                "loom" | "barrel" | "blast_furnace" | "smoker" | "chiseled_bookshelf"
+            )
+        })),
         scale_micro: if r.scale == "micro" { 1.0 } else { 0.0 },
         scale_standard: if r.scale == "standard" { 1.0 } else { 0.0 },
         scale_grand: if r.scale == "grand" { 1.0 } else { 0.0 },
@@ -608,7 +2168,12 @@ pub fn semantic_search_affordances(
         }
         if let Some(sc) = scale {
             let sl = sc.trim().to_lowercase();
-            if !sl.is_empty() && !e.tree_paths.iter().any(|p| p == &format!("by_scale/{}", sl)) {
+            if !sl.is_empty()
+                && !e
+                    .tree_paths
+                    .iter()
+                    .any(|p| p == &format!("by_scale/{}", sl))
+            {
                 continue;
             }
         }
@@ -629,20 +2194,25 @@ pub fn semantic_search_affordances(
             let (compat, sub) = check_version_compat(&e.id, ver);
             if !compat {
                 if version_fallbacks.len() < 8
-                    && let Some(s) = sub {
-                        version_fallbacks.push(json!({
-                            "filtered_block": e.id,
-                            "mc_version": ver.as_str(),
-                            "version_fallback": format!("minecraft:{}", s),
-                        }));
-                    }
+                    && let Some(s) = sub
+                {
+                    version_fallbacks.push(json!({
+                        "filtered_block": e.id,
+                        "mc_version": ver.as_str(),
+                        "version_fallback": format!("minecraft:{}", s),
+                    }));
+                }
                 continue;
             }
         }
         let (evec, e_concepts) = embed_affordance_entry(e);
         let mut sim = dot(&qvec, &evec);
         // Slight quality boost for curated blocks with rich architectural metaphors or single-face tips
-        if !e.exposed_face_tips.is_empty() && q_concepts.iter().any(|c| c == "hidden_face_tex" || c == "bookshelf_study") {
+        if !e.exposed_face_tips.is_empty()
+            && q_concepts
+                .iter()
+                .any(|c| c == "hidden_face_tex" || c == "bookshelf_study")
+        {
             sim += 0.08;
         }
         if !e.metaphors.is_empty() {
@@ -663,30 +2233,35 @@ pub fn semantic_search_affordances(
     // If precomputed neural embeddings (`custom_embeddings.json`) are hot-loaded, perform
     // zero-latency neural centroid reranking using the top-3 hybrid anchors!
     if let Some(ref ext_c) = ext
-        && ext_c.dim > 0 && !ext_c.vectors.is_empty() && scored.len() >= 2 {
-            let mut centroid = vec![0.0f32; ext_c.dim];
-            let mut n_seeds = 0usize;
-            for &(_, idx_i, _) in scored.iter().take(3) {
-                if let Some(v) = ext_c.vectors.get(&idx.entries[idx_i].id)
-                    && v.len() == ext_c.dim {
-                        for (c, &x) in centroid.iter_mut().zip(v.iter()) {
-                            *c += x;
-                        }
-                        n_seeds += 1;
-                    }
-            }
-            if n_seeds > 0 {
-                l2_normalize(&mut centroid);
-                for (sim, idx_i, _) in scored.iter_mut() {
-                    if let Some(v) = ext_c.vectors.get(&idx.entries[*idx_i].id)
-                        && v.len() == ext_c.dim {
-                            let nsim = dot(&centroid, v).clamp(0.0, 1.0);
-                            *sim = (*sim * 0.65 + nsim * 0.35).min(1.0);
-                        }
+        && ext_c.dim > 0
+        && !ext_c.vectors.is_empty()
+        && scored.len() >= 2
+    {
+        let mut centroid = vec![0.0f32; ext_c.dim];
+        let mut n_seeds = 0usize;
+        for &(_, idx_i, _) in scored.iter().take(3) {
+            if let Some(v) = ext_c.vectors.get(&idx.entries[idx_i].id)
+                && v.len() == ext_c.dim
+            {
+                for (c, &x) in centroid.iter_mut().zip(v.iter()) {
+                    *c += x;
                 }
-                scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                n_seeds += 1;
             }
         }
+        if n_seeds > 0 {
+            l2_normalize(&mut centroid);
+            for (sim, idx_i, _) in scored.iter_mut() {
+                if let Some(v) = ext_c.vectors.get(&idx.entries[*idx_i].id)
+                    && v.len() == ext_c.dim
+                {
+                    let nsim = dot(&centroid, v).clamp(0.0, 1.0);
+                    *sim = (*sim * 0.65 + nsim * 0.35).min(1.0);
+                }
+            }
+            scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        }
+    }
 
     let lim = limit.clamp(1, 100);
     let total_matched = scored.len();
@@ -742,10 +2317,9 @@ pub fn semantic_search_affordances(
     if let Some(ver) = mc_version {
         out["mc_version"] = json!(ver.as_str());
     }
-    if tp_corrected
-        && let Some(ref rtp) = resolved_tp {
-            out["resolved_path"] = json!(rtp);
-        }
+    if tp_corrected && let Some(ref rtp) = resolved_tp {
+        out["resolved_path"] = json!(rtp);
+    }
     if !version_fallbacks.is_empty() {
         out["version_fallbacks"] = json!(version_fallbacks);
     }
@@ -798,22 +2372,36 @@ pub fn semantic_search_details(
     };
 
     let mut eff_tp = resolved_tp.clone();
-    let mut eff_sc = scale.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
-    let mut eff_st = style.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
-    let mut eff_mt = mount.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+    let mut eff_sc = scale
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
+    let mut eff_st = style
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
+    let mut eff_mt = mount
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
     let mut eff_ms = max_size;
 
-    let run_pass = |tp_opt: Option<&str>, sc_opt: Option<&str>, st_opt: Option<&str>, mt_opt: Option<&str>, ms_opt: Option<[i32; 3]>| -> Vec<(f32, usize, Vec<String>)> {
+    let run_pass = |tp_opt: Option<&str>,
+                    sc_opt: Option<&str>,
+                    st_opt: Option<&str>,
+                    mt_opt: Option<&str>,
+                    ms_opt: Option<[i32; 3]>|
+     -> Vec<(f32, usize, Vec<String>)> {
         let mut out = Vec::new();
         for (i, r) in recipes.iter().enumerate() {
             if let Some(tp) = tp_opt
-                && !tp.is_empty() && !(r.tree_path == tp || r.tree_path.starts_with(&format!("{}/", tp))) {
-                    continue;
-                }
+                && !tp.is_empty()
+                && !(r.tree_path == tp || r.tree_path.starts_with(&format!("{}/", tp)))
+            {
+                continue;
+            }
             if let Some(sc) = sc_opt
-                && r.scale != sc {
-                    continue;
-                }
+                && r.scale != sc
+            {
+                continue;
+            }
             if let Some(st) = st_opt {
                 let st_syns = crate::affordance::expand_token_synonyms(st);
                 let ok = r.styles.iter().any(|x| {
@@ -825,16 +2413,17 @@ pub fn semantic_search_details(
                 }
             }
             if let Some(mt) = mt_opt
-                && r.mount != mt {
-                    continue;
-                }
+                && r.mount != mt
+            {
+                continue;
+            }
             if let Some(ms) = ms_opt
                 && ((ms[0] > 0 && r.size[0] > ms[0])
                     || (ms[1] > 0 && r.size[1] > ms[1])
                     || (ms[2] > 0 && r.size[2] > ms[2]))
-                {
-                    continue;
-                }
+            {
+                continue;
+            }
             let (rvec, r_concepts) = cached_embed_detail_recipe(r);
             let sim = dot(&qvec, &rvec);
             let shared: Vec<String> = q_concepts
@@ -850,41 +2439,85 @@ pub fn semantic_search_details(
     };
 
     let mut relaxed_filters: Vec<String> = Vec::new();
-    let mut scored = run_pass(eff_tp.as_deref(), eff_sc.as_deref(), eff_st.as_deref(), eff_mt.as_deref(), eff_ms);
+    let mut scored = run_pass(
+        eff_tp.as_deref(),
+        eff_sc.as_deref(),
+        eff_st.as_deref(),
+        eff_mt.as_deref(),
+        eff_ms,
+    );
     if scored.is_empty() {
         if eff_ms.is_some() {
             eff_ms = None;
             relaxed_filters.push("max_size".to_string());
-            scored = run_pass(eff_tp.as_deref(), eff_sc.as_deref(), eff_st.as_deref(), eff_mt.as_deref(), eff_ms);
+            scored = run_pass(
+                eff_tp.as_deref(),
+                eff_sc.as_deref(),
+                eff_st.as_deref(),
+                eff_mt.as_deref(),
+                eff_ms,
+            );
         }
         if scored.is_empty() && eff_st.is_some() {
             eff_st = None;
             relaxed_filters.push("style".to_string());
-            scored = run_pass(eff_tp.as_deref(), eff_sc.as_deref(), eff_st.as_deref(), eff_mt.as_deref(), eff_ms);
+            scored = run_pass(
+                eff_tp.as_deref(),
+                eff_sc.as_deref(),
+                eff_st.as_deref(),
+                eff_mt.as_deref(),
+                eff_ms,
+            );
         }
         if scored.is_empty() && eff_sc.is_some() {
             eff_sc = None;
             relaxed_filters.push("scale".to_string());
-            scored = run_pass(eff_tp.as_deref(), eff_sc.as_deref(), eff_st.as_deref(), eff_mt.as_deref(), eff_ms);
+            scored = run_pass(
+                eff_tp.as_deref(),
+                eff_sc.as_deref(),
+                eff_st.as_deref(),
+                eff_mt.as_deref(),
+                eff_ms,
+            );
         }
         if scored.is_empty() && eff_mt.is_some() {
             eff_mt = None;
             relaxed_filters.push("mount".to_string());
-            scored = run_pass(eff_tp.as_deref(), eff_sc.as_deref(), eff_st.as_deref(), eff_mt.as_deref(), eff_ms);
+            scored = run_pass(
+                eff_tp.as_deref(),
+                eff_sc.as_deref(),
+                eff_st.as_deref(),
+                eff_mt.as_deref(),
+                eff_ms,
+            );
         }
         while scored.is_empty() {
             let parent_opt = eff_tp
                 .as_deref()
                 .and_then(|tp| tp.rsplit_once('/').map(|(p, _)| p.to_string()));
-            let Some(parent) = parent_opt else { break; };
+            let Some(parent) = parent_opt else {
+                break;
+            };
             relaxed_filters.push(format!("tree_path->{}", parent));
             eff_tp = Some(parent);
-            scored = run_pass(eff_tp.as_deref(), eff_sc.as_deref(), eff_st.as_deref(), eff_mt.as_deref(), eff_ms);
+            scored = run_pass(
+                eff_tp.as_deref(),
+                eff_sc.as_deref(),
+                eff_st.as_deref(),
+                eff_mt.as_deref(),
+                eff_ms,
+            );
         }
         if scored.is_empty() && eff_tp.as_deref().is_some_and(|s| !s.is_empty()) {
             relaxed_filters.push("tree_path->all".to_string());
             eff_tp = Some(String::new());
-            scored = run_pass(eff_tp.as_deref(), eff_sc.as_deref(), eff_st.as_deref(), eff_mt.as_deref(), eff_ms);
+            scored = run_pass(
+                eff_tp.as_deref(),
+                eff_sc.as_deref(),
+                eff_st.as_deref(),
+                eff_mt.as_deref(),
+                eff_ms,
+            );
         }
     }
 
@@ -892,36 +2525,41 @@ pub fn semantic_search_details(
 
     // Optional external neural centroid reranking for Level-2 details (`detail:<id>` or `<id>`)!
     if let Some(ref ext_c) = ext
-        && ext_c.dim > 0 && !ext_c.vectors.is_empty() && scored.len() >= 2 {
-            let lookup = |id: &str| {
-                ext_c
-                    .vectors
-                    .get(&format!("detail:{}", id))
-                    .or_else(|| ext_c.vectors.get(id))
-            };
-            let mut centroid = vec![0.0f32; ext_c.dim];
-            let mut n_seeds = 0usize;
-            for &(_, ri, _) in scored.iter().take(3) {
-                if let Some(v) = lookup(&recipes[ri].id)
-                    && v.len() == ext_c.dim {
-                        for (c, &x) in centroid.iter_mut().zip(v.iter()) {
-                            *c += x;
-                        }
-                        n_seeds += 1;
-                    }
-            }
-            if n_seeds > 0 {
-                l2_normalize(&mut centroid);
-                for (sim, ri, _) in scored.iter_mut() {
-                    if let Some(v) = lookup(&recipes[*ri].id)
-                        && v.len() == ext_c.dim {
-                            let nsim = dot(&centroid, v).clamp(0.0, 1.0);
-                            *sim = (*sim * 0.65 + nsim * 0.35).min(1.0);
-                        }
+        && ext_c.dim > 0
+        && !ext_c.vectors.is_empty()
+        && scored.len() >= 2
+    {
+        let lookup = |id: &str| {
+            ext_c
+                .vectors
+                .get(&format!("detail:{}", id))
+                .or_else(|| ext_c.vectors.get(id))
+        };
+        let mut centroid = vec![0.0f32; ext_c.dim];
+        let mut n_seeds = 0usize;
+        for &(_, ri, _) in scored.iter().take(3) {
+            if let Some(v) = lookup(&recipes[ri].id)
+                && v.len() == ext_c.dim
+            {
+                for (c, &x) in centroid.iter_mut().zip(v.iter()) {
+                    *c += x;
                 }
-                scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                n_seeds += 1;
             }
         }
+        if n_seeds > 0 {
+            l2_normalize(&mut centroid);
+            for (sim, ri, _) in scored.iter_mut() {
+                if let Some(v) = lookup(&recipes[*ri].id)
+                    && v.len() == ext_c.dim
+                {
+                    let nsim = dot(&centroid, v).clamp(0.0, 1.0);
+                    *sim = (*sim * 0.65 + nsim * 0.35).min(1.0);
+                }
+            }
+            scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        }
+    }
 
     let lim = limit.clamp(1, 50);
     let total_matched = scored.len();
@@ -953,13 +2591,12 @@ pub fn semantic_search_details(
             for v in &r.voxels {
                 let base = v.block.split('[').next().unwrap_or(&v.block);
                 let (compat, sub) = check_version_compat(base, ver);
-                if !compat
-                    && let Some(s) = sub {
-                        let msg = format!("{}->{}", base.strip_prefix("minecraft:").unwrap_or(base), s);
-                        if seen.insert(msg.clone()) && subs.len() < 6 {
-                            subs.push(msg);
-                        }
+                if !compat && let Some(s) = sub {
+                    let msg = format!("{}->{}", base.strip_prefix("minecraft:").unwrap_or(base), s);
+                    if seen.insert(msg.clone()) && subs.len() < 6 {
+                        subs.push(msg);
                     }
+                }
             }
             obj["mc_version_compatible"] = json!(subs.is_empty());
             if !subs.is_empty() {
@@ -983,10 +2620,9 @@ pub fn semantic_search_details(
         "details": details_json,
         "tip": "Preview top semantic matches with `ouranix_template(action='preview_details', ids=[...])` or pass `preview=true` directly!",
     });
-    if tp_corrected
-        && let Some(ref rtp) = resolved_tp {
-            report["resolved_path"] = json!(rtp);
-        }
+    if tp_corrected && let Some(ref rtp) = resolved_tp {
+        report["resolved_path"] = json!(rtp);
+    }
     if !relaxed_filters.is_empty() {
         report["relaxed_filters"] = json!(relaxed_filters);
     }
@@ -1026,36 +2662,41 @@ pub fn semantic_search_library_assets(
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
     if let Some(ref ext_c) = ext
-        && ext_c.dim > 0 && !ext_c.vectors.is_empty() && scored.len() >= 2 {
-            let lookup = |id: &str| {
-                ext_c
-                    .vectors
-                    .get(&format!("asset:{}", id))
-                    .or_else(|| ext_c.vectors.get(id))
-            };
-            let mut centroid = vec![0.0f32; ext_c.dim];
-            let mut n_seeds = 0usize;
-            for &(_, ai, _) in scored.iter().take(3) {
-                if let Some(v) = lookup(&assets[ai].id)
-                    && v.len() == ext_c.dim {
-                        for (c, &x) in centroid.iter_mut().zip(v.iter()) {
-                            *c += x;
-                        }
-                        n_seeds += 1;
-                    }
-            }
-            if n_seeds > 0 {
-                l2_normalize(&mut centroid);
-                for (sim, ai, _) in scored.iter_mut() {
-                    if let Some(v) = lookup(&assets[*ai].id)
-                        && v.len() == ext_c.dim {
-                            let nsim = dot(&centroid, v).clamp(0.0, 1.0);
-                            *sim = (*sim * 0.65 + nsim * 0.35).min(1.0);
-                        }
+        && ext_c.dim > 0
+        && !ext_c.vectors.is_empty()
+        && scored.len() >= 2
+    {
+        let lookup = |id: &str| {
+            ext_c
+                .vectors
+                .get(&format!("asset:{}", id))
+                .or_else(|| ext_c.vectors.get(id))
+        };
+        let mut centroid = vec![0.0f32; ext_c.dim];
+        let mut n_seeds = 0usize;
+        for &(_, ai, _) in scored.iter().take(3) {
+            if let Some(v) = lookup(&assets[ai].id)
+                && v.len() == ext_c.dim
+            {
+                for (c, &x) in centroid.iter_mut().zip(v.iter()) {
+                    *c += x;
                 }
-                scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                n_seeds += 1;
             }
         }
+        if n_seeds > 0 {
+            l2_normalize(&mut centroid);
+            for (sim, ai, _) in scored.iter_mut() {
+                if let Some(v) = lookup(&assets[*ai].id)
+                    && v.len() == ext_c.dim
+                {
+                    let nsim = dot(&centroid, v).clamp(0.0, 1.0);
+                    *sim = (*sim * 0.65 + nsim * 0.35).min(1.0);
+                }
+            }
+            scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        }
+    }
 
     scored
         .into_iter()
@@ -1120,7 +2761,10 @@ mod tests {
             .filter_map(|b| b["id"].as_str())
             .collect();
         assert!(
-            top_ids.iter().take(5).any(|id| *id == "minecraft:loom" || *id == "minecraft:chiseled_bookshelf"),
+            top_ids
+                .iter()
+                .take(5)
+                .any(|id| *id == "minecraft:loom" || *id == "minecraft:chiseled_bookshelf"),
             "Expected loom/chiseled_bookshelf in top-5 semantic hits, got {:?}",
             top_ids
         );
@@ -1151,7 +2795,10 @@ mod tests {
             .filter_map(|b| b["id"].as_str())
             .collect();
         assert!(
-            top_ids2.iter().take(5).any(|id| *id == "minecraft:grindstone"),
+            top_ids2
+                .iter()
+                .take(5)
+                .any(|id| *id == "minecraft:grindstone"),
             "Expected grindstone in top-5 corbel/wheel hits, got {:?}",
             top_ids2
         );
@@ -1175,7 +2822,10 @@ mod tests {
         );
         assert!(!top_win.is_empty());
         assert!(
-            top_win.iter().take(3).any(|r| r.tree_path.contains("window") || r.id.contains("win")),
+            top_win
+                .iter()
+                .take(3)
+                .any(|r| r.tree_path.contains("window") || r.id.contains("win")),
             "Expected window recipes in top-3, got {:?}",
             top_win.iter().map(|r| &r.id).collect::<Vec<_>>()
         );

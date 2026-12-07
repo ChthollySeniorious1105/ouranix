@@ -2,13 +2,13 @@ use crate::palette::BlockShape;
 use crate::world::World;
 use bytemuck::{Pod, Zeroable};
 use image::{ImageBuffer, Rgba};
+use parking_lot::Mutex;
 use rayon::prelude::*;
 use serde::Serialize;
 use std::io::Cursor;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
-use parking_lot::Mutex;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use wgpu::util::DeviceExt;
 
 #[derive(Debug, Clone, Serialize)]
@@ -176,21 +176,21 @@ impl RenderSettings {
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct RaycastUniforms {
-    cam: [f32; 4],       // xyz + fov_half_h
-    fwd: [f32; 4],       // xyz + fov_half_w
-    right: [f32; 4],     // xyz + max_dist
-    up: [f32; 4],        // xyz + fog_start
-    sun: [f32; 4],       // xyz + ambient_scale
-    grid_min: [i32; 4],  // min_cx, min_sy, min_cz, time_mode (0=day,1=sunset,2=twilight,3=night,4=continuous)
-    grid_dim: [u32; 4],  // nx, ny, nz, atlas_grid_cols
-    img_cfg: [u32; 4],   // width, height, tile_px, atlas_px
-    bmin: [f32; 4],      // world AABB min xyz + num_lights (f32)
-    bmax: [f32; 4],      // world AABB max xyz + clip_y (f32)
-    studio0: [f32; 4],   // [cinematic (0/1), ssaa (1/2), time_sec, fog_density]
-    studio1: [f32; 4],   // [gi_strength, exposure, sun_softness, water_reflect (0/1)]
-    studio2: [f32; 4],   // [dof_focus_dist, dof_aperture, bloom_strength, rgbe_hdr_out (0/1)]
-    studio3: [f32; 4],   // [weather_mode (0=clear,1=rain,2=snow,3=fireflies), weather_intensity, 0.0, 0.0]
-    tile_cfg: [u32; 4],  // [y_offset, tile_h, full_w, full_h]
+    cam: [f32; 4],                          // xyz + fov_half_h
+    fwd: [f32; 4],                          // xyz + fov_half_w
+    right: [f32; 4],                        // xyz + max_dist
+    up: [f32; 4],                           // xyz + fog_start
+    sun: [f32; 4],                          // xyz + ambient_scale
+    grid_min: [i32; 4], // min_cx, min_sy, min_cz, time_mode (0=day,1=sunset,2=twilight,3=night,4=continuous)
+    grid_dim: [u32; 4], // nx, ny, nz, atlas_grid_cols
+    img_cfg: [u32; 4],  // width, height, tile_px, atlas_px
+    bmin: [f32; 4],     // world AABB min xyz + num_lights (f32)
+    bmax: [f32; 4],     // world AABB max xyz + clip_y (f32)
+    studio0: [f32; 4],  // [cinematic (0/1), ssaa (1/2), time_sec, fog_density]
+    studio1: [f32; 4],  // [gi_strength, exposure, sun_softness, water_reflect (0/1)]
+    studio2: [f32; 4],  // [dof_focus_dist, dof_aperture, bloom_strength, rgbe_hdr_out (0/1)]
+    studio3: [f32; 4], // [weather_mode (0=clear,1=rain,2=snow,3=fireflies), weather_intensity, 0.0, 0.0]
+    tile_cfg: [u32; 4], // [y_offset, tile_h, full_w, full_h]
     lights_pos: [[f32; 4]; MAX_GPU_LIGHTS], // xyz + radius
     lights_col: [[f32; 4]; MAX_GPU_LIGHTS], // rgb + intensity
 }
@@ -206,19 +206,19 @@ struct MinimapUniforms {
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct TerrainUniforms {
-    origin: [i32; 4],    // x0, z0, cx, cz
-    radii: [i32; 4],     // rx, rz, w_span, d_span
-    heights: [i32; 4],   // base_y, water_y, peak_h, profile_id
-    limits: [i32; 4],    // min_y_clamp, max_y_clamp, plaza_y, seed
-    plaza: [f32; 4],     // plaza_r, 0, 0, 0
+    origin: [i32; 4],  // x0, z0, cx, cz
+    radii: [i32; 4],   // rx, rz, w_span, d_span
+    heights: [i32; 4], // base_y, water_y, peak_h, profile_id
+    limits: [i32; 4],  // min_y_clamp, max_y_clamp, plaza_y, seed
+    plaza: [f32; 4],   // plaza_r, 0, 0, 0
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct ErosionUniforms {
-    dims: [u32; 4],    // w, d, num_droplets, max_lifetime
-    params: [f32; 4],  // inertia, capacity_mult, erode_speed, deposit_speed
-    params2: [f32; 4], // evap_speed, gravity, min_slope, strength
+    dims: [u32; 4],     // w, d, num_droplets, max_lifetime
+    params: [f32; 4],   // inertia, capacity_mult, erode_speed, deposit_speed
+    params2: [f32; 4],  // evap_speed, gravity, min_slope, strength
     seed_cfg: [u32; 4], // seed, 0, 0, 0
 }
 
@@ -290,7 +290,11 @@ fn encode_shape_u32(shape: BlockShape) -> u32 {
         BlockShape::FullCube => 0,
         BlockShape::SlabBottom => 1,
         BlockShape::SlabTop => 2,
-        BlockShape::Stair { facing, top, shape_kind } => {
+        BlockShape::Stair {
+            facing,
+            top,
+            shape_kind,
+        } => {
             3 | (((facing as u32) & 3) << 8)
                 | (if top { 1 << 10 } else { 0 })
                 | (((shape_kind as u32) & 7) << 12)
@@ -305,7 +309,9 @@ fn encode_shape_u32(shape: BlockShape) -> u32 {
         BlockShape::Torch => 11,
         BlockShape::CrossPlant => 12,
         BlockShape::Trapdoor { facing, top, open } => {
-            13 | (((facing as u32) & 3) << 8) | (if top { 1 << 10 } else { 0 }) | (if open { 1 << 11 } else { 0 })
+            13 | (((facing as u32) & 3) << 8)
+                | (if top { 1 << 10 } else { 0 })
+                | (if open { 1 << 11 } else { 0 })
         }
         BlockShape::Door { facing, open } => {
             14 | (((facing as u32) & 3) << 8) | (if open { 1 << 11 } else { 0 })
@@ -398,7 +404,8 @@ pub fn patch_gpu_atlas_tiles(patches: &[(u16, &[u8])]) {
             let byte_off = (((ty * tpx + py) * apx + tx * tpx) * 4) as u64;
             if byte_off + (row_bytes as u64) <= buf_size {
                 let src_off = py * row_bytes;
-                eng.queue.write_buffer(&g.buf, byte_off, &rgba[src_off..src_off + row_bytes]);
+                eng.queue
+                    .write_buffer(&g.buf, byte_off, &rgba[src_off..src_off + row_bytes]);
             }
         }
     }
@@ -498,14 +505,18 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
 
     // Request generous storage buffer size (up to 512 MiB clamped to adapter hardware limit)
     let mut req_limits = wgpu::Limits::downlevel_defaults();
-    let cap_storage = ad_limits.max_storage_buffer_binding_size.min(512 * 1024 * 1024);
+    let cap_storage = ad_limits
+        .max_storage_buffer_binding_size
+        .min(512 * 1024 * 1024);
     let cap_buffer = ad_limits.max_buffer_size.min(512 * 1024 * 1024);
     req_limits.max_storage_buffer_binding_size = cap_storage;
     req_limits.max_buffer_size = cap_buffer;
-    req_limits.max_storage_buffers_per_shader_stage = ad_limits.max_storage_buffers_per_shader_stage.min(8);
+    req_limits.max_storage_buffers_per_shader_stage =
+        ad_limits.max_storage_buffers_per_shader_stage.min(8);
     req_limits.max_compute_workgroup_size_x = ad_limits.max_compute_workgroup_size_x.min(256);
     req_limits.max_compute_workgroup_size_y = ad_limits.max_compute_workgroup_size_y.min(256);
-    req_limits.max_compute_invocations_per_workgroup = ad_limits.max_compute_invocations_per_workgroup.min(256);
+    req_limits.max_compute_invocations_per_workgroup =
+        ad_limits.max_compute_invocations_per_workgroup.min(256);
 
     let (device, queue) = pollster::block_on(adapter.request_device(
         &wgpu::DeviceDescriptor {
@@ -528,8 +539,12 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
     let atlas_px = loaded.atlas_px;
     let atlas_raw = loaded.atlas_rgba;
     let atlas_u32: Vec<u32> = atlas_raw
-        .as_chunks::<4>().0.iter()
-        .map(|c| (c[0] as u32) | ((c[1] as u32) << 8) | ((c[2] as u32) << 16) | ((c[3] as u32) << 24))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| {
+            (c[0] as u32) | ((c[1] as u32) << 8) | ((c[2] as u32) << 16) | ((c[3] as u32) << 24)
+        })
         .collect();
     let atlas_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("Ouranix Atlas RGBA Buffer"),
@@ -554,12 +569,12 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
         label: Some("Raycast BGL"),
         entries: &[
             bgl_entry(0, wgpu::BufferBindingType::Uniform),
-            bgl_entry(1, wgpu::BufferBindingType::Storage { read_only: true }),  // page_table
-            bgl_entry(2, wgpu::BufferBindingType::Storage { read_only: true }),  // section_blocks
-            bgl_entry(3, wgpu::BufferBindingType::Storage { read_only: true }),  // palette
-            bgl_entry(4, wgpu::BufferBindingType::Storage { read_only: true }),  // atlas
+            bgl_entry(1, wgpu::BufferBindingType::Storage { read_only: true }), // page_table
+            bgl_entry(2, wgpu::BufferBindingType::Storage { read_only: true }), // section_blocks
+            bgl_entry(3, wgpu::BufferBindingType::Storage { read_only: true }), // palette
+            bgl_entry(4, wgpu::BufferBindingType::Storage { read_only: true }), // atlas
             bgl_entry(5, wgpu::BufferBindingType::Storage { read_only: false }), // output_rgba
-            bgl_entry(6, wgpu::BufferBindingType::Storage { read_only: true }),  // custom_boxes (baked 3D mod models)
+            bgl_entry(6, wgpu::BufferBindingType::Storage { read_only: true }), // custom_boxes (baked 3D mod models)
         ],
     });
     let raycast_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -585,9 +600,9 @@ fn try_create_gpu_engine(assets_dir: &Path) -> Option<GpuEngine> {
         label: Some("Minimap BGL"),
         entries: &[
             bgl_entry(0, wgpu::BufferBindingType::Uniform),
-            bgl_entry(1, wgpu::BufferBindingType::Storage { read_only: true }),  // page_table
-            bgl_entry(2, wgpu::BufferBindingType::Storage { read_only: true }),  // section_blocks
-            bgl_entry(3, wgpu::BufferBindingType::Storage { read_only: true }),  // palette
+            bgl_entry(1, wgpu::BufferBindingType::Storage { read_only: true }), // page_table
+            bgl_entry(2, wgpu::BufferBindingType::Storage { read_only: true }), // section_blocks
+            bgl_entry(3, wgpu::BufferBindingType::Storage { read_only: true }), // palette
             bgl_entry(4, wgpu::BufferBindingType::Storage { read_only: false }), // output_rgba
         ],
     });
@@ -696,17 +711,23 @@ impl GpuEngine {
     /// Hot-swap the GPU VRAM texture atlas buffer whenever a Mod JAR is imported or removed!
     fn update_atlas(&self, atlas_rgba: &[u8], grid_cols: u32, tile_px: u32, atlas_px: u32) {
         let atlas_u32: Vec<u32> = atlas_rgba
-            .as_chunks::<4>().0.iter()
-            .map(|c| (c[0] as u32) | ((c[1] as u32) << 8) | ((c[2] as u32) << 16) | ((c[3] as u32) << 24))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| {
+                (c[0] as u32) | ((c[1] as u32) << 8) | ((c[2] as u32) << 16) | ((c[3] as u32) << 24)
+            })
             .collect();
         if atlas_u32.is_empty() {
             return;
         }
-        let new_buf = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Ouranix Dynamic Mod+Vanilla Atlas RGBA Buffer"),
-            contents: bytemuck::cast_slice(&atlas_u32),
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-        });
+        let new_buf = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Ouranix Dynamic Mod+Vanilla Atlas RGBA Buffer"),
+                contents: bytemuck::cast_slice(&atlas_u32),
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            });
         {
             let mut g = self.atlas.write();
             g.buf = new_buf;
@@ -718,19 +739,22 @@ impl GpuEngine {
     }
 
     /// Ensure this World's exact revision is resident in VRAM (0 bytes uploaded on cache hit!).
-    fn ensure_world_uploaded(&self, world: &World) -> Option<parking_lot::MutexGuard<'_, Option<CachedWorldVram>>> {
+    fn ensure_world_uploaded(
+        &self,
+        world: &World,
+    ) -> Option<parking_lot::MutexGuard<'_, Option<CachedWorldVram>>> {
         let wkey = world.uid;
         let chunk_count = world.chunks.len();
         let non_air_total: usize = world.chunks.values().map(|c| c.non_air).sum();
         let mut guard = self.world_cache.lock();
         if let Some(ref c) = *guard
             && c.world_key == wkey
-                && c.revision == world.revision
-                && c.chunk_count == chunk_count
-                && c.non_air_total == non_air_total
-            {
-                return Some(guard);
-            }
+            && c.revision == world.revision
+            && c.chunk_count == chunk_count
+            && c.non_air_total == non_air_total
+        {
+            return Some(guard);
+        }
 
         // Compute tight bounding section grid of non-empty sections
         let mut min_cx = i32::MAX;
@@ -768,7 +792,9 @@ impl GpuEngine {
         let nx = (max_cx - min_cx + 1) as u32;
         let ny = (max_sy - min_sy + 1) as u32;
         let nz = (max_cz - min_cz + 1) as u32;
-        let page_len = (nx as usize).checked_mul(ny as usize)?.checked_mul(nz as usize)?;
+        let page_len = (nx as usize)
+            .checked_mul(ny as usize)?
+            .checked_mul(nz as usize)?;
         let blocks_bytes = (num_sections as u64) * 8192;
         let page_bytes = (page_len as u64) * 4;
         if blocks_bytes > self.max_storage_bytes || page_bytes > self.max_storage_bytes {
@@ -826,7 +852,12 @@ impl GpuEngine {
                                 | if f.tint { 1u32 << 19 } else { 0 }
                         };
                         custom_boxes_gpu.push(GpuModelBox {
-                            bmin_rot: [b.bmin[0], b.bmin[1], b.bmin[2], if b.has_rot { 1.0 } else { 0.0 }],
+                            bmin_rot: [
+                                b.bmin[0],
+                                b.bmin[1],
+                                b.bmin[2],
+                                if b.has_rot { 1.0 } else { 0.0 },
+                            ],
                             bmax_pad: [b.bmax[0], b.bmax[1], b.bmax[2], 0.0],
                             rot_r0_tx: [b.rot[0][0], b.rot[0][1], b.rot[0][2], b.trans[0]],
                             rot_r1_ty: [b.rot[1][0], b.rot[1][1], b.rot[1][2], b.trans[1]],
@@ -873,26 +904,34 @@ impl GpuEngine {
             return None;
         }
 
-        let page_table_buf = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("World Page Table"),
-            contents: bytemuck::cast_slice(&page_table),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
-        let section_blocks_buf = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("World Section Blocks"),
-            contents: bytemuck::cast_slice(&section_blocks),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
-        let palette_buf = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("World Palette LUT"),
-            contents: bytemuck::cast_slice(&palette_gpu),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
-        let custom_boxes_buf = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("World Custom 3D Mod Boxes"),
-            contents: bytemuck::cast_slice(&custom_boxes_gpu),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
+        let page_table_buf = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("World Page Table"),
+                contents: bytemuck::cast_slice(&page_table),
+                usage: wgpu::BufferUsages::STORAGE,
+            });
+        let section_blocks_buf =
+            self.device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("World Section Blocks"),
+                    contents: bytemuck::cast_slice(&section_blocks),
+                    usage: wgpu::BufferUsages::STORAGE,
+                });
+        let palette_buf = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("World Palette LUT"),
+                contents: bytemuck::cast_slice(&palette_gpu),
+                usage: wgpu::BufferUsages::STORAGE,
+            });
+        let custom_boxes_buf = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("World Custom 3D Mod Boxes"),
+                contents: bytemuck::cast_slice(&custom_boxes_gpu),
+                usage: wgpu::BufferUsages::STORAGE,
+            });
 
         let vram_bytes = page_table.len() * 4
             + section_blocks.len() * 4
@@ -925,9 +964,11 @@ impl GpuEngine {
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Copy Readback"),
-        });
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Copy Readback"),
+            });
         enc.copy_buffer_to_buffer(src, 0, &staging, 0, size_bytes);
         self.queue.submit(Some(enc.finish()));
 
@@ -995,7 +1036,11 @@ pub fn gpu_render_camera_png_ex(
 ) -> Option<Vec<u8>> {
     let w = view.width.clamp(160, 3840);
     let h = view.height.clamp(120, 2160);
-    let clamped = CameraView { width: w, height: h, ..*view };
+    let clamped = CameraView {
+        width: w,
+        height: h,
+        ..*view
+    };
     let rgba_raw = gpu_render_camera_rgba_ex(world, &clamped, settings, on_progress)?;
     let img: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::from_raw(w, h, rgba_raw)?;
     let mut out = Cursor::new(Vec::new());
@@ -1049,7 +1094,11 @@ pub fn gpu_render_camera_rgba_ex(
     let fl = (fx * fx + fy * fy + fz * fz).sqrt().max(1e-5);
     let fwd = [fx / fl, fy / fl, fz / fl];
 
-    let up_ref = if fwd[1].abs() > 0.98 { [0.0, 0.0, -1.0] } else { [0.0, 1.0, 0.0] };
+    let up_ref = if fwd[1].abs() > 0.98 {
+        [0.0, 0.0, -1.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     let rx = fwd[1] * up_ref[2] - fwd[2] * up_ref[1];
     let ry = fwd[2] * up_ref[0] - fwd[0] * up_ref[2];
     let rz = fwd[0] * up_ref[1] - fwd[1] * up_ref[0];
@@ -1061,12 +1110,16 @@ pub fn gpu_render_camera_rgba_ex(
         right[0] * fwd[1] - right[1] * fwd[0],
     ];
 
-    let sun_raw = settings.sun_dir_override.unwrap_or_else(|| match time_mode {
-        1 => [0.78f32, 0.28, 0.56],
-        2 | 3 => [-0.45f32, 0.58, -0.68],
-        _ => [0.64f32, 0.58, 0.50],
-    });
-    let sl = (sun_raw[0] * sun_raw[0] + sun_raw[1] * sun_raw[1] + sun_raw[2] * sun_raw[2]).sqrt().max(1e-5);
+    let sun_raw = settings
+        .sun_dir_override
+        .unwrap_or_else(|| match time_mode {
+            1 => [0.78f32, 0.28, 0.56],
+            2 | 3 => [-0.45f32, 0.58, -0.68],
+            _ => [0.64f32, 0.58, 0.50],
+        });
+    let sl = (sun_raw[0] * sun_raw[0] + sun_raw[1] * sun_raw[1] + sun_raw[2] * sun_raw[2])
+        .sqrt()
+        .max(1e-5);
     let sun = [sun_raw[0] / sl, sun_raw[1] / sl, sun_raw[2] / sl];
 
     let aspect = w as f32 / h as f32;
@@ -1083,7 +1136,8 @@ pub fn gpu_render_camera_rgba_ex(
     let guard = eng.ensure_world_uploaded(world)?;
     let cache = guard.as_ref()?;
 
-    let collected_lights = crate::raycast::collect_emissive_lights(world, look_at, clip_y, MAX_GPU_LIGHTS);
+    let collected_lights =
+        crate::raycast::collect_emissive_lights(world, look_at, clip_y, MAX_GPU_LIGHTS);
     let mut lights_pos = [[0.0f32; 4]; MAX_GPU_LIGHTS];
     let mut lights_col = [[0.0f32; 4]; MAX_GPU_LIGHTS];
     for (i, &(lp, lc)) in collected_lights.iter().enumerate() {
@@ -1111,14 +1165,26 @@ pub fn gpu_render_camera_rgba_ex(
     ];
 
     let eff_cinematic = settings.cinematic && !settings.transparent_bg;
-    let ssaa_eff = if eff_cinematic || settings.vanilla { settings.ssaa.clamp(1, 2) } else { 1 };
-    let dof_ap = if eff_cinematic { settings.dof_aperture.clamp(0.0, 1.2) } else { 0.0 };
+    let ssaa_eff = if eff_cinematic || settings.vanilla {
+        settings.ssaa.clamp(1, 2)
+    } else {
+        1
+    };
+    let dof_ap = if eff_cinematic {
+        settings.dof_aperture.clamp(0.0, 1.2)
+    } else {
+        0.0
+    };
     let dof_focus = if settings.dof_focus_dist > 0.2 {
         settings.dof_focus_dist.clamp(1.0, 4000.0)
     } else {
         fl.clamp(1.0, 4000.0)
     };
-    let bloom_str = if eff_cinematic { settings.bloom_strength.clamp(0.0, 2.0) } else { 0.0 };
+    let bloom_str = if eff_cinematic {
+        settings.bloom_strength.clamp(0.0, 2.0)
+    } else {
+        0.0
+    };
     let use_hdr_bloom = bloom_str > 0.005;
     let studio0 = [
         if eff_cinematic { 1.0 } else { 0.0 },
@@ -1142,7 +1208,11 @@ pub fn gpu_render_camera_rgba_ex(
     } else {
         0.0
     };
-    let weather_int = if weather_mode_f > 0.5 { settings.weather_intensity.clamp(0.1, 1.8) } else { 0.0 };
+    let weather_int = if weather_mode_f > 0.5 {
+        settings.weather_intensity.clamp(0.1, 1.8)
+    } else {
+        0.0
+    };
     let studio2 = [
         dof_focus,
         dof_ap,
@@ -1222,27 +1292,52 @@ pub fn gpu_render_camera_rgba_ex(
                 lights_pos,
                 lights_col,
             };
-            let uniform_buf = eng.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("Raycast Tile Uniforms"),
-                contents: bytemuck::bytes_of(&uniforms),
-                usage: wgpu::BufferUsages::UNIFORM,
-            });
+            let uniform_buf = eng
+                .device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("Raycast Tile Uniforms"),
+                    contents: bytemuck::bytes_of(&uniforms),
+                    usage: wgpu::BufferUsages::UNIFORM,
+                });
             let bg = eng.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("Raycast Tile BG"),
                 layout: &eng.raycast_bgl,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: uniform_buf.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 1, resource: cache.page_table_buf.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 2, resource: cache.section_blocks_buf.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 3, resource: cache.palette_buf.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 4, resource: atlas_guard.buf.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 5, resource: tile_out_buf.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 6, resource: cache.custom_boxes_buf.as_entire_binding() },
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: uniform_buf.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: cache.page_table_buf.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: cache.section_blocks_buf.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: cache.palette_buf.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: atlas_guard.buf.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: tile_out_buf.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 6,
+                        resource: cache.custom_boxes_buf.as_entire_binding(),
+                    },
                 ],
             });
-            let mut enc = eng.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Raycast Tile Dispatch"),
-            });
+            let mut enc = eng
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("Raycast Tile Dispatch"),
+                });
             {
                 let mut cpass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor {
                     label: Some("Raycast Tile Pass"),
@@ -1258,7 +1353,15 @@ pub fn gpu_render_camera_rgba_ex(
             }
             let cur_bytes = (tw as u64) * (th as u64) * 4;
             let tile_rgba = eng.readback_buffer(&tile_out_buf, cur_bytes)?;
-            stitch_rgba_tile(&mut rgba_raw, w as usize, &tile_rgba, tx0 as usize, ty0 as usize, tw as usize, th as usize);
+            stitch_rgba_tile(
+                &mut rgba_raw,
+                w as usize,
+                &tile_rgba,
+                tx0 as usize,
+                ty0 as usize,
+                tw as usize,
+                th as usize,
+            );
             done_tiles += 1;
             if let Some(ref mut cb) = on_progress {
                 cb((done_tiles as f32 / total_tiles.max(1) as f32).clamp(0.0, 1.0));
@@ -1272,7 +1375,9 @@ pub fn gpu_render_camera_rgba_ex(
 
     eng.raycast_count.fetch_add(1, Ordering::Relaxed);
     if use_hdr_bloom {
-        Some(apply_hdr_rgbe_bloom_and_aces(&rgba_raw, w as usize, h as usize, bloom_str))
+        Some(apply_hdr_rgbe_bloom_and_aces(
+            &rgba_raw, w as usize, h as usize, bloom_str,
+        ))
     } else {
         Some(rgba_raw)
     }
@@ -1293,7 +1398,8 @@ pub fn stitch_rgba_tile(
         let src_off = ly * row_bytes;
         let dst_off = ((ty0 + ly) * frame_w + tx0) * 4;
         if src_off + row_bytes <= tile.len() && dst_off + row_bytes <= frame.len() {
-            frame[dst_off..dst_off + row_bytes].copy_from_slice(&tile[src_off..src_off + row_bytes]);
+            frame[dst_off..dst_off + row_bytes]
+                .copy_from_slice(&tile[src_off..src_off + row_bytes]);
         }
     }
 }
@@ -1313,7 +1419,8 @@ fn apply_hdr_rgbe_bloom_and_aces(rgbe: &[u8], w: usize, h: usize, strength: f32)
             if e == 0 {
                 *slot = [0.0, 0.0, 0.0];
             } else {
-                let scale = f32::from_bits(((e as i32 - 128 + 127).clamp(1, 254) as u32) << 23) * (1.0 / 256.0);
+                let scale = f32::from_bits(((e as i32 - 128 + 127).clamp(1, 254) as u32) << 23)
+                    * (1.0 / 256.0);
                 *slot = [
                     rgbe[i] as f32 * scale,
                     rgbe[i + 1] as f32 * scale,
@@ -1343,7 +1450,8 @@ fn apply_hdr_rgbe_bloom_and_aces(rgbe: &[u8], w: usize, h: usize, strength: f32)
                     let c = hdr[rbase + sx];
                     let br = c[0].max(c[1]).max(c[2]);
                     if br > thresh - knee {
-                        let soft = ((br - thresh + knee).clamp(0.0, 2.0 * knee)).powi(2) / (4.0 * knee + 1e-5);
+                        let soft = ((br - thresh + knee).clamp(0.0, 2.0 * knee)).powi(2)
+                            / (4.0 * knee + 1e-5);
                         let contrib = (br - thresh).max(soft) / br.max(1e-4);
                         // Clamp extreme single-pixel sun glints to prevent giant boxy artifacts
                         let wgt = contrib.min(4.5);
@@ -1520,11 +1628,13 @@ pub fn gpu_render_minimap_png(world: &World, size: u32) -> Option<(Vec<u8>, [i32
         grid_dim: [cache.nx, cache.ny, cache.nz, sz],
         bounds_xz: [min_x, max_x, min_z, max_z],
     };
-    let u_buf = eng.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("Minimap Uniforms"),
-        contents: bytemuck::bytes_of(&uniforms),
-        usage: wgpu::BufferUsages::UNIFORM,
-    });
+    let u_buf = eng
+        .device
+        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Minimap Uniforms"),
+            contents: bytemuck::bytes_of(&uniforms),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
     let out_bytes = (sz as u64) * (sz as u64) * 4;
     let out_buf = eng.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Minimap Output"),
@@ -1537,17 +1647,34 @@ pub fn gpu_render_minimap_png(world: &World, size: u32) -> Option<(Vec<u8>, [i32
         label: Some("Minimap BG"),
         layout: &eng.minimap_bgl,
         entries: &[
-            wgpu::BindGroupEntry { binding: 0, resource: u_buf.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 1, resource: cache.page_table_buf.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 2, resource: cache.section_blocks_buf.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 3, resource: cache.palette_buf.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 4, resource: out_buf.as_entire_binding() },
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: u_buf.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: cache.page_table_buf.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: cache.section_blocks_buf.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: cache.palette_buf.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: out_buf.as_entire_binding(),
+            },
         ],
     });
 
-    let mut enc = eng.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("Minimap Dispatch"),
-    });
+    let mut enc = eng
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("Minimap Dispatch"),
+        });
     {
         let mut cpass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("Minimap Pass"),
@@ -1585,13 +1712,24 @@ pub struct TerrainHeightmapSpec {
 }
 
 /// GPU-Accelerated Multi-Octave Procedural Terrain Heightmap Evaluation (up to 4096x4096 in ~1-3 ms!).
-pub fn gpu_compute_terrain_heightmap(profile: &str, spec: &TerrainHeightmapSpec) -> Option<Vec<i32>> {
+pub fn gpu_compute_terrain_heightmap(
+    profile: &str,
+    spec: &TerrainHeightmapSpec,
+) -> Option<Vec<i32>> {
     let [x0, z0] = spec.origin;
     let [cx, cz] = spec.center;
     let [rx, rz] = spec.radii;
     let [w_span, d_span] = spec.span;
     let [min_y_clamp, max_y_clamp] = spec.y_clamp;
-    let TerrainHeightmapSpec { base_y, water_y, peak_h, plaza_r, plaza_y, seed, .. } = *spec;
+    let TerrainHeightmapSpec {
+        base_y,
+        water_y,
+        peak_h,
+        plaza_r,
+        plaza_y,
+        seed,
+        ..
+    } = *spec;
     let eng = GPU_SINGLETON.get()?.as_ref()?;
     let total = w_span.checked_mul(d_span)?;
     let out_bytes = (total as u64) * 4;
@@ -1616,11 +1754,13 @@ pub fn gpu_compute_terrain_heightmap(profile: &str, spec: &TerrainHeightmapSpec)
         plaza: [plaza_r, 0.0, 0.0, 0.0],
     };
 
-    let u_buf = eng.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("Terrain Uniforms"),
-        contents: bytemuck::bytes_of(&uniforms),
-        usage: wgpu::BufferUsages::UNIFORM,
-    });
+    let u_buf = eng
+        .device
+        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Terrain Uniforms"),
+            contents: bytemuck::bytes_of(&uniforms),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
     let out_buf = eng.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Terrain Heights Out"),
         size: out_bytes,
@@ -1631,14 +1771,22 @@ pub fn gpu_compute_terrain_heightmap(profile: &str, spec: &TerrainHeightmapSpec)
         label: Some("Terrain BG"),
         layout: &eng.terrain_bgl,
         entries: &[
-            wgpu::BindGroupEntry { binding: 0, resource: u_buf.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 1, resource: out_buf.as_entire_binding() },
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: u_buf.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: out_buf.as_entire_binding(),
+            },
         ],
     });
 
-    let mut enc = eng.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("Terrain Dispatch"),
-    });
+    let mut enc = eng
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("Terrain Dispatch"),
+        });
     {
         let mut cpass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("Terrain Pass"),
@@ -1646,7 +1794,11 @@ pub fn gpu_compute_terrain_heightmap(profile: &str, spec: &TerrainHeightmapSpec)
         });
         cpass.set_pipeline(&eng.terrain_pipeline);
         cpass.set_bind_group(0, &bg, &[]);
-        cpass.dispatch_workgroups((w_span as u32).div_ceil(16), (d_span as u32).div_ceil(16), 1);
+        cpass.dispatch_workgroups(
+            (w_span as u32).div_ceil(16),
+            (d_span as u32).div_ceil(16),
+            1,
+        );
     }
     eng.queue.submit(Some(enc.finish()));
 
@@ -1678,20 +1830,28 @@ pub fn gpu_erode_heightmap(
 
     let fp_in: Vec<i32> = heights_in
         .iter()
-        .map(|&h| (h * 1024.0).round().clamp(-1_000_000_000.0, 1_000_000_000.0) as i32)
+        .map(|&h| {
+            (h * 1024.0)
+                .round()
+                .clamp(-1_000_000_000.0, 1_000_000_000.0) as i32
+        })
         .collect();
     let wear_zero = vec![0i32; total];
 
-    let hmap_buf = eng.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("Erosion Atomic Heightmap"),
-        contents: bytemuck::cast_slice(&fp_in),
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-    });
-    let wear_buf = eng.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("Erosion Atomic Wear Map"),
-        contents: bytemuck::cast_slice(&wear_zero),
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-    });
+    let hmap_buf = eng
+        .device
+        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Erosion Atomic Heightmap"),
+            contents: bytemuck::cast_slice(&fp_in),
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        });
+    let wear_buf = eng
+        .device
+        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Erosion Atomic Wear Map"),
+            contents: bytemuck::cast_slice(&wear_zero),
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        });
 
     // Run in low-contention rainfall waves (~1 droplet per 8 cells per wave) so droplets
     // realistically follow gullies carved by earlier waves without parallel atomic overshoot!
@@ -1707,23 +1867,36 @@ pub fn gpu_erode_heightmap(
             params2: [0.025, 3.2, 0.02, str_c],
             seed_cfg: [seed.wrapping_add(wave.wrapping_mul(7919)), wave, 0, 0],
         };
-        let u_buf = eng.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Erosion Uniforms"),
-            contents: bytemuck::bytes_of(&uniforms),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
+        let u_buf = eng
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Erosion Uniforms"),
+                contents: bytemuck::bytes_of(&uniforms),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
         let bg = eng.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Erosion BG"),
             layout: &eng.erosion_bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: u_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: hmap_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: wear_buf.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: u_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: hmap_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wear_buf.as_entire_binding(),
+                },
             ],
         });
-        let mut enc = eng.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Erosion Wave Dispatch"),
-        });
+        let mut enc = eng
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Erosion Wave Dispatch"),
+            });
         {
             let mut cpass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("Erosion Pass"),
@@ -1787,7 +1960,11 @@ mod tests {
         for facing in 0u8..4 {
             for top in [false, true] {
                 for sk in 0u8..5 {
-                    let e = encode_shape_u32(BlockShape::Stair { facing, top, shape_kind: sk });
+                    let e = encode_shape_u32(BlockShape::Stair {
+                        facing,
+                        top,
+                        shape_kind: sk,
+                    });
                     assert!(e <= 0xFFFF, "Stair encoding overflowed 16 bits: {:#x}", e);
                     assert_eq!(e & 255, 3);
                     assert_eq!((e >> 8) & 3, facing as u32);
@@ -1796,7 +1973,11 @@ mod tests {
                 }
             }
             for open in [false, true] {
-                let td = encode_shape_u32(BlockShape::Trapdoor { facing, top: true, open });
+                let td = encode_shape_u32(BlockShape::Trapdoor {
+                    facing,
+                    top: true,
+                    open,
+                });
                 assert!(td <= 0xFFFF);
                 assert_eq!(td & 255, 13);
                 assert_eq!((td >> 8) & 3, facing as u32);
@@ -1810,7 +1991,10 @@ mod tests {
         }
         for lvl in 0u8..16 {
             for is_lava in [false, true] {
-                let fl = encode_shape_u32(BlockShape::Fluid { level: lvl, is_lava });
+                let fl = encode_shape_u32(BlockShape::Fluid {
+                    level: lvl,
+                    is_lava,
+                });
                 assert!(fl <= 0xFFFF);
                 assert_eq!(fl & 255, 32);
                 assert_eq!((fl >> 8) & 15, lvl as u32);
@@ -1848,11 +2032,24 @@ mod tests {
         cfg.time_sec = 1.25;
         let png = crate::raycast::render_camera_png_ex(
             &w,
-            &CameraView::new([12.0, 70.0, 14.0], [0.0, 67.0, -2.0], 52.0, [640, 360], 256.0, "sunset", None),
+            &CameraView::new(
+                [12.0, 70.0, 14.0],
+                [0.0, 67.0, -2.0],
+                52.0,
+                [640, 360],
+                256.0,
+                "sunset",
+                None,
+            ),
             &cfg,
             None,
         );
-        assert!(png.len() > 4096, "Cinematic render PNG too small: {} bytes (gpu_enabled={})", png.len(), st.enabled);
+        assert!(
+            png.len() > 4096,
+            "Cinematic render PNG too small: {} bytes (gpu_enabled={})",
+            png.len(),
+            st.enabled
+        );
         assert_eq!(&png[0..4], b"\x89PNG");
     }
 }

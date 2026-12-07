@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-/// Supported Minecraft Java Edition target versions in Ouranix.
-/// Default is `1.21.11` unless the player explicitly chooses `1.20.1`, `1.21.1`, or `26.3`!
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[derive(Default)]
+/// Supported Minecraft Java Edition target versions in Ouranix (4 discrete targets, not a continuous range;
+/// intermediate releases such as 1.21.2–1.21.10 are not separately modeled).
+/// Default is `1.21.11` unless the user explicitly chooses `1.20.1`, `1.21.1`, or `26.3`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum McVersion {
     #[serde(rename = "1.20.1")]
     V1_20_1,
@@ -13,15 +13,22 @@ pub enum McVersion {
     #[serde(rename = "1.21.11")]
     #[default]
     V1_21_11,
+    /// Preview / 26.x target (`26.1` / `26.2` / `26.3` / `latest` fold to `V26_3`).
+    /// Block IDs added in 26.x (e.g. `poplar_*`, `sulfur_*`, `cinnabar_*`) are preserved in NBT/exports;
+    /// blocks absent from built-in `assets/atlas_meta.json` render with clean-room fallback textures
+    /// until a matching local client `.jar` is provided.
     #[serde(rename = "26.3")]
     V26_3,
 }
 
-
 impl McVersion {
     pub fn parse(raw: &str) -> Result<Self, String> {
         let s = raw.trim().to_lowercase();
-        let clean = s.strip_prefix("mc").unwrap_or(&s).trim().trim_start_matches('v');
+        let clean = s
+            .strip_prefix("mc")
+            .unwrap_or(&s)
+            .trim()
+            .trim_start_matches('v');
         match clean {
             "" | "default" | "1.21.11" => Ok(McVersion::V1_21_11),
             "26.3" | "26.2" | "26.1" | "26" | "26.x" | "latest" => Ok(McVersion::V26_3),
@@ -43,7 +50,11 @@ impl McVersion {
         }
     }
 
-    /// Official Minecraft Java Anvil DataVersion
+    /// Minecraft Java Anvil `DataVersion`:
+    /// - `1.20.1`: 3465 (official release)
+    /// - `1.21.1`: 3955 (official release)
+    /// - `1.21.11`: 4671 (official release)
+    /// - `26.3`: 5023 (26.x preview/drop target; verify against your target client `.jar` `version.json` if needed)
     pub fn data_version(&self) -> i32 {
         match self {
             McVersion::V1_20_1 => 3465,
@@ -53,7 +64,8 @@ impl McVersion {
         }
     }
 
-    /// Official Datapack `pack_format`
+    /// Minecraft Datapack `pack_format`:
+    /// - `1.20.1`: 15 | `1.21.1`: 48 | `1.21.11`: 94 | `26.3`: 121 (26.x preview target)
     pub fn pack_format(&self) -> i32 {
         match self {
             McVersion::V1_20_1 => 15,
@@ -105,8 +117,22 @@ impl McVersion {
     /// so `26.3` worlds and Litematica v7 imports preserve them natively without falling back to stone_bricks!
     pub fn is_26_3_vanilla_block(b: &str) -> bool {
         const DYE_PREFIXES: &[&str] = &[
-            "white_", "orange_", "magenta_", "light_blue_", "yellow_", "lime_", "pink_", "gray_",
-            "light_gray_", "cyan_", "purple_", "blue_", "brown_", "green_", "red_", "black_",
+            "white_",
+            "orange_",
+            "magenta_",
+            "light_blue_",
+            "yellow_",
+            "lime_",
+            "pink_",
+            "gray_",
+            "light_gray_",
+            "cyan_",
+            "purple_",
+            "blue_",
+            "brown_",
+            "green_",
+            "red_",
+            "black_",
         ];
         if (b.ends_with("_wool_stairs")
             || b.ends_with("_wool_slab")
@@ -150,7 +176,10 @@ impl McVersion {
                 "brick_stairs"
             } else if b.starts_with("orange_") || b.starts_with("yellow_") {
                 "smooth_red_sandstone_stairs"
-            } else if b.starts_with("cyan_") || b.starts_with("blue_") || b.starts_with("light_blue_") {
+            } else if b.starts_with("cyan_")
+                || b.starts_with("blue_")
+                || b.starts_with("light_blue_")
+            {
                 "prismarine_brick_stairs"
             } else if b.starts_with("green_") || b.starts_with("lime_") {
                 "dark_prismarine_stairs"
@@ -171,7 +200,10 @@ impl McVersion {
                 "brick_slab"
             } else if b.starts_with("orange_") || b.starts_with("yellow_") {
                 "smooth_red_sandstone_slab"
-            } else if b.starts_with("cyan_") || b.starts_with("blue_") || b.starts_with("light_blue_") {
+            } else if b.starts_with("cyan_")
+                || b.starts_with("blue_")
+                || b.starts_with("light_blue_")
+            {
                 "prismarine_brick_slab"
             } else if b.starts_with("green_") || b.starts_with("lime_") {
                 "dark_prismarine_slab"
@@ -251,17 +283,19 @@ impl McVersion {
         // ---- Phase 1: Blocks added/renamed AFTER 1.21.1 (absent in BOTH 1.21.1 and 1.20.1) ----
         if let Some(sub1) = Self::sub_post_1211(cur_name) {
             if matches!(self, McVersion::V1_20_1)
-                && let Some(sub2) = Self::sub_post_1201(sub1) {
-                    return Some(sub2);
-                }
+                && let Some(sub2) = Self::sub_post_1201(sub1)
+            {
+                return Some(sub2);
+            }
             return Some(sub1);
         }
 
         // ---- Phase 2: Blocks added/renamed AFTER 1.20.1 (absent ONLY in 1.20.1) ----
         if matches!(self, McVersion::V1_20_1)
-            && let Some(sub2) = Self::sub_post_1201(cur_name) {
-                return Some(sub2);
-            }
+            && let Some(sub2) = Self::sub_post_1201(cur_name)
+        {
+            return Some(sub2);
+        }
 
         cur_opt
     }
@@ -374,16 +408,23 @@ impl McVersion {
         // 1.21 Tricky Trials: Copper Grates, Copper Bulbs, Chiseled Copper, Copper Doors & Trapdoors
         if b.ends_with("chiseled_copper") {
             let waxed = b.starts_with("waxed_");
-            return Some(match (waxed, b.contains("oxidized"), b.contains("weathered"), b.contains("exposed")) {
-                (true, true, _, _) => "waxed_oxidized_cut_copper",
-                (true, _, true, _) => "waxed_weathered_cut_copper",
-                (true, _, _, true) => "waxed_exposed_cut_copper",
-                (true, _, _, _) => "waxed_cut_copper",
-                (false, true, _, _) => "oxidized_cut_copper",
-                (false, _, true, _) => "weathered_cut_copper",
-                (false, _, _, true) => "exposed_cut_copper",
-                (false, _, _, _) => "cut_copper",
-            });
+            return Some(
+                match (
+                    waxed,
+                    b.contains("oxidized"),
+                    b.contains("weathered"),
+                    b.contains("exposed"),
+                ) {
+                    (true, true, _, _) => "waxed_oxidized_cut_copper",
+                    (true, _, true, _) => "waxed_weathered_cut_copper",
+                    (true, _, _, true) => "waxed_exposed_cut_copper",
+                    (true, _, _, _) => "waxed_cut_copper",
+                    (false, true, _, _) => "oxidized_cut_copper",
+                    (false, _, true, _) => "weathered_cut_copper",
+                    (false, _, _, true) => "exposed_cut_copper",
+                    (false, _, _, _) => "cut_copper",
+                },
+            );
         }
         if b.ends_with("copper_grate") {
             return Some(if b.contains("oxidized") {
@@ -487,9 +528,13 @@ impl McVersion {
         let combined = format!("{} {}", range_hint.to_lowercase(), filename.to_lowercase());
 
         // 1. Check explicit version tokens in range or filename first
-        let has_1201 = combined.contains("1.20.1") || combined.contains("1.20.x") || combined.contains("1.20,");
+        let has_1201 = combined.contains("1.20.1")
+            || combined.contains("1.20.x")
+            || combined.contains("1.20,");
         let has_12111 = combined.contains("1.21.11");
-        let has_1211 = (combined.contains("1.21.1") && !combined.contains("1.21.10") && !combined.contains("1.21.11"))
+        let has_1211 = (combined.contains("1.21.1")
+            && !combined.contains("1.21.10")
+            && !combined.contains("1.21.11"))
             || combined.contains("1.21.x")
             || combined.contains("[1.21,")
             || combined.contains(">=1.21");
@@ -515,7 +560,12 @@ impl McVersion {
         if out.is_empty() && !range_hint.trim().is_empty() {
             let rh = range_hint.trim();
             if rh == "*" {
-                return vec!["1.20.1".into(), "1.21.1".into(), "1.21.11".into(), "26.3".into()];
+                return vec![
+                    "1.20.1".into(),
+                    "1.21.1".into(),
+                    "1.21.11".into(),
+                    "26.3".into(),
+                ];
             }
             if rh.contains("1.20") && rh.contains("1.22") {
                 return vec!["1.20.1".into(), "1.21.1".into(), "1.21.11".into()];
@@ -567,41 +617,131 @@ mod tests {
         assert!(!McVersion::V1_21_11.uses_26_world_layout());
 
         // 26.3 keeps all 26.x and 1.21.11 blocks untouched!
-        assert_eq!(McVersion::V26_3.substitute_vanilla_block("poplar_planks"), None);
-        assert_eq!(McVersion::V26_3.substitute_vanilla_block("white_concrete_stairs"), None);
-        assert_eq!(McVersion::V26_3.substitute_vanilla_block("golden_dandelion"), None);
-        assert_eq!(McVersion::V26_3.substitute_vanilla_block("iron_chain"), None);
+        assert_eq!(
+            McVersion::V26_3.substitute_vanilla_block("poplar_planks"),
+            None
+        );
+        assert_eq!(
+            McVersion::V26_3.substitute_vanilla_block("white_concrete_stairs"),
+            None
+        );
+        assert_eq!(
+            McVersion::V26_3.substitute_vanilla_block("golden_dandelion"),
+            None
+        );
+        assert_eq!(
+            McVersion::V26_3.substitute_vanilla_block("iron_chain"),
+            None
+        );
 
         // 1.21.11 keeps all 1.21.x blocks untouched, downgrades 26.3 blocks!
-        assert_eq!(McVersion::V1_21_11.substitute_vanilla_block("iron_chain"), None);
-        assert_eq!(McVersion::V1_21_11.substitute_vanilla_block("pale_oak_planks"), None);
-        assert_eq!(McVersion::V1_21_11.substitute_vanilla_block("tuff_bricks"), None);
-        assert_eq!(McVersion::V1_21_11.substitute_vanilla_block("poplar_planks"), Some("birch_planks"));
-        assert_eq!(McVersion::V1_21_11.substitute_vanilla_block("poplar_shelf"), Some("birch_shelf"));
-        assert_eq!(McVersion::V1_21_11.substitute_vanilla_block("white_concrete_stairs"), Some("smooth_quartz_stairs"));
+        assert_eq!(
+            McVersion::V1_21_11.substitute_vanilla_block("iron_chain"),
+            None
+        );
+        assert_eq!(
+            McVersion::V1_21_11.substitute_vanilla_block("pale_oak_planks"),
+            None
+        );
+        assert_eq!(
+            McVersion::V1_21_11.substitute_vanilla_block("tuff_bricks"),
+            None
+        );
+        assert_eq!(
+            McVersion::V1_21_11.substitute_vanilla_block("poplar_planks"),
+            Some("birch_planks")
+        );
+        assert_eq!(
+            McVersion::V1_21_11.substitute_vanilla_block("poplar_shelf"),
+            Some("birch_shelf")
+        );
+        assert_eq!(
+            McVersion::V1_21_11.substitute_vanilla_block("white_concrete_stairs"),
+            Some("smooth_quartz_stairs")
+        );
 
         // 1.21.1 recursively downgrades 26.3 -> 1.21.11 -> 1.21.1 (e.g. poplar_shelf -> birch_shelf -> chiseled_bookshelf)!
-        assert_eq!(McVersion::V1_21_1.substitute_vanilla_block("poplar_shelf"), Some("chiseled_bookshelf"));
-        assert_eq!(McVersion::V1_21_1.substitute_vanilla_block("iron_chain"), Some("chain"));
-        assert_eq!(McVersion::V1_21_1.substitute_vanilla_block("pale_oak_planks"), Some("birch_planks"));
-        assert_eq!(McVersion::V1_21_1.substitute_vanilla_block("resin_bricks"), Some("bricks"));
-        assert_eq!(McVersion::V1_21_1.substitute_vanilla_block("oak_shelf"), Some("chiseled_bookshelf"));
-        assert_eq!(McVersion::V1_21_1.substitute_vanilla_block("oxidized_copper_lantern"), Some("soul_lantern"));
-        assert_eq!(McVersion::V1_21_1.substitute_vanilla_block("tuff_bricks"), None);
-        assert_eq!(McVersion::V1_21_1.substitute_vanilla_block("copper_bulb"), None);
-        assert_eq!(McVersion::V1_21_1.substitute_vanilla_block("short_grass"), None);
+        assert_eq!(
+            McVersion::V1_21_1.substitute_vanilla_block("poplar_shelf"),
+            Some("chiseled_bookshelf")
+        );
+        assert_eq!(
+            McVersion::V1_21_1.substitute_vanilla_block("iron_chain"),
+            Some("chain")
+        );
+        assert_eq!(
+            McVersion::V1_21_1.substitute_vanilla_block("pale_oak_planks"),
+            Some("birch_planks")
+        );
+        assert_eq!(
+            McVersion::V1_21_1.substitute_vanilla_block("resin_bricks"),
+            Some("bricks")
+        );
+        assert_eq!(
+            McVersion::V1_21_1.substitute_vanilla_block("oak_shelf"),
+            Some("chiseled_bookshelf")
+        );
+        assert_eq!(
+            McVersion::V1_21_1.substitute_vanilla_block("oxidized_copper_lantern"),
+            Some("soul_lantern")
+        );
+        assert_eq!(
+            McVersion::V1_21_1.substitute_vanilla_block("tuff_bricks"),
+            None
+        );
+        assert_eq!(
+            McVersion::V1_21_1.substitute_vanilla_block("copper_bulb"),
+            None
+        );
+        assert_eq!(
+            McVersion::V1_21_1.substitute_vanilla_block("short_grass"),
+            None
+        );
 
         // 1.20.1 downgrades 26.3 + 1.21.4+/1.21.9+ + 1.20.3/1.21 blocks!
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("poplar_shelf"), Some("chiseled_bookshelf"));
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("iron_chain"), Some("chain"));
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("short_grass"), Some("grass"));
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("tuff_bricks"), Some("stone_bricks"));
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("polished_tuff_wall"), Some("andesite_wall"));
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("copper_bulb"), Some("ochre_froglight"));
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("oxidized_copper_bulb"), Some("sea_lantern"));
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("oxidized_copper_door"), Some("warped_door"));
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("pale_oak_stairs"), Some("birch_stairs"));
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("oak_shelf"), Some("chiseled_bookshelf"));
-        assert_eq!(McVersion::V1_20_1.substitute_vanilla_block("cherry_planks"), None); // 1.20.0 native!
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("poplar_shelf"),
+            Some("chiseled_bookshelf")
+        );
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("iron_chain"),
+            Some("chain")
+        );
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("short_grass"),
+            Some("grass")
+        );
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("tuff_bricks"),
+            Some("stone_bricks")
+        );
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("polished_tuff_wall"),
+            Some("andesite_wall")
+        );
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("copper_bulb"),
+            Some("ochre_froglight")
+        );
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("oxidized_copper_bulb"),
+            Some("sea_lantern")
+        );
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("oxidized_copper_door"),
+            Some("warped_door")
+        );
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("pale_oak_stairs"),
+            Some("birch_stairs")
+        );
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("oak_shelf"),
+            Some("chiseled_bookshelf")
+        );
+        assert_eq!(
+            McVersion::V1_20_1.substitute_vanilla_block("cherry_planks"),
+            None
+        ); // 1.20.0 native!
     }
 }

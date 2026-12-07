@@ -15,7 +15,7 @@ use crate::mod_models::{
 use base64::Engine as _;
 use image::{ImageBuffer, Rgba};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
 use std::io::Cursor;
@@ -97,9 +97,11 @@ pub fn sanitize_head_id(raw: &str) -> String {
         if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
             out.push(ch);
         } else if (ch.is_whitespace() || ch == ':' || ch == '/' || ch == '.')
-            && !out.ends_with('_') && !out.is_empty() {
-                out.push('_');
-            }
+            && !out.ends_with('_')
+            && !out.is_empty()
+        {
+            out.push('_');
+        }
     }
     let clean = out.trim_matches('_').to_string();
     if clean.is_empty() {
@@ -210,7 +212,11 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [u8; 3] {
         let v = (l.clamp(0.0, 1.0) * 255.0).round() as u8;
         return [v, v, v];
     }
-    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
     let p = 2.0 * l - q;
     let hk = h.rem_euclid(360.0) / 360.0;
     let chan = |mut t: f32| -> u8 {
@@ -306,7 +312,7 @@ fn det_noise(seed: u64, fi: usize, x: usize, y: usize) -> f32 {
     h ^= h >> 30;
     h = h.wrapping_mul(0xbf58476d1ce4e5b9);
     h ^= h >> 27;
-    
+
     ((h & 0xFFFF) as f32) / 32767.5 - 1.0
 }
 
@@ -359,7 +365,8 @@ pub fn apply_minecraft_heads_craft_shading(
                         dl -= 0.12;
                     } else if is_side {
                         // Gentle natural vertical lighting gradient across rows 0..7
-                        let row_grad = [0.055, 0.030, 0.012, 0.0, -0.012, -0.028, -0.052, -0.090][y];
+                        let row_grad =
+                            [0.055, 0.030, 0.012, 0.0, -0.012, -0.028, -0.052, -0.090][y];
                         dl += row_grad;
                     }
                 } else if is_side && (y == 0 || y == 7 || x == 0 || x == 7) {
@@ -386,7 +393,10 @@ pub fn apply_minecraft_heads_craft_shading(
                             // Crisp overhead drop-shadow cast from raised hat onto exposed inner face!
                             dl -= 0.17;
                         }
-                        let adj_cnt = (hat_left as u8) + (hat_right as u8) + (hat_below as u8) + ((is_top && hat_above) as u8);
+                        let adj_cnt = (hat_left as u8)
+                            + (hat_right as u8)
+                            + (hat_below as u8)
+                            + ((is_top && hat_above) as u8);
                         if adj_cnt > 0 {
                             dl -= 0.045 * (adj_cnt.min(3) as f32);
                         }
@@ -402,7 +412,9 @@ pub fn apply_minecraft_heads_craft_shading(
                     let ny = y as i32 + dy;
                     if (0..8).contains(&nx) && (0..8).contains(&ny) {
                         total_nb += 1;
-                        if color_dist_l1(base_px, px_at(&orig_faces[fi], nx as usize, ny as usize)) <= 18 {
+                        if color_dist_l1(base_px, px_at(&orig_faces[fi], nx as usize, ny as usize))
+                            <= 18
+                        {
                             same_nb += 1;
                         }
                     }
@@ -423,7 +435,7 @@ pub fn apply_minecraft_heads_craft_shading(
                         "metal" | "brass" | "gold" | "iron" | "copper" => {
                             // Crisp diagonal metallic sheen + brushed reflection
                             let diag = (x + y) as i32;
-                            
+
                             if diag == 3 || diag == 4 {
                                 0.075
                             } else if diag == 9 || diag == 10 {
@@ -667,7 +679,8 @@ pub fn encode_mc_skin_png_64x64(
     faces: &[[u8; 256]; 6],
     hat_faces: Option<&[[u8; 256]; 6]>,
 ) -> Result<Vec<u8>, String> {
-    let mut img: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::from_pixel(64, 64, Rgba([0, 0, 0, 0]));
+    let mut img: ImageBuffer<Rgba<u8>, Vec<u8>> =
+        ImageBuffer::from_pixel(64, 64, Rgba([0, 0, 0, 0]));
     let coords: [(u32, u32); 6] = [
         (8, 0),  // HEAD_TOP
         (16, 0), // HEAD_BOTTOM
@@ -691,7 +704,11 @@ pub fn encode_mc_skin_png_64x64(
             for y in 0..8u32 {
                 for x in 0..8u32 {
                     let i = ((y * 8 + x) * 4) as usize;
-                    img.put_pixel(ox + 32 + x, oy + y, Rgba([f[i], f[i + 1], f[i + 2], f[i + 3]]));
+                    img.put_pixel(
+                        ox + 32 + x,
+                        oy + y,
+                        Rgba([f[i], f[i + 1], f[i + 2], f[i + 3]]),
+                    );
                 }
             }
         }
@@ -712,7 +729,10 @@ pub fn decode_mc_skin_png(png_bytes: &[u8]) -> Result<DecodedSkinFaces, String> 
     let rgba = dyn_img.to_rgba8();
     let (w, h) = rgba.dimensions();
     if w < 32 || h < 16 {
-        return Err(format!("Skin PNG must be at least 64×32 (or 32×16 head strip), got {}×{}", w, h));
+        return Err(format!(
+            "Skin PNG must be at least 64×32 (or 32×16 head strip), got {}×{}",
+            w, h
+        ));
     }
     let coords: [(u32, u32); 6] = [
         (8, 0),  // HEAD_TOP
@@ -738,7 +758,9 @@ pub fn decode_mc_skin_png(png_bytes: &[u8]) -> Result<DecodedSkinFaces, String> 
         for (fi, &(ox, oy)) in coords.iter().enumerate() {
             for y in 0..8u32 {
                 for x in 0..8u32 {
-                    let p = rgba.get_pixel((ox + 32 + x).min(w - 1), (oy + y).min(h - 1)).0;
+                    let p = rgba
+                        .get_pixel((ox + 32 + x).min(w - 1), (oy + y).min(h - 1))
+                        .0;
                     if p[3] >= 128 {
                         has_hat = true;
                     }
@@ -759,7 +781,12 @@ impl CustomHeadDef {
                 .decode(&self.faces_b64[i])
                 .map_err(|e| format!("Invalid base64 on head '{}' face {}: {}", self.id, i, e))?;
             if bytes.len() != 256 {
-                return Err(format!("Head '{}' face {} expected 256 bytes, got {}", self.id, i, bytes.len()));
+                return Err(format!(
+                    "Head '{}' face {} expected 256 bytes, got {}",
+                    self.id,
+                    i,
+                    bytes.len()
+                ));
             }
             face.copy_from_slice(&bytes);
         }
@@ -770,7 +797,9 @@ impl CustomHeadDef {
         let arr = self.hat_faces_b64.as_ref()?;
         let mut out = [[0u8; 256]; 6];
         for i in 0..6 {
-            let bytes = base64::engine::general_purpose::STANDARD.decode(&arr[i]).ok()?;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(&arr[i])
+                .ok()?;
             if bytes.len() != 256 {
                 return None;
             }
@@ -810,7 +839,13 @@ impl CustomHeadDef {
         let id = sanitize_head_id(&id);
         let strip_ctl = |s: String| -> String {
             s.chars()
-                .map(|c| if matches!(c, '\r' | '\n' | '\t') { ' ' } else { c })
+                .map(|c| {
+                    if matches!(c, '\r' | '\n' | '\t') {
+                        ' '
+                    } else {
+                        c
+                    }
+                })
                 .filter(|c| !c.is_control())
                 .collect::<String>()
                 .trim()
@@ -831,9 +866,11 @@ impl CustomHeadDef {
             .map(strip_ctl)
             .filter(|u| !u.is_empty() && !u.contains('"') && !u.contains('\\'));
         let avg_rgb = compute_avg_rgb(&faces);
-        let faces_b64 = std::array::from_fn(|i| base64::engine::general_purpose::STANDARD.encode(faces[i]));
-        let hat_faces_b64 = hat_faces
-            .map(|hf| std::array::from_fn(|i| base64::engine::general_purpose::STANDARD.encode(hf[i])));
+        let faces_b64 =
+            std::array::from_fn(|i| base64::engine::general_purpose::STANDARD.encode(faces[i]));
+        let hat_faces_b64 = hat_faces.map(|hf| {
+            std::array::from_fn(|i| base64::engine::general_purpose::STANDARD.encode(hf[i]))
+        });
 
         // If `texture_url` was provided without `texture_value`, construct authentic Mojang base64 JSON payload!
         let eff_tex_val = texture_value.or_else(|| {
@@ -938,8 +975,8 @@ fn greedy_merge_8x8(mask: u64) -> Vec<(usize, usize, usize, usize)> {
 /// ribbons, and crests have physical depth instead of paper-thin floating planes!).
 pub fn build_custom_head_baked_model(
     is_wall: bool,
-    rotation: u8,     // 0..15 for floor head (0 = facing South +Z, 4 = West -X, 8 = North -Z, 12 = East +X)
-    wall_facing: u8,  // 0 = north (-Z), 1 = south (+Z), 2 = east (+X), 3 = west (-X)
+    rotation: u8, // 0..15 for floor head (0 = facing South +Z, 4 = West -X, 8 = North -Z, 12 = East +X)
+    wall_facing: u8, // 0 = north (-Z), 1 = south (+Z), 2 = east (+X), 3 = west (-X)
     face_tiles: [u16; 6],
     hat_tiles: Option<[u16; 6]>,
     hat_masks: Option<[u64; 6]>,
@@ -1009,15 +1046,27 @@ pub fn build_custom_head_baked_model(
 
     let (angle_rad, pivot, shift, base_y0, base_y1) = if !is_wall {
         let angle_deg = -(rotation as f32) * 22.5;
-        (angle_deg.to_radians(), [0.5, 0.25, 0.5], [0.0, 0.0, 0.0], 0.0f32, 0.5f32)
+        (
+            angle_deg.to_radians(),
+            [0.5, 0.25, 0.5],
+            [0.0, 0.0, 0.0],
+            0.0f32,
+            0.5f32,
+        )
     } else {
         let (angle_deg, sh) = match wall_facing {
-            0 => (180.0f32, [0.0, 0.0, 0.25]),  // facing=north (-Z), attached to +Z wall
-            1 => (0.0f32, [0.0, 0.0, -0.25]),   // facing=south (+Z), attached to -Z wall
-            2 => (90.0f32, [-0.25, 0.0, 0.0]),  // facing=east (+X), attached to -X wall
-            _ => (-90.0f32, [0.25, 0.0, 0.0]),  // facing=west (-X), attached to +X wall
+            0 => (180.0f32, [0.0, 0.0, 0.25]), // facing=north (-Z), attached to +Z wall
+            1 => (0.0f32, [0.0, 0.0, -0.25]),  // facing=south (+Z), attached to -Z wall
+            2 => (90.0f32, [-0.25, 0.0, 0.0]), // facing=east (+X), attached to -X wall
+            _ => (-90.0f32, [0.25, 0.0, 0.0]), // facing=west (-X), attached to +X wall
         };
-        (angle_deg.to_radians(), [0.5, 0.5, 0.5], sh, 0.25f32, 0.75f32)
+        (
+            angle_deg.to_radians(),
+            [0.5, 0.5, 0.5],
+            sh,
+            0.25f32,
+            0.75f32,
+        )
     };
 
     let mut boxes: Vec<BakedBox> = Vec::with_capacity(24);
@@ -1236,7 +1285,14 @@ pub fn fetch_mojang_skin_png(url: &str) -> Option<Vec<u8>> {
         url.trim().to_string()
     };
     let out = std::process::Command::new("curl")
-        .args(["-fsSL", "--max-time", "5", "--connect-timeout", "3", &https_url])
+        .args([
+            "-fsSL",
+            "--max-time",
+            "5",
+            "--connect-timeout",
+            "3",
+            &https_url,
+        ])
         .output()
         .ok()?;
     if out.status.success() && out.stdout.len() >= 64 && out.stdout.len() <= 512 * 1024 {
@@ -1262,16 +1318,22 @@ pub fn try_rehydrate_head_from_skull(
     let json_p = dir.join(format!("{}.json", hid));
     if json_p.is_file()
         && let Ok(raw) = fs::read_to_string(&json_p)
-            && let Ok(def) = serde_json::from_str::<CustomHeadDef>(&raw)
-                && !def.id.is_empty() && def.decode_faces().is_ok() {
-                    return Some(def);
-                }
+        && let Ok(def) = serde_json::from_str::<CustomHeadDef>(&raw)
+        && !def.id.is_empty()
+        && def.decode_faces().is_ok()
+    {
+        return Some(def);
+    }
 
     let png_bytes: Option<Vec<u8>> = {
         let lib_png = dir.join(format!("{}.png", hid));
         if lib_png.is_file() {
             fs::read(&lib_png).ok()
-        } else if let Some(p) = skull.skin_png_path.as_deref().filter(|s| !s.trim().is_empty()) {
+        } else if let Some(p) = skull
+            .skin_png_path
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
             let pp = Path::new(p);
             if pp.is_file() {
                 fs::read(pp).ok()
@@ -1339,8 +1401,16 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
         .and_then(|v| v.as_str())
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
-        .or_else(|| args.get("player_name").and_then(|v| v.as_str()).filter(|s| !s.is_empty()))
-        .or_else(|| args.get("custom_name").and_then(|v| v.as_str()).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            args.get("player_name")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+        })
+        .or_else(|| {
+            args.get("custom_name")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+        })
         .unwrap_or("custom_head");
     let head_id = sanitize_head_id(raw_id);
 
@@ -1400,10 +1470,18 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
-    let mut imported_skin = args.get("skin_png_base64").and_then(|v| v.as_str()).map(|s| !s.trim().is_empty()).unwrap_or(false)
-        || args.get("skin_png_path").and_then(|v| v.as_str()).map(|s| !s.trim().is_empty()).unwrap_or(false);
-    let has_manual_pixels = args.get("faces").and_then(|v| v.as_object()).is_some()
-        || args.get("pixels").is_some();
+    let mut imported_skin = args
+        .get("skin_png_base64")
+        .and_then(|v| v.as_str())
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false)
+        || args
+            .get("skin_png_path")
+            .and_then(|v| v.as_str())
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+    let has_manual_pixels =
+        args.get("faces").and_then(|v| v.as_object()).is_some() || args.get("pixels").is_some();
 
     let resolved_mojang_url = texture_url
         .as_deref()
@@ -1416,35 +1494,32 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
         });
 
     // Start from imported 64×64 skin PNG, Mojang texture URL, OR clean neutral canvas
-    let (mut faces, mut hat_faces): ([[u8; 256]; 6], Option<[[u8; 256]; 6]>) =
-        if let Some(b64) = args.get("skin_png_base64").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
-            let clean_b64 = b64.trim().split(',').next_back().unwrap_or(b64.trim());
-            let raw = base64::engine::general_purpose::STANDARD
-                .decode(clean_b64)
-                .map_err(|e| format!("Invalid skin_png_base64: {}", e))?;
-            decode_mc_skin_png(&raw)?
-        } else if let Some(p) = args.get("skin_png_path").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
-            let raw = fs::read(p).map_err(|e| format!("Failed to read skin_png_path '{}': {}", p, e))?;
-            decode_mc_skin_png(&raw)?
-        } else if !has_manual_pixels {
-            if let Some(raw) = resolved_mojang_url.as_deref().and_then(fetch_mojang_skin_png) {
-                if let Ok(decoded) = decode_mc_skin_png(&raw) {
-                    imported_skin = true;
-                    decoded
-                } else {
-                    let fill_col = args
-                        .get("color")
-                        .and_then(|v| v.as_str())
-                        .and_then(parse_rgba_hex)
-                        .unwrap_or([186, 158, 128, 255]);
-                    let mut f = [[0u8; 256]; 6];
-                    for face in &mut f {
-                        for px in face.as_chunks_mut::<4>().0 {
-                            px.copy_from_slice(&[fill_col[0], fill_col[1], fill_col[2], 255]);
-                        }
-                    }
-                    (f, None)
-                }
+    let (mut faces, mut hat_faces): ([[u8; 256]; 6], Option<[[u8; 256]; 6]>) = if let Some(b64) =
+        args.get("skin_png_base64")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+    {
+        let clean_b64 = b64.trim().split(',').next_back().unwrap_or(b64.trim());
+        let raw = base64::engine::general_purpose::STANDARD
+            .decode(clean_b64)
+            .map_err(|e| format!("Invalid skin_png_base64: {}", e))?;
+        decode_mc_skin_png(&raw)?
+    } else if let Some(p) = args
+        .get("skin_png_path")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+    {
+        let raw =
+            fs::read(p).map_err(|e| format!("Failed to read skin_png_path '{}': {}", p, e))?;
+        decode_mc_skin_png(&raw)?
+    } else if !has_manual_pixels {
+        if let Some(raw) = resolved_mojang_url
+            .as_deref()
+            .and_then(fetch_mojang_skin_png)
+        {
+            if let Ok(decoded) = decode_mc_skin_png(&raw) {
+                imported_skin = true;
+                decoded
             } else {
                 let fill_col = args
                     .get("color")
@@ -1472,16 +1547,31 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
                 }
             }
             (f, None)
-        };
+        }
+    } else {
+        let fill_col = args
+            .get("color")
+            .and_then(|v| v.as_str())
+            .and_then(parse_rgba_hex)
+            .unwrap_or([186, 158, 128, 255]);
+        let mut f = [[0u8; 256]; 6];
+        for face in &mut f {
+            for px in face.as_chunks_mut::<4>().0 {
+                px.copy_from_slice(&[fill_col[0], fill_col[1], fill_col[2], 255]);
+            }
+        }
+        (f, None)
+    };
 
     // Parse ASCII color palette if provided
     let mut pal: HashMap<char, [u8; 4]> = HashMap::new();
     if let Some(pobj) = args.get("palette").and_then(|v| v.as_object()) {
         for (k, v) in pobj {
             if let (Some(ch), Some(vs)) = (k.chars().next(), v.as_str())
-                && let Some(rgba) = parse_rgba_hex(vs) {
-                    pal.insert(ch, rgba);
-                }
+                && let Some(rgba) = parse_rgba_hex(vs)
+            {
+                pal.insert(ch, rgba);
+            }
         }
     }
 
@@ -1520,7 +1610,12 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
             || fobj.contains_key("all")
             || imported_skin;
         if has_front && !has_other_sides {
-            let edge_px = [faces[HEAD_FRONT][0], faces[HEAD_FRONT][1], faces[HEAD_FRONT][2], 255];
+            let edge_px = [
+                faces[HEAD_FRONT][0],
+                faces[HEAD_FRONT][1],
+                faces[HEAD_FRONT][2],
+                255,
+            ];
             for fi in [HEAD_BACK, HEAD_LEFT, HEAD_RIGHT, HEAD_TOP, HEAD_BOTTOM] {
                 if (fi == HEAD_TOP && fobj.contains_key("top"))
                     || (fi == HEAD_BOTTOM && fobj.contains_key("bottom"))
@@ -1613,7 +1708,10 @@ pub fn parse_custom_head_from_args(args: &Value) -> Result<CustomHeadDef, String
 }
 
 /// Save a `CustomHeadDef` + its official 64×64 Minecraft Skin PNG into `<library_dir>/custom_heads/`.
-pub fn save_custom_head_to_disk(def: &mut CustomHeadDef, library_dir: &Path) -> Result<(String, String), String> {
+pub fn save_custom_head_to_disk(
+    def: &mut CustomHeadDef,
+    library_dir: &Path,
+) -> Result<(String, String), String> {
     let dir = library_dir.join("custom_heads");
     fs::create_dir_all(&dir).map_err(|e| format!("Failed to create custom_heads dir: {}", e))?;
     let faces = def.decode_faces()?;
@@ -1648,8 +1746,15 @@ pub fn load_persisted_custom_heads(library_dir: &Path) -> Vec<CustomHeadDef> {
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
         }) {
             Ok(def) if !def.id.is_empty() && def.decode_faces().is_ok() => out.push(def),
-            Ok(_) => eprintln!("[ouranix][custom_heads] warning: skipping invalid head file {}", p.display()),
-            Err(e) => eprintln!("[ouranix][custom_heads] warning: skipping {}: {}", p.display(), e),
+            Ok(_) => eprintln!(
+                "[ouranix][custom_heads] warning: skipping invalid head file {}",
+                p.display()
+            ),
+            Err(e) => eprintln!(
+                "[ouranix][custom_heads] warning: skipping {}: {}",
+                p.display(),
+                e
+            ),
         }
     }
     out
@@ -1861,9 +1966,9 @@ mod tests {
         let floor_bid = world
             .palette
             .get_or_insert("minecraft:player_head[rotation=5,ouranix_head=royal_crest_shield]");
-        let wall_bid = world
-            .palette
-            .get_or_insert("minecraft:player_wall_head[facing=east,ouranix_head=royal_crest_shield]");
+        let wall_bid = world.palette.get_or_insert(
+            "minecraft:player_wall_head[facing=east,ouranix_head=royal_crest_shield]",
+        );
         world.set_id(0, 1, 0, floor_bid);
         world.set_id(1, 2, 0, wall_bid);
 
@@ -1877,7 +1982,15 @@ mod tests {
 
         let png_out = crate::raycast::render_camera_png(
             &world,
-            &crate::raycast::CameraView::new([2.2, 2.5, 2.2], [0.5, 1.5, 0.5], 45.0, [128, 96], 24.0, "day", None),
+            &crate::raycast::CameraView::new(
+                [2.2, 2.5, 2.2],
+                [0.5, 1.5, 0.5],
+                45.0,
+                [128, 96],
+                24.0,
+                "day",
+                None,
+            ),
         );
         assert!(png_out.starts_with(&[0x89, b'P', b'N', b'G']));
 
@@ -1979,7 +2092,10 @@ mod tests {
             &crate::import_world::ImportOptions::default(),
         )
         .unwrap();
-        let imported_be = dst_121.block_entities.get(&(0, 0, 0)).expect("imported skull BE 1.21");
+        let imported_be = dst_121
+            .block_entities
+            .get(&(0, 0, 0))
+            .expect("imported skull BE 1.21");
         assert_eq!(imported_be.kind, "skull");
         assert_eq!(
             imported_be.skull.as_ref().unwrap().player_name.as_deref(),
@@ -1995,9 +2111,17 @@ mod tests {
             &crate::import_world::ImportOptions::default(),
         )
         .unwrap();
-        let imported_be_120 = dst_120.block_entities.get(&(0, 0, 0)).expect("imported skull BE 1.20");
+        let imported_be_120 = dst_120
+            .block_entities
+            .get(&(0, 0, 0))
+            .expect("imported skull BE 1.20");
         assert_eq!(
-            imported_be_120.skull.as_ref().unwrap().player_name.as_deref(),
+            imported_be_120
+                .skull
+                .as_ref()
+                .unwrap()
+                .player_name
+                .as_deref(),
             Some("OuranixCrest")
         );
 
@@ -2023,7 +2147,10 @@ mod tests {
         assert!(!def.name.contains('\n') && !def.name.contains('\r'));
         assert!(!def.category.contains('\n'));
         assert!(!def.material.contains('\0'));
-        assert!(def.texture_url.is_none(), "URL containing quotes/newlines must be rejected");
+        assert!(
+            def.texture_url.is_none(),
+            "URL containing quotes/newlines must be rejected"
+        );
         assert_eq!(def.player_name.as_deref(), Some("Playeropa"));
     }
 }

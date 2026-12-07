@@ -1,4 +1,3 @@
-
 //! Level-2 Scale-Aware Micro-Detail Taxonomy Tree, Reverse Slot-Assembly Synthesizer
 //! & Constrained Non-Full-Block Combo Discovery (`src/micro_details.rs`).
 //!
@@ -35,7 +34,8 @@ mod catalog_data;
 pub use catalog_data::builtin_detail_recipes;
 
 use crate::affordance::{
-    check_version_compat, count_query_token_hits, levenshtein_dist, AffordanceEntry, AffordanceIndex,
+    AffordanceEntry, AffordanceIndex, check_version_compat, count_query_token_hits,
+    levenshtein_dist,
 };
 use crate::import_world::{transform_block_spec, transform_local_xz};
 use crate::library::apply_palette_remap;
@@ -44,14 +44,14 @@ use crate::mods::ModRegistry;
 use crate::raycast::render_camera_png;
 use crate::world::World;
 use image::{ImageBuffer, Rgba};
+use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use parking_lot::RwLock;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,19 +87,19 @@ pub struct MicroDetailRecipe {
     pub name_en: String,
     pub tree_path: String, // e.g. "lighting/streetlamp" or 3-level "east_asian_arch/chinese/dougong"
     #[serde(default = "default_scale_standard")]
-    pub scale: String,     // "micro" | "standard" | "grand"
+    pub scale: String, // "micro" | "standard" | "grand"
     #[serde(default)]
     pub styles: Vec<String>,
     #[serde(default)]
     pub description_zh: String,
     #[serde(default)]
-    pub size: [i32; 3],    // [w, h, d] (auto-computed if [0,0,0])
+    pub size: [i32; 3], // [w, h, d] (auto-computed if [0,0,0])
     #[serde(default = "default_unset_anchor")]
-    pub anchor: [i32; 3],  // local pivot placed at target (x, y, z)
+    pub anchor: [i32; 3], // local pivot placed at target (x, y, z)
     #[serde(default = "default_facing_north")]
-    pub facing: String,    // default facing ("north")
+    pub facing: String, // default facing ("north")
     #[serde(default = "default_mount_floor")]
-    pub mount: String,     // "floor" | "ceiling" | "wall"
+    pub mount: String, // "floor" | "ceiling" | "wall"
     #[serde(default)]
     pub remap_hints: Vec<String>,
     pub voxels: Vec<DetailVoxel>,
@@ -175,12 +175,30 @@ pub fn detail_taxonomy_label(path: &str) -> (&'static str, &'static str) {
         "lighting/brazier" => ("火盆 / 烽火台", "Braziers & Fire Bowls"),
 
         "facade_arch" => ("建筑立面与结构雕饰", "Facade & Architectural Trim"),
-        "facade_arch/windows_small" => ("精致小窗与老虎窗（1×2 ~ 3×4）", "Small Recessed Windows & Dormers"),
-        "facade_arch/windows_large" => ("大气大窗 / 尖拱 / 飘窗 / 玫瑰窗 / 落地窗", "Large Gothic, Baroque, Bay, Rose & Modern Windows"),
-        "facade_arch/archways_doors" => ("门廊入口 / 石拱门 / 城堡铁闸", "Porches, Stone Archways & Portcullis Gates"),
-        "facade_arch/battlements_machicolation" => ("城垛堞口 / 悬挑战廊 / 尖塔护墙", "Battlements, Machicolations & Timber Hoardings"),
-        "facade_arch/buttress_gable" => ("哥特飞扶壁 / 屋顶山花 / 塔尖宝顶", "Flying Buttresses, Roof Gables & Spire Finials"),
-        "facade_arch/balcony_overhang" => ("悬挑木阳台 / 石雕回廊栏板", "Overhanging Balconies & Stone Balustrades"),
+        "facade_arch/windows_small" => (
+            "精致小窗与老虎窗（1×2 ~ 3×4）",
+            "Small Recessed Windows & Dormers",
+        ),
+        "facade_arch/windows_large" => (
+            "大气大窗 / 尖拱 / 飘窗 / 玫瑰窗 / 落地窗",
+            "Large Gothic, Baroque, Bay, Rose & Modern Windows",
+        ),
+        "facade_arch/archways_doors" => (
+            "门廊入口 / 石拱门 / 城堡铁闸",
+            "Porches, Stone Archways & Portcullis Gates",
+        ),
+        "facade_arch/battlements_machicolation" => (
+            "城垛堞口 / 悬挑战廊 / 尖塔护墙",
+            "Battlements, Machicolations & Timber Hoardings",
+        ),
+        "facade_arch/buttress_gable" => (
+            "哥特飞扶壁 / 屋顶山花 / 塔尖宝顶",
+            "Flying Buttresses, Roof Gables & Spire Finials",
+        ),
+        "facade_arch/balcony_overhang" => (
+            "悬挑木阳台 / 石雕回廊栏板",
+            "Overhanging Balconies & Stone Balustrades",
+        ),
         "facade_arch/corbel_bracket" => ("檐下牛腿 / 悬臂托架", "Corbels & Brackets"),
         "facade_arch/window_flowerbox" => ("窗台花箱 / 法式阳台", "Window Flowerboxes"),
         "facade_arch/shutter_frame" => ("百叶窗框 / 雕花窗楣", "Shutter & Pediment Windows"),
@@ -196,108 +214,330 @@ pub fn detail_taxonomy_label(path: &str) -> (&'static str, &'static str) {
         "interior/kitchen_bath" => ("厨房灶台 / 抽油烟机 / 洗手台", "Kitchen Stoves & Sinks"),
         "interior/music_clock" => ("古典钢琴 / 落地钟", "Pianos & Grandfather Clocks"),
         "interior/tavern_alchemy" => ("酒桶吧台 / 炼金台 / 四柱床", "Tavern Bars, Alchemy & Beds"),
-        "interior/workshop_forge" => ("铁匠铺锻造炉 / 旋转楼梯 / 领主王座", "Blacksmith Forges, Spiral Stairs & Thrones"),
+        "interior/workshop_forge" => (
+            "铁匠铺锻造炉 / 旋转楼梯 / 领主王座",
+            "Blacksmith Forges, Spiral Stairs & Thrones",
+        ),
 
         "street_industry" => ("街景道具与机械工业", "Street Props & Industrial"),
-        "street_industry/crane_waterwheel" => ("塔楼悬臂吊机 / 磨坊水车 / 商铺悬牌 / 货堆", "Tower Cranes, Waterwheels, Shop Signs & Cargo"),
-        "street_industry/steam_pipe_valve" => ("蒸汽铜管 / 阀门锅炉", "Steam Pipes, Valves & Boilers"),
-        "street_industry/electrical_console" => ("配电柜 / 工业仪表盘", "Breaker Panels & Consoles"),
+        "street_industry/crane_waterwheel" => (
+            "塔楼悬臂吊机 / 磨坊水车 / 商铺悬牌 / 货堆",
+            "Tower Cranes, Waterwheels, Shop Signs & Cargo",
+        ),
+        "street_industry/steam_pipe_valve" => {
+            ("蒸汽铜管 / 阀门锅炉", "Steam Pipes, Valves & Boilers")
+        }
+        "street_industry/electrical_console" => {
+            ("配电柜 / 工业仪表盘", "Breaker Panels & Consoles")
+        }
         "street_industry/wheel_carriage" => ("手推货车 / 舰炮车轮", "Handcarts & Ship Cannons"),
         "street_industry/well_winch" => ("村口古井 / 砂轮绞盘", "Wells & Winches"),
-        "street_industry/bench_stall_post" => ("公园长椅 / 市集摊棚 / 邮筒 / 拴船柱", "Benches, Stalls, Postboxes & Bollards"),
+        "street_industry/bench_stall_post" => (
+            "公园长椅 / 市集摊棚 / 邮筒 / 拴船柱",
+            "Benches, Stalls, Postboxes & Bollards",
+        ),
 
         "garden_nature" => ("园林水景与自然小品", "Garden, Water & Nature"),
-        "garden_nature/fountain_birdbath" => ("鸟浴盆 / 庭院叠水喷泉", "Birdbaths & Courtyard Fountains"),
+        "garden_nature/fountain_birdbath" => {
+            ("鸟浴盆 / 庭院叠水喷泉", "Birdbaths & Courtyard Fountains")
+        }
         "garden_nature/bonsai_planter" => ("室内盆景 / 庭院树池", "Bonsai & Tree Planters"),
         "garden_nature/bamboo_water" => ("日式竹筒惊鹿水景", "Japanese Shishi-Odoshi Water"),
         "garden_nature/pier_bollard" => ("木栈道码头灯柱", "Timber Pier Pilings & Lamps"),
-        "garden_nature/pergola_bridge" => ("垂藤花架凉棚 / 悬吊花篮 / 小溪拱桥", "Vine Pergolas, Hanging Baskets & Footbridges"),
+        "garden_nature/pergola_bridge" => (
+            "垂藤花架凉棚 / 悬吊花篮 / 小溪拱桥",
+            "Vine Pergolas, Hanging Baskets & Footbridges",
+        ),
 
         // Expanded Civilizational, Roof, Modern, Cyberpunk, Fantasy, Agriculture, Terrain & Transport Branches (v1.0.8)
-        "east_asian_arch" => ("东亚古建与东方园林构件", "East Asian Imperial & Zen Architecture"),
-        "east_asian_arch/chinese" => ("中式古建（唐宋明清/苏式园林）", "Chinese Tang-Song-Ming-Qing & Garden"),
-        "east_asian_arch/chinese/dougong" => ("中式斗拱 / 飞檐翘角 / 雀替梁架", "Chinese Dougong, Flying Eaves & Brackets"),
-        "east_asian_arch/chinese/paifang_gates" => ("牌坊 / 垂花门 / 影壁照壁 / 石狮", "Paifang, Festoon Gates, Screen Walls & Lions"),
-        "east_asian_arch/chinese/garden_pavilions" => ("月洞门 / 花漏窗 / 美人靠 / 假山茶席", "Moon Gates, Lattice Windows, Rockery & Tea Pavilions"),
-        "east_asian_arch/jiangnan" => ("江南水乡与徽派文人木构（Morphogen 精耕族）", "Jiangnan Canal & Huizhou Scholar Timber"),
-        "east_asian_arch/jiangnan/matouqiang" => ("马头墙叠落 / 翘角砖雕 / 粉墙黛瓦脊", "Horse-Head Gable Walls & Slate Ridges"),
-        "east_asian_arch/jiangnan/corridor_windows" => ("临水美人靠 / 冰裂花漏窗 / 青石埠头", "Meirenkao Corridors, Lattice Windows & Canal Docks"),
+        "east_asian_arch" => (
+            "东亚古建与东方园林构件",
+            "East Asian Imperial & Zen Architecture",
+        ),
+        "east_asian_arch/chinese" => (
+            "中式古建（唐宋明清/苏式园林）",
+            "Chinese Tang-Song-Ming-Qing & Garden",
+        ),
+        "east_asian_arch/chinese/dougong" => (
+            "中式斗拱 / 飞檐翘角 / 雀替梁架",
+            "Chinese Dougong, Flying Eaves & Brackets",
+        ),
+        "east_asian_arch/chinese/paifang_gates" => (
+            "牌坊 / 垂花门 / 影壁照壁 / 石狮",
+            "Paifang, Festoon Gates, Screen Walls & Lions",
+        ),
+        "east_asian_arch/chinese/garden_pavilions" => (
+            "月洞门 / 花漏窗 / 美人靠 / 假山茶席",
+            "Moon Gates, Lattice Windows, Rockery & Tea Pavilions",
+        ),
+        "east_asian_arch/jiangnan" => (
+            "江南水乡与徽派文人木构（Morphogen 精耕族）",
+            "Jiangnan Canal & Huizhou Scholar Timber",
+        ),
+        "east_asian_arch/jiangnan/matouqiang" => (
+            "马头墙叠落 / 翘角砖雕 / 粉墙黛瓦脊",
+            "Horse-Head Gable Walls & Slate Ridges",
+        ),
+        "east_asian_arch/jiangnan/corridor_windows" => (
+            "临水美人靠 / 冰裂花漏窗 / 青石埠头",
+            "Meirenkao Corridors, Lattice Windows & Canal Docks",
+        ),
         "east_asian_arch/japanese" => ("日式和风与禅意庭院", "Japanese Zen, Shrine & Edo Machiya"),
-        "east_asian_arch/japanese/torii_shrine" => ("鸟居 / 手水舍 / 神社灯笼", "Torii Gates, Chozuya & Shrine Lanterns"),
-        "east_asian_arch/japanese/zen_garden" => ("枯山水石组 / 缘侧廊檐 / 温泉池边", "Karesansui Zen Stones, Engawa & Onsen"),
-        "east_asian_arch/japanese/machiya_shop" => ("障子推拉门 / 暖帘商铺 / 竹篱笆", "Shoji Screens, Noren Shops & Bamboo Fences"),
+        "east_asian_arch/japanese/torii_shrine" => (
+            "鸟居 / 手水舍 / 神社灯笼",
+            "Torii Gates, Chozuya & Shrine Lanterns",
+        ),
+        "east_asian_arch/japanese/zen_garden" => (
+            "枯山水石组 / 缘侧廊檐 / 温泉池边",
+            "Karesansui Zen Stones, Engawa & Onsen",
+        ),
+        "east_asian_arch/japanese/machiya_shop" => (
+            "障子推拉门 / 暖帘商铺 / 竹篱笆",
+            "Shoji Screens, Noren Shops & Bamboo Fences",
+        ),
 
-        "roof_spires" => ("屋顶收口 / 老虎窗 / 脊饰与尖塔", "Roofs, Dormers, Ridge Ornaments & Spires"),
-        "roof_spires/dormers_gables" => ("多坡度老虎窗 / 巴洛克山花 / 山墙悬鱼", "Dormers, Baroque Pediments & Gable Pendants"),
-        "roof_spires/finials_spires" => ("琉璃脊兽 / 塔尖宝顶 / 钟楼尖冠", "Ridge Beasts, Pagoda Finials & Spire Crowns"),
-        "roof_spires/corner_eaves" => ("L型飞檐转角 / 檐口收边 / 瓦当挑檐", "L-Corner Flying Eaves & Roof Edge Caps"),
+        "roof_spires" => (
+            "屋顶收口 / 老虎窗 / 脊饰与尖塔",
+            "Roofs, Dormers, Ridge Ornaments & Spires",
+        ),
+        "roof_spires/dormers_gables" => (
+            "多坡度老虎窗 / 巴洛克山花 / 山墙悬鱼",
+            "Dormers, Baroque Pediments & Gable Pendants",
+        ),
+        "roof_spires/finials_spires" => (
+            "琉璃脊兽 / 塔尖宝顶 / 钟楼尖冠",
+            "Ridge Beasts, Pagoda Finials & Spire Crowns",
+        ),
+        "roof_spires/corner_eaves" => (
+            "L型飞檐转角 / 檐口收边 / 瓦当挑檐",
+            "L-Corner Flying Eaves & Roof Edge Caps",
+        ),
 
-        "desert_byzantine" => ("荒漠 / 拜占庭 / 丝路绿洲建筑", "Desert, Byzantine & Silk Road Architecture"),
-        "desert_byzantine/arches_mashrabiya" => ("马蹄拱 / 尖拱廊柱 / 镂空花砖窗", "Horseshoe Arches & Mashrabiya Lattice Windows"),
-        "desert_byzantine/domes_oasis" => ("洋葱穹顶冠饰 / 绿洲水渠喷泉", "Onion Dome Finials & Oasis Canals"),
-        "desert_byzantine/bazaar_caravan" => ("集市彩篷货摊 / 商队驼棚 / 棕榈微景", "Bazaar Canopies, Caravan Shelters & Palms"),
+        "desert_byzantine" => (
+            "荒漠 / 拜占庭 / 丝路绿洲建筑",
+            "Desert, Byzantine & Silk Road Architecture",
+        ),
+        "desert_byzantine/arches_mashrabiya" => (
+            "马蹄拱 / 尖拱廊柱 / 镂空花砖窗",
+            "Horseshoe Arches & Mashrabiya Lattice Windows",
+        ),
+        "desert_byzantine/domes_oasis" => (
+            "洋葱穹顶冠饰 / 绿洲水渠喷泉",
+            "Onion Dome Finials & Oasis Canals",
+        ),
+        "desert_byzantine/bazaar_caravan" => (
+            "集市彩篷货摊 / 商队驼棚 / 棕榈微景",
+            "Bazaar Canopies, Caravan Shelters & Palms",
+        ),
 
-        "modern_civic" => ("现代极简与城市市政设施", "Modern Minimalist & Municipal Streetscape"),
-        "modern_civic/facade_glazing" => ("玻璃幕墙转角 / 遮阳百叶 / 悬挑雨棚", "Curtain Wall Corners, Louvers & Cantilever Canopies"),
-        "modern_civic/street_municipal" => ("公交站台 / 红绿灯 / 电话亭 / 消防栓 / 垃圾箱", "Bus Stops, Traffic Lights, Hydrants & Street Civic"),
-        "modern_civic/rooftop_hvac" => ("空调外机 / 太阳能板 / 屋顶冷却塔", "HVAC Units, Solar Arrays & Cooling Towers"),
-        "modern_civic/plaza_recreation" => ("自动扶梯 / 泳池跳台沙滩伞 / 咖啡外摆雕塑", "Escalators, Pool Decks, Cafe Seating & Sculptures"),
+        "modern_civic" => (
+            "现代极简与城市市政设施",
+            "Modern Minimalist & Municipal Streetscape",
+        ),
+        "modern_civic/facade_glazing" => (
+            "玻璃幕墙转角 / 遮阳百叶 / 悬挑雨棚",
+            "Curtain Wall Corners, Louvers & Cantilever Canopies",
+        ),
+        "modern_civic/street_municipal" => (
+            "公交站台 / 红绿灯 / 电话亭 / 消防栓 / 垃圾箱",
+            "Bus Stops, Traffic Lights, Hydrants & Street Civic",
+        ),
+        "modern_civic/rooftop_hvac" => (
+            "空调外机 / 太阳能板 / 屋顶冷却塔",
+            "HVAC Units, Solar Arrays & Cooling Towers",
+        ),
+        "modern_civic/plaza_recreation" => (
+            "自动扶梯 / 泳池跳台沙滩伞 / 咖啡外摆雕塑",
+            "Escalators, Pool Decks, Cafe Seating & Sculptures",
+        ),
 
-        "cyber_scifi" => ("赛博朋克 / 科幻工业与太空舱", "Cyberpunk, Sci-Fi & Space Infrastructure"),
-        "cyber_scifi/neon_signage" => ("多层全息霓虹灯牌 / 发光广告塔", "Multi-Tier Neon Holosigns & Ad Towers"),
-        "cyber_scifi/industrial_vents" => ("巨型排风扇 / 电缆桥架 / 管道簇", "Giant Exhaust Fans, Cable Trays & Conduit Bundles"),
-        "cyber_scifi/tech_consoles" => ("全息控制台 / 服务器机柜 / 扫描闸门", "Holo Consoles, Server Racks & Scanner Gates"),
-        "cyber_scifi/airlock_reactor" => ("气闸舱门 / 能量反应堆 / 机甲维修机械臂", "Airlock Doors, Energy Reactors & Mech Arms"),
+        "cyber_scifi" => (
+            "赛博朋克 / 科幻工业与太空舱",
+            "Cyberpunk, Sci-Fi & Space Infrastructure",
+        ),
+        "cyber_scifi/neon_signage" => (
+            "多层全息霓虹灯牌 / 发光广告塔",
+            "Multi-Tier Neon Holosigns & Ad Towers",
+        ),
+        "cyber_scifi/industrial_vents" => (
+            "巨型排风扇 / 电缆桥架 / 管道簇",
+            "Giant Exhaust Fans, Cable Trays & Conduit Bundles",
+        ),
+        "cyber_scifi/tech_consoles" => (
+            "全息控制台 / 服务器机柜 / 扫描闸门",
+            "Holo Consoles, Server Racks & Scanner Gates",
+        ),
+        "cyber_scifi/airlock_reactor" => (
+            "气闸舱门 / 能量反应堆 / 机甲维修机械臂",
+            "Airlock Doors, Energy Reactors & Mech Arms",
+        ),
 
-        "fantasy_magic" => ("奇幻精灵 / 秘术法阵与自然魔法", "Fantasy, Elven & Arcane Magic"),
-        "fantasy_magic/elven_arches" => ("精灵雕花拱门 / 发光藤灯 / 树桥", "Elven Carved Arches & Glowing Vine Lamps"),
-        "fantasy_magic/arcane_runes" => ("浮空符文法阵 / 占星仪 / 法师书塔药水架", "Arcane Rune Circles, Orreries & Wizard Props"),
-        "fantasy_magic/nature_magical" => ("水晶簇矿脉 / 巨型蘑菇屋构件 / 秘境泉眼", "Crystal Veins, Giant Mushroom Trim & Mystic Springs"),
+        "fantasy_magic" => (
+            "奇幻精灵 / 秘术法阵与自然魔法",
+            "Fantasy, Elven & Arcane Magic",
+        ),
+        "fantasy_magic/elven_arches" => (
+            "精灵雕花拱门 / 发光藤灯 / 树桥",
+            "Elven Carved Arches & Glowing Vine Lamps",
+        ),
+        "fantasy_magic/arcane_runes" => (
+            "浮空符文法阵 / 占星仪 / 法师书塔药水架",
+            "Arcane Rune Circles, Orreries & Wizard Props",
+        ),
+        "fantasy_magic/nature_magical" => (
+            "水晶簇矿脉 / 巨型蘑菇屋构件 / 秘境泉眼",
+            "Crystal Veins, Giant Mushroom Trim & Mystic Springs",
+        ),
 
-        "agriculture_craft" => ("农林工坊 / 蒸汽港口与中世纪攻防", "Agriculture, Craft Workshops, Port & Siege"),
-        "agriculture_craft/mills_windmills" => ("风车翼片 / 磨盘 / 磨坊水渠水车", "Windmill Sails, Millstones & Mill Flumes"),
-        "agriculture_craft/farm_winery" => ("蜂场 / 酒庄木桶窖 / 马厩饮水槽 / 维多利亚温室", "Apiaries, Wine Cellars, Stables & Greenhouses"),
-        "agriculture_craft/siege_fortress" => ("吊桥绞盘 / 钟楼巨钟架 / 攻城弩与投石机", "Drawbridge Winches, Belfries, Ballista & Trebuchet"),
-        "agriculture_craft/heavy_industry" => ("咬合齿轮组 / 港口龙门吊 / 矿井提升架 / 水塔高炉", "Interlocking Gears, Gantry Cranes, Mine Headframes & Furnaces"),
+        "agriculture_craft" => (
+            "农林工坊 / 蒸汽港口与中世纪攻防",
+            "Agriculture, Craft Workshops, Port & Siege",
+        ),
+        "agriculture_craft/mills_windmills" => (
+            "风车翼片 / 磨盘 / 磨坊水渠水车",
+            "Windmill Sails, Millstones & Mill Flumes",
+        ),
+        "agriculture_craft/farm_winery" => (
+            "蜂场 / 酒庄木桶窖 / 马厩饮水槽 / 维多利亚温室",
+            "Apiaries, Wine Cellars, Stables & Greenhouses",
+        ),
+        "agriculture_craft/siege_fortress" => (
+            "吊桥绞盘 / 钟楼巨钟架 / 攻城弩与投石机",
+            "Drawbridge Winches, Belfries, Ballista & Trebuchet",
+        ),
+        "agriculture_craft/heavy_industry" => (
+            "咬合齿轮组 / 港口龙门吊 / 矿井提升架 / 水塔高炉",
+            "Interlocking Gears, Gantry Cranes, Mine Headframes & Furnaces",
+        ),
 
-        "terrain_transitions" => ("地形衔接与坡地过渡构件", "Terrain Transitions, Cliffs & Crossing Caps"),
-        "terrain_transitions/cliff_supports" => ("断崖支护拱 / 坡地吊脚斜撑 / 栈道悬架", "Cliff Support Arches & Hillside Stilt Braces"),
-        "terrain_transitions/retaining_drainage" => ("挡土墙排水孔 / 护坡石阶 / 坎墙收口", "Retaining Wall Weep Holes & Terraced Steps"),
-        "terrain_transitions/water_crossings" => ("溪流踏步石 / 瀑布跌水岩壁 / 木索吊桥", "Stream Stepping Stones, Waterfall Ledges & Rope Bridges"),
+        "terrain_transitions" => (
+            "地形衔接与坡地过渡构件",
+            "Terrain Transitions, Cliffs & Crossing Caps",
+        ),
+        "terrain_transitions/cliff_supports" => (
+            "断崖支护拱 / 坡地吊脚斜撑 / 栈道悬架",
+            "Cliff Support Arches & Hillside Stilt Braces",
+        ),
+        "terrain_transitions/retaining_drainage" => (
+            "挡土墙排水孔 / 护坡石阶 / 坎墙收口",
+            "Retaining Wall Weep Holes & Terraced Steps",
+        ),
+        "terrain_transitions/water_crossings" => (
+            "溪流踏步石 / 瀑布跌水岩壁 / 木索吊桥",
+            "Stream Stepping Stones, Waterfall Ledges & Rope Bridges",
+        ),
 
-        "transport_vehicles" => ("交通载具与航海航空微缩", "Transport, Vehicles, Ships & Aircraft"),
-        "transport_vehicles/carriages_wagons" => ("中世纪马车 / 蓬车 / 商队货车", "Medieval Carriages, Covered Wagons & Carts"),
-        "transport_vehicles/modern_rail_road" => ("蒸汽机车头 / 现代小车 / 复古货车 / 矿车漏斗", "Steam Locomotives, Cars, Trucks & Minecart Loaders"),
-        "transport_vehicles/ships_harbor" => ("帆船桅杆索具 / 划艇救生艇 / 船锚集装箱", "Ship Masts, Rowboats, Anchors & Containers"),
-        "transport_vehicles/airships_scifi" => ("蒸汽飞艇吊舱 / 科幻穿梭机 / 浮空平台", "Steampunk Airship Gondolas, Shuttles & Hoverpads"),
+        "transport_vehicles" => (
+            "交通载具与航海航空微缩",
+            "Transport, Vehicles, Ships & Aircraft",
+        ),
+        "transport_vehicles/carriages_wagons" => (
+            "中世纪马车 / 蓬车 / 商队货车",
+            "Medieval Carriages, Covered Wagons & Carts",
+        ),
+        "transport_vehicles/modern_rail_road" => (
+            "蒸汽机车头 / 现代小车 / 复古货车 / 矿车漏斗",
+            "Steam Locomotives, Cars, Trucks & Minecart Loaders",
+        ),
+        "transport_vehicles/ships_harbor" => (
+            "帆船桅杆索具 / 划艇救生艇 / 船锚集装箱",
+            "Ship Masts, Rowboats, Anchors & Containers",
+        ),
+        "transport_vehicles/airships_scifi" => (
+            "蒸汽飞艇吊舱 / 科幻穿梭机 / 浮空平台",
+            "Steampunk Airship Gondolas, Shuttles & Hoverpads",
+        ),
 
-        "interior/royal_sacred" => ("教堂祭坛 / 管风琴 / 王座华盖 / 礼仪陈设", "Cathedral Altars, Pipe Organs & Royal Canopies"),
-        "interior/shop_display" => ("商店货架 / 珠宝展柜 / 面包柜台 / 试衣镜", "Shop Displays, Bakery Counters & Showcases"),
-        "interior/lab_workshop" => ("实验室仪器 / 铁匠锻炉 / 附魔药水架 / 裁缝木工台", "Alchemy Labs, Forges, Enchanting & Craft Benches"),
-        "interior/bedroom_living" => ("卧室帷幔床 / 双层床 / 衣柜梳妆台 / 客厅沙发组", "Beds, Wardrobes & Living Salon Suites"),
-        "interior/stairs_circulation" => ("旋转楼梯 / 双跑平台楼梯 / 阁楼竖梯 / 回廊护栏", "Spiral & Landing Stairs, Attic Shafts & Galleries"),
+        "interior/royal_sacred" => (
+            "教堂祭坛 / 管风琴 / 王座华盖 / 礼仪陈设",
+            "Cathedral Altars, Pipe Organs & Royal Canopies",
+        ),
+        "interior/shop_display" => (
+            "商店货架 / 珠宝展柜 / 面包柜台 / 试衣镜",
+            "Shop Displays, Bakery Counters & Showcases",
+        ),
+        "interior/lab_workshop" => (
+            "实验室仪器 / 铁匠锻炉 / 附魔药水架 / 裁缝木工台",
+            "Alchemy Labs, Forges, Enchanting & Craft Benches",
+        ),
+        "interior/bedroom_living" => (
+            "卧室帷幔床 / 双层床 / 衣柜梳妆台 / 客厅沙发组",
+            "Beds, Wardrobes & Living Salon Suites",
+        ),
+        "interior/stairs_circulation" => (
+            "旋转楼梯 / 双跑平台楼梯 / 阁楼竖梯 / 回廊护栏",
+            "Spiral & Landing Stairs, Attic Shafts & Galleries",
+        ),
 
-        "monuments_ruins" => ("古典神庙遗迹 / 维京雕饰与纪念碑", "Classical Ruins, Viking Carvings & Monuments"),
-        "monuments_ruins/classical_ruins" => ("古希腊断柱 / 哥特残拱 / 维京龙首 / 纪念方尖碑", "Broken Columns, Shattered Arches, Viking Gables & Obelisks"),
+        "monuments_ruins" => (
+            "古典神庙遗迹 / 维京雕饰与纪念碑",
+            "Classical Ruins, Viking Carvings & Monuments",
+        ),
+        "monuments_ruins/classical_ruins" => (
+            "古希腊断柱 / 哥特残拱 / 维京龙首 / 纪念方尖碑",
+            "Broken Columns, Shattered Arches, Viking Gables & Obelisks",
+        ),
 
         // Morphogen v1.1 Priority Regional Families + 3rd Semiotic Library (Pragmatic Cues)
-        "mediterranean_arch" => ("地中海暖石拱廊与赤陶庭院（Morphogen 精耕族）", "Mediterranean Lime Plaster, Loggias & Terracotta"),
-        "mediterranean_arch/arches_loggia" => ("白灰拱廊 / 蓝白百叶拱窗 / 跨街石拱", "Loggia Arches, Shuttered Windows & Vaulted Passages"),
-        "mediterranean_arch/terracotta_courtyard" => ("葡萄藤凉棚 / 庭院壁泉 / 陶罐橄榄台", "Vine Pergolas, Wall Fountains & Olive Planters"),
-        "mediterranean_arch/coastal_balcony" => ("铁艺花箱阳台 / 山城跌落矮墙 / 陶瓦烟囱", "Juliet Balconies, Stepped Parapets & Chimneys"),
+        "mediterranean_arch" => (
+            "地中海暖石拱廊与赤陶庭院（Morphogen 精耕族）",
+            "Mediterranean Lime Plaster, Loggias & Terracotta",
+        ),
+        "mediterranean_arch/arches_loggia" => (
+            "白灰拱廊 / 蓝白百叶拱窗 / 跨街石拱",
+            "Loggia Arches, Shuttered Windows & Vaulted Passages",
+        ),
+        "mediterranean_arch/terracotta_courtyard" => (
+            "葡萄藤凉棚 / 庭院壁泉 / 陶罐橄榄台",
+            "Vine Pergolas, Wall Fountains & Olive Planters",
+        ),
+        "mediterranean_arch/coastal_balcony" => (
+            "铁艺花箱阳台 / 山城跌落矮墙 / 陶瓦烟囱",
+            "Juliet Balconies, Stepped Parapets & Chimneys",
+        ),
 
-        "nordic_alpine" => ("北欧与高山木石陡坡建筑（Morphogen 精耕族）", "Nordic & Alpine Timber-Stone Steep-Roof Architecture"),
-        "nordic_alpine/steep_gables" => ("维京龙首山花 / 阿尔卑斯深挑檐 / 抗雪老虎窗", "Dragon Gables, Alpine Deep Eaves & Snow Dormers"),
-        "nordic_alpine/timber_stone_hearth" => ("原石大壁炉 / 檐下柴火棚 / 陡坡石墩木柱", "Fieldstone Hearths, Firewood Shelters & Stilt Piers"),
-        "nordic_alpine/snow_porches" => ("防雪门廊 / 天竺葵木雕阳台 / 遮雪坡梯", "Snow Entry Porches, Alpine Balconies & Covered Stairs"),
+        "nordic_alpine" => (
+            "北欧与高山木石陡坡建筑（Morphogen 精耕族）",
+            "Nordic & Alpine Timber-Stone Steep-Roof Architecture",
+        ),
+        "nordic_alpine/steep_gables" => (
+            "维京龙首山花 / 阿尔卑斯深挑檐 / 抗雪老虎窗",
+            "Dragon Gables, Alpine Deep Eaves & Snow Dormers",
+        ),
+        "nordic_alpine/timber_stone_hearth" => (
+            "原石大壁炉 / 檐下柴火棚 / 陡坡石墩木柱",
+            "Fieldstone Hearths, Firewood Shelters & Stilt Piers",
+        ),
+        "nordic_alpine/snow_porches" => (
+            "防雪门廊 / 天竺葵木雕阳台 / 遮雪坡梯",
+            "Snow Entry Porches, Alpine Balconies & Covered Stairs",
+        ),
 
-        "classical_baroque" => ("古典主义与巴洛克列柱雕饰", "Classical & Baroque Colonnades & Pediments"),
-        "classical_baroque/colonnade_pediment" => ("双联科林斯列柱 / 三角山花 / 鎏金宝瓶栏板", "Paired Columns, Triangular Pediments & Gilded Balustrades"),
+        "classical_baroque" => (
+            "古典主义与巴洛克列柱雕饰",
+            "Classical & Baroque Colonnades & Pediments",
+        ),
+        "classical_baroque/colonnade_pediment" => (
+            "双联科林斯列柱 / 三角山花 / 鎏金宝瓶栏板",
+            "Paired Columns, Triangular Pediments & Gilded Balustrades",
+        ),
 
-        "pragmatic_cues" => ("语用学暗示技法库（Morphogen 第三库：瞭望庇护/闭合留白/片段纪念）", "Pragmatic Architectural Cues (Prospect-Refuge, Closure & Rossi Fragments)"),
-        "pragmatic_cues/foreground_framing" => ("前景半遮蔽框景门洞 / 造型小树 / 低矮分景墙", "Foreground Framing Portals, Specimen Trees & Low Screen Walls"),
-        "pragmatic_cues/canopy_shelter" => ("半开敞观景庇护亭 / 遮阳檐廊 / 攀藤路径拱", "Prospect-Refuge Canopies, Shaded Awnings & Arbor Paths"),
-        "pragmatic_cues/rossi_fragments" => ("罗西式片段纪念残柱 / 独立标志拱 / 受控风化缺口", "Rossi Monumental Fragments & Controlled Ruin Closure"),
+        "pragmatic_cues" => (
+            "语用学暗示技法库（Morphogen 第三库：瞭望庇护/闭合留白/片段纪念）",
+            "Pragmatic Architectural Cues (Prospect-Refuge, Closure & Rossi Fragments)",
+        ),
+        "pragmatic_cues/foreground_framing" => (
+            "前景半遮蔽框景门洞 / 造型小树 / 低矮分景墙",
+            "Foreground Framing Portals, Specimen Trees & Low Screen Walls",
+        ),
+        "pragmatic_cues/canopy_shelter" => (
+            "半开敞观景庇护亭 / 遮阳檐廊 / 攀藤路径拱",
+            "Prospect-Refuge Canopies, Shaded Awnings & Arbor Paths",
+        ),
+        "pragmatic_cues/rossi_fragments" => (
+            "罗西式片段纪念残柱 / 独立标志拱 / 受控风化缺口",
+            "Rossi Monumental Fragments & Controlled Ruin Closure",
+        ),
         _ => ("微结构分类", "Micro-Detail Category"),
     }
 }
@@ -457,9 +697,15 @@ fn enrich_atom_metadata(r: &mut MicroDetailRecipe) {
             || tp.contains("monuments")
         {
             0.90
-        } else if tp.starts_with("facade_arch") || tp.starts_with("desert_byzantine") || tp.starts_with("terrain_transitions") {
+        } else if tp.starts_with("facade_arch")
+            || tp.starts_with("desert_byzantine")
+            || tp.starts_with("terrain_transitions")
+        {
             0.84
-        } else if tp.starts_with("lighting") || tp.starts_with("garden_nature") || tp.starts_with("cyber_scifi") {
+        } else if tp.starts_with("lighting")
+            || tp.starts_with("garden_nature")
+            || tp.starts_with("cyber_scifi")
+        {
             0.78
         } else {
             0.72
@@ -495,7 +741,8 @@ fn enrich_atom_metadata(r: &mut MicroDetailRecipe) {
                 r.joints.insert("bottom".into(), "floor_datum".into());
                 if tp.contains("column") || tp.contains("pillar") || tp.contains("stilt") {
                     r.joints.insert("top".into(), "beam_socket".into());
-                } else if tp.contains("corridor") || tp.contains("loggia") || tp.contains("parapet") {
+                } else if tp.contains("corridor") || tp.contains("loggia") || tp.contains("parapet")
+                {
                     r.joints.insert("left".into(), "bay_socket".into());
                     r.joints.insert("right".into(), "bay_socket".into());
                 }
@@ -504,19 +751,46 @@ fn enrich_atom_metadata(r: &mut MicroDetailRecipe) {
     }
 
     if r.semantic_tags.is_empty() {
-        if tp.contains("column") || tp.contains("dougong") || tp.contains("corbel") || tp.contains("buttress") || tp.contains("cliff_supports") || tp.contains("arches") {
+        if tp.contains("column")
+            || tp.contains("dougong")
+            || tp.contains("corbel")
+            || tp.contains("buttress")
+            || tp.contains("cliff_supports")
+            || tp.contains("arches")
+        {
             r.semantic_tags.push("load_bearing".into());
         }
-        if tp.contains("window") || tp.contains("roof") || tp.contains("wall") || tp.contains("parapet") || tp.contains("gable") || tp.contains("canopy") {
+        if tp.contains("window")
+            || tp.contains("roof")
+            || tp.contains("wall")
+            || tp.contains("parapet")
+            || tp.contains("gable")
+            || tp.contains("canopy")
+        {
             r.semantic_tags.push("enclosure".into());
         }
-        if tp.contains("stairs") || tp.contains("door") || tp.contains("gate") || tp.contains("bridge") || tp.contains("porch") || tp.contains("corridor") {
+        if tp.contains("stairs")
+            || tp.contains("door")
+            || tp.contains("gate")
+            || tp.contains("bridge")
+            || tp.contains("porch")
+            || tp.contains("corridor")
+        {
             r.semantic_tags.push("circulation".into());
         }
-        if tp.contains("water") || tp.contains("fountain") || id.contains("fountain") || id.contains("pond") {
+        if tp.contains("water")
+            || tp.contains("fountain")
+            || id.contains("fountain")
+            || id.contains("pond")
+        {
             r.semantic_tags.push("water".into());
         }
-        if tp.contains("garden") || tp.contains("flower") || tp.contains("tree") || tp.contains("pergola") || id.contains("bonsai") {
+        if tp.contains("garden")
+            || tp.contains("flower")
+            || tp.contains("tree")
+            || tp.contains("pergola")
+            || id.contains("bonsai")
+        {
             r.semantic_tags.push("vegetation".into());
         }
         if r.semantic_tags.is_empty() {
@@ -525,11 +799,23 @@ fn enrich_atom_metadata(r: &mut MicroDetailRecipe) {
     }
 
     if r.gestalt_strategy.is_empty() {
-        r.gestalt_strategy = if tp.starts_with("pragmatic_cues") || tp.contains("ruin") || tp.contains("arch") || tp.contains("window") {
+        r.gestalt_strategy = if tp.starts_with("pragmatic_cues")
+            || tp.contains("ruin")
+            || tp.contains("arch")
+            || tp.contains("window")
+        {
             "closure".into()
-        } else if tp.contains("corridor") || tp.contains("balustrade") || tp.contains("parapet") || tp.contains("gutter") || tp.contains("gable") {
+        } else if tp.contains("corridor")
+            || tp.contains("balustrade")
+            || tp.contains("parapet")
+            || tp.contains("gutter")
+            || tp.contains("gable")
+        {
             "continuity".into()
-        } else if tp.starts_with("lighting") || tp.starts_with("street_industry") || tp.contains("seating") {
+        } else if tp.starts_with("lighting")
+            || tp.starts_with("street_industry")
+            || tp.contains("seating")
+        {
             "proximity".into()
         } else {
             "similarity".into()
@@ -564,9 +850,10 @@ fn file_mtime_stamp(path: &Path) -> u64 {
     if let Ok(m) = std::fs::metadata(path) {
         h ^= m.len().rotate_left(13);
         if let Ok(t) = m.modified()
-            && let Ok(d) = t.duration_since(UNIX_EPOCH) {
-                h ^= d.as_secs().wrapping_mul(0x9e3779b97f4a7c15) ^ (d.subsec_nanos() as u64);
-            }
+            && let Ok(d) = t.duration_since(UNIX_EPOCH)
+        {
+            h ^= d.as_secs().wrapping_mul(0x9e3779b97f4a7c15) ^ (d.subsec_nanos() as u64);
+        }
     }
     h
 }
@@ -584,7 +871,11 @@ fn locate_builtin_details_pack(assets_dir: Option<&Path>, library_dir: &Path) ->
         if let Some(p0) = exe.parent() {
             cands.push(p0.join("assets").join("builtin_details_pack.json"));
         }
-        if let Some(p2) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
+        if let Some(p2) = exe
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+        {
             cands.push(p2.join("assets").join("builtin_details_pack.json"));
         }
     }
@@ -672,7 +963,10 @@ fn parse_details_json_str_tolerant(
     let root: Value = match serde_json::from_str(raw) {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("[ouranix][micro_details] warning: failed to parse {}: {}", source_label, e);
+            eprintln!(
+                "[ouranix][micro_details] warning: failed to parse {}: {}",
+                source_label, e
+            );
             return;
         }
     };
@@ -697,7 +991,10 @@ fn parse_details_json_str_tolerant(
                 }
             }
             Err(e) => {
-                let bad_id = item.get("id").and_then(|v| v.as_str()).unwrap_or("<unknown>");
+                let bad_id = item
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("<unknown>");
                 eprintln!(
                     "[ouranix][micro_details] warning: skipping invalid detail #{} ('{}') in {}: {}",
                     idx, bad_id, source_label, e
@@ -709,7 +1006,11 @@ fn parse_details_json_str_tolerant(
 
 /// Per-entry tolerant JSON details loader: one malformed item logs a warning and is skipped
 /// WITHOUT invalidating the rest of the pack!
-fn load_details_json_tolerant(path: &Path, out: &mut Vec<MicroDetailRecipe>, id_to_idx: &mut HashMap<String, usize>) {
+fn load_details_json_tolerant(
+    path: &Path,
+    out: &mut Vec<MicroDetailRecipe>,
+    id_to_idx: &mut HashMap<String, usize>,
+) {
     let Ok(raw) = std::fs::read_to_string(path) else {
         return;
     };
@@ -719,7 +1020,10 @@ fn load_details_json_tolerant(path: &Path, out: &mut Vec<MicroDetailRecipe>, id_
 /// Return ALL Level-2 micro-detail recipes (built-in Rust recipes + embedded `builtin_details_pack.json` +
 /// optional on-disk `<assets_dir>/builtin_details_pack.json` hot-override + `<library_dir>/custom_details.json`),
 /// cached via `OnceLock` for sub-millisecond reuse!
-pub fn all_detail_recipes_with_assets(assets_dir: Option<&Path>, library_dir: &Path) -> Vec<MicroDetailRecipe> {
+pub fn all_detail_recipes_with_assets(
+    assets_dir: Option<&Path>,
+    library_dir: &Path,
+) -> Vec<MicroDetailRecipe> {
     let pack_opt = locate_builtin_details_pack(assets_dir, library_dir);
     let custom_p = library_dir.join("custom_details.json");
     let pack_stamp = pack_opt.as_deref().map(file_mtime_stamp).unwrap_or(0);
@@ -741,9 +1045,10 @@ pub fn all_detail_recipes_with_assets(assets_dir: Option<&Path>, library_dir: &P
     {
         let g = cell.read();
         if let Some(ref c) = *g
-            && c.stamp == stamp {
-                return c.recipes.clone();
-            }
+            && c.stamp == stamp
+        {
+            return c.recipes.clone();
+        }
     }
 
     let mut out = builtin_detail_recipes();
@@ -784,13 +1089,12 @@ fn recipe_version_compat(r: &MicroDetailRecipe, ver: McVersion) -> (bool, Vec<St
     for v in &r.voxels {
         let base = v.block.split('[').next().unwrap_or(&v.block);
         let (compat, sub) = check_version_compat(base, ver);
-        if !compat
-            && let Some(s) = sub {
-                let msg = format!("{}->{}", base.strip_prefix("minecraft:").unwrap_or(base), s);
-                if seen.insert(msg.clone()) && subs.len() < 6 {
-                    subs.push(msg);
-                }
+        if !compat && let Some(s) = sub {
+            let msg = format!("{}->{}", base.strip_prefix("minecraft:").unwrap_or(base), s);
+            if seen.insert(msg.clone()) && subs.len() < 6 {
+                subs.push(msg);
             }
+        }
     }
     (subs.is_empty(), subs)
 }
@@ -902,7 +1206,11 @@ pub fn resolve_detail_tree_path(all: &[MicroDetailRecipe], raw: &str) -> (String
 }
 
 /// Universal 1..4 level multi-tier prefix tree TOC over matched Level-2 micro-detail recipes!
-fn build_detail_tree_toc(matched: &[&MicroDetailRecipe], prefix: &str, max_depth: usize) -> Vec<Value> {
+fn build_detail_tree_toc(
+    matched: &[&MicroDetailRecipe],
+    prefix: &str,
+    max_depth: usize,
+) -> Vec<Value> {
     let mut node_counts: BTreeMap<String, (usize, BTreeMap<String, usize>)> = BTreeMap::new();
     for r in matched {
         let mut cur = String::new();
@@ -911,7 +1219,9 @@ fn build_detail_tree_toc(matched: &[&MicroDetailRecipe], prefix: &str, max_depth
                 cur.push('/');
             }
             cur.push_str(seg);
-            let ent = node_counts.entry(cur.clone()).or_insert_with(|| (0, BTreeMap::new()));
+            let ent = node_counts
+                .entry(cur.clone())
+                .or_insert_with(|| (0, BTreeMap::new()));
             ent.0 += 1;
             *ent.1.entry(r.scale.clone()).or_insert(0) += 1;
         }
@@ -933,9 +1243,9 @@ fn build_detail_tree_toc(matched: &[&MicroDetailRecipe], prefix: &str, max_depth
                 && (!path.starts_with(pref)
                     || path.len() <= pref.len()
                     || path.as_bytes()[pref.len()] != b'/')
-                {
-                    continue;
-                }
+            {
+                continue;
+            }
             let d = path.split('/').filter(|s| !s.is_empty()).count();
             if d == base_d + 1 {
                 let (lzh, len) = detail_taxonomy_label(path);
@@ -989,13 +1299,16 @@ fn run_detail_pass<'a>(
 
     for r in all {
         if let Some(tp) = tp_opt
-            && !tp.is_empty() && !(r.tree_path == tp || r.tree_path.starts_with(&format!("{}/", tp))) {
-                continue;
-            }
+            && !tp.is_empty()
+            && !(r.tree_path == tp || r.tree_path.starts_with(&format!("{}/", tp)))
+        {
+            continue;
+        }
         if let Some(sc) = scale_f
-            && r.scale != sc {
-                continue;
-            }
+            && r.scale != sc
+        {
+            continue;
+        }
         if let Some(st) = style_f {
             let st_syns = crate::affordance::expand_token_synonyms(st);
             let ok = r.styles.iter().any(|x| {
@@ -1007,16 +1320,17 @@ fn run_detail_pass<'a>(
             }
         }
         if let Some(mt) = mount_f
-            && r.mount != mt {
-                continue;
-            }
+            && r.mount != mt
+        {
+            continue;
+        }
         if let Some(ms) = max_size
             && ((ms[0] > 0 && r.size[0] > ms[0])
                 || (ms[1] > 0 && r.size[1] > ms[1])
                 || (ms[2] > 0 && r.size[2] > ms[2]))
-            {
-                continue;
-            }
+        {
+            continue;
+        }
         if q_tokens.is_empty() {
             and_hits.push((r, 0, 0));
         } else {
@@ -1061,9 +1375,21 @@ pub fn search_detail_tree_over(all: &[MicroDetailRecipe], params: &DetailSearchP
     };
 
     let mut eff_tp = resolved_tp.clone();
-    let mut eff_scale = params.scale.as_deref().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
-    let mut eff_style = params.style.as_deref().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
-    let mut eff_mount = params.mount.as_deref().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+    let mut eff_scale = params
+        .scale
+        .as_deref()
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
+    let mut eff_style = params
+        .style
+        .as_deref()
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
+    let mut eff_mount = params
+        .mount
+        .as_deref()
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
     let mut eff_max_size = params.max_size;
     let q_tokens: Vec<String> = params
         .query
@@ -1097,28 +1423,60 @@ pub fn search_detail_tree_over(all: &[MicroDetailRecipe], params: &DetailSearchP
         if eff_max_size.is_some() {
             eff_max_size = None;
             relaxed_filters.push("max_size".to_string());
-            let (s2, u2) = run_detail_pass(all, eff_tp.as_deref(), eff_scale.as_deref(), eff_style.as_deref(), eff_mount.as_deref(), eff_max_size, &q_tokens);
+            let (s2, u2) = run_detail_pass(
+                all,
+                eff_tp.as_deref(),
+                eff_scale.as_deref(),
+                eff_style.as_deref(),
+                eff_mount.as_deref(),
+                eff_max_size,
+                &q_tokens,
+            );
             scored = s2;
             used_or = u2;
         }
         if scored.is_empty() && eff_style.is_some() {
             eff_style = None;
             relaxed_filters.push("style".to_string());
-            let (s2, u2) = run_detail_pass(all, eff_tp.as_deref(), eff_scale.as_deref(), eff_style.as_deref(), eff_mount.as_deref(), eff_max_size, &q_tokens);
+            let (s2, u2) = run_detail_pass(
+                all,
+                eff_tp.as_deref(),
+                eff_scale.as_deref(),
+                eff_style.as_deref(),
+                eff_mount.as_deref(),
+                eff_max_size,
+                &q_tokens,
+            );
             scored = s2;
             used_or = u2;
         }
         if scored.is_empty() && eff_scale.is_some() {
             eff_scale = None;
             relaxed_filters.push("scale".to_string());
-            let (s2, u2) = run_detail_pass(all, eff_tp.as_deref(), eff_scale.as_deref(), eff_style.as_deref(), eff_mount.as_deref(), eff_max_size, &q_tokens);
+            let (s2, u2) = run_detail_pass(
+                all,
+                eff_tp.as_deref(),
+                eff_scale.as_deref(),
+                eff_style.as_deref(),
+                eff_mount.as_deref(),
+                eff_max_size,
+                &q_tokens,
+            );
             scored = s2;
             used_or = u2;
         }
         if scored.is_empty() && eff_mount.is_some() {
             eff_mount = None;
             relaxed_filters.push("mount".to_string());
-            let (s2, u2) = run_detail_pass(all, eff_tp.as_deref(), eff_scale.as_deref(), eff_style.as_deref(), eff_mount.as_deref(), eff_max_size, &q_tokens);
+            let (s2, u2) = run_detail_pass(
+                all,
+                eff_tp.as_deref(),
+                eff_scale.as_deref(),
+                eff_style.as_deref(),
+                eff_mount.as_deref(),
+                eff_max_size,
+                &q_tokens,
+            );
             scored = s2;
             used_or = u2;
         }
@@ -1131,14 +1489,33 @@ pub fn search_detail_tree_over(all: &[MicroDetailRecipe], params: &DetailSearchP
             };
             relaxed_filters.push(format!("tree_path->{}", parent));
             eff_tp = Some(parent);
-            let (s2, u2) = run_detail_pass(all, eff_tp.as_deref(), eff_scale.as_deref(), eff_style.as_deref(), eff_mount.as_deref(), eff_max_size, &q_tokens);
+            let (s2, u2) = run_detail_pass(
+                all,
+                eff_tp.as_deref(),
+                eff_scale.as_deref(),
+                eff_style.as_deref(),
+                eff_mount.as_deref(),
+                eff_max_size,
+                &q_tokens,
+            );
             scored = s2;
             used_or = u2;
         }
-        if scored.is_empty() && eff_tp.as_deref().is_some_and(|s| !s.is_empty()) && !q_tokens.is_empty() {
+        if scored.is_empty()
+            && eff_tp.as_deref().is_some_and(|s| !s.is_empty())
+            && !q_tokens.is_empty()
+        {
             relaxed_filters.push("tree_path->all".to_string());
             eff_tp = Some(String::new());
-            let (s2, u2) = run_detail_pass(all, eff_tp.as_deref(), eff_scale.as_deref(), eff_style.as_deref(), eff_mount.as_deref(), eff_max_size, &q_tokens);
+            let (s2, u2) = run_detail_pass(
+                all,
+                eff_tp.as_deref(),
+                eff_scale.as_deref(),
+                eff_style.as_deref(),
+                eff_mount.as_deref(),
+                eff_max_size,
+                &q_tokens,
+            );
             scored = s2;
             used_or = u2;
         }
@@ -1152,10 +1529,18 @@ pub fn search_detail_tree_over(all: &[MicroDetailRecipe], params: &DetailSearchP
     let matched: Vec<&MicroDetailRecipe> = scored.into_iter().map(|(r, _, _)| r).collect();
 
     let tp_prefix = eff_tp.as_deref().unwrap_or("");
-    let depth = if params.depth == 0 { 2 } else { params.depth.clamp(1, 4) };
+    let depth = if params.depth == 0 {
+        2
+    } else {
+        params.depth.clamp(1, 4)
+    };
     let tree_nodes = build_detail_tree_toc(&matched, tp_prefix, depth);
 
-    let lim = if params.limit == 0 { 24 } else { params.limit.clamp(1, 100) };
+    let lim = if params.limit == 0 {
+        24
+    } else {
+        params.limit.clamp(1, 100)
+    };
     let return_details: Vec<Value> = match eff_tp.as_deref() {
         Some("")
             if q_tokens.is_empty()
@@ -1277,7 +1662,15 @@ pub fn place_detail_voxels(
     for &(tx, ty, tz, extra_rot) in targets {
         let mut total_rot = (opts.rotate_y + extra_rot).rem_euclid(360);
         let mut turns_cw = (total_rot / 90).rem_euclid(4);
-        let (ax, az) = transform_local_xz(anchor[0], anchor[2], size[0], size[2], turns_cw, opts.mirror_x, opts.mirror_z);
+        let (ax, az) = transform_local_xz(
+            anchor[0],
+            anchor[2],
+            size[0],
+            size[2],
+            turns_cw,
+            opts.mirror_x,
+            opts.mirror_z,
+        );
         let mut ox = tx - ax;
         let mut oy = ty - anchor[1];
         let mut oz = tz - az;
@@ -1319,18 +1712,16 @@ pub fn place_detail_voxels(
                     // Default recipe back is +Z (facing north/-Z -> rot=0).
                     // Backing wall dir (dx, dz) -> outward-facing rotation:
                     //   S (+Z): rot=0 | W (-X): rot=90 | N (-Z): rot=180 | E (+X): rot=270
-                    const WALL_DIRS: &[(i32, i32, i32)] = &[
-                        (0, 1, 0),
-                        (-1, 0, 90),
-                        (0, -1, 180),
-                        (1, 0, 270),
-                    ];
+                    const WALL_DIRS: &[(i32, i32, i32)] =
+                        &[(0, 1, 0), (-1, 0, 90), (0, -1, 180), (1, 0, 270)];
                     let mut found_wall: Option<(i32, i32, i32, i32, i32)> = None;
                     'wall_scan: for dist in 1..=3 {
                         for &(dx, dz, wrot) in WALL_DIRS {
                             let wx = tx + dx * dist;
                             let wz = tz + dz * dist;
-                            if is_solid_wall(world, wx, ty, wz) || is_solid_wall(world, wx, ty + 1, wz) {
+                            if is_solid_wall(world, wx, ty, wz)
+                                || is_solid_wall(world, wx, ty + 1, wz)
+                            {
                                 found_wall = Some((wx, wz, dx, dz, wrot));
                                 break 'wall_scan;
                             }
@@ -1367,13 +1758,22 @@ pub fn place_detail_voxels(
         }
 
         for v in voxels {
-            let (rx, rz) = transform_local_xz(v.x, v.z, size[0], size[2], turns_cw, opts.mirror_x, opts.mirror_z);
+            let (rx, rz) = transform_local_xz(
+                v.x,
+                v.z,
+                size[0],
+                size[2],
+                turns_cw,
+                opts.mirror_x,
+                opts.mirror_z,
+            );
             let wx = ox + rx;
             let wy = oy + v.y;
             let wz = oz + rz;
 
             let remapped = apply_palette_remap(&v.block, &opts.palette_remap);
-            let transformed = transform_block_spec(&remapped, turns_cw, opts.mirror_x, opts.mirror_z);
+            let transformed =
+                transform_block_spec(&remapped, turns_cw, opts.mirror_x, opts.mirror_z);
             let (canon, _) = world.palette.normalize_spec(&transformed);
 
             // Track any base-block fallback substitution done by `normalize_spec` (e.g. missing family variant or version downgrade)
@@ -1521,7 +1921,11 @@ fn state_for_slot(entry: &AffordanceEntry, role: &str) -> String {
         return format!("{}[type=bottom]", base);
     }
     if base.ends_with("_stairs") {
-        if role.contains("capital") || role.contains("corbel") || role.contains("bracket") || role.contains("top") {
+        if role.contains("capital")
+            || role.contains("corbel")
+            || role.contains("bracket")
+            || role.contains("top")
+        {
             return format!("{}[facing=south,half=top]", base);
         }
         return format!("{}[facing=south,half=bottom]", base);
@@ -1548,7 +1952,11 @@ fn state_for_slot(entry: &AffordanceEntry, role: &str) -> String {
 }
 
 /// Build an executable Grand-Scale / >4-block Sub-Voxel & Parametric Structure Handoff template (Item 6).
-pub fn build_grand_subvoxel_handoff(query: &str, scale: &str, max_size: Option<[i32; 3]>) -> Option<Value> {
+pub fn build_grand_subvoxel_handoff(
+    query: &str,
+    scale: &str,
+    max_size: Option<[i32; 3]>,
+) -> Option<Value> {
     let ql = query.trim().to_lowercase();
     let is_grand_size = max_size.is_some_and(|s| s[0] > 4 || s[1] > 4 || s[2] > 4);
     let is_grand_kw = ql.contains("grand")
@@ -1623,13 +2031,19 @@ pub fn assemble_detail_candidates(
         max_size,
     } = *opts;
     let ql = query.trim().to_lowercase();
-    let sc = if scale.trim().is_empty() { "micro" } else { scale.trim() };
+    let sc = if scale.trim().is_empty() {
+        "micro"
+    } else {
+        scale.trim()
+    };
     let target_n = count.clamp(1, 9);
 
     // Determine assembly topology + per-slot Level-1 tree branches!
     // Each slot = (dx, dy, dz, role_hint, tree_branch_path)
     type AssemblySlotSpec<'a> = (i32, i32, i32, &'a str, String);
-    let (archetype_name, slot_specs): (&str, Vec<AssemblySlotSpec<'_>>) = if !explicit_slots.is_empty() {
+    let (archetype_name, slot_specs): (&str, Vec<AssemblySlotSpec<'_>>) = if !explicit_slots
+        .is_empty()
+    {
         let mut parsed = Vec::new();
         for (i, raw) in explicit_slots.iter().enumerate() {
             let (role_lbl, branch) = match raw.split_once(':') {
@@ -1642,7 +2056,9 @@ pub fn assemble_detail_candidates(
                 match branch.as_str() {
                     "pedestal" | "base" | "column_base" => "by_role/structural/column_base".into(),
                     "post" | "shaft" | "column_shaft" => "by_role/structural/column_shaft".into(),
-                    "rod" | "thin_rod" | "chain" | "pipe" => "by_shape/slender_linear/thin_rod".into(),
+                    "rod" | "thin_rod" | "chain" | "pipe" => {
+                        "by_shape/slender_linear/thin_rod".into()
+                    }
                     "bracket" | "corbel" | "arm" => "by_role/structural/corbel_bracket".into(),
                     "lamp" | "hanging_lamp" => "by_role/lighting_heat/hanging_lamp".into(),
                     "standing_lamp" | "globe" => "by_role/lighting_heat/standing_lamp".into(),
@@ -1672,33 +2088,95 @@ pub fn assemble_detail_candidates(
             parsed.push((0, i as i32, 0, role_s, resolved_branch));
         }
         ("custom_slots", parsed)
-    } else if ql.contains("chair") || ql.contains("sofa") || ql.contains("bench") || ql.contains("seat") || ql.contains("stool")
-        || ql.contains("椅") || ql.contains("沙发") || ql.contains("长椅") || ql.contains("凳")
+    } else if ql.contains("chair")
+        || ql.contains("sofa")
+        || ql.contains("bench")
+        || ql.contains("seat")
+        || ql.contains("stool")
+        || ql.contains("椅")
+        || ql.contains("沙发")
+        || ql.contains("长椅")
+        || ql.contains("凳")
     {
         (
             "chair_sofa_bench",
             vec![
-                (0, 0, 0, "seat", "by_role/furniture_prop/seat_surface".into()),
-                (-1, 0, 0, "wall_arm", "by_shape/partial_solid/thin_panel".into()),
-                (1, 0, 0, "wall_arm", "by_shape/partial_solid/thin_panel".into()),
-                (0, 1, 1, "wall_back", "by_role/surface_face/wood_panel".into()),
+                (
+                    0,
+                    0,
+                    0,
+                    "seat",
+                    "by_role/furniture_prop/seat_surface".into(),
+                ),
+                (
+                    -1,
+                    0,
+                    0,
+                    "wall_arm",
+                    "by_shape/partial_solid/thin_panel".into(),
+                ),
+                (
+                    1,
+                    0,
+                    0,
+                    "wall_arm",
+                    "by_shape/partial_solid/thin_panel".into(),
+                ),
+                (
+                    0,
+                    1,
+                    1,
+                    "wall_back",
+                    "by_role/surface_face/wood_panel".into(),
+                ),
             ],
         )
-    } else if ql.contains("table") || ql.contains("desk") || ql.contains("counter") || ql.contains("bar")
-        || ql.contains("桌") || ql.contains("吧台") || ql.contains("柜台") || ql.contains("书案")
+    } else if ql.contains("table")
+        || ql.contains("desk")
+        || ql.contains("counter")
+        || ql.contains("bar")
+        || ql.contains("桌")
+        || ql.contains("吧台")
+        || ql.contains("柜台")
+        || ql.contains("书案")
     {
         (
             "table_desk_counter",
             vec![
                 (-1, 0, 0, "base", "by_shape/slender_linear/wall_post".into()),
                 (1, 0, 0, "base", "by_shape/slender_linear/wall_post".into()),
-                (-1, 1, 0, "top_slab", "by_role/furniture_prop/table_top".into()),
-                (0, 1, 0, "top_slab", "by_role/furniture_prop/table_top".into()),
-                (1, 1, 0, "top_slab", "by_role/furniture_prop/table_top".into()),
+                (
+                    -1,
+                    1,
+                    0,
+                    "top_slab",
+                    "by_role/furniture_prop/table_top".into(),
+                ),
+                (
+                    0,
+                    1,
+                    0,
+                    "top_slab",
+                    "by_role/furniture_prop/table_top".into(),
+                ),
+                (
+                    1,
+                    1,
+                    0,
+                    "top_slab",
+                    "by_role/furniture_prop/table_top".into(),
+                ),
             ],
         )
-    } else if ql.contains("bookshelf") || ql.contains("shelf") || ql.contains("cabinet") || ql.contains("alcove") || ql.contains("library")
-        || ql.contains("书架") || ql.contains("书柜") || ql.contains("壁龛") || ql.contains("收纳")
+    } else if ql.contains("bookshelf")
+        || ql.contains("shelf")
+        || ql.contains("cabinet")
+        || ql.contains("alcove")
+        || ql.contains("library")
+        || ql.contains("书架")
+        || ql.contains("书柜")
+        || ql.contains("壁龛")
+        || ql.contains("收纳")
     {
         (
             "bookshelf_wall_alcove",
@@ -1706,149 +2184,518 @@ pub fn assemble_detail_candidates(
                 (-1, 0, 1, "base", "by_role/surface_face/wood_panel".into()),
                 (0, 0, 1, "base", "by_role/surface_face/empty_shelf".into()),
                 (1, 0, 1, "base", "by_role/surface_face/wood_panel".into()),
-                (0, 1, 1, "wall_shelf", "by_role/surface_face/empty_shelf".into()),
-                (-1, 2, 0, "top_cornice", "by_shape/partial_solid/half_slab".into()),
-                (0, 2, 0, "top_cornice", "by_shape/partial_solid/half_slab".into()),
-                (1, 2, 0, "top_cornice", "by_shape/partial_solid/half_slab".into()),
+                (
+                    0,
+                    1,
+                    1,
+                    "wall_shelf",
+                    "by_role/surface_face/empty_shelf".into(),
+                ),
+                (
+                    -1,
+                    2,
+                    0,
+                    "top_cornice",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    0,
+                    2,
+                    0,
+                    "top_cornice",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    1,
+                    2,
+                    0,
+                    "top_cornice",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
             ],
         )
-    } else if ql.contains("window") || ql.contains("mullion") || ql.contains("shutter") || ql.contains("lancet") || ql.contains("dormer")
-        || ql.contains("窗") || ql.contains("百叶")
+    } else if ql.contains("window")
+        || ql.contains("mullion")
+        || ql.contains("shutter")
+        || ql.contains("lancet")
+        || ql.contains("dormer")
+        || ql.contains("窗")
+        || ql.contains("百叶")
     {
         (
             "window_frame_shutter",
             vec![
-                (-1, 0, 0, "wall_sill", "by_shape/partial_solid/stair_step".into()),
-                (0, 0, 0, "wall_sill", "by_shape/partial_solid/half_slab".into()),
-                (1, 0, 0, "wall_sill", "by_shape/partial_solid/stair_step".into()),
-                (-1, 1, 0, "wall_shutter", "by_shape/partial_solid/thin_panel".into()),
+                (
+                    -1,
+                    0,
+                    0,
+                    "wall_sill",
+                    "by_shape/partial_solid/stair_step".into(),
+                ),
+                (
+                    0,
+                    0,
+                    0,
+                    "wall_sill",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    1,
+                    0,
+                    0,
+                    "wall_sill",
+                    "by_shape/partial_solid/stair_step".into(),
+                ),
+                (
+                    -1,
+                    1,
+                    0,
+                    "wall_shutter",
+                    "by_shape/partial_solid/thin_panel".into(),
+                ),
                 (0, 1, 1, "wall_glass", "by_role/window_glazing".into()),
-                (1, 1, 0, "wall_shutter", "by_shape/partial_solid/thin_panel".into()),
-                (-1, 2, 0, "top_lintel", "by_shape/partial_solid/stair_step".into()),
-                (0, 2, 0, "top_lintel", "by_shape/partial_solid/half_slab".into()),
-                (1, 2, 0, "top_lintel", "by_shape/partial_solid/stair_step".into()),
+                (
+                    1,
+                    1,
+                    0,
+                    "wall_shutter",
+                    "by_shape/partial_solid/thin_panel".into(),
+                ),
+                (
+                    -1,
+                    2,
+                    0,
+                    "top_lintel",
+                    "by_shape/partial_solid/stair_step".into(),
+                ),
+                (
+                    0,
+                    2,
+                    0,
+                    "top_lintel",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    1,
+                    2,
+                    0,
+                    "top_lintel",
+                    "by_shape/partial_solid/stair_step".into(),
+                ),
             ],
         )
-    } else if ql.contains("fireplace") || ql.contains("hearth") || ql.contains("stove") || ql.contains("forge")
-        || ql.contains("壁炉") || ql.contains("炉膛") || ql.contains("炉灶") || ql.contains("锻炉")
+    } else if ql.contains("fireplace")
+        || ql.contains("hearth")
+        || ql.contains("stove")
+        || ql.contains("forge")
+        || ql.contains("壁炉")
+        || ql.contains("炉膛")
+        || ql.contains("炉灶")
+        || ql.contains("锻炉")
     {
         (
             "fireplace_hearth_mantel",
             vec![
                 (-1, 0, 1, "base", "by_shape/slender_linear/wall_post".into()),
-                (0, 0, 1, "base_fire", "by_role/lighting_heat/hearth_glow".into()),
+                (
+                    0,
+                    0,
+                    1,
+                    "base_fire",
+                    "by_role/lighting_heat/hearth_glow".into(),
+                ),
                 (1, 0, 1, "base", "by_shape/slender_linear/wall_post".into()),
-                (-1, 1, 1, "wall_jamb", "by_shape/slender_linear/wall_post".into()),
-                (0, 1, 0, "wall_grille", "by_role/structural/railing_grille".into()),
-                (1, 1, 1, "wall_jamb", "by_shape/slender_linear/wall_post".into()),
-                (-1, 2, 0, "top_mantel", "by_shape/partial_solid/stair_step".into()),
-                (0, 2, 0, "top_mantel", "by_shape/partial_solid/half_slab".into()),
-                (1, 2, 0, "top_mantel", "by_shape/partial_solid/stair_step".into()),
+                (
+                    -1,
+                    1,
+                    1,
+                    "wall_jamb",
+                    "by_shape/slender_linear/wall_post".into(),
+                ),
+                (
+                    0,
+                    1,
+                    0,
+                    "wall_grille",
+                    "by_role/structural/railing_grille".into(),
+                ),
+                (
+                    1,
+                    1,
+                    1,
+                    "wall_jamb",
+                    "by_shape/slender_linear/wall_post".into(),
+                ),
+                (
+                    -1,
+                    2,
+                    0,
+                    "top_mantel",
+                    "by_shape/partial_solid/stair_step".into(),
+                ),
+                (
+                    0,
+                    2,
+                    0,
+                    "top_mantel",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    1,
+                    2,
+                    0,
+                    "top_mantel",
+                    "by_shape/partial_solid/stair_step".into(),
+                ),
             ],
         )
-    } else if ql.contains("sign") || ql.contains("plaque") || ql.contains("shop") || ql.contains("signboard")
-        || ql.contains("招牌") || ql.contains("指示牌") || ql.contains("牌匾") || ql.contains("挂牌")
+    } else if ql.contains("sign")
+        || ql.contains("plaque")
+        || ql.contains("shop")
+        || ql.contains("signboard")
+        || ql.contains("招牌")
+        || ql.contains("指示牌")
+        || ql.contains("牌匾")
+        || ql.contains("挂牌")
     {
         (
             "wall_shop_sign",
             vec![
-                (0, 1, 2, "wall_bracket", "by_role/structural/corbel_bracket".into()),
-                (0, 1, 1, "arm_horiz", "by_shape/slender_linear/wall_post".into()),
-                (0, 1, 0, "arm_horiz", "by_shape/slender_linear/thin_rod".into()),
-                (0, 0, 1, "hang_sign", "by_shape/sculpted_object/hanging_body".into()),
+                (
+                    0,
+                    1,
+                    2,
+                    "wall_bracket",
+                    "by_role/structural/corbel_bracket".into(),
+                ),
+                (
+                    0,
+                    1,
+                    1,
+                    "arm_horiz",
+                    "by_shape/slender_linear/wall_post".into(),
+                ),
+                (
+                    0,
+                    1,
+                    0,
+                    "arm_horiz",
+                    "by_shape/slender_linear/thin_rod".into(),
+                ),
+                (
+                    0,
+                    0,
+                    1,
+                    "hang_sign",
+                    "by_shape/sculpted_object/hanging_body".into(),
+                ),
                 (0, 0, 0, "hang", "by_role/lighting_heat/hanging_lamp".into()),
             ],
         )
-    } else if ql.contains("railing") || ql.contains("balustrade") || ql.contains("parapet") || ql.contains("fence")
-        || ql.contains("护栏") || ql.contains("栏杆") || ql.contains("扶手") || ql.contains("矮墙")
+    } else if ql.contains("railing")
+        || ql.contains("balustrade")
+        || ql.contains("parapet")
+        || ql.contains("fence")
+        || ql.contains("护栏")
+        || ql.contains("栏杆")
+        || ql.contains("扶手")
+        || ql.contains("矮墙")
     {
         (
             "balustrade_railing",
             vec![
                 (-1, 0, 0, "base", "by_shape/slender_linear/wall_post".into()),
-                (0, 0, 0, "rail_grille", "by_role/structural/railing_grille".into()),
+                (
+                    0,
+                    0,
+                    0,
+                    "rail_grille",
+                    "by_role/structural/railing_grille".into(),
+                ),
                 (1, 0, 0, "base", "by_shape/slender_linear/wall_post".into()),
-                (-1, 1, 0, "top_cap", "by_shape/partial_solid/half_slab".into()),
-                (0, 1, 0, "top_cap", "by_shape/partial_solid/half_slab".into()),
-                (1, 1, 0, "top_cap", "by_shape/partial_solid/half_slab".into()),
+                (
+                    -1,
+                    1,
+                    0,
+                    "top_cap",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    0,
+                    1,
+                    0,
+                    "top_cap",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    1,
+                    1,
+                    0,
+                    "top_cap",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
             ],
         )
-    } else if ql.contains("wheel") || ql.contains("cart") || ql.contains("carriage") || ql.contains("cannon")
-        || ql.contains("车") || ql.contains("手推车") || ql.contains("轮") || ql.contains("炮架")
+    } else if ql.contains("wheel")
+        || ql.contains("cart")
+        || ql.contains("carriage")
+        || ql.contains("cannon")
+        || ql.contains("车")
+        || ql.contains("手推车")
+        || ql.contains("轮")
+        || ql.contains("炮架")
     {
         (
             "wheeled_cart_chassis",
             vec![
-                (-1, 0, 0, "base_wheel", "by_role/mechanical_industrial/wheel_pulley".into()),
+                (
+                    -1,
+                    0,
+                    0,
+                    "base_wheel",
+                    "by_role/mechanical_industrial/wheel_pulley".into(),
+                ),
                 (0, 0, 0, "base", "by_shape/partial_solid/half_slab".into()),
-                (1, 0, 0, "base_wheel", "by_role/mechanical_industrial/wheel_pulley".into()),
-                (0, 1, 0, "top_cargo", "by_role/furniture_prop/container_basin".into()),
+                (
+                    1,
+                    0,
+                    0,
+                    "base_wheel",
+                    "by_role/mechanical_industrial/wheel_pulley".into(),
+                ),
+                (
+                    0,
+                    1,
+                    0,
+                    "top_cargo",
+                    "by_role/furniture_prop/container_basin".into(),
+                ),
             ],
         )
-    } else if ql.contains("dougong") || ql.contains("eave") || ql.contains("斗拱") || ql.contains("飞檐") || ql.contains("雀替") {
+    } else if ql.contains("dougong")
+        || ql.contains("eave")
+        || ql.contains("斗拱")
+        || ql.contains("飞檐")
+        || ql.contains("雀替")
+    {
         (
             "east_asian_dougong_bracket",
             vec![
-                (0, 0, 1, "wall_post", "by_role/structural/column_shaft".into()),
-                (0, 1, 1, "wall_bracket", "by_role/structural/corbel_bracket".into()),
-                (0, 1, 0, "corbel_step", "by_shape/partial_solid/stair_step".into()),
-                (-1, 2, 0, "top_eave", "by_shape/partial_solid/half_slab".into()),
-                (0, 2, 0, "top_eave", "by_shape/partial_solid/half_slab".into()),
-                (1, 2, 0, "top_eave", "by_shape/partial_solid/half_slab".into()),
+                (
+                    0,
+                    0,
+                    1,
+                    "wall_post",
+                    "by_role/structural/column_shaft".into(),
+                ),
+                (
+                    0,
+                    1,
+                    1,
+                    "wall_bracket",
+                    "by_role/structural/corbel_bracket".into(),
+                ),
+                (
+                    0,
+                    1,
+                    0,
+                    "corbel_step",
+                    "by_shape/partial_solid/stair_step".into(),
+                ),
+                (
+                    -1,
+                    2,
+                    0,
+                    "top_eave",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    0,
+                    2,
+                    0,
+                    "top_eave",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    1,
+                    2,
+                    0,
+                    "top_eave",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
             ],
         )
-    } else if ql.contains("neon") || ql.contains("cyber") || ql.contains("holo") || ql.contains("霓虹") || ql.contains("赛博") || ql.contains("全息") {
+    } else if ql.contains("neon")
+        || ql.contains("cyber")
+        || ql.contains("holo")
+        || ql.contains("霓虹")
+        || ql.contains("赛博")
+        || ql.contains("全息")
+    {
         (
             "cyber_wall_neon_sign",
             vec![
-                (0, 0, 1, "wall_mount", "by_role/mechanical_industrial/pipe_rod".into()),
-                (0, 2, 1, "wall_mount", "by_role/mechanical_industrial/pipe_rod".into()),
+                (
+                    0,
+                    0,
+                    1,
+                    "wall_mount",
+                    "by_role/mechanical_industrial/pipe_rod".into(),
+                ),
+                (
+                    0,
+                    2,
+                    1,
+                    "wall_mount",
+                    "by_role/mechanical_industrial/pipe_rod".into(),
+                ),
                 (0, 0, 0, "wall_glass", "by_role/window_glazing".into()),
-                (0, 1, 0, "stand", "by_role/lighting_heat/standing_lamp".into()),
+                (
+                    0,
+                    1,
+                    0,
+                    "stand",
+                    "by_role/lighting_heat/standing_lamp".into(),
+                ),
                 (0, 2, 0, "wall_glass", "by_role/window_glazing".into()),
             ],
         )
-    } else if ql.contains("canopy") || ql.contains("awning") || ql.contains("hvac") || ql.contains("雨棚") || ql.contains("空调") {
+    } else if ql.contains("canopy")
+        || ql.contains("awning")
+        || ql.contains("hvac")
+        || ql.contains("雨棚")
+        || ql.contains("空调")
+    {
         (
             "modern_wall_canopy_unit",
             vec![
-                (-1, 0, 1, "wall_back", "by_role/surface_face/metal_plate_vent".into()),
-                (0, 0, 1, "wall_back", "by_role/surface_face/metal_plate_vent".into()),
-                (1, 0, 1, "wall_back", "by_role/surface_face/metal_plate_vent".into()),
-                (-1, 0, 0, "top_cap", "by_shape/partial_solid/half_slab".into()),
-                (0, 0, 0, "top_cap", "by_shape/partial_solid/half_slab".into()),
-                (1, 0, 0, "top_cap", "by_shape/partial_solid/half_slab".into()),
+                (
+                    -1,
+                    0,
+                    1,
+                    "wall_back",
+                    "by_role/surface_face/metal_plate_vent".into(),
+                ),
+                (
+                    0,
+                    0,
+                    1,
+                    "wall_back",
+                    "by_role/surface_face/metal_plate_vent".into(),
+                ),
+                (
+                    1,
+                    0,
+                    1,
+                    "wall_back",
+                    "by_role/surface_face/metal_plate_vent".into(),
+                ),
+                (
+                    -1,
+                    0,
+                    0,
+                    "top_cap",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    0,
+                    0,
+                    0,
+                    "top_cap",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
+                (
+                    1,
+                    0,
+                    0,
+                    "top_cap",
+                    "by_shape/partial_solid/half_slab".into(),
+                ),
             ],
         )
-    } else if ql.contains("altar") || ql.contains("rune") || ql.contains("magic") || ql.contains("arcane") || ql.contains("祭坛") || ql.contains("法阵") || ql.contains("魔法") {
+    } else if ql.contains("altar")
+        || ql.contains("rune")
+        || ql.contains("magic")
+        || ql.contains("arcane")
+        || ql.contains("祭坛")
+        || ql.contains("法阵")
+        || ql.contains("魔法")
+    {
         (
             "arcane_rune_pedestal",
             vec![
                 (-1, 0, 0, "base", "by_role/structural/column_base".into()),
-                (0, 0, 0, "base", "by_role/furniture_prop/reading_desk".into()),
+                (
+                    0,
+                    0,
+                    0,
+                    "base",
+                    "by_role/furniture_prop/reading_desk".into(),
+                ),
                 (1, 0, 0, "base", "by_role/structural/column_base".into()),
-                (-1, 1, 0, "stand", "by_role/lighting_heat/standing_lamp".into()),
-                (1, 1, 0, "stand", "by_role/lighting_heat/standing_lamp".into()),
+                (
+                    -1,
+                    1,
+                    0,
+                    "stand",
+                    "by_role/lighting_heat/standing_lamp".into(),
+                ),
+                (
+                    1,
+                    1,
+                    0,
+                    "stand",
+                    "by_role/lighting_heat/standing_lamp".into(),
+                ),
             ],
         )
     } else if ql.contains("chandelier") || ql.contains("pendant") || ql.contains("吊灯") {
         (
             "hanging_pendant_lamp",
             vec![
-                (0, 2, 0, "hang_rod", "by_shape/slender_linear/thin_rod".into()),
-                (0, 1, 0, "hang_mid", "by_role/structural/corbel_bracket".into()),
+                (
+                    0,
+                    2,
+                    0,
+                    "hang_rod",
+                    "by_shape/slender_linear/thin_rod".into(),
+                ),
+                (
+                    0,
+                    1,
+                    0,
+                    "hang_mid",
+                    "by_role/structural/corbel_bracket".into(),
+                ),
                 (0, 0, 0, "hang", "by_role/lighting_heat/hanging_lamp".into()),
             ],
         )
-    } else if ql.contains("corbel") || ql.contains("bracket") || ql.contains("sconce") || ql.contains("牛腿") || ql.contains("托架") || ql.contains("壁灯") {
+    } else if ql.contains("corbel")
+        || ql.contains("bracket")
+        || ql.contains("sconce")
+        || ql.contains("牛腿")
+        || ql.contains("托架")
+        || ql.contains("壁灯")
+    {
         (
             "wall_corbel_accent",
             vec![
-                (0, 1, 0, "wall_bracket", "by_role/structural/corbel_bracket".into()),
+                (
+                    0,
+                    1,
+                    0,
+                    "wall_bracket",
+                    "by_role/structural/corbel_bracket".into(),
+                ),
                 (0, 0, 0, "hang", "by_role/lighting_heat/hanging_lamp".into()),
             ],
         )
-    } else if ql.contains("lamp") || ql.contains("lantern") || ql.contains("路灯") || ql.contains("街灯") || ql.contains("灯柱") {
+    } else if ql.contains("lamp")
+        || ql.contains("lantern")
+        || ql.contains("路灯")
+        || ql.contains("街灯")
+        || ql.contains("灯柱")
+    {
         if sc == "grand" || sc == "standard" {
             (
                 "cantilever_streetlamp",
@@ -1856,9 +2703,27 @@ pub fn assemble_detail_candidates(
                     (0, 0, 0, "base", "by_role/structural/column_base".into()),
                     (0, 1, 0, "shaft", "by_shape/slender_linear/wall_post".into()),
                     (0, 2, 0, "shaft", "by_shape/slender_linear/wall_post".into()),
-                    (0, 3, 0, "cap_top", "by_shape/slender_linear/wall_post".into()),
-                    (0, 3, -1, "arm_horiz", "by_role/structural/corbel_bracket".into()),
-                    (0, 2, -1, "hang", "by_role/lighting_heat/hanging_lamp".into()),
+                    (
+                        0,
+                        3,
+                        0,
+                        "cap_top",
+                        "by_shape/slender_linear/wall_post".into(),
+                    ),
+                    (
+                        0,
+                        3,
+                        -1,
+                        "arm_horiz",
+                        "by_role/structural/corbel_bracket".into(),
+                    ),
+                    (
+                        0,
+                        2,
+                        -1,
+                        "hang",
+                        "by_role/lighting_heat/hanging_lamp".into(),
+                    ),
                 ],
             )
         } else {
@@ -1867,7 +2732,13 @@ pub fn assemble_detail_candidates(
                 vec![
                     (0, 0, 0, "base", "by_shape/slender_linear/wall_post".into()),
                     (0, 1, 0, "shaft", "by_shape/slender_linear/thin_rod".into()),
-                    (0, 2, 0, "stand", "by_role/lighting_heat/standing_lamp".into()),
+                    (
+                        0,
+                        2,
+                        0,
+                        "stand",
+                        "by_role/lighting_heat/standing_lamp".into(),
+                    ),
                 ],
             )
         }
@@ -1890,20 +2761,56 @@ pub fn assemble_detail_candidates(
                 (0, 2, 0, "cap", "by_role/structural/chimney_cap".into()),
             ],
         )
-    } else if ql.contains("valve") || ql.contains("pipe") || ql.contains("steampunk") || ql.contains("蒸汽") || ql.contains("管道") || ql.contains("机械") {
+    } else if ql.contains("valve")
+        || ql.contains("pipe")
+        || ql.contains("steampunk")
+        || ql.contains("蒸汽")
+        || ql.contains("管道")
+        || ql.contains("机械")
+    {
         (
             "industrial_pipe_valve",
             vec![
-                (0, 0, 0, "base", "by_role/surface_face/metal_plate_vent".into()),
-                (0, 1, 0, "shaft", "by_role/mechanical_industrial/pipe_rod".into()),
-                (0, 2, 0, "top", "by_role/mechanical_industrial/valve_switch".into()),
+                (
+                    0,
+                    0,
+                    0,
+                    "base",
+                    "by_role/surface_face/metal_plate_vent".into(),
+                ),
+                (
+                    0,
+                    1,
+                    0,
+                    "shaft",
+                    "by_role/mechanical_industrial/pipe_rod".into(),
+                ),
+                (
+                    0,
+                    2,
+                    0,
+                    "top",
+                    "by_role/mechanical_industrial/valve_switch".into(),
+                ),
             ],
         )
-    } else if ql.contains("planter") || ql.contains("bonsai") || ql.contains("fountain") || ql.contains("花盆") || ql.contains("盆景") || ql.contains("水钵") {
+    } else if ql.contains("planter")
+        || ql.contains("bonsai")
+        || ql.contains("fountain")
+        || ql.contains("花盆")
+        || ql.contains("盆景")
+        || ql.contains("水钵")
+    {
         (
             "garden_planter_accent",
             vec![
-                (0, 0, 0, "base", "by_role/furniture_prop/container_basin".into()),
+                (
+                    0,
+                    0,
+                    0,
+                    "base",
+                    "by_role/furniture_prop/container_basin".into(),
+                ),
                 (0, 1, 0, "shaft", "by_shape/slender_linear/wall_post".into()),
                 (0, 2, 0, "top", "by_role/nature_organic/foliage_moss".into()),
             ],
@@ -1942,26 +2849,40 @@ pub fn assemble_detail_candidates(
                 return false;
             }
             if let Some(ver) = mc_version
-                && !check_version_compat(&e.id, ver).0 {
-                    return false;
-                }
+                && !check_version_compat(&e.id, ver).0
+            {
+                return false;
+            }
             true
         };
 
         let mut pool: Vec<&AffordanceEntry> = idx
             .tree_index
             .get(branch.as_str())
-            .map(|ids| ids.iter().map(|&i| &idx.entries[i]).filter(|e| is_slot_legal(e)).collect())
+            .map(|ids| {
+                ids.iter()
+                    .map(|&i| &idx.entries[i])
+                    .filter(|e| is_slot_legal(e))
+                    .collect()
+            })
             .unwrap_or_default();
         if let Some(ch) = color_hint {
-            let colored: Vec<&AffordanceEntry> = pool.iter().copied().filter(|e| entry_matches_color_str(e, ch)).collect();
+            let colored: Vec<&AffordanceEntry> = pool
+                .iter()
+                .copied()
+                .filter(|e| entry_matches_color_str(e, ch))
+                .collect();
             if !colored.is_empty() {
                 pool = colored;
             }
         }
         pool.sort_by(|a, b| {
-            let sa = b.metaphors.len() * 4 + usize::from(b.is_non_full_detail) * 3 + usize::from(b.emissive);
-            let sb = a.metaphors.len() * 4 + usize::from(a.is_non_full_detail) * 3 + usize::from(a.emissive);
+            let sa = b.metaphors.len() * 4
+                + usize::from(b.is_non_full_detail) * 3
+                + usize::from(b.emissive);
+            let sb = a.metaphors.len() * 4
+                + usize::from(a.is_non_full_detail) * 3
+                + usize::from(a.emissive);
             sa.cmp(&sb).then_with(|| a.id.cmp(&b.id))
         });
         if pool.is_empty() {
@@ -1980,7 +2901,9 @@ pub fn assemble_detail_candidates(
     let mut used_sigs: HashSet<String> = HashSet::new();
     let mut rng_state = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
     let next_rand = |st: &mut u64| -> usize {
-        *st = st.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        *st = st
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (*st >> 33) as usize
     };
 
@@ -2006,12 +2929,17 @@ pub fn assemble_detail_candidates(
                     let de = lab_dist(cand.lab, anchor_lab);
                     let col_pen = if cand.emissive { de * 0.15 } else { de };
                     let role = slot_specs[si].3;
-                    let width_pen = if prev_e.bbox[0] < 0.35 && cand.bbox[0] > 0.85 && !role.contains("top") && !role.contains("cap") {
+                    let width_pen = if prev_e.bbox[0] < 0.35
+                        && cand.bbox[0] > 0.85
+                        && !role.contains("top")
+                        && !role.contains("cap")
+                    {
                         35.0
                     } else {
                         0.0
                     };
-                    let jitter = ((next_rand(&mut rng_state) % 100) as f32) * 0.18 + (ci as f32) * 0.4;
+                    let jitter =
+                        ((next_rand(&mut rng_state) % 100) as f32) * 0.18 + (ci as f32) * 0.4;
                     let score = col_pen + width_pen + jitter;
                     if score < best_sc {
                         best_sc = score;
@@ -2023,7 +2951,11 @@ pub fn assemble_detail_candidates(
             chosen.push(pick);
         }
 
-        let sig: String = chosen.iter().map(|e| e.id.as_str()).collect::<Vec<_>>().join("+");
+        let sig: String = chosen
+            .iter()
+            .map(|e| e.id.as_str())
+            .collect::<Vec<_>>()
+            .join("+");
         if !used_sigs.insert(sig) {
             continue;
         }
@@ -2039,15 +2971,25 @@ pub fn assemble_detail_candidates(
             }
         }
         let cid = format!("assembled_{}_{}", archetype_name, candidates.len() + 1);
-        let raw_refs: Vec<(i32, i32, i32, &str)> = vox.iter().map(|(x, y, z, s)| (*x, *y, *z, s.as_str())).collect();
+        let raw_refs: Vec<(i32, i32, i32, &str)> = vox
+            .iter()
+            .map(|(x, y, z, s)| (*x, *y, *z, s.as_str()))
+            .collect();
         let rec = make_recipe!(
             &cid,
-            &format!("装配方案 #{}: {}", candidates.len() + 1, part_names.join(" + ")),
+            &format!(
+                "装配方案 #{}: {}",
+                candidates.len() + 1,
+                part_names.join(" + ")
+            ),
             &format!("Assembled #{} ({})", candidates.len() + 1, archetype_name),
             &format!("assembled/{}", archetype_name),
             sc,
             &[archetype_name],
-            &format!("由一级视觉树自动逆向装配（已启用重力防塌方与版本兼容守卫）：{}", part_names.join(" → ")),
+            &format!(
+                "由一级视觉树自动逆向装配（已启用重力防塌方与版本兼容守卫）：{}",
+                part_names.join(" → ")
+            ),
             &[],
             &raw_refs,
         );
@@ -2104,7 +3046,11 @@ pub fn discover_constrained_combos(
             })
             .collect();
         if let Some(ch) = color_hint {
-            let c: Vec<&AffordanceEntry> = v.iter().copied().filter(|e| entry_matches_color_str(e, ch)).collect();
+            let c: Vec<&AffordanceEntry> = v
+                .iter()
+                .copied()
+                .filter(|e| entry_matches_color_str(e, ch))
+                .collect();
             if !c.is_empty() {
                 v = c;
             }
@@ -2121,19 +3067,48 @@ pub fn discover_constrained_combos(
     // AND on upper non-floor slots (pool_b / pool_c) of vertical_stack!
     let (pool_a, pool_b, pool_c_opt) = match m {
         "wall_bracket" => (
-            filter_arch(&["wheel_bracket", "stair_step", "thin_panel", "wall_post"], true),
-            filter_arch(&["hanging_body", "stand_cluster", "hollow_basin", "thin_rod"], true),
+            filter_arch(
+                &["wheel_bracket", "stair_step", "thin_panel", "wall_post"],
+                true,
+            ),
+            filter_arch(
+                &["hanging_body", "stand_cluster", "hollow_basin", "thin_rod"],
+                true,
+            ),
             None,
         ),
         "hanging_pendant" => (
             filter_arch(&["thin_rod", "wall_post"], true),
-            filter_arch(&["wheel_bracket", "waisted_pedestal", "grate_pane", "thin_rod"], true),
-            Some(filter_arch(&["hanging_body", "stand_cluster", "hollow_basin"], true)),
+            filter_arch(
+                &[
+                    "wheel_bracket",
+                    "waisted_pedestal",
+                    "grate_pane",
+                    "thin_rod",
+                ],
+                true,
+            ),
+            Some(filter_arch(
+                &["hanging_body", "stand_cluster", "hollow_basin"],
+                true,
+            )),
         ),
         _ => (
             filter_arch(&["waisted_pedestal", "wall_post", "hollow_basin"], false),
-            filter_arch(&["wall_post", "thin_rod", "grate_pane", "wheel_bracket"], true),
-            Some(filter_arch(&["hanging_body", "wheel_bracket", "stand_cluster", "thin_rod", "hollow_basin"], true)),
+            filter_arch(
+                &["wall_post", "thin_rod", "grate_pane", "wheel_bracket"],
+                true,
+            ),
+            Some(filter_arch(
+                &[
+                    "hanging_body",
+                    "wheel_bracket",
+                    "stand_cluster",
+                    "thin_rod",
+                    "hollow_basin",
+                ],
+                true,
+            )),
         ),
     };
 
@@ -2145,7 +3120,9 @@ pub fn discover_constrained_combos(
     let mut seen = HashSet::new();
     let mut st = seed.wrapping_add(0x517C_C1B7_2722_0A95);
     let mut next_r = || -> usize {
-        st = st.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        st = st
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (st >> 33) as usize
     };
 
@@ -2212,7 +3189,10 @@ pub fn discover_constrained_combos(
             }
         }
         let cid = format!("discovered_{}_{}", m, out.len() + 1);
-        let refs: Vec<(i32, i32, i32, &str)> = vox.iter().map(|(x, y, z, s)| (*x, *y, *z, s.as_str())).collect();
+        let refs: Vec<(i32, i32, i32, &str)> = vox
+            .iter()
+            .map(|(x, y, z, s)| (*x, *y, *z, s.as_str()))
+            .collect();
         out.push(make_recipe!(
             &cid,
             &format!("受约束异形组合 #{}: {}", out.len() + 1, names.join(" + ")),
@@ -2220,7 +3200,11 @@ pub fn discover_constrained_combos(
             &format!("discovered/{}", m),
             "micro",
             &[m, "discovered"],
-            &format!("非满格异形块物理支撑 + 色调和谐探索组合（{}）：{}", m, names.join(" + ")),
+            &format!(
+                "非满格异形块物理支撑 + 色调和谐探索组合（{}）：{}",
+                m,
+                names.join(" + ")
+            ),
             &[],
             &refs,
         ));
@@ -2228,18 +3212,45 @@ pub fn discover_constrained_combos(
     out
 }
 
-fn draw_badge_digit(img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, x0: u32, y0: u32, ch: char, scale: u32, col: Rgba<u8>) {
+fn draw_badge_digit(
+    img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>,
+    x0: u32,
+    y0: u32,
+    ch: char,
+    scale: u32,
+    col: Rgba<u8>,
+) {
     let rows: [u8; 7] = match ch {
-        '#' => [0b01010, 0b11111, 0b01010, 0b01010, 0b11111, 0b01010, 0b00000],
-        '1' => [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
-        '2' => [0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111],
-        '3' => [0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110],
-        '4' => [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
-        '5' => [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
-        '6' => [0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110],
-        '7' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
-        '8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
-        '9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110],
+        '#' => [
+            0b01010, 0b11111, 0b01010, 0b01010, 0b11111, 0b01010, 0b00000,
+        ],
+        '1' => [
+            0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+        ],
+        '2' => [
+            0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111,
+        ],
+        '3' => [
+            0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110,
+        ],
+        '4' => [
+            0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010,
+        ],
+        '5' => [
+            0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110,
+        ],
+        '6' => [
+            0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110,
+        ],
+        '7' => [
+            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000,
+        ],
+        '8' => [
+            0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,
+        ],
+        '9' => [
+            0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110,
+        ],
         _ => [0; 7],
     };
     let (iw, ih) = img.dimensions();
@@ -2308,7 +3319,9 @@ pub fn render_details_contact_sheet(
                 }
             }
             "ceiling" => {
-                let ceil_id = staging.palette.get_or_insert("smooth_stone_slab[type=bottom]");
+                let ceil_id = staging
+                    .palette
+                    .get_or_insert("smooth_stone_slab[type=bottom]");
                 let top_y = rec.size[1];
                 for fx in -pad_xz..=(rec.size[0] - 1 + pad_xz) {
                     for fz in -pad_xz..=(rec.size[2] - 1 + pad_xz) {
@@ -2372,19 +3385,30 @@ pub fn render_details_contact_sheet(
             }
         };
 
-        let detail_view = crate::gpu::CameraView::new(cam, [cx, cy, cz], 42.0, [cell, cell], (dist * 4.0).max(48.0), "day", None);
-        // Prefer GPU Vanilla 2x RGSS SSAA (ultra-crisp sub-blocks!), fallback to CPU raycaster
-        let tile_rgba: Option<ImageBuffer<Rgba<u8>, Vec<u8>>> = crate::gpu::gpu_render_camera_rgba_ex(
-            &staging,
-            &detail_view,
-            &crate::gpu::RenderSettings::vanilla(),
+        let detail_view = crate::gpu::CameraView::new(
+            cam,
+            [cx, cy, cz],
+            42.0,
+            [cell, cell],
+            (dist * 4.0).max(48.0),
+            "day",
             None,
-        )
-        .and_then(|raw| ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(cell, cell, raw))
-        .or_else(|| {
-            let png = render_camera_png(&staging, &detail_view);
-            crate::io_guard::decode_image_standard(&png).ok().map(|im| im.to_rgba8())
-        });
+        );
+        // Prefer GPU Vanilla 2x RGSS SSAA (ultra-crisp sub-blocks!), fallback to CPU raycaster
+        let tile_rgba: Option<ImageBuffer<Rgba<u8>, Vec<u8>>> =
+            crate::gpu::gpu_render_camera_rgba_ex(
+                &staging,
+                &detail_view,
+                &crate::gpu::RenderSettings::vanilla(),
+                None,
+            )
+            .and_then(|raw| ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(cell, cell, raw))
+            .or_else(|| {
+                let png = render_camera_png(&staging, &detail_view);
+                crate::io_guard::decode_image_standard(&png)
+                    .ok()
+                    .map(|im| im.to_rgba8())
+            });
 
         let gx = (i as u32) % cols;
         let gy = (i as u32) / cols;
@@ -2404,8 +3428,22 @@ pub fn render_details_contact_sheet(
             }
         }
         let num_ch = char::from_digit((i + 1) as u32, 10).unwrap_or('?');
-        draw_badge_digit(&mut canvas, ox + 12, oy + 11, '#', 2, Rgba([56, 189, 248, 255]));
-        draw_badge_digit(&mut canvas, ox + 28, oy + 11, num_ch, 2, Rgba([255, 255, 255, 255]));
+        draw_badge_digit(
+            &mut canvas,
+            ox + 12,
+            oy + 11,
+            '#',
+            2,
+            Rgba([56, 189, 248, 255]),
+        );
+        draw_badge_digit(
+            &mut canvas,
+            ox + 28,
+            oy + 11,
+            num_ch,
+            2,
+            Rgba([255, 255, 255, 255]),
+        );
 
         legend.push(json!({
             "index": i + 1,
@@ -2439,43 +3477,96 @@ fn classify_detail_material_role(block_spec: &str) -> &'static str {
         .unwrap_or(block_spec)
         .trim_start_matches("minecraft:")
         .to_lowercase();
-    if b.contains("lantern") || b.contains("torch") || b.contains("froglight") || b.contains("glowstone")
-        || b.contains("sea_lantern") || b.contains("candle") || b.contains("shroomlight") || b.contains("campfire")
-        || b.contains("end_rod") || b.contains("redstone_lamp")
+    if b.contains("lantern")
+        || b.contains("torch")
+        || b.contains("froglight")
+        || b.contains("glowstone")
+        || b.contains("sea_lantern")
+        || b.contains("candle")
+        || b.contains("shroomlight")
+        || b.contains("campfire")
+        || b.contains("end_rod")
+        || b.contains("redstone_lamp")
     {
         "warm_or_accent_lighting"
-    } else if b.contains("leaves") || b.contains("bamboo") || b.contains("moss") || b.contains("vine")
-        || b.contains("azalea") || b.contains("lily") || b.contains("flower") || b.contains("fern")
-        || b.contains("sapling") || b.contains("petals")
+    } else if b.contains("leaves")
+        || b.contains("bamboo")
+        || b.contains("moss")
+        || b.contains("vine")
+        || b.contains("azalea")
+        || b.contains("lily")
+        || b.contains("flower")
+        || b.contains("fern")
+        || b.contains("sapling")
+        || b.contains("petals")
     {
         "foliage_nature"
     } else if b.contains("glass") || b.contains("pane") {
         "glazing_screen"
     } else if b.contains("copper") || b.contains("prismarine") {
         "copper_or_glazed_trim"
-    } else if b.contains("iron") || b.contains("chain") || b.contains("anvil") || b.contains("cauldron")
-        || b.contains("bell") || b.contains("hopper") || b.contains("lightning_rod") || b.contains("gold")
+    } else if b.contains("iron")
+        || b.contains("chain")
+        || b.contains("anvil")
+        || b.contains("cauldron")
+        || b.contains("bell")
+        || b.contains("hopper")
+        || b.contains("lightning_rod")
+        || b.contains("gold")
     {
         "metal_hardware"
-    } else if b.contains("calcite") || b.contains("quartz") || b.contains("diorite")
-        || b.contains("white_concrete") || b.contains("white_terracotta") || b.contains("snow")
+    } else if b.contains("calcite")
+        || b.contains("quartz")
+        || b.contains("diorite")
+        || b.contains("white_concrete")
+        || b.contains("white_terracotta")
+        || b.contains("snow")
     {
         "light_plaster_or_marble"
-    } else if b.contains("deepslate") || b.contains("blackstone") || b.contains("basalt") || b.contains("obsidian") {
+    } else if b.contains("deepslate")
+        || b.contains("blackstone")
+        || b.contains("basalt")
+        || b.contains("obsidian")
+    {
         "dark_slate_or_roof_tile"
-    } else if b.contains("sandstone") || b.contains("terracotta") || b.contains("brick") || b.contains("mud") {
+    } else if b.contains("sandstone")
+        || b.contains("terracotta")
+        || b.contains("brick")
+        || b.contains("mud")
+    {
         "warm_masonry_or_terracotta"
-    } else if b.contains("stone") || b.contains("andesite") || b.contains("tuff") || b.contains("cobble") || b.contains("granite") {
+    } else if b.contains("stone")
+        || b.contains("andesite")
+        || b.contains("tuff")
+        || b.contains("cobble")
+        || b.contains("granite")
+    {
         "structural_stone_masonry"
-    } else if b.contains("log") || b.contains("wood") || b.contains("plank") || b.contains("stair")
-        || b.contains("slab") || b.contains("fence") || b.contains("trapdoor") || b.contains("door")
-        || b.contains("sign") || b.contains("bookshelf") || b.contains("barrel") || b.contains("loom")
-        || b.contains("lectern") || b.contains("bamboo") || b.contains("crimson") || b.contains("warped")
+    } else if b.contains("log")
+        || b.contains("wood")
+        || b.contains("plank")
+        || b.contains("stair")
+        || b.contains("slab")
+        || b.contains("fence")
+        || b.contains("trapdoor")
+        || b.contains("door")
+        || b.contains("sign")
+        || b.contains("bookshelf")
+        || b.contains("barrel")
+        || b.contains("loom")
+        || b.contains("lectern")
+        || b.contains("bamboo")
+        || b.contains("crimson")
+        || b.contains("warped")
     {
         "timber_carpentry"
     } else if b.contains("water") {
         "water_feature"
-    } else if b.contains("wool") || b.contains("carpet") || b.contains("banner") || b.contains("bed") {
+    } else if b.contains("wool")
+        || b.contains("carpet")
+        || b.contains("banner")
+        || b.contains("bed")
+    {
         "textile_canopy_or_accent"
     } else {
         "other_prop"
@@ -2519,15 +3610,27 @@ fn recipe_structural_dissimilarity(a: &MicroDetailRecipe, b: &MicroDetailRecipe)
     score += 0.20 * (1.0 - inter_r / union_r);
 
     // 4. Joints & mount & gestalt difference (0.18)
-    let ja: HashSet<String> = a.joints.iter().map(|(k, v)| format!("{}:{}", k, v)).collect();
-    let jb: HashSet<String> = b.joints.iter().map(|(k, v)| format!("{}:{}", k, v)).collect();
+    let ja: HashSet<String> = a
+        .joints
+        .iter()
+        .map(|(k, v)| format!("{}:{}", k, v))
+        .collect();
+    let jb: HashSet<String> = b
+        .joints
+        .iter()
+        .map(|(k, v)| format!("{}:{}", k, v))
+        .collect();
     let j_dist = if ja.is_empty() && jb.is_empty() {
         0.0
     } else {
         1.0 - (ja.intersection(&jb).count() as f32 / ja.union(&jb).count().max(1) as f32)
     };
     let mg_diff = (if a.mount != b.mount { 0.5 } else { 0.0 })
-        + (if a.gestalt_strategy != b.gestalt_strategy { 0.5 } else { 0.0 });
+        + (if a.gestalt_strategy != b.gestalt_strategy {
+            0.5
+        } else {
+            0.0
+        });
     score += 0.18 * (j_dist * 0.6 + mg_diff * 0.4);
 
     // 5. Semantic tags Jaccard distance (0.12)
@@ -2568,7 +3671,11 @@ mod tests {
             .iter()
             .filter_map(|n| n["path"].as_str())
             .collect();
-        assert!(branches.len() >= 14, "Expected >=14 top branches, got {:?}", branches);
+        assert!(
+            branches.len() >= 14,
+            "Expected >=14 top branches, got {:?}",
+            branches
+        );
         assert!(branches.contains(&"lighting"));
         assert!(branches.contains(&"facade_arch"));
         assert!(branches.contains(&"interior"));
@@ -2591,7 +3698,10 @@ mod tests {
             scale: Some("grand".into()),
             ..Default::default()
         });
-        assert_eq!(micro_lamps["details"][0]["id"], "victorian_streetlamp_micro");
+        assert_eq!(
+            micro_lamps["details"][0]["id"],
+            "victorian_streetlamp_micro"
+        );
         assert_eq!(grand_lamps["details"][0]["id"], "grand_plaza_lamppost");
 
         // 3. Place with wood:spruce -> dark_oak palette_remap + rotate_y=90 + Undo!
@@ -2624,25 +3734,54 @@ mod tests {
         // Verify remapped dark_oak_fence_gate was placed!
         let has_dark_oak = (8..=12).any(|x| {
             (64..=70).any(|y| {
-                (8..=12).any(|z| world.palette.vis(world.get_id(x, y, z)).base_name == "dark_oak_fence_gate")
+                (8..=12).any(|z| {
+                    world.palette.vis(world.get_id(x, y, z)).base_name == "dark_oak_fence_gate"
+                })
             })
         });
-        assert!(has_dark_oak, "Expected wood:spruce -> dark_oak remap to produce dark_oak_fence_gate");
+        assert!(
+            has_dark_oak,
+            "Expected wood:spruce -> dark_oak remap to produce dark_oak_fence_gate"
+        );
 
         // 4. Reverse slot-assembly & constrained discovery using Level-1 tree
         let mods = ModRegistry::init(assets.clone(), tmp_mods.clone());
         let aff = get_or_build_index(&mods, &assets, &tmp_lib);
         let (assembled, _) = assemble_detail_candidates(
             &aff,
-            &AssembleDetailOpts { query: "victorian copper streetlamp", scale: "standard", color_hint: None, explicit_slots: &[], count: 4, seed: 42, mc_version: None, max_size: None },
+            &AssembleDetailOpts {
+                query: "victorian copper streetlamp",
+                scale: "standard",
+                color_hint: None,
+                explicit_slots: &[],
+                count: 4,
+                seed: 42,
+                mc_version: None,
+                max_size: None,
+            },
         );
-        assert!(assembled.len() >= 3, "Expected >=3 assembled streetlamp candidates, got {}", assembled.len());
+        assert!(
+            assembled.len() >= 3,
+            "Expected >=3 assembled streetlamp candidates, got {}",
+            assembled.len()
+        );
 
-        let discovered = discover_constrained_combos(&aff, "vertical_stack", Some("stone"), 4, 7, None);
-        assert!(discovered.len() >= 3, "Expected >=3 constrained combos, got {}", discovered.len());
+        let discovered =
+            discover_constrained_combos(&aff, "vertical_stack", Some("stone"), 4, 7, None);
+        assert!(
+            discovered.len() >= 3,
+            "Expected >=3 constrained combos, got {}",
+            discovered.len()
+        );
 
         // 5. Contact sheet PNG renders cleanly
-        let (png, legend) = render_details_contact_sheet(&assembled[..4.min(assembled.len())], &assets, Some(&mods), &HashMap::new()).unwrap();
+        let (png, legend) = render_details_contact_sheet(
+            &assembled[..4.min(assembled.len())],
+            &assets,
+            Some(&mods),
+            &HashMap::new(),
+        )
+        .unwrap();
         assert!(png.len() > 2000 && &png[0..4] == b"\x89PNG");
         assert_eq!(legend.len(), assembled.len().min(4));
 
@@ -2679,18 +3818,40 @@ mod tests {
         }
         let (hang_assembled, _) = assemble_detail_candidates(
             &aff,
-            &AssembleDetailOpts { query: "hanging chandelier", scale: "micro", color_hint: None, explicit_slots: &[], count: 6, seed: 99, mc_version: None, max_size: None },
+            &AssembleDetailOpts {
+                query: "hanging chandelier",
+                scale: "micro",
+                color_hint: None,
+                explicit_slots: &[],
+                count: 6,
+                seed: 99,
+                mc_version: None,
+                max_size: None,
+            },
         );
         for rec in &hang_assembled {
             for v in &rec.voxels {
-                assert!(!block_has_gravity(&v.block), "Gravity block '{}' forbidden in hanging chandelier", v.block);
+                assert!(
+                    !block_has_gravity(&v.block),
+                    "Gravity block '{}' forbidden in hanging chandelier",
+                    v.block
+                );
             }
         }
 
         // Item 4: MC 1.20.1 compatibility in assemble_detail & discover_combos!
         let (v120_assembled, _) = assemble_detail_candidates(
             &aff,
-            &AssembleDetailOpts { query: "industrial balustrade", scale: "standard", color_hint: None, explicit_slots: &[], count: 6, seed: 7, mc_version: Some(McVersion::V1_20_1), max_size: None },
+            &AssembleDetailOpts {
+                query: "industrial balustrade",
+                scale: "standard",
+                color_hint: None,
+                explicit_slots: &[],
+                count: 6,
+                seed: 7,
+                mc_version: Some(McVersion::V1_20_1),
+                max_size: None,
+            },
         );
         for rec in &v120_assembled {
             for v in &rec.voxels {
@@ -2716,20 +3877,45 @@ mod tests {
         for (q, expected_arch) in topo_cases {
             let (cands, meta) = assemble_detail_candidates(
                 &aff,
-                &AssembleDetailOpts { query: q, scale: "micro", color_hint: None, explicit_slots: &[], count: 2, seed: 11, mc_version: None, max_size: None },
+                &AssembleDetailOpts {
+                    query: q,
+                    scale: "micro",
+                    color_hint: None,
+                    explicit_slots: &[],
+                    count: 2,
+                    seed: 11,
+                    mc_version: None,
+                    max_size: None,
+                },
             );
-            assert_eq!(meta["archetype"], expected_arch, "Query '{}' mapped to wrong archetype", q);
+            assert_eq!(
+                meta["archetype"], expected_arch,
+                "Query '{}' mapped to wrong archetype",
+                q
+            );
             assert!(!cands.is_empty());
         }
         let (_, grand_meta) = assemble_detail_candidates(
             &aff,
-            &AssembleDetailOpts { query: "cathedral gothic arch", scale: "grand", color_hint: None, explicit_slots: &[], count: 2, seed: 5, mc_version: None, max_size: Some([7, 9, 3]) },
+            &AssembleDetailOpts {
+                query: "cathedral gothic arch",
+                scale: "grand",
+                color_hint: None,
+                explicit_slots: &[],
+                count: 2,
+                seed: 5,
+                mc_version: None,
+                max_size: Some([7, 9, 3]),
+            },
         );
         assert!(
             grand_meta.get("subvoxel_handoff").is_some(),
             "Expected executable subvoxel_handoff for grand/>4-block assembly"
         );
-        assert_eq!(grand_meta["subvoxel_handoff"]["recommended_eval_sculpt"]["arguments"]["subvoxel_scale"], 2);
+        assert_eq!(
+            grand_meta["subvoxel_handoff"]["recommended_eval_sculpt"]["arguments"]["subvoxel_scale"],
+            2
+        );
 
         // Item 7: Mount-aware auto_ground (ceiling + wall) & remapped_fallbacks report!
         let mut world = World::new(&assets);
@@ -2770,7 +3956,11 @@ mod tests {
         .unwrap();
         assert!(ceil_rep.auto_mount_snapped);
         assert_eq!(ceil_rep.mount_used, "ceiling");
-        assert_eq!(ceil_rep.bounds.unwrap()[4], 67, "Expected ceiling pendant top to snap flush below y=68");
+        assert_eq!(
+            ceil_rep.bounds.unwrap()[4],
+            67,
+            "Expected ceiling pendant top to snap flush below y=68"
+        );
 
         // Wall mount: sconce detects North wall at z=10 and snaps flush at z=11!
         let sconce = builtin_detail_recipes()
@@ -2797,7 +3987,11 @@ mod tests {
         .unwrap();
         assert!(wall_rep.auto_mount_snapped);
         assert_eq!(wall_rep.mount_used, "wall");
-        assert_eq!(wall_rep.bounds.unwrap()[2], 11, "Expected wall sconce to snap flush to North wall z=10 at z=11");
+        assert_eq!(
+            wall_rep.bounds.unwrap()[2],
+            11,
+            "Expected wall sconce to snap flush to North wall z=10 at z=11"
+        );
 
         // Remap fallback report: remapping spruce -> quartz triggers canonical fallback on missing quartz_fence_gate!
         let lamp = builtin_detail_recipes()
@@ -2840,7 +4034,11 @@ mod tests {
         let _ = std::fs::create_dir_all(&tmp_lib);
 
         let all = all_detail_recipes_with_assets(Some(&assets), &tmp_lib);
-        assert!(all.len() >= 295, "Expected >=295 total recipes, got {}", all.len());
+        assert!(
+            all.len() >= 295,
+            "Expected >=295 total recipes, got {}",
+            all.len()
+        );
 
         // 1. Zero duplicate IDs, zero thin (<3) leaves, zero gravity blocks, all leaves persistent=true, zero unlabelled paths!
         let mut ids = HashSet::new();
@@ -2851,50 +4049,117 @@ mod tests {
         for r in &all {
             assert!(ids.insert(r.id.clone()), "Duplicate recipe id '{}'", r.id);
             *leaf_counts.entry(r.tree_path.clone()).or_insert(0) += 1;
-            if r.scale == "grand" { grand_count += 1; }
-            if r.mount == "ceiling" { ceiling_count += 1; }
-            if r.mount == "wall" { wall_count += 1; }
-            assert_ne!(detail_taxonomy_label(&r.tree_path).0, "微结构分类", "Unlabelled detail tree_path '{}'", r.tree_path);
+            if r.scale == "grand" {
+                grand_count += 1;
+            }
+            if r.mount == "ceiling" {
+                ceiling_count += 1;
+            }
+            if r.mount == "wall" {
+                wall_count += 1;
+            }
+            assert_ne!(
+                detail_taxonomy_label(&r.tree_path).0,
+                "微结构分类",
+                "Unlabelled detail tree_path '{}'",
+                r.tree_path
+            );
             for v in &r.voxels {
-                let base = v.block.split('[').next().unwrap_or(&v.block).strip_prefix("minecraft:").unwrap_or(&v.block);
-                assert!(!matches!(base, "sand" | "red_sand" | "gravel" | "pointed_dripstone"), "Gravity block '{}' in '{}'", base, r.id);
+                let base = v
+                    .block
+                    .split('[')
+                    .next()
+                    .unwrap_or(&v.block)
+                    .strip_prefix("minecraft:")
+                    .unwrap_or(&v.block);
+                assert!(
+                    !matches!(base, "sand" | "red_sand" | "gravel" | "pointed_dripstone"),
+                    "Gravity block '{}' in '{}'",
+                    base,
+                    r.id
+                );
                 if base.ends_with("_leaves") {
-                    assert!(v.block.contains("persistent=true"), "Leaf without persistent=true in '{}': {}", r.id, v.block);
+                    assert!(
+                        v.block.contains("persistent=true"),
+                        "Leaf without persistent=true in '{}': {}",
+                        r.id,
+                        v.block
+                    );
                 }
             }
         }
         for (leaf, cnt) in &leaf_counts {
             assert!(*cnt >= 3, "Thin leaf '{}' has only {} recipes!", leaf, cnt);
         }
-        assert!(grand_count >= 60, "Expected >=60 grand recipes, got {}", grand_count);
-        assert!(ceiling_count >= 12, "Expected >=12 ceiling recipes, got {}", ceiling_count);
-        assert!(wall_count >= 50, "Expected >=50 wall recipes, got {}", wall_count);
+        assert!(
+            grand_count >= 60,
+            "Expected >=60 grand recipes, got {}",
+            grand_count
+        );
+        assert!(
+            ceiling_count >= 12,
+            "Expected >=12 ceiling recipes, got {}",
+            ceiling_count
+        );
+        assert!(
+            wall_count >= 50,
+            "Expected >=50 wall recipes, got {}",
+            wall_count
+        );
 
         // 2. Legacy alias redirection + 3-level TOC + offset pagination + copper oxidation remap safety!
-        let aliased = search_detail_tree_over(&all, &DetailSearchParams {
-            tree_path: Some("facade_arch/eave_dougong".into()),
-            ..Default::default()
-        });
+        let aliased = search_detail_tree_over(
+            &all,
+            &DetailSearchParams {
+                tree_path: Some("facade_arch/eave_dougong".into()),
+                ..Default::default()
+            },
+        );
         assert_eq!(aliased["resolved_path"], "east_asian_arch/chinese/dougong");
         assert!(aliased["total_matched"].as_u64().unwrap_or(0) >= 6);
 
-        let p1 = search_detail_tree_over(&all, &DetailSearchParams { limit: 5, offset: 0, ..Default::default() });
-        let p2 = search_detail_tree_over(&all, &DetailSearchParams { limit: 5, offset: 5, ..Default::default() });
+        let p1 = search_detail_tree_over(
+            &all,
+            &DetailSearchParams {
+                limit: 5,
+                offset: 0,
+                ..Default::default()
+            },
+        );
+        let p2 = search_detail_tree_over(
+            &all,
+            &DetailSearchParams {
+                limit: 5,
+                offset: 5,
+                ..Default::default()
+            },
+        );
         assert_ne!(p1["details"][0]["id"], p2["details"][0]["id"]);
 
         let mut cop_remap = HashMap::new();
         cop_remap.insert("copper:copper".to_string(), "oxidized".to_string());
-        assert_eq!(apply_palette_remap("cut_copper_slab[type=bottom]", &cop_remap), "minecraft:oxidized_cut_copper_slab[type=bottom]");
+        assert_eq!(
+            apply_palette_remap("cut_copper_slab[type=bottom]", &cop_remap),
+            "minecraft:oxidized_cut_copper_slab[type=bottom]"
+        );
         assert_eq!(apply_palette_remap("copper_ore", &cop_remap), "copper_ore");
-        assert_eq!(apply_palette_remap("copper_torch", &cop_remap), "copper_torch");
+        assert_eq!(
+            apply_palette_remap("copper_torch", &cop_remap),
+            "copper_torch"
+        );
 
         // 3. Mount-aware contact sheet renders wall + ceiling + floor recipes cleanly
-        let sample: Vec<MicroDetailRecipe> = ["imperial_grand_dougong_cluster", "cn_imperial_tassel_palace_lantern_ceiling", "grand_classic_steam_locomotive"]
-            .iter()
-            .filter_map(|id| all.iter().find(|r| r.id == *id).cloned())
-            .collect();
+        let sample: Vec<MicroDetailRecipe> = [
+            "imperial_grand_dougong_cluster",
+            "cn_imperial_tassel_palace_lantern_ceiling",
+            "grand_classic_steam_locomotive",
+        ]
+        .iter()
+        .filter_map(|id| all.iter().find(|r| r.id == *id).cloned())
+        .collect();
         assert_eq!(sample.len(), 3);
-        let (png, legend) = render_details_contact_sheet(&sample, &assets, None, &HashMap::new()).unwrap();
+        let (png, legend) =
+            render_details_contact_sheet(&sample, &assets, None, &HashMap::new()).unwrap();
         assert!(png.len() > 2000 && &png[0..4] == b"\x89PNG");
         assert_eq!(legend.len(), 3);
 
@@ -2913,21 +4178,42 @@ mod tests {
             .filter(|r| r.tree_path.starts_with("east_asian_arch/"))
             .cloned()
             .collect();
-        assert!(ea_pool.len() >= 10, "Need rich East Asian pool for 1-to-many cluster study");
+        assert!(
+            ea_pool.len() >= 10,
+            "Need rich East Asian pool for 1-to-many cluster study"
+        );
 
         let (chosen, rep) = study_detail_cluster(&ea_pool, 5, "east_asian_arch");
         assert_eq!(chosen.len(), 5);
         assert_eq!(rep["paradigm"], "one_to_many_invariant_induction");
         assert_eq!(rep["raw_voxels_omitted"], true);
         assert!(rep["cluster_diversity_score"].as_f64().unwrap_or(0.0) > 0.20);
-        assert!(rep["do_not_copy_protocol"].as_str().unwrap_or("").contains("DO NOT"));
-        assert!(rep["shared_invariants"]["common_branch_prefix"].as_str().unwrap_or("").starts_with("east_asian_arch"));
-        assert!(!rep["variation_axes"]["distinct_sub_branches"].as_array().unwrap().is_empty());
+        assert!(
+            rep["do_not_copy_protocol"]
+                .as_str()
+                .unwrap_or("")
+                .contains("DO NOT")
+        );
+        assert!(
+            rep["shared_invariants"]["common_branch_prefix"]
+                .as_str()
+                .unwrap_or("")
+                .starts_with("east_asian_arch")
+        );
+        assert!(
+            !rep["variation_axes"]["distinct_sub_branches"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
 
         let specs = rep["specimens"].as_array().unwrap();
         assert_eq!(specs.len(), 5);
         for s in specs {
-            assert!(s.get("voxels").is_none(), "study_cluster must NOT leak raw voxels for copy-paste!");
+            assert!(
+                s.get("voxels").is_none(),
+                "study_cluster must NOT leak raw voxels for copy-paste!"
+            );
             assert!(s.get("material_roles").is_some());
         }
         let _ = std::fs::remove_dir_all(&tmp_lib);
@@ -2947,48 +4233,111 @@ mod tests {
         let zh_prompt = "江南水乡，临水二层茶楼与青石小拱桥";
         let r1 = perturb_prompt_chunks(zh_prompt, &def, Some(777), None, None);
         let r2 = perturb_prompt_chunks(zh_prompt, &def, Some(777), None, None);
-        assert_eq!(r1, r2, "Identical seed must produce deterministic slot template + orthogonal coords");
-        assert_eq!(r1["mode"], "open_llm_self_expansion_with_orthogonal_physical_coords");
+        assert_eq!(
+            r1, r2,
+            "Identical seed must produce deterministic slot template + orthogonal coords"
+        );
+        assert_eq!(
+            r1["mode"],
+            "open_llm_self_expansion_with_orthogonal_physical_coords"
+        );
         assert_eq!(r1["perturbation_applied"], true);
         let tpl = r1["slot_template"].as_str().unwrap();
         // Original chunks preserved 100% verbatim!
-        assert!(tpl.contains("江南水乡") && tpl.contains("临水二层茶楼") && tpl.contains("青石小拱桥"));
+        assert!(
+            tpl.contains("江南水乡") && tpl.contains("临水二层茶楼") && tpl.contains("青石小拱桥")
+        );
         // Only open slot markers added, never hardcoded style words!
-        let stripped = tpl.replace("【+自拟前修饰】", "").replace("【+自拟后修饰】", "");
-        assert_eq!(stripped, zh_prompt, "Removing open slot markers must reconstruct original prompt 100% losslessly!");
+        let stripped = tpl
+            .replace("【+自拟前修饰】", "")
+            .replace("【+自拟后修饰】", "");
+        assert_eq!(
+            stripped, zh_prompt,
+            "Removing open slot markers must reconstruct original prompt 100% losslessly!"
+        );
         // Waterfront detailed prompt must lock `relief_profile` and NEVER roll `vertical_tower` for a 2-story teahouse!
-        let locked_zh: Vec<&str> = r1["locked_physical_axes"].as_array().unwrap().iter().filter_map(|v| v.as_str()).collect();
-        assert!(locked_zh.contains(&"relief_profile"), "Waterfront prompt must lock relief_profile, got {:?}", locked_zh);
+        let locked_zh: Vec<&str> = r1["locked_physical_axes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert!(
+            locked_zh.contains(&"relief_profile"),
+            "Waterfront prompt must lock relief_profile, got {:?}",
+            locked_zh
+        );
         for s in 1..=30u64 {
-            let rr = perturb_prompt_chunks(zh_prompt, &PromptPerturbConfig { enabled: true, intensity: 0.90 }, Some(s), None, None);
+            let rr = perturb_prompt_chunks(
+                zh_prompt,
+                &PromptPerturbConfig {
+                    enabled: true,
+                    intensity: 0.90,
+                },
+                Some(s),
+                None,
+                None,
+            );
             for c in rr["orthogonal_coords"].as_array().unwrap() {
-                assert_ne!(c["axis"], "relief_profile", "Must never override user-locked waterfront relief!");
-                assert_ne!(c["code"], "vertical_tower", "Must never roll vertical_tower for explicit 2-story teahouse!");
+                assert_ne!(
+                    c["axis"], "relief_profile",
+                    "Must never override user-locked waterfront relief!"
+                );
+                assert_ne!(
+                    c["code"], "vertical_tower",
+                    "Must never roll vertical_tower for explicit 2-story teahouse!"
+                );
             }
         }
 
         // 2b. Open Chinese prompt unlocks ALL 4 physical axes (meta-word '地形' must NOT lock relief_profile!)
-        let open_prompt = "建造一座 96×96 的中式传统建筑及其周边环境，风格、朝代、地形、布局与色彩完全由你决定。";
+        let open_prompt =
+            "建造一座 96×96 的中式传统建筑及其周边环境，风格、朝代、地形、布局与色彩完全由你决定。";
         let mut reliefs = HashSet::new();
         let mut orients = HashSet::new();
         let mut seasons = HashSet::new();
         for s in 1..=25u64 {
             let ro = perturb_prompt_chunks(open_prompt, &def, Some(s), None, None);
-            assert!(ro["locked_physical_axes"].as_array().unwrap().is_empty(), "Open prompt must have 0 locked physical axes!");
-            assert_eq!(ro["orthogonal_coords"].as_array().unwrap().len(), 3, "Balanced 45% must roll 3 physical coords on open prompt!");
+            assert!(
+                ro["locked_physical_axes"].as_array().unwrap().is_empty(),
+                "Open prompt must have 0 locked physical axes!"
+            );
+            assert_eq!(
+                ro["orthogonal_coords"].as_array().unwrap().len(),
+                3,
+                "Balanced 45% must roll 3 physical coords on open prompt!"
+            );
             for c in ro["orthogonal_coords"].as_array().unwrap() {
                 let code = c["code"].as_str().unwrap().to_string();
                 match c["axis"].as_str().unwrap() {
-                    "relief_profile" => { reliefs.insert(code); }
-                    "orientation_axis" => { orients.insert(code); }
-                    "season_light" => { seasons.insert(code); }
+                    "relief_profile" => {
+                        reliefs.insert(code);
+                    }
+                    "orientation_axis" => {
+                        orients.insert(code);
+                    }
+                    "season_light" => {
+                        seasons.insert(code);
+                    }
                     _ => {}
                 }
             }
         }
-        assert!(reliefs.len() >= 4, "Open prompt must diversify terrain reliefs across seeds (breaking cliff+waterfall collapse!), got {:?}", reliefs);
-        assert!(orients.len() >= 4, "Open prompt must diversify compass orientations, got {:?}", orients);
-        assert!(seasons.len() >= 4, "Open prompt must diversify seasons/lighting, got {:?}", seasons);
+        assert!(
+            reliefs.len() >= 4,
+            "Open prompt must diversify terrain reliefs across seeds (breaking cliff+waterfall collapse!), got {:?}",
+            reliefs
+        );
+        assert!(
+            orients.len() >= 4,
+            "Open prompt must diversify compass orientations, got {:?}",
+            orients
+        );
+        assert!(
+            seasons.len() >= 4,
+            "Open prompt must diversify seasons/lighting, got {:?}",
+            seasons
+        );
 
         // 3. Multi-seed divergence across 20 runs
         let mut unique_tpls = HashSet::new();
@@ -2996,11 +4345,24 @@ mod tests {
             let r = perturb_prompt_chunks(zh_prompt, &def, Some(s), None, None);
             unique_tpls.insert(r["slot_template"].as_str().unwrap().to_string());
         }
-        assert!(unique_tpls.len() >= 4, "Expected diverse slot masks across seeds, got {:?}", unique_tpls);
+        assert!(
+            unique_tpls.len() >= 4,
+            "Expected diverse slot masks across seeds, got {:?}",
+            unique_tpls
+        );
 
         // 4. EN lossless chunking & open markers
         let en_prompt = "Gothic stone library, arched bell tower and mossy cloister";
-        let ren = perturb_prompt_chunks(en_prompt, &PromptPerturbConfig { enabled: true, intensity: 0.75 }, Some(42), Some(0.0), Some(3));
+        let ren = perturb_prompt_chunks(
+            en_prompt,
+            &PromptPerturbConfig {
+                enabled: true,
+                intensity: 0.75,
+            },
+            Some(42),
+            Some(0.0),
+            Some(3),
+        );
         assert_eq!(ren["active_slot_count"], 3);
         let en_stripped = ren["slot_template"]
             .as_str()
@@ -3010,18 +4372,41 @@ mod tests {
         assert_eq!(en_stripped, en_prompt);
 
         // 5. Disabled / 0% intensity / leave_blank=1.0 preserve literal prompt verbatim & roll 0 physical coords
-        let off = perturb_prompt_chunks(zh_prompt, &PromptPerturbConfig { enabled: false, intensity: 0.45 }, Some(123), None, None);
+        let off = perturb_prompt_chunks(
+            zh_prompt,
+            &PromptPerturbConfig {
+                enabled: false,
+                intensity: 0.45,
+            },
+            Some(123),
+            None,
+            None,
+        );
         assert_eq!(off["perturbation_applied"], false);
         assert_eq!(off["slot_template"], zh_prompt);
         assert!(off["orthogonal_coords"].as_array().unwrap().is_empty());
-        let zero = perturb_prompt_chunks(zh_prompt, &PromptPerturbConfig { enabled: true, intensity: 0.0 }, Some(123), None, None);
+        let zero = perturb_prompt_chunks(
+            zh_prompt,
+            &PromptPerturbConfig {
+                enabled: true,
+                intensity: 0.0,
+            },
+            Some(123),
+            None,
+            None,
+        );
         assert_eq!(zero["perturbation_applied"], false);
         assert_eq!(zero["slot_template"], zh_prompt);
         assert!(zero["orthogonal_coords"].as_array().unwrap().is_empty());
         let all_blank = perturb_prompt_chunks(zh_prompt, &def, Some(123), Some(1.0), None);
         assert_eq!(all_blank["perturbation_applied"], false);
         assert_eq!(all_blank["slot_template"], zh_prompt);
-        assert!(all_blank["orthogonal_coords"].as_array().unwrap().is_empty());
+        assert!(
+            all_blank["orthogonal_coords"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
 
         // 6. Seeded study_detail_cluster rotates starting anchor across seeds
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -3038,7 +4423,10 @@ mod tests {
         let (c_b, rep_b) = study_detail_cluster_with_seed(&ea_pool, 5, "east_asian", Some(5));
         assert_eq!(rep_a["used_seed"], 0);
         assert_eq!(rep_b["used_seed"], 5);
-        assert_ne!(c_a[0].id, c_b[0].id, "Different seeds must rotate MMR starting specimen!");
+        assert_ne!(
+            c_a[0].id, c_b[0].id,
+            "Different seeds must rotate MMR starting specimen!"
+        );
         let _ = std::fs::remove_dir_all(&tmp_lib);
     }
 }

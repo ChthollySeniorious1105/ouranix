@@ -14,14 +14,14 @@
 
 use crate::mcp::{execute_tool_with_profile, tools_manifest};
 use crate::raycast::{camera_for_named_view, render_camera_png_ex};
-use crate::server::{broadcast_workflow_dirty, AppState};
-use crate::weak_mode::{run_craft_audit, McpProfile};
+use crate::server::{AppState, broadcast_workflow_dirty};
+use crate::weak_mode::{McpProfile, run_craft_audit};
 use futures_util::FutureExt;
-use serde_json::{json, Value};
-use std::collections::HashMap;
 use parking_lot::Mutex;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -74,74 +74,166 @@ const MAX_TCP_LEDGER_WORLDS: usize = 64;
 const MAX_TCP_PARTS_PER_WORLD: usize = 256;
 const MAX_TCP_MARKS_PER_WORLD: usize = 64;
 
-static TCP_PART_LEDGER: OnceLock<Mutex<HashMap<String, WorldTcpState>>> = OnceLock::new();
-static TCP_ACCESS_CLOCK: AtomicU64 = AtomicU64::new(1);
-
-fn part_ledger() -> &'static Mutex<HashMap<String, WorldTcpState>> {
-    TCP_PART_LEDGER.get_or_init(|| Mutex::new(HashMap::new()))
+/// Per-`AppState` bounded spatial part & checkpoint ledger (zero process-global mutable singletons).
+#[derive(Default)]
+pub struct TcpPartLedger {
+    inner: Mutex<HashMap<String, WorldTcpState>>,
+    clock: AtomicU64,
 }
 
-fn evict_tcp_ledger_if_needed(map: &mut HashMap<String, WorldTcpState>, keep_id: &str) {
-    while map.len() > MAX_TCP_LEDGER_WORLDS {
-        let oldest = map
-            .iter()
-            .filter(|(k, _)| k.as_str() != keep_id)
-            .min_by_key(|(_, v)| v.last_access)
-            .map(|(k, _)| k.clone());
-        match oldest {
-            Some(k) => {
-                map.remove(&k);
-            }
-            None => break,
+impl TcpPartLedger {
+    pub fn new() -> Self {
+        Self {
+            inner: Mutex::new(HashMap::new()),
+            clock: AtomicU64::new(1),
         }
     }
-}
 
-fn ensure_world_state<'a>(
-    map: &'a mut HashMap<String, WorldTcpState>,
-    wf_id: &str,
-    world_uid: u64,
-) -> &'a mut WorldTcpState {
-    let tick = TCP_ACCESS_CLOCK.fetch_add(1, Ordering::Relaxed);
-    if !map.contains_key(wf_id) {
-        evict_tcp_ledger_if_needed(map, wf_id);
-        map.insert(
-            wf_id.to_string(),
-            WorldTcpState {
-                world_uid,
-                last_access: tick,
-                ..Default::default()
-            },
-        );
+    fn evict_if_needed(map: &mut HashMap<String, WorldTcpState>, keep_id: &str) {
+        while map.len() > MAX_TCP_LEDGER_WORLDS {
+            let oldest = map
+                .iter()
+                .filter(|(k, _)| k.as_str() != keep_id)
+                .min_by_key(|(_, v)| v.last_access)
+                .map(|(k, _)| k.clone());
+            match oldest {
+                Some(k) => {
+                    map.remove(&k);
+                }
+                None => break,
+            }
+        }
     }
-    let st = map.get_mut(wf_id).expect("world entry inserted");
-    st.last_access = tick;
-    if st.world_uid != world_uid {
+
+    fn ensure_world_state<'a>(
+        &self,
+        map: &'a mut HashMap<String, WorldTcpState>,
+        wf_id: &str,
+        world_uid: u64,
+    ) -> &'a mut WorldTcpState {
+        let tick = self.clock.fetch_add(1, Ordering::Relaxed);
+        if !map.contains_key(wf_id) {
+            Self::evict_if_needed(map, wf_id);
+            map.insert(
+                wf_id.to_string(),
+                WorldTcpState {
+                    world_uid,
+                    last_access: tick,
+                    ..Default::default()
+                },
+            );
+        }
+        let st = map.get_mut(wf_id).expect("world entry inserted");
+        st.last_access = tick;
+        if st.world_uid != world_uid {
+            st.world_uid = world_uid;
+            st.parts.clear();
+            st.auto_seq = 0;
+            st.marks.clear();
+        }
+        st
+    }
+
+    /// Remove a deleted or reset world from this `AppState`'s part ledger.
+    pub fn clear_world(&self, wf_id: &str) {
+        self.inner.lock().remove(wf_id);
+    }
+
+    pub fn world_count(&self) -> usize {
+        self.inner.lock().len()
+    }
+
+    pub fn clear_world_parts(&self, wf_id: &str, world_uid: u64) {
+        let mut g = self.inner.lock();
+        let st = self.ensure_world_state(&mut g, wf_id, world_uid);
         st.world_uid = world_uid;
         st.parts.clear();
         st.auto_seq = 0;
         st.marks.clear();
     }
-    st
-}
 
-/// Remove a deleted or reset world from `TCP_PART_LEDGER` so multi-world long runs never leak or cross-pollinate.
-pub fn clear_world_tcp_state(wf_id: &str) {
-    let mut g = part_ledger().lock();
-    g.remove(wf_id);
-}
+    pub fn record_part(&self, wf_id: &str, world_uid: u64, spec: PartRecordSpec<'_>) -> PartRecord {
+        let PartRecordSpec {
+            explicit_id,
+            op,
+            kind,
+            bounds,
+            blocks,
+            revision,
+        } = spec;
+        let mut g = self.inner.lock();
+        let st = self.ensure_world_state(&mut g, wf_id, world_uid);
+        let pid = match explicit_id.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            Some(s) => s.to_string(),
+            None => {
+                st.auto_seq += 1;
+                let stem = if !kind.is_empty() { kind } else { op };
+                format!("{}_{}", stem, st.auto_seq)
+            }
+        };
+        let rec = PartRecord {
+            id: pid.clone(),
+            op: op.to_string(),
+            kind: kind.to_string(),
+            bounds,
+            blocks,
+            revision,
+        };
+        if let Some(existing) = st.parts.iter_mut().find(|p| p.id == pid) {
+            *existing = rec.clone();
+        } else {
+            if st.parts.len() >= MAX_TCP_PARTS_PER_WORLD {
+                st.parts.remove(0);
+            }
+            st.parts.push(rec.clone());
+        }
+        Self::evict_if_needed(&mut g, wf_id);
+        rec
+    }
 
-pub fn tcp_ledger_world_count() -> usize {
-    part_ledger().lock().len()
-}
+    pub fn list_parts(&self, wf_id: &str, world_uid: u64) -> Vec<PartRecord> {
+        let mut g = self.inner.lock();
+        self.ensure_world_state(&mut g, wf_id, world_uid)
+            .parts
+            .clone()
+    }
 
-fn clear_world_parts(wf_id: &str, world_uid: u64) {
-    let mut g = part_ledger().lock();
-    let st = ensure_world_state(&mut g, wf_id, world_uid);
-    st.world_uid = world_uid;
-    st.parts.clear();
-    st.auto_seq = 0;
-    st.marks.clear();
+    pub fn set_mark(&self, wf_id: &str, world_uid: u64, label: String, depth: usize) {
+        let mut g = self.inner.lock();
+        let st = self.ensure_world_state(&mut g, wf_id, world_uid);
+        if st.marks.len() >= MAX_TCP_MARKS_PER_WORLD
+            && !st.marks.contains_key(&label)
+            && let Some(drop_key) = st.marks.keys().next().cloned()
+        {
+            st.marks.remove(&drop_key);
+        }
+        st.marks.insert(label, depth);
+    }
+
+    pub fn get_mark(&self, wf_id: &str, world_uid: u64, label: &str) -> Option<usize> {
+        let mut g = self.inner.lock();
+        self.ensure_world_state(&mut g, wf_id, world_uid)
+            .marks
+            .get(label)
+            .copied()
+    }
+
+    /// Resolve `@part.anchor` string references strictly (fail-loud on unknown part or field!)
+    /// against both optional `pipe` variables AND this `AppState`'s world part ledger.
+    pub fn resolve_world_part_refs(
+        &self,
+        wf_id: &str,
+        world_uid: u64,
+        val: &Value,
+        extra_ctx: Option<&HashMap<String, Value>>,
+    ) -> Result<Value, String> {
+        let parts = self.list_parts(wf_id, world_uid);
+        let mut ledger_anchors: HashMap<String, Value> = HashMap::with_capacity(parts.len());
+        for p in parts {
+            ledger_anchors.insert(p.id.clone(), p.to_anchor_json());
+        }
+        resolve_refs_recursive(val, "", wf_id, &ledger_anchors, extra_ctx)
+    }
 }
 
 pub struct PartRecordSpec<'a> {
@@ -151,55 +243,6 @@ pub struct PartRecordSpec<'a> {
     pub bounds: [i32; 6],
     pub blocks: usize,
     pub revision: u64,
-}
-
-fn record_part(wf_id: &str, world_uid: u64, spec: PartRecordSpec<'_>) -> PartRecord {
-    let PartRecordSpec {
-        explicit_id,
-        op,
-        kind,
-        bounds,
-        blocks,
-        revision,
-    } = spec;
-    let mut g = part_ledger().lock();
-    let st = ensure_world_state(&mut g, wf_id, world_uid);
-    let pid = match explicit_id.map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        Some(s) => s.to_string(),
-        None => {
-            st.auto_seq += 1;
-            let stem = if !kind.is_empty() { kind } else { op };
-            format!("{}_{}", stem, st.auto_seq)
-        }
-    };
-    let rec = PartRecord {
-        id: pid.clone(),
-        op: op.to_string(),
-        kind: kind.to_string(),
-        bounds,
-        blocks,
-        revision,
-    };
-    if let Some(existing) = st.parts.iter_mut().find(|p| p.id == pid) {
-        *existing = rec.clone();
-    } else {
-        if st.parts.len() >= MAX_TCP_PARTS_PER_WORLD {
-            st.parts.remove(0);
-        }
-        st.parts.push(rec.clone());
-    }
-    evict_tcp_ledger_if_needed(&mut g, wf_id);
-    rec
-}
-
-/// Record a named spatial part from MCP callers that pass explicit `part_id`, enabling standalone `@part.anchor` resolution across MCP & TCP.
-pub fn record_external_part(wf_id: &str, world_uid: u64, spec: PartRecordSpec<'_>) -> PartRecord {
-    record_part(wf_id, world_uid, spec)
-}
-
-fn list_parts(wf_id: &str, world_uid: u64) -> Vec<PartRecord> {
-    let mut g = part_ledger().lock();
-    ensure_world_state(&mut g, wf_id, world_uid).parts.clone()
 }
 
 const MAX_TCP_LINE_BYTES: usize = 4 * 1024 * 1024;
@@ -258,11 +301,18 @@ async fn write_tcp_frame(writer: &mut tokio::net::tcp::OwnedWriteHalf, frame: &V
         writer.write_all(out.as_bytes()).await?;
         writer.flush().await
     };
-    matches!(tokio::time::timeout(TCP_WRITE_TIMEOUT, fut).await, Ok(Ok(())))
+    matches!(
+        tokio::time::timeout(TCP_WRITE_TIMEOUT, fut).await,
+        Ok(Ok(()))
+    )
 }
 
 /// Bind and serve the pure TCP NDJSON Weak-Mode daemon sharing `Arc<AppState>` with Ouranix Studio HTTP `:7860`.
-pub async fn serve_tcp_weak(state: Arc<AppState>, host: String, tcp_port: u16) -> Result<(), String> {
+pub async fn serve_tcp_weak(
+    state: Arc<AppState>,
+    host: String,
+    tcp_port: u16,
+) -> Result<(), String> {
     let addr = format!("{}:{}", host, tcp_port);
     let listener = TcpListener::bind(&addr)
         .await
@@ -279,38 +329,40 @@ async fn serve_tcp_weak_listener(
     let conn_sem = Arc::new(tokio::sync::Semaphore::new(max_connections.max(1)));
     loop {
         match listener.accept().await {
-            Ok((mut stream, peer)) => {
-                match conn_sem.clone().try_acquire_owned() {
-                    Ok(permit) => {
-                        let st = state.clone();
-                        let peer_s = peer.to_string();
-                        tokio::spawn(async move {
-                            let _permit = permit;
-                            handle_tcp_connection_with_limits(st, stream, peer_s, MAX_TCP_LINE_BYTES, idle_timeout).await;
-                        });
-                    }
-                    Err(_) => {
-                        let busy = json!({
-                            "contract": "receipt.v2",
-                            "ok": false,
-                            "verdict": "fail",
-                            "summary": format!("Too many concurrent TCP connections (limit = {}).", max_connections),
-                            "top_defects": [{"code": "TOO_MANY_CONNECTIONS", "fix_hint": "Close idle TCP sessions or retry shortly."}],
-                            "next": []
-                        });
-                        let mut out = serde_json::to_string(&busy).unwrap_or_default();
-                        out.push('\n');
-                        let _ = tokio::time::timeout(
-                            std::time::Duration::from_secs(2),
-                            async {
-                                let _ = stream.write_all(out.as_bytes()).await;
-                                let _ = stream.flush().await;
-                            },
+            Ok((mut stream, peer)) => match conn_sem.clone().try_acquire_owned() {
+                Ok(permit) => {
+                    let st = state.clone();
+                    let peer_s = peer.to_string();
+                    tokio::spawn(async move {
+                        let _permit = permit;
+                        handle_tcp_connection_with_limits(
+                            st,
+                            stream,
+                            peer_s,
+                            MAX_TCP_LINE_BYTES,
+                            idle_timeout,
                         )
                         .await;
-                    }
+                    });
                 }
-            }
+                Err(_) => {
+                    let busy = json!({
+                        "contract": "receipt.v2",
+                        "ok": false,
+                        "verdict": "fail",
+                        "summary": format!("Too many concurrent TCP connections (limit = {}).", max_connections),
+                        "top_defects": [{"code": "TOO_MANY_CONNECTIONS", "fix_hint": "Close idle TCP sessions or retry shortly."}],
+                        "next": []
+                    });
+                    let mut out = serde_json::to_string(&busy).unwrap_or_default();
+                    out.push('\n');
+                    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                        let _ = stream.write_all(out.as_bytes()).await;
+                        let _ = stream.flush().await;
+                    })
+                    .await;
+                }
+            },
             Err(e) => {
                 eprintln!("[Ouranix TCP] accept error: {}", e);
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -325,7 +377,8 @@ async fn handle_tcp_connection(state: Arc<AppState>, stream: TcpStream) {
         .peer_addr()
         .map(|a| a.to_string())
         .unwrap_or_else(|_| "tcp-test".to_string());
-    handle_tcp_connection_with_limits(state, stream, peer_s, MAX_TCP_LINE_BYTES, TCP_IDLE_TIMEOUT).await;
+    handle_tcp_connection_with_limits(state, stream, peer_s, MAX_TCP_LINE_BYTES, TCP_IDLE_TIMEOUT)
+        .await;
 }
 
 async fn handle_tcp_connection_with_limits(
@@ -347,7 +400,8 @@ async fn handle_tcp_connection_with_limits(
         .unwrap_or(true);
 
     loop {
-        let raw_line = match read_bounded_line(&mut buf_reader, max_line_bytes, idle_timeout).await {
+        let raw_line = match read_bounded_line(&mut buf_reader, max_line_bytes, idle_timeout).await
+        {
             BoundedLine::Line(s) => s,
             BoundedLine::Eof | BoundedLine::IoErr => break,
             BoundedLine::TooLarge => {
@@ -382,7 +436,11 @@ async fn handle_tcp_connection_with_limits(
         let t_req = std::time::Instant::now();
         let resp = match serde_json::from_str::<Value>(trimmed) {
             Ok(req) => {
-                let req_op = req.get("op").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
+                let req_op = req
+                    .get("op")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("unknown")
+                    .to_string();
                 let req_summary = crate::audit_log::summarize_args_redacted(&req);
                 // Enforce optional `--auth-token` on Pure-TCP sessions!
                 if !session_authed {
@@ -390,11 +448,19 @@ async fn handle_tcp_connection_with_limits(
                     let supplied = req
                         .get("token")
                         .and_then(|v| v.as_str())
-                        .or_else(|| req.get("args").and_then(|a| a.get("token")).and_then(|v| v.as_str()))
+                        .or_else(|| {
+                            req.get("args")
+                                .and_then(|a| a.get("token"))
+                                .and_then(|v| v.as_str())
+                        })
                         .unwrap_or("");
                     let ok_tok = !expected.is_empty()
                         && supplied.len() == expected.len()
-                        && supplied.bytes().zip(expected.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0;
+                        && supplied
+                            .bytes()
+                            .zip(expected.bytes())
+                            .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+                            == 0;
                     if ok_tok {
                         session_authed = true;
                         if req.get("op").and_then(|v| v.as_str()) == Some("auth") {
@@ -456,7 +522,12 @@ async fn handle_tcp_connection_with_limits(
                 }
                 // Panic isolation: catch any unexpected panic inside a TCP op instead of terminating the daemon!
                 let req_id = req.get("id").cloned().unwrap_or(Value::Null);
-                let fut = handle_tcp_request(state.clone(), req, &mut session_world, &mut last_preview_hash);
+                let fut = handle_tcp_request(
+                    state.clone(),
+                    req,
+                    &mut session_world,
+                    &mut last_preview_hash,
+                );
                 match std::panic::AssertUnwindSafe(fut).catch_unwind().await {
                     Ok(v) => {
                         let ok = v.get("ok").and_then(|x| x.as_bool()).unwrap_or(false);
@@ -545,92 +616,234 @@ fn fnv1a_64(bytes: &[u8]) -> String {
 
 fn build_catalog(family: Option<&str>) -> Value {
     let families = vec![
-        ("session", "TCP connection status, spatial part ledger, marks & pipelines", vec![
-            ("ping", "{}"),
-            ("status", "{}"),
-            ("catalog", "{\"family\":\"structure\"}"),
-            ("parts", "{}"),
-            ("measure_parts", "{}"),
-            ("pipe", "{\"steps\":[{\"op\":\"build_structure\",\"part_id\":\"hall\",\"args\":{...}},{\"op\":\"build_structure\",\"part_id\":\"roof\",\"args\":{\"y\":\"@hall.roof_y\",...}}]}"),
-            ("txn_mark", "{\"label\":\"before_roof\"}"),
-            ("txn_revert", "{\"label\":\"before_roof\"}"),
-        ]),
-        ("world", "Create, switch, save, load, undo/redo or inspect worlds", vec![
-            ("new_world", "{\"name\":\"my_build\",\"mc_version\":\"1.21.11\"}"),
-            ("world_info", "{}"),
-            ("list_worlds", "{}"),
-            ("save_world", "{}"),
-            ("load_world", "{\"world_id\":\"...\"}"),
-            ("undo", "{\"steps\":1}"),
-            ("redo", "{\"steps\":1}"),
-        ]),
-        ("blocks", "Discover real vanilla/mod block IDs & visual affordances (NEVER guess block IDs)", vec![
-            ("list_mod_blocks", "{\"query\":\"roof tile dark\",\"limit\":24}"),
-            ("list_mods", "{}"),
-            ("set_mc_version", "{\"mc_version\":\"1.21.11\"}"),
-        ]),
-        ("terrain", "Sculpt natural hills/plazas, erode, query surface height, survey terrain", vec![
-            ("sculpt_terrain", "{\"cx\":0,\"cz\":0,\"rx\":48,\"rz\":48,\"profile\":\"hill\",\"base_y\":64,\"center_plaza_r\":24,\"center_plaza_y\":64}"),
-            ("erode_terrain", "{\"iterations\":3}"),
-            ("terrain_brush", "{\"mode\":\"smooth\",\"x\":0,\"y\":64,\"z\":0,\"radius\":6}"),
-            ("query_surface", "{\"x\":0,\"z\":0}"),
-            ("survey_map", "{\"cx\":0,\"cz\":0,\"radius\":64}"),
-            ("set_biome", "{\"x0\":-32,\"z0\":-32,\"x1\":32,\"z1\":32,\"biome\":\"minecraft:plains\"}"),
-        ]),
-        ("structure", "Primary 3D architectural compiler (Weak Mode enables high relief & material-neutral derivation)", vec![
-            ("build_structure", "{\"kind\":\"hall_box|cyl_tower|courtyard_wall|plinth|colonnade|arch_bridge|staircase|chimney|cga_facade|macro_massing|urban_parcel_fabric|site_grounding\",\"cx\":0,\"y\":64,\"cz\":0,...}"),
-            ("build_rotated", "{\"cx\":0,\"y\":64,\"cz\":0,\"w\":12,\"h\":8,\"d\":10,\"yaw\":30,...}"),
-            ("build_blueprint", "{\"ops\":[...]}"),
-            ("fill_box", "{\"x0\":0,\"y0\":64,\"z0\":0,\"x1\":4,\"y1\":64,\"z1\":4,\"block\":\"...\"}"),
-            ("set_blocks", "{\"blocks\":[{\"x\":0,\"y\":64,\"z\":0,\"block\":\"...\"}]}"),
-        ]),
-        ("roof", "Curved roofs, multi-wing valleys, vaults/tracery, spires, gables, hips, domes, trusses", vec![
-            ("build_structure", "{\"kind\":\"parametric_roof|multi_wing_roof|east_asian_roof|parametric_vault|roof_spire|roof_dome|roof_gable|roof_hip|roof_truss\",\"cx\":0,\"y\":\"@hall.roof_y\",\"cz\":0,...}"),
-        ]),
-        ("interior", "Walkable multi-story interiors, staircases & lived-in furnishing", vec![
-            ("build_structure", "{\"kind\":\"interior_structure\",\"bounds\":[x0,y0,z0,x1,y1,z1],\"furnish\":true,\"room_type\":\"auto\"}"),
-            ("set_block_entity", "{\"x\":0,\"y\":65,\"z\":0,\"kind\":\"sign|banner|chest\",\"lines\":[...]}"),
-        ]),
-        ("landscape", "Custom botanical trees, rocks, waterfalls, sinuous streams, winding paths, bridges & edge-softening", vec![
-            ("sculpt_stream", "{\"points\":[[-18,12],[-4,16],[10,8],[22,14]],\"width\":3.5,\"depth\":2,\"flora_blocks\":[\"sugar_cane\",\"lily_pad\",\"fern\"]}"),
-            ("soften_edges", "{\"foliage\":[\"oak_leaves[persistent=true]\",\"moss_carpet\",\"fern\"],\"accents\":[\"lantern\"],\"density\":0.45}"),
-            ("build_structure", "{\"kind\":\"tree|garden_rock|waterfall|garden_path|garden_bridge\",\"x\":0,\"y\":64,\"z\":0,...}"),
-            ("scatter_forest", "{\"cx\":0,\"cz\":0,\"radius\":40,\"count\":12}"),
-            ("sculpt_curve", "{\"points\":[[0,64,0],[12,68,12]],\"radius\":2,\"block\":\"...\"}"),
-        ]),
-        ("weathering", "CIELAB palette harmony solver & natural weathering/AO gradients (ZERO hardcoded palettes)", vec![
-            ("palette_harmony", "{\"anchor\":\"#9C6B4E\",\"harmony\":\"analogous|complementary_muted|split_complementary|earth_tonal\",\"contrast\":\"balanced\",\"roof_tone\":\"darker\"}"),
-            ("replace_blocks", "{\"bounds\":[x0,y0,z0,x1,y1,z1],\"from\":\"...\",\"to_palette\":[\"...\",\"...\",\"...\"],\"gradient_mode\":\"baked_ao|macro_tripartite|vertical\",\"only_exposed\":true,\"exclude_gravity\":true}"),
-        ]),
-        ("sculpt", "Programmable Rhai voxel expressions & sky islands", vec![
-            ("eval_sculpt", "{\"bounds\":[-16,64,-16,16,96,16],\"script\":\"...\"}"),
-            ("sky_island", "{\"cx\":0,\"y\":90,\"cz\":0,\"rx\":24,\"rz\":24}"),
-        ]),
-        ("detail", "Multi-civilization micro-details, invariant study & copy/paste templates", vec![
-            ("template", "{\"action\":\"search_details|place_detail|study_cluster|copy|paste|list\",\"query\":\"...\"}"),
-        ]),
-        ("audit", "Deterministic craft verification, auto-sealing & safe auto-repair", vec![
-            ("auto_repair", "{\"dry_run\":false,\"max_float_size\":4}"),
-            ("resolve_world", "{\"auto_seal_roof\":true,\"auto_seal_seams\":true}"),
-            ("inspect_region", "{\"mode\":\"audit_craft|audit_floating|audit_enclosure|audit_interior|palette_stats|text_audit|blocks\"}"),
-            ("measure_parts", "{}"),
-        ]),
-        ("camera", "Low-token preview renders (vanilla/cinematic/parts_color) & full camera studio", vec![
-            ("see", "{\"mode\":\"vanilla|cinematic|parts_color\",\"preset\":\"hero_3q|turnaround|top_down\",\"width\":560,\"height\":315}"),
-            ("capture_camera", "{\"preset\":\"turnaround|hero_3q\",\"quality\":\"vanilla|cinematic\",\"width\":960,\"height\":540}"),
-            ("focus_viewport", "{\"x\":0,\"y\":70,\"z\":0}"),
-        ]),
-        ("export", "Gated world / Litematica / Schem / GLB / Blueprint / BOM exports (requires audit_craft PASS)", vec![
-            ("export_world", "{\"name\":\"my_build\",\"format\":\"world|glb|html|blueprint_html|datapack|bom_md\"}"),
-            ("export_litematic", "{\"name\":\"my_build\"}"),
-            ("export_schem", "{\"name\":\"my_build\"}"),
-        ]),
+        (
+            "session",
+            "TCP connection status, spatial part ledger, marks & pipelines",
+            vec![
+                ("ping", "{}"),
+                ("status", "{}"),
+                ("catalog", "{\"family\":\"structure\"}"),
+                ("parts", "{}"),
+                ("measure_parts", "{}"),
+                (
+                    "pipe",
+                    "{\"steps\":[{\"op\":\"build_structure\",\"part_id\":\"hall\",\"args\":{...}},{\"op\":\"build_structure\",\"part_id\":\"roof\",\"args\":{\"y\":\"@hall.roof_y\",...}}]}",
+                ),
+                ("txn_mark", "{\"label\":\"before_roof\"}"),
+                ("txn_revert", "{\"label\":\"before_roof\"}"),
+            ],
+        ),
+        (
+            "world",
+            "Create, switch, save, load, undo/redo or inspect worlds",
+            vec![
+                (
+                    "new_world",
+                    "{\"name\":\"my_build\",\"mc_version\":\"1.21.11\"}",
+                ),
+                ("world_info", "{}"),
+                ("list_worlds", "{}"),
+                ("save_world", "{}"),
+                ("load_world", "{\"world_id\":\"...\"}"),
+                ("undo", "{\"steps\":1}"),
+                ("redo", "{\"steps\":1}"),
+            ],
+        ),
+        (
+            "blocks",
+            "Discover real vanilla/mod block IDs & visual affordances (NEVER guess block IDs)",
+            vec![
+                (
+                    "list_mod_blocks",
+                    "{\"query\":\"roof tile dark\",\"limit\":24}",
+                ),
+                ("list_mods", "{}"),
+                ("set_mc_version", "{\"mc_version\":\"1.21.11\"}"),
+            ],
+        ),
+        (
+            "terrain",
+            "Sculpt natural hills/plazas, erode, query surface height, survey terrain",
+            vec![
+                (
+                    "sculpt_terrain",
+                    "{\"cx\":0,\"cz\":0,\"rx\":48,\"rz\":48,\"profile\":\"hill\",\"base_y\":64,\"center_plaza_r\":24,\"center_plaza_y\":64}",
+                ),
+                ("erode_terrain", "{\"iterations\":3}"),
+                (
+                    "terrain_brush",
+                    "{\"mode\":\"smooth\",\"x\":0,\"y\":64,\"z\":0,\"radius\":6}",
+                ),
+                ("query_surface", "{\"x\":0,\"z\":0}"),
+                ("survey_map", "{\"cx\":0,\"cz\":0,\"radius\":64}"),
+                (
+                    "set_biome",
+                    "{\"x0\":-32,\"z0\":-32,\"x1\":32,\"z1\":32,\"biome\":\"minecraft:plains\"}",
+                ),
+            ],
+        ),
+        (
+            "structure",
+            "Primary 3D architectural compiler (Weak Mode enables high relief & material-neutral derivation)",
+            vec![
+                (
+                    "build_structure",
+                    "{\"kind\":\"hall_box|cyl_tower|courtyard_wall|plinth|colonnade|arch_bridge|staircase|chimney|cga_facade|macro_massing|urban_parcel_fabric|site_grounding\",\"cx\":0,\"y\":64,\"cz\":0,...}",
+                ),
+                (
+                    "build_rotated",
+                    "{\"cx\":0,\"y\":64,\"cz\":0,\"w\":12,\"h\":8,\"d\":10,\"yaw\":30,...}",
+                ),
+                ("build_blueprint", "{\"ops\":[...]}"),
+                (
+                    "fill_box",
+                    "{\"x0\":0,\"y0\":64,\"z0\":0,\"x1\":4,\"y1\":64,\"z1\":4,\"block\":\"...\"}",
+                ),
+                (
+                    "set_blocks",
+                    "{\"blocks\":[{\"x\":0,\"y\":64,\"z\":0,\"block\":\"...\"}]}",
+                ),
+            ],
+        ),
+        (
+            "roof",
+            "Curved roofs, multi-wing valleys, vaults/tracery, spires, gables, hips, domes, trusses",
+            vec![(
+                "build_structure",
+                "{\"kind\":\"parametric_roof|multi_wing_roof|east_asian_roof|parametric_vault|roof_spire|roof_dome|roof_gable|roof_hip|roof_truss\",\"cx\":0,\"y\":\"@hall.roof_y\",\"cz\":0,...}",
+            )],
+        ),
+        (
+            "interior",
+            "Walkable multi-story interiors, staircases & lived-in furnishing",
+            vec![
+                (
+                    "build_structure",
+                    "{\"kind\":\"interior_structure\",\"bounds\":[x0,y0,z0,x1,y1,z1],\"furnish\":true,\"room_type\":\"auto\"}",
+                ),
+                (
+                    "set_block_entity",
+                    "{\"x\":0,\"y\":65,\"z\":0,\"kind\":\"sign|banner|chest\",\"lines\":[...]}",
+                ),
+            ],
+        ),
+        (
+            "landscape",
+            "Custom botanical trees, rocks, waterfalls, sinuous streams, winding paths, bridges & edge-softening",
+            vec![
+                (
+                    "sculpt_stream",
+                    "{\"points\":[[-18,12],[-4,16],[10,8],[22,14]],\"width\":3.5,\"depth\":2,\"flora_blocks\":[\"sugar_cane\",\"lily_pad\",\"fern\"]}",
+                ),
+                (
+                    "soften_edges",
+                    "{\"foliage\":[\"oak_leaves[persistent=true]\",\"moss_carpet\",\"fern\"],\"accents\":[\"lantern\"],\"density\":0.45}",
+                ),
+                (
+                    "build_structure",
+                    "{\"kind\":\"tree|garden_rock|waterfall|garden_path|garden_bridge\",\"x\":0,\"y\":64,\"z\":0,...}",
+                ),
+                (
+                    "scatter_forest",
+                    "{\"cx\":0,\"cz\":0,\"radius\":40,\"count\":12}",
+                ),
+                (
+                    "sculpt_curve",
+                    "{\"points\":[[0,64,0],[12,68,12]],\"radius\":2,\"block\":\"...\"}",
+                ),
+            ],
+        ),
+        (
+            "weathering",
+            "CIELAB palette harmony solver & natural weathering/AO gradients (ZERO hardcoded palettes)",
+            vec![
+                (
+                    "palette_harmony",
+                    "{\"anchor\":\"#9C6B4E\",\"harmony\":\"analogous|complementary_muted|split_complementary|earth_tonal\",\"contrast\":\"balanced\",\"roof_tone\":\"darker\"}",
+                ),
+                (
+                    "replace_blocks",
+                    "{\"bounds\":[x0,y0,z0,x1,y1,z1],\"from\":\"...\",\"to_palette\":[\"...\",\"...\",\"...\"],\"gradient_mode\":\"baked_ao|macro_tripartite|vertical\",\"only_exposed\":true,\"exclude_gravity\":true}",
+                ),
+            ],
+        ),
+        (
+            "sculpt",
+            "Programmable Rhai voxel expressions & sky islands",
+            vec![
+                (
+                    "eval_sculpt",
+                    "{\"bounds\":[-16,64,-16,16,96,16],\"script\":\"...\"}",
+                ),
+                (
+                    "sky_island",
+                    "{\"cx\":0,\"y\":90,\"cz\":0,\"rx\":24,\"rz\":24}",
+                ),
+            ],
+        ),
+        (
+            "detail",
+            "Multi-civilization micro-details, invariant study & copy/paste templates",
+            vec![(
+                "template",
+                "{\"action\":\"search_details|place_detail|study_cluster|copy|paste|list\",\"query\":\"...\"}",
+            )],
+        ),
+        (
+            "audit",
+            "Deterministic craft verification, auto-sealing & safe auto-repair",
+            vec![
+                ("auto_repair", "{\"dry_run\":false,\"max_float_size\":4}"),
+                (
+                    "resolve_world",
+                    "{\"auto_seal_roof\":true,\"auto_seal_seams\":true}",
+                ),
+                (
+                    "inspect_region",
+                    "{\"mode\":\"audit_craft|audit_floating|audit_enclosure|audit_interior|palette_stats|text_audit|blocks\"}",
+                ),
+                ("measure_parts", "{}"),
+            ],
+        ),
+        (
+            "camera",
+            "Low-token preview renders (vanilla/cinematic/parts_color) & full camera studio",
+            vec![
+                (
+                    "see",
+                    "{\"mode\":\"vanilla|cinematic|parts_color\",\"preset\":\"hero_3q|turnaround|top_down\",\"width\":560,\"height\":315}",
+                ),
+                (
+                    "capture_camera",
+                    "{\"preset\":\"turnaround|hero_3q\",\"quality\":\"vanilla|cinematic\",\"width\":960,\"height\":540}",
+                ),
+                ("focus_viewport", "{\"x\":0,\"y\":70,\"z\":0}"),
+            ],
+        ),
+        (
+            "export",
+            "Gated world / Litematica / Schem / GLB / Blueprint / BOM exports (requires audit_craft PASS)",
+            vec![
+                (
+                    "export_world",
+                    "{\"name\":\"my_build\",\"format\":\"world|glb|html|blueprint_html|datapack|bom_md\"}",
+                ),
+                ("export_litematic", "{\"name\":\"my_build\"}"),
+                ("export_schem", "{\"name\":\"my_build\"}"),
+            ],
+        ),
     ];
 
-    if let Some(fam) = family.map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()) {
+    if let Some(fam) = family
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+    {
         for (name, desc, ops) in &families {
             if *name == fam || name.contains(&fam) {
-                let items: Vec<Value> = ops.iter().map(|(o, sk)| json!({"op": o, "skeleton": sk})).collect();
+                let items: Vec<Value> = ops
+                    .iter()
+                    .map(|(o, sk)| json!({"op": o, "skeleton": sk}))
+                    .collect();
                 return json!({
                     "family": name,
                     "description": desc,
@@ -660,8 +873,19 @@ fn suggest_tcp_op(raw_op: &str) -> Option<String> {
     let q = raw_op.trim().to_ascii_lowercase();
     let q_clean = q.strip_prefix("ouranix_").unwrap_or(&q);
     let mut candidates: Vec<String> = vec![
-        "ping", "status", "catalog", "palette_harmony", "sculpt_stream", "soften_edges",
-        "parts", "measure_parts", "pipe", "see", "auto_repair", "txn_mark", "txn_revert",
+        "ping",
+        "status",
+        "catalog",
+        "palette_harmony",
+        "sculpt_stream",
+        "soften_edges",
+        "parts",
+        "measure_parts",
+        "pipe",
+        "see",
+        "auto_repair",
+        "txn_mark",
+        "txn_revert",
     ]
     .into_iter()
     .map(|s| s.to_string())
@@ -680,7 +904,8 @@ fn suggest_tcp_op(raw_op: &str) -> Option<String> {
             best = Some((d, cand));
         }
     }
-    best.filter(|(d, c)| *d <= (c.len() / 2).max(3)).map(|(_, c)| c)
+    best.filter(|(d, c)| *d <= (c.len() / 2).max(3))
+        .map(|(_, c)| c)
 }
 
 fn simple_edit_distance(a: &str, b: &str) -> usize {
@@ -711,9 +936,12 @@ fn canonicalize_tool_name(raw_op: &str) -> Option<String> {
         format!("ouranix_{}", trimmed)
     };
     if let Some(arr) = tools_manifest().as_array()
-        && arr.iter().any(|t| t.get("name").and_then(|v| v.as_str()) == Some(with_prefix.as_str())) {
-            return Some(with_prefix);
-        }
+        && arr
+            .iter()
+            .any(|t| t.get("name").and_then(|v| v.as_str()) == Some(with_prefix.as_str()))
+    {
+        return Some(with_prefix);
+    }
     None
 }
 
@@ -752,7 +980,12 @@ fn render_tcp_see(
     req: TcpSeeReq<'_>,
     last_preview_hash: &mut Option<String>,
 ) -> Result<Value, String> {
-    let TcpSeeReq { mode, preset, size: [width, height], force } = req;
+    let TcpSeeReq {
+        mode,
+        preset,
+        size: [width, height],
+        force,
+    } = req;
     let wf = state.workflows.get_or_create(Some(wf_id), None);
     let w_clamped = width.clamp(240, 1280);
     let h_clamped = height.clamp(160, 720);
@@ -765,7 +998,7 @@ fn render_tcp_see(
             let w = wf.world.read();
             (w.clone_for_studio(false), w.uid)
         };
-        let parts = list_parts(&wf.id, uid);
+        let parts = state.tcp_part_ledger.list_parts(&wf.id, uid);
         const PALETTE_BLOCKS: [&str; 12] = [
             "red_concrete",
             "blue_concrete",
@@ -816,10 +1049,19 @@ fn render_tcp_see(
             .map(|b| [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z])
             .unwrap_or([-16, 60, -16, 16, 80, 16]);
         let aspect = w_clamped as f32 / h_clamped.max(1) as f32;
-        let (cam, look_at, fov, max_d) = camera_for_named_view(bounds, view_name, "+z", false, 45.0, aspect);
+        let (cam, look_at, fov, max_d) =
+            camera_for_named_view(bounds, view_name, "+z", false, 45.0, aspect);
         render_camera_png_ex(
             &cloned,
-            &crate::raycast::CameraView::new(cam, look_at, fov, [w_clamped, h_clamped], max_d, "day", None),
+            &crate::raycast::CameraView::new(
+                cam,
+                look_at,
+                fov,
+                [w_clamped, h_clamped],
+                max_d,
+                "day",
+                None,
+            ),
             &crate::gpu::RenderSettings::standard(),
             None,
         )
@@ -843,11 +1085,24 @@ fn render_tcp_see(
             .map(|b| [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z])
             .unwrap_or([-16, 60, -16, 16, 80, 16]);
         let aspect = w_clamped as f32 / h_clamped.max(1) as f32;
-        let (cam, look_at, fov, max_d) = camera_for_named_view(bounds, view_name, "+z", false, 45.0, aspect);
-        let see_tod = if mode_lc == "cinematic" { "sunset" } else { "day" };
+        let (cam, look_at, fov, max_d) =
+            camera_for_named_view(bounds, view_name, "+z", false, 45.0, aspect);
+        let see_tod = if mode_lc == "cinematic" {
+            "sunset"
+        } else {
+            "day"
+        };
         render_camera_png_ex(
             &w,
-            &crate::raycast::CameraView::new(cam, look_at, fov, [w_clamped, h_clamped], max_d, see_tod, None),
+            &crate::raycast::CameraView::new(
+                cam,
+                look_at,
+                fov,
+                [w_clamped, h_clamped],
+                max_d,
+                see_tod,
+                None,
+            ),
             &settings,
             None,
         )
@@ -861,7 +1116,8 @@ fn render_tcp_see(
     let fname = format!("tcp_see_{}_{}_{}.png", wf.id, mode_lc, &hash[..8]);
     let fpath = state.exports_dir.join(&fname);
     if !deduped || !fpath.exists() {
-        std::fs::write(&fpath, &png_bytes).map_err(|e| format!("Failed writing preview PNG: {}", e))?;
+        std::fs::write(&fpath, &png_bytes)
+            .map_err(|e| format!("Failed writing preview PNG: {}", e))?;
     }
 
     let mut out = json!({
@@ -1074,7 +1330,11 @@ fn resolve_refs_recursive(
                 if is_prose_skip_key(k) {
                     out.insert(k.clone(), v.clone());
                 } else {
-                    let child = if path.is_empty() { k.clone() } else { format!("{}.{}", path, k) };
+                    let child = if path.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{}.{}", path, k)
+                    };
                     out.insert(
                         k.clone(),
                         resolve_refs_recursive(v, &child, wf_id, ledger_anchors, extra_ctx)?,
@@ -1085,22 +1345,6 @@ fn resolve_refs_recursive(
         }
         _ => Ok(val.clone()),
     }
-}
-
-/// Resolve `@part.anchor` string references strictly (fail-loud on unknown part or field!)
-/// against both optional `pipe` variables AND the world's persistent `TCP_PART_LEDGER`.
-pub fn resolve_world_part_refs(
-    wf_id: &str,
-    world_uid: u64,
-    val: &Value,
-    extra_ctx: Option<&HashMap<String, Value>>,
-) -> Result<Value, String> {
-    let parts = list_parts(wf_id, world_uid);
-    let mut ledger_anchors: HashMap<String, Value> = HashMap::with_capacity(parts.len());
-    for p in parts {
-        ledger_anchors.insert(p.id.clone(), p.to_anchor_json());
-    }
-    resolve_refs_recursive(val, "", wf_id, &ledger_anchors, extra_ctx)
 }
 
 #[derive(Default)]
@@ -1164,7 +1408,14 @@ fn pack_receipt_v2(
             let mut compact = d.clone();
             if let Some(obj) = compact.as_object_mut() {
                 // First strip oversized ASCII/array fields while keeping all structured telemetry
-                for big_key in ["ascii_skyline", "skyline_ascii", "blocks", "voxels", "slice_rows", "raw_output"] {
+                for big_key in [
+                    "ascii_skyline",
+                    "skyline_ascii",
+                    "blocks",
+                    "voxels",
+                    "slice_rows",
+                    "raw_output",
+                ] {
                     if obj.remove(big_key).is_some() {
                         obj.insert("_truncated_ascii".into(), json!(true));
                     }
@@ -1219,7 +1470,10 @@ fn pack_receipt_v2(
                         }
                     }
                     if let Some(defs) = src.get("defects").and_then(|v| v.as_array()) {
-                        essential.insert("defects".to_string(), Value::Array(defs.iter().take(10).cloned().collect()));
+                        essential.insert(
+                            "defects".to_string(),
+                            Value::Array(defs.iter().take(10).cloned().collect()),
+                        );
                     }
                 }
                 essential.insert("truncated".to_string(), json!(true));
@@ -1282,7 +1536,14 @@ pub async fn handle_tcp_request(
         for (k, v) in obj {
             if !matches!(
                 k.as_str(),
-                "id" | "op" | "tool" | "method" | "world" | "part_id" | "see" | "see_mode" | "see_preset"
+                "id" | "op"
+                    | "tool"
+                    | "method"
+                    | "world"
+                    | "part_id"
+                    | "see"
+                    | "see_mode"
+                    | "see_preset"
             ) {
                 m.insert(k.clone(), v.clone());
             }
@@ -1293,9 +1554,11 @@ pub async fn handle_tcp_request(
     };
 
     if let Some(w) = session_world.as_deref()
-        && let Some(obj) = args.as_object_mut() {
-            obj.entry("world_id".to_string()).or_insert_with(|| json!(w));
-        }
+        && let Some(obj) = args.as_object_mut()
+    {
+        obj.entry("world_id".to_string())
+            .or_insert_with(|| json!(w));
+    }
 
     let part_id_req = req
         .get("part_id")
@@ -1303,8 +1566,14 @@ pub async fn handle_tcp_request(
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
     let want_see = req.get("see").and_then(|v| v.as_bool()).unwrap_or(false);
-    let see_mode = req.get("see_mode").and_then(|v| v.as_str()).unwrap_or("vanilla");
-    let see_preset = req.get("see_preset").and_then(|v| v.as_str()).unwrap_or("hero_3q");
+    let see_mode = req
+        .get("see_mode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("vanilla");
+    let see_preset = req
+        .get("see_preset")
+        .and_then(|v| v.as_str())
+        .unwrap_or("hero_3q");
 
     let op_lc = op_raw.to_ascii_lowercase();
     let op_clean = op_lc.strip_prefix("ouranix_").unwrap_or(&op_lc);
@@ -1317,7 +1586,10 @@ pub async fn handle_tcp_request(
                 "ping",
                 true,
                 "pass",
-                format!("Ouranix v{} TCP Weak-Mode engine online", env!("CARGO_PKG_VERSION")),
+                format!(
+                    "Ouranix v{} TCP Weak-Mode engine online",
+                    env!("CARGO_PKG_VERSION")
+                ),
                 ReceiptExtras {
                     data: Some(json!({
                         "version": env!("CARGO_PKG_VERSION"),
@@ -1329,12 +1601,14 @@ pub async fn handle_tcp_request(
             );
         }
         "status" => {
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
             let (info, uid, rev) = {
                 let w = wf.world.read();
                 (w.info(), w.uid, w.revision)
             };
-            let parts = list_parts(&wf.id, uid);
+            let parts = state.tcp_part_ledger.list_parts(&wf.id, uid);
             return pack_receipt_v2(
                 id,
                 "status",
@@ -1342,7 +1616,11 @@ pub async fn handle_tcp_request(
                 "pass",
                 format!(
                     "world='{}' blocks={} chunks={} parts={} rev={}",
-                    wf.id, info.non_air_blocks, info.chunk_count, parts.len(), rev
+                    wf.id,
+                    info.non_air_blocks,
+                    info.chunk_count,
+                    parts.len(),
+                    rev
                 ),
                 ReceiptExtras {
                     data: Some(json!({
@@ -1371,20 +1649,29 @@ pub async fn handle_tcp_request(
                 } else {
                     "Lazy catalog of all 49 Ouranix tools + 10 TCP super-ops".to_string()
                 },
-                ReceiptExtras { data: Some(cat), ..Default::default() },
+                ReceiptExtras {
+                    data: Some(cat),
+                    ..Default::default()
+                },
             );
         }
         "parts" => {
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
             let uid = wf.world.read().uid;
-            let parts = list_parts(&wf.id, uid);
+            let parts = state.tcp_part_ledger.list_parts(&wf.id, uid);
             let rows: Vec<Value> = parts.iter().map(|p| p.to_anchor_json()).collect();
             return pack_receipt_v2(
                 id,
                 "parts",
                 true,
                 "pass",
-                format!("{} registered spatial part(s) in world '{}'", rows.len(), wf.id),
+                format!(
+                    "{} registered spatial part(s) in world '{}'",
+                    rows.len(),
+                    wf.id
+                ),
                 ReceiptExtras {
                     data: Some(json!({ "world_id": wf.id, "parts": rows })),
                     ..Default::default()
@@ -1392,13 +1679,15 @@ pub async fn handle_tcp_request(
             );
         }
         "measure_parts" => {
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
             let (uid, min_y) = {
                 let w = wf.world.read();
                 let my = w.info().bounds.map(|b| b.min_y).unwrap_or(64);
                 (w.uid, my)
             };
-            let parts = list_parts(&wf.id, uid);
+            let parts = state.tcp_part_ledger.list_parts(&wf.id, uid);
             let report = run_measure_parts(&parts, min_y);
             let verdict = report
                 .get("verdict")
@@ -1429,17 +1718,39 @@ pub async fn handle_tcp_request(
                 verdict == "pass",
                 &verdict,
                 summary,
-                ReceiptExtras { top_defects: defects, data: Some(report), ..Default::default() },
+                ReceiptExtras {
+                    top_defects: defects,
+                    data: Some(report),
+                    ..Default::default()
+                },
             );
         }
         "see" => {
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
-            let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or(see_mode);
-            let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or(see_preset);
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
+            let mode = args
+                .get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or(see_mode);
+            let preset = args
+                .get("preset")
+                .and_then(|v| v.as_str())
+                .unwrap_or(see_preset);
             let width = args.get("width").and_then(|v| v.as_u64()).unwrap_or(560) as u32;
             let height = args.get("height").and_then(|v| v.as_u64()).unwrap_or(315) as u32;
             let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
-            return match render_tcp_see(&state, &wf.id, TcpSeeReq { mode, preset, size: [width, height], force }, last_preview_hash) {
+            return match render_tcp_see(
+                &state,
+                &wf.id,
+                TcpSeeReq {
+                    mode,
+                    preset,
+                    size: [width, height],
+                    force,
+                },
+                last_preview_hash,
+            ) {
                 Ok(pv) => pack_receipt_v2(
                     id,
                     "see",
@@ -1453,28 +1764,30 @@ pub async fn handle_tcp_request(
                         pv["deduped"],
                         pv["path"].as_str().unwrap_or("")
                     ),
-                    ReceiptExtras { preview: Some(pv), ..Default::default() },
+                    ReceiptExtras {
+                        preview: Some(pv),
+                        ..Default::default()
+                    },
                 ),
                 Err(e) => pack_receipt_v2(id, "see", false, "fail", e, ReceiptExtras::default()),
             };
         }
         "txn_mark" => {
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
-            let label = args.get("label").and_then(|v| v.as_str()).unwrap_or("checkpoint").to_string();
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
+            let label = args
+                .get("label")
+                .and_then(|v| v.as_str())
+                .unwrap_or("checkpoint")
+                .to_string();
             let (uid, depth) = {
                 let w = wf.world.read();
                 (w.uid, w.undo_stack.len())
             };
-            {
-                let mut g = part_ledger().lock();
-                let st = ensure_world_state(&mut g, &wf.id, uid);
-                if st.marks.len() >= MAX_TCP_MARKS_PER_WORLD && !st.marks.contains_key(&label)
-                    && let Some(drop_key) = st.marks.keys().next().cloned()
-                {
-                    st.marks.remove(&drop_key);
-                }
-                st.marks.insert(label.clone(), depth);
-            }
+            state
+                .tcp_part_ledger
+                .set_mark(&wf.id, uid, label.clone(), depth);
             return pack_receipt_v2(
                 id,
                 "txn_mark",
@@ -1488,13 +1801,15 @@ pub async fn handle_tcp_request(
             );
         }
         "txn_revert" => {
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
-            let label = args.get("label").and_then(|v| v.as_str()).unwrap_or("checkpoint");
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
+            let label = args
+                .get("label")
+                .and_then(|v| v.as_str())
+                .unwrap_or("checkpoint");
             let uid = wf.world.read().uid;
-            let target_depth = {
-                let mut g = part_ledger().lock();
-                ensure_world_state(&mut g, &wf.id, uid).marks.get(label).copied()
-            };
+            let target_depth = state.tcp_part_ledger.get_mark(&wf.id, uid, label);
             let Some(target) = target_depth else {
                 return pack_receipt_v2(
                     id,
@@ -1503,7 +1818,9 @@ pub async fn handle_tcp_request(
                     "fail",
                     format!("Unknown checkpoint label '{}'", label),
                     ReceiptExtras {
-                        top_defects: vec![json!({"code": "UNKNOWN_MARK", "fix_hint": "Create a checkpoint first via txn_mark."})],
+                        top_defects: vec![
+                            json!({"code": "UNKNOWN_MARK", "fix_hint": "Create a checkpoint first via txn_mark."}),
+                        ],
                         ..Default::default()
                     },
                 );
@@ -1529,24 +1846,39 @@ pub async fn handle_tcp_request(
                 "txn_revert",
                 true,
                 "pass",
-                format!("Reverted {} transaction(s) back to checkpoint '{}'", reverted, label),
+                format!(
+                    "Reverted {} transaction(s) back to checkpoint '{}'",
+                    reverted, label
+                ),
                 ReceiptExtras {
-                    data: Some(json!({ "label": label, "reverted_steps": reverted, "undo_depth": target })),
+                    data: Some(
+                        json!({ "label": label, "reverted_steps": reverted, "undo_depth": target }),
+                    ),
                     ..Default::default()
                 },
             );
         }
         "auto_repair" => {
-            let dry_run = args.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
-            let max_float = args.get("max_float_size").and_then(|v| v.as_u64()).unwrap_or(4);
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let dry_run = args
+                .get("dry_run")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let max_float = args
+                .get("max_float_size")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(4);
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
             let before = {
                 let w = wf.world.read();
                 run_craft_audit(&w, &json!({})).unwrap_or_else(|_| json!({}))
             };
             let b_float = before["metrics"]["floating_clusters"].as_u64().unwrap_or(0);
             let b_pin = before["metrics"]["roof_pinholes"].as_u64().unwrap_or(0);
-            let b_seam = before["metrics"]["wall_ceiling_seams"].as_u64().unwrap_or(0);
+            let b_seam = before["metrics"]["wall_ceiling_seams"]
+                .as_u64()
+                .unwrap_or(0);
 
             if !dry_run {
                 let _ = execute_tool_with_profile(
@@ -1593,7 +1925,18 @@ pub async fn handle_tcp_request(
                 .cloned()
                 .unwrap_or_default();
             let pv = if want_see {
-                render_tcp_see(&state, &wf.id, TcpSeeReq { mode: see_mode, preset: see_preset, size: [560, 315], force: false }, last_preview_hash).ok()
+                render_tcp_see(
+                    &state,
+                    &wf.id,
+                    TcpSeeReq {
+                        mode: see_mode,
+                        preset: see_preset,
+                        size: [560, 315],
+                        force: false,
+                    },
+                    last_preview_hash,
+                )
+                .ok()
             } else {
                 None
             };
@@ -1630,7 +1973,9 @@ pub async fn handle_tcp_request(
             );
         }
         "palette_harmony" => {
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
             let res = {
                 let w = wf.world.read();
                 crate::color_gradient::solve_palette_harmony(&w, &args)
@@ -1652,7 +1997,10 @@ pub async fn handle_tcp_request(
                             pal["roof"].as_str().unwrap_or("?"),
                             pal["accent"].as_str().unwrap_or("?")
                         ),
-                        ReceiptExtras { data: Some(pal), ..Default::default() },
+                        ReceiptExtras {
+                            data: Some(pal),
+                            ..Default::default()
+                        },
                     );
                 }
                 Err(e) => {
@@ -1663,7 +2011,9 @@ pub async fn handle_tcp_request(
                         "fail",
                         e,
                         ReceiptExtras {
-                            top_defects: vec![json!({"code": "PALETTE_SOLVE_FAILED", "fix_hint": "Pass a valid Hex color (e.g. '#8C5A3C') or real MC block name in `anchor`."})],
+                            top_defects: vec![
+                                json!({"code": "PALETTE_SOLVE_FAILED", "fix_hint": "Pass a valid Hex color (e.g. '#8C5A3C') or real MC block name in `anchor`."}),
+                            ],
                             ..Default::default()
                         },
                     );
@@ -1671,12 +2021,25 @@ pub async fn handle_tcp_request(
             }
         }
         "sculpt_stream" => {
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
             let res = run_tcp_sculpt_stream(&state, &wf, &args, part_id_req.as_deref());
             match res {
                 Ok((part_rec, report)) => {
                     let pv = if want_see {
-                        render_tcp_see(&state, &wf.id, TcpSeeReq { mode: see_mode, preset: see_preset, size: [560, 315], force: false }, last_preview_hash).ok()
+                        render_tcp_see(
+                            &state,
+                            &wf.id,
+                            TcpSeeReq {
+                                mode: see_mode,
+                                preset: see_preset,
+                                size: [560, 315],
+                                force: false,
+                            },
+                            last_preview_hash,
+                        )
+                        .ok()
                     } else {
                         None
                     };
@@ -1687,7 +2050,10 @@ pub async fn handle_tcp_request(
                         "pass",
                         format!(
                             "Carved organic stream ({} water, {} bank, {} flora voxels) at water_y={}",
-                            report["water_voxels"], report["bank_voxels"], report["flora_voxels"], report["water_y"]
+                            report["water_voxels"],
+                            report["bank_voxels"],
+                            report["flora_voxels"],
+                            report["water_y"]
                         ),
                         ReceiptExtras {
                             part: part_rec.map(|p| p.to_anchor_json()),
@@ -1705,7 +2071,9 @@ pub async fn handle_tcp_request(
                         "fail",
                         e,
                         ReceiptExtras {
-                            top_defects: vec![json!({"code": "INVALID_STREAM_ARGS", "fix_hint": "Pass `points: [[x0,z0], [x1,z1], ...]` with >=2 control points."})],
+                            top_defects: vec![
+                                json!({"code": "INVALID_STREAM_ARGS", "fix_hint": "Pass `points: [[x0,z0], [x1,z1], ...]` with >=2 control points."}),
+                            ],
                             ..Default::default()
                         },
                     );
@@ -1713,12 +2081,25 @@ pub async fn handle_tcp_request(
             }
         }
         "soften_edges" => {
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
             let res = run_tcp_soften_edges(&state, &wf, &args, part_id_req.as_deref());
             match res {
                 Ok((part_rec, report)) => {
                     let pv = if want_see {
-                        render_tcp_see(&state, &wf.id, TcpSeeReq { mode: see_mode, preset: see_preset, size: [560, 315], force: false }, last_preview_hash).ok()
+                        render_tcp_see(
+                            &state,
+                            &wf.id,
+                            TcpSeeReq {
+                                mode: see_mode,
+                                preset: see_preset,
+                                size: [560, 315],
+                                force: false,
+                            },
+                            last_preview_hash,
+                        )
+                        .ok()
                     } else {
                         None
                     };
@@ -1729,7 +2110,10 @@ pub async fn handle_tcp_request(
                         "pass",
                         format!(
                             "Softened {} exterior wall-ground junctions ({} foliage, {} accents, {} vines)",
-                            report["junctions_softened"], report["foliage_placed"], report["accents_placed"], report["vines_placed"]
+                            report["junctions_softened"],
+                            report["foliage_placed"],
+                            report["accents_placed"],
+                            report["vines_placed"]
                         ),
                         ReceiptExtras {
                             part: part_rec.map(|p| p.to_anchor_json()),
@@ -1747,7 +2131,9 @@ pub async fn handle_tcp_request(
                         "fail",
                         e,
                         ReceiptExtras {
-                            top_defects: vec![json!({"code": "SOFTEN_EDGES_FAILED", "fix_hint": "Build terrain & walls first before calling `soften_edges`."})],
+                            top_defects: vec![
+                                json!({"code": "SOFTEN_EDGES_FAILED", "fix_hint": "Build terrain & walls first before calling `soften_edges`."}),
+                            ],
                             ..Default::default()
                         },
                     );
@@ -1768,7 +2154,9 @@ pub async fn handle_tcp_request(
                     "fail",
                     "pipe requires a non-empty `steps` array.".to_string(),
                     ReceiptExtras {
-                        top_defects: vec![json!({"code": "EMPTY_PIPE", "fix_hint": "Pass steps: [{op, part_id?, args}]"})],
+                        top_defects: vec![
+                            json!({"code": "EMPTY_PIPE", "fix_hint": "Pass steps: [{op, part_id?, args}]"}),
+                        ],
                         ..Default::default()
                     },
                 );
@@ -1779,11 +2167,18 @@ pub async fn handle_tcp_request(
             let mut last_coach = None;
             for (idx, step) in steps.iter().enumerate() {
                 let (wf_id_now, uid_now) = {
-                    let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+                    let wf = state
+                        .workflows
+                        .get_or_create(session_world.as_deref(), None);
                     let u = wf.world.read().uid;
                     (wf.id.clone(), u)
                 };
-                let resolved_step = match resolve_world_part_refs(&wf_id_now, uid_now, step, Some(&vars)) {
+                let resolved_step = match state.tcp_part_ledger.resolve_world_part_refs(
+                    &wf_id_now,
+                    uid_now,
+                    step,
+                    Some(&vars),
+                ) {
                     Ok(v) => v,
                     Err(e) => {
                         return pack_receipt_v2(
@@ -1794,15 +2189,22 @@ pub async fn handle_tcp_request(
                             format!("pipe stopped at step {}: {}", idx, e),
                             ReceiptExtras {
                                 part: last_part,
-                                top_defects: vec![json!({"code": "UNRESOLVED_ANCHOR_REF", "step": idx, "fix_hint": e})],
+                                top_defects: vec![
+                                    json!({"code": "UNRESOLVED_ANCHOR_REF", "step": idx, "fix_hint": e}),
+                                ],
                                 coach: last_coach,
-                                data: Some(json!({ "steps_completed": idx, "steps": step_summaries })),
+                                data: Some(
+                                    json!({ "steps_completed": idx, "steps": step_summaries }),
+                                ),
                                 ..Default::default()
                             },
                         );
                     }
                 };
-                let step_op = resolved_step.get("op").and_then(|v| v.as_str()).unwrap_or("");
+                let step_op = resolved_step
+                    .get("op")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
                 if step_op.eq_ignore_ascii_case("pipe") {
                     return pack_receipt_v2(
                         id,
@@ -1854,12 +2256,25 @@ pub async fn handle_tcp_request(
                         "pipe",
                         false,
                         "fail",
-                        format!("pipe stopped at step {} ('{}'): {}", idx, step_op, res["summary"].as_str().unwrap_or("")),
+                        format!(
+                            "pipe stopped at step {} ('{}'): {}",
+                            idx,
+                            step_op,
+                            res["summary"].as_str().unwrap_or("")
+                        ),
                         ReceiptExtras {
                             part: last_part,
                             diff_summary: None,
-                            top_defects: res.get("top_defects").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
-                            next: res.get("next").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
+                            top_defects: res
+                                .get("top_defects")
+                                .and_then(|v| v.as_array())
+                                .cloned()
+                                .unwrap_or_default(),
+                            next: res
+                                .get("next")
+                                .and_then(|v| v.as_array())
+                                .cloned()
+                                .unwrap_or_default(),
                             coach: last_coach,
                             preview: None,
                             data: Some(json!({ "steps_completed": idx, "steps": step_summaries })),
@@ -1867,9 +2282,22 @@ pub async fn handle_tcp_request(
                     );
                 }
             }
-            let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+            let wf = state
+                .workflows
+                .get_or_create(session_world.as_deref(), None);
             let pv = if want_see {
-                render_tcp_see(&state, &wf.id, TcpSeeReq { mode: see_mode, preset: see_preset, size: [560, 315], force: false }, last_preview_hash).ok()
+                render_tcp_see(
+                    &state,
+                    &wf.id,
+                    TcpSeeReq {
+                        mode: see_mode,
+                        preset: see_preset,
+                        size: [560, 315],
+                        force: false,
+                    },
+                    last_preview_hash,
+                )
+                .ok()
             } else {
                 None
             };
@@ -1878,12 +2306,17 @@ pub async fn handle_tcp_request(
                 "pipe",
                 true,
                 "pass",
-                format!("pipe completed all {} step(s) cleanly.", step_summaries.len()),
+                format!(
+                    "pipe completed all {} step(s) cleanly.",
+                    step_summaries.len()
+                ),
                 ReceiptExtras {
                     part: last_part,
                     coach: last_coach,
                     preview: pv,
-                    data: Some(json!({ "steps_completed": step_summaries.len(), "steps": step_summaries })),
+                    data: Some(
+                        json!({ "steps_completed": step_summaries.len(), "steps": step_summaries }),
+                    ),
                     ..Default::default()
                 },
             );
@@ -1894,11 +2327,16 @@ pub async fn handle_tcp_request(
     // Resolve standalone `@part.anchor` references against this world's TCP_PART_LEDGER (fail-loud if unresolved!)
     if crate::mcp::contracts::has_unresolved_at_ref(&args) {
         let wf_ref = state.workflows.get_or_create(
-            args.get("world_id").and_then(|v| v.as_str()).or(session_world.as_deref()),
+            args.get("world_id")
+                .and_then(|v| v.as_str())
+                .or(session_world.as_deref()),
             None,
         );
         let uid_ref = wf_ref.world.read().uid;
-        match resolve_world_part_refs(&wf_ref.id, uid_ref, &args, None) {
+        match state
+            .tcp_part_ledger
+            .resolve_world_part_refs(&wf_ref.id, uid_ref, &args, None)
+        {
             Ok(resolved) => args = resolved,
             Err(e) => {
                 return pack_receipt_v2(
@@ -1920,8 +2358,14 @@ pub async fn handle_tcp_request(
     let Some(tool_name) = canonicalize_tool_name(&op_raw) else {
         let suggestion = suggest_tcp_op(&op_raw);
         let hint = match &suggestion {
-            Some(s) => format!("Unknown op '{}'. Did you mean '{}'? Call `{{\"op\":\"catalog\"}}` to browse all families.", op_raw, s),
-            None => format!("Unknown op '{}'. Call `{{\"op\":\"catalog\"}}` to browse all families.", op_raw),
+            Some(s) => format!(
+                "Unknown op '{}'. Did you mean '{}'? Call `{{\"op\":\"catalog\"}}` to browse all families.",
+                op_raw, s
+            ),
+            None => format!(
+                "Unknown op '{}'. Call `{{\"op\":\"catalog\"}}` to browse all families.",
+                op_raw
+            ),
         };
         return pack_receipt_v2(
             id,
@@ -1930,8 +2374,12 @@ pub async fn handle_tcp_request(
             "fail",
             hint.clone(),
             ReceiptExtras {
-                top_defects: vec![json!({"code": "UNKNOWN_OP", "did_you_mean": suggestion, "fix_hint": hint})],
-                next: vec![json!({"op": "catalog", "why": "List valid TCP & Ouranix tool families"})],
+                top_defects: vec![
+                    json!({"code": "UNKNOWN_OP", "did_you_mean": suggestion, "fix_hint": hint}),
+                ],
+                next: vec![
+                    json!({"op": "catalog", "why": "List valid TCP & Ouranix tool families"}),
+                ],
                 ..Default::default()
             },
         );
@@ -1947,10 +2395,12 @@ pub async fn handle_tcp_request(
         tool_name.as_str(),
         "ouranix_export_litematic" | "ouranix_export_schem" | "ouranix_export_schematic"
     ) {
-        let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+        let wf = state
+            .workflows
+            .get_or_create(session_world.as_deref(), None);
         let gate_res = {
             let w = wf.world.read();
-            crate::weak_mode::enforce_weak_export_gate(&w, &wf.id, &args)
+            state.weak_ledger.enforce_export_gate(&w, &wf.id, &args)
         };
         if let Err(blocked) = gate_res {
             let parsed = parse_mcp_tool_text(&blocked);
@@ -1965,10 +2415,16 @@ pub async fn handle_tcp_request(
                 op_clean,
                 false,
                 "fail",
-                parsed.get("message").and_then(|v| v.as_str()).unwrap_or("Export blocked by Craft Gate").to_string(),
+                parsed
+                    .get("message")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Export blocked by Craft Gate")
+                    .to_string(),
                 ReceiptExtras {
                     top_defects: defects,
-                    next: vec![json!({"op": "auto_repair", "why": "Run deterministic auto-seal + debris cleanup, then re-audit"})],
+                    next: vec![
+                        json!({"op": "auto_repair", "why": "Run deterministic auto-seal + debris cleanup, then re-audit"}),
+                    ],
                     coach: parsed.get("_weak_coach").cloned(),
                     data: Some(parsed),
                     ..Default::default()
@@ -1978,7 +2434,9 @@ pub async fn handle_tcp_request(
     }
 
     let prev_rev_and_uid = {
-        let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+        let wf = state
+            .workflows
+            .get_or_create(session_world.as_deref(), None);
         let w = wf.world.read();
         (wf.id.clone(), w.uid, w.revision)
     };
@@ -2007,7 +2465,9 @@ pub async fn handle_tcp_request(
         Ok(mcp_val) => {
             let parsed = parse_mcp_tool_text(&mcp_val);
             let wf = state.workflows.get_or_create(
-                args.get("world_id").and_then(|v| v.as_str()).or(session_world.as_deref()),
+                args.get("world_id")
+                    .and_then(|v| v.as_str())
+                    .or(session_world.as_deref()),
                 None,
             );
             let (uid, rev, last_bounds, last_blocks, last_diff_val) = {
@@ -2021,15 +2481,20 @@ pub async fn handle_tcp_request(
                 (w.uid, w.revision, w.last_tx_bounds, w.last_tx_blocks, dv)
             };
 
-            if matches!(tool_name.as_str(), "ouranix_new_world" | "ouranix_load_world") {
-                clear_world_parts(&wf.id, uid);
+            if matches!(
+                tool_name.as_str(),
+                "ouranix_new_world" | "ouranix_load_world"
+            ) {
+                state.tcp_part_ledger.clear_world_parts(&wf.id, uid);
             }
 
             // Record spatial component anchor on any write op that modified blocks!
-            let part_json = if is_write_tool(&tool_name) && (rev != prev_rev_and_uid.2 || uid != prev_rev_and_uid.1) {
+            let part_json = if is_write_tool(&tool_name)
+                && (rev != prev_rev_and_uid.2 || uid != prev_rev_and_uid.1)
+            {
                 if let Some(bounds) = last_bounds {
                     let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-                    let rec = record_part(
+                    let rec = state.tcp_part_ledger.record_part(
                         &wf.id,
                         uid,
                         PartRecordSpec {
@@ -2049,7 +2514,10 @@ pub async fn handle_tcp_request(
                 None
             };
 
-            let is_err_flag = mcp_val.get("isError").and_then(|v| v.as_bool()).unwrap_or(false)
+            let is_err_flag = mcp_val
+                .get("isError")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
                 || parsed.get("ok").and_then(|v| v.as_bool()) == Some(false)
                 || parsed.get("error").is_some();
 
@@ -2076,12 +2544,13 @@ pub async fn handle_tcp_request(
             let coach = parsed.get("_weak_coach").cloned();
             let mut next_actions = Vec::new();
             if let Some(ns) = coach.as_ref().and_then(|c| c.get("next_stage"))
-                && let Some(rt) = ns.get("recommended_tool").and_then(|v| v.as_str()) {
-                    next_actions.push(json!({
-                        "op": rt.strip_prefix("ouranix_").unwrap_or(rt),
-                        "why": ns.get("objective").and_then(|v| v.as_str()).unwrap_or(""),
-                    }));
-                }
+                && let Some(rt) = ns.get("recommended_tool").and_then(|v| v.as_str())
+            {
+                next_actions.push(json!({
+                    "op": rt.strip_prefix("ouranix_").unwrap_or(rt),
+                    "why": ns.get("objective").and_then(|v| v.as_str()).unwrap_or(""),
+                }));
+            }
 
             let summary = if let Some(ref pj) = part_json {
                 format!(
@@ -2101,7 +2570,18 @@ pub async fn handle_tcp_request(
             };
 
             let preview = if want_see {
-                render_tcp_see(&state, &wf.id, TcpSeeReq { mode: see_mode, preset: see_preset, size: [560, 315], force: false }, last_preview_hash).ok()
+                render_tcp_see(
+                    &state,
+                    &wf.id,
+                    TcpSeeReq {
+                        mode: see_mode,
+                        preset: see_preset,
+                        size: [560, 315],
+                        force: false,
+                    },
+                    last_preview_hash,
+                )
+                .ok()
             } else {
                 None
             };
@@ -2172,13 +2652,44 @@ fn eval_bezier_2d(pts: &[[f32; 2]], t: f32) -> [f32; 2] {
 fn is_carvable_terrain_or_nature(bn: &str) -> bool {
     matches!(
         bn,
-        "air" | "grass_block" | "dirt" | "coarse_dirt" | "rooted_dirt" | "podzol" | "mycelium"
-            | "mud" | "muddy_mangrove_roots" | "sand" | "red_sand" | "gravel" | "clay"
-            | "stone" | "andesite" | "diorite" | "granite" | "tuff" | "deepslate"
-            | "moss_block" | "moss_carpet" | "snow" | "snow_block" | "water"
-            | "short_grass" | "tall_grass" | "fern" | "large_fern" | "dandelion" | "poppy"
-            | "azure_bluet" | "oxeye_daisy" | "cornflower" | "lily_of_the_valley"
-            | "sugar_cane" | "lily_pad" | "seagrass" | "dirt_path"
+        "air"
+            | "grass_block"
+            | "dirt"
+            | "coarse_dirt"
+            | "rooted_dirt"
+            | "podzol"
+            | "mycelium"
+            | "mud"
+            | "muddy_mangrove_roots"
+            | "sand"
+            | "red_sand"
+            | "gravel"
+            | "clay"
+            | "stone"
+            | "andesite"
+            | "diorite"
+            | "granite"
+            | "tuff"
+            | "deepslate"
+            | "moss_block"
+            | "moss_carpet"
+            | "snow"
+            | "snow_block"
+            | "water"
+            | "short_grass"
+            | "tall_grass"
+            | "fern"
+            | "large_fern"
+            | "dandelion"
+            | "poppy"
+            | "azure_bluet"
+            | "oxeye_daisy"
+            | "cornflower"
+            | "lily_of_the_valley"
+            | "sugar_cane"
+            | "lily_pad"
+            | "seagrass"
+            | "dirt_path"
     )
 }
 
@@ -2210,7 +2721,9 @@ fn run_tcp_sculpt_stream(
     let raw_pts = args
         .get("points")
         .and_then(|v| v.as_array())
-        .ok_or_else(|| "sculpt_stream requires `points: [[x,z], ...]` with >= 2 control points.".to_string())?;
+        .ok_or_else(|| {
+            "sculpt_stream requires `points: [[x,z], ...]` with >= 2 control points.".to_string()
+        })?;
     let mut pts: Vec<[f32; 2]> = Vec::new();
     for p in raw_pts {
         if let Some(arr) = p.as_array() {
@@ -2231,10 +2744,14 @@ fn run_tcp_sculpt_stream(
         return Err("sculpt_stream requires at least 2 control points.".to_string());
     }
 
-    let half_w = (args.get("width").and_then(|v| v.as_f64()).unwrap_or(3.6) as f32 * 0.5).clamp(1.2, 8.0);
+    let half_w =
+        (args.get("width").and_then(|v| v.as_f64()).unwrap_or(3.6) as f32 * 0.5).clamp(1.2, 8.0);
     let depth = (args.get("depth").and_then(|v| v.as_i64()).unwrap_or(2) as i32).clamp(1, 5);
     let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(1337) as u32;
-    let stepping_stones = args.get("stepping_stones").and_then(|v| v.as_bool()).unwrap_or(false);
+    let stepping_stones = args
+        .get("stepping_stones")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     let step_block_s = args
         .get("stepping_block")
         .and_then(|v| v.as_str())
@@ -2243,13 +2760,23 @@ fn run_tcp_sculpt_stream(
     let parse_str_list = |key: &str, defs: &[&str]| -> Vec<String> {
         args.get(key)
             .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect::<Vec<_>>())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect::<Vec<_>>()
+            })
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| defs.iter().map(|s| s.to_string()).collect())
     };
     let bed_names = parse_str_list("bed_blocks", &["gravel", "sand", "clay"]);
-    let bank_names = parse_str_list("bank_blocks", &["moss_block", "coarse_dirt", "sand", "cobblestone"]);
-    let rock_names = parse_str_list("rock_blocks", &["mossy_cobblestone", "andesite", "cobblestone"]);
+    let bank_names = parse_str_list(
+        "bank_blocks",
+        &["moss_block", "coarse_dirt", "sand", "cobblestone"],
+    );
+    let rock_names = parse_str_list(
+        "rock_blocks",
+        &["mossy_cobblestone", "andesite", "cobblestone"],
+    );
     let flora_names = parse_str_list("flora_blocks", &["sugar_cane", "lily_pad", "fern"]);
 
     let mut total_len = 0.0f32;
@@ -2295,9 +2822,18 @@ fn run_tcp_sculpt_stream(
 
         let id_water = w.palette.get_or_insert("water");
         let id_step = w.palette.get_or_insert(step_block_s);
-        let bed_ids: Vec<u16> = bed_names.iter().map(|s| w.palette.get_or_insert(s)).collect();
-        let bank_ids: Vec<u16> = bank_names.iter().map(|s| w.palette.get_or_insert(s)).collect();
-        let rock_ids: Vec<u16> = rock_names.iter().map(|s| w.palette.get_or_insert(s)).collect();
+        let bed_ids: Vec<u16> = bed_names
+            .iter()
+            .map(|s| w.palette.get_or_insert(s))
+            .collect();
+        let bank_ids: Vec<u16> = bank_names
+            .iter()
+            .map(|s| w.palette.get_or_insert(s))
+            .collect();
+        let rock_ids: Vec<u16> = rock_names
+            .iter()
+            .map(|s| w.palette.get_or_insert(s))
+            .collect();
 
         w.begin_tx("tcp:sculpt_stream", false);
         let pad = (half_w + 3.0).ceil() as i32;
@@ -2334,7 +2870,9 @@ fn run_tcp_sculpt_stream(
                 let mut has_arch = false;
                 for yy in (water_y - depth)..=(local_surf + 2) {
                     let id = w.get_id(x, yy, z);
-                    if id != 0 && !is_carvable_terrain_or_nature(w.palette.vis(id).base_name.as_str()) {
+                    if id != 0
+                        && !is_carvable_terrain_or_nature(w.palette.vis(id).base_name.as_str())
+                    {
                         has_arch = true;
                         break;
                     }
@@ -2345,7 +2883,9 @@ fn run_tcp_sculpt_stream(
 
                 let hval = det_hash_f32(x, water_y, z, seed ^ 0x9E37_79B9);
                 if dist <= eff_w {
-                    let local_depth = (((1.0 - (dist / eff_w).powi(2)).sqrt() * depth as f32).round() as i32).clamp(1, depth);
+                    let local_depth = (((1.0 - (dist / eff_w).powi(2)).sqrt() * depth as f32)
+                        .round() as i32)
+                        .clamp(1, depth);
                     let bed_y = water_y - local_depth;
                     let bed_id = bed_ids[(hval * bed_ids.len() as f32) as usize % bed_ids.len()];
                     w.set_id(x, bed_y, z, bed_id);
@@ -2356,27 +2896,39 @@ fn run_tcp_sculpt_stream(
                     // Carve open sky valley all the way through gentle hill slopes above water_y!
                     for yy in (water_y + 1)..=(local_surf + 2) {
                         let cur = w.get_id(x, yy, z);
-                        if cur != 0 && is_carvable_terrain_or_nature(w.palette.vis(cur).base_name.as_str()) {
+                        if cur != 0
+                            && is_carvable_terrain_or_nature(w.palette.vis(cur).base_name.as_str())
+                        {
                             w.set_id(x, yy, z, 0);
                         }
                     }
                     water_cols.push((x, z));
                 } else if dist <= eff_w + 1.85 {
                     // Gently step bank to water_y + 0..1 so stream opens cleanly through terrain
-                    let bank_top = water_y + if dist > eff_w + 1.15 && local_surf > water_y + 1 { 1 } else { 0 };
-                    let bank_id = bank_ids[(hval * bank_ids.len() as f32) as usize % bank_ids.len()];
+                    let bank_top = water_y
+                        + if dist > eff_w + 1.15 && local_surf > water_y + 1 {
+                            1
+                        } else {
+                            0
+                        };
+                    let bank_id =
+                        bank_ids[(hval * bank_ids.len() as f32) as usize % bank_ids.len()];
                     for yy in (water_y - 1)..=bank_top {
                         w.set_id(x, yy, z, bank_id);
                     }
                     for yy in (bank_top + 1)..=(local_surf + 2) {
                         let cur = w.get_id(x, yy, z);
-                        if cur != 0 && is_carvable_terrain_or_nature(w.palette.vis(cur).base_name.as_str()) {
+                        if cur != 0
+                            && is_carvable_terrain_or_nature(w.palette.vis(cur).base_name.as_str())
+                        {
                             w.set_id(x, yy, z, 0);
                         }
                     }
                     // Optional sculpted shoreline boulder on ~10% of bank cells
                     if hval > 0.89 && w.get_id(x, bank_top + 1, z) == 0 {
-                        let rk = rock_ids[(det_hash_f32(x, 1, z, seed) * rock_ids.len() as f32) as usize % rock_ids.len()];
+                        let rk = rock_ids[(det_hash_f32(x, 1, z, seed) * rock_ids.len() as f32)
+                            as usize
+                            % rock_ids.len()];
                         w.set_id(x, bank_top + 1, z, rk);
                     }
                     bank_cnt += 1;
@@ -2390,8 +2942,16 @@ fn run_tcp_sculpt_stream(
         // Shoreline flora (sugar_cane along water edges, lily_pad on water, fern/grass on banks)
         let has_cane = flora_names.iter().any(|s| s.contains("sugar_cane"));
         let has_lily = flora_names.iter().any(|s| s.contains("lily_pad"));
-        let id_cane = if has_cane { Some(w.palette.get_or_insert("sugar_cane")) } else { None };
-        let id_lily = if has_lily { Some(w.palette.get_or_insert("lily_pad")) } else { None };
+        let id_cane = if has_cane {
+            Some(w.palette.get_or_insert("sugar_cane"))
+        } else {
+            None
+        };
+        let id_lily = if has_lily {
+            Some(w.palette.get_or_insert("lily_pad"))
+        } else {
+            None
+        };
         let bank_flora_ids: Vec<u16> = flora_names
             .iter()
             .filter(|s| !s.contains("sugar_cane") && !s.contains("lily_pad"))
@@ -2454,20 +3014,22 @@ fn run_tcp_sculpt_stream(
         }
 
         let dirty = w.commit_tx();
-        crate::weak_mode::mark_weak_stage(&w, &wf.id, "S5_landscape_life");
+        state
+            .weak_ledger
+            .mark_stage(&w, &wf.id, "S5_landscape_life");
         let rec = w.last_tx_bounds.map(|b| {
-            record_part(
-            &wf.id,
-            w.uid,
-            PartRecordSpec {
-                explicit_id: part_id_req,
-                op: "sculpt_stream",
-                kind: "stream",
-                bounds: b,
-                blocks: w.last_tx_blocks,
-                revision: w.revision,
-            },
-        )
+            state.tcp_part_ledger.record_part(
+                &wf.id,
+                w.uid,
+                PartRecordSpec {
+                    explicit_id: part_id_req,
+                    op: "sculpt_stream",
+                    kind: "stream",
+                    bounds: b,
+                    blocks: w.last_tx_blocks,
+                    revision: w.revision,
+                },
+            )
         });
         (dirty, rec, water_cnt, bank_cnt, flora_cnt, water_y)
     };
@@ -2495,17 +3057,25 @@ fn run_tcp_soften_edges(
     args: &Value,
     part_id_req: Option<&str>,
 ) -> Result<(Option<PartRecord>, Value), String> {
-    let density = (args.get("density").and_then(|v| v.as_f64()).unwrap_or(0.45) as f32).clamp(0.05, 1.0);
+    let density =
+        (args.get("density").and_then(|v| v.as_f64()).unwrap_or(0.45) as f32).clamp(0.05, 1.0);
     let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(4242) as u32;
 
     let parse_str_list = |key: &str, defs: &[&str]| -> Vec<String> {
         args.get(key)
             .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect::<Vec<_>>())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect::<Vec<_>>()
+            })
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| defs.iter().map(|s| s.to_string()).collect())
     };
-    let foliage_names = parse_str_list("foliage", &["oak_leaves[persistent=true]", "moss_carpet", "fern"]);
+    let foliage_names = parse_str_list(
+        "foliage",
+        &["oak_leaves[persistent=true]", "moss_carpet", "fern"],
+    );
     let accent_names = parse_str_list("accents", &[]);
     let vine_name_opt = args
         .get("vines")
@@ -2520,7 +3090,12 @@ fn run_tcp_soften_edges(
 
         let shrub_ids: Vec<u16> = foliage_names
             .iter()
-            .filter(|s| s.contains("leaves") || s.contains("azalea") || s.contains("moss_block") || s.contains("bush"))
+            .filter(|s| {
+                s.contains("leaves")
+                    || s.contains("azalea")
+                    || s.contains("moss_block")
+                    || s.contains("bush")
+            })
             .map(|s| w.palette.get_or_insert(s))
             .collect();
         let ground_ids: Vec<u16> = foliage_names
@@ -2528,8 +3103,14 @@ fn run_tcp_soften_edges(
             .filter(|s| !s.contains("leaves") || s.contains("carpet"))
             .map(|s| w.palette.get_or_insert(s))
             .collect();
-        let all_fol_ids: Vec<u16> = foliage_names.iter().map(|s| w.palette.get_or_insert(s)).collect();
-        let accent_ids: Vec<u16> = accent_names.iter().map(|s| w.palette.get_or_insert(s)).collect();
+        let all_fol_ids: Vec<u16> = foliage_names
+            .iter()
+            .map(|s| w.palette.get_or_insert(s))
+            .collect();
+        let accent_ids: Vec<u16> = accent_names
+            .iter()
+            .map(|s| w.palette.get_or_insert(s))
+            .collect();
         let vine_id = vine_name_opt.map(|s| w.palette.get_or_insert(s));
 
         // Collect candidate exterior ground-to-wall junctions before mutating!
@@ -2547,8 +3128,19 @@ fn run_tcp_soften_edges(
                     let below_bn = w.palette.vis(below).base_name.as_str();
                     if !matches!(
                         below_bn,
-                        "grass_block" | "dirt" | "coarse_dirt" | "podzol" | "moss_block" | "sand" | "red_sand"
-                            | "stone" | "cobblestone" | "gravel" | "andesite" | "snow_block" | "mud"
+                        "grass_block"
+                            | "dirt"
+                            | "coarse_dirt"
+                            | "podzol"
+                            | "moss_block"
+                            | "sand"
+                            | "red_sand"
+                            | "stone"
+                            | "cobblestone"
+                            | "gravel"
+                            | "andesite"
+                            | "snow_block"
+                            | "mud"
                     ) {
                         continue;
                     }
@@ -2572,16 +3164,23 @@ fn run_tcp_soften_edges(
                         let n1 = w.get_id(x + dx, y + 1, z + dz);
                         if n0 != 0 {
                             let bn0 = w.palette.vis(n0).base_name.as_str();
-                            if bn0.ends_with("_door") || bn0.ends_with("_stairs") || bn0.ends_with("_gate") {
+                            if bn0.ends_with("_door")
+                                || bn0.ends_with("_stairs")
+                                || bn0.ends_with("_gate")
+                            {
                                 near_opening = true;
-                            } else if is_arch_wall_block(bn0) && (n1 != 0 && is_arch_wall_block(w.palette.vis(n1).base_name.as_str())) {
+                            } else if is_arch_wall_block(bn0)
+                                && (n1 != 0
+                                    && is_arch_wall_block(w.palette.vis(n1).base_name.as_str()))
+                            {
                                 wall_adj += 1;
                             }
                         } else if n1 == 0 {
                             // Check if adjacent to an archway/doorway gap flanked by walls
                             let fl = w.get_id(x + dx - dz, y, z + dz + dx);
                             let fr = w.get_id(x + dx + dz, y, z + dz - dx);
-                            if fl != 0 && fr != 0
+                            if fl != 0
+                                && fr != 0
                                 && is_arch_wall_block(w.palette.vis(fl).base_name.as_str())
                                 && is_arch_wall_block(w.palette.vis(fr).base_name.as_str())
                             {
@@ -2606,7 +3205,11 @@ fn run_tcp_soften_edges(
         for (x, y, z, wall_adj) in candidates {
             let r = det_hash_f32(x, y, z, seed);
             // Concave corners (wall_adj >= 2) get higher softening probability than straight walls!
-            let thresh = if wall_adj >= 2 { (density * 1.45).min(0.92) } else { density * 0.72 };
+            let thresh = if wall_adj >= 2 {
+                (density * 1.45).min(0.92)
+            } else {
+                density * 0.72
+            };
             if r > thresh {
                 continue;
             }
@@ -2665,20 +3268,22 @@ fn run_tcp_soften_edges(
         }
 
         let dirty = w.commit_tx();
-        crate::weak_mode::mark_weak_stage(&w, &wf.id, "S5_landscape_life");
+        state
+            .weak_ledger
+            .mark_stage(&w, &wf.id, "S5_landscape_life");
         let rec = w.last_tx_bounds.map(|b| {
-            record_part(
-            &wf.id,
-            w.uid,
-            PartRecordSpec {
-                explicit_id: part_id_req,
-                op: "soften_edges",
-                kind: "edge_soften",
-                bounds: b,
-                blocks: w.last_tx_blocks,
-                revision: w.revision,
-            },
-        )
+            state.tcp_part_ledger.record_part(
+                &wf.id,
+                w.uid,
+                PartRecordSpec {
+                    explicit_id: part_id_req,
+                    op: "soften_edges",
+                    kind: "edge_soften",
+                    bounds: b,
+                    blocks: w.last_tx_blocks,
+                    revision: w.revision,
+                },
+            )
         });
         (dirty, rec, junc_cnt, fol_cnt, acc_cnt, vin_cnt)
     };
@@ -2704,8 +3309,8 @@ mod tests {
     use crate::mods::ModRegistry;
     use crate::projects::WorkflowManager;
     use crate::server::OuranixUserConfig;
-    use std::path::PathBuf;
     use parking_lot::RwLock;
+    use std::path::PathBuf;
 
     fn make_test_state() -> Arc<AppState> {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -2713,7 +3318,10 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("ouranix_tcp_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let _ = std::fs::create_dir_all(&tmp);
-        let mods = Arc::new(RwLock::new(ModRegistry::init(assets.clone(), tmp.join("mods"))));
+        let mods = Arc::new(RwLock::new(ModRegistry::init(
+            assets.clone(),
+            tmp.join("mods"),
+        )));
         let library = Arc::new(RwLock::new(AssetLibrary::init(
             tmp.join("library"),
             assets.clone(),
@@ -2724,7 +3332,9 @@ mod tests {
             workflows,
             mods,
             library,
-            prompt_perturb: Arc::new(RwLock::new(crate::micro_details::PromptPerturbConfig::default())),
+            prompt_perturb: Arc::new(RwLock::new(
+                crate::micro_details::PromptPerturbConfig::default(),
+            )),
             user_config: Arc::new(RwLock::new(OuranixUserConfig::default())),
             config_path: tmp.join("config.json"),
             sse_sessions: Arc::new(RwLock::new(HashMap::new())),
@@ -2738,8 +3348,15 @@ mod tests {
             trusted_proxy: false,
             auth_token: None,
             audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
-            http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
-            http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(false))),
+            http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(
+                crate::server::DEFAULT_HTTP_MAX_CONCURRENT,
+            )),
+            http_rate_limiter: Arc::new(parking_lot::Mutex::new(
+                crate::server::HttpRateLimiter::for_mode(false),
+            )),
+            tcp_part_ledger: Arc::new(TcpPartLedger::new()),
+            capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
+            weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
         })
     }
 
@@ -2776,7 +3393,12 @@ mod tests {
         assert_eq!(p["contract"], "receipt.v2");
         assert_eq!(p["verdict"], "pass");
 
-        let cat = send(&mut w, &mut lines, json!({"id": 2, "op": "catalog", "args": {"family": "structure"}})).await;
+        let cat = send(
+            &mut w,
+            &mut lines,
+            json!({"id": 2, "op": "catalog", "args": {"family": "structure"}}),
+        )
+        .await;
         assert_eq!(cat["verdict"], "pass");
         assert_eq!(cat["data"]["family"], "structure");
 
@@ -2785,7 +3407,12 @@ mod tests {
         assert_eq!(bad["top_defects"][0]["did_you_mean"], "build_structure");
 
         // 2. New world + pipe using `@hall.roof_y` exact spatial anchor interpolation!
-        let nw = send(&mut w, &mut lines, json!({"id": 4, "world": "tcp_demo", "op": "new_world", "args": {"name": "tcp_demo"}})).await;
+        let nw = send(
+            &mut w,
+            &mut lines,
+            json!({"id": 4, "world": "tcp_demo", "op": "new_world", "args": {"name": "tcp_demo"}}),
+        )
+        .await;
         assert_eq!(nw["verdict"], "pass");
 
         let pipe_res = send(&mut w, &mut lines, json!({
@@ -2832,13 +3459,31 @@ mod tests {
         assert_eq!(pv2["preview"]["deduped"], true);
 
         // 5. txn_mark + stray floating debris + auto_repair + txn_revert
-        let mk = send(&mut w, &mut lines, json!({"id": 9, "op": "txn_mark", "args": {"label": "clean_shell"}})).await;
+        let mk = send(
+            &mut w,
+            &mut lines,
+            json!({"id": 9, "op": "txn_mark", "args": {"label": "clean_shell"}}),
+        )
+        .await;
         assert_eq!(mk["verdict"], "pass");
         let _ = send(&mut w, &mut lines, json!({"id": 10, "op": "set_blocks", "args": {"blocks": [{"x": 0, "y": 95, "z": 0, "block": "stone"}]}})).await;
-        let ar = send(&mut w, &mut lines, json!({"id": 11, "op": "auto_repair", "args": {"dry_run": false, "max_float_size": 4}})).await;
+        let ar = send(
+            &mut w,
+            &mut lines,
+            json!({"id": 11, "op": "auto_repair", "args": {"dry_run": false, "max_float_size": 4}}),
+        )
+        .await;
         assert!(ar["data"]["before"]["floating_clusters"].as_u64().unwrap() >= 1);
-        assert_eq!(ar["data"]["after"]["floating_clusters"].as_u64().unwrap(), 0);
-        let rv = send(&mut w, &mut lines, json!({"id": 12, "op": "txn_revert", "args": {"label": "clean_shell"}})).await;
+        assert_eq!(
+            ar["data"]["after"]["floating_clusters"].as_u64().unwrap(),
+            0
+        );
+        let rv = send(
+            &mut w,
+            &mut lines,
+            json!({"id": 12, "op": "txn_revert", "args": {"label": "clean_shell"}}),
+        )
+        .await;
         assert_eq!(rv["verdict"], "pass");
 
         // 6. v1.2.3 Alive Silhouette Super-Ops: palette_harmony + sculpt_stream + soften_edges + audit_craft ASCII skyline!
@@ -2854,8 +3499,19 @@ mod tests {
         assert_eq!(se["verdict"], "pass", "soften_edges failed: {}", se);
         assert!(se["data"]["foliage_placed"].as_u64().unwrap() > 0);
 
-        let au = send(&mut w, &mut lines, json!({"id": 16, "op": "inspect_region", "args": {"mode": "audit_craft"}})).await;
-        assert!(au["data"]["silhouette_ascii"]["front_skyline"].as_array().unwrap().len() >= 4);
+        let au = send(
+            &mut w,
+            &mut lines,
+            json!({"id": 16, "op": "inspect_region", "args": {"mode": "audit_craft"}}),
+        )
+        .await;
+        assert!(
+            au["data"]["silhouette_ascii"]["front_skyline"]
+                .as_array()
+                .unwrap()
+                .len()
+                >= 4
+        );
         assert!(au["data"]["metrics"]["liveliness_score"].as_i64().unwrap() >= 30);
 
         drop(w);
@@ -2864,10 +3520,15 @@ mod tests {
 
     #[tokio::test]
     async fn test_tcp_weak_auth_token_enforcement() {
-        let tmp = std::env::temp_dir().join(format!("ouranix_tcp_auth_{}", crate::projects::now_unix()));
+        let tmp =
+            std::env::temp_dir().join(format!("ouranix_tcp_auth_{}", crate::projects::now_unix()));
         let base = make_test_state();
         let st = Arc::new(AppState {
-            workflows: crate::projects::WorkflowManager::init(base.assets_dir.clone(), tmp.join("projects"), base.mods.clone()),
+            workflows: crate::projects::WorkflowManager::init(
+                base.assets_dir.clone(),
+                tmp.join("projects"),
+                base.mods.clone(),
+            ),
             mods: base.mods.clone(),
             library: base.library.clone(),
             prompt_perturb: base.prompt_perturb.clone(),
@@ -2884,8 +3545,15 @@ mod tests {
             trusted_proxy: false,
             auth_token: Some("tcp-s3cr3t".to_string()),
             audit_log: Arc::new(crate::audit_log::AuditLogger::new(tmp.join("audit.jsonl"))),
-            http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(crate::server::DEFAULT_HTTP_MAX_CONCURRENT)),
-            http_rate_limiter: Arc::new(parking_lot::Mutex::new(crate::server::HttpRateLimiter::for_mode(true))),
+            http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(
+                crate::server::DEFAULT_HTTP_MAX_CONCURRENT,
+            )),
+            http_rate_limiter: Arc::new(parking_lot::Mutex::new(
+                crate::server::HttpRateLimiter::for_mode(true),
+            )),
+            tcp_part_ledger: Arc::new(TcpPartLedger::new()),
+            capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
+            weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
         });
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -2919,12 +3587,22 @@ mod tests {
         assert_eq!(r1["top_defects"][0]["code"], "UNAUTHORIZED");
 
         // 2. Wrong token -> UNAUTHORIZED
-        let r2 = send(&mut w, &mut lines, json!({"id": 2, "op": "auth", "token": "wrong"})).await;
+        let r2 = send(
+            &mut w,
+            &mut lines,
+            json!({"id": 2, "op": "auth", "token": "wrong"}),
+        )
+        .await;
         assert_eq!(r2["ok"], false);
         assert_eq!(r2["top_defects"][0]["code"], "UNAUTHORIZED");
 
         // 3. Correct token -> pass, then subsequent ops succeed cleanly
-        let r3 = send(&mut w, &mut lines, json!({"id": 3, "op": "auth", "token": "tcp-s3cr3t"})).await;
+        let r3 = send(
+            &mut w,
+            &mut lines,
+            json!({"id": 3, "op": "auth", "token": "tcp-s3cr3t"}),
+        )
+        .await;
         assert_eq!(r3["ok"], true);
         let r4 = send(&mut w, &mut lines, json!({"id": 4, "op": "ping"})).await;
         assert_eq!(r4["ok"], true);
@@ -2933,15 +3611,30 @@ mod tests {
         let _ = srv.await;
 
         // Verify structured TCP audit log recorded unauthorized + auth + ping AND redacted the secret token!
-        let audit_raw = std::fs::read_to_string(tmp.join("audit.jsonl")).expect("TCP audit.jsonl must exist");
-        assert!(!audit_raw.contains("tcp-s3cr3t"), "TCP secret token must be redacted in audit.jsonl");
+        let audit_raw =
+            std::fs::read_to_string(tmp.join("audit.jsonl")).expect("TCP audit.jsonl must exist");
+        assert!(
+            !audit_raw.contains("tcp-s3cr3t"),
+            "TCP secret token must be redacted in audit.jsonl"
+        );
         let entries: Vec<Value> = audit_raw
             .lines()
             .map(|l| serde_json::from_str::<Value>(l).expect("Valid JSONL audit entry"))
             .collect();
-        assert!(entries.iter().any(|e| e["channel"] == "tcp" && e["status"] == "unauthorized"));
-        assert!(entries.iter().any(|e| e["channel"] == "tcp" && e["op"] == "auth" && e["status"] == "ok" && e["args_summary"]["token"] == "[REDACTED]"));
-        assert!(entries.iter().any(|e| e["channel"] == "tcp" && e["op"] == "ping" && e["status"] == "ok"));
+        assert!(
+            entries
+                .iter()
+                .any(|e| e["channel"] == "tcp" && e["status"] == "unauthorized")
+        );
+        assert!(entries.iter().any(|e| e["channel"] == "tcp"
+            && e["op"] == "auth"
+            && e["status"] == "ok"
+            && e["args_summary"]["token"] == "[REDACTED]"));
+        assert!(
+            entries
+                .iter()
+                .any(|e| e["channel"] == "tcp" && e["op"] == "ping" && e["status"] == "ok")
+        );
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -2957,7 +3650,14 @@ mod tests {
             let st_srv = st.clone();
             let srv = tokio::spawn(async move {
                 if let Ok((stream, _)) = listener.accept().await {
-                    handle_tcp_connection_with_limits(st_srv, stream, "test-peer".to_string(), 256, std::time::Duration::from_secs(5)).await;
+                    handle_tcp_connection_with_limits(
+                        st_srv,
+                        stream,
+                        "test-peer".to_string(),
+                        256,
+                        std::time::Duration::from_secs(5),
+                    )
+                    .await;
                 }
             });
             let client = TcpStream::connect(addr).await.unwrap();
@@ -2966,7 +3666,11 @@ mod tests {
             // Send 1024 bytes with NO newline!
             let _ = w.write_all(&vec![b'A'; 1024]).await;
             let _ = w.flush().await;
-            let resp_line = lines.next_line().await.unwrap().expect("must receive FRAME_TOO_LARGE");
+            let resp_line = lines
+                .next_line()
+                .await
+                .unwrap()
+                .expect("must receive FRAME_TOO_LARGE");
             let v: Value = serde_json::from_str(&resp_line).unwrap();
             assert_eq!(v["top_defects"][0]["code"], "FRAME_TOO_LARGE");
             drop(w);
@@ -2980,13 +3684,24 @@ mod tests {
             let st_srv = st.clone();
             let srv = tokio::spawn(async move {
                 if let Ok((stream, _)) = listener.accept().await {
-                    handle_tcp_connection_with_limits(st_srv, stream, "test-peer".to_string(), 4096, std::time::Duration::from_millis(80)).await;
+                    handle_tcp_connection_with_limits(
+                        st_srv,
+                        stream,
+                        "test-peer".to_string(),
+                        4096,
+                        std::time::Duration::from_millis(80),
+                    )
+                    .await;
                 }
             });
             let client = TcpStream::connect(addr).await.unwrap();
             let (r, _w) = client.into_split();
             let mut lines = BufReader::new(r).lines();
-            let resp_line = lines.next_line().await.unwrap().expect("must receive IDLE_TIMEOUT");
+            let resp_line = lines
+                .next_line()
+                .await
+                .unwrap()
+                .expect("must receive IDLE_TIMEOUT");
             let v: Value = serde_json::from_str(&resp_line).unwrap();
             assert_eq!(v["top_defects"][0]["code"], "IDLE_TIMEOUT");
             let _ = srv.await;
@@ -2998,7 +3713,9 @@ mod tests {
             let addr = listener.local_addr().unwrap();
             let st_srv = st.clone();
             let srv = tokio::spawn(async move {
-                let _ = serve_tcp_weak_listener(st_srv, listener, 1, std::time::Duration::from_secs(5)).await;
+                let _ =
+                    serve_tcp_weak_listener(st_srv, listener, 1, std::time::Duration::from_secs(5))
+                        .await;
             });
 
             // Hold slot #1 open with an active ping
@@ -3014,7 +3731,11 @@ mod tests {
             let c2 = TcpStream::connect(addr).await.unwrap();
             let (r2, _w2) = c2.into_split();
             let mut l2 = BufReader::new(r2).lines();
-            let busy_line = l2.next_line().await.unwrap().expect("must receive TOO_MANY_CONNECTIONS");
+            let busy_line = l2
+                .next_line()
+                .await
+                .unwrap()
+                .expect("must receive TOO_MANY_CONNECTIONS");
             let v2: Value = serde_json::from_str(&busy_line).unwrap();
             assert_eq!(v2["top_defects"][0]["code"], "TOO_MANY_CONNECTIONS");
 

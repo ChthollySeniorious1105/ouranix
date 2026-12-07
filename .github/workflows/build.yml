@@ -58,9 +58,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install stable Rust and Clippy
+      - name: Install stable Rust, rustfmt and Clippy
         run: |
-          rustup toolchain install stable --profile minimal --component clippy
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
           rustc --version
           cargo --version
@@ -82,15 +82,18 @@ jobs:
           python scripts/check_docs_sync.py
           python scripts/test_packaging.py -v
 
-      - name: Run full Clippy lints (deny warnings)
-        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Check Rust formatting and Clippy lints (deny warnings)
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Test embedded and external-frontend configurations
+      - name: Test embedded, benchmark and external-frontend configurations
         run: |
           cargo test --locked
+          cargo check --locked --benches
           cargo check --locked --no-default-features --tests
 
-      - name: Compile and smoke-test fuzz harnesses (NBT / schem / ZIP)
+      - name: Run fuzz crate unit & adversarial smoke tests (libFuzzer targets run via cargo-fuzz)
         run: cargo test --manifest-path fuzz/Cargo.toml --lib -- --nocapture
 
       - name: Build Windows or Linux release with embedded frontend

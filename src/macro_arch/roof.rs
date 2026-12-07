@@ -1,6 +1,6 @@
-use super::{j_f32, j_i32, j_str, put, slab_for, stair_for, ArchPalette};
+use super::{ArchPalette, j_f32, j_i32, j_str, put, slab_for, stair_for};
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 // ============================================================================
 // Pillar 2B: Multi-Wing Intersecting Curved Roof Solver (Exact Valley Gutters!)
@@ -29,26 +29,46 @@ impl RoofWing {
             v.get("x1").and_then(|x| x.as_i64()),
             v.get("z1").and_then(|x| x.as_i64()),
         ) {
-            (a0.min(a1) as i32, b0.min(b1) as i32, a0.max(a1) as i32, b0.max(b1) as i32)
+            (
+                a0.min(a1) as i32,
+                b0.min(b1) as i32,
+                a0.max(a1) as i32,
+                b0.max(b1) as i32,
+            )
         } else {
             let cx = j_i32(v, "cx", 0);
             let cz = j_i32(v, "cz", 0);
             let w = j_i32(v, "w", j_i32(v, "width", 18)).max(4);
             let d = j_i32(v, "d", j_i32(v, "depth", 14)).max(4);
-            (cx - w / 2, cz - d / 2, cx - w / 2 + w - 1, cz - d / 2 + d - 1)
+            (
+                cx - w / 2,
+                cz - d / 2,
+                cx - w / 2 + w - 1,
+                cz - d / 2 + d - 1,
+            )
         };
         let w = (x1 - x0 + 1).max(3);
         let d = (z1 - z0 + 1).max(3);
         let raw_axis = j_str(v, "ridge_axis", "auto").to_lowercase();
         let ridge_axis = if raw_axis == "auto" {
-            if w >= d { "x".to_string() } else { "z".to_string() }
+            if w >= d {
+                "x".to_string()
+            } else {
+                "z".to_string()
+            }
         } else {
             raw_axis
         };
         let profile = j_str(v, "profile", j_str(v, "roof_profile", def_profile)).to_lowercase();
-        let pitch_deg = j_f32(v, "pitch_deg", j_f32(v, "roof_pitch_deg", def_pitch)).clamp(12.0, 68.0);
+        let pitch_deg =
+            j_f32(v, "pitch_deg", j_f32(v, "roof_pitch_deg", def_pitch)).clamp(12.0, 68.0);
         let overhang = j_i32(v, "overhang", j_i32(v, "eave_depth", 2)).clamp(0, 6);
-        let corner_lift = j_f32(v, "corner_lift", if profile == "concave_eave" { 2.5 } else { 0.0 }).clamp(0.0, 6.0);
+        let corner_lift = j_f32(
+            v,
+            "corner_lift",
+            if profile == "concave_eave" { 2.5 } else { 0.0 },
+        )
+        .clamp(0.0, 6.0);
         let dormer_every = j_i32(v, "dormer_every", 0).clamp(0, 32);
         Some(Self {
             x0,
@@ -226,11 +246,12 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
             let mut best_r = false;
             for (wi, rw) in wings.iter().enumerate() {
                 if let Some((h, is_r)) = rw.eval_height(wx, wz)
-                    && h > best_h {
-                        best_h = h;
-                        best_i = wi;
-                        best_r = is_r;
-                    }
+                    && h > best_h
+                {
+                    best_h = h;
+                    best_i = wi;
+                    best_r = is_r;
+                }
             }
             let idx = gz * gw + gx;
             env_h[idx] = best_h;
@@ -259,10 +280,26 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
             let wi = env_wing[idx];
 
             // Neighbor heights for slope direction & valley detection
-            let hl = if gx > 0 && env_h[idx - 1].is_finite() { env_h[idx - 1] } else { h };
-            let hr = if gx + 1 < gw && env_h[idx + 1].is_finite() { env_h[idx + 1] } else { h };
-            let hu = if gz > 0 && env_h[idx - gw].is_finite() { env_h[idx - gw] } else { h };
-            let hd = if gz + 1 < gd && env_h[idx + gw].is_finite() { env_h[idx + gw] } else { h };
+            let hl = if gx > 0 && env_h[idx - 1].is_finite() {
+                env_h[idx - 1]
+            } else {
+                h
+            };
+            let hr = if gx + 1 < gw && env_h[idx + 1].is_finite() {
+                env_h[idx + 1]
+            } else {
+                h
+            };
+            let hu = if gz > 0 && env_h[idx - gw].is_finite() {
+                env_h[idx - gw]
+            } else {
+                h
+            };
+            let hd = if gz + 1 < gd && env_h[idx + gw].is_finite() {
+                env_h[idx + gw]
+            } else {
+                h
+            };
 
             let is_valley = (gx > 0 && env_wing[idx - 1] != usize::MAX && env_wing[idx - 1] != wi)
                 || (gx + 1 < gw && env_wing[idx + 1] != usize::MAX && env_wing[idx + 1] != wi)
@@ -280,7 +317,17 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
             // Solid soffit under-block to seal diagonal gaps on steep slopes
             let min_n = hl.min(hr).min(hu).min(hd).floor() as i32;
             for sy in min_n.max(wings[wi].eave_y - 1)..yi {
-                put(world, wx, sy, wz, if is_outer_edge { &pal.trim } else { &pal.soffit });
+                put(
+                    world,
+                    wx,
+                    sy,
+                    wz,
+                    if is_outer_edge {
+                        &pal.trim
+                    } else {
+                        &pal.soffit
+                    },
+                );
                 placed_blocks += 1;
             }
 
@@ -354,7 +401,13 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
             }
             for y in start_y..=top_y {
                 if world.get_id(wx, y, wz) == 0 {
-                    put(world, wx, y, wz, if y == eave_y { &pal.cornice } else { &pal.wall });
+                    put(
+                        world,
+                        wx,
+                        y,
+                        wz,
+                        if y == eave_y { &pal.cornice } else { &pal.wall },
+                    );
                 }
             }
         };
@@ -441,11 +494,21 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
                                 // Compact 3-wide dormer box + pointed cap
                                 for ox in -1..=1 {
                                     for oy in 0..=3 {
-                                        let m = if ox == 0 && (1..=2).contains(&oy) { &pal.glass } else { &pal.trim };
+                                        let m = if ox == 0 && (1..=2).contains(&oy) {
+                                            &pal.glass
+                                        } else {
+                                            &pal.trim
+                                        };
                                         put(world, dx + ox, dy + oy, dz, m);
                                         put(world, dx + ox, dy + oy, dz - side_s, &pal.wall);
                                     }
-                                    put(world, dx + ox, dy + 4, dz, &slab_for(&pal.ridge, "bottom"));
+                                    put(
+                                        world,
+                                        dx + ox,
+                                        dy + 4,
+                                        dz,
+                                        &slab_for(&pal.ridge, "bottom"),
+                                    );
                                     put(world, dx + ox, dy + 4, dz - side_s, &pal.ridge);
                                 }
                             }
@@ -466,4 +529,3 @@ pub fn build_multi_wing_roof(world: &mut World, args: &Value) -> Value {
         "placed_blocks": placed_blocks
     })
 }
-

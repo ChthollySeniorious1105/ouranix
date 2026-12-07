@@ -1,8 +1,8 @@
 use crate::export_glb::build_glb_bytes;
 use crate::world::World;
 use base64::Engine;
-use flate2::write::GzEncoder;
 use flate2::Compression;
+use flate2::write::GzEncoder;
 use serde::Serialize;
 use std::fs;
 use std::io::Write;
@@ -45,19 +45,20 @@ pub fn export_showcase_html(
 
     let (glb_bytes, meta) = build_glb_bytes(world, name, bounds, true, atlas_png_override)?;
     let mut gz = GzEncoder::new(Vec::new(), Compression::best());
-    gz.write_all(&glb_bytes).map_err(|e| format!("gzip 压缩 GLB 失败: {}", e))?;
-    let gz_bytes = gz.finish().map_err(|e| format!("完成 gzip 压缩失败: {}", e))?;
+    gz.write_all(&glb_bytes)
+        .map_err(|e| format!("gzip 压缩 GLB 失败: {}", e))?;
+    let gz_bytes = gz
+        .finish()
+        .map_err(|e| format!("完成 gzip 压缩失败: {}", e))?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&gz_bytes);
 
-    let title_clean = esc_html(if name.trim().is_empty() { &world.name } else { name.trim() });
+    let title_clean = esc_html(if name.trim().is_empty() {
+        &world.name
+    } else {
+        name.trim()
+    });
     let mc_ver = world.mc_version.as_str();
-    let html = build_showcase_template(
-        &title_clean,
-        mc_ver,
-        meta.blocks,
-        meta.triangles,
-        &b64,
-    );
+    let html = build_showcase_template(&title_clean, mc_ver, meta.blocks, meta.triangles, &b64);
 
     let stem = sanitize_stem(name);
     let ts = SystemTime::now()
@@ -429,12 +430,25 @@ mod tests {
         let html = fs::read_to_string(&res.path).unwrap();
         assert!(html.contains("Built with <b>Ouranix Pro</b>"));
         assert!(html.contains("DecompressionStream('gzip')"));
-        assert!(!html.contains("cdn.jsdelivr.net"), "Showcase HTML must be 100% offline zero-CDN!");
+        assert!(
+            !html.contains("cdn.jsdelivr.net"),
+            "Showcase HTML must be 100% offline zero-CDN!"
+        );
 
         // Adversarial XSS payload in title MUST be strictly escaped!
-        let xss = export_showcase_html(&w, &tmp, "</title><script>alert('xss')</script>", None, None).unwrap();
+        let xss = export_showcase_html(
+            &w,
+            &tmp,
+            "</title><script>alert('xss')</script>",
+            None,
+            None,
+        )
+        .unwrap();
         let xhtml = fs::read_to_string(&xss.path).unwrap();
-        assert!(!xhtml.contains("<script>alert('xss')</script>"), "Raw XSS script leaked into showcase HTML!");
+        assert!(
+            !xhtml.contains("<script>alert('xss')</script>"),
+            "Raw XSS script leaked into showcase HTML!"
+        );
         assert!(xhtml.contains("&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt;"));
 
         let _ = fs::remove_dir_all(&tmp);

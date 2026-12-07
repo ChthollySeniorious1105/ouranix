@@ -1,9 +1,9 @@
 //! Material register classification, tectonic weight, and non-saturating CIELAB coherence evaluation.
 
-use super::{is_arch_voxel, IntentLedger};
+use super::{IntentLedger, is_arch_voxel};
 use crate::color_gradient::{hue_diff_deg, lab_to_lch, resolve_stop_lab};
 use crate::world::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 // ============================================================================
@@ -192,16 +192,41 @@ pub fn classify_material_register(base_name: &str, chroma: f32) -> MaterialRegis
     }
     if matches!(
         bn,
-        "calcite" | "bone_block" | "snow_block" | "smooth_quartz" | "quartz_block" | "quartz_bricks" | "quartz_pillar"
+        "calcite"
+            | "bone_block"
+            | "snow_block"
+            | "smooth_quartz"
+            | "quartz_block"
+            | "quartz_bricks"
+            | "quartz_pillar"
     ) || bn.starts_with("quartz_")
         || bn.starts_with("smooth_quartz")
     {
         return MaterialRegister::NeutralPlaster;
     }
     if [
-        "oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry",
-        "bamboo", "pale_oak", "wood", "log", "planks", "stripped_",
-        "shelf", "bookshelf", "barrel", "lectern", "fence", "trapdoor", "door", "sign",
+        "oak",
+        "spruce",
+        "birch",
+        "jungle",
+        "acacia",
+        "dark_oak",
+        "mangrove",
+        "cherry",
+        "bamboo",
+        "pale_oak",
+        "wood",
+        "log",
+        "planks",
+        "stripped_",
+        "shelf",
+        "bookshelf",
+        "barrel",
+        "lectern",
+        "fence",
+        "trapdoor",
+        "door",
+        "sign",
     ]
     .iter()
     .any(|k| bn.contains(k))
@@ -209,9 +234,25 @@ pub fn classify_material_register(base_name: &str, chroma: f32) -> MaterialRegis
         return MaterialRegister::NaturalTimber;
     }
     if [
-        "copper", "iron", "gold", "lantern", "chain", "glass", "bars", "prismarine",
-        "amethyst", "purpur", "sea_lantern", "glowstone", "shroomlight", "froglight",
-        "end_rod", "candle", "bell", "cauldron", "resin",
+        "copper",
+        "iron",
+        "gold",
+        "lantern",
+        "chain",
+        "glass",
+        "bars",
+        "prismarine",
+        "amethyst",
+        "purpur",
+        "sea_lantern",
+        "glowstone",
+        "shroomlight",
+        "froglight",
+        "end_rod",
+        "candle",
+        "bell",
+        "cauldron",
+        "resin",
     ]
     .iter()
     .any(|k| bn.contains(k))
@@ -260,7 +301,6 @@ pub struct MaterialCoherenceReport {
     pub anomalous_blocks: Vec<Value>,
     pub defects: Vec<Value>,
 }
-
 
 pub fn evaluate_material_coherence(
     world: &World,
@@ -331,7 +371,11 @@ pub fn evaluate_material_coherence(
         (sum_a / arch_total as f64) as f32,
         (sum_b / arch_total as f64) as f32,
     ];
-    let lightness_range = if max_l >= min_l { (max_l - min_l) as f64 } else { 0.0 };
+    let lightness_range = if max_l >= min_l {
+        (max_l - min_l) as f64
+    } else {
+        0.0
+    };
 
     // Weighted median chroma across architectural surface voxels
     chroma_samples.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -368,13 +412,23 @@ pub fn evaluate_material_coherence(
     let intent_reg = intent
         .and_then(|i| i.material_register.as_deref())
         .map(|s| s.trim().to_ascii_lowercase());
-    let allow_synthetic = matches!(intent_reg.as_deref(), Some("synthetic_modern") | Some("any"));
-    let allow_ornate_ceramic = allow_synthetic || matches!(intent_reg.as_deref(), Some("ornate_ceramic"));
+    let allow_synthetic = matches!(
+        intent_reg.as_deref(),
+        Some("synthetic_modern") | Some("any")
+    );
+    let allow_ornate_ceramic =
+        allow_synthetic || matches!(intent_reg.as_deref(), Some("ornate_ceramic"));
     let allow_nether_sculk = allow_synthetic
-        || matches!(intent_reg.as_deref(), Some("nether_sculk") | Some("thematic_nether_sculk"))
+        || matches!(
+            intent_reg.as_deref(),
+            Some("nether_sculk") | Some("thematic_nether_sculk")
+        )
         || thematic_dark_share >= 0.25;
     let allow_end_exotic = allow_synthetic
-        || matches!(intent_reg.as_deref(), Some("end_exotic") | Some("thematic_end_exotic"))
+        || matches!(
+            intent_reg.as_deref(),
+            Some("end_exotic") | Some("thematic_end_exotic")
+        )
         || thematic_end_share >= 0.25;
 
     // Channel A: Single-Outlier Chroma Intrusion + Multi-Hue Clash (continuous & additive!)
@@ -415,8 +469,16 @@ pub fn evaluate_material_coherence(
         // Single-outlier chroma intrusion: catches even ONE blinding neon wall (e.g. `lime_concrete`,
         // C*≈78) dropped into a muted/natural build without waiting for a second clashing hue!
         // Restrained accents (<4% glazed tilework) and earthy natural Badlands adobe clays (C*<=54) stay allowed.
-        let outlier_min_share = if *reg == MaterialRegister::OrnateGlazed { 0.04 } else { 0.015 };
-        let chroma_thresh = if *reg == MaterialRegister::NaturalMineral { 55.0 } else { 42.0 };
+        let outlier_min_share = if *reg == MaterialRegister::OrnateGlazed {
+            0.04
+        } else {
+            0.015
+        };
+        let chroma_thresh = if *reg == MaterialRegister::NaturalMineral {
+            55.0
+        } else {
+            42.0
+        };
         if !allow_synthetic
             && !(*reg == MaterialRegister::OrnateGlazed && allow_ornate_ceramic)
             && !(*reg == MaterialRegister::ThematicNetherSculk && allow_nether_sculk)
@@ -443,9 +505,15 @@ pub fn evaluate_material_coherence(
         // - Out-of-theme Nether/Sculk blocks (`magma_block`, `netherrack`, `sculk_shrieker`) intruding into
         //   overworld timber/stone builds (while permitting full Nether/Sculk builds with `thematic_dark_share >= 25%`!)
         let is_intrusion = match *reg {
-            MaterialRegister::SyntheticHighChroma => !allow_synthetic && natural_share >= 0.40 && *share >= 0.012,
-            MaterialRegister::OrnateGlazed => !allow_ornate_ceramic && natural_share >= 0.40 && *share >= 0.04,
-            MaterialRegister::ThematicEndExotic => !allow_end_exotic && natural_share >= 0.55 && *share >= 0.015,
+            MaterialRegister::SyntheticHighChroma => {
+                !allow_synthetic && natural_share >= 0.40 && *share >= 0.012
+            }
+            MaterialRegister::OrnateGlazed => {
+                !allow_ornate_ceramic && natural_share >= 0.40 && *share >= 0.04
+            }
+            MaterialRegister::ThematicEndExotic => {
+                !allow_end_exotic && natural_share >= 0.55 && *share >= 0.015
+            }
             MaterialRegister::ThematicNetherSculk => {
                 !allow_nether_sculk
                     && natural_share >= 0.55
@@ -465,7 +533,11 @@ pub fn evaluate_material_coherence(
             _ => false,
         };
         if is_intrusion {
-            let base = if *reg == MaterialRegister::OrnateGlazed { 4.2 } else { 3.5 };
+            let base = if *reg == MaterialRegister::OrnateGlazed {
+                4.2
+            } else {
+                3.5
+            };
             let term = base + 16.0 * share.sqrt();
             register_intrusion_loss += term;
             register_intrusions.push(json!({
@@ -598,10 +670,22 @@ pub fn evaluate_material_coherence(
         z += step_xz;
     }
 
-    let dom_plinth = plinth_cnts.iter().max_by_key(|&(_, &c)| c).map(|(k, _)| k.as_str());
-    let dom_base = base_cnts.iter().max_by_key(|&(_, &c)| c).map(|(k, _)| k.as_str());
-    let dom_body = body_cnts.iter().max_by_key(|&(_, &c)| c).map(|(k, _)| k.as_str());
-    let dom_crown = crown_cnts.iter().max_by_key(|&(_, &c)| c).map(|(k, _)| k.as_str());
+    let dom_plinth = plinth_cnts
+        .iter()
+        .max_by_key(|&(_, &c)| c)
+        .map(|(k, _)| k.as_str());
+    let dom_base = base_cnts
+        .iter()
+        .max_by_key(|&(_, &c)| c)
+        .map(|(k, _)| k.as_str());
+    let dom_body = body_cnts
+        .iter()
+        .max_by_key(|&(_, &c)| c)
+        .map(|(k, _)| k.as_str());
+    let dom_crown = crown_cnts
+        .iter()
+        .max_by_key(|&(_, &c)| c)
+        .map(|(k, _)| k.as_str());
     let mut distinct_pairs = 0.0f64;
     if dom_base.is_some() && dom_body.is_some() && dom_base != dom_body {
         distinct_pairs += 1.0;
@@ -614,11 +698,24 @@ pub fn evaluate_material_coherence(
     }
     let material_tripartite = (distinct_pairs / 2.5).clamp(0.0, 1.0);
     let mean_l_band = [
-        if band_n[0] > 0 { band_l_sum[0] / band_n[0] as f64 } else { 50.0 },
-        if band_n[1] > 0 { band_l_sum[1] / band_n[1] as f64 } else { 50.0 },
-        if band_n[2] > 0 { band_l_sum[2] / band_n[2] as f64 } else { 50.0 },
+        if band_n[0] > 0 {
+            band_l_sum[0] / band_n[0] as f64
+        } else {
+            50.0
+        },
+        if band_n[1] > 0 {
+            band_l_sum[1] / band_n[1] as f64
+        } else {
+            50.0
+        },
+        if band_n[2] > 0 {
+            band_l_sum[2] / band_n[2] as f64
+        } else {
+            50.0
+        },
     ];
-    let vertical_l_contrast = ((mean_l_band[1] - mean_l_band[2]).abs() / 22.0).clamp(0.0, 1.0) * 0.6
+    let vertical_l_contrast = ((mean_l_band[1] - mean_l_band[2]).abs() / 22.0).clamp(0.0, 1.0)
+        * 0.6
         + ((mean_l_band[0] - mean_l_band[1]).abs() / 18.0).clamp(0.0, 1.0) * 0.4;
     // Tectonic gravity-order check: grounded stone/masonry plinth supporting lighter walls & tiles
     // earns full hierarchy credit; upside-down inversions (light wood planks as foundation plinth
@@ -631,9 +728,13 @@ pub fn evaluate_material_coherence(
         .map(|b| b.ends_with("_planks"))
         .unwrap_or(false)
         && (body_w >= 3 || crown_w >= 3);
-    let tectonic_bonus = if plinth_w >= body_w && plinth_w >= 2 { 0.12 } else { 0.0 };
-    let mut vertical_hierarchy_score = (material_tripartite * 0.58 + vertical_l_contrast * 0.30 + tectonic_bonus)
-        .clamp(0.0, 1.0);
+    let tectonic_bonus = if plinth_w >= body_w && plinth_w >= 2 {
+        0.12
+    } else {
+        0.0
+    };
+    let mut vertical_hierarchy_score =
+        (material_tripartite * 0.58 + vertical_l_contrast * 0.30 + tectonic_bonus).clamp(0.0, 1.0);
     if tectonic_inversion {
         vertical_hierarchy_score *= 0.38;
     }
@@ -641,7 +742,10 @@ pub fn evaluate_material_coherence(
     // Positive Signal 2: Material Share Balance + Minimalist-Safe Diversity + Tonal Range + Continuity
     // Minimalist disciplined palettes (4-5 cohesive materials) achieve full diversity credit without
     // incentivizing useless junk-block padding; monotone >62% single-material walls still drop sharply.
-    let ideal_dom_cap = if matches!(intent_reg.as_deref(), Some("neutral_plaster_timber") | Some("synthetic_modern")) {
+    let ideal_dom_cap = if matches!(
+        intent_reg.as_deref(),
+        Some("neutral_plaster_timber") | Some("synthetic_modern")
+    ) {
         0.58
     } else {
         0.52
@@ -731,4 +835,3 @@ pub fn evaluate_material_coherence(
         defects,
     }
 }
-

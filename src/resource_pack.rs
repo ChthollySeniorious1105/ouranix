@@ -4,7 +4,7 @@ use image::imageops::FilterType;
 use image::{ColorType, ImageEncoder, Rgba, RgbaImage};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -96,7 +96,11 @@ fn extract_mcmeta_description(v: &Value) -> String {
     match v {
         Value::String(s) => strip_mc_formatting(s),
         Value::Object(m) => {
-            let mut s = m.get("text").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let mut s = m
+                .get("text")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
             if let Some(arr) = m.get("extra").and_then(|x| x.as_array()) {
                 for it in arr {
                     s.push_str(&extract_mcmeta_description(it));
@@ -208,9 +212,20 @@ fn apply_tint_rgba(rgba: &mut [u8], tint: [u8; 3]) {
 
 fn composite_overlay_rgba(base: &mut [u8], overlay: &[u8], overlay_tint: Option<[u8; 3]>) {
     let (tr, tg, tb) = overlay_tint
-        .map(|t| (t[0] as f32 / 255.0, t[1] as f32 / 255.0, t[2] as f32 / 255.0))
+        .map(|t| {
+            (
+                t[0] as f32 / 255.0,
+                t[1] as f32 / 255.0,
+                t[2] as f32 / 255.0,
+            )
+        })
         .unwrap_or((1.0, 1.0, 1.0));
-    for (bpx, opx) in base.as_chunks_mut::<4>().0.iter_mut().zip(overlay.as_chunks::<4>().0) {
+    for (bpx, opx) in base
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(overlay.as_chunks::<4>().0)
+    {
         let a = opx[3] as f32 / 255.0;
         if a > 0.01 {
             let inv = 1.0 - a;
@@ -223,7 +238,9 @@ fn composite_overlay_rgba(base: &mut [u8], overlay: &[u8], overlay_tint: Option<
 }
 
 fn sample_colormap_temperate(png_bytes: &[u8]) -> Option<[u8; 3]> {
-    let img = crate::io_guard::decode_image_texture(png_bytes).ok()?.to_rgba8();
+    let img = crate::io_guard::decode_image_texture(png_bytes)
+        .ok()?
+        .to_rgba8();
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
         return None;
@@ -523,7 +540,11 @@ pub fn parse_resource_pack_zip(
             .collect();
         roots.sort();
         roots.dedup();
-        if roots.len() == 1 && !names.iter().any(|n| n == "pack.mcmeta" || n.starts_with("assets/")) {
+        if roots.len() == 1
+            && !names
+                .iter()
+                .any(|n| n == "pack.mcmeta" || n.starts_with("assets/"))
+        {
             format!("{}/", roots[0])
         } else {
             String::new()
@@ -595,16 +616,18 @@ pub fn parse_resource_pack_zip(
                 .or_else(|| low.strip_prefix("assets/minecraft/textures/blocks/"))
                 .unwrap_or("");
             let stem = rest.strip_suffix(".png.mcmeta").unwrap_or(rest);
-            if !stem.is_empty() && !stem.contains('/')
+            if !stem.is_empty()
+                && !stem.contains('/')
                 && let Ok(b) = crate::io_guard::read_zip_entry_bounded(
                     &mut f,
                     1024 * 1024,
                     &mut zip_total_bytes,
                     crate::io_guard::MAX_ZIP_TOTAL_BYTES,
                 )
-                    && !b.is_empty() {
-                        raw_block_mcmetas.insert(stem.to_string(), b);
-                    }
+                && !b.is_empty()
+            {
+                raw_block_mcmetas.insert(stem.to_string(), b);
+            }
         } else if (low.starts_with("assets/minecraft/textures/block/")
             || low.starts_with("assets/minecraft/textures/blocks/"))
             && low.ends_with(".png")
@@ -628,10 +651,10 @@ pub fn parse_resource_pack_zip(
                 16 * 1024 * 1024,
                 &mut zip_total_bytes,
                 crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-            )
-                && b.len() >= 16 {
-                    raw_block_pngs.push((stem.to_string(), b));
-                }
+            ) && b.len() >= 16
+            {
+                raw_block_pngs.push((stem.to_string(), b));
+            }
         }
     }
 
@@ -647,17 +670,18 @@ pub fn parse_resource_pack_zip(
     let mut pack_format = 0i64;
     if let Some(mb) = mcmeta_bytes
         && let Ok(txt) = String::from_utf8(mb)
-            && let Ok(v) = serde_json::from_str::<Value>(txt.trim_start_matches('\u{feff}'))
-                && let Some(p) = v.get("pack") {
-                    if let Some(d) = p.get("description") {
-                        description = extract_mcmeta_description(d);
-                    }
-                    pack_format = p
-                        .get("pack_format")
-                        .and_then(|x| x.as_i64())
-                        .or_else(|| p.get("min_format").and_then(|x| x.as_i64()))
-                        .unwrap_or(0);
-                }
+        && let Ok(v) = serde_json::from_str::<Value>(txt.trim_start_matches('\u{feff}'))
+        && let Some(p) = v.get("pack")
+    {
+        if let Some(d) = p.get("description") {
+            description = extract_mcmeta_description(d);
+        }
+        pack_format = p
+            .get("pack_format")
+            .and_then(|x| x.as_i64())
+            .or_else(|| p.get("min_format").and_then(|x| x.as_i64()))
+            .unwrap_or(0);
+    }
 
     // Encode crisp 48x48 pack icon thumbnail for Ouranix Studio UI
     let icon_data_url = icon_bytes
@@ -729,7 +753,9 @@ pub fn parse_resource_pack_zip(
     let mut tex_map: HashMap<String, RgbaImage> = HashMap::with_capacity(decoded.len() * 2);
     for (stem, img) in decoded {
         if let Some(modern) = canonicalize_legacy_tex_name(&stem) {
-            tex_map.entry(modern.to_string()).or_insert_with(|| img.clone());
+            tex_map
+                .entry(modern.to_string())
+                .or_insert_with(|| img.clone());
         }
         tex_map.insert(stem, img);
     }
@@ -738,9 +764,16 @@ pub fn parse_resource_pack_zip(
     let mut anim_by_stem: HashMap<String, crate::anim_tex::RawAnimStrip> = HashMap::new();
     for (stem, raw_png) in &raw_block_pngs {
         let mc_opt = raw_block_mcmetas.get(stem).map(|v| v.as_slice());
-        if let Some(strip) = crate::anim_tex::parse_mcmeta_strip(raw_png, mc_opt, target_px, &format!("minecraft:{}", stem)) {
+        if let Some(strip) = crate::anim_tex::parse_mcmeta_strip(
+            raw_png,
+            mc_opt,
+            target_px,
+            &format!("minecraft:{}", stem),
+        ) {
             if let Some(modern) = canonicalize_legacy_tex_name(stem) {
-                anim_by_stem.entry(modern.to_string()).or_insert_with(|| strip.clone());
+                anim_by_stem
+                    .entry(modern.to_string())
+                    .or_insert_with(|| strip.clone());
             }
             anim_by_stem.insert(stem.clone(), strip);
         }
@@ -799,15 +832,21 @@ pub fn parse_resource_pack_zip(
             continue;
         }
         let (top_c, side_c, bot_c) = face_texture_candidates(block);
-        let find_tex = |cands: &[String]| -> Option<(Vec<u8>, Option<crate::anim_tex::RawAnimStrip>)> {
-            for c in cands {
-                if let Some(im) = tex_map.get(c) {
-                    return Some((resample_tile_rgba(im, target_px), anim_by_stem.get(c).cloned()));
+        let find_tex =
+            |cands: &[String]| -> Option<(Vec<u8>, Option<crate::anim_tex::RawAnimStrip>)> {
+                for c in cands {
+                    if let Some(im) = tex_map.get(c) {
+                        return Some((
+                            resample_tile_rgba(im, target_px),
+                            anim_by_stem.get(c).cloned(),
+                        ));
+                    }
                 }
-            }
-            None
-        };
-        let tint_strip = |strip_opt: Option<crate::anim_tex::RawAnimStrip>, tint: Option<[u8; 3]>| -> Option<crate::anim_tex::RawAnimStrip> {
+                None
+            };
+        let tint_strip = |strip_opt: Option<crate::anim_tex::RawAnimStrip>,
+                          tint: Option<[u8; 3]>|
+         -> Option<crate::anim_tex::RawAnimStrip> {
             let mut st = strip_opt?;
             if let Some(tc) = tint {
                 for fr in &mut st.frames_rgba {
@@ -824,7 +863,9 @@ pub fn parse_resource_pack_zip(
 
         if allow_top && let Some((mut rgba, anim_opt)) = find_tex(&top_c) {
             let mut applied_tint = None;
-            if (block == "grass_block" || should_tint_grass_plant(block)) && is_nearly_grayscale(&rgba) {
+            if (block == "grass_block" || should_tint_grass_plant(block))
+                && is_nearly_grayscale(&rgba)
+            {
                 apply_tint_rgba(&mut rgba, grass_tint);
                 applied_tint = Some(grass_tint);
             } else if should_tint_leaves(block) && is_nearly_grayscale(&rgba) {
@@ -1052,17 +1093,39 @@ pub fn canonical_block_face_stems(raw_block: &str) -> (String, String, String) {
     }
 
     // Map derived stairs / slab / wall / fence / fence_gate / button / pressure_plate to their REAL vanilla MC base texture!
-    for suffix in ["_stairs", "_slab", "_wall", "_fence_gate", "_fence", "_button", "_pressure_plate"] {
+    for suffix in [
+        "_stairs",
+        "_slab",
+        "_wall",
+        "_fence_gate",
+        "_fence",
+        "_button",
+        "_pressure_plate",
+    ] {
         if let Some(stem) = b.strip_suffix(suffix) {
             if matches!(
                 stem,
-                "oak" | "spruce" | "birch" | "jungle" | "acacia" | "dark_oak" | "mangrove" | "cherry" | "crimson" | "warped" | "pale_oak"
+                "oak"
+                    | "spruce"
+                    | "birch"
+                    | "jungle"
+                    | "acacia"
+                    | "dark_oak"
+                    | "mangrove"
+                    | "cherry"
+                    | "crimson"
+                    | "warped"
+                    | "pale_oak"
             ) {
                 let p = format!("{}_planks", stem);
                 return (p.clone(), p.clone(), p);
             }
             if stem == "bamboo" {
-                return ("bamboo_planks".into(), "bamboo_planks".into(), "bamboo_planks".into());
+                return (
+                    "bamboo_planks".into(),
+                    "bamboo_planks".into(),
+                    "bamboo_planks".into(),
+                );
             }
             if stem == "brick" {
                 return ("bricks".into(), "bricks".into(), "bricks".into());
@@ -1082,7 +1145,11 @@ pub fn canonical_block_face_stems(raw_block: &str) -> (String, String, String) {
                 );
             }
             if stem == "smooth_sandstone" {
-                return ("sandstone_top".into(), "sandstone_top".into(), "sandstone_top".into());
+                return (
+                    "sandstone_top".into(),
+                    "sandstone_top".into(),
+                    "sandstone_top".into(),
+                );
             }
             if stem == "smooth_red_sandstone" {
                 return (
@@ -1112,40 +1179,149 @@ pub fn canonical_block_face_stems(raw_block: &str) -> (String, String, String) {
     }
 
     match b.as_str() {
-        "grass_block" => ("grass_block_top".into(), "grass_block_side".into(), "dirt".into()),
+        "grass_block" => (
+            "grass_block_top".into(),
+            "grass_block_side".into(),
+            "dirt".into(),
+        ),
         "podzol" => ("podzol_top".into(), "podzol_side".into(), "dirt".into()),
         "mycelium" => ("mycelium_top".into(), "mycelium_side".into(), "dirt".into()),
-        "dirt_path" => ("dirt_path_top".into(), "dirt_path_side".into(), "dirt".into()),
+        "dirt_path" => (
+            "dirt_path_top".into(),
+            "dirt_path_side".into(),
+            "dirt".into(),
+        ),
         "snow_block" | "snow" => ("snow".into(), "snow".into(), "snow".into()),
-        "water" => ("water_still".into(), "water_still".into(), "water_still".into()),
-        "lava" => ("lava_still".into(), "lava_still".into(), "lava_still".into()),
+        "water" => (
+            "water_still".into(),
+            "water_still".into(),
+            "water_still".into(),
+        ),
+        "lava" => (
+            "lava_still".into(),
+            "lava_still".into(),
+            "lava_still".into(),
+        ),
         "magma_block" => ("magma".into(), "magma".into(), "magma".into()),
         "bookshelf" => ("oak_planks".into(), "bookshelf".into(), "oak_planks".into()),
-        "smooth_sandstone" => ("sandstone_top".into(), "sandstone_top".into(), "sandstone_top".into()),
-        "smooth_red_sandstone" => ("red_sandstone_top".into(), "red_sandstone_top".into(), "red_sandstone_top".into()),
-        "smooth_quartz" => ("quartz_block_bottom".into(), "quartz_block_bottom".into(), "quartz_block_bottom".into()),
-        "quartz_block" => ("quartz_block_top".into(), "quartz_block_side".into(), "quartz_block_bottom".into()),
-        "sandstone" => ("sandstone_top".into(), "sandstone".into(), "sandstone_bottom".into()),
-        "red_sandstone" => ("red_sandstone_top".into(), "red_sandstone".into(), "red_sandstone_bottom".into()),
-        "chiseled_quartz_block" => ("chiseled_quartz_block_top".into(), "chiseled_quartz_block".into(), "chiseled_quartz_block_top".into()),
-        "quartz_pillar" => ("quartz_pillar_top".into(), "quartz_pillar".into(), "quartz_pillar_top".into()),
-        "purpur_pillar" => ("purpur_pillar_top".into(), "purpur_pillar".into(), "purpur_pillar_top".into()),
-        "basalt" | "polished_basalt" => (format!("{}_top", b), format!("{}_side", b), format!("{}_top", b)),
-        "barrel" => ("barrel_top".into(), "barrel_side".into(), "barrel_bottom".into()),
-        "crafting_table" => ("crafting_table_top".into(), "crafting_table_front".into(), "oak_planks".into()),
-        "furnace" | "smoker" | "blast_furnace" => (format!("{}_top", b), format!("{}_front", b), format!("{}_top", b)),
-        "beehive" => ("beehive_end".into(), "beehive_front".into(), "beehive_end".into()),
+        "smooth_sandstone" => (
+            "sandstone_top".into(),
+            "sandstone_top".into(),
+            "sandstone_top".into(),
+        ),
+        "smooth_red_sandstone" => (
+            "red_sandstone_top".into(),
+            "red_sandstone_top".into(),
+            "red_sandstone_top".into(),
+        ),
+        "smooth_quartz" => (
+            "quartz_block_bottom".into(),
+            "quartz_block_bottom".into(),
+            "quartz_block_bottom".into(),
+        ),
+        "quartz_block" => (
+            "quartz_block_top".into(),
+            "quartz_block_side".into(),
+            "quartz_block_bottom".into(),
+        ),
+        "sandstone" => (
+            "sandstone_top".into(),
+            "sandstone".into(),
+            "sandstone_bottom".into(),
+        ),
+        "red_sandstone" => (
+            "red_sandstone_top".into(),
+            "red_sandstone".into(),
+            "red_sandstone_bottom".into(),
+        ),
+        "chiseled_quartz_block" => (
+            "chiseled_quartz_block_top".into(),
+            "chiseled_quartz_block".into(),
+            "chiseled_quartz_block_top".into(),
+        ),
+        "quartz_pillar" => (
+            "quartz_pillar_top".into(),
+            "quartz_pillar".into(),
+            "quartz_pillar_top".into(),
+        ),
+        "purpur_pillar" => (
+            "purpur_pillar_top".into(),
+            "purpur_pillar".into(),
+            "purpur_pillar_top".into(),
+        ),
+        "basalt" | "polished_basalt" => (
+            format!("{}_top", b),
+            format!("{}_side", b),
+            format!("{}_top", b),
+        ),
+        "barrel" => (
+            "barrel_top".into(),
+            "barrel_side".into(),
+            "barrel_bottom".into(),
+        ),
+        "crafting_table" => (
+            "crafting_table_top".into(),
+            "crafting_table_front".into(),
+            "oak_planks".into(),
+        ),
+        "furnace" | "smoker" | "blast_furnace" => (
+            format!("{}_top", b),
+            format!("{}_front", b),
+            format!("{}_top", b),
+        ),
+        "beehive" => (
+            "beehive_end".into(),
+            "beehive_front".into(),
+            "beehive_end".into(),
+        ),
         "melon" => ("melon_top".into(), "melon_side".into(), "melon_top".into()),
-        "pumpkin" => ("pumpkin_top".into(), "pumpkin_side".into(), "pumpkin_top".into()),
-        "carved_pumpkin" => ("pumpkin_top".into(), "carved_pumpkin".into(), "pumpkin_top".into()),
-        "jack_o_lantern" => ("pumpkin_top".into(), "jack_o_lantern".into(), "pumpkin_top".into()),
-        "dried_kelp_block" => ("dried_kelp_top".into(), "dried_kelp_side".into(), "dried_kelp_bottom".into()),
-        "bamboo_block" | "stripped_bamboo_block" => (format!("{}_top", b), b.clone(), format!("{}_top", b)),
-        "hay_block" => ("hay_block_top".into(), "hay_block_side".into(), "hay_block_top".into()),
-        "bone_block" => ("bone_block_top".into(), "bone_block_side".into(), "bone_block_top".into()),
-        "deepslate" => ("deepslate_top".into(), "deepslate".into(), "deepslate_top".into()),
-        "muddy_mangrove_roots" => ("muddy_mangrove_roots_top".into(), "muddy_mangrove_roots_side".into(), "muddy_mangrove_roots_top".into()),
-        "crimson_hyphae" | "stripped_crimson_hyphae" | "warped_hyphae" | "stripped_warped_hyphae" => {
+        "pumpkin" => (
+            "pumpkin_top".into(),
+            "pumpkin_side".into(),
+            "pumpkin_top".into(),
+        ),
+        "carved_pumpkin" => (
+            "pumpkin_top".into(),
+            "carved_pumpkin".into(),
+            "pumpkin_top".into(),
+        ),
+        "jack_o_lantern" => (
+            "pumpkin_top".into(),
+            "jack_o_lantern".into(),
+            "pumpkin_top".into(),
+        ),
+        "dried_kelp_block" => (
+            "dried_kelp_top".into(),
+            "dried_kelp_side".into(),
+            "dried_kelp_bottom".into(),
+        ),
+        "bamboo_block" | "stripped_bamboo_block" => {
+            (format!("{}_top", b), b.clone(), format!("{}_top", b))
+        }
+        "hay_block" => (
+            "hay_block_top".into(),
+            "hay_block_side".into(),
+            "hay_block_top".into(),
+        ),
+        "bone_block" => (
+            "bone_block_top".into(),
+            "bone_block_side".into(),
+            "bone_block_top".into(),
+        ),
+        "deepslate" => (
+            "deepslate_top".into(),
+            "deepslate".into(),
+            "deepslate_top".into(),
+        ),
+        "muddy_mangrove_roots" => (
+            "muddy_mangrove_roots_top".into(),
+            "muddy_mangrove_roots_side".into(),
+            "muddy_mangrove_roots_top".into(),
+        ),
+        "crimson_hyphae"
+        | "stripped_crimson_hyphae"
+        | "warped_hyphae"
+        | "stripped_warped_hyphae" => {
             let stem = b.replace("_hyphae", "_stem");
             (stem.clone(), stem.clone(), stem)
         }
@@ -1200,7 +1376,12 @@ fn rp_hue_shift_px(px: [u8; 4], dl: f32) -> [u8; 4] {
 
 /// Apply a 100% seamless tileable craft micro-shading pass to an AI-painted block texture.
 /// Preserves alpha cutouts (`a < 128`) and wraps seamlessly at `(x % w, y % h)` across block edges!
-pub fn apply_tileable_block_craft_shading(img: &mut RgbaImage, material: &str, intensity: f32, seed_str: &str) {
+pub fn apply_tileable_block_craft_shading(
+    img: &mut RgbaImage,
+    material: &str,
+    intensity: f32,
+    seed_str: &str,
+) {
     if intensity <= 0.01 || matches!(material, "none" | "raw" | "flat") {
         return;
     }
@@ -1247,7 +1428,9 @@ pub fn apply_tileable_block_craft_shading(img: &mut RgbaImage, material: &str, i
                     sheen + n * 0.016 + bevel
                 }
                 "ceramic" | "glazed" | "porcelain" | "jade" => {
-                    let wave = (((x as f32 / w as f32) + (y as f32 / h as f32)) * std::f32::consts::PI).sin();
+                    let wave = (((x as f32 / w as f32) + (y as f32 / h as f32))
+                        * std::f32::consts::PI)
+                        .sin();
                     wave * 0.032 + n * 0.012 + bevel * 0.8
                 }
                 "fabric" | "wool" | "cloth" => {
@@ -1278,7 +1461,11 @@ fn parse_texture_source_to_rgba(
 ) -> Result<(RgbaImage, bool), String> {
     // 1. Object form: { png_base64 | png_path | pixels | color }
     if let Some(obj) = val.as_object() {
-        if let Some(b64) = obj.get("png_base64").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+        if let Some(b64) = obj
+            .get("png_base64")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+        {
             let clean = b64.trim().split(',').next_back().unwrap_or(b64.trim());
             let raw = base64::engine::general_purpose::STANDARD
                 .decode(clean)
@@ -1293,7 +1480,11 @@ fn parse_texture_source_to_rgba(
             };
             return Ok((resized, false));
         }
-        if let Some(p) = obj.get("png_path").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+        if let Some(p) = obj
+            .get("png_path")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+        {
             let raw = std::fs::read(p).map_err(|e| format!("无法读取 png_path '{}': {}", p, e))?;
             let im = crate::io_guard::decode_image_texture(&raw)
                 .map_err(|e| format!("无法解码 PNG '{}': {}", p, e))?
@@ -1315,8 +1506,8 @@ fn parse_texture_source_to_rgba(
 
     // 2. Solid hex string ("#aabbcc" / "#aabbccdd")
     if let Some(hex_s) = val.as_str() {
-        let rgba = parse_rgba_hex_rp(hex_s)
-            .ok_or_else(|| format!("无效的颜色十六进制 '{}'", hex_s))?;
+        let rgba =
+            parse_rgba_hex_rp(hex_s).ok_or_else(|| format!("无效的颜色十六进制 '{}'", hex_s))?;
         let mut img = RgbaImage::new(target_px, target_px);
         for p in img.pixels_mut() {
             *p = Rgba(rgba);
@@ -1387,8 +1578,13 @@ fn parse_texture_source_to_rgba(
 fn encode_rgba_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let enc = PngEncoder::new(&mut out);
-    enc.write_image(img.as_raw(), img.width(), img.height(), ColorType::Rgba8.into())
-        .map_err(|e| format!("PNG 编码失败: {}", e))?;
+    enc.write_image(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        ColorType::Rgba8.into(),
+    )
+    .map_err(|e| format!("PNG 编码失败: {}", e))?;
     Ok(out)
 }
 
@@ -1430,7 +1626,10 @@ pub fn paint_ai_resource_pack_zip(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| format!("Ouranix AI 自绘方块材质包 · {}", pack_display));
 
-    let raw_res = args.get("resolution").and_then(|v| v.as_u64()).unwrap_or(16) as u32;
+    let raw_res = args
+        .get("resolution")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(16) as u32;
     let resolution: u32 = if raw_res >= 48 {
         64
     } else if raw_res >= 24 {
@@ -1438,47 +1637,52 @@ pub fn paint_ai_resource_pack_zip(
     } else {
         16
     };
-    let replace_pack = args.get("replace_pack").and_then(|v| v.as_bool()).unwrap_or(false);
+    let replace_pack = args
+        .get("replace_pack")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
 
     // Load existing zip files if merging incrementally into the same resource pack!
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut merged_existing_pack = false;
     if !replace_pack
         && let Some(ex_bytes) = existing_zip
-            && let Ok(mut zf) = ZipArchive::new(Cursor::new(ex_bytes)) {
-                let mut zip_total_bytes: u64 = 0;
-                for i in 0..zf.len() {
-                    if let Ok(mut f) = zf.by_index(i) {
-                        if f.is_dir() {
-                            continue;
-                        }
-                        let name = f.name().replace('\\', "/");
-                        if name.starts_with("__MACOSX/") || name.contains("..") {
-                            continue;
-                        }
-                        if let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
-                            &mut f,
-                            16 * 1024 * 1024,
-                            &mut zip_total_bytes,
-                            crate::io_guard::MAX_ZIP_TOTAL_BYTES,
-                        ) {
-                            files.insert(name, buf);
-                        }
-                    }
+        && let Ok(mut zf) = ZipArchive::new(Cursor::new(ex_bytes))
+    {
+        let mut zip_total_bytes: u64 = 0;
+        for i in 0..zf.len() {
+            if let Ok(mut f) = zf.by_index(i) {
+                if f.is_dir() {
+                    continue;
                 }
-                if !files.is_empty() {
-                    merged_existing_pack = true;
+                let name = f.name().replace('\\', "/");
+                if name.starts_with("__MACOSX/") || name.contains("..") {
+                    continue;
+                }
+                if let Ok(buf) = crate::io_guard::read_zip_entry_bounded(
+                    &mut f,
+                    16 * 1024 * 1024,
+                    &mut zip_total_bytes,
+                    crate::io_guard::MAX_ZIP_TOTAL_BYTES,
+                ) {
+                    files.insert(name, buf);
                 }
             }
+        }
+        if !files.is_empty() {
+            merged_existing_pack = true;
+        }
+    }
 
     // Parse optional top-level shared palette
     let mut root_palette: HashMap<char, [u8; 4]> = HashMap::new();
     if let Some(pobj) = args.get("palette").and_then(|v| v.as_object()) {
         for (k, v) in pobj {
             if let (Some(ch), Some(vs)) = (k.chars().next(), v.as_str())
-                && let Some(rgba) = parse_rgba_hex_rp(vs) {
-                    root_palette.insert(ch, rgba);
-                }
+                && let Some(rgba) = parse_rgba_hex_rp(vs)
+            {
+                root_palette.insert(ch, rgba);
+            }
         }
     }
 
@@ -1524,9 +1728,10 @@ pub fn paint_ai_resource_pack_zip(
         if let Some(pobj) = entry.get("palette").and_then(|v| v.as_object()) {
             for (k, v) in pobj {
                 if let (Some(ch), Some(vs)) = (k.chars().next(), v.as_str())
-                    && let Some(rgba) = parse_rgba_hex_rp(vs) {
-                        pal.insert(ch, rgba);
-                    }
+                    && let Some(rgba) = parse_rgba_hex_rp(vs)
+                {
+                    pal.insert(ch, rgba);
+                }
             }
         }
 
@@ -1564,13 +1769,22 @@ pub fn paint_ai_resource_pack_zip(
         let mut sample_img: Option<RgbaImage> = None;
 
         // Case 1: Animated vertical sprite strip (`frames: [...]` + `.png.mcmeta`)
-        if let Some(frames_arr) = entry.get("frames").and_then(|v| v.as_array()).filter(|a| !a.is_empty()) {
+        if let Some(frames_arr) = entry
+            .get("frames")
+            .and_then(|v| v.as_array())
+            .filter(|a| !a.is_empty())
+        {
             let mut decoded_frames: Vec<RgbaImage> = Vec::with_capacity(frames_arr.len());
             for (fi, fv) in frames_arr.iter().enumerate() {
                 let (mut fim, is_grid) = parse_texture_source_to_rgba(fv, &pal, resolution)?;
                 let si = shading_intensity(is_grid);
                 if si > 0.0 {
-                    apply_tileable_block_craft_shading(&mut fim, &material, si, &format!("{}:f{}", raw_block, fi));
+                    apply_tileable_block_craft_shading(
+                        &mut fim,
+                        &material,
+                        si,
+                        &format!("{}:f{}", raw_block, fi),
+                    );
                 }
                 decoded_frames.push(fim);
             }
@@ -1587,8 +1801,15 @@ pub fn paint_ai_resource_pack_zip(
                 }
             }
             let png_bytes = encode_rgba_png(&strip)?;
-            let frametime = entry.get("frametime").and_then(|v| v.as_u64()).unwrap_or(4).clamp(1, 200);
-            let interpolate = entry.get("interpolate").and_then(|v| v.as_bool()).unwrap_or(false);
+            let frametime = entry
+                .get("frametime")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(4)
+                .clamp(1, 200);
+            let interpolate = entry
+                .get("interpolate")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let mcmeta = json!({
                 "animation": {
                     "frametime": frametime,
@@ -1605,7 +1826,10 @@ pub fn paint_ai_resource_pack_zip(
                 target_stems.push(bot_stem.clone());
             }
             for st in target_stems {
-                files.insert(format!("assets/minecraft/textures/block/{}.png", st), png_bytes.clone());
+                files.insert(
+                    format!("assets/minecraft/textures/block/{}.png", st),
+                    png_bytes.clone(),
+                );
                 files.insert(
                     format!("assets/minecraft/textures/block/{}.png.mcmeta", st),
                     mcmeta_bytes.clone(),
@@ -1619,7 +1843,12 @@ pub fn paint_ai_resource_pack_zip(
                 let (mut im, is_grid) = parse_texture_source_to_rgba(fv, &pal, resolution)?;
                 let si = shading_intensity(is_grid);
                 if si > 0.0 {
-                    apply_tileable_block_craft_shading(&mut im, &material, si, &format!("{}:{}", raw_block, salt));
+                    apply_tileable_block_craft_shading(
+                        &mut im,
+                        &material,
+                        si,
+                        &format!("{}:{}", raw_block, salt),
+                    );
                 }
                 Ok(im)
             };
@@ -1647,15 +1876,24 @@ pub fn paint_ai_resource_pack_zip(
                 stem_imgs.insert(bot_stem.clone(), decode_face(bot_v, "bottom")?);
             }
             if stem_imgs.is_empty() {
-                return Err(format!("方块 '{}' 的 `faces` 中未提供 top/side/bottom/front/all 贴图", raw_block));
+                return Err(format!(
+                    "方块 '{}' 的 `faces` 中未提供 top/side/bottom/front/all 贴图",
+                    raw_block
+                ));
             }
             for (st, im) in stem_imgs {
                 if sample_img.is_none() || st == side_stem {
                     sample_img = Some(im.clone());
                 }
                 let png_bytes = encode_rgba_png(&im)?;
-                files.insert(format!("assets/minecraft/textures/block/{}.png", st), png_bytes);
-                files.remove(&format!("assets/minecraft/textures/block/{}.png.mcmeta", st));
+                files.insert(
+                    format!("assets/minecraft/textures/block/{}.png", st),
+                    png_bytes,
+                );
+                files.remove(&format!(
+                    "assets/minecraft/textures/block/{}.png.mcmeta",
+                    st
+                ));
                 stems_written.push(st);
             }
         } else {
@@ -1679,8 +1917,14 @@ pub fn paint_ai_resource_pack_zip(
                 target_stems.push(bot_stem.clone());
             }
             for st in target_stems {
-                files.insert(format!("assets/minecraft/textures/block/{}.png", st), png_bytes.clone());
-                files.remove(&format!("assets/minecraft/textures/block/{}.png.mcmeta", st));
+                files.insert(
+                    format!("assets/minecraft/textures/block/{}.png", st),
+                    png_bytes.clone(),
+                );
+                files.remove(&format!(
+                    "assets/minecraft/textures/block/{}.png.mcmeta",
+                    st
+                ));
                 stems_written.push(st);
             }
         }
@@ -1690,9 +1934,10 @@ pub fn paint_ai_resource_pack_zip(
             .map(|im| avg_opaque_rgb(im.as_raw()))
             .unwrap_or([160, 160, 160]);
         if let Some(im) = sample_img
-            && icon_samples.len() < 4 {
-                icon_samples.push(im);
-            }
+            && icon_samples.len() < 4
+        {
+            icon_samples.push(im);
+        }
 
         painted_blocks.push(PaintBlockResult {
             block: raw_block.to_string(),
@@ -1720,7 +1965,11 @@ pub fn paint_ai_resource_pack_zip(
     );
 
     // Optional explicit `pack_icon_base64`, OR crisp 64×64 2×2 mosaic `pack.png` from painted textures!
-    if let Some(ib64) = args.get("pack_icon_base64").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+    if let Some(ib64) = args
+        .get("pack_icon_base64")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+    {
         let clean = ib64.trim().split(',').next_back().unwrap_or(ib64.trim());
         if let Ok(raw) = base64::engine::general_purpose::STANDARD.decode(clean) {
             files.insert("pack.png".to_string(), raw);
@@ -1755,7 +2004,8 @@ pub fn paint_ai_resource_pack_zip(
     let mut zbuf = Cursor::new(Vec::new());
     {
         let mut zw = ZipWriter::new(&mut zbuf);
-        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let opts =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for (path, data) in &files {
             zw.start_file(path, opts)
                 .map_err(|e| format!("写入资源包条目 {} 失败: {}", path, e))?;
@@ -1793,7 +2043,8 @@ mod tests {
         }
         let mut buf = Vec::new();
         let enc = PngEncoder::new(&mut buf);
-        enc.write_image(img.as_raw(), w, h, ColorType::Rgba8.into()).unwrap();
+        enc.write_image(img.as_raw(), w, h, ColorType::Rgba8.into())
+            .unwrap();
         buf
     }
 
@@ -1805,17 +2056,42 @@ mod tests {
             let mut zw = zip::ZipWriter::new(&mut zbuf);
             let opts = SimpleFileOptions::default();
             zw.start_file("FaithfulDemo32x/pack.mcmeta", opts).unwrap();
-            zw.write_all(r#"{"pack":{"pack_format":46,"description":"§6Faithful 32x Test Pack"}}"#.as_bytes()).unwrap();
+            zw.write_all(
+                r#"{"pack":{"pack_format":46,"description":"§6Faithful 32x Test Pack"}}"#
+                    .as_bytes(),
+            )
+            .unwrap();
             zw.start_file("FaithfulDemo32x/pack.png", opts).unwrap();
-            zw.write_all(&make_solid_png(32, 32, [40, 120, 220, 255])).unwrap();
-            zw.start_file("FaithfulDemo32x/assets/minecraft/textures/colormap/grass.png", opts).unwrap();
-            zw.write_all(&make_solid_png(64, 64, [210, 140, 50, 255])).unwrap(); // autumn amber grass!
-            zw.start_file("FaithfulDemo32x/assets/minecraft/textures/block/stone_bricks.png", opts).unwrap();
-            zw.write_all(&make_solid_png(32, 32, [200, 60, 40, 255])).unwrap(); // terracotta-red stone bricks!
-            zw.start_file("FaithfulDemo32x/assets/minecraft/textures/block/grass_block_top.png", opts).unwrap();
-            zw.write_all(&make_solid_png(32, 32, [220, 220, 220, 255])).unwrap(); // grayscale -> tinted by colormap!
-            zw.start_file("FaithfulDemo32x/assets/minecraft/textures/block/water_still.png", opts).unwrap();
-            zw.write_all(&make_solid_png(32, 64, [30, 190, 220, 200])).unwrap(); // animated strip 32x64!
+            zw.write_all(&make_solid_png(32, 32, [40, 120, 220, 255]))
+                .unwrap();
+            zw.start_file(
+                "FaithfulDemo32x/assets/minecraft/textures/colormap/grass.png",
+                opts,
+            )
+            .unwrap();
+            zw.write_all(&make_solid_png(64, 64, [210, 140, 50, 255]))
+                .unwrap(); // autumn amber grass!
+            zw.start_file(
+                "FaithfulDemo32x/assets/minecraft/textures/block/stone_bricks.png",
+                opts,
+            )
+            .unwrap();
+            zw.write_all(&make_solid_png(32, 32, [200, 60, 40, 255]))
+                .unwrap(); // terracotta-red stone bricks!
+            zw.start_file(
+                "FaithfulDemo32x/assets/minecraft/textures/block/grass_block_top.png",
+                opts,
+            )
+            .unwrap();
+            zw.write_all(&make_solid_png(32, 32, [220, 220, 220, 255]))
+                .unwrap(); // grayscale -> tinted by colormap!
+            zw.start_file(
+                "FaithfulDemo32x/assets/minecraft/textures/block/water_still.png",
+                opts,
+            )
+            .unwrap();
+            zw.write_all(&make_solid_png(32, 64, [30, 190, 220, 200]))
+                .unwrap(); // animated strip 32x64!
             zw.finish().unwrap();
         }
         let zip_bytes = zbuf.into_inner();
@@ -1829,7 +2105,9 @@ mod tests {
         assert_eq!(reg.tile_px, 16);
         assert_eq!(reg.atlas_px, 512);
 
-        let info = reg.apply_resource_pack_bytes(&zip_bytes, "FaithfulDemo32x.zip").unwrap();
+        let info = reg
+            .apply_resource_pack_bytes(&zip_bytes, "FaithfulDemo32x.zip")
+            .unwrap();
         assert_eq!(info.tile_px, 32);
         assert_eq!(info.description, "Faithful 32x Test Pack");
         assert!(info.has_grass_colormap);
@@ -1846,7 +2124,11 @@ mod tests {
         let sb_id = w.palette.get_or_insert("stone_bricks");
         let sb_vis = &w.palette.id_to_vis[sb_id as usize];
         let sample = w.palette.sample_tile(sb_vis.side_tile, 0.5, 0.5);
-        assert!(sample[0] > 185 && sample[1] < 75 && sample[2] < 55, "Expected overridden red stone_bricks, got {:?}", sample);
+        assert!(
+            sample[0] > 185 && sample[1] < 75 && sample[2] < 55,
+            "Expected overridden red stone_bricks, got {:?}",
+            sample
+        );
 
         // Restore vanilla -> cleanly returns to 16px!
         let cleared = reg.activate_saved_resource_pack("").unwrap();
@@ -1923,26 +2205,56 @@ mod tests {
             "color": "#b8242c"
         });
         let (info2, rep2, _) = reg.paint_ai_resource_pack(&batch2, "1.21.11").unwrap();
-        assert!(rep2.merged_existing_pack, "second paint call must merge into existing pack zip");
-        assert!(rep2.total_pack_textures >= 5, "must keep stone_bricks + oak_log + oak_log_top + sea_lantern + red_terracotta");
+        assert!(
+            rep2.merged_existing_pack,
+            "second paint call must merge into existing pack zip"
+        );
+        assert!(
+            rep2.total_pack_textures >= 5,
+            "must keep stone_bricks + oak_log + oak_log_top + sea_lantern + red_terracotta"
+        );
         assert!(info2.replaced_tiles >= 5);
 
         // Verify World::palette samples exact painted colors on BOTH base blocks AND derived stairs!
         let mut w = crate::world::World::new(&assets);
         w.palette.sync_from_mods(&reg);
         let sb_stairs = w.palette.get_or_insert("stone_brick_stairs[facing=north]");
-        let sb_rgb = w.palette.sample_tile(w.palette.vis(sb_stairs).side_tile, 0.5, 0.5);
-        assert!(sb_rgb[1] > 120 && sb_rgb[0] < 70, "stone_brick_stairs must inherit AI-painted jade stone_bricks, got {:?}", sb_rgb);
+        let sb_rgb = w
+            .palette
+            .sample_tile(w.palette.vis(sb_stairs).side_tile, 0.5, 0.5);
+        assert!(
+            sb_rgb[1] > 120 && sb_rgb[0] < 70,
+            "stone_brick_stairs must inherit AI-painted jade stone_bricks, got {:?}",
+            sb_rgb
+        );
 
         let log_id = w.palette.get_or_insert("oak_log");
-        let log_top = w.palette.sample_tile(w.palette.vis(log_id).top_tile, 0.5, 0.5);
-        let log_side = w.palette.sample_tile(w.palette.vis(log_id).side_tile, 0.5, 0.5);
-        assert!(log_top[0] > 200 && log_top[1] > 160, "oak_log top must be golden wood, got {:?}", log_top);
-        assert!(log_side[0] > 130 && log_side[1] < 50, "oak_log side must be vermilion pillar, got {:?}", log_side);
+        let log_top = w
+            .palette
+            .sample_tile(w.palette.vis(log_id).top_tile, 0.5, 0.5);
+        let log_side = w
+            .palette
+            .sample_tile(w.palette.vis(log_id).side_tile, 0.5, 0.5);
+        assert!(
+            log_top[0] > 200 && log_top[1] > 160,
+            "oak_log top must be golden wood, got {:?}",
+            log_top
+        );
+        assert!(
+            log_side[0] > 130 && log_side[1] < 50,
+            "oak_log side must be vermilion pillar, got {:?}",
+            log_side
+        );
 
         let rt_id = w.palette.get_or_insert("red_terracotta");
-        let rt_rgb = w.palette.sample_tile(w.palette.vis(rt_id).side_tile, 0.5, 0.5);
-        assert!(rt_rgb[0] > 165 && rt_rgb[1] < 60, "red_terracotta must be newly merged crimson, got {:?}", rt_rgb);
+        let rt_rgb = w
+            .palette
+            .sample_tile(w.palette.vis(rt_id).side_tile, 0.5, 0.5);
+        assert!(
+            rt_rgb[0] > 165 && rt_rgb[1] < 60,
+            "red_terracotta must be newly merged crimson, got {:?}",
+            rt_rgb
+        );
 
         // Clean restore to vanilla 16x
         assert!(reg.activate_saved_resource_pack("").unwrap().is_none());
@@ -1990,15 +2302,37 @@ mod tests {
         let mut zbuf = Cursor::new(Vec::new());
         {
             let mut zw = ZipWriter::new(&mut zbuf);
-            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            let opts =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
             for (path, rgba) in [
-                ("assets/minecraft/textures/block/dark_oak_door_top.png", [255, 220, 0, 255]),
-                ("assets/minecraft/textures/block/dark_oak_planks.png", [72, 46, 22, 255]),
-                ("assets/minecraft/textures/block/oak_door_top.png", [255, 0, 255, 255]),
-                ("assets/minecraft/textures/block/oak_planks.png", [164, 132, 80, 255]),
-                ("assets/minecraft/textures/block/dark_oak_trapdoor.png", [30, 180, 60, 255]),
-                ("assets/minecraft/textures/block/black_stained_glass_pane_top.png", [255, 0, 0, 255]),
-                ("assets/minecraft/textures/block/black_stained_glass.png", [25, 25, 30, 180]),
+                (
+                    "assets/minecraft/textures/block/dark_oak_door_top.png",
+                    [255, 220, 0, 255],
+                ),
+                (
+                    "assets/minecraft/textures/block/dark_oak_planks.png",
+                    [72, 46, 22, 255],
+                ),
+                (
+                    "assets/minecraft/textures/block/oak_door_top.png",
+                    [255, 0, 255, 255],
+                ),
+                (
+                    "assets/minecraft/textures/block/oak_planks.png",
+                    [164, 132, 80, 255],
+                ),
+                (
+                    "assets/minecraft/textures/block/dark_oak_trapdoor.png",
+                    [30, 180, 60, 255],
+                ),
+                (
+                    "assets/minecraft/textures/block/black_stained_glass_pane_top.png",
+                    [255, 0, 0, 255],
+                ),
+                (
+                    "assets/minecraft/textures/block/black_stained_glass.png",
+                    [25, 25, 30, 180],
+                ),
             ] {
                 zw.start_file(path, opts).unwrap();
                 zw.write_all(&make_solid_png(rgba)).unwrap();
@@ -2021,7 +2355,10 @@ mod tests {
 
         assert_eq!(&ov.tile_overrides[&dark_oak_tile][0..4], &[72, 46, 22, 255]);
         assert_eq!(&ov.tile_overrides[&oak_tile][0..4], &[164, 132, 80, 255]);
-        assert_eq!(&ov.tile_overrides[&trapdoor_tile][0..4], &[30, 180, 60, 255]);
+        assert_eq!(
+            &ov.tile_overrides[&trapdoor_tile][0..4],
+            &[30, 180, 60, 255]
+        );
         assert_eq!(&ov.tile_overrides[&glass_tile][0..4], &[25, 25, 30, 180]);
 
         // Case 2: Partial resource pack containing ONLY `dark_oak_door_top.png` (no `dark_oak_planks.png`)
@@ -2029,9 +2366,13 @@ mod tests {
         let mut zbuf2 = Cursor::new(Vec::new());
         {
             let mut zw = ZipWriter::new(&mut zbuf2);
-            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-            zw.start_file("assets/minecraft/textures/block/dark_oak_door_top.png", opts)
-                .unwrap();
+            let opts =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            zw.start_file(
+                "assets/minecraft/textures/block/dark_oak_door_top.png",
+                opts,
+            )
+            .unwrap();
             zw.write_all(&make_solid_png([255, 220, 0, 255])).unwrap();
             zw.start_file("assets/minecraft/textures/block/stone.png", opts)
                 .unwrap();

@@ -2669,17 +2669,26 @@ mod tests {
             zw.finish().unwrap();
         }
 
+        let base_missing = reg.atlas_diagnostics().missing_texture_count;
         let rep = reg
             .import_jar_bytes(&cursor.into_inner(), "steamyuu-1.0.0.jar")
             .unwrap();
         assert_eq!(rep.blocks_added, 11);
 
-        // Unprefixed vanilla texture `"block/red_concrete"` MUST resolve cleanly (0 missing textures!)
+        // Unprefixed vanilla texture `"block/red_concrete"` MUST resolve cleanly (0 NEW missing textures added over clean-room base!)
         let diag = reg.atlas_diagnostics();
         assert_eq!(
-            diag.missing_texture_count, 0,
-            "Expected 0 missing textures: {:?}",
-            diag
+            diag.missing_texture_count, base_missing,
+            "Mod import should add 0 missing textures over base_missing={}: {:?}",
+            base_missing, diag
+        );
+        assert!(
+            !diag
+                .missing_textures
+                .iter()
+                .any(|t| t.contains("steamyuu") || t.contains("red_concrete")),
+            "Unexpected mod or unprefixed vanilla missing texture: {:?}",
+            diag.missing_textures
         );
 
         // Shape refinement MUST classify chairs/columns/pipes/girders away from full_cube!

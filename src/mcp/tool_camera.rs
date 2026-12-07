@@ -18,7 +18,12 @@ pub(super) async fn handle_capture_camera(
             let width = args.get("width").and_then(|v| v.as_u64()).unwrap_or(960) as u32;
             let height = args.get("height").and_then(|v| v.as_u64()).unwrap_or(540) as u32;
             let user_max_dist = args.get("max_dist").and_then(|v| v.as_f64()).map(|v| v as f32);
-            let time_of_day = args.get("time_of_day").and_then(|v| v.as_str()).unwrap_or("day");
+            let req_quality_top = args.get("quality").and_then(|v| v.as_str()).unwrap_or("standard");
+            let time_of_day = args
+                .get("time_of_day")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(if req_quality_top.eq_ignore_ascii_case("cinematic") { "sunset" } else { "day" });
             let clip_y = args.get("clip_y").and_then(|v| v.as_i64()).map(|v| v as i32);
             let label = args.get("label").and_then(|v| v.as_str()).unwrap_or("capture");
             let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or("");

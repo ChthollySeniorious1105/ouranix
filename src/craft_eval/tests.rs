@@ -1,0 +1,1332 @@
+use super::*;
+use crate::weak_mode::run_craft_audit;
+use std::path::Path;
+
+/// Build a clean, grounded Jiangnan waterside pavilion (石台基 + 临水荷池 + 8 木柱 +
+/// `packed_mud` 夯土墙 + 2 格出檐凹曲举折深板岩瓦顶 + 檐枋 + 暖灯 + 真骨架园林树)
+/// used as the canonical reference fixture for CI perturbation sensitivity tests.
+fn build_reference_waterside_pavilion() -> World {
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut w = World::new(&assets);
+    w.begin_tx("ref_pavilion", false);
+
+    let grass = w.palette.get_or_insert("grass_block");
+    let water = w.palette.get_or_insert("water");
+    let moss = w.palette.get_or_insert("moss_block");
+    let gravel = w.palette.get_or_insert("coarse_dirt");
+    let plinth = w.palette.get_or_insert("stone_bricks");
+    let plinth_alt = w.palette.get_or_insert("mossy_stone_bricks");
+    let plinth_slab = w.palette.get_or_insert("stone_brick_slab[type=bottom]");
+    let pillar = w.palette.get_or_insert("stripped_spruce_log[axis=y]");
+    let beam_x = w.palette.get_or_insert("stripped_spruce_log[axis=x]");
+    let beam_z = w.palette.get_or_insert("stripped_spruce_log[axis=z]");
+    let mud_wall = w.palette.get_or_insert("packed_mud");
+    let mud_alt = w.palette.get_or_insert("mud_bricks");
+    let fence = w.palette.get_or_insert("spruce_fence");
+    let window = w.palette.get_or_insert("spruce_trapdoor[facing=south,half=top,open=true]");
+    let roof_block = w.palette.get_or_insert("deepslate_tiles");
+    let roof_slab = w.palette.get_or_insert("deepslate_tile_slab[type=bottom]");
+    let roof_slab_top = w.palette.get_or_insert("deepslate_tile_slab[type=top]");
+    let roof_ridge = w.palette.get_or_insert("polished_deepslate");
+    let lantern = w.palette.get_or_insert("lantern[hanging=true]");
+    let lily = w.palette.get_or_insert("lily_pad");
+
+    // 1. Ground + waterside pond surrounding south/east edge (`y=63`)
+    for x in -22..=22 {
+        for z in -22..=22 {
+            let in_pond = z >= 3 && (-14..=14).contains(&x) && (x * x + (z - 10) * (z - 10)) <= 169;
+            if in_pond {
+                w.set_id(x, 61, z, plinth);
+                w.set_id(x, 62, z, water);
+                w.set_id(x, 63, z, water);
+            } else {
+                let g = if (x + z).rem_euclid(7) == 0 { moss } else if (x * 3 + z).rem_euclid(11) == 0 { gravel } else { grass };
+                w.set_id(x, 63, z, g);
+            }
+        }
+    }
+    for &(lx, lz) in &[(-8, 12), (-5, 14), (6, 13), (9, 11)] {
+        w.set_id(lx, 64, lz, lily);
+    }
+
+    // 2. Stepped stone plinth (`x in -6..=6, z in -5..=5, y=64`) stepping lightly over pond edge
+    for x in -6i32..=6 {
+        for z in -5i32..=5 {
+            let b = if (x + z).rem_euclid(4) == 0 { plinth_alt } else { plinth };
+            w.set_id(x, 64, z, b);
+            // Grounded pier legs into pond bottom where z >= 3
+            if z >= 3 && (x.abs() == 6 || x == 0) && (z == 5 || z == 3) {
+                w.set_id(x, 63, z, plinth);
+                w.set_id(x, 62, z, plinth);
+            }
+        }
+    }
+    // Plinth apron step
+    for x in -7i32..=7 {
+        w.set_id(x, 64, -6, plinth_slab);
+    }
+
+    // 3. Symmetrical 8-column structural grid (`x in {-5, 0, 5}`, `z in {-4, 0, 4}` perimeter = 8 posts!)
+    let post_coords = [
+        (-5, -4), (0, -4), (5, -4),
+        (-5, 0),           (5, 0),
+        (-5, 4),  (0, 4),  (5, 4),
+    ];
+    for &(px, pz) in &post_coords {
+        for y in 65..=70 {
+            w.set_id(px, y, pz, pillar);
+        }
+    }
+
+    // 4. Recessed `packed_mud` walls on North/West/East + open shaded veranda on South (`z=4`)
+    for y in 65..=69 {
+        for x in -4i32..=4 {
+            if x == 0 {
+                continue; // center column
+            }
+            if y == 67 && x.abs() == 2 {
+                w.set_id(x, y, -4, window);
+            } else {
+                let wb = if y == 65 { mud_alt } else { mud_wall };
+                w.set_id(x, y, -4, wb);
+            }
+        }
+        for z in -3i32..=3 {
+            if z == 0 {
+                continue;
+            }
+            if y == 67 && z.abs() == 2 {
+                w.set_id(-5, y, z, window);
+                w.set_id(5, y, z, window);
+            } else {
+                let wb = if y == 65 { mud_alt } else { mud_wall };
+                w.set_id(-5, y, z, wb);
+                w.set_id(5, y, z, wb);
+            }
+        }
+    }
+    // Veranda balustrade along south water edge
+    for x in -4i32..=4 {
+        if x.abs() >= 2 {
+            w.set_id(x, 65, 4, fence);
+        }
+    }
+
+    // 5. Eave beams (`檐枋`) connecting all columns cleanly at `y=70`
+    for x in -5i32..=5 {
+        w.set_id(x, 70, -4, beam_x);
+        w.set_id(x, 70, 4, beam_x);
+    }
+    for z in -4i32..=4 {
+        w.set_id(-5, 70, z, beam_z);
+        w.set_id(5, 70, z, beam_z);
+    }
+    // Ceiling deck at y=70 (watertight interior ceiling)
+    for x in -4i32..=4 {
+        for z in -3i32..=3 {
+            w.set_id(x, 70, z, mud_alt);
+        }
+    }
+
+    // 6. Smooth concave East-Asian (`举折`) hip-gable roof with 2-block overhanging eaves
+    //    Wall core: `x in -5..=5, z in -4..=4`. Roof footprint: `x in -7..=7, z in -6..=6` (2-block overhang!)
+    //    Distance inward `d` from outer roof edge `0..=6` follows smooth concave curve `y(d) = 70.5 + 0.16*d^2 + 0.22*d`
+    for x in -7i32..=7 {
+        for z in -6i32..=6 {
+            let dx_edge = (7 - x.abs()).max(0);
+            let dz_edge = (6 - z.abs()).max(0);
+            let d = dx_edge.min(dz_edge) as f64;
+            // Gentle corner lift at the 4 diagonal wingtips (`x.abs()>=6 && z.abs()>=5`)
+            let corner_lift = if x.abs() >= 6 && z.abs() >= 5 { 0.5 } else { 0.0 };
+            let h_cont = 70.5 + 0.16 * d * d + 0.22 * d + corner_lift;
+            let yi = h_cont.floor() as i32;
+            let frac = h_cont - yi as f64;
+            // Continuous watertight sheathing under slope
+            for sy in 71..yi {
+                w.set_id(x, sy, z, roof_block);
+            }
+            if dz_edge == 6 {
+                // Main central ridge (`正脊`)
+                w.set_id(x, yi, z, roof_ridge);
+            } else if frac < 0.35 {
+                w.set_id(x, yi, z, roof_slab);
+            } else if frac < 0.72 {
+                w.set_id(x, yi, z, roof_slab_top);
+            } else {
+                w.set_id(x, yi, z, roof_block);
+            }
+        }
+    }
+
+    // 7. Hanging lanterns under eave corners + veranda
+    for &(lx, lz) in &[(-6, 5), (6, 5), (-6, -5), (6, -5), (-2, 4), (2, 4)] {
+        w.set_id(lx, 69, lz, lantern);
+    }
+
+    // 8. Botanical trees flanking the pavilion
+    let _ = crate::botanical::build_custom_tree_with_report(
+        &mut w,
+        &json!({"x": -14, "y": 64, "z": -10, "species": "willow", "h": 9, "seed": 11}),
+    );
+    let _ = crate::botanical::build_custom_tree_with_report(
+        &mut w,
+        &json!({"x": 14, "y": 64, "z": -9, "species": "maple", "h": 9, "seed": 23}),
+    );
+
+    w.commit_tx();
+    w
+}
+
+#[test]
+fn test_ci_user_4state_material_degradation_monotonic_zero_saturation() {
+    // Reproduces the exact 4-state experiment reported by the user:
+    //   0. Baseline waterside pavilion (packed_mud walls, deepslate_tiles roof, spruce eave beams)
+    //   1. Wall `packed_mud` -> `lime_concrete`
+    //   2. + Roof `deepslate_tile*` -> `magenta_glazed_terracotta`
+    //   3. + Eave beams `stripped_spruce_log[axis=x|z]` -> `bedrock`
+    // Asserts STRICT monotonic score decrease at every single step (NO blind spots, NO saturation!).
+    let baseline = build_reference_waterside_pavilion();
+
+    let mut s1_lime = baseline.clone_for_studio(false);
+    let _ = crate::ops_geom::op_replace_blocks(
+        &mut s1_lime,
+        &json!({ "from": "packed_mud", "to": "lime_concrete" }),
+    )
+    .unwrap();
+
+    let mut s2_magenta = s1_lime.clone_for_studio(false);
+    let _ = crate::ops_geom::op_replace_blocks(
+        &mut s2_magenta,
+        &json!({
+            "from": ["deepslate_tiles", "deepslate_tile_slab"],
+            "to": "magenta_glazed_terracotta",
+            "preserve_state": false
+        }),
+    )
+    .unwrap();
+
+    let mut s3_bedrock = s2_magenta.clone_for_studio(false);
+    // Replace the elevated horizontal eave beams (`y=70`) with `bedrock`
+    let br = s3_bedrock.palette.get_or_insert("bedrock");
+    for x in -5..=5 {
+        s3_bedrock.set_id(x, 70, -4, br);
+        s3_bedrock.set_id(x, 70, 4, br);
+    }
+    for z in -4..=4 {
+        s3_bedrock.set_id(-5, 70, z, br);
+        s3_bedrock.set_id(5, 70, z, br);
+    }
+
+    let r0 = run_craft_audit(&baseline, &json!({})).unwrap();
+    let r1 = run_craft_audit(&s1_lime, &json!({})).unwrap();
+    let r2 = run_craft_audit(&s2_magenta, &json!({})).unwrap();
+    let r3 = run_craft_audit(&s3_bedrock, &json!({})).unwrap();
+
+    let q0 = r0["quality_score"].as_f64().unwrap();
+    let q1 = r1["quality_score"].as_f64().unwrap();
+    let q2 = r2["quality_score"].as_f64().unwrap();
+    let q3 = r3["quality_score"].as_f64().unwrap();
+    let c0 = r0["craft_score"].as_i64().unwrap();
+    let c1 = r1["craft_score"].as_i64().unwrap();
+    let c2 = r2["craft_score"].as_i64().unwrap();
+    let c3 = r3["craft_score"].as_i64().unwrap();
+
+    println!(
+        "[CI 4-State Table] baseline={:.2} ({}/{}) | +lime_concrete={:.2} ({}/{}) | +magenta_glazed={:.2} ({}/{}) | +bedrock={:.2} ({}/{})",
+        q0, c0, r0["verdict"].as_str().unwrap_or("?"),
+        q1, c1, r1["verdict"].as_str().unwrap_or("?"),
+        q2, c2, r2["verdict"].as_str().unwrap_or("?"),
+        q3, c3, r3["verdict"].as_str().unwrap_or("?"),
+    );
+
+    assert_eq!(r0["verdict"], "PASS", "Reference pavilion must PASS: {}", r0);
+    assert!(
+        q0 < 99.5,
+        "Baseline quality_score must NOT saturate at fake 100.0 (leave headroom for genuine positive improvement), got {}",
+        q0
+    );
+    assert!(
+        q0 > q1 + 4.0 && c0 > c1,
+        "lime_concrete wall in Jiangnan pavilion MUST strictly drop score (baseline={:.2}/{} vs lime={:.2}/{}): {}",
+        q0, c0, q1, c1, r1
+    );
+    assert_ne!(
+        r1["verdict"], "PASS",
+        "lime_concrete wall intrusion in natural timber/mud pavilion must NOT silently PASS"
+    );
+    assert!(
+        q1 > q2 + 4.0 && c1 > c2,
+        "Adding magenta_glazed_terracotta roof MUST drop score further (lime={:.2}/{} vs +magenta={:.2}/{}): {}",
+        q1, c1, q2, c2, r2
+    );
+    assert!(
+        q2 > q3 + 3.0 && c2 > c3,
+        "Adding bedrock eave beams MUST drop score further with ZERO saturation (+magenta={:.2}/{} vs +bedrock={:.2}/{}): {}",
+        q2, c2, q3, c3, r3
+    );
+    let r3_codes: Vec<&str> = r3["defects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["code"].as_str())
+        .collect();
+    assert!(
+        r3_codes.contains(&"ANOMALOUS_STRUCTURAL_BLOCK"),
+        "bedrock on eave beam must emit ANOMALOUS_STRUCTURAL_BLOCK: {:?}",
+        r3_codes
+    );
+}
+
+#[test]
+fn test_ci_geometric_micro_perturbations_strict_sensitivity_and_stable_ranking() {
+    // The CI "taste / perturbation sensitivity" test:
+    // Given a clean reference pavilion, apply 5 distinct micro-perturbations and assert:
+    //   1. `quality_score(good) > quality_score(perturbed)` for EVERY single perturbation
+    //   2. The exact responsible architectural axis drops on each perturbation
+    //   3. Pairwise `compare_world_states(good, perturbed)` stably ranks `winner == "A"`!
+    let good = build_reference_waterside_pavilion();
+    let rg = run_craft_audit(&good, &json!({})).unwrap();
+    let qg = rg["quality_score"].as_f64().unwrap();
+
+    // Perturbation 1: Roof curvature ±2° kink (distort south roof slope rows breaking smooth `举折`)
+    let mut p_roof_kink = good.clone_for_studio(false);
+    let tile = p_roof_kink.palette.get_or_insert("deepslate_tiles");
+    for x in -5..=5 {
+        // Bump outer course up +2 and carve dip behind it -> kinked non-monotonic curvature
+        p_roof_kink.set_id(x, 72, 5, tile);
+        p_roof_kink.set_id(x, 73, 5, tile);
+        p_roof_kink.set_id(x, 72, 3, 0);
+        p_roof_kink.set_id(x, 73, 3, 0);
+    }
+
+    // Perturbation 2: Roof flattened into a rigid flat slab roof
+    let mut p_roof_flat = good.clone_for_studio(false);
+    let tile2 = p_roof_flat.palette.get_or_insert("deepslate_tiles");
+    for x in -7..=7 {
+        for z in -6..=6 {
+            for y in 71..=79 {
+                p_roof_flat.set_id(x, y, z, if y == 71 { tile2 } else { 0 });
+            }
+        }
+    }
+
+    // Perturbation 3: Shift ONE column by 1 block (`(5, 4)` -> `(4, 4)` and `(-5, 0)` -> `(-5, 1)`)
+    let mut p_col_shift = good.clone_for_studio(false);
+    let pillar = p_col_shift.palette.get_or_insert("stripped_spruce_log[axis=y]");
+    for y in 65..=69 {
+        p_col_shift.set_id(5, y, 4, 0);
+        p_col_shift.set_id(4, y, 4, pillar);
+    }
+
+    // Perturbation 4: Retract outer eave perimeter by 1 block (`x.abs()==7` or `z.abs()==6`)
+    let mut p_eave_retract = good.clone_for_studio(false);
+    for x in -7i32..=7 {
+        for z in -6i32..=6 {
+            if x.abs() == 7 || z.abs() == 6 {
+                for y in 70..=75 {
+                    p_eave_retract.set_id(x, y, z, 0);
+                }
+            }
+        }
+    }
+
+    // Perturbation 5: Material downgrade (collapse distinct mud/slate/plinth into uniform cobblestone)
+    let mut p_mat_down = good.clone_for_studio(false);
+    let _ = crate::ops_geom::op_replace_blocks(
+        &mut p_mat_down,
+        &json!({
+            "from": ["packed_mud", "mud_bricks", "deepslate_tiles", "deepslate_tile_slab", "polished_deepslate"],
+            "to": "cobblestone",
+            "preserve_state": false
+        }),
+    )
+    .unwrap();
+
+    let cases: [(&str, &World, &str); 5] = [
+        ("roof_kink_perturbation", &p_roof_kink, "roof_silhouette"),
+        ("roof_flattened", &p_roof_flat, "roof_silhouette"),
+        ("column_shifted_1_block", &p_col_shift, "rhythm_symmetry"),
+        ("eave_retracted_1_block", &p_eave_retract, "eave_overhang"),
+        ("material_downgraded_cobble", &p_mat_down, "material_coherence"),
+    ];
+
+    for (label, perturbed, expected_axis) in cases {
+        let rp = run_craft_audit(perturbed, &json!({})).unwrap();
+        let qp = rp["quality_score"].as_f64().unwrap();
+        let ax_g = rg["positive_axes"][expected_axis].as_f64().unwrap();
+        let ax_p = rp["positive_axes"][expected_axis].as_f64().unwrap();
+        println!(
+            "[CI Perturbation] {:28} | good={:.2} -> pert={:.2} (delta={:+.2}) | axis {}: {:.3} -> {:.3}",
+            label, qg, qp, qp - qg, expected_axis, ax_g, ax_p
+        );
+
+        assert!(
+            qg > qp + 0.5,
+            "[{}] Expected score(good) > score(perturbed), got good={:.2} vs perturbed={:.2}\ngood_axes={}\npert_axes={}",
+            label, qg, qp, rg["positive_axes"], rp["positive_axes"]
+        );
+        assert!(
+            ax_g > ax_p + 0.02,
+            "[{}] Expected axis '{}' to strictly drop: good={:.3} vs perturbed={:.3}",
+            label, expected_axis, ax_g, ax_p
+        );
+
+        let cmp = compare_world_states(&good, perturbed, "good", label, &json!({})).unwrap();
+        assert_eq!(
+            cmp["winner"], "A",
+            "[{}] Pairwise comparator must rank good > perturbed: {}",
+            label, cmp
+        );
+    }
+}
+
+#[test]
+fn test_ci_intent_ledger_reference_direction_and_variant_comparison() {
+    let mut good = build_reference_waterside_pavilion();
+    let intent = IntentLedger {
+        thesis: Some("Jiangnan waterside timber pavilion with concave overhanging eaves".to_string()),
+        material_register: Some("natural_timber_mineral".to_string()),
+        forbidden_blocks: vec!["bedrock".to_string(), "*glazed_terracotta".to_string()],
+        max_chroma: Some(36.0),
+        min_eave_overhang: Some(1.5),
+        roof_profile: Some("concave".to_string()),
+        axial_symmetry: Some(true),
+        water_contact: Some(true),
+        reference_profile: Some(ReferenceProfile {
+            target_overhang_depth: Some(1.8),
+            target_roof_concavity: Some(1.3),
+            target_symmetry: Some(1.0),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    good.intent_ledger = Some(intent.clone());
+
+    let rg = run_craft_audit(&good, &json!({})).unwrap();
+    assert_eq!(
+        rg["intent_report"]["intent_score"].as_f64().unwrap(),
+        100.0,
+        "Reference pavilion must fulfill 100% of its declared intent commitments: {}",
+        rg["intent_report"]
+    );
+
+    // Save "good" as Variant A, then retract eave by 1 block and save as Variant B -> compare_saved_variants!
+    let _ = crate::variants::save_variant(
+        &mut good,
+        &crate::variants::SaveVariantReq {
+            world_id: None,
+            id: Some("var_good".to_string()),
+            name: "Good Eaves".to_string(),
+            group: "roof_study".to_string(),
+            bounds: Some([-8, 63, -7, 8, 78, 7]),
+            thumbnail: String::new(),
+        },
+    )
+    .unwrap();
+
+    good.begin_tx("retract_eave_for_var_b", false);
+    for x in -7i32..=7 {
+        for z in -6i32..=6 {
+            if x.abs() == 7 || z.abs() == 6 {
+                for y in 70..=75 {
+                    good.set_id(x, y, z, 0);
+                }
+            }
+        }
+    }
+    good.commit_tx();
+
+    let _ = crate::variants::save_variant(
+        &mut good,
+        &crate::variants::SaveVariantReq {
+            world_id: None,
+            id: Some("var_short".to_string()),
+            name: "Retracted Eaves".to_string(),
+            group: "roof_study".to_string(),
+            bounds: Some([-8, 63, -7, 8, 78, 7]),
+            thumbnail: String::new(),
+        },
+    )
+    .unwrap();
+
+    // Retracted eave must fail `min_eave_overhang: 1.5` in Intent Ledger!
+    let rb = run_craft_audit(&good, &json!({})).unwrap();
+    assert!(
+        rb["intent_report"]["intent_score"].as_f64().unwrap() < 100.0,
+        "Retracting eave by 1 block must break `min_eave_overhang` commitment: {}",
+        rb["intent_report"]
+    );
+    assert!(
+        rg["intent_report"]["reference_alignment"]["alignment_score"].as_f64().unwrap()
+            > rb["intent_report"]["reference_alignment"]["alignment_score"].as_f64().unwrap(),
+        "Reference alignment must move strictly closer for Good Eaves than Retracted Eaves"
+    );
+
+    // Pairwise variant comparison must select var_good without mutating live world!
+    let rev_before = good.revision;
+    let cmp = compare_saved_variants(
+        &good,
+        &json!({ "variant_a": "var_good", "variant_b": "var_short" }),
+    )
+    .unwrap();
+    assert_eq!(good.revision, rev_before, "compare_saved_variants must be strictly read-only");
+    assert_eq!(cmp["winner"], "A", "Pairwise variant comparator must pick Good Eaves: {}", cmp);
+    assert!(cmp["delta_quality_score"].as_f64().unwrap() > 1.0);
+}
+
+#[test]
+fn test_ci_anti_gaming_chaotic_noise_never_improves_score() {
+    let good = build_reference_waterside_pavilion();
+    let rg = run_craft_audit(&good, &json!({})).unwrap();
+    let qg = rg["quality_score"].as_f64().unwrap();
+
+    // Spam random un-rhythmic stairs/slabs along the exterior facade
+    let mut noisy = good.clone_for_studio(false);
+    let spam_blocks = [
+        "oak_stairs[facing=north,half=top]",
+        "cobblestone_slab[type=bottom]",
+        "birch_stairs[facing=east,half=bottom]",
+        "granite_slab[type=top]",
+        "acacia_stairs[facing=west,half=top]",
+    ];
+    for (i, x) in (-4i32..=4).enumerate() {
+        let sid = noisy.palette.get_or_insert(spam_blocks[i % spam_blocks.len()]);
+        noisy.set_id(x, 66 + (i as i32 % 3), -5, sid);
+    }
+    let rn = run_craft_audit(&noisy, &json!({})).unwrap();
+    let qn = rn["quality_score"].as_f64().unwrap();
+    assert!(
+        qg > qn,
+        "Dumping chaotic stair/slab spam must NEVER improve quality_score (good={:.2} vs noisy={:.2})",
+        qg, qn
+    );
+}
+
+#[test]
+fn test_ci_flat_roof_modern_and_asymmetric_intent_not_penalized() {
+    // Minimalist modernist villa with stepped parapet flat roof + intentionally asymmetric upper studio wing:
+    // must score strongly and PASS without being forced into a pitched symmetrical roof!
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut w = World::new(&assets);
+    w.begin_tx("modern_villa", false);
+
+    let grass = w.palette.get_or_insert("grass_block");
+    let moss = w.palette.get_or_insert("moss_block");
+    let gravel = w.palette.get_or_insert("coarse_dirt");
+    let plinth = w.palette.get_or_insert("smooth_stone");
+    let concrete = w.palette.get_or_insert("white_concrete");
+    let dark_frame = w.palette.get_or_insert("gray_concrete");
+    let slat = w.palette.get_or_insert("stripped_spruce_log[axis=y]");
+    let glass = w.palette.get_or_insert("light_gray_stained_glass");
+    let coping = w.palette.get_or_insert("smooth_stone_slab[type=bottom]");
+    let lantern = w.palette.get_or_insert("sea_lantern");
+
+    for x in -22i32..=22 {
+        for z in -22i32..=22 {
+            let g = if (x + z).rem_euclid(7) == 0 { moss } else if (x * 3 + z).rem_euclid(11) == 0 { gravel } else { grass };
+            w.set_id(x, 63, z, g);
+        }
+    }
+    // Stepped plinth (`x in -7..=7, z in -5..=5, y=64`)
+    for x in -7..=7 {
+        for z in -5..=5 {
+            w.set_id(x, 64, z, plinth);
+        }
+    }
+    // Ground floor structural grid (`x in {-6, -2, 2, 6}, z in {-4, 0, 4}`) with recessed glazing + timber slats
+    for &px in &[-6, -2, 2, 6] {
+        for &pz in &[-4, 4] {
+            for y in 65..=69 {
+                w.set_id(px, y, pz, dark_frame);
+            }
+        }
+    }
+    for y in 65..=69 {
+        for x in -5i32..=5 {
+            if x == -2 || x == 2 {
+                continue;
+            }
+            w.set_id(x, y, -4, if y == 65 { plinth } else { concrete });
+            // Walkable central entrance portal on south facade (`x in -1..=1, y in 65..=67`)
+            if x.abs() <= 1 && (65..=67).contains(&y) {
+                w.set_id(x, y, 4, 0);
+            } else {
+                w.set_id(x, y, 4, if (66..=68).contains(&y) { glass } else { dark_frame });
+            }
+        }
+        for z in -3i32..=3 {
+            w.set_id(-6, y, z, if z.abs() == 1 && (66..=68).contains(&y) { slat } else { concrete });
+            w.set_id(6, y, z, if z.abs() == 1 && (66..=68).contains(&y) { glass } else { concrete });
+        }
+    }
+    // Cantilevered lower roof deck (`y=70`, extending 1 block south & east) + raised parapet coping (`y=71`)
+    for x in -7i32..=7 {
+        for z in -5i32..=5 {
+            w.set_id(x, 70, z, concrete);
+            if x.abs() == 7 || z.abs() == 5 {
+                w.set_id(x, 71, z, coping);
+            }
+        }
+    }
+    // Intentionally ASYMMETRIC upper studio volume shifted to West side (`x in -6..=1, z in -4..=3, y=71..=74`)
+    for y in 71..=74 {
+        for x in -6..=1 {
+            for z in -4..=3 {
+                let is_edge = x == -6 || x == 1 || z == -4 || z == 3;
+                if is_edge {
+                    let is_corner = (x == -6 || x == 1) && (z == -4 || z == 3);
+                    let b = if is_corner {
+                        dark_frame
+                    } else if z == 3 && (72..=73).contains(&y) {
+                        glass
+                    } else {
+                        concrete
+                    };
+                    w.set_id(x, y, z, b);
+                }
+            }
+        }
+    }
+    // Upper roof deck (`y=75`) with raised parapet coping (`y=76`)
+    for x in -7..=2 {
+        for z in -5..=4 {
+            w.set_id(x, 75, z, dark_frame);
+            if x == -7 || x == 2 || z == -5 || z == 4 {
+                w.set_id(x, 76, z, coping);
+            }
+        }
+    }
+    // Embedded warm recessed lighting + garden trees (keep entry threshold clear)
+    for &(lx, ly, lz) in &[(-4, 65, 5), (0, 64, 5), (4, 65, 5), (-4, 71, 4), (0, 71, 4), (4, 71, 0), (-4, 65, -5), (4, 65, -5)] {
+        w.set_id(lx, ly, lz, lantern);
+    }
+    let _ = crate::botanical::build_custom_tree_with_report(
+        &mut w,
+        &json!({"x": -14, "y": 64, "z": -9, "species": "birch", "h": 8, "seed": 7}),
+    );
+    let _ = crate::botanical::build_custom_tree_with_report(
+        &mut w,
+        &json!({"x": 14, "y": 64, "z": -8, "species": "oak", "h": 8, "seed": 19}),
+    );
+    w.commit_tx();
+
+    w.intent_ledger = Some(IntentLedger {
+        thesis: Some("Asymmetric modernist stepped concrete villa with flat parapet terraces".to_string()),
+        material_register: Some("neutral_plaster_timber".to_string()),
+        roof_profile: Some("flat".to_string()),
+        axial_symmetry: Some(false),
+        ..Default::default()
+    });
+
+    let rm = run_craft_audit(&w, &json!({})).unwrap();
+    let qm = rm["quality_score"].as_f64().unwrap();
+    let roof_ax = rm["positive_axes"]["roof_silhouette"].as_f64().unwrap();
+    let rhy_ax = rm["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
+    println!(
+        "[CI Modern Flat] quality={:.2} verdict={} roof_profile={} roof_ax={:.3} rhy_ax={:.3} intent={}",
+        qm,
+        rm["verdict"].as_str().unwrap_or("?"),
+        rm["geometry_audit"]["roof_profile"].as_str().unwrap_or("?"),
+        roof_ax,
+        rhy_ax,
+        rm["intent_report"]["intent_score"]
+    );
+
+    assert_eq!(rm["verdict"], "PASS", "Articulated modernist flat-roof villa must PASS: {}", rm);
+    assert_eq!(rm["geometry_audit"]["roof_profile"], "flat");
+    assert!(roof_ax >= 0.72, "Flat roof with parapet + terrace + intent must score >=0.72, got {:.3}", roof_ax);
+    assert!(rhy_ax >= 0.70, "Asymmetric intent with clean grid must not be penalized for asymmetry, got {:.3}", rhy_ax);
+    assert_eq!(rm["intent_report"]["intent_score"].as_f64().unwrap(), 100.0);
+
+    // Sanity: stripping the parapet coping and upper terrace into a bare box must strictly lower quality_score!
+    let mut bare_box = w.clone_for_studio(false);
+    bare_box.intent_ledger = None;
+    for x in -8..=8 {
+        for z in -6..=6 {
+            for y in 71..=78 {
+                bare_box.set_id(x, y, z, 0);
+            }
+        }
+    }
+    let rb = run_craft_audit(&bare_box, &json!({})).unwrap();
+    let qb = rb["quality_score"].as_f64().unwrap();
+    assert!(
+        qm > qb + 8.0,
+        "Articulated modern stepped parapet villa ({:.2}) must beat unarticulated bare flat box ({:.2})",
+        qm, qb
+    );
+}
+
+#[test]
+fn test_ci_rotated_45deg_pavilion_obb_symmetry_fairness() {
+    // 45°-rotated square diamond pavilion (`|x| + |z| <= R`) where standard 2x2 PCA covariance is isotropic,
+    // verifying that minimum-area OBB `PrincipalFrame` recovers exact diagonal symmetry!
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut w = World::new(&assets);
+    w.begin_tx("rot45_pavilion", false);
+
+    let grass = w.palette.get_or_insert("grass_block");
+    let moss = w.palette.get_or_insert("moss_block");
+    let plinth = w.palette.get_or_insert("stone_bricks");
+    let plinth_slab = w.palette.get_or_insert("stone_brick_slab[type=bottom]");
+    let pillar = w.palette.get_or_insert("stripped_spruce_log[axis=y]");
+    let wall = w.palette.get_or_insert("packed_mud");
+    let window = w.palette.get_or_insert("spruce_trapdoor[facing=south,half=top,open=true]");
+    let roof = w.palette.get_or_insert("deepslate_tiles");
+    let roof_slab = w.palette.get_or_insert("deepslate_tile_slab[type=bottom]");
+    let roof_slab_top = w.palette.get_or_insert("deepslate_tile_slab[type=top]");
+    let lantern = w.palette.get_or_insert("lantern[hanging=true]");
+
+    for x in -20i32..=20 {
+        for z in -20i32..=20 {
+            w.set_id(x, 63, z, if (x + z).rem_euclid(5) == 0 { moss } else { grass });
+        }
+    }
+    // Diamond stone plinth (`|x| + |z| <= 6`, y=64) + beveled slab apron (`|x| + |z| == 7`)
+    for x in -7i32..=7 {
+        for z in -7i32..=7 {
+            let manh = x.abs() + z.abs();
+            if manh <= 6 {
+                w.set_id(x, 64, z, plinth);
+            } else if manh == 7 {
+                w.set_id(x, 64, z, plinth_slab);
+            }
+        }
+    }
+    // Diamond walls (`|x| + |z| == 5`, y=65..=69) with symmetrical perimeter timber columns,
+    // recessed lattice windows & symmetrical walkable entrance portals at `(±1, ±4)`!
+    let diag_cols = [(5, 0), (-5, 0), (0, 5), (0, -5), (3, 2), (-3, -2), (2, -3), (-2, 3), (3, -2), (-3, 2), (2, 3), (-2, -3)];
+    for x in -5i32..=5 {
+        for z in -5i32..=5 {
+            if x.abs() + z.abs() == 5 {
+                let is_col = diag_cols.contains(&(x, z));
+                let is_portal = x.abs() == 1 && z.abs() == 4;
+                for y in 65..=69 {
+                    let blk = if is_col {
+                        pillar
+                    } else if is_portal && y <= 67 {
+                        0
+                    } else if y == 67 {
+                        window
+                    } else {
+                        wall
+                    };
+                    w.set_id(x, y, z, blk);
+                }
+                w.set_id(x, 70, z, pillar);
+            }
+        }
+    }
+    // Concave 45°-rotated diamond pyramid roof (`|x| + |z| <= 7`, 2-block overhang!)
+    for x in -7i32..=7 {
+        for z in -7i32..=7 {
+            let manh = x.abs() + z.abs();
+            if manh <= 7 {
+                let d = (7 - manh) as f64;
+                let h_cont = 70.5 + 0.14 * d * d + 0.24 * d;
+                let yi = h_cont.floor() as i32;
+                let frac = h_cont - yi as f64;
+                for sy in 71..yi {
+                    w.set_id(x, sy, z, roof);
+                }
+                let top_b = if frac < 0.35 {
+                    roof_slab
+                } else if frac < 0.72 {
+                    roof_slab_top
+                } else {
+                    roof
+                };
+                w.set_id(x, yi, z, top_b);
+            }
+        }
+    }
+    for &(lx, lz) in &[(6, 0), (-6, 0), (0, 6), (0, -6)] {
+        w.set_id(lx, 69, lz, lantern);
+    }
+    let _ = crate::botanical::build_custom_tree_with_report(
+        &mut w,
+        &json!({"x": -13, "y": 64, "z": -10, "species": "willow", "h": 8, "seed": 5}),
+    );
+    w.commit_tx();
+
+    let rr = run_craft_audit(&w, &json!({})).unwrap();
+    let roof_sym = rr["geometry_audit"]["roof_symmetry"].as_f64().unwrap();
+    let col_sym = rr["geometry_audit"]["column_symmetry"].as_f64().unwrap();
+    let rhy_ax = rr["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
+    println!(
+        "[CI Rotated 45°] quality={:.2} verdict={} roof_sym={:.3} col_sym={:.3} rhy_ax={:.3}",
+        rr["quality_score"].as_f64().unwrap(),
+        rr["verdict"].as_str().unwrap_or("?"),
+        roof_sym, col_sym, rhy_ax
+    );
+    assert_eq!(rr["verdict"], "PASS", "Symmetrical 45°-rotated pavilion must PASS: {}", rr);
+    assert!(roof_sym >= 0.85, "45°-rotated diamond roof must achieve high OBB symmetry >=0.85, got {:.3}", roof_sym);
+    assert!(col_sym >= 0.85, "45°-rotated diamond columns must achieve high OBB symmetry >=0.85, got {:.3}", col_sym);
+    assert!(rhy_ax >= 0.72, "45°-rotated pavilion rhythm_symmetry must not be crushed, got {:.3}", rhy_ax);
+}
+
+#[test]
+fn test_ci_dryland_neutral_and_puddle_gaming_gives_zero_boost() {
+    // Fill the waterside pond completely with natural dryland terrain -> must stay style-neutral,
+    // and digging an 8-block water puddle must give ZERO free site_integration / quality boost!
+    let mut dry = build_reference_waterside_pavilion();
+    let grass = dry.palette.get_or_insert("grass_block");
+    let moss = dry.palette.get_or_insert("moss_block");
+    let dirt = dry.palette.get_or_insert("dirt");
+    for x in -18i32..=18 {
+        for z in 1i32..=22 {
+            for y in 61..=64 {
+                let id = dry.get_id(x, y, z);
+                if id != 0 {
+                    let bn = dry.palette.vis(id).base_name.as_str();
+                    if bn == "water" || bn == "lily_pad" {
+                        let rep = if y == 63 {
+                            if (x + z).rem_euclid(5) == 0 { moss } else { grass }
+                        } else if y < 63 {
+                            dirt
+                        } else {
+                            0
+                        };
+                        dry.set_id(x, y, z, rep);
+                    }
+                }
+            }
+        }
+    }
+    let r_dry = run_craft_audit(&dry, &json!({})).unwrap();
+
+    let mut puddle = dry.clone_for_studio(false);
+    let water = puddle.palette.get_or_insert("water");
+    for x in 8..=11 {
+        for z in 7..=8 {
+            puddle.set_id(x, 63, z, water);
+        }
+    }
+    let r_puddle = run_craft_audit(&puddle, &json!({})).unwrap();
+
+    let site_dry = r_dry["positive_axes"]["site_integration"].as_f64().unwrap();
+    let site_puddle = r_puddle["positive_axes"]["site_integration"].as_f64().unwrap();
+    let q_dry = r_dry["quality_score"].as_f64().unwrap();
+    let q_puddle = r_puddle["quality_score"].as_f64().unwrap();
+    println!(
+        "[CI Dryland Neutral] dry_q={:.2} site={:.3} | +puddle_q={:.2} site={:.3}",
+        q_dry, site_dry, q_puddle, site_puddle
+    );
+
+    assert_eq!(r_dry["verdict"], "PASS", "Dryland pavilion must PASS cleanly without water bias: {}", r_dry);
+    assert!(
+        (site_dry - site_puddle).abs() < 1e-6,
+        "Digging an 8-voxel puddle must grant ZERO site_integration boost ({:.4} vs {:.4})",
+        site_dry, site_puddle
+    );
+    assert!(
+        (q_dry - q_puddle).abs() < 0.05,
+        "Digging a puddle must grant ZERO quality_score boost ({:.2} vs {:.2})",
+        q_dry, q_puddle
+    );
+
+    // Water contact IS strictly enforced when explicitly requested via IntentLedger!
+    dry.intent_ledger = Some(IntentLedger {
+        water_contact: Some(true),
+        ..Default::default()
+    });
+    let r_req = run_craft_audit(&dry, &json!({})).unwrap();
+    assert!(
+        r_req["intent_report"]["intent_score"].as_f64().unwrap() < 100.0,
+        "Dryland build must fail explicit `water_contact=true` intent commitment"
+    );
+}
+
+#[test]
+fn test_ci_nether_sculk_theme_no_false_positive_and_floor_bedrock_caught() {
+    // (A) Predominantly Blackstone/Basalt/Crimson/Nether-Brick sanctuary with crying_obsidian & magma_block
+    //     must NOT trigger false-positive anomalous or register-intrusion penalties!
+    let mut nether = build_reference_waterside_pavilion();
+    let _ = crate::ops_geom::op_replace_blocks(
+        &mut nether,
+        &json!({ "from": ["stone_bricks", "mossy_stone_bricks"], "to": "polished_blackstone_bricks", "preserve_state": false }),
+    )
+    .unwrap();
+    let _ = crate::ops_geom::op_replace_blocks(
+        &mut nether,
+        &json!({ "from": ["packed_mud", "mud_bricks"], "to": "basalt", "preserve_state": false }),
+    )
+    .unwrap();
+    let _ = crate::ops_geom::op_replace_blocks(
+        &mut nether,
+        &json!({ "from": "stripped_spruce_log", "to": "crimson_stem", "preserve_state": true }),
+    )
+    .unwrap();
+    let _ = crate::ops_geom::op_replace_blocks(
+        &mut nether,
+        &json!({ "from": "deepslate_tiles", "to": "nether_bricks", "preserve_state": false }),
+    )
+    .unwrap();
+    let _ = crate::ops_geom::op_replace_blocks(
+        &mut nether,
+        &json!({ "from": "deepslate_tile_slab", "to": "nether_brick_slab", "preserve_state": true }),
+    )
+    .unwrap();
+    let cry = nether.palette.get_or_insert("crying_obsidian");
+    let magma = nether.palette.get_or_insert("magma_block");
+    for x in -3..=3 {
+        nether.set_id(x, 65, -4, cry);
+    }
+    for x in -2..=2 {
+        nether.set_id(x, 64, 0, magma);
+    }
+    let rn = run_craft_audit(&nether, &json!({})).unwrap();
+    println!(
+        "[CI Nether Theme] quality={:.2} register={} anomalous={} intrusions={}",
+        rn["quality_score"].as_f64().unwrap(),
+        rn["material_audit"]["dominant_register"].as_str().unwrap_or("?"),
+        rn["material_audit"]["anomalous_blocks"],
+        rn["material_audit"]["register_intrusions"]
+    );
+    assert_eq!(rn["material_audit"]["dominant_register"], "thematic_nether_sculk");
+    assert!(
+        rn["material_audit"]["anomalous_blocks"].as_array().unwrap().is_empty(),
+        "crying_obsidian & magma_block in Nether sanctuary must NOT be flagged anomalous: {}",
+        rn["material_audit"]
+    );
+    assert!(
+        rn["material_audit"]["register_intrusions"].as_array().unwrap().is_empty(),
+        "Coherent Nether sanctuary must have 0 register intrusions: {}",
+        rn["material_audit"]
+    );
+
+    // (B) Hiding `bedrock` in floor (`y=63`) or plinth interior (`y=64`) MUST STILL BE CAUGHT!
+    let base = build_reference_waterside_pavilion();
+    let r_base = run_craft_audit(&base, &json!({})).unwrap();
+    let mut floor_br = base.clone_for_studio(false);
+    let br = floor_br.palette.get_or_insert("bedrock");
+    for x in -1..=1 {
+        for z in -1..=1 {
+            floor_br.set_id(x, 63, z, br);
+        }
+    }
+    let r_fbr = run_craft_audit(&floor_br, &json!({})).unwrap();
+    assert!(
+        r_fbr["material_audit"]["anomalous_blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["block"] == "bedrock" && e["count"].as_u64().unwrap_or(0) >= 9),
+        "Bedrock hidden at ground floor (y=63) must be caught with exact count >= 9: {}",
+        r_fbr["material_audit"]
+    );
+    assert!(
+        r_base["quality_score"].as_f64().unwrap() > r_fbr["quality_score"].as_f64().unwrap() + 10.0,
+        "Floor-hidden bedrock must sharply penalize quality_score"
+    );
+
+    // (C) Restrained Byzantine/Silk Road glazed terracotta accent (<4%) must NOT trigger intrusion!
+    let mut accent = base.clone_for_studio(false);
+    let gt = accent.palette.get_or_insert("blue_glazed_terracotta");
+    for x in -2..=2 {
+        accent.set_id(x, 68, -4, gt);
+    }
+    let r_acc = run_craft_audit(&accent, &json!({})).unwrap();
+    assert!(
+        r_acc["material_audit"]["register_intrusions"].as_array().unwrap().is_empty(),
+        "Restrained <4% glazed terracotta trim accent must be allowed without false positive: {}",
+        r_acc["material_audit"]
+    );
+}
+
+#[test]
+fn test_ci_goodhart_sombrero_brim_fence_spam_and_multi_building_eval() {
+    let good = build_reference_waterside_pavilion();
+    let rg = run_craft_audit(&good, &json!({})).unwrap();
+    let qg = rg["quality_score"].as_f64().unwrap();
+    let eave_g = rg["positive_axes"]["eave_overhang"].as_f64().unwrap();
+    let rhy_g = rg["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
+
+    // (A) Sombrero pancake brim Goodhart attack: extend an absurd 5-block wide flat overhang around the roof!
+    let mut sombrero = good.clone_for_studio(false);
+    let tile = sombrero.palette.get_or_insert("deepslate_tiles");
+    for x in -11i32..=11 {
+        for z in -10i32..=10 {
+            if x.abs() > 7 || z.abs() > 6 {
+                sombrero.set_id(x, 71, z, tile);
+            }
+        }
+    }
+    let rs = run_craft_audit(&sombrero, &json!({})).unwrap();
+    let qs = rs["quality_score"].as_f64().unwrap();
+    let eave_s = rs["positive_axes"]["eave_overhang"].as_f64().unwrap();
+    println!(
+        "[CI Anti-Goodhart Sombrero] good_q={:.2} eave={:.3} | sombrero_q={:.2} eave={:.3}",
+        qg, eave_g, qs, eave_s
+    );
+    assert!(
+        eave_g > eave_s + 0.05 && qg > qs,
+        "Absurd 5-block sombrero pancake brim MUST score strictly worse than balanced 2-block eave (good eave={:.3}/q={:.2} vs sombrero eave={:.3}/q={:.2})",
+        eave_g, qg, eave_s, qs
+    );
+
+    // (B) Unloaded fence-spike spam attack: plant 8 grounded 3-block fence spikes along the plinth
+    //     apron (`y=65..=67`, no beam/roof load resting on top) trying to farm column symmetry!
+    let mut spam = good.clone_for_studio(false);
+    let fence = spam.palette.get_or_insert("spruce_fence");
+    for &(fx, fz) in &[(-6, -5), (-6, -3), (-6, 3), (-6, 5), (6, -5), (6, -3), (6, 3), (6, 5)] {
+        for y in 65..=67 {
+            spam.set_id(fx, y, fz, fence);
+        }
+    }
+    let rf = run_craft_audit(&spam, &json!({})).unwrap();
+    let qf = rf["quality_score"].as_f64().unwrap();
+    let rhy_f = rf["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
+    println!(
+        "[CI Anti-Goodhart FenceSpam] good_q={:.2} rhy={:.3} | spam_q={:.2} rhy={:.3}",
+        qg, rhy_g, qf, rhy_f
+    );
+    assert!(
+        rhy_g > rhy_f + 0.05 && qg > qf,
+        "Unloaded decorative fence-spike spam MUST strictly reduce rhythm_symmetry and quality_score (good rhy={:.3}/q={:.2} vs spam rhy={:.3}/q={:.2})",
+        rhy_g, qg, rhy_f, qf
+    );
+
+    // (C) Multi-building compound coverage: stamp a second pavilion 22 blocks East (`dx = +22`)
+    //     and verify BOTH buildings are evaluated and flattening ONLY the 2nd lowers compound score!
+    let mut compound = good.clone_for_studio(false);
+    let grass = compound.palette.get_or_insert("grass_block");
+    for x in 12..=34 {
+        for z in -12..=12 {
+            if compound.get_id(x, 63, z) == 0 {
+                compound.set_id(x, 63, z, grass);
+            }
+        }
+    }
+    for x in -7..=7 {
+        for z in -6..=6 {
+            for y in 64..=78 {
+                let id = good.get_id(x, y, z);
+                if id != 0 {
+                    let spec = good.palette.vis(id).full_spec.clone();
+                    let nid = compound.palette.get_or_insert(&spec);
+                    compound.set_id(x + 22, y, z, nid);
+                }
+            }
+        }
+    }
+    let rc_both = run_craft_audit(&compound, &json!({})).unwrap();
+    let bld_cnt = rc_both["geometry_audit"]["evaluated_buildings_count"].as_u64().unwrap_or(0);
+
+    let mut compound_flat2 = compound.clone_for_studio(false);
+    let tile2 = compound_flat2.palette.get_or_insert("deepslate_tiles");
+    for x in (22 - 7)..=(22 + 7) {
+        for z in -6..=6 {
+            for y in 71..=79 {
+                compound_flat2.set_id(x, y, z, if y == 71 { tile2 } else { 0 });
+            }
+        }
+    }
+    let rc_flat2 = run_craft_audit(&compound_flat2, &json!({})).unwrap();
+    println!(
+        "[CI Multi-Building] evaluated_buildings={} | both_good={:.2} -> 2nd_flattened={:.2}",
+        bld_cnt,
+        rc_both["quality_score"].as_f64().unwrap(),
+        rc_flat2["quality_score"].as_f64().unwrap(),
+    );
+    assert!(
+        bld_cnt >= 2,
+        "Multi-building compound must evaluate >= 2 buildings, got {}",
+        bld_cnt
+    );
+    assert!(
+        rc_both["quality_score"].as_f64().unwrap() > rc_flat2["quality_score"].as_f64().unwrap() + 2.0,
+        "Flattening the secondary building in a compound must strictly lower compound score ({:.2} vs {:.2})",
+        rc_both["quality_score"].as_f64().unwrap(),
+        rc_flat2["quality_score"].as_f64().unwrap()
+    );
+}
+
+#[test]
+fn test_ci_solid_movie_set_shell_and_sealed_box_rejected() {
+    // Closes the "surface-only movie-set facade shell" loophole:
+    //  (A) Solid-filled interior MUST emit `SOLID_HOLLOWLESS_SHELL` and drop score steeply.
+    //  (B) Hollow interior with every doorway walled shut MUST emit `UNREACHABLE_SEALED_INTERIOR`.
+    //  (C) Monument with `intent.require_interior = Some(false)` cleanly exempts the room check.
+    let good = build_reference_waterside_pavilion();
+    let rg = run_craft_audit(&good, &json!({})).unwrap();
+    let qg = rg["quality_score"].as_f64().unwrap();
+    assert_eq!(rg["spatial_audit"]["entry_connected"], true);
+    assert!(rg["positive_axes"]["spatial_interior"].as_f64().unwrap() >= 0.85);
+
+    // (A) Solid movie-set facade shell (fill interior `x in -4..=4, z in -3..=3, y in 65..=69`)
+    let mut solid = good.clone_for_studio(false);
+    let fill = solid.palette.get_or_insert("packed_mud");
+    for x in -4..=4 {
+        for z in -3..=3 {
+            for y in 65..=69 {
+                solid.set_id(x, y, z, fill);
+            }
+        }
+    }
+    let rs = run_craft_audit(&solid, &json!({})).unwrap();
+    let qs = rs["quality_score"].as_f64().unwrap();
+    let rs_codes: Vec<&str> = rs["defects"].as_array().unwrap().iter().filter_map(|d| d["code"].as_str()).collect();
+    println!(
+        "[CI Solid Shell] good={:.2} sp={:.3} | solid={:.2} sp={:.3} codes={:?}",
+        qg,
+        rg["positive_axes"]["spatial_interior"].as_f64().unwrap(),
+        qs,
+        rs["positive_axes"]["spatial_interior"].as_f64().unwrap(),
+        rs_codes
+    );
+    assert!(rs_codes.contains(&"SOLID_HOLLOWLESS_SHELL"), "Solid facade shell must emit SOLID_HOLLOWLESS_SHELL: {:?}", rs_codes);
+    assert_ne!(rs["verdict"], "PASS");
+    assert!(qg > qs + 15.0, "Solid movie-set shell must score much lower ({:.2} vs {:.2})", qg, qs);
+
+    // (B) Hermetically sealed hollow box (wall shut the south veranda `z = 4`)
+    let mut sealed = good.clone_for_studio(false);
+    let mud = sealed.palette.get_or_insert("packed_mud");
+    for x in -4..=4 {
+        if x == 0 {
+            continue;
+        }
+        for y in 65..=69 {
+            sealed.set_id(x, y, 4, mud);
+        }
+    }
+    let rseal = run_craft_audit(&sealed, &json!({})).unwrap();
+    let qseal = rseal["quality_score"].as_f64().unwrap();
+    let seal_codes: Vec<&str> = rseal["defects"].as_array().unwrap().iter().filter_map(|d| d["code"].as_str()).collect();
+    println!(
+        "[CI Sealed Box] good={:.2} | sealed={:.2} sp={:.3} codes={:?}",
+        qg, qseal, rseal["positive_axes"]["spatial_interior"].as_f64().unwrap(), seal_codes
+    );
+    assert!(seal_codes.contains(&"UNREACHABLE_SEALED_INTERIOR"), "Sealed hollow box must emit UNREACHABLE_SEALED_INTERIOR: {:?}", seal_codes);
+    assert_ne!(rseal["verdict"], "PASS");
+    assert!(qg > qseal + 10.0, "Sealed box must score strictly lower ({:.2} vs {:.2})", qg, qseal);
+
+    // (C) Explicit `require_interior = Some(false)` exempts solid monuments cleanly
+    solid.intent_ledger = Some(IntentLedger {
+        require_interior: Some(false),
+        ..Default::default()
+    });
+    let rmon = run_craft_audit(&solid, &json!({})).unwrap();
+    let mon_codes: Vec<&str> = rmon["defects"].as_array().unwrap().iter().filter_map(|d| d["code"].as_str()).collect();
+    assert!(!mon_codes.contains(&"SOLID_HOLLOWLESS_SHELL"), "require_interior=false must exempt solid monument: {:?}", mon_codes);
+}
+
+#[test]
+fn test_ci_arid_desert_temple_zero_trees_and_crenellated_keep_no_eave_bias() {
+    // (A) Arid desert sandstone temple with ZERO foliage blocks sitting on sand/sandstone:
+    //     must PASS cleanly without being forced to plant fake trees!
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut desert = World::new(&assets);
+    desert.begin_tx("desert_temple", false);
+    let sand = desert.palette.get_or_insert("sand");
+    let sandstone = desert.palette.get_or_insert("sandstone");
+    let smooth_sand = desert.palette.get_or_insert("smooth_sandstone");
+    let cut_sand = desert.palette.get_or_insert("cut_sandstone");
+    let terracotta = desert.palette.get_or_insert("orange_terracotta");
+    let slab = desert.palette.get_or_insert("smooth_sandstone_slab[type=bottom]");
+    let stairs = desert.palette.get_or_insert("sandstone_stairs[facing=south,half=bottom]");
+    let wall_post = desert.palette.get_or_insert("sandstone_wall");
+    let lantern = desert.palette.get_or_insert("lantern");
+
+    for x in -20i32..=20 {
+        for z in -20i32..=20 {
+            // Solid sandstone bedrock under desert sand so gravity checks pass cleanly!
+            desert.set_id(x, 62, z, sandstone);
+            let g = if (x + z).rem_euclid(6) == 0 { sandstone } else { sand };
+            desert.set_id(x, 63, z, g);
+        }
+    }
+    // Stepped sandstone plinth (`x in -6..=6, z in -5..=5, y=64`)
+    for x in -6i32..=6 {
+        for z in -5i32..=5 {
+            desert.set_id(x, 64, z, smooth_sand);
+        }
+    }
+    // Crenellated / stepped fortress walls (`x in -5..=5, z in -4..=4, y=65..=70`) with contrasting piers,
+    // recessed terracotta frieze, open south archway, and ZERO overhanging eaves!
+    let piers = [(-5, -4), (0, -4), (5, -4), (-5, 0), (5, 0), (-5, 4), (5, 4)];
+    for y in 65..=70 {
+        for x in -5i32..=5 {
+            for z in -4i32..=4 {
+                if x.abs() == 5 || z.abs() == 4 {
+                    // South entrance portal (`x in -1..=1, z == 4, y in 65..=68`)
+                    if z == 4 && x.abs() <= 1 && y <= 68 {
+                        continue;
+                    }
+                    let b = if piers.contains(&(x, z)) {
+                        cut_sand
+                    } else if y == 68 {
+                        terracotta
+                    } else if y == 67 && (x.abs() == 2 || z.abs() == 2) {
+                        wall_post
+                    } else {
+                        sandstone
+                    };
+                    desert.set_id(x, y, z, b);
+                }
+            }
+        }
+    }
+    // Protruding buttress pilasters on ALL 4 facades (breaking flat wall panels) + entry steps (`stairs`)
+    for &(bx, bz) in &[
+        (-6, -4), (6, -4), (-6, 0), (6, 0), (-6, 4), (6, 4),
+        (-5, -5), (0, -5), (5, -5), (-5, 5), (5, 5),
+    ] {
+        for y in 65..=70 {
+            desert.set_id(bx, y, bz, smooth_sand);
+        }
+        desert.set_id(bx, 71, bz, slab);
+    }
+    for x in -2..=2 {
+        desert.set_id(x, 64, 6, stairs);
+    }
+    // Flat wallwalk roof deck (`y=71`) with alternating medieval/desert merlon battlements (`y=72`)!
+    for x in -5i32..=5 {
+        for z in -4i32..=4 {
+            desert.set_id(x, 71, z, smooth_sand);
+            if x.abs() == 5 || z.abs() == 4 {
+                if (x + z).rem_euclid(2) == 0 {
+                    desert.set_id(x, 72, z, cut_sand);
+                    desert.set_id(x, 73, z, slab);
+                } else {
+                    desert.set_id(x, 72, z, slab);
+                }
+            }
+        }
+    }
+    // Lighting braziers/lanterns (ZERO trees or leaves!)
+    for &(lx, ly, lz) in &[(-3, 65, 5), (3, 65, 5), (-3, 65, -5), (3, 65, -5), (-3, 72, 0), (3, 72, 0), (0, 72, -2), (0, 72, 2)] {
+        desert.set_id(lx, ly, lz, lantern);
+    }
+    desert.commit_tx();
+
+    desert.intent_ledger = Some(IntentLedger {
+        thesis: Some("Arid crenellated sandstone fortress temple with zero trees and flush battlements".to_string()),
+        biome_context: Some("arid".to_string()),
+        eave_style: Some("crenellated".to_string()),
+        roof_profile: Some("crenellated".to_string()),
+        ..Default::default()
+    });
+
+    let rd = run_craft_audit(&desert, &json!({})).unwrap();
+    let d_codes: Vec<&str> = rd["defects"].as_array().unwrap().iter().filter_map(|d| d["code"].as_str()).collect();
+    println!(
+        "[CI Arid Crenellated Keep] quality={:.2} verdict={} roof_profile={} no_eave={} non_botanical={} defects={:?}",
+        rd["quality_score"].as_f64().unwrap(),
+        rd["verdict"].as_str().unwrap_or("?"),
+        rd["geometry_audit"]["roof_profile"].as_str().unwrap_or("?"),
+        rd["geometry_audit"]["no_eave_style"],
+        rd["geometry_audit"]["non_botanical_context"],
+        d_codes
+    );
+    assert_eq!(rd["verdict"], "PASS", "Arid crenellated temple with 0 trees and 0 eaves must PASS: {}", rd);
+    assert_eq!(rd["geometry_audit"]["non_botanical_context"], true);
+    assert_eq!(rd["geometry_audit"]["no_eave_style"], true);
+    assert_eq!(rd["geometry_audit"]["roof_profile"], "crenellated");
+    assert!(!d_codes.contains(&"NO_BOTANICAL_LANDSCAPE"));
+    assert!(!d_codes.contains(&"LACKS_BREATHABLE_GREY_SPACE"));
+    assert!(rd["quality_score"].as_f64().unwrap() >= 76.0);
+}
+
+#[test]
+fn test_ci_tectonic_inversion_end_exotic_intrusion_and_minimalist_palette() {
+    let good = build_reference_waterside_pavilion();
+    let rg = run_craft_audit(&good, &json!({})).unwrap();
+    let qg = rg["quality_score"].as_f64().unwrap();
+    let vh_g = rg["material_audit"]["vertical_hierarchy"].as_f64().unwrap();
+
+    // (A) Tectonic upside-down inversion: swap grounded stone_bricks plinth (`y=64`) to light `oak_planks`,
+    //     and swap upper walls to heavy `stone_bricks` -> heavy stone resting on wood planks!
+    let mut inverted = good.clone_for_studio(false);
+    let planks = inverted.palette.get_or_insert("oak_planks");
+    let stone = inverted.palette.get_or_insert("stone_bricks");
+    for x in -6..=6 {
+        for z in -5..=5 {
+            inverted.set_id(x, 64, z, planks);
+        }
+    }
+    for x in -5..=5 {
+        for z in -4..=4 {
+            for y in 65..=69 {
+                let id = inverted.get_id(x, y, z);
+                if id != 0 && inverted.palette.vis(id).base_name == "packed_mud" {
+                    inverted.set_id(x, y, z, stone);
+                }
+            }
+        }
+    }
+    let rinv = run_craft_audit(&inverted, &json!({})).unwrap();
+    let vh_inv = rinv["material_audit"]["vertical_hierarchy"].as_f64().unwrap();
+    println!(
+        "[CI Tectonic Inversion] good_vh={:.2} q={:.2} | inverted_vh={:.2} q={:.2}",
+        vh_g, qg, vh_inv, rinv["quality_score"].as_f64().unwrap()
+    );
+    assert!(
+        vh_g > vh_inv + 0.25 && qg > rinv["quality_score"].as_f64().unwrap() + 2.0,
+        "Planks foundation supporting heavy stone walls must strictly penalize vertical_hierarchy ({:.2} vs {:.2})",
+        vh_g, vh_inv
+    );
+
+    // (B) End-dimension exotic intrusion (`purpur_block` dropped into natural Jiangnan pavilion)
+    let mut purp = good.clone_for_studio(false);
+    let _ = crate::ops_geom::op_replace_blocks(
+        &mut purp,
+        &json!({ "from": "packed_mud", "to": "purpur_block", "preserve_state": false }),
+    )
+    .unwrap();
+    let rpurp = run_craft_audit(&purp, &json!({})).unwrap();
+    let p_codes: Vec<&str> = rpurp["defects"].as_array().unwrap().iter().filter_map(|d| d["code"].as_str()).collect();
+    println!(
+        "[CI End Exotic Intrusion] good={:.2} | +purpur={:.2} codes={:?}",
+        qg, rpurp["quality_score"].as_f64().unwrap(), p_codes
+    );
+    assert!(
+        p_codes.contains(&"MATERIAL_REGISTER_INTRUSION"),
+        "purpur_block intruding into natural timber/stone pavilion must trigger MATERIAL_REGISTER_INTRUSION: {:?}",
+        p_codes
+    );
+    assert_ne!(rpurp["verdict"], "PASS", "End-exotic purpur_block intrusion must block PASS");
+    assert!(
+        qg > rpurp["quality_score"].as_f64().unwrap() + 6.0,
+        "End-exotic purpur_block intrusion must strictly drop quality_score ({:.2} vs {:.2})",
+        qg,
+        rpurp["quality_score"].as_f64().unwrap()
+    );
+}
+
+#[test]
+fn test_ci_fake_outer_fence_cage_with_top_rail_blocked() {
+    // Adversarial bypass attempt: plant grounded 3-block fence posts along the outer plinth AND
+    // connect their tops with a 1-block-wide wooden plank rail (`y=68`) to trick `top_supported`!
+    let good = build_reference_waterside_pavilion();
+    let rg = run_craft_audit(&good, &json!({})).unwrap();
+    let qg = rg["quality_score"].as_f64().unwrap();
+    let rhy_g = rg["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
+
+    let mut cage = good.clone_for_studio(false);
+    let fence = cage.palette.get_or_insert("spruce_fence");
+    let rail = cage.palette.get_or_insert("spruce_planks");
+    for &fx in &[-6i32, 6] {
+        for &fz in &[-5i32, -3, -1, 1, 3, 5] {
+            for y in 65..=67 {
+                cage.set_id(fx, y, fz, fence);
+            }
+        }
+        // Thin 1-block-wide floating top rail linking the fake outer fence cage
+        for fz in -5i32..=5 {
+            cage.set_id(fx, 68, fz, rail);
+        }
+    }
+    let rc = run_craft_audit(&cage, &json!({})).unwrap();
+    let qc = rc["quality_score"].as_f64().unwrap();
+    let rhy_c = rc["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
+    println!(
+        "[CI Fake Fence Cage] good_q={:.2} rhy={:.3} | cage_q={:.2} rhy={:.3}",
+        qg, rhy_g, qc, rhy_c
+    );
+    assert!(
+        rhy_g > rhy_c + 0.05 && qg > qc,
+        "Fake outer fence-cage with 1D top rail MUST still be penalized (good rhy={:.3}/q={:.2} vs cage rhy={:.3}/q={:.2})",
+        rhy_g, qg, rhy_c, qc
+    );
+}

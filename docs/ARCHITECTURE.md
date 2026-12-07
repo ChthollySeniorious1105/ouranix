@@ -1,6 +1,6 @@
 # Ouranix Architecture Overview
 
-Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7) architectural world engine, dual-profile AI MCP / Pure-TCP server, GPU/CPU renderer, and real-time Ouranix Studio WebGL2 studio.
+Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7) architectural world engine, dual-profile AI MCP / Pure-TCP server, GPU/CPU offline renderer (`wgpu` compute for raycasting, hydraulic erosion, terrain generation, and minimap; Rayon CPU for greedy chunk meshing, voxel ops, NBT I/O, and audits), and real-time Three.js WebGL2 Ouranix Studio.
 
 ## High-Level Topology
 
@@ -41,7 +41,7 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
    ┌────────▼────────┐ ┌───────▼────────┐ ┌────────▼───────────┐
    │ Geometry & Ops  │ │ Audit & Vision │ │ Render & Exporters │
    │ src/ops.rs      │ │ src/enclosure.rs│ │ src/mesher.rs      │
-   │ src/ops_geom/   │ │ src/craft_eval.rs│ │ src/gpu/           │
+   │ src/ops_geom/   │ │ src/craft_eval/  │ │ src/gpu/           │
    │ src/arch_geom.rs│ │ src/interior.rs│ │ src/raycast.rs   │
    │ src/macro_arch/ │ │ src/vision/    │ │ src/studio_render.rs│
    │ src/botanical.rs│ │ src/morphogen.rs│ │ src/export_mca.rs  │
@@ -54,7 +54,8 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 ### Modular Subdirectories
 - `src/ops_geom/`: `mod.rs` (noise & spline math), `geometry.rs`, `rhai_sculpt.rs` (sandboxed Rhai sculpting + region claim), `replace_and_be.rs` (state-preserving replacement & block entities), `inspect.rs` (`inspect_region`, erosion, survey map).
 - `src/macro_arch/`: `mod.rs` (shared palette & slope helpers), `site.rs` (terrain constraints, BFS drainage & hillside grounding), `facade.rs` (CGA facades & arches), `roof.rs` (multi-wing curved roofs), `massing.rs` (macro massing & urban parcels), `audit.rs`.
-- `src/mcp/`: `contracts.rs` (typed serde parameter validators & API contract tests), `protocol.rs`, `dispatch_build.rs`, `dispatch_io/` (`mod.rs`, `world_io.rs`, `mods_and_packs.rs`, `display_entities.rs`), `tool_template/` (`mod.rs`, `study.rs`, `library_ops.rs`, `details_ops.rs`), `tool_camera.rs`.
+- `src/craft_eval/`: `mod.rs` (shared voxel/component helpers, weighted heuristic aggregation, pairwise variant comparison), `material.rs` (register classification & non-saturating CIELAB coherence), `geometry.rs` (roof silhouette, eave overhang & rhythm/symmetry), `spatial.rs` (interior walkability & reachability), `intent.rs` (verifiable Intent Ledger), `tests.rs` (CI perturbation suite).
+- `src/mcp/`: `contracts.rs` (typed serde parameter validators, fail-loud block/dimension/`@ref` checks & API contract tests), `protocol.rs`, `dispatch_build.rs`, `dispatch_io/` (`mod.rs`, `world_io.rs`, `mods_and_packs.rs`, `display_entities.rs`), `tool_template/` (`mod.rs`, `study.rs`, `library_ops.rs`, `details_ops.rs`), `tool_camera.rs`.
 
 ## Concurrency & Locking Discipline
 
@@ -88,7 +89,7 @@ Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`park
 
 ## Frontend (`web/`)
 
-Zero-build native web modules (no Node.js / Vite / npm required), locked down by strict `script-src 'self' 'sha256-...'` CSP (zero `'unsafe-inline'` scripts and zero inline HTML `on*=` attributes):
+Zero-build ES modules running Three.js over WebGL2 (no Node.js / Vite / npm required), locked down by strict `script-src 'self' 'sha256-...'` CSP (zero `'unsafe-inline'` scripts and zero inline HTML `on*=` attributes):
 - `web/index.html`: Studio DOM shell, inline `#ouranixIconSprite` vector icon symbols, collapsible fallback-atlas notice bar, and single-line static Three.js `importmap` (offline `web/vendor/three.module.min.js` & `web/vendor/OrbitControls.js`).
 - `web/studio.css`: Ouranix Studio layout, dark theme, viewport overlays, and responsive panels.
 - `web/js/ui_bindings.js`: Declarative UI event delegation backed by an explicit `actionRegistry` allowlist (never reads arbitrary `window[name]` globals).

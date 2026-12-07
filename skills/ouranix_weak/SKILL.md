@@ -1,9 +1,9 @@
 ---
 name: ouranix_weak
-description: Ouranix v1.4.2 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes — combines Pure-TCP parametric Python, CIELAB `palette_harmony`, sweeping curved roofs/vaults, breathable porches/jetties/balconies, sinuous `sculpt_stream`, organic `soften_edges`, terrain-occlusion checks, and fail-loud `assert_craft_pass` + `export(check=True)` so fast/weak models create sculpted, grounded, zero-defect builds in ANY style.
+description: Ouranix v1.4.3 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes — combines Pure-TCP parametric Python, CIELAB `palette_harmony`, sweeping curved roofs/vaults, breathable porches/jetties/balconies, sinuous `sculpt_stream`, organic `soften_edges`, terrain-occlusion checks, and fail-loud `assert_craft_pass` + `export(check=True)` so fast/weak models create sculpted, grounded, zero-defect builds in ANY style.
 ---
 
-# Ouranix v1.4.2 Alive-Silhouette Protocol (Pure-TCP First · Zero Hardcoded Samples)
+# Ouranix v1.4.3 Alive-Silhouette Protocol (Pure-TCP First · Zero Hardcoded Samples)
 
 ## 0. Transport Choice (Always Prefer Pure-TCP Code-First when you have Python/Shell!)
 1. **Pure-TCP Mode (RECOMMENDED)**: connect directly to `127.0.0.1:7861` via the bundled stdlib-only `ouranix_tcp.py` (`OuranixTCP`) or `ouranix tcp`. Every write streams live to Ouranix Studio (`http://127.0.0.1:7860/`) with zero MCP overhead.
@@ -14,9 +14,9 @@ description: Ouranix v1.4.2 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP C
 ## 1. The 5 Universal Laws of Alive Architecture (Zero Preset Styles!)
 **NEVER stop at a single rectangular box with a flat triangle roof!** Master builds look *alive* because of 5 measurable geometric & perceptual laws (valid across EVERY culture, era, and genre — you invent the theme, palette anchor, and spatial layout yourself):
 
-1. **Law 1 · Color Science First (`c.palette_harmony` / `c.blocks`)**:
+1. **Law 1 · Color Science First (`c.palette_harmony` / `ouranix_replace_blocks(solve_palette_only=true)` / `c.blocks`)**:
    - Pick **YOUR OWN** thematic anchor color (Hex or real MC block) + harmony mode (`analogous` | `complementary_muted` | `split_complementary` | `earth_tonal`) + `roof_tone` (`darker` | `lighter` | `accent_hue`).
-   - Call `pal = c.palette_harmony(anchor=..., harmony=..., contrast="balanced")["data"]` so CIELAB computes non-clashing `foundation`, `wall`, `wall_ramp`, `trim`, `roof`, `roof_ramp`, `accent`, and `road_ramp` from the live atlas!
+   - Over Pure-TCP call `pal = c.palette_harmony(anchor=..., harmony=..., contrast="balanced")["data"]` (or over HTTP `?profile=weak` MCP call `ouranix_replace_blocks(solve_palette_only=true, anchor=..., harmony='analogous')`) so CIELAB computes non-clashing `foundation`, `wall`, `wall_ramp`, `trim`, `roof`, `roof_ramp`, `accent`, and `road_ramp` from the live atlas!
    - **Never guess shorthand block IDs** (e.g. `"copper"` is invalid; use `pal[...]` or verify exact IDs via `c.blocks(query=...)`).
 2. **Law 2 · Asymmetric Multi-Tier Massing (Never One Rectangle!)**:
    - Compose **at least 3 interlocking or clustered masses at >= 3 distinct height tiers** suited to your chosen theme.

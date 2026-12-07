@@ -27,10 +27,10 @@
 
 | 模块 | 说明 |
 |---|---|
-| **Ouranix Studio 3D 视口** | 零构建原生 WebGL2 流式网格（`OCH2`/`OLOD` + 16×16×16 Dirty Chunk 增量合并）、Mojang 3D 烘焙方块模型（含 1.21.5–26.2 置物架/铜傀儡雕像/含水层渲染）、实时 `X/Y/Z` 剖切、体检缺陷线框高亮、3D 标点、体素笔刷与方案 A/B 分屏对比 |
-| **MCP 服务端（49 工具）** | 支持 Streamable HTTP（`/mcp`，可按 `?domains=` / `?exclude=` 动态裁剪工具集）、SSE（`/sse`）与 Stdio 桥接，兼容旧版 `ouranos_*` 工具别名；高流量入口经过 Rust `serde` 类型化参数校验 |
-| **Pure-TCP 与弱模型引导** | 原生 NDJSON TCP 接口（`:7861`）配零依赖 Python SDK（[`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py)）与 `ouranix tcp` CLI；HTTP 侧提供 14 工具精简档（`/mcp?profile=weak`）与客观结构/几何体检门禁 |
-| **几何、地形与数据检索** | 支持参数化屋顶/拱顶/坡地接地/立面、Rhai 雕刻沙箱（带步数上限与超时熔断）、植物与园林生成、CIELAB 实时图集配色与渐变上色、方块与微结构检索以及本地持久化 3D 资产库 |
+| **Ouranix Studio 3D 视口** | 零构建 **Three.js WebGL2** 流式网格视口（离线内嵌 `three.module.min.js`，`OCH2`/`OLOD` + 16×16×16 Dirty Chunk 增量合并，不依赖 Node.js/npm）、Mojang 3D 烘焙方块模型（含 1.21.5–26.2 置物架/铜傀儡雕像/含水层渲染）、实时 `X/Y/Z` 剖切、体检缺陷线框高亮、3D 标点、体素笔刷与方案 A/B 分屏对比 |
+| **MCP 服务端（49 工具）** | 覆盖世界管理、地形、构筑、材质替换、体检、相机渲染、模组/资源包与导出（含 `.schem`/`.litematic`/`.schematic`/`.mca`+`glb`+`html` 4 个格式入口），支持 Streamable HTTP（`/mcp`，可按 `?domains=` / `?exclude=` 动态裁剪）、SSE（`/sse`）与 Stdio 桥接；入参经 Rust 类型化与方块/尺寸/锚点强校验（非法方块、非正尺寸、未解析 `@part.anchor` 直接报错） |
+| **Pure-TCP 与弱模型引导** | 原生 NDJSON TCP 接口（`:7861`）配零依赖 Python SDK（[`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py)）与 `ouranix tcp` CLI；HTTP 侧提供 14 工具精简档（`/mcp?profile=weak`）配精简回执、确定性启发式体检（区分阻塞型结构缺陷与非阻塞风格建议）与 `ouranix_replace_blocks(solve_palette_only=true, anchor=...)` CIELAB 配色求解 |
+| **GPU 与 CPU 职责分工** | **`wgpu` GPU 计算**：离线光线追踪渲染、水力滴落侵蚀、大范围地形生成与小地图；**CPU 多核（Rayon）**：贪婪区块网格化、体素几何操作、NBT/Anvil/Litematica 编解码、启发式结构审计与无独显离线渲染回退 |
 | **渲染与多格式 I/O** | 支持 GPU 分块（防 TDR）与无独显 CPU 回退离线渲染（`vanilla` / `standard` / `cinematic`）、Anvil `.mca` 存档导出与原存档原地写回、装饰实体（`item_frame`/`glow_item_frame`/`painting`/`armor_stand`）无损读写、`Litematica v6/v7`、`Sponge v3 .schem`、`.schematic`、`.glb`、离线 3D 展厅 `.html`、逐层建造蓝图 `.html`、生存材料总账 BOM 与自动生长数据包；亦支持无头 CLI 批处理（`ouranix audit/render/export`） |
 | **安全与运行边界** | 默认仅绑定 `127.0.0.1` 并校验 `Host`/`Origin`（无 CORS `*`）；支持 `--allow-remote` + `--auth-token`；全局采用 `parking_lot` 无中毒锁、`panic = "unwind"` 恢复、空闲世界 LRU 磁盘卸载、Pure-TCP 4 MiB 单行上限 / 超时 / `Semaphore(64)` 并发限流 |
 
@@ -41,8 +41,8 @@
 ### 方式一：下载预编译包
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载对应平台压缩包：
-- **Windows x64**：解压 `Ouranix-v1.4.2-win64.zip`，双击 **`start_ouranix.bat`**（弱模型默认模式双击 **`start_ouranix_weak.bat`**）。
-- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.4.2-macos-universal.zip`，首次在终端执行：
+- **Windows x64**：解压 `Ouranix-v1.4.3-win64.zip`，双击 **`start_ouranix.bat`**（弱模型默认模式双击 **`start_ouranix_weak.bat`**）。
+- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.4.3-macos-universal.zip`，首次在终端执行：
   ```bash
   xattr -dr com.apple.quarantine .
   chmod +x ouranix start_ouranix.command start_ouranix_weak.command ouranix_tcp.py
@@ -135,7 +135,7 @@ python scripts/check_docs_sync.py
 python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
 
 # 打包全部 Skill ZIP 到 release/
-python scripts/build_skills.py --dist release --version 1.4.2
+python scripts/build_skills.py --dist release --version 1.4.3
 ```
 
 ---
@@ -144,7 +144,7 @@ python scripts/build_skills.py --dist release --version 1.4.2
 
 - [`src/`](src/) — Rust 引擎源码（详见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)）
 - [`tests/`](tests/) — 二进制黑盒与跨版本端到端测试
-- [`web/`](web/) — 零构建原生模块化 Ouranix Studio（`index.html`、`studio.css`、`js/`）与离线手册（`manual.html`）
+- [`web/`](web/) — 零构建模块化 Three.js WebGL2 Ouranix Studio（`index.html`、`studio.css`、`vendor/`、`js/`）与离线手册（`manual.html`）
 - [`docs/`](docs/) — 用户手册（`MANUAL.md`）与工程开发文档（`ARCHITECTURE.md`、`SECURITY.md`、`PROVENANCE.md`、`CONTRIBUTING.md`）
 - [`scripts/`](scripts/) — `ouranix_tcp.py`、`ouranix_canvas.py`、`build_skills.py`、`check_docs_sync.py`、`package_release.py`、`package_macos.py`、`e2e_release_suite.py`
 - [`skills/`](skills/) — 11 套 Agent Skill 源码与 `_shared/` 公共参考
@@ -179,7 +179,7 @@ python scripts/build_skills.py --dist release --version 1.4.2
 
 ## 已知限制
 
-1. **确定性评价与意图账本不是主观审美结论**：`audit_craft` 结合正向几何/材料评价轴（材质协调、屋顶曲率与平滑度、出檐进深、柱网对称与韵律、体量层次、场地融合）、非饱和负向损失（单色离群高彩度侵入、跨材质语系冲突、结构件上的基岩/矿石等非建筑块、悬空与漏风）及可选的意图账本（`set_intent` / `compare_variants`），并在 CI 中运行微扰敏感度测试（`src/craft_eval.rs`）。它用于提供可复现的工程梯度与成对比较依据，不代表主观审美定论；默认完整 `/mcp`（49 工具）不受弱模型导出门禁限制。
+1. **确定性启发式体检与意图账本不是主观审美结论**：`audit_craft` 是一套带可标定权重的确定性启发式结构/工艺审计器（[`src/craft_eval/`](src/craft_eval/)），将阻塞型结构完整性缺陷（悬空方块、漏风孔洞、无支撑重力块、单色平坦盒子、离群异质/高彩度冲突、未兑现的意图承诺）与非阻塞型风格建议（如 `NO_BOTANICAL_LANDSCAPE` 缺树、照明数量、地表变化）分离；仅阻塞型缺陷会拦截弱模型导出，高分干净建筑不会因未种树被锁死导出。它用于提供可复现的工程梯度与成对比较依据，不代表主观审美定论，视觉渲染检查仍为主导依据；默认完整 `/mcp`（49 工具）不受弱模型导出门禁限制。
 2. **弱模型模式默认开启导出门禁**：使用 `?profile=weak` 或 Pure-TCP `export(..., check=True)` 时，若 `audit_craft` 未通过会拒绝导出；需要直接导出半成品时请切至完整 `/mcp` 或传 `export(..., check=False)`。
 3. **`audit_floating` 附着规则覆盖常见原版方块，但并非完整游戏物理引擎**：`audit_floating` 已在 6-邻接 BFS 基础上内置 `BlockAttachmentRule`，校验重力方块下方支撑、火把/灯笼/锁链/旗帜的 `facing`/`hanging` 附着、水面 `lily_pad`/`frogspawn`、水下 `kelp`/`seagrass`、藤蔓与站立/挂墙告示牌，并对斜角挑檐饰件做豁免；但未列入规则表的模组特殊方块或复杂红石/水力学更新仍退回 6-邻接连通性检查。
 4. **原版贴图需自备正版客户端 `.jar`**：遵循 Mojang EULA，未提供本机客户端 `.jar` 时以内置程序化 16×16 占位图集渲染。

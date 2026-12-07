@@ -1721,6 +1721,19 @@ impl Palette {
             ("cut_red_sandstone_stairs", "red_sandstone_stairs"),
             ("quartz_brick_stairs", "quartz_stairs"),
             ("quartz_brick_slab", "quartz_slab"),
+            // Non-existent wooden *_wall aliases -> authentic vanilla *_fence
+            ("oak_wall", "oak_fence"),
+            ("spruce_wall", "spruce_fence"),
+            ("birch_wall", "birch_fence"),
+            ("jungle_wall", "jungle_fence"),
+            ("acacia_wall", "acacia_fence"),
+            ("dark_oak_wall", "dark_oak_fence"),
+            ("mangrove_wall", "mangrove_fence"),
+            ("cherry_wall", "cherry_fence"),
+            ("bamboo_wall", "bamboo_fence"),
+            ("crimson_wall", "crimson_fence"),
+            ("warped_wall", "warped_fence"),
+            ("pale_oak_wall", "pale_oak_fence"),
         ] {
             aliases.insert(k.to_string(), v.to_string());
         }
@@ -2307,7 +2320,19 @@ impl Palette {
             || base
                 .strip_prefix("waxed_")
                 .is_some_and(|u| self.meta_blocks.contains_key(u))
-            || matches!(base.as_str(), "chain" | "grass")
+            || base
+                .strip_prefix("potted_")
+                .is_some_and(|u| self.meta_blocks.contains_key(u))
+            || matches!(
+                base.as_str(),
+                "chain" | "grass" | "wall_torch" | "soul_wall_torch" | "redstone_wall_torch"
+                    | "player_wall_head" | "skeleton_wall_skull" | "zombie_wall_head"
+                    | "creeper_wall_head" | "dragon_wall_head" | "piglin_wall_head"
+                    | "wither_skeleton_wall_skull" | "water" | "lava" | "light" | "barrier"
+            )
+            || base.ends_with("_wall_sign")
+            || base.ends_with("_wall_hanging_sign")
+            || base.ends_with("_wall_banner")
             || base
                 .strip_suffix("_stairs")
                 .or_else(|| base.strip_suffix("_slab"))
@@ -2315,6 +2340,81 @@ impl Palette {
             || crate::mc_version::McVersion::sub_post_12111(&base)
                 .is_some_and(|sub| self.meta_blocks.contains_key(sub));
         (full, base, false, false, known_vanilla, None)
+    }
+
+    fn levenshtein_ascii(a: &str, b: &str) -> usize {
+        let ab = a.as_bytes();
+        let bb = b.as_bytes();
+        let (m, n) = (ab.len(), bb.len());
+        let mut prev: Vec<usize> = (0..=n).collect();
+        let mut curr = vec![0usize; n + 1];
+        for i in 1..=m {
+            curr[0] = i;
+            for j in 1..=n {
+                let cost = usize::from(ab[i - 1] != bb[j - 1]);
+                curr[j] = (prev[j] + 1).min(curr[j - 1] + 1).min(prev[j - 1] + cost);
+            }
+            std::mem::swap(&mut prev, &mut curr);
+        }
+        prev[n]
+    }
+
+    /// Strict fail-loud validation for user/model block IDs: rejects unknown `minecraft:*` or bare
+    /// block names (e.g., `minecraft:not_a_block`) with an actionable closest-match suggestion
+    /// instead of silently falling back to placeholder stone/pink blocks.
+    pub fn validate_block_spec(&self, raw: &str) -> Result<String, String> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err("Block specification cannot be empty.".to_string());
+        }
+        let s = trimmed.to_ascii_lowercase();
+        if s == "air" || s == "minecraft:air" || s == "cave_air" || s == "minecraft:cave_air" || s == "void_air" || s == "minecraft:void_air" {
+            return Ok("minecraft:air".to_string());
+        }
+        // Check explicit non-minecraft mod namespace first
+        if let Some(colon) = s.find(':') {
+            let ns = &s[..colon];
+            if ns != "minecraft" && !ns.contains('[') {
+                let block_key = s.split('[').next().unwrap_or(&s);
+                if self.mod_blocks.contains_key(block_key) {
+                    return Ok(s);
+                }
+                if self.mod_blocks.keys().any(|k| k.starts_with(&format!("{}:", ns))) {
+                    return Err(format!(
+                        "Unknown modded block '{}' in loaded namespace '{}'. Call `ouranix_list_mod_blocks(namespace='{}')` to inspect available blocks.",
+                        trimmed, ns, ns
+                    ));
+                }
+                return Err(format!(
+                    "Unknown block '{}': namespace '{}' is not a loaded mod (and not 'minecraft:'). Load the mod via `ouranix_import_mod` or use a valid vanilla block ID.",
+                    trimmed, ns
+                ));
+            }
+        }
+        let (full, _resolved_base, warnings) = self.normalize_spec_for_with_warnings(trimmed, self.target_version);
+        let unmapped = warnings.iter().any(|w| w.starts_with("WARN: unmapped vanilla block"));
+        if !unmapped {
+            return Ok(full);
+        }
+        let no_ns = s.strip_prefix("minecraft:").unwrap_or(&s);
+        let raw_base = no_ns.split('[').next().unwrap_or(no_ns).replace(' ', "_");
+        let mut best: Option<(usize, &str)> = None;
+        for cand in self.meta_blocks.keys() {
+            let d = Self::levenshtein_ascii(&raw_base, cand);
+            if best.is_none_or(|(bd, _)| d < bd) {
+                best = Some((d, cand.as_str()));
+            }
+        }
+        let hint = match best {
+            Some((d, cand)) if d <= (cand.len() / 2).max(4) => {
+                format!(" Did you mean 'minecraft:{}'?", cand)
+            }
+            _ => String::new(),
+        };
+        Err(format!(
+            "Unknown vanilla block '{}'.{} Use a valid MC 1.20.1–26.3 block ID or query `ouranix_list_mod_blocks`.",
+            trimmed, hint
+        ))
     }
 
     pub fn get_or_insert(&mut self, raw: &str) -> u16 {

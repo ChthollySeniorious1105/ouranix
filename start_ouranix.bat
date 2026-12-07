@@ -1,16 +1,16 @@
 @echo off
-chcp 65001 >nul
-title Ouranix v1.4.2 Studio Real-Time Engine
-cd /d "%~dp0"
-echo ====================================================================
-echo   Ouranix v1.4.2 (MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3)
-echo   Ouranix Studio 3D Viewport  : http://127.0.0.1:7860/
-echo   Ore UI Manual         : http://127.0.0.1:7860/manual
-echo   Flagship MCP (49)     : http://127.0.0.1:7860/mcp
-echo   Weak Pure-TCP (NDJSON): tcp://127.0.0.1:7861 (ouranix_tcp.py / ouranix tcp)
-echo   Weak HTTP MCP (13)    : http://127.0.0.1:7860/mcp?profile=weak
-echo ====================================================================
-echo.
-start "" "http://127.0.0.1:7860/"
-ouranix.exe serve --port 7860 %*
-pause
+setlocal
+if not defined OURANIX_PORT set "OURANIX_PORT=7860"
+if not defined OURANIX_TCP_PORT set "OURANIX_TCP_PORT=7861"
+if not defined OURANIX_PROFILE set "OURANIX_PROFILE=full"
+if not exist "%~dp0ouranix.exe" (
+    echo Missing executable: "%~dp0ouranix.exe" 1>&2
+    exit /b 1
+)
+echo Ouranix Studio: http://127.0.0.1:%OURANIX_PORT%/
+echo Manual: http://127.0.0.1:%OURANIX_PORT%/manual
+echo MCP ^(%OURANIX_PROFILE%^): http://127.0.0.1:%OURANIX_PORT%/mcp
+echo Pure-TCP: 127.0.0.1:%OURANIX_TCP_PORT%
+if not "%OURANIX_NO_BROWSER%"=="1" start "" "http://127.0.0.1:%OURANIX_PORT%/"
+"%~dp0ouranix.exe" serve --port %OURANIX_PORT% --tcp-port %OURANIX_TCP_PORT% --profile %OURANIX_PROFILE% %*
+exit /b %errorlevel%

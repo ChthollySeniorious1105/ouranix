@@ -1,8 +1,8 @@
 # Ouranix — Rust + GPU Minecraft Voxel Editor & AI Tool Server
 
-> **English Summary**: **Ouranix** is a native Rust + `wgpu` (Vulkan / DX12 / Metal) Minecraft Java Edition (`1.20.1`–`26.3`, Litematica `v6`/`v7`) 3D editor, 49-tool MCP server (`/mcp`), lightweight Pure-TCP server (`:7861`), and offline renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures are bundled (uses a clean-room procedural atlas unless a local Minecraft client `.jar` is provided). Download prebuilt Windows/macOS archives from [Releases](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) or build from source with `cargo build --release --bin ouranix`.
+> **English Summary**: **Ouranix** is a native Rust + `wgpu` (Vulkan / DX12 / Metal) Minecraft Java Edition (`1.20.1`–`26.3`, Litematica `v6`/`v7`) 3D editor, 49-tool MCP server (`/mcp`), lightweight Pure-TCP server (`:7861`), and offline renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures are bundled (uses a clean-room procedural atlas unless a local Minecraft client `.jar` is provided). Download prebuilt Windows/Linux/macOS archives from [Releases](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) or build from source with `cargo build --release --bin ouranix`.
 
-**Ouranix**（原名 *Ouranos* / *Artismix*）是一个基于 Rust 和 `wgpu`（DX12 / Vulkan / Metal，支持 Windows x64 与 macOS Universal，无独显时自动回退至多核 CPU Rayon）的 **Minecraft Java Edition**（`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica `v6`/`v7`，默认 `1.21.11`）本地体素编辑引擎，包含浏览器 3D 视口（**Ouranix Studio**）、**49 工具 MCP 服务端**、**Pure-TCP NDJSON 接口（`:7861`）**和离线渲染器。
+**Ouranix**（原名 *Ouranos* / *Artismix*）是一个基于 Rust 和 `wgpu`（DX12 / Vulkan / Metal，支持 Windows x64、Linux x64 与 macOS Universal，无独显时自动回退至多核 CPU Rayon）的 **Minecraft Java Edition**（`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica `v6`/`v7`，默认 `1.21.11`）本地体素编辑引擎，包含浏览器 3D 视口（**Ouranix Studio**）、**49 工具 MCP 服务端**、**Pure-TCP NDJSON 接口（`:7861`）**和离线渲染器。
 
 > **文档导航**：[中文使用手册 (`docs/MANUAL.md`)](docs/MANUAL.md) ｜ [交互式网页手册 (`web/manual.html`，启动后访问 `/manual`)](web/manual.html) ｜ [架构说明 (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md) ｜ [安全策略 (`docs/SECURITY.md`)](docs/SECURITY.md) ｜ [资产溯源 (`docs/PROVENANCE.md`)](docs/PROVENANCE.md) ｜ [贡献指南 (`docs/CONTRIBUTING.md`)](docs/CONTRIBUTING.md) ｜ [已知限制](#已知限制) ｜ [常见问题](#常见问题-faq)
 >
@@ -41,21 +41,24 @@
 ### 方式一：下载预编译包
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载对应平台压缩包：
-- **Windows x64**：解压 `Ouranix-v1.4.2-win64.zip`，双击 **`start_ouranix.bat`**（弱模型默认模式双击 **`start_ouranix_weak.bat`**）。
-- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.4.2-macos-universal.zip`，首次在终端执行：
+- **Windows x64**：解压 `Ouranix-v1.4.2-win64.zip`，双击 **`start_ouranix.bat`**（弱模型默认模式使用 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.4.2-linux-x64.tar.gz`，终端运行 **`./start_ouranix.sh`**（弱模型默认模式使用 **`./start_ouranix_weak.sh`**）。
+- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.4.2-macos-universal.zip`，终端运行 **`./start_ouranix.sh`**；如可信下载被 Gatekeeper 拦截，再执行：
   ```bash
   xattr -dr com.apple.quarantine .
-  chmod +x ouranix start_ouranix.command start_ouranix_weak.command ouranix_tcp.py
+  chmod +x ouranix start_ouranix.sh start_ouranix_weak.sh
+  ./start_ouranix.sh
   ```
-  随后双击 **`start_ouranix.command`**。
 
-启动后访问 **Ouranix Studio**：`http://127.0.0.1:7860/`，离线手册：`http://127.0.0.1:7860/manual`。
+启动后访问 **Ouranix Studio**：`http://127.0.0.1:7860/`，离线手册：`http://127.0.0.1:7860/manual`。HTML、CSS、JS、本地 Three.js 与手册均已嵌入二进制，运行时不需要外置 `web/`、Node.js 或 Python。
+
+**Portable 数据与升级**：默认在可执行文件旁保存 `assets/`、`projects/`、`exports/`、`library/` 等数据，不受启动工作目录影响；首次运行仅初始化缺失的净室元数据，不覆盖已有文件。可用 `ouranix serve --data-dir "可写数据目录"` 或 `OURANIX_DATA_DIR` 单独存放数据（CLI 优先，相对路径以调用目录为准）。升级前先停止程序，解压新包到新目录并迁移旧数据，或继续使用独立数据目录；不要删除旧工程、材质、客户端 JAR 与 `ouranix_config.json`。用 `--web-dir` / `OURANIX_WEB_DIR` 可显式覆盖内嵌前端。启动器支持 `OURANIX_PORT`、`OURANIX_TCP_PORT`、`OURANIX_PROFILE` 和 `OURANIX_NO_BROWSER=1`。
 
 ### 方式二：从源码编译与验证
 
 ```bash
-# 需要 Rust stable（Edition 2024）
-cargo build --release --bin ouranix
+# 需要 Rust stable（Edition 2024）；直接嵌入 web/，无需前端构建
+cargo build --release --locked --bin ouranix
 
 # 启动服务（默认本机 127.0.0.1:7860 + Pure-TCP :7861）
 ./target/release/ouranix serve --port 7860 --tcp-port 7861
@@ -70,6 +73,16 @@ OURANIX_NO_AUTO_MC_JAR=1 cargo test
 cargo clippy --all-targets -- -D warnings
 python scripts/check_docs_sync.py
 ```
+
+### 开发模式：前后端自动更新
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev
+# 无 GPU 时：pnpm dev -- --no-gpu
+```
+
+访问 `http://127.0.0.1:5173/`：CSS 就地更新，HTML / JS 保存后刷新；Rust、Cargo 配置与内置 JSON 保存后自动重编译、重启并刷新浏览器。开发数据隔离在 `.ouranix-dev/`，可用 `OURANIX_DEV_PORT` / `OURANIX_PORT` / `OURANIX_TCP_PORT` 修改端口。Node.js 仅是可选开发依赖，详见 [贡献指南](docs/CONTRIBUTING.md#live-development)。
 
 ---
 
@@ -136,7 +149,13 @@ python scripts/build_skills.py --install ~/.gemini/config/skills --skills ourani
 
 # 打包全部 Skill ZIP 到 release/
 python scripts/build_skills.py --dist release --version 1.4.2
+
+# Python 3.11+，打包当前平台；先构建对应 release 二进制
+python scripts/package_release.py --version 1.4.2
+python scripts/test_packaging.py -v
 ```
+
+[`.github/workflows/build.yml`](.github/workflows/build.yml) 支持手动触发，分别在 Windows x64、Linux x64（Ubuntu 22.04 / glibc 2.35+）与 macOS runner 构建和测试，输出 Windows ZIP、Linux tar.gz、macOS Universal ZIP、平台独立的 `SHA256SUMS-<平台>.txt` 与 Skill ZIP。macOS 会合并 `aarch64-apple-darwin` / `x86_64-apple-darwin` 并验证 ad-hoc 签名；本地打包也需先构建这两个 target。`--bin` 可指定二进制，`--skip-skills` 仅生成主程序包；正式发布不建议跳过 smoke。
 
 ---
 
@@ -159,7 +178,7 @@ python scripts/build_skills.py --dist release --version 1.4.2
 - **轻量 / 快模型**（Flash、Lite、Mini、本地小参数等）：优先用 Pure-TCP 直连 `127.0.0.1:7861`（[`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py) + `skills/ouranix_weak/SKILL.md`）；无本地 Python 执行环境时回退 `http://127.0.0.1:7860/mcp?profile=weak`（14 工具）。
 
 ### Q2：没有独立显卡或没装 Node.js 能运行吗？
-可以。硬件渲染不可用时自动回退至 **CPU Rayon 多线程渲染**（并在渲染回执标记 `renderer: "cpu_fallback"`）；Ouranix Studio 前端为原生零构建静态文件，不依赖 Node.js / npm。
+可以。硬件渲染不可用时自动回退至 **CPU Rayon 多线程渲染**（并在渲染回执标记 `renderer: "cpu_fallback"`）；Ouranix Studio 前端为直接嵌入程序的原生零构建资源，不依赖 Node.js / npm 或外置 `web/`。
 
 ### Q3：支持哪些 Minecraft 版本、模组与导出格式？
 - **原版版本**：`1.20.1`、`1.21.1`、`1.21.11`（默认）、`26.3`，跨版本映射经 Round-trip 回归校验，未命中映射会输出 `WARN` 而非静默丢弃。

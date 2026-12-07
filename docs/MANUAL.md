@@ -1,6 +1,6 @@
 # Ouranix 完整使用手册
 
-> **适用平台**：Windows x64 & macOS Universal（Apple Silicon + Intel）  
+> **适用平台**：Windows x64、Linux x64（glibc 2.35+）与 macOS Universal（Apple Silicon + Intel）
 > **支持 MC Java 版本**：`1.20.1` / `1.21.1` / **`1.21.11`（默认）** / `26.3` + Litematica `v6` / `v7`  
 > **离线网页版 Ore UI 手册**：启动引擎后访问 `http://127.0.0.1:7860/manual`
 
@@ -38,38 +38,49 @@
 ## 2. 安装、目录结构与启动命令
 
 ### 2.1 免安装解压即用
-Ouranix 采用静态 CRT 编译、绿色便携打包，无需安装任何运行库：
-- **Windows**：解压 `Ouranix-v<版本>-win64.zip` 至任意无权限限制目录（避免放入 `Program Files`）。
-- **macOS**：解压 `Ouranix-v<版本>-macos-universal.zip`（同时原生支持 Apple Silicon M1–M4 与 Intel）。如首次双击被 Gatekeeper 拦截，在终端执行一次：
+
+Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式构建使用静态 CRT：
+
+- **Windows x64**：解压 `Ouranix-v<版本>-win64.zip` 至可写目录（避免放入 `Program Files`）。
+- **Linux x64**：解压 `Ouranix-v<版本>-linux-x64.tar.gz`，需要 glibc 2.35+；有 GPU 时使用 Vulkan，无 GPU 可加 `--no-gpu`。
+- **macOS**：解压 `Ouranix-v<版本>-macos-universal.zip`（同时原生支持 Apple Silicon 与 Intel）。如可信下载被 Gatekeeper 拦截，在解压目录执行一次：
   ```bash
-  xattr -dr com.apple.quarantine ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
+  xattr -dr com.apple.quarantine ./ouranix ./start_ouranix.sh ./start_ouranix_weak.sh
+  chmod +x ./ouranix ./start_ouranix.sh ./start_ouranix_weak.sh
   ```
 
-### 2.2 一键启动脚本
-| 启动目标 | Windows | macOS | 实际执行命令 |
-| :--- | :--- | :--- | :--- |
-| **完整模式**（同时开启 `:7861` Pure-TCP） | 双击 `start_ouranix.bat` | 双击 `start_ouranix.command` | `ouranix serve --port 7860` |
-| **弱模型专用模式**（默认 MCP 为 14 工具 Weak） | 双击 `start_ouranix_weak.bat` | 双击 `start_ouranix_weak.command` | `ouranix serve --port 7860 --tcp-port 7861 --profile weak` |
+### 2.2 启动脚本
 
-启动后自动打开浏览器进入 **Ouranix Studio 3D 视口**：`http://127.0.0.1:7860/`。
+| 启动目标                                       | Windows                       | macOS / Linux                      | 实际执行命令                                               |
+| :--------------------------------------------- | :---------------------------- | :--------------------------------- | :--------------------------------------------------------- |
+| **完整模式**（同时开启 `:7861` Pure-TCP）      | 双击 `start_ouranix.bat`      | 终端运行 `./start_ouranix.sh`      | `ouranix serve --port 7860 --tcp-port 7861`                |
+| **弱模型专用模式**（默认 MCP 为 14 工具 Weak） | 双击 `start_ouranix_weak.bat` | 终端运行 `./start_ouranix_weak.sh` | `ouranix serve --port 7860 --tcp-port 7861 --profile weak` |
+
+启动器自动打开浏览器进入 **Ouranix Studio 3D 视口**：`http://127.0.0.1:7860/`。设置 `OURANIX_NO_BROWSER=1` 可用于无头环境；`OURANIX_PORT` / `OURANIX_TCP_PORT` 修改端口，TCP 为 `0` 时禁用；额外 CLI 参数会原样转发。
 
 ### 2.3 运行目录说明
-| 目录 / 文件 | 用途说明 |
-| :--- | :--- |
-| `assets/` | 图集色彩元数据（`atlas_meta.json`）、7 维 246 视觉词典（`block_affordances.json`）与 375 套结构原子库（内置 87 + `builtin_details_pack.json` 288）；原版贴图从本机 `client_jars/` 提取，未提供时使用程序化图集兜底 |
-| `configs/` | 各主流 AI 客户端 MCP 配置模板 |
-| `library/` | 持久化 3D 资产库（`.litematic` + 缩略图 + 接口元数据，出厂含 6 套模块化种子资产） |
-| `mods/` | 放入任意 NeoForge / Fabric / Quilt / Forge 模组 `.jar`，重启或调 `ouranix_import_mod` 自动解析 3D 模型与贴图 |
-| `projects/` | `.ouranix` 原生工程存档与自动备份（内嵌方块、群系、方块实体、展示实体与自定义头颅像素，支持跨机自包含） |
-| `resourcepacks/` | 放入或上传 `16× / 32× / 64×` HD 资源包 `.zip`（及按需自绘资源包），热切换即时生效 |
-| `exports/` | 导出的 `.litematic` / `.schem` / `.schematic` / `.mca` 存档 / 逐层说明书 `.html` / 离线 3D `.html` / `.glb` / 生存 BOM / 截图与 MP4 视频 |
-| `web/` | Ouranix Studio 前端静态文件（本地 Three.js，100% 离线运行）与 `manual.html` |
-| `ouranix_config.json` | 本地用户偏好原子持久化（微扰开关/强度、默认 MC 版本、视口时间、着色模式与最近活跃世界） |
+
+正式版默认将数据保存在**可执行文件所在目录**，不随调用目录改变；首次运行只初始化缺失的净室 JSON，已有文件不会覆盖。程序内嵌完整 Studio、Three.js 与离线手册，单独复制二进制也能启动，不解压前端到磁盘。
+
+用 `ouranix serve --data-dir "可写数据目录"` 或环境变量 `OURANIX_DATA_DIR` 可重定位数据；CLI 优先，相对路径以调用时工作目录为准。升级前停止旧实例，解压新包到新目录后迁移数据，或继续使用独立数据根；保留工程、导出、资产库、模组、资源包、客户端 JAR、`assets/` 与用户配置。
+
+| 目录 / 文件           | 用途说明                                                                                                                       |
+| :-------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
+| `assets/`             | 首次启动初始化图集元数据、7 维视觉词典与结构原子库；本机客户端 JAR 的提取缓存仍保存在此，未提供时使用程序化图集                |
+| `configs/`            | 发行包附带的主流 AI 客户端 MCP 配置模板                                                                                        |
+| `library/`            | 持久化 3D 资产库（`.litematic` + 缩略图 + 元数据）；可按需调用 `seed_starter_library` 生成 6 套模块化种子                      |
+| `mods/`               | 放入 NeoForge / Fabric / Quilt / Forge 模组 `.jar`，重启或调用 `ouranix_import_mod` 解析模型与贴图                             |
+| `projects/`           | `.ouranix` 原生工程与自动备份，支持跨机自包含                                                                                  |
+| `resourcepacks/`      | 放入或上传 HD 资源包 `.zip`，热切换即时生效                                                                                    |
+| `exports/`            | 导出的存档、原理图、网页蓝图、`.glb`、BOM、截图与视频                                                                          |
+| `client_jars/`        | 用户自行提供的正版 Minecraft 客户端 `.jar`，不会随发布包分发                                                                   |
+| 内嵌前端（无 `web/`） | Studio、Three.js 与 `/manual` 均来自程序；`--web-dir` / `OURANIX_WEB_DIR` 可指定含 `index.html` 的外部目录，缺失资源回退内嵌版 |
+| `ouranix_config.json` | 本地用户偏好的原子持久化                                                                                                       |
 
 ### 2.4 完整 CLI 子命令参考
 ```bash
 # 1. 启动引擎主服务（默认仅限本机访问：HTTP :7860 + Pure-TCP :7861 + Full 49 工具）
-ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile full|weak] [--no-gpu] [--allow-remote] [--auth-token <SECRET>]
+ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile full|weak] [--data-dir <目录>] [--web-dir <目录>] [--no-gpu] [--allow-remote] [--auth-token <SECRET>]
 # 说明：
 #   --tcp-port 0      禁用 Pure-TCP 端口
 #   --no-gpu          强制多核纯 CPU Rayon 光追与计算

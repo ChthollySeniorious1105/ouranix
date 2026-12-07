@@ -15,7 +15,7 @@ Ouranix is free and open-source software licensed under the **GNU Affero General
 ## Development Prerequisites
 
 - **Rust** (stable toolchain, Edition 2024)
-- **Python 3.9+** (for `scripts/ouranix_tcp.py` and verification utilities)
+- **Python 3.11+** for release packaging and verification utilities (`ouranix_tcp.py` itself supports Python 3.9+).
 - Windows 10/11 (DX12), macOS (Metal), or Linux (Vulkan) for hardware GPU rendering; software CPU fallback works everywhere.
 - Optional: Node.js 20.19+ / 22.12+ and pnpm 10 for frontend live development. Neither is required to build or run the release binary.
 
@@ -52,6 +52,23 @@ CSS updates in place; HTML and native JS modules trigger a browser reload. Chang
 The default backend ports remain HTTP `7860` and Pure-TCP `7861`. Override `OURANIX_PORT`, `OURANIX_TCP_PORT` (`0` disables TCP), or `OURANIX_DEV_PORT` before starting. API, MCP, SSE, generated atlas, and application WebSocket requests are proxied to Rust without relaxing its production security checks. Use the Vite URL for frontend live reload, not the backend URL.
 
 Development data defaults to gitignored `.ouranix-dev/`; `OURANIX_DATA_DIR` overrides it. Rust-only development can use `cargo run -- serve --web-dir web --data-dir .ouranix-dev` without Node. The default `embed-web` feature includes every regular file under `web/`; `cargo build --no-default-features` omits it and requires `--web-dir` at runtime. The dev launcher uses that faster disk-only mode, so saving frontend files never recompiles Rust.
+
+## Portable Release Packaging
+
+Run the manual `.github/workflows/build.yml` workflow for Windows x64 ZIP, Linux x64 tar.gz, and macOS Universal ZIP. Linux builds on Ubuntu 22.04 (glibc 2.35+); macOS builds both `aarch64-apple-darwin` and `x86_64-apple-darwin`, merges them with `lipo`, and verifies an ad-hoc signature. Windows enables static CRT for the release build. Every platform runs Rust tests, strict Clippy, packaging regressions, and a live standalone-binary HTTP/MCP/TCP smoke test.
+
+```bash
+python scripts/test_packaging.py -v
+python scripts/check_docs_sync.py
+# Build a release first; on macOS build both targets listed above.
+python scripts/package_release.py --version 1.4.2
+# Optional explicit binary, excluding Skill ZIP generation:
+python scripts/package_release.py --platform linux-x64 --bin target/release/ouranix --skip-skills
+```
+
+Archives are assembled from an allowlist in fresh staging directories, excluding external `web/`, texture caches, Minecraft JARs, and local user data. ZIP/tar preserve executable permissions. Checksums use `SHA256SUMS-<platform>.txt`. Smoke tests run in disposable workspaces, including the Windows deep release suite, so they cannot contaminate the shipped archive with test data. Do not use `--skip-smoke` for published builds.
+
+Release runtime data defaults to the executable's directory. `--data-dir` overrides `OURANIX_DATA_DIR`; explicit relative paths resolve against the caller's CWD. Shut down before upgrading and preserve existing data or use a separate writable data root. `serve --web-dir` / `OURANIX_WEB_DIR` selects explicit disk overrides with embedded fallback. Do not reintroduce CWD-dependent root discovery or implicit adjacent `web/` overrides in release builds.
 
 ## Engineering Invariants (Please Respect)
 

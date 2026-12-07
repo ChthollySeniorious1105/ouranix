@@ -622,7 +622,7 @@ async fn main() {
                                     "error": {
                                         "code": -32002,
                                         "message": format!(
-                                            "Cannot reach Ouranix engine at {}:{}{}: {}. Please start Ouranix first (start_ouranix.bat / start_ouranix.command / ouranix serve --port {}).",
+                                            "Cannot reach Ouranix engine at {}:{}{}: {}. Please start Ouranix first (start_ouranix.bat / ./start_ouranix.sh / ouranix serve --port {}).",
                                             host, port, path, e, port
                                         )
                                     }

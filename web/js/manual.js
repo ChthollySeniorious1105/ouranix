@@ -71,24 +71,25 @@ function switchPage(pageId) {
 // =========================================================================
 function setOsTab(os) {
   playClick(560);
-  document.getElementById('osGuideWin').style.display = os === 'win' ? 'block' : 'none';
-  document.getElementById('osGuideMac').style.display = os === 'mac' ? 'block' : 'none';
-  document.getElementById('osBtnWin').className = 'ore-btn ore-btn-sm ' + (os === 'win' ? 'ore-btn-active-tab' : 'ore-btn-dark');
-  document.getElementById('osBtnMac').className = 'ore-btn ore-btn-sm ' + (os === 'mac' ? 'ore-btn-active-tab' : 'ore-btn-dark');
+  for (const [key, suffix] of [['win', 'Win'], ['mac', 'Mac'], ['linux', 'Linux']]) {
+    document.getElementById('osGuide' + suffix).style.display = os === key ? 'block' : 'none';
+    document.getElementById('osBtn' + suffix).className = 'ore-btn ore-btn-sm ' + (os === key ? 'ore-btn-active-tab' : 'ore-btn-dark');
+  }
 }
 
 const DIR_MAP = [
-  ['assets/', '7 维 246 精标视觉词典（block_affordances.json）与 375 套结构原子库（内置 87 + builtin_details_pack.json 288）；原版贴图从本机 client_jars/ 提取，未提供时使用净室程序化图集兜底。'],
-  ['configs/', '各主流 AI 客户端 MCP 配置模板（Claude Code / Codex / Cursor / Gemini CLI / OpenCode / VS Code / Stdio）。'],
-  ['scripts/', '含零依赖 Pure-TCP Weak Python SDK（ouranix_tcp.py）与 OVOX 高吞吐流工具。'],
-  ['skills/', '内置官方弱模型技能（ouranix_weak/SKILL.md）等配套提示词协议。'],
-  ['library/', '持久化 3D 资产库（.litematic + 缩略图 + 接口 metadata），预装 6 套模块化种子资产。'],
-  ['mods/', '放入任意 NeoForge / Fabric / Quilt / Forge 模组 .jar，重启或调 ouranix_import_mod 自动解析 3D 模型与贴图。'],
+  ['assets/', '首次运行只初始化缺失的净室元数据与结构原子库，不覆盖已有文件；原版贴图从本机 client_jars/ 提取，未提供时使用程序化图集。'],
+  ['configs/', '发行包附带的 AI 客户端 MCP 配置模板（Claude Code / Codex / Cursor / Gemini CLI / OpenCode / VS Code / Stdio）。'],
+  ['ouranix_tcp.py', '发行包根目录附带零依赖 Pure-TCP Python SDK；源码中的共享工具位于 scripts/。'],
+  ['skills/', '附带弱模型技能 ouranix_weak/SKILL.md；其他自包含 Skill ZIP 可单独下载。'],
+  ['library/', '持久化 3D 资产库（.litematic + 缩略图 + metadata）；可按需调用 seed_starter_library 初始化 6 套模块化种子。'],
+  ['mods/', '放入 NeoForge / Fabric / Quilt / Forge 模组 .jar，重启或调用 ouranix_import_mod 解析模型与贴图。'],
   ['projects/', '保存与自动备份的 .ouranix 工程存档（内嵌方块、群系、方块实体、展示实体与自定义头颅像素）。'],
-  ['resourcepacks/', '放入或上传 16×/32×/64× HD 资源包 .zip（及按需 AI 自绘资源包），视口与渲染即时生效。'],
-  ['exports/', '导出的 .litematic / .schem / .mca / 逐层说明书 .html / 离线 3D .html / .glb / BOM / 截图与 MP4 视频目录。'],
-  ['web/', 'Ouranix Studio 浏览器端 WebGL2 前端资源（含本地 Three.js 与本手册 manual.html，完全离线运行）。'],
-  ['ouranix_config.json', '本地用户偏好原子持久化：微扰开关与强度、默认 MC 版本、视口时间、着色模式与最近活跃世界。']
+  ['resourcepacks/', '放入或上传 16×/32×/64× HD 资源包 .zip，视口与渲染即时生效。'],
+  ['exports/', '导出的 .litematic / .schem / .mca / 网页蓝图 / 离线 3D .html / .glb / BOM / 截图与视频。'],
+  ['client_jars/', '自行提供的正版 Minecraft 客户端 .jar；Ouranix 不分发 Mojang 贴图或客户端文件。'],
+  ['内嵌前端', 'Studio、Three.js 与 /manual 均来自二进制，不生成 web/。可用 --web-dir / OURANIX_WEB_DIR 显式覆盖，缺失资源回退内嵌版。'],
+  ['ouranix_config.json', '本地用户偏好的原子持久化：微扰开关与强度、默认 MC 版本、视口时间、着色模式与最近活跃世界。']
 ];
 function initDirs() {
   document.getElementById('dirPills').innerHTML = DIR_MAP.map(([name], i) =>

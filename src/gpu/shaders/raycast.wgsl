@@ -2274,9 +2274,15 @@ fn trace_standard_sample(
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let w = U.img_cfg.x;
     let h = U.img_cfg.y;
-    let px = gid.x;
-    let py = U.tile_cfg.x + gid.y;
-    if (px >= w || gid.y >= U.tile_cfg.y || py >= h) { return; }
+    let tx0 = U.tile_cfg.x;
+    let ty0 = U.tile_cfg.y;
+    let tw = U.tile_cfg.z;
+    let th = U.tile_cfg.w;
+    if (gid.x >= tw || gid.y >= th) { return; }
+    let px = tx0 + gid.x;
+    let py = ty0 + gid.y;
+    if (px >= w || py >= h) { return; }
+    let out_idx = gid.y * tw + gid.x;
 
     let sun = U.sun.xyz;
     let is_cinematic = U.studio0.x > 0.5;
@@ -2370,14 +2376,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let vig = 1.0 - dot(vuv, vuv) * 0.24;
         hdr = hdr * vig;
         if (rgbe_out) {
-            out_pixels[py * w + px] = encode_rgbe(hdr);
+            out_pixels[out_idx] = encode_rgbe(hdr);
             return;
         }
         let mapped = lin_to_srgb(aces_filmic(hdr));
         let r8 = u32(clamp(mapped.x, 0.0, 1.0) * 255.0);
         let g8 = u32(clamp(mapped.y, 0.0, 1.0) * 255.0);
         let b8 = u32(clamp(mapped.z, 0.0, 1.0) * 255.0);
-        out_pixels[py * w + px] = r8 | (g8 << 8u) | (b8 << 16u) | (255u << 24u);
+        out_pixels[out_idx] = r8 | (g8 << 8u) | (b8 << 16u) | (255u << 24u);
         return;
     }
 
@@ -2416,7 +2422,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     if (is_transparent_bg) {
         if (avg.w <= 0.0005) {
-            out_pixels[py * w + px] = 0u;
+            out_pixels[out_idx] = 0u;
         } else {
             let inv_a = 1.0 / clamp(avg.w, 0.0005, 1.0);
             let final_c = clamp(avg.xyz * inv_a, vec3<f32>(0.0), vec3<f32>(1.0));
@@ -2424,7 +2430,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             let g8 = u32(final_c.y * 255.0);
             let b8 = u32(final_c.z * 255.0);
             let a8 = u32(clamp(avg.w, 0.0, 1.0) * 255.0);
-            out_pixels[py * w + px] = r8 | (g8 << 8u) | (b8 << 16u) | (a8 << 24u);
+            out_pixels[out_idx] = r8 | (g8 << 8u) | (b8 << 16u) | (a8 << 24u);
         }
         return;
     }
@@ -2433,5 +2439,5 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let r8 = u32(final_c.x * 255.0);
     let g8 = u32(final_c.y * 255.0);
     let b8 = u32(final_c.z * 255.0);
-    out_pixels[py * w + px] = r8 | (g8 << 8u) | (b8 << 16u) | (255u << 24u);
+    out_pixels[out_idx] = r8 | (g8 << 8u) | (b8 << 16u) | (255u << 24u);
 }

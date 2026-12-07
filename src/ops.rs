@@ -372,7 +372,13 @@ pub fn op_sculpt_terrain(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
         (hm, None)
     };
 
-    world.begin_tx(&format!("sculpt_terrain({})", profile), w_span * d_span > 10_000);
+    let tx_lbl = args
+        .get("label")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("sculpt_terrain({})", profile));
+    world.begin_tx(&tx_lbl, w_span * d_span > 10_000);
     let fill_floor = (base_y - 16).max(world.min_y_limit + 1);
     for dz in 0..d_span {
         let wz = z0 + dz as i32;
@@ -479,7 +485,8 @@ pub fn op_sky_island(world: &mut World, args: &Value) -> HashSet<(i32, i32)> {
         a + (b - a) * uz
     };
 
-    world.begin_tx("sky_island", (rx * rz) > 500.0);
+    let tx_lbl = j_str(args, "label", "sky_island");
+    world.begin_tx(tx_lbl, (rx * rz) > 500.0);
     let irx = rx.ceil() as i32 + 5;
     let irz = rz.ceil() as i32 + 5;
     for dz in -irz..=irz {
@@ -606,7 +613,8 @@ pub fn op_fill_box(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)
     let alt_id = alt_spec.map(|s| world.palette.get_or_insert(s)).unwrap_or(blk);
     let alt_p = j_f32(args, "alt_prob", 0.0);
 
-    world.begin_tx("fill_box", vol > 120_000);
+    let tx_lbl = j_str(args, "label", "fill_box");
+    world.begin_tx(tx_lbl, vol > 120_000);
     for x in ax0..=ax1 {
         for y in ay0..=ay1 {
             for z in az0..=az1 {
@@ -767,7 +775,8 @@ pub fn op_set_blocks_with_stats(
 
     let approx_n = blocks_arr.map_or(0, |a| a.len())
         + layers_arr.map_or(0, |a| a.len() * 256);
-    world.begin_tx("set_blocks", approx_n > 80_000);
+    let tx_lbl = j_str(args, "label", "set_blocks");
+    world.begin_tx(tx_lbl, approx_n > 80_000);
 
     // 1. Optional 2D Layered ASCII Blueprint Matrix (`origin` + `legend` + `layers`, supporting horizontal `plane="xz"` AND vertical elevations `plane="xy"` / `plane="zy"`!)
     // Built-in defaults: '.' = skip existing block, '_' = minecraft:air, whitespace ignored for crisp alignment.
@@ -980,7 +989,13 @@ pub fn op_build_structure_with_report(
         | "chinese_column_grid" | "timber_column_grid" | "zhuwang"
         | "morphogen_spec" | "morphogen"
     );
-    world.begin_tx(&format!("build_{}", kind), massive);
+    let tx_lbl = args
+        .get("label")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("build_{}", kind));
+    world.begin_tx(&tx_lbl, massive);
     let report = match execute_structure_inner(world, &kind, args) {
         Ok(rep) => rep,
         Err(e) => {
@@ -2764,7 +2779,8 @@ pub fn op_scatter_forest(world: &mut World, args: &Value) -> HashSet<(i32, i32)>
     let seed = j_i32(args, "seed", 2026) as u32;
     let water_id = world.palette.get_or_insert("water");
 
-    world.begin_tx("scatter_forest", count > 30);
+    let tx_lbl = j_str(args, "label", "scatter_forest");
+    world.begin_tx(tx_lbl, count > 30);
     let mut placed_pts: Vec<(i32, i32)> = Vec::new();
     let mut placed = 0;
     for i in 0..(count * 14) {

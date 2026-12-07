@@ -366,6 +366,26 @@ const BLUEPRINT_HTML_TEMPLATE: &str = r##"<!doctype html>
   }
   .btn:hover { background: rgba(255,255,255,0.14); }
   .btn.active { background: rgba(56,189,248,0.22); border-color: var(--stroke-hi); color: #e0f2fe; }
+  .layer-done-lbl {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ok);
+    background: rgba(52, 211, 153, 0.10); border: 1px solid rgba(52, 211, 153, 0.32);
+    padding: 4px 9px; border-radius: 8px; cursor: pointer; white-space: nowrap; user-select: none;
+  }
+  .layer-done-lbl input { accent-color: var(--ok); cursor: pointer; }
+  .progress-wrap {
+    padding: 7px 12px; border-bottom: 1px solid var(--stroke); background: rgba(255,255,255,0.02);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .progress-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--ink2); font-family: var(--mono); }
+  .progress-bar { width: 100%; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, #34d399, #38bdf8); width: 0%; transition: width 0.2s ease; }
+  .filter-bar { display: flex; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--stroke); align-items: center; }
+  .filter-bar select {
+    flex: 1; min-width: 0; background: rgba(255,255,255,0.06); color: var(--ink);
+    border: 1px solid var(--stroke); border-radius: 7px; padding: 4px 7px; font-size: 11.5px; font-family: var(--mono);
+  }
+  .filter-bar select option { background: #0f172a; color: #f1f5f9; }
+  .btn-mini { padding: 3px 7px; font-size: 11px; border-radius: 6px; }
   .tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .main { flex: 1; display: flex; min-height: 0; position: relative; }
   .stage { flex: 1; position: relative; overflow: hidden; background: radial-gradient(circle at 50% 40%, #131c2e 0%, #090d15 100%); }
@@ -434,10 +454,13 @@ const BLUEPRINT_HTML_TEMPLATE: &str = r##"<!doctype html>
       <input type="range" id="layerSlider" min="0" max="0" value="0"/>
       <button class="btn" id="btnNext" title="下一层 (→ / ↑)">▶</button>
       <span class="layer-pill" id="layerPill">Layer 1 / 1 · Y=0</span>
+      <label class="layer-done-lbl" title="勾选标记本层已搭完（自动持久化到 localStorage）"><input type="checkbox" id="chkLayerDone"/> 本层完工</label>
     </div>
     <div class="tools">
-      <button class="btn active" id="btnGhost">👻 叠显下层</button>
-      <button class="btn active" id="btnGrid">📐 网格标尺</button>
+      <button class="btn active" id="btnGhost" title="叠显下一层半透明底图">👻 下层底图</button>
+      <button class="btn active" id="btnNewHi" title="高亮对比本层相对下层新增/变化方块">✨ 新增高亮</button>
+      <button class="btn active" id="btnGrid" title="显示边缘世界坐标标尺与网格">📐 标尺网格</button>
+      <button class="btn active" id="btnChunkGrid" title="显示 16×16 Minecraft 区块网格线">🧊 16×16区块</button>
       <button class="btn active" id="btnArrows">🧭 朝向</button>
       <button class="btn" id="btnFit">🎯 适配</button>
     </div>
@@ -455,9 +478,22 @@ const BLUEPRINT_HTML_TEMPLATE: &str = r##"<!doctype html>
       <div class="watermark">◆ Built with <b>Ouranix Pro</b></div>
     </div>
     <aside class="sidebar">
+      <div class="progress-wrap">
+        <div class="progress-top">
+          <span id="layerProgText">施工进度：0 / 0 层 (0%)</span>
+          <button class="btn btn-mini" id="btnResetProg" title="清除本蓝图所有已勾选进度">重置</button>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="layerProgFill"></div></div>
+      </div>
       <div class="side-tabs">
         <button class="side-tab active" id="tabLayer">本层材料清单</button>
         <button class="side-tab" id="tabBom">全建筑总 BOM</button>
+      </div>
+      <div class="filter-bar">
+        <select id="blockFilterSelect" title="按单方块类型高亮筛选">
+          <option value="">🔍 高亮筛选：全部方块</option>
+        </select>
+        <button class="btn btn-mini" id="btnClearFilter" title="清除单方块筛选">清除</button>
       </div>
       <div class="side-summary" id="sideSummary">正在解压蓝图数据...</div>
       <div class="mat-list" id="matList"></div>
@@ -470,12 +506,16 @@ const GZ_B64 = "__DATA_GZ_B64__";
 let BP = null;
 let curLayerIdx = 0;
 let showGhost = true;
+let showNewHighlight = true;
 let showGrid = true;
+let showChunkGrid = true;
 let showArrows = true;
 let sideTab = 'layer';
 let highlightPalIdx = 0;
+let filterBaseBlock = '';
 let sprites = [];
 let decodedCache = new Map();
+const RULER_PAD = 30;
 
 // Pan & zoom state
 let cellPx = 22;
@@ -556,20 +596,20 @@ function draw() {
   const [w, , d] = BP.size;
   const [ox, , oz] = BP.origin;
   const grid = getLayerGrid(curLayerIdx);
-  const prevGrid = showGhost && curLayerIdx > 0 ? getLayerGrid(curLayerIdx - 1) : null;
+  const prevGrid = curLayerIdx > 0 ? getLayerGrid(curLayerIdx - 1) : null;
 
   // Blueprint plate backdrop
   ctx.fillStyle = 'rgba(12, 18, 30, 0.86)';
   ctx.fillRect(panX, panY, w * cellPx, d * cellPx);
 
   // Compute visible cell range for silky 120fps even on large plans
-  const xStart = Math.max(0, Math.floor(-panX / cellPx));
+  const xStart = Math.max(0, Math.floor((RULER_PAD - panX) / cellPx));
   const xEnd = Math.min(w - 1, Math.ceil((rect.width - panX) / cellPx));
-  const zStart = Math.max(0, Math.floor(-panY / cellPx));
+  const zStart = Math.max(0, Math.floor((RULER_PAD - panY) / cellPx));
   const zEnd = Math.min(d - 1, Math.ceil((rect.height - panY) / cellPx));
 
-  // 1. Optional Ghost Previous Layer (Lego-style alignment guide!)
-  if (prevGrid) {
+  // 1. Optional Translucent Previous-Layer Ghost Underlay (Lego-style alignment guide!)
+  if (showGhost && prevGrid) {
     ctx.save();
     ctx.globalAlpha = 0.28;
     for (let z = zStart; z <= zEnd; z++) {
@@ -591,7 +631,8 @@ function draw() {
     ctx.restore();
   }
 
-  // 2. Active Layer Blocks
+  // 2. Active Layer Blocks (+ Newly-Added Diff Highlight & Single-Block-Type Highlight Filter!)
+  const hasFilter = highlightPalIdx > 0 || filterBaseBlock.length > 0;
   for (let z = zStart; z <= zEnd; z++) {
     const py = panY + z * cellPx;
     for (let x = xStart; x <= xEnd; x++) {
@@ -600,17 +641,32 @@ function draw() {
       const px = panX + x * cellPx;
       const entry = BP.palette[pid];
       const img = sprites[pid];
-      const dimmed = highlightPalIdx > 0 && pid !== highlightPalIdx;
-      ctx.globalAlpha = dimmed ? 0.24 : 1.0;
+      const matchesFilter = !hasFilter
+        || (highlightPalIdx > 0 && pid === highlightPalIdx)
+        || (filterBaseBlock.length > 0 && entry.base === filterBaseBlock);
+      ctx.globalAlpha = matchesFilter ? 1.0 : 0.16;
       if (img && img.complete && img.naturalWidth > 0) {
         ctx.drawImage(img, px, py, cellPx, cellPx);
       } else {
         ctx.fillStyle = `rgb(${entry.rgb[0]},${entry.rgb[1]},${entry.rgb[2]})`;
         ctx.fillRect(px, py, cellPx, cellPx);
       }
-      if (highlightPalIdx > 0 && pid === highlightPalIdx) {
+      // Newly added / changed compared to previous layer (y - 1)
+      if (showNewHighlight && prevGrid && matchesFilter) {
+        const prevPid = prevGrid[z * w + x];
+        if (prevPid === 0 || prevPid !== pid) {
+          ctx.strokeStyle = prevPid === 0 ? 'rgba(52, 211, 153, 0.92)' : 'rgba(56, 189, 248, 0.85)';
+          ctx.lineWidth = Math.max(1.2, Math.min(2.2, cellPx * 0.1));
+          ctx.strokeRect(px + 1, py + 1, cellPx - 2, cellPx - 2);
+          if (cellPx >= 14) {
+            ctx.fillStyle = prevPid === 0 ? '#34d399' : '#38bdf8';
+            ctx.fillRect(px + cellPx - 5, py + 2, 3, 3);
+          }
+        }
+      }
+      if (hasFilter && matchesFilter) {
         ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.2;
         ctx.strokeRect(px + 1, py + 1, cellPx - 2, cellPx - 2);
       }
       if (showArrows && cellPx >= 15 && entry.dir) {
@@ -624,7 +680,7 @@ function draw() {
   }
   ctx.globalAlpha = 1.0;
 
-  // 3. CAD Grid & 5-block Rulers
+  // 3. CAD Grid, 16x16 Minecraft Chunk Grid & Sticky Edge Coordinate Rulers
   if (showGrid && cellPx >= 8) {
     ctx.beginPath();
     for (let x = xStart; x <= xEnd + 1; x++) {
@@ -641,7 +697,7 @@ function draw() {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // 5-block major lines + coordinate ticks
+    // 5-block minor guide lines
     ctx.beginPath();
     for (let x = 0; x <= w; x += 5) {
       const lx = panX + x * cellPx + 0.5;
@@ -651,24 +707,97 @@ function draw() {
       const ly = panY + z * cellPx + 0.5;
       ctx.moveTo(panX, ly); ctx.lineTo(panX + w * cellPx, ly);
     }
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.26)';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.lineWidth = 1.1;
     ctx.stroke();
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '10px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    for (let x = 0; x < w; x += 5) {
-      ctx.fillText(String(ox + x), panX + (x + 0.5) * cellPx, panY - 6);
-    }
-    ctx.textAlign = 'right';
-    for (let z = 0; z < d; z += 5) {
-      ctx.fillText(String(oz + z), panX - 6, panY + (z + 0.5) * cellPx + 3);
-    }
   }
+
+  // 16x16 Minecraft World Chunk Boundaries (`worldCoord % 16 === 0`)
+  if (showChunkGrid) {
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.62)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x++) {
+      if ((((ox + x) % 16) + 16) % 16 === 0) {
+        const lx = panX + x * cellPx + 0.5;
+        ctx.moveTo(lx, panY); ctx.lineTo(lx, panY + d * cellPx);
+      }
+    }
+    for (let z = 0; z <= d; z++) {
+      if ((((oz + z) % 16) + 16) % 16 === 0) {
+        const ly = panY + z * cellPx + 0.5;
+        ctx.moveTo(panX, ly); ctx.lineTo(panX + w * cellPx, ly);
+      }
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (cellPx >= 6) {
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+      ctx.font = 'bold 10px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      for (let x = 0; x < w; x++) {
+        if ((((ox + x) % 16) + 16) % 16 === 0) {
+          for (let z = 0; z < d; z++) {
+            if ((((oz + z) % 16) + 16) % 16 === 0) {
+              const cx = Math.floor((ox + x) / 16);
+              const cz = Math.floor((oz + z) / 16);
+              ctx.fillText(`C(${cx},${cz})`, panX + x * cellPx + 4, panY + z * cellPx + 12);
+            }
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
+
   ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(panX, panY, w * cellPx, d * cellPx);
+
+  // Sticky Top & Left Edge Coordinate Rulers (always visible during zoom/pan!)
+  if (showGrid) {
+    ctx.fillStyle = 'rgba(11, 15, 24, 0.92)';
+    ctx.fillRect(0, 0, rect.width, RULER_PAD);
+    ctx.fillRect(0, 0, RULER_PAD, rect.height);
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(RULER_PAD, RULER_PAD); ctx.lineTo(rect.width, RULER_PAD);
+    ctx.moveTo(RULER_PAD, RULER_PAD); ctx.lineTo(RULER_PAD, rect.height);
+    ctx.stroke();
+
+    const step = cellPx >= 24 ? 1 : (cellPx >= 12 ? 4 : (cellPx >= 7 ? 8 : 16));
+    ctx.font = '10px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    for (let x = xStart; x <= xEnd; x++) {
+      const wx = ox + x;
+      const isChunk = (((wx % 16) + 16) % 16) === 0;
+      if (isChunk || (x % step === 0)) {
+        const px = panX + (x + 0.5) * cellPx;
+        if (px >= RULER_PAD + 8 && px <= rect.width - 8) {
+          ctx.fillStyle = isChunk ? '#fbbf24' : '#94a3b8';
+          ctx.fillText(String(wx), px, 19);
+        }
+      }
+    }
+    ctx.textAlign = 'right';
+    for (let z = zStart; z <= zEnd; z++) {
+      const wz = oz + z;
+      const isChunk = (((wz % 16) + 16) % 16) === 0;
+      if (isChunk || (z % step === 0)) {
+        const py = panY + (z + 0.5) * cellPx;
+        if (py >= RULER_PAD + 8 && py <= rect.height - 8) {
+          ctx.fillStyle = isChunk ? '#fbbf24' : '#94a3b8';
+          ctx.fillText(String(wz), RULER_PAD - 4, py + 3);
+        }
+      }
+    }
+    ctx.fillStyle = '#38bdf8';
+    ctx.textAlign = 'center';
+    ctx.fillText('X\\Z', RULER_PAD * 0.5, 19);
+  }
 }
 
 function fmtStacks(n) {
@@ -676,8 +805,57 @@ function fmtStacks(n) {
   return s > 0 ? (r > 0 ? `${n} (${s}组+${r})` : `${n} (${s}组)`) : `${n}`;
 }
 
+function bpStoragePrefix() {
+  return `ouranix_bp_v2_${BP.title}_${BP.origin.join(',')}_${BP.size.join('x')}`;
+}
 function doneKey(layerY, palIdx) {
-  return `ouranix_bp_${BP.title}_${layerY}_${palIdx}`;
+  return `${bpStoragePrefix()}_mat_${layerY}_${palIdx}`;
+}
+function layerDoneKey(layerY) {
+  return `${bpStoragePrefix()}_layer_${layerY}`;
+}
+function bomDoneKey(item) {
+  return `${bpStoragePrefix()}_bom_${item}`;
+}
+function lastLayerKey() {
+  return `${bpStoragePrefix()}_last_layer`;
+}
+
+function updateLayerProgressUi() {
+  if (!BP) return;
+  let doneCount = 0;
+  for (const L of BP.layers) {
+    if (localStorage.getItem(layerDoneKey(L.y)) === '1') doneCount++;
+  }
+  const pct = BP.layers.length > 0 ? Math.round((doneCount / BP.layers.length) * 100) : 0;
+  document.getElementById('layerProgText').innerText = `施工进度：${doneCount} / ${BP.layers.length} 层 (${pct}%)`;
+  document.getElementById('layerProgFill').style.width = `${pct}%`;
+  const curY = BP.layers[curLayerIdx].y;
+  document.getElementById('chkLayerDone').checked = localStorage.getItem(layerDoneKey(curY)) === '1';
+}
+
+function rebuildFilterOptions() {
+  const sel = document.getElementById('blockFilterSelect');
+  const L = BP.layers[curLayerIdx];
+  const baseCounts = new Map();
+  for (const [pid, cnt] of L.mats) {
+    const b = BP.palette[pid].base;
+    baseCounts.set(b, (baseCounts.get(b) || 0) + cnt);
+  }
+  const prev = filterBaseBlock;
+  sel.innerHTML = `<option value="">🔍 高亮筛选：全部方块 (${L.count})</option>`;
+  for (const [b, cnt] of Array.from(baseCounts.entries()).sort((a, b) => b[1] - a[1])) {
+    const opt = document.createElement('option');
+    opt.value = b;
+    opt.textContent = `${b} (${cnt})`;
+    sel.appendChild(opt);
+  }
+  if (prev && baseCounts.has(prev)) {
+    sel.value = prev;
+  } else {
+    filterBaseBlock = '';
+    sel.value = '';
+  }
 }
 
 function escHtml(s) {
@@ -695,8 +873,9 @@ function renderSidebar() {
       const e = BP.palette[pid];
       const key = doneKey(L.y, pid);
       const isDone = localStorage.getItem(key) === '1';
+      const isHl = highlightPalIdx === pid || (filterBaseBlock && e.base === filterBaseBlock);
       const row = document.createElement('div');
-      row.className = 'mat-row' + (highlightPalIdx === pid ? ' hl' : '') + (isDone ? ' done' : '');
+      row.className = 'mat-row' + (isHl ? ' hl' : '') + (isDone ? ' done' : '');
       row.innerHTML = `
         <input type="checkbox" ${isDone ? 'checked' : ''} title="标记已搭完" />
         <img class="mat-spr" src="data:image/png;base64,${escHtml(e.spr)}" alt=""/>
@@ -714,23 +893,45 @@ function renderSidebar() {
       });
       row.addEventListener('click', () => {
         highlightPalIdx = highlightPalIdx === pid ? 0 : pid;
+        filterBaseBlock = '';
+        document.getElementById('blockFilterSelect').value = '';
         renderSidebar();
         draw();
       });
       list.appendChild(row);
     }
   } else {
-    sum.innerText = `全建筑共 ${BP.bom_total_items.toLocaleString()} 生存物品 · 约 ${BP.bom_total_shulkers} 潜影盒`;
+    let bomDone = 0;
     for (const it of BP.bom) {
+      if (localStorage.getItem(bomDoneKey(it.item)) === '1') bomDone++;
+    }
+    sum.innerText = `全建筑共 ${BP.bom_total_items.toLocaleString()} 物品 · 约 ${BP.bom_total_shulkers} 潜影盒 · 已备齐 ${bomDone}/${BP.bom.length}`;
+    for (const it of BP.bom) {
+      const bKey = bomDoneKey(it.item);
+      const isDone = localStorage.getItem(bKey) === '1';
       const row = document.createElement('div');
-      row.className = 'mat-row';
+      row.className = 'mat-row' + (isDone ? ' done' : '') + (filterBaseBlock === it.item ? ' hl' : '');
       row.innerHTML = `
+        <input type="checkbox" ${isDone ? 'checked' : ''} title="标记材料已备齐（自动保存）" />
         <div class="mat-info">
           <div class="mat-lbl">${escHtml(it.item)}</div>
           <div class="mat-prop">${escHtml(it.stacks)} · ${escHtml(it.shulkers)} 潜影盒</div>
         </div>
         <span class="mat-cnt">${escHtml(it.count.toLocaleString())}</span>
       `;
+      row.querySelector('input').addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (ev.target.checked) localStorage.setItem(bKey, '1');
+        else localStorage.removeItem(bKey);
+        renderSidebar();
+      });
+      row.addEventListener('click', () => {
+        filterBaseBlock = filterBaseBlock === it.item ? '' : it.item;
+        highlightPalIdx = 0;
+        document.getElementById('blockFilterSelect').value = filterBaseBlock;
+        renderSidebar();
+        draw();
+      });
       list.appendChild(row);
     }
   }
@@ -739,9 +940,12 @@ function renderSidebar() {
 function setLayer(idx) {
   curLayerIdx = Math.max(0, Math.min(BP.layers.length - 1, idx));
   highlightPalIdx = 0;
+  try { localStorage.setItem(lastLayerKey(), String(curLayerIdx)); } catch {}
   const L = BP.layers[curLayerIdx];
   document.getElementById('layerSlider').value = String(curLayerIdx);
   document.getElementById('layerPill').innerText = `Layer ${curLayerIdx + 1} / ${BP.layers.length} · Y=${L.y}`;
+  rebuildFilterOptions();
+  updateLayerProgressUi();
   renderSidebar();
   draw();
 }
@@ -786,10 +990,40 @@ function inspectAt(clientX, clientY) {
   sl.addEventListener('input', () => setLayer(Number(sl.value)));
   document.getElementById('btnPrev').onclick = () => setLayer(curLayerIdx - 1);
   document.getElementById('btnNext').onclick = () => setLayer(curLayerIdx + 1);
+  document.getElementById('chkLayerDone').addEventListener('change', (e) => {
+    const curY = BP.layers[curLayerIdx].y;
+    if (e.target.checked) localStorage.setItem(layerDoneKey(curY), '1');
+    else localStorage.removeItem(layerDoneKey(curY));
+    updateLayerProgressUi();
+  });
+  document.getElementById('btnResetProg').onclick = () => {
+    const pref = bpStoragePrefix();
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(pref)) localStorage.removeItem(k);
+    }
+    updateLayerProgressUi();
+    renderSidebar();
+  };
   document.getElementById('btnGhost').onclick = (e) => { showGhost = !showGhost; e.target.classList.toggle('active', showGhost); draw(); };
+  document.getElementById('btnNewHi').onclick = (e) => { showNewHighlight = !showNewHighlight; e.target.classList.toggle('active', showNewHighlight); draw(); };
   document.getElementById('btnGrid').onclick = (e) => { showGrid = !showGrid; e.target.classList.toggle('active', showGrid); draw(); };
+  document.getElementById('btnChunkGrid').onclick = (e) => { showChunkGrid = !showChunkGrid; e.target.classList.toggle('active', showChunkGrid); draw(); };
   document.getElementById('btnArrows').onclick = (e) => { showArrows = !showArrows; e.target.classList.toggle('active', showArrows); draw(); };
   document.getElementById('btnFit').onclick = fitView;
+  document.getElementById('blockFilterSelect').addEventListener('change', (e) => {
+    filterBaseBlock = e.target.value || '';
+    highlightPalIdx = 0;
+    renderSidebar();
+    draw();
+  });
+  document.getElementById('btnClearFilter').onclick = () => {
+    filterBaseBlock = '';
+    highlightPalIdx = 0;
+    document.getElementById('blockFilterSelect').value = '';
+    renderSidebar();
+    draw();
+  };
   document.getElementById('tabLayer').onclick = () => { sideTab = 'layer'; document.getElementById('tabLayer').classList.add('active'); document.getElementById('tabBom').classList.remove('active'); renderSidebar(); };
   document.getElementById('tabBom').onclick = () => { sideTab = 'bom'; document.getElementById('tabBom').classList.add('active'); document.getElementById('tabLayer').classList.remove('active'); renderSidebar(); };
 
@@ -827,7 +1061,8 @@ function inspectAt(clientX, clientY) {
   }, { passive: false });
   window.addEventListener('resize', draw);
 
-  setLayer(0);
+  const savedIdx = Number(localStorage.getItem(lastLayerKey()) || '0');
+  setLayer(Number.isFinite(savedIdx) ? savedIdx : 0);
   fitView();
 })();
 </script>
@@ -867,6 +1102,9 @@ mod tests {
         let html = fs::read_to_string(&res.path).unwrap();
         assert!(html.contains("DecompressionStream('gzip')"));
         assert!(html.contains("Built with <b>Ouranix Pro</b>"));
+        assert!(html.contains("btnNewHi") && html.contains("btnChunkGrid"));
+        assert!(html.contains("blockFilterSelect") && html.contains("chkLayerDone"));
+        assert!(html.contains("bomDoneKey") && html.contains("layerDoneKey"));
         assert!(!html.contains("cdn.jsdelivr.net"));
         assert!(!html.contains("https://"));
 

@@ -1554,7 +1554,7 @@ impl ChineseEraProfile {
                 height_to_span: 0.235,
                 eave_overhang_frac: 0.29,
                 shengqi_frac: 0.058,
-                wing_flare_frac: 0.16,
+                wing_flare_frac: 0.12,
                 wing_lift_frac: 0.105,
                 corner_zone: 0.36,
                 double_rafter: true,
@@ -1569,7 +1569,7 @@ impl ChineseEraProfile {
                 height_to_span: 0.305,
                 eave_overhang_frac: 0.22,
                 shengqi_frac: 0.036,
-                wing_flare_frac: 0.14,
+                wing_flare_frac: 0.11,
                 wing_lift_frac: 0.16,
                 corner_zone: 0.36,
                 double_rafter: true,
@@ -1584,7 +1584,7 @@ impl ChineseEraProfile {
                 height_to_span: 0.365,
                 eave_overhang_frac: 0.19,
                 shengqi_frac: 0.026,
-                wing_flare_frac: 0.125,
+                wing_flare_frac: 0.10,
                 wing_lift_frac: 0.165,
                 corner_zone: 0.32,
                 double_rafter: true,
@@ -1599,9 +1599,9 @@ impl ChineseEraProfile {
                 height_to_span: 0.295,
                 eave_overhang_frac: 0.23,
                 shengqi_frac: 0.055,
-                wing_flare_frac: 0.24,
+                wing_flare_frac: 0.17,
                 wing_lift_frac: 0.26,
-                corner_zone: 0.44,
+                corner_zone: 0.42,
                 double_rafter: true,
                 fly_rafter_depth: 2.5,
                 default_trim_border: 0.0,
@@ -1614,7 +1614,7 @@ impl ChineseEraProfile {
                 height_to_span: 0.345,
                 eave_overhang_frac: 0.24,
                 shengqi_frac: 0.046,
-                wing_flare_frac: 0.18,
+                wing_flare_frac: 0.14,
                 wing_lift_frac: 0.21,
                 corner_zone: 0.38,
                 double_rafter: true,
@@ -1645,7 +1645,7 @@ impl ChineseEraProfile {
                 height_to_span: 0.285,
                 eave_overhang_frac: 0.24,
                 shengqi_frac: 0.046,
-                wing_flare_frac: 0.15,
+                wing_flare_frac: 0.12,
                 wing_lift_frac: 0.17,
                 corner_zone: 0.38,
                 double_rafter: true,
@@ -1731,15 +1731,6 @@ fn eval_purlin_spline(pts: &[(f32, f32)], u_in: f32) -> f32 {
 fn smooth5(t_in: f32) -> f32 {
     let t = t_in.clamp(0.0, 1.0);
     t * t * t * (10.0 + t * (-15.0 + 6.0 * t))
-}
-
-/// C²-continuous calligraphic soaring wing curve:
-/// `f(0)=0, f'(0)=0, f''(0)=0` (zero crease entering main eave!) and rising tangent at `t=1` (graceful skyward tip!).
-#[inline]
-fn calligraphic_wing_curve(t_in: f32) -> f32 {
-    let t = t_in.clamp(0.0, 1.0);
-    let t3 = t * t * t;
-    t3 * (0.38 + 0.62 * t)
 }
 
 struct EastAsianPalette {
@@ -1976,9 +1967,9 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
     let rib_relief = j_f32(args, "rib_relief", def_rib_relief).clamp(0.0, 0.75);
     let trim_border = j_f32(args, "trim_border_width", era.default_trim_border.min(def_trim_cap)).clamp(0.0, 5.0);
 
-    let shengqi = j_f32(args, "shengqi", (min_half * era.shengqi_frac).clamp(0.5, 3.2)).clamp(0.0, 4.5);
-    let wing_lift = j_f32(args, "wing_lift", (min_half * era.wing_lift_frac).clamp(0.8, 7.5)).clamp(0.0, 10.0);
-    let wing_flare = j_f32(args, "wing_flare", (min_half * era.wing_flare_frac).clamp(0.6, 7.0)).clamp(0.0, 9.0);
+    let shengqi = j_f32(args, "shengqi", (min_half * era.shengqi_frac * 1.65).clamp(0.9, 3.0)).clamp(0.0, 4.5);
+    let wing_lift = j_f32(args, "wing_lift", (min_half * era.wing_lift_frac).clamp(0.8, 5.2)).clamp(0.0, 8.5);
+    let wing_flare = j_f32(args, "wing_flare", (min_half * era.wing_flare_frac).clamp(0.6, 2.8)).clamp(0.0, 6.5);
     let corner_zone = j_f32(args, "corner_zone", era.corner_zone).clamp(0.20, 0.55);
     let eave_depth = j_f32(args, "eave_depth", (min_half * era.eave_overhang_frac).clamp(2.0, 7.5)).clamp(1.5, 10.0);
     let double_rafter = j_bool(args, "double_rafter", def_double_rafter);
@@ -2018,27 +2009,48 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             let ax = (lx as f32).abs();
             let az = (lz as f32).abs();
 
-            // C²-smooth horizontal corner horn sweep (`冲出`) — disabled on rigid Yingshan gable ends
-            let (lim_x, lim_z) = if is_gable_only {
+            // True 6-connected concave sweeping eave plan (`冲出`):
+            // Straight eaves flare smoothly outward over the outer `corner_zone` of each edge,
+            // meeting cleanly at the 45° diagonal wingtip with ZERO square ears AND ZERO detached corner blocks!
+            let (lim_x, lim_z) = if is_gable_only || wing_flare <= 0.05 {
                 (rxf, rzf)
             } else {
-                let fx_t = ((az - rzf * (1.0 - corner_zone)) / (rzf * corner_zone).max(1.0)).clamp(0.0, 1.0);
-                let fz_t = ((ax - rxf * (1.0 - corner_zone)) / (rxf * corner_zone).max(1.0)).clamp(0.0, 1.0);
+                let eff_cz = corner_zone.max(0.38);
+                let fx_start = rzf * (1.0 - eff_cz);
+                let fz_start = rxf * (1.0 - eff_cz);
+                let fx_t = ((az - fx_start) / (rzf * eff_cz + wing_flare * 0.85).max(1.0)).clamp(0.0, 1.0);
+                let fz_t = ((ax - fz_start) / (rxf * eff_cz + wing_flare * 0.85).max(1.0)).clamp(0.0, 1.0);
+                // Smooth convex-to-concave quadratic flare (`t^1.65`) guarantees every flared eave step
+                // has full face-adjacent shoulder support while tapering smoothly to a crisp corner tip!
+                let curve_x = fx_t.powf(1.65);
+                let curve_z = fz_t.powf(1.65);
                 (
-                    rxf + wing_flare * calligraphic_wing_curve(fx_t),
-                    rzf + wing_flare * calligraphic_wing_curve(fz_t),
+                    rxf + wing_flare * curve_x,
+                    rzf + wing_flare * curve_z,
                 )
             };
 
-            if ax > lim_x + 0.25 || az > lim_z + 0.25 {
+            if ax > lim_x + 0.30 || az > lim_z + 0.30 {
                 continue;
+            }
+            // Enforce crisp diagonal corner taper outside the core rectangle so corners never bulge into square paws:
+            if !is_gable_only && ax > rxf + 0.30 && az > rzf + 0.30 {
+                let ox = ax - rxf;
+                let oz = az - rzf;
+                let horn_u = (ox.max(oz) / wing_flare.max(0.5)).clamp(0.0, 1.0);
+                let max_diag_spread = (wing_flare * 0.55 * (1.0 - 0.65 * horn_u)).max(1.05);
+                if (ox - oz).abs() > max_diag_spread {
+                    continue;
+                }
             }
 
             let ed = (lim_x - ax).min(lim_z - az).max(0.0);
-            let nx = (ax / lim_x.max(1.0)).clamp(0.0, 1.0);
-            let nz = (az / lim_z.max(1.0)).clamp(0.0, 1.0);
+            let max_reach_x = (rxf + wing_flare).max(1.0);
+            let max_reach_z = (rzf + wing_flare).max(1.0);
+            let nx = (ax / max_reach_x).clamp(0.0, 1.0);
+            let nz = (az / max_reach_z).clamp(0.0, 1.0);
 
-            // Unified C²-smooth `生起` (eave smile) + `翼角起翘` (corner upturn) — ZERO kink across `rxf`/`rzf`!
+            // Unified C²-smooth `生起` (eave smile) + `翼角起翘` (gradual sweeping corner upturn to tip!)
             let sq_blend_depth = (min_half * 0.42).max(5.0);
             let inward_sq = 1.0 - smooth5((ed / sq_blend_depth).clamp(0.0, 1.0));
             let s_edge = if is_gable_only { nx } else { nx.max(nz) };
@@ -2047,10 +2059,12 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             let corner_l = if is_gable_only {
                 sq_lift
             } else {
-                let c_min = ((nx.min(nz) - (1.0 - corner_zone)) / corner_zone.max(0.15)).clamp(0.0, 1.0);
-                let c_max = ((nx.max(nz) - (1.0 - corner_zone)) / corner_zone.max(0.15)).clamp(0.0, 1.0);
+                let c_min = ((nx.min(nz) - (1.0 - corner_zone.max(0.40))) / corner_zone.max(0.40)).clamp(0.0, 1.0);
+                let c_max = ((nx.max(nz) - (1.0 - corner_zone.max(0.40))) / corner_zone.max(0.40)).clamp(0.0, 1.0);
                 let corner_u = (c_min * c_max).sqrt();
-                sq_lift + wing_lift * calligraphic_wing_curve(corner_u)
+                // Gentle gradual quadratic-cubic upturn (`u^1.9`) so the whole corner wing lifts smoothly
+                // instead of snapping vertically at the single last pixel!
+                sq_lift + wing_lift * corner_u.powf(1.9)
             };
 
             // Roof slope coordinate `t_eff in [0..1]` mapped smoothly onto the flared plan!
@@ -2120,6 +2134,32 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
         }
     }
 
+    // Prune any diagonally-only isolated tip cells (ensure 100% 6-connected eave corners — zero floating dots!)
+    if !is_gable_only {
+        let mut changed = true;
+        while changed {
+            changed = false;
+            let isolated: Vec<(i32, i32)> = surf
+                .keys()
+                .copied()
+                .filter(|&(lx, lz)| {
+                    if (lx as f32).abs() <= rxf && (lz as f32).abs() <= rzf {
+                        return false;
+                    }
+                    let face_nb = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                        .iter()
+                        .filter(|&&(dx, dz)| surf.contains_key(&(lx + dx, lz + dz)))
+                        .count();
+                    face_nb == 0
+                })
+                .collect();
+            for k in isolated {
+                surf.remove(&k);
+                changed = true;
+            }
+        }
+    }
+
     // Palette IDs
     let wangban_id = world.palette.get_or_insert(&pal.wangban_full);
     let eave_rafter_x = oriented_timber(world, &pal.eave_rafter_log, 'x');
@@ -2138,7 +2178,6 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
 
     let trim_full_id = world.palette.get_or_insert(&pal.trim_full);
     let trim_slab_bot_id = world.palette.get_or_insert(&format!("{}[type=bottom]", pal.trim_slab));
-    let trim_slab_top_id = world.palette.get_or_insert(&format!("{}[type=top]", pal.trim_slab));
     let ridge_full_id = world.palette.get_or_insert(&pal.ridge_full);
     let ridge_acc_id = world.palette.get_or_insert(&pal.ridge_accent);
 
@@ -2199,11 +2238,16 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             yi_base - 1
         };
 
+        let is_horn_tip = !is_gable_only && (lx as f32).abs() > rxf + 0.2 && (lz as f32).abs() > rzf + 0.2;
         if !is_rim {
             for ys in y_sheath_bot..=(yi_base - 1) {
                 world.set_id(wx, ys, wz, wangban_id);
                 wangban_placed += 1;
             }
+        } else if is_horn_tip {
+            // Outer rim of flying corner horn: sleek thin underside
+            world.set_id(wx, yi_base - 1, wz, rafter_tip_top_id);
+            wangban_placed += 1;
         } else {
             // Outer eave nose (`小连檐 / 望板收口`) directly beneath eave lip
             world.set_id(wx, yi_base - 1, wz, if is_rafter_col { rafter_tip_top_id } else { wangban_id });
@@ -2285,37 +2329,35 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
         let stair_id = world.palette.get_or_insert(&format!("{}[facing={},half=bottom,shape=straight]", use_stair_base, in_dir));
 
         if is_rim {
-            if is_rib {
+            // Keep outer eave edge continuous & crisp (NEVER alternating full/slab battlement teeth!).
+            if is_horn_tip {
+                world.set_id(wx, yi, wz, if is_upper { use_full } else { use_slab_bot });
                 if is_upper {
-                    world.set_id(wx, yi, wz, use_full);
                     world.set_id(wx, yi + 1, wz, use_slab_bot);
-                } else {
-                    world.set_id(wx, yi, wz, stair_id);
                 }
-                // 0.18-block `瓦当` micro-detail cap on outer barrel-tile ends!
-                if trapdoor_wadang && ed <= 0.85 {
-                    let (ox, oz, out_f) = match in_dir {
-                        "north" => (0, 1, "south"),
-                        "south" => (0, -1, "north"),
-                        "west" => (1, 0, "east"),
-                        _ => (-1, 0, "west"),
-                    };
-                    if !surf.contains_key(&(lx + ox, lz + oz)) {
-                        let td_id = world.palette.get_or_insert(&format!(
-                            "{}[facing={},half=bottom,open=true]",
-                            pal.wadang_trapdoor, out_f
-                        ));
-                        world.set_id(wx + ox, yi, wz + oz, td_id);
-                        voxels_placed += 1;
-                    }
-                }
+            } else if is_upper {
+                world.set_id(wx, yi, wz, use_full);
+                world.set_id(wx, yi + 1, wz, use_slab_bot);
             } else {
-                let rim_trough_slab = if is_trim_band {
-                    if is_upper { trim_slab_top_id } else { trim_slab_bot_id }
-                } else {
-                    use_slab_bot
+                world.set_id(wx, yi, wz, stair_id);
+            }
+            // Subtle 0.18-block `瓦当` fascia micro-detail tucked cleanly on the shadowed underside (`yi - 1`)
+            // of large monumental eaves — NEVER jutting out at `yi` as crenellated sawtooth teeth!
+            if trapdoor_wadang && scale_tier == "large_five_layer" && is_rib && ed <= 0.85 && !is_horn_tip {
+                let (ox, oz, out_f) = match in_dir {
+                    "north" => (0, 1, "south"),
+                    "south" => (0, -1, "north"),
+                    "west" => (1, 0, "east"),
+                    _ => (-1, 0, "west"),
                 };
-                world.set_id(wx, yi, wz, rim_trough_slab);
+                if !surf.contains_key(&(lx + ox, lz + oz)) && world.get_id(wx + ox, yi - 1, wz + oz) == 0 {
+                    let td_id = world.palette.get_or_insert(&format!(
+                        "{}[facing={},half=top,open=true]",
+                        pal.wadang_trapdoor, out_f
+                    ));
+                    world.set_id(wx + ox, yi - 1, wz + oz, td_id);
+                    voxels_placed += 1;
+                }
             }
         } else if is_upper {
             world.set_id(wx, yi, wz, use_full);
@@ -2337,14 +2379,16 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
         for w in -(half_span)..=(half_span) {
             let t = ((half_span as f32) - (w as f32).abs()) / (half_span as f32).max(1.0);
             let yr = eval_section(t).floor() as i32;
-            for y in y_gbase..=yr {
-                let id = if w == 0 || y == y_gbase { gable_frame_id } else { gable_wall_id };
-                if is_x {
-                    world.set_id(cx + g_wall_pos * sign, y, cz + w, id);
-                    world.set_id(cx + (g_wall_pos - 1) * sign, y, cz + w, wangban_id);
-                } else {
-                    world.set_id(cx + w, y, cz + g_wall_pos * sign, id);
-                    world.set_id(cx + w, y, cz + (g_wall_pos - 1) * sign, wangban_id);
+            if yr > y_gbase {
+                for y in y_gbase..yr {
+                    let id = if w == 0 || y == y_gbase { gable_frame_id } else { gable_wall_id };
+                    if is_x {
+                        world.set_id(cx + g_wall_pos * sign, y, cz + w, id);
+                        world.set_id(cx + (g_wall_pos - 1) * sign, y, cz + w, wangban_id);
+                    } else {
+                        world.set_id(cx + w, y, cz + g_wall_pos * sign, id);
+                        world.set_id(cx + w, y, cz + (g_wall_pos - 1) * sign, wangban_id);
+                    }
                 }
             }
             // Overhanging `博风板` & `垂脊`
@@ -2394,20 +2438,20 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
         world.set_id(cx, y_ridge + 6, cz, rod);
     }
 
-    // 4. Optional Wind Bells (`风铃`) hanging cleanly at all 4 upturned corner tips!
+    // 4. Optional Wind Bells (`风铃`) hanging cleanly beneath the 4 smooth 6-connected wingtips (no vertical cactus pegs!)
     if wind_bells && !is_gable_only {
         let chain_id = world.palette.get_or_insert("iron_chain[axis=y]");
         let lantern_id = world.palette.get_or_insert("lantern[hanging=true]");
-        let tip_x = rx + (wing_flare.round() as i32);
-        let tip_z = rz + (wing_flare.round() as i32);
         for sx in [-1i32, 1i32] {
             for sz in [-1i32, 1i32] {
-                if let Some(&(yf, _, _, _, _, _, _)) = surf.get(&(tip_x * sx, tip_z * sz)) {
-                    let ty = yf.floor() as i32;
-                    world.set_id(cx + tip_x * sx, ty, cz + tip_z * sz, ridge_full_id);
-                    world.set_id(cx + tip_x * sx, ty + 1, cz + tip_z * sz, ridge_acc_id);
-                    world.set_id(cx + tip_x * sx, ty - 1, cz + tip_z * sz, chain_id);
-                    world.set_id(cx + tip_x * sx, ty - 2, cz + tip_z * sz, lantern_id);
+                if let Some((&(tlx, tlz), &(yf, _, _, _, _, _, _))) = surf
+                    .iter()
+                    .filter(|&(&(lx, lz), _)| lx * sx > 0 && lz * sz > 0)
+                    .max_by_key(|&(&(lx, lz), _)| lx * sx + lz * sz)
+                {
+                    let ty = ((yf * 2.0).round() * 0.5).floor() as i32;
+                    world.set_id(cx + tlx, ty - 1, cz + tlz, chain_id);
+                    world.set_id(cx + tlx, ty - 2, cz + tlz, lantern_id);
                 }
             }
         }
@@ -3777,6 +3821,67 @@ mod tests {
     }
 
     #[test]
+    fn test_east_asian_roof_tapered_concave_wingtips_no_boxy_corner_ears() {
+        let mut w = test_world();
+        let res = build_east_asian_roof(
+            &mut w,
+            &json!({
+                "cx": 0, "y": 64, "cz": 0,
+                "rx": 18, "rz": 11,
+                "era_profile": "jiangnan_southern",
+                "roof_style": "xieshan",
+                "wing_flare": 3.5,
+                "palette_preset": "song_grey_green_trim",
+                "wind_bells": true
+            }),
+        );
+        assert_eq!(res["ok"], true);
+        let mut max_x = 0i32;
+        let mut max_z = 0i32;
+        for x in 18..=26 {
+            for z in 11..=19 {
+                for y in 63..=80 {
+                    if w.get_id(x, y, z) != 0 {
+                        max_x = max_x.max(x);
+                        max_z = max_z.max(z);
+                    }
+                }
+            }
+        }
+        assert!(max_x >= 20 && max_z >= 13, "Corner horn should sweep outward: max=({},{})", max_x, max_z);
+        // Far off-diagonal square-ear cell `(max_x, rz)` MUST be empty (no giant square crab-claw box!)
+        let mut off_diag_blocks = 0usize;
+        for y in 62..=78 {
+            if w.get_id(max_x, y, 11) != 0 {
+                off_diag_blocks += 1;
+            }
+        }
+        assert_eq!(
+            off_diag_blocks, 0,
+            "Far off-diagonal square-ear position ({}, y, 11) must be empty — no boxy crab-claw corner ears!",
+            max_x
+        );
+        // Straight eave rim must stay smooth without sawtooth battlements
+        let mut heights: Vec<i32> = Vec::new();
+        for x in -8..=8 {
+            let mut top_y = 0;
+            for y in 63..=74 {
+                if w.get_id(x, y, 11) != 0 {
+                    top_y = y;
+                }
+            }
+            heights.push(top_y);
+        }
+        for pair in heights.windows(2) {
+            assert!(
+                (pair[0] - pair[1]).abs() <= 1,
+                "Straight eave rim must stay smooth without sawtooth battlements: {:?}",
+                heights
+            );
+        }
+    }
+
+    #[test]
     fn test_enclosure_wide_hall_open_holes_safe_sealing_terracotta_and_watertight_dome() {
         // 1. Wide 42x12x42 yellow_terracotta hall (>32 span + terracotta, previously skipped by 16-block ray cap & autumn-tree bug!)
         let mut w = test_world();
@@ -3868,4 +3973,545 @@ mod tests {
         })).unwrap();
         assert_eq!(micro_ok["unsupported_decor"].as_array().unwrap().len(), 0, "Candle on top slab must pass: {}", micro_ok);
     }
+
+    #[test]
+    fn test_attachment_gravity_rules_and_eave_ornament_exemption() {
+        let mut w = test_world();
+        let stone = w.palette.get_or_insert("stone_bricks");
+        for x in -6..=6 {
+            for z in -6..=6 {
+                w.set_id(x, 64, z, stone);
+            }
+        }
+        // 1. Unsupported gravity block (floating sand) -> MUST be caught as GravitySupportBelow
+        let sand = w.palette.get_or_insert("sand");
+        w.set_id(0, 68, 0, sand);
+        // Connect it horizontally to a pillar so 6-BFS alone wouldn't see it as detached!
+        for y in 65..=68 {
+            w.set_id(1, y, 0, stone);
+        }
+        // 2. Wall torch facing east requires solid block to its WEST (x-1); leave west empty!
+        let wtorch = w.palette.get_or_insert("wall_torch[facing=east]");
+        w.set_id(2, 67, 0, wtorch); // block is at x=1 (west!), so THIS one IS supported!
+        w.set_id(-2, 67, 0, wtorch); // west (-3,67,0) is air -> UNSUPPORTED!
+        // 3. Hanging lantern with air above -> UNSUPPORTED; hanging lantern beneath stone -> OK
+        let hlantern = w.palette.get_or_insert("lantern[hanging=true]");
+        w.set_id(0, 70, 2, hlantern); // air above -> UNSUPPORTED
+        w.set_id(1, 69, 0, stone);
+        w.set_id(1, 68, 1, stone);
+        w.set_id(1, 67, 1, hlantern); // stone at (1,68,1) above -> SUPPORTED
+        // 4. Vertical chain with air both above and below -> UNSUPPORTED
+        let vchain = w.palette.get_or_insert("chain[axis=y]");
+        w.set_id(-3, 68, 2, vchain);
+        // 5. Wall banner facing north requires solid block to its SOUTH (z+1) -> air at z+1 -> UNSUPPORTED
+        let wbanner = w.palette.get_or_insert("white_wall_banner[facing=north]");
+        w.set_id(3, 67, 3, wbanner);
+
+        let report = audit_block_attachments(&w, [-6, 64, -6, 6, 72, 6]);
+        assert!(report.gravity_violations >= 1, "Must catch hanging sand attached only sideways: {:?}", report.violations);
+        let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
+        assert!(rules.contains(&"gravity_support_below"), "Missing gravity violation: {:?}", rules);
+        assert!(rules.contains(&"wall_mounted_facing"), "Missing wall_torch/wall_banner violation: {:?}", rules);
+        assert!(rules.contains(&"hanging_ceiling_support"), "Missing hanging lantern violation: {:?}", rules);
+        assert!(rules.contains(&"chain_attachment"), "Missing floating chain violation: {:?}", rules);
+        // Supported wall torch at (2,67,0) and supported hanging lantern at (1,67,1) MUST NOT be flagged
+        assert!(!report.violations.iter().any(|v| v.pos == [2, 67, 0]), "Supported wall_torch falsely flagged");
+        assert!(!report.violations.iter().any(|v| v.pos == [1, 67, 1]), "Supported hanging lantern falsely flagged");
+
+        // 6. Diagonal cantilevered eave ornament (upturned slab tip diagonally off a roof corner) -> EXEMPTED!
+        let mut we = test_world();
+        let roof_st = we.palette.get_or_insert("deepslate_tile_stairs[facing=north]");
+        let roof_sl = we.palette.get_or_insert("deepslate_tile_slab[type=bottom]");
+        let plank = we.palette.get_or_insert("spruce_planks");
+        for y in 64..=68 {
+            we.set_id(0, y, 0, plank);
+        }
+        we.set_id(1, 68, 1, roof_st); // eave corner connected to pillar? Connect (1,68,0) too
+        we.set_id(1, 68, 0, roof_st);
+        // Place diagonal upturned corner tip at (2, 69, 2) touching (1, 68, 1) diagonally (not 6-connected!)
+        we.set_id(2, 69, 2, roof_sl);
+        let (fl, _) = crate::ops_geom::op_inspect_region(&mut we, &json!({
+            "mode": "audit_floating", "bounds": [-2, 64, -2, 4, 72, 4], "auto_remove_max_size": 0
+        })).unwrap();
+        assert_eq!(fl["floating_clusters"].as_u64().unwrap(), 0, "Diagonal eave corner slab tip should be exempted: {}", fl);
+        assert!(fl["exempted_eave_ornaments"].as_u64().unwrap() >= 1, "Must record exempted diagonal eave ornament: {}", fl);
+    }
+}
+
+// ============================================================================
+// MC Block Attachment & Gravity Semantics for `audit_floating`
+// ============================================================================
+
+/// Minecraft physical attachment & gravity dependency rules used to augment
+/// 6-neighbor BFS floating detection with authentic MC support semantics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockAttachmentRule {
+    /// Gravity-affected blocks (sand, gravel, concrete_powder, anvil, dragon_egg)
+    /// require a non-air, non-fluid block directly underneath `(x, y - 1, z)`.
+    GravitySupportBelow,
+    /// Standing floor-mounted blocks (torches, standing lanterns, standing banners/signs,
+    /// carpets, candles, flower pots, rails, pressure plates) require solid top support below.
+    StandingFloorSupport,
+    /// Ceiling-hung blocks (`lantern[hanging=true]`, hanging signs, spore blossom, hanging roots)
+    /// require a non-air, non-fluid support directly above `(x, y + 1, z)`.
+    HangingCeilingSupport,
+    /// Chains require support along their axis (`axis=y` -> above or below; `axis=x` -> `x±1`; `axis=z` -> `z±1`).
+    ChainAttachment,
+    /// Wall-mounted blocks (`wall_torch`, `*_wall_banner`, `*_wall_sign`, `ladder`, `tripwire_hook`,
+    /// `lever`, `*_button`) require solid backing in the opposite direction of `facing` (or `face=floor|ceiling`).
+    WallMountedFacing,
+}
+
+impl BlockAttachmentRule {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::GravitySupportBelow => "gravity_support_below",
+            Self::StandingFloorSupport => "standing_floor_support",
+            Self::HangingCeilingSupport => "hanging_ceiling_support",
+            Self::ChainAttachment => "chain_attachment",
+            Self::WallMountedFacing => "wall_mounted_facing",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AttachmentViolation {
+    pub pos: [i32; 3],
+    pub block: String,
+    pub rule: BlockAttachmentRule,
+    pub expected_support: [i32; 3],
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AttachmentAuditReport {
+    pub violations: Vec<AttachmentViolation>,
+    pub gravity_violations: usize,
+    pub attachment_violations: usize,
+}
+
+#[inline]
+fn spec_prop<'a>(spec: &'a str, key: &str) -> Option<&'a str> {
+    let start = spec.find('[')?;
+    let inner = spec[start + 1..].trim_end_matches(']');
+    for kv in inner.split(',') {
+        if let Some(eq) = kv.find('=')
+            && kv[..eq].trim() == key
+        {
+            return Some(kv[eq + 1..].trim());
+        }
+    }
+    None
+}
+
+#[inline]
+fn facing_back_offset(facing: &str) -> (i32, i32) {
+    match facing {
+        "north" => (0, 1),
+        "south" => (0, -1),
+        "west" => (1, 0),
+        "east" => (-1, 0),
+        _ => (0, 1),
+    }
+}
+
+/// Classify a Minecraft block's physical gravity / attachment rule from its canonical base name and state spec.
+pub fn classify_attachment_rule(base_name: &str, full_spec: &str) -> Option<BlockAttachmentRule> {
+    // 1. Gravity blocks
+    if matches!(
+        base_name,
+        "sand"
+            | "red_sand"
+            | "gravel"
+            | "anvil"
+            | "chipped_anvil"
+            | "damaged_anvil"
+            | "dragon_egg"
+            | "suspicious_sand"
+            | "suspicious_gravel"
+    ) || base_name.ends_with("_concrete_powder")
+    {
+        return Some(BlockAttachmentRule::GravitySupportBelow);
+    }
+
+    // 2. Chains (axis-aware support)
+    if base_name == "chain" || base_name == "iron_chain" || base_name.ends_with("_chain") {
+        return Some(BlockAttachmentRule::ChainAttachment);
+    }
+
+    // 3. Lanterns (hanging vs standing)
+    if base_name == "lantern" || base_name == "soul_lantern" || base_name.ends_with("_lantern") {
+        if spec_prop(full_spec, "hanging") == Some("true") {
+            return Some(BlockAttachmentRule::HangingCeilingSupport);
+        }
+        return Some(BlockAttachmentRule::StandingFloorSupport);
+    }
+
+    // 4. Wall-mounted blocks (torches, banners, signs, ladders, levers, buttons, tripwire hooks)
+    if matches!(base_name, "wall_torch" | "soul_wall_torch" | "redstone_wall_torch" | "ladder" | "tripwire_hook")
+        || base_name.ends_with("_wall_banner")
+        || base_name.ends_with("_wall_sign")
+        || base_name.ends_with("_wall_hanging_sign")
+        || base_name == "lever"
+        || base_name.ends_with("_button")
+    {
+        return Some(BlockAttachmentRule::WallMountedFacing);
+    }
+
+    // 5. Ceiling-hung decorative/nature blocks
+    if base_name.ends_with("_hanging_sign")
+        || matches!(base_name, "hanging_roots" | "spore_blossom" | "weeping_vines" | "weeping_vines_plant")
+    {
+        return Some(BlockAttachmentRule::HangingCeilingSupport);
+    }
+
+    // 6. Standing floor-dependent blocks (torches, banners, signs, carpets, candles, pots, plates, rails)
+    if matches!(
+        base_name,
+        "torch" | "soul_torch" | "redstone_torch" | "flower_pot" | "candle" | "rail" | "powered_rail" | "detector_rail" | "activator_rail"
+    ) || base_name.starts_with("potted_")
+        || base_name.ends_with("_banner")
+        || base_name.ends_with("_sign")
+        || base_name.ends_with("_carpet")
+        || base_name.ends_with("_candle")
+        || base_name.ends_with("_pressure_plate")
+    {
+        return Some(BlockAttachmentRule::StandingFloorSupport);
+    }
+
+    None
+}
+
+#[inline]
+fn is_non_fluid_block(world: &World, x: i32, y: i32, z: i32) -> bool {
+    let id = world.get_id(x, y, z);
+    if id == 0 {
+        return false;
+    }
+    let vis = world.palette.vis(id);
+    !vis.is_water && vis.base_name != "lava"
+}
+
+#[inline]
+fn has_solid_top_surface(world: &World, x: i32, y: i32, z: i32) -> bool {
+    let id = world.get_id(x, y, z);
+    if id == 0 {
+        return false;
+    }
+    let vis = world.palette.vis(id);
+    if vis.is_water || vis.base_name == "lava" {
+        return false;
+    }
+    // Bottom-only slab leaves top half empty; standing decor placed above it floats visually by 0.5 blocks!
+    if vis.shape == BlockShape::SlabBottom {
+        return false;
+    }
+    // Thin non-supporting items (torches, banners, carpets, vines) cannot support standing blocks above them
+    let bn = vis.base_name.as_str();
+    !(bn.contains("torch") || bn.contains("banner") || bn.ends_with("_carpet") || bn == "vine")
+}
+
+/// Evaluate whether a single block at `(x, y, z)` violates its `BlockAttachmentRule`.
+pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<AttachmentViolation> {
+    let id = world.get_id(x, y, z);
+    if id == 0 {
+        return None;
+    }
+    let vis = world.palette.vis(id);
+    let bn = vis.base_name.as_str();
+    let spec = vis.full_spec.as_str();
+    let rule = classify_attachment_rule(bn, spec)?;
+
+    match rule {
+        BlockAttachmentRule::GravitySupportBelow => {
+            if y <= world.min_y_limit || is_non_fluid_block(world, x, y - 1, z) {
+                return None;
+            }
+            Some(AttachmentViolation {
+                pos: [x, y, z],
+                block: spec.to_string(),
+                rule,
+                expected_support: [x, y - 1, z],
+                reason: format!("Gravity block '{}' has no support underneath at ({},{},{})", bn, x, y - 1, z),
+            })
+        }
+        BlockAttachmentRule::StandingFloorSupport => {
+            if y <= world.min_y_limit || has_solid_top_surface(world, x, y - 1, z) {
+                return None;
+            }
+            Some(AttachmentViolation {
+                pos: [x, y, z],
+                block: spec.to_string(),
+                rule,
+                expected_support: [x, y - 1, z],
+                reason: format!("Standing '{}' lacks solid top-face support below at ({},{},{})", bn, x, y - 1, z),
+            })
+        }
+        BlockAttachmentRule::HangingCeilingSupport => {
+            if is_non_fluid_block(world, x, y + 1, z) {
+                return None;
+            }
+            Some(AttachmentViolation {
+                pos: [x, y, z],
+                block: spec.to_string(),
+                rule,
+                expected_support: [x, y + 1, z],
+                reason: format!("Hanging '{}' lacks ceiling/chain support above at ({},{},{})", bn, x, y + 1, z),
+            })
+        }
+        BlockAttachmentRule::ChainAttachment => {
+            let axis = spec_prop(spec, "axis").unwrap_or("y");
+            let supported = match axis {
+                "x" => is_non_fluid_block(world, x - 1, y, z) || is_non_fluid_block(world, x + 1, y, z),
+                "z" => is_non_fluid_block(world, x, y, z - 1) || is_non_fluid_block(world, x, y, z + 1),
+                _ => is_non_fluid_block(world, x, y + 1, z) || is_non_fluid_block(world, x, y - 1, z),
+            };
+            if supported {
+                return None;
+            }
+            let exp = match axis {
+                "x" => [x - 1, y, z],
+                "z" => [x, y, z - 1],
+                _ => [x, y + 1, z],
+            };
+            Some(AttachmentViolation {
+                pos: [x, y, z],
+                block: spec.to_string(),
+                rule,
+                expected_support: exp,
+                reason: format!("Chain (axis={}) has no axial anchor block along its axis", axis),
+            })
+        }
+        BlockAttachmentRule::WallMountedFacing => {
+            // Levers and buttons may specify face=floor or face=ceiling in addition to face=wall
+            if bn == "lever" || bn.ends_with("_button") {
+                match spec_prop(spec, "face") {
+                    Some("floor") => {
+                        if y <= world.min_y_limit || has_solid_top_surface(world, x, y - 1, z) {
+                            return None;
+                        }
+                        return Some(AttachmentViolation {
+                            pos: [x, y, z],
+                            block: spec.to_string(),
+                            rule,
+                            expected_support: [x, y - 1, z],
+                            reason: format!("Floor-mounted '{}' lacks support below at ({},{},{})", bn, x, y - 1, z),
+                        });
+                    }
+                    Some("ceiling") => {
+                        if is_non_fluid_block(world, x, y + 1, z) {
+                            return None;
+                        }
+                        return Some(AttachmentViolation {
+                            pos: [x, y, z],
+                            block: spec.to_string(),
+                            rule,
+                            expected_support: [x, y + 1, z],
+                            reason: format!("Ceiling-mounted '{}' lacks support above at ({},{},{})", bn, x, y + 1, z),
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            // Wall hanging signs hang from side blocks perpendicular to facing (left OR right) or above
+            if bn.ends_with("_wall_hanging_sign") {
+                let facing = spec_prop(spec, "facing").unwrap_or("north");
+                let ok = match facing {
+                    "north" | "south" => {
+                        is_non_fluid_block(world, x - 1, y, z)
+                            || is_non_fluid_block(world, x + 1, y, z)
+                            || is_non_fluid_block(world, x, y + 1, z)
+                    }
+                    _ => {
+                        is_non_fluid_block(world, x, y, z - 1)
+                            || is_non_fluid_block(world, x, y, z + 1)
+                            || is_non_fluid_block(world, x, y + 1, z)
+                    }
+                };
+                if ok {
+                    return None;
+                }
+                return Some(AttachmentViolation {
+                    pos: [x, y, z],
+                    block: spec.to_string(),
+                    rule,
+                    expected_support: [x, y + 1, z],
+                    reason: format!("Wall hanging sign '{}' lacks side bar or ceiling support", bn),
+                });
+            }
+            let facing = spec_prop(spec, "facing").unwrap_or("north");
+            let (bx, bz) = facing_back_offset(facing);
+            if is_non_fluid_block(world, x + bx, y, z + bz) {
+                return None;
+            }
+            Some(AttachmentViolation {
+                pos: [x, y, z],
+                block: spec.to_string(),
+                rule,
+                expected_support: [x + bx, y, z + bz],
+                reason: format!(
+                    "Wall-mounted '{}' [facing={}] lacks backing support at ({},{},{})",
+                    bn,
+                    facing,
+                    x + bx,
+                    y,
+                    z + bz
+                ),
+            })
+        }
+    }
+}
+
+/// Scan all blocks in `bounds` against Minecraft gravity & directional/hanging attachment rules.
+pub fn audit_block_attachments(world: &World, bounds: [i32; 6]) -> AttachmentAuditReport {
+    let [xa, ya, za, xb, yb, zb] = bounds;
+    let cx0 = xa.div_euclid(16);
+    let cx1 = xb.div_euclid(16);
+    let cz0 = za.div_euclid(16);
+    let cz1 = zb.div_euclid(16);
+    let sy0 = ya.div_euclid(16);
+    let sy1 = yb.div_euclid(16);
+
+    let mut report = AttachmentAuditReport::default();
+    const MAX_VIOLATION_SAMPLES: usize = 64;
+
+    for (&(cx, cz), col) in &world.chunks {
+        if cx < cx0 || cx > cx1 || cz < cz0 || cz > cz1 {
+            continue;
+        }
+        let bx0 = cx * 16;
+        let bz0 = cz * 16;
+        for (&sy, sec) in col.sections.range(sy0..=sy1) {
+            if sec.non_air == 0 {
+                continue;
+            }
+            let by0 = sy * 16;
+            for ly in 0..16 {
+                let wy = by0 + ly as i32;
+                if wy < ya || wy > yb {
+                    continue;
+                }
+                for lz in 0..16 {
+                    let wz = bz0 + lz as i32;
+                    if wz < za || wz > zb {
+                        continue;
+                    }
+                    for lx in 0..16 {
+                        let wx = bx0 + lx as i32;
+                        if wx < xa || wx > xb {
+                            continue;
+                        }
+                        let gid = sec.get(lx, ly, lz);
+                        if gid == 0 {
+                            continue;
+                        }
+                        if let Some(v) = check_block_attachment(world, wx, wy, wz) {
+                            if v.rule == BlockAttachmentRule::GravitySupportBelow {
+                                report.gravity_violations += 1;
+                            } else {
+                                report.attachment_violations += 1;
+                            }
+                            if report.violations.len() < MAX_VIOLATION_SAMPLES {
+                                report.violations.push(v);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    report
+}
+
+/// Exempt specific diagonal cantilevered eave ornaments (e.g. upturned East-Asian flying-eave
+/// corner tips, finials, wind-bell brackets, diagonal corbel slabs/stairs/trapdoors/rods)
+/// when a small detached 6-BFS cluster (`<= 4` voxels) consists purely of valid eave ornament
+/// shapes AND makes diagonal 26-neighbor contact with a grounded roof/eave structural block
+/// (never exempting gravity blocks or mid-air sky debris).
+pub fn is_diagonal_eave_ornament_exempt(
+    world: &World,
+    members: &[(i32, i32, i32)],
+    grounded_solids: &HashSet<(i32, i32, i32)>,
+) -> bool {
+    if members.is_empty() || members.len() > 4 {
+        return false;
+    }
+    let mut has_diag_roof_anchor = false;
+    for &(x, y, z) in members {
+        let id = world.get_id(x, y, z);
+        if id == 0 {
+            return false;
+        }
+        let vis = world.palette.vis(id);
+        let bn = vis.base_name.as_str();
+        // Never exempt gravity blocks or invalid wall/ceiling-attached blocks!
+        if matches!(
+            classify_attachment_rule(bn, &vis.full_spec),
+            Some(BlockAttachmentRule::GravitySupportBelow)
+        ) {
+            return false;
+        }
+        let allowed_ornament = matches!(
+            vis.shape,
+            BlockShape::SlabBottom
+                | BlockShape::SlabTop
+                | BlockShape::Stair { .. }
+                | BlockShape::Trapdoor { .. }
+                | BlockShape::FencePost
+                | BlockShape::WallPost
+                | BlockShape::EndRod { .. }
+                | BlockShape::Lantern { .. }
+                | BlockShape::ChainRod { .. }
+                | BlockShape::PaneThin
+        ) || matches!(bn, "lightning_rod" | "bell" | "amethyst_cluster")
+            || bn.ends_with("_head")
+            || bn.ends_with("_skull");
+        if !allowed_ornament {
+            return false;
+        }
+
+        // Check 26-neighbor diagonal contact with a grounded roof/architectural eave block
+        // (excluding bare terrain/foliage and ensuring it's actually near an eave/roof contour)
+        if !has_diag_roof_anchor {
+            'diag: for dy in -1..=1 {
+                for dz in -1..=1 {
+                    for dx in -1..=1 {
+                        if dx == 0 && dy == 0 && dz == 0 {
+                            continue;
+                        }
+                        let nx = x + dx;
+                        let ny = y + dy;
+                        let nz = z + dz;
+                        if !grounded_solids.contains(&(nx, ny, nz)) {
+                            continue;
+                        }
+                        let nid = world.get_id(nx, ny, nz);
+                        if nid == 0 || is_terrain_or_foliage(world, nid) {
+                            continue;
+                        }
+                        let nvis = world.palette.vis(nid);
+                        // Anchor must be a roof/eave/beam element (stair, slab, trapdoor, wall, fence, or architectural full block)
+                        let is_eave_anchor = matches!(
+                            nvis.shape,
+                            BlockShape::Stair { .. }
+                                | BlockShape::SlabBottom
+                                | BlockShape::SlabTop
+                                | BlockShape::Trapdoor { .. }
+                                | BlockShape::FencePost
+                                | BlockShape::WallPost
+                                | BlockShape::FullCube
+                        );
+                        if is_eave_anchor {
+                            // Prefer diagonal roof/eave tip contact (either horizontal diagonal or sloped step)
+                            if (dx != 0 && dz != 0) || (dy != 0 && (dx != 0 || dz != 0)) {
+                                has_diag_roof_anchor = true;
+                                break 'diag;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    has_diag_roof_anchor
 }

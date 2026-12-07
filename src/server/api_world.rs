@@ -658,9 +658,19 @@ pub(super) struct DownloadQuery {
     inline: Option<u8>,
 }
 
-pub(super) async fn api_studio_capabilities(State(_st): State<Arc<AppState>>) -> Response {
+pub(super) async fn api_studio_capabilities(State(st): State<Arc<AppState>>) -> Response {
     let caps = crate::studio_render::studio_capabilities();
-    Json(json!({ "ok": true, "capabilities": caps })).into_response()
+    let (atlas_mode, atlas_diagnostics) = {
+        let m = st.mods.read();
+        (m.atlas_mode(), m.atlas_diagnostics())
+    };
+    Json(json!({
+        "ok": true,
+        "capabilities": caps,
+        "atlas_mode": atlas_mode,
+        "atlas_diagnostics": atlas_diagnostics,
+    }))
+    .into_response()
 }
 
 static STUDIO_JOB_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -1427,12 +1437,21 @@ pub(super) async fn api_upload_client_jar(
     match res {
         Ok(Ok((saved_fn, source, is_fallback, grid_cols, version))) => {
             let _ = st.workflows.sync_all_worlds_with_mods();
-            let cj_dir = st.mods.read().client_jars_dir.to_string_lossy().to_string();
+            let (cj_dir, atlas_mode, atlas_diagnostics) = {
+                let m = st.mods.read();
+                (
+                    m.client_jars_dir.to_string_lossy().to_string(),
+                    m.atlas_mode(),
+                    m.atlas_diagnostics(),
+                )
+            };
             Json(json!({
                 "ok": true,
                 "filename": saved_fn,
                 "source": source,
+                "atlas_mode": atlas_mode,
                 "is_fallback": is_fallback,
+                "atlas_diagnostics": atlas_diagnostics,
                 "client_jars_dir": cj_dir,
                 "atlas_grid_cols": grid_cols,
                 "atlas_version": version,
@@ -1459,10 +1478,19 @@ pub(super) async fn api_rescan_client_jar(State(st): State<Arc<AppState>>) -> Re
     match res {
         Ok(Ok((is_fallback, source, grid_cols, version))) => {
             let _ = st.workflows.sync_all_worlds_with_mods();
-            let cj_dir = st.mods.read().client_jars_dir.to_string_lossy().to_string();
+            let (cj_dir, atlas_mode, atlas_diagnostics) = {
+                let m = st.mods.read();
+                (
+                    m.client_jars_dir.to_string_lossy().to_string(),
+                    m.atlas_mode(),
+                    m.atlas_diagnostics(),
+                )
+            };
             Json(json!({
                 "ok": true,
+                "atlas_mode": atlas_mode,
                 "is_fallback": is_fallback,
+                "atlas_diagnostics": atlas_diagnostics,
                 "source": source,
                 "client_jars_dir": cj_dir,
                 "atlas_grid_cols": grid_cols,

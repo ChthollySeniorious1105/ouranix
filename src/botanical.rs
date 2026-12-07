@@ -194,7 +194,6 @@ pub fn normalize_tree_species(raw: &str) -> &'static str {
 struct TreePalette {
     wood: u16,
     twig: u16,
-    slab: u16,
     leaf_main: u16,
     leaf_alt: u16,
     leaf_hi: u16,
@@ -208,7 +207,7 @@ struct TreePalette {
 }
 
 fn build_tree_palette(world: &mut World, species: &str, args: &Value) -> TreePalette {
-    let (d_wood, d_twig, d_slab, d_lm, d_la, d_lh, d_lit_a, d_lit_b, d_hang_a, d_hang_b) = match species {
+    let (d_wood, d_twig, _d_slab, d_lm, d_la, d_lh, d_lit_a, d_lit_b, d_hang_a, d_hang_b) = match species {
         "bonsai_pine" => (
             "spruce_wood", "spruce_fence", "spruce_slab[type=top]",
             "spruce_leaves[persistent=true]", "dark_oak_leaves[persistent=true]", "azalea_leaves[persistent=true]",
@@ -226,13 +225,13 @@ fn build_tree_palette(world: &mut World, species: &str, args: &Value) -> TreePal
         ),
         "maple" => (
             "dark_oak_wood", "dark_oak_fence", "dark_oak_slab[type=top]",
-            "red_stained_glass", "nether_wart_block", "orange_stained_glass",
-            "red_carpet", "orange_carpet", "mangrove_leaves[persistent=true]", "red_stained_glass",
+            "nether_wart_block", "red_terracotta", "orange_terracotta",
+            "red_carpet", "orange_carpet", "mangrove_leaves[persistent=true]", "nether_wart_block",
         ),
         "ginkgo" => (
             "oak_wood", "oak_fence", "oak_slab[type=top]",
-            "yellow_stained_glass", "yellow_terracotta", "orange_stained_glass",
-            "yellow_carpet", "moss_carpet", "yellow_stained_glass", "orange_stained_glass",
+            "yellow_terracotta", "birch_leaves[persistent=true]", "yellow_wool",
+            "yellow_carpet", "moss_carpet", "birch_leaves[persistent=true]", "yellow_terracotta",
         ),
         "alpine_spruce" => (
             "spruce_wood", "spruce_fence", "spruce_slab[type=bottom]",
@@ -312,17 +311,30 @@ fn build_tree_palette(world: &mut World, species: &str, args: &Value) -> TreePal
         .unwrap_or_else(|| d_wood.to_string());
 
     let custom_leaf = args.get("leaves").and_then(|v| v.as_str()).map(ensure_persistent_leaf);
+    let (auto_alt, auto_hi) = match custom_leaf.as_deref().map(|s| s.split('[').next().unwrap_or(s).trim_start_matches("minecraft:")) {
+        Some("oak_leaves") => (Some("azalea_leaves[persistent=true]".to_string()), Some("flowering_azalea_leaves[persistent=true]".to_string())),
+        Some("spruce_leaves") => (Some("dark_oak_leaves[persistent=true]".to_string()), Some("azalea_leaves[persistent=true]".to_string())),
+        Some("dark_oak_leaves") => (Some("oak_leaves[persistent=true]".to_string()), Some("azalea_leaves[persistent=true]".to_string())),
+        Some("birch_leaves") => (Some("oak_leaves[persistent=true]".to_string()), Some("birch_leaves[persistent=true]".to_string())),
+        Some("cherry_leaves") => (Some("cherry_leaves[persistent=true]".to_string()), Some("flowering_azalea_leaves[persistent=true]".to_string())),
+        Some("azalea_leaves") => (Some("oak_leaves[persistent=true]".to_string()), Some("flowering_azalea_leaves[persistent=true]".to_string())),
+        Some("jungle_leaves") | Some("mangrove_leaves") => (Some("oak_leaves[persistent=true]".to_string()), Some("azalea_leaves[persistent=true]".to_string())),
+        Some("pale_oak_leaves") => (Some("pale_oak_leaves[persistent=true]".to_string()), Some("birch_leaves[persistent=true]".to_string())),
+        _ => (None, None),
+    };
     let lm_spec = custom_leaf.clone().unwrap_or_else(|| d_lm.to_string());
     let la_spec = args
         .get("leaves_alt")
         .and_then(|v| v.as_str())
         .map(ensure_persistent_leaf)
+        .or(auto_alt)
         .or_else(|| custom_leaf.clone())
         .unwrap_or_else(|| d_la.to_string());
     let lh_spec = args
         .get("leaves_highlight")
         .and_then(|v| v.as_str())
         .map(ensure_persistent_leaf)
+        .or(auto_hi)
         .or(custom_leaf)
         .unwrap_or_else(|| d_lh.to_string());
 
@@ -337,7 +349,6 @@ fn build_tree_palette(world: &mut World, species: &str, args: &Value) -> TreePal
     TreePalette {
         wood: g(&wood_spec),
         twig: g(d_twig),
-        slab: g(d_slab),
         leaf_main: g(&lm_spec),
         leaf_alt: g(&la_spec),
         leaf_hi: g(&lh_spec),
@@ -395,7 +406,8 @@ fn draw_wood_curve(
                     cz += (iz - cz).signum();
                 }
                 if cy >= world.min_y_limit && cy <= world.max_y_limit {
-                    let blk = if r < 0.52 && twig_id != 0 { twig_id } else { wood_id };
+                    // Keep trunks and main boughs continuous solid `*_wood`; only taper outer twig tips (`t > 0.78`) to fence!
+                    let blk = if r < 0.43 && twig_id != 0 && t > 0.78 && r0 < 0.55 { twig_id } else { wood_id };
                     world.set_id(cx, cy, cz, blk);
                     wood_cells.insert((cx, cy, cz));
                     placed += 1;
@@ -406,7 +418,7 @@ fn draw_wood_curve(
 
         if r <= 0.55 {
             if iy >= world.min_y_limit && iy <= world.max_y_limit {
-                let blk = if r < 0.44 && twig_id != 0 && t > 0.72 { twig_id } else { wood_id };
+                let blk = if r < 0.43 && twig_id != 0 && t > 0.78 && r0 < 0.55 { twig_id } else { wood_id };
                 world.set_id(ix, iy, iz, blk);
                 wood_cells.insert((ix, iy, iz));
                 placed += 1;
@@ -862,29 +874,39 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
     let ldx = j_f32(args, "lean_x", lean_ang.cos() * lean_amt * h as f32);
     let ldz = j_f32(args, "lean_z", lean_ang.sin() * lean_amt * h as f32);
 
-    // 1) Flared Buttress Roots (grounded firmly onto uneven slopes — ZERO floating roots or void spider-legs!)
-    let base_r = if h >= 16 { 1.45 } else if h >= 11 { 1.05 } else { 0.65 };
+    // 1) Scale-proportional Flared Buttress Roots (tight compact flare on small trees, majestic roots on large trees!)
+    let base_r = if h >= 16 { 1.45 } else if h >= 11 { 1.05 } else if h >= 8 { 0.72 } else { 0.55 };
     ground_onto_terrain(world, cx, y0, cz, pal.wood, 8);
     let root_count: usize = match species {
         "cypress" => 2,
-        "birch" | "palm" => 3,
+        "birch" | "palm" => if h <= 8 { 2 } else { 3 },
         "mangrove" => 6,
-        _ => if h >= 12 { 5 } else { 4 },
+        _ => if h >= 12 { 5 } else if h >= 9 { 3 } else { 2 },
     };
     for ri in 0..root_count {
         let ang = (ri as f32 / root_count as f32) * 2.0 * PI + hash2(cx + ri as i32, cz, seed.wrapping_add(29)) * 0.55;
         let reach = if species == "mangrove" {
-            2.8 + hash2(ri as i32, cz, seed.wrapping_add(41)) * 1.8
+            (h as f32 * 0.25 + hash2(ri as i32, cz, seed.wrapping_add(41)) * 1.4).clamp(2.2, 4.4)
+        } else if h <= 8 {
+            (0.9 + hash2(ri as i32, cz, seed.wrapping_add(41)) * 0.45).min(1.4)
+        } else if h <= 13 {
+            (base_r + 0.45 + hash2(ri as i32, cz, seed.wrapping_add(41)) * 0.65).min(2.1)
         } else {
-            (base_r + 1.2 + hash2(ri as i32, cz, seed.wrapping_add(41)) * 1.3).min(4.2)
+            (base_r + 0.8 + hash2(ri as i32, cz, seed.wrapping_add(41)) * 0.9).min(3.1)
         };
         let rx = cx as f32 + ang.cos() * reach;
         let rz = cz as f32 + ang.sin() * reach;
-        let start_y = if species == "mangrove" { y0 as f32 + 3.2 } else { y0 as f32 + 1.3 };
+        let start_y = if species == "mangrove" {
+            y0 as f32 + (h as f32 * 0.28).clamp(1.8, 3.2)
+        } else if h <= 9 {
+            y0 as f32 + 0.7
+        } else {
+            y0 as f32 + 1.15
+        };
         let p0 = Vec3::new(cx as f32, start_y, cz as f32);
-        let pc = Vec3::new(cx as f32 + ang.cos() * reach * 0.55, start_y * 0.4 + y0 as f32 * 0.6 + 0.6, cz as f32 + ang.sin() * reach * 0.55);
+        let pc = Vec3::new(cx as f32 + ang.cos() * reach * 0.50, y0 as f32 + 0.4, cz as f32 + ang.sin() * reach * 0.50);
         let p1 = Vec3::new(rx, (y0 - 1) as f32, rz);
-        wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: (base_r * 0.62).max(0.5), r1: 0.48 }, pal.wood, pal.wood, &mut wood_cells);
+        wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: (base_r * 0.50).max(0.45), r1: 0.44 }, pal.wood, pal.wood, &mut wood_cells);
         let irx = rx.round() as i32;
         let irz = rz.round() as i32;
         ground_onto_terrain(world, irx, y0 - 1, irz, pal.wood, 7);
@@ -1014,12 +1036,22 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                 FoliagePadSpec { center: [p1.x, p1.y + 2.0, p1.z], radii: [(h as f32 * 0.34).clamp(2.8, 4.6), 2.0, (h as f32 * 0.34).clamp(2.8, 4.6)], porosity: 0.20, flat_underside: false, snow_cap, seed: seed.wrapping_add(701) },
                 &pal, &wood_cells, &mut drip_bounds,
             );
-            // Cascading weeping willow curtains (gracefully stop >=1 block above solid floor/water!)
+            // Cascading weeping willow curtains (ALWAYS anchored directly beneath real canopy foliage — ZERO floating strands!)
             for (idx, (ax, ay, az)) in curtain_anchors.into_iter().enumerate() {
-                let drop_len = 3 + (hash2(ax + idx as i32, az, seed.wrapping_add(313)) * (h as f32 * 0.48)) as i32;
+                let mut anchor_top = None;
+                for probe in (ay.saturating_sub(1)..=(ay + 4).min(world.max_y_limit)).rev() {
+                    if world.get_id(ax, probe, az) != 0 && world.get_id(ax, probe - 1, az) == 0 {
+                        anchor_top = Some(probe - 1);
+                        break;
+                    }
+                }
+                let Some(start_y) = anchor_top else {
+                    continue;
+                };
+                let drop_len = 3 + (hash2(ax + idx as i32, az, seed.wrapping_add(313)) * (h as f32 * 0.45)) as i32;
                 let drop_len = drop_len.clamp(3, 8);
                 for dy in 0..drop_len {
-                    let wy = ay - dy;
+                    let wy = start_y - dy;
                     if wy <= y0 + 1 || wy < world.min_y_limit {
                         break;
                     }
@@ -1043,15 +1075,34 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             let p1 = Vec3::new(cx as f32 + ldx, y0 as f32 + h as f32, cz as f32 + ldz);
             wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: base_r.max(0.85), r1: 0.45 }, pal.wood, pal.twig, &mut wood_cells);
 
-            let start_dy = (h / 5).clamp(2, 4);
+            let start_dy = (h / 5).clamp(2, 3);
             let mut y = y0 + start_dy;
             let mut tier = 0u32;
             while y < y0 + h - 1 {
                 let t = (y - (y0 + start_dy)) as f32 / (h - start_dy).max(1) as f32;
-                let max_r = ((1.0 - t * 0.82) * h as f32 * 0.34).clamp(1.2, 5.8);
+                let max_r = ((1.0 - t * 0.76) * (h as f32 * 0.42).max(3.6)).clamp(1.4, 6.2);
                 let arms = if max_r >= 3.2 { 6 } else if max_r >= 2.0 { 5 } else { 4 };
                 let rot_off = tier as f32 * 0.67;
                 let center = Vec3::quad_bezier(p0, pc, p1, (y - y0) as f32 / h.max(1) as f32);
+                let ccx = center.x.round() as i32;
+                let ccz = center.z.round() as i32;
+                // Lush inner needle collar around trunk at every tier so small/medium spruces never look bare!
+                for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)] {
+                    if (dx.abs() + dz.abs() == 2) && max_r < 2.2 {
+                        continue;
+                    }
+                    for dy2 in 0..=1 {
+                        let (nx, ny, nz) = (ccx + dx, y + dy2, ccz + dz);
+                        if ny <= world.max_y_limit && !wood_cells.contains(&(nx, ny, nz)) && world.get_id(nx, ny, nz) == 0 {
+                            world.set_id(nx, ny, nz, if dy2 > 0 { pal.leaf_main } else { pal.leaf_alt });
+                            leaf_blocks += 1;
+                            drip_bounds[0] = drip_bounds[0].min(nx);
+                            drip_bounds[1] = drip_bounds[1].max(nx);
+                            drip_bounds[2] = drip_bounds[2].min(nz);
+                            drip_bounds[3] = drip_bounds[3].max(nz);
+                        }
+                    }
+                }
 
                 for ai in 0..arms {
                     let ang = rot_off + (ai as f32 / arms as f32) * 2.0 * PI + (hash2(ai, tier as i32, seed.wrapping_add(173)) - 0.5) * 0.32;
@@ -1098,16 +1149,25 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                 y += 2;
                 tier += 1;
             }
-            // Crisp spire tip
-            for dy in 0..=2 {
-                let ty = (p1.y.round() as i32 + dy).min(world.max_y_limit);
-                world.set_id(p1.x.round() as i32, ty, p1.z.round() as i32, pal.leaf_main);
+            // Crisp tapered Alpine spire tip (cross collar -> needle point!)
+            let tip_x = p1.x.round() as i32;
+            let tip_z = p1.z.round() as i32;
+            let tip_y = p1.y.round() as i32;
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (0, 0)] {
+                if tip_y <= world.max_y_limit && world.get_id(tip_x + dx, tip_y, tip_z + dz) == 0 {
+                    world.set_id(tip_x + dx, tip_y, tip_z + dz, pal.leaf_main);
+                    leaf_blocks += 1;
+                }
+            }
+            for dy in 1..=2 {
+                let ty = (tip_y + dy).min(world.max_y_limit);
+                world.set_id(tip_x, ty, tip_z, pal.leaf_main);
                 leaf_blocks += 1;
             }
         }
 
         "palm" => {
-            // Sweeping Coastal Palm with 7 parabolic ribbed fronds & coconuts!
+            // Sweeping Coastal Palm with 7 parabolic ribbed fronds & coconuts (scaled cleanly to h)!
             let p0 = Vec3::new(cx as f32, y0 as f32, cz as f32);
             let pc = Vec3::new(cx as f32 + ldx * 0.25, y0 as f32 + h as f32 * 0.62, cz as f32 + ldz * 0.25);
             let p1 = Vec3::new(cx as f32 + ldx, y0 as f32 + h as f32, cz as f32 + ldz);
@@ -1116,23 +1176,28 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             let top_x = p1.x.round() as i32;
             let top_y = p1.y.round() as i32;
             let top_z = p1.z.round() as i32;
-            // Coconuts tucked under crown
+            // Crown heart leaves + coconuts tucked cleanly under crown
+            if top_y < world.max_y_limit {
+                world.set_id(top_x, top_y + 1, top_z, pal.leaf_main);
+                leaf_blocks += 1;
+            }
             let coco = world.palette.get_or_insert("brown_terracotta");
             for (dx, dz) in [(1, 0), (-1, 0), (0, 1)] {
                 if world.get_id(top_x + dx, top_y - 1, top_z + dz) == 0 {
                     world.set_id(top_x + dx, top_y - 1, top_z + dz, coco);
                 }
             }
-            let fronds = 7;
+            let fronds = 5;
             for fi in 0..fronds {
-                let ang = (fi as f32 / fronds as f32) * 2.0 * PI + hash2(fi, cx, seed.wrapping_add(41)) * 0.35;
-                let flen = (h as f32 * 0.52).clamp(4.0, 7.2);
-                let steps = (flen * 2.0).ceil() as i32;
+                let ang = (fi as f32 / fronds as f32) * 2.0 * PI + hash2(fi, cx, seed.wrapping_add(41)) * 0.30;
+                let flen = (h as f32 * 0.55).clamp(3.8, 7.2);
+                let steps = (flen * 2.5).ceil() as i32;
                 let px_dir = -ang.sin();
                 let pz_dir = ang.cos();
+                let mut prev_pt: Option<(i32, i32, i32)> = Some((top_x, top_y, top_z));
                 for s in 1..=steps {
                     let f = s as f32 / steps as f32;
-                    let arc_y = (f * PI * 0.72).sin() * 2.1 - f * f * 2.4;
+                    let arc_y = (f * PI * 0.68).sin() * (flen * 0.42).clamp(1.6, 2.6) - f * f * (flen * 0.52).clamp(1.9, 3.2);
                     let fx = p1.x + ang.cos() * flen * f;
                     let fy = p1.y + 0.6 + arc_y;
                     let fz = p1.z + ang.sin() * flen * f;
@@ -1140,15 +1205,28 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
                     let iy = fy.round() as i32;
                     let iz = fz.round() as i32;
                     if iy >= world.min_y_limit && iy <= world.max_y_limit {
-                        let mid = if f < 0.35 { pal.slab } else { pal.leaf_main };
-                        world.set_id(ix, iy, iz, mid);
+                        // Keep midrib 6-connected with lush palm foliage (no floating wood slabs!)
+                        if let Some((px, py, pz)) = prev_pt {
+                            let (mut cx_s, mut cy_s, mut cz_s) = (px, py, pz);
+                            while cx_s != ix || cy_s != iy || cz_s != iz {
+                                if cx_s != ix { cx_s += (ix - cx_s).signum(); }
+                                else if cz_s != iz { cz_s += (iz - cz_s).signum(); }
+                                else if cy_s != iy { cy_s += (iy - cy_s).signum(); }
+                                if cy_s >= world.min_y_limit && cy_s <= world.max_y_limit && world.get_id(cx_s, cy_s, cz_s) == 0 {
+                                    world.set_id(cx_s, cy_s, cz_s, pal.leaf_main);
+                                    leaf_blocks += 1;
+                                }
+                            }
+                        }
+                        prev_pt = Some((ix, iy, iz));
+                        world.set_id(ix, iy, iz, pal.leaf_main);
                         leaf_blocks += 1;
                         drip_bounds[0] = drip_bounds[0].min(ix);
                         drip_bounds[1] = drip_bounds[1].max(ix);
                         drip_bounds[2] = drip_bounds[2].min(iz);
                         drip_bounds[3] = drip_bounds[3].max(iz);
                         // Frond leaflets on both sides of the midrib
-                        if f > 0.18 && f < 0.90 {
+                        if f > 0.16 && f < 0.88 {
                             for side in [-1.0f32, 1.0] {
                                 let lx = (fx + px_dir * side).round() as i32;
                                 let lz = (fz + pz_dir * side).round() as i32;
@@ -1164,32 +1242,49 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
         }
 
         "cypress" => {
-            // Mediterranean Sculpted Pencil Cypress (tall flame-tapered silhouette!)
+            // Mediterranean Sculpted Pencil Cypress (graceful flame-tapered silhouette + slender finial tip!)
+            let sway_x = (hash2(cx, cz, seed.wrapping_add(17)) - 0.5) * 0.9;
+            let sway_z = (hash2(cz, cx, seed.wrapping_add(31)) - 0.5) * 0.9;
             let p0 = Vec3::new(cx as f32, y0 as f32, cz as f32);
-            let p1 = Vec3::new(cx as f32, y0 as f32 + (h - 2) as f32, cz as f32);
-            wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc: p0, p1, r0: 0.5, r1: 0.45 }, pal.wood, pal.wood, &mut wood_cells);
-            for dy in 2..=(h + 1) {
-                let t = (dy - 2) as f32 / h.max(1) as f32;
-                let profile = (t * PI).sin().powf(0.55) * (1.15 - 0.35 * t);
-                let rad = (profile * (h as f32 * 0.17).clamp(1.3, 2.6)).max(0.45);
+            let pc = Vec3::new(cx as f32 + sway_x * 0.6, y0 as f32 + (h as f32) * 0.5, cz as f32 + sway_z * 0.6);
+            let p1 = Vec3::new(cx as f32 + sway_x, y0 as f32 + (h - 2) as f32, cz as f32 + sway_z);
+            wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: 0.52, r1: 0.45 }, pal.wood, pal.wood, &mut wood_cells);
+            let start_dy = if h <= 8 { 1 } else { 2 };
+            for dy in start_dy..=(h + 1) {
+                let t = (dy - start_dy) as f32 / (h + 2 - start_dy).max(1) as f32;
+                let center = Vec3::quad_bezier(p0, pc, p1, t.clamp(0.0, 1.0));
+                let profile = (t * PI).sin().powf(0.52) * (1.28 - 0.50 * t);
+                let rad = (profile * (h as f32 * 0.25).clamp(2.0, 3.3)).max(0.50);
                 let ri = rad.ceil() as i32;
+                let ccx = center.x.round() as i32;
+                let ccz = center.z.round() as i32;
                 for dx in -ri..=ri {
                     for dz in -ri..=ri {
                         let d = ((dx * dx + dz * dz) as f32).sqrt();
-                        let n = noise3((cx + dx) as f32 * 0.6, (y0 + dy) as f32 * 0.5, (cz + dz) as f32 * 0.6, seed);
+                        let n = noise3((ccx + dx) as f32 * 0.6, (y0 + dy) as f32 * 0.5, (ccz + dz) as f32 * 0.6, seed);
                         if d + (n - 0.5) * 0.55 <= rad {
                             let wy = y0 + dy;
-                            if !wood_cells.contains(&(cx + dx, wy, cz + dz)) && world.get_id(cx + dx, wy, cz + dz) == 0 {
+                            if !wood_cells.contains(&(ccx + dx, wy, ccz + dz)) && world.get_id(ccx + dx, wy, ccz + dz) == 0 {
                                 let blk = if n > 0.66 { pal.leaf_alt } else { pal.leaf_main };
-                                world.set_id(cx + dx, wy, cz + dz, blk);
+                                world.set_id(ccx + dx, wy, ccz + dz, blk);
                                 leaf_blocks += 1;
-                                drip_bounds[0] = drip_bounds[0].min(cx + dx);
-                                drip_bounds[1] = drip_bounds[1].max(cx + dx);
-                                drip_bounds[2] = drip_bounds[2].min(cz + dz);
-                                drip_bounds[3] = drip_bounds[3].max(cz + dz);
+                                drip_bounds[0] = drip_bounds[0].min(ccx + dx);
+                                drip_bounds[1] = drip_bounds[1].max(ccx + dx);
+                                drip_bounds[2] = drip_bounds[2].min(ccz + dz);
+                                drip_bounds[3] = drip_bounds[3].max(ccz + dz);
                             }
                         }
                     }
+                }
+            }
+            // Slender flame spire top
+            let tip_x = p1.x.round() as i32;
+            let tip_z = p1.z.round() as i32;
+            for dy in 1..=2 {
+                let wy = (y0 + h + dy).min(world.max_y_limit);
+                if world.get_id(tip_x, wy, tip_z) == 0 {
+                    world.set_id(tip_x, wy, tip_z, pal.leaf_main);
+                    leaf_blocks += 1;
                 }
             }
         }
@@ -1215,8 +1310,9 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             // Spreading Crown Skeleton: Ancient Oak / Cherry / Maple / Ginkgo / Birch / Acacia / Dark Oak / Jungle / Mangrove / Pale Oak / Fantasy
             let is_flat_umbrella = species == "acacia";
             let is_vase = matches!(species, "cherry" | "maple");
-            let is_tall_slender = matches!(species, "birch" | "ginkgo");
-            let trunk_top_frac = if is_vase { 0.58 } else if is_tall_slender { 0.78 } else { 0.66 };
+            let is_tall_slender = species == "birch";
+            let is_solid_autumn = matches!(species, "maple" | "ginkgo");
+            let trunk_top_frac = if is_vase { 0.58 } else if is_tall_slender { 0.76 } else { 0.64 };
 
             let p0 = Vec3::new(cx as f32, y0 as f32, cz as f32);
             let pc = Vec3::new(
@@ -1229,9 +1325,9 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
             wood_blocks += draw_wood_curve(world, WoodCurve { p0, pc, p1, r0: trunk_r0, r1: 0.58 }, pal.wood, pal.twig, &mut wood_cells);
 
             let bough_count = match species {
-                "birch" => 4,
+                "birch" => 5,
                 "acacia" => 4,
-                "cherry" | "maple" => 6,
+                "cherry" | "maple" | "ginkgo" => 6,
                 _ => if h >= 13 { 6 } else { 5 },
             };
             for bi in 0..bough_count {
@@ -1265,9 +1361,23 @@ pub fn build_custom_tree_with_report(world: &mut World, args: &Value) -> Value {
 
                 // Sculpted airy foliage pad perched over each primary bough tip!
                 let prx = if is_flat_umbrella { (reach * 0.72).clamp(2.8, 4.8) } else { (reach * 0.62).clamp(2.2, 4.4) };
-                let pry = if is_flat_umbrella { 1.15 } else if is_vase { (prx * 0.54).clamp(1.5, 2.5) } else { (prx * 0.64).clamp(1.6, 2.8) };
+                let pry = if is_flat_umbrella {
+                    1.15
+                } else if is_solid_autumn {
+                    (prx * 0.42).clamp(1.2, 2.0)
+                } else if is_vase {
+                    (prx * 0.54).clamp(1.5, 2.5)
+                } else {
+                    (prx * 0.64).clamp(1.6, 2.8)
+                };
                 let prz = (prx * (0.82 + hash2(bi, cx ^ cz, seed.wrapping_add(277)) * 0.32)).clamp(2.0, 4.4);
-                let porosity = if matches!(species, "cherry" | "birch" | "maple" | "ginkgo") { 0.28 } else { 0.18 };
+                let porosity = if is_solid_autumn {
+                    0.42
+                } else if matches!(species, "cherry" | "birch") {
+                    0.28
+                } else {
+                    0.18
+                };
                 leaf_blocks += place_foliage_pad(
                     world,
                     FoliagePadSpec {

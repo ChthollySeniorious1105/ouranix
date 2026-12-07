@@ -433,6 +433,209 @@ fn is_light_block(bn: &str) -> bool {
         || bn.ends_with("_candle")
 }
 
+#[inline]
+fn material_family_key(bn: &str) -> &str {
+    let mut s = bn;
+    for prefix in [
+        "waxed_",
+        "exposed_",
+        "weathered_",
+        "oxidized_",
+        "cracked_",
+        "mossy_",
+        "chiseled_",
+        "polished_",
+        "smooth_",
+        "cut_",
+        "stripped_",
+        "infested_",
+    ] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            s = rest;
+        }
+    }
+    for suffix in [
+        "_fence_gate",
+        "_pressure_plate",
+        "_trapdoor",
+        "_stairs",
+        "_slab",
+        "_wall",
+        "_fence",
+        "_door",
+        "_button",
+        "_planks",
+        "_bricks",
+        "_brick",
+        "_tiles",
+        "_tile",
+        "_log",
+        "_wood",
+        "_pillar",
+        "_block",
+    ] {
+        if let Some(rest) = s.strip_suffix(suffix)
+            && !rest.is_empty()
+        {
+            s = rest;
+            break;
+        }
+    }
+    s
+}
+
+/// Evaluate local high-frequency stair/slab fragment spam in 3x3x3 windows and primary/secondary
+/// material adjacency continuity across exposed architectural voxels (`y > ground_y`).
+/// Returns `(chaotic_subblock_pct, material_continuity_pct, liveliness_spam_penalty)`.
+fn analyze_liveliness_coherence(
+    world: &World,
+    q: [i32; 6],
+    ground_y: i32,
+    stride: i32,
+) -> (f64, f64, i64) {
+    let [qx0, qy0, qz0, qx1, qy1, qz1] = q;
+    let mut stair_slab_total = 0usize;
+    let mut chaotic_subblocks = 0usize;
+    let mut arch_checked = 0usize;
+    let mut arch_continuous = 0usize;
+
+    let mut z = qz0;
+    while z <= qz1 {
+        let mut x = qx0;
+        while x <= qx1 {
+            for y in (ground_y + 1).max(qy0)..=qy1 {
+                let id = world.get_id(x, y, z);
+                if id == 0 {
+                    continue;
+                }
+                let vis = world.palette.vis(id);
+                let bn = vis.base_name.as_str();
+                if is_terrain_base(bn) || is_foliage_or_nature(bn) || is_light_block(bn) {
+                    continue;
+                }
+                let exposed = world.get_id(x + 1, y, z) == 0
+                    || world.get_id(x - 1, y, z) == 0
+                    || world.get_id(x, y + 1, z) == 0
+                    || world.get_id(x, y - 1, z) == 0
+                    || world.get_id(x, y, z + 1) == 0
+                    || world.get_id(x, y, z - 1) == 0;
+                if !exposed {
+                    continue;
+                }
+
+                // 1. Primary/secondary material adjacency continuity (6-connected architectural neighbors)
+                let fam = material_family_key(bn);
+                arch_checked += 1;
+                let mut same_fam_nb = 0usize;
+                for &(dx, dy, dz) in &[(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+                    let nid = world.get_id(x + dx, y + dy, z + dz);
+                    if nid == 0 {
+                        continue;
+                    }
+                    let nvis = world.palette.vis(nid);
+                    let nbn = nvis.base_name.as_str();
+                    if is_terrain_base(nbn) || is_foliage_or_nature(nbn) {
+                        continue;
+                    }
+                    if nbn == bn || material_family_key(nbn) == fam {
+                        same_fam_nb += 1;
+                        break;
+                    }
+                }
+                if same_fam_nb > 0 {
+                    arch_continuous += 1;
+                }
+
+                // 2. 3x3 local window check for un-rhythmic isolated stair/slab fragment spam
+                let is_stair_or_slab = matches!(
+                    vis.shape,
+                    BlockShape::Stair { .. } | BlockShape::SlabBottom | BlockShape::SlabTop
+                );
+                if is_stair_or_slab {
+                    stair_slab_total += 1;
+                    let mut rhythmic_partner = false;
+                    let mut distinct_fams: HashSet<&str> = HashSet::new();
+                    let mut distinct_sub_shapes: HashSet<u8> = HashSet::new();
+                    distinct_fams.insert(fam);
+                    for dy in -1..=1 {
+                        for dz in -1..=1 {
+                            for dx in -1..=1 {
+                                if dx == 0 && dy == 0 && dz == 0 {
+                                    continue;
+                                }
+                                let nid = world.get_id(x + dx, y + dy, z + dz);
+                                if nid == 0 {
+                                    continue;
+                                }
+                                let nvis = world.palette.vis(nid);
+                                let nbn = nvis.base_name.as_str();
+                                if is_terrain_base(nbn) || is_foliage_or_nature(nbn) {
+                                    continue;
+                                }
+                                let nfam = material_family_key(nbn);
+                                distinct_fams.insert(nfam);
+                                let n_sub_kind: u8 = match nvis.shape {
+                                    BlockShape::Stair { .. } => 1,
+                                    BlockShape::SlabBottom => 2,
+                                    BlockShape::SlabTop => 3,
+                                    BlockShape::Trapdoor { .. } => 4,
+                                    BlockShape::WallPost | BlockShape::FencePost => 5,
+                                    _ => 0,
+                                };
+                                if n_sub_kind != 0 {
+                                    distinct_sub_shapes.insert(n_sub_kind);
+                                }
+                                // Rhythmic partner: same material family AND coherent horizontal course / roof slope step
+                                if nfam == fam
+                                    && matches!(
+                                        nvis.shape,
+                                        BlockShape::Stair { .. } | BlockShape::SlabBottom | BlockShape::SlabTop
+                                    )
+                                    && ((dy == 0 && (dx.abs() + dz.abs() == 1))
+                                        || (dy.abs() == 1 && (dx.abs() + dz.abs() == 1))
+                                        || (dy == 0 && dx.abs() == 1 && dz.abs() == 1 && nvis.shape == vis.shape))
+                                {
+                                    rhythmic_partner = true;
+                                }
+                            }
+                        }
+                    }
+                    let hyper_chaotic_window = distinct_fams.len() >= 4 && distinct_sub_shapes.len() >= 3;
+                    if !rhythmic_partner || hyper_chaotic_window {
+                        chaotic_subblocks += 1;
+                    }
+                }
+            }
+            x += stride;
+        }
+        z += stride;
+    }
+
+    let chaotic_subblock_pct = if stair_slab_total >= 8 {
+        (chaotic_subblocks as f64 / stair_slab_total as f64) * 100.0
+    } else {
+        0.0
+    };
+    let material_continuity_pct = if arch_checked >= 24 {
+        (arch_continuous as f64 / arch_checked as f64) * 100.0
+    } else {
+        100.0
+    };
+
+    let mut penalty = 0.0f64;
+    if stair_slab_total >= 12 && chaotic_subblock_pct > 38.0 {
+        penalty += ((chaotic_subblock_pct - 38.0) / 34.0 * 32.0).min(36.0);
+    }
+    if arch_checked >= 48 && material_continuity_pct < 55.0 {
+        penalty += ((55.0 - material_continuity_pct) / 35.0 * 28.0).min(30.0);
+    }
+    (
+        (chaotic_subblock_pct * 10.0).round() / 10.0,
+        (material_continuity_pct * 10.0).round() / 10.0,
+        penalty.round().clamp(0.0, 60.0) as i64,
+    )
+}
+
 /// Estimate the true surface ground elevation `ground_y` cleanly (immune to chunk-aligned min_y & terrain skirts).
 fn estimate_ground_y(world: &World, q: [i32; 6]) -> i32 {
     let [qx0, qy0, qz0, qx1, qy1, qz1] = q;
@@ -688,6 +891,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     .unwrap_or_else(|_| json!({}));
     let floating_clusters = fl.get("floating_clusters").and_then(|v| v.as_u64()).unwrap_or(0);
     let floating_voxels = fl.get("floating_voxels").and_then(|v| v.as_u64()).unwrap_or(0);
+    let attachment_violation_count = fl.get("attachment_violation_count").and_then(|v| v.as_u64()).unwrap_or(0);
+    let gravity_violations = fl.get("gravity_violations").and_then(|v| v.as_u64()).unwrap_or(0);
     let max_floating_cluster = fl
         .get("clusters")
         .and_then(|v| v.as_array())
@@ -832,12 +1037,18 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     // Compact 3-panel ASCII visual sight (Top-Down Footprint + Front X-Y Skyline + Side Z-Y Skyline)
     let silhouette_ascii = build_compact_silhouette_ascii(world, eff_bounds, ground_y);
 
+    // Anti-gaming coherence analysis: penalize chaotic 3x3 isolated stair/slab spam & broken material continuity
+    let (chaotic_subblock_pct, material_continuity_pct, liveliness_spam_penalty) =
+        analyze_liveliness_coherence(world, q, ground_y, stride);
+    let subblock_coherence_factor = (1.0 - ((chaotic_subblock_pct - 25.0).max(0.0) / 60.0)).clamp(0.15, 1.0);
+
     let liveliness_score: i64 = (
         ((silhouette_tiers.min(4) as f64 / 4.0) * 28.0)
             + (((1.0 - footprint_boxiness).clamp(0.0, 0.60) / 0.45).min(1.0) * 22.0)
             + ((overhang_and_void_pct / 16.0).min(1.0) * 22.0)
-            + ((subblock_sculpt_pct / 24.0).min(1.0) * 18.0)
+            + (((subblock_sculpt_pct / 24.0).min(1.0) * 18.0) * subblock_coherence_factor)
             + if harmony_clash { 0.0 } else { 10.0 }
+            - (liveliness_spam_penalty as f64)
     )
     .round()
     .clamp(0.0, 100.0) as i64;
@@ -1071,6 +1282,34 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         action_hints.push("Use `parametric_roof` / `multi_wing_roof` / `east_asian_roof` (auto stairs & slabs) and add stair/slab/fence/trapdoor trim + `soften_edges`.".to_string());
     }
 
+    if gravity_violations > 0 {
+        score -= (14 + (gravity_violations as i64) * 3).min(28);
+        defects.push(json!({
+            "code": "UNSUPPORTED_GRAVITY_BLOCKS",
+            "severity": "fixable",
+            "gravity_violations": gravity_violations,
+            "attachment_violations": fl.get("attachment_violations").cloned().unwrap_or(json!([])),
+            "message": format!("Found {} gravity-affected block(s) (sand/gravel/concrete_powder/anvil) without solid support underneath.", gravity_violations)
+        }));
+        action_hints.push("Replace suspended gravity blocks with non-falling equivalents or place solid support directly underneath them.".to_string());
+    }
+
+    if liveliness_spam_penalty >= 12 {
+        score -= liveliness_spam_penalty.min(26);
+        defects.push(json!({
+            "code": "CHAOTIC_FRAGMENT_SPAM",
+            "severity": "fixable",
+            "chaotic_subblock_pct": chaotic_subblock_pct,
+            "material_continuity_pct": material_continuity_pct,
+            "liveliness_spam_penalty": liveliness_spam_penalty,
+            "message": format!(
+                "Detected high-frequency un-rhythmic stair/slab fragment spam or disconnected multi-material noise (chaotic_subblock_pct={:.1}%, material_continuity_pct={:.1}%, penalty=-{}). Arrange stairs/slabs in continuous roof courses/cornices/frames and group primary/secondary materials into coherent architectural zones.",
+                chaotic_subblock_pct, material_continuity_pct, liveliness_spam_penalty
+            )
+        }));
+        action_hints.push("Replace scattered isolated stairs/slabs and salt-and-pepper multi-material blocks with continuous roof slopes, aligned cornices, and coherent primary/secondary material bands.".to_string());
+    }
+
     if harmony_clash {
         score -= 12;
         defects.push(json!({
@@ -1110,6 +1349,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "non_air_blocks": info.non_air_blocks,
             "floating_clusters": floating_clusters,
             "floating_voxels": floating_voxels,
+            "gravity_violations": gravity_violations,
+            "attachment_violation_count": attachment_violation_count,
             "enclosure_score": enclosure_score,
             "roof_open_holes": roof_open_holes,
             "roof_pinholes": roof_pinholes,
@@ -1127,6 +1368,9 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "light_sources": light_sources,
             "foliage_blocks": foliage_blocks,
             "liveliness_score": liveliness_score,
+            "chaotic_subblock_pct": chaotic_subblock_pct,
+            "material_continuity_pct": material_continuity_pct,
+            "liveliness_spam_penalty": liveliness_spam_penalty,
             "silhouette_tiers": silhouette_tiers,
             "footprint_boxiness_pct": (footprint_boxiness * 100.0).round(),
             "overhang_and_void_pct": (overhang_and_void_pct * 10.0).round() / 10.0,
@@ -1853,5 +2097,57 @@ mod tests {
         assert_eq!(rep["export_allowed"], true);
         enforce_weak_export_gate(&w, "readme_quickstart", &json!({}))
             .expect("Weak export gate MUST allow export when audit_craft returns PASS");
+    }
+
+    #[test]
+    fn test_liveliness_anti_spam_penalizes_chaotic_stair_slab_noise() {
+        // Build a chaotic high-entropy pile of isolated mismatched stairs/slabs & random unrelated blocks
+        let mut w = test_world();
+        let grass = w.palette.get_or_insert("grass_block");
+        for x in -12..=12 {
+            for z in -12..=12 {
+                w.set_id(x, 63, z, grass);
+            }
+        }
+        let spam_palette = [
+            "oak_stairs[facing=north]",
+            "nether_brick_slab[type=top]",
+            "prismarine_stairs[facing=east]",
+            "purpur_slab[type=bottom]",
+            "red_sandstone_stairs[facing=south]",
+            "copper_block",
+            "emerald_block",
+            "end_stone_brick_slab[type=top]",
+            "quartz_stairs[facing=west]",
+            "blackstone_slab[type=bottom]",
+            "magenta_glazed_terracotta",
+        ];
+        let ids: Vec<u16> = spam_palette.iter().map(|s| w.palette.get_or_insert(s)).collect();
+        for y in 64i32..=71 {
+            for x in -5i32..=5 {
+                for z in -5i32..=5 {
+                    if x.abs() == 5 || z.abs() == 5 || y == 71 {
+                        let idx = ((x * 7 + y * 13 + z * 19).rem_euclid(ids.len() as i32)) as usize;
+                        w.set_id(x, y, z, ids[idx]);
+                    }
+                }
+            }
+        }
+        let rep = run_craft_audit(&w, &json!({})).unwrap();
+        let penalty = rep["metrics"]["liveliness_spam_penalty"].as_i64().unwrap_or(0);
+        let chaotic_pct = rep["metrics"]["chaotic_subblock_pct"].as_f64().unwrap_or(0.0);
+        let cont_pct = rep["metrics"]["material_continuity_pct"].as_f64().unwrap_or(100.0);
+        assert!(
+            penalty >= 20,
+            "Chaotic multi-material isolated stair/slab spam must incur heavy liveliness penalty (got penalty={}, chaotic={}, cont={}): {}",
+            penalty, chaotic_pct, cont_pct, rep
+        );
+        let codes: Vec<&str> = rep["defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(codes.contains(&"CHAOTIC_FRAGMENT_SPAM"), "Must emit CHAOTIC_FRAGMENT_SPAM defect: {:?}", codes);
     }
 }

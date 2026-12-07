@@ -48,6 +48,12 @@ enum Commands {
         /// Optional path to a local official Minecraft client `.jar` (also supports `OURANIX_MC_JAR` env) for client-side vanilla texture extraction.
         #[arg(long)]
         mc_jar: Option<PathBuf>,
+        /// Maximum number of worlds kept resident in RAM (`0` = unlimited). Excess idle worlds auto-offload to disk via LRU.
+        #[arg(long, default_value_t = 8)]
+        max_resident_worlds: usize,
+        /// Per-world maximum Undo stack depth (`1..=256`, default `32`).
+        #[arg(long, default_value_t = 32)]
+        max_undo_depth: usize,
     },
     /// Send NDJSON commands directly to the Pure-TCP Weak-Mode engine (default 127.0.0.1:7861) with zero MCP overhead
     Tcp {
@@ -88,6 +94,72 @@ enum Commands {
         port: u16,
         #[arg(long)]
         world: Option<String>,
+    },
+    /// Headless batch structural/craft/enclosure/attachment audit for .ouranix/.litematic/.schem/.schematic/.nbt/world files
+    Audit {
+        /// Input world or schematic file/directory (.ouranix, .litematic, .schem, .schematic, .nbt, .mca, or MC save dir)
+        file: PathBuf,
+        /// Emit machine-readable JSON report to stdout
+        #[arg(long, default_value_t = false)]
+        json: bool,
+        /// Audit mode: all | craft | enclosure | floating | micro
+        #[arg(long, default_value = "all")]
+        mode: String,
+        /// Exit with status code 2 when audit verdict is FAIL / has defects
+        #[arg(long, default_value_t = false)]
+        fail_on_error: bool,
+        /// Optional path to a local official Minecraft client `.jar`
+        #[arg(long)]
+        mc_jar: Option<PathBuf>,
+    },
+    /// Headless offline PNG render for .ouranix/.litematic/.schem/.schematic/.nbt/world files
+    Render {
+        /// Input world or schematic file/directory
+        file: PathBuf,
+        /// Output PNG file path
+        #[arg(long, short = 'o')]
+        out: PathBuf,
+        /// Output image width in pixels (160..3840)
+        #[arg(long, default_value_t = 1280)]
+        width: u32,
+        /// Output image height in pixels (120..2160)
+        #[arg(long, default_value_t = 720)]
+        height: u32,
+        /// Named view preset: front_right | front_left | front | back | left | right | top | turnaround
+        #[arg(long, default_value = "front_right")]
+        view: String,
+        /// Render quality: standard | vanilla | cinematic
+        #[arg(long, default_value = "standard")]
+        quality: String,
+        /// Time of day lighting: day | sunset | night
+        #[arg(long, default_value = "day")]
+        time_of_day: String,
+        /// Disable GPU compute offload and force pure CPU Rayon renderer
+        #[arg(long, default_value_t = false)]
+        no_gpu: bool,
+        /// Optional path to a local official Minecraft client `.jar`
+        #[arg(long)]
+        mc_jar: Option<PathBuf>,
+    },
+    /// Headless batch exporter for blueprint-html, glb, or survival bom (Markdown/CSV)
+    Export {
+        /// Input world or schematic file/directory
+        file: PathBuf,
+        /// Target export format: blueprint-html | glb | bom
+        #[arg(long, short = 'f')]
+        format: String,
+        /// Optional output file path or directory (defaults to ./exports)
+        #[arg(long, short = 'o')]
+        out: Option<PathBuf>,
+        /// Optional output stem / display name
+        #[arg(long)]
+        name: Option<String>,
+        /// For --format bom: md (default) or csv
+        #[arg(long, default_value = "md")]
+        bom_format: String,
+        /// Optional path to a local official Minecraft client `.jar`
+        #[arg(long)]
+        mc_jar: Option<PathBuf>,
     },
 }
 
@@ -255,6 +327,8 @@ async fn main() {
         trusted_proxy: false,
         auth_token: None,
         mc_jar: None,
+        max_resident_worlds: 8,
+        max_undo_depth: 32,
     }) {
         Commands::Serve {
             port,
@@ -266,6 +340,8 @@ async fn main() {
             trusted_proxy,
             auth_token,
             mc_jar,
+            max_resident_worlds,
+            max_undo_depth,
         } => {
             base_atlas::set_mc_jar_override(mc_jar);
             let effective_host = resolve_bind_host(host, allow_remote);
@@ -305,6 +381,7 @@ async fn main() {
             let mods = Arc::new(RwLock::new(mod_reg));
             let library = Arc::new(RwLock::new(lib_mgr));
             let workflows = WorkflowManager::init(assets_dir.clone(), projects_dir, mods.clone());
+            workflows.set_memory_limits(max_resident_worlds, max_undo_depth);
             let config_path = root.join("ouranix_config.json");
             let legacy_config_path = root.join("ouranos_config.json");
             let loaded_cfg = if config_path.is_file() {
@@ -551,6 +628,443 @@ async fn main() {
         Commands::Setup { client, port, world } => {
             print_setup(&client, port, world.as_deref());
         }
+        Commands::Audit {
+            file,
+            json,
+            mode,
+            fail_on_error,
+            mc_jar,
+        } => {
+            base_atlas::set_mc_jar_override(mc_jar);
+            match run_cli_audit(&root, &file, &mode) {
+                Ok((report, passed)) => {
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string())
+                        );
+                    } else {
+                        println!(
+                            "Ouranix Audit [{}] ({})\n  Verdict: {} (passed={})\n  Blocks: {} | Craft Score: {} | Enclosure Score: {} | Floating Clusters: {} | Attachment Violations: {}",
+                            file.display(),
+                            mode,
+                            report["verdict"].as_str().unwrap_or("UNKNOWN"),
+                            passed,
+                            report["world_info"]["non_air_blocks"].as_u64().unwrap_or(0),
+                            report["craft"]["craft_score"].as_i64().unwrap_or(-1),
+                            report["enclosure"]["enclosure_score"].as_i64().unwrap_or(-1),
+                            report["floating"]["floating_clusters"].as_u64().unwrap_or(0),
+                            report["floating"]["attachment_violation_count"].as_u64().unwrap_or(0),
+                        );
+                    }
+                    if fail_on_error && !passed {
+                        std::process::exit(2);
+                    }
+                }
+                Err(e) => {
+                    if json {
+                        println!("{}", serde_json::json!({ "ok": false, "error": e }));
+                    } else {
+                        eprintln!("[Ouranix Audit] {}", e);
+                    }
+                    std::process::exit(1);
+                }
+            }
+        }
+        Commands::Render {
+            file,
+            out,
+            width,
+            height,
+            view,
+            quality,
+            time_of_day,
+            no_gpu,
+            mc_jar,
+        } => {
+            base_atlas::set_mc_jar_override(mc_jar);
+            match run_cli_render(&root, &file, &out, width, height, &view, &quality, &time_of_day, no_gpu) {
+                Ok(receipt) => {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&receipt).unwrap_or_else(|_| "{}".to_string())
+                    );
+                }
+                Err(e) => {
+                    eprintln!("[Ouranix Render] {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        Commands::Export {
+            file,
+            format,
+            out,
+            name,
+            bom_format,
+            mc_jar,
+        } => {
+            base_atlas::set_mc_jar_override(mc_jar);
+            match run_cli_export(&root, &file, &format, out.as_deref(), name.as_deref(), &bom_format) {
+                Ok(receipt) => {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&receipt).unwrap_or_else(|_| "{}".to_string())
+                    );
+                }
+                Err(e) => {
+                    eprintln!("[Ouranix Export] {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+}
+
+/// Load any Ouranix snapshot (`.ouranix`/`.ouranos`), schematic (`.litematic`/`.schem`/`.schematic`/`.nbt`),
+/// `.mca` region file, or Minecraft save directory into a standalone headless `World`.
+fn load_world_headless(
+    root: &std::path::Path,
+    src_path: &std::path::Path,
+) -> Result<(ouranix::world::World, mods::ModRegistry), String> {
+    if !src_path.exists() {
+        return Err(format!("Input file or directory does not exist: {}", src_path.display()));
+    }
+    let assets_dir = root.join("assets");
+    let mods_dir = root.join("mods");
+    let mod_reg = mods::ModRegistry::init(assets_dir.clone(), mods_dir);
+    let mut world = ouranix::world::World::new_with_auto_mc_jar(&assets_dir, mod_reg.allow_auto_mc_jar);
+    world.palette.sync_from_mods(&mod_reg);
+
+    let ext = src_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if src_path.is_file() && matches!(ext.as_str(), "ouranix" | "ouranos" | "ovz") {
+        let bytes = std::fs::read(src_path).map_err(|e| format!("Read snapshot failed: {}", e))?;
+        ouranix::projects::decode_world_ovz(&mut world, &bytes)?;
+        if world.name.trim().is_empty() || world.name == "Ouranix_Realm" {
+            world.name = src_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Ouranix_Build")
+                .to_string();
+        }
+    } else {
+        let opts = ouranix::import_world::ImportOptions {
+            offset: [0, 0, 0],
+            crop: None,
+            clear_first: true,
+            rotate_y: 0,
+            mirror_x: false,
+            mirror_z: false,
+            skip_air: true,
+            region: None,
+        };
+        let _ = ouranix::import_world::import_world_or_schem(&mut world, src_path, &opts)?;
+    }
+    Ok((world, mod_reg))
+}
+
+fn run_cli_audit(
+    root: &std::path::Path,
+    file: &std::path::Path,
+    mode: &str,
+) -> Result<(serde_json::Value, bool), String> {
+    let (mut world, _mods) = load_world_headless(root, file)?;
+    let info = world.info();
+    let mode_norm = mode.trim().to_ascii_lowercase();
+
+    let mut out = serde_json::Map::new();
+    out.insert("ok".into(), serde_json::json!(true));
+    out.insert("file".into(), serde_json::json!(file.to_string_lossy()));
+    out.insert("mode".into(), serde_json::json!(mode_norm));
+    out.insert("world_info".into(), serde_json::to_value(&info).unwrap_or(serde_json::json!({})));
+
+    let mut passed = true;
+    let mut verdict = "PASS".to_string();
+
+    if matches!(mode_norm.as_str(), "all" | "craft") {
+        let craft = weak_mode::run_craft_audit(&world, &serde_json::json!({}))?;
+        let v = craft["verdict"].as_str().unwrap_or("FAIL").to_string();
+        if v != "PASS" {
+            passed = false;
+            verdict = v;
+        }
+        out.insert("craft".into(), craft);
+    }
+    if matches!(mode_norm.as_str(), "all" | "enclosure") {
+        let enc = ouranix::enclosure::run_enclosure_audit(&world, &serde_json::json!({}))
+            .unwrap_or_else(|e| serde_json::json!({ "passed": false, "error": e }));
+        if !enc["passed"].as_bool().unwrap_or(false) {
+            passed = false;
+            if verdict == "PASS" {
+                verdict = "FIXABLE".to_string();
+            }
+        }
+        out.insert("enclosure".into(), enc);
+    }
+    if matches!(mode_norm.as_str(), "all" | "floating") {
+        let (fl, _) = ouranix::ops_geom::op_inspect_region(
+            &mut world,
+            &serde_json::json!({ "mode": "audit_floating", "auto_remove_max_size": 0 }),
+        )?;
+        if fl["floating_clusters"].as_u64().unwrap_or(0) > 0
+            || fl["attachment_violation_count"].as_u64().unwrap_or(0) > 0
+        {
+            passed = false;
+            if verdict == "PASS" {
+                verdict = "FIXABLE".to_string();
+            }
+        }
+        out.insert("floating".into(), fl);
+    }
+    if matches!(mode_norm.as_str(), "all" | "micro") {
+        let (micro, _) = ouranix::ops_geom::op_inspect_region(
+            &mut world,
+            &serde_json::json!({ "mode": "audit_micro" }),
+        )?;
+        out.insert("micro".into(), micro);
+    }
+    if !matches!(mode_norm.as_str(), "all" | "craft" | "enclosure" | "floating" | "micro") {
+        return Err(format!(
+            "Unsupported --mode '{}'; expected all | craft | enclosure | floating | micro",
+            mode
+        ));
+    }
+
+    out.insert("verdict".into(), serde_json::json!(verdict));
+    out.insert("passed".into(), serde_json::json!(passed));
+    Ok((serde_json::Value::Object(out), passed))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_cli_render(
+    root: &std::path::Path,
+    file: &std::path::Path,
+    out: &std::path::Path,
+    width: u32,
+    height: u32,
+    view: &str,
+    quality: &str,
+    time_of_day: &str,
+    no_gpu: bool,
+) -> Result<serde_json::Value, String> {
+    let (world, mod_reg) = load_world_headless(root, file)?;
+    let info = world.info();
+    if info.non_air_blocks == 0 {
+        return Err("Loaded world is empty (0 non-air blocks); nothing to render".into());
+    }
+    let assets_dir = root.join("assets");
+    let gpu_st = gpu::init_gpu(&assets_dir, !no_gpu);
+    if gpu_st.enabled
+        && (!mod_reg.mods.is_empty()
+            || !mod_reg.custom_heads.is_empty()
+            || mod_reg.active_resource_pack.is_some())
+    {
+        gpu::reload_gpu_atlas(&mod_reg.atlas_rgba, mod_reg.grid_cols, mod_reg.tile_px, mod_reg.atlas_px);
+    }
+
+    let b = info.bounds.ok_or("Could not compute world bounds for render")?;
+    let bounds = [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z];
+    let w = width.clamp(160, 3840);
+    let h = height.clamp(120, 2160);
+    let q_norm = quality.trim().to_ascii_lowercase();
+    let settings = match q_norm.as_str() {
+        "vanilla" => gpu::RenderSettings::vanilla(),
+        "cinematic" => gpu::RenderSettings::cinematic(),
+        _ => gpu::RenderSettings::standard(),
+    };
+
+    let v_norm = view.trim().to_ascii_lowercase();
+    let (png_bytes, cam_arr, look_arr, renderer) = if v_norm == "turnaround" {
+        let (png, _meta) = ouranix::raycast::render_turnaround_png(&world, bounds, 52.0, w, h, time_of_day, None);
+        let r = if gpu_st.enabled && !no_gpu { "gpu_wgpu" } else { "cpu_fallback" };
+        (png, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], r)
+    } else {
+        let aspect = (w as f32) / (h.max(1) as f32);
+        let (cam, look_at, fov, max_dist) =
+            ouranix::raycast::camera_for_named_view(bounds, &v_norm, "+z", false, 52.0, aspect);
+        let cv = ouranix::raycast::CameraView {
+            cam,
+            look_at,
+            fov_deg: fov,
+            width: w,
+            height: h,
+            max_dist,
+            time_of_day,
+            clip_y: None,
+        };
+        let out_meta = ouranix::raycast::render_camera_png_with_meta(&world, &cv, &settings, None);
+        (out_meta.bytes, cam, look_at, out_meta.renderer)
+    };
+
+    if let Some(parent) = out.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Create output dir failed: {}", e))?;
+    }
+    std::fs::write(out, &png_bytes).map_err(|e| format!("Write PNG '{}' failed: {}", out.display(), e))?;
+    Ok(serde_json::json!({
+        "ok": true,
+        "file": file.to_string_lossy(),
+        "out": out.to_string_lossy(),
+        "width": w,
+        "height": h,
+        "view": v_norm,
+        "quality": q_norm,
+        "time_of_day": time_of_day,
+        "renderer": renderer,
+        "cam": cam_arr,
+        "look_at": look_arr,
+        "bytes": png_bytes.len()
+    }))
+}
+
+fn run_cli_export(
+    root: &std::path::Path,
+    file: &std::path::Path,
+    format: &str,
+    out_opt: Option<&std::path::Path>,
+    name_opt: Option<&str>,
+    bom_format: &str,
+) -> Result<serde_json::Value, String> {
+    let (world, mod_reg) = load_world_headless(root, file)?;
+    let stem = name_opt
+        .map(|s| s.to_string())
+        .or_else(|| {
+            file.file_stem()
+                .and_then(|s| s.to_str())
+                .map(|s| s.to_string())
+        })
+        .unwrap_or_else(|| world.name.clone());
+
+    let fmt = format.trim().to_ascii_lowercase();
+    let (out_dir, explicit_file) = match out_opt {
+        Some(p) if p.is_dir() => (p.to_path_buf(), None),
+        Some(p) if p.extension().is_some() => (
+            p.parent()
+                .filter(|pr| !pr.as_os_str().is_empty())
+                .map(|pr| pr.to_path_buf())
+                .unwrap_or_else(|| root.join("exports")),
+            Some(p.to_path_buf()),
+        ),
+        Some(p) => (p.to_path_buf(), None),
+        None => (root.join("exports"), None),
+    };
+    std::fs::create_dir_all(&out_dir).map_err(|e| format!("Create export dir failed: {}", e))?;
+
+    match fmt.as_str() {
+        "blueprint-html" | "blueprint_html" | "blueprint" => {
+            let mut res = ouranix::export_blueprint_html::export_blueprint_html(
+                &world,
+                &out_dir,
+                Some(&stem),
+                None,
+            )?;
+            if let Some(target) = explicit_file {
+                let src = PathBuf::from(&res.path);
+                if src != target {
+                    if let Some(p) = target.parent()
+                        && !p.as_os_str().is_empty()
+                    {
+                        std::fs::create_dir_all(p).ok();
+                    }
+                    std::fs::rename(&src, &target)
+                        .or_else(|_| {
+                            std::fs::copy(&src, &target).and_then(|_| std::fs::remove_file(&src))
+                        })
+                        .map_err(|e| format!("Move blueprint HTML to '{}' failed: {}", target.display(), e))?;
+                    res.path = target.to_string_lossy().into_owned();
+                    res.filename = target
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or(&res.filename)
+                        .to_string();
+                }
+            }
+            Ok(serde_json::json!({ "ok": true, "format": "blueprint-html", "result": res }))
+        }
+        "glb" | "gltf" => {
+            let mut res = ouranix::export_glb::export_glb(
+                &world,
+                &out_dir,
+                &stem,
+                None,
+                true,
+                None,
+            )?;
+            if let Some(target) = explicit_file {
+                let src = PathBuf::from(&res.path);
+                if src != target {
+                    if let Some(p) = target.parent()
+                        && !p.as_os_str().is_empty()
+                    {
+                        std::fs::create_dir_all(p).ok();
+                    }
+                    std::fs::rename(&src, &target)
+                        .or_else(|_| {
+                            std::fs::copy(&src, &target).and_then(|_| std::fs::remove_file(&src))
+                        })
+                        .map_err(|e| format!("Move GLB to '{}' failed: {}", target.display(), e))?;
+                    res.path = target.to_string_lossy().into_owned();
+                    res.filename = target
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or(&res.filename)
+                        .to_string();
+                }
+            }
+            Ok(serde_json::json!({ "ok": true, "format": "glb", "result": res }))
+        }
+        "bom" | "bom-md" | "bom-csv" => {
+            let eff_bom = if fmt == "bom-csv" {
+                "csv"
+            } else if fmt == "bom-md" {
+                "md"
+            } else {
+                bom_format
+            };
+            let (mut out_path, mut filename, rep) =
+                ouranix::export_glb::export_bom_file(&world, &out_dir, &stem, eff_bom, None)?;
+            if let Some(target) = explicit_file {
+                let src = PathBuf::from(&out_path);
+                if src != target {
+                    if let Some(p) = target.parent()
+                        && !p.as_os_str().is_empty()
+                    {
+                        std::fs::create_dir_all(p).ok();
+                    }
+                    std::fs::rename(&src, &target)
+                        .or_else(|_| {
+                            std::fs::copy(&src, &target).and_then(|_| std::fs::remove_file(&src))
+                        })
+                        .map_err(|e| format!("Move BOM to '{}' failed: {}", target.display(), e))?;
+                    out_path = target.to_string_lossy().into_owned();
+                    filename = target
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or(&filename)
+                        .to_string();
+                }
+            }
+            let _ = &mod_reg;
+            Ok(serde_json::json!({
+                "ok": true,
+                "format": "bom",
+                "bom_format": eff_bom,
+                "path": out_path,
+                "filename": filename,
+                "total_items": rep.total_items,
+                "unique_materials": rep.unique_materials,
+                "total_shulker_boxes": rep.total_shulker_boxes
+            }))
+        }
+        _ => Err(format!(
+            "Unsupported --format '{}'; expected blueprint-html | glb | bom",
+            format
+        )),
     }
 }
 
@@ -776,5 +1290,66 @@ mod main_tests {
             }
             _ => panic!("expected Serve subcommand"),
         }
+    }
+
+    #[test]
+    fn test_headless_cli_audit_render_export_subcommands() {
+        // 1. Verify Clap parsing for all three headless batch subcommands
+        let p_audit = Cli::try_parse_from(["ouranix", "audit", "demo.ouranix", "--json"]).expect("audit parse");
+        assert!(matches!(p_audit.cmd, Some(Commands::Audit { json: true, .. })));
+
+        let p_render = Cli::try_parse_from(["ouranix", "render", "demo.ouranix", "--out", "out.png", "--no-gpu"])
+            .expect("render parse");
+        assert!(matches!(p_render.cmd, Some(Commands::Render { no_gpu: true, .. })));
+
+        let p_export = Cli::try_parse_from(["ouranix", "export", "demo.ouranix", "--format", "blueprint-html"])
+            .expect("export parse");
+        assert!(matches!(p_export.cmd, Some(Commands::Export { .. })));
+
+        // 2. End-to-end headless run on a temporary .ouranix snapshot
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let tmp = std::env::temp_dir().join("ouranix_cli_batch_pipeline_test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let mut w = ouranix::world::World::new(&root.join("assets"));
+        w.name = "CliBatchDemo".to_string();
+        let stone = w.palette.get_or_insert("stone_bricks");
+        for x in 0..=4 {
+            for z in 0..=4 {
+                w.set_id(x, 64, z, stone);
+            }
+        }
+        let lantern_id = w.palette.get_or_insert("lantern");
+        w.set_id(2, 65, 2, lantern_id);
+        let snap = tmp.join("demo.ouranix");
+        std::fs::write(&snap, ouranix::projects::encode_world_ovz(&w).unwrap()).unwrap();
+
+        let (audit_rep, _) = super::run_cli_audit(&root, &snap, "all").expect("cli audit");
+        assert_eq!(audit_rep["ok"], true);
+        assert_eq!(audit_rep["world_info"]["non_air_blocks"].as_u64().unwrap(), 26);
+
+        let png_out = tmp.join("render.png");
+        let render_rep = super::run_cli_render(&root, &snap, &png_out, 320, 180, "front_right", "standard", "day", true)
+            .expect("cli render");
+        assert_eq!(render_rep["ok"], true);
+        assert_eq!(render_rep["renderer"], "cpu_fallback");
+        assert!(png_out.is_file() && std::fs::metadata(&png_out).unwrap().len() > 200);
+
+        let bp_out = tmp.join("manual.html");
+        let bp_rep = super::run_cli_export(&root, &snap, "blueprint-html", Some(&bp_out), None, "md").expect("cli bp");
+        assert_eq!(bp_rep["ok"], true);
+        assert!(bp_out.is_file());
+
+        let glb_out = tmp.join("mesh.glb");
+        let glb_rep = super::run_cli_export(&root, &snap, "glb", Some(&glb_out), None, "md").expect("cli glb");
+        assert_eq!(glb_rep["ok"], true);
+        assert!(glb_out.is_file());
+
+        let bom_out = tmp.join("bom.csv");
+        let bom_rep = super::run_cli_export(&root, &snap, "bom", Some(&bom_out), None, "csv").expect("cli bom");
+        assert_eq!(bom_rep["ok"], true);
+        assert!(bom_out.is_file());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

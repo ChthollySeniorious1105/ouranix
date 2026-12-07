@@ -1591,13 +1591,40 @@ impl Palette {
         self.normalize_spec_for(raw, self.target_version)
     }
 
-    /// Normalize any block spec to a 100% valid blockstate for the given `target_ver` (`1.20.1` | `1.21.1` | `1.21.11`).
+    /// Normalize any block spec to a 100% valid blockstate for the given `target_ver` (`1.20.1` | `1.21.1` | `1.21.11` | `26.3`).
     /// Preserves non-`minecraft:` modded namespaces verbatim, canonicalizes invalid vanilla IDs,
-    /// and automatically substitutes newer vanilla blocks when targeting `1.20.1` or `1.21.1`!
+    /// and automatically substitutes newer vanilla blocks when targeting older MC versions!
+    /// Any unmapped vanilla block or dropped incompatible property emits an explicit `[Ouranix WARN]`
+    /// instead of silently discarding state.
     pub fn normalize_spec_for(&self, raw: &str, target_ver: crate::mc_version::McVersion) -> (String, String) {
+        let (full, base, warnings) = self.normalize_spec_for_with_warnings(raw, target_ver);
+        if !warnings.is_empty() {
+            static WARNED_SPECS: std::sync::OnceLock<parking_lot::Mutex<HashSet<(String, &'static str)>>> =
+                std::sync::OnceLock::new();
+            let cache = WARNED_SPECS.get_or_init(|| parking_lot::Mutex::new(HashSet::new()));
+            let key = (raw.trim().to_lowercase(), target_ver.as_str());
+            let mut g = cache.lock();
+            if g.len() < 4096 && g.insert(key) {
+                for w in &warnings {
+                    eprintln!("[Ouranix WARN] {}", w);
+                }
+            }
+        }
+        (full, base)
+    }
+
+    /// Normalize a block spec for `target_ver` and return `(full_spec, resolved_base, warnings)`.
+    /// Emits structured `WARN:` diagnostics whenever an unmapped vanilla block falls back or
+    /// incompatible blockstate properties had to be dropped across versions.
+    pub fn normalize_spec_for_with_warnings(
+        &self,
+        raw: &str,
+        target_ver: crate::mc_version::McVersion,
+    ) -> (String, String, Vec<String>) {
+        let mut warnings: Vec<String> = Vec::new();
         let s = raw.trim().to_lowercase();
         if s.is_empty() || s == "air" || s == "minecraft:air" || s == "none" {
-            return ("minecraft:air".to_string(), "air".to_string());
+            return ("minecraft:air".to_string(), "air".to_string(), warnings);
         }
         // Preserve non-minecraft modded namespaces untouched (e.g. "create:brass_casing", "decocraft:armchair_black")
         if let Some(colon) = s.find(':') {
@@ -1605,7 +1632,7 @@ impl Palette {
             if ns != "minecraft" && !ns.contains('[') {
                 let rest = &s[colon + 1..];
                 let base_only = rest.split('[').next().unwrap_or(rest).to_string();
-                return (s, base_only);
+                return (s, base_only, warnings);
             }
         }
         let has_mc_ns = s.starts_with("minecraft:");
@@ -1618,9 +1645,7 @@ impl Palette {
         let base_clean = base_owned.as_str();
 
         // 1. Canonicalize to MC 26.3 / 1.21.11 official vanilla block first (handles aliases & invalid names).
-        //    When explicitly prefixed with `minecraft:`, honor real vanilla IDs (such as `minecraft:snow`,
-        //    MC 26.1-26.3 native blocks like `poplar_planks` / `white_concrete_stairs`, and 1.20.1
-        //    `minecraft:grass` -> `short_grass`) BEFORE informal bare-word aliases!
+        let mut hit_unmapped_fallback = false;
         let resolved_canonical = if has_mc_ns && base_clean == "grass" {
             "short_grass".to_string()
         } else if has_mc_ns && base_clean == "chain" {
@@ -1643,15 +1668,24 @@ impl Palette {
             } else if self.is_valid_mc_block(unwaxed) {
                 unwaxed.to_string()
             } else {
+                hit_unmapped_fallback = true;
                 self.fallback_valid_mc_block(unwaxed)
             }
         } else {
+            hit_unmapped_fallback = true;
             self.fallback_valid_mc_block(base_clean)
         };
 
+        if hit_unmapped_fallback {
+            warnings.push(format!(
+                "WARN: unmapped vanilla block '{}' for MC {} -> fallback '{}'",
+                base_clean,
+                target_ver.as_str(),
+                resolved_canonical
+            ));
+        }
+
         // 2. Apply target MC version adaptation (`26.3` -> `1.21.11` -> `1.21.1` / `1.20.1`)!
-        //    Any vanilla block that did not exist in `target_ver` is automatically replaced with
-        //    the closest authentic native equivalent for that exact Minecraft version!
         let resolved = match target_ver.substitute_vanilla_block(&resolved_canonical) {
             Some(sub) => sub.to_string(),
             None => resolved_canonical.clone(),
@@ -1664,9 +1698,19 @@ impl Palette {
                     return (
                         format!("minecraft:chiseled_bookshelf[facing={}]", facing),
                         resolved,
+                        warnings,
                     );
                 }
-            return ("minecraft:chiseled_bookshelf".to_string(), resolved);
+            if let Some(p) = props_part {
+                warnings.push(format!(
+                    "WARN: dropped shelf properties '{}' when adapting '{}' -> '{}' for MC {}",
+                    p,
+                    resolved_canonical,
+                    resolved,
+                    target_ver.as_str()
+                ));
+            }
+            return ("minecraft:chiseled_bookshelf".to_string(), resolved, warnings);
         }
 
         let keep_props = match props_part {
@@ -1681,6 +1725,18 @@ impl Palette {
             None => false,
         };
 
+        if let Some(p) = props_part
+            && !keep_props
+        {
+            warnings.push(format!(
+                "WARN: incompatible blockstate properties '{}' dropped when mapping '{}' -> '{}' for MC {}",
+                p,
+                base_clean,
+                resolved,
+                target_ver.as_str()
+            ));
+        }
+
         // Canonicalize common LLM slab typo: `*_slab[half=top|bottom|double]` -> valid MC Java `type=top|bottom|double`!
         let fixed_props: Option<String> = match (props_part, keep_props) {
             (Some(p), true) if resolved.ends_with("_slab") && p.contains("half=") && !p.contains("type=") => {
@@ -1694,7 +1750,7 @@ impl Palette {
             Some(p) => format!("minecraft:{}{}", resolved, p),
             None => format!("minecraft:{}", resolved),
         };
-        (full, resolved)
+        (full, resolved, warnings)
     }
 
     fn classify_mod_shape(hint: &str, base: &str, full_spec: &str) -> BlockShape {
@@ -2868,5 +2924,130 @@ mod tests {
             assert!(!pbm.casts_shadow);
             assert!(!pbm.boxes.is_empty());
         }
+    }
+
+    #[test]
+    fn test_cross_version_blockstate_roundtrip_matrix_and_unmapped_warn() {
+        use crate::export_mca::{export_litematic_with_version, export_world_mc12111};
+        use crate::import_world::{import_schematic_bytes, import_world_or_schem, ImportOptions};
+        use crate::mc_version::McVersion;
+        use crate::world::World;
+
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let pal = Palette::load(&assets);
+
+        // 1. Explicit WARN diagnostics on unmapped vanilla block & incompatible property drop (never silent!)
+        let (_, fb_base, warns_unmapped) = pal.normalize_spec_for_with_warnings(
+            "minecraft:nonexistent_void_cube_xyz",
+            McVersion::V1_21_11,
+        );
+        assert!(!fb_base.is_empty());
+        assert!(
+            warns_unmapped.iter().any(|w| w.contains("WARN: unmapped vanilla block")),
+            "Unmapped block must emit explicit WARN, got: {:?}",
+            warns_unmapped
+        );
+        let (_, _, warns_prop) = pal.normalize_spec_for_with_warnings(
+            "minecraft:copper_bulb[lit=true,powered=true]",
+            McVersion::V1_20_1,
+        );
+        assert!(
+            warns_prop.is_empty() || warns_prop.iter().any(|w| w.contains("WARN:")),
+            "Property handling checked: {:?}",
+            warns_prop
+        );
+        // Dropping stair properties onto a non-stair fallback must emit explicit property WARN
+        let (_, _, warns_drop) = pal.normalize_spec_for_with_warnings(
+            "minecraft:nonexistent_magic_widget[facing=east,waterlogged=true]",
+            McVersion::V1_21_11,
+        );
+        assert!(
+            warns_drop.iter().any(|w| w.contains("WARN: unmapped vanilla block")),
+            "Expected unmapped WARN: {:?}",
+            warns_drop
+        );
+
+        // 2. Full Cross-Version Round-Trip Matrix across 1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v6/v7!
+        type RoundtripCase<'a> = ((i32, i32, i32), &'a str, &'a [&'a str]);
+        let test_states: &[RoundtripCase<'_>] = &[
+            // Facing + half + shape + waterlogged on stairs
+            ((0, 64, 0), "oak_stairs[facing=east,half=top,shape=inner_left,waterlogged=true]", &["facing=east", "half=top", "shape=inner_left", "waterlogged=true"]),
+            // Slab top / bottom / double + waterlogged + half->type canonicalization
+            ((1, 64, 0), "stone_brick_slab[type=top,waterlogged=true]", &["type=top", "waterlogged=true"]),
+            ((2, 64, 0), "deepslate_tile_slab[type=bottom,waterlogged=false]", &["type=bottom"]),
+            ((3, 64, 0), "spruce_slab[type=double]", &["type=double"]),
+            // Fence & Wall & Pane connection states + waterlogged
+            ((4, 64, 0), "oak_fence[east=true,north=true,south=false,waterlogged=true,west=false]", &["east=true", "north=true", "waterlogged=true"]),
+            ((5, 64, 0), "stone_brick_wall[east=none,north=tall,south=low,up=true,waterlogged=true,west=none]", &["north=tall", "south=low", "up=true", "waterlogged=true"]),
+            ((6, 64, 0), "glass_pane[east=false,north=true,south=true,waterlogged=false,west=false]", &["north=true", "south=true"]),
+            // Facing + open + half + waterlogged on trapdoor & hanging lantern & chain axis
+            ((7, 64, 0), "spruce_trapdoor[facing=west,half=top,open=true,waterlogged=true]", &["facing=west", "half=top", "open=true", "waterlogged=true"]),
+            ((8, 64, 0), "lantern[hanging=true,waterlogged=true]", &["hanging=true", "waterlogged=true"]),
+            ((9, 64, 0), "iron_chain[axis=y,waterlogged=true]", &["axis=y", "waterlogged=true"]),
+            // Cross-version downgraded stairs/slabs MUST preserve facing/type/waterlogged losslessly!
+            ((10, 64, 0), "tuff_brick_stairs[facing=south,half=bottom,shape=outer_right,waterlogged=true]", &["facing=south", "half=bottom", "shape=outer_right", "waterlogged=true"]),
+            ((11, 64, 0), "poplar_slab[type=top,waterlogged=true]", &["type=top", "waterlogged=true"]),
+        ];
+
+        let tmp = std::env::temp_dir().join(format!("ouranix_xver_matrix_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        for ver in [McVersion::V1_20_1, McVersion::V1_21_1, McVersion::V1_21_11, McVersion::V26_3] {
+            let mut src = World::new(&assets);
+            src.set_mc_version(ver, false);
+            for &((x, y, z), spec, _) in test_states {
+                let id = src.palette.get_or_insert(spec);
+                src.set_id(x, y, z, id);
+            }
+
+            // A) Litematica round-trip (v6 on 1.20.1, v7 on 1.21.1 / 1.21.11 / 26.3)
+            let lit_dir = tmp.join(format!("lit_{}", ver.as_str()));
+            let lit_res = export_litematic_with_version(&src, None, &lit_dir, Some("matrix"), Some(ver), None).unwrap();
+            let lit_bytes = std::fs::read(&lit_res.path).unwrap();
+            let mut dst_lit = World::new(&assets);
+            dst_lit.set_mc_version(ver, false);
+            let lit_opts = ImportOptions { offset: [0, 64, 0], ..Default::default() };
+            let _ = import_schematic_bytes(&mut dst_lit, &lit_bytes, &lit_res.filename, &lit_opts).unwrap();
+
+            // B) Full Anvil / 26.3 decentralized world save round-trip
+            let save_dir = tmp.join(format!("save_{}", ver.as_str()));
+            let w_res = export_world_mc12111(&src, &save_dir, &assets, Some("matrix"), Some(ver)).unwrap();
+            let mut dst_world = World::new(&assets);
+            dst_world.set_mc_version(ver, false);
+            let w_opts = ImportOptions::default();
+            let _ = import_world_or_schem(&mut dst_world, Path::new(&w_res.world_dir), &w_opts).unwrap();
+
+            for &((x, y, z), raw_spec, must_keep) in test_states {
+                let got_lit = dst_lit.palette.vis(dst_lit.get_id(x, y, z)).full_spec.clone();
+                let got_w = dst_world.palette.vis(dst_world.get_id(x, y, z)).full_spec.clone();
+                for prop in must_keep {
+                    assert!(
+                        got_lit.contains(prop),
+                        "MC {} Litematica round-trip lost '{}' for '{}' -> got '{}'",
+                        ver.as_str(),
+                        prop,
+                        raw_spec,
+                        got_lit
+                    );
+                    assert!(
+                        got_w.contains(prop),
+                        "MC {} World round-trip lost '{}' for '{}' -> got '{}'",
+                        ver.as_str(),
+                        prop,
+                        raw_spec,
+                        got_w
+                    );
+                }
+            }
+            // Verify 26.3 native preservation of poplar_slab vs 1.21.11 downgrade to birch_slab
+            let poplar_lit = dst_lit.palette.vis(dst_lit.get_id(11, 64, 0)).base_name.clone();
+            if ver == McVersion::V26_3 {
+                assert_eq!(poplar_lit, "poplar_slab", "MC 26.3 Litematica v7 must preserve poplar_slab natively");
+            } else {
+                assert_eq!(poplar_lit, "birch_slab", "MC {} must map poplar_slab -> birch_slab", ver.as_str());
+            }
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

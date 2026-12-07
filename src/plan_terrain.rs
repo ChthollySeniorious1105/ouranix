@@ -88,37 +88,37 @@ fn mark_dirty_xz(dirty: &mut HashSet<(i32, i32)>, x: i32, z: i32) {
     if lz == 15 { dirty.insert((cx, cz + 1)); }
 }
 
-fn place_mini_tree(
+fn place_botanical_plan_tree(
     w: &mut World,
     dirty: &mut HashSet<(i32, i32)>,
     origin: [i32; 3],
-    log_id: u16,
-    leaf_id: u16,
+    species: &str,
     h: i32,
+    seed: u32,
     count: &mut usize,
 ) {
     let [tx, ty, tz] = origin;
-    for dy in 0..h {
-        w.set_id(tx, ty + dy, tz, log_id);
-        *count += 1;
-    }
-    let top = ty + h;
-    for dy in -1..=2i32 {
-        let rad: i32 = if dy == 2 || dy == -1 { 1 } else { 2 };
-        for dz in -rad..=rad {
-            for dx in -rad..=rad {
-                if dx == 0 && dz == 0 && dy <= 0 { continue; }
-                if dx.abs() + dz.abs() > rad + 1 { continue; }
-                let (wx, wy, wz) = (tx + dx, top + dy, tz + dz);
-                if w.get_id(wx, wy, wz) == 0 {
-                    w.set_id(wx, wy, wz, leaf_id);
-                    mark_dirty_xz(dirty, wx, wz);
-                    *count += 1;
-                }
-            }
+    let rep = crate::botanical::build_custom_tree_with_report(
+        w,
+        &serde_json::json!({
+            "x": tx,
+            "y": ty,
+            "z": tz,
+            "species": species,
+            "h": h,
+            "seed": seed,
+            "leaf_litter": true
+        }),
+    );
+    let wb = rep["wood_blocks"].as_u64().unwrap_or(0) as usize;
+    let lb = rep["leaf_blocks"].as_u64().unwrap_or(0) as usize;
+    let lt = rep["litter_blocks"].as_u64().unwrap_or(0) as usize;
+    *count += wb + lb + lt;
+    for dx in (-8..=8).step_by(4) {
+        for dz in (-8..=8).step_by(4) {
+            mark_dirty_xz(dirty, tx + dx, tz + dz);
         }
     }
-    mark_dirty_xz(dirty, tx, tz);
 }
 
 /// Convert a 2D semantic color-coded plan sketch into immediate 3D architectural massing + AI zone pins!
@@ -176,9 +176,6 @@ pub fn apply_plan_sketch_to_world(
     let calcite = w.palette.get_or_insert("calcite");
     let oak_log = w.palette.get_or_insert("oak_log[axis=y]");
     let oak_planks = w.palette.get_or_insert("oak_planks");
-    let oak_leaves = w.palette.get_or_insert("oak_leaves[persistent=true]");
-    let spruce_log = w.palette.get_or_insert("spruce_log[axis=y]");
-    let spruce_leaves = w.palette.get_or_insert("spruce_leaves[persistent=true]");
     let oak_fence = w.palette.get_or_insert("oak_fence");
     let lantern = w.palette.get_or_insert("lantern");
     let water = w.palette.get_or_insert("water");
@@ -282,7 +279,7 @@ pub fn apply_plan_sketch_to_world(
                     blocks_written += 1;
                     let b_mdw = w.get_or_insert_biome("minecraft:meadow");
                     w.set_biome(wx, wz, b_mdw);
-                    if !is_edge && (bx % 6 == 3) && (bz % 6 == 3) && (h % 10 < 7) {
+                    if !is_edge && (bx % 9 == 4) && (bz % 9 == 4) && (h % 10 < 8) {
                         tree_candidates.push((wx, oy + 1, wz));
                     } else if h.is_multiple_of(9) {
                         let fl = match h % 27 {
@@ -329,18 +326,21 @@ pub fn apply_plan_sketch_to_world(
         }
     }
 
-    // Pass 2: Plant varied natural trees in forest zones
+    // Pass 2: Plant sculpted organic botanical trees in forest zones (replaces crude lollipop cubes!)
     for (tx, ty, tz) in tree_candidates {
         let h = det_hash_2d(tx, tz, 913);
-        let th = 4 + (h % 3) as i32;
-        if h.is_multiple_of(3) {
-            place_mini_tree(w, &mut dirty, [tx, ty, tz], spruce_log, spruce_leaves, th + 1, &mut blocks_written);
-        } else {
-            place_mini_tree(w, &mut dirty, [tx, ty, tz], oak_log, oak_leaves, th, &mut blocks_written);
-        }
+        let th = 8 + (h % 4) as i32;
+        let sp = match h % 4 {
+            0 => "alpine_spruce",
+            1 => "birch",
+            2 => "cherry",
+            _ => "oak",
+        };
+        place_botanical_plan_tree(w, &mut dirty, [tx, ty, tz], sp, th, h, &mut blocks_written);
     }
 
-    w.commit_tx();
+    let tx_dirty = w.commit_tx();
+    dirty.extend(tx_dirty);
 
     // Pass 3: Extract connected zone components & drop crisp AI SpatialAnnotation pins!
     let mut visited = vec![false; bw * bh];
@@ -620,12 +620,6 @@ pub fn import_heightmap_png_to_world(
     let basalt = w.palette.get_or_insert("basalt");
     let blackstone = w.palette.get_or_insert("blackstone");
     let water = w.palette.get_or_insert("water");
-    let oak_log = w.palette.get_or_insert("oak_log[axis=y]");
-    let oak_leaves = w.palette.get_or_insert("oak_leaves[persistent=true]");
-    let spruce_log = w.palette.get_or_insert("spruce_log[axis=y]");
-    let spruce_leaves = w.palette.get_or_insert("spruce_leaves[persistent=true]");
-    let cherry_log = w.palette.get_or_insert("cherry_log[axis=y]");
-    let cherry_leaves = w.palette.get_or_insert("cherry_leaves[persistent=true]");
 
     let mut dirty: HashSet<(i32, i32)> = HashSet::new();
     let mut blocks_written = 0usize;
@@ -713,9 +707,9 @@ pub fn import_heightmap_png_to_world(
                 && hy > water_y + 2
                 && hy < snow_line - 3
                 && slope < 0.85
-                && (gx % 7 == 3)
-                && (gz % 7 == 3)
-                && (h % 10 < 5)
+                && (gx % 10 == 4)
+                && (gz % 10 == 4)
+                && (h % 10 < 6)
             {
                 let sp_kind = if theme_l == "cherry" {
                     2
@@ -731,18 +725,19 @@ pub fn import_heightmap_png_to_world(
 
     for (tx, ty, tz, sp_kind) in tree_spots {
         let h = det_hash_2d(tx, tz, 991);
-        let th = 4 + (h % 3) as i32;
-        let (lg, lf) = match sp_kind {
-            2 => (cherry_log, cherry_leaves),
-            1 => (spruce_log, spruce_leaves),
-            _ => (oak_log, oak_leaves),
+        let th = 8 + (h % 5) as i32;
+        let sp = match sp_kind {
+            2 => "cherry",
+            1 => "alpine_spruce",
+            _ => if h.is_multiple_of(3) { "birch" } else { "oak" },
         };
-        place_mini_tree(w, &mut dirty, [tx, ty, tz], lg, lf, th, &mut blocks_written);
+        place_botanical_plan_tree(w, &mut dirty, [tx, ty, tz], sp, th, h, &mut blocks_written);
         trees_planted += 1;
     }
 
     w.spawn = [ox + wb as i32 / 2, max_y_seen + 6, oz + db as i32 / 2];
-    w.commit_tx();
+    let tx_dirty = w.commit_tx();
+    dirty.extend(tx_dirty);
 
     Ok((
         HeightmapImportResult {

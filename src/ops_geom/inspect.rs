@@ -410,15 +410,28 @@ pub fn op_inspect_region(
                     comps[best_i].0 = true;
                 }
 
+            // Collect grounded voxels so diagonal cantilevered eave ornaments can be checked against grounded roof corners
+            let mut grounded_solids: HashSet<(i32, i32, i32)> = HashSet::new();
+            for (grounded, members) in &comps {
+                if *grounded {
+                    grounded_solids.extend(members.iter().copied());
+                }
+            }
+
             let mut floating_clusters: Vec<Value> = Vec::new();
             let mut floating_voxels = 0usize;
             let mut to_remove: Vec<(i32, i32, i32)> = Vec::new();
             let mut removed_clusters = 0usize;
+            let mut exempted_eave_ornaments = 0usize;
 
             // Sort smallest/most notable first
             comps.sort_by_key(|(_, m)| m.len());
             for (grounded, members) in comps {
                 if grounded {
+                    continue;
+                }
+                if crate::enclosure::is_diagonal_eave_ornament_exempt(world, &members, &grounded_solids) {
+                    exempted_eave_ornaments += 1;
                     continue;
                 }
                 floating_voxels += members.len();
@@ -457,6 +470,22 @@ pub fn op_inspect_region(
                 HashSet::new()
             };
 
+            // Run MC physical gravity & directional/hanging attachment audit after any debris removal
+            let att_report = crate::enclosure::audit_block_attachments(world, [xa, ya, za, xb, yb, zb]);
+            let att_json: Vec<Value> = att_report
+                .violations
+                .iter()
+                .map(|v| {
+                    serde_json::json!({
+                        "pos": v.pos,
+                        "block": v.block,
+                        "rule": v.rule.as_str(),
+                        "expected_support": v.expected_support,
+                        "reason": v.reason
+                    })
+                })
+                .collect();
+
             Ok((
                 serde_json::json!({
                     "ok": true,
@@ -465,6 +494,10 @@ pub fn op_inspect_region(
                     "solid_voxels_checked": solids.len(),
                     "floating_clusters": floating_clusters.len(),
                     "floating_voxels": floating_voxels,
+                    "exempted_eave_ornaments": exempted_eave_ornaments,
+                    "gravity_violations": att_report.gravity_violations,
+                    "attachment_violation_count": att_report.gravity_violations + att_report.attachment_violations,
+                    "attachment_violations": att_json,
                     "removed_clusters": removed_clusters,
                     "removed_voxels": removed_voxels,
                     "dirty_chunks": dirty.len(),

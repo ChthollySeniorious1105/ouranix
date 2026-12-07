@@ -11,6 +11,7 @@
 # Local user-extracted vanilla texture atlas cache & drop-in Minecraft client JARs (NEVER commit!)
 assets/atlas.png
 assets/.atlas_jar_stamp
+assets/.atlas_diag.json
 /client_jars/
 
 # User runtime data & workspaces

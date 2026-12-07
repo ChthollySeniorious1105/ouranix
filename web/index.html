@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Ouranix Studio — Ouranix v1.3.1 GPU 渲染与 3D 建筑协同视口</title>
+<title>Ouranix Studio — Ouranix v1.4.0 GPU 渲染与 3D 建筑协同视口</title>
 <link rel="stylesheet" href="/studio.css" />
 </head>
 <body>
@@ -529,6 +529,17 @@
       <div style="display:flex;align-items:center;gap:8px;">
         <span class="studio-caps" id="studioCapsBadge">检测 GPU & 编码器...</span>
         <button class="mini-btn" data-click="closeStudioModal">✕ 关闭</button>
+      </div>
+    </div>
+
+    <div class="studio-fallback-notice" id="studioFallbackNotice" role="alert" hidden>
+      <div class="studio-fallback-notice-text">
+        <strong>⚠️ 未安装版本 jar，贴图存在问题</strong>
+        <span id="studioFallbackNoticeSub">当前处于程序化兜底贴图状态，离线渲染海报/视频成片将使用兜底材质；请先导入原版 Minecraft 客户端 .jar。</span>
+      </div>
+      <div class="studio-fallback-notice-actions">
+        <button class="mini-btn warn-primary" data-action="importClientJar">📂 导入 .jar</button>
+        <button class="mini-btn" data-action="rescanClientJar">🔄 重新扫描</button>
       </div>
     </div>
 
@@ -1548,6 +1559,14 @@
         客户端 <code>.jar</code> 常见位置：Windows <code>%APPDATA%\.minecraft\versions\&lt;版本&gt;\&lt;版本&gt;.jar</code> · macOS <code>~/Library/Application Support/minecraft/versions/&lt;版本&gt;/&lt;版本&gt;.jar</code>（亦支持 Prism / Modrinth 客户端）
       </div>
     </div>
+    <div class="atlas-diag-box" id="clientJarDiagBox" hidden>
+      <div class="atlas-diag-head">
+        <span>🩺 图集缓存与缺失模型诊断 (atlas_diagnostics)</span>
+        <span class="atlas-diag-mode" id="clientJarDiagMode">procedural_fallback</span>
+      </div>
+      <div class="atlas-diag-summary" id="clientJarDiagSummary"></div>
+      <div class="atlas-diag-samples" id="clientJarDiagSamples"></div>
+    </div>
     <div id="clientJarStatusBox" style="display:none;padding:9px 11px;border-radius:9px;font-size:11.5px;line-height:1.5;"></div>
     <input type="file" id="clientJarFileInput" accept=".jar" style="display:none;" />
     <div class="studio-foot" style="flex-wrap:wrap;gap:8px;">
@@ -1680,6 +1699,20 @@
 <div class="empty-hint" id="emptyHint">
   <h2>Ouranix Studio 实时视口就绪</h2>
   <p>在任意已连接 MCP 的 AI 客户端 / CLI（Claude Code、Codex、Cursor、Gemini CLI、OpenCode 等）中下达指令，场景将实时构建于此</p>
+</div>
+
+<!-- Persistent Bottom Viewport Warning Bar when atlas_mode === "procedural_fallback" -->
+<div class="fallback-atlas-bar" id="fallbackAtlasFooterBar" role="alert" aria-live="polite" hidden>
+  <div class="fallback-atlas-bar-left">
+    <span class="fallback-atlas-badge">FALLBACK 贴图</span>
+    <span class="fallback-atlas-msg">⚠️ 未安装版本 jar，贴图存在问题</span>
+    <span class="fallback-atlas-sub" id="fallbackAtlasDiagHint">当前使用程序化兜底贴图，导入原版客户端 .jar 后即可热切换并自动隐藏此提示</span>
+  </div>
+  <div class="fallback-atlas-bar-actions">
+    <button class="fallback-bar-btn primary" id="btnFooterImportJar" data-action="importClientJar">📂 导入 .jar</button>
+    <button class="fallback-bar-btn" id="btnFooterRescanJar" data-action="rescanClientJar">🔄 重新扫描</button>
+    <button class="fallback-bar-btn ghost" id="btnFooterJarDetails" data-action="openClientJarModal" title="查看贴图诊断与 client_jars 目录路径">详情</button>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>

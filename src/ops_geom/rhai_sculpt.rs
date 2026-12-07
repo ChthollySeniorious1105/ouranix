@@ -1,12 +1,13 @@
 use super::{fbm2, fbm3, hash2, j_i32, j_str, ridged2, smoothstep, value_noise2, value_noise3};
 use crate::world::{RegionLock, World};
 use parking_lot::{Mutex, RwLock};
-use rhai::{Dynamic, Engine, Scope};
+use rhai::{Dynamic, Engine, EvalAltResult, Scope};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::TAU;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 #[derive(Clone)]
 enum ScriptCmd {
@@ -60,7 +61,22 @@ pub fn op_eval_sculpt(
         .get("max_operations")
         .and_then(|v| v.as_u64())
         .unwrap_or(5_000_000)
-        .clamp(10_000, 15_000_000);
+        .clamp(1_000, 15_000_000);
+    let timeout_ms = args
+        .get("timeout_ms")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(15_000)
+        .clamp(20, 60_000);
+    let max_expr_depth = args
+        .get("max_expr_depth")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(64)
+        .clamp(8, 128) as usize;
+    let max_fn_expr_depth = args
+        .get("max_function_expr_depth")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(32)
+        .clamp(8, 128) as usize;
     let subvoxel_scale = args
         .get("subvoxel_scale")
         .and_then(|v| v.as_i64())
@@ -96,11 +112,33 @@ pub fn op_eval_sculpt(
 
     let mut engine = Engine::new();
     engine.set_max_operations(max_ops);
-    engine.set_max_expr_depths(64, 32);
+    engine.set_max_expr_depths(max_expr_depth, max_fn_expr_depth);
     engine.set_max_call_levels(32);
     engine.set_max_string_size(65_536);
     engine.set_max_array_size(65_536);
     engine.set_max_map_size(16_384);
+
+    // Sandbox step-limit & wall-clock timeout circuit breaker via Rhai `on_progress`
+    let started_at = Instant::now();
+    let timeout_dur = Duration::from_millis(timeout_ms);
+    let check_mask: u64 = if timeout_ms <= 250 { 0x3F } else { 0x3FF };
+    {
+        let st_prog = state.clone();
+        engine.on_progress(move |ops| {
+            if ops > max_ops {
+                return Some(Dynamic::from("RHAI_MAX_OPERATIONS"));
+            }
+            if (ops & check_mask) == 0 {
+                if started_at.elapsed() >= timeout_dur {
+                    return Some(Dynamic::from("RHAI_TIMEOUT"));
+                }
+                if st_prog.lock().aborted.is_some() {
+                    return Some(Dynamic::from("RHAI_BLOCK_BUDGET"));
+                }
+            }
+            None
+        });
+    }
 
     // Voxel write commands
     {
@@ -398,9 +436,64 @@ pub fn op_eval_sculpt(
         }
     }
 
-    let eval_res = engine
-        .eval_with_scope::<Dynamic>(&mut scope, code)
-        .map_err(|e| format!("Rhai sculpt script error: {}", e))?;
+    let eval_res = engine.eval_with_scope::<Dynamic>(&mut scope, code).map_err(|err| {
+        let pos = err.position();
+        let line = pos.line();
+        let col = pos.position();
+        let elapsed_ms = started_at.elapsed().as_millis() as u64;
+        let (code_tag, detail) = match err.as_ref() {
+            EvalAltResult::ErrorTooManyOperations(_) => (
+                "RHAI_MAX_OPERATIONS",
+                format!("Script exceeded max_operations limit ({} ops)", max_ops),
+            ),
+            EvalAltResult::ErrorTerminated(val, _) => {
+                let reason = val.to_string();
+                match reason.as_str() {
+                    "RHAI_TIMEOUT" => (
+                        "RHAI_TIMEOUT",
+                        format!("Script timed out after {}ms (limit {}ms)", elapsed_ms, timeout_ms),
+                    ),
+                    "RHAI_MAX_OPERATIONS" => (
+                        "RHAI_MAX_OPERATIONS",
+                        format!("Script exceeded max_operations limit ({} ops)", max_ops),
+                    ),
+                    "RHAI_BLOCK_BUDGET" => (
+                        "RHAI_BLOCK_BUDGET",
+                        state
+                            .lock()
+                            .aborted
+                            .clone()
+                            .unwrap_or_else(|| "Exceeded max voxel write budget".to_string()),
+                    ),
+                    _ => ("RHAI_TERMINATED", format!("Script terminated: {}", reason)),
+                }
+            }
+            EvalAltResult::ErrorParsing(pe, _) => {
+                let pe_s = pe.to_string();
+                if pe_s.to_lowercase().contains("depth") || pe_s.to_lowercase().contains("deep") {
+                    ("RHAI_EXPR_DEPTH_LIMIT", format!("Expression depth limit exceeded: {}", pe_s))
+                } else {
+                    ("RHAI_SYNTAX_ERROR", format!("Syntax error: {}", pe_s))
+                }
+            }
+            EvalAltResult::ErrorStackOverflow(_) => (
+                "RHAI_STACK_OVERFLOW",
+                "Script call stack overflow (exceeded max call depth)".to_string(),
+            ),
+            _ => ("RHAI_RUNTIME_ERROR", err.to_string()),
+        };
+        serde_json::to_string(&json!({
+            "error": true,
+            "code": code_tag,
+            "line": line,
+            "column": col,
+            "message": detail,
+            "max_operations": max_ops,
+            "timeout_ms": timeout_ms,
+            "elapsed_ms": elapsed_ms
+        }))
+        .unwrap_or_else(|_| format!("Rhai sculpt error [{}] at line {:?}: {}", code_tag, line, detail))
+    })?;
 
     let (cmds, logs, est, aborted) = {
         let mut g = state.lock();
@@ -865,5 +958,71 @@ pub fn claim_region(world: &mut World, args: &Value, now_ts: u64) -> Result<Regi
     };
     world.region_locks.insert(id, lock.clone());
     Ok(lock)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    fn test_world_arc() -> Arc<RwLock<World>> {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        Arc::new(RwLock::new(World::new(&assets)))
+    }
+
+    #[test]
+    fn test_rhai_sandbox_max_operations_and_timeout_return_structured_line_error() {
+        let w = test_world_arc();
+
+        // 1. Infinite loop must trigger RHAI_MAX_OPERATIONS with exact line number!
+        let err_ops = op_eval_sculpt(
+            &w,
+            &json!({
+                "code": "let x = 0;\nwhile true {\n    x += 1;\n}",
+                "max_operations": 5000,
+                "timeout_ms": 5000
+            }),
+            None,
+        )
+        .unwrap_err();
+        let parsed_ops: Value = serde_json::from_str(&err_ops).expect("structured JSON error");
+        assert_eq!(parsed_ops["code"], "RHAI_MAX_OPERATIONS");
+        assert!(parsed_ops["line"].as_u64().unwrap_or(0) >= 2, "Expected line >= 2: {}", parsed_ops);
+
+        // 2. Long busy loop with tight wall-clock timeout_ms must trigger RHAI_TIMEOUT gracefully!
+        let err_to = op_eval_sculpt(
+            &w,
+            &json!({
+                "code": "let s = 0.0;\nfor i in 0..2000000 {\n    s += fbm3(i * 0.01, 1.0, 2.0, 7);\n}",
+                "max_operations": 15_000_000,
+                "timeout_ms": 30
+            }),
+            None,
+        )
+        .unwrap_err();
+        let parsed_to: Value = serde_json::from_str(&err_to).expect("structured timeout JSON error");
+        assert_eq!(parsed_to["code"], "RHAI_TIMEOUT", "Expected RHAI_TIMEOUT: {}", parsed_to);
+        assert!(parsed_to["line"].as_u64().unwrap_or(0) >= 2, "Expected line >= 2: {}", parsed_to);
+
+        // 3. Deeply nested expression must hit depth guard gracefully!
+        let deep = format!("{}{}{}", "(".repeat(40), "1 + 2", ")".repeat(40));
+        let err_depth = op_eval_sculpt(
+            &w,
+            &json!({
+                "code": deep,
+                "max_expr_depth": 12
+            }),
+            None,
+        )
+        .unwrap_err();
+        let parsed_d: Value = serde_json::from_str(&err_depth).expect("structured depth JSON error");
+        assert!(
+            matches!(parsed_d["code"].as_str(), Some("RHAI_EXPR_DEPTH_LIMIT") | Some("RHAI_SYNTAX_ERROR")),
+            "Unexpected depth error: {}",
+            parsed_d
+        );
+        // Failed sandbox runs must never corrupt world!
+        assert_eq!(w.read().info().non_air_blocks, 0);
+    }
 }
 

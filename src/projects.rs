@@ -146,6 +146,7 @@ pub struct WorkflowEntry {
     pub cached_blocks: RwLock<usize>,
     pub last_saved_rev: RwLock<u64>,
     pub last_autosave_rev: RwLock<u64>,
+    pub last_access_seq: RwLock<u64>,
 }
 
 impl WorkflowEntry {
@@ -179,6 +180,7 @@ impl WorkflowEntry {
             cached_blocks: RwLock::new(0),
             last_saved_rev: RwLock::new(init_rev),
             last_autosave_rev: RwLock::new(init_rev),
+            last_access_seq: RwLock::new(1),
         }
     }
 
@@ -219,6 +221,11 @@ pub struct WorkflowManager {
     pub assets_dir: PathBuf,
     pub projects_dir: PathBuf,
     pub mods: Arc<RwLock<crate::mods::ModRegistry>>,
+    /// Maximum number of worlds kept resident in RAM (0 = unlimited). Excess idle worlds auto-offload to disk via LRU.
+    pub max_resident_worlds: RwLock<usize>,
+    /// Per-world Undo history depth limit applied to all resident/newly-created worlds.
+    pub max_undo_depth: RwLock<usize>,
+    access_clock: std::sync::atomic::AtomicU64,
 }
 
 impl WorkflowManager {
@@ -296,6 +303,153 @@ impl WorkflowManager {
             assets_dir,
             projects_dir,
             mods,
+            max_resident_worlds: RwLock::new(8),
+            max_undo_depth: RwLock::new(32),
+            access_clock: std::sync::atomic::AtomicU64::new(2),
+        }
+    }
+
+    /// Configure LRU resident-world cap (`0` = unlimited) and per-world Undo stack depth cap (`1..=256`).
+    pub fn set_memory_limits(&self, max_resident_worlds: usize, max_undo_depth: usize) {
+        let depth = max_undo_depth.clamp(1, 256);
+        *self.max_resident_worlds.write() = max_resident_worlds;
+        *self.max_undo_depth.write() = depth;
+        let entries: Vec<Arc<WorkflowEntry>> = self.entries.read().values().cloned().collect();
+        for wf in entries {
+            wf.world.write().set_max_undo_depth(depth);
+        }
+        let _ = self.evict_lru_idle_worlds(None);
+    }
+
+    #[inline]
+    pub fn touch_access(&self, wf: &WorkflowEntry) {
+        let seq = self.access_clock.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        *wf.last_access_seq.write() = seq;
+    }
+
+    /// Count how many workflows currently hold chunks resident in RAM.
+    pub fn resident_world_count(&self) -> usize {
+        let entries: Vec<Arc<WorkflowEntry>> = self.entries.read().values().cloned().collect();
+        entries.iter().filter(|e| *e.loaded.read()).count()
+    }
+
+    /// LRU idle-world eviction: when resident world count exceeds `max_resident_worlds`,
+    /// atomically snapshots the least-recently-used idle non-active worlds to disk (`<id>.autosave.ouranix`)
+    /// and frees their in-memory chunks/undo buffers while keeping metadata intact for transparent lazy reload.
+    pub fn evict_lru_idle_worlds(&self, protect_id: Option<&str>) -> usize {
+        let cap = *self.max_resident_worlds.read();
+        if cap == 0 {
+            return 0;
+        }
+        let active = self.active_id.read().clone();
+        let entries: Vec<Arc<WorkflowEntry>> = self.entries.read().values().cloned().collect();
+        let mut loaded_count = 0usize;
+        let mut candidates: Vec<(u64, Arc<WorkflowEntry>)> = Vec::new();
+        for wf in entries {
+            if !*wf.loaded.read() {
+                continue;
+            }
+            loaded_count += 1;
+            if wf.id == active || protect_id == Some(wf.id.as_str()) {
+                continue;
+            }
+            let seq = *wf.last_access_seq.read();
+            candidates.push((seq, wf));
+        }
+        if loaded_count <= cap {
+            return 0;
+        }
+        candidates.sort_by_key(|(seq, _)| *seq);
+        let to_evict = loaded_count - cap;
+        let mut evicted = 0usize;
+
+        for (_, wf) in candidates.into_iter().take(to_evict) {
+            // Respect strict lock order (`mods.read` -> `world.read`), never hold locks across disk I/O!
+            let snap_opt = {
+                let reg = self.mods.read();
+                let w = wf.world.read();
+                if w.has_active_tx() {
+                    None
+                } else {
+                    let info = w.info();
+                    let title = wf.title.read().clone();
+                    let ts = now_unix();
+                    encode_world_ovz_with_mods(&w, Some(&reg)).ok().map(|bytes| {
+                        let meta = SavedProjectMeta {
+                            id: wf.id.clone(),
+                            title,
+                            min_y_limit: info.min_y_limit,
+                            max_y_limit: info.max_y_limit,
+                            spawn: info.spawn,
+                            chunk_count: info.chunk_count,
+                            non_air_blocks: info.non_air_blocks,
+                            saved_at: ts,
+                        };
+                        (bytes, meta, w.revision, info.chunk_count, info.non_air_blocks)
+                    })
+                }
+            };
+            let Some((bytes, meta, rev, chunk_count, non_air_blocks)) = snap_opt else {
+                continue;
+            };
+            let bin_path = self.projects_dir.join(format!("{}.autosave.ouranix", wf.id));
+            let meta_path = self.projects_dir.join(format!("{}.autosave.json", wf.id));
+            let meta_str = serde_json::to_string_pretty(&meta).unwrap_or_default();
+            if write_file_atomic(&bin_path, &bytes, false).is_ok()
+                && write_file_atomic(&meta_path, meta_str.as_bytes(), false).is_ok()
+            {
+                let mut w = wf.world.write();
+                // Double-check no concurrent write raced while we wrote the snapshot to disk
+                if w.revision == rev && !w.has_active_tx() {
+                    w.release_chunks_for_eviction();
+                    drop(w);
+                    *wf.cached_chunks.write() = chunk_count;
+                    *wf.cached_blocks.write() = non_air_blocks;
+                    *wf.last_autosave_rev.write() = rev;
+                    *wf.loaded.write() = false;
+                    *wf.status.write() = "saved".to_string();
+                    *wf.last_activity.write() = "空闲世界已 LRU 落盘释放内存（下次访问自动恢复）".to_string();
+                    evicted += 1;
+                }
+            }
+        }
+        if evicted > 0 {
+            self.notify_list_changed();
+        }
+        evicted
+    }
+
+    /// Execute global or scoped (`bbox` / `label`) undo on a workflow, returning `(matched_label, reverted_voxels, dirty_chunks)`.
+    pub fn undo_workflow_scoped(
+        &self,
+        wf: &Arc<WorkflowEntry>,
+        bbox: Option<[i32; 6]>,
+        label: Option<&str>,
+        steps: usize,
+    ) -> Option<crate::world::ScopedUndoResult> {
+        self.ensure_loaded(wf);
+        let mut w = wf.world.write();
+        if let Some(b) = bbox {
+            w.undo_in_bbox(b, label, steps)
+        } else if let Some(lbl) = label.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            w.undo_by_label(lbl)
+        } else {
+            let mut dirty_all = HashSet::new();
+            let mut labels = Vec::new();
+            for _ in 0..steps.clamp(1, 16) {
+                if let Some((l, d)) = w.undo() {
+                    labels.push(l);
+                    dirty_all.extend(d);
+                } else {
+                    break;
+                }
+            }
+            if labels.is_empty() {
+                None
+            } else {
+                let count = dirty_all.len();
+                Some((labels.join(","), count, dirty_all))
+            }
         }
     }
 
@@ -415,6 +569,7 @@ impl WorkflowManager {
         let existing = { self.entries.read().get(&target_id).cloned() };
         if let Some(wf) = existing {
             self.ensure_loaded(&wf);
+            self.touch_access(&wf);
             return wf;
         }
 
@@ -429,7 +584,11 @@ impl WorkflowManager {
             Some(&self.mods),
             true,
         ));
-        self.entries.write().insert(target_id, wf.clone());
+        let undo_cap = *self.max_undo_depth.read();
+        wf.world.write().set_max_undo_depth(undo_cap);
+        self.touch_access(&wf);
+        self.entries.write().insert(target_id.clone(), wf.clone());
+        let _ = self.evict_lru_idle_worlds(Some(&target_id));
         self.notify_list_changed();
         wf
     }
@@ -563,11 +722,14 @@ impl WorkflowManager {
 
     pub fn ensure_loaded(&self, wf: &Arc<WorkflowEntry>) {
         if *wf.loaded.read() {
+            self.touch_access(wf);
             return;
         }
+        let undo_cap = *self.max_undo_depth.read();
         let mut decoded_ok = false;
         if let Ok(blobs) = self.read_best_snapshot_bytes(&wf.id, true) {
             let mut w = wf.world.write();
+            w.set_max_undo_depth(undo_cap);
             for bytes in blobs {
                 if decode_world_ovz(&mut w, &bytes).is_ok() {
                     let rev = w.revision;
@@ -582,6 +744,8 @@ impl WorkflowManager {
             self.rehydrate_and_sync_world_heads(wf);
         }
         *wf.loaded.write() = true;
+        self.touch_access(wf);
+        let _ = self.evict_lru_idle_worlds(Some(&wf.id));
     }
 
     pub fn set_active(&self, id: &str) -> Result<Arc<WorkflowEntry>, String> {
@@ -694,6 +858,7 @@ impl WorkflowManager {
                 }
             }
         }
+        let _ = self.evict_lru_idle_worlds(None);
         saved_count
     }
 
@@ -1325,5 +1490,76 @@ mod tests {
 
         let _ = fs::remove_dir_all(&tmp_root_a);
         let _ = fs::remove_dir_all(&tmp_root_b);
+    }
+
+    #[test]
+    fn test_lru_world_eviction_transparent_reload_and_scoped_undo() {
+        let tmp = std::env::temp_dir().join(format!("ouranix_lru_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mods = Arc::new(RwLock::new(crate::mods::ModRegistry::init(assets.clone(), tmp.join("mods"))));
+        let mgr = WorkflowManager::init(assets, tmp.join("projects"), mods);
+        // Cap resident worlds at 2 and undo stack at 4
+        mgr.set_memory_limits(2, 4);
+
+        let wf_a = mgr.get_or_create(Some("world_a"), Some("World A"));
+        {
+            let mut w = wf_a.world.write();
+            let stone = w.palette.get_or_insert("stone_bricks");
+            let gold = w.palette.get_or_insert("gold_block");
+            w.begin_tx("tower_base", false);
+            for x in 0..=3 {
+                w.set_id(x, 64, 0, stone);
+            }
+            w.commit_tx();
+            let diff1 = w.last_diff_summary().cloned().expect("diff_summary recorded");
+            assert_eq!(diff1.changed_voxels, 4);
+            assert_eq!(diff1.bbox, Some([0, 64, 0, 3, 64, 0]));
+            assert_eq!(diff1.material_deltas[0], ("stone_bricks".to_string(), 4));
+
+            w.begin_tx("gold_trim", false);
+            for x in 10..=12 {
+                w.set_id(x, 64, 0, gold);
+            }
+            w.commit_tx();
+
+            // Scoped bbox undo on ONLY [10..12] leaves tower_base [0..3] intact!
+            let (lbl, rev, _) = w.undo_in_bbox([10, 64, 0, 12, 64, 0], None, 1).expect("bbox undo");
+            assert_eq!(lbl, "gold_trim");
+            assert_eq!(rev, 3);
+            assert_eq!(w.get_id(11, 64, 0), 0);
+            assert_eq!(w.get_id(1, 64, 0), stone);
+
+            // Scoped label undo on buried "tower_base" reverts [0..3]!
+            let (lbl2, rev2, _) = w.undo_by_label("tower_base").expect("label undo");
+            assert_eq!(lbl2, "tower_base");
+            assert_eq!(rev2, 4);
+            assert_eq!(w.get_id(1, 64, 0), 0);
+
+            // Place marker block to verify LRU disk offload + lazy reload preserves world contents!
+            w.begin_tx("marker", false);
+            w.set_id(5, 70, 5, gold);
+            w.commit_tx();
+        }
+        // Switch active to world_b, then create world_c -> forces LRU eviction of world_a (resident cap = 2)!
+        let wf_b = mgr.get_or_create(Some("world_b"), Some("World B"));
+        let _ = mgr.set_active("world_b");
+        {
+            let mut w = wf_b.world.write();
+            let b = w.palette.get_or_insert("oak_planks");
+            w.set_id(0, 64, 0, b);
+        }
+        let _wf_c = mgr.get_or_create(Some("world_c"), Some("World C"));
+        assert!(mgr.resident_world_count() <= 2, "Resident world count must stay <= 2, got {}", mgr.resident_world_count());
+        assert!(!*wf_a.loaded.read(), "Idle LRU world_a should have been evicted from RAM!");
+        assert!(wf_a.world.read().chunks.is_empty(), "Evicted world_a chunks must be freed from RAM!");
+
+        // Transparent lazy reload on next access restores the exact marker block!
+        let wf_a_reloaded = mgr.get_or_create(Some("world_a"), None);
+        assert!(*wf_a_reloaded.loaded.read(), "world_a must transparently reload on access");
+        let w = wf_a_reloaded.world.read();
+        assert_eq!(w.palette.vis(w.get_id(5, 70, 5)).base_name, "gold_block");
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

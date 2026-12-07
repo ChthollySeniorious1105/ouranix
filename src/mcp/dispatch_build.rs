@@ -145,8 +145,11 @@ pub(super) async fn dispatch(
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, "雕刻实时地形");
-            let info = wf.world.read().info();
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "world": info })))
+            let (info, diff) = {
+                let w = wf.world.read();
+                (w.info(), w.last_diff_summary().cloned())
+            };
+            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff, "world": info })))
         }
         "ouranix_erode_terrain" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -373,8 +376,11 @@ pub(super) async fn dispatch(
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, "雕刻浮空悬崖岛");
-            let info = wf.world.read().info();
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "world": info })))
+            let (info, diff) = {
+                let w = wf.world.read();
+                (w.info(), w.last_diff_summary().cloned())
+            };
+            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff, "world": info })))
         }
         "ouranix_fill_box" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -384,8 +390,9 @@ pub(super) async fn dispatch(
                 ops::op_fill_box(&mut w, args)?
             };
             let n = dirty.len();
+            let diff = wf.world.read().last_diff_summary().cloned();
             broadcast_workflow_dirty(&state, &wf, dirty, "区域体块编辑");
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n })))
+            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff })))
         }
         "ouranix_set_blocks" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -395,8 +402,9 @@ pub(super) async fn dispatch(
                 ops::op_set_blocks_with_stats(&mut w, args)
             };
             let n = dirty.len();
+            let diff = wf.world.read().last_diff_summary().cloned();
             broadcast_workflow_dirty(&state, &wf, dirty, if sv_stats.is_some() { "子体素高精度编译" } else { "精雕方块细节" });
-            let mut out = json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n });
+            let mut out = json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff });
             if let Some(st) = sv_stats {
                 out["subvoxel_stats"] = serde_json::to_value(st).unwrap();
             }
@@ -404,11 +412,16 @@ pub(super) async fn dispatch(
         }
         "ouranix_replace_blocks" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let (rep, dirty) = {
+            let (mut rep, dirty) = {
                 let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
                 ops_geom::op_replace_blocks(&mut w, args)?
             };
+            if let Some(obj) = rep.as_object_mut()
+                && let Some(diff) = wf.world.read().last_diff_summary().cloned()
+            {
+                obj.insert("diff_summary".into(), serde_json::to_value(diff).unwrap_or(Value::Null));
+            }
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(&state, &wf, dirty, "材质替换与做旧");
             }
@@ -839,8 +852,11 @@ pub(super) async fn dispatch(
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", kind));
-            let info = wf.world.read().info();
-            let mut out = json!({ "ok": true, "world_id": wf.id, "kind": kind, "dirty_chunks": n, "world": info });
+            let (info, diff) = {
+                let w = wf.world.read();
+                (w.info(), w.last_diff_summary().cloned())
+            };
+            let mut out = json!({ "ok": true, "world_id": wf.id, "kind": kind, "dirty_chunks": n, "diff_summary": diff, "world": info });
             if let Some(rep) = details {
                 out["details"] = rep;
             }
@@ -855,8 +871,11 @@ pub(super) async fn dispatch(
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", title));
-            let info = wf.world.read().info();
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "title": title, "dirty_chunks": n, "world": info })))
+            let (info, diff) = {
+                let w = wf.world.read();
+                (w.info(), w.last_diff_summary().cloned())
+            };
+            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "title": title, "dirty_chunks": n, "diff_summary": diff, "world": info })))
         }
         "ouranix_scatter_forest" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -866,8 +885,9 @@ pub(super) async fn dispatch(
                 ops::op_scatter_forest(&mut w, args)
             };
             let n = dirty.len();
+            let diff = wf.world.read().last_diff_summary().cloned();
             broadcast_workflow_dirty(&state, &wf, dirty, "种植定制生态林");
-            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n })))
+            Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff })))
         }
         "ouranix_query_surface" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -892,13 +912,45 @@ pub(super) async fn dispatch(
         }
         "ouranix_undo" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let (res, all_displays, info) = {
-                let mut w = wf.world.write();
-                let r = w.undo();
-                (r, w.display_entities.clone(), w.info())
+            let bbox_opt: Option<[i32; 6]> = args
+                .get("bbox")
+                .or_else(|| args.get("bounds"))
+                .and_then(|v| v.as_array())
+                .and_then(|a| {
+                    if a.len() == 6 {
+                        Some([
+                            a[0].as_i64()? as i32,
+                            a[1].as_i64()? as i32,
+                            a[2].as_i64()? as i32,
+                            a[3].as_i64()? as i32,
+                            a[4].as_i64()? as i32,
+                            a[5].as_i64()? as i32,
+                        ])
+                    } else {
+                        None
+                    }
+                });
+            let label_opt = args
+                .get("label")
+                .or_else(|| args.get("tag"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+            let steps = args.get("steps").and_then(|v| v.as_u64()).unwrap_or(1).clamp(1, 16) as usize;
+            let res = state.workflows.undo_workflow_scoped(&wf, bbox_opt, label_opt, steps);
+            let (all_displays, info, diff) = {
+                let w = wf.world.read();
+                (w.display_entities.clone(), w.info(), w.last_diff_summary().cloned())
             };
             match res {
-                Some((label, dirty)) => {
+                Some((label, reverted, dirty)) => {
+                    let scope = if bbox_opt.is_some() {
+                        "bbox"
+                    } else if label_opt.is_some() {
+                        "label"
+                    } else {
+                        "stack"
+                    };
                     broadcast_workflow_dirty(&state, &wf, dirty, &format!("已撤销 {}", label));
                     let _ = wf.tx_ws.send(WsEvent::Text(
                         json!({
@@ -910,7 +962,14 @@ pub(super) async fn dispatch(
                         })
                         .to_string(),
                     ));
-                    Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "undone": label })))
+                    Ok(text_ok(json!({
+                        "ok": true,
+                        "world_id": wf.id,
+                        "undone": label,
+                        "scope": scope,
+                        "reverted_voxels": reverted,
+                        "diff_summary": diff
+                    })))
                 }
                 None => Ok(text_ok(json!({ "ok": false, "message": "Nothing to undo" }))),
             }

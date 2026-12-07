@@ -12,9 +12,11 @@
 use image::codecs::png::PngEncoder;
 use image::{ColorType, ImageEncoder};
 use parking_lot::RwLock;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use zip::ZipArchive;
@@ -55,6 +57,203 @@ pub fn set_mc_jar_override(path: Option<PathBuf>) {
     *jar_override_lock().write() = path;
 }
 
+/// Maximum sample entries kept in each `AtlasDiagnostics` list so API responses stay compact.
+pub const MAX_DIAGNOSTIC_SAMPLES: usize = 64;
+
+/// Structured diagnostics for vanilla base atlas + mod JAR unpacking & fallback status.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AtlasDiagnostics {
+    /// Explicit atlas mode: `"vanilla_jar"` or `"procedural_fallback"`.
+    pub atlas_mode: String,
+    /// True when the base vanilla atlas was served from local disk cache (`assets/atlas.png` + `.atlas_jar_stamp`).
+    pub base_cache_hit: bool,
+    /// True when persisted mod JARs were restored directly from local index & tile cache.
+    pub mod_cache_hit: bool,
+    /// SHA-256 hex digest of the active vanilla client `.jar` (present when extracted/cached from a JAR).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jar_sha256: Option<String>,
+    /// Total vanilla block entries defined in `atlas_meta.json`.
+    pub total_vanilla_blocks: usize,
+    /// Number of vanilla tiles successfully extracted from a client `.jar` (or loaded from cache).
+    pub extracted_vanilla_tiles: usize,
+    /// Sample of missing texture references (capped at `MAX_DIAGNOSTIC_SAMPLES`).
+    pub missing_textures: Vec<String>,
+    pub missing_texture_count: usize,
+    /// Sample of unsupported mod model syntax / custom loaders encountered (capped at `MAX_DIAGNOSTIC_SAMPLES`).
+    pub unsupported_model_syntax: Vec<String>,
+    pub unsupported_model_count: usize,
+    /// Sample of blocks using fallback textures (capped at `MAX_DIAGNOSTIC_SAMPLES`).
+    pub fallback_blocks: Vec<String>,
+    pub fallback_block_count: usize,
+}
+
+/// Zero-dependency FIPS 180-4 SHA-256 hasher for deterministic JAR cache keys (`size + mtime + SHA-256`).
+struct Sha256 {
+    h: [u32; 8],
+    buf: [u8; 64],
+    buf_len: usize,
+    total_len: u64,
+}
+
+impl Sha256 {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+
+    fn new() -> Self {
+        Self {
+            h: [
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+                0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+            ],
+            buf: [0u8; 64],
+            buf_len: 0,
+            total_len: 0,
+        }
+    }
+
+    fn compress(h: &mut [u32; 8], block: &[u8; 64]) {
+        let mut w = [0u32; 64];
+        for (i, slot) in w.iter_mut().enumerate().take(16) {
+            let j = i * 4;
+            *slot = u32::from_be_bytes([block[j], block[j + 1], block[j + 2], block[j + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = *h;
+        for (&k_i, &w_i) in Self::K.iter().zip(w.iter()) {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(k_i)
+                .wrapping_add(w_i);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+        h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g);
+        h[7] = h[7].wrapping_add(hh);
+    }
+
+    fn update(&mut self, mut data: &[u8]) {
+        self.total_len = self.total_len.wrapping_add(data.len() as u64);
+        if self.buf_len > 0 {
+            let take = (64 - self.buf_len).min(data.len());
+            self.buf[self.buf_len..self.buf_len + take].copy_from_slice(&data[..take]);
+            self.buf_len += take;
+            data = &data[take..];
+            if self.buf_len == 64 {
+                let blk = self.buf;
+                Self::compress(&mut self.h, &blk);
+                self.buf_len = 0;
+            }
+        }
+        while data.len() >= 64 {
+            let mut blk = [0u8; 64];
+            blk.copy_from_slice(&data[..64]);
+            Self::compress(&mut self.h, &blk);
+            data = &data[64..];
+        }
+        if !data.is_empty() {
+            self.buf[..data.len()].copy_from_slice(data);
+            self.buf_len = data.len();
+        }
+    }
+
+    fn finalize_hex(mut self) -> String {
+        let bit_len = self.total_len.wrapping_mul(8);
+        self.buf[self.buf_len] = 0x80;
+        self.buf_len += 1;
+        if self.buf_len > 56 {
+            for b in &mut self.buf[self.buf_len..64] {
+                *b = 0;
+            }
+            let blk = self.buf;
+            Self::compress(&mut self.h, &blk);
+            self.buf_len = 0;
+        }
+        for b in &mut self.buf[self.buf_len..56] {
+            *b = 0;
+        }
+        self.buf[56..64].copy_from_slice(&bit_len.to_be_bytes());
+        let blk = self.buf;
+        Self::compress(&mut self.h, &blk);
+
+        let mut out = String::with_capacity(64);
+        for word in self.h {
+            use std::fmt::Write;
+            let _ = write!(&mut out, "{:08x}", word);
+        }
+        out
+    }
+}
+
+/// Compute lowercase hex SHA-256 digest of a byte slice.
+pub fn sha256_bytes_hex(data: &[u8]) -> String {
+    let mut h = Sha256::new();
+    h.update(data);
+    h.finalize_hex()
+}
+
+/// Stream a local file in 64 KiB chunks to compute its lowercase hex SHA-256 digest.
+pub fn sha256_file_hex(path: &Path) -> Option<String> {
+    let mut f = fs::File::open(path).ok()?;
+    let mut h = Sha256::new();
+    let mut buf = [0u8; 65_536];
+    loop {
+        let n = f.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Some(h.finalize_hex())
+}
+
+/// Fingerprint a local file by `(size_bytes, mtime_unix_secs, sha256_hex)`.
+pub fn file_size_mtime_sha256(path: &Path) -> Option<(u64, u64, String)> {
+    let meta = fs::metadata(path).ok()?;
+    let len = meta.len();
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let sha = sha256_file_hex(path)?;
+    Some((len, mtime, sha))
+}
+
 pub struct LoadedBaseAtlas {
     pub grid_cols: u32,
     pub tile_px: u32,
@@ -69,6 +268,7 @@ pub struct LoadedBaseAtlas {
     pub source_label: String,
     pub is_procedural_fallback: bool,
     pub client_jars_dir: PathBuf,
+    pub diagnostics: AtlasDiagnostics,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -590,7 +790,7 @@ pub fn scan_client_jars_dir(dir: &Path) -> Option<PathBuf> {
 
 const ATLAS_EXTRACTOR_VERSION: &str = "v2";
 
-fn jar_stamp(path: &Path) -> String {
+fn jar_stamp_with_sha(path: &Path, sha256_hex: &str) -> String {
     let meta = fs::metadata(path).ok();
     let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
     let mtime = meta
@@ -599,7 +799,26 @@ fn jar_stamp(path: &Path) -> String {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("client.jar");
-    format!("{}|{}|{}|{}", ATLAS_EXTRACTOR_VERSION, name, len, mtime)
+    format!("{}|{}|{}|{}|{}", ATLAS_EXTRACTOR_VERSION, name, len, mtime, sha256_hex)
+}
+
+fn jar_stamp(path: &Path) -> String {
+    let sha = sha256_file_hex(path).unwrap_or_default();
+    jar_stamp_with_sha(path, &sha)
+}
+
+fn stamp_sha256(stamp: &str) -> Option<String> {
+    let mut parts = stamp.trim().split('|');
+    let _ver = parts.next()?;
+    let _name = parts.next()?;
+    let _len = parts.next()?;
+    let _mtime = parts.next()?;
+    let sha = parts.next()?.trim();
+    if sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
+        Some(sha.to_string())
+    } else {
+        None
+    }
 }
 
 fn discover_explicit_or_folder_mc_jar(client_jars_dir: &Path) -> Option<(PathBuf, &'static str)> {
@@ -741,6 +960,7 @@ fn load_or_synthesize_base_atlas_inner(
     let meta_path = assets_dir.join("atlas_meta.json");
     let atlas_path = assets_dir.join("atlas.png");
     let stamp_path = assets_dir.join(".atlas_jar_stamp");
+    let diag_path = assets_dir.join(".atlas_diag.json");
     let client_jars_dir = client_jars_dir_for_assets(assets_dir);
 
     let meta_str = fs::read_to_string(&meta_path)
@@ -825,6 +1045,24 @@ fn load_or_synthesize_base_atlas_inner(
                         }
                         None => "Local Cache (assets/atlas.png)".to_string(),
                     };
+                    let cached_stamp = fs::read_to_string(&stamp_path).unwrap_or_default();
+                    let mut diagnostics = fs::read_to_string(&diag_path)
+                        .ok()
+                        .and_then(|raw| serde_json::from_str::<AtlasDiagnostics>(&raw).ok())
+                        .unwrap_or_else(|| AtlasDiagnostics {
+                            atlas_mode: "vanilla_jar".to_string(),
+                            base_cache_hit: true,
+                            mod_cache_hit: false,
+                            jar_sha256: stamp_sha256(&cached_stamp),
+                            total_vanilla_blocks: vanilla_block_tiles.len(),
+                            extracted_vanilla_tiles: base_tile_count,
+                            ..Default::default()
+                        });
+                    diagnostics.atlas_mode = "vanilla_jar".to_string();
+                    diagnostics.base_cache_hit = true;
+                    if diagnostics.jar_sha256.is_none() {
+                        diagnostics.jar_sha256 = stamp_sha256(&cached_stamp);
+                    }
                     return LoadedBaseAtlas {
                         grid_cols: base_grid,
                         tile_px,
@@ -839,6 +1077,7 @@ fn load_or_synthesize_base_atlas_inner(
                         source_label: src_lbl,
                         is_procedural_fallback: false,
                         client_jars_dir,
+                        diagnostics,
                     };
                 }
             }
@@ -901,13 +1140,58 @@ fn load_or_synthesize_base_atlas_inner(
                     }
                     let (atlas_rgba, atlas_png_bytes) =
                         pack_tiles_rgba_and_png(&base_tiles, base_grid, tile_px);
-                    // Best-effort local disk cache (gitignored) + jar stamp so future startups take ~5ms
+                    let jar_sha = sha256_bytes_hex(&jar_bytes);
+                    let stamp_str = jar_stamp_with_sha(&jar_path, &jar_sha);
+
+                    // Compute structured vanilla diagnostics (blocks missing textures in this client JAR)
+                    type VanillaTileEntry = (u16, u16, u16, [u8; 3]);
+                    let mut sorted_blocks: Vec<(&String, &VanillaTileEntry)> =
+                        vanilla_block_tiles.iter().collect();
+                    sorted_blocks.sort_by(|a, b| a.0.cmp(b.0));
+                    let mut missing_textures = Vec::new();
+                    let mut missing_texture_count = 0usize;
+                    let mut fallback_blocks = Vec::new();
+                    let mut fallback_block_count = 0usize;
+                    for (blk, &(top, side, bot, _)) in sorted_blocks {
+                        let ok = overlay.tile_overrides.contains_key(&top)
+                            && overlay.tile_overrides.contains_key(&side)
+                            && overlay.tile_overrides.contains_key(&bot);
+                        if !ok {
+                            fallback_block_count += 1;
+                            if fallback_blocks.len() < MAX_DIAGNOSTIC_SAMPLES {
+                                fallback_blocks.push(format!("minecraft:{}", blk));
+                            }
+                            missing_texture_count += 1;
+                            if missing_textures.len() < MAX_DIAGNOSTIC_SAMPLES {
+                                missing_textures.push(format!("minecraft:block/{}", blk));
+                            }
+                        }
+                    }
+                    let diagnostics = AtlasDiagnostics {
+                        atlas_mode: "vanilla_jar".to_string(),
+                        base_cache_hit: false,
+                        mod_cache_hit: false,
+                        jar_sha256: Some(jar_sha),
+                        total_vanilla_blocks: vanilla_block_tiles.len(),
+                        extracted_vanilla_tiles: overlay.info.replaced_tiles,
+                        missing_textures,
+                        missing_texture_count,
+                        unsupported_model_syntax: Vec::new(),
+                        unsupported_model_count: 0,
+                        fallback_blocks,
+                        fallback_block_count,
+                    };
+
+                    // Best-effort local disk cache (gitignored) + jar stamp (size+mtime+SHA-256) + diagnostics
                     let _ = crate::projects::write_file_atomic(&atlas_path, &atlas_png_bytes, false);
                     let _ = crate::projects::write_file_atomic(
                         &stamp_path,
-                        jar_stamp(&jar_path).as_bytes(),
+                        stamp_str.as_bytes(),
                         false,
                     );
+                    if let Ok(diag_bytes) = serde_json::to_vec(&diagnostics) {
+                        let _ = crate::projects::write_file_atomic(&diag_path, &diag_bytes, false);
+                    }
                     let resolved_label = format!(
                         "{} ({}, {} tiles extracted locally)",
                         origin_label, jar_name, overlay.info.replaced_tiles
@@ -926,9 +1210,37 @@ fn load_or_synthesize_base_atlas_inner(
                         source_label: resolved_label,
                         is_procedural_fallback: false,
                         client_jars_dir,
+                        diagnostics,
                     };
                 }
         }
+
+    let mut fallback_keys: Vec<&String> = vanilla_block_tiles.keys().collect();
+    fallback_keys.sort();
+    let fallback_blocks: Vec<String> = fallback_keys
+        .iter()
+        .take(MAX_DIAGNOSTIC_SAMPLES)
+        .map(|k| format!("minecraft:{}", k))
+        .collect();
+    let missing_textures: Vec<String> = fallback_keys
+        .iter()
+        .take(MAX_DIAGNOSTIC_SAMPLES)
+        .map(|k| format!("minecraft:block/{}", k))
+        .collect();
+    let diagnostics = AtlasDiagnostics {
+        atlas_mode: "procedural_fallback".to_string(),
+        base_cache_hit: false,
+        mod_cache_hit: false,
+        jar_sha256: None,
+        total_vanilla_blocks: vanilla_block_tiles.len(),
+        extracted_vanilla_tiles: 0,
+        missing_textures,
+        missing_texture_count: vanilla_block_tiles.len(),
+        unsupported_model_syntax: Vec::new(),
+        unsupported_model_count: 0,
+        fallback_blocks,
+        fallback_block_count: vanilla_block_tiles.len(),
+    };
 
     LoadedBaseAtlas {
         grid_cols: base_grid,
@@ -944,6 +1256,7 @@ fn load_or_synthesize_base_atlas_inner(
         source_label,
         is_procedural_fallback: true,
         client_jars_dir,
+        diagnostics,
     }
 }
 
@@ -1123,7 +1436,72 @@ mod tests {
             "stale v1 stamp must trigger re-extraction, got: {}",
             reloaded.source_label
         );
+        assert!(!reloaded.diagnostics.base_cache_hit);
+        assert_eq!(reloaded.diagnostics.atlas_mode, "vanilla_jar");
+        assert!(reloaded.diagnostics.jar_sha256.as_ref().map(|s| s.len() == 64).unwrap_or(false));
+
+        // Repeat load with matching size+mtime+SHA-256 stamp must hit local disk cache!
+        let cached_hit = load_or_synthesize_base_atlas_ex(&tmp_assets, false);
+        assert!(cached_hit.diagnostics.base_cache_hit, "second load with unchanged jar must hit cache");
+        assert!(cached_hit.source_label.contains("cached"));
+        assert_eq!(cached_hit.diagnostics.jar_sha256, reloaded.diagnostics.jar_sha256);
+
+        // Tampering jar content (different stone color, even if written immediately in same second) must invalidate via SHA-256!
+        let stone_png_v2 = make_solid_png([211, 66, 99, 255]);
+        let cj_jar = cj_dir.join("1.21.11.jar");
+        {
+            let f = fs::File::create(&cj_jar).unwrap();
+            let mut zw = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            zw.start_file("assets/minecraft/textures/block/stone.png", opts).unwrap();
+            zw.write_all(&stone_png_v2).unwrap();
+            let mut added = 1usize;
+            for (k, v) in blocks {
+                let top = v["top"].as_u64().unwrap_or(0);
+                let side = v["side"].as_u64().unwrap_or(1);
+                let bot = v["bottom"].as_u64().unwrap_or(2);
+                if k == "stone" || top != side || side != bot || added >= 160 {
+                    continue;
+                }
+                if k.ends_with("_stairs")
+                    || k.ends_with("_slab")
+                    || k.ends_with("_wall")
+                    || k.ends_with("_fence")
+                    || k.ends_with("_gate")
+                    || k.ends_with("_button")
+                    || k.ends_with("_pressure_plate")
+                    || k.ends_with("_carpet")
+                    || k.ends_with("_pane")
+                {
+                    continue;
+                }
+                let entry_name = format!("assets/minecraft/textures/block/{}.png", k);
+                zw.start_file(entry_name, opts).unwrap();
+                zw.write_all(&other_png).unwrap();
+                added += 1;
+            }
+            zw.finish().unwrap();
+        }
+        let invalidated = load_or_synthesize_base_atlas_ex(&tmp_assets, false);
+        assert!(
+            !invalidated.diagnostics.base_cache_hit,
+            "same-size/same-second modified jar must invalidate cache via SHA-256"
+        );
+        assert_eq!(&invalidated.base_tiles[st_top as usize][0..4], &[211, 66, 99, 255]);
+        assert_ne!(invalidated.diagnostics.jar_sha256, reloaded.diagnostics.jar_sha256);
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_sha256_fips_known_vectors() {
+        assert_eq!(
+            sha256_bytes_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_bytes_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 }

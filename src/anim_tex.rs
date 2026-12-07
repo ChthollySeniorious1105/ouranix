@@ -8,19 +8,20 @@
 
 use image::{ColorType, ImageBuffer, ImageEncoder, Rgba};
 use image::codecs::png::PngEncoder;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use parking_lot::RwLock;
 use std::sync::{Arc, OnceLock};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnimFrameStep {
     pub frame_idx: u16,
     pub duration_ticks: u32,
 }
 
 /// Decoded raw animation strip prior to final atlas tile slot binding & rescaling.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RawAnimStrip {
     pub name: String,
     pub src_tile_px: u32,

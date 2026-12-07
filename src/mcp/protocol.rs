@@ -182,13 +182,158 @@ pub fn negotiate_protocol_version(requested: Option<&str>) -> &'static str {
     }
 }
 
+/// Dynamic MCP capability-domain pruning filter (`?domains=world,build,camera,export&exclude=display,mods`).
+/// Lets flagship models trim irrelevant tool schemas to reduce context token consumption
+/// WITHOUT enabling Weak-Mode export hard gates (`McpProfile` stays `Full`!).
+#[derive(Debug, Clone, Default)]
+pub struct McpDomainFilter {
+    pub include_domains: Vec<String>,
+    pub exclude_domains: Vec<String>,
+}
+
+impl McpDomainFilter {
+    fn normalize_domain_token(raw: &str) -> String {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "inspect" | "audits" => "audit".to_string(),
+            "vision" | "render" | "cameras" => "camera".to_string(),
+            "palette" | "blocks" | "mod" => "mods".to_string(),
+            "regions" | "annotations" | "region" | "annotation" => "collab".to_string(),
+            "templates" | "library" => "template".to_string(),
+            "displays" | "display_entities" => "display".to_string(),
+            "exports" => "export".to_string(),
+            "worlds" => "world".to_string(),
+            other => other.to_string(),
+        }
+    }
+
+    pub fn from_query(domains: Option<&str>, exclude: Option<&str>) -> Self {
+        let parse_list = |opt: Option<&str>| -> Vec<String> {
+            opt.map(|s| {
+                s.split(',')
+                    .map(Self::normalize_domain_token)
+                    .filter(|t| !t.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
+        };
+        Self {
+            include_domains: parse_list(domains),
+            exclude_domains: parse_list(exclude),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.include_domains.is_empty() && self.exclude_domains.is_empty()
+    }
+
+    /// Map any canonical `ouranix_*` tool name to its capability domains.
+    pub fn tool_domains(tool_name: &str) -> &'static [&'static str] {
+        match tool_name {
+            "ouranix_list_worlds"
+            | "ouranix_world_info"
+            | "ouranix_new_world"
+            | "ouranix_save_world"
+            | "ouranix_load_world"
+            | "ouranix_delete_world"
+            | "ouranix_set_mc_version"
+            | "ouranix_import_world"
+            | "ouranix_undo"
+            | "ouranix_redo" => &["world"],
+            "ouranix_sculpt_terrain"
+            | "ouranix_erode_terrain"
+            | "ouranix_terrain_brush"
+            | "ouranix_set_biome"
+            | "ouranix_sky_island"
+            | "ouranix_scatter_forest" => &["terrain"],
+            "ouranix_query_surface" | "ouranix_survey_map" => &["terrain", "audit"],
+            "ouranix_fill_box"
+            | "ouranix_set_blocks"
+            | "ouranix_build_structure"
+            | "ouranix_build_blueprint"
+            | "ouranix_replace_blocks"
+            | "ouranix_build_rotated"
+            | "ouranix_set_block_entity"
+            | "ouranix_build_mapart"
+            | "ouranix_apply_voxel_bin" => &["build"],
+            "ouranix_resolve_world" => &["build", "audit"],
+            "ouranix_sculpt_curve" | "ouranix_eval_sculpt" => &["sculpt", "build"],
+            "ouranix_template" => &["template"],
+            "ouranix_inspect_region" => &["audit"],
+            "ouranix_capture_camera" | "ouranix_focus_viewport" => &["camera"],
+            "ouranix_export_schem"
+            | "ouranix_export_litematic"
+            | "ouranix_export_schematic"
+            | "ouranix_export_world" => &["export"],
+            "ouranix_import_mod" | "ouranix_list_mods" | "ouranix_list_mod_blocks" => &["mods"],
+            "ouranix_spawn_display_entities"
+            | "ouranix_list_display_entities"
+            | "ouranix_clear_display_entities" => &["display"],
+            "ouranix_claim_region"
+            | "ouranix_release_region"
+            | "ouranix_list_regions"
+            | "ouranix_get_annotations"
+            | "ouranix_resolve_annotation" => &["collab"],
+            _ => &["misc"],
+        }
+    }
+
+    pub fn allows_tool(&self, tool_name: &str) -> bool {
+        let doms = Self::tool_domains(tool_name);
+        let name_lc = tool_name.to_ascii_lowercase();
+        let short_lc = name_lc.strip_prefix("ouranix_").unwrap_or(&name_lc);
+
+        if !self.include_domains.is_empty() {
+            let matched = self.include_domains.iter().any(|inc| {
+                doms.contains(&inc.as_str()) || inc == &name_lc || inc == short_lc
+            });
+            if !matched {
+                return false;
+            }
+        }
+        if !self.exclude_domains.is_empty() {
+            let excluded = self.exclude_domains.iter().any(|exc| {
+                doms.contains(&exc.as_str()) || exc == &name_lc || exc == short_lc
+            });
+            if excluded {
+                return false;
+            }
+        }
+        true
+    }
+
+    pub fn filter_manifest(&self, manifest: Value) -> Value {
+        if self.is_empty() {
+            return manifest;
+        }
+        match manifest {
+            Value::Array(items) => Value::Array(
+                items
+                    .into_iter()
+                    .filter(|item| {
+                        let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                        self.allows_tool(name)
+                    })
+                    .collect(),
+            ),
+            other => other,
+        }
+    }
+}
+
 /// Handle either a single JSON-RPC 2.0 request/notification OR a JSON-RPC 2.0 batch array `[req1, req2, ...]`.
 pub async fn handle_mcp_payload(
     state: Arc<AppState>,
     payload: Value,
     query_world: Option<&str>,
 ) -> Option<Value> {
-    handle_mcp_payload_with_profile(state, payload, query_world, crate::weak_mode::McpProfile::Full).await
+    handle_mcp_payload_with_options(
+        state,
+        payload,
+        query_world,
+        crate::weak_mode::McpProfile::Full,
+        &McpDomainFilter::default(),
+    )
+    .await
 }
 
 pub async fn handle_mcp_payload_with_profile(
@@ -196,6 +341,16 @@ pub async fn handle_mcp_payload_with_profile(
     payload: Value,
     query_world: Option<&str>,
     profile: crate::weak_mode::McpProfile,
+) -> Option<Value> {
+    handle_mcp_payload_with_options(state, payload, query_world, profile, &McpDomainFilter::default()).await
+}
+
+pub async fn handle_mcp_payload_with_options(
+    state: Arc<AppState>,
+    payload: Value,
+    query_world: Option<&str>,
+    profile: crate::weak_mode::McpProfile,
+    domain_filter: &McpDomainFilter,
 ) -> Option<Value> {
     if let Value::Array(items) = payload {
         if items.is_empty() {
@@ -207,7 +362,9 @@ pub async fn handle_mcp_payload_with_profile(
         }
         let mut responses = Vec::new();
         for item in items {
-            if let Some(r) = handle_mcp_jsonrpc_with_profile(state.clone(), item, query_world, profile).await {
+            if let Some(r) =
+                handle_mcp_jsonrpc_with_options(state.clone(), item, query_world, profile, domain_filter).await
+            {
                 responses.push(r);
             }
         }
@@ -217,7 +374,7 @@ pub async fn handle_mcp_payload_with_profile(
             Some(Value::Array(responses))
         }
     } else {
-        handle_mcp_jsonrpc_with_profile(state, payload, query_world, profile).await
+        handle_mcp_jsonrpc_with_options(state, payload, query_world, profile, domain_filter).await
     }
 }
 
@@ -226,6 +383,16 @@ pub async fn handle_mcp_jsonrpc_with_profile(
     req: Value,
     query_world: Option<&str>,
     profile: crate::weak_mode::McpProfile,
+) -> Option<Value> {
+    handle_mcp_jsonrpc_with_options(state, req, query_world, profile, &McpDomainFilter::default()).await
+}
+
+pub async fn handle_mcp_jsonrpc_with_options(
+    state: Arc<AppState>,
+    req: Value,
+    query_world: Option<&str>,
+    profile: crate::weak_mode::McpProfile,
+    domain_filter: &McpDomainFilter,
 ) -> Option<Value> {
     let id = req.get("id").cloned();
     let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
@@ -259,18 +426,23 @@ pub async fn handle_mcp_jsonrpc_with_profile(
                 "serverInfo": {
                     "name": "ouranix",
                     "version": env!("CARGO_PKG_VERSION"),
-                    "profile": profile.as_str()
+                    "profile": profile.as_str(),
+                    "domains_filter": {
+                        "include": domain_filter.include_domains,
+                        "exclude": domain_filter.exclude_domains
+                    }
                 },
                 "instructions": instr
             }))
         }
         "ping" => Ok(json!({})),
         "tools/list" => {
-            if is_weak {
-                Ok(json!({ "tools": crate::weak_mode::weak_tools_manifest() }))
+            let base = if is_weak {
+                crate::weak_mode::weak_tools_manifest()
             } else {
-                Ok(json!({ "tools": tools_manifest() }))
-            }
+                tools_manifest()
+            };
+            Ok(json!({ "tools": domain_filter.filter_manifest(base) }))
         }
         "resources/list" => Ok(json!({ "resources": [] })),
         "resources/templates/list" => Ok(json!({ "resourceTemplates": [] })),
@@ -891,13 +1063,57 @@ mod tests {
         assert_eq!(unknown["error"]["code"], json!(-32601));
 
         let notif = handle_mcp_payload_with_profile(
-            st,
+            st.clone(),
             json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
             None,
             crate::weak_mode::McpProfile::Full,
         )
         .await;
         assert!(notif.is_none(), "JSON-RPC notifications must return None");
+
+        // Dynamic MCP capability domain pruning (?domains=...&exclude=...) without Weak-Mode export blocks!
+        let f_inc = McpDomainFilter::from_query(Some("build,camera,export"), Some("ouranix_build_mapart"));
+        let list_pruned = handle_mcp_payload_with_options(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":8,"method":"tools/list","params":{}}),
+            None,
+            crate::weak_mode::McpProfile::Full,
+            &f_inc,
+        )
+        .await
+        .expect("pruned tools/list");
+        let names: Vec<String> = list_pruned["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|t| t["name"].as_str().map(|s| s.to_string()))
+            .collect();
+        assert!(names.contains(&"ouranix_fill_box".to_string()));
+        assert!(names.contains(&"ouranix_capture_camera".to_string()));
+        assert!(names.contains(&"ouranix_export_litematic".to_string()));
+        assert!(!names.contains(&"ouranix_build_mapart".to_string()), "Excluded tool must be removed");
+        assert!(!names.contains(&"ouranix_spawn_display_entities".to_string()), "Unselected domain must be pruned");
+        assert!(names.len() < 25, "Domain pruning must substantially shrink schema count, got {}", names.len());
+
+        let f_exc = McpDomainFilter::from_query(None, Some("display,mods"));
+        let list_exc = handle_mcp_payload_with_options(
+            st,
+            json!({"jsonrpc":"2.0","id":9,"method":"tools/list","params":{}}),
+            None,
+            crate::weak_mode::McpProfile::Full,
+            &f_exc,
+        )
+        .await
+        .expect("exclude tools/list");
+        let exc_names: Vec<String> = list_exc["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|t| t["name"].as_str().map(|s| s.to_string()))
+            .collect();
+        assert!(!exc_names.contains(&"ouranix_spawn_display_entities".to_string()));
+        assert!(!exc_names.contains(&"ouranix_import_mod".to_string()));
+        assert!(exc_names.contains(&"ouranix_export_world".to_string()));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

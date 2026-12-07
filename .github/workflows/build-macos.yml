@@ -6,7 +6,7 @@ on:
       version:
         description: "Release version tag"
         required: true
-        default: "1.3.1"
+        default: "1.4.0"
       runner:
         description: "macOS runner label (fallback to macos-15-intel if arm64 pool is congested)"
         required: false
@@ -57,13 +57,13 @@ jobs:
       - name: Package, sign & smoke-test macOS Universal bundle
         env:
           OURANIX_NO_AUTO_MC_JAR: "1"
-        run: python3 scripts/package_macos.py --version "${{ inputs.version || '1.3.1' }}"
+        run: python3 scripts/package_macos.py --version "${{ inputs.version || '1.4.0' }}"
 
       - name: Upload macOS Universal release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ouranix-v${{ inputs.version || '1.3.1' }}-macos-universal
+          name: Ouranix-v${{ inputs.version || '1.4.0' }}-macos-universal
           path: |
-            release/Ouranix-v${{ inputs.version || '1.3.1' }}-macos-universal.zip
+            release/Ouranix-v${{ inputs.version || '1.4.0' }}-macos-universal.zip
             release/SHA256SUMS-macos.txt
           retention-days: 14

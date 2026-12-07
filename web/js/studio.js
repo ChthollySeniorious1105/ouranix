@@ -1500,6 +1500,38 @@ function buildGeomFromPacked16(u16, u16Off, vertCount) {
   return geo;
 }
 
+// 60fps Incremental Dirty-Chunk Upload Queue: coalesces duplicate chunk meshes within each frame
+// and budgets WebGL2 buffer uploads to <=8ms per animation frame to prevent frame drops during bursts!
+const pendingBinaryMeshes = new Map();
+
+function enqueueBinaryMesh(buf) {
+  if (!buf || buf.byteLength < 24) return;
+  const dv = new DataView(buf);
+  const m0 = dv.getUint8(0), m1 = dv.getUint8(1), m2 = dv.getUint8(2), m3 = dv.getUint8(3);
+  let key;
+  if (m0 === 79 && m1 === 67 && m2 === 72 && m3 === 50) {
+    key = `C:${dv.getInt32(4, true)},${dv.getInt32(8, true)}`;
+  } else if (m0 === 79 && m1 === 76 && m2 === 79 && m3 === 68 && buf.byteLength >= 28) {
+    key = `L${dv.getUint32(12, true)}:${dv.getInt32(4, true)},${dv.getInt32(8, true)}`;
+  } else {
+    applyBinaryMesh(buf);
+    return;
+  }
+  // Overwrite any stale un-uploaded mesh for the same chunk so only the latest version uploads!
+  if (pendingBinaryMeshes.has(key)) pendingBinaryMeshes.delete(key);
+  pendingBinaryMeshes.set(key, buf);
+}
+
+function flushPendingBinaryMeshes(budgetMs = 8.0) {
+  if (pendingBinaryMeshes.size === 0) return;
+  const t0 = performance.now();
+  for (const [key, buf] of pendingBinaryMeshes) {
+    pendingBinaryMeshes.delete(key);
+    applyBinaryMesh(buf);
+    if (performance.now() - t0 >= budgetMs) break;
+  }
+}
+
 function applyBinaryMesh(buf) {
   const dv = new DataView(buf);
   if (buf.byteLength < 24) return;
@@ -1829,6 +1861,7 @@ window.openStudioModal = async () => {
   updateStudioElevLbl();
   updateStudioOpticsLbl();
   renderStudioKeyframes();
+  checkClientJarFallback(false);
   try {
     const res = await fetch('/api/studio/capabilities');
     const data = await parseJsonSafe(res);
@@ -4090,7 +4123,7 @@ function connectWs(worldId = null) {
   };
   ws.onmessage = (ev) => {
     if (ev.data instanceof ArrayBuffer) {
-      applyBinaryMesh(ev.data);
+      enqueueBinaryMesh(ev.data);
       return;
     }
     try {
@@ -4102,6 +4135,7 @@ function connectWs(worldId = null) {
         if (msg.gpu) updateGpuBadge(msg.gpu);
         renderWorkflowList();
       } else if (msg.type === 'world_reset') {
+        pendingBinaryMeshes.clear();
         clearAllChunks();
         selectedDisplayId = null;
         activeVariants = [];
@@ -4964,6 +4998,7 @@ resize();
 
 function animate() {
   requestAnimationFrame(animate);
+  flushPendingBinaryMeshes(8.0);
   const dt = Math.min(0.05, clock.getDelta());
   sharedUniforms.uTime.value += dt;
   tickAtlasAnimations(dt);

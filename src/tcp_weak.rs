@@ -955,6 +955,7 @@ fn interpolate_pipe_value(val: &Value, ctx: &HashMap<String, Value>) -> Value {
 #[derive(Default)]
 struct ReceiptExtras {
     part: Option<Value>,
+    diff_summary: Option<Value>,
     top_defects: Vec<Value>,
     next: Vec<Value>,
     coach: Option<Value>,
@@ -973,6 +974,7 @@ fn pack_receipt_v2(
 ) -> Value {
     let ReceiptExtras {
         part,
+        diff_summary,
         top_defects,
         next,
         coach,
@@ -991,6 +993,9 @@ fn pack_receipt_v2(
     });
     if let Some(p) = part {
         env["part"] = p;
+    }
+    if let Some(ds) = diff_summary {
+        env["diff_summary"] = ds;
     }
     if let Some(c) = coach {
         env["coach"] = c;
@@ -1606,6 +1611,7 @@ pub async fn handle_tcp_request(
                         format!("pipe stopped at step {} ('{}'): {}", idx, step_op, res["summary"].as_str().unwrap_or("")),
                         ReceiptExtras {
                             part: last_part,
+                            diff_summary: None,
                             top_defects: res.get("top_defects").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
                             next: res.get("next").and_then(|v| v.as_array()).cloned().unwrap_or_default(),
                             coach: last_coach,
@@ -1733,9 +1739,10 @@ pub async fn handle_tcp_request(
                 args.get("world_id").and_then(|v| v.as_str()).or(session_world.as_deref()),
                 None,
             );
-            let (uid, rev, last_bounds, last_blocks) = {
+            let (uid, rev, last_bounds, last_blocks, last_diff_val) = {
                 let w = wf.world.read();
-                (w.uid, w.revision, w.last_tx_bounds, w.last_tx_blocks)
+                let dv = w.last_diff_summary().and_then(|d| serde_json::to_value(d).ok());
+                (w.uid, w.revision, w.last_tx_bounds, w.last_tx_blocks, dv)
             };
 
             if matches!(tool_name.as_str(), "ouranix_new_world" | "ouranix_load_world") {
@@ -1837,6 +1844,11 @@ pub async fn handle_tcp_request(
                 summary,
                 ReceiptExtras {
                     part: part_json,
+                    diff_summary: if is_write_tool(&tool_name) || tool_name == "ouranix_undo" {
+                        last_diff_val
+                    } else {
+                        None
+                    },
                     top_defects: defects,
                     next: next_actions,
                     coach,

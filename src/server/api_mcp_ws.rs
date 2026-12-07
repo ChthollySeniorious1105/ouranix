@@ -1,4 +1,3 @@
-use crate::mcp::handle_mcp_payload_with_profile;
 use crate::mesher::{mesh_chunks_parallel, mesh_lod_superchunk_binary};
 use crate::projects::{now_unix, WorkflowEntry};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -141,7 +140,8 @@ pub(super) async fn mcp_http_handler(
 
     let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
         .unwrap_or_else(crate::weak_mode::default_profile);
-    match handle_mcp_payload_with_profile(st, req, q.world.as_deref(), eff_profile).await {
+    let domain_filter = crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
+    match crate::mcp::handle_mcp_payload_with_options(st, req, q.world.as_deref(), eff_profile, &domain_filter).await {
         Some(resp) => {
             if let Some(pv) = resp
                 .get("result")
@@ -184,6 +184,12 @@ pub(super) async fn mcp_sse_handler(
     if let Some(p) = q.profile.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         ep_qs.push_str(&format!("&profile={}", p));
     }
+    if let Some(d) = q.domains.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        ep_qs.push_str(&format!("&domains={}", d));
+    }
+    if let Some(ex) = q.exclude.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        ep_qs.push_str(&format!("&exclude={}", ex));
+    }
     let endpoint_url = format!("/messages?{}", ep_qs);
     let guard = SseSessionGuard {
         sid,
@@ -220,7 +226,10 @@ pub(super) async fn mcp_messages_handler(
     let sid = q.session_id.clone();
     let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
         .unwrap_or_else(crate::weak_mode::default_profile);
-    let resp_opt = handle_mcp_payload_with_profile(st.clone(), req, q.world.as_deref(), eff_profile).await;
+    let domain_filter = crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
+    let resp_opt =
+        crate::mcp::handle_mcp_payload_with_options(st.clone(), req, q.world.as_deref(), eff_profile, &domain_filter)
+            .await;
     if let Some(resp) = resp_opt {
         if let Some(ref s) = sid {
             let tx_opt = st.sse_sessions.read().get(s).cloned();
@@ -531,7 +540,12 @@ pub(super) async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world
         }
     });
 
-    // 2. Live View-Distance Streaming + Dirty Chunk Updates + Global Roster Sync!
+    // 2. Live View-Distance Streaming + 40ms Coalesced Incremental Dirty Chunk Push + Global Roster Sync!
+    let mut dirty_coalescer = crate::mesher::DirtyChunkSet::new(40);
+    let mut pending_info_json: Option<String> = None;
+    let mut flush_tick = tokio::time::interval(std::time::Duration::from_millis(40));
+    flush_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
     loop {
         tokio::select! {
             cam = rx_cam.recv() => {
@@ -547,10 +561,106 @@ pub(super) async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world
                     None => break,
                 }
             }
+            _ = flush_tick.tick(), if !dirty_coalescer.is_empty() => {
+                if !dirty_coalescer.should_flush(std::time::Instant::now()) {
+                    continue;
+                }
+                let (chunks, _) = dirty_coalescer.drain_coalesced();
+                if let Some(info_json) = pending_info_json.take()
+                    && sender.send(Message::Text(info_json.into())).await.is_err()
+                {
+                    break;
+                }
+                let total_chunks = wf.world.read().chunks.len();
+                let eff_r = effective_near_r(total_chunks, view.near_r);
+                let lod1_r = eff_r + 44;
+
+                if eff_r != view.last_eff_r {
+                    for &(cx, cz) in &chunks {
+                        view.sent_near.remove(&(cx, cz));
+                        view.sent_lod1.remove(&(cx.div_euclid(4), cz.div_euclid(4)));
+                        view.sent_lod2.remove(&(cx.div_euclid(8), cz.div_euclid(8)));
+                    }
+                    if !sync_client_view(&mut sender, &wf, &mut view).await {
+                        recv_task.abort();
+                        return;
+                    }
+                    continue;
+                }
+
+                let mut near_dirty: Vec<(i32, i32)> = Vec::new();
+                let mut lod1_dirty: HashSet<(i32, i32)> = HashSet::new();
+                let mut lod2_dirty: HashSet<(i32, i32)> = HashSet::new();
+                for (cx, cz) in chunks {
+                    let d = (cx - view.cam_cx).abs().max((cz - view.cam_cz).abs());
+                    let s1 = (cx.div_euclid(4), cz.div_euclid(4));
+                    let s2 = (cx.div_euclid(8), cz.div_euclid(8));
+                    if d <= eff_r {
+                        near_dirty.push((cx, cz));
+                        if view.sent_lod1.remove(&s1) {
+                            lod1_dirty.insert(s1);
+                        }
+                        if view.sent_lod2.remove(&s2) {
+                            lod2_dirty.insert(s2);
+                        }
+                    } else if d <= lod1_r {
+                        lod1_dirty.insert(s1);
+                        if view.sent_lod2.remove(&s2) {
+                            lod2_dirty.insert(s2);
+                        }
+                    } else {
+                        lod2_dirty.insert(s2);
+                    }
+                }
+                near_dirty.sort_by_key(|&(cx, cz)| dist_sq_i64(cx, cz, view.cam_cx, view.cam_cz));
+                for batch in near_dirty.chunks(24) {
+                    let bins = {
+                        let w = wf.world.read();
+                        mesh_chunks_parallel(&w, batch)
+                    };
+                    for (&k, bin) in batch.iter().zip(bins.into_iter()) {
+                        view.sent_near.insert(k);
+                        if sender.send(Message::Binary(bin.into())).await.is_err() {
+                            recv_task.abort();
+                            return;
+                        }
+                    }
+                }
+                if !lod1_dirty.is_empty() {
+                    let l1: Vec<(i32, i32)> = lod1_dirty.into_iter().collect();
+                    let bins: Vec<Vec<u8>> = {
+                        let w = wf.world.read();
+                        l1.par_iter().map(|&(sx, sz)| mesh_lod_superchunk_binary(&w, sx, sz, 1)).collect()
+                    };
+                    for (&k, bin) in l1.iter().zip(bins.into_iter()) {
+                        view.sent_lod1.insert(k);
+                        if sender.send(Message::Binary(bin.into())).await.is_err() {
+                            recv_task.abort();
+                            return;
+                        }
+                    }
+                }
+                if !lod2_dirty.is_empty() {
+                    let l2: Vec<(i32, i32)> = lod2_dirty.into_iter().collect();
+                    let bins: Vec<Vec<u8>> = {
+                        let w = wf.world.read();
+                        l2.par_iter().map(|&(sx, sz)| mesh_lod_superchunk_binary(&w, sx, sz, 2)).collect()
+                    };
+                    for (&k, bin) in l2.iter().zip(bins.into_iter()) {
+                        view.sent_lod2.insert(k);
+                        if sender.send(Message::Binary(bin.into())).await.is_err() {
+                            recv_task.abort();
+                            return;
+                        }
+                    }
+                }
+            }
             ev = rx_world.recv() => {
                 match ev {
                     Ok(WsEvent::Text(s)) => {
                         if s.contains("\"world_reset\"") {
+                            dirty_coalescer.clear();
+                            pending_info_json = None;
                             view.sent_near.clear();
                             view.sent_lod1.clear();
                             view.sent_lod2.clear();
@@ -559,98 +669,14 @@ pub(super) async fn handle_ws_client(socket: WebSocket, st: Arc<AppState>, world
                         if sender.send(Message::Text(s.into())).await.is_err() { break; }
                     }
                     Ok(WsEvent::DirtyChunks { chunks, info_json }) => {
-                        if sender.send(Message::Text(info_json.into())).await.is_err() { break; }
-                        let total_chunks = wf.world.read().chunks.len();
-                        let eff_r = effective_near_r(total_chunks, view.near_r);
-                        let lod1_r = eff_r + 44;
-
-                        // CRITICAL FIX: If effective near radius changed (e.g. world grew past 2500 chunks),
-                        // immediately re-sync stream_bounds + OLOD + evictions so NO invisible ring can ever appear!
-                        if eff_r != view.last_eff_r {
-                            for &(cx, cz) in &chunks {
-                                view.sent_near.remove(&(cx, cz));
-                                view.sent_lod1.remove(&(cx.div_euclid(4), cz.div_euclid(4)));
-                                view.sent_lod2.remove(&(cx.div_euclid(8), cz.div_euclid(8)));
-                            }
-                            if !sync_client_view(&mut sender, &wf, &mut view).await {
-                                recv_task.abort();
-                                return;
-                            }
-                            continue;
-                        }
-
-                        let mut near_dirty: Vec<(i32, i32)> = Vec::new();
-                        let mut lod1_dirty: HashSet<(i32, i32)> = HashSet::new();
-                        let mut lod2_dirty: HashSet<(i32, i32)> = HashSet::new();
-                        for (cx, cz) in chunks {
-                            let d = (cx - view.cam_cx).abs().max((cz - view.cam_cz).abs());
-                            let s1 = (cx.div_euclid(4), cz.div_euclid(4));
-                            let s2 = (cx.div_euclid(8), cz.div_euclid(8));
-                            if d <= eff_r {
-                                near_dirty.push((cx, cz));
-                                // CRITICAL FIX: Refresh/invalidate any cached LOD super-chunk covering this edit
-                                // so newly built landmarks NEVER disappear when the camera later flies away!
-                                if view.sent_lod1.remove(&s1) {
-                                    lod1_dirty.insert(s1);
-                                }
-                                if view.sent_lod2.remove(&s2) {
-                                    lod2_dirty.insert(s2);
-                                }
-                            } else {
-                                if d <= lod1_r {
-                                    lod1_dirty.insert(s1);
-                                    if view.sent_lod2.remove(&s2) {
-                                        lod2_dirty.insert(s2);
-                                    }
-                                } else {
-                                    lod2_dirty.insert(s2);
-                                }
-                            }
-                        }
-                        near_dirty.sort_by_key(|&(cx, cz)| dist_sq_i64(cx, cz, view.cam_cx, view.cam_cz));
-                        for batch in near_dirty.chunks(24) {
-                            let bins = {
-                                let w = wf.world.read();
-                                mesh_chunks_parallel(&w, batch)
-                            };
-                            for (&k, bin) in batch.iter().zip(bins.into_iter()) {
-                                view.sent_near.insert(k);
-                                if sender.send(Message::Binary(bin.into())).await.is_err() {
-                                    recv_task.abort();
-                                    return;
-                                }
-                            }
-                        }
-                        if !lod1_dirty.is_empty() {
-                            let l1: Vec<(i32, i32)> = lod1_dirty.into_iter().collect();
-                            let bins: Vec<Vec<u8>> = {
-                                let w = wf.world.read();
-                                l1.par_iter().map(|&(sx, sz)| mesh_lod_superchunk_binary(&w, sx, sz, 1)).collect()
-                            };
-                            for (&k, bin) in l1.iter().zip(bins.into_iter()) {
-                                view.sent_lod1.insert(k);
-                                if sender.send(Message::Binary(bin.into())).await.is_err() {
-                                    recv_task.abort();
-                                    return;
-                                }
-                            }
-                        }
-                        if !lod2_dirty.is_empty() {
-                            let l2: Vec<(i32, i32)> = lod2_dirty.into_iter().collect();
-                            let bins: Vec<Vec<u8>> = {
-                                let w = wf.world.read();
-                                l2.par_iter().map(|&(sx, sz)| mesh_lod_superchunk_binary(&w, sx, sz, 2)).collect()
-                            };
-                            for (&k, bin) in l2.iter().zip(bins.into_iter()) {
-                                view.sent_lod2.insert(k);
-                                if sender.send(Message::Binary(bin.into())).await.is_err() {
-                                    recv_task.abort();
-                                    return;
-                                }
-                            }
-                        }
+                        // Coalesce high-frequency voxel writes into the 40ms DirtyChunkSet window
+                        // so rapid bursts remesh each affected chunk + neighbor boundary only once!
+                        dirty_coalescer.insert_chunk_cols(chunks);
+                        pending_info_json = Some(info_json);
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        dirty_coalescer.clear();
+                        pending_info_json = None;
                         view.sent_near.clear();
                         view.sent_lod1.clear();
                         view.sent_lod2.clear();

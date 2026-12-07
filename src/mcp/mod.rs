@@ -20,8 +20,9 @@ mod tests;
 
 pub use manifest::tools_manifest;
 pub use protocol::{
-    canonical_tool_name, execute_tool, execute_tool_with_profile, handle_mcp_jsonrpc_with_profile,
-    handle_mcp_payload, handle_mcp_payload_with_profile, negotiate_protocol_version,
+    canonical_tool_name, execute_tool, execute_tool_with_profile, handle_mcp_jsonrpc_with_options,
+    handle_mcp_jsonrpc_with_profile, handle_mcp_payload, handle_mcp_payload_with_options,
+    handle_mcp_payload_with_profile, negotiate_protocol_version, McpDomainFilter,
 };
 
 use crate::server::AppState;

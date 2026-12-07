@@ -14,6 +14,7 @@ use wgpu::util::DeviceExt;
 #[derive(Debug, Clone, Serialize)]
 pub struct GpuStatus {
     pub enabled: bool,
+    pub renderer: String,
     pub adapter_name: String,
     pub backend: String,
     pub device_type: String,
@@ -340,13 +341,24 @@ fn encode_shape_u32(shape: BlockShape) -> u32 {
 }
 
 /// Detect and initialize the strongest available hardware GPU (Discrete NVIDIA/AMD/Intel -> Integrated GPU).
-/// Explicitly rejects software/virtual adapters so CPU-only machines stay fast on Rayon!
+/// Explicitly rejects software/virtual adapters and catches any driver/backend init panic so headless or
+/// GPU-less machines transparently fall back to CPU Rayon (`renderer: "cpu_fallback"`).
 pub fn init_gpu(assets_dir: &Path, enable_gpu: bool) -> GpuStatus {
     let eng_opt = GPU_SINGLETON.get_or_init(|| {
         if !enable_gpu || std::env::var("OURANIX_NO_GPU").map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(false) {
             return None;
         }
-        try_create_gpu_engine(assets_dir)
+        let assets_owned = assets_dir.to_path_buf();
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            try_create_gpu_engine(&assets_owned)
+        })) {
+            Ok(Some(eng)) => Some(eng),
+            Ok(None) => None,
+            Err(_) => {
+                eprintln!("[Ouranix WARN] wgpu adapter/device initialization panicked; falling back smoothly to CPU Rayon renderer (renderer=cpu_fallback).");
+                None
+            }
+        }
     });
     status_from_opt(eng_opt.as_ref())
 }
@@ -402,6 +414,7 @@ fn status_from_opt(eng_opt: Option<&GpuEngine>) -> GpuStatus {
                 .unwrap_or(0.0);
             GpuStatus {
                 enabled: true,
+                renderer: "gpu_wgpu".to_string(),
                 adapter_name: e.info_name.clone(),
                 backend: e.info_backend.clone(),
                 device_type: e.info_type.clone(),
@@ -421,6 +434,7 @@ fn status_from_opt(eng_opt: Option<&GpuEngine>) -> GpuStatus {
         }
         None => GpuStatus {
             enabled: false,
+            renderer: "cpu_fallback".to_string(),
             adapter_name: "CPU Rayon Fallback".to_string(),
             backend: "CPU".to_string(),
             device_type: "Cpu".to_string(),
@@ -1139,20 +1153,10 @@ pub fn gpu_render_camera_rgba_ex(
         if settings.transparent_bg { 1.0 } else { 0.0 },
     ];
 
-    let atlas_guard = eng.atlas.read();
-    let out_bytes = (w as u64) * (h as u64) * 4;
-    if out_bytes > eng.max_storage_bytes {
-        return None;
-    }
-    let out_buf = eng.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("Raycast Output"),
-        size: out_bytes,
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-        mapped_at_creation: false,
-    });
-
-    // Tile heavy Cinematic / 4K / Bokeh DOF frames into horizontal bands so no single GPU submission risks Windows TDR timeout!
-    let pixels = (w as u64) * (h as u64);
+    // 2D Anti-TDR & Anti-VRAM-OOM Tile Sizing:
+    // Every tile allocates only `tile_w * tile_h * 4` bytes in VRAM (reused across all tiles!)
+    // and submits/polls per tile before stitching into the CPU full-frame buffer, preventing both
+    // Windows GPU TDR timeouts and 4K storage-buffer OOM on integrated/low-VRAM GPUs!
     let spp_est: u64 = if !eff_cinematic {
         if ssaa_eff >= 2 { 4 } else { 1 }
     } else if dof_ap > 0.001 {
@@ -1162,90 +1166,132 @@ pub fn gpu_render_camera_rgba_ex(
     } else {
         1
     };
-    let band_h: u32 = if eff_cinematic && (pixels * spp_est > 1_200_000) {
-        if spp_est >= 16 && w >= 2560 {
-            64
-        } else if spp_est >= 16 {
-            120
-        } else if spp_est >= 4 && w >= 2560 {
-            180
-        } else {
-            270
-        }
+    let (tile_w_cap, tile_h_cap): (u32, u32) = if eff_cinematic && spp_est >= 16 {
+        (256, 128)
+    } else if eff_cinematic && spp_est >= 4 {
+        (384, 256)
+    } else if eff_cinematic {
+        (512, 256)
     } else {
-        h
+        (512, 512)
     };
+    let max_tile_w = tile_w_cap.min(w).max(1);
+    let max_tile_h = tile_h_cap.min(h).max(1);
+    let tile_buf_bytes = (max_tile_w as u64) * (max_tile_h as u64) * 4;
+    if tile_buf_bytes > eng.max_storage_bytes {
+        return None;
+    }
 
-    let mut y0 = 0u32;
-    while y0 < h {
-        let th = band_h.min(h - y0);
-        let uniforms = RaycastUniforms {
-            cam: [cam[0], cam[1], cam[2], half_h],
-            fwd: [fwd[0], fwd[1], fwd[2], half_w],
-            right: [right[0], right[1], right[2], max_dist],
-            up: [up[0], up[1], up[2], fog_start],
-            sun: [sun[0], sun[1], sun[2], ambient_scale],
-            grid_min: [cache.min_cx, cache.min_sy, cache.min_cz, time_mode],
-            grid_dim: [cache.nx, cache.ny, cache.nz, atlas_guard.grid_cols],
-            img_cfg: [w, h, atlas_guard.tile_px, atlas_guard.atlas_px],
-            bmin,
-            bmax,
-            studio0,
-            studio1,
-            studio2,
-            studio3,
-            tile_cfg: [y0, th, w, h],
-            lights_pos,
-            lights_col,
-        };
-        let uniform_buf = eng.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Raycast Uniforms"),
-            contents: bytemuck::bytes_of(&uniforms),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let bg = eng.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Raycast BG"),
-            layout: &eng.raycast_bgl,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: uniform_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: cache.page_table_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: cache.section_blocks_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 3, resource: cache.palette_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 4, resource: atlas_guard.buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 5, resource: out_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 6, resource: cache.custom_boxes_buf.as_entire_binding() },
-            ],
-        });
-        let mut enc = eng.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Raycast Band Dispatch"),
-        });
-        {
-            let mut cpass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("Raycast Pass"),
-                timestamp_writes: None,
+    let atlas_guard = eng.atlas.read();
+    let tile_out_buf = eng.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Raycast Tile Output"),
+        size: tile_buf_bytes,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+
+    let mut rgba_raw = vec![0u8; (w as usize) * (h as usize) * 4];
+    let total_tiles = w.div_ceil(max_tile_w) * h.div_ceil(max_tile_h);
+    let mut done_tiles = 0u32;
+
+    let mut ty0 = 0u32;
+    while ty0 < h {
+        let th = max_tile_h.min(h - ty0);
+        let mut tx0 = 0u32;
+        while tx0 < w {
+            let tw = max_tile_w.min(w - tx0);
+            let uniforms = RaycastUniforms {
+                cam: [cam[0], cam[1], cam[2], half_h],
+                fwd: [fwd[0], fwd[1], fwd[2], half_w],
+                right: [right[0], right[1], right[2], max_dist],
+                up: [up[0], up[1], up[2], fog_start],
+                sun: [sun[0], sun[1], sun[2], ambient_scale],
+                grid_min: [cache.min_cx, cache.min_sy, cache.min_cz, time_mode],
+                grid_dim: [cache.nx, cache.ny, cache.nz, atlas_guard.grid_cols],
+                img_cfg: [w, h, atlas_guard.tile_px, atlas_guard.atlas_px],
+                bmin,
+                bmax,
+                studio0,
+                studio1,
+                studio2,
+                studio3,
+                tile_cfg: [tx0, ty0, tw, th],
+                lights_pos,
+                lights_col,
+            };
+            let uniform_buf = eng.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Raycast Tile Uniforms"),
+                contents: bytemuck::bytes_of(&uniforms),
+                usage: wgpu::BufferUsages::UNIFORM,
             });
-            cpass.set_pipeline(&eng.raycast_pipeline);
-            cpass.set_bind_group(0, &bg, &[]);
-            cpass.dispatch_workgroups(w.div_ceil(8), th.div_ceil(8), 1);
+            let bg = eng.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Raycast Tile BG"),
+                layout: &eng.raycast_bgl,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: uniform_buf.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 1, resource: cache.page_table_buf.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 2, resource: cache.section_blocks_buf.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 3, resource: cache.palette_buf.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 4, resource: atlas_guard.buf.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 5, resource: tile_out_buf.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 6, resource: cache.custom_boxes_buf.as_entire_binding() },
+                ],
+            });
+            let mut enc = eng.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Raycast Tile Dispatch"),
+            });
+            {
+                let mut cpass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                    label: Some("Raycast Tile Pass"),
+                    timestamp_writes: None,
+                });
+                cpass.set_pipeline(&eng.raycast_pipeline);
+                cpass.set_bind_group(0, &bg, &[]);
+                cpass.dispatch_workgroups(tw.div_ceil(8), th.div_ceil(8), 1);
+            }
+            eng.queue.submit(Some(enc.finish()));
+            if total_tiles > 1 {
+                eng.device.poll(wgpu::Maintain::Wait);
+            }
+            let cur_bytes = (tw as u64) * (th as u64) * 4;
+            let tile_rgba = eng.readback_buffer(&tile_out_buf, cur_bytes)?;
+            stitch_rgba_tile(&mut rgba_raw, w as usize, &tile_rgba, tx0 as usize, ty0 as usize, tw as usize, th as usize);
+            done_tiles += 1;
+            if let Some(ref mut cb) = on_progress {
+                cb((done_tiles as f32 / total_tiles.max(1) as f32).clamp(0.0, 1.0));
+            }
+            tx0 += tw;
         }
-        eng.queue.submit(Some(enc.finish()));
-        if band_h < h {
-            eng.device.poll(wgpu::Maintain::Wait);
-        }
-        y0 += th;
-        if let Some(ref mut cb) = on_progress {
-            cb((y0 as f32 / h as f32).clamp(0.0, 1.0));
-        }
+        ty0 += th;
     }
     drop(atlas_guard);
     drop(guard);
 
-    let rgba_raw = eng.readback_buffer(&out_buf, out_bytes)?;
     eng.raycast_count.fetch_add(1, Ordering::Relaxed);
     if use_hdr_bloom {
         Some(apply_hdr_rgbe_bloom_and_aces(&rgba_raw, w as usize, h as usize, bloom_str))
     } else {
         Some(rgba_raw)
+    }
+}
+
+/// Stitch a rendered RGBA8 tile `(tx0, ty0, tw, th)` cleanly into a full `frame_w * frame_h` RGBA8 buffer.
+pub fn stitch_rgba_tile(
+    frame: &mut [u8],
+    frame_w: usize,
+    tile: &[u8],
+    tx0: usize,
+    ty0: usize,
+    tw: usize,
+    th: usize,
+) {
+    let row_bytes = tw * 4;
+    for ly in 0..th {
+        let src_off = ly * row_bytes;
+        let dst_off = ((ty0 + ly) * frame_w + tx0) * 4;
+        if src_off + row_bytes <= tile.len() && dst_off + row_bytes <= frame.len() {
+            frame[dst_off..dst_off + row_bytes].copy_from_slice(&tile[src_off..src_off + row_bytes]);
+        }
     }
 }
 

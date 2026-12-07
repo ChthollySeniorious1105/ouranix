@@ -8,6 +8,9 @@ use std::path::Path;
 
 pub const SECTION_LEN: usize = 4096; // 16 * 16 * 16
 
+/// Result tuple `(matched_label, reverted_voxel_count, expanded_dirty_chunks)` for scoped partial undo.
+pub type ScopedUndoResult = (String, usize, HashSet<(i32, i32)>);
+
 #[inline]
 pub fn sec_idx(lx: usize, ly: usize, lz: usize) -> usize {
     (ly << 8) | (lz << 4) | lx
@@ -440,6 +443,18 @@ pub struct WorldInfo {
     pub region_locks: Vec<RegionLock>,
 }
 
+/// Compact AI-friendly diff receipt for the most recently committed transaction.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TxDiffSummary {
+    pub label: String,
+    pub changed_voxels: usize,
+    pub placed_voxels: usize,
+    pub removed_voxels: usize,
+    pub bbox: Option<[i32; 6]>,
+    /// Top non-zero net material deltas `(block_base_name, signed_delta)` sorted by `|delta|` desc.
+    pub material_deltas: Vec<(String, i64)>,
+}
+
 const MAX_BLOCK_DELTAS: usize = 160_000;
 const MAX_UNDO_HISTORY: usize = 48;
 /// Hard 512 MB memory cap for Undo+Redo history (prevents OOM even across 2048x2048+ mega-edits!)
@@ -470,8 +485,10 @@ pub struct World {
     pub active_variant_id: Option<String>,
     pub undo_stack: Vec<TxRecord>,
     pub redo_stack: Vec<TxRecord>,
+    pub max_undo_depth: usize,
     pub last_tx_bounds: Option<[i32; 6]>,
     pub last_tx_blocks: usize,
+    pub last_diff_summary: Option<TxDiffSummary>,
     // Active transaction staging
     tx_active: bool,
     tx_label: String,
@@ -483,7 +500,11 @@ pub struct World {
     tx_before_chunks: HashMap<(i32, i32), Option<ChunkCol>>,
     tx_dirty: HashSet<(i32, i32)>,
     tx_bounds: Option<[i32; 6]>,
+    tx_all_bounds: Option<[i32; 6]>,
     tx_written: usize,
+    tx_changed: usize,
+    tx_removed: usize,
+    tx_mat_deltas: HashMap<u16, i64>,
 }
 
 impl World {
@@ -519,8 +540,10 @@ impl World {
             active_variant_id: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            max_undo_depth: MAX_UNDO_HISTORY,
             last_tx_bounds: None,
             last_tx_blocks: 0,
+            last_diff_summary: None,
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
@@ -531,7 +554,11 @@ impl World {
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
             tx_bounds: None,
+            tx_all_bounds: None,
             tx_written: 0,
+            tx_changed: 0,
+            tx_removed: 0,
+            tx_mat_deltas: HashMap::new(),
         };
         // Pre-register canonical MC 1.21.11 biomes (ID 0 is ALWAYS minecraft:plains!)
         for b in [
@@ -585,8 +612,10 @@ impl World {
             active_variant_id: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            max_undo_depth: self.max_undo_depth,
             last_tx_bounds: None,
             last_tx_blocks: 0,
+            last_diff_summary: None,
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
@@ -597,7 +626,11 @@ impl World {
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
             tx_bounds: None,
+            tx_all_bounds: None,
             tx_written: 0,
+            tx_changed: 0,
+            tx_removed: 0,
+            tx_mat_deltas: HashMap::new(),
         }
     }
 
@@ -627,8 +660,10 @@ impl World {
             active_variant_id: None,
             undo_stack: if include_history { self.undo_stack.clone() } else { Vec::new() },
             redo_stack: Vec::new(),
+            max_undo_depth: self.max_undo_depth,
             last_tx_bounds: self.last_tx_bounds,
             last_tx_blocks: self.last_tx_blocks,
+            last_diff_summary: self.last_diff_summary.clone(),
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
@@ -639,7 +674,11 @@ impl World {
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
             tx_bounds: None,
+            tx_all_bounds: None,
             tx_written: 0,
+            tx_changed: 0,
+            tx_removed: 0,
+            tx_mat_deltas: HashMap::new(),
         }
     }
 
@@ -669,8 +708,10 @@ impl World {
             active_variant_id: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            max_undo_depth: self.max_undo_depth,
             last_tx_bounds: None,
             last_tx_blocks: 0,
+            last_diff_summary: None,
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
@@ -681,7 +722,11 @@ impl World {
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
             tx_bounds: None,
+            tx_all_bounds: None,
             tx_written: 0,
+            tx_changed: 0,
+            tx_removed: 0,
+            tx_mat_deltas: HashMap::new(),
         }
     }
 
@@ -784,8 +829,36 @@ impl World {
         self.active_variant_id = None;
         self.last_tx_bounds = None;
         self.last_tx_blocks = 0;
+        self.last_diff_summary = None;
         self.revision = self.revision.wrapping_add(1);
         old_keys
+    }
+
+    /// Configure the per-world Undo history depth cap (1..=256) and immediately trim excess entries.
+    pub fn set_max_undo_depth(&mut self, depth: usize) {
+        self.max_undo_depth = depth.clamp(1, 256);
+        self.enforce_undo_budget();
+    }
+
+    /// Reclaim heavy in-memory voxel/history buffers after an atomic LRU disk offload snapshot.
+    pub fn release_chunks_for_eviction(&mut self) {
+        self.chunks.clear();
+        self.chunks.shrink_to_fit();
+        self.undo_stack.clear();
+        self.undo_stack.shrink_to_fit();
+        self.redo_stack.clear();
+        self.redo_stack.shrink_to_fit();
+        self.block_entities.clear();
+        self.block_entities.shrink_to_fit();
+        self.display_entities.clear();
+        self.display_entities.shrink_to_fit();
+        self.tx_deltas.clear();
+        self.tx_before_chunks.clear();
+        self.tx_mat_deltas.clear();
+    }
+
+    pub fn last_diff_summary(&self) -> Option<&TxDiffSummary> {
+        self.last_diff_summary.as_ref()
     }
 
     pub fn has_active_tx(&self) -> bool {
@@ -845,7 +918,11 @@ impl World {
         self.tx_label.clear();
         self.tx_use_snapshots = false;
         self.tx_bounds = None;
+        self.tx_all_bounds = None;
         self.tx_written = 0;
+        self.tx_changed = 0;
+        self.tx_removed = 0;
+        self.tx_mat_deltas.clear();
         self.revision = self.revision.wrapping_add(1);
         self.expand_dirty(dirty)
     }
@@ -864,7 +941,11 @@ impl World {
         self.tx_before_chunks.clear();
         self.tx_dirty.clear();
         self.tx_bounds = None;
+        self.tx_all_bounds = None;
         self.tx_written = 0;
+        self.tx_changed = 0;
+        self.tx_removed = 0;
+        self.tx_mat_deltas.clear();
     }
 
     /// Losslessly promote an active delta transaction to chunk snapshots by reconstructing
@@ -970,7 +1051,8 @@ impl World {
     }
 
     fn enforce_undo_budget(&mut self) {
-        while self.undo_stack.len() > MAX_UNDO_HISTORY {
+        let cap = self.max_undo_depth.max(1);
+        while self.undo_stack.len() > cap {
             self.undo_stack.remove(0);
         }
         loop {
@@ -1024,6 +1106,7 @@ impl World {
                 None
             }
         });
+        let tx_label_copy = self.tx_label.clone();
         if !dirty.is_empty() || !be_deltas.is_empty() || !biome_deltas.is_empty() || de_snapshot.is_some() {
             if self.tx_use_snapshots {
                 let mut after = HashMap::with_capacity(dirty.len());
@@ -1054,9 +1137,39 @@ impl World {
             self.enforce_undo_budget();
             self.revision = self.revision.wrapping_add(1);
         }
-        self.last_tx_bounds = self.tx_bounds.take();
+        // Build compact AI diff_summary (merging base material names, top 12 by |delta|)
+        let raw_mat = std::mem::take(&mut self.tx_mat_deltas);
+        let mut merged_mat: HashMap<String, i64> = HashMap::new();
+        for (bid, delta) in raw_mat {
+            if delta == 0 || bid == 0 {
+                continue;
+            }
+            let bn = self.palette.vis(bid).base_name.clone();
+            *merged_mat.entry(bn).or_insert(0) += delta;
+        }
+        let mut mat_vec: Vec<(String, i64)> = merged_mat.into_iter().filter(|&(_, d)| d != 0).collect();
+        mat_vec.sort_by(|a, b| b.1.abs().cmp(&a.1.abs()).then_with(|| a.0.cmp(&b.0)));
+        mat_vec.truncate(12);
+
+        let all_bounds = self.tx_all_bounds.take();
+        let placed_bounds = self.tx_bounds.take();
+        self.last_diff_summary = if self.tx_changed > 0 || !dirty.is_empty() {
+            Some(TxDiffSummary {
+                label: tx_label_copy,
+                changed_voxels: self.tx_changed,
+                placed_voxels: self.tx_written,
+                removed_voxels: self.tx_removed,
+                bbox: all_bounds.or(placed_bounds),
+                material_deltas: mat_vec,
+            })
+        } else {
+            None
+        };
+        self.last_tx_bounds = placed_bounds;
         self.last_tx_blocks = self.tx_written;
         self.tx_written = 0;
+        self.tx_changed = 0;
+        self.tx_removed = 0;
         self.expand_dirty(dirty)
     }
 
@@ -1115,6 +1228,26 @@ impl World {
         if old != val {
             if self.tx_active {
                 self.tx_dirty.insert((cx, cz));
+                self.tx_changed += 1;
+                if old != 0 {
+                    *self.tx_mat_deltas.entry(old).or_insert(0) -= 1;
+                }
+                if val != 0 {
+                    *self.tx_mat_deltas.entry(val).or_insert(0) += 1;
+                } else {
+                    self.tx_removed += 1;
+                }
+                self.tx_all_bounds = Some(match self.tx_all_bounds {
+                    Some([x0, y0, z0, x1, y1, z1]) => [
+                        x0.min(x),
+                        y0.min(y),
+                        z0.min(z),
+                        x1.max(x),
+                        y1.max(y),
+                        z1.max(z),
+                    ],
+                    None => [x, y, z, x, y, z],
+                });
                 if val != 0 {
                     self.tx_written += 1;
                     self.tx_bounds = Some(match self.tx_bounds {
@@ -1229,6 +1362,241 @@ impl World {
         self.redo_stack.push(rec);
         self.revision = self.revision.wrapping_add(1);
         Some((label, self.expand_dirty(dirty)))
+    }
+
+    /// Scoped partial undo by operation label (`exact` match first, then case-insensitive substring).
+    /// If the matching transaction is on top of `undo_stack`, pops it cleanly; if buried under newer
+    /// edits, reverts only its voxels/block-entities inside a new atomic `"partial_undo:<label>"` tx
+    /// so unrelated newer edits remain untouched and the partial undo itself is redoable/undoable!
+    pub fn undo_by_label(&mut self, target_label: &str) -> Option<ScopedUndoResult> {
+        let needle = target_label.trim();
+        if needle.is_empty() || self.undo_stack.is_empty() {
+            return None;
+        }
+        let needle_lc = needle.to_lowercase();
+        let idx = self
+            .undo_stack
+            .iter()
+            .rposition(|r| r.label().eq_ignore_ascii_case(needle))
+            .or_else(|| {
+                self.undo_stack
+                    .iter()
+                    .rposition(|r| r.label().to_lowercase().contains(&needle_lc))
+            })?;
+
+        if idx + 1 == self.undo_stack.len() {
+            let (lbl, dirty) = self.undo()?;
+            let reverted = self.redo_stack.last().map(|r| match r {
+                TxRecord::BlockDeltas { deltas, .. } => deltas.len(),
+                TxRecord::CompressedSnapshots { .. } => dirty.len() * 64,
+            }).unwrap_or(0);
+            return Some((lbl, reverted, dirty));
+        }
+
+        let rec = self.undo_stack[idx].clone();
+        let matched_label = rec.label().to_string();
+        let mut reverted = 0usize;
+        self.begin_tx(&format!("partial_undo:{}", matched_label), false);
+        match &rec {
+            TxRecord::BlockDeltas { deltas, be_deltas, .. } => {
+                for &(x, y, z, old, new_v) in deltas.iter().rev() {
+                    if self.get_id(x, y, z) == new_v {
+                        self.set_id(x, y, z, old);
+                        reverted += 1;
+                    }
+                }
+                for (pos, old_be, _) in be_deltas.iter().rev() {
+                    match old_be {
+                        Some(d) => self.set_block_entity(pos.0, pos.1, pos.2, d.clone()),
+                        None => self.remove_block_entity(pos.0, pos.1, pos.2),
+                    }
+                }
+            }
+            TxRecord::CompressedSnapshots { before_z, after_z, be_deltas, .. } => {
+                let before = decompress_chunk_map(before_z);
+                let after = decompress_chunk_map(after_z);
+                for (&(cx, cz), after_opt) in &after {
+                    let before_opt = before.get(&(cx, cz)).and_then(|o| o.as_ref());
+                    let mut sy_set: HashSet<i32> = HashSet::new();
+                    if let Some(col) = after_opt {
+                        sy_set.extend(col.sections.keys().copied());
+                    }
+                    if let Some(col) = before_opt {
+                        sy_set.extend(col.sections.keys().copied());
+                    }
+                    for sy in sy_set {
+                        for ly in 0..16 {
+                            let wy = sy * 16 + ly;
+                            for lz in 0..16 {
+                                let wz = cz * 16 + lz as i32;
+                                for lx in 0..16 {
+                                    let wx = cx * 16 + lx as i32;
+                                    let b_id = before_opt.map(|c| c.get(lx, wy, lz)).unwrap_or(0);
+                                    let a_id = after_opt.as_ref().map(|c| c.get(lx, wy, lz)).unwrap_or(0);
+                                    if b_id != a_id && self.get_id(wx, wy, wz) == a_id {
+                                        self.set_id(wx, wy, wz, b_id);
+                                        reverted += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                for (pos, old_be, _) in be_deltas.iter().rev() {
+                    match old_be {
+                        Some(d) => self.set_block_entity(pos.0, pos.1, pos.2, d.clone()),
+                        None => self.remove_block_entity(pos.0, pos.1, pos.2),
+                    }
+                }
+            }
+        }
+        let dirty = self.commit_tx();
+        Some((matched_label, reverted, dirty))
+    }
+
+    /// Scoped partial undo strictly inside an axis-aligned `bbox = [x0, y0, z0, x1, y1, z1]`
+    /// (with optional `label_filter` and up to `max_steps` matching transactions reverted).
+    /// Leaves all voxels outside `bbox` completely untouched!
+    pub fn undo_in_bbox(
+        &mut self,
+        raw_bbox: [i32; 6],
+        label_filter: Option<&str>,
+        max_steps: usize,
+    ) -> Option<ScopedUndoResult> {
+        let bx0 = raw_bbox[0].min(raw_bbox[3]);
+        let by0 = raw_bbox[1].min(raw_bbox[4]);
+        let bz0 = raw_bbox[2].min(raw_bbox[5]);
+        let bx1 = raw_bbox[0].max(raw_bbox[3]);
+        let by1 = raw_bbox[1].max(raw_bbox[4]);
+        let bz1 = raw_bbox[2].max(raw_bbox[5]);
+        let steps_cap = max_steps.clamp(1, 16);
+        let filter_lc = label_filter
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty());
+
+        let cx0 = bx0.div_euclid(16);
+        let cx1 = bx1.div_euclid(16);
+        let cz0 = bz0.div_euclid(16);
+        let cz1 = bz1.div_euclid(16);
+
+        // Collect matching voxel restores across up to `steps_cap` recent transactions touching `bbox`
+        let mut restores: Vec<(i32, i32, i32, u16)> = Vec::new();
+        let mut be_restores: Vec<((i32, i32, i32), Option<BlockEntityData>)> = Vec::new();
+        let mut matched_labels: Vec<String> = Vec::new();
+        let mut seen_pos: HashSet<(i32, i32, i32)> = HashSet::new();
+
+        for rec in self.undo_stack.iter().rev() {
+            if matched_labels.len() >= steps_cap {
+                break;
+            }
+            if let Some(ref flt) = filter_lc
+                && !rec.label().to_lowercase().contains(flt)
+            {
+                continue;
+            }
+            let mut hit_in_rec = false;
+            match rec {
+                TxRecord::BlockDeltas { label, deltas, be_deltas, .. } => {
+                    for &(x, y, z, old, _new_v) in deltas.iter().rev() {
+                        if x >= bx0 && x <= bx1 && y >= by0 && y <= by1 && z >= bz0 && z <= bz1 {
+                            if seen_pos.insert((x, y, z)) {
+                                restores.push((x, y, z, old));
+                            } else if let Some(prev) = restores.iter_mut().find(|r| r.0 == x && r.1 == y && r.2 == z) {
+                                // Earlier transaction overrides target state for multi-step bbox revert
+                                prev.3 = old;
+                            }
+                            hit_in_rec = true;
+                        }
+                    }
+                    for (pos, old_be, _) in be_deltas.iter().rev() {
+                        if pos.0 >= bx0 && pos.0 <= bx1 && pos.1 >= by0 && pos.1 <= by1 && pos.2 >= bz0 && pos.2 <= bz1 {
+                            be_restores.push((*pos, old_be.clone()));
+                            hit_in_rec = true;
+                        }
+                    }
+                    if hit_in_rec {
+                        matched_labels.push(label.clone());
+                    }
+                }
+                TxRecord::CompressedSnapshots { label, before_z, after_z, be_deltas, .. } => {
+                    let before = decompress_chunk_map(before_z);
+                    let after = decompress_chunk_map(after_z);
+                    for cx in cx0..=cx1 {
+                        for cz in cz0..=cz1 {
+                            if !before.contains_key(&(cx, cz)) && !after.contains_key(&(cx, cz)) {
+                                continue;
+                            }
+                            let b_col = before.get(&(cx, cz)).and_then(|o| o.as_ref());
+                            let a_col = after.get(&(cx, cz)).and_then(|o| o.as_ref());
+                            let lx_lo = (bx0 - cx * 16).clamp(0, 15) as usize;
+                            let lx_hi = (bx1 - cx * 16).clamp(0, 15) as usize;
+                            let lz_lo = (bz0 - cz * 16).clamp(0, 15) as usize;
+                            let lz_hi = (bz1 - cz * 16).clamp(0, 15) as usize;
+                            let sy0 = by0.div_euclid(16);
+                            let sy1 = by1.div_euclid(16);
+                            for sy in sy0..=sy1 {
+                                let b_sec = b_col.and_then(|c| c.sections.get(&sy));
+                                let a_sec = a_col.and_then(|c| c.sections.get(&sy));
+                                if b_sec.is_none() && a_sec.is_none() {
+                                    continue;
+                                }
+                                let ly_lo = (by0 - sy * 16).clamp(0, 15) as usize;
+                                let ly_hi = (by1 - sy * 16).clamp(0, 15) as usize;
+                                for ly in ly_lo..=ly_hi {
+                                    let wy = sy * 16 + ly as i32;
+                                    for lz in lz_lo..=lz_hi {
+                                        let wz = cz * 16 + lz as i32;
+                                        for lx in lx_lo..=lx_hi {
+                                            let wx = cx * 16 + lx as i32;
+                                            let b_id = b_sec.map(|s| s.get(lx, ly, lz)).unwrap_or(0);
+                                            let a_id = a_sec.map(|s| s.get(lx, ly, lz)).unwrap_or(0);
+                                            if b_id != a_id {
+                                                if seen_pos.insert((wx, wy, wz)) {
+                                                    restores.push((wx, wy, wz, b_id));
+                                                } else if let Some(prev) = restores.iter_mut().find(|r| r.0 == wx && r.1 == wy && r.2 == wz) {
+                                                    prev.3 = b_id;
+                                                }
+                                                hit_in_rec = true;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for (pos, old_be, _) in be_deltas.iter().rev() {
+                        if pos.0 >= bx0 && pos.0 <= bx1 && pos.1 >= by0 && pos.1 <= by1 && pos.2 >= bz0 && pos.2 <= bz1 {
+                            be_restores.push((*pos, old_be.clone()));
+                            hit_in_rec = true;
+                        }
+                    }
+                    if hit_in_rec {
+                        matched_labels.push(label.clone());
+                    }
+                }
+            }
+        }
+
+        if matched_labels.is_empty() {
+            return None;
+        }
+        let summary_label = matched_labels.join(",");
+        self.begin_tx(&format!("partial_undo_bbox:{}", summary_label), restores.len() > 80_000);
+        let mut reverted = 0usize;
+        for (x, y, z, old) in restores {
+            if self.get_id(x, y, z) != old {
+                self.set_id(x, y, z, old);
+                reverted += 1;
+            }
+        }
+        for (pos, old_be) in be_restores {
+            match old_be {
+                Some(d) => self.set_block_entity(pos.0, pos.1, pos.2, d),
+                None => self.remove_block_entity(pos.0, pos.1, pos.2),
+            }
+        }
+        let dirty = self.commit_tx();
+        Some((summary_label, reverted, dirty))
     }
 
     pub fn redo(&mut self) -> Option<(String, HashSet<(i32, i32)>)> {

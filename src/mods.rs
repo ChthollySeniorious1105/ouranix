@@ -82,6 +82,71 @@ pub struct RegisteredCustomHead {
     pub hat_masks: Option<[u64; 6]>,
 }
 
+const MOD_CACHE_SCHEMA_VERSION: u32 = 1;
+const MOD_CACHE_INDEX_FILE: &str = ".ouranix_mod_cache_v1.json";
+const MOD_CACHE_TILES_FILE: &str = ".ouranix_mod_tiles_v1.bin";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ModJarFingerprint {
+    filename: String,
+    size: u64,
+    mtime: u64,
+    sha256: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct ModDiagSummary {
+    missing_textures: Vec<String>,
+    missing_texture_count: usize,
+    unsupported_model_syntax: Vec<String>,
+    unsupported_model_count: usize,
+    fallback_blocks: Vec<String>,
+    fallback_block_count: usize,
+}
+
+impl ModDiagSummary {
+    fn push_missing_tex(&mut self, item: String) {
+        self.missing_texture_count += 1;
+        if self.missing_textures.len() < crate::base_atlas::MAX_DIAGNOSTIC_SAMPLES
+            && !self.missing_textures.contains(&item)
+        {
+            self.missing_textures.push(item);
+        }
+    }
+
+    fn push_unsupported_model(&mut self, item: String) {
+        self.unsupported_model_count += 1;
+        if self.unsupported_model_syntax.len() < crate::base_atlas::MAX_DIAGNOSTIC_SAMPLES
+            && !self.unsupported_model_syntax.contains(&item)
+        {
+            self.unsupported_model_syntax.push(item);
+        }
+    }
+
+    fn push_fallback_block(&mut self, item: String) {
+        self.fallback_block_count += 1;
+        if self.fallback_blocks.len() < crate::base_atlas::MAX_DIAGNOSTIC_SAMPLES
+            && !self.fallback_blocks.contains(&item)
+        {
+            self.fallback_blocks.push(item);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ModDiskCacheIndex {
+    version: u32,
+    base_tile_count: usize,
+    jar_fingerprints: Vec<ModJarFingerprint>,
+    mod_tile_count: usize,
+    tex_key_to_tile: HashMap<String, u16>,
+    animated_mod_tiles: Vec<(u16, crate::anim_tex::RawAnimStrip)>,
+    mods: Vec<LoadedModInfo>,
+    blocks: BTreeMap<String, ModBlockEntry>,
+    compiled_models: Vec<(String, crate::mod_models::ModBlockModelDef)>,
+    mod_diagnostics: ModDiagSummary,
+}
+
 /// Shared runtime registry holding the vanilla base atlas + all dynamically imported Minecraft mod JARs
 /// and persistent AI-painted custom player heads (`<root>/library/custom_heads/`)!
 ///
@@ -111,6 +176,9 @@ pub struct ModRegistry {
     pub atlas_source: String,
     pub atlas_is_fallback: bool,
     pub allow_auto_mc_jar: bool,
+    pub base_diagnostics: crate::base_atlas::AtlasDiagnostics,
+    pub mod_cache_hit: bool,
+    mod_diagnostics: ModDiagSummary,
     pub mods: Vec<LoadedModInfo>,
     pub blocks: BTreeMap<String, ModBlockEntry>,
     pub custom_heads: BTreeMap<String, RegisteredCustomHead>,
@@ -609,34 +677,35 @@ impl ModRegistry {
             atlas_source: loaded.source_label,
             atlas_is_fallback: loaded.is_procedural_fallback,
             allow_auto_mc_jar,
+            base_diagnostics: loaded.diagnostics,
+            mod_cache_hit: false,
+            mod_diagnostics: ModDiagSummary::default(),
             mods: Vec::new(),
             blocks: BTreeMap::new(),
             custom_heads: BTreeMap::new(),
         };
 
-        // Auto-load persisted mod .jar files from <root>/mods/ cleanly in deterministic order!
+        // Auto-load persisted mod .jar files from <root>/mods/ with size+mtime+SHA-256 disk cache!
         let mut any_loaded = false;
-        if let Ok(rd) = fs::read_dir(&mods_dir) {
-            let mut names: Vec<String> = rd
-                .flatten()
-                .filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
-                .filter(|name| {
-                    Path::new(name)
-                        .extension()
-                        .and_then(|s| s.to_str())
-                        .map(|e| matches!(e.to_ascii_lowercase().as_str(), "jar" | "zip"))
-                        .unwrap_or(false)
-                })
-                .collect();
-            names.sort();
-            for fname in names {
-                if let Ok(resolved) = crate::io_guard::resolve_confined_existing_file(&mods_dir, &fname)
-                    && let Ok(bytes) =
-                        crate::io_guard::read_file_bounded(&resolved, crate::io_guard::MAX_MOD_JAR_BYTES, "persisted mod jar")
-                    && reg.ingest_jar_internal(&bytes, &fname).is_ok()
-                {
-                    any_loaded = true;
+        let jar_fps = Self::collect_mod_jar_fingerprints(&mods_dir);
+        if !jar_fps.is_empty() {
+            if reg.try_load_mod_disk_cache(&jar_fps) {
+                reg.mod_cache_hit = true;
+                any_loaded = !reg.mods.is_empty() || !reg.blocks.is_empty();
+            } else {
+                for fp in &jar_fps {
+                    if let Ok(resolved) = crate::io_guard::resolve_confined_existing_file(&mods_dir, &fp.filename)
+                        && let Ok(bytes) = crate::io_guard::read_file_bounded(
+                            &resolved,
+                            crate::io_guard::MAX_MOD_JAR_BYTES,
+                            "persisted mod jar",
+                        )
+                        && reg.ingest_jar_internal(&bytes, &fp.filename).is_ok()
+                    {
+                        any_loaded = true;
+                    }
                 }
+                reg.save_mod_disk_cache(&jar_fps);
             }
         }
         // Auto-restore last active Resource Pack if persisted in <root>/resourcepacks/active.txt!
@@ -676,6 +745,194 @@ impl ModRegistry {
             reg.refresh_anim_pack();
         }
         reg
+    }
+
+    /// Explicit backend atlas mode: `"vanilla_jar"` or `"procedural_fallback"`.
+    pub fn atlas_mode(&self) -> &'static str {
+        if self.atlas_is_fallback && self.active_resource_pack.is_none() {
+            "procedural_fallback"
+        } else {
+            "vanilla_jar"
+        }
+    }
+
+    /// Merged structured diagnostics covering vanilla client `.jar` extraction, disk cache hits,
+    /// missing textures, unsupported mod model syntax, and fallback block lists.
+    pub fn atlas_diagnostics(&self) -> crate::base_atlas::AtlasDiagnostics {
+        let mut d = self.base_diagnostics.clone();
+        d.atlas_mode = self.atlas_mode().to_string();
+        d.mod_cache_hit = self.mod_cache_hit;
+
+        let cap = crate::base_atlas::MAX_DIAGNOSTIC_SAMPLES;
+        let merge_with_mod_priority = |base_list: &mut Vec<String>, mod_list: &[String]| {
+            if mod_list.is_empty() {
+                return;
+            }
+            let mut merged = Vec::with_capacity(cap);
+            for item in mod_list.iter().take(cap / 2) {
+                if !merged.contains(item) {
+                    merged.push(item.clone());
+                }
+            }
+            for item in base_list.iter() {
+                if merged.len() >= cap {
+                    break;
+                }
+                if !merged.contains(item) {
+                    merged.push(item.clone());
+                }
+            }
+            *base_list = merged;
+        };
+
+        d.missing_texture_count = d.missing_texture_count.saturating_add(self.mod_diagnostics.missing_texture_count);
+        merge_with_mod_priority(&mut d.missing_textures, &self.mod_diagnostics.missing_textures);
+
+        d.unsupported_model_count = d
+            .unsupported_model_count
+            .saturating_add(self.mod_diagnostics.unsupported_model_count);
+        merge_with_mod_priority(&mut d.unsupported_model_syntax, &self.mod_diagnostics.unsupported_model_syntax);
+
+        d.fallback_block_count = d.fallback_block_count.saturating_add(self.mod_diagnostics.fallback_block_count);
+        merge_with_mod_priority(&mut d.fallback_blocks, &self.mod_diagnostics.fallback_blocks);
+
+        d
+    }
+
+    fn collect_mod_jar_fingerprints(mods_dir: &Path) -> Vec<ModJarFingerprint> {
+        let Ok(rd) = fs::read_dir(mods_dir) else {
+            return Vec::new();
+        };
+        let mut names: Vec<String> = rd
+            .flatten()
+            .filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
+            .filter(|name| {
+                Path::new(name)
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .map(|e| matches!(e.to_ascii_lowercase().as_str(), "jar" | "zip"))
+                    .unwrap_or(false)
+            })
+            .collect();
+        names.sort();
+        let mut out = Vec::with_capacity(names.len());
+        for fname in names {
+            if let Ok(resolved) = crate::io_guard::resolve_confined_existing_file(mods_dir, &fname)
+                && let Some((size, mtime, sha256)) = crate::base_atlas::file_size_mtime_sha256(&resolved)
+            {
+                out.push(ModJarFingerprint {
+                    filename: fname,
+                    size,
+                    mtime,
+                    sha256,
+                });
+            }
+        }
+        out
+    }
+
+    fn try_load_mod_disk_cache(&mut self, expected_fps: &[ModJarFingerprint]) -> bool {
+        let idx_path = self.mods_dir.join(MOD_CACHE_INDEX_FILE);
+        let tiles_path = self.mods_dir.join(MOD_CACHE_TILES_FILE);
+        let Ok(idx_bytes) = fs::read(&idx_path) else {
+            return false;
+        };
+        let Ok(cache) = serde_json::from_slice::<ModDiskCacheIndex>(&idx_bytes) else {
+            return false;
+        };
+        if cache.version != MOD_CACHE_SCHEMA_VERSION
+            || cache.base_tile_count != self.base_tiles.len()
+            || cache.jar_fingerprints != expected_fps
+        {
+            return false;
+        }
+        let expected_tile_bytes = cache.mod_tile_count.saturating_mul(1024);
+        let Ok(tile_bytes) = fs::read(&tiles_path) else {
+            return false;
+        };
+        if tile_bytes.len() != expected_tile_bytes {
+            return false;
+        }
+        let mut mod_tiles: Vec<[u8; 1024]> = Vec::with_capacity(cache.mod_tile_count);
+        for chunk in tile_bytes.as_chunks::<1024>().0 {
+            mod_tiles.push(*chunk);
+        }
+
+        self.tiles = self.base_tiles.clone();
+        self.tiles.extend(mod_tiles);
+        self.tex_key_to_tile = cache.tex_key_to_tile;
+        self.animated_mod_tiles = cache.animated_mod_tiles.into_iter().collect();
+        self.mods = cache.mods;
+        let mut blocks = cache.blocks;
+        for (id, mdef) in cache.compiled_models {
+            if let Some(entry) = blocks.get_mut(&id) {
+                entry.model_def = Some(Arc::new(mdef));
+            }
+        }
+        self.blocks = blocks;
+        self.mod_diagnostics = cache.mod_diagnostics;
+        true
+    }
+
+    fn invalidate_mod_disk_cache(&self) {
+        let _ = fs::remove_file(self.mods_dir.join(MOD_CACHE_INDEX_FILE));
+        let _ = fs::remove_file(self.mods_dir.join(MOD_CACHE_TILES_FILE));
+    }
+
+    fn save_mod_disk_cache(&self, jar_fps: &[ModJarFingerprint]) {
+        // Only write direct tile slice cache when custom heads are not interleaved into `self.tiles`.
+        if !self.custom_heads.is_empty() {
+            self.invalidate_mod_disk_cache();
+            return;
+        }
+        if jar_fps.is_empty() {
+            self.invalidate_mod_disk_cache();
+            return;
+        }
+        let base_n = self.base_tiles.len();
+        if self.tiles.len() < base_n {
+            return;
+        }
+        let mod_tile_slice = &self.tiles[base_n..];
+        let mut raw_tiles = Vec::with_capacity(mod_tile_slice.len() * 1024);
+        for t in mod_tile_slice {
+            raw_tiles.extend_from_slice(t);
+        }
+        let compiled_models: Vec<(String, crate::mod_models::ModBlockModelDef)> = self
+            .blocks
+            .iter()
+            .filter_map(|(id, b)| b.model_def.as_ref().map(|m| (id.clone(), (**m).clone())))
+            .collect();
+        let cache = ModDiskCacheIndex {
+            version: MOD_CACHE_SCHEMA_VERSION,
+            base_tile_count: base_n,
+            jar_fingerprints: jar_fps.to_vec(),
+            mod_tile_count: mod_tile_slice.len(),
+            tex_key_to_tile: self.tex_key_to_tile.clone(),
+            animated_mod_tiles: self
+                .animated_mod_tiles
+                .iter()
+                .map(|(&k, v)| (k, v.clone()))
+                .collect(),
+            mods: self.mods.clone(),
+            blocks: self.blocks.clone(),
+            compiled_models,
+            mod_diagnostics: self.mod_diagnostics.clone(),
+        };
+        let Ok(idx_bytes) = serde_json::to_vec(&cache) else {
+            return;
+        };
+        let _ = fs::create_dir_all(&self.mods_dir);
+        let _ = crate::projects::write_file_atomic(
+            &self.mods_dir.join(MOD_CACHE_TILES_FILE),
+            &raw_tiles,
+            false,
+        );
+        let _ = crate::projects::write_file_atomic(
+            &self.mods_dir.join(MOD_CACHE_INDEX_FILE),
+            &idx_bytes,
+            false,
+        );
     }
 
     /// Allocate or reuse 6 (+ optional 6 hat) 16×16 tiles inside `self.tiles` for a `CustomHeadDef`.
@@ -963,6 +1220,10 @@ impl ModRegistry {
         let dst = self.mods_dir.join(&safe_fn);
         let _ = fs::write(&dst, bytes);
 
+        let jar_fps = Self::collect_mod_jar_fingerprints(&self.mods_dir);
+        self.save_mod_disk_cache(&jar_fps);
+        self.mod_cache_hit = false;
+
         self.rebuild_packed_atlas();
         crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
 
@@ -1049,6 +1310,9 @@ impl ModRegistry {
                     self.mods_dir.display()
                 ));
             }
+            let jar_fps = Self::collect_mod_jar_fingerprints(&self.mods_dir);
+            self.save_mod_disk_cache(&jar_fps);
+            self.mod_cache_hit = false;
             self.rebuild_packed_atlas();
             crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
             for r in &mut reports {
@@ -1147,24 +1411,25 @@ impl ModRegistry {
         self.animated_mod_tiles.clear();
         self.mods.clear();
         self.blocks.clear();
+        self.mod_diagnostics = ModDiagSummary::default();
+        self.mod_cache_hit = false;
         let prev_heads: Vec<crate::custom_heads::CustomHeadDef> =
             self.custom_heads.values().map(|e| e.def.clone()).collect();
         self.custom_heads.clear();
 
-        if let Ok(rd) = fs::read_dir(&self.mods_dir) {
-            let mut jars: Vec<PathBuf> = rd
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_file())
-                .collect();
-            jars.sort();
-            for jp in jars {
-                if let Ok(bytes) = fs::read(&jp) {
-                    let fname = jp.file_name().and_then(|s| s.to_str()).unwrap_or("mod.jar").to_string();
-                    let _ = self.ingest_jar_internal(&bytes, &fname);
-                }
+        let jar_fps = Self::collect_mod_jar_fingerprints(&self.mods_dir);
+        for fp in &jar_fps {
+            if let Ok(resolved) = crate::io_guard::resolve_confined_existing_file(&self.mods_dir, &fp.filename)
+                && let Ok(bytes) = crate::io_guard::read_file_bounded(
+                    &resolved,
+                    crate::io_guard::MAX_MOD_JAR_BYTES,
+                    "persisted mod jar",
+                )
+            {
+                let _ = self.ingest_jar_internal(&bytes, &fp.filename);
             }
         }
+        self.save_mod_disk_cache(&jar_fps);
         for def in prev_heads {
             let _ = self.ingest_custom_head_tiles_internal(def);
         }
@@ -1516,13 +1781,16 @@ impl ModRegistry {
             emissive_hint: bool,
             bs_plan: Option<crate::mod_models::RawBlockstatePlan>,
             raw_models: Vec<Option<crate::mod_models::RawModel>>,
+            unsupported_syntax_notes: Vec<String>,
         }
 
-        let resolve_model_tex = |start_ns: &str, start_path: &str| -> (Option<String>, Option<String>, Option<String>, Vec<String>, bool) {
+        type ResolvedModelTex = (Option<String>, Option<String>, Option<String>, Vec<String>, bool, Option<String>);
+        let resolve_model_tex = |start_ns: &str, start_path: &str| -> ResolvedModelTex {
             let mut merged: HashMap<String, String> = HashMap::new();
             let mut parents: Vec<String> = Vec::new();
             let mut cur = format!("{}:{}", start_ns, start_path);
             let mut custom_loader = false;
+            let mut unsupported_loader: Option<String> = None;
             let mut material_ref: Option<String> = None;
 
             for _ in 0..8 {
@@ -1546,6 +1814,9 @@ impl ModRegistry {
                         }
                     } else {
                         custom_loader = true;
+                        if !ldr.eq_ignore_ascii_case("minecraft:elements") && unsupported_loader.is_none() {
+                            unsupported_loader = Some(ldr.to_string());
+                        }
                     }
                 }
                 if material_ref.is_none()
@@ -1593,7 +1864,7 @@ impl ModRegistry {
             if custom_loader {
                 // For Decocraft / custom 3D prop loaders, `"material"` holds the real texture (NOT dummy texture0=dirt!)
                 if let Some(mref) = material_ref {
-                    return (Some(mref.clone()), Some(mref.clone()), Some(mref), parents, true);
+                    return (Some(mref.clone()), Some(mref.clone()), Some(mref), parents, true, unsupported_loader);
                 }
             }
 
@@ -1615,14 +1886,22 @@ impl ModRegistry {
             let top = pick(&["top", "end", "up", "all", "wall", "texture", "planks", "wool", "log", "cross", "plant"]);
             let side = pick(&["side", "front", "north", "all", "wall", "texture", "planks", "wool", "log", "cross", "plant"]);
             let bot = pick(&["bottom", "end", "down", "top", "all", "wall", "texture", "planks", "wool", "log", "cross", "plant"]);
-            (top, side, bot, parents, custom_loader)
+            (top, side, bot, parents, custom_loader, unsupported_loader)
         };
 
         let plans: Vec<ResolvedBlockPlan> = blockstate_files
             .par_iter()
             .map(|(ns, local, bs_bytes)| {
                 let full_id = format!("{}:{}", ns, local);
+                let mut unsupported_syntax_notes: Vec<String> = Vec::new();
                 let bs_val = serde_json::from_slice::<Value>(bs_bytes).ok();
+                if let Some(ref bv) = bs_val {
+                    if bv.get("variants").is_none() && bv.get("multipart").is_none() {
+                        unsupported_syntax_notes.push(format!("{} (unsupported blockstate schema)", full_id));
+                    }
+                } else {
+                    unsupported_syntax_notes.push(format!("{} (invalid blockstate JSON)", full_id));
+                }
                 let (props, model_ref) = bs_val
                     .as_ref()
                     .map(|v| parse_blockstate_json(v, ns))
@@ -1639,10 +1918,13 @@ impl ModRegistry {
                     None => Vec::new(),
                 };
 
-                let (mut top_t, mut side_t, mut bot_t, parents, custom_3d) = match model_ref {
+                let (mut top_t, mut side_t, mut bot_t, parents, custom_3d, unsupported_loader) = match model_ref {
                     Some((mns, mp)) => resolve_model_tex(&mns, &mp),
-                    None => (None, None, None, Vec::new(), false),
+                    None => (None, None, None, Vec::new(), false, None),
                 };
+                if let Some(ldr) = unsupported_loader {
+                    unsupported_syntax_notes.push(format!("{} (loader: {})", full_id, ldr));
+                }
 
                 // For custom 3D prop loaders (like Decocraft bbmodel), prefer crisp `textures/item/<local>.png` preview icon!
                 let mut is_icon = false;
@@ -1716,6 +1998,7 @@ impl ModRegistry {
                     emissive_hint,
                     bs_plan,
                     raw_models,
+                    unsupported_syntax_notes,
                 }
             })
             .collect();
@@ -1826,29 +2109,41 @@ impl ModRegistry {
         let mut custom_3d_models = 0usize;
         let mut sample_blocks = Vec::new();
         for p in plans {
+            for note in &p.unsupported_syntax_notes {
+                self.mod_diagnostics.push_unsupported_model(note.clone());
+            }
+
             let resolve_single = |tref: &Option<String>,
                                   tex_map: &HashMap<String, u16>,
                                   vanilla_tiles: &HashMap<String, (u16, u16, u16, [u8; 3])>|
-             -> (u16, [u8; 3], bool, bool) {
+             -> (u16, [u8; 3], bool, bool, bool) {
                 if let Some(tk) = tref {
                     if let Some(&(tidx, rgb, cutout, semi)) = decoded_meta.get(tk) {
-                        return (tidx, rgb, cutout, semi);
+                        return (tidx, rgb, cutout, semi, false);
                     }
                     if let Some(&tidx) = tex_map.get(tk) {
                         let rgb = tile_rgb_cache.get(&tidx).copied().unwrap_or([150, 150, 150]);
-                        return (tidx, rgb, false, false);
+                        return (tidx, rgb, false, false, false);
                     }
                     if let Some(mc_rest) = tk.strip_prefix("minecraft:")
-                        && let Some(hit) = resolve_vanilla_tex(vanilla_tiles, mc_rest) {
-                            return hit;
+                        && let Some((t, rgb, cut, semi)) = resolve_vanilla_tex(vanilla_tiles, mc_rest) {
+                            return (t, rgb, cut, semi, false);
                         }
                 }
-                (fallback_tile.1, fallback_tile.3, false, false)
+                (fallback_tile.1, fallback_tile.3, false, false, true)
             };
 
-            let (top_tile, _, top_cut, top_semi) = resolve_single(&p.top_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
-            let (side_tile, rgb, side_cut, side_semi) = resolve_single(&p.side_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
-            let (bottom_tile, _, bot_cut, bot_semi) = resolve_single(&p.bot_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
+            let (top_tile, _, top_cut, top_semi, top_fb) = resolve_single(&p.top_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
+            let (side_tile, rgb, side_cut, side_semi, side_fb) = resolve_single(&p.side_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
+            let (bottom_tile, _, bot_cut, bot_semi, bot_fb) = resolve_single(&p.bot_tex, &self.tex_key_to_tile, &self.vanilla_block_tiles);
+            for (tref, is_fb) in [(&p.top_tex, top_fb), (&p.side_tex, side_fb), (&p.bot_tex, bot_fb)] {
+                if is_fb && let Some(tk) = tref {
+                    self.mod_diagnostics.push_missing_tex(tk.clone());
+                }
+            }
+            if side_fb && top_fb && bot_fb {
+                self.mod_diagnostics.push_fallback_block(p.full_id.clone());
+            }
 
             let mut any_cutout = top_cut || side_cut || bot_cut;
             let mut any_semi_trans = top_semi || side_semi || bot_semi;
@@ -1866,8 +2161,11 @@ impl ModRegistry {
                             for (fi, rf_opt) in el.faces.iter().enumerate() {
                                 let Some(rf) = rf_opt else { continue };
                                 let tk_opt = Some(rf.tex_key.clone());
-                                let (mut tile, _, mut f_cut, mut f_semi) =
+                                let (mut tile, _, mut f_cut, mut f_semi, f_fb) =
                                     resolve_single(&tk_opt, &self.tex_key_to_tile, &self.vanilla_block_tiles);
+                                if f_fb {
+                                    self.mod_diagnostics.push_missing_tex(rf.tex_key.clone());
+                                }
                                 let mut uv = rf.uv;
 
                                 // High-res (>=32px) UV sprite-sheet sub-tile cropping for ultra-crisp furniture/decor UVs!
@@ -2169,6 +2467,7 @@ impl ModRegistry {
         }
         self.atlas_source = loaded.source_label.clone();
         self.atlas_is_fallback = loaded.is_procedural_fallback;
+        self.base_diagnostics = loaded.diagnostics;
         self.rebuild_packed_atlas();
         crate::gpu::reload_gpu_atlas(&self.atlas_rgba, self.grid_cols, self.tile_px, self.atlas_px);
         Ok((
@@ -2747,6 +3046,89 @@ mod tests {
         fs::write(reg.resourcepacks_dir.join("confined_rp.zip"), &rp_bytes).unwrap();
         let rp_info = reg.import_resource_pack_from_local_path("confined_rp.zip").unwrap();
         assert_eq!(rp_info.filename, "confined_rp.zip");
+
+        let _ = fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
+    fn test_mod_jar_disk_cache_sha256_invalidation_and_diagnostics() {
+        let src_meta = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("atlas_meta.json");
+        let tmp_root = std::env::temp_dir().join(format!(
+            "ouranix_mod_cache_diag_{}_{}",
+            std::process::id(),
+            now_unix()
+        ));
+        let _ = fs::remove_dir_all(&tmp_root);
+        let assets_dir = tmp_root.join("assets");
+        let mods_dir = tmp_root.join("mods");
+        fs::create_dir_all(&assets_dir).unwrap();
+        fs::create_dir_all(&mods_dir).unwrap();
+        fs::copy(&src_meta, assets_dir.join("atlas_meta.json")).unwrap();
+
+        let write_diag_jar = |path: &Path, tex_rgb: [u8; 3]| {
+            let f = fs::File::create(path).unwrap();
+            let mut zw = ZipWriter::new(f);
+            let opt = SimpleFileOptions::default();
+            zw.start_file("META-INF/neoforge.mods.toml", opt).unwrap();
+            zw.write_all(b"[[mods]]\nmodId=\"diagmod\"\ndisplayName=\"Diag Mod\"\nversion=\"1.0.0\"\n")
+                .unwrap();
+            // Block 1: healthy textured block
+            zw.start_file("assets/diagmod/blockstates/ok_tile.json", opt).unwrap();
+            zw.write_all(br#"{"variants":{"":{"model":"diagmod:block/ok_tile"}}}"#).unwrap();
+            zw.start_file("assets/diagmod/models/block/ok_tile.json", opt).unwrap();
+            zw.write_all(br#"{"parent":"minecraft:block/cube_all","textures":{"all":"diagmod:block/ok_tile"}}"#).unwrap();
+            zw.start_file("assets/diagmod/textures/block/ok_tile.png", opt).unwrap();
+            zw.write_all(&make_solid_png(tex_rgb[0], tex_rgb[1], tex_rgb[2], 255)).unwrap();
+            // Block 2: missing texture + unsupported custom OBJ loader
+            zw.start_file("assets/diagmod/blockstates/broken_obj.json", opt).unwrap();
+            zw.write_all(br#"{"variants":{"":{"model":"diagmod:block/broken_obj"}}}"#).unwrap();
+            zw.start_file("assets/diagmod/models/block/broken_obj.json", opt).unwrap();
+            zw.write_all(br#"{"loader":"neoforge:obj","textures":{"all":"diagmod:block/nonexistent_tex"}}"#).unwrap();
+            zw.finish().unwrap();
+        };
+
+        let jar_path = mods_dir.join("diagmod.jar");
+        write_diag_jar(&jar_path, [40, 180, 110]);
+
+        // Cold load: parses JAR, writes disk cache, reports structured diagnostics
+        let reg1 = ModRegistry::init_with_auto_mc_jar(assets_dir.clone(), mods_dir.clone(), false);
+        assert!(!reg1.mod_cache_hit, "first cold load must be a cache miss");
+        assert_eq!(reg1.atlas_mode(), "procedural_fallback");
+        let d1 = reg1.atlas_diagnostics();
+        assert_eq!(d1.atlas_mode, "procedural_fallback");
+        assert!(!d1.mod_cache_hit);
+        assert!(
+            d1.unsupported_model_syntax.iter().any(|s| s.contains("neoforge:obj")),
+            "diagnostics must flag unsupported custom model loader: {:?}",
+            d1.unsupported_model_syntax
+        );
+        assert!(
+            d1.missing_textures.iter().any(|s| s.contains("diagmod:block/nonexistent_tex"))
+                || d1.missing_texture_count > d1.total_vanilla_blocks,
+            "diagnostics must record missing mod texture"
+        );
+        assert!(
+            d1.fallback_blocks.iter().any(|s| s == "diagmod:broken_obj")
+                || d1.fallback_block_count > d1.total_vanilla_blocks,
+            "diagnostics must record mod fallback block"
+        );
+        assert_eq!(reg1.blocks.get("diagmod:ok_tile").unwrap().rgb, [40, 180, 110]);
+        assert!(mods_dir.join(MOD_CACHE_INDEX_FILE).is_file());
+        assert!(mods_dir.join(MOD_CACHE_TILES_FILE).is_file());
+
+        // Second cold start with unchanged JAR: MUST hit mod disk cache!
+        let reg2 = ModRegistry::init_with_auto_mc_jar(assets_dir.clone(), mods_dir.clone(), false);
+        assert!(reg2.mod_cache_hit, "unchanged mod JAR must hit disk cache");
+        let d2 = reg2.atlas_diagnostics();
+        assert!(d2.mod_cache_hit);
+        assert_eq!(d2.unsupported_model_count, d1.unsupported_model_count);
+        assert_eq!(reg2.blocks.get("diagmod:ok_tile").unwrap().rgb, [40, 180, 110]);
+
+        // Mutate JAR contents (new color, same filename/approximate size/same second) -> SHA-256 invalidates cache!
+        write_diag_jar(&jar_path, [220, 75, 45]);
+        let reg3 = ModRegistry::init_with_auto_mc_jar(assets_dir, mods_dir, false);
+        assert!(!reg3.mod_cache_hit, "modified mod JAR must invalidate cache via SHA-256");
+        assert_eq!(reg3.blocks.get("diagmod:ok_tile").unwrap().rgb, [220, 75, 45]);
 
         let _ = fs::remove_dir_all(&tmp_root);
     }

@@ -864,3 +864,100 @@
   }
   .zone-btn.active { border-color: rgba(255,255,255,0.55); background: rgba(255,255,255,0.12); color: #fff; font-weight: 600; }
   .zone-dot { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
+
+  /* Persistent Bottom Fallback-Atlas Warning Bar (Item #13) */
+  .fallback-atlas-bar[hidden],
+  .studio-fallback-notice[hidden],
+  .atlas-diag-box[hidden] { display: none !important; }
+  .fallback-atlas-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 46;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 9px 18px;
+    background: linear-gradient(90deg, rgba(127, 29, 29, 0.96) 0%, rgba(146, 64, 14, 0.96) 55%, rgba(120, 53, 15, 0.96) 100%);
+    border-top: 1.5px solid rgba(251, 191, 36, 0.78);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(14px);
+    color: #fef3c7;
+    font-size: 12px;
+  }
+  .fallback-atlas-bar-left {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; flex: 1;
+  }
+  .fallback-atlas-badge {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+    background: rgba(251, 191, 36, 0.24); border: 1px solid rgba(253, 224, 71, 0.65);
+    color: #fef08a; font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
+    flex-shrink: 0;
+  }
+  .fallback-atlas-msg {
+    font-weight: 700; color: #fffbeb; font-size: 12.5px; white-space: nowrap;
+  }
+  .fallback-atlas-sub {
+    color: rgba(254, 243, 199, 0.86); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .fallback-atlas-bar-actions {
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  }
+  .fallback-bar-btn {
+    cursor: pointer; padding: 5px 12px; border-radius: 8px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid rgba(254, 243, 199, 0.36); background: rgba(15, 23, 42, 0.48); color: #fef3c7;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  }
+  .fallback-bar-btn:hover:not(:disabled) {
+    background: rgba(15, 23, 42, 0.72); border-color: rgba(253, 224, 71, 0.8);
+  }
+  .fallback-bar-btn.primary {
+    background: linear-gradient(135deg, #f59e0b, #ea580c); border-color: rgba(254, 240, 138, 0.85); color: #fff;
+    box-shadow: 0 4px 14px rgba(234, 88, 12, 0.36);
+  }
+  .fallback-bar-btn.primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+  .fallback-bar-btn.ghost {
+    background: transparent; border-color: rgba(254, 243, 199, 0.24); color: #fde68a;
+  }
+  .fallback-bar-btn:disabled { opacity: 0.55; cursor: wait; }
+  body.has-fallback-atlas-bar .toast { bottom: 62px; }
+  body.has-fallback-atlas-bar .fp-hud { bottom: 108px; }
+
+  /* Offline Render Studio Panel Synchronized Fallback Notice */
+  .studio-fallback-notice {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 9px 12px; border-radius: 10px;
+    background: linear-gradient(90deg, rgba(153, 27, 27, 0.32), rgba(180, 83, 9, 0.28));
+    border: 1px solid rgba(251, 191, 36, 0.62);
+    color: #fef3c7; font-size: 11.5px;
+  }
+  .studio-fallback-notice-text {
+    display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; line-height: 1.45;
+  }
+  .studio-fallback-notice-text strong { color: #fef08a; font-size: 12px; }
+  .studio-fallback-notice-text span { color: rgba(254, 243, 199, 0.86); font-size: 11px; }
+  .studio-fallback-notice-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .mini-btn.warn-primary {
+    background: rgba(245, 158, 11, 0.28); border-color: rgba(251, 191, 36, 0.72); color: #fffbeb; font-weight: 600;
+  }
+  .mini-btn.warn-primary:hover { background: rgba(245, 158, 11, 0.44); }
+
+  /* Atlas Diagnostics Summary Box in Client JAR Modal */
+  .atlas-diag-box {
+    display: flex; flex-direction: column; gap: 6px; padding: 9px 11px; border-radius: 10px;
+    background: rgba(15, 23, 42, 0.62); border: 1px solid rgba(148, 163, 184, 0.22);
+    font-size: 11px; color: #cbd5e1;
+  }
+  .atlas-diag-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-weight: 600; color: #e2e8f0;
+  }
+  .atlas-diag-mode {
+    font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 999px;
+    background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.45); color: #fde68a;
+  }
+  .atlas-diag-mode.vanilla {
+    background: rgba(52, 211, 153, 0.16); border-color: rgba(52, 211, 153, 0.45); color: #a7f3d0;
+  }
+  .atlas-diag-summary { font-family: var(--mono); font-size: 10.5px; color: #94a3b8; line-height: 1.5; }
+  .atlas-diag-samples {
+    font-family: var(--mono); font-size: 10px; color: #fca5a5; line-height: 1.45;
+    max-height: 76px; overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+  }

@@ -1167,25 +1167,22 @@ pub fn run_perception_audit(world: &mut World, args: &Value) -> Result<Value, St
             fallbacks_applied.push("force_scale_anchor".into());
         }
         if occlusion_ratio < 0.15 {
-            // Place a lightweight prospect-refuge foreground framing tree + low stone screen wall without blocking center eye sightline!
-            let set_b = |w_mut: &mut World, x: i32, y: i32, z: i32, s: &str| {
-                let (c, _) = w_mut.palette.normalize_spec(s);
-                let id = w_mut.palette.get_or_insert(&c);
-                w_mut.set_id(x, y, z, id);
-            };
-            let fx = ax0 + 2;
-            let fz = az1 + 3;
-            set_b(world, fx, ay0, fz, "moss_block");
-            set_b(world, fx, ay0 + 1, fz, "oak_fence");
-            set_b(world, fx, ay0 + 2, fz, "oak_fence");
-            for dz in -1i32..=1 {
-                for dx in -1i32..=1 {
-                    if dx.abs() + dz.abs() <= 1 {
-                        set_b(world, fx + dx, ay0 + 3, fz + dz, "azalea_leaves[persistent=true]");
-                    }
-                }
-            }
-            set_b(world, fx, ay0 + 4, fz, "flowering_azalea_leaves[persistent=true]");
+            // Place a compact sculpted botanical courtyard framing tree without blocking center eye sightline!
+            let fx = ax0 + 1;
+            let fz = az1 + 4;
+            let _ = crate::botanical::build_custom_tree_with_report(
+                world,
+                &json!({
+                    "x": fx,
+                    "y": ay0 + 1,
+                    "z": fz,
+                    "species": "cherry",
+                    "h": 6,
+                    "lean": 0.14,
+                    "leaf_litter": false,
+                    "seed": ((fx.wrapping_mul(31)) ^ fz) as u32
+                }),
+            );
             fallbacks_applied.push("add_prospect_refuge_foreground".into());
         }
     }
@@ -1914,21 +1911,26 @@ pub fn run_morphogen_spec(world: &mut World, args: &Value) -> Value {
     }
     put_spec(world, door_x, floor_y + 2, z1 + 1, "lantern[hanging=true]");
 
-    // Foreground Prospect-Refuge Semi-Occlusion (offset specimen trees + low flanking garden screen walls — eye sightline 100% open!)
+    // Foreground Prospect-Refuge Semi-Occlusion (compact sculpted botanical framing trees — eye sightline 100% open!)
     if spec.occlusion_target >= 0.15 {
-        for &(tx, tz) in &[(x0 + 1, z1 + 4), (x1 - 1, z1 + 4)] {
+        for (idx, &(tx, tz)) in [(x0 - 1, z1 + 4), (x1 + 1, z1 + 4)].iter().enumerate() {
             put_spec(world, tx, floor_y, tz, "moss_block");
-            put_spec(world, tx, floor_y + 1, tz, "oak_fence");
-            put_spec(world, tx, floor_y + 2, tz, "oak_fence");
-            for dz in -1i32..=1 {
-                for dx in -1i32..=1 {
-                    if dx.abs() + dz.abs() <= 1 {
-                        put_spec(world, tx + dx, floor_y + 3, tz + dz, "azalea_leaves[persistent=true]");
-                    }
-                }
-            }
-            put_spec(world, tx, floor_y + 4, tz, "flowering_azalea_leaves[persistent=true]");
-            blocks_placed += 9;
+            let rep = crate::botanical::build_custom_tree_with_report(
+                world,
+                &json!({
+                    "x": tx,
+                    "y": floor_y + 1,
+                    "z": tz,
+                    "species": if idx == 0 { "cherry" } else { "oak" },
+                    "h": 6,
+                    "lean": 0.14,
+                    "leaf_litter": false,
+                    "seed": ((tx.wrapping_mul(73)) ^ (tz.wrapping_mul(19))) as u32
+                }),
+            );
+            blocks_placed += rep["wood_blocks"].as_u64().unwrap_or(0) as usize
+                + rep["leaf_blocks"].as_u64().unwrap_or(0) as usize
+                + 1;
         }
     }
 

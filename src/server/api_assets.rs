@@ -19,6 +19,8 @@ pub(super) struct WorldQuery {
     pub(super) label: Option<String>,
     pub(super) size: Option<u32>,
     pub(super) profile: Option<String>,
+    pub(super) domains: Option<String>,
+    pub(super) exclude: Option<String>,
     #[serde(rename = "sessionId")]
     pub(super) session_id: Option<String>,
 }
@@ -207,6 +209,8 @@ pub(super) async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<Wo
         atlas_version,
         atlas_grid_cols,
         atlas_is_fallback,
+        atlas_mode,
+        atlas_diagnostics,
         atlas_source,
         client_jars_dir,
         active_rp_name,
@@ -218,11 +222,14 @@ pub(super) async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<Wo
             m.atlas_version,
             m.grid_cols,
             m.atlas_is_fallback,
+            m.atlas_mode(),
+            m.atlas_diagnostics(),
             m.atlas_source.clone(),
             m.client_jars_dir.to_string_lossy().to_string(),
             m.active_resource_pack.as_ref().map(|rp| rp.info.name.clone()),
         )
     };
+    let is_fallback_effective = atlas_mode == "procedural_fallback";
     let mut v = serde_json::to_value(info).unwrap();
     v["world_id"] = json!(wf.id);
     v["display_entities"] = serde_json::to_value(display_entities).unwrap();
@@ -232,12 +239,16 @@ pub(super) async fn api_info(State(st): State<Arc<AppState>>, Query(q): Query<Wo
         "atlas_version": atlas_version,
         "atlas_grid_cols": atlas_grid_cols,
     });
+    v["atlas_mode"] = json!(atlas_mode);
+    v["atlas_diagnostics"] = serde_json::to_value(&atlas_diagnostics).unwrap();
     v["atlas"] = json!({
-        "is_fallback": atlas_is_fallback && active_rp_name.is_none(),
+        "atlas_mode": atlas_mode,
+        "is_fallback": is_fallback_effective,
         "base_is_fallback": atlas_is_fallback,
         "source": atlas_source,
         "client_jars_dir": client_jars_dir,
         "active_resource_pack": active_rp_name,
+        "diagnostics": atlas_diagnostics,
     });
     v["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap();
     v["tcp_weak_port"] = json!(st.tcp_port);
@@ -1268,6 +1279,29 @@ mod tests {
         assert!(info_resp.starts_with("HTTP/1.1 200"), "GET /api/info failed: {}", info_resp);
         assert!(info_resp.contains("\"audit\""), "GET /api/info must expose audit stats");
         assert!(info_resp.contains("\"atlas\""), "GET /api/info must expose atlas stats");
+        assert!(
+            info_resp.contains("\"atlas_mode\":\"vanilla_jar\"")
+                || info_resp.contains("\"atlas_mode\":\"procedural_fallback\""),
+            "GET /api/info must expose explicit atlas_mode: {}",
+            info_resp
+        );
+        assert!(
+            info_resp.contains("\"atlas_diagnostics\""),
+            "GET /api/info must expose structured atlas_diagnostics"
+        );
+
+        let index_resp = send_test_http(
+            addr,
+            &format!("GET / HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", addr),
+        )
+        .await;
+        assert!(index_resp.starts_with("HTTP/1.1 200"), "GET / failed");
+        assert!(index_resp.contains("fallbackAtlasFooterBar"));
+        assert!(index_resp.contains("未安装版本 jar，贴图存在问题"));
+        assert!(index_resp.contains("data-action=\"importClientJar\""));
+        assert!(index_resp.contains("data-action=\"rescanClientJar\""));
+        assert!(index_resp.contains("studioFallbackNotice"));
+        assert!(!index_resp.to_ascii_lowercase().contains("onclick="), "index.html must contain zero inline onclick");
 
         let js_ok = send_test_http(
             addr,
@@ -1276,6 +1310,7 @@ mod tests {
         .await;
         assert!(js_ok.starts_with("HTTP/1.1 200"), "GET /js/ui_bindings.js failed: {}", js_ok);
         assert!(js_ok.contains("bindDeclarativeEvents"));
+        assert!(js_ok.contains("data-action"));
 
         let js_bad = send_test_http(
             addr,

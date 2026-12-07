@@ -610,10 +610,44 @@ fn next_cell16_t(o: f32, d: f32, cell: i32) -> f32 {
 
 pub use crate::gpu::CameraView;
 
+/// Render output paired with the exact backend used (`"gpu_wgpu"` or `"cpu_fallback"`).
+pub struct RenderOutput {
+    pub bytes: Vec<u8>,
+    pub renderer: &'static str,
+}
+
 /// Multi-threaded 3D DDA Renderer: automatically offloads to Hardware GPU (`wgpu` DX12/Vulkan/Metal) when detected,
 /// transparently falling back to 2-Level Empty-Skipping CPU Rayon DDA on headless/CPU-only systems!
 pub fn render_camera_png(world: &World, view: &CameraView<'_>) -> Vec<u8> {
     render_camera_png_ex(world, view, &crate::gpu::RenderSettings::standard(), None)
+}
+
+/// Extended camera renderer returning PNG bytes AND explicit renderer tag (`"gpu_wgpu"` | `"cpu_fallback"`).
+pub fn render_camera_png_with_meta(
+    world: &World,
+    view: &CameraView<'_>,
+    settings: &crate::gpu::RenderSettings,
+    on_progress: Option<&mut dyn FnMut(f32)>,
+) -> RenderOutput {
+    let w = view.width.clamp(160, 3840);
+    let h = view.height.clamp(120, 2160);
+    let max_dist = view.max_dist.clamp(64.0, 16000.0);
+    let eff_view = CameraView { width: w, height: h, max_dist, ..*view };
+    let rgba_out = render_camera_rgba_with_meta(world, &eff_view, settings, on_progress);
+    let img: ImageBuffer<Rgba<u8>, Vec<u8>> =
+        ImageBuffer::from_raw(w, h, rgba_out.bytes).expect("RGBA buffer size mismatch");
+    let mut out = Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).expect("PNG encode failed");
+    let png = out.into_inner();
+    let bytes = if world.display_entities.is_empty() {
+        png
+    } else {
+        composite_display_entities_overlay(png, world, &eff_view)
+    };
+    RenderOutput {
+        bytes,
+        renderer: rgba_out.renderer,
+    }
 }
 
 /// Extended camera renderer returning PNG bytes (supports up to 4K `3840x2160` + Pro Cinematic Studio effects!).
@@ -623,21 +657,7 @@ pub fn render_camera_png_ex(
     settings: &crate::gpu::RenderSettings,
     on_progress: Option<&mut dyn FnMut(f32)>,
 ) -> Vec<u8> {
-    let w = view.width.clamp(160, 3840);
-    let h = view.height.clamp(120, 2160);
-    let max_dist = view.max_dist.clamp(64.0, 16000.0);
-    let eff_view = CameraView { width: w, height: h, max_dist, ..*view };
-    let rgba = render_camera_rgba_ex(world, &eff_view, settings, on_progress);
-    let img: ImageBuffer<Rgba<u8>, Vec<u8>> =
-        ImageBuffer::from_raw(w, h, rgba).expect("RGBA buffer size mismatch");
-    let mut out = Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png).expect("PNG encode failed");
-    let png = out.into_inner();
-    if world.display_entities.is_empty() {
-        png
-    } else {
-        composite_display_entities_overlay(png, world, &eff_view)
-    }
+    render_camera_png_with_meta(world, view, settings, on_progress).bytes
 }
 
 /// Extended camera renderer returning tightly-packed RGBA8 bytes (zero PNG roundtrip overhead for 60fps MP4 piping!).
@@ -647,13 +667,26 @@ pub fn render_camera_rgba_ex(
     settings: &crate::gpu::RenderSettings,
     on_progress: Option<&mut dyn FnMut(f32)>,
 ) -> Vec<u8> {
+    render_camera_rgba_with_meta(world, view, settings, on_progress).bytes
+}
+
+/// Extended camera renderer returning tightly-packed RGBA8 bytes AND exact renderer backend (`"gpu_wgpu"` | `"cpu_fallback"`).
+pub fn render_camera_rgba_with_meta(
+    world: &World,
+    view: &CameraView<'_>,
+    settings: &crate::gpu::RenderSettings,
+    on_progress: Option<&mut dyn FnMut(f32)>,
+) -> RenderOutput {
     let w = view.width.clamp(160, 3840);
     let h = view.height.clamp(120, 2160);
     let max_dist = view.max_dist.clamp(64.0, 16000.0);
     let eff_view = CameraView { width: w, height: h, max_dist, ..*view };
     let CameraView { cam, look_at, fov_deg, time_of_day, clip_y, .. } = eff_view;
     if let Some(gpu_rgba) = crate::gpu::gpu_render_camera_rgba_ex(world, &eff_view, settings, on_progress) {
-        return gpu_rgba;
+        return RenderOutput {
+            bytes: gpu_rgba,
+            renderer: "gpu_wgpu",
+        };
     }
     let time_mode: u8 = match time_of_day.to_lowercase().as_str() {
         "sunset" | "dusk" | "golden" | "golden_hour" => 1,
@@ -1190,7 +1223,10 @@ pub fn render_camera_rgba_ex(
             rgba_out.extend_from_slice(&px);
         }
     }
-    rgba_out
+    RenderOutput {
+        bytes: rgba_out,
+        renderer: "cpu_fallback",
+    }
 }
 
 /// One-shot 2x2 Micro-Architecture Turnaround Contact Sheet:
@@ -3196,5 +3232,63 @@ mod preview_tests {
         let decoded = image::load_from_memory(&sheet_png).expect("Valid contact sheet PNG");
         assert!(decoded.width() >= 128 * 4);
         assert!(decoded.height() >= 128 * 2);
+    }
+
+    #[test]
+    fn test_tiled_stitch_parity_and_cpu_fallback_receipt_tag() {
+        // 1. Verify 2D tile stitching into a full frame matches exact expected pixels across arbitrary tile bounds!
+        let (fw, fh) = (10usize, 8usize);
+        let mut expected = vec![0u8; fw * fh * 4];
+        for y in 0..fh {
+            for x in 0..fw {
+                let i = (y * fw + x) * 4;
+                expected[i] = (x * 20) as u8;
+                expected[i + 1] = (y * 30) as u8;
+                expected[i + 2] = ((x + y) * 10) as u8;
+                expected[i + 3] = 255;
+            }
+        }
+        let mut stitched = vec![0u8; fw * fh * 4];
+        for &(tx0, ty0, tw, th) in &[
+            (0usize, 0usize, 4usize, 3usize),
+            (4, 0, 6, 3),
+            (0, 3, 4, 5),
+            (4, 3, 6, 5),
+        ] {
+            let mut tile = vec![0u8; tw * th * 4];
+            for ly in 0..th {
+                for lx in 0..tw {
+                    let src = ((ty0 + ly) * fw + (tx0 + lx)) * 4;
+                    let dst = (ly * tw + lx) * 4;
+                    tile[dst..dst + 4].copy_from_slice(&expected[src..src + 4]);
+                }
+            }
+            crate::gpu::stitch_rgba_tile(&mut stitched, fw, &tile, tx0, ty0, tw, th);
+        }
+        assert_eq!(stitched, expected, "2D tiled stitching must be bit-exact!");
+
+        // 2. Without GPU init, render_camera_png_with_meta smoothly falls back to CPU and reports "cpu_fallback"
+        let assets = Path::new("assets");
+        if !assets.join("atlas_meta.json").is_file() {
+            return;
+        }
+        let mut w = World::new(assets);
+        let sb = w.palette.get_or_insert("stone_bricks");
+        w.set_id(0, 64, 0, sb);
+        let out = render_camera_png_with_meta(
+            &w,
+            &CameraView::new([4.0, 67.0, 4.0], [0.5, 64.5, 0.5], 50.0, [160, 120], 64.0, "day", None),
+            &crate::gpu::RenderSettings::standard(),
+            None,
+        );
+        assert!(out.bytes.starts_with(&[137, 80, 78, 71]), "Expected valid PNG output");
+        assert!(
+            out.renderer == "cpu_fallback" || out.renderer == "gpu_wgpu",
+            "Unexpected renderer tag: {}",
+            out.renderer
+        );
+        if !crate::gpu::gpu_status().enabled {
+            assert_eq!(out.renderer, "cpu_fallback");
+        }
     }
 }

@@ -134,7 +134,7 @@ def write_bundle_zip(bundle_dir: str, rel_root: str, zip_path: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix Windows x64 Release")
-    parser.add_argument("--version", default="1.3.1")
+    parser.add_argument("--version", default="1.4.0")
     parser.add_argument("--skip-smoke", action="store_true", help="Skip E2E smoke test (not recommended for releases)")
     args = parser.parse_args()
 

@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -21,7 +22,7 @@ pub struct RawFace {
     pub cullface: Option<u8>, // 0..5 if specified
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct RawElemRot {
     pub origin: [f32; 3], // Block units (MC / 16.0)
     pub axis: u8,         // 0=x, 1=y, 2=z
@@ -42,7 +43,7 @@ pub struct RawModel {
     pub elements: Vec<RawElement>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct CompiledFace {
     pub tile: u16,
     pub uv: [f32; 4], // [u0, v0, u1, v1] in 0..1
@@ -51,7 +52,7 @@ pub struct CompiledFace {
     pub cullface: u8, // 0..5 or 255 = none
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompiledElement {
     pub from: [f32; 3],
     pub to: [f32; 3],
@@ -59,14 +60,14 @@ pub struct CompiledElement {
     pub faces: [Option<CompiledFace>; 6],
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompiledModel {
     pub elements: Vec<CompiledElement>,
     /// True ONLY when this model is a single unrotated full [0,1]^3 cube with uniform side tiles and full 0..1 UVs.
     pub is_uniform_full_cube: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct ModelRefTransform {
     pub model_idx: usize,
     pub rot_x: u16, // 0 | 90 | 180 | 270 (MC blockstate clockwise degrees around +X)
@@ -74,7 +75,7 @@ pub struct ModelRefTransform {
     pub uvlock: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum WhenExpr {
     Always,
     And(Vec<WhenExpr>),
@@ -83,7 +84,7 @@ pub enum WhenExpr {
     Match(Vec<(String, Vec<String>)>),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum BlockstateRule {
     /// Each entry is `(parsed_key_pairs, transform)`.
     Variants(Vec<(Vec<(String, String)>, ModelRefTransform)>),
@@ -91,7 +92,7 @@ pub enum BlockstateRule {
     Multipart(Vec<(WhenExpr, ModelRefTransform)>),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModBlockModelDef {
     pub models: Vec<CompiledModel>,
     pub rule: BlockstateRule,

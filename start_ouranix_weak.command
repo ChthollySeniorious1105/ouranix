@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 PORT=7860
 TCP_PORT=7861
 echo "=============================================================="
-echo "  Ouranix v1.3.1 Weak-Model Alive-Silhouette Edition (macOS Universal)"
+echo "  Ouranix v1.4.0 Weak-Model Alive-Silhouette Edition (macOS Universal)"
 echo "  Ouranix Studio 3D Viewport  : http://127.0.0.1:${PORT}/"
 echo "  Pure-TCP Weak (推荐)  : tcp://127.0.0.1:${TCP_PORT} (ouranix_tcp.py / ./ouranix tcp)"
 echo "  Default MCP (13-Tool) : http://127.0.0.1:${PORT}/mcp"

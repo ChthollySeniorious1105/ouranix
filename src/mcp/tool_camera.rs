@@ -1048,7 +1048,7 @@ pub(super) async fn handle_capture_camera(
                 crate::gpu::RenderSettings::standard()
             };
             render_cfg.transparent_bg = is_transparent_req;
-            let (cam, look_at, used_max_dist, occ_bounds, final_png, diff_metrics_opt) = {
+            let (cam, look_at, used_max_dist, occ_bounds, final_png, diff_metrics_opt, used_renderer) = {
                 let w = wf.world.read();
                 let bounds_opt = w.info().bounds;
                 let occ_b = parse_user_bounds().or_else(|| w.occupied_bounds());
@@ -1146,23 +1146,28 @@ pub(super) async fn handle_capture_camera(
                     None
                 };
                 let cam_view = crate::raycast::CameraView::new(c, l, eff_fov, [width, height], max_dist, &eff_tod_owned, clip_y);
-                let png = if let Some(at_sec) = anim_time_opt {
+                let (png, used_renderer) = if let Some(at_sec) = anim_time_opt {
                     let mut snap = w.clone_for_studio(false);
                     let mut pkeys = std::collections::HashMap::new();
                     crate::anim_tex::apply_anim_frame_for_render(&mut snap.palette, at_sec, &mut pkeys);
-                    let out = if is_cinematic_req || is_vanilla_req || is_transparent_req {
-                        crate::raycast::render_camera_png_ex(&snap, &cam_view, &render_cfg, None)
+                    let eff_cfg = if is_cinematic_req || is_vanilla_req || is_transparent_req {
+                        render_cfg.clone()
                     } else {
-                        render_camera_png(&snap, &cam_view)
+                        crate::gpu::RenderSettings::standard()
                     };
+                    let out = crate::raycast::render_camera_png_with_meta(&snap, &cam_view, &eff_cfg, None);
                     if !pkeys.is_empty() {
                         crate::anim_tex::restore_gpu_atlas_base_frames();
                     }
-                    out
-                } else if is_cinematic_req || is_vanilla_req || is_transparent_req {
-                    crate::raycast::render_camera_png_ex(&w, &cam_view, &render_cfg, None)
+                    (out.bytes, out.renderer)
                 } else {
-                    render_camera_png(&w, &cam_view)
+                    let eff_cfg = if is_cinematic_req || is_vanilla_req || is_transparent_req {
+                        render_cfg.clone()
+                    } else {
+                        crate::gpu::RenderSettings::standard()
+                    };
+                    let out = crate::raycast::render_camera_png_with_meta(&w, &cam_view, &eff_cfg, None);
+                    (out.bytes, out.renderer)
                 };
                 let (out_png, dm_opt) = if let Some(ref cmp_p) = compare_image {
                     let hud_png = crate::vision::apply_camera_overlays_png(
@@ -1191,7 +1196,7 @@ pub(super) async fn handle_capture_camera(
                 } else {
                     (png, None)
                 };
-                (c, l, max_dist, occ_b, out_png, dm_opt)
+                (c, l, max_dist, occ_b, out_png, dm_opt, used_renderer)
             };
 
             let cap_dir = state.exports_dir.join("captures");
@@ -1205,6 +1210,7 @@ pub(super) async fn handle_capture_camera(
             let mut resp_meta = json!({
                 "world_id": wf.id,
                 "saved_path": fpath.to_string_lossy(),
+                "renderer": used_renderer,
                 "cam": cam,
                 "look_at": look_at,
                 "projection": if is_ortho_req { "ortho" } else { "perspective" },

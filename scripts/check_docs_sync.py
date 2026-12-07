@@ -170,7 +170,7 @@ def check_security_doc_code_alignment(errors: list[str]) -> None:
                     registered_actions.add(m_key.group(1))
     for dom_rel in ("web/index.html", "web/js/studio.js", "web/manual.html", "web/js/manual.js"):
         dtxt = (ROOT / dom_rel).read_text(encoding="utf-8")
-        used = set(re.findall(r'data-(?:click|change|input|enter)="([A-Za-z_$][\w$]*)"', dtxt))
+        used = set(re.findall(r'data-(?:action|click|change|input|enter)="([A-Za-z_$][\w$]*)"', dtxt))
         missing_reg = sorted(a for a in used if a not in registered_actions)
         if missing_reg:
             errors.append(f"{dom_rel} invokes unregistered UI action(s) missing from OuranixUI allowlist: {missing_reg}")
@@ -227,7 +227,7 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
     """Enforce zero Mojang copyrighted textures (`assets/atlas.png`) tracked in Git or bundled in packagers."""
     try:
         res = subprocess.run(
-            ["git", "-C", str(ROOT), "ls-files", "assets/atlas.png", "assets/.atlas_jar_stamp", "client_jars"],
+            ["git", "-C", str(ROOT), "ls-files", "assets/atlas.png", "assets/.atlas_jar_stamp", "assets/.atlas_diag.json", "client_jars"],
             capture_output=True,
             text=True,
             check=False,

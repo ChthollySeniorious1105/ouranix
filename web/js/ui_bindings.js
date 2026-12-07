@@ -116,12 +116,13 @@
         if (target) target.click();
       }
 
-      const el = event.target && event.target.closest ? event.target.closest('[data-click]') : null;
+      const el = event.target && event.target.closest ? event.target.closest('[data-action], [data-click]') : null;
       if (!el) return;
       if (el.getAttribute('data-self') === '1' && event.target !== el) return;
       if (el.getAttribute('data-stop') === '1') event.stopPropagation();
-      const fnName = el.getAttribute('data-click');
-      const args = parseArgs(el.getAttribute('data-click-args'), el, event);
+      const fnName = el.getAttribute('data-action') || el.getAttribute('data-click');
+      const rawArgs = el.getAttribute('data-action-args') || el.getAttribute('data-click-args');
+      const args = parseArgs(rawArgs, el, event);
       invokeAction(fnName, args);
     }, true);
 

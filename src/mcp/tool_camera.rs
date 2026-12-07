@@ -812,6 +812,34 @@ pub(super) async fn handle_capture_camera(
                 return Ok(json!({ "content": content }));
             }
 
+            // 1E-d. In-Game Camera Path Exporter (`preset='export_camera_path'` -> ReplayMod / CineDirector / Vanilla .mcfunction / ZIP bundle!)
+            if matches!(
+                preset.to_ascii_lowercase().as_str(),
+                "export_camera_path" | "camera_path" | "export_path"
+            ) {
+                let kfs: Vec<crate::studio_render::StudioKeyframe> = args
+                    .get("keyframes")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_default();
+                let cp_req = crate::studio_render::CameraPathExportRequest {
+                    keyframes: kfs,
+                    duration_sec: args.get("duration_sec").and_then(|v| v.as_f64()).unwrap_or(12.0) as f32,
+                    fps: args.get("fps").and_then(|v| v.as_u64()).unwrap_or(30) as u32,
+                    format: args.get("format").and_then(|v| v.as_str()).unwrap_or("all").to_string(),
+                    fov_deg: args.get("fov").and_then(|v| v.as_f64()).map(|v| v as f32),
+                    name: args.get("label").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                };
+                let res = {
+                    let w = wf.world.read();
+                    crate::studio_render::export_camera_path(&cp_req, Some(&w), &state.exports_dir)?
+                };
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "world_id": wf.id,
+                    "camera_path": res
+                })));
+            }
+
             // 1F. Pro Cinematic Render Studio (`studio_poster` 4K PNG | `studio_orbit` 60fps MP4 | `studio_timelapse` 60fps Build-Growth MP4 | `studio_keyframe` Catmull-Rom Spline MP4!)
             if matches!(
                 preset.to_ascii_lowercase().as_str(),
@@ -889,6 +917,7 @@ pub(super) async fn handle_capture_camera(
                     bgm_volume: args.get("bgm_volume").and_then(|v| v.as_f64()).unwrap_or(0.72) as f32,
                     watermark: args.get("watermark").and_then(|v| v.as_bool()).unwrap_or(false),
                     watermark_text: args.get("watermark_text").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    letterbox: args.get("letterbox").and_then(|v| v.as_bool()).unwrap_or(false),
                     keyframes: kfs,
                     timelapse_strategy: args
                         .get("timelapse_strategy")

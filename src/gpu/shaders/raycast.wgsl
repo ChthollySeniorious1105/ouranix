@@ -1103,6 +1103,36 @@ fn eval_sky_rig(mode: i32, sun_y: f32) -> SkyLightRig {
     return day_r;
 }
 
+fn sky_hash21(p: vec2<f32>) -> f32 {
+    let p2 = fract(p * vec2<f32>(123.34, 456.21));
+    let p3 = p2 + dot(p2, p2 + 45.32);
+    return fract(p3.x * p3.y);
+}
+
+fn sky_vnoise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = sky_hash21(i);
+    let b = sky_hash21(i + vec2<f32>(1.0, 0.0));
+    let c = sky_hash21(i + vec2<f32>(0.0, 1.0));
+    let d = sky_hash21(i + vec2<f32>(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+fn sky_fbm4(p_in: vec2<f32>) -> f32 {
+    var p = p_in;
+    var acc = 0.0;
+    var amp = 0.52;
+    let rot = mat2x2<f32>(0.80, -0.60, 0.60, 0.80);
+    for (var k = 0u; k < 4u; k = k + 1u) {
+        acc = acc + amp * sky_vnoise(p);
+        p = rot * p * 2.04 + vec2<f32>(7.1, 13.7);
+        amp = amp * 0.48;
+    }
+    return acc;
+}
+
 fn cinematic_sky_lin(rd: vec3<f32>, sun: vec3<f32>, rig: SkyLightRig, mode: i32) -> vec3<f32> {
     let dy = max(rd.y, 0.0);
     let grad = pow(dy, 0.52);
@@ -1110,23 +1140,47 @@ fn cinematic_sky_lin(rd: vec3<f32>, sun: vec3<f32>, rig: SkyLightRig, mode: i32)
     // Warm horizon atmospheric scatter band near the sun azimuth
     let sd = max(dot(rd, sun), 0.0);
     let h_band = exp(-abs(rd.y) * 5.2);
-    col = col + rig.beam_col * (pow(sd, 6.0) * 0.32 * h_band);
+    col = col + rig.beam_col * (pow(sd, 6.0) * 0.34 * h_band);
     // Mie sun aureole + crisp solar disc
-    col = col + rig.sun_col * (pow(sd, 48.0) * 0.55);
+    col = col + rig.sun_col * (pow(sd, 48.0) * 0.58);
     if (sd > 0.9965) {
         let disc = smoothstep(0.9965, 0.9994, sd);
         col = col + rig.sun_col * (disc * 4.2);
     }
-    // Subtle high-altitude procedural clouds (non-intrusive architectural sky backdrop)
-    if (rd.y > 0.04) {
-        let cu = rd.xz / (rd.y + 0.14) * 1.45 + vec2<f32>(U.studio0.z * 0.015, U.studio0.z * 0.008);
-        let cw = sin(cu.x * 1.7 + sin(cu.y * 1.3)) * cos(cu.y * 1.5 - cos(cu.x * 0.9));
-        let cw2 = sin(cu.x * 3.8 - cu.y * 2.4) * 0.5;
-        let cloud = smoothstep(0.32, 0.88, cw * 0.65 + cw2 * 0.35 + 0.18) * smoothstep(0.04, 0.24, rd.y);
-        let cloud_c = mix(rig.horizon * 1.12, rig.sun_col * 1.15, pow(sd, 3.0) * 0.6 + 0.15);
-        col = mix(col, cloud_c, cloud * 0.30);
+    // 2-Layer Domain-Warped fBM Volumetric-Style Clouds (Cumulus Deck + High Cirrus Wisps)
+    var cloud_cover = 0.0;
+    if (rd.y > 0.025) {
+        let drift = vec2<f32>(U.studio0.z * 0.014, U.studio0.z * 0.007);
+        let horiz_fade = smoothstep(0.025, 0.22, rd.y);
+        let is_night = (mode == 3) || (mode == 4 && sun.y < -0.08);
+        let night_atten = select(1.0, 0.42, is_night);
+
+        // Layer 1: Sculpted cumulus cloud deck with directional sun silver-lining & under-lit sunset bellies
+        let cu = rd.xz / (rd.y + 0.16) * 0.82 + drift;
+        let warp = vec2<f32>(sky_fbm4(cu * 0.65 + vec2<f32>(3.1, 1.7)), sky_fbm4(cu * 0.65 + vec2<f32>(8.4, 5.2)));
+        let dens = sky_fbm4(cu + (warp - vec2<f32>(0.5)) * 0.85);
+        let sun_step = sun.xz / max(abs(sun.y) + 0.35, 0.35) * 0.14;
+        let dens_sun = sky_fbm4(cu + sun_step + (warp - vec2<f32>(0.5)) * 0.85);
+        let cum_mask = smoothstep(0.47, 0.78, dens) * horiz_fade;
+        let lit_edge = clamp((dens - dens_sun) * 3.4 + 0.52, 0.0, 1.0);
+        let silver_lining = pow(sd, 5.0) * (1.0 - cum_mask * 0.45) * 0.85;
+        let cloud_dark = mix(rig.zenith * 0.78, rig.horizon * 0.96, 0.55);
+        let cloud_lit = mix(rig.horizon * 1.18, rig.sun_col * 1.28, 0.48 + pow(sd, 2.5) * 0.45);
+        let cum_col = mix(cloud_dark, cloud_lit, lit_edge) + rig.beam_col * silver_lining;
+        let cum_alpha = cum_mask * 0.62 * night_atten;
+        col = mix(col, cum_col, cum_alpha);
+        cloud_cover = cum_alpha;
+
+        // Layer 2: High-altitude silky cirrus wisps catching warm dusk/dawn glow
+        let ci = rd.xz / (rd.y + 0.08) * 1.95 + drift * 1.85;
+        let cirrus_raw = sky_fbm4(vec2<f32>(ci.x * 1.45, ci.y * 0.58) + warp * 0.45);
+        let cirrus_mask = smoothstep(0.56, 0.84, cirrus_raw) * smoothstep(0.05, 0.28, rd.y);
+        let cirrus_col = mix(rig.horizon * 1.15, rig.beam_col * 1.35, 0.40 + pow(sd, 3.0) * 0.55);
+        let cirrus_alpha = cirrus_mask * 0.26 * night_atten;
+        col = mix(col, cirrus_col, cirrus_alpha);
+        cloud_cover = clamp(cloud_cover + cirrus_alpha * 0.6, 0.0, 0.95);
     }
-    // Delicate pinpoint starfield in twilight / night skies (smooth circular stars, zero blocky squares!)
+    // Delicate pinpoint starfield in twilight / night skies (masked softly by clouds, zero blocky squares!)
     if ((mode == 2 || mode == 3 || (mode == 4 && sun.y < 0.02)) && rd.y > 0.06) {
         let sp = rd * 360.0;
         let sc = floor(sp);
@@ -1138,7 +1192,8 @@ fn cinematic_sky_lin(rd: vec3<f32>, sun: vec3<f32>, rig: SkyLightRig, mode: i32)
             let night_w = select(0.55, 1.0, mode == 3 || sun.y < -0.10);
             let twinkle = 0.75 + 0.25 * sin(sh * 900.0 + U.studio0.z * 2.4);
             let star_tint = mix(vec3<f32>(0.82, 0.90, 1.0), vec3<f32>(1.0, 0.93, 0.80), fract(sh * 137.0));
-            col = col + star_tint * (pt * 2.2 * night_w * twinkle);
+            let clear_sky = 1.0 - cloud_cover * 0.85;
+            col = col + star_tint * (pt * 2.2 * night_w * twinkle * clear_sky);
         }
     }
     return col;
@@ -1491,6 +1546,7 @@ fn compute_volumetric_scatter(
         let fog_base_y = U.bmin.y + 8.0;
         let b_center = (U.bmin.xyz + U.bmax.xyz) * 0.5;
         let b_half = max((U.bmax.xyz - U.bmin.xyz) * 0.5, vec3<f32>(4.0));
+        let aerial_tint = mix(rig.mist_col, rig.horizon, 0.32);
 
         for (var i = 0u; i < steps; i = i + 1u) {
             let t = t_start + (f32(i) + j) * dt;
@@ -1500,22 +1556,28 @@ fn compute_volumetric_scatter(
             let edge_w = smoothstep(1.0, 0.58, length(rel_n));
             if (edge_w < 0.002) { continue; }
             let h_rel = max(p.y - fog_base_y, 0.0);
-            let h_fall = exp(-h_rel * 0.018);
-            let sigma = (0.0018 + 0.0044 * h_fall) * fog_den * edge_w;
+            // Stratified Height Fog: dense valley/waterline mist + gentle aerial-perspective plane separation
+            let valley_fall = exp(-h_rel * 0.032);
+            let aerial_fall = exp(-h_rel * 0.0085);
+            let depth_sep = smoothstep(14.0, 130.0, t);
+            let sigma = (0.0014 * aerial_fall + 0.0052 * valley_fall + 0.0014 * depth_sep * aerial_fall) * fog_den * edge_w;
             let sv = trace_shadow_trans(p, sun, 96.0);
-            let beam = rig.beam_col * (sv * phase_boost * rig.sun_strength * 0.55);
-            let mist = select(vec3<f32>(0.0), rig.mist_col * (0.24 * rig.sky_ambient), got_hit);
+            let beam = rig.beam_col * (sv * phase_boost * rig.sun_strength * 0.56);
+            let mist_col_step = mix(rig.mist_col, aerial_tint, depth_sep * 0.72);
+            let mist = select(vec3<f32>(0.0), mist_col_step * (0.28 * rig.sky_ambient + 0.08 * depth_sep), got_hit);
             scatter = scatter + trans * sigma * dt * (beam + mist);
             if (got_hit) {
-                trans = trans * exp(-sigma * dt * 0.85);
+                trans = trans * exp(-sigma * dt * 0.88);
             }
         }
     }
 
-    // Subtle volumetric lantern / campfire bloom halo for visible emissive lights!
+    // Volumetric lantern / backlit-window atmospheric halos (with wider nocturnal mist bloom!)
     let n_lights = u32(clamp(U.bmin.w, 0.0, 64.0));
     if (n_lights > 0u) {
-        let halo_scale = 0.062 * rig.light_boost;
+        let night_halo_boost = 1.0 + clamp((rig.light_boost - 1.5) * 0.35, 0.0, 0.65);
+        let halo_scale = 0.068 * rig.light_boost * night_halo_boost;
+        let max_perp2 = select(4.8, 9.6, rig.light_boost > 1.85);
         for (var li = 0u; li < n_lights; li = li + 1u) {
             let lp = U.lights_pos[li];
             let lc = U.lights_col[li];
@@ -1524,8 +1586,10 @@ fn compute_volumetric_scatter(
             if (proj <= 0.5 || proj >= t_end + 0.6) { continue; }
             let perp = to_l - rd * proj;
             let perp2 = dot(perp, perp);
-            if (perp2 > 4.8) { continue; }
-            let glow = exp(-perp2 * 1.45) / (1.0 + 0.0022 * proj * proj);
+            if (perp2 > max_perp2) { continue; }
+            let core_glow = exp(-perp2 * 1.45);
+            let soft_mist = exp(-perp2 * 0.34) * select(0.10, 0.24, rig.light_boost > 1.85);
+            let glow = (core_glow + soft_mist) / (1.0 + 0.0020 * proj * proj);
             scatter = scatter + srgb_to_lin(lc.rgb) * (glow * lc.w * halo_scale);
         }
     }

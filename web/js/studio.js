@@ -1797,6 +1797,41 @@ window.previewStudioKeyframe = (idx) => {
   showToast(`已切换视口至关键帧 #${idx + 1}`, 1500);
 };
 
+window.exportStudioCameraPath = async () => {
+  const fmt = document.getElementById('studioPathFmtSel')?.value || 'all';
+  const durationSec = Number(document.getElementById('studioDurSel')?.value || 12);
+  const fps = Number(document.getElementById('studioFpsSel')?.value || 30);
+  const payload = {
+    world_id: viewingWorldId,
+    keyframes: studioKeyframes,
+    duration_sec: durationSec,
+    fps,
+    format: fmt,
+    fov_deg: Number((camera.fov || 48).toFixed(1)),
+  };
+  try {
+    const res = await fetch('/api/studio/export_camera_path', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.ok || !data.export) {
+      throw new Error(data.error || '导出游戏内运镜轨道失败');
+    }
+    const exp = data.export;
+    const a = document.createElement('a');
+    a.href = exp.download_url;
+    a.download = exp.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast(`已导出游戏内运镜轨道：${exp.filename}（${exp.keyframe_count} 关键帧 · ${exp.sampled_points} 采样点）`, 3600);
+  } catch (e) {
+    showToast(`导出轨道失败：${e.message || e}`, 3600);
+  }
+};
+
 window.updateStudioOpticsLbl = () => {
   const dof = Number(document.getElementById('studioDofSlider')?.value || 0);
   const blm = Number(document.getElementById('studioBloomSlider')?.value || 0.42);
@@ -1916,6 +1951,7 @@ window.startStudioRender = async () => {
     bgm_volume: 0.72,
     watermark: !!document.getElementById('studioChkWatermark')?.checked,
     watermark_text: wmTxt || null,
+    letterbox: !!document.getElementById('studioChkLetterbox')?.checked,
     keyframes: studioMode === 'keyframe' ? studioKeyframes : [],
     timelapse_strategy: document.getElementById('studioTlStrategy').value || 'auto',
   };
@@ -6256,6 +6292,7 @@ window.OuranixUI?.registerActions({
   exportSchematicFormat: window.exportSchematicFormat,
   exportSelectedBox: window.exportSelectedBox,
   exportShowcaseHtml: window.exportShowcaseHtml,
+  exportStudioCameraPath: window.exportStudioCameraPath,
   exportWorld: window.exportWorld,
   fillImportFromPin: window.fillImportFromPin,
   fillInteriorBoundsFromSelection: window.fillInteriorBoundsFromSelection,

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Ouranix v1.4.0 Zero-Dependency Pure-TCP Client SDK (`ouranix_tcp.py`)
+Ouranix v1.4.1 Zero-Dependency Pure-TCP Client SDK (`ouranix_tcp.py`)
 
 Connects directly to Ouranix's native NDJSON TCP port (default 127.0.0.1:7861) using ONLY Python's
 standard library (`socket`, `json`). Zero MCP protocol overhead, zero third-party packages, real-time

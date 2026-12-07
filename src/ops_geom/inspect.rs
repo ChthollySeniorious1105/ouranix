@@ -906,7 +906,15 @@ pub fn op_inspect_region(
             let rep = crate::morphogen::run_perception_audit(world, args)?;
             Ok((rep, HashSet::new()))
         }
-        _ => Err(format!("Unknown inspect mode '{}'; use palette_stats|blocks|slice_2d|audit_floating|audit_micro|audit_interior|text_audit|audit_macro|audit_enclosure|audit_chinese|audit_perception|material_list", mode)),
+        "audit_night_lighting" | "night_audit" | "audit_lighting" => {
+            let rep = crate::macro_arch::run_night_lighting_audit(world, args);
+            Ok((rep, HashSet::new()))
+        }
+        "audit_composition" | "composition_audit" | "audit_hierarchy" => {
+            let rep = crate::macro_arch::run_composition_audit(world, args);
+            Ok((rep, HashSet::new()))
+        }
+        _ => Err(format!("Unknown inspect mode '{}'; use palette_stats|blocks|slice_2d|audit_floating|audit_micro|audit_interior|text_audit|audit_macro|audit_enclosure|audit_chinese|audit_perception|audit_night_lighting|audit_composition|material_list", mode)),
     }
 }
 

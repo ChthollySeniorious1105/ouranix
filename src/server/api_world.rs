@@ -789,6 +789,37 @@ pub(super) async fn api_studio_job(
     }
 }
 
+pub(super) async fn api_studio_export_camera_path(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(body): Json<Value>,
+) -> Response {
+    let wid: Option<String> = body
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .or_else(|| q.world.clone());
+    let req: crate::studio_render::CameraPathExportRequest = match serde_json::from_value(body) {
+        Ok(r) => r,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": format!("轨道导出参数错误: {}", e) })),
+            )
+                .into_response();
+        }
+    };
+    let wf = st.workflows.get_or_create(wid.as_deref(), None);
+    let res = {
+        let w = wf.world.read();
+        crate::studio_render::export_camera_path(&req, Some(&w), &st.exports_dir)
+    };
+    match res {
+        Ok(exp) => Json(json!({ "ok": true, "world_id": wf.id, "export": exp })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))).into_response(),
+    }
+}
+
 // ============================================================================
 // PRO v0.11.0: GLB 3D MESH EXPORT + SURVIVAL BOM + AUTO-BUILD DATAPACK + 3D SCULPT BRUSH
 // ============================================================================
@@ -1654,6 +1685,10 @@ pub(super) async fn api_download(
                 "text/markdown; charset=utf-8"
             } else if low.ends_with(".csv") {
                 "text/csv; charset=utf-8"
+            } else if low.ends_with(".json") {
+                "application/json; charset=utf-8"
+            } else if low.ends_with(".mcfunction") {
+                "text/plain; charset=utf-8"
             } else {
                 "application/octet-stream"
             };

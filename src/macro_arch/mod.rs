@@ -26,6 +26,7 @@ use crate::world::World;
 use serde_json::Value;
 
 mod audit;
+mod connector;
 mod facade;
 mod massing;
 mod roof;
@@ -33,7 +34,11 @@ mod site;
 #[cfg(test)]
 mod tests;
 
-pub use audit::{analyze_cluster_regularity, detect_flat_blank_wall_panels, run_macro_audit};
+pub use audit::{
+    analyze_cluster_regularity, detect_flat_blank_wall_panels, run_composition_audit,
+    run_macro_audit, run_night_lighting_audit,
+};
+pub use connector::{build_seam_blend, build_site_connector, build_terrain_grade};
 pub use facade::build_cga_facade;
 pub use massing::{build_macro_massing, build_urban_parcel_fabric};
 pub use roof::build_multi_wing_roof;
@@ -124,7 +129,7 @@ pub(super) fn is_foliage_or_decor(base: &str) -> bool {
     base.ends_with("_leaves")
         || base.ends_with("_log")
         || base.ends_with("_wood")
-        || base.contains("grass")
+        || (base.contains("grass") && base != "grass_block")
         || base.contains("fern")
         || base.contains("flower")
         || base.contains("vine")

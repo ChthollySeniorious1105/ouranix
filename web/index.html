@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Ouranix Studio — Ouranix v1.4.0 GPU 渲染与 3D 建筑协同视口</title>
+<title>Ouranix Studio — Ouranix v1.4.1 GPU 渲染与 3D 建筑协同视口</title>
 <link rel="stylesheet" href="/studio.css" />
 </head>
 <body>
@@ -565,8 +565,15 @@
     <div class="studio-kf-box" id="studioKfBox">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
         <span style="font-size:11.5px;color:#c7d2fe;">🎞 <strong>Catmull-Rom 曲线运镜</strong>：在 3D 视口飞到目标机位后点击录制，至少 2 帧即可生成丝滑穿行成片</span>
-        <div style="display:flex;gap:6px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <button class="mini-btn" style="background:rgba(99,102,241,0.32);color:#e0e7ff;border-color:rgba(129,140,248,0.6);" data-click="addStudioKeyframe">+ 记录当前视角</button>
+          <select class="import-sel" id="studioPathFmtSel" style="width:136px;padding:3px 6px;font-size:11px;" title="游戏内实拍运镜轨道格式">
+            <option value="all" selected>全格式轨道 (.zip)</option>
+            <option value="replaymod">ReplayMod (.json)</option>
+            <option value="cinedirector">CineDirector (.json)</option>
+            <option value="mcfunction">原版命令 (.mcfunction)</option>
+          </select>
+          <button class="mini-btn" style="background:rgba(16,185,129,0.24);color:#d1fae5;border-color:rgba(52,211,153,0.52);" data-click="exportStudioCameraPath" title="将当前曲线关键帧或自动环绕轨迹导出至游戏内光影实拍">📤 导出游戏内轨道</button>
           <button class="mini-btn" data-click="clearStudioKeyframes">清空</button>
         </div>
       </div>
@@ -604,6 +611,7 @@
           <option value="day">☀ 晴空正午 (Bright Day)</option>
           <option value="twilight">🌆 暮光蓝调 (Blue Hour)</option>
           <option value="night">🌙 暖灯夜色 (Lantern Night)</option>
+          <option value="day_to_night">🌇→🌙 白昼渐落至星夜 (Day to Night)</option>
           <option value="sweep">🌅 全昼夜太阳光影循环 (Time Sweep)</option>
         </select>
       </div>
@@ -687,6 +695,7 @@
       <label><input type="checkbox" id="studioChkSoftShadow" checked /> ☀ 软阴影</label>
       <label><input type="checkbox" id="studioChkWater" checked /> 🌊 动态水面波纹与倒影</label>
       <label><input type="checkbox" id="studioChkSubtitles" checked /> 📝 延时自动叠阶段字幕</label>
+      <label><input type="checkbox" id="studioChkLetterbox" /> 🎞 2.35:1 宽银幕遮幅</label>
       <label><input type="checkbox" id="studioChkWatermark" /> 🏷 电影角标水印</label>
       <input class="import-sel" id="studioWatermarkTxt" style="width:180px;padding:3px 7px;font-size:11px;" placeholder="自定义英文角标 (留空自动生成)" />
     </div>

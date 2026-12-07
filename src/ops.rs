@@ -913,7 +913,8 @@ pub fn op_set_blocks_with_stats(
 
 /// High-Craft Architectural Structure Builder in Rust!
 pub const VALID_BUILD_STRUCTURE_KINDS: &[&str] = &[
-    "site_grounding", "grounding", "cga_facade", "meso_facade", "multi_wing_roof", "valley_roof",
+    "site_grounding", "grounding", "site_connector", "adaptive_path", "terrain_grade", "slope_grade",
+    "seam_blend", "blend_seams", "cga_facade", "meso_facade", "multi_wing_roof", "valley_roof",
     "east_asian_roof", "feiyan_roof", "cruciform_xieshan", "chinese_column_grid", "timber_column_grid", "zhuwang",
     "macro_massing", "greybox_massing", "urban_parcel_fabric", "parcel_fabric", "morphogen_spec", "morphogen",
     "interior_structure", "auto_interior", "tree", "custom_tree", "botanical_tree",
@@ -958,7 +959,7 @@ fn unknown_kind_error(kind: &str) -> String {
         .map(|s| format!(" Did you mean '{}'?", s))
         .unwrap_or_default();
     format!(
-        "Unknown build_structure kind '{}'.{} Supported primary kinds: hall_box, cyl_tower, plinth, courtyard_wall, colonnade, arch_bridge, staircase, roof_gable, roof_hip, roof_pagoda, roof_dome, roof_spire, parametric_roof, parametric_vault, east_asian_roof, chinese_column_grid, multi_wing_roof, cga_facade, macro_massing, site_grounding, urban_parcel_fabric, morphogen_spec, interior_structure, interior_staircase, roof_truss, tree, garden_rock, waterfall, garden_path, garden_bridge.",
+        "Unknown build_structure kind '{}'.{} Supported primary kinds: hall_box, cyl_tower, plinth, courtyard_wall, colonnade, arch_bridge, staircase, roof_gable, roof_hip, roof_pagoda, roof_dome, roof_spire, parametric_roof, parametric_vault, east_asian_roof, chinese_column_grid, multi_wing_roof, cga_facade, macro_massing, site_grounding, site_connector, terrain_grade, seam_blend, urban_parcel_fabric, morphogen_spec, interior_structure, interior_staircase, roof_truss, tree, garden_rock, waterfall, garden_path, garden_bridge.",
         kind, hint
     )
 }
@@ -985,6 +986,7 @@ pub fn op_build_structure_with_report(
         "mega_spire" | "crown_rotunda" | "gothic_nave" | "gothic_portal_facade"
         | "resonance_plaza" | "palace_wing" | "rhythm_viaduct" | "lace_spire"
         | "macro_massing" | "urban_parcel_fabric" | "multi_wing_roof"
+        | "site_connector" | "adaptive_path" | "terrain_grade" | "slope_grade" | "seam_blend" | "blend_seams"
         | "east_asian_roof" | "feiyan_roof" | "cruciform_xieshan"
         | "chinese_column_grid" | "timber_column_grid" | "zhuwang"
         | "morphogen_spec" | "morphogen"
@@ -1037,6 +1039,9 @@ pub fn op_build_blueprint(world: &mut World, args: &Value) -> Result<HashSet<(i3
 fn execute_structure_inner(world: &mut World, kind: &str, args: &Value) -> Result<Option<Value>, String> {
     match kind {
         "site_grounding" | "grounding" => return Ok(Some(crate::macro_arch::build_site_grounding(world, args))),
+        "site_connector" | "adaptive_path" => return Ok(Some(crate::macro_arch::build_site_connector(world, args))),
+        "terrain_grade" | "slope_grade" => return Ok(Some(crate::macro_arch::build_terrain_grade(world, args))),
+        "seam_blend" | "blend_seams" => return Ok(Some(crate::macro_arch::build_seam_blend(world, args))),
         "cga_facade" | "meso_facade" => return Ok(Some(crate::macro_arch::build_cga_facade(world, args))),
         "multi_wing_roof" | "valley_roof" => return Ok(Some(crate::macro_arch::build_multi_wing_roof(world, args))),
         "east_asian_roof" | "feiyan_roof" | "cruciform_xieshan" => return Ok(Some(crate::enclosure::build_east_asian_roof(world, args))),

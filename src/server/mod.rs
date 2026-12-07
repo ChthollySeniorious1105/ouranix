@@ -305,6 +305,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/studio/capabilities", get(api_studio_capabilities))
         .route("/api/studio/render", post(api_studio_render))
         .route("/api/studio/job/{id}", get(api_studio_job))
+        .route("/api/studio/export_camera_path", post(api_studio_export_camera_path))
         .route(
             "/api/prompt_perturbation",
             get(api_get_prompt_perturbation).post(api_set_prompt_perturbation),

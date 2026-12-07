@@ -92,6 +92,9 @@ pub struct StudioRenderRequest {
     pub watermark: bool,
     #[serde(default)]
     pub watermark_text: Option<String>,
+    /// Optional 2.35:1 Cinema Widescreen Letterbox Matte Bars
+    #[serde(default)]
+    pub letterbox: bool,
     /// Free Catmull-Rom spline camera path keyframes (used when mode == "keyframe", requires >=2 keyframes)
     #[serde(default)]
     pub keyframes: Vec<StudioKeyframe>,
@@ -148,6 +151,7 @@ impl Default for StudioRenderRequest {
             bgm_volume: default_bgm_vol(),
             watermark: false,
             watermark_text: None,
+            letterbox: false,
             keyframes: Vec::new(),
             timelapse_strategy: default_strategy(),
             name: None,
@@ -358,21 +362,27 @@ fn build_render_settings(req: &StudioRenderRequest, default_ssaa: u32, time_sec:
     cfg.weather_intensity = if is_vanilla { 0.0 } else { req.weather_intensity.clamp(0.0, 1.8) };
 
     if let Some(t) = sweep_t {
-        // Smooth continuous golden-hour -> sunset -> twilight -> moonlit night -> dawn -> bright day cycle!
-        let ang = (t * std::f32::consts::TAU) + 0.35;
-        let elev = (ang.cos() * 0.62 + 0.14).clamp(-0.30, 0.82);
-        let az = ang * 0.65 + 0.72;
-        let ch = (1.0 - elev * elev).max(0.05).sqrt();
-        // When sun drops below horizon, softly bring moonlight direction up so shadows & sky stay luminous
-        let dir = if elev >= -0.05 {
-            [ch * az.cos(), elev.max(0.04), ch * az.sin()]
+        let tod_low = req.time_of_day.trim().to_lowercase();
+        let is_day_to_night = matches!(
+            tod_low.as_str(),
+            "day_to_night" | "dusk_transition" | "day2night"
+        );
+        let (elev, az) = if is_day_to_night {
+            // Smooth monotonic progression: Bright Day (+0.62) -> Golden Hour (+0.16) -> Blue Hour (-0.02) -> Starlit Night (-0.24)
+            let tc = t.clamp(0.0, 1.0);
+            let ease = 0.55 * tc + 0.45 * (tc * tc * (3.0 - 2.0 * tc));
+            let el = (0.62 - 0.86 * ease).clamp(-0.26, 0.68);
+            let az_v = 0.65 + ease * 1.45;
+            (el, az_v)
         } else {
-            [-ch * az.cos(), (-elev).max(0.18), -ch * az.sin()]
+            // Smooth continuous golden-hour -> sunset -> twilight -> moonlit night -> dawn -> bright day cycle!
+            let ang = (t * std::f32::consts::TAU) + 0.35;
+            let el = (ang.cos() * 0.62 + 0.14).clamp(-0.30, 0.82);
+            let az_v = ang * 0.65 + 0.72;
+            (el, az_v)
         };
-        // Encode actual solar elevation sign in continuous sky by passing true sun_y if above, or negative?
-        // Wait: shader uses U.sun for shadow direction AND U.sun.y for eval_sky_rig(4, sun.y)!
-        // Keeping sun.y in [-0.22..0.75] naturally transitions day->sunset->twilight->night while staying directional.
-        let _ = dir;
+        let ch = (1.0 - elev * elev).max(0.05).sqrt();
+        // Shader uses U.sun for shadow direction AND U.sun.y for eval_sky_rig(4, sun.y).
         let true_dir = [ch * az.cos(), elev, ch * az.sin()];
         cfg.sun_dir_override = Some(true_dir);
         cfg.continuous_sky = true;
@@ -929,8 +939,41 @@ fn glyph_5x7(ch: char) -> [u8; 7] {
     }
 }
 
+/// Apply 2.35:1 cinema widescreen letterbox matte bars (returns top/bottom bar height in pixels).
+pub fn apply_cinema_letterbox(rgba: &mut [u8], w: u32, h: u32) -> u32 {
+    if w < 160 || h < 90 || rgba.len() < (w as usize) * (h as usize) * 4 {
+        return 0;
+    }
+    let active_h = ((w as f32) / 2.35).round() as u32;
+    if h <= active_h + 4 {
+        return 0;
+    }
+    let bar_h = ((h - active_h) / 2).min(h / 4);
+    if bar_h == 0 {
+        return 0;
+    }
+    let row_bytes = (w as usize) * 4;
+    for y in 0..bar_h {
+        let top_row = (y as usize) * row_bytes;
+        let bot_row = ((h - 1 - y) as usize) * row_bytes;
+        let is_rim = y + 1 == bar_h;
+        let px: [u8; 4] = if is_rim { [28, 34, 48, 255] } else { [4, 6, 10, 255] };
+        for x in 0..(w as usize) {
+            let ti = top_row + x * 4;
+            let bi = bot_row + x * 4;
+            rgba[ti..ti + 4].copy_from_slice(&px);
+            rgba[bi..bi + 4].copy_from_slice(&px);
+        }
+    }
+    bar_h
+}
+
 /// Render a sleek frosted dark-glass Cinema Corner Watermark / Telemetry Pill onto an RGBA8 frame.
 pub fn stamp_cinema_watermark(rgba: &mut [u8], w: u32, h: u32, text: &str) {
+    stamp_cinema_watermark_ex(rgba, w, h, text, 0);
+}
+
+fn stamp_cinema_watermark_ex(rgba: &mut [u8], w: u32, h: u32, text: &str, bottom_pad: i32) {
     let clean: Vec<char> = text
         .chars()
         .map(|c| if c.is_ascii() || c == '·' { c } else { ' ' })
@@ -950,7 +993,7 @@ pub fn stamp_cinema_watermark(rgba: &mut [u8], w: u32, h: u32, text: &str) {
     let pill_h = glyph_h + pad_y * 2;
     let margin = if w >= 2400 { 40 } else if w >= 1100 { 24 } else { 14 };
     let x0 = (w as i32 - pill_w - margin).max(4);
-    let y0 = (h as i32 - pill_h - margin).max(4);
+    let y0 = (h as i32 - pill_h - margin - bottom_pad.max(0)).max(4);
     let x1 = (x0 + pill_w).min(w as i32 - 1);
     let y1 = (y0 + pill_h).min(h as i32 - 1);
     let radius = (pill_h / 2).min(10 * sc);
@@ -1107,7 +1150,15 @@ pub fn execute_studio_render(
         let cam = req.cam.unwrap_or_else(|| {
             orbit_camera_pos(&rig, look_at, 0.72, req.elevation_deg)
         });
-        let settings = build_render_settings(req, 2, 1.35, None);
+        let poster_sweep = if matches!(
+            req.time_of_day.trim().to_lowercase().as_str(),
+            "sweep" | "day_to_night" | "dusk_transition" | "day2night"
+        ) {
+            Some(0.42)
+        } else {
+            None
+        };
+        let settings = build_render_settings(req, 2, 1.35, poster_sweep);
         let filename = format!("{}_{}x{}_{}_{}.png", base_stem, w, h, quality, ts);
         let out_path = exports_dir.join(&filename);
 
@@ -1134,8 +1185,13 @@ pub fn execute_studio_render(
             &settings,
             Some(&mut progress_cb),
         );
+        let lb_pad = if req.letterbox {
+            apply_cinema_letterbox(&mut rgba, w, h) as i32
+        } else {
+            0
+        };
         if req.watermark {
-            stamp_cinema_watermark(&mut rgba, w, h, &watermark_label);
+            stamp_cinema_watermark_ex(&mut rgba, w, h, &watermark_label, lb_pad);
         }
         let img = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(w, h, rgba)
             .ok_or_else(|| "构造海报 RGBA 缓冲失败".to_string())?;
@@ -1190,7 +1246,11 @@ pub fn execute_studio_render(
     let duration_sec = req.duration_sec.unwrap_or(default_dur).clamp(2.0, 30.0);
     let total_frames = ((duration_sec * fps as f32).round() as u32).clamp(24, 1800);
     let default_ssaa = if w <= 1280 { 2 } else { 1 };
-    let is_time_sweep = req.time_of_day.trim().eq_ignore_ascii_case("sweep");
+    let tod_low = req.time_of_day.trim().to_lowercase();
+    let is_time_sweep = matches!(
+        tod_low.as_str(),
+        "sweep" | "day_to_night" | "dusk_transition" | "day2night"
+    );
     let orbit_deg = req
         .orbit_degrees
         .unwrap_or(if mode == "timelapse" { 150.0 } else { 360.0 });
@@ -1423,8 +1483,13 @@ pub fn execute_studio_render(
             &settings,
             None,
         );
+        let lb_pad = if req.letterbox {
+            apply_cinema_letterbox(&mut rgba, w, h) as i32
+        } else {
+            0
+        };
         if req.watermark {
-            stamp_cinema_watermark(&mut rgba, w, h, &watermark_label);
+            stamp_cinema_watermark_ex(&mut rgba, w, h, &watermark_label, lb_pad);
         }
 
         if let Some(ref mut child) = ff_child {
@@ -1511,6 +1576,422 @@ pub fn execute_studio_render(
     };
     update_job(&jobs_store, job_id, |s| *s = final_st.clone());
     Ok(final_st)
+}
+
+// =============================================================================
+// Universal In-Game Camera Path Exporter (ReplayMod / CineDirector / Vanilla .mcfunction)
+// =============================================================================
+
+fn default_path_duration() -> f32 { 12.0 }
+fn default_path_fps() -> u32 { 30 }
+fn default_path_format() -> String { "all".to_string() }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CameraPathExportRequest {
+    #[serde(default)]
+    pub keyframes: Vec<StudioKeyframe>,
+    #[serde(default = "default_path_duration")]
+    pub duration_sec: f32,
+    #[serde(default = "default_path_fps")]
+    pub fps: u32,
+    /// "all" (zip bundle) | "replaymod" | "cinedirector" | "mcfunction"
+    #[serde(default = "default_path_format")]
+    pub format: String,
+    #[serde(default)]
+    pub fov_deg: Option<f32>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+impl Default for CameraPathExportRequest {
+    fn default() -> Self {
+        Self {
+            keyframes: Vec::new(),
+            duration_sec: default_path_duration(),
+            fps: default_path_fps(),
+            format: default_path_format(),
+            fov_deg: None,
+            name: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CameraPathExportResult {
+    pub format: String,
+    pub filename: String,
+    pub path: String,
+    pub download_url: String,
+    pub keyframe_count: usize,
+    pub sampled_points: usize,
+    pub duration_sec: f32,
+    pub fps: u32,
+    pub files_included: Vec<String>,
+    pub usage_hint: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct CameraSamplePoint {
+    t_sec: f32,
+    time_ms: u64,
+    x: f32,
+    y: f32,
+    z: f32,
+    yaw: f32,
+    pitch: f32,
+    roll: f32,
+    fov_deg: f32,
+}
+
+/// Convert a world camera position + look_at target into Minecraft Java `(yaw_deg, pitch_deg)`.
+/// MC Java convention: `yaw = 0°` faces `+Z` (South), `-90°` faces `+X` (East), `90°` faces `-X` (West),
+/// `pitch = -90°` looks straight up (`+Y`), `+90°` looks straight down (`-Y`).
+pub fn cam_look_to_mc_yaw_pitch(cam: [f32; 3], look_at: [f32; 3]) -> (f32, f32) {
+    let dx = look_at[0] - cam[0];
+    let dy = look_at[1] - cam[1];
+    let dz = look_at[2] - cam[2];
+    let len = (dx * dx + dy * dy + dz * dz).sqrt().max(1e-6);
+    let nx = dx / len;
+    let ny = (dy / len).clamp(-1.0, 1.0);
+    let nz = dz / len;
+    let yaw = (-nx).atan2(nz).to_degrees();
+    let pitch = (-ny).asin().to_degrees();
+    (yaw, pitch)
+}
+
+fn unwrap_yaw_deg(prev_yaw: f32, raw_yaw: f32) -> f32 {
+    let mut delta = raw_yaw - prev_yaw;
+    while delta > 180.0 {
+        delta -= 360.0;
+    }
+    while delta < -180.0 {
+        delta += 360.0;
+    }
+    prev_yaw + delta
+}
+
+fn round3(v: f32) -> f64 {
+    ((v as f64) * 1000.0).round() / 1000.0
+}
+
+fn auto_orbit_keyframes(world: &World, fov_deg: f32) -> Result<Vec<StudioKeyframe>, String> {
+    let rig = compute_auto_framing(world, fov_deg, 1.0, 16.0 / 9.0)?;
+    let elevs = [22.0f32, 34.0, 24.0, 14.0, 28.0];
+    let mut kfs = Vec::with_capacity(elevs.len());
+    let start_yaw = 0.68f32;
+    for (i, &el) in elevs.iter().enumerate() {
+        let frac = i as f32 / (elevs.len() - 1) as f32;
+        let yaw = start_yaw + frac * std::f32::consts::TAU * 0.85;
+        let cam = orbit_camera_pos(&rig, rig.center, yaw, el);
+        kfs.push(StudioKeyframe {
+            cam,
+            look_at: rig.center,
+            fov_deg: Some(fov_deg),
+        });
+    }
+    Ok(kfs)
+}
+
+fn sample_camera_spline(
+    spline: &KeyframeSpline,
+    duration_sec: f32,
+    sample_count: usize,
+) -> Vec<CameraSamplePoint> {
+    let n = sample_count.max(2);
+    let mut pts = Vec::with_capacity(n);
+    let mut prev_yaw: Option<f32> = None;
+    for i in 0..n {
+        let t = i as f32 / (n - 1) as f32;
+        let (cam, look, fov) = spline.sample(t);
+        let (raw_yaw, pitch) = cam_look_to_mc_yaw_pitch(cam, look);
+        let yaw = match prev_yaw {
+            Some(py) => unwrap_yaw_deg(py, raw_yaw),
+            None => raw_yaw,
+        };
+        prev_yaw = Some(yaw);
+        let t_sec = t * duration_sec;
+        pts.push(CameraSamplePoint {
+            t_sec,
+            time_ms: (t_sec * 1000.0).round() as u64,
+            x: cam[0],
+            y: cam[1],
+            z: cam[2],
+            yaw,
+            pitch,
+            roll: 0.0,
+            fov_deg: fov,
+        });
+    }
+    pts
+}
+
+fn build_replaymod_json(
+    preset_name: &str,
+    kfs: &[StudioKeyframe],
+    spline: &KeyframeSpline,
+    duration_sec: f32,
+) -> String {
+    // Emit smooth dense ReplayMod position/rotation keyframes (1..2 per second, minimum keyframe count)
+    let n_keys = ((duration_sec * 1.5).round() as usize).clamp(kfs.len().max(2), 48);
+    let samples = sample_camera_spline(spline, duration_sec, n_keys);
+    let pos_keyframes: Vec<serde_json::Value> = samples
+        .iter()
+        .map(|s| {
+            serde_json::json!({
+                "time": s.time_ms,
+                "properties": {
+                    "camera:position": [round3(s.x), round3(s.y), round3(s.z)],
+                    "camera:rotation": [round3(s.yaw), round3(s.pitch), round3(s.roll)]
+                }
+            })
+        })
+        .collect();
+    let duration_ms = (duration_sec * 1000.0).round() as u64;
+    let payload = serde_json::json!({
+        "": {
+            "name": preset_name,
+            "generator": "Ouranix Camera Path Exporter",
+            "timelines": {
+                "position": {
+                    "segments": vec![0; pos_keyframes.len().saturating_sub(1)],
+                    "interpolators": [
+                        {
+                            "type": {
+                                "type": "catmull-rom-spline",
+                                "alpha": 0.5
+                            },
+                            "properties": ["camera:position", "camera:rotation"]
+                        }
+                    ],
+                    "keyframes": pos_keyframes
+                },
+                "time": {
+                    "segments": [0],
+                    "interpolators": [
+                        {
+                            "type": "linear",
+                            "properties": ["timestamp"]
+                        }
+                    ],
+                    "keyframes": [
+                        { "time": 0, "properties": { "timestamp": 0 } },
+                        { "time": duration_ms, "properties": { "timestamp": duration_ms } }
+                    ]
+                }
+            }
+        }
+    });
+    serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_string())
+}
+
+fn build_cinedirector_json(
+    preset_name: &str,
+    kfs: &[StudioKeyframe],
+    samples: &[CameraSamplePoint],
+    duration_sec: f32,
+    fps: u32,
+) -> String {
+    let mut ctrl_kfs = Vec::with_capacity(kfs.len());
+    let mut prev_yaw: Option<f32> = None;
+    for (idx, kf) in kfs.iter().enumerate() {
+        let t_frac = if kfs.len() > 1 {
+            idx as f32 / (kfs.len() - 1) as f32
+        } else {
+            0.0
+        };
+        let (raw_yaw, pitch) = cam_look_to_mc_yaw_pitch(kf.cam, kf.look_at);
+        let yaw = match prev_yaw {
+            Some(py) => unwrap_yaw_deg(py, raw_yaw),
+            None => raw_yaw,
+        };
+        prev_yaw = Some(yaw);
+        ctrl_kfs.push(serde_json::json!({
+            "index": idx,
+            "time_sec": round3(t_frac * duration_sec),
+            "position": [round3(kf.cam[0]), round3(kf.cam[1]), round3(kf.cam[2])],
+            "look_at": [round3(kf.look_at[0]), round3(kf.look_at[1]), round3(kf.look_at[2])],
+            "rotation": { "yaw": round3(yaw), "pitch": round3(pitch), "roll": 0.0 },
+            "fov_deg": round3(kf.fov_deg.unwrap_or(48.0))
+        }));
+    }
+    let sample_rows: Vec<serde_json::Value> = samples
+        .iter()
+        .map(|s| {
+            serde_json::json!({
+                "t": round3(s.t_sec),
+                "pos": [round3(s.x), round3(s.y), round3(s.z)],
+                "yaw": round3(s.yaw),
+                "pitch": round3(s.pitch),
+                "roll": 0.0,
+                "fov": round3(s.fov_deg)
+            })
+        })
+        .collect();
+    let payload = serde_json::json!({
+        "schema": "ouranix.camera_path.v1",
+        "compatible_with": ["CineDirector", "CameraUtils", "Blender Python Import"],
+        "name": preset_name,
+        "coordinate_system": "minecraft_java_y_up",
+        "interpolation": "catmull_rom_arclength",
+        "duration_sec": round3(duration_sec),
+        "fps": fps,
+        "keyframes": ctrl_kfs,
+        "samples": sample_rows
+    });
+    serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_string())
+}
+
+fn build_vanilla_mcfunction(preset_name: &str, spline: &KeyframeSpline, duration_sec: f32) -> String {
+    // Pure Vanilla 20 TPS Spectator tick-driven camera spline (works across MC 1.20.1 - 26.3, zero mods!)
+    let total_ticks = ((duration_sec * 20.0).round() as usize).clamp(20, 2400);
+    let samples = sample_camera_spline(spline, duration_sec, total_ticks);
+    let mut out = String::with_capacity(samples.len() * 88 + 512);
+    out.push_str(&format!("# Ouranix In-Game Vanilla Camera Flythrough: {}\n", preset_name));
+    out.push_str(&format!(
+        "# Duration: {:.2}s ({} ticks @ 20 TPS) | Compatible: Minecraft Java 1.20.1 - 26.3 (No Mods Required)\n",
+        duration_sec,
+        samples.len()
+    ));
+    out.push_str("# Setup once in-game:\n");
+    out.push_str("#   /scoreboard objectives add ouranix_cam dummy\n");
+    out.push_str("#   /gamemode spectator @p\n");
+    out.push_str("#   /scoreboard players set @p ouranix_cam 0\n");
+    out.push_str("# Then run this function every tick (Repeating Always-Active Command Block or tick.json).\n\n");
+    for (tick, s) in samples.iter().enumerate() {
+        out.push_str(&format!(
+            "execute as @a[scores={{ouranix_cam={}}}] run tp @s {:.3} {:.3} {:.3} {:.2} {:.2}\n",
+            tick, s.x, s.y, s.z, s.yaw, s.pitch
+        ));
+    }
+    let last_tick = samples.len().saturating_sub(1);
+    out.push_str(&format!(
+        "scoreboard players add @a[scores={{ouranix_cam=0..{}}}] ouranix_cam 1\n",
+        last_tick
+    ));
+    out
+}
+
+/// Export an arc-length Catmull-Rom camera spline for direct in-game shader filming
+/// (ReplayMod Timeline JSON, CineDirector/CameraUtils JSON, and/or zero-mod Vanilla `.mcfunction`).
+pub fn export_camera_path(
+    req: &CameraPathExportRequest,
+    world_opt: Option<&World>,
+    exports_dir: &Path,
+) -> Result<CameraPathExportResult, String> {
+    fs::create_dir_all(exports_dir).map_err(|e| format!("创建导出目录失败: {}", e))?;
+    let default_fov = req.fov_deg.unwrap_or(48.0).clamp(15.0, 115.0);
+    let kfs: Vec<StudioKeyframe> = if req.keyframes.len() >= 2 {
+        req.keyframes.clone()
+    } else if let Some(w) = world_opt {
+        auto_orbit_keyframes(w, default_fov)?
+    } else {
+        return Err("导出游戏内运镜轨道至少需要 2 个关键帧（或提供非空世界自动生成环绕轨道）".to_string());
+    };
+    let spline = KeyframeSpline::build(&kfs, default_fov)?;
+    let duration_sec = req.duration_sec.clamp(2.0, 120.0);
+    let fps = req.fps.clamp(10, 60);
+    let sample_count = ((duration_sec * fps as f32).round() as usize).clamp(12, 3600);
+    let samples = sample_camera_spline(&spline, duration_sec, sample_count);
+
+    let world_name = world_opt.map(|w| w.name.as_str()).unwrap_or("Ouranix_Scene");
+    let stem = sanitize_stem(req.name.as_deref().unwrap_or(world_name));
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let fmt = match req.format.trim().to_lowercase().as_str() {
+        "replaymod" | "replay" => "replaymod",
+        "cinedirector" | "cine" | "json" => "cinedirector",
+        "mcfunction" | "vanilla" | "datapack" => "mcfunction",
+        _ => "all",
+    };
+
+    let replay_json = build_replaymod_json(&stem, &kfs, &spline, duration_sec);
+    let cine_json = build_cinedirector_json(&stem, &kfs, &samples, duration_sec, fps);
+    let mcf_text = build_vanilla_mcfunction(&stem, &spline, duration_sec);
+
+    let (filename, files_included, usage_hint) = match fmt {
+        "replaymod" => {
+            let fname = format!("{}_replaymod_path_{}.json", stem, ts);
+            fs::write(exports_dir.join(&fname), replay_json.as_bytes())
+                .map_err(|e| format!("写入 ReplayMod 轨道失败: {}", e))?;
+            (
+                fname.clone(),
+                vec![fname],
+                "在 Minecraft ReplayMod 中打开 Keyframe Repository 导入此 JSON，即可搭配任意光影（Iris/BSL/Complementary/Bliss）实拍电影级成片。".to_string(),
+            )
+        }
+        "cinedirector" => {
+            let fname = format!("{}_cinedirector_path_{}.json", stem, ts);
+            fs::write(exports_dir.join(&fname), cine_json.as_bytes())
+                .map_err(|e| format!("写入 CineDirector 轨道失败: {}", e))?;
+            (
+                fname.clone(),
+                vec![fname],
+                "包含原始控制点与逐帧 Catmull-Rom 采样（x/y/z/yaw/pitch/fov），可直接导入 CineDirector、CameraUtils 或 Blender 脚本。".to_string(),
+            )
+        }
+        "mcfunction" => {
+            let fname = format!("{}_camera_flythrough_{}.mcfunction", stem, ts);
+            fs::write(exports_dir.join(&fname), mcf_text.as_bytes())
+                .map_err(|e| format!("写入 Vanilla mcfunction 轨道失败: {}", e))?;
+            (
+                fname.clone(),
+                vec![fname],
+                "零 Mod 纯原版 20 TPS 旁观者自动运镜脚本：新建计分板 ouranix_cam 置 0 后，在循环命令方块或 tick.json 中每刻执行即可流畅飞行。".to_string(),
+            )
+        }
+        _ => {
+            let fname = format!("{}_camera_path_bundle_{}.zip", stem, ts);
+            let out_path = exports_dir.join(&fname);
+            let f = File::create(&out_path).map_err(|e| format!("创建轨道打包 ZIP 失败: {}", e))?;
+            let mut zw = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            let f_replay = format!("{}_replaymod_timeline.json", stem);
+            let f_cine = format!("{}_cinedirector_spline.json", stem);
+            let f_mcf = format!("{}_vanilla_flythrough.mcfunction", stem);
+            let readme = format!(
+                "Ouranix In-Game Camera Path Bundle ({})\n\
+                 ==========================================\n\
+                 Duration: {:.2}s | Control Keyframes: {} | Dense Samples: {} (@ {} fps)\n\n\
+                 1. {} -> Import into ReplayMod Keyframe Repository for Iris/OptiFine shader filming.\n\
+                 2. {} -> Catmull-Rom spline + dense samples for CineDirector / CameraUtils / Blender.\n\
+                 3. {} -> Zero-mod Vanilla Spectator 20 TPS /tp flythrough (MC 1.20.1 - 26.3).\n",
+                stem, duration_sec, kfs.len(), samples.len(), fps, f_replay, f_cine, f_mcf
+            );
+            for (name, content) in [
+                (f_replay.as_str(), replay_json.as_bytes()),
+                (f_cine.as_str(), cine_json.as_bytes()),
+                (f_mcf.as_str(), mcf_text.as_bytes()),
+                ("README.txt", readme.as_bytes()),
+            ] {
+                zw.start_file(name, opts)
+                    .map_err(|e| format!("ZIP 写入条目 {} 失败: {}", name, e))?;
+                zw.write_all(content)
+                    .map_err(|e| format!("ZIP 写入内容 {} 失败: {}", name, e))?;
+            }
+            zw.finish().map_err(|e| format!("封装轨道 ZIP 失败: {}", e))?;
+            (
+                fname,
+                vec![f_replay, f_cine, f_mcf, "README.txt".to_string()],
+                "已打包 ReplayMod 时间轴 JSON、CineDirector 曲线 JSON 与零 Mod 原版 .mcfunction 运镜脚本，可在游戏内搭配光影直接实拍！".to_string(),
+            )
+        }
+    };
+
+    let full_path = exports_dir.join(&filename);
+    Ok(CameraPathExportResult {
+        format: fmt.to_string(),
+        filename: filename.clone(),
+        path: full_path.to_string_lossy().to_string(),
+        download_url: format!("/api/download/{}", filename),
+        keyframe_count: kfs.len(),
+        sampled_points: samples.len(),
+        duration_sec,
+        fps,
+        files_included,
+        usage_hint,
+    })
 }
 
 #[cfg(test)]
@@ -2101,6 +2582,110 @@ mod tests {
         assert_eq!(kf_res.mode, "keyframe");
         assert_eq!(kf_res.frame_total, 30);
         assert!(Path::new(&kf_res.path).is_file());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_v141_letterbox_day_to_night_and_camera_path_exports() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!("ouranix_test_v141_cam_path_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        // 1) 2.35:1 cinema letterbox matte bars on 16:9 buffer
+        let (w, h) = (320u32, 180u32);
+        let mut buf = vec![200u8; (w * h * 4) as usize];
+        let bar_h = apply_cinema_letterbox(&mut buf, w, h);
+        assert!((18..=30).contains(&bar_h), "Expected ~22px letterbox bar on 320x180, got {}", bar_h);
+        // Top-left matte pixel must be dark black matte; center pixel untouched
+        assert_eq!(&buf[0..4], &[4, 6, 10, 255]);
+        let mid_idx = (((h / 2) * w + (w / 2)) * 4) as usize;
+        assert_eq!(&buf[mid_idx..mid_idx + 4], &[200, 200, 200, 200]);
+
+        // 2) Day-to-night continuous sweep progresses monotonically from day sun_y > 0.4 down to night sun_y < -0.18
+        let d2n_req = StudioRenderRequest {
+            time_of_day: "day_to_night".into(),
+            ..Default::default()
+        };
+        let s0 = build_render_settings(&d2n_req, 1, 0.0, Some(0.0));
+        let sm = build_render_settings(&d2n_req, 1, 5.0, Some(0.5));
+        let s1 = build_render_settings(&d2n_req, 1, 10.0, Some(1.0));
+        assert!(s0.continuous_sky && s1.continuous_sky);
+        let y0 = s0.sun_dir_override.unwrap()[1];
+        let ym = sm.sun_dir_override.unwrap()[1];
+        let y1 = s1.sun_dir_override.unwrap()[1];
+        assert!(y0 > 0.50 && ym < y0 && y1 < -0.18, "day_to_night must descend smoothly: y0={}, ym={}, y1={}", y0, ym, y1);
+
+        // 3) Minecraft Java yaw/pitch coordinate convention verification
+        let (yaw_s, pitch_h) = cam_look_to_mc_yaw_pitch([0.0, 64.0, 0.0], [0.0, 64.0, 10.0]);
+        assert!(yaw_s.abs() < 0.01 && pitch_h.abs() < 0.01, "+Z should be yaw=0, pitch=0");
+        let (yaw_e, _) = cam_look_to_mc_yaw_pitch([0.0, 64.0, 0.0], [10.0, 64.0, 0.0]);
+        assert!((yaw_e + 90.0).abs() < 0.01, "+X should be yaw=-90, got {}", yaw_e);
+        let (_, pitch_down) = cam_look_to_mc_yaw_pitch([0.0, 74.0, 0.0], [0.0, 64.0, 0.0]);
+        assert!((pitch_down - 90.0).abs() < 0.01, "-Y should be pitch=+90, got {}", pitch_down);
+
+        // 4) Export all camera path formats (replaymod, cinedirector, mcfunction, all ZIP) + auto-orbit fallback
+        let mut world = World::new(&assets);
+        world.name = "CameraPathTest".to_string();
+        let stone = world.palette.get_or_insert("stone_bricks");
+        for x in -4..=4 {
+            for z in -4..=4 {
+                world.set_id(x, 64, z, stone);
+            }
+        }
+        let kfs = vec![
+            StudioKeyframe { cam: [18.0, 76.0, 18.0], look_at: [0.0, 66.0, 0.0], fov_deg: Some(46.0) },
+            StudioKeyframe { cam: [-18.0, 78.0, 16.0], look_at: [0.0, 66.0, 0.0], fov_deg: Some(50.0) },
+            StudioKeyframe { cam: [-16.0, 72.0, -18.0], look_at: [0.0, 66.0, 0.0], fov_deg: Some(48.0) },
+        ];
+
+        let r_rm = export_camera_path(&CameraPathExportRequest {
+            keyframes: kfs.clone(),
+            duration_sec: 10.0,
+            fps: 30,
+            format: "replaymod".into(),
+            fov_deg: Some(48.0),
+            name: Some("SeleneTest".into()),
+        }, Some(&world), &tmp).unwrap();
+        let rm_txt = fs::read_to_string(&r_rm.path).unwrap();
+        assert!(rm_txt.contains("catmull-rom-spline") && rm_txt.contains("camera:position"));
+
+        let r_cd = export_camera_path(&CameraPathExportRequest {
+            keyframes: kfs.clone(),
+            duration_sec: 6.0,
+            fps: 20,
+            format: "cinedirector".into(),
+            fov_deg: Some(48.0),
+            name: Some("SeleneTest".into()),
+        }, Some(&world), &tmp).unwrap();
+        let cd_txt = fs::read_to_string(&r_cd.path).unwrap();
+        assert!(cd_txt.contains("ouranix.camera_path.v1") && cd_txt.contains("\"samples\""));
+
+        let r_mcf = export_camera_path(&CameraPathExportRequest {
+            keyframes: kfs,
+            duration_sec: 4.0,
+            fps: 20,
+            format: "mcfunction".into(),
+            fov_deg: Some(48.0),
+            name: Some("SeleneTest".into()),
+        }, Some(&world), &tmp).unwrap();
+        let mcf_txt = fs::read_to_string(&r_mcf.path).unwrap();
+        assert!(mcf_txt.contains("ouranix_cam=0") && mcf_txt.contains("run tp @s "));
+
+        // Auto-orbit fallback with empty keyframes -> full ZIP bundle
+        let r_all = export_camera_path(&CameraPathExportRequest {
+            keyframes: Vec::new(),
+            duration_sec: 8.0,
+            fps: 30,
+            format: "all".into(),
+            fov_deg: None,
+            name: None,
+        }, Some(&world), &tmp).unwrap();
+        assert!(r_all.filename.ends_with(".zip"));
+        assert_eq!(r_all.keyframe_count, 5);
+        assert_eq!(r_all.files_included.len(), 4);
+        assert!(fs::metadata(&r_all.path).unwrap().len() > 512);
 
         let _ = fs::remove_dir_all(&tmp);
     }

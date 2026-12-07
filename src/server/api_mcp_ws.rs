@@ -1100,6 +1100,8 @@ pub(super) async fn api_audit_run(
         "floating" | "audit_floating" => "audit_floating",
         "interior" | "audit_interior" => "audit_interior",
         "chinese" | "audit_chinese" => "audit_chinese",
+        "night_lighting" | "audit_night_lighting" | "lighting" => "audit_night_lighting",
+        "composition" | "audit_composition" | "hierarchy" => "audit_composition",
         _ => "text_audit",
     };
 

@@ -1293,3 +1293,677 @@ pub fn run_macro_audit(world: &World, args: &Value) -> Result<Value, String> {
     }))
 }
 
+fn resolve_audit_bounds(world: &World, args: &Value) -> Option<[i32; 6]> {
+    if let Some(b) = args.get("bounds").and_then(|v| v.as_array())
+        && b.len() == 6
+    {
+        let x0 = b[0].as_i64().unwrap_or(0) as i32;
+        let y0 = b[1].as_i64().unwrap_or(0) as i32;
+        let z0 = b[2].as_i64().unwrap_or(0) as i32;
+        let x1 = b[3].as_i64().unwrap_or(0) as i32;
+        let y1 = b[4].as_i64().unwrap_or(0) as i32;
+        let z1 = b[5].as_i64().unwrap_or(0) as i32;
+        return Some([x0.min(x1), y0.min(y1), z0.min(z1), x0.max(x1), y0.max(y1), z0.max(z1)]);
+    }
+    world.occupied_bounds()
+}
+
+/// Universal Style-Agnostic Nighttime Luminance Hierarchy Audit (`mode="audit_night_lighting"`).
+///
+/// Works for ANY architectural genre (gothic, Chinese, modern, cyberpunk, desert, fantasy):
+/// evaluates 3-tier vertical lighting distribution (ground path / mid facade / crown accents),
+/// detects backlit translucent windows (emissive backing behind glass/panes), flags dark dead
+/// exterior quadrants, and guards against uniform over-lit glare with zero dark breathing contrast.
+pub fn run_night_lighting_audit(world: &World, args: &Value) -> Value {
+    let Some(bounds) = resolve_audit_bounds(world, args) else {
+        return json!({
+            "ok": false,
+            "mode": "audit_night_lighting",
+            "error": "World is empty and no bounds provided"
+        });
+    };
+    let [ox0, oy0, oz0, ox1, oy1, oz1] = bounds;
+    let cx0 = ox0.div_euclid(16);
+    let cx1 = ox1.div_euclid(16);
+    let cz0 = oz0.div_euclid(16);
+    let cz1 = oz1.div_euclid(16);
+    let sy0 = oy0.div_euclid(16);
+    let sy1 = oy1.div_euclid(16);
+
+    let mut arch_voxels = 0usize;
+    let mut exterior_arch_voxels = 0usize;
+    let mut window_voxels = 0usize;
+    let mut backlit_windows = 0usize;
+    let mut emissive_pts: Vec<(i32, i32, i32)> = Vec::new();
+    let mut ext_arch_pts: Vec<(i32, i32, i32)> = Vec::new();
+    let mut arch_min_y = i32::MAX;
+    let mut arch_max_y = i32::MIN;
+    let mut sum_x = 0i64;
+    let mut sum_z = 0i64;
+    let mut scanned = 0usize;
+    const MAX_SCAN: usize = 1_500_000;
+
+    'scan: for (&(cx, cz), col) in &world.chunks {
+        if cx < cx0 || cx > cx1 || cz < cz0 || cz > cz1 {
+            continue;
+        }
+        let bx0 = cx * 16;
+        let bz0 = cz * 16;
+        for (&sy, sec) in col.sections.range(sy0..=sy1) {
+            if sec.non_air == 0 {
+                continue;
+            }
+            let by0 = sy * 16;
+            for ly in 0..16 {
+                let wy = by0 + ly as i32;
+                if wy < oy0 || wy > oy1 {
+                    continue;
+                }
+                for lz in 0..16 {
+                    let wz = bz0 + lz as i32;
+                    if wz < oz0 || wz > oz1 {
+                        continue;
+                    }
+                    for lx in 0..16 {
+                        let wx = bx0 + lx as i32;
+                        if wx < ox0 || wx > ox1 {
+                            continue;
+                        }
+                        let id = sec.get(lx, ly, lz);
+                        if id == 0 {
+                            continue;
+                        }
+                        scanned += 1;
+                        if scanned > MAX_SCAN {
+                            break 'scan;
+                        }
+                        let vis = world.palette.vis(id);
+                        if vis.is_water {
+                            continue;
+                        }
+                        let is_em = vis.emissive;
+                        if is_em {
+                            emissive_pts.push((wx, wy, wz));
+                        }
+                        if is_raw_terrain_or_nature(&vis.base_name) {
+                            continue;
+                        }
+                        arch_voxels += 1;
+                        arch_min_y = arch_min_y.min(wy);
+                        arch_max_y = arch_max_y.max(wy);
+                        sum_x += wx as i64;
+                        sum_z += wz as i64;
+
+                        let exposed = [(-1, 0, 0), (1, 0, 0), (0, 0, -1), (0, 0, 1), (0, 1, 0)]
+                            .iter()
+                            .any(|&(dx, dy, dz)| world.get_id(wx + dx, wy + dy, wz + dz) == 0);
+                        if exposed {
+                            exterior_arch_voxels += 1;
+                            if ext_arch_pts.len() < 40_000 {
+                                ext_arch_pts.push((wx, wy, wz));
+                            }
+                        }
+
+                        if vis.base_name.contains("glass") {
+                            window_voxels += 1;
+                            // Detect backlit window: any emissive voxel within 2 blocks on cardinal axes
+                            let mut has_back = false;
+                            'bk: for &(dx, dy, dz) in &[
+                                (-1, 0, 0), (1, 0, 0), (0, 0, -1), (0, 0, 1), (0, -1, 0), (0, 1, 0),
+                                (-2, 0, 0), (2, 0, 0), (0, 0, -2), (0, 0, 2),
+                            ] {
+                                let nid = world.get_id(wx + dx, wy + dy, wz + dz);
+                                if nid != 0 && world.palette.vis(nid).emissive {
+                                    has_back = true;
+                                    break 'bk;
+                                }
+                            }
+                            if has_back {
+                                backlit_windows += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if arch_voxels == 0 {
+        return json!({
+            "ok": true,
+            "mode": "audit_night_lighting",
+            "bounds": bounds,
+            "score": 100,
+            "grade": "S",
+            "note": "No non-terrain architectural blocks in bounds"
+        });
+    }
+
+    let arch_h = (arch_max_y - arch_min_y + 1).max(1);
+    let y_q1 = arch_min_y + (arch_h as f32 * 0.25).round() as i32;
+    let y_q3 = arch_min_y + (arch_h as f32 * 0.75).round() as i32;
+    let cx_mid = (sum_x / arch_voxels as i64) as i32;
+    let cz_mid = (sum_z / arch_voxels as i64) as i32;
+
+    let mut ground_lights = 0usize;
+    let mut mid_lights = 0usize;
+    let mut crown_lights = 0usize;
+    let mut quad_lights = [0usize; 4]; // NW, NE, SW, SE
+    for &(lx, ly, lz) in &emissive_pts {
+        if ly <= y_q1 {
+            ground_lights += 1;
+        } else if ly >= y_q3 {
+            crown_lights += 1;
+        } else {
+            mid_lights += 1;
+        }
+        let qi = (if lx >= cx_mid { 1 } else { 0 }) + (if lz >= cz_mid { 2 } else { 0 });
+        quad_lights[qi] += 1;
+    }
+
+    let mut quad_ext = [0usize; 4];
+    for &(ex, _, ez) in &ext_arch_pts {
+        let qi = (if ex >= cx_mid { 1 } else { 0 }) + (if ez >= cz_mid { 2 } else { 0 });
+        quad_ext[qi] += 1;
+    }
+
+    let ext_scale = if !ext_arch_pts.is_empty() {
+        exterior_arch_voxels as f64 / ext_arch_pts.len() as f64
+    } else {
+        1.0
+    };
+    let quad_names = ["NW", "NE", "SW", "SE"];
+    let mut dark_quadrants: Vec<Value> = Vec::new();
+    for qi in 0..4 {
+        let est_ext = (quad_ext[qi] as f64 * ext_scale).round() as usize;
+        if est_ext >= 120 {
+            let needed = (est_ext / 180).max(1);
+            if quad_lights[qi] < needed {
+                dark_quadrants.push(json!({
+                    "quadrant": quad_names[qi],
+                    "exterior_voxels": est_ext,
+                    "lights": quad_lights[qi],
+                    "recommended_min_lights": needed
+                }));
+            }
+        }
+    }
+
+    let active_tiers = (ground_lights > 0) as u8 + (mid_lights > 0) as u8 + (crown_lights > 0) as u8;
+    let emissive_ext_pct = if exterior_arch_voxels > 0 {
+        (emissive_pts.len() as f64 * 1000.0 / exterior_arch_voxels as f64).round() / 10.0
+    } else {
+        0.0
+    };
+    let backlit_window_pct = if window_voxels > 0 {
+        (backlit_windows as f64 * 1000.0 / window_voxels as f64).round() / 10.0
+    } else {
+        0.0
+    };
+
+    let mut score = 100i32;
+    let mut fixes: Vec<Value> = Vec::new();
+    if emissive_pts.is_empty() && exterior_arch_voxels >= 120 {
+        score -= 45;
+        fixes.push(json!({
+            "severity": "error",
+            "code": "ZERO_NIGHT_LIGHTING",
+            "detail": "Architectural volume has 0 emissive light blocks; facades and silhouette vanish completely at twilight/night. Add hierarchical warm/cool light sources across ground paths, backlit windows, and crown accents."
+        }));
+    } else {
+        if arch_h >= 16 && active_tiers < 2 {
+            score -= 16;
+            fixes.push(json!({
+                "severity": "warn",
+                "code": "SINGLE_TIER_LIGHTING",
+                "detail": format!(
+                    "Vertical lighting occupies only {}/3 height tiers (ground={}, mid={}, crown={}) on a {}-block-tall build — distribute lights across base/paths, mid-level windows/galleries, and upper crown beacons for clear night depth.",
+                    active_tiers, ground_lights, mid_lights, crown_lights, arch_h
+                )
+            }));
+        }
+        if !dark_quadrants.is_empty() {
+            score -= (dark_quadrants.len() as i32 * 8).min(24);
+            fixes.push(json!({
+                "severity": "warn",
+                "code": "DARK_DEAD_QUADRANTS",
+                "quadrants": dark_quadrants,
+                "detail": "One or more major exterior quadrants have large unlit architectural surfaces at night — balance perimeter/window lights so silhouettes read cleanly from all sides."
+            }));
+        }
+        if window_voxels >= 24 && backlit_windows == 0 {
+            score -= 12;
+            fixes.push(json!({
+                "severity": "info",
+                "code": "UNLIT_WINDOWS",
+                "detail": format!(
+                    "Detected {} glass/window blocks with 0 backlit emissive cells behind them — placing recessed warm/tinted light blocks 1-2 voxels behind key windows creates rich twilight/night glow.",
+                    window_voxels
+                )
+            }));
+        }
+        if emissive_ext_pct > 24.0 && emissive_pts.len() >= 40 {
+            score -= 14;
+            fixes.push(json!({
+                "severity": "warn",
+                "code": "OVERLIT_NO_DARK_CONTRAST",
+                "detail": format!(
+                    "Emissive density ({:.1}% of exterior envelope) washes out nocturnal shadow contrast — keep >=80% of architectural surface dark so focal lights read with hierarchy.",
+                    emissive_ext_pct
+                )
+            }));
+        }
+    }
+
+    score = score.clamp(0, 100);
+    let grade = match score {
+        90..=100 => "S",
+        80..=89 => "A",
+        65..=79 => "B",
+        50..=64 => "C",
+        _ => "D",
+    };
+
+    json!({
+        "ok": true,
+        "mode": "audit_night_lighting",
+        "bounds": bounds,
+        "score": score,
+        "grade": grade,
+        "arch_voxels": arch_voxels,
+        "exterior_arch_voxels": exterior_arch_voxels,
+        "total_emissive_blocks": emissive_pts.len(),
+        "emissive_exterior_pct": emissive_ext_pct,
+        "vertical_tiers": {
+            "active_tiers": active_tiers,
+            "ground_path_lights": ground_lights,
+            "mid_facade_lights": mid_lights,
+            "crown_accent_lights": crown_lights,
+            "tier_y_splits": [arch_min_y, y_q1, y_q3, arch_max_y]
+        },
+        "windows": {
+            "total_window_voxels": window_voxels,
+            "backlit_window_voxels": backlit_windows,
+            "backlit_pct": backlit_window_pct
+        },
+        "dark_quadrants": dark_quadrants,
+        "fixes": fixes
+    })
+}
+
+/// Universal Style-Agnostic Macro Scene Composition & Scale-Hierarchy Audit (`mode="audit_composition"`).
+///
+/// Evaluates genre-independent laws of compelling large-scale world staging:
+/// 1. **Scale Hierarchy (Hero vs Supporting Fabric)**: separates architectural footprint clusters and checks
+///    whether hero landmarks have secondary supporting masses for believable scale contrast.
+/// 2. **3-Plane Depth Distribution**: checks Foreground / Midground / Background depth occupancy.
+/// 3. **Skyline Silhouette Relief**: measures peak height contrast along X and Z silhouettes.
+/// 4. **Global Palette Discipline**: checks top-3 material family cohesion vs chaotic sprawl or monochrome flatness.
+/// 5. **Nighttime Lighting Readiness**: integrates `run_night_lighting_audit`.
+pub fn run_composition_audit(world: &World, args: &Value) -> Value {
+    let Some(bounds) = resolve_audit_bounds(world, args) else {
+        return json!({
+            "ok": false,
+            "mode": "audit_composition",
+            "error": "World is empty and no bounds provided"
+        });
+    };
+    let [ox0, oy0, oz0, ox1, oy1, oz1] = bounds;
+    let cx0 = ox0.div_euclid(16);
+    let cx1 = ox1.div_euclid(16);
+    let cz0 = oz0.div_euclid(16);
+    let cz1 = oz1.div_euclid(16);
+    let sy0 = oy0.div_euclid(16);
+    let sy1 = oy1.div_euclid(16);
+
+    // Track per-(x,z) architectural column stats `(min_y, max_y, count)` and material family counts
+    let mut arch_cols: HashMap<(i32, i32), (i32, i32, u32)> = HashMap::new();
+    let mut mat_counts: HashMap<String, usize> = HashMap::new();
+    let mut total_arch = 0usize;
+    let mut scanned = 0usize;
+    const MAX_SCAN: usize = 1_500_000;
+
+    'scan: for (&(cx, cz), col) in &world.chunks {
+        if cx < cx0 || cx > cx1 || cz < cz0 || cz > cz1 {
+            continue;
+        }
+        let bx0 = cx * 16;
+        let bz0 = cz * 16;
+        for (&sy, sec) in col.sections.range(sy0..=sy1) {
+            if sec.non_air == 0 {
+                continue;
+            }
+            let by0 = sy * 16;
+            for ly in 0..16 {
+                let wy = by0 + ly as i32;
+                if wy < oy0 || wy > oy1 {
+                    continue;
+                }
+                for lz in 0..16 {
+                    let wz = bz0 + lz as i32;
+                    if wz < oz0 || wz > oz1 {
+                        continue;
+                    }
+                    for lx in 0..16 {
+                        let wx = bx0 + lx as i32;
+                        if wx < ox0 || wx > ox1 {
+                            continue;
+                        }
+                        let id = sec.get(lx, ly, lz);
+                        if id == 0 {
+                            continue;
+                        }
+                        scanned += 1;
+                        if scanned > MAX_SCAN {
+                            break 'scan;
+                        }
+                        let vis = world.palette.vis(id);
+                        if vis.is_water || is_raw_terrain_or_nature(&vis.base_name) {
+                            continue;
+                        }
+                        total_arch += 1;
+                        let e = arch_cols.entry((wx, wz)).or_insert((wy, wy, 0));
+                        e.0 = e.0.min(wy);
+                        e.1 = e.1.max(wy);
+                        e.2 += 1;
+
+                        // Group stairs/slabs/walls into their shared material stem for fair palette cohesion metrics
+                        let stem = vis
+                            .base_name
+                            .trim_end_matches("_stairs")
+                            .trim_end_matches("_slab")
+                            .trim_end_matches("_wall")
+                            .trim_end_matches("_fence")
+                            .trim_end_matches("_gate")
+                            .trim_end_matches("_trapdoor")
+                            .trim_end_matches("_door")
+                            .trim_end_matches("_pane")
+                            .to_string();
+                        *mat_counts.entry(stem).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    if arch_cols.is_empty() {
+        return json!({
+            "ok": true,
+            "mode": "audit_composition",
+            "bounds": bounds,
+            "score": 100,
+            "grade": "S",
+            "note": "No architectural structures detected in bounds"
+        });
+    }
+
+    // 1. Extract structural clusters (columns with vertical thickness >= 3 so 1-block flat roads don't fuse distinct buildings!)
+    let struct_cols: HashMap<(i32, i32), (i32, i32, u32)> = arch_cols
+        .iter()
+        .filter(|&(_, &(mn, mx, cnt))| (mx - mn + 1) >= 3 && cnt >= 2)
+        .map(|(&k, &v)| (k, v))
+        .collect();
+
+    struct ClusterInfo {
+        footprint: usize,
+        volume: usize,
+        min_y: i32,
+        max_y: i32,
+        height: i32,
+        bbox_xz: [i32; 4],
+    }
+    let mut clusters: Vec<ClusterInfo> = Vec::new();
+    let mut visited: HashSet<(i32, i32)> = HashSet::with_capacity(struct_cols.len());
+    for &start in struct_cols.keys() {
+        if !visited.insert(start) {
+            continue;
+        }
+        let mut q = VecDeque::new();
+        q.push_back(start);
+        let mut fp = 0usize;
+        let mut vol = 0usize;
+        let mut c_miny = i32::MAX;
+        let mut c_maxy = i32::MIN;
+        let mut bx0 = i32::MAX;
+        let mut bz0 = i32::MAX;
+        let mut bx1 = i32::MIN;
+        let mut bz1 = i32::MIN;
+        while let Some((x, z)) = q.pop_front() {
+            if let Some(&(mn, mx, cnt)) = struct_cols.get(&(x, z)) {
+                fp += 1;
+                vol += cnt as usize;
+                c_miny = c_miny.min(mn);
+                c_maxy = c_maxy.max(mx);
+                bx0 = bx0.min(x);
+                bz0 = bz0.min(z);
+                bx1 = bx1.max(x);
+                bz1 = bz1.max(z);
+            }
+            for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                let nb = (x + dx, z + dz);
+                if struct_cols.contains_key(&nb) && visited.insert(nb) {
+                    q.push_back(nb);
+                }
+            }
+        }
+        if fp >= 9 && vol >= 24 {
+            clusters.push(ClusterInfo {
+                footprint: fp,
+                volume: vol,
+                min_y: c_miny,
+                max_y: c_maxy,
+                height: (c_maxy - c_miny + 1).max(1),
+                bbox_xz: [bx0, bz0, bx1, bz1],
+            });
+        }
+    }
+    clusters.sort_by_key(|a| std::cmp::Reverse(a.volume));
+
+    let total_cluster_vol: usize = clusters.iter().map(|c| c.volume).sum::<usize>().max(1);
+    let hero_vol_share = clusters
+        .first()
+        .map(|h| (h.volume as f64 * 1000.0 / total_cluster_vol as f64).round() / 10.0)
+        .unwrap_or(100.0);
+    let supporting_clusters = clusters.len().saturating_sub(1);
+    let scale_contrast_ratio = if clusters.len() >= 2 {
+        let hero_h = clusters[0].height as f64;
+        let mut sec_h: Vec<i32> = clusters[1..].iter().map(|c| c.height).collect();
+        sec_h.sort_unstable();
+        let med = sec_h[sec_h.len() / 2].max(1) as f64;
+        ((hero_h / med) * 100.0).round() / 100.0
+    } else {
+        1.0
+    };
+
+    // 2. 3-Plane Depth Distribution (Foreground / Midground / Background thirds along Z)
+    let mut amin_x = i32::MAX;
+    let mut amax_x = i32::MIN;
+    let mut amin_z = i32::MAX;
+    let mut amax_z = i32::MIN;
+    let mut amin_y = i32::MAX;
+    let mut amax_y = i32::MIN;
+    for (&(x, z), &(mn, mx, _)) in &arch_cols {
+        amin_x = amin_x.min(x);
+        amax_x = amax_x.max(x);
+        amin_z = amin_z.min(z);
+        amax_z = amax_z.max(z);
+        amin_y = amin_y.min(mn);
+        amax_y = amax_y.max(mx);
+    }
+    let span_x = (amax_x - amin_x + 1).max(1);
+    let span_z = (amax_z - amin_z + 1).max(1);
+    let mut depth_thirds = [0usize; 3];
+    for &(x, z) in arch_cols.keys() {
+        let u = if span_z >= span_x {
+            (z - amin_z) as f32 / span_z as f32
+        } else {
+            (x - amin_x) as f32 / span_x as f32
+        };
+        let bi = if u < 0.333 { 0 } else if u < 0.666 { 1 } else { 2 };
+        depth_thirds[bi] += 1;
+    }
+    let tot_cols = arch_cols.len().max(1) as f64;
+    let depth_pcts = [
+        (depth_thirds[0] as f64 * 1000.0 / tot_cols).round() / 10.0,
+        (depth_thirds[1] as f64 * 1000.0 / tot_cols).round() / 10.0,
+        (depth_thirds[2] as f64 * 1000.0 / tot_cols).round() / 10.0,
+    ];
+    let populated_depth_planes = depth_pcts.iter().filter(|&&p| p >= 8.0).count();
+
+    // 3. Skyline Silhouette Variance (height profile along primary horizontal axis)
+    let mut sky_profile: HashMap<i32, i32> = HashMap::new();
+    for (&(x, z), &(_, mx, _)) in &arch_cols {
+        let key = if span_x >= span_z { x } else { z };
+        let e = sky_profile.entry(key).or_insert(i32::MIN);
+        if mx > *e {
+            *e = mx;
+        }
+    }
+    let mut prof_vals: Vec<f64> = sky_profile.values().map(|&y| (y - amin_y) as f64).collect();
+    let mean_sky = if !prof_vals.is_empty() {
+        prof_vals.iter().sum::<f64>() / prof_vals.len() as f64
+    } else {
+        0.0
+    };
+    let var_sky = if !prof_vals.is_empty() {
+        prof_vals.iter().map(|v| (v - mean_sky).powi(2)).sum::<f64>() / prof_vals.len() as f64
+    } else {
+        0.0
+    };
+    prof_vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let sky_std = (var_sky.sqrt() * 100.0).round() / 100.0;
+    let max_sky_h = (amax_y - amin_y + 1).max(1) as f64;
+    let skyline_relief_ratio = ((var_sky.sqrt() / max_sky_h) * 1000.0).round() / 1000.0;
+
+    // 4. Global Palette Discipline (top-3 material families concentration)
+    let mut sorted_mats: Vec<(String, usize)> = mat_counts.into_iter().collect();
+    sorted_mats.sort_by_key(|a| std::cmp::Reverse(a.1));
+    let top3_vol: usize = sorted_mats.iter().take(3).map(|(_, c)| *c).sum();
+    let top3_share_pct = (top3_vol as f64 * 1000.0 / total_arch.max(1) as f64).round() / 10.0;
+    let unique_families = sorted_mats.len();
+
+    // 5. Nighttime Lighting Readiness
+    let night_rep = run_night_lighting_audit(world, args);
+    let night_score = night_rep["score"].as_i64().unwrap_or(100) as i32;
+
+    let mut score = 100i32;
+    let mut fixes: Vec<Value> = Vec::new();
+    let is_macro_scene = span_x.max(span_z) >= 48 || total_arch >= 3000;
+    if is_macro_scene && supporting_clusters == 0 {
+        score -= 18;
+        fixes.push(json!({
+            "severity": "warn",
+            "code": "LONELY_HERO_NO_SUPPORTING_FABRIC",
+            "detail": "Large scene contains only 1 isolated architectural mass with 0 secondary supporting structures — add smaller contextual fabric (outbuildings, terrace walls, pavilions, plazas, or terrain connectors via `site_connector`) so scale contrast reads as a lived-in world rather than a lone tabletop model."
+        }));
+    }
+    if populated_depth_planes < 2 && span_x.max(span_z) >= 32 {
+        score -= 10;
+        fixes.push(json!({
+            "severity": "info",
+            "code": "SHALLOW_DEPTH_STAGING",
+            "detail": format!(
+                "Only {}/3 depth planes carry architectural presence (thirds={:?}%) — stagger foreground anchors, midground fabric, and distant skyline masses.",
+                populated_depth_planes, depth_pcts
+            )
+        }));
+    }
+    if skyline_relief_ratio < 0.08 && span_x.max(span_z) >= 24 {
+        score -= 12;
+        fixes.push(json!({
+            "severity": "warn",
+            "code": "FLAT_SKYLINE_SILHOUETTE",
+            "detail": format!(
+                "Skyline height std={:.2} (relief_ratio={:.3}) is nearly flat across the horizon — vary roof ridges, elevation tiers, towers, or stepped setbacks to create readable focal peaks.",
+                sky_std, skyline_relief_ratio
+            )
+        }));
+    }
+    if unique_families <= 1 && total_arch >= 200 {
+        score -= 15;
+        fixes.push(json!({
+            "severity": "warn",
+            "code": "MONOCHROME_PALETTE",
+            "detail": "Entire structure uses only 1 material family — introduce a clear 60/30/10 primary/secondary/accent material hierarchy."
+        }));
+    } else if top3_share_pct < 38.0 && unique_families >= 18 {
+        score -= 12;
+        fixes.push(json!({
+            "severity": "warn",
+            "code": "FRAGMENTED_PALETTE_SPRAWL",
+            "detail": format!(
+                "Top 3 material families account for only {:.1}% across {} families — tighten global palette discipline so large scenes read cohesively from afar.",
+                top3_share_pct, unique_families
+            )
+        }));
+    }
+    if night_score < 65 {
+        score -= 12;
+        fixes.push(json!({
+            "severity": "warn",
+            "code": "WEAK_NIGHT_LIGHTING_HIERARCHY",
+            "detail": format!(
+                "Night lighting readiness scored {}/100 ({}) — see embedded `night_lighting.fixes` for backlit windows & 3-tier vertical luminance balance.",
+                night_score,
+                night_rep["grade"].as_str().unwrap_or("?")
+            )
+        }));
+    }
+
+    score = score.clamp(0, 100);
+    let grade = match score {
+        90..=100 => "S",
+        80..=89 => "A",
+        65..=79 => "B",
+        50..=64 => "C",
+        _ => "D",
+    };
+
+    let cluster_summary: Vec<Value> = clusters
+        .iter()
+        .take(8)
+        .map(|c| {
+            json!({
+                "footprint": c.footprint,
+                "volume": c.volume,
+                "height": c.height,
+                "y_range": [c.min_y, c.max_y],
+                "bbox_xz": c.bbox_xz
+            })
+        })
+        .collect();
+
+    json!({
+        "ok": true,
+        "mode": "audit_composition",
+        "bounds": bounds,
+        "score": score,
+        "grade": grade,
+        "scale_hierarchy": {
+            "cluster_count": clusters.len(),
+            "supporting_clusters": supporting_clusters,
+            "hero_volume_share_pct": hero_vol_share,
+            "scale_contrast_ratio": scale_contrast_ratio,
+            "top_clusters": cluster_summary
+        },
+        "depth_staging": {
+            "populated_planes": populated_depth_planes,
+            "depth_thirds_pct": depth_pcts,
+            "span_xz": [span_x, span_z]
+        },
+        "skyline": {
+            "height_std": sky_std,
+            "relief_ratio": skyline_relief_ratio,
+            "elevation_range": [amin_y, amax_y]
+        },
+        "palette_discipline": {
+            "unique_material_families": unique_families,
+            "top3_family_share_pct": top3_share_pct,
+            "top_families": sorted_mats.iter().take(6).map(|(k, c)| json!({"family": k, "count": c})).collect::<Vec<_>>()
+        },
+        "night_lighting": night_rep,
+        "fixes": fixes
+    })
+}
+
+

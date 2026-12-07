@@ -216,3 +216,263 @@
         assert_eq!(meta["preset"], "multiscale");
         assert_eq!(meta["scales"].as_object().unwrap().len(), 4);
     }
+
+    #[test]
+    fn test_v141_site_connector_stairs_and_arched_water_bridge() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        let stone = w.palette.get_or_insert("stone");
+        let grass = w.palette.get_or_insert("grass_block");
+        let water = w.palette.get_or_insert("water");
+        let sand = w.palette.get_or_insert("sand");
+        // Left sloped hill (x = -24..-6, climbing from y=64 up to y=72), canal (x = -5..5, water y=64 over bed y=60), right terrace (x = 6..24, y=66)
+        for x in -24..=24 {
+            for z in -10..=10 {
+                if (-5..=5).contains(&x) {
+                    w.set_id(x, 60, z, sand);
+                    for y in 61..=64 {
+                        w.set_id(x, y, z, water);
+                    }
+                } else if x < -5 {
+                    let top_y = 64 + ((-6 - x) / 2).min(8);
+                    for y in 60..top_y {
+                        w.set_id(x, y, z, stone);
+                    }
+                    w.set_id(x, top_y, z, grass);
+                } else {
+                    for y in 60..66 {
+                        w.set_id(x, y, z, stone);
+                    }
+                    w.set_id(x, 66, z, grass);
+                }
+            }
+        }
+        let rep = build_site_connector(&mut w, &json!({
+            "waypoints": [[-20, 0], [-6, 0], [6, 0], [20, 0]],
+            "width": 3,
+            "surface": "stone_bricks",
+            "stair": "stone_brick_stairs",
+            "bridge_deck": "spruce_planks",
+            "support": "deepslate_bricks",
+            "railing": "deepslate_brick_wall",
+            "light": "lantern",
+            "bridge_clearance": 3
+        }));
+        assert_eq!(rep["ok"], true);
+        assert!(rep["bridge_spans"].as_u64().unwrap() >= 1, "Must span the water canal with a bridge: {}", rep);
+        assert!(rep["bridge_deck_cells"].as_u64().unwrap() >= 8, "Must lay bridge deck cells over canal: {}", rep);
+        assert!(rep["stair_blocks"].as_u64().unwrap() >= 4, "Must auto-orient stairs on sloped approach: {}", rep);
+        assert!(rep["pier_and_retaining_blocks"].as_u64().unwrap() >= 1, "Must ground bridge piers to riverbed: {}", rep);
+        // Verify bridge deck stays strictly above water at x=0, z=0 and headroom is clear above it
+        let mut deck_y = None;
+        for y in 65..=76 {
+            let name = &w.palette.vis(w.get_id(0, y, 0)).base_name;
+            if name.contains("spruce_planks") {
+                deck_y = Some(y);
+                break;
+            }
+        }
+        let col_dbg: Vec<(i32, String)> = (63..=71)
+            .map(|y| (y, w.palette.vis(w.get_id(0, y, 0)).base_name.clone()))
+            .collect();
+        let dy = deck_y.expect("Bridge deck must be placed above water at canal center");
+        assert!(
+            dy >= 67,
+            "Arched bridge crown should rise above water_y=64, got y={} (rep={}, col={:?})",
+            dy,
+            rep,
+            col_dbg
+        );
+        assert_eq!(w.get_id(0, dy + 1, 0), 0, "Headroom directly above bridge deck must be clear");
+        assert_eq!(w.get_id(0, dy + 2, 0), 0, "Headroom 2 blocks above bridge deck must be clear");
+    }
+
+    #[test]
+    fn test_v141_terrain_grade_smooth_and_terraced() {
+        let mut w_smooth = make_sloped_world(0.32);
+        let rep_s = build_terrain_grade(&mut w_smooth, &json!({
+            "footprint": [-6, -6, 6, 6],
+            "target_y": 72,
+            "blend_radius": 8,
+            "mode": "smooth_ramp",
+            "surface": "grass_block",
+            "subsurface": "dirt",
+            "rock": "stone"
+        }));
+        assert_eq!(rep_s["ok"], true);
+        assert!(
+            rep_s["fill_columns"].as_u64().unwrap() + rep_s["cut_columns"].as_u64().unwrap() > 40,
+            "Expected cut/fill grading columns: {}",
+            rep_s
+        );
+        // Footprint pad center must sit exactly at target_y=72 with clear air above
+        assert_ne!(w_smooth.get_id(0, 72, 0), 0);
+        assert_eq!(w_smooth.get_id(0, 73, 0), 0);
+
+        let mut w_terr = make_sloped_world(0.35);
+        let rep_t = build_terrain_grade(&mut w_terr, &json!({
+            "footprint": [-5, -5, 5, 5],
+            "target_y": 73,
+            "blend_radius": 9,
+            "mode": "terraced",
+            "terrace_step": 2,
+            "surface": "grass_block",
+            "retaining": "stone_bricks"
+        }));
+        assert_eq!(rep_t["ok"], true);
+        assert_eq!(rep_t["mode"], "terraced");
+        assert!(
+            rep_t["fill_columns"].as_u64().unwrap() + rep_t["cut_columns"].as_u64().unwrap() > 40,
+            "Expected terraced cut/fill columns: {}",
+            rep_t
+        );
+    }
+
+    #[test]
+    fn test_v141_seam_blend_waterline_base_scatter_and_overhang() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        let stone = w.palette.get_or_insert("stone");
+        let grass = w.palette.get_or_insert("grass_block");
+        let water = w.palette.get_or_insert("water");
+        let bricks = w.palette.get_or_insert("stone_bricks");
+        // Terrain + shoreline + steep cliff drop + small stone structure sitting on grass
+        for x in -14..=14 {
+            for z in -14..=14 {
+                if z > 6 {
+                    w.set_id(x, 60, z, stone);
+                    for y in 61..=64 {
+                        w.set_id(x, y, z, water);
+                    }
+                } else if x > 7 {
+                    // Elevated cliff ledge at y=70 dropping steeply into x=7 (y=64)
+                    for y in 60..70 {
+                        w.set_id(x, y, z, stone);
+                    }
+                    w.set_id(x, 70, z, grass);
+                } else {
+                    for y in 60..64 {
+                        w.set_id(x, y, z, stone);
+                    }
+                    w.set_id(x, 64, z, grass);
+                }
+            }
+        }
+        // Small stone_bricks house on the grass plateau
+        for x in -4..=2 {
+            for z in -4..=2 {
+                for y in 65..=69 {
+                    if x == -4 || x == 2 || z == -4 || z == 2 {
+                        w.set_id(x, y, z, bricks);
+                    }
+                }
+            }
+        }
+        let rep = build_seam_blend(&mut w, &json!({
+            "bounds": [-12, 60, -12, 12, 74, 12],
+            "water_y": 64,
+            "waterline_blocks": ["mossy_cobblestone", "gravel"],
+            "base_transition_blocks": ["mossy_stone_bricks", "cracked_stone_bricks"],
+            "ground_scatter_blocks": ["short_grass", "fern"],
+            "density": 0.75,
+            "ledge_overhang_blocks": ["vine"],
+            "overhang_max_len": 4,
+            "seed": 141
+        }));
+        assert_eq!(rep["ok"], true);
+        assert!(rep["waterline_blended"].as_u64().unwrap() > 0, "Expected shoreline seam blending: {}", rep);
+        assert!(rep["base_seam_blended"].as_u64().unwrap() > 0, "Expected structure base seam weathering: {}", rep);
+        assert!(rep["ground_scatter_placed"].as_u64().unwrap() > 0, "Expected grounded flora scatter: {}", rep);
+        assert!(rep["ledge_overhang_placed"].as_u64().unwrap() > 0, "Expected steep cliff overhangs: {}", rep);
+    }
+
+    #[test]
+    fn test_v141_night_lighting_and_composition_audits() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new(&assets);
+        let stone = w.palette.get_or_insert("stone_bricks");
+        let glass = w.palette.get_or_insert("yellow_stained_glass");
+        let lantern = w.palette.get_or_insert("lantern");
+        let glow = w.palette.get_or_insert("shroomlight");
+        let roof = w.palette.get_or_insert("deepslate_tiles");
+        let oak = w.palette.get_or_insert("spruce_planks");
+        let grass = w.palette.get_or_insert("grass_block");
+
+        // Ground pad
+        for x in -24i32..=24 {
+            for z in -24i32..=24 {
+                w.set_id(x, 63, z, grass);
+            }
+        }
+        // Single dark unlit hero block first -> night audit should flag NO_EMISSIVE_LIGHT_SOURCES and composition flags LONELY_HERO_NO_CONTEXT
+        for x in -5i32..=5 {
+            for z in -5i32..=5 {
+                for y in 64i32..=78 {
+                    if x.abs() == 5 || z.abs() == 5 || y == 78 {
+                        w.set_id(x, y, z, stone);
+                    }
+                }
+            }
+        }
+        let dark_rep = run_night_lighting_audit(&w, &json!({ "bounds": [-24, 63, -24, 24, 90, 24] }));
+        assert!(
+            dark_rep["fixes"].as_array().unwrap().iter().any(|i| i["code"] == "ZERO_NIGHT_LIGHTING"),
+            "Unlit scene must flag ZERO_NIGHT_LIGHTING: {}",
+            dark_rep
+        );
+        let lonely_comp = run_composition_audit(&w, &json!({ "bounds": [-24, 63, -24, 24, 90, 24] }));
+        assert!(
+            lonely_comp["fixes"].as_array().unwrap().iter().any(|i| i["code"] == "MONOCHROME_PALETTE"),
+            "Single-material unlit volume must flag MONOCHROME_PALETTE: {}",
+            lonely_comp
+        );
+        assert!(
+            lonely_comp["fixes"].as_array().unwrap().iter().any(|i| i["code"] == "WEAK_NIGHT_LIGHTING_HIERARCHY"),
+            "Unlit volume must flag WEAK_NIGHT_LIGHTING_HIERARCHY: {}",
+            lonely_comp
+        );
+
+        // Now add 3-tier lighting (ground lanterns across 4 quadrants, backlit mid windows, crown beacons) + 2 supporting lower clusters + stepped roof height variance
+        for &(lx, lz) in &[(-14, -14), (14, -14), (-14, 14), (14, 14), (-6, 6), (6, 6)] {
+            w.set_id(lx, 65, lz, lantern);
+        }
+        // Mid-tier backlit translucent windows on hero facade
+        for wy in [68, 72] {
+            for wx in [-2, 2] {
+                w.set_id(wx, wy, 5, glass);
+                w.set_id(wx, wy, 4, glow);
+                w.set_id(wx, wy, -5, glass);
+                w.set_id(wx, wy, -4, glow);
+            }
+        }
+        // Crown spire + crown accents
+        for y in 79i32..=86 {
+            let r = (86 - y) / 2;
+            for x in -r..=r {
+                for z in -r..=r {
+                    w.set_id(x, y, z, roof);
+                }
+            }
+        }
+        w.set_id(0, 87, 0, lantern);
+        w.set_id(0, 83, 2, lantern);
+        // Two smaller supporting structures in distinct quadrants
+        for &(cx, cz, top_y) in &[(-16, -12, 70), (16, 12, 72)] {
+            for x in (cx - 3)..=(cx + 3) {
+                for z in (cz - 3)..=(cz + 3) {
+                    for y in 64..=top_y {
+                        w.set_id(x, y, z, if y == top_y { roof } else { oak });
+                    }
+                }
+            }
+        }
+
+        let lit_rep = run_night_lighting_audit(&w, &json!({ "bounds": [-24, 63, -24, 24, 90, 24] }));
+        assert!(lit_rep["score"].as_u64().unwrap() >= 80, "3-tier backlit lighting should score >=80: {}", lit_rep);
+        assert!(lit_rep["windows"]["backlit_window_voxels"].as_u64().unwrap() >= 4, "Should detect backlit windows: {}", lit_rep);
+        assert_eq!(lit_rep["dark_quadrants"].as_array().unwrap().len(), 0);
+
+        let rich_comp = run_composition_audit(&w, &json!({ "bounds": [-24, 63, -24, 24, 90, 24] }));
+        assert!(rich_comp["score"].as_u64().unwrap() >= 75, "Multi-cluster varied-skyline lit build should score >=75: {}", rich_comp);
+        assert!(rich_comp["scale_hierarchy"]["supporting_clusters"].as_u64().unwrap() >= 2);
+    }

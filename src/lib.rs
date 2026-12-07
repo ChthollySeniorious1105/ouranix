@@ -37,6 +37,7 @@ pub mod projects;
 pub mod raycast;
 pub mod resolve;
 pub mod resource_pack;
+pub mod runtime;
 pub mod sculpt_tools;
 pub mod server;
 pub mod studio_render;

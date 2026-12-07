@@ -52,6 +52,7 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 ```
 
 ### Modular Subdirectories
+
 - `src/ops_geom/`: `mod.rs` (noise & spline math), `geometry.rs`, `rhai_sculpt.rs` (sandboxed Rhai sculpting + region claim), `replace_and_be.rs` (state-preserving replacement & block entities), `inspect.rs` (`inspect_region`, erosion, survey map).
 - `src/macro_arch/`: `mod.rs` (shared palette & slope helpers), `site.rs` (terrain constraints, BFS drainage & hillside grounding), `facade.rs` (CGA facades & arches), `roof.rs` (multi-wing curved roofs), `massing.rs` (macro massing & urban parcels), `audit.rs`.
 - `src/craft_eval/`: `mod.rs` (shared voxel/component helpers, weighted heuristic aggregation, pairwise variant comparison), `material.rs` (register classification & non-saturating CIELAB coherence), `geometry.rs` (roof silhouette, eave overhang & rhythm/symmetry), `spatial.rs` (interior walkability & reachability), `intent.rs` (verifiable Intent Ledger), `tests.rs` (CI perturbation suite).
@@ -60,11 +61,13 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 ## Concurrency & Locking Discipline
 
 Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`parking_lot::{RwLock, Mutex}`** (poison-free by design, so recovering from a handler panic via `catch_unwind` can never trigger a lock-poisoning 500 cascade):
+
 - `workflows: WorkflowManager` (`src/projects.rs`) — holds per-workflow `Arc<parking_lot::RwLock<World>>` + undo/redo stacks + disk persistence.
 - `library: Arc<parking_lot::RwLock<AssetLibrary>>` (`src/library.rs`) — persistent Level-3 3D building library & vector index.
 - `mods: Arc<parking_lot::RwLock<ModRegistry>>` (`src/mods.rs`) — loaded NeoForge/Fabric/Forge `.jar` block/model definitions and priority `client_jars/` vanilla texture extraction (`src/base_atlas.rs`).
 
 **Strict Lock-Order & Off-Lock Parsing Invariants**:
+
 - Read-only / paste / scatter flows may read `library` before writing `world` (`library.read -> world.write`).
 - Save flows (`ouranix_template(action="save")`) extract a standalone staged `World` snapshot under `world.read` + `mods.read`, **drop both locks completely**, and only then acquire `library.write` to write files and thumbnails. This prevents ABBA deadlocks and keeps disk I/O off the world lock.
 - Heavy binary upload endpoints (`api_voxel_bin`, `api_import_schematic`, `api_inspect_schematic_header`, `api_import_mod`, capped at 256 MiB) decompress and parse OVOX / NBT payloads completely **off-lock inside `tokio::task::spawn_blocking`** before briefly acquiring `world.write()`.
@@ -89,7 +92,8 @@ Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`park
 
 ## Frontend (`web/`)
 
-Zero-build ES modules running Three.js over WebGL2 (no Node.js / Vite / npm required), locked down by strict `script-src 'self' 'sha256-...'` CSP (zero `'unsafe-inline'` scripts and zero inline HTML `on*=` attributes):
+Zero-build native ES modules running Three.js over WebGL2 (no Node.js / Vite / npm required for releases), embedded by `build.rs` with the default `embed-web` feature and served by `src/server/web_assets.rs`. Explicit `--web-dir` overrides use confined disk files with an embedded fallback; `pnpm dev` uses Vite for live reload and proxies APIs/WebSockets to the Rust backend. Production remains locked down by strict `script-src 'self' 'sha256-...'` CSP (zero `'unsafe-inline'` scripts and zero inline HTML `on*=` attributes):
+
 - `web/index.html`: Studio DOM shell, inline `#ouranixIconSprite` vector icon symbols, collapsible fallback-atlas notice bar, and single-line static Three.js `importmap` (offline `web/vendor/three.module.min.js` & `web/vendor/OrbitControls.js`).
 - `web/studio.css`: Ouranix Studio layout, dark theme, viewport overlays, and responsive panels.
 - `web/js/ui_bindings.js`: Declarative UI event delegation backed by an explicit `actionRegistry` allowlist (never reads arbitrary `window[name]` globals).

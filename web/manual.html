@@ -838,9 +838,10 @@
       <div class="ore-panel">
         <div class="ore-panel-head">
           <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 启动引擎与目录说明</h1>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
             <button class="ore-btn ore-btn-sm ore-btn-active-tab" id="osBtnWin" data-click="setOsTab" data-click-args="[&quot;win&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> Windows x64</button>
             <button class="ore-btn ore-btn-sm ore-btn-dark" id="osBtnMac" data-click="setOsTab" data-click-args="[&quot;mac&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> macOS Universal</button>
+            <button class="ore-btn ore-btn-sm ore-btn-dark" id="osBtnLinux" data-click="setOsTab" data-click-args="[&quot;linux&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> Linux x64</button>
           </div>
         </div>
         <div class="grid-3" style="margin-bottom:14px;">
@@ -882,16 +883,28 @@
           </div>
         </div>
         <div id="osGuideMac" style="display:none;">
-          <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon (M1–M4) 与 Intel 双架构。满血双击 <code>start_ouranix.command</code>，弱模型双击 <code>start_ouranix_weak.command</code>。首次解压如遇拦截先清隔离标记：</p>
+          <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon 与 Intel 双架构。满血双击 <code>start_ouranix.command</code>（弱模型双击 <code>start_ouranix_weak.command</code>），也可在终端运行 <code>./start_ouranix.sh</code>。仅当可信下载被 Gatekeeper 拦截时清除隔离标记：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;xattr -cr . &amp;&amp; chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command &amp;&amp; ./start_ouranix.command&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
-            <pre>xattr -cr .
-chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
-./start_ouranix.command
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command &amp;&amp; ./start_ouranix.sh&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
+            <pre>xattr -dr com.apple.quarantine .
+chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command
+./start_ouranix.sh
 # 或弱模型默认模式：
-./start_ouranix_weak.command</pre>
+./start_ouranix_weak.sh</pre>
           </div>
         </div>
+        <div id="osGuideLinux" style="display:none;">
+          <p style="margin:0 0 10px;color:var(--ore-ink-2);">解压 <code>Ouranix-v&lt;版本&gt;-linux-x64.tar.gz</code>（glibc 2.35+），在终端运行启动器。有 GPU 时使用 Vulkan，无头环境可禁用自动打开浏览器：</p>
+          <div class="ore-code-wrap">
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;./start_ouranix.sh&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
+            <pre>./start_ouranix.sh
+# 或弱模型默认模式：
+./start_ouranix_weak.sh
+# 无 GPU / 无头环境：
+OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
+          </div>
+        </div>
+        <p style="margin:14px 0 0;color:var(--ore-ink-2);">Studio、Three.js 与本手册均已嵌入程序，无需外置 <code>web/</code>、Node.js 或 Python。数据默认保存在可执行文件旁，不随启动目录改变；用 <code>--data-dir</code> / <code>OURANIX_DATA_DIR</code> 指定可写数据目录（CLI 优先，相对路径以调用目录为准）。升级前停止实例并保留原数据；外部前端可用 <code>--web-dir</code> / <code>OURANIX_WEB_DIR</code> 显式覆盖。</p>
 
         <div class="ore-h2" style="margin-top:16px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 文件夹用途（点击切换查看）</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;" id="dirPills"></div>

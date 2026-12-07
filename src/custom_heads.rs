@@ -754,14 +754,14 @@ pub fn decode_mc_skin_png(png_bytes: &[u8]) -> Result<DecodedSkinFaces, String> 
 impl CustomHeadDef {
     pub fn decode_faces(&self) -> Result<[[u8; 256]; 6], String> {
         let mut out = [[0u8; 256]; 6];
-        for i in 0..6 {
+        for (i, face) in out.iter_mut().enumerate() {
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(&self.faces_b64[i])
                 .map_err(|e| format!("Invalid base64 on head '{}' face {}: {}", self.id, i, e))?;
             if bytes.len() != 256 {
                 return Err(format!("Head '{}' face {} expected 256 bytes, got {}", self.id, i, bytes.len()));
             }
-            out[i].copy_from_slice(&bytes);
+            face.copy_from_slice(&bytes);
         }
         Ok(out)
     }

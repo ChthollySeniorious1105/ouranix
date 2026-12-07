@@ -14,7 +14,7 @@ offline user manuals, and Agent Skills:
   5. Verifies `scripts/ouranix_canvas.py` + `scripts/ovox_studio.py` shim import cleanly
      and `scripts/build_skills.py --check` passes with zero duplicated skill scripts/refs.
   6. Verifies strict version consistency across `Cargo.toml`, `scripts/package_release.py`,
-     `scripts/package_macos.py`, `scripts/build_skills.py`, `.github/workflows/build-macos.yml`,
+     `scripts/package_macos.py`, `scripts/build_skills.py`, `.github/workflows/build.yml`,
      `README.md`, and the latest `vX.Y.Z` Git tag (fails immediately on any mismatch).
 """
 
@@ -316,8 +316,8 @@ def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:
         ("scripts/package_release.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
         ("scripts/package_macos.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
         ("scripts/build_skills.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
-        (".github/workflows/build-macos.yml", r'default:\s*"(\d+\.\d+\.\d+)"'),
-        (".github/workflows/build-macos.yml", r"inputs\.version\s*\|\|\s*'(\d+\.\d+\.\d+)'"),
+        (".github/workflows/build.yml", r'default:\s*"(\d+\.\d+\.\d+)"'),
+        (".github/workflows/build.yml", r"inputs\.version\s*\|\|\s*'(\d+\.\d+\.\d+)'")
     ]
     for rel, pat in script_checks:
         p = ROOT / rel

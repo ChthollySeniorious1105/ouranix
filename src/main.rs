@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+mod launcher;
+
 #[derive(Parser)]
 #[command(
     name = "ouranix",
@@ -14,6 +16,12 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     about = concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " (AGPL-3.0) — Native Rust + wgpu Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7) 3D Studio, 49-Tool MCP Server, Pure-TCP Engine, and Offline Renderer")
 )]
 struct Cli {
+    /// Runtime data root (or OURANIX_DATA_DIR); release builds default to the executable directory
+    #[arg(long, global = true)]
+    data_dir: Option<PathBuf>,
+    /// Open Studio after binding HTTP (OURANIX_NO_BROWSER=1 suppresses browser launch)
+    #[arg(long, global = true)]
+    open_browser: bool,
     #[command(subcommand)]
     cmd: Option<Commands>,
 }
@@ -22,7 +30,8 @@ struct Cli {
 enum Commands {
     /// Run live Ouranix multi-workflow Rust engine + Hardware GPU Offload + Ouranix Studio 3D viewport + MCP HTTP (/mcp)
     Serve {
-        #[arg(long, default_value_t = 7860)]
+        // Launchers prepend defaults; explicit user options must win.
+        #[arg(long, default_value_t = 7860, overrides_with = "port")]
         port: u16,
         /// Bind IP/host (defaults to `127.0.0.1` in local-only mode, or `0.0.0.0` when `--allow-remote` is set without `--host`; pass `--host 127.0.0.1 --allow-remote` to bind loopback-only behind a reverse proxy or SSH tunnel)
         #[arg(long)]
@@ -31,10 +40,10 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         no_gpu: bool,
         /// Default MCP tool profile: `full` (49 tools for flagship models) or `weak` (14-tool zero-sample guided 6-stage mode for DeepSeek-Flash / Qwen-Flash / weak models). Always overridable per-URL via ?profile=full|weak.
-        #[arg(long, default_value = "full")]
+        #[arg(long, default_value = "full", overrides_with = "profile")]
         profile: String,
         /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Ouranix Studio 3D state.
-        #[arg(long, default_value_t = 7861)]
+        #[arg(long, default_value_t = 7861, overrides_with = "tcp_port")]
         tcp_port: u16,
         /// Explicitly allow non-local (LAN/WAN) access: relaxes Host/Origin local-only guard and defaults `--host` to `0.0.0.0` if omitted (explicit `--host 127.0.0.1` stays loopback-only). Combine with `--auth-token` for protected remote access.
         #[arg(long, default_value_t = false)]
@@ -48,6 +57,9 @@ enum Commands {
         /// Optional path to a local official Minecraft client `.jar` (also supports `OURANIX_MC_JAR` env) for client-side vanilla texture extraction.
         #[arg(long)]
         mc_jar: Option<PathBuf>,
+        /// Override embedded frontend with an external web directory (or OURANIX_WEB_DIR)
+        #[arg(long)]
+        web_dir: Option<PathBuf>,
         /// Maximum number of worlds kept resident in RAM (`0` = unlimited). Excess idle worlds auto-offload to disk via LRU.
         #[arg(long, default_value_t = 8)]
         max_resident_worlds: usize,
@@ -163,20 +175,23 @@ enum Commands {
     },
 }
 
-/// Resolve runtime root directory cleanly:
-/// ALWAYS prefer `exe.parent()` first so portable release bundles stay 100% self-contained!
-fn resolve_root_dir() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(p0) = exe.parent()
-            && p0.join("assets").is_dir() {
-                return p0.to_path_buf();
-            }
-        if let Some(p2) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent())
-            && p2.join("assets").is_dir() {
-                return p2.to_path_buf();
-            }
+fn resolve_web_dir(explicit: Option<PathBuf>, root: &std::path::Path) -> Result<PathBuf, String> {
+    let explicit = explicit.or_else(|| std::env::var_os("OURANIX_WEB_DIR")
+        .filter(|path| !path.is_empty()).map(PathBuf::from));
+    if let Some(path) = explicit {
+        let path = path.canonicalize().map_err(|e| format!("Invalid --web-dir {}: {e}", path.display()))?;
+        if !path.join("index.html").is_file() {
+            return Err(format!("--web-dir must contain index.html: {}", path.display()));
+        }
+        return Ok(path);
     }
-    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    if (cfg!(debug_assertions) || !cfg!(feature = "embed-web")) && root.join("web/index.html").is_file() {
+        return Ok(root.join("web"));
+    }
+    if !cfg!(feature = "embed-web") {
+        return Err("Built without embed-web; pass --web-dir <directory> or set OURANIX_WEB_DIR.".to_string());
+    }
+    Ok(PathBuf::new())
 }
 
 fn print_setup(client: &str, port: u16, world: Option<&str>) {
@@ -315,7 +330,16 @@ fn resolve_bind_host(host: Option<String>, allow_remote: bool) -> String {
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
-    let root = resolve_root_dir();
+    let root = ouranix::runtime::resolve_data_dir(cli.data_dir).unwrap_or_else(|error| {
+        eprintln!("[Ouranix] Cannot resolve data directory: {error}");
+        std::process::exit(1);
+    });
+    if !matches!(cli.cmd.as_ref(), Some(Commands::Tcp { .. } | Commands::McpStdio { .. } | Commands::Setup { .. }))
+        && let Err(error) = ouranix::runtime::prepare_data_dir(&root)
+    {
+        eprintln!("[Ouranix] Cannot initialize data directory {}: {error}. Use --data-dir <writable-directory> or OURANIX_DATA_DIR.", root.display());
+        std::process::exit(1);
+    }
 
     match cli.cmd.unwrap_or(Commands::Serve {
         port: 7860,
@@ -327,6 +351,7 @@ async fn main() {
         trusted_proxy: false,
         auth_token: None,
         mc_jar: None,
+        web_dir: None,
         max_resident_worlds: 8,
         max_undo_depth: 32,
     }) {
@@ -340,6 +365,7 @@ async fn main() {
             trusted_proxy,
             auth_token,
             mc_jar,
+            web_dir,
             max_resident_worlds,
             max_undo_depth,
         } => {
@@ -358,7 +384,12 @@ async fn main() {
             let mods_dir = root.join("mods");
             let library_dir = root.join("library");
             let client_jars_dir = root.join("client_jars");
-            let web_dir = root.join("web");
+            let web_dir = resolve_web_dir(web_dir, &root).unwrap_or_else(|error| {
+                eprintln!("[Ouranix] {error}");
+                std::process::exit(1);
+            });
+            eprintln!("[Ouranix] Data directory: {}", root.display());
+            eprintln!("[Ouranix] Frontend: {}", if web_dir.as_os_str().is_empty() { "embedded".to_string() } else { web_dir.display().to_string() });
             std::fs::create_dir_all(&exports_dir).ok();
             std::fs::create_dir_all(&projects_dir).ok();
             std::fs::create_dir_all(&mods_dir).ok();
@@ -503,6 +534,9 @@ async fn main() {
                 boot_lib_count
             );
             let _ = std::io::Write::flush(&mut std::io::stdout());
+            if cli.open_browser {
+                launcher::announce(listener.local_addr().expect("bound HTTP address"), def_prof.as_str(), tcp_port);
+            }
             if let Err(e) = axum::serve(
                 listener,
                 app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -597,7 +631,7 @@ async fn main() {
                                     "error": {
                                         "code": -32002,
                                         "message": format!(
-                                            "Cannot reach Ouranix engine at {}:{}{}: {}. Please start Ouranix first (start_ouranix.bat / start_ouranix.command / ouranix serve --port {}).",
+                                            "Cannot reach Ouranix engine at {}:{}{}: {}. Please start Ouranix first (start_ouranix.bat / ./start_ouranix.sh / ouranix serve --port {}).",
                                             host, port, path, e, port
                                         )
                                     }
@@ -1238,6 +1272,30 @@ async fn post_local_mcp(host: &str, port: u16, path: &str, body: &str) -> std::i
 mod main_tests {
     use super::{decode_http_chunked, resolve_bind_host, Cli, Commands};
     use clap::Parser;
+
+    #[test]
+    fn launcher_defaults_allow_explicit_scalar_overrides() {
+        for (default_profile, profile) in [("full", "weak"), ("weak", "full")] {
+            for overrides in [
+                vec!["--port", "18760", "--tcp-port", "0", "--profile", profile],
+                vec!["--port=18760", "--tcp-port=0", if profile == "weak" { "--profile=weak" } else { "--profile=full" }],
+            ] {
+                let mut args = vec!["ouranix", "serve", "--port", "7860", "--tcp-port", "7861", "--profile", default_profile];
+                args.extend(overrides);
+                let parsed = Cli::try_parse_from(args).expect("explicit launcher options override defaults");
+                match parsed.cmd {
+                    Some(Commands::Serve { port, tcp_port, profile: actual_profile, .. }) => {
+                        assert_eq!(port, 18760);
+                        assert_eq!(tcp_port, 0);
+                        assert_eq!(actual_profile, profile);
+                    }
+                    _ => panic!("expected Serve subcommand"),
+                }
+            }
+        }
+        assert!(Cli::try_parse_from(["ouranix", "serve", "--port", "7860", "--port", "invalid"]).is_err());
+        assert!(Cli::try_parse_from(["ouranix", "serve", "--auth-token", "first", "--auth-token", "second"]).is_err());
+    }
 
     #[test]
     fn test_decode_http_chunked_for_mcp_stdio() {

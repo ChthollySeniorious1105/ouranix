@@ -1,185 +1,212 @@
 #!/usr/bin/env python3
-"""
-Package a clean, 100% offline, portable Windows x64 Release bundle of Ouranix + Ouranix Studio.
-
-Delegates E2E binary/NBT/MCP/TCP verification to `scripts/e2e_release_suite.py` and single-source-of-truth
-Agent Skill bundling to `scripts/build_skills.py`.
-
-Produces:
-  - release/Ouranix-v<ver>-win64/
-  - release/Ouranix-v<ver>-win64.zip
-  - release/Ouranix-v<ver>-Skill-*.zip / Ouranix-v<ver>-Skills-*.zip
-  - release/SHA256SUMS-v<ver>.txt & release/SHA256SUMS.txt
-"""
+"""Package clean portable Windows, Linux, and macOS releases with embedded web assets."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import shutil
+import stat
+import subprocess
 import sys
+import tarfile
+import tempfile
+import tomllib
 import zipfile
 from pathlib import Path
 
-SCRIPTS_DIR = Path(__file__).resolve().parent
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_DIR))
-
 from build_skills import build_dist, run_check
-from e2e_release_suite import ROOT, sha256_file, smoke_test_release
+
+ROOT = Path(__file__).resolve().parent.parent
+PLATFORMS = ("win64", "linux-x64", "macos-universal")
+DATA_DIRS = ("assets", "projects", "exports", "mods", "library", "resourcepacks", "client_jars")
 
 
-def copy_bundle_files(bundle_dir: str, version: str) -> None:
-    if os.path.exists(bundle_dir):
-        shutil.rmtree(bundle_dir)
-    for rel in (
-        "assets",
-        os.path.join("web", "vendor"),
-        os.path.join("web", "js"),
-        "configs",
-        os.path.join("skills", "ouranix_weak"),
-        "projects",
-        "exports",
-        "mods",
-        "library",
-        "resourcepacks",
-        "client_jars",
-    ):
-        os.makedirs(os.path.join(bundle_dir, rel), exist_ok=True)
+def sha256_file(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
-    with open(os.path.join(bundle_dir, "client_jars", "README.txt"), "w", encoding="utf-8") as f:
-        f.write(
-            "Ouranix Priority Client JAR Folder (client_jars/)\n"
-            "=================================================\n\n"
-            "Drop your legitimately owned Minecraft Java Edition client .jar (e.g. 1.21.11.jar)\n"
-            "into this folder to load official vanilla block textures with highest priority.\n\n"
-            "Where to find your Minecraft client .jar:\n"
-            "  - Windows : %APPDATA%\\.minecraft\\versions\\<version>\\<version>.jar\n"
-            "  - macOS   : ~/Library/Application Support/minecraft/versions/<version>/<version>.jar\n"
-            "  - Linux   : ~/.minecraft/versions/<version>/<version>.jar\n"
-            "  - Prism / Modrinth launchers are also supported.\n\n"
-            "Or pass --mc-jar <path> when launching Ouranix, or upload directly from the Studio popup.\n"
-            "Note: Ouranix never distributes Mojang textures; all extracted pixels stay strictly local.\n"
+
+def validate_version(version: str) -> None:
+    cargo_version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+    if version != cargo_version:
+        raise ValueError(f"Release version {version!r} must match Cargo.toml ({cargo_version})")
+
+
+def copy_bundle_files(bundle_dir: Path, version: str, platform: str, binary: Path) -> Path:
+    """Copy only distributable inputs, never local runtime data or extracted textures."""
+    for directory in DATA_DIRS:
+        (bundle_dir / directory).mkdir(parents=True, exist_ok=True)
+    executable = bundle_dir / ("ouranix.exe" if platform == "win64" else "ouranix")
+    shutil.copy2(binary, executable)
+    if platform != "win64":
+        executable.chmod(0o755)
+
+    if platform == "win64":
+        launchers: tuple[str, ...] = ("start_ouranix.bat", "start_ouranix_weak.bat")
+    elif platform == "macos-universal":
+        launchers = (
+            "start_ouranix.sh",
+            "start_ouranix_weak.sh",
+            "start_ouranix.command",
+            "start_ouranix_weak.command",
         )
+    else:
+        launchers = ("start_ouranix.sh", "start_ouranix_weak.sh")
+    for filename in (*launchers, "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
+        destination = bundle_dir / filename
+        shutil.copy2(ROOT / filename, destination)
+        if filename.endswith((".sh", ".command")):
+            destination.write_bytes(destination.read_bytes().replace(b"\r\n", b"\n"))
+            destination.chmod(0o755)
+    for filename in ("SECURITY.md", "PROVENANCE.md", "MANUAL.md"):
+        shutil.copy2(ROOT / "docs" / filename, bundle_dir / filename)
+    (bundle_dir / "configs").mkdir()
+    for source in sorted((ROOT / "configs").iterdir()):
+        if source.is_file():
+            shutil.copy2(source, bundle_dir / "configs" / source.name)
+    weak_skill = bundle_dir / "skills" / "ouranix_weak"
+    weak_skill.mkdir(parents=True)
+    shutil.copy2(ROOT / "skills" / "ouranix_weak" / "SKILL.md", weak_skill / "SKILL.md")
+    for destination in (bundle_dir / "ouranix_tcp.py", weak_skill / "ouranix_tcp.py"):
+        shutil.copy2(ROOT / "scripts" / "ouranix_tcp.py", destination)
+        if platform != "win64":
+            destination.chmod(0o755)
 
-    exe_src = os.path.join(ROOT, "target", "release", "ouranix.exe")
-    assert os.path.isfile(exe_src), f"Missing release binary: {exe_src} (run cargo build --release --bin ouranix first)"
-
-    shutil.copy2(exe_src, os.path.join(bundle_dir, "ouranix.exe"))
-    for fn in (
-        "start_ouranix.bat",
-        "start_ouranix_weak.bat",
-        "README.md",
-        "LICENSE",
-        "THIRD_PARTY_NOTICES.md",
-    ):
-        src = os.path.join(ROOT, fn)
-        if os.path.isfile(src):
-            shutil.copy2(src, os.path.join(bundle_dir, fn))
-    for doc_fn in ("SECURITY.md", "PROVENANCE.md"):
-        src = os.path.join(ROOT, "docs", doc_fn)
-        if os.path.isfile(src):
-            shutil.copy2(src, os.path.join(bundle_dir, doc_fn))
-
-    weak_skill_md = os.path.join(ROOT, "skills", "ouranix_weak", "SKILL.md")
-    if os.path.isfile(weak_skill_md):
-        shutil.copy2(weak_skill_md, os.path.join(bundle_dir, "skills", "ouranix_weak", "SKILL.md"))
-
-    tcp_sdk_src = os.path.join(ROOT, "scripts", "ouranix_tcp.py")
-    if os.path.isfile(tcp_sdk_src):
-        shutil.copy2(tcp_sdk_src, os.path.join(bundle_dir, "ouranix_tcp.py"))
-        shutil.copy2(tcp_sdk_src, os.path.join(bundle_dir, "skills", "ouranix_weak", "ouranix_tcp.py"))
-
-    for fn in os.listdir(os.path.join(ROOT, "configs")):
-        shutil.copy2(os.path.join(ROOT, "configs", fn), os.path.join(bundle_dir, "configs", fn))
-
-    # NOTE: Never bundle Mojang's `atlas.png` in distributed releases!
-    # Ouranix ships clean-room procedural textures by default and auto-extracts vanilla textures locally
-    # from the user's own Minecraft installation (`--mc-jar` / launcher cache / Studio Resource Pack drop).
-    for fn in (
-        "atlas_meta.json",
-        "overworld_1.21.11_template.json",
-        "block_affordances.json",
-        "builtin_details_pack.json",
-    ):
-        shutil.copy2(os.path.join(ROOT, "assets", fn), os.path.join(bundle_dir, "assets", fn))
-
-    for web_fn in ("index.html", "manual.html", "studio.css"):
-        src = os.path.join(ROOT, "web", web_fn)
-        if os.path.isfile(src):
-            shutil.copy2(src, os.path.join(bundle_dir, "web", web_fn))
-    js_src_dir = os.path.join(ROOT, "web", "js")
-    if os.path.isdir(js_src_dir):
-        for fn in os.listdir(js_src_dir):
-            if fn.endswith(".js"):
-                shutil.copy2(os.path.join(js_src_dir, fn), os.path.join(bundle_dir, "web", "js", fn))
-    for fn in ("three.module.min.js", "OrbitControls.js"):
-        shutil.copy2(os.path.join(ROOT, "web", "vendor", fn), os.path.join(bundle_dir, "web", "vendor", fn))
+    (bundle_dir / "client_jars" / "README.txt").write_text(
+        "Drop your legitimately owned Minecraft Java client .jar here, or pass --mc-jar <path>.\n"
+        "Ouranix never distributes Mojang textures. All extracted textures stay local.\n",
+        encoding="utf-8",
+    )
+    (bundle_dir / "PORTABLE.txt").write_text(
+        f"Ouranix v{version} ({platform})\n\n"
+        "The executable contains the Studio, offline manual, and clean-room metadata.\n"
+        "No external web folder, Node.js, Python, or network access is needed to run it.\n"
+        "Runtime data defaults to the executable's directory, regardless of launch directory.\n"
+        "Use --data-dir <writable-directory> or OURANIX_DATA_DIR to relocate runtime data.\n"
+        "Use serve --web-dir <directory> or OURANIX_WEB_DIR for an explicit frontend override.\n"
+        "Missing metadata is initialized on first run; existing user files are never overwritten.\n\n"
+        "Stop the running instance before upgrading. Preserve projects/, library/, mods/,\n"
+        "resourcepacks/, client_jars/, exports/, assets/, and ouranix_config.json.\n"
+        "Extract upgrades to a new folder and move your data, or keep a separate --data-dir.\n\n"
+        "Windows: start_ouranix.bat (or start_ouranix_weak.bat).\n"
+        "macOS: double-click start_ouranix.command (or run ./start_ouranix.sh in Terminal).\n"
+        "Linux: ./start_ouranix.sh (or ./start_ouranix_weak.sh).\n"
+        "If executable bits were lost: chmod +x ouranix start_ouranix*.sh start_ouranix*.command\n"
+        "macOS only, if Gatekeeper blocks a trusted download: xattr -dr com.apple.quarantine .\n"
+        "Set OURANIX_NO_BROWSER=1 for headless launch. HTTP defaults to 7860, TCP to 7861.\n",
+        encoding="utf-8",
+    )
+    return executable
 
 
-def write_bundle_zip(bundle_dir: str, rel_root: str, zip_path: str) -> None:
-    if os.path.exists(zip_path):
-        os.remove(zip_path)
-    empty_dirs = ("exports", "projects", "mods", "library", "resourcepacks", "client_jars")
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-        for dirpath, _, filenames in os.walk(bundle_dir):
-            rel_dir = os.path.relpath(dirpath, rel_root).replace("\\", "/")
-            if not filenames and rel_dir.endswith(empty_dirs):
-                zf.writestr(rel_dir + "/", "")
-            for fn in sorted(filenames):
-                if fn.startswith("audit.jsonl") or fn.lower().endswith(".jar") or fn.startswith(".atlas_") or (rel_dir.endswith("/assets") and fn.endswith(".png")):
-                    continue
-                fp = os.path.join(dirpath, fn)
-                arc = os.path.relpath(fp, rel_root).replace("\\", "/")
-                zf.write(fp, arc)
+def archive_mode(path: Path) -> int:
+    if path.is_dir():
+        return stat.S_IFDIR | 0o755
+    executable = path.name == "ouranix" or path.suffix in (".sh", ".command", ".py")
+    return stat.S_IFREG | (0o755 if executable else 0o644)
+
+
+def write_bundle_zip(bundle_dir: Path, rel_root: Path, zip_path: Path) -> None:
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for path in (bundle_dir, *sorted(bundle_dir.rglob("*"))):
+            name = path.relative_to(rel_root).as_posix() + ("/" if path.is_dir() else "")
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = archive_mode(path) << 16
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(entry, b"" if path.is_dir() else path.read_bytes())
+
+
+def write_bundle_tar(bundle_dir: Path, tar_path: Path) -> None:
+    def normalize(entry: tarfile.TarInfo) -> tarfile.TarInfo:
+        entry.uid = entry.gid = 0
+        entry.uname = entry.gname = ""
+        entry.mode = stat.S_IMODE(archive_mode(bundle_dir.parent / entry.name))
+        return entry
+
+    with tarfile.open(tar_path, "w:gz") as archive:
+        archive.add(bundle_dir, arcname=bundle_dir.name, filter=normalize)
+
+
+def smoke_test_bundle(executable: Path, version: str, platform: str) -> None:
+    env = os.environ.copy()
+    for key in ("OURANIX_DATA_DIR", "OURANIX_WEB_DIR", "OURANIX_AUTH_TOKEN", "OURANOS_AUTH_TOKEN", "OURANIX_MC_JAR"):
+        env.pop(key, None)
+    env["OURANIX_NO_AUTO_MC_JAR"] = "1"
+    subprocess.run([
+        sys.executable, str(ROOT / "scripts" / "ci_e2e_smoke.py"),
+        "--bin", str(executable), "--expected-version", version,
+    ], check=True, cwd=ROOT, env=env)
+    if platform == "win64":
+        # The deep suite writes projects, exports, and seed assets: keep release staging clean.
+        with tempfile.TemporaryDirectory(prefix="ouranix_release_e2e_") as temporary:
+            workspace = Path(temporary) / "portable app"
+            shutil.copytree(executable.parent, workspace)
+            subprocess.run([
+                sys.executable, str(ROOT / "scripts" / "e2e_release_suite.py"),
+                "--bundle", str(workspace), "--version", version,
+            ], check=True, cwd=ROOT, env=env)
+
+
+def package_bundle(binary: Path, version: str, platform: str, skip_smoke: bool = False, skip_skills: bool = False) -> Path:
+    if platform not in PLATFORMS:
+        raise ValueError(f"Unsupported platform: {platform}")
+    validate_version(version)
+    binary = binary.resolve(strict=True)
+    actual_version = subprocess.check_output([str(binary), "--version"], text=True).strip()
+    if actual_version != f"ouranix {version}":
+        raise ValueError(f"Binary version mismatch: {actual_version!r}")
+    if run_check() != 0:
+        raise RuntimeError("Skill single-source-of-truth check failed")
+
+    release = ROOT / "release"
+    release.mkdir(exist_ok=True)
+    name = f"Ouranix-v{version}-{platform}"
+    extension = ".tar.gz" if platform == "linux-x64" else ".zip"
+    archive_path = release / f"{name}{extension}"
+    with tempfile.TemporaryDirectory(prefix=f".package-{platform}-", dir=release) as temporary:
+        staging = Path(temporary)
+        bundle = staging / name
+        executable = copy_bundle_files(bundle, version, platform, binary)
+        if not skip_smoke:
+            smoke_test_bundle(executable, version, platform)
+        staged_archive = staging / archive_path.name
+        if extension == ".zip":
+            write_bundle_zip(bundle, staging, staged_archive)
+        else:
+            write_bundle_tar(bundle, staged_archive)
+        skill_hashes = {} if skip_skills else build_dist(staging, version)
+        sums = [
+            f"{sha256_file(staged_archive)}  {archive_path.name}",
+            f"{sha256_file(executable)}  {name}/{executable.name}",
+            *(f"{digest}  {filename}" for filename, digest in skill_hashes.items()),
+        ]
+        sums_name = f"SHA256SUMS-{platform}.txt"
+        (staging / sums_name).write_text("\n".join(sums) + "\n", encoding="utf-8")
+        for filename in (archive_path.name, *skill_hashes, sums_name):
+            (staging / filename).replace(release / filename)
+    print(f"[PACKAGED] {archive_path} ({archive_path.stat().st_size / 1024 / 1024:.2f} MiB)")
+    return archive_path
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Package portable Ouranix Windows x64 Release")
+    parser = argparse.ArgumentParser(description="Package portable Ouranix releases (Python 3.11+)")
     parser.add_argument("--version", default="1.4.3")
-    parser.add_argument("--skip-smoke", action="store_true", help="Skip E2E smoke test (not recommended for releases)")
+    default_platform = "win64" if os.name == "nt" else "macos-universal" if sys.platform == "darwin" else "linux-x64"
+    parser.add_argument("--platform", choices=PLATFORMS, default=default_platform)
+    parser.add_argument("--bin", type=Path, help="Explicit release executable (honors CARGO_TARGET_DIR otherwise)")
+    parser.add_argument("--skip-smoke", action="store_true", help="Skip release E2E tests (not recommended)")
+    parser.add_argument("--skip-skills", action="store_true", help="Build only the platform archive")
     args = parser.parse_args()
-
-    assert run_check() == 0, "Skill single-source-of-truth check failed!"
-
-    rel_root = os.path.join(ROOT, "release")
-    bundle_name = f"Ouranix-v{args.version}-win64"
-    bundle_dir = os.path.join(rel_root, bundle_name)
-    copy_bundle_files(bundle_dir, args.version)
-
-    # Smoke-test BEFORE zipping so we guarantee the exact zipped contents work 100% standalone!
-    if not args.skip_smoke:
-        smoke_test_release(bundle_dir, expected_ver=args.version, port=7879)
-
-    zip_path = os.path.join(rel_root, f"{bundle_name}.zip")
-    write_bundle_zip(bundle_dir, rel_root, zip_path)
-
-    # Assemble all self-contained Agent Skill ZIPs from single source of truth
-    skill_hashes = build_dist(Path(rel_root), args.version)
-
-    exe_sha = sha256_file(os.path.join(bundle_dir, "ouranix.exe"))
-    zip_sha = sha256_file(zip_path)
-    lines = [
-        f"{zip_sha}  {bundle_name}.zip",
-        f"{exe_sha}  {bundle_name}/ouranix.exe",
-    ]
-    for name, sha in skill_hashes.items():
-        lines.append(f"{sha}  {name}")
-
-    for sums_name in (f"SHA256SUMS-v{args.version}.txt", "SHA256SUMS.txt"):
-        with open(os.path.join(rel_root, sums_name), "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
-
-    exe_mb = os.path.getsize(os.path.join(bundle_dir, "ouranix.exe")) / (1024 * 1024)
-    zip_mb = os.path.getsize(zip_path) / (1024 * 1024)
-    print("\nWINDOWS RELEASE PACKAGED SUCCESSFULLY!")
-    print(f"  Public Binary : {exe_mb:.2f} MB (ouranix.exe, Thin LTO + stripped + static CRT)")
-    print(f"  Public ZIP    : {zip_mb:.2f} MB -> {zip_path}")
-    print(f"  SHA256 (zip)  : {zip_sha}")
-    print("  Public ZIP Contents:")
-    with zipfile.ZipFile(zip_path) as zf:
-        for info in zf.infolist():
-            print(f"    {info.filename:52s} {info.file_size / 1024:8.1f} KB")
+    if args.platform == "macos-universal" and args.bin is None:
+        from package_macos import package_universal
+        package_universal(args.version, args.skip_smoke, args.skip_skills)
+        return
+    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+    binary = args.bin or target / "release" / ("ouranix.exe" if args.platform == "win64" else "ouranix")
+    package_bundle(binary, args.version, args.platform, args.skip_smoke, args.skip_skills)
 
 
 if __name__ == "__main__":

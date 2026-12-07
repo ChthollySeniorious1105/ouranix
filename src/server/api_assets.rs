@@ -5,7 +5,7 @@ use crate::projects::now_unix;
 use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -25,34 +25,19 @@ pub(super) struct WorldQuery {
     pub(super) session_id: Option<String>,
 }
 
-pub(super) async fn serve_index(State(st): State<Arc<AppState>>) -> impl IntoResponse {
-    let p = st.web_dir.join("index.html");
-    match fs::read_to_string(&p) {
-        Ok(html) => Html(html).into_response(),
-        Err(e) => (StatusCode::NOT_FOUND, format!("Missing Ouranix Studio index.html: {}", e)).into_response(),
-    }
+pub(super) async fn serve_index(State(st): State<Arc<AppState>>) -> Response {
+    super::web_assets::serve(&st.web_dir, "index.html", "text/html; charset=utf-8").await
 }
 
-pub(super) async fn serve_manual(State(st): State<Arc<AppState>>) -> impl IntoResponse {
-    let p = st.web_dir.join("manual.html");
-    match fs::read_to_string(&p) {
-        Ok(html) => Html(html).into_response(),
-        Err(e) => (StatusCode::NOT_FOUND, format!("Missing built-in Ore UI manual.html: {}", e)).into_response(),
-    }
+pub(super) async fn serve_manual(State(st): State<Arc<AppState>>) -> Response {
+    super::web_assets::serve(&st.web_dir, "manual.html", "text/html; charset=utf-8").await
 }
 
 pub(super) async fn serve_vendor(State(st): State<Arc<AppState>>, AxumPath(filename): AxumPath<String>) -> Response {
     if !filename.ends_with(".js") || crate::io_guard::validate_single_filename(&filename).is_err() {
         return (StatusCode::BAD_REQUEST, "Invalid vendor path").into_response();
     }
-    let vendor_dir = st.web_dir.join("vendor");
-    let Ok(p) = crate::io_guard::resolve_confined_existing_file(&vendor_dir, &filename) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    match fs::read(&p) {
-        Ok(bytes) => ([(header::CONTENT_TYPE, "application/javascript; charset=utf-8")], bytes).into_response(),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
+    super::web_assets::serve(&st.web_dir, &format!("vendor/{filename}"), "application/javascript; charset=utf-8").await
 }
 
 /// Establish an `HttpOnly; SameSite=Lax` browser session cookie via JSON body (`{"token":"..."}`)
@@ -83,11 +68,7 @@ pub(super) async fn api_auth_session(
 
 
 pub(super) async fn serve_studio_css(State(st): State<Arc<AppState>>) -> Response {
-    let p = st.web_dir.join("studio.css");
-    match fs::read(&p) {
-        Ok(bytes) => ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], bytes).into_response(),
-        Err(_) => (StatusCode::NOT_FOUND, "Not found").into_response(),
-    }
+    super::web_assets::serve(&st.web_dir, "studio.css", "text/css; charset=utf-8").await
 }
 
 pub(super) async fn serve_js_module(
@@ -97,18 +78,7 @@ pub(super) async fn serve_js_module(
     if !filename.ends_with(".js") || crate::io_guard::validate_single_filename(&filename).is_err() {
         return (StatusCode::BAD_REQUEST, "Invalid JS path").into_response();
     }
-    let js_dir = st.web_dir.join("js");
-    let Ok(p) = crate::io_guard::resolve_confined_existing_file(&js_dir, &filename) else {
-        return (StatusCode::NOT_FOUND, "Not found").into_response();
-    };
-    match fs::read(&p) {
-        Ok(bytes) => (
-            [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
-            bytes,
-        )
-            .into_response(),
-        Err(_) => (StatusCode::NOT_FOUND, "Not found").into_response(),
-    }
+    super::web_assets::serve(&st.web_dir, &format!("js/{filename}"), "application/javascript; charset=utf-8").await
 }
 
 pub(super) async fn serve_atlas_png(State(st): State<Arc<AppState>>) -> Response {

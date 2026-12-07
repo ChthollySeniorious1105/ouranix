@@ -746,13 +746,13 @@ pub(super) async fn dispatch(
                     let def_facing = entry
                         .get("facing")
                         .and_then(|v| v.as_str())
-                        .map(&norm_facing)
+                        .map(norm_facing)
                         .unwrap_or_else(|| {
                             blk_str
                                 .split("facing=")
                                 .nth(1)
                                 .and_then(|s| s.split([',', ']']).next())
-                                .map(&norm_facing)
+                                .map(norm_facing)
                                 .unwrap_or_else(|| "south".to_string())
                         });
 
@@ -782,7 +782,7 @@ pub(super) async fn dispatch(
                                 let pz = po.get("z").and_then(|v| v.as_i64()).ok_or("Missing z in positions object")? as i32;
                                 let is_w = po.get("wall").and_then(|v| v.as_bool()).unwrap_or(def_wall);
                                 let rot = po.get("rotation").and_then(|v| v.as_i64()).map(|r| r.rem_euclid(16) as u8).unwrap_or(def_rot);
-                                let fac = po.get("facing").and_then(|v| v.as_str()).map(&norm_facing).unwrap_or_else(|| def_facing.clone());
+                                let fac = po.get("facing").and_then(|v| v.as_str()).map(norm_facing).unwrap_or_else(|| def_facing.clone());
                                 placements.push(PendingHeadPlacement {
                                     head_id: reg_head.def.id.clone(),
                                     x: px,

@@ -2,7 +2,7 @@
 """
 Fast Cross-Platform CI Live-Binary E2E Smoke Suite (`scripts/ci_e2e_smoke.py`).
 
-Runs against the freshly built `ouranix` binary on both Windows and macOS in GitHub Actions:
+Runs against the freshly built `ouranix` binary on Windows, macOS, and Linux in GitHub Actions:
   1. Boots `ouranix serve` in an isolated temp workspace under `OURANIX_NO_AUTO_MC_JAR=1` (zero Mojang assets).
   2. Verifies HTTP Studio (`/`), Ore UI Manual (`/manual`), external JS modules (`/js/ui_bindings.js`,
      `/js/manual.js`, `/js/client_jar_modal.js`, `/js/studio.js`), and strict zero-`'unsafe-inline'` `script-src` CSP.
@@ -77,6 +77,7 @@ def find_binary(explicit: str | None) -> Path:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run fast live-binary CI E2E smoke test")
     ap.add_argument("--bin", dest="binary", default=None, help="Path to compiled ouranix binary")
+    ap.add_argument("--expected-version", default=None, help="Require this MCP server version")
     args = ap.parse_args()
 
     bin_path = find_binary(args.binary)
@@ -87,24 +88,18 @@ def main() -> int:
 
     work_dir = Path(tempfile.mkdtemp(prefix="ouranix_ci_e2e_"))
     try:
-        # Stage clean portable bundle (binary + assets + web; zero Mojang atlas.png)
+        # Only the executable is staged: web and clean-room metadata must be embedded.
         staged_bin = work_dir / bin_path.name
         shutil.copy2(bin_path, staged_bin)
-        shutil.copytree(ROOT / "web", work_dir / "web")
-        (work_dir / "assets").mkdir()
-        for fn in (
-            "atlas_meta.json",
-            "overworld_1.21.11_template.json",
-            "block_affordances.json",
-            "builtin_details_pack.json",
-        ):
-            shutil.copy2(ROOT / "assets" / fn, work_dir / "assets" / fn)
-
+        launch_dir = work_dir / "unrelated launch directory"
+        launch_dir.mkdir()
         env = os.environ.copy()
+        for key in ("OURANIX_DATA_DIR", "OURANIX_WEB_DIR", "OURANIX_AUTH_TOKEN", "OURANOS_AUTH_TOKEN", "OURANIX_MC_JAR"):
+            env.pop(key, None)
         env["OURANIX_NO_AUTO_MC_JAR"] = "1"
         proc = subprocess.Popen(
             [str(staged_bin), "serve", "--port", str(http_port), "--tcp-port", str(tcp_port)],
-            cwd=str(work_dir),
+            cwd=str(launch_dir),
             env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -120,7 +115,10 @@ def main() -> int:
                         break
                 except Exception:
                     time.sleep(0.15)
-            assert ready, f"ouranix failed to boot on :{http_port}: {proc.stderr.read().decode(errors='ignore')}"
+            if not ready:
+                proc.terminate()
+                _, stderr = proc.communicate(timeout=10)
+                raise AssertionError(f"ouranix failed to boot on :{http_port}: {stderr.decode(errors='ignore')}")
 
             # 2. Verify Studio HTML, Manual HTML, JS modules, and strict zero-unsafe-inline script CSP
             code, hdrs, idx_bytes = http_get(f"http://127.0.0.1:{http_port}/")
@@ -156,6 +154,8 @@ def main() -> int:
                 },
             )
             assert init_r["result"]["serverInfo"]["name"] == "ouranix"
+            if args.expected_version:
+                assert init_r["result"]["serverInfo"]["version"] == args.expected_version
 
             full_tools = mcp_post(
                 f"http://127.0.0.1:{http_port}/mcp",
@@ -185,6 +185,12 @@ def main() -> int:
             # 6. Verify structured audit.jsonl captured calls
             audit_p = work_dir / "audit.jsonl"
             assert audit_p.is_file() and audit_p.stat().st_size > 0, "Expected non-empty audit.jsonl"
+            assert not (work_dir / "web").exists(), "Embedded frontend must not need extraction"
+            assert (work_dir / "assets" / "atlas_meta.json").is_file(), "Missing seeded metadata"
+            assert not any(launch_dir.iterdir()), "Portable runtime polluted the launch directory"
+            for endpoint, content_type in (("/studio.css", "text/css"), ("/vendor/three.module.min.js", "application/javascript"), ("/vendor/OrbitControls.js", "application/javascript")):
+                code, headers, body = http_get(f"http://127.0.0.1:{http_port}{endpoint}")
+                assert code == 200 and content_type in headers["content-type"] and len(body) > 100
 
             print(
                 f"[CI E2E PASS] Live binary verified (strict CSP, 4 JS modules, MCP 49/14, "
@@ -195,8 +201,9 @@ def main() -> int:
             proc.terminate()
             try:
                 proc.wait(timeout=3)
-            except Exception:
+            except subprocess.TimeoutExpired:
                 proc.kill()
+                proc.wait()
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
 

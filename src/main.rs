@@ -25,7 +25,8 @@ struct Cli {
 enum Commands {
     /// Run live Ouranix multi-workflow Rust engine + Hardware GPU Offload + Ouranix Studio 3D viewport + MCP HTTP (/mcp)
     Serve {
-        #[arg(long, default_value_t = 7860)]
+        // Launchers prepend defaults; explicit user options must win.
+        #[arg(long, default_value_t = 7860, overrides_with = "port")]
         port: u16,
         /// Bind IP/host (defaults to `127.0.0.1` in local-only mode, or `0.0.0.0` when `--allow-remote` is set without `--host`; pass `--host 127.0.0.1 --allow-remote` to bind loopback-only behind a reverse proxy or SSH tunnel)
         #[arg(long)]
@@ -34,10 +35,10 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         no_gpu: bool,
         /// Default MCP tool profile: `full` (49 tools for flagship models) or `weak` (14-tool zero-sample guided 6-stage mode for DeepSeek-Flash / Qwen-Flash / weak models). Always overridable per-URL via ?profile=full|weak.
-        #[arg(long, default_value = "full")]
+        #[arg(long, default_value = "full", overrides_with = "profile")]
         profile: String,
         /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Ouranix Studio 3D state.
-        #[arg(long, default_value_t = 7861)]
+        #[arg(long, default_value_t = 7861, overrides_with = "tcp_port")]
         tcp_port: u16,
         /// Explicitly allow non-local (LAN/WAN) access: relaxes Host/Origin local-only guard and defaults `--host` to `0.0.0.0` if omitted (explicit `--host 127.0.0.1` stays loopback-only). Combine with `--auth-token` for protected remote access.
         #[arg(long, default_value_t = false)]
@@ -1263,6 +1264,30 @@ async fn post_local_mcp(host: &str, port: u16, path: &str, body: &str) -> std::i
 mod main_tests {
     use super::{decode_http_chunked, resolve_bind_host, Cli, Commands};
     use clap::Parser;
+
+    #[test]
+    fn launcher_defaults_allow_explicit_scalar_overrides() {
+        for (default_profile, profile) in [("full", "weak"), ("weak", "full")] {
+            for overrides in [
+                vec!["--port", "18760", "--tcp-port", "0", "--profile", profile],
+                vec!["--port=18760", "--tcp-port=0", if profile == "weak" { "--profile=weak" } else { "--profile=full" }],
+            ] {
+                let mut args = vec!["ouranix", "serve", "--port", "7860", "--tcp-port", "7861", "--profile", default_profile];
+                args.extend(overrides);
+                let parsed = Cli::try_parse_from(args).expect("explicit launcher options override defaults");
+                match parsed.cmd {
+                    Some(Commands::Serve { port, tcp_port, profile: actual_profile, .. }) => {
+                        assert_eq!(port, 18760);
+                        assert_eq!(tcp_port, 0);
+                        assert_eq!(actual_profile, profile);
+                    }
+                    _ => panic!("expected Serve subcommand"),
+                }
+            }
+        }
+        assert!(Cli::try_parse_from(["ouranix", "serve", "--port", "7860", "--port", "invalid"]).is_err());
+        assert!(Cli::try_parse_from(["ouranix", "serve", "--auth-token", "first", "--auth-token", "second"]).is_err());
+    }
 
     #[test]
     fn test_decode_http_chunked_for_mcp_stdio() {

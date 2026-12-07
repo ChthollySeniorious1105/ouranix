@@ -3,8 +3,10 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer } from 'vite';
+import { backendWatchPlugin, syncDevMetadata } from './dev-tools.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const dataDir = path.resolve(root, process.env.OURANIX_DATA_DIR || '.ouranix-dev');
 const port = readPort('OURANIX_PORT', 7860);
 const tcpPort = readPort('OURANIX_TCP_PORT', 7861, true);
 readPort('OURANIX_DEV_PORT', 5173);
@@ -17,7 +19,13 @@ let timer;
 let rebuilding = false;
 let pending = false;
 let stopping = false;
-const vite = await createServer({ configFile: path.join(root, 'vite.config.mjs') });
+const vite = await createServer({
+  configFile: path.join(root, 'vite.config.mjs'),
+  plugins: [backendWatchPlugin(root, () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void restart(), 250);
+  })],
+});
 
 function readPort(name, fallback, allowZero = false) {
   const value = Number(process.env[name] ?? fallback);
@@ -59,12 +67,16 @@ async function restart() {
       const [code] = await once(compiler, 'exit');
       if (stopping) break;
       if (code !== 0) {
-        console.error('[dev] Build failed. Save a Rust file to retry.');
+        console.error('[dev] Build failed. Save a backend input to retry.');
         continue;
       }
       if (pending) continue;
+      // Release initialization deliberately preserves existing files; dev refreshes source metadata.
+      await syncDevMetadata(root, dataDir);
+      if (stopping) break;
+      if (pending) continue;
       backend = spawn(binary, [
-        'serve', '--data-dir', process.env.OURANIX_DATA_DIR || path.join(root, '.ouranix-dev'),
+        'serve', '--data-dir', dataDir,
         '--web-dir', path.join(root, 'web'), '--port', String(port), '--tcp-port', String(tcpPort), ...extraArgs,
       ], { cwd: root, stdio: 'inherit' });
       backend.on('error', (error) => console.error('[dev] Backend:', error.message));
@@ -102,14 +114,6 @@ process.once('SIGTERM', () => void shutdown());
 try {
   await vite.listen();
   vite.printUrls();
-  const watched = ['src', 'assets', 'Cargo.toml', 'Cargo.lock', 'build.rs'].map((entry) => path.join(root, entry));
-  vite.watcher.add(watched);
-  vite.watcher.on('all', (_event, file) => {
-    const relative = path.relative(root, file).replaceAll('\\', '/');
-    if (!/^(src\/.*\.rs|assets\/.*\.json|Cargo\.(toml|lock)|build\.rs)$/.test(relative)) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => void restart(), 250);
-  });
   await restart();
 } catch (error) {
   console.error('[dev]', error);

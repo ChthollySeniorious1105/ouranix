@@ -45,13 +45,14 @@ pnpm install --frozen-lockfile
 pnpm dev                     # Rust backend + Vite at http://127.0.0.1:5173
 pnpm dev -- --no-gpu         # CPU-only development
 pnpm dev:web                 # Vite only; start the backend separately
+pnpm test:dev                # Metadata sync and backend watcher regressions
 ```
 
-CSS updates in place; HTML and native JS modules trigger a browser reload. Changes to Rust sources, Cargo files, or bundled JSON metadata rebuild and restart the backend, then reload connected browsers. Failed builds remain visible in the terminal and retry on the next save. Ctrl+C closes the dev server and its own child processes.
+CSS updates in place; HTML and native JS modules trigger a browser reload. Changes to backend inputs under `src/` (including the MCP manifest and WGSL shaders), Cargo files, or bundled JSON metadata rebuild and restart the backend, then reload connected browsers. Backend watching survives Vite config/env restarts. Failed builds remain visible in the terminal and retry on the next save. Ctrl+C closes the dev server and its own child processes.
 
 The default backend ports remain HTTP `7860` and Pure-TCP `7861`. Override `OURANIX_PORT`, `OURANIX_TCP_PORT` (`0` disables TCP), or `OURANIX_DEV_PORT` before starting. API, MCP, SSE, generated atlas, and application WebSocket requests are proxied to Rust without relaxing its production security checks. Use the Vite URL for frontend live reload, not the backend URL.
 
-Development data defaults to gitignored `.ouranix-dev/`; `OURANIX_DATA_DIR` overrides it. Rust-only development can use `cargo run -- serve --web-dir web --data-dir .ouranix-dev` without Node. The default `embed-web` feature includes every regular file under `web/`; `cargo build --no-default-features` omits it and requires `--web-dir` at runtime. The dev launcher uses that faster disk-only mode, so saving frontend files never recompiles Rust.
+Development data defaults to gitignored `.ouranix-dev/`; `OURANIX_DATA_DIR` overrides it. Before each successful backend start, the dev launcher refreshes top-level `assets/*.json` from source in that directory; it leaves projects, texture caches, and other user files untouched. Use a dedicated development directory, not production data. Release initialization still only seeds missing metadata. Rust-only development can use `cargo run -- serve --web-dir web --data-dir .ouranix-dev` without Node (without automatic metadata sync). The default `embed-web` feature includes every regular file under `web/`; `cargo build --no-default-features` omits it and requires `--web-dir` at runtime. The dev launcher uses that faster disk-only mode, so saving frontend files never recompiles Rust.
 
 ## Portable Release Packaging
 

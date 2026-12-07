@@ -126,3 +126,50 @@ fn explicit_data_root_overrides_environment_and_disk_web_updates_are_live() {
     assert!(cwd.join("relative data/assets/atlas_meta.json").is_file());
     assert!(!binary.parent().unwrap().join("assets").exists());
 }
+
+#[test]
+fn launchers_forward_cli_overrides_without_duplicate_option_errors() {
+    let workspace = Workspace::new();
+    let binary = stage_binary(&workspace.0);
+    let app = binary.parent().unwrap();
+    let cwd = workspace.0.join("unrelated caller");
+    fs::create_dir_all(&cwd).unwrap();
+    let suffix = if cfg!(windows) { "bat" } else { "sh" };
+    for name in ["start_ouranix", "start_ouranix_weak"] {
+        let filename = format!("{name}.{suffix}");
+        let script = app.join(&filename);
+        fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join(filename), &script).unwrap();
+        #[cfg(windows)]
+        let mut command = {
+            use std::os::windows::process::CommandExt;
+            let mut command = Command::new("cmd.exe");
+            command.args(["/D", "/C"]).raw_arg(format!(
+                "call \"{}\" --port 18760 --tcp-port 0 --profile full --data-dir \"relative data\" --web-dir missing-web --no-gpu",
+                script.display()
+            ));
+            command
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut command = Command::new("sh");
+            command.arg(script).args([
+                "--port", "18760", "--tcp-port", "0", "--profile", "full",
+                "--data-dir", "relative data", "--web-dir", "missing-web", "--no-gpu",
+            ]);
+            command
+        };
+        let output = command.current_dir(&cwd)
+            .env("OURANIX_NO_BROWSER", "1")
+            .env("OURANIX_NO_AUTO_MC_JAR", "1")
+            .env("OURANIX_PORT", "7860")
+            .env("OURANIX_TCP_PORT", "7861")
+            .env("OURANIX_PROFILE", "weak")
+            .output().unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        // Stop before serving, but only after Clap accepted all forwarded overrides.
+        assert_eq!(output.status.code(), Some(1), "{name}: {error}");
+        assert!(error.contains("Invalid --web-dir"), "{name}: {error}");
+        assert!(!error.contains("cannot be used multiple times"), "{name}: {error}");
+        assert!(cwd.join("relative data/assets/atlas_meta.json").is_file());
+    }
+}

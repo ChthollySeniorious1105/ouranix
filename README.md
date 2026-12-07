@@ -42,9 +42,9 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载对应平台压缩包：
 
-- **Windows x64**：解压 `Ouranix-v1.4.3-win64.zip`，双击 **`start_ouranix.bat`**（弱模型默认模式双击 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.4.3-linux-x64.tar.gz`，终端运行 **`./start_ouranix.sh`**（弱模型默认模式运行 **`./start_ouranix_weak.sh`**）。
-- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.4.3-macos-universal.zip`，双击 **`start_ouranix.command`**（弱模型双击 **`start_ouranix_weak.command`**），或在终端运行 **`./start_ouranix.sh`**；如可信下载被 Gatekeeper 拦截，再执行：
+- **Windows x64**：解压 `Ouranix-v1.4.4-win64.zip`，双击 **`start_ouranix.bat`**（弱模型默认模式双击 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.4.4-linux-x64.tar.gz`，终端运行 **`./start_ouranix.sh`**（弱模型默认模式运行 **`./start_ouranix_weak.sh`**）。
+- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.4.4-macos-universal.zip`，双击 **`start_ouranix.command`**（弱模型双击 **`start_ouranix_weak.command`**），或在终端运行 **`./start_ouranix.sh`**；如可信下载被 Gatekeeper 拦截，再执行：
   ```bash
   xattr -dr com.apple.quarantine .
   chmod +x ouranix start_ouranix*.sh start_ouranix*.command
@@ -151,10 +151,10 @@ python scripts/check_docs_sync.py
 python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
 
 # 打包全部 Skill ZIP 到 release/
-python scripts/build_skills.py --dist release --version 1.4.3
+python scripts/build_skills.py --dist release --version 1.4.4
 
 # Python 3.11+，打包当前平台；先构建对应 release 二进制
-python scripts/package_release.py --version 1.4.3
+python scripts/package_release.py --version 1.4.4
 python scripts/test_packaging.py -v
 ```
 

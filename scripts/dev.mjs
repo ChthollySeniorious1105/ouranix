@@ -3,14 +3,12 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer } from 'vite';
-import { backendWatchPlugin, syncDevMetadata } from './dev-tools.mjs';
+import { backendProxy, backendWatchPlugin, resolveDevPorts, syncDevMetadata } from './dev-tools.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dataDir = path.resolve(root, process.env.OURANIX_DATA_DIR || '.ouranix-dev');
-const port = readPort('OURANIX_PORT', 7860);
-const tcpPort = readPort('OURANIX_TCP_PORT', 7861, true);
-readPort('OURANIX_DEV_PORT', 5173);
 const extraArgs = process.argv.slice(2).filter((arg, index) => index !== 0 || arg !== '--');
+const { port, tcpPort, devPort } = resolveDevPorts(extraArgs);
 const metadata = JSON.parse(execFileSync('cargo', ['metadata', '--no-deps', '--format-version', '1'], { cwd: root, encoding: 'utf8' }));
 const binary = path.join(metadata.target_directory, 'debug', process.platform === 'win32' ? 'ouranix.exe' : 'ouranix');
 let backend;
@@ -21,19 +19,12 @@ let pending = false;
 let stopping = false;
 const vite = await createServer({
   configFile: path.join(root, 'vite.config.mjs'),
+  server: { port: devPort, proxy: backendProxy(port) },
   plugins: [backendWatchPlugin(root, () => {
     clearTimeout(timer);
     timer = setTimeout(() => void restart(), 250);
   })],
 });
-
-function readPort(name, fallback, allowZero = false) {
-  const value = Number(process.env[name] ?? fallback);
-  if (!Number.isInteger(value) || value < (allowZero ? 0 : 1) || value > 65535) {
-    throw new Error(`${name} must be an integer between ${allowZero ? 0 : 1} and 65535`);
-  }
-  return value;
-}
 
 async function stopChild(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;

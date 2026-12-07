@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+mod launcher;
+
 #[derive(Parser)]
 #[command(
     name = "ouranix",
@@ -17,6 +19,9 @@ struct Cli {
     /// Runtime data root (or OURANIX_DATA_DIR); release builds default to the executable directory
     #[arg(long, global = true)]
     data_dir: Option<PathBuf>,
+    /// Open Studio after binding HTTP (OURANIX_NO_BROWSER=1 suppresses browser launch)
+    #[arg(long, global = true)]
+    open_browser: bool,
     #[command(subcommand)]
     cmd: Option<Commands>,
 }
@@ -529,6 +534,9 @@ async fn main() {
                 boot_lib_count
             );
             let _ = std::io::Write::flush(&mut std::io::stdout());
+            if cli.open_browser {
+                launcher::announce(listener.local_addr().expect("bound HTTP address"), def_prof.as_str(), tcp_port);
+            }
             if let Err(e) = axum::serve(
                 listener,
                 app.into_make_service_with_connect_info::<std::net::SocketAddr>(),

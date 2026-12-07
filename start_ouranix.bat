@@ -7,10 +7,6 @@ if not exist "%~dp0ouranix.exe" (
     echo Missing executable: "%~dp0ouranix.exe" 1>&2
     exit /b 1
 )
-echo Ouranix Studio: http://127.0.0.1:%OURANIX_PORT%/
-echo Manual: http://127.0.0.1:%OURANIX_PORT%/manual
-echo MCP ^(%OURANIX_PROFILE%^): http://127.0.0.1:%OURANIX_PORT%/mcp
-echo Pure-TCP: 127.0.0.1:%OURANIX_TCP_PORT%
-if not "%OURANIX_NO_BROWSER%"=="1" start "" "http://127.0.0.1:%OURANIX_PORT%/"
-"%~dp0ouranix.exe" serve --port %OURANIX_PORT% --tcp-port %OURANIX_TCP_PORT% --profile %OURANIX_PROFILE% %*
+rem Rust owns the final URLs and browser launch after parsing overrides and binding.
+"%~dp0ouranix.exe" serve --open-browser --port %OURANIX_PORT% --tcp-port %OURANIX_TCP_PORT% --profile %OURANIX_PROFILE% %*
 exit /b %errorlevel%

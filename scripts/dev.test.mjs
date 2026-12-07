@@ -5,8 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createServer as createHttpServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import { backendWatchPlugin, isBackendInput, syncDevMetadata } from './dev-tools.mjs';
+import { backendProxy, backendWatchPlugin, isBackendInput, resolveDevPorts, syncDevMetadata } from './dev-tools.mjs';
 
 const metadataFiles = [
   'atlas_meta.json', 'block_affordances.json', 'builtin_details_pack.json',
@@ -24,6 +26,68 @@ async function put(root, file, value) {
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, value);
 }
+
+test('dev ports use the last CLI override in split or equals form before environment defaults', () => {
+  assert.deepEqual(resolveDevPorts([], {}), { port: 7860, tcpPort: 7861, devPort: 5173 });
+  const env = { OURANIX_PORT: '18760', OURANIX_TCP_PORT: '18761', OURANIX_DEV_PORT: '15173' };
+  assert.deepEqual(resolveDevPorts([], env), { port: 18760, tcpPort: 18761, devPort: 15173 });
+  for (const args of [
+    ['--port', '18762', '--tcp-port', '0', '--no-gpu'],
+    ['--port=18762', '--tcp-port=0'],
+    ['--port=invalid', '--port', '18763', '--port=18762', '--tcp-port=18761', '--tcp-port', '0'],
+  ]) {
+    assert.deepEqual(resolveDevPorts(args, env), { port: 18762, tcpPort: 0, devPort: 15173 });
+  }
+  assert.equal(resolveDevPorts(['--port=18762'], { OURANIX_PORT: 'invalid' }).port, 18762);
+  assert.equal(resolveDevPorts(['--auth-token=--port=1'], env).port, 18760);
+  assert.equal(resolveDevPorts(['--', '--port=1'], env).port, 18760);
+});
+
+test('dev ports reject missing, malformed and out-of-range final values before starting servers', () => {
+  for (const args of [
+    ['--port'], ['--port='], ['--port', '--no-gpu'], ['--port=0'],
+    ['--port=65536'], ['--port=-1'], ['--port=1.5'], ['--port=0x3000'],
+    ['--port=1e4'], ['--port=18760', '--port=invalid'], ['--tcp-port=-1'], ['--tcp-port=65536'],
+  ]) {
+    assert.throws(() => resolveDevPorts(args, {}), /port.*(requires|must be)/);
+  }
+  assert.throws(() => resolveDevPorts([], { OURANIX_DEV_PORT: '0' }), /OURANIX_DEV_PORT/);
+  assert.equal(resolveDevPorts(['--port=65535', '--tcp-port=0'], {}).port, 65535);
+});
+
+test('real Vite proxy follows resolved CLI ports across config restarts', { timeout: 30000 }, async () => {
+  const backend = createHttpServer((request, response) => {
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify({ path: request.url }));
+  });
+  let server;
+  try {
+    backend.listen(0, '127.0.0.1');
+    await once(backend, 'listening');
+    const actualPort = backend.address().port;
+    const { port } = resolveDevPorts(['--port', '1', `--port=${actualPort}`], { OURANIX_PORT: '2' });
+    server = await createServer({
+      configFile: fileURLToPath(new URL('../vite.config.mjs', import.meta.url)),
+      logLevel: 'silent',
+      server: { host: '127.0.0.1', port: 0, strictPort: false, proxy: backendProxy(port) },
+    });
+    await server.listen();
+    for (let generation = 0; generation < 3; generation++) {
+      if (generation > 0) await server.restart();
+      const address = server.httpServer.address();
+      assert.equal(server.config.server.proxy['^/ws(\\?|$)'].target, `http://127.0.0.1:${actualPort}`);
+      assert.equal(server.config.server.proxy['^/ws(\\?|$)'].ws, true);
+      for (const endpoint of ['/api/info', '/assets/atlas_meta.json', '/mcp?profile=weak', '/sse', '/messages']) {
+        const response = await fetch(`http://127.0.0.1:${address.port}${endpoint}`, { signal: AbortSignal.timeout(3000) });
+        assert.equal(response.status, 200, endpoint);
+        assert.deepEqual(await response.json(), { path: endpoint });
+      }
+    }
+  } finally {
+    await server?.close();
+    await new Promise((resolve) => backend.close(resolve));
+  }
+});
 
 test('backend inputs cover Rust, compile-time resources and Cargo but not runtime output', () => {
   const root = path.resolve('ouranix source');

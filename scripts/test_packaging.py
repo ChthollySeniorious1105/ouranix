@@ -129,14 +129,19 @@ class PackagingTests(unittest.TestCase):
         cwd.mkdir()
         env = {**os.environ, "OURANIX_NO_BROWSER": "1", "OURANIX_PORT": "18760", "OURANIX_TCP_PORT": "0"}
         for script, profile in (("start_ouranix.sh", "full"), ("start_ouranix_weak.sh", "weak")):
-            result = subprocess.run([
-                shell, str(bundle / script), "--data-dir", "relative data", "--no-gpu",
-            ], cwd=cwd, env={**env, "OURANIX_PROFILE": "full"}, capture_output=True, text=True, check=True)
-            output = result.stdout
-            self.assertIn("/unrelated directory\n", output.replace("\\", "/"))
-            self.assertIn(f"ARG=--profile\nARG={profile}\n", output)
-            self.assertIn("ARG=--port\nARG=18760\nARG=--tcp-port\nARG=0\n", output)
-            self.assertIn("ARG=--data-dir\nARG=relative data\nARG=--no-gpu\n", output)
+            for overrides in ([], ["--port", "18762", "--profile", "full"], ["--port=18763", "--tcp-port=0"]):
+                result = subprocess.run([
+                    shell, str(bundle / script), "--data-dir", "relative data", "--no-gpu", *overrides,
+                ], cwd=cwd, env={**env, "OURANIX_PROFILE": "full"}, capture_output=True, text=True, check=True)
+                output = result.stdout
+                self.assertIn("/unrelated directory\n", output.replace("\\", "/"))
+                self.assertIn("ARG=serve\nARG=--open-browser\n", output)
+                self.assertIn(f"ARG=--profile\nARG={profile}\n", output)
+                self.assertIn("ARG=--port\nARG=18760\nARG=--tcp-port\nARG=0\n", output)
+                self.assertIn("ARG=--data-dir\nARG=relative data\nARG=--no-gpu\n", output)
+                for argument in overrides:
+                    self.assertIn(f"ARG={argument}\n", output)
+                self.assertNotIn("http://", output, "Only the parsed Rust listener may announce a URL")
         self.assertEqual(list(cwd.iterdir()), [])
 
 

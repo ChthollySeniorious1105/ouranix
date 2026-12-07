@@ -1,0 +1,128 @@
+name: Build Ouranix (Windows, Linux & macOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (must match Cargo.toml)"
+        type: string
+        required: true
+        default: "1.4.2"
+      runner:
+        description: "macOS runner (builds both Apple Silicon and Intel targets)"
+        required: false
+        default: "macos-latest"
+        type: choice
+        options:
+          - macos-latest
+          - macos-15-intel
+          - macos-14
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_VERSION: ${{ inputs.version || '1.4.2' }}
+  OURANIX_NO_AUTO_MC_JAR: "1"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build & Package (${{ matrix.platform }})
+    runs-on: ${{ matrix.platform == 'macos-universal' && (inputs.runner || 'macos-latest') || matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win64
+            extension: zip
+          - os: ubuntu-22.04
+            platform: linux-x64
+            extension: tar.gz
+          - os: macos-latest
+            platform: macos-universal
+            extension: zip
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-tags: true
+
+      - name: Set up Python for release tools
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install stable Rust and Clippy
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Cache Cargo dependencies and build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/
+            ~/.cargo/git/db/
+            target/
+          key: release-${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            release-${{ runner.os }}-${{ runner.arch }}-cargo-
+
+      - name: Validate version, docs, assets, and packaging contracts
+        run: |
+          python -c "import os, sys; sys.path.insert(0, 'scripts'); from package_release import validate_version; validate_version(os.environ['RELEASE_VERSION'])"
+          python scripts/check_docs_sync.py
+          python scripts/test_packaging.py -v
+
+      - name: Run full Clippy lints (deny warnings)
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test embedded and external-frontend configurations
+        run: |
+          cargo test --locked
+          cargo check --locked --no-default-features --tests
+
+      - name: Compile and smoke-test fuzz harnesses (NBT / schem / ZIP)
+        run: cargo test --manifest-path fuzz/Cargo.toml --lib -- --nocapture
+
+      - name: Build Windows or Linux release with embedded frontend
+        if: runner.os != 'macOS'
+        run: |
+          export RUSTFLAGS="-C debuginfo=0 --remap-path-prefix=$GITHUB_WORKSPACE=/ouranix"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export RUSTFLAGS="$RUSTFLAGS -C target-feature=+crt-static"
+          fi
+          cargo build --release --locked --bin ouranix
+
+      - name: Build both macOS release architectures with embedded frontend
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          export RUSTFLAGS="--remap-path-prefix=/Users/runner=/u --remap-path-prefix=$HOME=/u --remap-path-prefix=$GITHUB_WORKSPACE=/o -C symbol-mangling-version=v0 -C debuginfo=0 -C strip=symbols -C link-arg=-Wl,-oso_prefix,$GITHUB_WORKSPACE/"
+          cargo build --release --locked --bin ouranix --target aarch64-apple-darwin
+          cargo build --release --locked --bin ouranix --target x86_64-apple-darwin
+
+      - name: Package and smoke-test portable release
+        env:
+          RELEASE_PLATFORM: ${{ matrix.platform }}
+        run: python scripts/package_release.py --platform "$RELEASE_PLATFORM" --version "$RELEASE_VERSION"
+
+      - name: Upload portable release, checksums, and self-contained Skills
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ouranix-v${{ env.RELEASE_VERSION }}-${{ matrix.platform }}
+          path: |
+            release/Ouranix-v${{ env.RELEASE_VERSION }}-${{ matrix.platform }}.${{ matrix.extension }}
+            release/SHA256SUMS-${{ matrix.platform }}.txt
+            release/Ouranix-v${{ env.RELEASE_VERSION }}-Skill*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

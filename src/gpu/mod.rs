@@ -1064,7 +1064,7 @@ pub fn gpu_render_camera_rgba_ex(
     let sun_raw = settings.sun_dir_override.unwrap_or_else(|| match time_mode {
         1 => [0.78f32, 0.28, 0.56],
         2 | 3 => [-0.45f32, 0.58, -0.68],
-        _ => [0.54f32, 0.72, 0.43],
+        _ => [0.64f32, 0.58, 0.50],
     });
     let sl = (sun_raw[0] * sun_raw[0] + sun_raw[1] * sun_raw[1] + sun_raw[2] * sun_raw[2]).sqrt().max(1e-5);
     let sun = [sun_raw[0] / sl, sun_raw[1] / sl, sun_raw[2] / sl];

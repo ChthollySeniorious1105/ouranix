@@ -1050,10 +1050,10 @@ fn eval_sky_rig(mode: i32, sun_y: f32) -> SkyLightRig {
     let day_r = SkyLightRig(
         vec3<f32>(0.10, 0.34, 0.88),
         vec3<f32>(0.62, 0.78, 0.96),
-        vec3<f32>(1.08, 0.98, 0.84),
-        vec3<f32>(1.15, 0.96, 0.72),
+        vec3<f32>(1.10, 0.98, 0.82),
+        vec3<f32>(1.18, 0.96, 0.70),
         vec3<f32>(0.55, 0.70, 0.90),
-        1.75, 0.56, 0.95
+        2.15, 0.36, 0.95
     );
     let sun_r = SkyLightRig(
         vec3<f32>(0.07, 0.11, 0.34),
@@ -2419,11 +2419,11 @@ fn trace_standard_sample(
                                 let light_col = max(sky_tint, pt_rgb * vec3<f32>(1.10, 0.96, 0.78));
                                 lit_rgb = base_rgb * light_col * (v_face * v_ao);
                             } else {
-                                var sun_vis = 0.72;
+                                var sun_vis = 0.55;
                                 if (dot(nrm, sun) > 0.05) {
                                     sun_vis = trace_shadow(hp + nrm * 0.06, sun, 110.0);
                                 }
-                                let sh_f = fshade * (0.45 + 0.55 * sun_vis) * U.sun.w * ao;
+                                let sh_f = fshade * (0.36 + 0.64 * sun_vis) * U.sun.w * ao;
                                 let pt_rgb = gather_point_lights(hp, nrm, U.grid_min.w);
                                 lit_rgb = base_rgb * (vec3<f32>(sh_f) + pt_rgb);
                             }

@@ -23,13 +23,13 @@
 
 ## 1. 产品概览与三种运行模式
 
-**Ouranix** 是纯原生 Rust 打造的 Minecraft Java 建筑与地形创作引擎，集成 **`wgpu` 自动硬件 GPU 加速**（Windows DX12、Linux/Windows Vulkan、macOS Metal，无独显可用 `--no-gpu` 自动切换多核 CPU Rayon 降级）、**Ouranix Studio 实时 WebGL2 3D 协同视口**、**GPU 光影 / 原版着色器离线渲染工坊**，以及面向不同能力 AI 模型的**双架构接入通道**。
+**Ouranix** 是纯原生 Rust 打造的 Minecraft Java 建筑与地形创作引擎，集成 **`wgpu` GPU 计算**（离线光线追踪、水力侵蚀、地形生成与小地图，无独显可用 `--no-gpu` 自动切换多核 CPU Rayon 降级）、**CPU Rayon 区块网格化与几何/审计引擎**、**Ouranix Studio 实时 Three.js WebGL2 3D 协同视口**，以及面向不同能力 AI 模型的**双架构接入通道**。
 
 | 运行模式 | 接入端点 | 适用模型 | 核心特点 |
 | :--- | :--- | :--- | :--- |
 | **完整模式（Full）** | `http://127.0.0.1:7860/mcp`<br>（或 `?profile=full`） | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **49 个原生 MCP 工具**，涵盖宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、词块微扰与 375 微结构库 |
 | **弱模型纯 TCP 模式（Pure-TCP Weak · 推荐）** | `tcp://127.0.0.1:7861`<br>（`ouranix_tcp.py` / `ouranix tcp`） | 轻量/快速/弱推理模型（DeepSeek / Qwen-Flash / GLM / Flash-Lite 等，有 Python 或 Shell 环境） | **零 MCP 协议开销**的原生 NDJSON 长连接；内置 `palette_harmony`、`sculpt_stream`、`soften_edges`、`hall_box` 灰空间、`pipe` 批量管道、`measure_parts`、`txn_mark/revert`、`auto_repair` 与强校验 `assert_craft_pass`；实时同步 Ouranix Studio 视口 |
-| **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **14 个高密度核心工具**（含 `ouranix_build_rotated`，Schema 体积仅 ~10.5 KB，缩减 ~88%），自动注入高细度中性几何默认值与 6 阶段进度教练、`audit_craft` 导出门禁 |
+| **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **14 个核心工具**（含 `ouranix_build_rotated` 及 `ouranix_replace_blocks(solve_palette_only=true, anchor=...)` CIELAB 配色求解，精简写入回执 `<= 1.5 KB`），自动注入中性几何默认值与结构完整性导出门禁 |
 
 > **提示**：无论使用哪种模式，所有体素写入均**实时推送**至同一 Ouranix Studio 视口（`http://127.0.0.1:7860/`），且支持多工作流并行隔离（`?world=<world_id>` 或 TCP 帧 `"world": "<world_id>"`）。
 

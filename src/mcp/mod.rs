@@ -42,18 +42,28 @@ pub(super) async fn execute_tool_inner(
     args: &Value,
     query_world: Option<&str>,
 ) -> Result<Value, String> {
-    contracts::validate_tool_args(tool, args)?;
     let arg_world = args.get("world_id").and_then(|v| v.as_str()).or(query_world);
-    let agent_id = args.get("agent_id").and_then(|v| v.as_str());
+    let resolved_owned;
+    let eff_args: &Value = if contracts::has_unresolved_at_ref(args) {
+        let wf = state.workflows.get_or_create(arg_world, None);
+        let uid = wf.world.read().uid;
+        resolved_owned = crate::tcp_weak::resolve_world_part_refs(&wf.id, uid, args, None)?;
+        &resolved_owned
+    } else {
+        args
+    };
+    contracts::validate_tool_args(tool, eff_args)?;
+    let arg_world = eff_args.get("world_id").and_then(|v| v.as_str()).or(query_world);
+    let agent_id = eff_args.get("agent_id").and_then(|v| v.as_str());
 
     match tool {
-        "ouranix_template" => tool_template::handle_template(state, args, arg_world, agent_id).await,
-        "ouranix_capture_camera" => tool_camera::handle_capture_camera(state, args, arg_world).await,
+        "ouranix_template" => tool_template::handle_template(state, eff_args, arg_world, agent_id).await,
+        "ouranix_capture_camera" => tool_camera::handle_capture_camera(state, eff_args, arg_world).await,
         _ if dispatch_build::handles(tool) => {
-            dispatch_build::dispatch(state, tool, args, arg_world, agent_id).await
+            dispatch_build::dispatch(state, tool, eff_args, arg_world, agent_id).await
         }
         _ if dispatch_io::handles(tool) => {
-            dispatch_io::dispatch(state, tool, args, arg_world, agent_id).await
+            dispatch_io::dispatch(state, tool, eff_args, arg_world, agent_id).await
         }
         _ => Err(protocol::suggest_similar_tools(tool)),
     }

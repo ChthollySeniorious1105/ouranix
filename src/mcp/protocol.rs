@@ -4,6 +4,7 @@ use crate::server::AppState;
 use crate::world::World;
 use serde_json::{json, Value};
 use std::fs;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
@@ -413,7 +414,14 @@ pub async fn handle_mcp_jsonrpc_with_options(
             let instr: &str = if is_weak {
                 crate::weak_mode::weak_server_instructions()
             } else {
-                concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " (Windows & macOS) is a native Rust + wgpu Minecraft Java map editor synced live to Ouranix Studio (http://127.0.0.1:7860) with 49 MCP tools: (1) GPU & CPU Offline Renderer (`ouranix_capture_camera` supporting `vanilla`, `standard`, and `cinematic` lighting with volumetric fog, soft shadows, waterlogged translucent water, 2x SSAA, ACES up to 4K `3840x2160`, plus `preset='studio_poster'|'studio_orbit'|'studio_timelapse'` for posters and orbit/timelapse MP4s); (2) Level-1/2/3 Tree + 368-dim Bilingual Hybrid Vector Retrieval (`ouranix_list_mod_blocks` & `ouranix_template` covering 1,100+ blocks, 375 micro-details, and persistent 3D `<root>/library/` asset trees) + NeoForge/Fabric/Forge Mod `.jar` Mixed Building (`ouranix_import_mod`, `ouranix_list_mods`, `ouranix_resolve_world`); (3) Multi-Version MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 (`DataVersion 5023`, `dimensions/minecraft/overworld/`) & Litematica v6/v7 support alongside Non-Destructive In-Place Anvil World Patching (`ouranix_export_world` with `patch_world_dir`), lossless vanilla decorative entities (`item_frame`, `glow_item_frame`, `painting`, `armor_stand`), Pure Void Superflat `.mca` export, and full-state atomic Undo/Redo + crash-safe atomic auto-save; (4) STRICTLY OPT-IN Display Entities (`ouranix_spawn_display_entities`), STRICTLY OPT-IN AI-Paintable 3D-Layered Custom Decorative Player Heads (`ouranix_set_block_entity` with `faces`/`hat_faces`/`head_id`/`texture_hash`/`skin_png_path`), AND STRICTLY OPT-IN AI-Paintable Resource Pack Block Textures (`ouranix_import_mod` with `action='paint_resource_pack'`, compiling an exportable Minecraft Java `.zip` resource pack with live hot-reload) — NEVER use Display Entities, Custom Player Heads, OR AI-Painted Resource Pack Textures unless explicitly permitted/requested by the user.")
+                concat!(
+                    "Ouranix v",
+                    env!("CARGO_PKG_VERSION"),
+                    " (Windows/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 49 MCP tools (use `?domains=world,build,camera,export` to prune schemas; `?profile=weak` for 14-tool guided mode). ",
+                    "Targets MC 1.20.1/1.21.1/1.21.11/26.3 and exports `.litematic` (v6/v7), `.schem`, `.schematic`, `.mca` (incl. in-place `patch_world_dir`), `.glb`, and HTML blueprints. ",
+                    "Offline renderer (`ouranix_capture_camera`): GPU wgpu + CPU fallback (`vanilla`/`standard`/`cinematic`), posters, orbit/timelapse MP4. ",
+                    "Strictly opt-in only (never use unless explicitly requested): Display Entities (`ouranix_spawn_display_entities`), Custom Player Heads (`ouranix_set_block_entity`), and AI-painted Resource Packs (`ouranix_import_mod`)."
+                )
             };
             Ok(json!({
                 "protocolVersion": negotiated,
@@ -477,11 +485,44 @@ struct CaptureDedupState {
     revision: u64,
     atlas_ptr: usize,
     atlas_px: u32,
+    last_access: u64,
     entries: Vec<(String, Option<String>)>,
 }
 
+const MAX_CAPTURE_DEDUP_WORLDS: usize = 64;
 static CAPTURE_DEDUP_CACHE: std::sync::OnceLock<parking_lot::Mutex<std::collections::HashMap<String, CaptureDedupState>>> =
     std::sync::OnceLock::new();
+static CAPTURE_DEDUP_CLOCK: AtomicU64 = AtomicU64::new(1);
+
+pub(super) fn clear_world_capture_dedup(world_id: &str) {
+    if let Some(cache) = CAPTURE_DEDUP_CACHE.get() {
+        cache.lock().remove(world_id);
+    }
+}
+
+#[cfg(test)]
+pub fn capture_dedup_world_count() -> usize {
+    CAPTURE_DEDUP_CACHE.get().map(|c| c.lock().len()).unwrap_or(0)
+}
+
+fn evict_capture_dedup_if_needed(
+    guard: &mut std::collections::HashMap<String, CaptureDedupState>,
+    keep_id: &str,
+) {
+    while guard.len() > MAX_CAPTURE_DEDUP_WORLDS {
+        let oldest = guard
+            .iter()
+            .filter(|(k, _)| k.as_str() != keep_id)
+            .min_by_key(|(_, v)| v.last_access)
+            .map(|(k, _)| k.clone());
+        match oldest {
+            Some(k) => {
+                guard.remove(&k);
+            }
+            None => break,
+        }
+    }
+}
 
 fn is_dedup_eligible_preset(preset: &str) -> bool {
     matches!(
@@ -601,14 +642,20 @@ fn record_capture_dedup(state: &AppState, arg_world: Option<&str>, args: &Value,
     let sig = capture_args_signature(args);
     let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::new()));
     let mut guard = cache.lock();
+    let tick = CAPTURE_DEDUP_CLOCK.fetch_add(1, Ordering::Relaxed);
+    if !guard.contains_key(&wf.id) {
+        evict_capture_dedup_if_needed(&mut guard, &wf.id);
+    }
     {
         let entry = guard.entry(wf.id.clone()).or_insert_with(|| CaptureDedupState {
             world_uid: uid,
             revision: rev,
             atlas_ptr,
             atlas_px,
+            last_access: tick,
             entries: Vec::new(),
         });
+        entry.last_access = tick;
         if entry.world_uid != uid
             || entry.revision != rev
             || entry.atlas_ptr != atlas_ptr
@@ -626,6 +673,7 @@ fn record_capture_dedup(state: &AppState, arg_world: Option<&str>, args: &Value,
         }
         entry.entries.push((sig, saved_path));
     }
+    evict_capture_dedup_if_needed(&mut guard, &wf.id);
 }
 
 fn edit_distance(a: &str, b: &str) -> usize {
@@ -921,7 +969,7 @@ pub async fn execute_tool_with_profile(
         let w = wf.world.read();
         crate::weak_mode::record_weak_progress(&w, &wf.id, tool, &eff_args, &res);
         if tool != "ouranix_list_worlds" && tool != "ouranix_delete_world" {
-            crate::weak_mode::attach_weak_coach(&w, &wf.id, &mut res);
+            crate::weak_mode::attach_weak_coach(&w, &wf.id, tool, &mut res);
         }
     }
     let out = Ok(res);
@@ -1114,6 +1162,30 @@ mod tests {
         assert!(!exc_names.contains(&"ouranix_spawn_display_entities".to_string()));
         assert!(!exc_names.contains(&"ouranix_import_mod".to_string()));
         assert!(exc_names.contains(&"ouranix_export_world".to_string()));
+
+        // Verify CAPTURE_DEDUP_CACHE LRU eviction stays bounded <= 64 worlds
+        {
+            let cache = CAPTURE_DEDUP_CACHE.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::new()));
+            let mut guard = cache.lock();
+            for i in 0..80u64 {
+                let wid = format!("lru_cap_w_{}", i);
+                evict_capture_dedup_if_needed(&mut guard, &wid);
+                guard.insert(
+                    wid.clone(),
+                    CaptureDedupState {
+                        world_uid: i + 1,
+                        revision: 1,
+                        atlas_ptr: 0,
+                        atlas_px: 16,
+                        last_access: CAPTURE_DEDUP_CLOCK.fetch_add(1, Ordering::Relaxed),
+                        entries: Vec::new(),
+                    },
+                );
+                evict_capture_dedup_if_needed(&mut guard, &wid);
+            }
+        }
+        assert!(capture_dedup_world_count() <= MAX_CAPTURE_DEDUP_WORLDS);
+        clear_world_capture_dedup("lru_cap_w_79");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

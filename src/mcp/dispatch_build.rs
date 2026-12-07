@@ -82,6 +82,9 @@ pub(super) async fn dispatch(
         "ouranix_delete_world" => {
             let wid = arg_world.ok_or("Missing required 'world_id'")?;
             state.workflows.delete_workflow(wid)?;
+            crate::tcp_weak::clear_world_tcp_state(wid);
+            crate::weak_mode::clear_world_weak_ledger(wid);
+            super::protocol::clear_world_capture_dedup(wid);
             Ok(text_ok(json!({ "ok": true, "deleted": wid })))
         }
         "ouranix_world_info" => {
@@ -121,6 +124,9 @@ pub(super) async fn dispatch(
                 w.mod_loader = mod_loader;
                 (rem, w.info())
             };
+            crate::tcp_weak::clear_world_tcp_state(&wf.id);
+            crate::weak_mode::clear_world_weak_ledger(&wf.id);
+            super::protocol::clear_world_capture_dedup(&wf.id);
             *wf.status.write() = "building".to_string();
             *wf.last_activity.write() = format!("新建 MC {} 世界 {}", mc_ver.as_str(), name);
             *wf.updated_at.write() = now_unix();
@@ -142,6 +148,7 @@ pub(super) async fn dispatch(
                 let mut w = wf.world.write();
                 let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
+                super::contracts::validate_world_block_args(&w, tool, args)?;
                 (ops::op_sculpt_terrain(&mut w, args), pr)
             };
             let n = dirty.len();
@@ -248,6 +255,7 @@ pub(super) async fn dispatch(
             let dirty = {
                 let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
+                super::contracts::validate_world_block_args(&w, tool, args)?;
                 ops_geom::op_sculpt_curve(&mut w, args)?
             };
             let n = dirty.len();
@@ -260,7 +268,25 @@ pub(super) async fn dispatch(
             let dirty = {
                 let mut w = wf.world.write();
                 check_agent_region_for_args(&w, args)?;
-                ops_geom::op_build_rotated(&mut w, args)?
+                super::contracts::validate_world_block_args(&w, tool, args)?;
+                let d = ops_geom::op_build_rotated(&mut w, args)?;
+                if let Some(pid) = args.get("part_id").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+                    && let Some(bounds) = w.last_tx_bounds
+                {
+                    crate::tcp_weak::record_external_part(
+                        &wf.id,
+                        w.uid,
+                        crate::tcp_weak::PartRecordSpec {
+                            explicit_id: Some(pid),
+                            op: "build_rotated",
+                            kind,
+                            bounds,
+                            blocks: w.last_tx_blocks,
+                            revision: w.revision,
+                        },
+                    );
+                }
+                d
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("旋转构筑 {}", kind));
@@ -309,6 +335,7 @@ pub(super) async fn dispatch(
             let seal_block = args.get("seal_block").and_then(|v| v.as_str()).unwrap_or("dark_oak_planks");
             let (rep, dirty) = {
                 let mut w = wf.world.write();
+                super::contracts::validate_world_block_args(&w, tool, args)?;
                 crate::resolve::resolve_world_v1010(
                     &mut w,
                     &crate::resolve::ResolveOpts {
@@ -374,6 +401,7 @@ pub(super) async fn dispatch(
                 let mut w = wf.world.write();
                 let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
+                super::contracts::validate_world_block_args(&w, tool, args)?;
                 (ops::op_sky_island(&mut w, args), pr)
             };
             let n = dirty.len();
@@ -390,7 +418,24 @@ pub(super) async fn dispatch(
                 let mut w = wf.world.write();
                 let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
-                (ops::op_fill_box(&mut w, args)?, pr)
+                let d = ops::op_fill_box(&mut w, args)?;
+                if let Some(pid) = args.get("part_id").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+                    && let Some(bounds) = w.last_tx_bounds
+                {
+                    crate::tcp_weak::record_external_part(
+                        &wf.id,
+                        w.uid,
+                        crate::tcp_weak::PartRecordSpec {
+                            explicit_id: Some(pid),
+                            op: "fill_box",
+                            kind: "",
+                            bounds,
+                            blocks: w.last_tx_blocks,
+                            revision: w.revision,
+                        },
+                    );
+                }
+                (d, pr)
             };
             let n = dirty.len();
             let diff = wf.world.read().diff_summary_for_rev(prev_rev);
@@ -403,6 +448,7 @@ pub(super) async fn dispatch(
                 let mut w = wf.world.write();
                 let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
+                super::contracts::validate_world_block_args(&w, tool, args)?;
                 (ops::op_set_blocks_with_stats(&mut w, args), pr)
             };
             let n = dirty.len();
@@ -894,11 +940,33 @@ pub(super) async fn dispatch(
         "ouranix_build_structure" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("hall_box").to_string();
-            let ((dirty, details), prev_rev) = {
+            let ((dirty, details), prev_rev, part_json) = {
                 let mut w = wf.world.write();
                 let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
-                (ops::op_build_structure_with_report(&mut w, args)?, pr)
+                let res = ops::op_build_structure_with_report(&mut w, args)?;
+                let pj = if let Some(pid) = args.get("part_id").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+                    && let Some(bounds) = w.last_tx_bounds
+                {
+                    Some(
+                        crate::tcp_weak::record_external_part(
+                            &wf.id,
+                            w.uid,
+                            crate::tcp_weak::PartRecordSpec {
+                                explicit_id: Some(pid),
+                                op: "build_structure",
+                                kind: &kind,
+                                bounds,
+                                blocks: w.last_tx_blocks,
+                                revision: w.revision,
+                            },
+                        )
+                        .to_anchor_json(),
+                    )
+                } else {
+                    None
+                };
+                (res, pr, pj)
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", kind));
@@ -907,6 +975,9 @@ pub(super) async fn dispatch(
                 (w.info(), w.diff_summary_for_rev(prev_rev))
             };
             let mut out = json!({ "ok": true, "world_id": wf.id, "kind": kind, "dirty_chunks": n, "diff_summary": diff, "world": info });
+            if let Some(pj) = part_json {
+                out["part"] = pj;
+            }
             if let Some(rep) = details {
                 out["details"] = rep;
             }

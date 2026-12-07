@@ -162,11 +162,265 @@ fn check_typed<T: for<'de> Deserialize<'de>>(tool: &str, args: &Value) -> Result
         .map_err(|e| format!("Invalid parameters for '{}': {}", tool, e))
 }
 
-/// Validate incoming JSON tool arguments against typed Rust structs before dispatch.
+fn find_unresolved_at_ref(v: &Value, path: &str) -> Option<(String, String)> {
+    match v {
+        Value::String(s) => {
+            let t = s.trim();
+            if t.starts_with('@') && t.len() >= 2 && !t.contains(' ') {
+                return Some((path.to_string(), t.to_string()));
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for (i, item) in arr.iter().enumerate() {
+                if let Some(hit) = find_unresolved_at_ref(item, &format!("{}[{}]", path, i)) {
+                    return Some(hit);
+                }
+            }
+            None
+        }
+        Value::Object(map) => {
+            for (k, val) in map {
+                // Skip prose/label/note/code fields that may legitimately contain `@` handles/emails
+                if matches!(
+                    k.as_str(),
+                    "thesis" | "note" | "prompt" | "description" | "code" | "script" | "text" | "label" | "title" | "custom_name" | "front_lines" | "back_lines" | "watermark_text"
+                ) {
+                    continue;
+                }
+                let child = if path.is_empty() { k.clone() } else { format!("{}.{}", path, k) };
+                if let Some(hit) = find_unresolved_at_ref(val, &child) {
+                    return Some(hit);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Quick check whether an argument tree contains any `@part.anchor` string expression (skipping prose fields).
+pub fn has_unresolved_at_ref(args: &Value) -> bool {
+    find_unresolved_at_ref(args, "").is_some()
+}
+
+/// Fail-loud check on non-positive dimensions, malformed coordinate strings, and unresolved `@part.anchor` refs.
+pub fn validate_dims_and_coords(tool: &str, args: &Value) -> Result<(), String> {
+    let Some(obj) = args.as_object() else {
+        return Ok(());
+    };
+    if let Some((field, expr)) = find_unresolved_at_ref(args, "") {
+        return Err(format!(
+            "Unresolved anchor reference '{}' in parameter '{}' of '{}'. Record the referenced part via `part_id` first (or use inside `pipe`), or pass an explicit numeric coordinate.",
+            expr, field, tool
+        ));
+    }
+
+    // Strict positive dimension validation (never silently `.abs()` or clamp `w=-5, h=0, d=-3` into ok:true!)
+    let is_geom_tool = matches!(
+        tool,
+        "ouranix_build_structure"
+            | "ouranix_build_rotated"
+            | "ouranix_sculpt_terrain"
+            | "ouranix_sky_island"
+            | "ouranix_sculpt_curve"
+            | "ouranix_terrain_brush"
+            | "ouranix_fill_box"
+            | "ouranix_set_blocks"
+            | "ouranix_build_blueprint"
+    );
+    if is_geom_tool {
+        let mut bad_dims: Vec<String> = Vec::new();
+        for key in ["w", "h", "d", "r", "rx", "rz", "radius", "floors", "bay_step", "width", "height", "depth", "steps"] {
+            if let Some(val) = obj.get(key) {
+                if let Some(n) = val.as_f64() {
+                    if !n.is_finite() || n <= 0.0 {
+                        bad_dims.push(format!("{}={}", key, val));
+                    }
+                } else if !val.is_null() {
+                    bad_dims.push(format!("{}={} (expected positive number)", key, val));
+                }
+            }
+        }
+        // Taper radii (`r_start`, `r_end`) may taper to 0 at one end, but never negative and not both zero.
+        for key in ["r_start", "r_end"] {
+            if let Some(val) = obj.get(key) {
+                if let Some(n) = val.as_f64() {
+                    if !n.is_finite() || n < 0.0 {
+                        bad_dims.push(format!("{}={} (must be >= 0)", key, val));
+                    }
+                } else if !val.is_null() {
+                    bad_dims.push(format!("{}={} (expected number >= 0)", key, val));
+                }
+            }
+        }
+        if let (Some(rs), Some(re)) = (
+            obj.get("r_start").and_then(|v| v.as_f64()),
+            obj.get("r_end").and_then(|v| v.as_f64()),
+        ) && rs <= 0.0 && re <= 0.0
+        {
+            bad_dims.push("r_start=0, r_end=0 (at least one taper radius must be > 0)".to_string());
+        }
+        if !bad_dims.is_empty() {
+            return Err(format!(
+                "Invalid non-positive dimension(s) for '{}': {} (all size dimensions must be > 0).",
+                tool,
+                bad_dims.join(", ")
+            ));
+        }
+
+        // Strict numeric coordinate check (only `"y"` accepts `"auto"|"auto_ground"|"ground"|"surface"`)
+        for key in ["x", "y", "z", "cx", "cy", "cz", "x0", "y0", "z0", "x1", "y1", "z1"] {
+            if let Some(val) = obj.get(key) {
+                if val.is_number() || val.is_null() {
+                    continue;
+                }
+                if key == "y"
+                    && let Some(s) = val.as_str()
+                    && matches!(
+                        s.trim().to_ascii_lowercase().as_str(),
+                        "auto" | "auto_ground" | "ground" | "surface"
+                    )
+                {
+                    continue;
+                }
+                return Err(format!(
+                    "Invalid coordinate '{}'={} for '{}' (expected integer{}).",
+                    key,
+                    val,
+                    tool,
+                    if key == "y" { " or 'auto'/'surface'/'ground'" } else { "" }
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Strict fail-loud block-ID validation against the world's vanilla + loaded-mod block registry.
+pub fn validate_world_block_args(world: &crate::world::World, tool: &str, args: &Value) -> Result<(), String> {
+    let Some(obj) = args.as_object() else {
+        return Ok(());
+    };
+    let is_block_tool = matches!(
+        tool,
+        "ouranix_fill_box"
+            | "ouranix_set_blocks"
+            | "ouranix_replace_blocks"
+            | "ouranix_build_structure"
+            | "ouranix_build_rotated"
+            | "ouranix_sculpt_curve"
+            | "ouranix_sculpt_terrain"
+            | "ouranix_sky_island"
+            | "ouranix_resolve_world"
+    );
+    if !is_block_tool {
+        return Ok(());
+    }
+    let check_spec = |field: &str, raw: &str| -> Result<(), String> {
+        let t = raw.trim();
+        if t.is_empty() || t.eq_ignore_ascii_case("skip") || t.starts_with('#') || t.contains('*') {
+            return Ok(());
+        }
+        world
+            .palette
+            .validate_block_spec(t)
+            .map(|_| ())
+            .map_err(|e| format!("Invalid block in '{}' ({}): {}", field, tool, e))
+    };
+
+    for key in [
+        "block",
+        "alt_block",
+        "wall",
+        "wall_alt",
+        "trim",
+        "foundation",
+        "pillar",
+        "roof",
+        "floor",
+        "window",
+        "glow",
+        "accent",
+        "cap",
+        "support_block",
+        "to",
+        "to_block",
+        "top",
+        "sub",
+        "rock",
+        "cliff",
+        "scree",
+        "snow",
+        "sand",
+        "log",
+        "leaves",
+        "seal_block",
+        "door_frame",
+        "door_block",
+        "tile_full",
+        "tile_slab",
+        "tile_stair",
+        "trim_full",
+        "ridge_full",
+        "beam_block",
+        "rafter_block",
+        "eave_block",
+        "plinth_block",
+        "column_block",
+        "roof_block",
+        "fence",
+    ] {
+        if let Some(v) = obj.get(key) {
+            if let Some(s) = v.as_str() {
+                check_spec(key, s)?;
+            } else if let Some(arr) = v.as_array()
+                && matches!(key, "to" | "to_block")
+            {
+                for item in arr {
+                    if let Some(s) = item.as_str() {
+                        check_spec(key, s)?;
+                    } else if let Some(s) = item.get("block").and_then(|b| b.as_str()) {
+                        check_spec(key, s)?;
+                    }
+                }
+            }
+        }
+    }
+    for list_key in ["to_palette", "palette"] {
+        if let Some(arr) = obj.get(list_key).and_then(|v| v.as_array()) {
+            for item in arr {
+                if let Some(s) = item.as_str() {
+                    check_spec(list_key, s)?;
+                } else if let Some(s) = item.get("block").and_then(|b| b.as_str()) {
+                    check_spec(list_key, s)?;
+                }
+            }
+        }
+    }
+    if let Some(arr) = obj.get("blocks").and_then(|v| v.as_array()) {
+        for (i, item) in arr.iter().take(256).enumerate() {
+            if let Some(s) = item.get("block").and_then(|b| b.as_str()) {
+                check_spec(&format!("blocks[{}].block", i), s)?;
+            }
+        }
+    }
+    if let Some(leg) = obj.get("legend").and_then(|v| v.as_object()) {
+        for (ch, v) in leg {
+            if let Some(s) = v.as_str() {
+                check_spec(&format!("legend.{}", ch), s)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Validate incoming JSON tool arguments against typed Rust structs and fail-loud bounds/anchor checks before dispatch.
 pub fn validate_tool_args(tool: &str, args: &Value) -> Result<(), String> {
     if !args.is_object() && !args.is_null() {
         return Err(format!("Parameters for '{}' must be a JSON object", tool));
     }
+    validate_dims_and_coords(tool, args)?;
     match tool {
         "ouranix_new_world" => check_typed::<NewWorldArgs>(tool, args),
         "ouranix_fill_box" => check_typed::<FillBoxArgs>(tool, args),
@@ -836,6 +1090,143 @@ mod tests {
             equipment: BTreeMap::new(),
             tag: String::new(),
         };
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_audit_fail_loud_inputs_at_refs_weak_hints_and_slim_receipts() {
+        let (st, tmp) = make_test_state("audit_7_points");
+
+        // 1. Audit 4.3: Bad block IDs, negative/zero dims, and unresolved @part.anchor MUST fail loud (NEVER ok:true!)
+        let bad_blk = crate::mcp::execute_tool_with_profile(
+            st.clone(),
+            "ouranix_build_structure",
+            &json!({"kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 9, "h": 6, "d": 9, "wall": "minecraft:not_a_block"}),
+            Some("fail_loud_w"),
+            crate::weak_mode::McpProfile::Weak,
+        )
+        .await;
+        assert!(bad_blk.is_err(), "Unknown block 'minecraft:not_a_block' must fail loud, got: {:?}", bad_blk);
+
+        let bad_dims = crate::mcp::execute_tool_with_profile(
+            st.clone(),
+            "ouranix_build_structure",
+            &json!({"kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": -5, "h": 0, "d": -3}),
+            Some("fail_loud_w"),
+            crate::weak_mode::McpProfile::Weak,
+        )
+        .await;
+        assert!(bad_dims.is_err(), "Negative/zero dims w=-5,h=0,d=-3 must fail loud, got: {:?}", bad_dims);
+
+        let bad_ref = crate::mcp::execute_tool_with_profile(
+            st.clone(),
+            "ouranix_build_structure",
+            &json!({"kind": "roof_gable", "cx": 0, "y": "@hall.roof_y", "cz": 0, "w": 11, "h": 5, "d": 11}),
+            Some("fail_loud_w"),
+            crate::weak_mode::McpProfile::Weak,
+        )
+        .await;
+        assert!(bad_ref.is_err(), "Standalone unresolved '@hall.roof_y' must fail loud instead of silently using y=64");
+
+        // 2. Standalone `@hall.roof_y` AFTER recording `part_id: "hall"` MUST resolve to exact roof_y!
+        let hall_res = crate::mcp::execute_tool_with_profile(
+            st.clone(),
+            "ouranix_build_structure",
+            &json!({"kind": "hall_box", "part_id": "hall", "cx": 0, "y": 100, "cz": 0, "w": 11, "h": 9, "d": 11, "wall": "bricks", "trim": "spruce_planks", "foundation": "stone_bricks"}),
+            Some("fail_loud_w"),
+            crate::weak_mode::McpProfile::Weak,
+        )
+        .await
+        .expect("Valid hall_box with part_id must succeed");
+
+        // 3. Audit 4.6 & Weak-Mode #3: Slim write receipt (<=1500 bytes, no redundant full `world` snapshot!)
+        let hall_txt = hall_res["content"][0]["text"].as_str().unwrap_or("");
+        assert!(
+            hall_txt.len() <= 1500,
+            "Weak-Mode build_structure receipt must stay <= 1500 bytes, got {} bytes: {}",
+            hall_txt.len(),
+            hall_txt
+        );
+        let hall_json: Value = serde_json::from_str(hall_txt).unwrap();
+        assert!(hall_json.get("world").is_none(), "Weak-Mode write receipt must omit full world snapshot");
+        let expected_roof_y = hall_json["part"]["roof_y"].as_i64().expect("part.roof_y recorded");
+        assert!(expected_roof_y >= 109, "Expected roof_y >= 109, got {}", expected_roof_y);
+
+        let roof_res = crate::mcp::execute_tool_with_profile(
+            st.clone(),
+            "ouranix_build_structure",
+            &json!({"kind": "roof_gable", "part_id": "roof", "cx": 0, "y": "@hall.roof_y", "cz": 0, "w": 13, "h": 5, "d": 13, "block": "deepslate_tiles"}),
+            Some("fail_loud_w"),
+            crate::weak_mode::McpProfile::Weak,
+        )
+        .await
+        .expect("Standalone '@hall.roof_y' after recording hall must succeed");
+        let roof_json: Value = serde_json::from_str(roof_res["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            roof_json["part"]["base_y"].as_i64().unwrap(),
+            expected_roof_y,
+            "Roof placed via standalone @hall.roof_y must land at exact hall.roof_y, not y=64!"
+        );
+
+        // 4. Weak-Mode #1: MCP `ouranix_replace_blocks(solve_palette_only=true, anchor=...)` works on Weak profile!
+        let pal_res = crate::mcp::execute_tool_with_profile(
+            st.clone(),
+            "ouranix_replace_blocks",
+            &json!({"solve_palette_only": true, "anchor": "#8C5A3C", "harmony": "analogous"}),
+            Some("fail_loud_w"),
+            crate::weak_mode::McpProfile::Weak,
+        )
+        .await
+        .expect("MCP solve_palette_only with anchor must succeed");
+        let pal_json: Value = serde_json::from_str(pal_res["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(pal_json["ok"], true);
+        assert!(pal_json["wall"].as_str().is_some(), "Expected solved wall block: {}", pal_json);
+        assert!(pal_json["roof"].as_str().is_some(), "Expected solved roof block: {}", pal_json);
+
+        // 5. Audit 4.6: Concise initialize.instructions (<= 900 bytes on BOTH Full and Weak) + slim manifest descriptions!
+        for prof in [crate::weak_mode::McpProfile::Full, crate::weak_mode::McpProfile::Weak] {
+            let init = crate::mcp::handle_mcp_payload_with_profile(
+                st.clone(),
+                json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}),
+                None,
+                prof,
+            )
+            .await
+            .unwrap();
+            let instr = init["result"]["instructions"].as_str().unwrap_or("");
+            assert!(
+                instr.len() <= 900,
+                "initialize.instructions for {:?} must stay <= 900 bytes, got {}: {}",
+                prof, instr.len(), instr
+            );
+        }
+        let manifest = tools_manifest();
+        let desc_bytes: usize = manifest
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|t| t["description"].as_str().map(|s| s.len()))
+            .sum();
+        assert!(desc_bytes <= 10_000, "49-tool manifest descriptions must stay <= 10 KB, got {}", desc_bytes);
+
+        // 6. Audit 4.5: Bounded TCP_PART_LEDGER LRU cap <= 64 worlds
+        for i in 0..80 {
+            crate::tcp_weak::record_external_part(
+                &format!("lru_tcp_w_{}", i),
+                i as u64 + 1,
+                crate::tcp_weak::PartRecordSpec {
+                    explicit_id: Some("p"),
+                    op: "fill_box",
+                    kind: "",
+                    bounds: [0, 64, 0, 2, 66, 2],
+                    blocks: 27,
+                    revision: 1,
+                },
+            );
+        }
+        assert!(crate::tcp_weak::tcp_ledger_world_count() <= 64, "TCP_PART_LEDGER must cap worlds at <=64");
+        crate::tcp_weak::clear_world_tcp_state("lru_tcp_w_79");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

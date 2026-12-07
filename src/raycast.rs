@@ -681,13 +681,25 @@ pub fn render_camera_rgba_with_meta(
     let h = view.height.clamp(120, 2160);
     let max_dist = view.max_dist.clamp(64.0, 16000.0);
     let eff_view = CameraView { width: w, height: h, max_dist, ..*view };
-    let CameraView { cam, look_at, fov_deg, time_of_day, clip_y, .. } = eff_view;
     if let Some(gpu_rgba) = crate::gpu::gpu_render_camera_rgba_ex(world, &eff_view, settings, on_progress) {
         return RenderOutput {
             bytes: gpu_rgba,
             renderer: "gpu_wgpu",
         };
     }
+    RenderOutput {
+        bytes: render_camera_rgba_cpu_only(world, &eff_view, settings),
+        renderer: "cpu_fallback",
+    }
+}
+
+/// Pure CPU Rayon camera raycaster (used for `--no-gpu` fallback and dual-renderer pixel parity tests).
+pub fn render_camera_rgba_cpu_only(
+    world: &World,
+    eff_view: &CameraView<'_>,
+    settings: &crate::gpu::RenderSettings,
+) -> Vec<u8> {
+    let CameraView { cam, look_at, fov_deg, width: w, height: h, max_dist, time_of_day, clip_y } = *eff_view;
     let time_mode: u8 = match time_of_day.to_lowercase().as_str() {
         "sunset" | "dusk" | "golden" | "golden_hour" => 1,
         "twilight" | "evening" => 2,
@@ -720,9 +732,9 @@ pub fn render_camera_rgba_with_meta(
     ];
 
     let sun_raw = settings.sun_dir_override.unwrap_or_else(|| match time_mode {
-        1 => [0.76f32, 0.34, 0.55],
-        2 | 3 => [-0.45f32, 0.62, -0.64],
-        _ => [0.52f32, 0.78, 0.35],
+        1 => [0.78f32, 0.28, 0.56],
+        2 | 3 => [-0.45f32, 0.58, -0.68],
+        _ => [0.64f32, 0.58, 0.50],
     });
     let sl = (sun_raw[0] * sun_raw[0] + sun_raw[1] * sun_raw[1] + sun_raw[2] * sun_raw[2]).sqrt().max(1e-5);
     let sun = [sun_raw[0] / sl, sun_raw[1] / sl, sun_raw[2] / sl];
@@ -1144,9 +1156,9 @@ pub fn render_camera_rgba_with_meta(
                                                     clip_y,
                                                 )
                                             } else {
-                                                0.72
+                                                0.55
                                             };
-                                            let sh = wfsh * (0.45 + 0.55 * sun_v) * ambient_scale;
+                                            let sh = wfsh * (0.36 + 0.64 * sun_v) * ambient_scale;
                                             [wbase[0] * sh, wbase[1] * sh, wbase[2] * sh]
                                         };
                                         let total_dw = start_t + wt;
@@ -1242,9 +1254,9 @@ pub fn render_camera_rgba_with_meta(
                                                 clip_y,
                                             )
                                         } else {
-                                            0.72
+                                            0.55
                                         };
-                                        let sh = face_shade * (0.45 + 0.55 * sun_vis) * ambient_scale * ao;
+                                        let sh = face_shade * (0.36 + 0.64 * sun_vis) * ambient_scale * ao;
                                         let pt = gather_point_lights_cpu(
                                             world,
                                             &point_lights,
@@ -1330,10 +1342,7 @@ pub fn render_camera_rgba_with_meta(
             rgba_out.extend_from_slice(&px);
         }
     }
-    RenderOutput {
-        bytes: rgba_out,
-        renderer: "cpu_fallback",
-    }
+    rgba_out
 }
 
 /// One-shot 2x2 Micro-Architecture Turnaround Contact Sheet:
@@ -3396,6 +3405,73 @@ mod preview_tests {
         );
         if !crate::gpu::gpu_status().enabled {
             assert_eq!(out.renderer, "cpu_fallback");
+        }
+    }
+
+    #[test]
+    fn test_pixel_level_shadow_contrast_and_dual_renderer_parity() {
+        let assets = Path::new("assets");
+        if !assets.join("atlas_meta.json").is_file() {
+            return;
+        }
+        // Build a courtyard floor + cantilevered overhang roof so cast shadows contrast crisply with sunlit faces
+        let mut w = World::new(assets);
+        let floor = w.palette.get_or_insert("smooth_stone");
+        let roof = w.palette.get_or_insert("deepslate_tiles");
+        let post = w.palette.get_or_insert("spruce_log[axis=y]");
+        for x in -10..=10 {
+            for z in -10..=10 {
+                w.set_id(x, 63, z, floor);
+            }
+        }
+        for y in 64..=69 {
+            for &(px, pz) in &[(-4, -4), (4, -4), (-4, 4), (4, 4)] {
+                w.set_id(px, y, pz, post);
+            }
+        }
+        for x in -6..=6 {
+            for z in -6..=6 {
+                w.set_id(x, 70, z, roof);
+            }
+        }
+
+        let view = CameraView::new([14.0, 74.0, 14.0], [0.0, 65.0, 0.0], 48.0, [160, 120], 96.0, "day", None);
+        let cfg = crate::gpu::RenderSettings::standard();
+        let cpu_rgba = render_camera_rgba_cpu_only(&w, &view, &cfg);
+        assert_eq!(cpu_rgba.len(), 160 * 120 * 4);
+
+        let mut lumas: Vec<u8> = cpu_rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| ((p[0] as u32 * 299 + p[1] as u32 * 587 + p[2] as u32 * 114) / 1000) as u8)
+            .collect();
+        lumas.sort_unstable();
+        let p10 = lumas[lumas.len() / 10];
+        let p90 = lumas[(lumas.len() * 9) / 10];
+        assert!(
+            p90.saturating_sub(p10) >= 40,
+            "Standard render must exhibit crisp sunlit-vs-shadow luminance contrast (p10={}, p90={})",
+            p10, p90
+        );
+
+        // If GPU renderer is active, assert pixel-level RGB parity between GPU and CPU standard outputs!
+        let auto_out = render_camera_rgba_with_meta(&w, &view, &cfg, None);
+        if auto_out.renderer == "gpu_wgpu" {
+            assert_eq!(auto_out.bytes.len(), cpu_rgba.len());
+            let mut abs_diff_sum = 0u64;
+            let n = (160 * 120) as u64;
+            for (cp, gp) in cpu_rgba.as_chunks::<4>().0.iter().zip(auto_out.bytes.as_chunks::<4>().0.iter()) {
+                abs_diff_sum += (cp[0] as i32 - gp[0] as i32).unsigned_abs() as u64
+                    + (cp[1] as i32 - gp[1] as i32).unsigned_abs() as u64
+                    + (cp[2] as i32 - gp[2] as i32).unsigned_abs() as u64;
+            }
+            let mean_chan_diff = abs_diff_sum as f64 / (n * 3) as f64;
+            assert!(
+                mean_chan_diff < 18.0,
+                "GPU and CPU standard renderers diverged beyond parity tolerance (mean RGB diff = {:.2})",
+                mean_chan_diff
+            );
         }
     }
 }

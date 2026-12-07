@@ -598,6 +598,8 @@ fn validate_box_bounds(
 }
 
 pub fn op_fill_box(world: &mut World, args: &Value) -> Result<HashSet<(i32, i32)>, String> {
+    crate::mcp::contracts::validate_dims_and_coords("ouranix_fill_box", args)?;
+    crate::mcp::contracts::validate_world_block_args(world, "ouranix_fill_box", args)?;
     let x0 = j_i32(args, "x0", 0);
     let y0 = j_i32(args, "y0", 64);
     let z0 = j_i32(args, "z0", 0);
@@ -977,6 +979,8 @@ pub fn op_build_structure_with_report(
     world: &mut World,
     args: &Value,
 ) -> Result<StructureBuildResult, String> {
+    crate::mcp::contracts::validate_dims_and_coords("ouranix_build_structure", args)?;
+    crate::mcp::contracts::validate_world_block_args(world, "ouranix_build_structure", args)?;
     let kind = j_str(args, "kind", j_str(args, "op", "hall_box")).trim().to_lowercase();
     if !VALID_BUILD_STRUCTURE_KINDS.contains(&kind.as_str()) {
         return Err(unknown_kind_error(&kind));
@@ -1014,7 +1018,7 @@ pub fn op_build_blueprint(world: &mut World, args: &Value) -> Result<HashSet<(i3
         Some(a) => a,
         None => return Err("Missing required 'ops' array for ouranix_build_blueprint".to_string()),
     };
-    // Pre-validate every non-empty kind before opening a transaction so unknown kinds fail loudly!
+    // Pre-validate every op's kind, dimensions, coordinates, and block specs BEFORE opening a transaction!
     for (idx, op) in ops.iter().enumerate() {
         let kind = j_str(op, "op", j_str(op, "kind", "")).trim().to_lowercase();
         if kind.is_empty() {
@@ -1023,6 +1027,10 @@ pub fn op_build_blueprint(world: &mut World, args: &Value) -> Result<HashSet<(i3
         if !VALID_BUILD_STRUCTURE_KINDS.contains(&kind.as_str()) {
             return Err(format!("Blueprint ops[{}]: {}", idx, unknown_kind_error(&kind)));
         }
+        crate::mcp::contracts::validate_dims_and_coords("ouranix_build_structure", op)
+            .map_err(|e| format!("Blueprint ops[{}]: {}", idx, e))?;
+        crate::mcp::contracts::validate_world_block_args(world, "ouranix_build_structure", op)
+            .map_err(|e| format!("Blueprint ops[{}]: {}", idx, e))?;
     }
     let title = j_str(args, "title", "blueprint");
     world.begin_tx(title, ops.len() > 15);

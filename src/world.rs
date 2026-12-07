@@ -543,6 +543,10 @@ pub struct World {
     pub max_undo_depth: usize,
     pub last_tx_bounds: Option<[i32; 6]>,
     pub last_tx_blocks: usize,
+    /// Bounding box of constructed architectural transactions (excludes initial terrain,
+    /// `sculpt_terrain`, `erode_terrain`, `terrain_brush`, `scatter_forest`, `sky_island`, etc.)
+    /// so `audit_craft` scopes onto built architecture rather than swallowing surrounding mountains.
+    pub arch_edit_bounds: Option<[i32; 6]>,
     pub last_diff_summary: Option<TxDiffSummary>,
     pub last_diff_rev: u64,
     // Active transaction staging
@@ -602,6 +606,7 @@ impl World {
             max_undo_depth: MAX_UNDO_HISTORY,
             last_tx_bounds: None,
             last_tx_blocks: 0,
+            arch_edit_bounds: None,
             last_diff_summary: None,
             last_diff_rev: 0,
             tx_active: false,
@@ -678,6 +683,7 @@ impl World {
             max_undo_depth: self.max_undo_depth,
             last_tx_bounds: None,
             last_tx_blocks: 0,
+            arch_edit_bounds: None,
             last_diff_summary: None,
             last_diff_rev: 0,
             tx_active: false,
@@ -730,6 +736,7 @@ impl World {
             max_undo_depth: self.max_undo_depth,
             last_tx_bounds: self.last_tx_bounds,
             last_tx_blocks: self.last_tx_blocks,
+            arch_edit_bounds: self.arch_edit_bounds,
             last_diff_summary: self.last_diff_summary.clone(),
             last_diff_rev: self.last_diff_rev,
             tx_active: false,
@@ -782,6 +789,7 @@ impl World {
             max_undo_depth: self.max_undo_depth,
             last_tx_bounds: None,
             last_tx_blocks: 0,
+            arch_edit_bounds: None,
             last_diff_summary: None,
             last_diff_rev: 0,
             tx_active: false,
@@ -904,6 +912,7 @@ impl World {
         self.intent_ledger = None;
         self.last_tx_bounds = None;
         self.last_tx_blocks = 0;
+        self.arch_edit_bounds = None;
         self.last_diff_summary = None;
         self.last_diff_rev = 0;
         self.revision = self.revision.wrapping_add(1);
@@ -1203,6 +1212,42 @@ impl World {
         }
     }
 
+    /// Returns true for terrain/forest/cleanup transactions whose bounding box should NOT
+    /// expand `arch_edit_bounds` onto surrounding mountains or wilderness.
+    fn is_non_arch_tx_label(label: &str) -> bool {
+        let l = label.trim().to_ascii_lowercase();
+        l.is_empty()
+            || l.starts_with("sculpt_terrain")
+            || l.starts_with("erode_terrain")
+            || l.starts_with("terrain_brush")
+            || l.starts_with("scatter_forest")
+            || l.starts_with("sky_island")
+            || l.starts_with("set_biome")
+            || l.starts_with("init_ground")
+            || l.starts_with("default_terrain")
+            || l.starts_with("new_world")
+            || l.starts_with("sculpt_stream")
+            || l.starts_with("tcp:sculpt_stream")
+            || l.starts_with("soften_edges")
+            || l.starts_with("tcp:soften_edges")
+            || l.starts_with("resolve_world")
+            || l.starts_with("auto_seal")
+            || l.starts_with("audit_floating")
+            || l.starts_with("replace_blocks")
+            || l.starts_with("trees")
+            || l.starts_with("build_tree")
+            || l.starts_with("build_custom_tree")
+            || l.starts_with("build_botanical_tree")
+            || l.starts_with("build_terrain_grade")
+            || l.starts_with("build_slope_grade")
+            || l.starts_with("build_seam_blend")
+            || l.starts_with("build_blend_seams")
+            || l.starts_with("build_garden_rock")
+            || l.starts_with("build_waterfall")
+            || l.starts_with("build_garden_path")
+            || l.starts_with("partial_undo")
+    }
+
     pub fn commit_tx(&mut self) -> HashSet<(i32, i32)> {
         if !self.tx_active {
             return HashSet::new();
@@ -1304,6 +1349,21 @@ impl World {
 
         let all_bounds = self.tx_all_bounds.take();
         let placed_bounds = self.tx_bounds.take();
+        if let Some(pb) = placed_bounds
+            && !Self::is_non_arch_tx_label(&tx_label_copy)
+        {
+            self.arch_edit_bounds = Some(match self.arch_edit_bounds {
+                Some(cur) => [
+                    cur[0].min(pb[0]),
+                    cur[1].min(pb[1]),
+                    cur[2].min(pb[2]),
+                    cur[3].max(pb[3]),
+                    cur[4].max(pb[4]),
+                    cur[5].max(pb[5]),
+                ],
+                None => pb,
+            });
+        }
         self.last_diff_summary = if self.tx_changed > 0 || !dirty.is_empty() {
             self.last_diff_rev = self.revision;
             Some(TxDiffSummary {

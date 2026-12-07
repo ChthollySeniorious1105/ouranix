@@ -188,6 +188,20 @@ pub fn op_replace_blocks(
     };
 
     if solve_only {
+        // Expose CIELAB `palette_harmony` directly on MCP (both 49-tool & 14-tool weak profiles!)
+        // so weak-mode & audit_craft recommendations are 100% directly callable with zero dangling tools.
+        if args.get("anchor").is_some()
+            || args.get("harmony").is_some()
+            || args.get("seed_block").is_some()
+            || args.get("color").is_some()
+        {
+            let mut solved = crate::color_gradient::solve_palette_harmony(world, args)?;
+            if let Some(obj) = solved.as_object_mut() {
+                obj.insert("ok".to_string(), serde_json::json!(true));
+                obj.insert("mode".to_string(), serde_json::json!("palette_harmony"));
+            }
+            return Ok((solved, HashSet::new()));
+        }
         let req = crate::color_gradient::SolveGradientReq {
             world_id: None,
             stops: grad_stops,
@@ -205,6 +219,7 @@ pub fn op_replace_blocks(
         return Ok((serde_json::to_value(solved).unwrap(), HashSet::new()));
     }
 
+    crate::mcp::contracts::validate_world_block_args(world, "ouranix_replace_blocks", args)?;
     let to_arg = args.get("to").or_else(|| args.get("to_block"));
     if !grad_mode.is_empty() || (!grad_stops.is_empty() && to_arg.is_none() && args.get("to_palette").is_none()) {
         // Parse optional bounds

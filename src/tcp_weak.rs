@@ -20,6 +20,7 @@ use futures_util::FutureExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use parking_lot::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -66,12 +67,34 @@ struct WorldTcpState {
     parts: Vec<PartRecord>,
     auto_seq: u32,
     marks: HashMap<String, usize>,
+    last_access: u64,
 }
 
+const MAX_TCP_LEDGER_WORLDS: usize = 64;
+const MAX_TCP_PARTS_PER_WORLD: usize = 256;
+const MAX_TCP_MARKS_PER_WORLD: usize = 64;
+
 static TCP_PART_LEDGER: OnceLock<Mutex<HashMap<String, WorldTcpState>>> = OnceLock::new();
+static TCP_ACCESS_CLOCK: AtomicU64 = AtomicU64::new(1);
 
 fn part_ledger() -> &'static Mutex<HashMap<String, WorldTcpState>> {
     TCP_PART_LEDGER.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn evict_tcp_ledger_if_needed(map: &mut HashMap<String, WorldTcpState>, keep_id: &str) {
+    while map.len() > MAX_TCP_LEDGER_WORLDS {
+        let oldest = map
+            .iter()
+            .filter(|(k, _)| k.as_str() != keep_id)
+            .min_by_key(|(_, v)| v.last_access)
+            .map(|(k, _)| k.clone());
+        match oldest {
+            Some(k) => {
+                map.remove(&k);
+            }
+            None => break,
+        }
+    }
 }
 
 fn ensure_world_state<'a>(
@@ -79,7 +102,20 @@ fn ensure_world_state<'a>(
     wf_id: &str,
     world_uid: u64,
 ) -> &'a mut WorldTcpState {
-    let st = map.entry(wf_id.to_string()).or_default();
+    let tick = TCP_ACCESS_CLOCK.fetch_add(1, Ordering::Relaxed);
+    if !map.contains_key(wf_id) {
+        evict_tcp_ledger_if_needed(map, wf_id);
+        map.insert(
+            wf_id.to_string(),
+            WorldTcpState {
+                world_uid,
+                last_access: tick,
+                ..Default::default()
+            },
+        );
+    }
+    let st = map.get_mut(wf_id).expect("world entry inserted");
+    st.last_access = tick;
     if st.world_uid != world_uid {
         st.world_uid = world_uid;
         st.parts.clear();
@@ -89,22 +125,32 @@ fn ensure_world_state<'a>(
     st
 }
 
+/// Remove a deleted or reset world from `TCP_PART_LEDGER` so multi-world long runs never leak or cross-pollinate.
+pub fn clear_world_tcp_state(wf_id: &str) {
+    let mut g = part_ledger().lock();
+    g.remove(wf_id);
+}
+
+pub fn tcp_ledger_world_count() -> usize {
+    part_ledger().lock().len()
+}
+
 fn clear_world_parts(wf_id: &str, world_uid: u64) {
     let mut g = part_ledger().lock();
-    let st = g.entry(wf_id.to_string()).or_default();
+    let st = ensure_world_state(&mut g, wf_id, world_uid);
     st.world_uid = world_uid;
     st.parts.clear();
     st.auto_seq = 0;
     st.marks.clear();
 }
 
-struct PartRecordSpec<'a> {
-    explicit_id: Option<&'a str>,
-    op: &'a str,
-    kind: &'a str,
-    bounds: [i32; 6],
-    blocks: usize,
-    revision: u64,
+pub struct PartRecordSpec<'a> {
+    pub explicit_id: Option<&'a str>,
+    pub op: &'a str,
+    pub kind: &'a str,
+    pub bounds: [i32; 6],
+    pub blocks: usize,
+    pub revision: u64,
 }
 
 fn record_part(wf_id: &str, world_uid: u64, spec: PartRecordSpec<'_>) -> PartRecord {
@@ -137,9 +183,18 @@ fn record_part(wf_id: &str, world_uid: u64, spec: PartRecordSpec<'_>) -> PartRec
     if let Some(existing) = st.parts.iter_mut().find(|p| p.id == pid) {
         *existing = rec.clone();
     } else {
+        if st.parts.len() >= MAX_TCP_PARTS_PER_WORLD {
+            st.parts.remove(0);
+        }
         st.parts.push(rec.clone());
     }
+    evict_tcp_ledger_if_needed(&mut g, wf_id);
     rec
+}
+
+/// Record a named spatial part from MCP callers that pass explicit `part_id`, enabling standalone `@part.anchor` resolution across MCP & TCP.
+pub fn record_external_part(wf_id: &str, world_uid: u64, spec: PartRecordSpec<'_>) -> PartRecord {
+    record_part(wf_id, world_uid, spec)
 }
 
 fn list_parts(wf_id: &str, world_uid: u64) -> Vec<PartRecord> {
@@ -789,9 +844,10 @@ fn render_tcp_see(
             .unwrap_or([-16, 60, -16, 16, 80, 16]);
         let aspect = w_clamped as f32 / h_clamped.max(1) as f32;
         let (cam, look_at, fov, max_d) = camera_for_named_view(bounds, view_name, "+z", false, 45.0, aspect);
+        let see_tod = if mode_lc == "cinematic" { "sunset" } else { "day" };
         render_camera_png_ex(
             &w,
-            &crate::raycast::CameraView::new(cam, look_at, fov, [w_clamped, h_clamped], max_d, "day", None),
+            &crate::raycast::CameraView::new(cam, look_at, fov, [w_clamped, h_clamped], max_d, see_tod, None),
             &settings,
             None,
         )
@@ -915,41 +971,136 @@ fn run_measure_parts(parts: &[PartRecord], world_min_y: i32) -> Value {
     })
 }
 
-/// Resolve `@var.field.subfield` string references inside a `pipe` step's args against prior step results!
-fn interpolate_pipe_value(val: &Value, ctx: &HashMap<String, Value>) -> Value {
+fn is_prose_skip_key(k: &str) -> bool {
+    matches!(
+        k,
+        "thesis"
+            | "note"
+            | "prompt"
+            | "description"
+            | "code"
+            | "script"
+            | "text"
+            | "label"
+            | "title"
+            | "custom_name"
+            | "front_lines"
+            | "back_lines"
+            | "watermark_text"
+    )
+}
+
+fn resolve_at_expr(
+    raw: &str,
+    path: &str,
+    wf_id: &str,
+    ledger_anchors: &HashMap<String, Value>,
+    extra_ctx: Option<&HashMap<String, Value>>,
+) -> Result<Value, String> {
+    let expr = raw.trim().strip_prefix('@').unwrap_or("");
+    let mut segs = expr.split('.');
+    let root = segs.next().unwrap_or("");
+    let base_opt = extra_ctx
+        .and_then(|m| m.get(root))
+        .or_else(|| ledger_anchors.get(root));
+    let Some(mut cur) = base_opt else {
+        let mut known: Vec<&str> = ledger_anchors.keys().map(|s| s.as_str()).collect();
+        if let Some(ex) = extra_ctx {
+            for k in ex.keys() {
+                if !known.contains(&k.as_str()) {
+                    known.push(k.as_str());
+                }
+            }
+        }
+        known.sort_unstable();
+        return Err(format!(
+            "Unresolved anchor reference '{}' in '{}' (world '{}', known parts: [{}]). Record the referenced part with `part_id` first or pass an explicit numeric value.",
+            raw,
+            path,
+            wf_id,
+            known.join(", ")
+        ));
+    };
+    for seg in segs {
+        if let Ok(idx) = seg.parse::<usize>()
+            && let Some(arr) = cur.as_array().and_then(|a| a.get(idx))
+        {
+            cur = arr;
+            continue;
+        }
+        if let Some(next) = cur.get(seg) {
+            cur = next;
+        } else {
+            return Err(format!(
+                "Unresolved anchor field '{}' in '{}' (part '{}' has no field '{}'; valid anchor fields: base_y, top_y, roof_y, west_x, east_x, north_z, south_z, center, bounds, size).",
+                raw, path, root, seg
+            ));
+        }
+    }
+    Ok(cur.clone())
+}
+
+fn resolve_refs_recursive(
+    val: &Value,
+    path: &str,
+    wf_id: &str,
+    ledger_anchors: &HashMap<String, Value>,
+    extra_ctx: Option<&HashMap<String, Value>>,
+) -> Result<Value, String> {
     match val {
         Value::String(s) => {
-            if let Some(expr) = s.strip_prefix('@') {
-                let mut parts = expr.split('.');
-                if let Some(root) = parts.next()
-                    && let Some(mut cur) = ctx.get(root) {
-                        for seg in parts {
-                            if let Ok(idx) = seg.parse::<usize>()
-                                && let Some(arr) = cur.as_array().and_then(|a| a.get(idx)) {
-                                    cur = arr;
-                                    continue;
-                                }
-                            if let Some(next) = cur.get(seg) {
-                                cur = next;
-                            } else {
-                                return val.clone();
-                            }
-                        }
-                        return cur.clone();
-                    }
+            let t = s.trim();
+            if t.starts_with('@') && t.len() >= 2 && !t.contains(' ') {
+                return resolve_at_expr(t, path, wf_id, ledger_anchors, extra_ctx);
             }
-            val.clone()
+            Ok(val.clone())
         }
-        Value::Array(arr) => Value::Array(arr.iter().map(|v| interpolate_pipe_value(v, ctx)).collect()),
+        Value::Array(arr) => {
+            let mut out = Vec::with_capacity(arr.len());
+            for (i, item) in arr.iter().enumerate() {
+                out.push(resolve_refs_recursive(
+                    item,
+                    &format!("{}[{}]", path, i),
+                    wf_id,
+                    ledger_anchors,
+                    extra_ctx,
+                )?);
+            }
+            Ok(Value::Array(out))
+        }
         Value::Object(map) => {
-            let mut out = serde_json::Map::new();
+            let mut out = serde_json::Map::with_capacity(map.len());
             for (k, v) in map {
-                out.insert(k.clone(), interpolate_pipe_value(v, ctx));
+                if is_prose_skip_key(k) {
+                    out.insert(k.clone(), v.clone());
+                } else {
+                    let child = if path.is_empty() { k.clone() } else { format!("{}.{}", path, k) };
+                    out.insert(
+                        k.clone(),
+                        resolve_refs_recursive(v, &child, wf_id, ledger_anchors, extra_ctx)?,
+                    );
+                }
             }
-            Value::Object(out)
+            Ok(Value::Object(out))
         }
-        _ => val.clone(),
+        _ => Ok(val.clone()),
     }
+}
+
+/// Resolve `@part.anchor` string references strictly (fail-loud on unknown part or field!)
+/// against both optional `pipe` variables AND the world's persistent `TCP_PART_LEDGER`.
+pub fn resolve_world_part_refs(
+    wf_id: &str,
+    world_uid: u64,
+    val: &Value,
+    extra_ctx: Option<&HashMap<String, Value>>,
+) -> Result<Value, String> {
+    let parts = list_parts(wf_id, world_uid);
+    let mut ledger_anchors: HashMap<String, Value> = HashMap::with_capacity(parts.len());
+    for p in parts {
+        ledger_anchors.insert(p.id.clone(), p.to_anchor_json());
+    }
+    resolve_refs_recursive(val, "", wf_id, &ledger_anchors, extra_ctx)
 }
 
 #[derive(Default)]
@@ -1317,6 +1468,11 @@ pub async fn handle_tcp_request(
             {
                 let mut g = part_ledger().lock();
                 let st = ensure_world_state(&mut g, &wf.id, uid);
+                if st.marks.len() >= MAX_TCP_MARKS_PER_WORLD && !st.marks.contains_key(&label)
+                    && let Some(drop_key) = st.marks.keys().next().cloned()
+                {
+                    st.marks.remove(&drop_key);
+                }
                 st.marks.insert(label.clone(), depth);
             }
             return pack_receipt_v2(
@@ -1622,7 +1778,30 @@ pub async fn handle_tcp_request(
             let mut last_part = None;
             let mut last_coach = None;
             for (idx, step) in steps.iter().enumerate() {
-                let resolved_step = interpolate_pipe_value(step, &vars);
+                let (wf_id_now, uid_now) = {
+                    let wf = state.workflows.get_or_create(session_world.as_deref(), None);
+                    let u = wf.world.read().uid;
+                    (wf.id.clone(), u)
+                };
+                let resolved_step = match resolve_world_part_refs(&wf_id_now, uid_now, step, Some(&vars)) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        return pack_receipt_v2(
+                            id,
+                            "pipe",
+                            false,
+                            "fail",
+                            format!("pipe stopped at step {}: {}", idx, e),
+                            ReceiptExtras {
+                                part: last_part,
+                                top_defects: vec![json!({"code": "UNRESOLVED_ANCHOR_REF", "step": idx, "fix_hint": e})],
+                                coach: last_coach,
+                                data: Some(json!({ "steps_completed": idx, "steps": step_summaries })),
+                                ..Default::default()
+                            },
+                        );
+                    }
+                };
                 let step_op = resolved_step.get("op").and_then(|v| v.as_str()).unwrap_or("");
                 if step_op.eq_ignore_ascii_case("pipe") {
                     return pack_receipt_v2(
@@ -1710,6 +1889,31 @@ pub async fn handle_tcp_request(
             );
         }
         _ => {}
+    }
+
+    // Resolve standalone `@part.anchor` references against this world's TCP_PART_LEDGER (fail-loud if unresolved!)
+    if crate::mcp::contracts::has_unresolved_at_ref(&args) {
+        let wf_ref = state.workflows.get_or_create(
+            args.get("world_id").and_then(|v| v.as_str()).or(session_world.as_deref()),
+            None,
+        );
+        let uid_ref = wf_ref.world.read().uid;
+        match resolve_world_part_refs(&wf_ref.id, uid_ref, &args, None) {
+            Ok(resolved) => args = resolved,
+            Err(e) => {
+                return pack_receipt_v2(
+                    id,
+                    op_clean,
+                    false,
+                    "fail",
+                    e.clone(),
+                    ReceiptExtras {
+                        top_defects: vec![json!({"code": "UNRESOLVED_ANCHOR_REF", "fix_hint": e})],
+                        ..Default::default()
+                    },
+                );
+            }
+        }
     }
 
     // ── 2. Dispatch any of the 49 canonical Ouranix tools in Weak Profile ──
@@ -1902,11 +2106,19 @@ pub async fn handle_tcp_request(
                 None
             };
 
-            // Strip bulky `_weak_coach` duplicate from `data` since it's promoted to top-level `coach`
+            // Strip bulky `_weak_coach` duplicate and redundant `world` snapshot on write ops so receipts stay compact!
             let mut clean_data = parsed;
             if let Some(obj) = clean_data.as_object_mut() {
                 obj.remove("_weak_coach");
+                if is_write_tool(&tool_name) {
+                    obj.remove("world");
+                }
             }
+            let include_coach = if is_write_tool(&tool_name) && verdict == "pass" {
+                None
+            } else {
+                coach
+            };
 
             pack_receipt_v2(
                 id,
@@ -1923,7 +2135,7 @@ pub async fn handle_tcp_request(
                     },
                     top_defects: defects,
                     next: next_actions,
-                    coach,
+                    coach: include_coach,
                     preview,
                     data: Some(clean_data),
                 },

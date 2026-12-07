@@ -1,14 +1,16 @@
-//! Weak-mode MCP profile (`?profile=weak`, 14 tools), deterministic craft gate (`audit_craft`), and 6-stage ledger.
+//! Weak-mode MCP profile (`?profile=weak`, 14 tools), deterministic heuristic craft auditor (`audit_craft`), and 6-stage ledger.
 //!
 //! - **Is / Is not**: An opt-in guardrail layer for lightweight/fast models restricting tool surface to 14
-//!   canonical `ouranix_*` tools and gating exports behind `audit_craft`; not an aesthetic judge and MUST NOT
-//!   alter behavior on the default full `/mcp` (49-tool) profile.
+//!   canonical `ouranix_*` tools and gating exports behind structural integrity checks in `audit_craft`;
+//!   NOT an objective aesthetic truth oracle and MUST NOT alter behavior on the default full `/mcp` (49-tool) profile.
 //! - **Must / Must not**: MUST NOT hardcode architectural styles, presets, or block palettes into defaults.
+//!   MUST isolate built architecture from surrounding mountain/wilderness terrain via `world.arch_edit_bounds`
+//!   and separate blocking structural defects from non-blocking stylistic advisories.
 //!   `liveliness_score` MUST penalize isolated high-entropy stair/slab spam (3x3 micro-fragment penalty)
 //!   and reward material continuity so weak models cannot game the score with noisy block piles.
-//! - **Boundaries & caveats**: Export hard-gating applies ONLY under `McpProfile::Weak` (or Pure-TCP
-//!   `export(..., check=True)`). Heuristic thresholds (`liveliness_score` 0..100) catch flat boxes and
-//!   obvious defects but can still require visual inspection via `capture_camera` for nuanced designs.
+//! - **Boundaries & caveats**: Export gating applies ONLY under `McpProfile::Weak` (or Pure-TCP
+//!   `export(..., check=True)`). Heuristic weights catch structural failures, flat boxes, and glaring
+//!   defects deterministically, but visual inspection via `capture_camera` remains authoritative.
 
 use crate::enclosure::run_enclosure_audit;
 use crate::ops_geom::op_inspect_region;
@@ -16,7 +18,7 @@ use crate::palette::BlockShape;
 use crate::world::World;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use parking_lot::Mutex;
 use std::sync::OnceLock;
 
@@ -63,16 +65,11 @@ pub fn weak_server_instructions() -> &'static str {
     concat!(
         "Ouranix v",
         env!("CARGO_PKG_VERSION"),
-        " Weak-Model Guided Mode (`?profile=weak`): 14 curated tools with an objective 6-Stage Craft Gate. ",
-        "Think of your OWN cohesive architectural style, proportions, color palette, roof geometry, and landscape — do NOT copy generic boxes! ",
-        "WORKFLOW: ",
-        "S1 Site/Ground (shape natural terrain, plaza, or paths so the build is grounded, never a sterile monotone desert); ",
-        "S2 Massing & Roof (compose multi-height volumes + matching roofs via `ouranix_build_structure`, choosing your own cohesive wall/trim/pillar/roof materials — avoid plain `ouranix_fill_box` for main building exteriors); ",
-        "S3 3D Facade Relief (ensure real protruding/recessed depth, framed openings, pilasters, or micro-details via `ouranix_build_structure` / `ouranix_template`); ",
-        "S4 Material Weathering & Shading (break up single-block monotony using `ouranix_replace_blocks` with your own chosen `to_palette` or CIELAB `gradient_stops` + `gradient_mode='baked_ao'|'macro_tripartite'`); ",
-        "S5 Landscape, Lighting & Interior (plant fitting custom `tree`/garden elements, furnish interiors with `interior_structure`, and add warm lighting); ",
-        "S6 Zero-Defect Verification (`ouranix_resolve_world` -> `ouranix_inspect_region(mode='audit_craft')` == PASS -> render check -> export). ",
-        "Follow `_weak_coach` until progress reaches 6/6; `ouranix_export_world` is gated until `audit_craft` reaches PASS."
+        " Weak Mode (`?profile=weak`, 14 tools). ",
+        "Workflow: S1 site (`ouranix_sculpt_terrain`/plinth) -> S2 volumes & roofs (`ouranix_build_structure`, avoid plain `ouranix_fill_box` for exteriors) -> ",
+        "S3 3D relief (`cga_facade`/`ouranix_template`) -> S4 palette/weathering (`ouranix_replace_blocks`, supports `solve_palette_only=true, anchor=...` CIELAB solver) -> ",
+        "S5 landscape/interior (`tree`/`interior_structure`/lights) -> S6 verify (`ouranix_resolve_world` -> `ouranix_inspect_region(mode='audit_craft')` -> `ouranix_capture_camera` -> `ouranix_export_world`). ",
+        "Follow `_weak_coach` next step; export requires zero blocking defects in `audit_craft`."
     )
 }
 
@@ -182,7 +179,7 @@ pub fn weak_tools_manifest() -> Value {
         },
         {
             "name": "ouranix_replace_blocks",
-            "description": "Stage S4 MATERIAL WEATHERING & CIELAB GRADIENT PAINTING: Replace monotone blocks (`from`) with your own thematically cohesive `to_palette` OR solve a smooth perceptual ramp from `gradient_stops` (hex colors or block IDs) using `gradient_mode='baked_ao'|'macro_tripartite'|'vertical'|'directional_light'` + `noise_scale` + `only_exposed=true`.",
+            "description": "Stage S4 WEATHERING, GRADIENT & CIELAB PALETTE SOLVER: Replace `from` with `to_palette` or CIELAB `gradient_stops` (`gradient_mode='baked_ao'|'macro_tripartite'|'vertical'|'directional_light'`), OR pass `solve_palette_only=true, anchor='<hex or block>', harmony='analogous'|'split_complementary'` to solve a cohesive architectural palette without mutating blocks.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -191,6 +188,9 @@ pub fn weak_tools_manifest() -> Value {
                     "from": {},
                     "to": { "type": "string" },
                     "to_palette": { "type": "array" },
+                    "solve_palette_only": { "type": "boolean", "default": false },
+                    "anchor": { "type": "string", "description": "Hex color (e.g. '#8C5A3C') or MC block ID for CIELAB palette harmony solver" },
+                    "harmony": { "type": "string", "enum": ["analogous", "complementary", "split_complementary", "triadic", "monochromatic"], "default": "analogous" },
                     "gradient_stops": { "type": "array", "items": { "type": "string" } },
                     "gradient_steps": { "type": "integer", "default": 5 },
                     "gradient_mode": { "type": "string", "enum": ["baked_ao", "macro_tripartite", "vertical", "radial", "directional_light"] },
@@ -275,7 +275,7 @@ pub fn weak_tools_manifest() -> Value {
         },
         {
             "name": "ouranix_inspect_region",
-            "description": "Stage S6 OBJECTIVE CRAFT GATE: Call `mode='audit_craft'` (default in Weak Mode) to inspect floating blocks, enclosure leaks, 3D facade relief, material diversity, ground monotony, lighting & foliage. Also supports `audit_floating` (`auto_remove_max_size`), `audit_enclosure`, `audit_interior`, `palette_stats`, `text_audit`.",
+            "description": "Stage S6 HEURISTIC CRAFT AUDITOR: Call `mode='audit_craft'` (default in Weak Mode) to check blocking structural defects (floating blocks, enclosure leaks, gravity, flat monotone shells) and non-blocking style advisories (lighting, foliage, silhouette). Also supports `audit_floating`, `audit_enclosure`, `audit_interior`, `palette_stats`, `text_audit`.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -385,6 +385,50 @@ fn is_terrain_base(bn: &str) -> bool {
             | "clay"
             | "mud"
     )
+}
+
+/// Natural geological mountain/cliff strata generated by `sculpt_terrain` / default world terrain.
+/// Excluded outside `arch_edit_bounds` (and when capped by natural soil/snow inside a sloped site)
+/// so mountain worlds never get audited as "andesite architecture".
+#[inline]
+fn is_natural_rock_stratum(bn: &str) -> bool {
+    matches!(
+        bn,
+        "stone" | "andesite" | "diorite" | "granite" | "deepslate" | "tuff" | "snow_block" | "packed_ice" | "ice"
+    )
+}
+
+#[inline]
+fn is_soil_or_snow_cap(bn: &str) -> bool {
+    matches!(
+        bn,
+        "grass_block" | "dirt" | "coarse_dirt" | "podzol" | "snow" | "snow_block" | "sand" | "red_sand" | "gravel"
+    )
+}
+
+/// Returns true if `(x, y, z)` is natural mountain/hillside rock buried directly under soil/snow
+/// with no air gap above it (distinguishing hillside rock strata from intentional stone walls).
+fn is_buried_hillside_rock(world: &World, x: i32, y: i32, z: i32, max_y: i32) -> bool {
+    let top_scan = (y + 5).min(max_y);
+    for yy in (y + 1)..=top_scan {
+        let id = world.get_id(x, yy, z);
+        if id == 0 {
+            return false;
+        }
+        let bn = world.palette.vis(id).base_name.as_str();
+        if is_soil_or_snow_cap(bn) {
+            return true;
+        }
+        if !is_natural_rock_stratum(bn) {
+            return false;
+        }
+    }
+    false
+}
+
+#[inline]
+fn in_bbox(x: i32, y: i32, z: i32, b: [i32; 6]) -> bool {
+    x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5]
 }
 
 #[inline]
@@ -680,10 +724,115 @@ fn estimate_ground_y(world: &World, q: [i32; 6]) -> i32 {
     qy0 - 1
 }
 
-/// Deterministic Architectural Craft Quality Gate (`ouranix_inspect_region(mode="audit_craft")`).
-/// Strictly objective metrics & open diagnostic guidance — ZERO hardcoded block or style samples!
+/// Estimate local ground elevation around the audited architecture:
+/// samples the natural terrain collar immediately outside `focus_bounds` first so mountain/plateau
+/// builds (and tight explicit `bounds` around a single building) get their true local plateau `ground_y`
+/// instead of global mountain percentiles or `qy0 - 1`.
+fn estimate_local_ground_y(world: &World, q: [i32; 6], arch_scope: Option<[i32; 6]>) -> i32 {
+    let focus = arch_scope.unwrap_or(q);
+    let [fx0, fy0, fz0, fx1, fy1, fz1] = focus;
+    let world_bounds = world.occupied_bounds();
+    let y_scan_lo = world_bounds.map(|b| b[1]).unwrap_or(fy0 - 24).min(fy0 - 4).max(world.min_y_limit);
+    let y_scan_hi = world_bounds.map(|b| b[4]).unwrap_or(fy1 + 12).max(fy1 + 4).min(world.max_y_limit);
+
+    // 1. Sample a 2..=6 block terrain collar directly around the building footprint
+    let mut collar_ys: Vec<i32> = Vec::new();
+    let cx0 = fx0 - 6;
+    let cx1 = fx1 + 6;
+    let cz0 = fz0 - 6;
+    let cz1 = fz1 + 6;
+    let step = (((cx1 - cx0).max(cz1 - cz0)) / 24).max(1);
+    let mut z = cz0;
+    while z <= cz1 {
+        let mut x = cx0;
+        while x <= cx1 {
+            let inside_inner = x >= fx0 - 1 && x <= fx1 + 1 && z >= fz0 - 1 && z <= fz1 + 1;
+            if !inside_inner {
+                for y in (y_scan_lo..=y_scan_hi).rev() {
+                    let id = world.get_id(x, y, z);
+                    if id == 0 {
+                        continue;
+                    }
+                    let bn = world.palette.vis(id).base_name.as_str();
+                    if is_foliage_or_nature(bn) {
+                        continue;
+                    }
+                    if is_terrain_base(bn) || is_natural_rock_stratum(bn) {
+                        collar_ys.push(y);
+                    }
+                    break;
+                }
+            }
+            x += step;
+        }
+        z += step;
+    }
+
+    if collar_ys.len() >= 8 {
+        collar_ys.sort_unstable();
+        let med = collar_ys[collar_ys.len() / 2];
+        // Only accept collar median when it plausibly touches the building's lower zone (not a cliff far above roof)
+        if med <= fy1 - 2 && med >= fy0 - 6 {
+            return med;
+        }
+    }
+
+    // 2. Fallback to interior terrain sampling inside `q`
+    let base_est = estimate_ground_y(world, q);
+    if base_est >= fy0 - 2 && base_est <= fy1 - 2 {
+        return base_est;
+    }
+    if arch_scope.is_some() {
+        return (fy0 - 1).max(world.min_y_limit);
+    }
+    base_est
+}
+
+/// Deterministic Heuristic Craft Auditor & Structural Integrity Gate (`ouranix_inspect_region(mode="audit_craft")`).
+/// Isolates built architecture from surrounding mountain/wilderness terrain and separates blocking
+/// structural integrity defects from non-blocking stylistic advisories.
 pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
-    let q = crate::text_vision::resolve_query_bounds(world, args)?;
+    let explicit_bounds: Option<[i32; 6]> = args.get("bounds").and_then(|v| v.as_array()).and_then(|a| {
+        if a.len() == 6 {
+            Some([
+                a[0].as_i64()? as i32,
+                a[1].as_i64()? as i32,
+                a[2].as_i64()? as i32,
+                a[3].as_i64()? as i32,
+                a[4].as_i64()? as i32,
+                a[5].as_i64()? as i32,
+            ])
+        } else {
+            None
+        }
+    });
+
+    // When `bounds` is omitted AND architectural transactions were recorded (`world.arch_edit_bounds`),
+    // auto-scope the audit to the built architecture (+10 XZ site collar for nearby trees/paths/lights)
+    // so surrounding 2M+ mountain/wilderness terrain is NEVER misclassified as a giant building!
+    let arch_scope = world.arch_edit_bounds;
+    let q = if let Some(b) = explicit_bounds {
+        [
+            b[0].min(b[3]),
+            b[1].min(b[4]),
+            b[2].min(b[5]),
+            b[0].max(b[3]),
+            b[1].max(b[4]),
+            b[2].max(b[5]),
+        ]
+    } else if let Some(ab) = arch_scope {
+        let occ = world.occupied_bounds().unwrap_or(ab);
+        [
+            (ab[0] - 10).max(occ[0]),
+            (ab[1] - 4).max(occ[1]),
+            (ab[2] - 10).max(occ[2]),
+            (ab[3] + 10).min(occ[3]),
+            (ab[4] + 6).min(occ[4]),
+            (ab[5] + 10).min(occ[5]),
+        ]
+    } else {
+        crate::text_vision::resolve_query_bounds(world, args)?
+    };
     let [qx0, qy0, qz0, qx1, qy1, qz1] = q;
 
     let info = world.info();
@@ -697,6 +846,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "defects": [{
                 "code": "EMPTY_WORLD",
                 "severity": "fail",
+                "blocking": true,
                 "message": "World is empty (0 non-air blocks). Start by sculpting terrain or grounding a site, then build your planned architecture."
             }]
         }));
@@ -721,7 +871,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let mut overhang_cols = 0usize;
     let mut terrain_col_tops: Vec<i32> = Vec::new();
 
-    let ground_y = estimate_ground_y(world, q);
+    let ground_y = estimate_local_ground_y(world, q, arch_scope);
 
     let is_exterior_air = |ax: i32, ay: i32, az: i32, dx: i32, dz: i32| -> bool {
         for step in 0..=2 {
@@ -771,16 +921,26 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
                 if is_light_block(bn) {
                     light_sources += 1;
                 }
+                // `bedrock` at/below `ground_y` is natural world floor, but `bedrock` placed on
+                // elevated architecture (`y > ground_y`) must NOT be silently skipped as terrain.
+                // Check terrain base BEFORE `is_botanical_tree_voxel` so hillside grass/dirt above `ground_y`
+                // is never miscounted as planted foliage!
+                if is_terrain_base(bn) && bn != "bedrock" {
+                    continue;
+                }
                 if is_foliage_or_nature(bn)
                     || crate::craft_eval::is_botanical_tree_voxel(world, x, y, z, ground_y)
                 {
                     foliage_blocks += 1;
                     continue;
                 }
-                // `bedrock` at/below `ground_y` is natural world floor, but `bedrock` placed on
-                // elevated architecture (`y > ground_y`) must NOT be silently skipped as terrain.
-                if is_terrain_base(bn) && bn != "bedrock" {
-                    continue;
+                // Never misclassify surrounding mountain rock strata (`stone`/`andesite`/`snow_block`/etc.)
+                // outside `arch_edit_bounds`, OR buried soil/snow-capped hillside rock inside a sloped site, as architecture!
+                if is_natural_rock_stratum(bn) {
+                    let outside_arch = arch_scope.is_some_and(|ab| !in_bbox(x, y, z, ab));
+                    if outside_arch || is_buried_hillside_rock(world, x, y, z, qy1) {
+                        continue;
+                    }
                 }
                 if y > col_arch_top {
                     col_arch_top = y;
@@ -862,8 +1022,11 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
                 if col_has_overhang {
                     overhang_cols += 1;
                 }
-            } else if top_id != 0 && is_terrain_base(world.palette.vis(top_id).base_name.as_str()) {
-                terrain_col_tops.push(top_y);
+            } else if top_id != 0 {
+                let tbn = world.palette.vis(top_id).base_name.as_str();
+                if is_terrain_base(tbn) || is_natural_rock_stratum(tbn) {
+                    terrain_col_tops.push(top_y);
+                }
             }
             if top_id != 0 && top_y >= ground_y - 1 && top_y <= ground_y + 1 {
                 let gbn = world.palette.vis(top_id).base_name.as_str();
@@ -1021,8 +1184,19 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let palette_harmony = crate::color_gradient::audit_palette_harmony_lab(world, &arch_counts, arch_total);
     let harmony_clash = palette_harmony["harmony_clash"].as_bool().unwrap_or(false);
 
-    // Detect if surrounding natural terrain rises high above the architecture base, burying/occluding the build (e.g., crater pit)
+    // Detect if surrounding natural terrain surrounds and buries the build inside a pit/crater
+    // (requires median + p75 elevation above the building base, so a scenic mountain on one side never false-fails!)
     terrain_col_tops.sort_unstable();
+    let terrain_rim_p50 = if !terrain_col_tops.is_empty() {
+        terrain_col_tops[terrain_col_tops.len() / 2]
+    } else {
+        ground_y
+    };
+    let terrain_rim_p75 = if !terrain_col_tops.is_empty() {
+        terrain_col_tops[(terrain_col_tops.len() * 75 / 100).min(terrain_col_tops.len() - 1)]
+    } else {
+        ground_y
+    };
     let terrain_rim_p90 = if !terrain_col_tops.is_empty() {
         terrain_col_tops[(terrain_col_tops.len() * 90 / 100).min(terrain_col_tops.len() - 1)]
     } else {
@@ -1031,7 +1205,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let terrain_occluding_build = terrain_col_tops.len() >= 40
         && arch_xz_cols >= 32
         && arch_min[1] < i32::MAX
-        && terrain_rim_p90 > arch_min[1] + 8
+        && terrain_rim_p50 > arch_min[1] + 6
+        && terrain_rim_p75 > arch_min[1] + 8
         && terrain_rim_p90 > arch_min[1] + (arch_span_y * 40 / 100);
 
     // Compact 3-panel ASCII visual sight (Top-Down Footprint + Front X-Y Skyline + Side Z-Y Skyline)
@@ -1039,7 +1214,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
 
     // Anti-gaming coherence analysis: penalize chaotic 3x3 isolated stair/slab spam & broken material continuity
     let (chaotic_subblock_pct, material_continuity_pct, liveliness_spam_penalty) =
-        analyze_liveliness_coherence(world, q, ground_y, stride);
+        analyze_liveliness_coherence(world, eff_bounds, ground_y, stride);
     let subblock_coherence_factor = (1.0 - ((chaotic_subblock_pct - 25.0).max(0.0) / 60.0)).clamp(0.15, 1.0);
 
     let liveliness_score: i64 = (
@@ -1053,7 +1228,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     .round()
     .clamp(0.0, 100.0) as i64;
 
-    // 4. Objective Defects & Open Remedial Actions (ZERO hardcoded style/block samples!)
+    // 4. Deterministic Heuristic Defects: Blocking Structural Integrity Gates vs Non-Blocking Stylistic Advisories
     let mut score: i64 = 100;
     let mut defects: Vec<Value> = Vec::new();
     let mut action_hints: Vec<String> = Vec::new();
@@ -1065,10 +1240,11 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         defects.push(json!({
             "code": "TERRAIN_OCCLUDING_BUILD",
             "severity": "fail",
+            "blocking": true,
             "terrain_rim_p90": terrain_rim_p90,
             "arch_base_y": arch_min[1],
             "arch_top_y": arch_max[1],
-            "message": format!("Surrounding natural terrain rises to y={} — burying/occluding your architecture (base y={}, top y={}). Place your architecture on the hilltop plateau (`site['part']['top_y']`) or lower surrounding terrain `peak_height` so the silhouette stands cleanly in the open.", terrain_rim_p90, arch_min[1], arch_max[1])
+            "message": format!("Surrounding natural terrain rises to y={} on most sides — burying/occluding your architecture (base y={}, top y={}). Place your architecture on the hilltop plateau or lower surrounding terrain `peak_height` so the silhouette stands cleanly in the open.", terrain_rim_p90, arch_min[1], arch_max[1])
         }));
         action_hints.push("Rebuild terrain with a modest `peak_height` (e.g. `8`) so the plaza sits ON TOP of the hill rather than inside a crater, or elevate your architecture onto the hilltop.".to_string());
     }
@@ -1092,6 +1268,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         defects.push(json!({
             "code": "FLOATING_BLOCKS",
             "severity": if max_floating_cluster > 16 { "fail" } else { "fixable" },
+            "blocking": true,
             "count": floating_clusters,
             "voxels": floating_voxels,
             "sample_bbox": sample_float_pos,
@@ -1115,6 +1292,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         defects.push(json!({
             "code": "ENCLOSURE_LEAKS",
             "severity": "fixable",
+            "blocking": true,
             "roof_open_holes": roof_open_holes,
             "roof_pinholes": roof_pinholes,
             "eave_overhang_gaps": eave_gaps,
@@ -1128,15 +1306,15 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     }
 
     if flat_panel_cnt > 0 {
-        score -= (12 + (flat_panel_cnt as i64) * 3).min(24);
         let worst = &flat_wall_panels["panels"][0];
         defects.push(json!({
             "code": "FLAT_BLANK_WALL_PANEL",
-            "severity": "fixable",
+            "severity": "advisory",
+            "blocking": false,
             "count": flat_panel_cnt,
             "worst_panel": worst,
             "message": format!(
-                "Detected {} dead-flat unadorned exterior wall slab(s) (worst: {}x{} '{}' facing {} at {:?}) with ZERO 3D protrusion — add projecting pilasters, belt courses, framed recessed openings, or focal portals.",
+                "Detected {} dead-flat unadorned exterior wall slab(s) (worst: {}x{} '{}' facing {} at {:?}) with zero 3D protrusion — consider adding projecting pilasters, belt courses, recessed openings, or focal portals.",
                 flat_panel_cnt,
                 worst["width"].as_i64().unwrap_or(0),
                 worst["height"].as_i64().unwrap_or(0),
@@ -1145,25 +1323,25 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
                 worst["center"]
             )
         }));
-        action_hints.push("Break every large blank flat wall panel with protruding pilasters, belt courses, recessed framed windows, or a projecting portal.".to_string());
+        action_hints.push("Consider breaking large blank flat wall panels with protruding pilasters, belt courses, recessed framed windows, or a projecting portal.".to_string());
     }
 
     if cluster_regularity["rigid_cluster_grid"].as_bool().unwrap_or(false) {
-        score -= 14;
         defects.push(json!({
             "code": "RIGID_CLUSTER_GRID",
-            "severity": "fixable",
+            "severity": "advisory",
+            "blocking": false,
             "building_count": cluster_regularity["building_count"],
             "orientation_entropy": cluster_regularity["orientation_entropy"],
             "oblique_edge_pct": cluster_regularity["oblique_edge_pct"],
             "message": format!(
-                "Large building cluster ({} buildings) is rigidly locked to 0°/90° grid (orientation_entropy={:.2}, oblique_edges={:.1}%, rotated_buildings=0) — rotate secondary/accent buildings by varied yaw angles (±15°/22.5°/30°/45°) via `ouranix_build_rotated` or `macro_massing(yaw=...)` to increase spatial entropy.",
+                "Large building cluster ({} buildings) is aligned on a 0°/90° grid (orientation_entropy={:.2}, oblique_edges={:.1}%, rotated_buildings=0) — consider rotating accent buildings via `ouranix_build_rotated(kind='rotate_bounds'|'pitched_hall', yaw=22.5|30|-25)`.",
                 cluster_regularity["building_count"].as_u64().unwrap_or(0),
                 cluster_regularity["orientation_entropy"].as_f64().unwrap_or(0.0),
                 cluster_regularity["oblique_edge_pct"].as_f64().unwrap_or(0.0)
             )
         }));
-        action_hints.push("Rotate one or more buildings/pavilions to oblique yaw angles (e.g. `ouranix_build_rotated(kind='rotate_bounds'|'pitched_hall', yaw=22.5|30|-25)`) or use curved `urban_parcel_fabric`.".to_string());
+        action_hints.push("Consider rotating one or more secondary pavilions via `ouranix_build_rotated(kind='rotate_bounds'|'pitched_hall', yaw=22.5|30|-25)`.".to_string());
     }
 
     if facade_cells >= 40 && facade_relief_score < 26 {
@@ -1172,6 +1350,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         defects.push(json!({
             "code": "FLAT_MONOLITHIC_WALL",
             "severity": "fail",
+            "blocking": true,
             "facade_relief_score": facade_relief_score,
             "message": format!("Exterior walls are too flat (3D relief = {}% < 26%). Add protruding pilasters/buttresses, horizontal belt courses, recessed framed windows/openings, or sculptural micro-details matching your chosen architectural style.", facade_relief_score)
         }));
@@ -1186,6 +1365,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         defects.push(json!({
             "code": "MONOTONE_WALL_NO_WEATHERING",
             "severity": "fixable",
+            "blocking": true,
             "dominant_block": dom_arch_block,
             "dominant_ratio_pct": (dominant_arch_ratio * 100.0).round(),
             "message": format!("Single block '{}' covers {:.0}% of exposed architecture (>68%). Compose 3-5 cohesive weathered/tonal blocks fitting your theme and paint natural variation.", dom_arch_block, dominant_arch_ratio * 100.0)
@@ -1197,29 +1377,29 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     }
 
     if ground_is_monotone_stone {
-        score -= 12;
         defects.push(json!({
             "code": "MONOTONE_BARE_GROUND",
-            "severity": "fixable",
+            "severity": "advisory",
+            "blocking": false,
             "dominant_ground_block": dom_ground_block,
             "dominant_ground_pct": (dominant_ground_ratio * 100.0).round(),
-            "message": format!("Ground plane is {:.0}% flat '{}'. Break up monotony with paths, material variation, elevation steps, or garden beds fitting your setting.", dominant_ground_ratio * 100.0, dom_ground_block)
+            "message": format!("Ground plane is {:.0}% flat '{}'. Consider breaking up monotony with paths, material variation, elevation steps, or garden beds fitting your setting.", dominant_ground_ratio * 100.0, dom_ground_block)
         }));
         action_hints.push(format!(
-            "Break up ground monotony at y={} using `ouranix_replace_blocks` (`mask={{surface_filter:'top_only'}}`) and/or `ouranix_build_structure(kind='garden_path', ...)`.",
+            "Optional polish: break up ground monotony at y={} using `ouranix_replace_blocks` (`mask={{surface_filter:'top_only'}}`) and/or `ouranix_build_structure(kind='garden_path', ...)`.",
             ground_y
         ));
     }
 
     if light_sources < 4 {
-        score -= 10;
         defects.push(json!({
             "code": "INSUFFICIENT_LIGHTING",
-            "severity": "fixable",
+            "severity": "advisory",
+            "blocking": false,
             "light_sources": light_sources,
-            "message": format!("Only {} light source(s) found (<4). Add atmospheric architectural lighting (lanterns, sconces, lamps, or warm interior glow) appropriate to your style.", light_sources)
+            "message": format!("Only {} light source(s) found (<4). Consider adding atmospheric architectural lighting (lanterns, sconces, lamps, or warm interior glow) appropriate to your style.", light_sources)
         }));
-        action_hints.push("Place >=4 atmospheric light sources along entrances, paths, facades, or interiors.".to_string());
+        action_hints.push("Optional polish: place >=4 atmospheric light sources along entrances, paths, facades, or interiors via `ouranix_set_blocks`.".to_string());
     }
 
     let inline_intent: Option<crate::craft_eval::IntentLedger> = args
@@ -1252,63 +1432,63 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             .unwrap_or(false);
 
     if foliage_blocks < 16 && !non_botanical_ctx {
-        score -= 10;
         defects.push(json!({
             "code": "NO_BOTANICAL_LANDSCAPE",
-            "severity": "fixable",
+            "severity": "advisory",
+            "blocking": false,
             "foliage_blocks": foliage_blocks,
-            "message": format!("Only {} foliage/nature block(s) found (<16). Integrate environment/landscape elements (custom botanical trees, shrubs, moss, water, or planters suited to your biome and culture), or declare `intent.biome_context='arid'|'arctic'|'industrial'|'interior'|'minimal'` when vegetation does not belong.", foliage_blocks)
+            "message": format!("Only {} foliage/nature block(s) found (<16). Advisory: integrate trees/shrubs/planters if fitting your setting (does not block export), or declare `intent.biome_context='arid'|'arctic'|'industrial'|'interior'|'minimal'`.", foliage_blocks)
         }));
         action_hints.push(format!(
-            "Add natural landscape around bounds {:?} using `ouranix_build_structure(kind='tree'|'garden_rock'|'waterfall'|'garden_path', ...)` choosing species fitting your build's climate & culture.",
+            "Optional polish: add landscape around bounds {:?} using `ouranix_build_structure(kind='tree'|'garden_rock'|'waterfall'|'garden_path', ...)`.",
             eff_bounds
         ));
     }
 
-    // 4b. Sculptural Liveliness & Expressive Form Gates (ZERO hardcoded styles/palettes!)
+    // 4b. Sculptural Liveliness & Expressive Form Advisories (ZERO dangling tools!)
     if arch_span_xz >= 20 && silhouette_tiers < 2 && arch_span_y < 10 {
-        score -= 12;
         defects.push(json!({
             "code": "FLAT_MONOLITHIC_SKYLINE",
-            "severity": "fixable",
+            "severity": "advisory",
+            "blocking": false,
             "silhouette_tiers": silhouette_tiers,
             "arch_height_span": arch_span_y,
-            "message": format!("Skyline has only {} height tier(s) across {}x{} footprint. Create asymmetric vertical rhythm by pairing your main volume with lower wings/porches/pavilions and/or a taller tower, curved roof, or vertical accent (>=3 height levels).", silhouette_tiers, arch_span_x, arch_span_z)
+            "message": format!("Skyline has only {} height tier(s) across {}x{} footprint. Consider pairing your main volume with lower wings/porches or a taller tower/curved roof.", silhouette_tiers, arch_span_x, arch_span_z)
         }));
-        action_hints.push("Add vertical massing contrast: attach a lower wing/portico (`porch_side`), a taller tower/spire, or a sweeping curved roof (`parametric_roof` / `multi_wing_roof` / `east_asian_roof`).".to_string());
+        action_hints.push("Optional polish: add vertical massing contrast via `ouranix_build_structure` (`porch_side`, `cyl_tower`, `parametric_roof`, or `east_asian_roof`).".to_string());
     }
 
     if arch_span_xz >= 22 && footprint_boxiness > 0.84 && silhouette_tiers < 3 {
-        score -= 12;
         defects.push(json!({
             "code": "RIGID_RECTANGULAR_FOOTPRINT",
-            "severity": "fixable",
+            "severity": "advisory",
+            "blocking": false,
             "footprint_boxiness_pct": (footprint_boxiness * 100.0).round(),
-            "message": format!("Architectural footprint fills {:.0}% of its axis-aligned bounding box with <3 height tiers — reads as a stiff single rectangle. Articulate the plan into L/T/U/courtyard/clustered wings, add an open porch/veranda, or rotate an accent pavilion (`build_rotated`).", footprint_boxiness * 100.0)
+            "message": format!("Architectural footprint fills {:.0}% of its axis-aligned bounding box with <3 height tiers. Consider L/T/U wings, an open porch, or an obliquely rotated pavilion via `ouranix_build_rotated`.", footprint_boxiness * 100.0)
         }));
-        action_hints.push("Break boxiness with interlocking wings, an open `porch_side` veranda, a rotated pavilion (`build_rotated`), or a sinuous waterway (`sculpt_stream`) + arched bridge.".to_string());
+        action_hints.push("Optional polish: articulate the plan with interlocking wings, an open `porch_side` veranda, a rotated pavilion (`ouranix_build_rotated`), or a curved `garden_path` + `garden_bridge`.".to_string());
     }
 
     if arch_xz_cols >= 64 && overhang_and_void_pct < 6.0 && !flush_eave_intent {
-        score -= 10;
         defects.push(json!({
             "code": "LACKS_BREATHABLE_GREY_SPACE",
-            "severity": "fixable",
+            "severity": "advisory",
+            "blocking": false,
             "overhang_and_void_pct": (overhang_and_void_pct * 10.0).round() / 10.0,
-            "message": format!("Only {:.1}% of architectural footprint has overhanging eaves or open shaded grey-space (<6%). Add generous roof overhangs (`overhang>=2`), open porches (`porch_side`), colonnades, cantilevered upper stories (`jetty=true`), balconies (`balcony_side`), or recessed archways (or declare `intent.eave_style='flush'|'parapet'|'crenellated'` for castles/monoliths).", overhang_and_void_pct)
+            "message": format!("Only {:.1}% of architectural footprint has overhanging eaves or shaded grey-space (<6%). Consider generous roof overhangs (`overhang>=2`), open porches (`porch_side`), cantilevered upper stories (`jetty=true`), or balconies (`balcony_side`).", overhang_and_void_pct)
         }));
-        action_hints.push("Add breathable shadow depth via deep roof overhangs (`overhang>=2`), `porch_side`/`jetty`/`balcony_side`, `colonnade`, or `sculpt_curve` arches.".to_string());
+        action_hints.push("Optional polish: add breathable shadow depth via deep roof overhangs (`overhang>=2`), `porch_side`/`jetty`/`balcony_side`, or `ouranix_build_structure(kind='colonnade')`.".to_string());
     }
 
     if arch_total >= 120 && subblock_sculpt_pct < 10.0 {
-        score -= 10;
         defects.push(json!({
             "code": "STIFF_FULLCUBE_GEOMETRY",
-            "severity": "fixable",
+            "severity": "advisory",
+            "blocking": false,
             "subblock_sculpt_pct": (subblock_sculpt_pct * 10.0).round() / 10.0,
-            "message": format!("Only {:.1}% of exposed architecture uses sub-block transitions (stairs/slabs/walls/fences/trapdoors/curved roofs <10%). Replace blocky stair-steps with curved parametric roofs, arches, corbels, balustrades, and fine trim transitions.", subblock_sculpt_pct)
+            "message": format!("Only {:.1}% of exposed architecture uses sub-block transitions (stairs/slabs/walls/fences/trapdoors <10%). Consider curved parametric roofs, corbels, balustrades, and stair/slab trim.", subblock_sculpt_pct)
         }));
-        action_hints.push("Use `parametric_roof` / `multi_wing_roof` / `east_asian_roof` (auto stairs & slabs) and add stair/slab/fence/trapdoor trim + `soften_edges`.".to_string());
+        action_hints.push("Optional polish: use `ouranix_build_structure(kind='parametric_roof'|'east_asian_roof')` and add stair/slab/fence/trapdoor trim via `ouranix_set_blocks` or `ouranix_template(action='place_detail')`.".to_string());
     }
 
     if gravity_violations > 0 {
@@ -1316,11 +1496,12 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         defects.push(json!({
             "code": "UNSUPPORTED_GRAVITY_BLOCKS",
             "severity": "fixable",
+            "blocking": true,
             "gravity_violations": gravity_violations,
             "attachment_violations": fl.get("attachment_violations").cloned().unwrap_or(json!([])),
             "message": format!("Found {} gravity-affected block(s) (sand/gravel/concrete_powder/anvil) without solid support underneath.", gravity_violations)
         }));
-        action_hints.push("Replace suspended gravity blocks with non-falling equivalents or place solid support directly underneath them.".to_string());
+        action_hints.push("Replace suspended gravity blocks with non-falling equivalents via `ouranix_replace_blocks` or place solid support underneath them.".to_string());
     }
 
     if liveliness_spam_penalty >= 12 {
@@ -1328,6 +1509,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         defects.push(json!({
             "code": "CHAOTIC_FRAGMENT_SPAM",
             "severity": "fixable",
+            "blocking": true,
             "chaotic_subblock_pct": chaotic_subblock_pct,
             "material_continuity_pct": material_continuity_pct,
             "liveliness_spam_penalty": liveliness_spam_penalty,
@@ -1344,10 +1526,11 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         defects.push(json!({
             "code": "PALETTE_CHROMA_CLASH",
             "severity": "fixable",
+            "blocking": true,
             "palette_harmony": palette_harmony,
-            "message": format!("Perceptual CIELAB audit detected garish competing high-chroma blocks ({:.1}% extreme chroma across {:.0}° hue clash). Harmonize your palette via `palette_harmony` from your chosen anchor color so dominant walls/roofs stay cohesive and high chroma stays restrained to <=10% accents.", palette_harmony["high_chroma_pct"].as_f64().unwrap_or(0.0), palette_harmony["clashing_hues_deg"].as_f64().unwrap_or(0.0))
+            "message": format!("Perceptual CIELAB audit detected garish competing high-chroma blocks ({:.1}% extreme chroma across {:.0}° hue clash). Solve a cohesive palette via `ouranix_replace_blocks(solve_palette_only=true, anchor=..., harmony='analogous')` so dominant walls/roofs stay cohesive and high chroma stays <=10% accents.", palette_harmony["high_chroma_pct"].as_f64().unwrap_or(0.0), palette_harmony["clashing_hues_deg"].as_f64().unwrap_or(0.0))
         }));
-        action_hints.push("Call `palette_harmony(anchor=<your main color/block>, harmony='analogous'|'split_complementary')` and repaint clashing blocks with `replace_blocks`.".to_string());
+        action_hints.push("Call `ouranix_replace_blocks(solve_palette_only=true, anchor='<your main color or block>', harmony='analogous'|'split_complementary')` and repaint clashing blocks with `ouranix_replace_blocks`.".to_string());
     }
 
     let gate_score = score.clamp(0, 100);
@@ -1384,13 +1567,17 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         if code == "SINGLE_OUTLIER_CHROMA_CLASH" && harmony_clash {
             continue;
         }
-        defects.push(ed.clone());
+        let mut tagged = ed.clone();
+        if let Some(obj) = tagged.as_object_mut() {
+            obj.entry("blocking".to_string()).or_insert_with(|| json!(true));
+        }
+        defects.push(tagged);
         match code {
             "ANOMALOUS_STRUCTURAL_BLOCK" => {
-                action_hints.push("Replace non-architectural blocks (e.g. bedrock, ores, tnt) on elevated structure with structural stone, brick, timber, or metal.".to_string());
+                action_hints.push("Replace non-architectural blocks (e.g. bedrock, ores, tnt) on elevated structure with structural stone, brick, timber, or metal via `ouranix_replace_blocks`.".to_string());
             }
             "MATERIAL_REGISTER_INTRUSION" | "SINGLE_OUTLIER_CHROMA_CLASH" => {
-                action_hints.push("Replace clashing high-chroma synthetic/glazed blocks with materials cohesive to your dominant palette (or declare `intent.material_register='synthetic_modern'`).".to_string());
+                action_hints.push("Replace clashing high-chroma synthetic/glazed blocks via `ouranix_replace_blocks` (or declare `intent.material_register='synthetic_modern'`).".to_string());
             }
             "SOLID_HOLLOWLESS_SHELL" => {
                 action_hints.push("Carve a hollow, walkable interior room (>=2.5-block headroom) with a floor and open doorway/portal (or declare `intent.require_interior=false` for solid monuments/statues).".to_string());
@@ -1411,9 +1598,15 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let craft_score = signed.quality_score.round().clamp(0.0, 100.0) as i64;
     let signed_json = signed.to_json();
 
-    // Couple `verdict` with a sanity quality floor so a zero-defect mediocre husk (`quality_score < 55`)
-    // cannot silently rubber-stamp `PASS`; point directly at its weakest positive architectural axis.
-    if arch_total >= 100 && !hard_fail && defects.is_empty() && quality_score < 55.0 {
+    let count_blocking = |defs: &[Value]| -> usize {
+        defs.iter()
+            .filter(|d| d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true))
+            .count()
+    };
+
+    // Couple `verdict` with a sanity quality floor so a zero-blocking-defect mediocre husk (`quality_score < 55`)
+    // cannot silently rubber-stamp `PASS`; point directly at its weakest heuristic architectural axis.
+    if arch_total >= 100 && !hard_fail && count_blocking(&defects) == 0 && quality_score < 55.0 {
         let mut weakest = ("roof_silhouette", 1.0f64);
         if let Some(axes) = signed_json["positive_axes"].as_object() {
             for (k, v) in axes {
@@ -1426,19 +1619,31 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         defects.push(json!({
             "code": "LOW_ARCHITECTURAL_QUALITY",
             "severity": "fixable",
+            "blocking": true,
             "quality_score": quality_score,
             "weakest_axis": weakest.0,
             "weakest_axis_score": weakest.1,
             "message": format!(
-                "Zero hard defects detected, but overall architectural quality_score ({:.1} < 55.0) is too weak to pass (lowest axis: '{}' = {:.2}). Refine roof silhouette, material hierarchy, spatial interior, or column rhythm.",
+                "Zero blocking structural defects, but overall heuristic quality_score ({:.1} < 55.0) is below the Weak-Mode export floor (lowest axis: '{}' = {:.2}). Refine roof silhouette, material hierarchy, spatial interior, or column rhythm.",
                 quality_score, weakest.0, weakest.1
             )
         }));
         action_hints.push(format!(
-            "Strengthen weakest positive architectural axis '{}' (currently {:.2}) so overall quality_score >= 55.",
+            "Strengthen weakest heuristic architectural axis '{}' (currently {:.2}) so overall quality_score >= 55.",
             weakest.0, weakest.1
         ));
     }
+
+    let blocking_defects: Vec<Value> = defects
+        .iter()
+        .filter(|d| d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true))
+        .cloned()
+        .collect();
+    let advisories: Vec<Value> = defects
+        .iter()
+        .filter(|d| !d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true))
+        .cloned()
+        .collect();
 
     let grade = match craft_score {
         86..=100 => "S",
@@ -1449,7 +1654,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     };
     let verdict = if hard_fail {
         "FAIL"
-    } else if defects.is_empty() {
+    } else if blocking_defects.is_empty() {
         "PASS"
     } else {
         "FIXABLE"
@@ -1457,7 +1662,9 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
 
     let mut out = json!({
         "mode": "audit_craft",
-        "scoring_model": "signed_positive_axes_plus_non_saturating_gates",
+        "scoring_model": "deterministic_heuristic_axes_plus_structural_gate",
+        "scoring_note": "Deterministic heuristic metrics with calibrated weights for structural integrity and craft diagnostics — not an objective aesthetic truth oracle; visual inspection remains authoritative.",
+        "audit_scope": if explicit_bounds.is_some() { "explicit_bounds" } else if arch_scope.is_some() { "arch_edit_bounds" } else { "world_bounds" },
         "verdict": verdict,
         "export_allowed": verdict == "PASS",
         "craft_score": craft_score,
@@ -1473,6 +1680,7 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         "spatial_audit": signed_json["spatial_audit"],
         "metrics": {
             "non_air_blocks": info.non_air_blocks,
+            "ground_y": ground_y,
             "floating_clusters": floating_clusters,
             "floating_voxels": floating_voxels,
             "gravity_violations": gravity_violations,
@@ -1505,6 +1713,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             "palette_harmony": palette_harmony
         },
         "silhouette_ascii": silhouette_ascii,
+        "blocking_defects": blocking_defects,
+        "advisories": advisories,
         "defects": defects,
         "action_hints": action_hints
     });
@@ -1714,9 +1924,38 @@ struct WeakWorldLedger {
     stages_triggered: HashSet<&'static str>,
     last_craft_verdict: Option<String>,
     last_craft_revision: u64,
+    last_access: u64,
 }
 
+const MAX_WEAK_LEDGER_WORLDS: usize = 64;
 static WEAK_LEDGER: OnceLock<Mutex<HashMap<String, WeakWorldLedger>>> = OnceLock::new();
+static WEAK_ACCESS_CLOCK: AtomicU64 = AtomicU64::new(1);
+
+fn evict_weak_ledger_if_needed(map: &mut HashMap<String, WeakWorldLedger>, keep_id: &str) {
+    while map.len() > MAX_WEAK_LEDGER_WORLDS {
+        let oldest = map
+            .iter()
+            .filter(|(k, _)| k.as_str() != keep_id)
+            .min_by_key(|(_, v)| v.last_access)
+            .map(|(k, _)| k.clone());
+        match oldest {
+            Some(k) => {
+                map.remove(&k);
+            }
+            None => break,
+        }
+    }
+}
+
+/// Remove a deleted or reset world from `WEAK_LEDGER` to keep long-running sessions bounded and isolated.
+pub fn clear_world_weak_ledger(world_id: &str) {
+    let lock = WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new()));
+    lock.lock().remove(world_id);
+}
+
+pub fn weak_ledger_world_count() -> usize {
+    WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new())).lock().len()
+}
 
 const ALL_STAGES: [&str; 6] = [
     "S1_site_ground",
@@ -1730,29 +1969,44 @@ const ALL_STAGES: [&str; 6] = [
 pub fn mark_weak_stage(world: &World, world_id: &str, stage: &'static str) {
     let lock = WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new()));
     let mut map = lock.lock();
+    let tick = WEAK_ACCESS_CLOCK.fetch_add(1, Ordering::Relaxed);
+    if !map.contains_key(world_id) {
+        evict_weak_ledger_if_needed(&mut map, world_id);
+    }
     let entry = map.entry(world_id.to_string()).or_insert_with(|| WeakWorldLedger {
         world_uid: world.uid,
+        last_access: tick,
         ..Default::default()
     });
+    entry.last_access = tick;
     if entry.world_uid != world.uid {
         *entry = WeakWorldLedger {
             world_uid: world.uid,
+            last_access: tick,
             ..Default::default()
         };
     }
     entry.stages_triggered.insert(stage);
+    evict_weak_ledger_if_needed(&mut map, world_id);
 }
 
 pub fn record_weak_progress(world: &World, world_id: &str, tool: &str, args: &Value, res: &Value) {
     let lock = WEAK_LEDGER.get_or_init(|| Mutex::new(HashMap::new()));
     let mut map = lock.lock();
+    let tick = WEAK_ACCESS_CLOCK.fetch_add(1, Ordering::Relaxed);
+    if !map.contains_key(world_id) {
+        evict_weak_ledger_if_needed(&mut map, world_id);
+    }
     let entry = map.entry(world_id.to_string()).or_insert_with(|| WeakWorldLedger {
         world_uid: world.uid,
+        last_access: tick,
         ..Default::default()
     });
+    entry.last_access = tick;
     if entry.world_uid != world.uid || tool == "ouranix_new_world" {
         *entry = WeakWorldLedger {
             world_uid: world.uid,
+            last_access: tick,
             ..Default::default()
         };
     }
@@ -1856,8 +2110,8 @@ pub fn build_weak_coach_hint(world: &World, world_id: &str) -> Value {
         }
     }
 
-    let raw_b = world.occupied_bounds().unwrap_or([-16, 64, -16, 16, 80, 16]);
-    let gy_est = estimate_ground_y(world, raw_b);
+    let raw_b = world.arch_edit_bounds.or_else(|| world.occupied_bounds()).unwrap_or([-16, 64, -16, 16, 80, 16]);
+    let gy_est = estimate_local_ground_y(world, raw_b, world.arch_edit_bounds);
     let b = [
         raw_b[0],
         (gy_est + 1).max(raw_b[1]),
@@ -1920,22 +2174,59 @@ pub fn build_weak_coach_hint(world: &World, world_id: &str) -> Value {
     })
 }
 
-pub fn attach_weak_coach(world: &World, world_id: &str, res: &mut Value) {
-    let coach = build_weak_coach_hint(world, world_id);
+/// Compact receipt attachment for Weak Mode (`?profile=weak`):
+/// strips redundant full `world` snapshots on write tools and emits a crisp compact `_weak_coach`
+/// so write receipts stay <= 1.5 KB (preserving token budget for Flash/7B models!).
+pub fn attach_weak_coach(world: &World, world_id: &str, tool: &str, res: &mut Value) {
+    let full_coach = build_weak_coach_hint(world, world_id);
+    let is_compact_write = matches!(
+        tool,
+        "ouranix_build_structure"
+            | "ouranix_fill_box"
+            | "ouranix_set_blocks"
+            | "ouranix_replace_blocks"
+            | "ouranix_sculpt_terrain"
+            | "ouranix_build_rotated"
+            | "ouranix_resolve_world"
+            | "ouranix_sky_island"
+            | "ouranix_scatter_forest"
+            | "ouranix_undo"
+    );
+    let coach = if is_compact_write {
+        json!({
+            "progress": full_coach["progress"],
+            "next_stage": {
+                "stage": full_coach["next_stage"]["stage"],
+                "recommended_tool": full_coach["next_stage"]["recommended_tool"],
+            },
+            "live_bounds": full_coach["live_bounds"],
+        })
+    } else {
+        full_coach
+    };
     if let Some(arr) = res.get_mut("content").and_then(|v| v.as_array_mut()) {
         for item in arr.iter_mut() {
             if item.get("type").and_then(|t| t.as_str()) == Some("text")
                 && let Some(txt) = item.get("text").and_then(|t| t.as_str())
-                    && let Ok(mut parsed) = serde_json::from_str::<Value>(txt)
-                        && let Some(obj) = parsed.as_object_mut() {
-                            obj.insert("_weak_coach".to_string(), coach);
-                            item["text"] = Value::String(serde_json::to_string_pretty(&parsed).unwrap_or_default());
-                            return;
-                        }
+                && let Ok(mut parsed) = serde_json::from_str::<Value>(txt)
+                && let Some(obj) = parsed.as_object_mut()
+            {
+                if is_compact_write {
+                    obj.remove("world");
+                }
+                obj.insert("_weak_coach".to_string(), coach);
+                let serialized = if is_compact_write {
+                    serde_json::to_string(&parsed).unwrap_or_default()
+                } else {
+                    serde_json::to_string_pretty(&parsed).unwrap_or_default()
+                };
+                item["text"] = Value::String(serialized);
+                return;
+            }
         }
         arr.push(json!({
             "type": "text",
-            "text": serde_json::to_string_pretty(&json!({ "_weak_coach": coach })).unwrap_or_default()
+            "text": serde_json::to_string(&json!({ "_weak_coach": coach })).unwrap_or_default()
         }));
     }
 }
@@ -2279,5 +2570,96 @@ mod tests {
             .filter_map(|d| d["code"].as_str())
             .collect();
         assert!(codes.contains(&"CHAOTIC_FRAGMENT_SPAM"), "Must emit CHAOTIC_FRAGMENT_SPAM defect: {:?}", codes);
+    }
+
+    #[test]
+    fn test_audit_mountain_isolation_and_advisory_non_blocking_gate() {
+        // 1. Audit 4.1-A: Mountain world (>300k blocks of alpine_peaks) + 17x11x18 hall on plateau.
+        //    `audit_craft` WITHOUT explicit bounds MUST scope to the hall (NEVER the whole mountain!)
+        //    and MUST score accurately BOTH with auto-bounds AND explicit tight bounds!
+        let mut w = test_world();
+        let _ = crate::ops::op_sculpt_terrain(&mut w, &json!({
+            "cx": 0, "cz": 0, "rx": 64, "rz": 64, "profile": "alpine_peaks",
+            "base_y": 64, "peak_height": 58, "center_plaza_r": 20, "center_plaza_y": 96
+        }));
+        assert!(w.arch_edit_bounds.is_none(), "sculpt_terrain must NOT pollute arch_edit_bounds");
+        let sy = w.surface_y(0, 0, None);
+        crate::ops::op_build_structure(&mut w, &json!({
+            "kind": "hall_box", "detail_level": "high",
+            "cx": 0, "y": sy, "cz": 0, "w": 17, "h": 11, "d": 18,
+            "wall": "terracotta", "trim": "spruce_planks", "foundation": "deepslate_bricks",
+            "porch_side": "south", "jetty": true
+        })).unwrap();
+        crate::ops::op_build_structure(&mut w, &json!({
+            "kind": "parametric_roof", "cx": 0, "y": sy + 11, "cz": 0,
+            "w": 19, "d": 20, "h": 7, "block": "deepslate_tiles", "profile": "concave"
+        })).unwrap();
+        let _ = crate::ops_geom::op_replace_blocks(&mut w, &json!({
+            "from": "terracotta",
+            "to_palette": ["terracotta", "packed_mud", "brown_terracotta", "bricks"],
+            "gradient_mode": "baked_ao", "only_exposed": true, "exclude_gravity": true,
+            "bounds": [-20, sy, -20, 20, sy + 24, 20]
+        }));
+        let _ = crate::resolve::resolve_world_v1010(
+            &mut w,
+            &crate::resolve::ResolveOpts {
+                bounds: None, auto_stairs: true, auto_waterlog: true, auto_leaves: true,
+                auto_seal_roof: true, auto_seal_seams: true, seal_block: "spruce_planks",
+            },
+        );
+        let _ = op_inspect_region(&mut w, &json!({ "mode": "audit_floating", "auto_remove_max_size": 12 }));
+
+        // Auto-scoped audit (no explicit bounds)
+        let rep_auto = run_craft_audit(&w, &json!({})).unwrap();
+        assert_eq!(rep_auto["audit_scope"], "arch_edit_bounds");
+        let b = rep_auto["bounds"].as_array().unwrap();
+        let span_x = b[3].as_i64().unwrap() - b[0].as_i64().unwrap();
+        let span_z = b[5].as_i64().unwrap() - b[2].as_i64().unwrap();
+        assert!(span_x <= 34 && span_z <= 34, "Mountain must NEVER be swallowed into building bounds: {:?}", b);
+        assert_ne!(rep_auto["metrics"]["dominant_arch_block"], "andesite");
+        assert_ne!(rep_auto["metrics"]["dominant_arch_block"], "stone");
+        assert!(
+            rep_auto["craft_score"].as_i64().unwrap_or(0) >= 60,
+            "Mountain-sited hall must score >=60 (not D/27): {}", rep_auto
+        );
+
+        // Explicit tight bounds audit must NOT drop to 26!
+        let tight = json!([
+            b[0].as_i64().unwrap(), sy, b[2].as_i64().unwrap(),
+            b[3].as_i64().unwrap(), sy + 19, b[5].as_i64().unwrap()
+        ]);
+        let rep_tight = run_craft_audit(&w, &json!({ "bounds": tight })).unwrap();
+        assert!(
+            rep_tight["craft_score"].as_i64().unwrap_or(0) >= 60,
+            "Narrowing bounds to the hall itself must keep strong score (not 26): {}", rep_tight
+        );
+
+        // 2. Audit 4.1-B: Clean pavilion with 0 trees (`NO_BOTANICAL_LANDSCAPE` advisory only) MUST pass export gate!
+        assert_eq!(rep_auto["metrics"]["foliage_blocks"].as_u64().unwrap_or(99), 0);
+        let adv_codes: Vec<&str> = rep_auto["advisories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(adv_codes.contains(&"NO_BOTANICAL_LANDSCAPE"), "0-tree build should report advisory: {:?}", adv_codes);
+        assert_eq!(rep_auto["blocking_defects"].as_array().unwrap().len(), 0, "Zero blocking defects expected: {}", rep_auto);
+        assert_eq!(rep_auto["verdict"], "PASS", "Clean A/B build without trees must PASS: {}", rep_auto);
+        assert_eq!(rep_auto["export_allowed"], true);
+        enforce_weak_export_gate(&w, "mountain_no_trees", &json!({}))
+            .expect("Weak export gate MUST allow export when only non-blocking advisories exist");
+
+        // 3. Audit 4.2: Honest heuristic framing (no 'OBJECTIVE CRAFT GATE' hype)
+        assert_eq!(rep_auto["scoring_model"], "deterministic_heuristic_axes_plus_structural_gate");
+        assert!(rep_auto["scoring_note"].as_str().unwrap_or("").contains("heuristic"));
+        assert!(!serde_json::to_string(&weak_tools_manifest()).unwrap().contains("OBJECTIVE CRAFT GATE"));
+        assert!(!weak_server_instructions().contains("objective"));
+
+        // 4. Audit 4.5: Bounded WEAK_LEDGER LRU eviction cap <= 64 worlds
+        for i in 0..80 {
+            mark_weak_stage(&w, &format!("lru_weak_world_{}", i), "S1_site_ground");
+        }
+        assert!(weak_ledger_world_count() <= MAX_WEAK_LEDGER_WORLDS, "WEAK_LEDGER must cap worlds at <=64");
+        clear_world_weak_ledger("lru_weak_world_79");
     }
 }

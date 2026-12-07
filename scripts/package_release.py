@@ -43,13 +43,21 @@ def copy_bundle_files(bundle_dir: Path, version: str, platform: str, binary: Pat
     if platform != "win64":
         executable.chmod(0o755)
 
-    launchers = ("start_ouranix.bat", "start_ouranix_weak.bat") if platform == "win64" else (
-        "start_ouranix.sh", "start_ouranix_weak.sh",
-    )
+    if platform == "win64":
+        launchers: tuple[str, ...] = ("start_ouranix.bat", "start_ouranix_weak.bat")
+    elif platform == "macos-universal":
+        launchers = (
+            "start_ouranix.sh",
+            "start_ouranix_weak.sh",
+            "start_ouranix.command",
+            "start_ouranix_weak.command",
+        )
+    else:
+        launchers = ("start_ouranix.sh", "start_ouranix_weak.sh")
     for filename in (*launchers, "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
         destination = bundle_dir / filename
         shutil.copy2(ROOT / filename, destination)
-        if filename.endswith(".sh"):
+        if filename.endswith((".sh", ".command")):
             destination.write_bytes(destination.read_bytes().replace(b"\r\n", b"\n"))
             destination.chmod(0o755)
     for filename in ("SECURITY.md", "PROVENANCE.md", "MANUAL.md"):
@@ -83,8 +91,9 @@ def copy_bundle_files(bundle_dir: Path, version: str, platform: str, binary: Pat
         "resourcepacks/, client_jars/, exports/, assets/, and ouranix_config.json.\n"
         "Extract upgrades to a new folder and move your data, or keep a separate --data-dir.\n\n"
         "Windows: start_ouranix.bat (or start_ouranix_weak.bat).\n"
-        "Linux/macOS: ./start_ouranix.sh (or ./start_ouranix_weak.sh).\n"
-        "If executable bits were lost: chmod +x ouranix start_ouranix*.sh\n"
+        "macOS: double-click start_ouranix.command (or run ./start_ouranix.sh in Terminal).\n"
+        "Linux: ./start_ouranix.sh (or ./start_ouranix_weak.sh).\n"
+        "If executable bits were lost: chmod +x ouranix start_ouranix*.sh start_ouranix*.command\n"
         "macOS only, if Gatekeeper blocks a trusted download: xattr -dr com.apple.quarantine .\n"
         "Set OURANIX_NO_BROWSER=1 for headless launch. HTTP defaults to 7860, TCP to 7861.\n",
         encoding="utf-8",
@@ -95,7 +104,7 @@ def copy_bundle_files(bundle_dir: Path, version: str, platform: str, binary: Pat
 def archive_mode(path: Path) -> int:
     if path.is_dir():
         return stat.S_IFDIR | 0o755
-    executable = path.name == "ouranix" or path.suffix in (".sh", ".py")
+    executable = path.name == "ouranix" or path.suffix in (".sh", ".command", ".py")
     return stat.S_IFREG | (0o755 if executable else 0o644)
 
 

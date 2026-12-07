@@ -7,7 +7,7 @@ description: Ouranix v1.4.3 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP C
 
 ## 0. Transport Choice (Always Prefer Pure-TCP Code-First when you have Python/Shell!)
 1. **Pure-TCP Mode (RECOMMENDED)**: connect directly to `127.0.0.1:7861` via the bundled stdlib-only `ouranix_tcp.py` (`OuranixTCP`) or `ouranix tcp`. Every write streams live to Ouranix Studio (`http://127.0.0.1:7860/`) with zero MCP overhead.
-2. **HTTP MCP Fallback** (for non-shell clients): `http://127.0.0.1:7860/mcp?profile=weak` (`start_ouranix_weak.bat` on Windows / `./start_ouranix_weak.sh` on macOS and Linux).
+2. **HTTP MCP Fallback** (for non-shell clients): `http://127.0.0.1:7860/mcp?profile=weak` (`start_ouranix_weak.bat` on Windows / `start_ouranix_weak.command` on macOS / `./start_ouranix_weak.sh` on macOS and Linux).
 
 ---
 

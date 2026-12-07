@@ -43,18 +43,18 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 
 - **Windows x64**：解压 `Ouranix-v<版本>-win64.zip` 至可写目录（避免放入 `Program Files`）。
 - **Linux x64**：解压 `Ouranix-v<版本>-linux-x64.tar.gz`，需要 glibc 2.35+；有 GPU 时使用 Vulkan，无 GPU 可加 `--no-gpu`。
-- **macOS**：解压 `Ouranix-v<版本>-macos-universal.zip`（同时原生支持 Apple Silicon 与 Intel）。如可信下载被 Gatekeeper 拦截，在解压目录执行一次：
+- **macOS**：解压 `Ouranix-v<版本>-macos-universal.zip`（同时原生支持 Apple Silicon 与 Intel），双击 `start_ouranix.command`（或终端运行 `./start_ouranix.sh`）。如可信下载被 Gatekeeper 拦截，在解压目录执行一次：
   ```bash
-  xattr -dr com.apple.quarantine ./ouranix ./start_ouranix.sh ./start_ouranix_weak.sh
-  chmod +x ./ouranix ./start_ouranix.sh ./start_ouranix_weak.sh
+  xattr -dr com.apple.quarantine .
+  chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command
   ```
 
 ### 2.2 启动脚本
 
-| 启动目标                                       | Windows                       | macOS / Linux                      | 实际执行命令                                               |
-| :--------------------------------------------- | :---------------------------- | :--------------------------------- | :--------------------------------------------------------- |
-| **完整模式**（同时开启 `:7861` Pure-TCP）      | 双击 `start_ouranix.bat`      | 终端运行 `./start_ouranix.sh`      | `ouranix serve --port 7860 --tcp-port 7861`                |
-| **弱模型专用模式**（默认 MCP 为 14 工具 Weak） | 双击 `start_ouranix_weak.bat` | 终端运行 `./start_ouranix_weak.sh` | `ouranix serve --port 7860 --tcp-port 7861 --profile weak` |
+| 启动目标                                       | Windows                       | macOS                                              | Linux                             | 实际执行命令                                               |
+| :--------------------------------------------- | :---------------------------- | :------------------------------------------------- | :-------------------------------- | :--------------------------------------------------------- |
+| **完整模式**（同时开启 `:7861` Pure-TCP）      | 双击 `start_ouranix.bat`      | 双击 `start_ouranix.command` / `./start_ouranix.sh` | 终端运行 `./start_ouranix.sh`      | `ouranix serve --port 7860 --tcp-port 7861`                |
+| **弱模型专用模式**（默认 MCP 为 14 工具 Weak） | 双击 `start_ouranix_weak.bat` | 双击 `start_ouranix_weak.command` / `./start_ouranix_weak.sh` | 终端运行 `./start_ouranix_weak.sh` | `ouranix serve --port 7860 --tcp-port 7861 --profile weak` |
 
 启动器自动打开浏览器进入 **Ouranix Studio 3D 视口**：`http://127.0.0.1:7860/`。设置 `OURANIX_NO_BROWSER=1` 可用于无头环境；`OURANIX_PORT` / `OURANIX_TCP_PORT` 修改端口，TCP 为 `0` 时禁用；额外 CLI 参数会原样转发。
 

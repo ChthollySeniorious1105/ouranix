@@ -42,12 +42,12 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载对应平台压缩包：
 
-- **Windows x64**：解压 `Ouranix-v1.4.3-win64.zip`，双击 **`start_ouranix.bat`**（弱模型默认模式使用 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.4.3-linux-x64.tar.gz`，终端运行 **`./start_ouranix.sh`**（弱模型默认模式使用 **`./start_ouranix_weak.sh`**）。
-- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.4.3-macos-universal.zip`，终端运行 **`./start_ouranix.sh`**；如可信下载被 Gatekeeper 拦截，再执行：
+- **Windows x64**：解压 `Ouranix-v1.4.3-win64.zip`，双击 **`start_ouranix.bat`**（弱模型默认模式双击 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.4.3-linux-x64.tar.gz`，终端运行 **`./start_ouranix.sh`**（弱模型默认模式运行 **`./start_ouranix_weak.sh`**）。
+- **macOS 通用版（Apple Silicon + Intel）**：解压 `Ouranix-v1.4.3-macos-universal.zip`，双击 **`start_ouranix.command`**（弱模型双击 **`start_ouranix_weak.command`**），或在终端运行 **`./start_ouranix.sh`**；如可信下载被 Gatekeeper 拦截，再执行：
   ```bash
   xattr -dr com.apple.quarantine .
-  chmod +x ouranix start_ouranix.sh start_ouranix_weak.sh
+  chmod +x ouranix start_ouranix*.sh start_ouranix*.command
   ./start_ouranix.sh
   ```
 

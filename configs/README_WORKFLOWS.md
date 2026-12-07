@@ -8,7 +8,7 @@ Ouranix 支持 **完整模式（49 工具，默认 `/mcp`）** 与 **弱模型�
 | **完整模式 · Streamable HTTP**         | `http://127.0.0.1:7860/mcp`                                                              | 强推理模型使用完整 49 工具                                                    |
 | **弱模型模式 · Pure-TCP 直连（推荐）** | `tcp://127.0.0.1:7861`（`python ouranix_tcp.py` / `ouranix tcp`）                        | 支持 Python/Shell 的轻量模型；NDJSON 直连，无 MCP Schema 开销                 |
 | **弱模型模式 · Streamable HTTP 回退**  | `http://127.0.0.1:7860/mcp?profile=weak`                                                 | 无终端环境的 MCP 客户端（14 精简工具，见 `configs/weak_model_http_mcp.json`） |
-| **弱模型启动器（Win / Mac / Linux）**  | `start_ouranix_weak.bat` / `./start_ouranix_weak.sh`（`--profile weak --tcp-port 7861`） | 同时拉起 Studio + Pure-TCP `:7861` + 默认 Weak MCP                            |
+| **弱模型启动器（Win / Mac / Linux）**  | `start_ouranix_weak.bat` / `start_ouranix_weak.command` / `./start_ouranix_weak.sh`（`--profile weak --tcp-port 7861`） | 同时拉起 Studio + Pure-TCP `:7861` + 默认 Weak MCP                            |
 | **Legacy SSE（2024-11-05）**           | `http://127.0.0.1:7860/sse`（弱模型：`?profile=weak`）                                   | 旧版 SSE 客户端                                                               |
 | **Stdio Bridge**                       | `ouranix mcp-stdio --port 7860`（弱模型加 `--profile weak`）                             | Claude Desktop、Zed、Continue 等仅支持 Stdio 的客户端                         |
 

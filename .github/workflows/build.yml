@@ -96,9 +96,9 @@ jobs:
       - name: Build Windows or Linux release with embedded frontend
         if: runner.os != 'macOS'
         run: |
-          export RUSTFLAGS="-C debuginfo=0 --remap-path-prefix=$GITHUB_WORKSPACE=/ouranix"
+          export RUSTFLAGS="-C debuginfo=0 --remap-path-prefix=$GITHUB_WORKSPACE=/ouranix --remap-path-prefix=$HOME=/u"
           if [[ "$RUNNER_OS" == "Windows" ]]; then
-            export RUSTFLAGS="$RUSTFLAGS -C target-feature=+crt-static"
+            export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=${USERPROFILE:-$HOME}=/u -C target-feature=+crt-static"
           fi
           cargo build --release --locked --bin ouranix
 

@@ -883,11 +883,11 @@
           </div>
         </div>
         <div id="osGuideMac" style="display:none;">
-          <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon 与 Intel 双架构。在终端运行 <code>./start_ouranix.sh</code>，弱模型使用 <code>./start_ouranix_weak.sh</code>。仅当可信下载被 Gatekeeper 拦截时清除隔离标记：</p>
+          <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon 与 Intel 双架构。满血双击 <code>start_ouranix.command</code>（弱模型双击 <code>start_ouranix_weak.command</code>），也可在终端运行 <code>./start_ouranix.sh</code>。仅当可信下载被 Gatekeeper 拦截时清除隔离标记：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix ./start_ouranix.sh ./start_ouranix_weak.sh &amp;&amp; ./start_ouranix.sh&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;xattr -dr com.apple.quarantine . &amp;&amp; chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command &amp;&amp; ./start_ouranix.sh&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
             <pre>xattr -dr com.apple.quarantine .
-chmod +x ./ouranix ./start_ouranix.sh ./start_ouranix_weak.sh
+chmod +x ./ouranix ./start_ouranix*.sh ./start_ouranix*.command
 ./start_ouranix.sh
 # 或弱模型默认模式：
 ./start_ouranix_weak.sh</pre>

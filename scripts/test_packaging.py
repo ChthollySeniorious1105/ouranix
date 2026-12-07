@@ -48,7 +48,12 @@ class PackagingTests(unittest.TestCase):
                 self.assertTrue((bundle / "MANUAL.md").is_file())
                 suffix = ".bat" if platform == "win64" else ".sh"
                 self.assertTrue((bundle / f"start_ouranix{suffix}").is_file())
-                self.assertFalse((bundle / "start_ouranix.command").exists())
+                if platform == "macos-universal":
+                    for name in ("start_ouranix.command", "start_ouranix_weak.command"):
+                        self.assertTrue((bundle / name).is_file())
+                        self.assertNotIn(b"\r", (bundle / name).read_bytes())
+                else:
+                    self.assertFalse((bundle / "start_ouranix.command").exists())
                 if platform != "win64":
                     self.assertNotIn(b"\r", (bundle / "start_ouranix.sh").read_bytes())
 
@@ -58,7 +63,14 @@ class PackagingTests(unittest.TestCase):
         release.write_bundle_zip(bundle, self.root, archive_path)
         with zipfile.ZipFile(archive_path) as archive:
             self.assertIsNone(archive.testzip())
-            for name in ("ouranix", "start_ouranix.sh", "start_ouranix_weak.sh", "ouranix_tcp.py"):
+            for name in (
+                "ouranix",
+                "start_ouranix.sh",
+                "start_ouranix_weak.sh",
+                "start_ouranix.command",
+                "start_ouranix_weak.command",
+                "ouranix_tcp.py",
+            ):
                 info = archive.getinfo(f"{bundle.name}/{name}")
                 self.assertEqual(info.create_system, 3)
                 self.assertEqual(stat.S_IMODE(info.external_attr >> 16), 0o755)
@@ -122,13 +134,18 @@ class PackagingTests(unittest.TestCase):
                 shell = str(candidate)
         if shell is None:
             self.skipTest("No POSIX shell installed")
-        bundle, executable = self.bundle("linux-x64")
+        bundle, executable = self.bundle("macos-universal")
         executable.write_bytes(b"#!/bin/sh\nprintf 'CWD=%s\\n' \"$PWD\"\nprintf 'ARG=%s\\n' \"$@\"\n")
         executable.chmod(0o755)
         cwd = self.root / "unrelated directory"
         cwd.mkdir()
         env = {**os.environ, "OURANIX_NO_BROWSER": "1", "OURANIX_PORT": "18760", "OURANIX_TCP_PORT": "0"}
-        for script, profile in (("start_ouranix.sh", "full"), ("start_ouranix_weak.sh", "weak")):
+        for script, profile in (
+            ("start_ouranix.sh", "full"),
+            ("start_ouranix_weak.sh", "weak"),
+            ("start_ouranix.command", "full"),
+            ("start_ouranix_weak.command", "weak"),
+        ):
             for overrides in ([], ["--port", "18762", "--profile", "full"], ["--port=18763", "--tcp-port=0"]):
                 result = subprocess.run([
                     shell, str(bundle / script), "--data-dir", "relative data", "--no-gpu", *overrides,

@@ -59,7 +59,23 @@ impl Server {
         write!(stream, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n", self.1).unwrap();
         let mut bytes = Vec::new();
         stream.read_to_end(&mut bytes).unwrap();
-        String::from_utf8_lossy(&bytes).into_owned()
+        let raw = String::from_utf8_lossy(&bytes).into_owned();
+        let Some((headers, body)) = raw.split_once("\r\n\r\n") else {
+            return raw;
+        };
+        if !headers.to_ascii_lowercase().contains("transfer-encoding: chunked") {
+            return raw;
+        }
+        let mut decoded = String::new();
+        let mut rest = body;
+        while let Some((size_line, after_size)) = rest.split_once("\r\n") {
+            let size_hex = size_line.split(';').next().unwrap_or("").trim();
+            let Ok(size) = usize::from_str_radix(size_hex, 16) else { break };
+            if size == 0 || after_size.len() < size { break; }
+            decoded.push_str(&after_size[..size]);
+            rest = after_size[size..].strip_prefix("\r\n").unwrap_or(&after_size[size..]);
+        }
+        format!("{headers}\r\n\r\n{decoded}")
     }
 }
 
@@ -159,6 +175,7 @@ fn launcher_command(app: &Path, name: &str, arguments: &[&str]) -> Command {
 fn isolate_launcher<'a>(command: &'a mut Command, cwd: &Path) -> &'a mut Command {
     command.current_dir(cwd)
         .env("OURANIX_NO_BROWSER", "1")
+        .env("OURANIX_NO_PAUSE", "1")
         .env("OURANIX_NO_AUTO_MC_JAR", "1")
         .env("OURANIX_PORT", "7860")
         .env("OURANIX_TCP_PORT", "7861")

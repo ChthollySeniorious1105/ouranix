@@ -71,13 +71,15 @@ def copy_bundle_files(bundle_dir: str, version: str) -> None:
         "start_ouranix_weak.bat",
         "README.md",
         "LICENSE",
-        "SECURITY.md",
-        "PROVENANCE.md",
         "THIRD_PARTY_NOTICES.md",
     ):
         src = os.path.join(ROOT, fn)
         if os.path.isfile(src):
             shutil.copy2(src, os.path.join(bundle_dir, fn))
+    for doc_fn in ("SECURITY.md", "PROVENANCE.md"):
+        src = os.path.join(ROOT, "docs", doc_fn)
+        if os.path.isfile(src):
+            shutil.copy2(src, os.path.join(bundle_dir, doc_fn))
 
     weak_skill_md = os.path.join(ROOT, "skills", "ouranix_weak", "SKILL.md")
     if os.path.isfile(weak_skill_md):
@@ -134,7 +136,7 @@ def write_bundle_zip(bundle_dir: str, rel_root: str, zip_path: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix Windows x64 Release")
-    parser.add_argument("--version", default="1.4.1")
+    parser.add_argument("--version", default="1.4.2")
     parser.add_argument("--skip-smoke", action="store_true", help="Skip E2E smoke test (not recommended for releases)")
     args = parser.parse_args()
 

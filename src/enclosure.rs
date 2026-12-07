@@ -1,16 +1,15 @@
-//! Ouranix v1.0.10 Pro — Airtightness & Enclosure Leak Auditor (`audit_enclosure`),
-//! Deterministic Watertight Roof/Seam Sealer (`seal_world_enclosure`),
-//! and Watertight East-Asian Curved Roof & Calligraphic Feiyan (`飞檐`) Compiler (`build_east_asian_roof`).
+//! Structural enclosure/floating auditors, watertight roof/seam sealer, and East-Asian roof compiler.
 //!
-//! Designed from forensic analysis of human S-tier Chinese architecture masterworks vs AI voxel builds:
-//! 1. Eliminates diagonal roof pinholes (`ROOF_PINHOLE_LEAK`) on steep curved `举折` slopes via
-//!    continuous vertical skirt sheathing (`min_neighbor_y - 1 .. yi - 1`).
-//! 2. Eliminates eave-overhang sky gaps (`EAVE_OVERHANG_GAP`) between flat Dougong decks and
-//!    lifted curved `生起/翼角起翘` flying eaves via synchronized curving soffits & fascia wedges.
-//! 3. Eliminates tier-setback wall-to-ceiling air slits (`WALL_CEILING_SEAM`) via automatic
-//!    horizontal closure detection & coffered ceiling (`井口天花`) generation.
-//! 4. Brings authentic 0.18-block sub-voxel micro-detailing (`bamboo_trapdoor` / `cherry_trapdoor`
-//!    `瓦当` & `白粉飞椽头`, multi-slab glazed jade roof tiles, sculpted `鸱吻` & wind bells).
+//! - **Is / Is not**: Provides read-only structural audits (`audit_enclosure`, `audit_floating`),
+//!   targeted gap sealing (`seal_world_enclosure`), and curved roof geometry (`build_east_asian_roof`);
+//!   not a full Minecraft physics/block-tick simulator.
+//! - **Must / Must not**: `audit_floating` MUST evaluate `BlockAttachmentRule` (gravity support, hanging/wall
+//!   attachment, water-surface support for `lily_pad`/`frogspawn`, submerged support for `kelp`/`seagrass`,
+//!   vine support, and standing/wall signs & banners) before flagging disconnected components so `auto_repair`
+//!   does not delete valid aquatic/foliage/sign blocks. Read-only audits MUST NOT mutate `World`.
+//! - **Boundaries & caveats**: Diagonal-only eave ornaments have narrow exemption rules; custom/modded
+//!   blocks without known attachment rules fall back to 6-neighbor BFS connectivity. Roof sealing operates
+//!   strictly within the audited bounding region and may skip open courtyards without enclosing walls.
 
 use crate::palette::BlockShape;
 use crate::world::World;
@@ -4060,6 +4059,12 @@ pub enum BlockAttachmentRule {
     /// Wall-mounted blocks (`wall_torch`, `*_wall_banner`, `*_wall_sign`, `ladder`, `tripwire_hook`,
     /// `lever`, `*_button`) require solid backing in the opposite direction of `facing` (or `face=floor|ceiling`).
     WallMountedFacing,
+    /// Water-surface blocks (`lily_pad`, `frogspawn`) require `water`, `*ice`, or a `waterlogged=true` block directly below.
+    WaterSurfaceSupport,
+    /// Underwater aquatic flora (`kelp`, `kelp_plant`, `seagrass`, `tall_seagrass`, `sea_pickle`, corals).
+    AquaticSubmergedSupport,
+    /// Climbing/hanging vines & surface lichens (`vine`, `cave_vines*`, `twisting_vines*`, `glow_lichen`, `sculk_vein`).
+    VineAttachment,
 }
 
 impl BlockAttachmentRule {
@@ -4070,6 +4075,9 @@ impl BlockAttachmentRule {
             Self::HangingCeilingSupport => "hanging_ceiling_support",
             Self::ChainAttachment => "chain_attachment",
             Self::WallMountedFacing => "wall_mounted_facing",
+            Self::WaterSurfaceSupport => "water_surface_support",
+            Self::AquaticSubmergedSupport => "aquatic_submerged_support",
+            Self::VineAttachment => "vine_attachment",
         }
     }
 }
@@ -4148,8 +4156,10 @@ pub fn classify_attachment_rule(base_name: &str, full_spec: &str) -> Option<Bloc
     }
 
     // 4. Wall-mounted blocks (torches, banners, signs, ladders, levers, buttons, tripwire hooks)
-    if matches!(base_name, "wall_torch" | "soul_wall_torch" | "redstone_wall_torch" | "ladder" | "tripwire_hook")
-        || base_name.ends_with("_wall_banner")
+    if matches!(
+        base_name,
+        "wall_torch" | "soul_wall_torch" | "redstone_wall_torch" | "copper_wall_torch" | "ladder" | "tripwire_hook"
+    ) || base_name.ends_with("_wall_banner")
         || base_name.ends_with("_wall_sign")
         || base_name.ends_with("_wall_hanging_sign")
         || base_name == "lever"
@@ -4158,17 +4168,54 @@ pub fn classify_attachment_rule(base_name: &str, full_spec: &str) -> Option<Bloc
         return Some(BlockAttachmentRule::WallMountedFacing);
     }
 
-    // 5. Ceiling-hung decorative/nature blocks
+    // 5. Water-surface blocks (lily pads, frogspawn)
+    if matches!(base_name, "lily_pad" | "frogspawn") {
+        return Some(BlockAttachmentRule::WaterSurfaceSupport);
+    }
+
+    // 6. Aquatic submerged flora (kelp, seagrass, sea pickles, corals)
+    if matches!(base_name, "kelp" | "kelp_plant" | "seagrass" | "tall_seagrass" | "sea_pickle")
+        || (base_name.ends_with("_coral") && !base_name.ends_with("_coral_block"))
+        || base_name.ends_with("_coral_fan")
+        || base_name.ends_with("_coral_wall_fan")
+    {
+        return Some(BlockAttachmentRule::AquaticSubmergedSupport);
+    }
+
+    // 7. Vines & surface lichens (climbing, hanging, twisting)
+    if matches!(
+        base_name,
+        "vine"
+            | "glow_lichen"
+            | "sculk_vein"
+            | "cave_vines"
+            | "cave_vines_plant"
+            | "twisting_vines"
+            | "twisting_vines_plant"
+    ) {
+        return Some(BlockAttachmentRule::VineAttachment);
+    }
+
+    // 8. Ceiling-hung decorative/nature blocks
     if base_name.ends_with("_hanging_sign")
         || matches!(base_name, "hanging_roots" | "spore_blossom" | "weeping_vines" | "weeping_vines_plant")
     {
         return Some(BlockAttachmentRule::HangingCeilingSupport);
     }
 
-    // 6. Standing floor-dependent blocks (torches, banners, signs, carpets, candles, pots, plates, rails)
+    // 9. Standing floor-dependent blocks (torches, banners, signs, carpets, candles, pots, plates, rails)
     if matches!(
         base_name,
-        "torch" | "soul_torch" | "redstone_torch" | "flower_pot" | "candle" | "rail" | "powered_rail" | "detector_rail" | "activator_rail"
+        "torch"
+            | "soul_torch"
+            | "redstone_torch"
+            | "copper_torch"
+            | "flower_pot"
+            | "candle"
+            | "rail"
+            | "powered_rail"
+            | "detector_rail"
+            | "activator_rail"
     ) || base_name.starts_with("potted_")
         || base_name.ends_with("_banner")
         || base_name.ends_with("_sign")
@@ -4180,6 +4227,42 @@ pub fn classify_attachment_rule(base_name: &str, full_spec: &str) -> Option<Bloc
     }
 
     None
+}
+
+#[inline]
+fn is_water_or_ice_block(world: &World, x: i32, y: i32, z: i32) -> bool {
+    let id = world.get_id(x, y, z);
+    if id == 0 {
+        return false;
+    }
+    let vis = world.palette.vis(id);
+    vis.is_water
+        || vis.is_waterlogged
+        || matches!(vis.base_name.as_str(), "ice" | "packed_ice" | "blue_ice" | "frosted_ice")
+}
+
+/// True if `(x, y, z)` rests on a grounded water body or ice surface (walking down through water
+/// up to 64 blocks to confirm the water rests on solid bed / query boundary rather than floating in sky).
+pub fn is_water_or_ice_grounded_support(world: &World, x: i32, y: i32, z: i32, min_y_bound: i32) -> bool {
+    if !is_water_or_ice_block(world, x, y - 1, z) {
+        return false;
+    }
+    let mut cy = y - 1;
+    for _ in 0..64 {
+        if cy <= min_y_bound || cy <= world.min_y_limit {
+            return true;
+        }
+        let id = world.get_id(x, cy, z);
+        if id == 0 {
+            return false;
+        }
+        let vis = world.palette.vis(id);
+        if !vis.is_water {
+            return true;
+        }
+        cy -= 1;
+    }
+    true
 }
 
 #[inline]
@@ -4236,7 +4319,16 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
             })
         }
         BlockAttachmentRule::StandingFloorSupport => {
-            if y <= world.min_y_limit || has_solid_top_surface(world, x, y - 1, z) {
+            // In vanilla Minecraft, standing signs and banners can mount on ANY non-fluid block
+            // (slabs, stairs, fences, walls, trapdoors, other signs, etc.).
+            let supported = if y <= world.min_y_limit {
+                true
+            } else if bn.ends_with("_sign") || bn.ends_with("_banner") {
+                is_non_fluid_block(world, x, y - 1, z)
+            } else {
+                has_solid_top_surface(world, x, y - 1, z)
+            };
+            if supported {
                 return None;
             }
             Some(AttachmentViolation {
@@ -4339,8 +4431,38 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                     reason: format!("Wall hanging sign '{}' lacks side bar or ceiling support", bn),
                 });
             }
-            let facing = spec_prop(spec, "facing").unwrap_or("north");
-            let (bx, bz) = facing_back_offset(facing);
+            let explicit_facing = spec_prop(spec, "facing");
+            if let Some(facing) = explicit_facing {
+                let (bx, bz) = facing_back_offset(facing);
+                if is_non_fluid_block(world, x + bx, y, z + bz) {
+                    return None;
+                }
+                return Some(AttachmentViolation {
+                    pos: [x, y, z],
+                    block: spec.to_string(),
+                    rule,
+                    expected_support: [x + bx, y, z + bz],
+                    reason: format!(
+                        "Wall-mounted '{}' [facing={}] lacks backing support at ({},{},{})",
+                        bn,
+                        facing,
+                        x + bx,
+                        y,
+                        z + bz
+                    ),
+                });
+            }
+            // If no explicit `facing=` was specified, allow any horizontal solid backing for wall signs/banners/ladders
+            if bn.ends_with("_wall_sign") || bn.ends_with("_wall_banner") || bn == "ladder" {
+                let any_horiz = is_non_fluid_block(world, x + 1, y, z)
+                    || is_non_fluid_block(world, x - 1, y, z)
+                    || is_non_fluid_block(world, x, y, z + 1)
+                    || is_non_fluid_block(world, x, y, z - 1);
+                if any_horiz {
+                    return None;
+                }
+            }
+            let (bx, bz) = facing_back_offset("north");
             if is_non_fluid_block(world, x + bx, y, z + bz) {
                 return None;
             }
@@ -4350,13 +4472,76 @@ pub fn check_block_attachment(world: &World, x: i32, y: i32, z: i32) -> Option<A
                 rule,
                 expected_support: [x + bx, y, z + bz],
                 reason: format!(
-                    "Wall-mounted '{}' [facing={}] lacks backing support at ({},{},{})",
+                    "Wall-mounted '{}' [facing=north] lacks backing support at ({},{},{})",
                     bn,
-                    facing,
                     x + bx,
                     y,
                     z + bz
                 ),
+            })
+        }
+        BlockAttachmentRule::WaterSurfaceSupport => {
+            if y <= world.min_y_limit || is_water_or_ice_block(world, x, y - 1, z) {
+                return None;
+            }
+            Some(AttachmentViolation {
+                pos: [x, y, z],
+                block: spec.to_string(),
+                rule,
+                expected_support: [x, y - 1, z],
+                reason: format!("Water-surface '{}' requires water/ice underneath at ({},{},{})", bn, x, y - 1, z),
+            })
+        }
+        BlockAttachmentRule::AquaticSubmergedSupport => {
+            if bn.ends_with("_coral_wall_fan") {
+                let has_side = is_non_fluid_block(world, x + 1, y, z)
+                    || is_non_fluid_block(world, x - 1, y, z)
+                    || is_non_fluid_block(world, x, y, z + 1)
+                    || is_non_fluid_block(world, x, y, z - 1);
+                if has_side {
+                    return None;
+                }
+            } else if y <= world.min_y_limit || is_non_fluid_block(world, x, y - 1, z) {
+                return None;
+            }
+            Some(AttachmentViolation {
+                pos: [x, y, z],
+                block: spec.to_string(),
+                rule,
+                expected_support: [x, y - 1, z],
+                reason: format!("Aquatic '{}' lacks underwater floor/wall support at ({},{},{})", bn, x, y - 1, z),
+            })
+        }
+        BlockAttachmentRule::VineAttachment => {
+            let ok = match bn {
+                "cave_vines" | "cave_vines_plant" => is_non_fluid_block(world, x, y + 1, z),
+                "twisting_vines" | "twisting_vines_plant" => y <= world.min_y_limit || is_non_fluid_block(world, x, y - 1, z),
+                "vine" => {
+                    is_non_fluid_block(world, x, y + 1, z)
+                        || is_non_fluid_block(world, x + 1, y, z)
+                        || is_non_fluid_block(world, x - 1, y, z)
+                        || is_non_fluid_block(world, x, y, z + 1)
+                        || is_non_fluid_block(world, x, y, z - 1)
+                }
+                _ => {
+                    // glow_lichen / sculk_vein can cling to any 6-neighbor surface
+                    is_non_fluid_block(world, x, y + 1, z)
+                        || is_non_fluid_block(world, x, y - 1, z)
+                        || is_non_fluid_block(world, x + 1, y, z)
+                        || is_non_fluid_block(world, x - 1, y, z)
+                        || is_non_fluid_block(world, x, y, z + 1)
+                        || is_non_fluid_block(world, x, y, z - 1)
+                }
+            };
+            if ok {
+                return None;
+            }
+            Some(AttachmentViolation {
+                pos: [x, y, z],
+                block: spec.to_string(),
+                rule,
+                expected_support: [x, y + 1, z],
+                reason: format!("Vine/lichen '{}' has no adjacent surface or parent vine anchor", bn),
             })
         }
     }

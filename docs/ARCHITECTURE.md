@@ -19,12 +19,12 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
                   │ assets / world / mcp  │  │  Recovery + Receipt │
                   └──────┬────────┬───────┘  └──────┬──────────────┘
                          │        │                 │
-            Full (49)    │        │ Weak (13)       │
+            Full (49)    │        │ Weak (14)       │
           ┌──────────────▼──┐   ┌─▼─────────────────▼─┐
           │   src/mcp/      │   │   src/weak_mode.rs  │
           │ manifest.json / │   │  Alive-Silhouette & │
-          │ protocol.rs     │   │  Hard Craft Gates   │
-          │ dispatch_build  │   └──────────┬──────────┘
+          │ contracts.rs /  │   │  Hard Craft Gates   │
+          │ protocol.rs     │   └──────────┬──────────┘
           │ dispatch_io/    │              │
           │ tool_template/  │              │
           │ tool_camera.rs  │              │
@@ -41,8 +41,8 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
    ┌────────▼────────┐ ┌───────▼────────┐ ┌────────▼───────────┐
    │ Geometry & Ops  │ │ Audit & Vision │ │ Render & Exporters │
    │ src/ops.rs      │ │ src/enclosure.rs│ │ src/mesher.rs      │
-   │ src/ops_geom/   │ │ src/interior.rs│ │ src/gpu/           │
-   │ src/arch_geom.rs│ │ src/text_vision.rs│ │ src/raycast.rs   │
+   │ src/ops_geom/   │ │ src/craft_eval.rs│ │ src/gpu/           │
+   │ src/arch_geom.rs│ │ src/interior.rs│ │ src/raycast.rs   │
    │ src/macro_arch/ │ │ src/vision/    │ │ src/studio_render.rs│
    │ src/botanical.rs│ │ src/morphogen.rs│ │ src/export_mca.rs  │
    │ src/sculpt_tools.rs│ │ src/plan_terrain.rs│ │ src/export_glb.rs│
@@ -54,7 +54,7 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 ### Modular Subdirectories
 - `src/ops_geom/`: `mod.rs` (noise & spline math), `geometry.rs`, `rhai_sculpt.rs` (sandboxed Rhai sculpting + region claim), `replace_and_be.rs` (state-preserving replacement & block entities), `inspect.rs` (`inspect_region`, erosion, survey map).
 - `src/macro_arch/`: `mod.rs` (shared palette & slope helpers), `site.rs` (terrain constraints, BFS drainage & hillside grounding), `facade.rs` (CGA facades & arches), `roof.rs` (multi-wing curved roofs), `massing.rs` (macro massing & urban parcels), `audit.rs`.
-- `src/mcp/`: `protocol.rs`, `dispatch_build.rs`, `dispatch_io/` (`mod.rs`, `world_io.rs`, `mods_and_packs.rs`, `display_entities.rs`), `tool_template/` (`mod.rs`, `study.rs`, `library_ops.rs`, `details_ops.rs`), `tool_camera.rs`.
+- `src/mcp/`: `contracts.rs` (typed serde parameter validators & API contract tests), `protocol.rs`, `dispatch_build.rs`, `dispatch_io/` (`mod.rs`, `world_io.rs`, `mods_and_packs.rs`, `display_entities.rs`), `tool_template/` (`mod.rs`, `study.rs`, `library_ops.rs`, `details_ops.rs`), `tool_camera.rs`.
 
 ## Concurrency & Locking Discipline
 
@@ -89,9 +89,9 @@ Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`park
 ## Frontend (`web/`)
 
 Zero-build native web modules (no Node.js / Vite / npm required), locked down by strict `script-src 'self' 'sha256-...'` CSP (zero `'unsafe-inline'` scripts and zero inline HTML `on*=` attributes):
-- `web/index.html`: Studio DOM shell and single-line static Three.js `importmap` (offline `web/vendor/three.module.min.js` & `web/vendor/OrbitControls.js`).
+- `web/index.html`: Studio DOM shell, inline `#ouranixIconSprite` vector icon symbols, collapsible fallback-atlas notice bar, and single-line static Three.js `importmap` (offline `web/vendor/three.module.min.js` & `web/vendor/OrbitControls.js`).
 - `web/studio.css`: Ouranix Studio layout, dark theme, viewport overlays, and responsive panels.
 - `web/js/ui_bindings.js`: Declarative UI event delegation backed by an explicit `actionRegistry` allowlist (never reads arbitrary `window[name]` globals).
-- `web/js/client_jar_modal.js`: Extracted ES module handling the priority `client_jars/` upload/rescan modal.
+- `web/js/client_jar_modal.js`: Extracted ES module handling the priority `client_jars/` upload/rescan modal and collapsible fallback-atlas warning bar.
 - `web/js/studio.js`: Native ES module WebGL2 3D viewport (chunk meshing streamed via WebSocket, Mojang 3D baked block models, 3D audit wireframes, annotation pins, Render Studio controls).
 - `web/manual.html` + `web/js/manual.js`: Offline interactive Ore UI manual served at `/manual`.

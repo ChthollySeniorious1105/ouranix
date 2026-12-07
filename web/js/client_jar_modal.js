@@ -4,7 +4,38 @@
  */
 export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTexture }) {
   let clientJarAtlasInfo = null;
+  let fallbackActive = false;
   const CLIENT_JAR_DISMISS_KEY = 'ouranix_client_jar_modal_dismissed';
+  const FALLBACK_BAR_COLLAPSED_KEY = 'ouranix_fallback_bar_collapsed';
+
+  function isFallbackBarCollapsed() {
+    try { return localStorage.getItem(FALLBACK_BAR_COLLAPSED_KEY) === '1'; } catch (_) { return false; }
+  }
+
+  function syncFallbackBarLayout() {
+    const footerBar = document.getElementById('fallbackAtlasFooterBar');
+    const pill = document.getElementById('fallbackAtlasCollapsedPill');
+    const collapsed = isFallbackBarCollapsed();
+    const showExpanded = fallbackActive && !collapsed;
+    const showPill = fallbackActive && collapsed;
+
+    if (footerBar) footerBar.hidden = !showExpanded;
+    if (pill) pill.hidden = !showPill;
+
+    document.body.classList.toggle('has-fallback-atlas-bar', showExpanded);
+    document.body.classList.toggle('fallback-atlas-collapsed', showPill);
+
+    const barH = showExpanded && footerBar ? Math.ceil(footerBar.getBoundingClientRect().height || footerBar.offsetHeight || 52) : 0;
+    document.documentElement.style.setProperty('--fallback-bar-h', `${barH}px`);
+  }
+
+  function setFallbackBarCollapsed(collapsed) {
+    try {
+      if (collapsed) localStorage.setItem(FALLBACK_BAR_COLLAPSED_KEY, '1');
+      else localStorage.removeItem(FALLBACK_BAR_COLLAPSED_KEY);
+    } catch (_) {}
+    syncFallbackBarLayout();
+  }
 
   function setClientJarStatus(msg, tone = 'info') {
     const box = document.getElementById('clientJarStatusBox');
@@ -81,13 +112,13 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
     const atlasMode = atlas.atlas_mode || (atlas.is_fallback ? 'procedural_fallback' : 'vanilla_jar');
     const isFallback = atlasMode === 'procedural_fallback';
 
-    // Sync persistent bottom viewport warning bar & offline Render Studio panel notice
-    const footerBar = document.getElementById('fallbackAtlasFooterBar');
-    if (footerBar) footerBar.hidden = !isFallback;
-    document.body.classList.toggle('has-fallback-atlas-bar', isFallback);
+    // Sync persistent (collapsible) bottom viewport warning bar & offline Render Studio panel notice
+    fallbackActive = isFallback;
+    syncFallbackBarLayout();
     const studioNotice = document.getElementById('studioFallbackNotice');
     if (studioNotice) studioNotice.hidden = !isFallback;
     renderAtlasDiagnostics(atlas, atlasMode);
+    if (isFallback) requestAnimationFrame(syncFallbackBarLayout);
 
     const dirStr = atlas.client_jars_dir || 'client_jars/';
     const dirEl = document.getElementById('clientJarDirPath');
@@ -105,17 +136,17 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
         banner.style.background = 'rgba(245,158,11,0.12)';
         banner.style.borderColor = 'rgba(245,158,11,0.42)';
         banner.style.color = '#fde68a';
-        bannerTxt.textContent = '⚠️ 未安装版本 jar，贴图存在问题 · 请向 client_jars/ 放入原版客户端 .jar';
+        bannerTxt.textContent = '未安装版本 jar，贴图存在问题 · 请向 client_jars/ 放入原版客户端 .jar';
       } else if (atlas.base_is_fallback && atlas.active_resource_pack) {
         banner.style.background = 'rgba(56,189,248,0.10)';
         banner.style.borderColor = 'rgba(56,189,248,0.34)';
         banner.style.color = '#bae6fd';
-        bannerTxt.textContent = '🎨 资源包已生效（底座未检测到原版客户端 .jar）';
+        bannerTxt.textContent = '资源包已生效（底座未检测到原版客户端 .jar）';
       } else {
         banner.style.background = 'rgba(52,211,153,0.10)';
         banner.style.borderColor = 'rgba(52,211,153,0.32)';
         banner.style.color = '#a7f3d0';
-        bannerTxt.textContent = '✅ 已加载本机原版客户端贴图（优先扫描 client_jars/）';
+        bannerTxt.textContent = '已加载本机原版客户端贴图（优先扫描 client_jars/）';
       }
     }
     if (!isFallback) {
@@ -147,7 +178,7 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
-      showToast(`📋 已复制${label}`, 2000);
+      showToast(`已复制${label}`, 2000);
     } catch (_) {
       try {
         const ta = document.createElement('textarea');
@@ -158,7 +189,7 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
         ta.select();
         document.execCommand('copy');
         document.body.removeChild(ta);
-        showToast(`📋 已复制${label}`, 2000);
+        showToast(`已复制${label}`, 2000);
       } catch (e) {
         showToast(`复制失败，请手动选中复制：${e.message || e}`, 3000);
       }
@@ -177,11 +208,11 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
     if (!file.name.toLowerCase().endsWith('.jar')) {
       const msg = '请选择扩展名为 .jar 的 Minecraft 客户端文件（例如 1.21.11.jar）。';
       setClientJarStatus(msg, 'warn');
-      showToast(`⚠️ ${msg}`, 3400);
+      showToast(`${msg}`, 3400);
       return;
     }
     setClientJarBusy(true);
-    setClientJarStatus(`⏳ 正在导入 ${file.name} 到 client_jars/ 并提取官方方块贴图...`, 'info');
+    setClientJarStatus(`正在导入 ${file.name} 到 client_jars/ 并提取官方方块贴图...`, 'info');
     try {
       const buf = await file.arrayBuffer();
       const res = await fetch(`/api/client_jar/upload?name=${encodeURIComponent(file.name)}`, {
@@ -205,10 +236,10 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
       );
       await checkClientJarFallback(false);
       window.closeClientJarModal(false);
-      showToast(`✅ 已导入 ${data.filename || file.name} 到 client_jars/，原版贴图已热生效！`, 4200);
+      showToast(`已导入 ${data.filename || file.name} 到 client_jars/，原版贴图已热生效！`, 4200);
     } catch (e) {
-      setClientJarStatus(`❌ 导入失败：${e.message || e}`, 'err');
-      showToast(`❌ 客户端 .jar 导入失败：${e.message || e}`, 4200);
+      setClientJarStatus(`导入失败：${e.message || e}`, 'err');
+      showToast(`客户端 .jar 导入失败：${e.message || e}`, 4200);
     } finally {
       setClientJarBusy(false);
     }
@@ -216,7 +247,7 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
 
   async function rescanClientJarDir() {
     setClientJarBusy(true);
-    setClientJarStatus('⏳ 正在优先扫描 client_jars/ 与本机客户端目录...', 'info');
+    setClientJarStatus('正在优先扫描 client_jars/ 与本机客户端目录...', 'info');
     try {
       const res = await fetch('/api/client_jar/rescan', { method: 'POST' });
       const data = await parseJsonSafe(res);
@@ -237,16 +268,16 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
         reloadAtlasTexture(data.atlas_version, data.atlas_grid_cols, true);
         await checkClientJarFallback(false);
         window.closeClientJarModal(false);
-        showToast('✅ 已从客户端 .jar 重新加载官方原版贴图！', 3800);
+        showToast('已从客户端 .jar 重新加载官方原版贴图！', 3800);
       } else {
         const targetDir = data.client_jars_dir || clientJarAtlasInfo?.client_jars_dir || 'client_jars/';
-        const msg = `⚠️ 仍未在 ${targetDir} 中找到有效的 Minecraft 客户端 .jar（需包含 assets/minecraft/textures/block/stone.png）。`;
+        const msg = `仍未在 ${targetDir} 中找到有效的 Minecraft 客户端 .jar（需包含 assets/minecraft/textures/block/stone.png）。`;
         setClientJarStatus(msg, 'warn');
         showToast(msg, 4200);
       }
     } catch (e) {
-      setClientJarStatus(`❌ 重新扫描失败：${e.message || e}`, 'err');
-      showToast(`❌ 重新扫描失败：${e.message || e}`, 3800);
+      setClientJarStatus(`重新扫描失败：${e.message || e}`, 'err');
+      showToast(`重新扫描失败：${e.message || e}`, 3800);
     } finally {
       setClientJarBusy(false);
     }
@@ -280,7 +311,16 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
     closeClientJarModal: window.closeClientJarModal,
     importClientJar: triggerImportClientJarPicker,
     rescanClientJar: rescanClientJarDir,
+    collapseFallbackAtlasBar: () => setFallbackBarCollapsed(true),
+    expandFallbackAtlasBar: () => setFallbackBarCollapsed(false),
   });
+
+  const footerBarEl = document.getElementById('fallbackAtlasFooterBar');
+  if (footerBarEl && typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => syncFallbackBarLayout());
+    ro.observe(footerBarEl);
+  }
+  window.addEventListener('resize', () => syncFallbackBarLayout(), { passive: true });
 
   const backdrop = document.getElementById('clientJarBackdrop');
   if (backdrop) {

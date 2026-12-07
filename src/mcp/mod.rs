@@ -8,6 +8,7 @@
 //! - `tool_camera`: camera views, Render Studio, multi-view vision & block-state previews
 //! - `dispatch_io`: OVOX/world/schematic import-export, MapArt, mods & display entities
 
+pub mod contracts;
 mod dispatch_build;
 mod dispatch_io;
 mod manifest;
@@ -41,6 +42,7 @@ pub(super) async fn execute_tool_inner(
     args: &Value,
     query_world: Option<&str>,
 ) -> Result<Value, String> {
+    contracts::validate_tool_args(tool, args)?;
     let arg_world = args.get("world_id").and_then(|v| v.as_str()).or(query_world);
     let agent_id = args.get("agent_id").and_then(|v| v.as_str());
 

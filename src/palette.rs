@@ -56,6 +56,7 @@ pub struct BlockVisual {
     pub transparent: bool,
     pub emissive: bool,
     pub is_water: bool,
+    pub is_waterlogged: bool,
     pub shape: BlockShape,
     pub is_full_cube: bool,
     pub baked_model: Option<Arc<crate::mod_models::BakedBlockModel>>,
@@ -274,6 +275,11 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
         || base == "leaf_litter"
         || base == "pink_petals"
         || base == "wildflowers"
+        || base == "redstone_wire"
+        || base == "rail"
+        || base == "powered_rail"
+        || base == "detector_rail"
+        || base == "activator_rail"
     {
         BlockShape::Carpet
     } else if base == "torch"
@@ -286,7 +292,7 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
         BlockShape::Torch
     } else if matches!(
         base,
-        "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "poppy" | "dandelion" | "blue_orchid"
+        "grass" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "poppy" | "dandelion" | "golden_dandelion" | "blue_orchid"
         | "allium" | "cornflower" | "oxeye_daisy" | "lily_of_the_valley"
         | "rose_bush" | "peony" | "lilac" | "sunflower" | "wither_rose" | "torchflower" | "pitcher_plant"
         | "dead_bush" | "sweet_berry_bush" | "sugar_cane" | "bamboo" | "bamboo_sapling"
@@ -310,6 +316,32 @@ pub fn classify_shape(base: &str, full_spec: &str) -> BlockShape {
     } else {
         BlockShape::FullCube
     }
+}
+
+/// True if a vanilla block's `classify_shape` falls through to `BlockShape::FullCube` ONLY because
+/// it is rendered via a custom non-cube `BakedBlockModel` (e.g. `lever`, `conduit`, `heavy_core`,
+/// `brewing_stand`, `*_shelf`, `*copper_golem_statue`, `piston_head`, `turtle_egg`, `*_head`, `*_skull`).
+/// Prevents palette/gradient solvers from ever picking non-full-cube fixtures as wall/road masonry!
+#[inline]
+pub fn is_vanilla_non_cube_baked_model(base: &str) -> bool {
+    matches!(
+        base,
+        "brewing_stand"
+            | "candle"
+            | "flower_pot"
+            | "conduit"
+            | "heavy_core"
+            | "lever"
+            | "piston_head"
+            | "turtle_egg"
+            | "sniffer_egg"
+            | "dragon_egg"
+    ) || base.ends_with("_candle")
+        || base.ends_with("_shelf")
+        || base.ends_with("copper_golem_statue")
+        || base.ends_with("_head")
+        || base.ends_with("_skull")
+        || base.starts_with("potted_")
 }
 
 /// Build authentic Mojang 3D baked models (with exact sprite-sheet pixel UVs + double-sided planes)
@@ -802,6 +834,271 @@ fn build_vanilla_baked_model(
                 let powered = matches!(extract_prop(full_spec, "powered"), Some("true"));
                 let tilt = if powered { rot_x(-35.0) } else { rot_x(35.0) };
                 boxes.push(apply_center_rot(stick, tilt));
+                return Some(Arc::new(BakedBlockModel {
+                    boxes,
+                    casts_shadow: false,
+                    is_opaque_full_cube: false,
+                }));
+            }
+
+            // Helper: compose an extra center-pivot rotation onto an already-optionally-rotated BakedBox.
+            let compose_center_rot = |mut b: BakedBox, r: [[f32; 3]; 3]| -> BakedBox {
+                let pivot = [0.5, 0.5, 0.5];
+                if !b.has_rot {
+                    apply_center_rot(b, r)
+                } else {
+                    let dt = [b.trans[0] - pivot[0], b.trans[1] - pivot[1], b.trans[2] - pivot[2]];
+                    let rdt = mat3_vec(r, dt);
+                    b.rot = mat3_mul(r, b.rot);
+                    b.trans = [rdt[0] + pivot[0], rdt[1] + pivot[1], rdt[2] + pivot[2]];
+                    b
+                }
+            };
+
+            // MC 1.21.9+ / 26.x `*_shelf`: authentic 5/16-deep wall-mounted recessed 3-cubby shelf!
+            // Canonical orientation: `facing=south` (backboard against z=0..2, cubbies open toward +Z at z=2..5).
+            if base.ends_with("_shelf") {
+                let side_chain = extract_prop(full_spec, "side_chain").unwrap_or("unconnected");
+                let has_left_cheek = !matches!(side_chain, "right" | "center");
+                let has_right_cheek = !matches!(side_chain, "left" | "center");
+                let mut boxes = Vec::with_capacity(7);
+                // Backboard (16x16x2 px)
+                boxes.push(mk_box(
+                    [0.0, 0.0, 0.0],
+                    [16.0, 16.0, 2.0],
+                    [0.0, 0.0, 16.0, 16.0],
+                    [0.0, 0.0, 16.0, 2.0],
+                    [0.0, 0.0, 16.0, 2.0],
+                ));
+                // Bottom shelf lip (16x2x3 px)
+                boxes.push(mk_box(
+                    [0.0, 0.0, 2.0],
+                    [16.0, 2.0, 5.0],
+                    [0.0, 14.0, 16.0, 16.0],
+                    [0.0, 2.0, 16.0, 5.0],
+                    [0.0, 2.0, 16.0, 5.0],
+                ));
+                // Top shelf lip (16x2x3 px)
+                boxes.push(mk_box(
+                    [0.0, 14.0, 2.0],
+                    [16.0, 16.0, 5.0],
+                    [0.0, 0.0, 16.0, 2.0],
+                    [0.0, 2.0, 16.0, 5.0],
+                    [0.0, 2.0, 16.0, 5.0],
+                ));
+                if has_left_cheek {
+                    boxes.push(mk_box(
+                        [0.0, 2.0, 2.0],
+                        [1.5, 14.0, 5.0],
+                        [0.0, 2.0, 3.0, 14.0],
+                        [0.0, 2.0, 1.5, 5.0],
+                        [0.0, 2.0, 1.5, 5.0],
+                    ));
+                }
+                if has_right_cheek {
+                    boxes.push(mk_box(
+                        [14.5, 2.0, 2.0],
+                        [16.0, 14.0, 5.0],
+                        [13.0, 2.0, 16.0, 14.0],
+                        [14.5, 2.0, 16.0, 5.0],
+                        [14.5, 2.0, 16.0, 5.0],
+                    ));
+                }
+                // Two recessed inner cubby dividers (separating slots 0, 1, 2)
+                boxes.push(mk_box(
+                    [5.2, 2.0, 2.0],
+                    [5.8, 14.0, 4.5],
+                    [5.0, 2.0, 7.5, 14.0],
+                    [5.0, 2.0, 6.0, 4.5],
+                    [5.0, 2.0, 6.0, 4.5],
+                ));
+                boxes.push(mk_box(
+                    [10.2, 2.0, 2.0],
+                    [10.8, 14.0, 4.5],
+                    [10.0, 2.0, 12.5, 14.0],
+                    [10.0, 2.0, 11.0, 4.5],
+                    [10.0, 2.0, 11.0, 4.5],
+                ));
+                let rot_deg = match extract_prop(full_spec, "facing") {
+                    Some("east") => 90.0f32,
+                    Some("north") => 180.0f32,
+                    Some("west") => -90.0f32,
+                    _ => 0.0f32, // south (+Z)
+                };
+                if rot_deg != 0.0 {
+                    let r = rot_y(rot_deg);
+                    boxes = boxes.into_iter().map(|b| apply_center_rot(b, r)).collect();
+                }
+                return Some(Arc::new(BakedBlockModel {
+                    boxes,
+                    casts_shadow: true,
+                    is_opaque_full_cube: false,
+                }));
+            }
+
+            // MC 1.21.9+ / 26.x `*copper_golem_statue`: articulated miniature copper statue with antenna & nose!
+            // Honors `facing=north|south|east|west` and `copper_golem_pose=standing|sitting|running|star`.
+            if base.ends_with("copper_golem_statue") {
+                let pose = extract_prop(full_spec, "copper_golem_pose").unwrap_or("standing");
+                let mut boxes = Vec::with_capacity(9);
+                let y_off = if pose == "sitting" { -1.5f32 } else { 0.0f32 };
+                // Head + iconic nose + top lightning-rod antenna
+                boxes.push(mk_box(
+                    [4.2, 9.2 + y_off, 5.2],
+                    [11.8, 13.8 + y_off, 10.8],
+                    [2.0, 2.0, 14.0, 14.0],
+                    [2.0, 2.0, 14.0, 14.0],
+                    [2.0, 2.0, 14.0, 14.0],
+                ));
+                boxes.push(mk_box(
+                    [7.1, 8.8 + y_off, 10.8],
+                    [8.9, 11.1 + y_off, 12.5],
+                    [4.0, 4.0, 12.0, 12.0],
+                    [4.0, 4.0, 12.0, 12.0],
+                    [4.0, 4.0, 12.0, 12.0],
+                ));
+                boxes.push(mk_box(
+                    [7.4, 13.8 + y_off, 7.4],
+                    [8.6, 15.0 + y_off, 8.6],
+                    [6.0, 4.0, 10.0, 12.0],
+                    [6.0, 6.0, 10.0, 10.0],
+                    [6.0, 6.0, 10.0, 10.0],
+                ));
+                boxes.push(mk_box(
+                    [6.8, 15.0 + y_off, 6.8],
+                    [9.2, 16.0 + y_off, 9.2],
+                    [5.0, 5.0, 11.0, 11.0],
+                    [5.0, 5.0, 11.0, 11.0],
+                    [5.0, 5.0, 11.0, 11.0],
+                ));
+                // Compact torso
+                boxes.push(mk_box(
+                    [4.4, 4.0 + y_off, 5.8],
+                    [11.6, 9.2 + y_off, 10.2],
+                    [1.0, 1.0, 15.0, 15.0],
+                    [1.0, 1.0, 15.0, 15.0],
+                    [1.0, 1.0, 15.0, 15.0],
+                ));
+                match pose {
+                    "sitting" => {
+                        // Seated legs extended forward toward +Z, arms resting down
+                        boxes.push(mk_box([4.6, 0.0, 8.8], [7.4, 2.8, 13.8], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
+                        boxes.push(mk_box([8.6, 0.0, 8.8], [11.4, 2.8, 13.8], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
+                        boxes.push(mk_box([2.2, 2.0, 6.5], [4.4, 7.6, 9.5], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
+                        boxes.push(mk_box([11.6, 2.0, 6.5], [13.8, 7.6, 9.5], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
+                    }
+                    "star" => {
+                        // Arms & legs spread wide in cheerful star pose
+                        let l_arm = mk_box([1.8, 5.5, 6.6], [4.2, 11.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        let r_arm = mk_box([11.8, 5.5, 6.6], [14.2, 11.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        boxes.push(apply_center_rot(l_arm, rot_z(-42.0)));
+                        boxes.push(apply_center_rot(r_arm, rot_z(42.0)));
+                        let l_leg = mk_box([4.2, 0.2, 6.4], [7.0, 4.2, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        let r_leg = mk_box([9.0, 0.2, 6.4], [11.8, 4.2, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        boxes.push(apply_center_rot(l_leg, rot_z(-18.0)));
+                        boxes.push(apply_center_rot(r_leg, rot_z(18.0)));
+                    }
+                    "running" => {
+                        // Mid-stride running pose: opposite arm/leg swing along Z
+                        let l_arm = mk_box([2.2, 3.6, 6.6], [4.4, 9.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        let r_arm = mk_box([11.6, 3.6, 6.6], [13.8, 9.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        boxes.push(apply_center_rot(l_arm, rot_x(-30.0)));
+                        boxes.push(apply_center_rot(r_arm, rot_x(30.0)));
+                        let l_leg = mk_box([4.6, 0.2, 6.4], [7.4, 4.2, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        let r_leg = mk_box([8.6, 0.2, 6.4], [11.4, 4.2, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]);
+                        boxes.push(apply_center_rot(l_leg, rot_x(26.0)));
+                        boxes.push(apply_center_rot(r_leg, rot_x(-26.0)));
+                    }
+                    _ => {
+                        // Standing pose
+                        boxes.push(mk_box([4.6, 0.0, 6.4], [7.4, 4.0, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
+                        boxes.push(mk_box([8.6, 0.0, 6.4], [11.4, 4.0, 9.6], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
+                        boxes.push(mk_box([2.2, 3.2, 6.6], [4.4, 9.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
+                        boxes.push(mk_box([11.6, 3.2, 6.6], [13.8, 9.2, 9.4], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0], [2.0, 2.0, 14.0, 14.0]));
+                    }
+                }
+                let rot_deg = match extract_prop(full_spec, "facing") {
+                    Some("east") => 90.0f32,
+                    Some("north") => 180.0f32,
+                    Some("west") => -90.0f32,
+                    _ => 0.0f32, // south (+Z)
+                };
+                if rot_deg != 0.0 {
+                    let r = rot_y(rot_deg);
+                    boxes = boxes.into_iter().map(|b| compose_center_rot(b, r)).collect();
+                }
+                return Some(Arc::new(BakedBlockModel {
+                    boxes,
+                    casts_shadow: true,
+                    is_opaque_full_cube: false,
+                }));
+            }
+
+            // Authentic `piston_head`: 16x4x16 wooden head plate + slim 4x12x4 central stem rotated for all 6 facings!
+            if base == "piston_head" {
+                let mut boxes = vec![
+                    mk_box(
+                        [0.0, 12.0, 0.0],
+                        [16.0, 16.0, 16.0],
+                        [0.0, 0.0, 16.0, 4.0],
+                        [0.0, 0.0, 16.0, 16.0],
+                        [0.0, 0.0, 16.0, 16.0],
+                    ),
+                    mk_box(
+                        [6.0, 0.0, 6.0],
+                        [10.0, 12.0, 10.0],
+                        [6.0, 0.0, 10.0, 12.0],
+                        [6.0, 6.0, 10.0, 10.0],
+                        [6.0, 6.0, 10.0, 10.0],
+                    ),
+                ];
+                let rot_m: Option<[[f32; 3]; 3]> = match extract_prop(full_spec, "facing") {
+                    Some("down") => Some(rot_x(180.0)),
+                    Some("south") => Some(rot_x(90.0)),
+                    Some("north") => Some(rot_x(-90.0)),
+                    Some("east") => Some(rot_z(-90.0)),
+                    Some("west") => Some(rot_z(90.0)),
+                    _ => None, // up (+Y)
+                };
+                if let Some(r) = rot_m {
+                    boxes = boxes.into_iter().map(|b| apply_center_rot(b, r)).collect();
+                }
+                return Some(Arc::new(BakedBlockModel {
+                    boxes,
+                    casts_shadow: true,
+                    is_opaque_full_cube: false,
+                }));
+            }
+
+            // Authentic `turtle_egg` cluster (1..4 miniature tapered eggs honoring `eggs=1..4`)!
+            if base == "turtle_egg" {
+                let count = extract_prop(full_spec, "eggs")
+                    .and_then(|s| s.parse::<u8>().ok())
+                    .unwrap_or(1)
+                    .clamp(1, 4);
+                let specs: &[(f32, f32, f32, f32, f32)] = match count {
+                    1 => &[(6.0, 6.0, 10.0, 10.0, 6.5)],
+                    2 => &[(3.0, 7.0, 7.0, 11.0, 6.5), (9.0, 5.0, 13.0, 9.0, 5.5)],
+                    3 => &[(2.0, 8.0, 6.0, 12.0, 6.5), (7.0, 3.0, 11.0, 7.0, 5.5), (10.0, 9.0, 14.0, 13.0, 6.0)],
+                    _ => &[(2.0, 2.0, 6.0, 6.0, 6.5), (9.0, 2.0, 13.0, 6.0, 5.5), (2.0, 9.0, 6.0, 13.0, 6.0), (9.0, 9.0, 13.0, 13.0, 5.0)],
+                };
+                let mut boxes = Vec::with_capacity(specs.len() * 2);
+                for &(x0, z0, x1, z1, h) in specs {
+                    boxes.push(mk_box(
+                        [x0, 0.0, z0],
+                        [x1, h, z1],
+                        [0.0, 0.0, 8.0, 10.0],
+                        [0.0, 0.0, 8.0, 8.0],
+                        [0.0, 0.0, 8.0, 8.0],
+                    ));
+                    boxes.push(mk_box(
+                        [x0 + 0.6, h, z0 + 0.6],
+                        [x1 - 0.6, h + 0.8, z1 - 0.6],
+                        [2.0, 2.0, 6.0, 6.0],
+                        [2.0, 2.0, 6.0, 6.0],
+                        [2.0, 2.0, 6.0, 6.0],
+                    ));
+                }
                 return Some(Arc::new(BakedBlockModel {
                     boxes,
                     casts_shadow: false,
@@ -1457,6 +1754,7 @@ impl Palette {
             transparent: true,
             emissive: false,
             is_water: false,
+            is_waterlogged: false,
             shape: BlockShape::FullCube,
             is_full_cube: false,
             baked_model: None,
@@ -2039,6 +2337,9 @@ impl Palette {
         }
         let id = self.id_to_vis.len() as u16;
         let block_key = full.split('[').next().unwrap_or(&full);
+        let is_waterlogged = base != "water"
+            && base != "lava"
+            && matches!(extract_prop(&full, "waterlogged"), Some("true"));
         let vis = if !block_key.starts_with("minecraft:") {
             if let Some(mb) = self.mod_blocks.get(block_key) {
                 let shape = Self::classify_mod_shape(&mb.shape_hint, &base, &full);
@@ -2062,6 +2363,7 @@ impl Palette {
                     transparent,
                     emissive: mb.emissive,
                     is_water: false,
+                    is_waterlogged,
                     shape,
                     is_full_cube: is_full,
                     baked_model: baked,
@@ -2085,6 +2387,7 @@ impl Palette {
                     transparent,
                     emissive,
                     is_water: false,
+                    is_waterlogged,
                     shape,
                     is_full_cube: shape == BlockShape::FullCube && !transparent,
                     baked_model: None,
@@ -2129,6 +2432,7 @@ impl Palette {
                     transparent: false,
                     emissive: ch.emissive,
                     is_water: false,
+                    is_waterlogged,
                     shape: BlockShape::FullCube,
                     is_full_cube: false,
                     baked_model: Some(crate::custom_heads::build_custom_head_baked_model(
@@ -2166,6 +2470,7 @@ impl Palette {
                     transparent: false,
                     emissive: false,
                     is_water: false,
+                    is_waterlogged,
                     shape: BlockShape::FullCube,
                     is_full_cube: false,
                     baked_model: Some(crate::custom_heads::build_custom_head_baked_model(
@@ -2238,12 +2543,53 @@ impl Palette {
                 "grindstone" | "stonecutter" | "daylight_detector" => self.meta_blocks.get("polished_andesite").or_else(|| self.meta_blocks.get("smooth_stone")),
                 "bell" => self.meta_blocks.get("gold_block"),
                 "decorated_pot" => self.meta_blocks.get("terracotta").or_else(|| self.meta_blocks.get("bricks")),
+                "piston" | "sticky_piston" | "observer" | "dispenser" | "dropper" => {
+                    self.meta_blocks.get("cobblestone").or_else(|| self.meta_blocks.get("stone"))
+                }
+                "piston_head" => self.meta_blocks.get("oak_planks"),
+                "turtle_egg" => self.meta_blocks.get("bone_block").or_else(|| self.meta_blocks.get("calcite")),
+                "redstone_wire" => self.meta_blocks.get("redstone_block"),
+                "rail" | "powered_rail" | "detector_rail" | "activator_rail" => {
+                    self.meta_blocks.get("iron_bars").or_else(|| self.meta_blocks.get("iron_block"))
+                }
+                "golden_dandelion" => self.meta_blocks.get("dandelion"),
                 other => {
                     if other.starts_with("potted_") {
                         return self.meta_blocks.get("flower_pot");
                     }
                     if other.ends_with("_candle_cake") {
                         return self.meta_blocks.get("white_wool");
+                    }
+                    if let Some(wood) = other.strip_suffix("_shelf") {
+                        let planks = if wood == "poplar" {
+                            "birch_planks".to_string()
+                        } else {
+                            format!("{}_planks", wood)
+                        };
+                        return self
+                            .meta_blocks
+                            .get(&planks)
+                            .or_else(|| self.meta_blocks.get("oak_planks"));
+                    }
+                    if other.ends_with("copper_golem_statue")
+                        || other.ends_with("copper_bars")
+                        || other.ends_with("copper_chain")
+                        || other.ends_with("copper_lantern")
+                        || other.ends_with("copper_bulb")
+                        || other.ends_with("copper_grate")
+                        || other.ends_with("copper_trapdoor")
+                        || other.ends_with("lightning_rod")
+                    {
+                        let cu = if other.contains("oxidized_") {
+                            "oxidized_copper"
+                        } else if other.contains("weathered_") {
+                            "weathered_copper"
+                        } else if other.contains("exposed_") {
+                            "exposed_copper"
+                        } else {
+                            "copper_block"
+                        };
+                        return self.meta_blocks.get(cu).or_else(|| self.meta_blocks.get("copper_block"));
                     }
                     // MC 26.3 wool/concrete stairs & slabs: pull exact colored wool/concrete texture from atlas!
                     if let Some(stem) = other.strip_suffix("_stairs").or_else(|| other.strip_suffix("_slab"))
@@ -2291,10 +2637,15 @@ impl Palette {
             let candle_unlit = (base == "candle" || base.ends_with("_candle")) && !matches!(extract_prop(&full, "lit"), Some("true"));
             let is_lightning = base.ends_with("lightning_rod");
             let lightning_unlit = is_lightning && !matches!(extract_prop(&full, "powered"), Some("true"));
+            let is_copper_bulb = base.ends_with("copper_bulb");
+            let copper_bulb_lit = is_copper_bulb && matches!(extract_prop(&full, "lit"), Some("true"));
+            let copper_bulb_unlit = is_copper_bulb && !copper_bulb_lit;
             let emissive = !campfire_unlit
                 && !candle_unlit
                 && !lightning_unlit
+                && !copper_bulb_unlit
                 && (e.emissive
+                    || copper_bulb_lit
                     || matches!(shape, BlockShape::Lantern { .. } | BlockShape::Torch | BlockShape::WallTorch { .. })
                     || (matches!(shape, BlockShape::EndRod { .. }) && !is_lightning)
                     || base.contains("beacon")
@@ -2309,8 +2660,12 @@ impl Palette {
                 transparent,
                 emissive,
                 is_water: base == "water",
+                is_waterlogged,
                 shape,
-                is_full_cube: shape == BlockShape::FullCube && !transparent && baked_model.is_none(),
+                is_full_cube: shape == BlockShape::FullCube
+                    && !transparent
+                    && baked_model.is_none()
+                    && !base.ends_with("copper_grate"),
                 baked_model,
             }
         } else {
@@ -2336,6 +2691,7 @@ impl Palette {
                 transparent,
                 emissive,
                 is_water: base == "water",
+                is_waterlogged,
                 shape,
                 is_full_cube: shape == BlockShape::FullCube && !transparent,
                 baked_model: None,
@@ -2351,6 +2707,130 @@ impl Palette {
         self.id_to_vis
             .get(id as usize)
             .unwrap_or(&self.id_to_vis[0])
+    }
+
+    /// Atlas tile index for still water (used by `waterlogged=true` overlays across WebGL2/GPU/CPU renderers).
+    #[inline]
+    pub fn water_tile(&self) -> u16 {
+        self.meta_blocks
+            .get("water")
+            .map(|e| e.top)
+            .unwrap_or(0)
+    }
+
+    /// Resolve a Minecraft item ID (e.g. `"minecraft:nether_star"`, `"minecraft:oak_fence"`,
+    /// `"minecraft:weathered_copper_golem_statue"`) to `(atlas_tile, emissive)` for miniature 3D shelf visuals.
+    pub fn resolve_item_visual(&self, item_id: &str) -> (u16, bool) {
+        let s = item_id.trim().to_lowercase();
+        let clean = s.strip_prefix("minecraft:").unwrap_or(&s);
+        let unwaxed = clean.strip_prefix("waxed_").unwrap_or(clean);
+        let pick = |key: &str| -> Option<(u16, bool)> {
+            self.meta_blocks.get(key).map(|e| (e.side, e.emissive))
+        };
+        if let Some(hit) = pick(unwaxed) {
+            return hit;
+        }
+        // Emissive / glowing hero items
+        if matches!(unwaxed, "nether_star" | "sea_lantern" | "end_rod" | "end_crystal" | "beacon") {
+            let t = pick("sea_lantern")
+                .or_else(|| pick("quartz_block"))
+                .map(|v| v.0)
+                .unwrap_or(0);
+            return (t, true);
+        }
+        if matches!(unwaxed, "glowstone_dust" | "blaze_rod" | "blaze_powder" | "magma_cream" | "glow_berries" | "glow_ink_sac") {
+            let t = pick("glowstone").or_else(|| pick("shroomlight")).map(|v| v.0).unwrap_or(0);
+            return (t, true);
+        }
+        if unwaxed.ends_with("_lantern") || unwaxed == "lantern" || unwaxed.ends_with("_torch") || unwaxed == "torch" {
+            let t = pick("lantern").or_else(|| pick("glowstone")).map(|v| v.0).unwrap_or(0);
+            return (t, true);
+        }
+        // Named decorative / resource items
+        let mapped_block: Option<&str> = match unwaxed {
+            "amethyst_shard" | "amethyst_cluster" | "large_amethyst_bud" | "medium_amethyst_bud" | "small_amethyst_bud" => Some("amethyst_block"),
+            "book" | "writable_book" | "written_book" | "enchanted_book" => Some("bookshelf"),
+            "emerald" => Some("emerald_block"),
+            "diamond" | "heart_of_the_sea" => Some("diamond_block"),
+            "gold_ingot" | "gold_nugget" | "raw_gold" | "clock" | "bell" | "spyglass" | "golden_apple" | "enchanted_golden_apple" | "golden_carrot" => Some("gold_block"),
+            "iron_ingot" | "iron_nugget" | "raw_iron" | "compass" | "bucket" | "shears" | "chain" | "iron_chain" => Some("iron_block"),
+            "redstone" | "apple" | "sweet_berries" => Some("redstone_block"),
+            "lapis_lazuli" => Some("lapis_block"),
+            "quartz" | "paper" | "map" | "filled_map" | "feather" | "bone" | "sugar" | "snowball" | "egg" => Some("bone_block"),
+            "coal" | "charcoal" | "flint" | "ink_sac" => Some("coal_block"),
+            "brick" | "flower_pot" | "decorated_pot" => Some("bricks"),
+            "stick" | "bowl" | "barrel" | "chest" | "trapped_chest" | "crafting_table" | "lectern" => Some("oak_planks"),
+            "glass_pane" | "glass_bottle" => Some("glass"),
+            "potion" | "splash_potion" | "lingering_potion" => Some("light_blue_stained_glass"),
+            "honey_bottle" | "honeycomb" => Some("honeycomb_block"),
+            "slime_ball" => Some("slime_block"),
+            "ender_pearl" | "ender_eye" => Some("dark_prismarine"),
+            "prismarine_shard" | "prismarine_crystals" => Some("prismarine"),
+            _ => None,
+        };
+        if let Some(mb) = mapped_block
+            && let Some(hit) = pick(mb)
+        {
+            return hit;
+        }
+        // Oxidation-matched copper items & statues
+        if unwaxed.contains("copper") || unwaxed.ends_with("lightning_rod") {
+            let cu = if unwaxed.contains("oxidized_") {
+                "oxidized_copper"
+            } else if unwaxed.contains("weathered_") {
+                "weathered_copper"
+            } else if unwaxed.contains("exposed_") {
+                "exposed_copper"
+            } else {
+                "copper_block"
+            };
+            if let Some(hit) = pick(cu) {
+                return hit;
+            }
+        }
+        // Banner / stained glass pane / candle / carpet / bed color mapping
+        if let Some(color) = unwaxed
+            .strip_suffix("_banner")
+            .or_else(|| unwaxed.strip_suffix("_carpet"))
+            .or_else(|| unwaxed.strip_suffix("_bed"))
+            .or_else(|| unwaxed.strip_suffix("_candle"))
+            .or_else(|| unwaxed.strip_suffix("_dye"))
+            && let Some(hit) = pick(&format!("{}_wool", color))
+        {
+            return hit;
+        }
+        if let Some(color) = unwaxed.strip_suffix("_stained_glass_pane")
+            && let Some(hit) = pick(&format!("{}_stained_glass", color))
+        {
+            return hit;
+        }
+        // Wood & stone trim derivatives (fences, buttons, trapdoors, shelves, slabs, stairs, signs)
+        for suffix in [
+            "_fence_gate",
+            "_fence",
+            "_button",
+            "_pressure_plate",
+            "_trapdoor",
+            "_door",
+            "_hanging_sign",
+            "_sign",
+            "_shelf",
+            "_stairs",
+            "_slab",
+            "_wall",
+        ] {
+            if let Some(stem) = unwaxed.strip_suffix(suffix)
+                && let Some(hit) = pick(&format!("{}_planks", stem))
+                    .or_else(|| pick(stem))
+                    .or_else(|| pick(&format!("{}s", stem)))
+                    .or_else(|| pick(&format!("{}_block", stem)))
+            {
+                return hit;
+            }
+        }
+        pick("oak_planks")
+            .or_else(|| pick("stone_bricks"))
+            .unwrap_or((0, false))
     }
 
     /// Sample exact RGBA pixel (0..255) from the official MC 1.21.11 16x16 texture atlas

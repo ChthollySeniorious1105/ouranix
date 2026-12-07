@@ -1,24 +1,12 @@
-//! Ouranix v1.0.8 Custom AI-Paintable 3D-Layered Player Head Engine (`src/custom_heads.rs`).
+//! Custom 3D-layered player head model generator, skin PNG exporter, and skull NBT serializer.
 //!
-//! Zero hardcoded presets: every decorative head is EITHER freshly bespoke-painted by AI/user with
-//! true `minecraft-heads.com`-grade two-layer 3D depth (`faces` + extruded solid `hat_faces` +
-//! hue-shifted top-lit volume, hat-to-base contact AO, and material micro-grain), OR imported from
-//! an authentic 64×64 Minecraft skin PNG / Mojang `texture_hash` / `texture_url` / `texture_value`
-//! (fully compatible with HeadDB & minecraft-heads.com formats!).
-//!
-//! End-to-end fidelity across EVERY layer of Ouranix:
-//! - True **solid 3D extruded hat relief** (`BakedBlockModel` greedy-merged micro-prisms with beveled
-//!   side walls at `1/32`-block Mojang hat thickness — ZERO paper-thin floating stickers!)
-//! - Crisp 16×16 dynamic atlas tiles (2× nearest-neighbor from shaded 8×8 pixel art) registered in
-//!   `ModRegistry` -> renders natively in GPU Vulkan/DX12/Metal Raycaster (Vanilla & Cinematic),
-//!   CPU Raycaster, Ouranix Studio WebGL2 3D Viewport, `.glb` 3D mesh, and offline `.html` Showcase!
-//! - Exact 16-way floor rotation (`rotation = 0..15`, 22.5° steps via 3×3 orthogonal matrix) AND
-//!   4-way wall mounting (`facing = north | south | east | west`).
-//! - Saves official **64×64 Mojang Minecraft Skin PNGs** (with baked base + hat shading!) into
-//!   `<root>/library/custom_heads/<id>.png`.
-//! - Exports 100% pure vanilla `minecraft:player_head` / `minecraft:player_wall_head` blockstates
-//!   (stripping internal `ouranix_head=...`) + authentic version-adapted `minecraft:skull` NBT
-//!   (`SkullOwner` for MC 1.20.1; `profile` for MC 1.21.1 / 1.21.11 / 26.3)!
+//! - **Is / Is not**: Compiles user/AI-supplied pixel grids or 64x64 Minecraft skins into `BakedBlockModel`
+//!   prisms + dynamic atlas tiles + versioned `minecraft:skull` NBT; not an automatic preset catalog.
+//! - **Must / Must not**: Strictly opt-in (only invoked on explicit head requests). Exported blockstates
+//!   MUST strip internal `ouranix_head=...` tags and emit vanilla `player_head` / `player_wall_head` with
+//!   version-correct NBT (`SkullOwner` on 1.20.1; `profile` on 1.21.1 / 1.21.11 / 26.3).
+//! - **Boundaries & caveats**: Hat extrusion is capped by `MAX_BAKED_BOXES_PER_BLOCK`; external skin URLs
+//!   are strictly opt-in and validated against `textures.minecraft.net/texture/<hex>`.
 
 use crate::mod_models::{
     BakedBlockModel, BakedBox, BakedFace, FACE_DOWN, FACE_EAST, FACE_NORTH, FACE_SOUTH, FACE_UP,
@@ -1910,6 +1898,7 @@ mod tests {
                 items: Vec::new(),
                 custom_name: Some("皇家盾徽".to_string()),
                 skull: Some(profile.clone()),
+                align_items_to_bottom: false,
             },
         );
         world.set_block_entity(
@@ -1926,6 +1915,7 @@ mod tests {
                 items: Vec::new(),
                 custom_name: None,
                 skull: Some(profile.clone()),
+                align_items_to_bottom: false,
             },
         );
 

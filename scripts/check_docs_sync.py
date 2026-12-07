@@ -100,7 +100,7 @@ def check_weak_manifest(errors: list[str]) -> int:
 
 
 def check_security_doc_code_alignment(errors: list[str]) -> None:
-    sec_md = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    sec_md = (ROOT / "docs" / "SECURITY.md").read_text(encoding="utf-8")
     sec_rs = (ROOT / "src" / "server" / "security.rs").read_text(encoding="utf-8")
     tcp_rs = (ROOT / "src" / "tcp_weak.rs").read_text(encoding="utf-8")
 
@@ -183,7 +183,7 @@ def check_security_doc_code_alignment(errors: list[str]) -> None:
 
 
 def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
-    for rel in ("docs/MANUAL.md", "web/manual.html", "README.md", "ARCHITECTURE.md"):
+    for rel in ("docs/MANUAL.md", "web/manual.html", "README.md", "docs/ARCHITECTURE.md"):
         p = ROOT / rel
         if not p.is_file() or p.stat().st_size < 1000:
             errors.append(f"Missing or unexpectedly small doc: {rel}")
@@ -204,23 +204,44 @@ def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
     if ovox_studio.OvoxCanvas is not ouranix_canvas.OuranixCanvas:
         errors.append("ovox_studio.OvoxCanvas must be an alias of ouranix_canvas.OuranixCanvas")
 
-    # Verify every concrete `src/...` path referenced in ARCHITECTURE.md actually exists on disk
-    arch_txt = (ROOT / "ARCHITECTURE.md").read_text(encoding="utf-8", errors="ignore")
+    # Verify every concrete `src/...` path referenced in docs/ARCHITECTURE.md actually exists on disk
+    arch_txt = (ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8", errors="ignore")
     for ref in sorted(set(re.findall(r"(?<![A-Za-z0-9_/])(src/[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*(?:\.rs|\.json|/)?)(?![A-Za-z0-9_/.-])", arch_txt))):
         target = ROOT / ref.rstrip("/")
         if ref.endswith("/"):
             if not target.is_dir():
-                errors.append(f"ARCHITECTURE.md references missing directory `{ref}`")
+                errors.append(f"docs/ARCHITECTURE.md references missing directory `{ref}`")
         else:
             if not target.is_file():
-                errors.append(f"ARCHITECTURE.md references stale/missing file `{ref}`")
+                errors.append(f"docs/ARCHITECTURE.md references stale/missing file `{ref}`")
 
-    # Enforce zero stale hype/version leaks in manuals & README
-    for clean_rel in ("README.md", "docs/MANUAL.md", "web/manual.html", "web/js/manual.js"):
+    # Enforce exact 14-tool weak-mode count across docs & CLI help (prevent Weak (13) / 13 工具 drift)
+    for rel, bad_pats in [
+        ("docs/ARCHITECTURE.md", (r"Weak\s*\(\s*13\s*\)",)),
+        ("docs/CONTRIBUTING.md", (r"\b13-tool\b",)),
+        ("docs/MANUAL.md", (r"13\s*工具", r"13-tool")),
+        ("web/manual.html", (r"13\s*工具", r"13-TOOL", r"13\s*个核心工具")),
+        ("src/main.rs", (r"\b13-tool\b",)),
+    ]:
+        t = (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+        for pat in bad_pats:
+            if re.search(pat, t):
+                errors.append(f"{rel} contains stale weak-mode tool count matching `{pat}` (expected 14)")
+
+    # Enforce zero stale hype/marketing terms in docs & README
+    for clean_rel in ("README.md", "docs/MANUAL.md", "docs/ARCHITECTURE.md", "web/manual.html", "web/js/manual.js"):
         ctxt = (ROOT / clean_rel).read_text(encoding="utf-8", errors="ignore")
-        for bad_word in ("旗舰", "电影级", "无限尺寸", "drmfree", "Source-Available"):
+        for bad_word in ("旗舰", "电影级", "无限尺寸", "drmfree", "Source-Available", "S-tier", "forensic", "Creator Edition"):
             if bad_word in ctxt:
                 errors.append(f"{clean_rel} contains banned hype/stale term `{bad_word}`")
+
+    # Enforce zero raw OS emojis in Ouranix Studio & Manual web UI (use bespoke SVG icons instead)
+    ui_emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2328\u23F3\u2600-\u26FF\u2702\u2705\u270F\u2728\u2744\u274C\u2753\u27A1]")
+    for ui_rel in ("web/index.html", "web/js/studio.js", "web/js/client_jar_modal.js", "web/manual.html", "web/js/manual.js"):
+        utxt = (ROOT / ui_rel).read_text(encoding="utf-8", errors="ignore")
+        found_em = sorted(set(ui_emoji_re.findall(utxt)))
+        if found_em:
+            errors.append(f"{ui_rel} contains raw OS emoji(s) {found_em[:6]}; use bespoke SVG icons in #ouranixIconSprite")
 
 
 def check_zero_mojang_assets(errors: list[str]) -> None:
@@ -244,10 +265,10 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
         if re.search(r'["\']atlas\.png["\']', txt):
             errors.append(f"{rel} still references bundled 'atlas.png'; releases must not redistribute Mojang textures")
 
-    for req_doc in ("THIRD_PARTY_NOTICES.md", "PROVENANCE.md"):
+    for req_doc in ("THIRD_PARTY_NOTICES.md", "docs/PROVENANCE.md", "docs/SECURITY.md", "docs/CONTRIBUTING.md"):
         p = ROOT / req_doc
         if not p.is_file():
-            errors.append(f"Missing required compliance document: {req_doc}")
+            errors.append(f"Missing required compliance/dev document: {req_doc}")
     notices_p = ROOT / "THIRD_PARTY_NOTICES.md"
     if notices_p.is_file():
         ntxt = notices_p.read_text(encoding="utf-8", errors="ignore")

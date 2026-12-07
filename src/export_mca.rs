@@ -352,6 +352,8 @@ fn write_custom_be_fields(
                 if be_id == "minecraft:chiseled_bookshelf" {
                     let last = cd.items.last().map(|i| i.slot as i32).unwrap_or(-1);
                     b.int("last_interacted_slot", last);
+                } else if be_id == "minecraft:shelf" && cd.align_items_to_bottom {
+                    b.byte("align_items_to_bottom", 1);
                 }
             }
             "minecraft:beacon" => {
@@ -585,10 +587,168 @@ fn write_display_entity_fields(
     }
 }
 
+fn vanilla_entity_mc_id(kind: &str) -> &'static str {
+    match kind {
+        "glow_item_frame" => "minecraft:glow_item_frame",
+        "painting" => "minecraft:painting",
+        "armor_stand" => "minecraft:armor_stand",
+        _ => "minecraft:item_frame",
+    }
+}
+
+/// Write version-accurate MC 1.20.1 / 1.21.1 / 1.21.11 / 26.3 Vanilla decorative entity NBT fields
+/// (`item_frame`, `glow_item_frame`, `painting`, `armor_stand`).
+fn write_vanilla_entity_fields(
+    b: &mut NbtBuf,
+    ve: &crate::world::VanillaEntity,
+    pos_out: [f64; 3],
+    bp_offset: [i32; 3],
+    include_id_and_pos: bool,
+    ver: McVersion,
+) {
+    let mc_id = vanilla_entity_mc_id(&ve.kind);
+    if include_id_and_pos {
+        b.string("id", mc_id);
+        b.start_list("Pos", 6, 3);
+        b.write_f64_raw(pos_out[0]);
+        b.write_f64_raw(pos_out[1]);
+        b.write_f64_raw(pos_out[2]);
+    }
+    b.start_list("Motion", 6, 3);
+    b.write_f64_raw(0.0);
+    b.write_f64_raw(0.0);
+    b.write_f64_raw(0.0);
+    b.start_list("Rotation", 5, 2);
+    b.write_f32_raw(ve.rotation[0]);
+    b.write_f32_raw(ve.rotation[1]);
+
+    let uuid = deterministic_entity_uuid(&ve.id, ve.pos);
+    b.int_array("UUID", &uuid);
+    b.byte("Invulnerable", 1);
+    if !ve.tag.is_empty() {
+        b.start_list("Tags", 8, 1);
+        b.write_str_raw(&ve.tag);
+    }
+
+    let write_item_stack = |buf: &mut NbtBuf, raw_id: &str, map_id: Option<i32>| {
+        let iid = if raw_id.contains(':') {
+            raw_id.to_string()
+        } else {
+            format!("minecraft:{}", raw_id.trim())
+        };
+        buf.string("id", &iid);
+        if ver.uses_legacy_item_count() {
+            buf.byte("Count", 1);
+            if let Some(mid) = map_id {
+                buf.start_compound("tag");
+                buf.int("map", mid);
+                buf.end_compound();
+            }
+        } else {
+            buf.int("count", 1);
+            if let Some(mid) = map_id {
+                buf.start_compound("components");
+                buf.int("minecraft:map_id", mid);
+                buf.end_compound();
+            }
+        }
+    };
+
+    let write_block_pos = |buf: &mut NbtBuf| {
+        let bp = ve
+            .block_pos
+            .map(|p| [p[0] - bp_offset[0], p[1] - bp_offset[1], p[2] - bp_offset[2]])
+            .unwrap_or([
+                pos_out[0].floor() as i32,
+                pos_out[1].floor() as i32,
+                pos_out[2].floor() as i32,
+            ]);
+        if ver.uses_json_text_components() {
+            buf.int("TileX", bp[0]);
+            buf.int("TileY", bp[1]);
+            buf.int("TileZ", bp[2]);
+        } else {
+            buf.int_array("block_pos", &bp);
+        }
+    };
+
+    match ve.kind.as_str() {
+        "item_frame" | "glow_item_frame" => {
+            write_block_pos(b);
+            b.byte("Facing", ve.facing.min(5) as i8);
+            b.byte("Invisible", if ve.invisible { 1 } else { 0 });
+            b.byte("Fixed", if ve.fixed { 1 } else { 0 });
+            b.byte("ItemRotation", (ve.item_rotation & 7) as i8);
+            b.float("ItemDropChance", 1.0);
+            if let Some(ref iid) = ve.item_id
+                && !iid.trim().is_empty()
+            {
+                b.start_compound("Item");
+                write_item_stack(b, iid, ve.map_id);
+                b.end_compound();
+            }
+        }
+        "painting" => {
+            write_block_pos(b);
+            b.byte("facing", (ve.facing & 3) as i8);
+            let raw_var = ve.variant.as_deref().unwrap_or("minecraft:kebab").trim();
+            let norm_var = if raw_var.is_empty() {
+                "minecraft:kebab".to_string()
+            } else if raw_var.contains(':') {
+                raw_var.to_string()
+            } else {
+                format!("minecraft:{}", raw_var)
+            };
+            b.string("variant", &norm_var);
+        }
+        "armor_stand" => {
+            b.byte("Invisible", if ve.invisible { 1 } else { 0 });
+            b.byte("Small", if ve.small { 1 } else { 0 });
+            b.byte("ShowArms", if ve.show_arms { 1 } else { 0 });
+            b.byte("NoBasePlate", if ve.no_base_plate { 1 } else { 0 });
+            b.byte("NoGravity", 1);
+            if !ve.equipment.is_empty() {
+                if ver.uses_json_text_components() {
+                    b.start_list("ArmorItems", 10, 4);
+                    for slot_k in ["feet", "legs", "chest", "head"] {
+                        if let Some(iid) = ve.equipment.get(slot_k)
+                            && !iid.trim().is_empty()
+                        {
+                            write_item_stack(b, iid, None);
+                        }
+                        b.end_compound();
+                    }
+                    b.start_list("HandItems", 10, 2);
+                    for slot_k in ["mainhand", "offhand"] {
+                        if let Some(iid) = ve.equipment.get(slot_k)
+                            && !iid.trim().is_empty()
+                        {
+                            write_item_stack(b, iid, None);
+                        }
+                        b.end_compound();
+                    }
+                } else {
+                    b.start_compound("equipment");
+                    for (slot_k, iid) in &ve.equipment {
+                        if !iid.trim().is_empty() {
+                            b.start_compound(slot_k);
+                            write_item_stack(b, iid, None);
+                            b.end_compound();
+                        }
+                    }
+                    b.end_compound();
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 fn encode_entity_chunk_nbt(
     cx: i32,
     cz: i32,
-    entities: &[&crate::world::DisplayEntity],
+    display_entities: &[&crate::world::DisplayEntity],
+    vanilla_entities: &[&crate::world::VanillaEntity],
     ver: McVersion,
     palette: &crate::palette::Palette,
 ) -> Vec<u8> {
@@ -596,9 +756,13 @@ fn encode_entity_chunk_nbt(
     b.start_compound("");
     b.int("DataVersion", ver.data_version());
     b.int_array("Position", &[cx, cz]);
-    b.start_list("Entities", 10, entities.len() as i32);
-    for de in entities {
+    b.start_list("Entities", 10, (display_entities.len() + vanilla_entities.len()) as i32);
+    for de in display_entities {
         write_display_entity_fields(&mut b, de, de.pos, true, ver, palette);
+        b.end_compound();
+    }
+    for ve in vanilla_entities {
+        write_vanilla_entity_fields(&mut b, ve, ve.pos, [0, 0, 0], true, ver);
         b.end_compound();
     }
     b.end_compound();
@@ -1214,6 +1378,7 @@ pub struct ExportResult {
     pub chunks_written: usize,
     pub regions_written: usize,
     pub display_entities_written: usize,
+    pub vanilla_entities_written: usize,
     pub min_y: i32,
     pub max_y: i32,
     pub world_height: i32,
@@ -1309,10 +1474,12 @@ pub fn export_world_mc12111(
         write_anvil_region_file(&mca_path, encoded)
     })?;
 
-    // Write Display Entities into `<world_dir>/entities/r.<rx>.<rz>.mca` if present (1.20.1 / 1.21.1 / 1.21.11)!
+    // Write Display Entities & Vanilla Decorative Entities into `<world_dir>/entities/r.<rx>.<rz>.mca`!
     let display_entities_written = world.display_entities.len();
-    if !world.display_entities.is_empty() {
-        type RegionEntityMap<'a> = BTreeMap<(i32, i32), BTreeMap<(i32, i32), Vec<&'a crate::world::DisplayEntity>>>;
+    let vanilla_entities_written = world.vanilla_entities.len();
+    if !world.display_entities.is_empty() || !world.vanilla_entities.is_empty() {
+        type ChunkEntities<'a> = (Vec<&'a crate::world::DisplayEntity>, Vec<&'a crate::world::VanillaEntity>);
+        type RegionEntityMap<'a> = BTreeMap<(i32, i32), BTreeMap<(i32, i32), ChunkEntities<'a>>>;
         fs::create_dir_all(&ent_dir)?;
         let mut ent_by_region: RegionEntityMap<'_> = BTreeMap::new();
         for de in &world.display_entities {
@@ -1325,13 +1492,27 @@ pub fn export_world_mc12111(
                 .or_default()
                 .entry((cx, cz))
                 .or_default()
+                .0
                 .push(de);
+        }
+        for ve in &world.vanilla_entities {
+            let cx = (ve.pos[0].floor() as i32).div_euclid(16);
+            let cz = (ve.pos[2].floor() as i32).div_euclid(16);
+            let rx = cx.div_euclid(32);
+            let rz = cz.div_euclid(32);
+            ent_by_region
+                .entry((rx, rz))
+                .or_default()
+                .entry((cx, cz))
+                .or_default()
+                .1
+                .push(ve);
         }
         for ((rx, rz), chunk_map) in ent_by_region {
             let encoded: Vec<((i32, i32), Vec<u8>)> = chunk_map
                 .into_iter()
-                .map(|((cx, cz), list)| {
-                    let raw_nbt = encode_entity_chunk_nbt(cx, cz, &list, ver, &world.palette);
+                .map(|((cx, cz), (de_list, ve_list))| {
+                    let raw_nbt = encode_entity_chunk_nbt(cx, cz, &de_list, &ve_list, ver, &world.palette);
                     let mut enc = ZlibEncoder::new(Vec::with_capacity(raw_nbt.len() / 2), Compression::fast());
                     enc.write_all(&raw_nbt).unwrap();
                     ((cx, cz), enc.finish().unwrap())
@@ -1359,6 +1540,7 @@ pub fn export_world_mc12111(
         chunks_written,
         regions_written,
         display_entities_written,
+        vanilla_entities_written,
         min_y,
         max_y,
         world_height: world_h,
@@ -1380,6 +1562,7 @@ pub struct PatchWorldResult {
     pub chunks_preserved_in_touched_regions: usize,
     pub regions_patched: usize,
     pub display_entities_written: usize,
+    pub vanilla_entities_written: usize,
     pub entity_regions_patched: usize,
     pub min_y: i32,
     pub max_y: i32,
@@ -1510,11 +1693,13 @@ pub fn patch_world_mc_inplace(
         write_anvil_region_raw_slots(&mca_path, &slots)?;
     }
 
-    // Patch Display Entities into `<target_world_dir>/entities/r.<rx>.<rz>.mca` preserving all untouched entity chunks!
+    // Patch Display Entities & Vanilla Decorative Entities into `<target_world_dir>/entities/r.<rx>.<rz>.mca` preserving all untouched entity chunks!
     let display_entities_written = world.display_entities.len();
+    let vanilla_entities_written = world.vanilla_entities.len();
     let mut entity_regions_patched = 0usize;
-    if !world.display_entities.is_empty() {
-        type RegionEntityMap<'a> = BTreeMap<(i32, i32), BTreeMap<(i32, i32), Vec<&'a crate::world::DisplayEntity>>>;
+    if !world.display_entities.is_empty() || !world.vanilla_entities.is_empty() {
+        type ChunkEntities<'a> = (Vec<&'a crate::world::DisplayEntity>, Vec<&'a crate::world::VanillaEntity>);
+        type RegionEntityMap<'a> = BTreeMap<(i32, i32), BTreeMap<(i32, i32), ChunkEntities<'a>>>;
         fs::create_dir_all(&ent_dir)?;
         let mut ent_by_region: RegionEntityMap<'_> = BTreeMap::new();
         for de in &world.display_entities {
@@ -1527,7 +1712,21 @@ pub fn patch_world_mc_inplace(
                 .or_default()
                 .entry((cx, cz))
                 .or_default()
+                .0
                 .push(de);
+        }
+        for ve in &world.vanilla_entities {
+            let cx = (ve.pos[0].floor() as i32).div_euclid(16);
+            let cz = (ve.pos[2].floor() as i32).div_euclid(16);
+            let rx = cx.div_euclid(32);
+            let rz = cz.div_euclid(32);
+            ent_by_region
+                .entry((rx, rz))
+                .or_default()
+                .entry((cx, cz))
+                .or_default()
+                .1
+                .push(ve);
         }
         entity_regions_patched = ent_by_region.len();
         for ((rx, rz), chunk_map) in ent_by_region {
@@ -1539,8 +1738,8 @@ pub fn patch_world_mc_inplace(
                     fs::copy(&ent_mca, bdir.join("entities").join(&fname))?;
                 }
             let mut slots = read_anvil_region_raw_slots(&ent_mca);
-            for ((cx, cz), list) in chunk_map {
-                let raw_nbt = encode_entity_chunk_nbt(cx, cz, &list, ver, &world.palette);
+            for ((cx, cz), (de_list, ve_list)) in chunk_map {
+                let raw_nbt = encode_entity_chunk_nbt(cx, cz, &de_list, &ve_list, ver, &world.palette);
                 let mut enc = ZlibEncoder::new(Vec::with_capacity(raw_nbt.len() / 2), Compression::fast());
                 enc.write_all(&raw_nbt).unwrap();
                 let comp = enc.finish().unwrap();
@@ -1563,6 +1762,7 @@ pub fn patch_world_mc_inplace(
         chunks_preserved_in_touched_regions: chunks_preserved_total,
         regions_patched,
         display_entities_written,
+        vanilla_entities_written,
         entity_regions_patched,
         min_y,
         max_y,
@@ -1589,6 +1789,7 @@ pub struct SchemExportResult {
     pub non_air_blocks: usize,
     pub block_entities: usize,
     pub display_entities: usize,
+    pub vanilla_entities: usize,
     pub elapsed_sec: f64,
 }
 
@@ -1699,7 +1900,7 @@ pub fn export_schem_v3(
     }
     b.end_compound(); // Blocks
 
-    // Sponge v3 Entities (MC 1.20.1 / 1.21.1 / 1.21.11 Display Entities within bounds!)
+    // Sponge v3 Entities (Display Entities + Vanilla Decorative Entities within bounds!)
     let in_bounds_de: Vec<&crate::world::DisplayEntity> = world
         .display_entities
         .iter()
@@ -1712,8 +1913,20 @@ pub fn export_schem_v3(
                 && de.pos[2] <= z1 as f64 + 1.5
         })
         .collect();
-    if !in_bounds_de.is_empty() {
-        b.start_list("Entities", 10, in_bounds_de.len() as i32);
+    let in_bounds_ve: Vec<&crate::world::VanillaEntity> = world
+        .vanilla_entities
+        .iter()
+        .filter(|ve| {
+            ve.pos[0] >= x0 as f64 - 0.5
+                && ve.pos[0] <= x1 as f64 + 1.5
+                && ve.pos[1] >= y0 as f64 - 0.5
+                && ve.pos[1] <= y1 as f64 + 1.5
+                && ve.pos[2] >= z0 as f64 - 0.5
+                && ve.pos[2] <= z1 as f64 + 1.5
+        })
+        .collect();
+    if !in_bounds_de.is_empty() || !in_bounds_ve.is_empty() {
+        b.start_list("Entities", 10, (in_bounds_de.len() + in_bounds_ve.len()) as i32);
         for de in &in_bounds_de {
             let rel = [de.pos[0] - x0 as f64, de.pos[1] - y0 as f64, de.pos[2] - z0 as f64];
             b.string("Id", display_entity_mc_id(&de.kind));
@@ -1723,6 +1936,18 @@ pub fn export_schem_v3(
             b.write_f64_raw(rel[2]);
             b.start_compound("Data");
             write_display_entity_fields(&mut b, de, rel, false, ver, &world.palette);
+            b.end_compound();
+            b.end_compound();
+        }
+        for ve in &in_bounds_ve {
+            let rel = [ve.pos[0] - x0 as f64, ve.pos[1] - y0 as f64, ve.pos[2] - z0 as f64];
+            b.string("Id", vanilla_entity_mc_id(&ve.kind));
+            b.start_list("Pos", 6, 3);
+            b.write_f64_raw(rel[0]);
+            b.write_f64_raw(rel[1]);
+            b.write_f64_raw(rel[2]);
+            b.start_compound("Data");
+            write_vanilla_entity_fields(&mut b, ve, rel, [x0, y0, z0], false, ver);
             b.end_compound();
             b.end_compound();
         }
@@ -1753,6 +1978,7 @@ pub fn export_schem_v3(
         non_air_blocks,
         block_entities: block_entities.len(),
         display_entities: in_bounds_de.len(),
+        vanilla_entities: in_bounds_ve.len(),
         elapsed_sec: (t0.elapsed().as_secs_f64() * 100.0).round() / 100.0,
     })
 }
@@ -1785,6 +2011,25 @@ fn resolve_export_bounds(world: &World, bounds_opt: Option<[i32; 6]>) -> Result<
                 let dx1 = de.pos[0].ceil() as i32;
                 let dy1 = de.pos[1].ceil() as i32;
                 let dz1 = de.pos[2].ceil() as i32;
+                b = Some(match b {
+                    Some([x0, y0, z0, x1, y1, z1]) => [
+                        x0.min(dx0),
+                        y0.min(dy0),
+                        z0.min(dz0),
+                        x1.max(dx1),
+                        y1.max(dy1),
+                        z1.max(dz1),
+                    ],
+                    None => [dx0, dy0, dz0, dx1, dy1, dz1],
+                });
+            }
+            for ve in &world.vanilla_entities {
+                let dx0 = ve.pos[0].floor() as i32;
+                let dy0 = ve.pos[1].floor() as i32;
+                let dz0 = ve.pos[2].floor() as i32;
+                let dx1 = ve.pos[0].ceil() as i32;
+                let dy1 = ve.pos[1].ceil() as i32;
+                let dz1 = ve.pos[2].ceil() as i32;
                 b = Some(match b {
                     Some([x0, y0, z0, x1, y1, z1]) => [
                         x0.min(dx0),
@@ -1960,10 +2205,27 @@ pub fn export_litematic_with_version(
                 && de.pos[2] <= z1 as f64 + 1.5
         })
         .collect();
-    b.start_list("Entities", 10, in_bounds_de.len() as i32);
+    let in_bounds_ve: Vec<&crate::world::VanillaEntity> = world
+        .vanilla_entities
+        .iter()
+        .filter(|ve| {
+            ve.pos[0] >= x0 as f64 - 0.5
+                && ve.pos[0] <= x1 as f64 + 1.5
+                && ve.pos[1] >= y0 as f64 - 0.5
+                && ve.pos[1] <= y1 as f64 + 1.5
+                && ve.pos[2] >= z0 as f64 - 0.5
+                && ve.pos[2] <= z1 as f64 + 1.5
+        })
+        .collect();
+    b.start_list("Entities", 10, (in_bounds_de.len() + in_bounds_ve.len()) as i32);
     for de in &in_bounds_de {
         let rel = [de.pos[0] - x0 as f64, de.pos[1] - y0 as f64, de.pos[2] - z0 as f64];
         write_display_entity_fields(&mut b, de, rel, true, ver, &world.palette);
+        b.end_compound();
+    }
+    for ve in &in_bounds_ve {
+        let rel = [ve.pos[0] - x0 as f64, ve.pos[1] - y0 as f64, ve.pos[2] - z0 as f64];
+        write_vanilla_entity_fields(&mut b, ve, rel, [x0, y0, z0], true, ver);
         b.end_compound();
     }
     b.start_list("PendingBlockTicks", 10, 0);
@@ -2003,6 +2265,7 @@ pub fn export_litematic_with_version(
         non_air_blocks,
         block_entities: block_entities.len(),
         display_entities: in_bounds_de.len(),
+        vanilla_entities: in_bounds_ve.len(),
         elapsed_sec: (t0.elapsed().as_secs_f64() * 100.0).round() / 100.0,
     })
 }
@@ -2310,6 +2573,7 @@ pub fn export_legacy_schematic(
         non_air_blocks,
         block_entities: 0,
         display_entities: 0,
+        vanilla_entities: 0,
         elapsed_sec: (t0.elapsed().as_secs_f64() * 100.0).round() / 100.0,
     })
 }
@@ -2550,6 +2814,7 @@ mod tests {
             items: Vec::new(),
             custom_name: None,
             skull: None,
+            align_items_to_bottom: false,
         });
 
         // 1. MC 26.3 Anvil export writes dimensions/minecraft/overworld/region + data/minecraft/{game_rules,world_gen_settings}.dat

@@ -459,9 +459,319 @@
     .ore-main { padding: 12px 12px 40px; }
     .grid-2, .grid-3, .grid-4, .cmp-box { grid-template-columns: 1fr; }
   }
+  .ui-ico { width: 15px; height: 15px; display: inline-block; flex-shrink: 0; vertical-align: -2.5px; margin-right: 4px; fill: none; stroke: currentColor; }
+  .ore-h1 .ui-ico { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; }
 </style>
 </head>
 <body>
+<svg id="ouranixIconSprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;">
+  <defs>
+    <!-- Viewport & Navigation -->
+    <symbol id="ico-orbit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3.2"/>
+      <ellipse cx="12" cy="12" rx="9.5" ry="4.4" transform="rotate(-24 12 12)"/>
+      <ellipse cx="12" cy="12" rx="9.5" ry="4.4" transform="rotate(24 12 12)" stroke-opacity="0.55"/>
+    </symbol>
+    <symbol id="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>
+    </symbol>
+    <symbol id="ico-sunset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 17h18M6.5 17a5.5 5.5 0 0 1 11 0"/>
+      <path d="M12 6.5v2.5M6.2 9.8l1.6 1.6M17.8 9.8l-1.6 1.6M5 20h14" stroke-opacity="0.7"/>
+    </symbol>
+    <symbol id="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>
+    </symbol>
+    <symbol id="ico-shadow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M12 3.5v17"/>
+      <path d="M12 7l5.5-1.5M12 11l7.5-1.5M12 15l7-1.5M12 19l4.5-1" stroke-opacity="0.6"/>
+    </symbol>
+    <symbol id="ico-vanilla" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3L20 7.5v9L12 21l-8-4.5v-9L12 3z"/>
+      <path d="M12 12l8-4.5M12 12L4 7.5M12 12v9" stroke-opacity="0.6"/>
+    </symbol>
+    <symbol id="ico-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 6.5C3 5.7 3.7 5 4.5 5H9c1.7 0 3 1.1 3 2.5V19c0-1-1.2-1.8-2.8-1.8H4.5c-.8 0-1.5-.7-1.5-1.5V6.5z"/>
+      <path d="M21 6.5c0-.8-.7-1.5-1.5-1.5H15c-1.7 0-3 1.1-3 2.5V19c0-1 1.2-1.8 2.8-1.8h4.7c.8 0 1.5-.7 1.5-1.5V6.5z"/>
+    </symbol>
+    <symbol id="ico-clapper" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="6" width="18" height="14" rx="2.5"/>
+      <path d="M3 10.5h18"/>
+      <path d="M7.5 6l2 4.5M13.5 6l2 4.5" stroke-opacity="0.7"/>
+      <circle cx="12" cy="15.2" r="2.1"/>
+    </symbol>
+    <symbol id="ico-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>
+      <path d="M8 4v5h7V4M8 20v-6h8v6"/>
+    </symbol>
+    <symbol id="ico-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 4v11m0 0l-4-4m4 4l4-4"/>
+      <path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/>
+    </symbol>
+    <symbol id="ico-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 15V4m0 0l-4 4m4-4l4 4"/>
+      <path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/>
+    </symbol>
+    <!-- Studio Left Tool Rail (16 Distinct CAD Silhouettes) -->
+    <symbol id="ico-brush" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18.5 3.5a2.1 2.1 0 0 1 3 3L11 17l-4 1 1-4L18.5 3.5z"/>
+      <path d="M5.5 18.5c-1.4.4-2.3 1.4-2.5 2.5 2 .2 4-.4 5-1.8"/>
+    </symbol>
+    <symbol id="ico-arch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 9.5L12 4l9 5.5H3z"/>
+      <path d="M5.5 9.5v8.5M10 9.5v8.5M14 9.5v8.5M18.5 9.5v8.5"/>
+      <path d="M3 18h18M2.5 20.5h19"/>
+    </symbol>
+    <symbol id="ico-display" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8V5a1 1 0 0 1 1-1h3M20 8V5a1 1 0 0 0-1-1h-3M4 16v3a1 1 0 0 0 1 1h3M20 16v3a1 1 0 0 1-1 1h-3" stroke-opacity="0.6"/>
+      <path d="M12 7.2L16.5 9.8v4.8L12 17.2l-4.5-2.6V9.8L12 7.2z"/>
+      <path d="M12 12.2l4.5-2.4M12 12.2L7.5 9.8M12 12.2v5" stroke-opacity="0.6"/>
+    </symbol>
+    <symbol id="ico-variants" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="7" height="15" rx="1.5"/>
+      <rect x="14" y="4.5" width="7" height="15" rx="1.5" stroke-opacity="0.65"/>
+      <path d="M12 2.5v19"/>
+    </symbol>
+    <symbol id="ico-perturb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="4" width="16" height="16" rx="3"/>
+      <circle cx="8.5" cy="8.5" r="1.1" fill="currentColor"/>
+      <circle cx="12" cy="12" r="1.1" fill="currentColor"/>
+      <circle cx="15.5" cy="15.5" r="1.1" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-audit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3L4.5 6.2v5.6c0 4.6 3.2 8.2 7.5 9.4 4.3-1.2 7.5-4.8 7.5-9.4V6.2L12 3z"/>
+      <path d="M8.5 12.2l2.3 2.3 4.8-4.8"/>
+    </symbol>
+    <symbol id="ico-ruler" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M16.2 3.8l4 4L7.8 20.2l-4-4L16.2 3.8z"/>
+      <path d="M13.5 6.5l2 2M10.5 9.5l2 2M7.5 12.5l2 2" stroke-opacity="0.7"/>
+    </symbol>
+    <symbol id="ico-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 20.5s6-5.4 6-10.3a6 6 0 1 0-12 0c0 4.9 6 10.3 6 10.3z"/>
+      <circle cx="12" cy="10.2" r="2.2"/>
+    </symbol>
+    <symbol id="ico-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12h14" stroke-dasharray="2.5 2"/>
+      <path d="M7 5h10l2 4.5H5L7 5z"/>
+      <path d="M5 14.5h14L17 19H7l-2-4.5z" stroke-opacity="0.55"/>
+    </symbol>
+    <symbol id="ico-plan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 6.2L9 4l6 2.2L20.5 4v13.8L15 20l-6-2.2L3.5 20V6.2z"/>
+      <path d="M9 4v13.8M15 6.2V20" stroke-opacity="0.6"/>
+    </symbol>
+    <symbol id="ico-rp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="11" height="11" rx="2"/>
+      <path d="M9.5 14.5v4a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-4"/>
+      <path d="M3.5 9h11M9 3.5v11" stroke-opacity="0.5"/>
+    </symbol>
+    <symbol id="ico-mapart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2"/>
+      <path d="M4.5 16.5l4.2-4.5 3.3 3.2 3.2-4 4.3 5.3"/>
+      <circle cx="8.8" cy="8.8" r="1.3"/>
+    </symbol>
+    <symbol id="ico-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z"/>
+      <path d="M3.5 7.5L12 12l8.5-4.5M12 12v9" stroke-opacity="0.6"/>
+      <path d="M7.8 5.2L16.2 9.7" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-mods" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 4h6v3a2 2 0 1 0 4 0V9h1v6h-3a2 2 0 1 0 0 4h-2v1H9v-3a2 2 0 1 0 0-4H4V9h3a2 2 0 1 0 2-2V4z"/>
+    </symbol>
+    <symbol id="ico-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5v10m0 0l-3.8-3.8M12 13.5l3.8-3.8"/>
+      <path d="M4 13.5v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>
+    </symbol>
+    <symbol id="ico-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.8"/>
+      <polygon points="15.8 8.2 13.4 13.4 8.2 15.8 10.6 10.6 15.8 8.2"/>
+    </symbol>
+    <!-- Sculpt / Geometry / Action Icons -->
+    <symbol id="ico-cube" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4.5" y="4.5" width="15" height="15" rx="2"/>
+      <path d="M4.5 10h15M12 10v9.5" stroke-opacity="0.55"/>
+    </symbol>
+    <symbol id="ico-pickaxe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14.5 5.5c2.2 1.2 4 3 5.2 5.2M13 7L4.5 15.5l4 4L17 11"/>
+      <path d="M9.5 4.2A12 12 0 0 1 19.8 14.5"/>
+    </symbol>
+    <symbol id="ico-sphere" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <ellipse cx="12" cy="12" rx="8.5" ry="3.4" stroke-opacity="0.6"/>
+      <ellipse cx="12" cy="12" rx="3.4" ry="8.5" stroke-opacity="0.6"/>
+    </symbol>
+    <symbol id="ico-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="4" width="16" height="16" rx="1.5" stroke-dasharray="3.5 2.5"/>
+      <circle cx="4" cy="4" r="1.2" fill="currentColor"/>
+      <circle cx="20" cy="20" r="1.2" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-smooth" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 16c3.5-8 6.5-8 9 0s5.5 8 9 0"/>
+    </symbol>
+    <symbol id="ico-melt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5c3.5 4.8 6 8.2 6 11a6 6 0 1 1-12 0c0-2.8 2.5-6.2 6-11z"/>
+    </symbol>
+    <symbol id="ico-replace" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 7h11m0 0l-3-3m3 3l-3 3"/>
+      <path d="M17 17H6m0 0l3-3m-3 3l3 3"/>
+    </symbol>
+    <symbol id="ico-paint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M12 3.5a8.5 8.5 0 0 1 0 17" stroke-opacity="0.45"/>
+      <circle cx="9" cy="10" r="1.1" fill="currentColor"/>
+      <circle cx="12" cy="8" r="1.1" fill="currentColor"/>
+      <circle cx="15" cy="10" r="1.1" fill="currentColor"/>
+      <circle cx="14.5" cy="14" r="1.5"/>
+    </symbol>
+    <symbol id="ico-leaf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19.5 4.5C12 4.5 5.5 9.5 5.5 17.5c0 .7.1 1.3.2 2 8 0 13.8-6 13.8-15z"/>
+      <path d="M5.5 19.5L14 11" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-eyedropper" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M15.5 4.5l4 4-2 2-1.2-1.2-7.8 7.8-3.5 1 1-3.5 7.8-7.8-1.2-1.2 2.9-1.1z"/>
+    </symbol>
+    <symbol id="ico-wrench" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14.7 6.3a4.5 4.5 0 0 0-5.8 5.8L4 17l3 3 4.9-4.9a4.5 4.5 0 0 0 5.8-5.8l-2.6 2.6-2.2-2.2 2.6-2.6z"/>
+    </symbol>
+    <symbol id="ico-loft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 18C6 7 18 17 20 6"/>
+      <circle cx="4" cy="18" r="1.8"/>
+      <circle cx="12" cy="12" r="1.8"/>
+      <circle cx="20" cy="6" r="1.8"/>
+    </symbol>
+    <symbol id="ico-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-11.2z"/>
+    </symbol>
+    <symbol id="ico-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 11a8 8 0 0 0-14.5-4.6L4 8m0-4v4h4"/>
+      <path d="M4 13a8 8 0 0 0 14.5 4.6L20 16m0 4v-4h-4"/>
+    </symbol>
+    <symbol id="ico-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.8L2.8 19.5h18.4L12 3.8z"/>
+      <path d="M12 9.8v4.2"/>
+      <circle cx="12" cy="16.8" r="0.8" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12.5l4.5 4.5L19 7.5"/>
+    </symbol>
+    <symbol id="ico-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 7h16M9.5 4h5M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>
+    </symbol>
+    <symbol id="ico-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2"/>
+      <path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>
+    </symbol>
+    <symbol id="ico-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/>
+      <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>
+    </symbol>
+    <symbol id="ico-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3z"/>
+      <path d="M18.5 16.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" stroke-opacity="0.7"/>
+    </symbol>
+    <symbol id="ico-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 4L3 8.5 12 13l9-4.5L12 4z"/>
+      <path d="M3 12.5L12 17l9-4.5M3 16.5L12 21l9-4.5" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M3.5 12h17M12 3.5c2.6 2.5 3.8 5.5 3.8 8.5s-1.2 6-3.8 8.5c-2.6-2.5-3.8-5.5-3.8-8.5s1.2-6 3.8-8.5z" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13 3L5.5 13h6l-1 8L18.5 11h-6L13 3z"/>
+    </symbol>
+    <symbol id="ico-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11"/>
+      <circle cx="5" cy="6.5" r="0.9" fill="currentColor"/>
+      <circle cx="5" cy="12" r="0.9" fill="currentColor"/>
+      <circle cx="5" cy="17.5" r="0.9" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2"/>
+      <path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>
+    </symbol>
+    <symbol id="ico-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8a2 2 0 0 1 2-2h2.2l1.5-2h4.6l1.5 2H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8z"/>
+      <circle cx="12" cy="13" r="3.2"/>
+    </symbol>
+    <symbol id="ico-terrain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 19L9.5 7.5 14 14l2.8-3.8L21 19H3z"/>
+    </symbol>
+    <symbol id="ico-roof" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 12.5c3.5-1 6.5-3.5 9.5-7 3 3.5 6 6 9.5 7"/>
+      <path d="M5.5 12.5V19h13v-6.5M9.5 19v-4h5v4" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-door" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 20V7a6 6 0 0 1 12 0v13"/>
+      <path d="M4 20h16"/>
+      <circle cx="14.5" cy="13" r="0.9" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-float" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="7.5" y="4" width="9" height="9" rx="1.5"/>
+      <path d="M4 19h16" stroke-dasharray="2.5 2.5" stroke-opacity="0.65"/>
+      <path d="M12 13v4" stroke-opacity="0.5"/>
+    </symbol>
+    <symbol id="ico-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 17.5V6.5l10-2v11"/>
+      <circle cx="6.8" cy="17.5" r="2.2"/>
+      <circle cx="16.8" cy="15.5" r="2.2"/>
+    </symbol>
+    <symbol id="ico-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="7.5"/>
+      <circle cx="12" cy="12" r="2.5"/>
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>
+    </symbol>
+    <symbol id="ico-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 4h11l3 3v13H5V4z"/>
+      <path d="M8.5 10h7M8.5 14h5" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0V8zM12 16.5V21"/>
+    </symbol>
+    <symbol id="ico-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="2"/>
+      <path d="M7.5 10l3 2.5-3 2.5M12.5 15h4"/>
+    </symbol>
+    <symbol id="ico-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.5 9.5H8l4.5-4v13L8 14.5H4.5v-5z"/>
+      <path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.8a7.8 7.8 0 0 1 0 10.4" stroke-opacity="0.7"/>
+    </symbol>
+    <symbol id="ico-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.5 9.5H8l4.5-4v13L8 14.5H4.5v-5z"/>
+      <path d="M16 9.5l5 5M21 9.5l-5 5"/>
+    </symbol>
+    <symbol id="ico-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.8 2.1c-.8.5-1.3 1-1.3 2"/>
+      <circle cx="12" cy="16.8" r="0.8" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3"/>
+    </symbol>
+    <symbol id="ico-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 4v16M5 8h14M7 20h10"/>
+      <path d="M5 8l-2.2 5h4.4L5 8zM19 8l-2.2 5h4.4L19 8z" stroke-opacity="0.7"/>
+    </symbol>
+    <symbol id="ico-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3v-3H4.5A1.5 1.5 0 0 1 3 15.5V7a1.5 1.5 0 0 1 1.5-1.5z"/>
+    </symbol>
+    <symbol id="ico-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="7 5 19 12 7 19 7 5"/>
+    </symbol>
+    <symbol id="ico-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/>
+      <circle cx="12" cy="12" r="2.6"/>
+    </symbol>
+    <symbol id="ico-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.5 9.5L12 15l5.5-5.5"/>
+    </symbol>
+    <symbol id="ico-chevron-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.5 14.5L12 9l5.5 5.5"/>
+    </symbol>
+  </defs>
+</svg>
 
 <!-- ==================== TOP ORE UI BAR ==================== -->
 <header class="ore-topbar">
@@ -482,10 +792,10 @@
     </div>
   </div>
   <div class="ore-top-actions">
-    <button class="ore-btn ore-btn-purple ore-btn-sm" data-click="switchPage" data-click-args="[&quot;weak&quot;]">🚀 弱模型模式</button>
-    <button class="ore-btn ore-btn-green ore-btn-sm" data-click="switchPage" data-click-args="[&quot;prompts&quot;]">📝 提示词必读注意</button>
-    <button class="ore-btn ore-btn-stone ore-btn-sm" data-click="switchPage" data-click-args="[&quot;features&quot;]">🎲 微扰模拟器</button>
-    <button class="ore-btn ore-btn-dark ore-btn-sm" id="btnSoundToggle" data-click="toggleSound">🔇 音效：关</button>
+    <button class="ore-btn ore-btn-purple ore-btn-sm" data-click="switchPage" data-click-args="[&quot;weak&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg> 弱模型模式</button>
+    <button class="ore-btn ore-btn-green ore-btn-sm" data-click="switchPage" data-click-args="[&quot;prompts&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 提示词必读注意</button>
+    <button class="ore-btn ore-btn-stone ore-btn-sm" data-click="switchPage" data-click-args="[&quot;features&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg> 微扰模拟器</button>
+    <button class="ore-btn ore-btn-dark ore-btn-sm" id="btnSoundToggle" data-click="toggleSound"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sound-off"/></svg> 音效：关</button>
   </div>
 </header>
 
@@ -495,29 +805,29 @@
   <aside class="ore-sidebar" role="navigation" aria-label="手册导航">
     <div class="ore-nav-section-lbl">部署与接入</div>
     <button class="ore-nav-btn active" data-page="setup" data-click="switchPage" data-click-args="[&quot;setup&quot;]">
-      <span>⚡</span><span>启动与 MCP 接入</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg></span><span>启动与 MCP 接入</span>
     </button>
     <button class="ore-nav-btn" data-page="weak" data-click="switchPage" data-click-args="[&quot;weak&quot;]">
-      <span>🚀</span><span>弱模型 Pure-TCP</span><span class="ore-nav-badge">TCP</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg></span><span>弱模型 Pure-TCP</span><span class="ore-nav-badge">TCP</span>
     </button>
     <button class="ore-nav-btn" data-page="prompts" data-click="switchPage" data-click-args="[&quot;prompts&quot;]">
-      <span>📝</span><span>提示词与注意事项</span><span class="ore-nav-badge">必读</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg></span><span>提示词与注意事项</span><span class="ore-nav-badge">必读</span>
     </button>
 
     <div class="ore-nav-section-lbl">功能全览</div>
     <button class="ore-nav-btn" data-page="ouranix" data-click="switchPage" data-click-args="[&quot;ouranix&quot;]">
-      <span>🖥️</span><span>Ouranix Studio 3D 工具栏</span><span class="ore-nav-badge">18</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg></span><span>Ouranix Studio 3D 工具栏</span><span class="ore-nav-badge">18</span>
     </button>
     <button class="ore-nav-btn" data-page="features" data-click="switchPage" data-click-args="[&quot;features&quot;]">
-      <span>⚙️</span><span>引擎功能与模拟器</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-settings"/></svg></span><span>引擎功能与模拟器</span>
     </button>
 
     <div class="ore-nav-section-lbl">速查与排错</div>
     <button class="ore-nav-btn" data-page="tools" data-click="switchPage" data-click-args="[&quot;tools&quot;]">
-      <span>📦</span><span>导出格式 & 49 工具</span><span class="ore-nav-badge">49</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg></span><span>导出格式 & 49 工具</span><span class="ore-nav-badge">49</span>
     </button>
     <button class="ore-nav-btn" data-page="faq" data-click="switchPage" data-click-args="[&quot;faq&quot;]">
-      <span>❓</span><span>常见问题与排错</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-help"/></svg></span><span>常见问题与排错</span>
     </button>
   </aside>
 
@@ -527,43 +837,43 @@
     <section class="ore-page active" id="page-setup">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">⚡ 启动引擎与目录说明</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 启动引擎与目录说明</h1>
           <div style="display:flex;gap:6px;">
-            <button class="ore-btn ore-btn-sm ore-btn-active-tab" id="osBtnWin" data-click="setOsTab" data-click-args="[&quot;win&quot;]">🪟 Windows x64</button>
-            <button class="ore-btn ore-btn-sm ore-btn-dark" id="osBtnMac" data-click="setOsTab" data-click-args="[&quot;mac&quot;]">🍎 macOS Universal</button>
+            <button class="ore-btn ore-btn-sm ore-btn-active-tab" id="osBtnWin" data-click="setOsTab" data-click-args="[&quot;win&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> Windows x64</button>
+            <button class="ore-btn ore-btn-sm ore-btn-dark" id="osBtnMac" data-click="setOsTab" data-click-args="[&quot;mac&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> macOS Universal</button>
           </div>
         </div>
         <div class="grid-3" style="margin-bottom:14px;">
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="color:#8CF570;">🏛️ 完整模式 (Full)</strong>
+              <strong style="color:#8CF570;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 完整模式 (Full)</strong>
               <span class="ore-tag ore-tag-green">49 工具</span>
             </div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code><br>面向强推理模型，开放全部 49 工具、Rhai 子体素、18 手法接地与词块微扰。</div>
           </div>
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="color:#C4B5FD;">🚀 弱模型纯 TCP (推荐)</strong>
+              <strong style="color:#C4B5FD;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg> 弱模型纯 TCP (推荐)</strong>
               <span class="ore-tag ore-tag-purple">零 MCP 开销</span>
             </div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>tcp://127.0.0.1:7861</code><br>面向 DeepSeek / Qwen / Flash 等弱模型，经 <code>ouranix_tcp.py</code> 或 <code>ouranix tcp</code> 直连，实时同步视口。</div>
           </div>
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="color:#F8D365;">⚡ 弱模型精简 MCP</strong>
-              <span class="ore-tag ore-tag-gold">13 工具</span>
+              <strong style="color:#F8D365;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 弱模型精简 MCP</strong>
+              <span class="ore-tag ore-tag-gold">14 工具</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp?profile=weak</code><br>适合无 Shell 的 MCP 客户端，Schema 仅 ~9.5 KB（缩减 89%），自带 6 阶段教练与硬门禁。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp?profile=weak</code><br>适合无 Shell 的 MCP 客户端，Schema 仅 ~10.5 KB（缩减 88%），自带 6 阶段教练与硬门禁。</div>
           </div>
         </div>
 
         <div id="osGuideWin">
           <p style="margin:0 0 10px;color:var(--ore-ink-2);">满血版双击 <code>start_ouranix.bat</code>（同时开启 HTTP <code>:7860</code> 与 Pure-TCP <code>:7861</code>）；弱模型专用双击 <code>start_ouranix_weak.bat</code>；或在终端运行：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;.\\ouranix.exe serve --port 7860 --tcp-port 7861&quot;]">📋 复制</button>
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;.\\ouranix.exe serve --port 7860 --tcp-port 7861&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
             <pre># 满血模式（默认仅限本机访问，同时开放 Pure-TCP :7861）：
 .\ouranix.exe serve --port 7860 --tcp-port 7861
-# 弱模型默认模式（/mcp 默认返回 13 工具 Weak，仍可 ?profile=full 覆盖）：
+# 弱模型默认模式（/mcp 默认返回 14 工具 Weak，仍可 ?profile=full 覆盖）：
 .\ouranix.exe serve --port 7860 --tcp-port 7861 --profile weak
 # 允许局域网/非本地远程访问（强烈建议配合 --auth-token）：
 .\ouranix.exe serve --allow-remote --auth-token your_secret_token
@@ -574,7 +884,7 @@
         <div id="osGuideMac" style="display:none;">
           <p style="margin:0 0 10px;color:var(--ore-ink-2);">支持 Apple Silicon (M1–M4) 与 Intel 双架构。满血双击 <code>start_ouranix.command</code>，弱模型双击 <code>start_ouranix_weak.command</code>。首次解压如遇拦截先清隔离标记：</p>
           <div class="ore-code-wrap">
-            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;xattr -cr . &amp;&amp; chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command &amp;&amp; ./start_ouranix.command&quot;]">📋 复制</button>
+            <button class="ore-btn ore-btn-stone ore-btn-sm ore-copy-float" data-click="copyText" data-click-args="[&quot;xattr -cr . &amp;&amp; chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command &amp;&amp; ./start_ouranix.command&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
             <pre>xattr -cr .
 chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
 ./start_ouranix.command
@@ -583,14 +893,14 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
           </div>
         </div>
 
-        <div class="ore-h2" style="margin-top:16px;">📁 文件夹用途（点击切换查看）</div>
+        <div class="ore-h2" style="margin-top:16px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 文件夹用途（点击切换查看）</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;" id="dirPills"></div>
         <div class="ore-well" id="dirDesc" style="font-size:13px;color:var(--ore-ink-2);"></div>
       </div>
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🔌 AI 客户端接入配置生成器（MCP / Pure-TCP）</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plug"/></svg> AI 客户端接入配置生成器（MCP / Pure-TCP）</h1>
           <span class="ore-tag ore-tag-stone">HTTP / SSE / Stdio / Pure-TCP 全兼容</span>
         </div>
         <div class="grid-4" style="margin-bottom:12px;">
@@ -613,7 +923,7 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
             <label style="display:block;font-size:12px;font-weight:800;color:var(--ore-ink-2);margin-bottom:4px;">工具档位（Profile）</label>
             <select class="ore-select" id="mcpProfileSel" data-change="renderMcpConfig">
               <option value="full">Full 满血模式 (49 工具)</option>
-              <option value="weak">Weak 弱模型模式 (13 工具)</option>
+              <option value="weak">Weak 弱模型模式 (14 工具)</option>
             </select>
           </div>
           <div>
@@ -626,7 +936,7 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
           </div>
         </div>
         <div class="ore-code-wrap">
-          <button class="ore-btn ore-btn-green ore-btn-sm ore-copy-float" data-click="copyGeneratedMcp">📋 复制配置</button>
+          <button class="ore-btn ore-btn-green ore-btn-sm ore-copy-float" data-click="copyGeneratedMcp"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制配置</button>
           <pre id="mcpCodeOut"></pre>
         </div>
         <div style="margin-top:8px;font-size:12px;color:var(--ore-ink-muted);">
@@ -636,7 +946,7 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">📚 11 套官方 Skill 选配</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 11 套官方 Skill 选配</h1>
           <div style="display:flex;gap:6px;">
             <button class="ore-btn ore-btn-sm ore-btn-active-tab" id="skAll" data-click="filterSkills" data-click-args="[&quot;all&quot;]">全部 11 套</button>
             <button class="ore-btn ore-btn-sm ore-btn-dark" id="skCore" data-click="filterSkills" data-click-args="[&quot;core&quot;]">核心主控 3</button>
@@ -650,11 +960,11 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
       </div>
     </section>
 
-    <!-- ==================== PAGE 1.5: WEAK MODE (PURE-TCP & 13-TOOL MCP) ==================== -->
+    <!-- ==================== PAGE 1.5: WEAK MODE (PURE-TCP & 14-TOOL MCP) ==================== -->
     <section class="ore-page" id="page-weak">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🚀 弱模型模式（Alive-Silhouette Weak Mode）</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg> 弱模型模式（Alive-Silhouette Weak Mode）</h1>
           <span class="ore-tag ore-tag-purple">零硬编码样本 · 纯 TCP :7861</span>
         </div>
         <div class="ore-alert ore-alert-ok">
@@ -662,7 +972,7 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
         </div>
         <div class="grid-2">
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#C4B5FD;margin-bottom:6px;">⚡ 通道 A：Pure-TCP 代码优先（推荐首选）</div>
+            <div style="font-weight:800;color:#C4B5FD;margin-bottom:6px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 通道 A：Pure-TCP 代码优先（推荐首选）</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);line-height:1.65;">
               • 端口：<code>tcp://127.0.0.1:7861</code>（随 <code>ouranix serve</code> 自动启动）<br>
               • 客户端：零依赖 Python 标准库 <code>scripts/ouranix_tcp.py</code>（<code>OuranixTCP</code>）或命令行 <code>ouranix tcp</code><br>
@@ -670,10 +980,10 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
             </div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#F8D365;margin-bottom:6px;">🔌 通道 B：精简 13 工具 HTTP MCP（无 Shell 兜底）</div>
+            <div style="font-weight:800;color:#F8D365;margin-bottom:6px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plug"/></svg> 通道 B：精简 14 工具 HTTP MCP（无 Shell 兜底）</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);line-height:1.65;">
               • 端点：<code>http://127.0.0.1:7860/mcp?profile=weak</code>（或双击 <code>start_ouranix_weak.bat</code> 设为默认）<br>
-              • 仅暴露 <strong>13 个核心工具</strong>（~9.5 KB，比 49 工具缩减 89%），自动补全高细度中性几何默认值。<br>
+              • 仅暴露 <strong>14 个核心工具</strong>（含 <code>ouranix_build_rotated</code>，~10.5 KB，比 49 工具缩减 88%），自动补全高细度中性几何默认值。<br>
               • 内置 6 阶段进度教练与导出硬门禁，未通过 <code>audit_craft</code> 前禁止直接导出成品。
             </div>
           </div>
@@ -682,7 +992,7 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">✨ 5 条零样本「灵动轮廓」通用法则</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 5 条零样本「灵动轮廓」通用法则</h1>
           <span class="ore-tag ore-tag-green">跨所有文明/题材通用</span>
         </div>
         <div class="grid-3">
@@ -707,7 +1017,7 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
             <div style="font-size:12.5px;color:var(--ore-ink-2);">山顶台地算法（避免火山坑埋屋）；取 <code>y0 = site["part"]["top_y"]</code> 落于高台之上，收尾叠加 <code>soften_edges</code> 与 <code>baked_ao</code> 风化。</div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#FCA5A5;margin-bottom:4px;">🛡️ 硬门禁与诚实回执（receipt.v2）</div>
+            <div style="font-weight:800;color:#FCA5A5;margin-bottom:4px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 硬门禁与诚实回执（receipt.v2）</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">强校验 <code>TERRAIN_OCCLUDING_BUILD</code>（防地形埋屋）、<code>FLOATING_BLOCKS</code>、<code>ENCLOSURE_LEAKS</code> 等全部缺陷；支持 3 面板 ASCII 天际线与 <code>parts_color</code> 分色检视。</div>
           </div>
         </div>
@@ -715,8 +1025,8 @@ chmod +x ./ouranix ./start_ouranix.command ./start_ouranix_weak.command
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🐍 OuranixTCP 标准控制流模板（零依赖标准库）</h1>
-          <button class="ore-btn ore-btn-green ore-btn-sm" data-click="copyText" data-click-args="[&quot;$elText:tcpSamplePre&quot;]">📋 复制 Python 模板</button>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> OuranixTCP 标准控制流模板（零依赖标准库）</h1>
+          <button class="ore-btn ore-btn-green ore-btn-sm" data-click="copyText" data-click-args="[&quot;$elText:tcpSamplePre&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制 Python 模板</button>
         </div>
         <div class="ore-code-wrap">
           <pre id="tcpSamplePre">from ouranix_tcp import OuranixTCP
@@ -749,7 +1059,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     c.export("my_weak_build", fmt="litematic", check=True)</pre>
         </div>
 
-        <div class="ore-h2" style="margin-top:16px;">📋 Pure-TCP `OuranixTCP` 核心方法速查</div>
+        <div class="ore-h2" style="margin-top:16px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> Pure-TCP `OuranixTCP` 核心方法速查</div>
         <div class="ore-table-wrap">
           <table class="ore-table">
             <thead><tr><th style="width:220px;">SDK 方法 / TCP op</th><th style="width:120px;">类别</th><th>核心作用</th></tr></thead>
@@ -771,14 +1081,14 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     <section class="ore-page" id="page-prompts">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">⚠️ 写提示词与使用时的 9 条核心注意事项</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-warn"/></svg> 写提示词与使用时的 9 条核心注意事项</h1>
           <span class="ore-tag ore-tag-gold">先看这里少走弯路</span>
         </div>
 
         <div class="grid-3" style="margin-bottom:12px;">
           <div class="ore-subcard">
             <div style="font-weight:800;color:#8CF570;margin-bottom:5px;">1. 提示词微扰默认开启，严格复刻要明说关闭</div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">系统默认开启 <strong>45% 词块微扰（自动写入 ouranix_config.json 重启持久化） + 正交物理坐标</strong>，让同提示词多轮生成自然拉开差异。若你希望 100% 严格按字面建造不加发挥，务必在对话里说「<strong>关闭提示词微扰 / 严格按原词执行</strong>」或在 Ouranix Studio 点 <code>🎲</code> 切 0%。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">系统默认开启 <strong>45% 词块微扰（自动写入 ouranix_config.json 重启持久化） + 正交物理坐标</strong>，让同提示词多轮生成自然拉开差异。若你希望 100% 严格按字面建造不加发挥，务必在对话里说「<strong>关闭提示词微扰 / 严格按原词执行</strong>」或在 Ouranix Studio 点 <code><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg></code> 切 0%。</div>
           </div>
           <div class="ore-subcard">
             <div style="font-weight:800;color:#8CF570;margin-bottom:5px;">2. 写具体物理词会自动锁定，泛词不会锁</div>
@@ -820,7 +1130,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
       <!-- Three Strictly Opt-In Guardrails -->
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🛡️ 三大「严格按需」高级能力（不主动开口绝不启用）</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 三大「严格按需」高级能力（不主动开口绝不启用）</h1>
           <span class="ore-tag ore-tag-red">默认禁止自动调用</span>
         </div>
         <div class="ore-alert ore-alert-danger">
@@ -828,17 +1138,17 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
         </div>
         <div class="grid-3">
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#F8D365;margin-bottom:6px;">🎭 1. 展示实体（Display Entities）</div>
+            <div style="font-weight:800;color:#F8D365;margin-bottom:6px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-display"/></svg> 1. 展示实体（Display Entities）</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);margin-bottom:8px;">含 <code>block_display</code> / <code>item_display</code> / <code>text_display</code>，用于亚格斜撑、招牌匾额、精细微雕。生存手撸模式下默认禁止。</div>
             <div class="ore-well" style="font-size:12px;color:#8CF570;">授权口令：「允许必要时用展示实体做牌匾与细斜撑」</div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#F8D365;margin-bottom:6px;">🗿 2. 3D 分层自定义头颅摆件</div>
+            <div style="font-weight:800;color:#F8D365;margin-bottom:6px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 2. 3D 分层自定义头颅摆件</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);margin-bottom:8px;">从零手绘底壳 + 凸起 3D 帽子层（无预设），或接入皮肤 PNG / HeadDB 哈希，自动内嵌进 <code>.ouranix</code> 存档。</div>
             <div class="ore-well" style="font-size:12px;color:#8CF570;">授权口令：「可以用自定义头颅画茶壶、灯笼和花瓶摆件」</div>
           </div>
           <div class="ore-subcard">
-            <div style="font-weight:800;color:#F8D365;margin-bottom:6px;">🎨 3. AI 自绘材质包方块</div>
+            <div style="font-weight:800;color:#F8D365;margin-bottom:6px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg> 3. AI 自绘材质包方块</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);margin-bottom:8px;">批量重绘 16×/32×/64× 无缝方块贴图（含动画帧），编译为标准可下载 MC 资源包 <code>.zip</code> 并热重载。</div>
             <div class="ore-well" style="font-size:12px;color:#8CF570;">授权口令：「允许自绘材质包方块，重绘 32× 国风窗棂与雕砖」</div>
           </div>
@@ -848,26 +1158,26 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
       <!-- Do vs Don't Comparison -->
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">⚖️ 提示词写法正反对比（避坑速查）</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-scale"/></svg> 提示词写法正反对比（避坑速查）</h1>
         </div>
         <div class="cmp-box">
-          <div class="cmp-bad"><strong>❌ 容易翻车：</strong>「做个好看的古风大房子，要很多细节，还要头颅和特效，越大越好。」<br><span style="color:var(--ore-ink-muted);">问题：无尺寸边界、无版本、生存/艺术混杂、特效无范围限制。</span></div>
-          <div class="cmp-good"><strong>✅ 推荐写法：</strong>「MC 1.21.11，建一座 96×96 写实生存可造的江南二层临水茶楼，粉墙黛瓦，曲水弯溪与青石小拱桥，禁用展示实体，允许用自定义头颅做 3 个室内茶壶摆件。」</div>
+          <div class="cmp-bad"><strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-warn"/></svg> 容易翻车：</strong>「做个好看的古风大房子，要很多细节，还要头颅和特效，越大越好。」<br><span style="color:var(--ore-ink-muted);">问题：无尺寸边界、无版本、生存/艺术混杂、特效无范围限制。</span></div>
+          <div class="cmp-good"><strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-check"/></svg> 推荐写法：</strong>「MC 1.21.11，建一座 96×96 写实生存可造的江南二层临水茶楼，粉墙黛瓦，曲水弯溪与青石小拱桥，禁用展示实体，允许用自定义头颅做 3 个室内茶壶摆件。」</div>
         </div>
         <div class="cmp-box">
-          <div class="cmp-bad"><strong>❌ 容易翻车：</strong>「严格按我这张图盖一座纯平地四合院！」（却没关微扰）<br><span style="color:var(--ore-ink-muted);">问题：默认 45% 微扰可能在未锁定的时节或朝向上自由发挥。</span></div>
-          <div class="cmp-good"><strong>✅ 推荐写法：</strong>「关闭提示词微扰（perturb_prompt=false），严格按原词执行：纯平地、坐北朝南、晴天白日、单层规整三进四合院，尺寸 64×64，不加额外山水。」</div>
+          <div class="cmp-bad"><strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-warn"/></svg> 容易翻车：</strong>「严格按我这张图盖一座纯平地四合院！」（却没关微扰）<br><span style="color:var(--ore-ink-muted);">问题：默认 45% 微扰可能在未锁定的时节或朝向上自由发挥。</span></div>
+          <div class="cmp-good"><strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-check"/></svg> 推荐写法：</strong>「关闭提示词微扰（perturb_prompt=false），严格按原词执行：纯平地、坐北朝南、晴天白日、单层规整三进四合院，尺寸 64×64，不加额外山水。」</div>
         </div>
         <div class="cmp-box">
-          <div class="cmp-bad"><strong>❌ 容易翻车：</strong>「帮我给小凉亭做完整的五层重椽大斗拱和三格宽琉璃剪边！」<br><span style="color:var(--ore-ink-muted);">问题：把大殿重檐硬套在小亭子上，屋檐会厚重如棉被把柱子压垮。</span></div>
-          <div class="cmp-good"><strong>✅ 推荐写法：</strong>「建一座 8×8 园林小亭，保持轻盈薄檐起翘与纤细挂落雀替，主瓦同材质统一色调，不要大殿重椽和斑马杂色。」</div>
+          <div class="cmp-bad"><strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-warn"/></svg> 容易翻车：</strong>「帮我给小凉亭做完整的五层重椽大斗拱和三格宽琉璃剪边！」<br><span style="color:var(--ore-ink-muted);">问题：把大殿重檐硬套在小亭子上，屋檐会厚重如棉被把柱子压垮。</span></div>
+          <div class="cmp-good"><strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-check"/></svg> 推荐写法：</strong>「建一座 8×8 园林小亭，保持轻盈薄檐起翘与纤细挂落雀替，主瓦同材质统一色调，不要大殿重椽和斑马杂色。」</div>
         </div>
       </div>
 
       <!-- Copyable Prompt Library -->
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">💬 常用提示词模板（点击一键复制修改）</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-chat"/></svg> 常用提示词模板（点击一键复制修改）</h1>
         </div>
         <div class="grid-2" id="promptRecipesGrid"></div>
       </div>
@@ -877,7 +1187,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     <section class="ore-page" id="page-ouranix">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🖥️ Ouranix Studio 3D 视口 · 左侧 18 项工具全导览</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> Ouranix Studio 3D 视口 · 左侧 18 项工具全导览</h1>
           <span class="ore-tag ore-tag-green">http://127.0.0.1:7860/</span>
         </div>
         <p style="margin:0 0 12px;color:var(--ore-ink-2);">Ouranix Studio 与完整 MCP / Pure-TCP Weak 毫秒级双向同步；原生渲染 Mojang 3D 烘焙模型（精准还原砂轮、梯子、甘蔗、竹子等复杂造型，零贴面阴影伪影，优先扫描 <code>client_jars/</code> 载入本机正版贴图）。点击下方任意工具格子查看详情：</p>
@@ -891,17 +1201,17 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
       </div>
 
       <div class="ore-panel">
-        <div class="ore-panel-head"><h2 class="ore-h2" style="margin:0;">⌨️ 视口快捷键与顶部栏功能</h2></div>
+        <div class="ore-panel-head"><h2 class="ore-h2" style="margin:0;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> 视口快捷键与顶部栏功能</h2></div>
         <div class="grid-4" style="margin-bottom:12px;">
-          <div class="ore-well"><strong style="color:#8CF570;">左键拖拽 / 滚轮</strong><div style="font-size:12px;color:var(--ore-ink-2);margin-top:4px;">绕目标点旋转与缩放</div></div>
-          <div class="ore-well"><strong style="color:#8CF570;">右键 / Shift+左键</strong><div style="font-size:12px;color:var(--ore-ink-2);margin-top:4px;">平移画布镜头</div></div>
-          <div class="ore-well"><strong style="color:#F8D365;">F 键（第一人称）</strong><div style="font-size:12px;color:var(--ore-ink-2);margin-top:4px;">1.62 格漫步 + 真实碰撞/碰头预警</div></div>
+          <div class="ore-well"><strong style="color:#8CF570;">左键拖拽 / 滚轮</strong><div style="font-size:12px;color:var(--ore-ink-2);margin-top:4px;">原地旋转视角与前后推进</div></div>
+          <div class="ore-well"><strong style="color:#8CF570;">右键 / 中键拖拽</strong><div style="font-size:12px;color:var(--ore-ink-2);margin-top:4px;">平移画布镜头</div></div>
+          <div class="ore-well"><strong style="color:#F8D365;">WASD / Q,E / Shift</strong><div style="font-size:12px;color:var(--ore-ink-2);margin-top:4px;">自由飞行漫游与高速巡航</div></div>
           <div class="ore-well"><strong style="color:#7DD3FC;">Alt+点击 / Ctrl+Z,Y</strong><div style="font-size:12px;color:var(--ore-ink-2);margin-top:4px;">表面打 3D 标点 / 全状态撤销重做</div></div>
         </div>
         <div class="grid-3">
-          <div class="ore-subcard"><strong>📂 左上角工作流抽屉</strong><div style="font-size:12.5px;color:var(--ore-ink-2);margin-top:4px;">新建/切换/保存/加载多个并行 <code>.ouranix</code> 世界，抽屉底部可直接一键复制各 AI 客户端 MCP 配置。</div></div>
-          <div class="ore-subcard"><strong>🔄 顶部 MC 版本切换</strong><div style="font-size:12.5px;color:var(--ore-ink-2);margin-top:4px;">切换 <code>1.20.1 / 1.21.1 / 1.21.11 / 26.3</code>，支持自动转换已有世界中不兼容的原版方块，同时保留模组块。</div></div>
-          <div class="ore-subcard"><strong>🎬 渲染工坊 & ⬇ 导出菜单</strong><div style="font-size:12.5px;color:var(--ore-ink-2);margin-top:4px;">出 4K 海报/原版图/透明底立绘/60fps 延时与环绕视频，以及 9 种进游戏与离线展示导出格式。</div></div>
+          <div class="ore-subcard"><strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 左上角工作流抽屉</strong><div style="font-size:12.5px;color:var(--ore-ink-2);margin-top:4px;">新建/切换/保存/加载多个并行 <code>.ouranix</code> 世界，抽屉底部可直接一键复制各 AI 客户端 MCP 配置。</div></div>
+          <div class="ore-subcard"><strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 顶部 MC 版本切换</strong><div style="font-size:12.5px;color:var(--ore-ink-2);margin-top:4px;">切换 <code>1.20.1 / 1.21.1 / 1.21.11 / 26.3</code>，支持自动转换已有世界中不兼容的原版方块，同时保留模组块。</div></div>
+          <div class="ore-subcard"><strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 渲染工坊 &amp; 导出菜单</strong><div style="font-size:12.5px;color:var(--ore-ink-2);margin-top:4px;">出 4K 海报/原版图/透明底立绘/60fps 延时与环绕视频，以及 9 种进游戏与离线展示导出格式。</div></div>
         </div>
       </div>
     </section>
@@ -911,7 +1221,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
       <!-- Simulator 1: Perturbation + Physical Coords -->
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🎲 功能 1：无硬词池词块微扰 & 4 维正交物理坐标（实时模拟）</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg> 功能 1：无硬词池词块微扰 & 4 维正交物理坐标（实时模拟）</h1>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             <label class="ore-toggle" title="默认开启；需要严格字面执行时关闭">
               <input type="checkbox" id="simEnable" checked data-change="onSimToggle" />
@@ -921,7 +1231,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
               </span>
               <span style="font-size:13px;font-weight:800;" id="simEnableTxt">已开启</span>
             </label>
-            <button class="ore-btn ore-btn-dark ore-btn-sm" data-click="syncToLocalServer">🔗 同步至本地 :7860</button>
+            <button class="ore-btn ore-btn-dark ore-btn-sm" data-click="syncToLocalServer"><svg class="ui-ico" aria-hidden="true"><use href="#ico-link"/></svg> 同步至本地 :7860</button>
           </div>
         </div>
         <p style="margin:0 0 10px;color:var(--ore-ink-2);">
@@ -952,7 +1262,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
           <input id="simPrompt" class="ore-input" style="flex:1;min-width:240px;" value="江南水乡临水二层中式茶楼，粉墙黛瓦，曲水弯溪穿行而过，配青石小拱桥、临水木埠头、挑檐挂灯笼与庭院竹石造景，96×96 写实生存可造。" data-enter="runSimRoll" />
-          <button class="ore-btn ore-btn-green" data-click="runSimRoll">🎲 试抽一次</button>
+          <button class="ore-btn ore-btn-green" data-click="runSimRoll"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg> 试抽一次</button>
         </div>
 
         <div class="grid-2">
@@ -978,7 +1288,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
       <!-- Simulator 2: Chinese Eave Scale Calculator -->
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🏯 功能 2：中式古建飞檐尺度自适应计算器</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-roof"/></svg> 功能 2：中式古建飞檐尺度自适应计算器</h1>
           <span class="ore-tag ore-tag-gold">按短跨自动控厚</span>
         </div>
         <div class="ore-well" style="margin-bottom:12px;">
@@ -994,14 +1304,14 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
       <!-- Full Capability Matrix -->
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🧩 引擎核心功能全览（共 10 大系统）</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg> 引擎核心功能全览（共 10 大系统）</h1>
         </div>
         <div class="grid-2">
           <div class="ore-subcard">
             <div class="ore-h2" style="color:#8CF570;">1. 三级树「一对多共性学习」与资产库</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);">
               • <strong>L1 方块词典</strong>：1,100+ 原版方块 + 246 条 7 维精标（含地形/文化维度）+ 368 维双语向量检索，命中多块自动输出 <code>family_cluster_summary</code>。<br>
-              • <strong>L2 微结构原子</strong>：357 套多文明结构原子（18 大主干），<code>study_cluster</code> 随机种子抽 2–8 差异样本且<strong>不返回原始 voxels</strong>，只吐共性基因与变化轴防照搬。<br>
+              • <strong>L2 微结构原子</strong>：375 套多文明结构原子（18 大主干），<code>study_cluster</code> 随机种子抽 2–8 差异样本且<strong>不返回原始 voxels</strong>，只吐共性基因与变化轴防照搬。<br>
               • <strong>L3 持久化资产库</strong>：<code>study_library_cluster</code> 只读对比学共性；<code>seed_starter_library</code> 一键装 6 套模块化种子。
             </div>
           </div>
@@ -1076,14 +1386,14 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     <section class="ore-page" id="page-tools">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">📦 导入 / 导出格式与进游戏对照表</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg> 导入 / 导出格式与进游戏对照表</h1>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
           <button class="ore-btn ore-btn-sm ore-btn-active-tab" data-exp="all" data-click="filterExports" data-click-args="[&quot;all&quot;,&quot;$this&quot;]">全部格式</button>
-          <button class="ore-btn ore-btn-sm ore-btn-dark" data-exp="survival" data-click="filterExports" data-click-args="[&quot;survival&quot;,&quot;$this&quot;]">⛏️ 生存手撸</button>
-          <button class="ore-btn ore-btn-sm ore-btn-dark" data-exp="creative" data-click="filterExports" data-click-args="[&quot;creative&quot;,&quot;$this&quot;]">🏗️ 创造 / 服务器粘贴</button>
-          <button class="ore-btn ore-btn-sm ore-btn-dark" data-exp="world" data-click="filterExports" data-click-args="[&quot;world&quot;,&quot;$this&quot;]">🌍 直接进存档 / 改老图</button>
-          <button class="ore-btn ore-btn-sm ore-btn-dark" data-exp="showcase" data-click="filterExports" data-click-args="[&quot;showcase&quot;,&quot;$this&quot;]">🎬 展示 / 拍片 / 3D 软件</button>
+          <button class="ore-btn ore-btn-sm ore-btn-dark" data-exp="survival" data-click="filterExports" data-click-args="[&quot;survival&quot;,&quot;$this&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pickaxe"/></svg> 生存手撸</button>
+          <button class="ore-btn ore-btn-sm ore-btn-dark" data-exp="creative" data-click="filterExports" data-click-args="[&quot;creative&quot;,&quot;$this&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 创造 / 服务器粘贴</button>
+          <button class="ore-btn ore-btn-sm ore-btn-dark" data-exp="world" data-click="filterExports" data-click-args="[&quot;world&quot;,&quot;$this&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-globe"/></svg> 直接进存档 / 改老图</button>
+          <button class="ore-btn ore-btn-sm ore-btn-dark" data-exp="showcase" data-click="filterExports" data-click-args="[&quot;showcase&quot;,&quot;$this&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 展示 / 拍片 / 3D 软件</button>
         </div>
         <div class="ore-table-wrap">
           <table class="ore-table">
@@ -1097,7 +1407,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">🛠️ 49 个原生 MCP 工具实时检索</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 49 个原生 MCP 工具实时检索</h1>
           <span class="ore-tag ore-tag-green" id="toolCountBadge">显示 49 / 49</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
@@ -1119,7 +1429,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     <section class="ore-page" id="page-faq">
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1">❓ 常见问题与排错（点击展开）</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-help"/></svg> 常见问题与排错（点击展开）</h1>
         </div>
         <div id="faqList"></div>
       </div>
@@ -1130,7 +1440,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
 
 <!-- Advancement Toast -->
 <div class="ore-toast" id="oreToast" role="status" aria-live="polite">
-  <span style="font-size:20px;">💎</span>
+  <span style="font-size:20px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg></span>
   <div>
     <div class="ore-toast-title" id="toastTitle">提示</div>
     <div class="ore-toast-msg" id="toastMsg"></div>

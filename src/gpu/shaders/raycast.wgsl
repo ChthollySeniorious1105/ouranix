@@ -5,7 +5,7 @@ struct GpuBlockVis {
     rgb: u32,
     custom_offset: u32,
     custom_count: u32,
-    _pad0: u32,
+    water_tile: u32,
     _pad1: u32,
 };
 
@@ -641,10 +641,33 @@ struct FluidHit {
 
 fn is_same_fluid_id(bid: u32, is_lava: bool) -> bool {
     if (bid == 0u) { return false; }
-    let sb = palette[bid].tile_b_shape >> 16u;
-    if ((sb & 255u) != 32u) { return false; }
-    let nb_lava = ((sb >> 12u) & 1u) != 0u;
-    return nb_lava == is_lava;
+    let v = palette[bid];
+    let sb = v.tile_b_shape >> 16u;
+    if ((sb & 255u) == 32u) {
+        let nb_lava = ((sb >> 12u) & 1u) != 0u;
+        return nb_lava == is_lava;
+    }
+    return !is_lava && ((v.flags & 256u) != 0u);
+}
+
+fn test_waterlogged_hit(
+    ix: i32,
+    iy: i32,
+    iz: i32,
+    prev_id: u32,
+    lo: vec3<f32>,
+    rd: vec3<f32>,
+    t0: f32,
+    t1: f32,
+) -> SubHit {
+    let water_above = is_same_fluid_id(get_block_id(ix, iy + 1, iz), false);
+    let wh = select(8.0 / 9.0, 1.0, water_above);
+    let prev_w = is_same_fluid_id(prev_id, false);
+    let entry_y = lo.y + rd.y * t0;
+    if (prev_w && entry_y <= wh + 1e-4) {
+        return SubHit(false, 0.0, 1u, 1.0);
+    }
+    return intersect_box(lo, rd, vec3<f32>(0.0, 0.0, 0.0), vec3<f32>(1.0, wh, 1.0), t0, t1);
 }
 
 fn fluid_single_h_gpu(lvl: u32) -> f32 {
@@ -674,7 +697,8 @@ fn fluid_corner_heights_gpu(ix: i32, iy: i32, iz: i32, is_lava: bool) -> vec4<f3
                 }
                 let nid = get_block_id(ix + dx, iy, iz + dz);
                 if (is_same_fluid_id(nid, is_lava)) {
-                    let lvl = (palette[nid].tile_b_shape >> 24u) & 15u;
+                    let sb_n = palette[nid].tile_b_shape >> 16u;
+                    let lvl = select(0u, (sb_n >> 8u) & 15u, (sb_n & 255u) == 32u);
                     if (lvl >= 8u) {
                         locked = true;
                         break;
@@ -1791,6 +1815,65 @@ fn trace_cinematic_sample(
                     }
                 }
 
+                // Pillar 2: translucent static water volume inside `waterlogged=true` blocks!
+                let is_wl = (vis.flags & 256u) != 0u;
+                if (is_wl) {
+                    let solid_is_cutout_empty = did_hit && !is_trans && tex.a < 0.08;
+                    let lo_w = o - vec3<f32>(f32(ix), f32(iy), f32(iz));
+                    let wh_hit = test_waterlogged_hit(ix, iy, iz, prev_id, lo_w, rd, max(cur_t, 0.0), next_t + 1e-4);
+                    if (wh_hit.hit && (!did_hit || wh_hit.t < hit_t - 1e-4 || solid_is_cutout_empty)) {
+                        let hp_w = o + rd * wh_hit.t;
+                        let fu_w = clamp(hp_w - vec3<f32>(f32(ix), f32(iy), f32(iz)), vec3<f32>(0.0), vec3<f32>(0.9999));
+                        let total_dw = start_t + wh_hit.t;
+                        if (!got_first) {
+                            first_hit_d = total_dw;
+                            got_first = true;
+                        }
+                        var w_uv = vec2<f32>(fu_w.x, 1.0 - fu_w.y);
+                        var w_nrm = vec3<f32>(0.0, 0.0, wh_hit.sgn);
+                        if (wh_hit.axis == 1u) {
+                            w_uv = vec2<f32>(fu_w.x, fu_w.z);
+                            w_nrm = vec3<f32>(0.0, wh_hit.sgn, 0.0);
+                        } else if (wh_hit.axis == 0u) {
+                            w_uv = vec2<f32>(fu_w.z, 1.0 - fu_w.y);
+                            w_nrm = vec3<f32>(wh_hit.sgn, 0.0, 0.0);
+                        }
+                        let w_tex = sample_atlas(vis.water_tile, w_uv.x, w_uv.y);
+                        let w_base_lin = srgb_to_lin(w_tex.rgb);
+                        var w_lit_lin = w_base_lin * (rig.sky_ambient * 0.85 + 0.25);
+                        var w_alpha = 0.56;
+                        if (water_refl_on && wh_hit.axis == 1u && wh_hit.sgn > 0.0) {
+                            in_water_ray = true;
+                            let wave_n = water_wave_normal(hp_w, U.studio0.z);
+                            let wn = normalize(vec3<f32>(w_nrm.x + wave_n.x, w_nrm.y * 0.65 + wave_n.y * 0.35, w_nrm.z + wave_n.z));
+                            let ndotv = max(dot(-rd, wn), 0.02);
+                            let fresnel = clamp(0.08 + 0.88 * pow(1.0 - ndotv, 4.2), 0.08, 0.94);
+                            let rdir = reflect(rd, wn);
+                            let refl_c = trace_reflection_ray(hp_w + vec3<f32>(0.0, 0.05, 0.0), rdir, sun, rig, mode);
+                            let sv = trace_shadow_trans(hp_w + vec3<f32>(0.0, 0.08, 0.0), sun, 110.0);
+                            let hvec = normalize(sun - rd);
+                            let spec = pow(max(dot(wn, hvec), 0.0), 130.0) * sv * rig.sun_col * (rig.sun_strength * 2.4);
+                            let deep_tint = vec3<f32>(0.02, 0.22, 0.34) * (0.45 + 0.65 * rig.sky_ambient);
+                            let pt_w = gather_point_lights_cinematic(hp_w, wn, rig) * 0.50;
+                            w_lit_lin = mix(deep_tint + pt_w, refl_c, clamp(fresnel * 1.22, 0.26, 0.92)) + spec;
+                            w_alpha = clamp(0.52 + fresnel * 0.42, 0.52, 0.94);
+                        } else {
+                            in_water_ray = true;
+                            let ndl_w = max(dot(w_nrm, sun), 0.0);
+                            let sv_w = select(0.5, trace_shadow_trans(hp_w + w_nrm * 0.06, sun, 90.0), ndl_w > 0.01);
+                            w_lit_lin = w_base_lin * (rig.sun_col * (ndl_w * sv_w * rig.sun_strength) + rig.horizon * (0.45 * rig.sky_ambient));
+                        }
+                        var w_col = w_lit_lin;
+                        if (total_dw > U.up.w) {
+                            let ft_w = clamp((total_dw - U.up.w) / max(U.right.w - U.up.w, 1.0), 0.0, 0.88);
+                            w_col = mix(w_col, bg_sky, ft_w * ft_w);
+                        }
+                        let rem_w = 1.0 - acc_a;
+                        acc_rgb = acc_rgb + w_col * w_alpha * rem_w;
+                        acc_a = acc_a + w_alpha * rem_w;
+                    }
+                }
+
                 if (did_hit) {
                     let hp = o + rd * hit_t;
                     let fu = clamp(hp - vec3<f32>(f32(ix), f32(iy), f32(iz)), vec3<f32>(0.0), vec3<f32>(0.9999));
@@ -2252,6 +2335,48 @@ fn trace_standard_sample(
                             }
                             tex = sample_atlas(tile, uv.x, uv.y);
                         }
+                    }
+                }
+
+                // Pillar 2: translucent static water volume inside `waterlogged=true` blocks (Standard / Vanilla mode)!
+                if ((vis.flags & 256u) != 0u) {
+                    let solid_is_cutout_empty = did_hit && !is_trans && tex.a < 0.08;
+                    let lo_w = o - vec3<f32>(f32(ix), f32(iy), f32(iz));
+                    let wh_hit = test_waterlogged_hit(ix, iy, iz, prev_id, lo_w, rd, max(cur_t, 0.0), next_t + 1e-4);
+                    if (wh_hit.hit && (!did_hit || wh_hit.t < hit_t - 1e-4 || solid_is_cutout_empty)) {
+                        let hp_w = o + rd * wh_hit.t;
+                        let fu_w = clamp(hp_w - vec3<f32>(f32(ix), f32(iy), f32(iz)), vec3<f32>(0.0), vec3<f32>(0.9999));
+                        var w_uv = vec2<f32>(fu_w.x, 1.0 - fu_w.y);
+                        var w_fsh = select(0.90, 0.72, wh_hit.sgn < 0.0);
+                        var w_nrm = vec3<f32>(0.0, 0.0, wh_hit.sgn);
+                        if (wh_hit.axis == 1u) {
+                            w_uv = vec2<f32>(fu_w.x, fu_w.z);
+                            w_fsh = select(1.00, 0.58, wh_hit.sgn < 0.0);
+                            w_nrm = vec3<f32>(0.0, wh_hit.sgn, 0.0);
+                        } else if (wh_hit.axis == 0u) {
+                            w_uv = vec2<f32>(fu_w.z, 1.0 - fu_w.y);
+                            w_fsh = select(0.86, 0.78, wh_hit.sgn < 0.0);
+                            w_nrm = vec3<f32>(wh_hit.sgn, 0.0, 0.0);
+                        }
+                        let w_tex = sample_atlas(vis.water_tile, w_uv.x, w_uv.y);
+                        var w_col = w_tex.rgb;
+                        if (is_vanilla) {
+                            let vf = select(select(0.80, 0.60, wh_hit.axis == 0u), select(1.00, 0.50, wh_hit.sgn < 0.0), wh_hit.axis == 1u);
+                            w_col = w_tex.rgb * vf;
+                        } else {
+                            let sv_w = select(0.72, trace_shadow(hp_w + w_nrm * 0.06, sun, 110.0), dot(w_nrm, sun) > 0.05);
+                            let sh_w = w_fsh * (0.45 + 0.55 * sv_w) * U.sun.w;
+                            w_col = w_tex.rgb * sh_w;
+                        }
+                        let total_dw = start_t + wh_hit.t;
+                        if (!is_transparent_bg && total_dw > U.up.w) {
+                            let ft_w = clamp((total_dw - U.up.w) / max(U.right.w - U.up.w, 1.0), 0.0, 0.88);
+                            w_col = mix(w_col, bg_sky, ft_w * ft_w);
+                        }
+                        let w_alpha = 0.58;
+                        let rem_w = 1.0 - acc_a;
+                        acc_rgb = acc_rgb + w_col * w_alpha * rem_w;
+                        acc_a = acc_a + w_alpha * rem_w;
                     }
                 }
 

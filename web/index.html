@@ -3,10 +3,318 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Ouranix Studio — Ouranix v1.4.1 GPU 渲染与 3D 建筑协同视口</title>
+<title>Ouranix Studio — Ouranix v1.4.2 GPU 渲染与 3D 建筑协同视口</title>
 <link rel="stylesheet" href="/studio.css" />
 </head>
 <body>
+<svg id="ouranixIconSprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;">
+  <defs>
+    <!-- Viewport & Navigation -->
+    <symbol id="ico-orbit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3.2"/>
+      <ellipse cx="12" cy="12" rx="9.5" ry="4.4" transform="rotate(-24 12 12)"/>
+      <ellipse cx="12" cy="12" rx="9.5" ry="4.4" transform="rotate(24 12 12)" stroke-opacity="0.55"/>
+    </symbol>
+    <symbol id="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>
+    </symbol>
+    <symbol id="ico-sunset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 17h18M6.5 17a5.5 5.5 0 0 1 11 0"/>
+      <path d="M12 6.5v2.5M6.2 9.8l1.6 1.6M17.8 9.8l-1.6 1.6M5 20h14" stroke-opacity="0.7"/>
+    </symbol>
+    <symbol id="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>
+    </symbol>
+    <symbol id="ico-shadow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M12 3.5v17"/>
+      <path d="M12 7l5.5-1.5M12 11l7.5-1.5M12 15l7-1.5M12 19l4.5-1" stroke-opacity="0.6"/>
+    </symbol>
+    <symbol id="ico-vanilla" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3L20 7.5v9L12 21l-8-4.5v-9L12 3z"/>
+      <path d="M12 12l8-4.5M12 12L4 7.5M12 12v9" stroke-opacity="0.6"/>
+    </symbol>
+    <symbol id="ico-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 6.5C3 5.7 3.7 5 4.5 5H9c1.7 0 3 1.1 3 2.5V19c0-1-1.2-1.8-2.8-1.8H4.5c-.8 0-1.5-.7-1.5-1.5V6.5z"/>
+      <path d="M21 6.5c0-.8-.7-1.5-1.5-1.5H15c-1.7 0-3 1.1-3 2.5V19c0-1 1.2-1.8 2.8-1.8h4.7c.8 0 1.5-.7 1.5-1.5V6.5z"/>
+    </symbol>
+    <symbol id="ico-clapper" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="6" width="18" height="14" rx="2.5"/>
+      <path d="M3 10.5h18"/>
+      <path d="M7.5 6l2 4.5M13.5 6l2 4.5" stroke-opacity="0.7"/>
+      <circle cx="12" cy="15.2" r="2.1"/>
+    </symbol>
+    <symbol id="ico-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>
+      <path d="M8 4v5h7V4M8 20v-6h8v6"/>
+    </symbol>
+    <symbol id="ico-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 4v11m0 0l-4-4m4 4l4-4"/>
+      <path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/>
+    </symbol>
+    <symbol id="ico-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 15V4m0 0l-4 4m4-4l4 4"/>
+      <path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/>
+    </symbol>
+    <!-- Studio Left Tool Rail (16 Distinct CAD Silhouettes) -->
+    <symbol id="ico-brush" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18.5 3.5a2.1 2.1 0 0 1 3 3L11 17l-4 1 1-4L18.5 3.5z"/>
+      <path d="M5.5 18.5c-1.4.4-2.3 1.4-2.5 2.5 2 .2 4-.4 5-1.8"/>
+    </symbol>
+    <symbol id="ico-arch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 9.5L12 4l9 5.5H3z"/>
+      <path d="M5.5 9.5v8.5M10 9.5v8.5M14 9.5v8.5M18.5 9.5v8.5"/>
+      <path d="M3 18h18M2.5 20.5h19"/>
+    </symbol>
+    <symbol id="ico-display" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8V5a1 1 0 0 1 1-1h3M20 8V5a1 1 0 0 0-1-1h-3M4 16v3a1 1 0 0 0 1 1h3M20 16v3a1 1 0 0 1-1 1h-3" stroke-opacity="0.6"/>
+      <path d="M12 7.2L16.5 9.8v4.8L12 17.2l-4.5-2.6V9.8L12 7.2z"/>
+      <path d="M12 12.2l4.5-2.4M12 12.2L7.5 9.8M12 12.2v5" stroke-opacity="0.6"/>
+    </symbol>
+    <symbol id="ico-variants" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="7" height="15" rx="1.5"/>
+      <rect x="14" y="4.5" width="7" height="15" rx="1.5" stroke-opacity="0.65"/>
+      <path d="M12 2.5v19"/>
+    </symbol>
+    <symbol id="ico-perturb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="4" width="16" height="16" rx="3"/>
+      <circle cx="8.5" cy="8.5" r="1.1" fill="currentColor"/>
+      <circle cx="12" cy="12" r="1.1" fill="currentColor"/>
+      <circle cx="15.5" cy="15.5" r="1.1" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-audit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3L4.5 6.2v5.6c0 4.6 3.2 8.2 7.5 9.4 4.3-1.2 7.5-4.8 7.5-9.4V6.2L12 3z"/>
+      <path d="M8.5 12.2l2.3 2.3 4.8-4.8"/>
+    </symbol>
+    <symbol id="ico-ruler" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M16.2 3.8l4 4L7.8 20.2l-4-4L16.2 3.8z"/>
+      <path d="M13.5 6.5l2 2M10.5 9.5l2 2M7.5 12.5l2 2" stroke-opacity="0.7"/>
+    </symbol>
+    <symbol id="ico-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 20.5s6-5.4 6-10.3a6 6 0 1 0-12 0c0 4.9 6 10.3 6 10.3z"/>
+      <circle cx="12" cy="10.2" r="2.2"/>
+    </symbol>
+    <symbol id="ico-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12h14" stroke-dasharray="2.5 2"/>
+      <path d="M7 5h10l2 4.5H5L7 5z"/>
+      <path d="M5 14.5h14L17 19H7l-2-4.5z" stroke-opacity="0.55"/>
+    </symbol>
+    <symbol id="ico-plan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 6.2L9 4l6 2.2L20.5 4v13.8L15 20l-6-2.2L3.5 20V6.2z"/>
+      <path d="M9 4v13.8M15 6.2V20" stroke-opacity="0.6"/>
+    </symbol>
+    <symbol id="ico-rp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="11" height="11" rx="2"/>
+      <path d="M9.5 14.5v4a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-4"/>
+      <path d="M3.5 9h11M9 3.5v11" stroke-opacity="0.5"/>
+    </symbol>
+    <symbol id="ico-mapart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2"/>
+      <path d="M4.5 16.5l4.2-4.5 3.3 3.2 3.2-4 4.3 5.3"/>
+      <circle cx="8.8" cy="8.8" r="1.3"/>
+    </symbol>
+    <symbol id="ico-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z"/>
+      <path d="M3.5 7.5L12 12l8.5-4.5M12 12v9" stroke-opacity="0.6"/>
+      <path d="M7.8 5.2L16.2 9.7" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-mods" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 4h6v3a2 2 0 1 0 4 0V9h1v6h-3a2 2 0 1 0 0 4h-2v1H9v-3a2 2 0 1 0 0-4H4V9h3a2 2 0 1 0 2-2V4z"/>
+    </symbol>
+    <symbol id="ico-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5v10m0 0l-3.8-3.8M12 13.5l3.8-3.8"/>
+      <path d="M4 13.5v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>
+    </symbol>
+    <symbol id="ico-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.8"/>
+      <polygon points="15.8 8.2 13.4 13.4 8.2 15.8 10.6 10.6 15.8 8.2"/>
+    </symbol>
+    <!-- Sculpt / Geometry / Action Icons -->
+    <symbol id="ico-cube" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4.5" y="4.5" width="15" height="15" rx="2"/>
+      <path d="M4.5 10h15M12 10v9.5" stroke-opacity="0.55"/>
+    </symbol>
+    <symbol id="ico-pickaxe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14.5 5.5c2.2 1.2 4 3 5.2 5.2M13 7L4.5 15.5l4 4L17 11"/>
+      <path d="M9.5 4.2A12 12 0 0 1 19.8 14.5"/>
+    </symbol>
+    <symbol id="ico-sphere" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <ellipse cx="12" cy="12" rx="8.5" ry="3.4" stroke-opacity="0.6"/>
+      <ellipse cx="12" cy="12" rx="3.4" ry="8.5" stroke-opacity="0.6"/>
+    </symbol>
+    <symbol id="ico-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="4" width="16" height="16" rx="1.5" stroke-dasharray="3.5 2.5"/>
+      <circle cx="4" cy="4" r="1.2" fill="currentColor"/>
+      <circle cx="20" cy="20" r="1.2" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-smooth" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 16c3.5-8 6.5-8 9 0s5.5 8 9 0"/>
+    </symbol>
+    <symbol id="ico-melt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5c3.5 4.8 6 8.2 6 11a6 6 0 1 1-12 0c0-2.8 2.5-6.2 6-11z"/>
+    </symbol>
+    <symbol id="ico-replace" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 7h11m0 0l-3-3m3 3l-3 3"/>
+      <path d="M17 17H6m0 0l3-3m-3 3l3 3"/>
+    </symbol>
+    <symbol id="ico-paint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M12 3.5a8.5 8.5 0 0 1 0 17" stroke-opacity="0.45"/>
+      <circle cx="9" cy="10" r="1.1" fill="currentColor"/>
+      <circle cx="12" cy="8" r="1.1" fill="currentColor"/>
+      <circle cx="15" cy="10" r="1.1" fill="currentColor"/>
+      <circle cx="14.5" cy="14" r="1.5"/>
+    </symbol>
+    <symbol id="ico-leaf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19.5 4.5C12 4.5 5.5 9.5 5.5 17.5c0 .7.1 1.3.2 2 8 0 13.8-6 13.8-15z"/>
+      <path d="M5.5 19.5L14 11" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-eyedropper" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M15.5 4.5l4 4-2 2-1.2-1.2-7.8 7.8-3.5 1 1-3.5 7.8-7.8-1.2-1.2 2.9-1.1z"/>
+    </symbol>
+    <symbol id="ico-wrench" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14.7 6.3a4.5 4.5 0 0 0-5.8 5.8L4 17l3 3 4.9-4.9a4.5 4.5 0 0 0 5.8-5.8l-2.6 2.6-2.2-2.2 2.6-2.6z"/>
+    </symbol>
+    <symbol id="ico-loft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 18C6 7 18 17 20 6"/>
+      <circle cx="4" cy="18" r="1.8"/>
+      <circle cx="12" cy="12" r="1.8"/>
+      <circle cx="20" cy="6" r="1.8"/>
+    </symbol>
+    <symbol id="ico-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-11.2z"/>
+    </symbol>
+    <symbol id="ico-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 11a8 8 0 0 0-14.5-4.6L4 8m0-4v4h4"/>
+      <path d="M4 13a8 8 0 0 0 14.5 4.6L20 16m0 4v-4h-4"/>
+    </symbol>
+    <symbol id="ico-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.8L2.8 19.5h18.4L12 3.8z"/>
+      <path d="M12 9.8v4.2"/>
+      <circle cx="12" cy="16.8" r="0.8" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12.5l4.5 4.5L19 7.5"/>
+    </symbol>
+    <symbol id="ico-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 7h16M9.5 4h5M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>
+    </symbol>
+    <symbol id="ico-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2"/>
+      <path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>
+    </symbol>
+    <symbol id="ico-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/>
+      <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>
+    </symbol>
+    <symbol id="ico-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3z"/>
+      <path d="M18.5 16.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" stroke-opacity="0.7"/>
+    </symbol>
+    <symbol id="ico-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 4L3 8.5 12 13l9-4.5L12 4z"/>
+      <path d="M3 12.5L12 17l9-4.5M3 16.5L12 21l9-4.5" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M3.5 12h17M12 3.5c2.6 2.5 3.8 5.5 3.8 8.5s-1.2 6-3.8 8.5c-2.6-2.5-3.8-5.5-3.8-8.5s1.2-6 3.8-8.5z" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13 3L5.5 13h6l-1 8L18.5 11h-6L13 3z"/>
+    </symbol>
+    <symbol id="ico-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11"/>
+      <circle cx="5" cy="6.5" r="0.9" fill="currentColor"/>
+      <circle cx="5" cy="12" r="0.9" fill="currentColor"/>
+      <circle cx="5" cy="17.5" r="0.9" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2"/>
+      <path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>
+    </symbol>
+    <symbol id="ico-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8a2 2 0 0 1 2-2h2.2l1.5-2h4.6l1.5 2H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8z"/>
+      <circle cx="12" cy="13" r="3.2"/>
+    </symbol>
+    <symbol id="ico-terrain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 19L9.5 7.5 14 14l2.8-3.8L21 19H3z"/>
+    </symbol>
+    <symbol id="ico-roof" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 12.5c3.5-1 6.5-3.5 9.5-7 3 3.5 6 6 9.5 7"/>
+      <path d="M5.5 12.5V19h13v-6.5M9.5 19v-4h5v4" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-door" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 20V7a6 6 0 0 1 12 0v13"/>
+      <path d="M4 20h16"/>
+      <circle cx="14.5" cy="13" r="0.9" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-float" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="7.5" y="4" width="9" height="9" rx="1.5"/>
+      <path d="M4 19h16" stroke-dasharray="2.5 2.5" stroke-opacity="0.65"/>
+      <path d="M12 13v4" stroke-opacity="0.5"/>
+    </symbol>
+    <symbol id="ico-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 17.5V6.5l10-2v11"/>
+      <circle cx="6.8" cy="17.5" r="2.2"/>
+      <circle cx="16.8" cy="15.5" r="2.2"/>
+    </symbol>
+    <symbol id="ico-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="7.5"/>
+      <circle cx="12" cy="12" r="2.5"/>
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>
+    </symbol>
+    <symbol id="ico-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 4h11l3 3v13H5V4z"/>
+      <path d="M8.5 10h7M8.5 14h5" stroke-opacity="0.65"/>
+    </symbol>
+    <symbol id="ico-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0V8zM12 16.5V21"/>
+    </symbol>
+    <symbol id="ico-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="2"/>
+      <path d="M7.5 10l3 2.5-3 2.5M12.5 15h4"/>
+    </symbol>
+    <symbol id="ico-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.5 9.5H8l4.5-4v13L8 14.5H4.5v-5z"/>
+      <path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.8a7.8 7.8 0 0 1 0 10.4" stroke-opacity="0.7"/>
+    </symbol>
+    <symbol id="ico-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.5 9.5H8l4.5-4v13L8 14.5H4.5v-5z"/>
+      <path d="M16 9.5l5 5M21 9.5l-5 5"/>
+    </symbol>
+    <symbol id="ico-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.8 2.1c-.8.5-1.3 1-1.3 2"/>
+      <circle cx="12" cy="16.8" r="0.8" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3"/>
+    </symbol>
+    <symbol id="ico-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 4v16M5 8h14M7 20h10"/>
+      <path d="M5 8l-2.2 5h4.4L5 8zM19 8l-2.2 5h4.4L19 8z" stroke-opacity="0.7"/>
+    </symbol>
+    <symbol id="ico-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3v-3H4.5A1.5 1.5 0 0 1 3 15.5V7a1.5 1.5 0 0 1 1.5-1.5z"/>
+    </symbol>
+    <symbol id="ico-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="7 5 19 12 7 19 7 5"/>
+    </symbol>
+    <symbol id="ico-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/>
+      <circle cx="12" cy="12" r="2.6"/>
+    </symbol>
+    <symbol id="ico-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.5 9.5L12 15l5.5-5.5"/>
+    </symbol>
+    <symbol id="ico-chevron-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.5 14.5L12 9l5.5 5.5"/>
+    </symbol>
+  </defs>
+</svg>
 <canvas id="canvas3d"></canvas>
 
 <header class="topbar">
@@ -34,55 +342,55 @@
 
   <div class="cluster">
     <div class="time-pill" title="拖动调节昼夜太阳光照 · 右侧一键切换原版着色器 / 实时光影">
-      <span class="time-icon" id="timeIcon">☀</span>
+      <span class="time-icon" id="timeIcon"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sun"/></svg></span>
       <input class="time-slider" id="timeSlider" type="range" min="0" max="24" step="0.1" value="11.5" />
       <span class="time-label" id="timeLabel">11:30</span>
-      <button class="shadow-mini active" id="btnShadow" title="实时太阳软阴影开关" data-click="toggleShadows">◐</button>
-      <button class="vanilla-mini" id="btnVanilla" title="一键切换 Minecraft 原版着色器（无光影 / 经典六向明暗 + 原版蓝天）" data-click="toggleVanillaMode">🧊 原版</button>
+      <button class="shadow-mini active" id="btnShadow" title="实时太阳软阴影开关" data-click="toggleShadows"><svg class="ui-ico" aria-hidden="true"><use href="#ico-shadow"/></svg></button>
+      <button class="vanilla-mini" id="btnVanilla" title="一键切换 Minecraft 原版着色器（无光影 / 经典六向明暗 + 原版蓝天）" data-click="toggleVanillaMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-vanilla"/></svg> 原版</button>
     </div>
   </div>
 
   <div class="cluster">
-    <button class="btn" id="btnManual" title="打开内嵌 Ore UI 使用手册（49 工具速查 / 提示词避坑 / 常用参数）" data-click="openUrl" data-click-args="[&quot;/manual&quot;,&quot;_blank&quot;]">📖 手册</button>
-    <button class="btn cinema" id="btnStudio" title="电影级 GPU 渲染工坊 Pro Ultimate：晴雨雪/萤火虫 · 物理景深 · HDR辉光 · 关键帧运镜 · 竖屏+阶段字幕+BGM混流" data-click="openStudioModal">🎬 渲染工坊</button>
-    <button class="btn" id="btnSave" title="保存当前工作流快照" data-click="saveCurrentWorkflow">💾 保存</button>
+    <button class="btn" id="btnManual" title="打开内嵌 Ore UI 使用手册（49 工具速查 / 提示词避坑 / 常用参数）" data-click="openUrl" data-click-args="[&quot;/manual&quot;,&quot;_blank&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 手册</button>
+    <button class="btn cinema" id="btnStudio" title="GPU 离线渲染工坊：晴雨雪/萤火虫 · 物理景深 · HDR辉光 · 关键帧运镜 · 竖屏+阶段字幕+BGM混流" data-click="openStudioModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 渲染工坊</button>
+    <button class="btn" id="btnSave" title="保存当前工作流快照" data-click="saveCurrentWorkflow"><svg class="ui-ico" aria-hidden="true"><use href="#ico-save"/></svg> 保存</button>
     <div class="export-wrap">
-      <button class="btn primary" id="btnExport" data-click="toggleExportMenu" data-click-args="[&quot;$event&quot;]">⬇ 导出 ▾</button>
+      <button class="btn primary" id="btnExport" data-click="toggleExportMenu" data-click-args="[&quot;$event&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg>导出 ▾</button>
       <div class="export-menu" id="exportMenu">
         <button class="export-opt" data-click="exportWorld">
-          <strong id="expWorldTitle">📦 导出 MC 1.21.11 存档 (.zip)</strong>
+          <strong id="expWorldTitle"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg> 导出 MC 1.21.11 存档 (.zip)</strong>
           <span>纯虚空外围 · 高度自适应 · 自动适配目标版本原版方块</span>
         </button>
         <button class="export-opt" data-click="exportSchematicFormat" data-click-args="[&quot;litematic&quot;]">
-          <strong id="expLitTitle">📐 导出 Litematica v7 投影 (.litematic)</strong>
+          <strong id="expLitTitle"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg> 导出 Litematica v7 投影 (.litematic)</strong>
           <span>MC 26.3 / 1.21+ 默认 v7 · 1.20.1 自动 v6 · 含方块与展示实体</span>
         </button>
         <button class="export-opt" data-click="exportSchematicFormat" data-click-args="[&quot;schem&quot;]">
-          <strong>🧱 导出 Sponge v3 投影 (.schem)</strong>
+          <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-cube"/></svg> 导出 Sponge v3 投影 (.schem)</strong>
           <span>WorldEdit / FAWE / Axiom / Amulet 通用</span>
         </button>
         <button class="export-opt" data-click="exportSchematicFormat" data-click-args="[&quot;schematic&quot;]">
-          <strong>🏛 导出经典 MCEdit 投影 (.schematic)</strong>
+          <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 导出经典 MCEdit 投影 (.schematic)</strong>
           <span>经典 Alpha 格式 · 兼容旧版 WorldEdit/1.12</span>
         </button>
         <button class="export-opt" data-click="exportGlbModel">
-          <strong>🧊 导出 3D 模型 (.glb · Blender / UE5)</strong>
+          <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-vanilla"/></svg> 导出 3D 模型 (.glb · Blender / UE5)</strong>
           <span>单文件 glTF 2.0 · 内嵌像素贴图与自发光 PBR 材质</span>
         </button>
         <button class="export-opt" data-click="exportShowcaseHtml">
-          <strong>🌐 导出单文件交互 3D 展厅 (.html)</strong>
+          <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-globe"/></svg> 导出单文件交互 3D 展厅 (.html)</strong>
           <span>零依赖离线双击直开 · 360° 观赏+昼夜切换 · 发甲方/粉丝神器！</span>
         </button>
         <button class="export-opt" data-click="exportBlueprintHtml">
-          <strong>🧱 导出乐高式逐层建造说明书 (.html)</strong>
+          <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-cube"/></svg> 导出乐高式逐层建造说明书 (.html)</strong>
           <span>零外链离线逐层俯视蓝图 · 叠显下层/朝向箭头/每层材料打卡清单！</span>
         </button>
         <button class="export-opt" data-click="openDatapackModal">
-          <strong>⚡ 导出游戏内生长动画数据包 (.zip)</strong>
+          <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 导出游戏内生长动画数据包 (.zip)</strong>
           <span>纯原版 /function ouranix:build_start 逐帧自动建造！</span>
         </button>
         <button class="export-opt" data-click="openBomModal">
-          <strong>📋 生存材料总账 (BOM & 潜影盒计算)</strong>
+          <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 生存材料总账 (BOM & 潜影盒计算)</strong>
           <span>合并朝向与半砖 · 精确折算组数/潜影盒 · 导出 MD/CSV</span>
         </button>
       </div>
@@ -92,26 +400,25 @@
 
 <!-- Sleek Vertical Studio Left Tool Rail (Blender / Figma-style clean workspace!) -->
 <nav class="tool-rail" id="studioToolRail" aria-label="Ouranix Studio 工具栏">
-  <button class="rail-btn active" id="btnOrbitMode" data-tip="🖐️ 漫游浏览（关闭编辑面板）" data-click="closeAllStudioPanels">🖐️</button>
-  <button class="rail-btn" id="btnWalkMode" data-tip="🚶 1.62 格玩家第一人称漫步验收（F 键 · 真实碰撞/爬阶/碰头预警）" data-click="toggleWalkMode">🚶</button>
+  <button class="rail-btn rail-btn-wide active" id="btnOrbitMode" data-tip="漫游浏览（关闭编辑面板）" data-click="closeAllStudioPanels"><svg class="ui-ico" aria-hidden="true"><use href="#ico-orbit"/></svg><span class="rail-wide-lbl">漫游</span></button>
   <div class="rail-sep"></div>
-  <button class="rail-btn" id="btnBrush" data-tip="🖌️ 3D 手修工坊（笔刷 · 遮罩 · 平滑/融化 · CIELAB色号渐变 · 调试棒 · 放样）" data-click="toggleBrushMode">🖌️</button>
-  <button class="rail-btn" id="btnArch" data-tip="🏛️ 参数化建筑几何 & 室内结构工坊（曲率屋顶 · 拱顶花格 · 自动楼梯桁架 · 斜向无破洞）" data-click="toggleArchDock">🏛️</button>
-  <button class="rail-btn" id="btnDisplay" data-tip="🎭 3D 展示实体微雕工坊（亚格精度 · 非均匀缩放 · 旋转镜像 · 隐形展示框/盔甲架命令）" data-click="toggleDisplayDock">🎭<span class="rail-badge" id="displayBadge">0</span></button>
-  <button class="rail-btn" id="btnVariants" data-tip="🔀 选区设计方案分支 & 视口分屏对比（方案 A/B/C 无损切换 · 拉杆分屏对比）" data-click="toggleVariantDock">🔀<span class="rail-badge green" id="variantBadge">0</span></button>
-  <button class="rail-btn" id="btnPerturb" data-tip="🎲 提示词词块微扰（默认开启 · 强度滑块 · 无硬词池由模型自扩充）" data-click="togglePerturbDock">🎲<span class="rail-badge green" id="perturbBadge">45%</span></button>
-  <button class="rail-btn" id="btnAudit" data-tip="🩺 建筑体检与 3D 缺陷红框高亮（气密漏风 · 浮空块 · 室内动线 · 一键补封）" data-click="toggleAuditDock">🩺<span class="rail-badge" id="auditBadge" style="display:none;">0</span></button>
-  <button class="rail-btn" id="btnMeasure" data-tip="📏 3D 激光测距尺（ΔX/Y/Z · 奇偶中轴校验 · 坡度比）" data-click="toggleMeasureMode">📏</button>
-  <button class="rail-btn" id="btnPin" data-tip="📍 3D 标点与选区抠图（Alt+点击）" data-click="togglePinMode">📍</button>
-  <button class="rail-btn" id="btnClip" data-tip="✂️ 实时 3D 剖切面（X/Y/Z 切开屋顶透视室内）" data-click="toggleClipDock">✂️</button>
-  <button class="rail-btn" id="btnPlan" data-tip="🗺️ 2D 平面草图画板 & 高度图 PNG 地形导入" data-click="openPlanModal">🗺️</button>
+  <button class="rail-btn" id="btnBrush" data-tip="3D 手修工坊（笔刷 · 遮罩 · 平滑/融化 · CIELAB色号渐变 · 调试棒 · 放样）" data-click="toggleBrushMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg></button>
+  <button class="rail-btn" id="btnArch" data-tip="参数化建筑几何 & 室内结构工坊（曲率屋顶 · 拱顶花格 · 自动楼梯桁架 · 斜向无破洞）" data-click="toggleArchDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg></button>
+  <button class="rail-btn" id="btnDisplay" data-tip="3D 展示实体微雕工坊（亚格精度 · 非均匀缩放 · 旋转镜像 · 隐形展示框/盔甲架命令）" data-click="toggleDisplayDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-display"/></svg><span class="rail-badge" id="displayBadge">0</span></button>
+  <button class="rail-btn" id="btnVariants" data-tip="选区设计方案分支 & 视口分屏对比（方案 A/B/C 无损切换 · 拉杆分屏对比）" data-click="toggleVariantDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg><span class="rail-badge green" id="variantBadge">0</span></button>
+  <button class="rail-btn" id="btnPerturb" data-tip="提示词词块微扰（默认开启 · 强度滑块 · 无硬词池由模型自扩充）" data-click="togglePerturbDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg><span class="rail-badge green" id="perturbBadge">45%</span></button>
+  <button class="rail-btn" id="btnAudit" data-tip="建筑体检与 3D 缺陷红框高亮（气密漏风 · 浮空块 · 室内动线 · 一键补封）" data-click="toggleAuditDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg><span class="rail-badge" id="auditBadge" style="display:none;">0</span></button>
+  <button class="rail-btn" id="btnMeasure" data-tip="3D 激光测距尺（ΔX/Y/Z · 奇偶中轴校验 · 坡度比）" data-click="toggleMeasureMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-ruler"/></svg></button>
+  <button class="rail-btn" id="btnPin" data-tip="3D 标点与选区抠图（Alt+点击）" data-click="togglePinMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg></button>
+  <button class="rail-btn" id="btnClip" data-tip="实时 3D 剖切面（X/Y/Z 切开屋顶透视室内）" data-click="toggleClipDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg></button>
+  <button class="rail-btn" id="btnPlan" data-tip="2D 平面草图画板 & 高度图 PNG 地形导入" data-click="openPlanModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plan"/></svg></button>
   <div class="rail-sep"></div>
-  <button class="rail-btn" id="btnRp" data-tip="🧶 MC 资源包材质热切换（Faithful 32× / 国风 / 写实 .zip）" data-click="toggleRpCard">🧶<span class="rail-badge" id="rpBadge">HD</span></button>
-  <button class="rail-btn" id="btnMapart" data-tip="🎨 MC 3D 立体地图画工坊" data-click="toggleMapartCard">🎨</button>
-  <button class="rail-btn" id="btnLibrary" data-tip="📦 持久化 3D 结构资产库" data-click="toggleLibCard">📦<span class="rail-badge green" id="libBadge">0</span></button>
-  <button class="rail-btn" id="btnMods" data-tip="🧩 模组 .jar 混搭管理" data-click="toggleModCard">🧩<span class="rail-badge" id="modBadge">0</span></button>
-  <button class="rail-btn" id="btnImport" data-tip="📥 导入投影 (.litematic / .schem / .nbt)" data-click="toggleImportCard">📥</button>
-  <button class="rail-btn" id="btnMap" data-tip="🧭 卫星俯视地图（点击瞬移）" data-click="toggleMinimap">🧭</button>
+  <button class="rail-btn" id="btnRp" data-tip="MC 资源包材质热切换（Faithful 32× / 国风 / 写实 .zip）" data-click="toggleRpCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-rp"/></svg><span class="rail-badge" id="rpBadge">HD</span></button>
+  <button class="rail-btn" id="btnMapart" data-tip="MC 3D 立体地图画工坊" data-click="toggleMapartCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg></button>
+  <button class="rail-btn" id="btnLibrary" data-tip="持久化 3D 结构资产库" data-click="toggleLibCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg><span class="rail-badge green" id="libBadge">0</span></button>
+  <button class="rail-btn" id="btnMods" data-tip="模组 .jar 混搭管理" data-click="toggleModCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg><span class="rail-badge" id="modBadge">0</span></button>
+  <button class="rail-btn" id="btnImport" data-tip="导入投影 (.litematic / .schem / .nbt)" data-click="toggleImportCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-import"/></svg></button>
+  <button class="rail-btn" id="btnMap" data-tip="卫星俯视地图（点击瞬移）" data-click="toggleMinimap"><svg class="ui-ico" aria-hidden="true"><use href="#ico-compass"/></svg></button>
 </nav>
 
 <aside class="drawer" id="wfDrawer">
@@ -127,7 +434,7 @@
   </div>
   <div class="wf-list" id="wfList"></div>
   <div class="drawer-foot">
-    <div class="lic-badge" id="licBadge" style="border-color:rgba(52,211,153,0.45);color:#6ee7b7;">📜 GNU AGPL-3.0</div>
+    <div class="lic-badge" id="licBadge" style="border-color:rgba(52,211,153,0.45);color:#6ee7b7;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-tag"/></svg> GNU AGPL-3.0</div>
     <div class="gpu-badge cpu" id="gpuBadge">检测硬件加速中...</div>
     <span class="foot-label">一键复制 MCP 接入配置（全主流 CLI / IDE / Harness 通用）</span>
     <div style="display:flex;gap:6px;align-items:center;">
@@ -143,7 +450,7 @@
         <option value="cherry">Cherry Studio (HTTP / SSE)</option>
         <option value="antigravity">Antigravity (mcp_config.json)</option>
       </select>
-      <button class="chip" data-click="copyClientConfig" data-click-args="[&quot;$elVal:mcpClientSel&quot;]">📋 复制</button>
+      <button class="chip" data-click="copyClientConfig" data-click-args="[&quot;$elVal:mcpClientSel&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
     </div>
     <div class="client-chips">
       <button class="chip" data-click="copyClientConfig" data-click-args="[&quot;http_url&quot;]" title="复制 Streamable HTTP 端点 URL">HTTP /mcp</button>
@@ -167,7 +474,7 @@
 
 <aside class="pin-card" id="pinCard">
   <div class="pin-head">
-    <span>📍 3D 空间图钉批注（直通 AI）</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg> 3D 空间图钉批注（直通 AI）</span>
     <div style="display:flex;gap:4px;">
       <button class="mini-btn" data-click="clearAllPins">清空</button>
       <button class="mini-btn" data-click="togglePinMode" data-click-args="[false]">收起</button>
@@ -182,11 +489,11 @@
     <span style="font-size:11px;color:var(--ink-3);" id="pinBoxTxt">单点模式</span>
   </div>
   <div class="pin-row" id="pinCropRow" style="display:none;flex-wrap:wrap;gap:5px;padding-top:2px;">
-    <span style="font-size:10.5px;color:#34d399;width:100%;">✂ 仅导出当前框选区域 (像素级紧边界)：</span>
-    <button class="mini-btn" data-click="exportSelectedBox" data-click-args="[&quot;litematic&quot;]">📐 .litematic</button>
-    <button class="mini-btn" data-click="exportSelectedBox" data-click-args="[&quot;schem&quot;]">🧱 .schem</button>
-    <button class="mini-btn" data-click="exportSelectedBox" data-click-args="[&quot;schematic&quot;]">🏛 .schematic</button>
-    <button class="mini-btn" style="color:#6ee7b7;border-color:rgba(52,211,153,0.45);" data-click="openSaveAssetFromSelection">📦 存为资产</button>
+    <span style="font-size:10.5px;color:#34d399;width:100%;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg> 仅导出当前框选区域 (像素级紧边界)：</span>
+    <button class="mini-btn" data-click="exportSelectedBox" data-click-args="[&quot;litematic&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg> .litematic</button>
+    <button class="mini-btn" data-click="exportSelectedBox" data-click-args="[&quot;schem&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-cube"/></svg> .schem</button>
+    <button class="mini-btn" data-click="exportSelectedBox" data-click-args="[&quot;schematic&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> .schematic</button>
+    <button class="mini-btn" style="color:#6ee7b7;border-color:rgba(52,211,153,0.45);" data-click="openSaveAssetFromSelection"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg> 存为资产</button>
     <button class="mini-btn del" data-click="clearPinSelectionBox">清除框选</button>
   </div>
   <input class="pin-note" id="pinNoteInput" placeholder="给 AI 留言（如：这里改瀑布 / 加一座钟楼）..." data-enter="savePickedPin" />
@@ -199,7 +506,7 @@
 
 <aside class="import-card" id="importCard">
   <div class="pin-head">
-    <span>📥 导入投影 (.litematic / .schem / .schematic / .nbt)</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-import"/></svg> 导入投影 (.litematic / .schem / .schematic / .nbt)</span>
     <button class="mini-btn" data-click="toggleImportCard" data-click-args="[false]">收起</button>
   </div>
   <input type="file" id="importFileInput" accept=".litematic,.schem,.schematic,.nbt" style="display:none;" data-change="onImportFilePicked" data-change-args="[&quot;$file0&quot;]" data-clear="1" />
@@ -231,12 +538,12 @@
     <label><input type="checkbox" id="impSkipAir" checked /> 忽略空气(叠加不挖洞)</label>
     <label><input type="checkbox" id="impClear" /> 导入前清空当前世界</label>
   </div>
-  <button class="btn primary" id="btnDoImport" data-click="runSchematicImport">📥 导入到当前视口 (Ctrl+Z 可撤销)</button>
+  <button class="btn primary" id="btnDoImport" data-click="runSchematicImport"><svg class="ui-ico" aria-hidden="true"><use href="#ico-import"/></svg> 导入到当前视口 (Ctrl+Z 可撤销)</button>
 </aside>
 
 <aside class="mapart-card" id="mapartCard">
   <div class="pin-head">
-    <span>🎨 MC 1.21.11 3D 立体地图画工坊</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg> MC 1.21.11 3D 立体地图画工坊</span>
     <button class="mini-btn" data-click="toggleMapartCard" data-click-args="[false]">收起</button>
   </div>
   <input type="file" id="mapartFileInput" accept=".png,.jpg,.jpeg,.webp,.bmp,image/*" style="display:none;" data-change="onMapartFilePicked" data-change-args="[&quot;$file0&quot;]" data-clear="1" />
@@ -301,14 +608,14 @@
   </div>
   <div class="mapart-mats" id="mapartMats"></div>
   <div class="pin-row" style="gap:6px;">
-    <button class="btn primary" style="flex:1;" id="btnBuildMapart" data-click="runMapartBuild">🎨 生成立体地图画</button>
-    <button class="btn" title="将当前场景直接导出为 Litematica .litematic 投影" data-click="exportSchematicFormat" data-click-args="[&quot;litematic&quot;]">📐 .litematic</button>
+    <button class="btn primary" style="flex:1;" id="btnBuildMapart" data-click="runMapartBuild"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg> 生成立体地图画</button>
+    <button class="btn" title="将当前场景直接导出为 Litematica .litematic 投影" data-click="exportSchematicFormat" data-click-args="[&quot;litematic&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg> .litematic</button>
   </div>
 </aside>
 
 <aside class="mapart-card" id="modCard">
   <div class="pin-head">
-    <span>🧩 模组方块库 (NeoForge / Fabric / Forge)</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg> 模组方块库 (NeoForge / Fabric / Forge)</span>
     <button class="mini-btn" data-click="toggleModCard" data-click-args="[false]">收起</button>
   </div>
   <input type="file" id="modFileInput" accept=".jar,.zip" multiple style="display:none;" data-change="importModJarFiles" data-change-args="[&quot;$files&quot;]" data-clear="1" />
@@ -332,7 +639,7 @@
 
 <aside class="mapart-card" id="libCard">
   <div class="pin-head">
-    <span>📦 3D 结构资产库 (跨世界持久化复用)</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg> 3D 结构资产库 (跨世界持久化复用)</span>
     <div style="display:flex;gap:4px;">
       <button class="mini-btn" data-click="toggleLibSaveBox" title="将当前 3D 标点框选或整座场景收入资产库">+ 存为资产</button>
       <button class="mini-btn" data-click="exportLibraryPackUi" title="打包当前筛选分类或全库为 .zip 资产包">⬇ 导包</button>
@@ -380,7 +687,7 @@
 </aside>
 
 <div class="lib-place-hud" id="libPlaceHud">
-  <span id="libPlaceLabel">📦 摆放模式</span>
+  <span id="libPlaceLabel"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg> 摆放模式</span>
   <span><kbd>R</kbd> 旋转 <span id="libPlaceRot">0°</span></span>
   <span><kbd>M</kbd> 镜像 <span id="libPlaceMir">关</span></span>
   <span><kbd>左键</kbd> 落地放置</span>
@@ -389,7 +696,7 @@
 
 <aside class="pin-card" id="clipDock" style="width:332px;">
   <div class="pin-head">
-    <span>✂️ 实时 3D 剖切面 (X / Y / Z 室内透视)</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg> 实时 3D 剖切面 (X / Y / Z 室内透视)</span>
     <div style="display:flex;gap:5px;align-items:center;">
       <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:#7dd3fc;cursor:pointer;">
         <input type="checkbox" id="clipEnableChk" data-change="applyClipUniforms" /> 开启
@@ -420,14 +727,14 @@
     <span id="clipZVal" style="font-family:var(--mono);font-size:10.5px;color:var(--ink-2);min-width:34px;text-align:right;">全</span>
   </div>
   <div style="display:flex;gap:6px;">
-    <button class="mini-btn" style="flex:1;" data-click="resetClipPlane">🔄 复原全显</button>
-    <button class="mini-btn" style="flex:1;color:#fde68a;border-color:rgba(251,191,36,0.42);" data-click="exportBlueprintHtml">🧱 导逐层说明书</button>
+    <button class="mini-btn" style="flex:1;" data-click="resetClipPlane"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 复原全显</button>
+    <button class="mini-btn" style="flex:1;color:#fde68a;border-color:rgba(251,191,36,0.42);" data-click="exportBlueprintHtml"><svg class="ui-ico" aria-hidden="true"><use href="#ico-cube"/></svg> 导逐层说明书</button>
   </div>
 </aside>
 
 <aside class="pin-card" id="perturbDock" style="width:372px;">
   <div class="pin-head">
-    <span>🎲 提示词词块微扰（模型自扩充）</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg> 提示词词块微扰（模型自扩充）</span>
     <div style="display:flex;gap:6px;align-items:center;">
       <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:#34d399;cursor:pointer;">
         <input type="checkbox" id="perturbEnableChk" checked data-change="onPerturbToggleChange" /> 开启
@@ -456,7 +763,7 @@
   <div style="display:flex;flex-direction:column;gap:6px;">
     <div style="display:flex;gap:5px;">
       <input id="perturbTestInput" class="new-wf-input" style="flex:1;font-size:11.5px;" value="江南水乡临水二层茶楼与青石小拱桥" placeholder="输入测试提示词体验词块拆解与概率开槽..." data-enter="previewPerturbPrompt" />
-      <button class="mini-btn" style="color:#7dd3fc;border-color:rgba(56,189,248,0.45);white-space:nowrap;" data-click="previewPerturbPrompt">🎲 试抽一次</button>
+      <button class="mini-btn" style="color:#7dd3fc;border-color:rgba(56,189,248,0.45);white-space:nowrap;" data-click="previewPerturbPrompt"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg> 试抽一次</button>
     </div>
     <div id="perturbPreviewOut" style="display:none;font-size:11.5px;line-height:1.5;color:var(--ink);background:rgba(0,0,0,0.42);border:1px solid var(--stroke);border-radius:8px;padding:8px 9px;word-break:break-word;"></div>
   </div>
@@ -464,19 +771,19 @@
 
 <aside class="pin-card" id="auditDock" style="width:388px;">
   <div class="pin-head">
-    <span>🩺 建筑体检 & 3D 缺陷红框定位</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 建筑体检 & 3D 缺陷红框定位</span>
     <div style="display:flex;gap:6px;align-items:center;">
-      <button class="mini-btn" data-click="clearAuditMarkers">🧹 清除</button>
+      <button class="mini-btn" data-click="clearAuditMarkers"><svg class="ui-ico" aria-hidden="true"><use href="#ico-trash"/></svg> 清除</button>
       <button class="mini-btn" data-click="toggleAuditDock" data-click-args="[false]">收起</button>
     </div>
   </div>
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
-    <button class="mini-btn" style="color:#7dd3fc;border-color:rgba(56,189,248,0.45);" data-click="runAuditCheck" data-click-args="[&quot;text_audit&quot;,false]">📋 综合体检</button>
-    <button class="mini-btn" style="color:#fca5a5;border-color:rgba(248,113,113,0.45);" data-click="runAuditCheck" data-click-args="[&quot;audit_enclosure&quot;,false]">🛡️ 气密漏风</button>
-    <button class="mini-btn" style="color:#fbbf24;border-color:rgba(251,191,36,0.45);" data-click="runAuditCheck" data-click-args="[&quot;audit_floating&quot;,false]">🎈 浮空检查</button>
-    <button class="mini-btn" style="color:#86efac;border-color:rgba(74,222,128,0.42);" data-click="runAuditCheck" data-click-args="[&quot;audit_interior&quot;,false]">🚪 室内动线</button>
-    <button class="mini-btn" style="color:#c4b5fd;border-color:rgba(167,139,250,0.42);" data-click="runAuditCheck" data-click-args="[&quot;audit_chinese&quot;,false]">🏯 中式构造</button>
-    <button class="mini-btn" style="color:#34d399;border-color:rgba(52,211,153,0.55);font-weight:700;" data-click="runAuditCheck" data-click-args="[&quot;audit_enclosure&quot;,true]">🔧 一键补封</button>
+    <button class="mini-btn" style="color:#7dd3fc;border-color:rgba(56,189,248,0.45);" data-click="runAuditCheck" data-click-args="[&quot;text_audit&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 综合体检</button>
+    <button class="mini-btn" style="color:#fca5a5;border-color:rgba(248,113,113,0.45);" data-click="runAuditCheck" data-click-args="[&quot;audit_enclosure&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 气密漏风</button>
+    <button class="mini-btn" style="color:#fbbf24;border-color:rgba(251,191,36,0.45);" data-click="runAuditCheck" data-click-args="[&quot;audit_floating&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-float"/></svg> 浮空检查</button>
+    <button class="mini-btn" style="color:#86efac;border-color:rgba(74,222,128,0.42);" data-click="runAuditCheck" data-click-args="[&quot;audit_interior&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-door"/></svg> 室内动线</button>
+    <button class="mini-btn" style="color:#c4b5fd;border-color:rgba(167,139,250,0.42);" data-click="runAuditCheck" data-click-args="[&quot;audit_chinese&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-roof"/></svg> 中式构造</button>
+    <button class="mini-btn" style="color:#34d399;border-color:rgba(52,211,153,0.55);font-weight:700;" data-click="runAuditCheck" data-click-args="[&quot;audit_enclosure&quot;,true]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 一键补封</button>
   </div>
   <div id="auditSummary" style="font-size:11.5px;line-height:1.45;color:var(--ink-2);background:rgba(0,0,0,0.34);border:1px solid var(--stroke);border-radius:8px;padding:7px 10px;">
     点击上方体检项，将在 3D 视口中用<strong style="color:#f87171;">红/琥珀色线框</strong>精确框出漏风缝、浮空块与门洞/采光缺陷；点击任意列表条目即可瞬移定位。
@@ -486,7 +793,7 @@
 
 <aside class="mapart-card" id="rpCard">
   <div class="pin-head">
-    <span>🧶 MC 资源包材质热切换 (.zip)</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-rp"/></svg> MC 资源包材质热切换 (.zip)</span>
     <button class="mini-btn" data-click="toggleRpCard" data-click-args="[false]">收起</button>
   </div>
   <div id="rpActiveBanner" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.25);">
@@ -498,11 +805,11 @@
     <button class="mini-btn" id="btnRpVanilla" style="display:none;flex-shrink:0;" data-click="activateResourcePack" data-click-args="[&quot;&quot;]">↩ 原版</button>
   </div>
   <div id="clientJarBanner" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.34);font-size:11px;color:#fde68a;">
-    <span id="clientJarBannerText" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🧩 正在检查 client_jars/ 原版贴图状态...</span>
-    <button class="mini-btn" id="btnOpenClientJarModal" style="flex-shrink:0;">📂 客户端 .jar 目录</button>
+    <span id="clientJarBannerText" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg> 正在检查 client_jars/ 原版贴图状态...</span>
+    <button class="mini-btn" id="btnOpenClientJarModal" style="flex-shrink:0;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 客户端 .jar 目录</button>
   </div>
   <div class="import-drop" data-trigger-click="rpFileInput">
-    <strong>🧶 点击选择或拖入 MC 资源包 (.zip) / 客户端 (.jar)</strong><br/>
+    <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-rp"/></svg> 点击选择或拖入 MC 资源包 (.zip) / 客户端 (.jar)</strong><br/>
     <span>支持本机原版客户端 .jar 及 16× / 32× / 64× HD 资源包、动画条与草叶色图</span>
   </div>
   <input type="file" id="rpFileInput" accept=".zip,.jar" style="display:none;" data-change="uploadResourcePackFiles" data-change-args="[&quot;$files&quot;]" />
@@ -515,7 +822,7 @@
 </aside>
 
 <div class="drop-overlay" id="dropOverlay">
-  <div class="drop-overlay-box">📥 松开鼠标导入资源包 / 模组 / 投影 / 资产包 / 地图画<br/><span style="font-size:12px;font-weight:400;color:var(--ink-2);">资源包：.zip (含 pack.mcmeta) · 模组：.jar · 投影：.litematic/.schem/.schematic/.nbt · 地图画：.png/.jpg</span></div>
+  <div class="drop-overlay-box"><svg class="ui-ico" aria-hidden="true"><use href="#ico-import"/></svg> 松开鼠标导入资源包 / 模组 / 投影 / 资产包 / 地图画<br/><span style="font-size:12px;font-weight:400;color:var(--ink-2);">资源包：.zip (含 pack.mcmeta) · 模组：.jar · 投影：.litematic/.schem/.schematic/.nbt · 地图画：.png/.jpg</span></div>
 </div>
 
 <!-- Pro Cinematic GPU Render Studio Modal -->
@@ -523,7 +830,7 @@
   <div class="studio-modal">
     <div class="studio-head">
       <div class="studio-title">
-        <span>🎬 电影级 GPU 渲染工坊</span>
+        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 电影级 GPU 渲染工坊</span>
         <span class="studio-pro-tag">PRO STUDIO</span>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
@@ -534,22 +841,22 @@
 
     <div class="studio-fallback-notice" id="studioFallbackNotice" role="alert" hidden>
       <div class="studio-fallback-notice-text">
-        <strong>⚠️ 未安装版本 jar，贴图存在问题</strong>
+        <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-warn"/></svg> 未安装版本 jar，贴图存在问题</strong>
         <span id="studioFallbackNoticeSub">当前处于程序化兜底贴图状态，离线渲染海报/视频成片将使用兜底材质；请先导入原版 Minecraft 客户端 .jar。</span>
       </div>
       <div class="studio-fallback-notice-actions">
-        <button class="mini-btn warn-primary" data-action="importClientJar">📂 导入 .jar</button>
-        <button class="mini-btn" data-action="rescanClientJar">🔄 重新扫描</button>
+        <button class="mini-btn warn-primary" data-action="importClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 导入 .jar</button>
+        <button class="mini-btn" data-action="rescanClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 重新扫描</button>
       </div>
     </div>
 
     <div class="studio-tabs">
       <button class="studio-tab active" id="stabPoster" data-click="setStudioMode" data-click-args="[&quot;poster&quot;]">
-        <strong>🖼 4K 海报 (.png)</strong>
+        <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg> 4K 海报 (.png)</strong>
         <span>3840×2160 · 2× SSAA</span>
       </button>
       <button class="studio-tab" id="stabOrbit" data-click="setStudioMode" data-click-args="[&quot;orbit&quot;]">
-        <strong>🎥 60fps 环绕 (.mp4)</strong>
+        <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 60fps 环绕 (.mp4)</strong>
         <span>360° 巡航 · 昼夜循环</span>
       </button>
       <button class="studio-tab" id="stabTimelapse" data-click="setStudioMode" data-click-args="[&quot;timelapse&quot;]">
@@ -557,14 +864,14 @@
         <span>事务栈从无到有生长</span>
       </button>
       <button class="studio-tab" id="stabKeyframe" data-click="setStudioMode" data-click-args="[&quot;keyframe&quot;]">
-        <strong>🎞 关键帧运镜 (.mp4)</strong>
+        <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 关键帧运镜 (.mp4)</strong>
         <span>自由曲线穿梭穿堂越院</span>
       </button>
     </div>
 
     <div class="studio-kf-box" id="studioKfBox">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <span style="font-size:11.5px;color:#c7d2fe;">🎞 <strong>Catmull-Rom 曲线运镜</strong>：在 3D 视口飞到目标机位后点击录制，至少 2 帧即可生成丝滑穿行成片</span>
+        <span style="font-size:11.5px;color:#c7d2fe;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> <strong>Catmull-Rom 曲线运镜</strong>：在 3D 视口飞到目标机位后点击录制，至少 2 帧即可生成丝滑穿行成片</span>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <button class="mini-btn" style="background:rgba(99,102,241,0.32);color:#e0e7ff;border-color:rgba(129,140,248,0.6);" data-click="addStudioKeyframe">+ 记录当前视角</button>
           <select class="import-sel" id="studioPathFmtSel" style="width:136px;padding:3px 6px;font-size:11px;" title="游戏内实拍运镜轨道格式">
@@ -573,7 +880,7 @@
             <option value="cinedirector">CineDirector (.json)</option>
             <option value="mcfunction">原版命令 (.mcfunction)</option>
           </select>
-          <button class="mini-btn" style="background:rgba(16,185,129,0.24);color:#d1fae5;border-color:rgba(52,211,153,0.52);" data-click="exportStudioCameraPath" title="将当前曲线关键帧或自动环绕轨迹导出至游戏内光影实拍">📤 导出游戏内轨道</button>
+          <button class="mini-btn" style="background:rgba(16,185,129,0.24);color:#d1fae5;border-color:rgba(52,211,153,0.52);" data-click="exportStudioCameraPath" title="将当前曲线关键帧或自动环绕轨迹导出至游戏内光影实拍"><svg class="ui-ico" aria-hidden="true"><use href="#ico-upload"/></svg> 导出游戏内轨道</button>
           <button class="mini-btn" data-click="clearStudioKeyframes">清空</button>
         </div>
       </div>
@@ -600,19 +907,19 @@
           <option value="2560x1440">2K QHD 横屏 (2560 × 1440)</option>
           <option value="1920x1080">1080p Full HD (1920 × 1080)</option>
           <option value="1280x720">720p HD 快速预览 (1280 × 720)</option>
-          <option value="1080x1920">📱 竖屏 9:16 抖音/小红书 (1080 × 1920)</option>
-          <option value="720x1280">📱 竖屏 9:16 快速预览 (720 × 1280)</option>
+          <option value="1080x1920">竖屏 9:16 抖音/小红书 (1080 × 1920)</option>
+          <option value="720x1280">竖屏 9:16 快速预览 (720 × 1280)</option>
         </select>
       </div>
       <div class="studio-field">
         <label><span>光影与大气时段</span><em id="studioTodHint">丁达尔日落</em></label>
         <select class="import-sel" id="studioTodSel" data-change="syncStudioTodHint" data-change-args="[&quot;$this&quot;]">
-          <option value="sunset" selected>🌇 日落丁达尔光束 (Golden Hour)</option>
-          <option value="day">☀ 晴空正午 (Bright Day)</option>
-          <option value="twilight">🌆 暮光蓝调 (Blue Hour)</option>
-          <option value="night">🌙 暖灯夜色 (Lantern Night)</option>
-          <option value="day_to_night">🌇→🌙 白昼渐落至星夜 (Day to Night)</option>
-          <option value="sweep">🌅 全昼夜太阳光影循环 (Time Sweep)</option>
+          <option value="sunset" selected>日落丁达尔光束 (Golden Hour)</option>
+          <option value="day">晴空正午 (Bright Day)</option>
+          <option value="twilight">暮光蓝调 (Blue Hour)</option>
+          <option value="night">暖灯夜色 (Lantern Night)</option>
+          <option value="day_to_night">→ 白昼渐落至星夜 (Day to Night)</option>
+          <option value="sweep">全昼夜太阳光影循环 (Time Sweep)</option>
         </select>
       </div>
       <div class="studio-field" id="studioVideoFpsWrap" style="display:none;">
@@ -634,8 +941,8 @@
       <div class="studio-field" id="studioCamSrcWrap">
         <label><span>海报机位来源</span></label>
         <select class="import-sel" id="studioCamMode">
-          <option value="viewport" selected>📷 使用当前 Ouranix Studio 3D 视口机位</option>
-          <option value="auto">🎯 自动黄金比例广角构图</option>
+          <option value="viewport" selected>使用当前 Ouranix Studio 3D 视口机位</option>
+          <option value="auto">自动黄金比例广角构图</option>
         </select>
       </div>
       <div class="studio-field">
@@ -656,7 +963,7 @@
       <div class="studio-field">
         <label><span>物理景深 DOF 光圈 / 真 HDR 辉光</span><em id="studioOpticsVal">DOF 关 · Bloom 0.42</em></label>
         <div style="display:flex;gap:8px;">
-          <input type="range" id="studioDofSlider" style="flex:1;" min="0" max="0.60" step="0.03" value="0" data-input="updateStudioOpticsLbl" title="薄透镜物理景深光圈（0=关闭，0.15~0.45=电影移轴微缩景深）" />
+          <input type="range" id="studioDofSlider" style="flex:1;" min="0" max="0.60" step="0.03" value="0" data-input="updateStudioOpticsLbl" title="薄透镜物理景深光圈（0=关闭，0.15~0.45=移轴微缩景深）" />
           <input type="range" id="studioBloomSlider" style="flex:1;" min="0" max="1.30" step="0.04" value="0.42" data-input="updateStudioOpticsLbl" title="ACES 前真线性 HDR 多级灯笼辉光强度" />
         </div>
       </div>
@@ -664,10 +971,10 @@
         <label><span>动态天气 & 物理反射</span><em id="studioWeatherVal">晴朗 · 1.0</em></label>
         <div style="display:flex;gap:6px;align-items:center;">
           <select class="import-sel" id="studioWeatherSel" style="flex:1.45;white-space:nowrap;" data-change="updateStudioWeatherLbl">
-            <option value="clear" selected>☀️ 晴朗无天气</option>
-            <option value="rain">🌧️ 细雨 · 湿润反光</option>
-            <option value="snow">❄️ 飞雪 · 屋顶覆霜</option>
-            <option value="fireflies">✨ 夏夜萤火虫 (HDR)</option>
+            <option value="clear" selected>晴朗无天气</option>
+            <option value="rain">细雨 · 湿润反光</option>
+            <option value="snow">飞雪 · 屋顶覆霜</option>
+            <option value="fireflies">夏夜萤火虫 (HDR)</option>
           </select>
           <input type="range" id="studioWeatherInt" style="flex:0.75;" min="0.2" max="1.5" step="0.1" value="1.0" data-input="updateStudioWeatherLbl" title="天气强度" />
         </div>
@@ -676,7 +983,7 @@
         <label><span>本地 BGM 自动混音淡入淡出</span><em id="studioBgmLbl">未选音轨</em></label>
         <div style="display:flex;gap:6px;align-items:center;">
           <input type="file" id="studioBgmFile" accept=".mp3,.wav,.m4a,.ogg,.flac" style="display:none;" data-change="uploadStudioBgm" data-change-args="[&quot;$this&quot;]" />
-          <button class="mini-btn" data-trigger-click="studioBgmFile">🎵 选本地 MP3/WAV</button>
+          <button class="mini-btn" data-trigger-click="studioBgmFile"><svg class="ui-ico" aria-hidden="true"><use href="#ico-music"/></svg> 选本地 MP3/WAV</button>
           <button class="mini-btn" id="btnClearBgm" style="display:none;" data-click="clearStudioBgm">清除</button>
         </div>
       </div>
@@ -684,19 +991,19 @@
 
     <div class="studio-checks">
       <div style="display:flex;align-items:center;gap:8px;width:100%;margin-bottom:4px;">
-        <span style="font-size:11.5px;color:#cbd5e1;white-space:nowrap;">🎨 渲染管线风格</span>
+        <span style="font-size:11.5px;color:#cbd5e1;white-space:nowrap;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg> 渲染管线风格</span>
         <select class="import-sel" id="studioQualitySel" style="flex:1;padding:4px 8px;font-size:11.5px;" data-change="onStudioQualityChanged" data-change-args="[&quot;$value&quot;]">
-          <option value="cinematic" selected>✨ 电影级 GPU 光追光影（体积光 + 软阴影 + 水面倒影 + ACES）</option>
-          <option value="vanilla">🧊 原版 Minecraft 着色器（无光影 · 真实方块六向明暗 + 平滑AO + 经典蓝天云）</option>
-          <option value="standard">⚡ 轻量标准预览（快速硬阴影）</option>
+          <option value="cinematic" selected>GPU 光追光影（体积光 + 软阴影 + 水面倒影 + ACES）</option>
+          <option value="vanilla">原版 Minecraft 着色器（无光影 · 真实方块六向明暗 + 平滑AO + 经典蓝天云）</option>
+          <option value="standard">轻量标准预览（快速硬阴影）</option>
         </select>
       </div>
-      <label><input type="checkbox" id="studioChkSsaa" checked /> 💎 2× SSAA 超采样抗锯齿</label>
-      <label><input type="checkbox" id="studioChkSoftShadow" checked /> ☀ 软阴影</label>
-      <label><input type="checkbox" id="studioChkWater" checked /> 🌊 动态水面波纹与倒影</label>
-      <label><input type="checkbox" id="studioChkSubtitles" checked /> 📝 延时自动叠阶段字幕</label>
-      <label><input type="checkbox" id="studioChkLetterbox" /> 🎞 2.35:1 宽银幕遮幅</label>
-      <label><input type="checkbox" id="studioChkWatermark" /> 🏷 电影角标水印</label>
+      <label><input type="checkbox" id="studioChkSsaa" checked /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 2× SSAA 超采样抗锯齿</label>
+      <label><input type="checkbox" id="studioChkSoftShadow" checked /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-sun"/></svg> 软阴影</label>
+      <label><input type="checkbox" id="studioChkWater" checked /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-smooth"/></svg> 动态水面波纹与倒影</label>
+      <label><input type="checkbox" id="studioChkSubtitles" checked /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 延时自动叠阶段字幕</label>
+      <label><input type="checkbox" id="studioChkLetterbox" /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 2.35:1 宽银幕遮幅</label>
+      <label><input type="checkbox" id="studioChkWatermark" /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-tag"/></svg> 角标水印</label>
       <input class="import-sel" id="studioWatermarkTxt" style="width:180px;padding:3px 7px;font-size:11px;" placeholder="自定义英文角标 (留空自动生成)" />
     </div>
 
@@ -712,13 +1019,13 @@
       <div id="studioMediaSlot"></div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
         <span id="studioResultMeta" style="font-family:var(--mono);font-size:11px;color:var(--ink-2);"></span>
-        <a class="btn primary" id="studioDownloadLink" href="#" download style="text-decoration:none;">⬇ 一键保存成片</a>
+        <a class="btn primary" id="studioDownloadLink" href="#" download style="text-decoration:none;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg>一键保存成片</a>
       </div>
     </div>
 
     <div class="studio-foot">
       <span style="font-size:11px;color:var(--ink-3);">全流程离线在本地独立显卡渲染，不阻塞 3D 视口编辑，成片自动保存于 exports/ 目录</span>
-      <button class="btn cinema" id="btnStartStudio" data-click="startStudioRender">🚀 开始电影级渲染</button>
+      <button class="btn cinema" id="btnStartStudio" data-click="startStudioRender"><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg> 开始 GPU 光影渲染</button>
     </div>
   </div>
 </div>
@@ -726,7 +1033,7 @@
 <!-- Floating Axiom-Lite 3D Voxel Sculpt Brush & Selection Transform Dock -->
 <div class="brush-dock" id="brushDock">
   <div class="brush-head">
-    <span>🖌️ 3D 手修工坊 <span style="font-weight:400;color:var(--ink-3);font-size:10px;">(Alt+左键吸管)</span></span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg> 3D 手修工坊 <span style="font-weight:400;color:var(--ink-3);font-size:10px;">(Alt+左键吸管)</span></span>
     <div style="display:flex;gap:5px;">
       <button class="mini-btn" data-click="triggerUndo" title="撤销 Ctrl+Z">↩</button>
       <button class="mini-btn" data-click="triggerRedo" title="重做 Ctrl+Y">↪</button>
@@ -734,26 +1041,26 @@
     </div>
   </div>
   <div class="brush-tabs">
-    <button class="brush-tab active" id="btabSculpt" data-click="setBrushPanelTab" data-click-args="[&quot;sculpt&quot;]">🖌️ 笔刷</button>
-    <button class="brush-tab" id="btabGradient" data-click="setBrushPanelTab" data-click-args="[&quot;gradient&quot;]">🌈 渐变</button>
-    <button class="brush-tab" id="btabSelect" data-click="setBrushPanelTab" data-click-args="[&quot;select&quot;]">📐 选区</button>
-    <button class="brush-tab" id="btabDebug" data-click="setBrushPanelTab" data-click-args="[&quot;debug&quot;]">🔧 调试</button>
-    <button class="brush-tab" id="btabLoft" data-click="setBrushPanelTab" data-click-args="[&quot;loft&quot;]">〰️ 放样</button>
+    <button class="brush-tab active" id="btabSculpt" data-click="setBrushPanelTab" data-click-args="[&quot;sculpt&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg> 笔刷</button>
+    <button class="brush-tab" id="btabGradient" data-click="setBrushPanelTab" data-click-args="[&quot;gradient&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-paint"/></svg> 渐变</button>
+    <button class="brush-tab" id="btabSelect" data-click="setBrushPanelTab" data-click-args="[&quot;select&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg> 选区</button>
+    <button class="brush-tab" id="btabDebug" data-click="setBrushPanelTab" data-click-args="[&quot;debug&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 调试</button>
+    <button class="brush-tab" id="btabLoft" data-click="setBrushPanelTab" data-click-args="[&quot;loft&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-loft"/></svg> 放样</button>
   </div>
 
   <!-- Sub-Panel 1: Axiom-Grade Sculpt, Smooth/Melt & Masking Brushes -->
   <div id="brushPanelSculpt" style="display:flex;flex-direction:column;gap:8px;">
     <div class="brush-tools" style="grid-template-columns:repeat(5,1fr);gap:4px;">
-      <button class="brush-tool-btn active" id="btPlace" data-click="setBrushTool" data-click-args="[&quot;place&quot;]" title="放置单块">🧱 单块</button>
-      <button class="brush-tool-btn" id="btBreak" data-click="setBrushTool" data-click-args="[&quot;break&quot;]" title="拆除单块">⛏️ 拆除</button>
-      <button class="brush-tool-btn" id="btSphere" data-click="setBrushTool" data-click-args="[&quot;sphere&quot;]" title="球形雕刻">🔮 球刷</button>
-      <button class="brush-tool-btn" id="btCube" data-click="setBrushTool" data-click-args="[&quot;cube&quot;]" title="立方雕刻">🧊 方刷</button>
-      <button class="brush-tool-btn" id="btSmooth" data-click="setBrushTool" data-click-args="[&quot;smooth&quot;]" title="3D 体素平滑松弛（自动保护 90° 建筑硬边）">🫧 平滑</button>
-      <button class="brush-tool-btn" id="btMelt" data-click="setBrushTool" data-click-args="[&quot;melt&quot;]" title="3D 体素自然融化/坍塌雕刻">🫠 融化</button>
-      <button class="brush-tool-btn" id="btReplace" data-click="setBrushTool" data-click-args="[&quot;replace_connected&quot;]" title="连通面一键换材">🎨 换材</button>
-      <button class="brush-tool-btn" id="btPaint" data-click="setBrushTool" data-click-args="[&quot;paint&quot;]" title="混色做旧/渐变涂刷">🖌️ 做旧</button>
-      <button class="brush-tool-btn" id="btOvergrowth" data-click="setBrushTool" data-click-args="[&quot;overgrowth&quot;]" title="自然植被/积雪/藤蔓">🌿 植被</button>
-      <button class="brush-tool-btn" id="btPick" data-click="setBrushTool" data-click-args="[&quot;eyedropper&quot;]" title="3D 吸管拾取方块">💉 吸管</button>
+      <button class="brush-tool-btn active" id="btPlace" data-click="setBrushTool" data-click-args="[&quot;place&quot;]" title="放置单块"><svg class="ui-ico" aria-hidden="true"><use href="#ico-cube"/></svg> 单块</button>
+      <button class="brush-tool-btn" id="btBreak" data-click="setBrushTool" data-click-args="[&quot;break&quot;]" title="拆除单块"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pickaxe"/></svg> 拆除</button>
+      <button class="brush-tool-btn" id="btSphere" data-click="setBrushTool" data-click-args="[&quot;sphere&quot;]" title="球形雕刻"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sphere"/></svg> 球刷</button>
+      <button class="brush-tool-btn" id="btCube" data-click="setBrushTool" data-click-args="[&quot;cube&quot;]" title="立方雕刻"><svg class="ui-ico" aria-hidden="true"><use href="#ico-vanilla"/></svg> 方刷</button>
+      <button class="brush-tool-btn" id="btSmooth" data-click="setBrushTool" data-click-args="[&quot;smooth&quot;]" title="3D 体素平滑松弛（自动保护 90° 建筑硬边）"><svg class="ui-ico" aria-hidden="true"><use href="#ico-smooth"/></svg> 平滑</button>
+      <button class="brush-tool-btn" id="btMelt" data-click="setBrushTool" data-click-args="[&quot;melt&quot;]" title="3D 体素自然融化/坍塌雕刻"><svg class="ui-ico" aria-hidden="true"><use href="#ico-melt"/></svg> 融化</button>
+      <button class="brush-tool-btn" id="btReplace" data-click="setBrushTool" data-click-args="[&quot;replace_connected&quot;]" title="连通面一键换材"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg> 换材</button>
+      <button class="brush-tool-btn" id="btPaint" data-click="setBrushTool" data-click-args="[&quot;paint&quot;]" title="混色做旧/渐变涂刷"><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg> 做旧</button>
+      <button class="brush-tool-btn" id="btOvergrowth" data-click="setBrushTool" data-click-args="[&quot;overgrowth&quot;]" title="自然植被/积雪/藤蔓"><svg class="ui-ico" aria-hidden="true"><use href="#ico-leaf"/></svg> 植被</button>
+      <button class="brush-tool-btn" id="btPick" data-click="setBrushTool" data-click-args="[&quot;eyedropper&quot;]" title="3D 吸管拾取方块"><svg class="ui-ico" aria-hidden="true"><use href="#ico-eyedropper"/></svg> 吸管</button>
     </div>
     <div class="brush-row" id="brushSmoothRow" style="display:none;flex-wrap:wrap;gap:6px;">
       <span>强度 <strong id="brushSmoothIterVal" style="font-family:var(--mono);color:#7dd3fc;">2</strong></span>
@@ -772,7 +1079,7 @@
         <option value="radial4">✳ 4× 中心旋转对称</option>
         <option value="radial8">✴ 8× 八向万花筒对称</option>
       </select>
-      <button class="mini-btn" id="btnPickSym" data-click="startPickSymOrigin" title="点击 3D 方块设为对称中心点">🎯 设中心</button>
+      <button class="mini-btn" id="btnPickSym" data-click="startPickSymOrigin" title="点击 3D 方块设为对称中心点"><svg class="ui-ico" aria-hidden="true"><use href="#ico-target"/></svg> 设中心</button>
     </div>
     <div class="brush-row" id="brushSymOriginRow" style="display:none;font-family:var(--mono);font-size:10.5px;color:#c4b5fd;justify-content:space-between;">
       <span id="brushSymOriginTxt">对称中心 XZ: (0, 0)</span>
@@ -782,29 +1089,29 @@
       <div class="brush-row">
         <span style="white-space:nowrap;">色带方案</span>
         <select class="import-sel" id="brushPaintPreset" style="flex:1;padding:3px 6px;font-size:11px;">
-          <option value="castle_stone" selected>🏰 古堡石砖风化 (石砖/苔砖/裂砖/圆石)</option>
-          <option value="deepslate_dark">🌑 哥特深板岩混色 (深板岩砖/瓦/圆石)</option>
-          <option value="warm_wood">🪵 暖木风化屋顶 (橡木/云杉/去皮原木)</option>
-          <option value="sandstone_ruin">🏜 荒漠砂岩风化 (平滑砂岩/切制/沙子)</option>
-          <option value="custom_cielab">🌈 当前 CIELAB 求解色带 (在「渐变」页生成)</option>
+          <option value="castle_stone" selected>古堡石砖风化 (石砖/苔砖/裂砖/圆石)</option>
+          <option value="deepslate_dark">哥特深板岩混色 (深板岩砖/瓦/圆石)</option>
+          <option value="warm_wood">暖木风化屋顶 (橡木/云杉/去皮原木)</option>
+          <option value="sandstone_ruin">荒漠砂岩风化 (平滑砂岩/切制/沙子)</option>
+          <option value="custom_cielab">当前 CIELAB 求解色带 (在「渐变」页生成)</option>
         </select>
       </div>
       <div class="brush-row">
         <span style="white-space:nowrap;">上色方式</span>
         <select class="import-sel" id="brushPaintMode" style="flex:1;padding:3px 6px;font-size:11px;">
-          <option value="noise" selected>🎨 3D 噪声有机混色</option>
+          <option value="noise" selected>3D 噪声有机混色</option>
           <option value="vertical">⬆️ 垂直高度渐变</option>
-          <option value="directional_light">☀️ 真实法线受光渐变</option>
-          <option value="baked_ao">🌓 角落烘培 AO 阴影渐变</option>
+          <option value="directional_light">真实法线受光渐变</option>
+          <option value="baked_ao">角落烘培 AO 阴影渐变</option>
         </select>
       </div>
     </div>
     <div class="brush-row" id="brushOvergrowthRow" style="display:none;">
       <span style="white-space:nowrap;">自然生态</span>
       <select class="import-sel" id="brushOvergrowthStyle" style="flex:1;padding:3px 6px;font-size:11px;">
-        <option value="moss_flora" selected>🌿 苔藓草坪与野花灌木（铺顶部）</option>
-        <option value="snow">❄ 自然层次积雪覆盖（铺顶部）</option>
-        <option value="vines">🍃 崖壁垂挂藤蔓与发光浆果（挂侧面）</option>
+        <option value="moss_flora" selected>苔藓草坪与野花灌木（铺顶部）</option>
+        <option value="snow">自然层次积雪覆盖（铺顶部）</option>
+        <option value="vines">崖壁垂挂藤蔓与发光浆果（挂侧面）</option>
       </select>
     </div>
     <div class="brush-row">
@@ -818,7 +1125,7 @@
     </div>
     <!-- Axiom-Grade Multi-Condition Brush Mask -->
     <details class="mask-box" id="brushMaskBox">
-      <summary><span>🎭 高级笔刷遮罩 (Mask)</span><span id="brushMaskStatus" style="font-size:10px;color:#94a3b8;">未启用</span></summary>
+      <summary><span><svg class="ui-ico" aria-hidden="true"><use href="#ico-display"/></svg> 高级笔刷遮罩 (Mask)</span><span id="brushMaskStatus" style="font-size:10px;color:#94a3b8;">未启用</span></summary>
       <div class="mask-body">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
           <label style="display:inline-flex;align-items:center;gap:4px;color:#e2e8f0;"><input type="checkbox" id="maskOnlyExposed" data-change="updateBrushMaskSummary" /> 仅空气暴露表皮</label>
@@ -851,14 +1158,14 @@
             </div>
           </label>
         </div>
-        <button class="mini-btn" style="width:100%;" data-click="clearBrushMask">🧹 清空全部遮罩条件</button>
+        <button class="mini-btn" style="width:100%;" data-click="clearBrushMask"><svg class="ui-ico" aria-hidden="true"><use href="#ico-trash"/></svg> 清空全部遮罩条件</button>
       </div>
     </details>
     <div class="brush-active-chip">
       <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">方块: <strong id="brushBlockLbl">minecraft:stone_bricks</strong></span>
       <span id="brushHoverCoord" style="color:var(--ink-3);font-size:10px;white-space:nowrap;">悬停 3D</span>
     </div>
-    <input class="import-sel" id="brushSearchInp" placeholder="🔍 搜索原版或模组方块 (如 oak_stairs / lantern)..." data-input="searchBrushBlocks" data-input-args="[&quot;$value&quot;]" style="font-size:11.5px;" />
+    <input class="import-sel" id="brushSearchInp" placeholder="搜索原版或模组方块 (如 oak_stairs / lantern)..." data-input="searchBrushBlocks" data-input-args="[&quot;$value&quot;]" style="font-size:11.5px;" />
     <div class="brush-palette-list" id="brushPaletteList"></div>
   </div>
 
@@ -870,17 +1177,17 @@
     <div class="grad-stop-row">
       <input type="color" id="gradPick0" value="#2E294E" data-mirror-upper="gradStop0" />
       <input class="import-sel" id="gradStop0" value="#2E294E" placeholder="起点 Hex 或方块名" style="flex:1;font-family:var(--mono);font-size:11px;" />
-      <button class="mini-btn" data-click="startGradEyedropper" data-click-args="[0]" title="点击 3D 场景中的方块作为起点色">💉 起点</button>
+      <button class="mini-btn" data-click="startGradEyedropper" data-click-args="[0]" title="点击 3D 场景中的方块作为起点色"><svg class="ui-ico" aria-hidden="true"><use href="#ico-eyedropper"/></svg> 起点</button>
     </div>
     <div class="grad-stop-row">
       <input type="color" id="gradPick1" value="#8E5B7C" data-mirror-upper="gradStop1" />
       <input class="import-sel" id="gradStop1" value="#8E5B7C" placeholder="中间过渡色 (留空则2色直连)" style="flex:1;font-family:var(--mono);font-size:11px;" />
-      <button class="mini-btn" data-click="startGradEyedropper" data-click-args="[1]" title="点击 3D 场景中的方块作为中间色">💉 中段</button>
+      <button class="mini-btn" data-click="startGradEyedropper" data-click-args="[1]" title="点击 3D 场景中的方块作为中间色"><svg class="ui-ico" aria-hidden="true"><use href="#ico-eyedropper"/></svg> 中段</button>
     </div>
     <div class="grad-stop-row">
       <input type="color" id="gradPick2" value="#F4D6A0" data-mirror-upper="gradStop2" />
       <input class="import-sel" id="gradStop2" value="#F4D6A0" placeholder="终点 Hex 或方块名" style="flex:1;font-family:var(--mono);font-size:11px;" />
-      <button class="mini-btn" data-click="startGradEyedropper" data-click-args="[2]" title="点击 3D 场景中的方块作为终点色">💉 终点</button>
+      <button class="mini-btn" data-click="startGradEyedropper" data-click-args="[2]" title="点击 3D 场景中的方块作为终点色"><svg class="ui-ico" aria-hidden="true"><use href="#ico-eyedropper"/></svg> 终点</button>
     </div>
     <div class="brush-row">
       <span>色阶 <strong id="gradStepsVal" style="font-family:var(--mono);color:#7dd3fc;">6</strong></span>
@@ -899,21 +1206,21 @@
       <span style="white-space:nowrap;">粗糙度上限 <strong id="gradRoughVal" style="font-family:var(--mono);color:#fde68a;">0.26</strong></span>
       <input type="range" id="gradMaxRough" min="0.10" max="0.50" step="0.02" value="0.26" style="flex:1;" data-mirror-text="gradRoughVal" data-mirror-fmt="fixed2" />
     </div>
-    <button class="btn primary" style="width:100%;justify-content:center;" id="btnSolveGradient" data-click="solveCielabGradient">✨ CIELAB 自动求解丝滑渐变色带</button>
+    <button class="btn primary" style="width:100%;justify-content:center;" id="btnSolveGradient" data-click="solveCielabGradient"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> CIELAB 自动求解丝滑渐变色带</button>
     <div class="grad-swatches" id="gradSwatches">
       <span style="font-size:10.5px;color:var(--ink-3);">点击上方按钮求解色带后在此预览方块色卡</span>
     </div>
     <div style="display:flex;gap:5px;">
-      <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.48);color:#bae6fd;" data-click="loadSolvedGradientToBrush">🖌️ 载入做旧笔刷</button>
-      <button class="mini-btn" style="flex:1;" data-click="copySolvedGradientNames">📋 复制方块表</button>
+      <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.48);color:#bae6fd;" data-click="loadSolvedGradientToBrush"><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg> 载入做旧笔刷</button>
+      <button class="mini-btn" style="flex:1;" data-click="copySolvedGradientNames"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制方块表</button>
     </div>
     <div style="border-top:1px solid rgba(255,255,255,0.09);padding-top:7px;display:flex;flex-direction:column;gap:6px;">
-      <div style="font-size:11px;font-weight:600;color:#e2e8f0;">🎨 一键绘画式立面渐变 & 烘培光影涂装</div>
+      <div style="font-size:11px;font-weight:600;color:#e2e8f0;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg> 一键绘画式立面渐变 & 烘培光影涂装</div>
       <div class="arch-grid2">
         <label class="arch-lbl">涂装映射模式
           <select class="import-sel" id="gradPaintModeSel">
-            <option value="baked_ao" selected>🌓 角落烘培 AO 阴影 (原版光影神器)</option>
-            <option value="directional_light">☀️ 真实法线方向受光上色</option>
+            <option value="baked_ao" selected>角落烘培 AO 阴影 (原版光影神器)</option>
+            <option value="directional_light">真实法线方向受光上色</option>
             <option value="vertical">⬆️ 垂直高度平滑渐变</option>
             <option value="radial">◎ 径向中心扩散渐变</option>
           </select>
@@ -926,7 +1233,7 @@
         <label><input type="checkbox" id="gradOnlyExp" checked /> 仅涂暴露表皮</label>
         <label><input type="checkbox" id="gradInvert" /> 反转明暗方向</label>
       </div>
-      <button class="btn" style="width:100%;justify-content:center;background:linear-gradient(135deg,rgba(168,85,247,0.34),rgba(56,189,248,0.32));border-color:rgba(168,85,247,0.55);color:#f5f3ff;" id="btnPaintGradientRegion" data-click="runPaintGradientRegion">🎨 一键涂装当前选区 / 全建筑 (Ctrl+Z可撤)</button>
+      <button class="btn" style="width:100%;justify-content:center;background:linear-gradient(135deg,rgba(168,85,247,0.34),rgba(56,189,248,0.32));border-color:rgba(168,85,247,0.55);color:#f5f3ff;" id="btnPaintGradientRegion" data-click="runPaintGradientRegion"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg> 一键涂装当前选区 / 全建筑 (Ctrl+Z可撤)</button>
     </div>
   </div>
 
@@ -936,8 +1243,8 @@
       在 3D 视口依次点选对角点 <b>A</b> 与 <b>B</b> 框定建筑区段（如一段城墙/柱廊），然后一键拖拽移动、旋转或沿轴阵列复制！
     </div>
     <div style="display:flex;gap:6px;">
-      <button class="mini-btn" style="flex:1;" id="btnSelPickA" data-click="startBrushSelPick" data-click-args="[&quot;A&quot;]">📍 点击设点 A</button>
-      <button class="mini-btn" style="flex:1;" id="btnSelPickB" data-click="startBrushSelPick" data-click-args="[&quot;B&quot;]">📍 点击设点 B</button>
+      <button class="mini-btn" style="flex:1;" id="btnSelPickA" data-click="startBrushSelPick" data-click-args="[&quot;A&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg> 点击设点 A</button>
+      <button class="mini-btn" style="flex:1;" id="btnSelPickB" data-click="startBrushSelPick" data-click-args="[&quot;B&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg> 点击设点 B</button>
       <button class="mini-btn" data-click="clearBrushSelection">清除</button>
     </div>
     <div class="brush-active-chip" id="selBoundsChip" style="background:rgba(168,85,247,0.12);border-color:rgba(168,85,247,0.34);color:#e9d5ff;">
@@ -955,14 +1262,14 @@
       <strong id="selStackLbl" style="font-family:var(--mono);color:#fde68a;">4份</strong>
     </div>
     <div class="brush-tools" style="grid-template-columns:repeat(3,1fr);">
-      <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;move&quot;]">🚚 移动</button>
-      <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;copy&quot;]">📋 复制</button>
-      <button class="brush-tool-btn" style="border-color:rgba(251,191,36,0.5);color:#fde68a;" data-click="runSelectionTransform" data-click-args="[&quot;stack&quot;]">🧱 阵列堆叠</button>
+      <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;move&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg> 移动</button>
+      <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;copy&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
+      <button class="brush-tool-btn" style="border-color:rgba(251,191,36,0.5);color:#fde68a;" data-click="runSelectionTransform" data-click-args="[&quot;stack&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-cube"/></svg> 阵列堆叠</button>
       <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;rotate&quot;]">↻ 顺转90°</button>
       <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;mirror_x&quot;]">⇄ X镜像</button>
       <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;mirror_z&quot;]">⇅ Z镜像</button>
     </div>
-    <button class="mini-btn del" style="width:100%;" data-click="runSelectionTransform" data-click-args="[&quot;delete&quot;]">🗑 清空选区内容 (Ctrl+Z可撤)</button>
+    <button class="mini-btn del" style="width:100%;" data-click="runSelectionTransform" data-click-args="[&quot;delete&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-trash"/></svg> 清空选区内容 (Ctrl+Z可撤)</button>
   </div>
 
   <!-- Sub-Panel 3: 3D Debug Stick (Blockstate Cycle + Orientation Lock Brush) -->
@@ -978,7 +1285,7 @@
       <div style="font-size:11px;color:var(--ink-3);text-align:center;padding:10px 4px;">尚未选中方块</div>
     </div>
     <div style="display:flex;gap:6px;">
-      <button class="mini-btn" style="flex:1;background:rgba(34,197,94,0.22);border-color:rgba(34,197,94,0.5);color:#bbf7d0;" data-click="lockDebugStateToBrush">🔒 锁定此朝向连续刷</button>
+      <button class="mini-btn" style="flex:1;background:rgba(34,197,94,0.22);border-color:rgba(34,197,94,0.5);color:#bbf7d0;" data-click="lockDebugStateToBrush"><svg class="ui-ico" aria-hidden="true"><use href="#ico-lock"/></svg> 锁定此朝向连续刷</button>
       <button class="mini-btn" data-click="cycleActiveDebugProp" data-click-args="[false]">↻ 切换属性</button>
     </div>
   </div>
@@ -989,15 +1296,15 @@
       先框选一段手雕 <b>城墙 / 拱廊 / 廊桥 / 隧道截面 (A-B)</b>，再在 3D 视口点 2~12 个曲线路径点，自动沿切线无破洞放样！
     </div>
     <div style="display:flex;gap:5px;">
-      <button class="mini-btn" style="flex:1;" data-click="startBrushSelPick" data-click-args="[&quot;A&quot;]">📍 截面点 A</button>
-      <button class="mini-btn" style="flex:1;" data-click="startBrushSelPick" data-click-args="[&quot;B&quot;]">📍 截面点 B</button>
+      <button class="mini-btn" style="flex:1;" data-click="startBrushSelPick" data-click-args="[&quot;A&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg> 截面点 A</button>
+      <button class="mini-btn" style="flex:1;" data-click="startBrushSelPick" data-click-args="[&quot;B&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg> 截面点 B</button>
       <button class="mini-btn" data-click="clearBrushSelection">清截面</button>
     </div>
     <div class="brush-active-chip" style="background:rgba(168,85,247,0.12);border-color:rgba(168,85,247,0.34);color:#e9d5ff;">
       <span id="loftSelTxt">截面: 尚未框选 A / B</span>
     </div>
     <div style="display:flex;gap:5px;align-items:center;">
-      <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.5);color:#bae6fd;" id="btnLoftAddPts" data-click="toggleLoftPointPicking">〰️ 点选曲线控制点</button>
+      <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.5);color:#bae6fd;" id="btnLoftAddPts" data-click="toggleLoftPointPicking"><svg class="ui-ico" aria-hidden="true"><use href="#ico-loft"/></svg> 点选曲线控制点</button>
       <button class="mini-btn" data-click="undoLoftPoint">撤销点</button>
       <button class="mini-btn" data-click="clearLoftPoints">清空</button>
     </div>
@@ -1020,14 +1327,14 @@
         </select>
       </label>
     </div>
-    <button class="btn primary" style="width:100%;justify-content:center;" id="btnRunLoft" data-click="runPathLoft">✨ 沿 3D 曲线无破洞放样</button>
+    <button class="btn primary" style="width:100%;justify-content:center;" id="btnRunLoft" data-click="runPathLoft"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 沿 3D 曲线无破洞放样</button>
   </div>
 </div>
 
 <!-- Parametric Architectural Geometry & Interior Structural Studio Dock -->
 <div class="arch-dock" id="archDock">
   <div class="brush-head">
-    <span>🏛️ 建筑几何与室内结构工坊</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 建筑几何与室内结构工坊</span>
     <div style="display:flex;gap:5px;">
       <button class="mini-btn" data-click="triggerUndo" title="撤销 Ctrl+Z">↩</button>
       <button class="mini-btn" data-click="toggleArchDock" data-click-args="[false]">✕</button>
@@ -1046,7 +1353,7 @@
     <input class="import-sel" id="archCx" type="number" value="0" style="width:56px;padding:3px 5px;font-family:var(--mono);" title="CX" />
     <input class="import-sel" id="archY" type="number" value="72" style="width:56px;padding:3px 5px;font-family:var(--mono);" title="Y 起始标高" />
     <input class="import-sel" id="archCz" type="number" value="0" style="width:56px;padding:3px 5px;font-family:var(--mono);" title="CZ" />
-    <button class="mini-btn" id="btnArchPickPt" data-click="startArchCenterPick" title="点击 3D 视口方块拾取中心坐标">🎯 拾取</button>
+    <button class="mini-btn" id="btnArchPickPt" data-click="startArchCenterPick" title="点击 3D 视口方块拾取中心坐标"><svg class="ui-ico" aria-hidden="true"><use href="#ico-target"/></svg> 拾取</button>
   </div>
 
   <!-- Arch Tab 1: Parametric Curved & Multi-Slope Roof -->
@@ -1106,7 +1413,7 @@
     <label style="font-size:11px;display:flex;align-items:center;gap:6px;color:#cbd5e1;">
       <input type="checkbox" id="arSubblocks" checked /> 自动按坡度求解楼梯 / 半砖抗锯齿 & 转角自动连接
     </label>
-    <button class="btn primary" style="width:100%;justify-content:center;" data-click="runArchBuild" data-click-args="[&quot;parametric_roof&quot;]">🏛️ 生成参数化曲面屋顶</button>
+    <button class="btn primary" style="width:100%;justify-content:center;" data-click="runArchBuild" data-click-args="[&quot;parametric_roof&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 生成参数化曲面屋顶</button>
   </div>
 
   <!-- Arch Tab 2: Parametric Vault, Dome & Radial Tracery -->
@@ -1148,7 +1455,7 @@
       <label class="arch-lbl">结构肋 (Rib)<input class="import-sel" id="avRib" value="deepslate_bricks" /></label>
       <label class="arch-lbl">花格/彩玻<input class="import-sel" id="avGlass" value="cyan_stained_glass" /></label>
     </div>
-    <button class="btn primary" style="width:100%;justify-content:center;" data-click="runArchBuild" data-click-args="[&quot;parametric_vault&quot;]">🏛️ 生成拱顶 / 穹顶 / 窗花</button>
+    <button class="btn primary" style="width:100%;justify-content:center;" data-click="runArchBuild" data-click-args="[&quot;parametric_vault&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 生成拱顶 / 穹顶 / 窗花</button>
   </div>
 
   <!-- Arch Tab 3: General Interior Structural Engine -->
@@ -1157,8 +1464,8 @@
       自动识别任意封闭建筑外壳的室内轮廓，生成 <b>不穿墙楼板 + 承重柱网 + 防碰头旋转/双跑楼梯 + 贴合坡屋顶的暴露木桁架</b>！
     </div>
     <div style="display:flex;gap:5px;">
-      <button class="mini-btn" style="flex:1;" data-click="fillInteriorBoundsFromSelection">📐 使用当前 A/B 选区</button>
-      <button class="mini-btn" style="flex:1;" data-click="fillInteriorBoundsFromWorld">📦 自动包围整个建筑</button>
+      <button class="mini-btn" style="flex:1;" data-click="fillInteriorBoundsFromSelection"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg> 使用当前 A/B 选区</button>
+      <button class="mini-btn" style="flex:1;" data-click="fillInteriorBoundsFromWorld"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg> 自动包围整个建筑</button>
     </div>
     <div class="arch-grid3">
       <label class="arch-lbl">X0<input class="import-sel" id="aiX0" type="number" value="-8" /></label>
@@ -1171,7 +1478,7 @@
     <div class="arch-grid2">
       <label class="arch-lbl">楼梯类型（防碰头校验）
         <select class="import-sel" id="aiStairType">
-          <option value="spiral" selected>🌀 旋转楼梯 (Spiral)</option>
+          <option value="spiral" selected>旋转楼梯 (Spiral)</option>
           <option value="switchback">↩ 双跑折返梯 (Switchback)</option>
           <option value="straight">⬆ 宏伟直跑梯 (Straight)</option>
         </select>
@@ -1200,7 +1507,7 @@
       <label><input type="checkbox" id="aiDoStairs" checked /> 楼梯</label>
       <label><input type="checkbox" id="aiDoTrusses" checked /> 屋架桁架</label>
     </div>
-    <button class="btn primary" style="width:100%;justify-content:center;" data-click="runArchBuild" data-click-args="[&quot;interior_structure&quot;]">🏗️ 一键求解室内承重结构</button>
+    <button class="btn primary" style="width:100%;justify-content:center;" data-click="runArchBuild" data-click-args="[&quot;interior_structure&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 一键求解室内承重结构</button>
   </div>
 
   <!-- Arch Tab 4: Watertight Oblique-Angle Builder (22.5° / 30° / 45° / any yaw) -->
@@ -1214,7 +1521,7 @@
           <option value="arch_wall">斜向连续拱廊墙</option>
           <option value="bridge_span">斜跨拱桥</option>
           <option value="stair_flight">斜向宽台阶</option>
-          <option value="rotate_bounds">🔄 任意角度旋转当前 A/B 选区</option>
+          <option value="rotate_bounds">任意角度旋转当前 A/B 选区</option>
         </select>
       </label>
       <label class="arch-lbl"><span>偏航角 Yaw (<em id="aoYawLbl" style="font-style:normal;color:#7dd3fc;">30°</em>)</span>
@@ -1237,14 +1544,14 @@
       <label class="arch-lbl">边框<input class="import-sel" id="aoTrim" value="deepslate_bricks" /></label>
       <label class="arch-lbl">屋面<input class="import-sel" id="aoRoof" value="deepslate_tiles" /></label>
     </div>
-    <button class="btn primary" style="width:100%;justify-content:center;" data-click="runArchBuild" data-click-args="[&quot;rotated&quot;]">🧭 无破洞超采样斜向构筑</button>
+    <button class="btn primary" style="width:100%;justify-content:center;" data-click="runArchBuild" data-click-args="[&quot;rotated&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-compass"/></svg> 无破洞超采样斜向构筑</button>
   </div>
 </div>
 
 <!-- 3D Display Entity Interactive Micro-Sculpt Studio Dock (v1.0.0) -->
 <div class="arch-dock" id="displayDock" style="width:348px;">
   <div class="brush-head">
-    <span>🎭 3D 展示实体微雕工坊</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-display"/></svg> 3D 展示实体微雕工坊</span>
     <div style="display:flex;gap:5px;">
       <button class="mini-btn" data-click="triggerUndo" title="撤销 Ctrl+Z">↩</button>
       <button class="mini-btn" data-click="toggleDisplayDock" data-click-args="[false]">✕</button>
@@ -1252,23 +1559,23 @@
   </div>
   <div style="display:flex;gap:5px;align-items:center;">
     <select class="import-sel" id="deNewKind" style="width:118px;font-size:11px;padding:4px 6px;">
-      <option value="block_display" selected>🧱 方块展示</option>
-      <option value="text_display">💬 悬浮招牌</option>
-      <option value="item_display">✨ 悬浮物品</option>
+      <option value="block_display" selected>方块展示</option>
+      <option value="text_display">悬浮招牌</option>
+      <option value="item_display">悬浮物品</option>
     </select>
-    <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.52);color:#bae6fd;" id="btnDePlace3d" data-click="toggleDePlaceMode">🎯 点击 3D 放置</button>
+    <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.52);color:#bae6fd;" id="btnDePlace3d" data-click="toggleDePlaceMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-target"/></svg> 点击 3D 放置</button>
     <button class="mini-btn" data-click="spawnDisplayAtFocus" title="在镜头焦点直接新建">+ 新建</button>
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--ink-3);">
     <span>已放置实体 (可直接点 3D 选中): <strong id="deCountLbl" style="color:#7dd3fc;">0</strong></span>
     <div style="display:flex;gap:4px;">
-      <button class="mini-btn" data-click="exportDisplayOrnamentJson" title="打包当前展示实体为可复用 JSON 饰件">📦 导出组</button>
-      <button class="mini-btn" data-trigger-click="deImportFile" title="导入微雕饰件 JSON">📥 导入</button>
+      <button class="mini-btn" data-click="exportDisplayOrnamentJson" title="打包当前展示实体为可复用 JSON 饰件"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg> 导出组</button>
+      <button class="mini-btn" data-trigger-click="deImportFile" title="导入微雕饰件 JSON"><svg class="ui-ico" aria-hidden="true"><use href="#ico-import"/></svg> 导入</button>
       <input type="file" id="deImportFile" accept=".json" style="display:none;" data-change="importDisplayOrnamentJson" data-change-args="[&quot;$event&quot;]" />
     </div>
   </div>
   <div class="de-list" id="deList">
-    <div style="font-size:11px;color:var(--ink-3);text-align:center;padding:8px;">暂无展示实体 · 点上方「🎯 点击 3D 放置」或「+ 新建」</div>
+    <div style="font-size:11px;color:var(--ink-3);text-align:center;padding:8px;">暂无展示实体 · 点上方「<svg class="ui-ico" aria-hidden="true"><use href="#ico-target"/></svg> 点击 3D 放置」或「+ 新建」</div>
   </div>
 
   <!-- Selected Entity Live Inspector -->
@@ -1322,24 +1629,24 @@
       </select>
     </div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
-      <button class="mini-btn" data-click="mirrorSelectedDe" data-click-args="[&quot;duplicate&quot;]">📋 复制</button>
+      <button class="mini-btn" data-click="mirrorSelectedDe" data-click-args="[&quot;duplicate&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
       <button class="mini-btn" data-click="mirrorSelectedDe" data-click-args="[&quot;mirror_x&quot;]">⇄ X镜像</button>
       <button class="mini-btn" data-click="mirrorSelectedDe" data-click-args="[&quot;mirror_z&quot;]">⇅ Z镜像</button>
       <button class="mini-btn" data-click="mirrorSelectedDe" data-click-args="[&quot;radial4&quot;]">✳ 4向</button>
     </div>
-    <button class="mini-btn del" style="width:100%;" data-click="deleteSelectedDe">🗑️ 删除选中实体 (Ctrl+Z可撤)</button>
+    <button class="mini-btn del" style="width:100%;" data-click="deleteSelectedDe"><svg class="ui-ico" aria-hidden="true"><use href="#ico-trash"/></svg> 删除选中实体 (Ctrl+Z可撤)</button>
   </div>
 
   <!-- Creative .mcfunction Command Generator (Display Entities / Invisible Item Frame / Poseable Armor Stand) -->
   <details class="mask-box" id="deMcfBox">
-    <summary><span>📜 一键生成 .mcfunction 命令 (展示实体/隐形展示框/盔甲架)</span></summary>
+    <summary><span><svg class="ui-ico" aria-hidden="true"><use href="#ico-tag"/></svg> 一键生成 .mcfunction 命令 (展示实体/隐形展示框/盔甲架)</span></summary>
     <div class="mask-body">
       <div class="arch-grid2">
         <label class="arch-lbl">命令类型
           <select class="import-sel" id="deMcfPreset">
-            <option value="displays" selected>🎭 导出全部展示实体</option>
-            <option value="invisible_frame">🖼️ 隐形固定展示框 (挂件/餐盘)</option>
-            <option value="armor_stand">🧍 隐形定姿微缩盔甲架</option>
+            <option value="displays" selected>导出全部展示实体</option>
+            <option value="invisible_frame">隐形固定展示框 (挂件/餐盘)</option>
+            <option value="armor_stand">隐形定姿微缩盔甲架</option>
           </select>
         </label>
         <label class="arch-lbl">物品 / 姿势
@@ -1356,11 +1663,11 @@
           </select>
         </label>
         <label class="arch-lbl" style="justify-content:flex-end;">
-          <button class="mini-btn" style="width:100%;height:26px;background:rgba(34,197,94,0.22);border-color:rgba(34,197,94,0.5);color:#bbf7d0;" id="btnGenDeMcf" data-click="generateCreativeMcFunction">⚡ 生成命令</button>
+          <button class="mini-btn" style="width:100%;height:26px;background:rgba(34,197,94,0.22);border-color:rgba(34,197,94,0.5);color:#bbf7d0;" id="btnGenDeMcf" data-click="generateCreativeMcFunction"><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 生成命令</button>
         </label>
       </div>
-      <textarea id="deMcfOut" rows="4" readonly style="width:100%;font-family:var(--mono);font-size:10px;padding:6px;border-radius:8px;background:rgba(5,9,17,0.9);border:1px solid rgba(255,255,255,0.12);color:#bae6fd;resize:vertical;" placeholder="点击「⚡ 生成命令」自动匹配当前 MC 版本语法..."></textarea>
-      <button class="mini-btn" style="width:100%;" data-click="copyDeMcfOut">📋 复制命令片段</button>
+      <textarea id="deMcfOut" rows="4" readonly style="width:100%;font-family:var(--mono);font-size:10px;padding:6px;border-radius:8px;background:rgba(5,9,17,0.9);border:1px solid rgba(255,255,255,0.12);color:#bae6fd;resize:vertical;" placeholder="点击「 生成命令」自动匹配当前 MC 版本语法..."></textarea>
+      <button class="mini-btn" style="width:100%;" data-click="copyDeMcfOut"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制命令片段</button>
     </div>
   </details>
 </div>
@@ -1368,7 +1675,7 @@
 <!-- Region Design Variants (Branches A/B/C) & Viewport Split-Screen Compare Dock (v1.0.0) -->
 <div class="arch-dock" id="variantDock" style="width:348px;">
   <div class="brush-head">
-    <span>🔀 设计方案分支 & 视口分屏对比</span>
+    <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg> 设计方案分支 & 视口分屏对比</span>
     <div style="display:flex;gap:5px;">
       <button class="mini-btn" data-click="triggerUndo" title="撤销 Ctrl+Z">↩</button>
       <button class="mini-btn" data-click="toggleVariantDock" data-click-args="[false]">✕</button>
@@ -1379,17 +1686,17 @@
   </div>
   <div class="brush-active-chip" style="background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.34);color:#a7f3d0;">
     <span id="varRegionTxt" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">范围: 自动覆盖全场景建筑</span>
-    <button class="mini-btn" data-click="openBrushSelectTab" title="框选局部 A/B 选区">📐 框选</button>
+    <button class="mini-btn" data-click="openBrushSelectTab" title="框选局部 A/B 选区"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg> 框选</button>
   </div>
   <div style="display:flex;gap:5px;">
     <input class="import-sel" id="varNameInp" placeholder="方案名，如：方案 A · 蓝灰渐变顶" style="flex:1;font-size:11px;" data-enter="saveCurrentVariant" />
-    <button class="btn primary" style="padding:5px 10px;font-size:11px;white-space:nowrap;" id="btnSaveVariant" data-click="saveCurrentVariant">📸 保存分支</button>
+    <button class="btn primary" style="padding:5px 10px;font-size:11px;white-space:nowrap;" id="btnSaveVariant" data-click="saveCurrentVariant"><svg class="ui-ico" aria-hidden="true"><use href="#ico-camera"/></svg> 保存分支</button>
   </div>
   <div class="var-list" id="variantList">
-    <div style="font-size:11px;color:var(--ink-3);text-align:center;padding:12px 6px;">暂无已保存方案 · 点击「📸 保存分支」拍下当前方案 A，改完材质/形态后再存方案 B！</div>
+    <div style="font-size:11px;color:var(--ink-3);text-align:center;padding:12px 6px;">暂无已保存方案 · 点击「<svg class="ui-ico" aria-hidden="true"><use href="#ico-camera"/></svg> 保存分支」拍下当前方案 A，改完材质/形态后再存方案 B！</div>
   </div>
   <div style="border-top:1px solid rgba(255,255,255,0.10);padding-top:8px;display:flex;flex-direction:column;gap:6px;">
-    <div style="font-size:11px;font-weight:600;color:#e2e8f0;">🌗 视口分屏拉杆对比</div>
+    <div style="font-size:11px;font-weight:600;color:#e2e8f0;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-shadow"/></svg> 视口分屏拉杆对比</div>
     <div class="arch-grid2">
       <label class="arch-lbl">左侧对比方案 (A)
         <select class="import-sel" id="varCmpLeftSel"><option value="">请至少保存 2 个方案</option></select>
@@ -1398,7 +1705,7 @@
         <select class="import-sel" id="varCmpRightSel"><option value="">请至少保存 2 个方案</option></select>
       </label>
     </div>
-    <button class="btn" style="width:100%;justify-content:center;background:linear-gradient(135deg,rgba(56,189,248,0.32),rgba(16,185,129,0.30));border-color:rgba(56,189,248,0.58);color:#ecfeff;" id="btnStartVariantCompare" data-click="startVariantSplitCompare">🔀 开启视口分屏拉杆对比</button>
+    <button class="btn" style="width:100%;justify-content:center;background:linear-gradient(135deg,rgba(56,189,248,0.32),rgba(16,185,129,0.30));border-color:rgba(56,189,248,0.58);color:#ecfeff;" id="btnStartVariantCompare" data-click="startVariantSplitCompare"><svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg> 开启视口分屏拉杆对比</button>
   </div>
 </div>
 
@@ -1413,29 +1720,18 @@
   </div>
 </div>
 <div class="variant-compare-bar" id="variantCompareBar">
-  <span style="font-weight:700;color:#7dd3fc;">🔀 分屏对比中</span>
+  <span style="font-weight:700;color:#7dd3fc;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg> 分屏对比中</span>
   <span id="varCmpStatusTxt" style="font-size:11px;color:#cbd5e1;">拖动中间拉杆对比 · 旋转镜头后可同步</span>
-  <button class="mini-btn" data-click="refreshVariantSplitCompare" title="从当前新镜头角度重新同步 A/B 分屏">🔄 同步视角</button>
-  <button class="mini-btn" style="background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.5);color:#e0f2fe;" data-click="adoptCompareSide" data-click-args="[&quot;left&quot;]">✅ 采用左 A</button>
-  <button class="mini-btn" style="background:rgba(16,185,129,0.22);border-color:rgba(16,185,129,0.5);color:#d1fae5;" data-click="adoptCompareSide" data-click-args="[&quot;right&quot;]">✅ 采用右 B</button>
+  <button class="mini-btn" data-click="refreshVariantSplitCompare" title="从当前新镜头角度重新同步 A/B 分屏"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 同步视角</button>
+  <button class="mini-btn" style="background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.5);color:#e0f2fe;" data-click="adoptCompareSide" data-click-args="[&quot;left&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-check"/></svg> 采用左 A</button>
+  <button class="mini-btn" style="background:rgba(16,185,129,0.22);border-color:rgba(16,185,129,0.5);color:#d1fae5;" data-click="adoptCompareSide" data-click-args="[&quot;right&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-check"/></svg> 采用右 B</button>
   <button class="mini-btn del" data-click="stopVariantSplitCompare">✕ 退出对比</button>
-</div>
-
-<!-- 1.62-Block First-Person Walk-Through HUD & Crosshair -->
-<div class="fp-crosshair" id="fpCrosshair"></div>
-<div class="fp-hud" id="fpWalkHud">
-  <span style="font-weight:700;color:#7dd3fc;">🚶 1.62m 第一人称验收</span>
-  <span id="fpPosTxt" style="font-family:var(--mono);color:#e2e8f0;">XYZ: 0.0, 65.0, 0.0</span>
-  <span class="fp-badge ok" id="fpHeadroomBadge">净高充足</span>
-  <span style="color:var(--ink-3);font-size:10.5px;">WASD 移动 · Space 跳跃 · Shift 疾跑 · 点击画面锁定鼠标</span>
-  <button class="mini-btn" id="btnFpFly" data-click="toggleFpGravity">重力: 开</button>
-  <button class="mini-btn" data-click="toggleWalkMode" data-click-args="[false]">退出 (F / Esc)</button>
 </div>
 
 <!-- 3D Laser Measure Ruler Floating HUD -->
 <div class="measure-hud" id="measureHud">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-    <span style="font-weight:700;color:#7dd3fc;">📏 3D 激光测距尺 <span style="font-weight:400;color:var(--ink-3);font-size:10.5px;" id="measureStepHint">点击 3D 方块设起点 A</span></span>
+    <span style="font-weight:700;color:#7dd3fc;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-ruler"/></svg> 3D 激光测距尺 <span style="font-weight:400;color:var(--ink-3);font-size:10.5px;" id="measureStepHint">点击 3D 方块设起点 A</span></span>
     <div style="display:flex;gap:5px;">
       <button class="mini-btn" data-click="clearMeasureRuler">重置</button>
       <button class="mini-btn" data-click="toggleMeasureMode" data-click-args="[false]">✕</button>
@@ -1457,7 +1753,7 @@
   <div class="studio-modal" style="border-color:rgba(52,211,153,0.36);">
     <div class="studio-head">
       <div class="studio-title" style="color:#a7f3d0;">
-        <span>📋 生存材料总账 (BOM & 潜影盒计算)</span>
+        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 生存材料总账 (BOM & 潜影盒计算)</span>
         <span class="studio-pro-tag" style="background:linear-gradient(135deg,#10b981,#06b6d4);">SURVIVAL BOM</span>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -1472,7 +1768,7 @@
       <div class="bom-stat"><span>合计组数 (64)</span><strong id="bomTotStacks">-</strong></div>
       <div class="bom-stat"><span>需潜影盒 (27组)</span><strong id="bomTotShulkers" style="color:#fde68a;">-</strong></div>
     </div>
-    <input class="import-sel" id="bomFilterInp" placeholder="🔍 按材料名或方块 ID 筛选..." data-input="renderBomTable" />
+    <input class="import-sel" id="bomFilterInp" placeholder="按材料名或方块 ID 筛选..." data-input="renderBomTable" />
     <div class="bom-table-wrap">
       <table class="bom-table">
         <thead>
@@ -1489,7 +1785,7 @@
   <div class="studio-modal" style="width:min(580px,94vw);border-color:rgba(168,85,247,0.42);">
     <div class="studio-head">
       <div class="studio-title" style="color:#e9d5ff;">
-        <span>⚡ 游戏内自动生长动画数据包 (.zip)</span>
+        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 游戏内自动生长动画数据包 (.zip)</span>
         <span class="studio-pro-tag">MCFUNCTION</span>
       </div>
       <button class="mini-btn" data-click="closeDatapackModal">✕ 关闭</button>
@@ -1527,14 +1823,14 @@
       <div class="studio-field">
         <label><span>建造音效反馈</span></label>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink);margin-top:6px;cursor:pointer;">
-          <input type="checkbox" id="dpSoundChk" checked /> 🔊 播放清脆方块搭建音效 & 进度栏
+          <input type="checkbox" id="dpSoundChk" checked /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-sound-on"/></svg> 播放清脆方块搭建音效 & 进度栏
         </label>
       </div>
     </div>
     <div id="dpResultBox" style="display:none;padding:10px 12px;border-radius:10px;background:rgba(52,211,153,0.10);border:1px solid rgba(52,211,153,0.34);font-size:11.5px;color:#a7f3d0;line-height:1.6;"></div>
     <div class="studio-foot">
       <span style="font-size:11px;color:var(--ink-3);">内置 RLE /fill 压缩与 O(log N) 二叉树调度 · 零服务器卡顿</span>
-      <button class="btn primary" id="btnExportDp" data-click="runExportDatapack">⚡ 生成并下载数据包 (.zip)</button>
+      <button class="btn primary" id="btnExportDp" data-click="runExportDatapack"><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 生成并下载数据包 (.zip)</button>
     </div>
   </div>
 </div>
@@ -1544,7 +1840,7 @@
   <div class="studio-modal" style="width:min(620px,95vw);border-color:rgba(245,158,11,0.48);">
     <div class="studio-head">
       <div class="studio-title" style="color:#fde68a;">
-        <span>🧩 未检测到本机 Minecraft 客户端贴图</span>
+        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg> 未检测到本机 Minecraft 客户端贴图</span>
         <span class="studio-pro-tag" style="background:linear-gradient(135deg,#f59e0b,#ea580c);">FALLBACK 提示</span>
       </div>
       <button class="mini-btn" id="btnCloseClientJarModal">✕ 关闭</button>
@@ -1555,13 +1851,13 @@
     </div>
     <div style="display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:10px;background:rgba(0,0,0,0.34);border:1px solid rgba(245,158,11,0.28);">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <span style="font-size:11.5px;font-weight:700;color:#fde68a;">📁 指定优先扫描文件夹（放入即生效）</span>
-        <button class="mini-btn" id="btnCopyClientJarDir">📋 复制目录路径</button>
+        <span style="font-size:11.5px;font-weight:700;color:#fde68a;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 指定优先扫描文件夹（放入即生效）</span>
+        <button class="mini-btn" id="btnCopyClientJarDir"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制目录路径</button>
       </div>
       <code id="clientJarDirPath" style="display:block;font-family:var(--mono);font-size:11.5px;color:#e0f2fe;background:rgba(15,23,42,0.72);padding:7px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.22);word-break:break-all;user-select:all;">client_jars/</code>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;">
-        <span style="font-size:11px;color:var(--ink-2);">💻 或在启动 CLI 时手动指定客户端 <code>.jar</code>：</span>
-        <button class="mini-btn" id="btnCopyClientJarCli">📋 复制 CLI 命令</button>
+        <span style="font-size:11px;color:var(--ink-2);"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> 或在启动 CLI 时手动指定客户端 <code>.jar</code>：</span>
+        <button class="mini-btn" id="btnCopyClientJarCli"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制 CLI 命令</button>
       </div>
       <code id="clientJarCliCmd" style="display:block;font-family:var(--mono);font-size:11px;color:#cbd5e1;background:rgba(15,23,42,0.62);padding:6px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.18);word-break:break-all;user-select:all;">ouranix serve --mc-jar "&lt;路径&gt;/1.21.11.jar"</code>
       <div style="font-size:11px;color:var(--ink-3);line-height:1.5;">
@@ -1570,7 +1866,7 @@
     </div>
     <div class="atlas-diag-box" id="clientJarDiagBox" hidden>
       <div class="atlas-diag-head">
-        <span>🩺 图集缓存与缺失模型诊断 (atlas_diagnostics)</span>
+        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 图集缓存与缺失模型诊断 (atlas_diagnostics)</span>
         <span class="atlas-diag-mode" id="clientJarDiagMode">procedural_fallback</span>
       </div>
       <div class="atlas-diag-summary" id="clientJarDiagSummary"></div>
@@ -1581,8 +1877,8 @@
     <div class="studio-foot" style="flex-wrap:wrap;gap:8px;">
       <button class="mini-btn" id="btnDismissClientJar">暂不导入，继续使用</button>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">
-        <button class="mini-btn" id="btnRescanClientJar">🔄 我已放入目录，重新扫描</button>
-        <button class="btn primary" id="btnPickClientJar">📂 选择客户端 .jar 直接导入</button>
+        <button class="mini-btn" id="btnRescanClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 我已放入目录，重新扫描</button>
+        <button class="btn primary" id="btnPickClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 选择客户端 .jar 直接导入</button>
       </div>
     </div>
   </div>
@@ -1593,7 +1889,7 @@
   <div class="studio-modal" style="width:min(760px,95vw);border-color:rgba(56,189,248,0.38);">
     <div class="studio-head">
       <div class="studio-title" style="color:#bae6fd;">
-        <span>🗺️ 2D 平面规划画板 & 地理高度图地形工坊</span>
+        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-plan"/></svg> 2D 平面规划画板 & 地理高度图地形工坊</span>
         <span class="studio-pro-tag" style="background:linear-gradient(135deg,#38bdf8,#34d399);">PLAN & DEM</span>
       </div>
       <button class="mini-btn" data-click="closePlanModal">✕ 关闭</button>
@@ -1601,11 +1897,11 @@
 
     <div class="studio-tabs" style="grid-template-columns:1fr 1fr;">
       <button class="studio-tab active" id="ptabSketch" data-click="setPlanTab" data-click-args="[&quot;sketch&quot;]">
-        <strong>🖌️ 2D 平面色块草图 → 3D 布局白模</strong>
+        <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg> 2D 平面色块草图 → 3D 布局白模</strong>
         <span>涂抹主殿/城墙/河道/林地，自动落白模并插 AI 分区标点</span>
       </button>
       <button class="studio-tab" id="ptabHeightmap" data-click="setPlanTab" data-click-args="[&quot;heightmap&quot;]">
-        <strong>⛰️ 真实高度图 PNG → 3D 侵蚀地形</strong>
+        <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-terrain"/></svg> 真实高度图 PNG → 3D 侵蚀地形</strong>
         <span>导入 WorldPainter/真实 DEM 灰度图 + GPU 水力侵蚀 + 群系植被</span>
       </button>
     </div>
@@ -1616,7 +1912,7 @@
         <canvas id="planCanvas" width="64" height="64"></canvas>
         <div style="display:flex;gap:6px;justify-content:space-between;">
           <button class="mini-btn" data-click="planUndoStroke">↩ 撤回一笔</button>
-          <button class="mini-btn" data-click="planFillDemo">✨ 填入城堡示例</button>
+          <button class="mini-btn" data-click="planFillDemo"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 填入城堡示例</button>
           <button class="mini-btn del" data-click="planClearCanvas">清空画布</button>
         </div>
       </div>
@@ -1628,7 +1924,7 @@
           <button class="zone-btn" data-zone="4" data-click="setPlanZone" data-click-args="[4]"><span class="zone-dot" style="background:#22c55e;"></span>林地 / 庭院</button>
           <button class="zone-btn" data-zone="5" data-click="setPlanZone" data-click-args="[5]"><span class="zone-dot" style="background:#facc15;"></span>广场 / 主干道</button>
           <button class="zone-btn" data-zone="6" data-click="setPlanZone" data-click-args="[6]"><span class="zone-dot" style="background:#fb923c;"></span>民居 / 街区</button>
-          <button class="zone-btn" data-zone="0" data-click="setPlanZone" data-click-args="[0]" style="grid-column:span 2;"><span class="zone-dot" style="background:#1e293b;border:1px solid #475569;"></span>🧹 橡皮擦（擦除为空地）</button>
+          <button class="zone-btn" data-zone="0" data-click="setPlanZone" data-click-args="[0]" style="grid-column:span 2;"><span class="zone-dot" style="background:#1e293b;border:1px solid #475569;"></span><svg class="ui-ico" aria-hidden="true"><use href="#ico-trash"/></svg> 橡皮擦（擦除为空地）</button>
         </div>
         <div class="brush-row">
           <span>画笔粗细 <strong id="planBrushVal" style="font-family:var(--mono);color:#7dd3fc;">3</strong></span>
@@ -1644,10 +1940,10 @@
           </select>
         </div>
         <div style="display:flex;gap:12px;font-size:11.5px;color:var(--ink-2);flex-wrap:wrap;">
-          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="planChkPins" checked /> 📍 自动插 AI 分区标点（不跑偏！）</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="planChkPins" checked /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg> 自动插 AI 分区标点（不跑偏！）</label>
           <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="planChkClear" /> 清空当前世界再生成</label>
         </div>
-        <button class="btn primary" id="btnApplyPlan" style="margin-top:auto;" data-click="applyPlanSketch">✨ 一键生成 3D 布局白模与分区标点</button>
+        <button class="btn primary" id="btnApplyPlan" style="margin-top:auto;" data-click="applyPlanSketch"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 一键生成 3D 布局白模与分区标点</button>
       </div>
     </div>
 
@@ -1673,11 +1969,11 @@
           <div class="studio-field">
             <label><span>地貌与群系主题</span></label>
             <select class="import-sel" id="hmThemeSel">
-              <option value="temperate" selected>🌿 温带绿野与林海</option>
-              <option value="alpine">🏔 阿尔卑斯雪峰与针叶林</option>
-              <option value="cherry">🌸 樱花山谷与翠草甸</option>
-              <option value="desert">🏜 荒漠红岩峡谷</option>
-              <option value="volcanic">🌋 火山黑曜玄武岩</option>
+              <option value="temperate" selected>温带绿野与林海</option>
+              <option value="alpine">阿尔卑斯雪峰与针叶林</option>
+              <option value="cherry">樱花山谷与翠草甸</option>
+              <option value="desert">荒漠红岩峡谷</option>
+              <option value="volcanic">火山黑曜玄武岩</option>
             </select>
           </div>
           <div class="studio-field">
@@ -1696,10 +1992,10 @@
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:6px;border-top:1px solid rgba(255,255,255,0.08);">
         <div style="display:flex;gap:14px;font-size:11.5px;color:var(--ink-2);">
-          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="hmChkTrees" checked /> 🌲 缓坡自动种林</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="hmChkTrees" checked /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-leaf"/></svg> 缓坡自动种林</label>
           <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="hmChkClear" checked /> 清空原地形</label>
         </div>
-        <button class="btn primary" id="btnApplyHeightmap" data-click="applyHeightmapImport">🏔 一键生成 GPU 侵蚀 3D 地形</button>
+        <button class="btn primary" id="btnApplyHeightmap" data-click="applyHeightmapImport"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terrain"/></svg> 一键生成 GPU 侵蚀 3D 地形</button>
       </div>
     </div>
   </div>
@@ -1710,19 +2006,25 @@
   <p>在任意已连接 MCP 的 AI 客户端 / CLI（Claude Code、Codex、Cursor、Gemini CLI、OpenCode 等）中下达指令，场景将实时构建于此</p>
 </div>
 
-<!-- Persistent Bottom Viewport Warning Bar when atlas_mode === "procedural_fallback" -->
+<!-- Persistent (Collapsible) Bottom Viewport Warning Bar when atlas_mode === "procedural_fallback" -->
 <div class="fallback-atlas-bar" id="fallbackAtlasFooterBar" role="alert" aria-live="polite" hidden>
   <div class="fallback-atlas-bar-left">
     <span class="fallback-atlas-badge">FALLBACK 贴图</span>
-    <span class="fallback-atlas-msg">⚠️ 未安装版本 jar，贴图存在问题</span>
+    <span class="fallback-atlas-msg"><svg class="ui-ico" aria-hidden="true"><use href="#ico-warn"/></svg> 未安装版本 jar，贴图存在问题</span>
     <span class="fallback-atlas-sub" id="fallbackAtlasDiagHint">当前使用程序化兜底贴图，导入原版客户端 .jar 后即可热切换并自动隐藏此提示</span>
   </div>
   <div class="fallback-atlas-bar-actions">
-    <button class="fallback-bar-btn primary" id="btnFooterImportJar" data-action="importClientJar">📂 导入 .jar</button>
-    <button class="fallback-bar-btn" id="btnFooterRescanJar" data-action="rescanClientJar">🔄 重新扫描</button>
+    <button class="fallback-bar-btn primary" id="btnFooterImportJar" data-action="importClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 导入 .jar</button>
+    <button class="fallback-bar-btn" id="btnFooterRescanJar" data-action="rescanClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 重新扫描</button>
     <button class="fallback-bar-btn ghost" id="btnFooterJarDetails" data-action="openClientJarModal" title="查看贴图诊断与 client_jars 目录路径">详情</button>
+    <button class="fallback-bar-btn ghost" id="btnFooterCollapseBar" data-action="collapseFallbackAtlasBar" title="收起底栏为右下角悬浮提醒徽章（避免遮挡下方工具面板）" aria-label="收起贴图警示底栏">▾ 收起</button>
   </div>
 </div>
+<button class="fallback-atlas-pill" id="fallbackAtlasCollapsedPill" data-action="expandFallbackAtlasBar" title="未安装版本 jar，贴图存在问题 · 点击展开完整底栏" aria-label="展开贴图警示底栏" hidden>
+  <span class="fallback-pill-dot" aria-hidden="true"></span>
+  <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-warn"/></svg> 未安装 .jar</span>
+  <span class="fallback-pill-expand">▴ 展开</span>
+</button>
 
 <div class="toast" id="toast"></div>
 

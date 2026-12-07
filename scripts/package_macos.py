@@ -205,7 +205,7 @@ def write_zip_preserving_perms(bundle_dir: str, rel_root: str, zip_path: str) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package portable Ouranix macOS Universal Release")
-    parser.add_argument("--version", default="1.4.1")
+    parser.add_argument("--version", default="1.4.2")
     args = parser.parse_args()
 
     arm_bin = os.path.join(ROOT, "target", "aarch64-apple-darwin", "release", "ouranix")
@@ -282,8 +282,12 @@ def main() -> None:
             os.chmod(dst, 0o755)
 
     shutil.copy2(os.path.join(ROOT, "README.md"), os.path.join(bundle_dir, "README.md"))
-    for doc_fn in ("LICENSE", "SECURITY.md", "PROVENANCE.md", "THIRD_PARTY_NOTICES.md"):
+    for doc_fn in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         doc_src = os.path.join(ROOT, doc_fn)
+        if os.path.isfile(doc_src):
+            shutil.copy2(doc_src, os.path.join(bundle_dir, doc_fn))
+    for doc_fn in ("SECURITY.md", "PROVENANCE.md"):
+        doc_src = os.path.join(ROOT, "docs", doc_fn)
         if os.path.isfile(doc_src):
             shutil.copy2(doc_src, os.path.join(bundle_dir, doc_fn))
     with open(os.path.join(bundle_dir, "README_MACOS.txt"), "w", encoding="utf-8") as f:

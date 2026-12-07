@@ -205,7 +205,8 @@ pub fn op_replace_blocks(
         return Ok((serde_json::to_value(solved).unwrap(), HashSet::new()));
     }
 
-    if !grad_mode.is_empty() || (!grad_stops.is_empty() && args.get("to").is_none() && args.get("to_palette").is_none()) {
+    let to_arg = args.get("to").or_else(|| args.get("to_block"));
+    if !grad_mode.is_empty() || (!grad_stops.is_empty() && to_arg.is_none() && args.get("to_palette").is_none()) {
         // Parse optional bounds
         let bounds_opt = if args.get("bounds").is_some() || args.get("x0").is_some() {
             let (x0, x1, y0, y1, z0, z1) = parse_bounds_args(world, args)?;
@@ -233,7 +234,7 @@ pub fn op_replace_blocks(
             .get("mask")
             .and_then(|v| serde_json::from_value(v.clone()).ok());
         let mut from_list: Vec<String> = Vec::new();
-        match args.get("from") {
+        match args.get("from").or_else(|| args.get("from_block")) {
             Some(Value::String(s)) if !s.trim().is_empty() && s.trim() != "*" => from_list.push(s.trim().to_string()),
             Some(Value::Array(arr)) => {
                 for it in arr {
@@ -279,9 +280,9 @@ pub fn op_replace_blocks(
         return Ok((serde_json::to_value(res).unwrap(), dirty));
     }
 
-    // 1. Parse source `from` pattern(s)
+    // 1. Parse source `from` / `from_block` pattern(s)
     let mut from_pats: Vec<String> = Vec::new();
-    match args.get("from") {
+    match args.get("from").or_else(|| args.get("from_block")) {
         Some(Value::String(s)) => {
             let p = s.trim().to_lowercase();
             let p = p.strip_prefix("minecraft:").unwrap_or(&p).to_string();
@@ -303,15 +304,15 @@ pub fn op_replace_blocks(
         _ => {}
     }
     if from_pats.is_empty() {
-        return Err("ouranix_replace_blocks requires 'from' (block name, wildcard like '*_stairs', or array)".into());
+        return Err("ouranix_replace_blocks requires 'from' (or 'from_block': block name, wildcard like '*_stairs', or array)".into());
     }
 
-    // 2. Parse target `to` or weighted `to_palette`
+    // 2. Parse target `to` / `to_block` or weighted `to_palette`
     let mut targets: Vec<(String, f32)> = Vec::new();
     let palette_arr = args
         .get("to_palette")
         .and_then(|v| v.as_array())
-        .or_else(|| args.get("to").and_then(|v| v.as_array()));
+        .or_else(|| to_arg.and_then(|v| v.as_array()));
     if let Some(arr) = palette_arr {
         for item in arr {
             if let Some(s) = item.as_str() {
@@ -328,12 +329,12 @@ pub fn op_replace_blocks(
         }
     }
     if targets.is_empty()
-        && let Some(to_s) = args.get("to").and_then(|v| v.as_str())
+        && let Some(to_s) = to_arg.and_then(|v| v.as_str())
             && !to_s.trim().is_empty() {
                 targets.push((to_s.trim().to_string(), 1.0));
             }
     if targets.is_empty() {
-        return Err("ouranix_replace_blocks requires 'to' (string) or 'to_palette' (array)".into());
+        return Err("ouranix_replace_blocks requires 'to' / 'to_block' (string) or 'to_palette' (array)".into());
     }
     let total_w: f32 = targets.iter().map(|t| t.1).sum::<f32>().max(1e-6);
     let mut cum_targets: Vec<(String, f32)> = Vec::with_capacity(targets.len());
@@ -701,6 +702,105 @@ pub fn op_set_block_entity(
         let z = entry.get("z").and_then(|v| v.as_i64()).ok_or("Missing integer 'z'")? as i32;
 
         let explicit_kind = j_str(entry, "kind", "");
+        let kind_lc = explicit_kind.trim().to_lowercase();
+        if matches!(kind_lc.as_str(), "item_frame" | "glow_item_frame" | "painting" | "armor_stand") {
+            let facing_str = j_str(entry, "facing", "south").trim().to_lowercase();
+            let (facing_byte, default_pos, default_rot) = match kind_lc.as_str() {
+                "item_frame" | "glow_item_frame" => match facing_str.as_str() {
+                    "down" => (0u8, [x as f64 + 0.5, y as f64 + 0.96875, z as f64 + 0.5], [0.0f32, 90.0]),
+                    "up" => (1u8, [x as f64 + 0.5, y as f64 + 0.03125, z as f64 + 0.5], [0.0, -90.0]),
+                    "north" => (2u8, [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.96875], [180.0, 0.0]),
+                    "west" => (4u8, [x as f64 + 0.96875, y as f64 + 0.5, z as f64 + 0.5], [90.0, 0.0]),
+                    "east" => (5u8, [x as f64 + 0.03125, y as f64 + 0.5, z as f64 + 0.5], [-90.0, 0.0]),
+                    _ => (3u8, [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.03125], [0.0, 0.0]), // south
+                },
+                "painting" => match facing_str.as_str() {
+                    "west" => (1u8, [x as f64 + 0.96875, y as f64 + 0.5, z as f64 + 0.5], [90.0, 0.0]),
+                    "north" => (2u8, [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.96875], [180.0, 0.0]),
+                    "east" => (3u8, [x as f64 + 0.03125, y as f64 + 0.5, z as f64 + 0.5], [-90.0, 0.0]),
+                    _ => (0u8, [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.03125], [0.0, 0.0]), // south
+                },
+                _ => {
+                    let yaw = entry
+                        .get("yaw")
+                        .or_else(|| entry.get("rotation"))
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0) as f32;
+                    (0u8, [x as f64 + 0.5, y as f64, z as f64 + 0.5], [yaw, 0.0])
+                }
+            };
+            let pos = if let Some(arr) = entry.get("pos").and_then(|v| v.as_array())
+                && arr.len() >= 3
+            {
+                [
+                    arr[0].as_f64().unwrap_or(default_pos[0]),
+                    arr[1].as_f64().unwrap_or(default_pos[1]),
+                    arr[2].as_f64().unwrap_or(default_pos[2]),
+                ]
+            } else {
+                default_pos
+            };
+            let item_id = entry
+                .get("item_id")
+                .or_else(|| entry.get("item"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty());
+            let item_rotation = entry
+                .get("item_rotation")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0)
+                .rem_euclid(8) as u8;
+            let map_id = entry.get("map_id").and_then(|v| v.as_i64()).map(|v| v as i32);
+            let variant = entry
+                .get("variant")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty());
+            let mut equipment = std::collections::BTreeMap::new();
+            if let Some(obj) = entry.get("equipment").and_then(|v| v.as_object()) {
+                for (k, v) in obj {
+                    if let Some(s) = v.as_str()
+                        && !s.trim().is_empty()
+                    {
+                        equipment.insert(k.trim().to_lowercase(), s.trim().to_lowercase());
+                    }
+                }
+            }
+            let seq = world.vanilla_entities.len() + 1;
+            let ve_id = entry
+                .get("id")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("ve-{}-{}", kind_lc, seq));
+            let ve = crate::world::VanillaEntity {
+                id: ve_id.clone(),
+                kind: kind_lc.clone(),
+                pos,
+                block_pos: if kind_lc == "armor_stand" { None } else { Some([x, y, z]) },
+                facing: facing_byte,
+                rotation: default_rot,
+                item_id,
+                item_rotation,
+                map_id,
+                variant,
+                invisible: j_bool(entry, "invisible", false),
+                fixed: j_bool(entry, "fixed", false),
+                small: j_bool(entry, "small", false),
+                show_arms: j_bool(entry, "show_arms", false),
+                no_base_plate: j_bool(entry, "no_base_plate", false),
+                equipment,
+                tag: j_str(entry, "tag", "").trim().to_string(),
+            };
+            world.push_vanilla_entity(ve);
+            configured += 1;
+            if summary.len() < 32 {
+                summary.push(serde_json::json!({ "x": x, "y": y, "z": z, "kind": kind_lc, "id": ve_id }));
+            }
+            continue;
+        }
+
         if let Some(blk) = entry.get("block").and_then(|v| v.as_str()) {
             if !blk.trim().is_empty() {
                 let bid = world.palette.get_or_insert(blk.trim());
@@ -816,6 +916,7 @@ pub fn op_set_block_entity(
             placed_blocks += 1;
         }
 
+        let align_items_to_bottom = j_bool(entry, "align_items_to_bottom", false);
         let data = BlockEntityData {
             kind: kind.clone(),
             front_lines,
@@ -826,6 +927,7 @@ pub fn op_set_block_entity(
             items,
             custom_name,
             skull: None,
+            align_items_to_bottom,
         };
         world.set_block_entity(x, y, z, data);
         configured += 1;
@@ -845,6 +947,7 @@ pub fn op_set_block_entity(
             "configured": configured,
             "placed_or_updated_blocks": placed_blocks,
             "total_custom_block_entities": world.block_entities.len(),
+            "total_vanilla_entities": world.vanilla_entities.len(),
             "dirty_chunks": dirty.len(),
             "entries": summary
         }),

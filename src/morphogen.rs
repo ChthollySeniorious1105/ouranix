@@ -1,16 +1,12 @@
-//! Morphogen v1.0 Interdisciplinary Architectural Specification, Perception Auditor & Fallback Engine (`src/morphogen.rs`).
+//! Building specification validator, spatial perception auditor, urban legibility analyzer, and auto-fallback rules.
 //!
-//! Implements the complete Morphogen cognitive-architectural stack inside Ouranix v1.1.0:
-//! - **P0**: 16-Prototype Pure-Geometry Signifier Constant Dictionary (§5.2 + §9.1 Risk 1) +
-//!   Strict `BuildingSpec` JSON Schema (draft 2020-12) Validator & Path-Precise `BuildError` (§10.3–10.7)
-//! - **P1**: Chapter 6 & 8 Perception Auditor (`audit_perception`): strict separation of
-//!   `closure_ratio` (留白度 15%–25%) vs `occlusion_ratio` (有视野遮蔽 20%–50%, C1–C3 + Risk 2),
-//!   Scale Anchor Integrity (§7.3), Prototype Silhouette IoU (§8 B1), CIELAB Figure-Ground ΔE,
-//!   and exact §1.3 G0/G1/G2/G3 Arbitration
-//! - **P2**: Kevin Lynch 5-Elements Urban Legibility Analyzer (`paths / edges / districts / nodes / landmarks`),
-//!   Chapter 8 `Check -> on_fail` Auto-Fallback Engine (`switch_grounding`, `open_drain`, `force_scale_anchor`,
-//!   `add_column`, `lower_ornament_density`), Deterministic Seed Region Hash (`E2`), and Strictly Opt-In
-//!   Experimental `optical_refinement` (default `false`, honoring §9 Risk 3 / Goriely 2026 caveat).
+//! - **Is / Is not**: Validates declarative `BuildingSpec` inputs and evaluates quantitative spatial metrics
+//!   (`closure_ratio`, `occlusion_ratio`, scale anchors, silhouette IoU, figure-ground CIELAB ΔE, Lynch
+//!   5-elements); not a general aesthetic scorer and not invoked automatically unless requested.
+//! - **Must / Must not**: `audit_perception` MUST keep `closure_ratio` and `occlusion_ratio` strictly separate;
+//!   experimental `optical_refinement` MUST default to `false` (strictly opt-in).
+//! - **Boundaries & caveats**: Metrics operate on occupied voxel bounding boxes and assume a non-empty world;
+//!   fallback actions (`switch_grounding`, `open_drain`, etc.) mutate `World` only when explicitly executed.
 
 use crate::color_gradient::rgb_to_lab;
 use crate::macro_arch::{analyze_site_constraints, build_site_grounding, carve_perimeter_drain, check_drainage_bfs};

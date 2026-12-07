@@ -1,15 +1,13 @@
-//! Region Design Variants (Branch Snapshots) & Interactive Display Entity Studio Helpers for Ouranix v1.0.0.
+//! Region design-variant snapshots (A/B/C branches) and Display Entity transform/command helpers.
 //!
-//! 1. **Region Design Variants (`DesignVariant`)**:
-//!    - Captures lightweight delta snapshots (palette-indexed non-air voxels + Block Entities + Display Entities)
-//!      for any 3D bounding box `[min_x, min_y, min_z, max_x, max_y, max_z]` (or full occupied bounds).
-//!    - Supports lossless one-click switching between Variant A / B / C (atomic inside `TxRecord` Undo/Redo!)
-//!      and finalizing (`commit_variant`) so builders can compare roof/color/facade iterations without losing work.
-//! 2. **Display Entity Micro-Sculpt Studio Helpers**:
-//!    - Atomic `update_display_entity`, `delete_display_entity`, `mirror_or_duplicate_display_entities`
-//!      (`duplicate` / `mirror_x` / `mirror_z` / `radial4` by `id` or `tag` group).
-//!    - Version-accurate Minecraft Java (`1.20.1` / `1.21.1` / `1.21.11` / `26.3`) `.mcfunction` command generator
-//!      for Display Entities, Invisible Fixed Item Frames, and Poseable Invisible/Small Armor Stands!
+//! - **Is / Is not**: Captures bounded voxel + block-entity + display-entity snapshots for non-destructive
+//!   region switching, and generates versioned `.mcfunction` summon commands; not a world-level persistence
+//!   format (see `src/projects.rs`).
+//! - **Must / Must not**: Switching or committing variants MUST execute atomically inside `World`'s `TxRecord`
+//!   so Undo/Redo remains consistent; `.mcfunction` output MUST sanitize newlines, control chars, and SNBT
+//!   strings to prevent command injection.
+//! - **Boundaries & caveats**: Variant snapshots live in memory per world and scale with the selected bbox
+//!   volume; Display Entities and Armor Stand commands follow target `McVersion` (`1.20.1`–`26.3`) NBT rules.
 
 use crate::mc_version::McVersion;
 use crate::sculpt_tools::mark_dirty_with_neighbors;

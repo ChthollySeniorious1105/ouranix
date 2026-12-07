@@ -269,11 +269,13 @@
 
   /* Collapsible 3D Spatial Pin / Annotation Co-Pilot Card (Bottom-Left, beside 2-Col Tool Rail) */
   .pin-card {
-    position: fixed; left: 112px; bottom: 18px; width: 312px; max-height: 58vh;
+    position: fixed; left: 112px; bottom: calc(18px + var(--fallback-bar-h, 0px)); width: 312px;
+    max-height: min(68vh, calc(100vh - 90px - var(--fallback-bar-h, 0px))); overflow-y: auto;
     background: var(--glass-hi); backdrop-filter: blur(22px);
     border: 1px solid var(--stroke-hi); border-radius: 14px; padding: 12px 13px;
     box-shadow: 0 18px 46px rgba(0, 0, 0, 0.52);
     z-index: 42; display: none; flex-direction: column; gap: 9px;
+    transition: bottom 0.16s ease, max-height 0.16s ease;
   }
   .pin-card.open { display: flex; }
   .pin-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 600; }
@@ -670,6 +672,21 @@
     border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow: 0 18px 46px rgba(0, 0, 0, 0.52);
   }
+  .rail-btn-wide {
+    grid-column: 1 / -1; width: 100%; height: 32px; gap: 5px; font-size: 11.5px; font-weight: 600;
+  }
+  .rail-wide-lbl { letter-spacing: 0.02em; }
+  .rail-btn .ui-ico { width: 17px; height: 17px; }
+  .rail-btn-wide .ui-ico { width: 15px; height: 15px; }
+  .ui-ico {
+    width: 14px; height: 14px; display: inline-block; flex-shrink: 0;
+    vertical-align: -2px; fill: none; stroke: currentColor;
+  }
+  .btn .ui-ico, .mini-btn .ui-ico, .fallback-bar-btn .ui-ico, .export-opt .ui-ico,
+  .brush-tool-btn .ui-ico, .brush-tab .ui-ico, .studio-tab .ui-ico { margin-right: 4px; }
+  .time-icon .ui-ico { width: 14px; height: 14px; vertical-align: -2px; }
+  .shadow-mini .ui-ico { width: 13px; height: 13px; margin: 0; }
+  .vanilla-mini .ui-ico { width: 13px; height: 13px; margin-right: 2px; }
   .rail-sep { grid-column: 1 / -1; width: 100%; height: 1px; background: rgba(255, 255, 255, 0.10); margin: 2px 0; }
   .rail-btn {
     position: relative; width: 36px; height: 36px; border-radius: 10px;
@@ -805,27 +822,6 @@
     background: rgba(99,102,241,0.26); border: 1px solid rgba(129,140,248,0.45); color: #e0e7ff;
   }
   .dbg-prop-val:hover { background: rgba(99,102,241,0.45); }
-  .fp-hud {
-    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 42;
-    display: none; align-items: center; gap: 12px; padding: 9px 16px; border-radius: 16px;
-    background: rgba(10, 14, 24, 0.90); backdrop-filter: blur(18px);
-    border: 1px solid rgba(56, 189, 248, 0.42); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
-    color: #f1f5f9; font-size: 11.5px; white-space: nowrap;
-  }
-  .fp-hud.open { display: flex; }
-  .fp-badge { padding: 2px 8px; border-radius: 999px; font-weight: 600; font-size: 11px; font-family: var(--mono); }
-  .fp-badge.ok { background: rgba(34,197,94,0.20); color: #86efac; border: 1px solid rgba(34,197,94,0.4); }
-  .fp-badge.warn { background: rgba(244,63,94,0.25); color: #fda4af; border: 1px solid rgba(244,63,94,0.55); }
-  .fp-crosshair {
-    position: fixed; top: 50%; left: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px;
-    pointer-events: none; z-index: 41; display: none;
-  }
-  .fp-crosshair.open { display: block; }
-  .fp-crosshair::before, .fp-crosshair::after {
-    content: ''; position: absolute; background: rgba(255,255,255,0.85); box-shadow: 0 0 3px rgba(0,0,0,0.85);
-  }
-  .fp-crosshair::before { left: 7px; top: 0; width: 2px; height: 16px; }
-  .fp-crosshair::after { top: 7px; left: 0; width: 16px; height: 2px; }
   .measure-hud {
     position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 40;
     display: none; flex-direction: column; gap: 5px; padding: 10px 14px; border-radius: 14px;
@@ -865,20 +861,43 @@
   .zone-btn.active { border-color: rgba(255,255,255,0.55); background: rgba(255,255,255,0.12); color: #fff; font-weight: 600; }
   .zone-dot { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
 
-  /* Persistent Bottom Fallback-Atlas Warning Bar (Item #13) */
+  /* Persistent (Collapsible) Bottom Fallback-Atlas Warning Bar */
   .fallback-atlas-bar[hidden],
+  .fallback-atlas-pill[hidden],
   .studio-fallback-notice[hidden],
   .atlas-diag-box[hidden] { display: none !important; }
   .fallback-atlas-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 46;
     display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    padding: 9px 18px;
+    padding: 9px 18px max(9px, env(safe-area-inset-bottom));
     background: linear-gradient(90deg, rgba(127, 29, 29, 0.96) 0%, rgba(146, 64, 14, 0.96) 55%, rgba(120, 53, 15, 0.96) 100%);
     border-top: 1.5px solid rgba(251, 191, 36, 0.78);
     box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.56);
     backdrop-filter: blur(14px);
     color: #fef3c7;
     font-size: 12px;
+  }
+  .fallback-atlas-pill {
+    position: fixed; right: 14px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 46;
+    display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+    padding: 6px 12px; border-radius: 999px;
+    background: linear-gradient(135deg, rgba(127, 29, 29, 0.94), rgba(146, 64, 14, 0.94));
+    border: 1.5px solid rgba(251, 191, 36, 0.78);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
+    backdrop-filter: blur(14px);
+    color: #fffbeb; font-size: 11.5px; font-weight: 700;
+    transition: transform 0.14s ease, filter 0.14s ease, border-color 0.14s ease;
+  }
+  .fallback-atlas-pill:hover {
+    transform: translateY(-1px); filter: brightness(1.08); border-color: rgba(254, 240, 138, 0.95);
+  }
+  .fallback-pill-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #fbbf24;
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.9); flex-shrink: 0;
+  }
+  .fallback-pill-expand {
+    padding-left: 6px; margin-left: 1px; border-left: 1px solid rgba(254, 243, 199, 0.32);
+    color: #fde68a; font-size: 11px; font-weight: 600;
   }
   .fallback-atlas-bar-left {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; flex: 1;
@@ -917,8 +936,21 @@
     background: transparent; border-color: rgba(254, 243, 199, 0.24); color: #fde68a;
   }
   .fallback-bar-btn:disabled { opacity: 0.55; cursor: wait; }
-  body.has-fallback-atlas-bar .toast { bottom: 62px; }
-  body.has-fallback-atlas-bar .fp-hud { bottom: 108px; }
+  body.has-fallback-atlas-bar .toast { bottom: calc(20px + var(--fallback-bar-h, 0px)); }
+  body.has-fallback-atlas-bar .lib-place-hud { bottom: calc(22px + var(--fallback-bar-h, 0px)); }
+  body.has-fallback-atlas-bar .drawer { max-height: calc(100vh - 86px - var(--fallback-bar-h, 0px)); }
+  body.has-fallback-atlas-bar .brush-dock,
+  body.has-fallback-atlas-bar .arch-dock { max-height: calc(100vh - 96px - var(--fallback-bar-h, 0px)); }
+  body.has-fallback-atlas-bar .mapart-card { max-height: calc(100vh - 84px - var(--fallback-bar-h, 0px)); }
+  body.has-fallback-atlas-bar .tool-rail { top: calc(50% - var(--fallback-bar-h, 0px) / 2); }
+  @media (max-width: 720px) {
+    .fallback-atlas-bar { padding: 8px 12px max(10px, env(safe-area-inset-bottom)); gap: 8px; }
+    .fallback-atlas-bar-left { gap: 6px; }
+    .fallback-atlas-msg { white-space: normal; font-size: 12px; }
+    .fallback-atlas-sub { white-space: normal; font-size: 10.5px; }
+    .fallback-atlas-bar-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+    .pin-card { left: 98px; width: min(332px, calc(100vw - 110px)) !important; }
+  }
 
   /* Offline Render Studio Panel Synchronized Fallback Notice */
   .studio-fallback-notice {

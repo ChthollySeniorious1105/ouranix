@@ -1,16 +1,16 @@
-//! Ouranix v1.2.2 — Native Pure-TCP Weak-Model Guided Server (`127.0.0.1:7861`, NDJSON)
+//! Line-delimited JSON (NDJSON) Pure-TCP server (`127.0.0.1:7861`) for code-first weak/lightweight clients.
 //!
-//! Zero MCP protocol overhead, zero hardcoded architectural samples, zero interference with Flagship `/mcp` (49 tools).
-//! Directly inspired by `dsh-blender-plugin` v3.1 empirical Flash/Weak-Model findings:
-//!   1. Code-First TCP Socket (`ouranix_tcp.py` / `ouranix tcp` CLI): weak models write clean parametric Python
-//!      (variables, loops, symmetry math) instead of guessing raw coordinates in isolated JSON MCP calls.
-//!   2. Component Spatial Ledger (`part_id` -> exact `bounds`, `size`, `center`, `base_y`, `top_y`, `roof_y`,
-//!      `north_z/south_z/west_x/east_x`) + `measure_parts` pairwise `contact/clash/gap` arithmetic scan.
-//!   3. Lazy 13-Family `catalog` covering ALL 49 Ouranix tools + `did_you_mean` on typos (zero capability loss).
-//!   4. `pipe` batch pipeline with `@var.field` / `@part_id.roof_y` interpolation in ONE TCP roundtrip.
-//!   5. `see: true` (560x315 low-token preview PNG + frame-hash dedup) + `mode="parts_color"` per-part highlight render.
-//!   6. `auto_repair` deterministic safe auto-sealing & stray debris removal with `before`/`after` verification.
-//!   7. `txn_mark` / `txn_revert` named checkpoints + compact `receipt.v2` three-state (`pass|fail|degraded`) envelope.
+//! - **Is / Is not**: Direct TCP transport into the same `AppState` worlds used by HTTP/MCP and Studio;
+//!   not an MCP JSON-RPC endpoint and not TLS-encrypted (bind loopback or tunnel over SSH/VPN remotely).
+//! - **Must / Must not**:
+//!   - MUST authenticate every connection when `--auth-token` is configured.
+//!   - MUST enforce bounded line reads (`take(4 MiB + 2)`), `300s` read / `30s` write timeouts,
+//!     `Semaphore(64)` connection cap, and per-frame `catch_unwind` returning generic error receipts.
+//!   - `pack_receipt_v2` MUST preserve structured `data` keys (`verdict`, `craft_score`, `defects`, etc.)
+//!     even when compacting oversized (>6000 char) responses — NEVER drop `env["data"]` wholesale.
+//!   - MUST attach `diff_summary` ONLY when `world.revision` actually advanced during the current request.
+//! - **Boundaries & caveats**: Shares the global `World` lock discipline (`parking_lot`); `part_id` spatial
+//!   ledgers and `txn_mark` checkpoints are scoped per world ID in RAM and cleared on server restart.
 
 use crate::mcp::{execute_tool_with_profile, tools_manifest};
 use crate::raycast::{camera_for_named_view, render_camera_png_ex};
@@ -1008,7 +1008,74 @@ fn pack_receipt_v2(
         if s.len() <= 6000 {
             env["data"] = d;
         } else {
-            env["data_truncated_chars"] = json!(s.len());
+            // Preserve structured verdict/metrics/defects instead of dropping `data` altogether
+            // (fixes `assert_craft_pass()` reading `data.verdict` on large audit_craft responses!).
+            let mut compact = d.clone();
+            if let Some(obj) = compact.as_object_mut() {
+                // First strip oversized ASCII/array fields while keeping all structured telemetry
+                for big_key in ["ascii_skyline", "skyline_ascii", "blocks", "voxels", "slice_rows", "raw_output"] {
+                    if obj.remove(big_key).is_some() {
+                        obj.insert("_truncated_ascii".into(), json!(true));
+                    }
+                }
+                if let Some(arr) = obj.get_mut("clusters").and_then(|v| v.as_array_mut())
+                    && arr.len() > 12
+                {
+                    arr.truncate(12);
+                }
+                if let Some(arr) = obj.get_mut("defects").and_then(|v| v.as_array_mut())
+                    && arr.len() > 16
+                {
+                    arr.truncate(16);
+                }
+            }
+            let cs = serde_json::to_string(&compact).unwrap_or_default();
+            if cs.len() <= 8192 {
+                env["data"] = compact;
+                env["data_truncated_chars"] = json!(s.len());
+            } else {
+                // Ultimate bounded summary object: ALWAYS preserves verdict/score/grade/defects/path/ok!
+                let mut essential = serde_json::Map::new();
+                if let Some(src) = d.as_object() {
+                    for keep in [
+                        "ok",
+                        "verdict",
+                        "craft_score",
+                        "quality_score",
+                        "gate_score",
+                        "craft_grade",
+                        "positive_axes",
+                        "material_audit",
+                        "geometry_audit",
+                        "intent_report",
+                        "winner",
+                        "delta_quality_score",
+                        "axes_delta",
+                        "liveliness_score",
+                        "liveliness_grade",
+                        "message",
+                        "summary",
+                        "mode",
+                        "bounds",
+                        "path",
+                        "filename",
+                        "format",
+                        "action_hints",
+                        "metrics",
+                    ] {
+                        if let Some(v) = src.get(keep) {
+                            essential.insert(keep.to_string(), v.clone());
+                        }
+                    }
+                    if let Some(defs) = src.get("defects").and_then(|v| v.as_array()) {
+                        essential.insert("defects".to_string(), Value::Array(defs.iter().take(10).cloned().collect()));
+                    }
+                }
+                essential.insert("truncated".to_string(), json!(true));
+                essential.insert("original_chars".to_string(), json!(s.len()));
+                env["data"] = Value::Object(essential);
+                env["data_truncated_chars"] = json!(s.len());
+            }
         }
     }
     env
@@ -1741,7 +1808,12 @@ pub async fn handle_tcp_request(
             );
             let (uid, rev, last_bounds, last_blocks, last_diff_val) = {
                 let w = wf.world.read();
-                let dv = w.last_diff_summary().and_then(|d| serde_json::to_value(d).ok());
+                let dv = if w.uid == prev_rev_and_uid.1 {
+                    w.diff_summary_for_rev(prev_rev_and_uid.2)
+                        .and_then(|d| serde_json::to_value(d).ok())
+                } else {
+                    None
+                };
                 (w.uid, w.revision, w.last_tx_bounds, w.last_tx_blocks, dv)
             };
 
@@ -1844,7 +1916,7 @@ pub async fn handle_tcp_request(
                 summary,
                 ReceiptExtras {
                     part: part_json,
-                    diff_summary: if is_write_tool(&tool_name) || tool_name == "ouranix_undo" {
+                    diff_summary: if is_write_tool(&tool_name) && rev != prev_rev_and_uid.2 {
                         last_diff_val
                     } else {
                         None

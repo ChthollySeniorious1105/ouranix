@@ -12,8 +12,8 @@ This document records the origin of bundled assets, texture handling across rele
 
 ## 2. Third-Party Open-Source Components
 
-- **Frontend (`web/vendor/`)**: `three.module.min.js` and `OrbitControls.js` are unmodified MIT-licensed Three.js files. Full copyright and MIT license text are preserved in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-- **Rust Binary Dependencies**: All Rust crates compiled into `ouranix` are resolved from `Cargo.lock` and inventoried automatically in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) via `python scripts/generate_notices.py`.
+- **Frontend (`web/vendor/`)**: `three.module.min.js` and `OrbitControls.js` are unmodified MIT-licensed Three.js files. Full copyright and MIT license text are preserved in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
+- **Rust Binary Dependencies**: All Rust crates compiled into `ouranix` are resolved from `Cargo.lock` and inventoried automatically in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) via `python scripts/generate_notices.py`.
 
 ## 3. Local-Only Network Guarantee
 

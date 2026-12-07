@@ -30,7 +30,7 @@ enum Commands {
         /// Disable automatic hardware GPU compute offload and force pure CPU Rayon fallback
         #[arg(long, default_value_t = false)]
         no_gpu: bool,
-        /// Default MCP tool profile: `full` (49 tools for flagship models) or `weak` (13-tool zero-sample guided 6-stage mode for DeepSeek-Flash / Qwen-Flash / weak models). Always overridable per-URL via ?profile=full|weak.
+        /// Default MCP tool profile: `full` (49 tools for flagship models) or `weak` (14-tool zero-sample guided 6-stage mode for DeepSeek-Flash / Qwen-Flash / weak models). Always overridable per-URL via ?profile=full|weak.
         #[arg(long, default_value = "full")]
         profile: String,
         /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Ouranix Studio 3D state.
@@ -645,13 +645,14 @@ async fn main() {
                         );
                     } else {
                         println!(
-                            "Ouranix Audit [{}] ({})\n  Verdict: {} (passed={})\n  Blocks: {} | Craft Score: {} | Enclosure Score: {} | Floating Clusters: {} | Attachment Violations: {}",
+                            "Ouranix Audit [{}] ({})\n  Verdict: {} (passed={})\n  Blocks: {} | Craft Score: {} (Quality: {:.2}) | Enclosure Score: {} | Floating Clusters: {} | Attachment Violations: {}",
                             file.display(),
                             mode,
                             report["verdict"].as_str().unwrap_or("UNKNOWN"),
                             passed,
                             report["world_info"]["non_air_blocks"].as_u64().unwrap_or(0),
                             report["craft"]["craft_score"].as_i64().unwrap_or(-1),
+                            report["craft"]["quality_score"].as_f64().unwrap_or(0.0),
                             report["enclosure"]["enclosure_score"].as_i64().unwrap_or(-1),
                             report["floating"]["floating_clusters"].as_u64().unwrap_or(0),
                             report["floating"]["attachment_violation_count"].as_u64().unwrap_or(0),

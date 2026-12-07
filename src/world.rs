@@ -236,6 +236,7 @@ pub enum TxRecord {
         be_deltas: Vec<BlockEntityDelta>,
         biome_deltas: Vec<((i32, i32), usize, u8, u8)>,
         de_snapshot: Option<(Vec<DisplayEntity>, Vec<DisplayEntity>)>,
+        ve_snapshot: Option<(Vec<VanillaEntity>, Vec<VanillaEntity>)>,
     },
     CompressedSnapshots {
         label: String,
@@ -244,6 +245,7 @@ pub enum TxRecord {
         be_deltas: Vec<BlockEntityDelta>,
         biome_deltas: Vec<((i32, i32), usize, u8, u8)>,
         de_snapshot: Option<(Vec<DisplayEntity>, Vec<DisplayEntity>)>,
+        ve_snapshot: Option<(Vec<VanillaEntity>, Vec<VanillaEntity>)>,
     },
 }
 
@@ -257,13 +259,15 @@ impl TxRecord {
 
     pub fn byte_size(&self) -> usize {
         match self {
-            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot } => {
+            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot, ve_snapshot } => {
                 let de_b = de_snapshot.as_ref().map(|(a, b)| (a.len() + b.len()) * 256).unwrap_or(0);
-                label.len() + deltas.len() * 20 + be_deltas.len() * 256 + biome_deltas.len() * 16 + de_b
+                let ve_b = ve_snapshot.as_ref().map(|(a, b)| (a.len() + b.len()) * 192).unwrap_or(0);
+                label.len() + deltas.len() * 20 + be_deltas.len() * 256 + biome_deltas.len() * 16 + de_b + ve_b
             }
-            TxRecord::CompressedSnapshots { label, before_z, after_z, be_deltas, biome_deltas, de_snapshot } => {
+            TxRecord::CompressedSnapshots { label, before_z, after_z, be_deltas, biome_deltas, de_snapshot, ve_snapshot } => {
                 let de_b = de_snapshot.as_ref().map(|(a, b)| (a.len() + b.len()) * 256).unwrap_or(0);
-                label.len() + before_z.len() + after_z.len() + be_deltas.len() * 256 + biome_deltas.len() * 16 + de_b
+                let ve_b = ve_snapshot.as_ref().map(|(a, b)| (a.len() + b.len()) * 192).unwrap_or(0);
+                label.len() + before_z.len() + after_z.len() + be_deltas.len() * 256 + biome_deltas.len() * 16 + de_b + ve_b
             }
         }
     }
@@ -326,6 +330,8 @@ pub struct BlockEntityData {
     pub custom_name: Option<String>,
     #[serde(default)]
     pub skull: Option<crate::custom_heads::SkullProfileData>,
+    #[serde(default)]
+    pub align_items_to_bottom: bool,
 }
 
 /// User-placed 3D spatial pin or box annotation from Ouranix Studio viewport -> directly readable by AI via MCP!
@@ -421,6 +427,52 @@ pub fn euler_to_quat_mc(yaw_deg: f32, pitch_deg: f32, roll_deg: f32) -> [f32; 4]
     [qx / len, qy / len, qz / len, qw / len]
 }
 
+/// Lossless Minecraft Java decorative vanilla entity (`item_frame` | `glow_item_frame` | `painting` | `armor_stand`),
+/// preserved across Anvil `.mca`, `.litematic`, `.schem`, `OUR3` snapshots, and Undo/Redo transactions!
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VanillaEntity {
+    pub id: String,
+    /// `"item_frame"` | `"glow_item_frame"` | `"painting"` | `"armor_stand"`
+    pub kind: String,
+    pub pos: [f64; 3],
+    /// Block attachment coordinate (`block_pos` in 1.21.5+ / `TileX/Y/Z` in 1.20.1-1.21.4) for hanging entities.
+    #[serde(default)]
+    pub block_pos: Option<[i32; 3]>,
+    /// Facing byte: 0=down, 1=up, 2=north, 3=south, 4=west, 5=east (item frames & paintings).
+    #[serde(default)]
+    pub facing: u8,
+    /// `[yaw, pitch]` rotation in degrees (primarily for `armor_stand`).
+    #[serde(default)]
+    pub rotation: [f32; 2],
+    /// Held item ID inside an `item_frame` / `glow_item_frame` (e.g. `"minecraft:compass"`, `"minecraft:filled_map"`).
+    #[serde(default)]
+    pub item_id: Option<String>,
+    /// Item rotation step `0..=7` inside an item frame (45° increments).
+    #[serde(default)]
+    pub item_rotation: u8,
+    /// Optional `minecraft:map_id` for `filled_map` inside an item frame.
+    #[serde(default)]
+    pub map_id: Option<i32>,
+    /// Painting motif variant (e.g. `"minecraft:kebab"`, `"minecraft:baroque"`, `"minecraft:sunflowers"`).
+    #[serde(default)]
+    pub variant: Option<String>,
+    #[serde(default)]
+    pub invisible: bool,
+    #[serde(default)]
+    pub fixed: bool,
+    #[serde(default)]
+    pub small: bool,
+    #[serde(default)]
+    pub show_arms: bool,
+    #[serde(default)]
+    pub no_base_plate: bool,
+    /// Armor stand equipment slots (`"head"`, `"chest"`, `"legs"`, `"feet"`, `"mainhand"`, `"offhand"`) -> item ID.
+    #[serde(default)]
+    pub equipment: BTreeMap<String, String>,
+    #[serde(default)]
+    pub tag: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct WorldInfo {
     pub name: String,
@@ -439,6 +491,7 @@ pub struct WorldInfo {
     pub undo_ram_mb: f64,
     pub custom_block_entities: usize,
     pub display_entities_count: usize,
+    pub vanilla_entities_count: usize,
     pub annotations_count: usize,
     pub region_locks: Vec<RegionLock>,
 }
@@ -480,15 +533,18 @@ pub struct World {
     pub block_entities: HashMap<(i32, i32, i32), BlockEntityData>,
     pub embedded_custom_heads: std::collections::BTreeMap<String, crate::custom_heads::CustomHeadDef>,
     pub display_entities: Vec<DisplayEntity>,
+    pub vanilla_entities: Vec<VanillaEntity>,
     pub annotations: Vec<SpatialAnnotation>,
     pub variants: Vec<crate::variants::DesignVariant>,
     pub active_variant_id: Option<String>,
+    pub intent_ledger: Option<crate::craft_eval::IntentLedger>,
     pub undo_stack: Vec<TxRecord>,
     pub redo_stack: Vec<TxRecord>,
     pub max_undo_depth: usize,
     pub last_tx_bounds: Option<[i32; 6]>,
     pub last_tx_blocks: usize,
     pub last_diff_summary: Option<TxDiffSummary>,
+    pub last_diff_rev: u64,
     // Active transaction staging
     tx_active: bool,
     tx_label: String,
@@ -496,6 +552,7 @@ pub struct World {
     tx_be_deltas: Vec<BlockEntityDelta>,
     tx_biome_deltas: Vec<((i32, i32), usize, u8, u8)>,
     tx_de_before: Option<Vec<DisplayEntity>>,
+    tx_ve_before: Option<Vec<VanillaEntity>>,
     tx_use_snapshots: bool,
     tx_before_chunks: HashMap<(i32, i32), Option<ChunkCol>>,
     tx_dirty: HashSet<(i32, i32)>,
@@ -535,21 +592,25 @@ impl World {
             block_entities: HashMap::new(),
             embedded_custom_heads: std::collections::BTreeMap::new(),
             display_entities: Vec::new(),
+            vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             variants: Vec::new(),
             active_variant_id: None,
+            intent_ledger: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: MAX_UNDO_HISTORY,
             last_tx_bounds: None,
             last_tx_blocks: 0,
             last_diff_summary: None,
+            last_diff_rev: 0,
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
             tx_be_deltas: Vec::new(),
             tx_biome_deltas: Vec::new(),
             tx_de_before: None,
+            tx_ve_before: None,
             tx_use_snapshots: false,
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
@@ -607,21 +668,25 @@ impl World {
             block_entities: HashMap::new(),
             embedded_custom_heads: std::collections::BTreeMap::new(),
             display_entities: Vec::new(),
+            vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             variants: Vec::new(),
             active_variant_id: None,
+            intent_ledger: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
             last_tx_bounds: None,
             last_tx_blocks: 0,
             last_diff_summary: None,
+            last_diff_rev: 0,
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
             tx_be_deltas: Vec::new(),
             tx_biome_deltas: Vec::new(),
             tx_de_before: None,
+            tx_ve_before: None,
             tx_use_snapshots: false,
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
@@ -655,21 +720,25 @@ impl World {
             block_entities: self.block_entities.clone(),
             embedded_custom_heads: self.embedded_custom_heads.clone(),
             display_entities: self.display_entities.clone(),
+            vanilla_entities: self.vanilla_entities.clone(),
             annotations: Vec::new(),
             variants: Vec::new(),
             active_variant_id: None,
+            intent_ledger: self.intent_ledger.clone(),
             undo_stack: if include_history { self.undo_stack.clone() } else { Vec::new() },
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
             last_tx_bounds: self.last_tx_bounds,
             last_tx_blocks: self.last_tx_blocks,
             last_diff_summary: self.last_diff_summary.clone(),
+            last_diff_rev: self.last_diff_rev,
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
             tx_be_deltas: Vec::new(),
             tx_biome_deltas: Vec::new(),
             tx_de_before: None,
+            tx_ve_before: None,
             tx_use_snapshots: false,
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
@@ -703,21 +772,25 @@ impl World {
             block_entities: HashMap::new(),
             embedded_custom_heads: std::collections::BTreeMap::new(),
             display_entities: Vec::new(),
+            vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             variants: Vec::new(),
             active_variant_id: None,
+            intent_ledger: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
             last_tx_bounds: None,
             last_tx_blocks: 0,
             last_diff_summary: None,
+            last_diff_rev: 0,
             tx_active: false,
             tx_label: String::new(),
             tx_deltas: Vec::new(),
             tx_be_deltas: Vec::new(),
             tx_biome_deltas: Vec::new(),
             tx_de_before: None,
+            tx_ve_before: None,
             tx_use_snapshots: false,
             tx_before_chunks: HashMap::new(),
             tx_dirty: HashSet::new(),
@@ -824,12 +897,15 @@ impl World {
         self.block_entities.clear();
         self.embedded_custom_heads.clear();
         self.display_entities.clear();
+        self.vanilla_entities.clear();
         self.annotations.clear();
         self.variants.clear();
         self.active_variant_id = None;
+        self.intent_ledger = None;
         self.last_tx_bounds = None;
         self.last_tx_blocks = 0;
         self.last_diff_summary = None;
+        self.last_diff_rev = 0;
         self.revision = self.revision.wrapping_add(1);
         old_keys
     }
@@ -852,6 +928,8 @@ impl World {
         self.block_entities.shrink_to_fit();
         self.display_entities.clear();
         self.display_entities.shrink_to_fit();
+        self.vanilla_entities.clear();
+        self.vanilla_entities.shrink_to_fit();
         self.tx_deltas.clear();
         self.tx_before_chunks.clear();
         self.tx_mat_deltas.clear();
@@ -859,6 +937,16 @@ impl World {
 
     pub fn last_diff_summary(&self) -> Option<&TxDiffSummary> {
         self.last_diff_summary.as_ref()
+    }
+
+    /// Return `last_diff_summary` ONLY if this world advanced past `prev_rev` and the diff belongs
+    /// to the current `self.revision` (prevents read-only/export/no-op ops from echoing stale diffs!).
+    pub fn diff_summary_for_rev(&self, prev_rev: u64) -> Option<TxDiffSummary> {
+        if self.revision != prev_rev && self.last_diff_rev == self.revision {
+            self.last_diff_summary.clone()
+        } else {
+            None
+        }
     }
 
     pub fn has_active_tx(&self) -> bool {
@@ -915,6 +1003,9 @@ impl World {
         if let Some(before_de) = self.tx_de_before.take() {
             self.display_entities = before_de;
         }
+        if let Some(before_ve) = self.tx_ve_before.take() {
+            self.vanilla_entities = before_ve;
+        }
         self.tx_label.clear();
         self.tx_use_snapshots = false;
         self.tx_bounds = None;
@@ -937,6 +1028,7 @@ impl World {
         self.tx_be_deltas.clear();
         self.tx_biome_deltas.clear();
         self.tx_de_before = None;
+        self.tx_ve_before = None;
         self.tx_use_snapshots = expect_massive;
         self.tx_before_chunks.clear();
         self.tx_dirty.clear();
@@ -1050,6 +1142,46 @@ impl World {
         removed
     }
 
+    /// Lazily snapshot `vanilla_entities` before the first Vanilla Entity mutation inside an active transaction.
+    #[inline]
+    fn tx_touch_vanilla_entities(&mut self) {
+        if self.tx_active && self.tx_ve_before.is_none() {
+            self.tx_ve_before = Some(self.vanilla_entities.clone());
+        }
+    }
+
+    /// Transaction-aware Vanilla decorative entity push so Undo/Redo removes/restores it atomically.
+    pub fn push_vanilla_entity(&mut self, ve: VanillaEntity) {
+        self.tx_touch_vanilla_entities();
+        self.vanilla_entities.push(ve);
+        if !self.tx_active {
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
+    /// Transaction-aware Vanilla decorative entity filter-retain; returns how many entities were removed.
+    pub fn retain_vanilla_entities<F: FnMut(&VanillaEntity) -> bool>(&mut self, f: F) -> usize {
+        self.tx_touch_vanilla_entities();
+        let before = self.vanilla_entities.len();
+        self.vanilla_entities.retain(f);
+        let removed = before.saturating_sub(self.vanilla_entities.len());
+        if removed > 0 && !self.tx_active {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        removed
+    }
+
+    /// Transaction-aware clear of all Vanilla decorative entities; returns how many entities were removed.
+    pub fn clear_vanilla_entities(&mut self) -> usize {
+        self.tx_touch_vanilla_entities();
+        let removed = self.vanilla_entities.len();
+        self.vanilla_entities.clear();
+        if removed > 0 && !self.tx_active {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        removed
+    }
+
     fn enforce_undo_budget(&mut self) {
         let cap = self.max_undo_depth.max(1);
         while self.undo_stack.len() > cap {
@@ -1106,8 +1238,20 @@ impl World {
                 None
             }
         });
+        let ve_snapshot = self.tx_ve_before.take().and_then(|before| {
+            if before != self.vanilla_entities {
+                Some((before, self.vanilla_entities.clone()))
+            } else {
+                None
+            }
+        });
         let tx_label_copy = self.tx_label.clone();
-        if !dirty.is_empty() || !be_deltas.is_empty() || !biome_deltas.is_empty() || de_snapshot.is_some() {
+        if !dirty.is_empty()
+            || !be_deltas.is_empty()
+            || !biome_deltas.is_empty()
+            || de_snapshot.is_some()
+            || ve_snapshot.is_some()
+        {
             if self.tx_use_snapshots {
                 let mut after = HashMap::with_capacity(dirty.len());
                 for &ck in &dirty {
@@ -1123,14 +1267,21 @@ impl World {
                     be_deltas,
                     biome_deltas,
                     de_snapshot,
+                    ve_snapshot,
                 });
-            } else if !self.tx_deltas.is_empty() || !be_deltas.is_empty() || !biome_deltas.is_empty() || de_snapshot.is_some() {
+            } else if !self.tx_deltas.is_empty()
+                || !be_deltas.is_empty()
+                || !biome_deltas.is_empty()
+                || de_snapshot.is_some()
+                || ve_snapshot.is_some()
+            {
                 self.undo_stack.push(TxRecord::BlockDeltas {
                     label: std::mem::take(&mut self.tx_label),
                     deltas: std::mem::take(&mut self.tx_deltas),
                     be_deltas,
                     biome_deltas,
                     de_snapshot,
+                    ve_snapshot,
                 });
             }
             self.redo_stack.clear();
@@ -1154,6 +1305,7 @@ impl World {
         let all_bounds = self.tx_all_bounds.take();
         let placed_bounds = self.tx_bounds.take();
         self.last_diff_summary = if self.tx_changed > 0 || !dirty.is_empty() {
+            self.last_diff_rev = self.revision;
             Some(TxDiffSummary {
                 label: tx_label_copy,
                 changed_voxels: self.tx_changed,
@@ -1304,7 +1456,7 @@ impl World {
         let rec = self.undo_stack.pop()?;
         let mut dirty = HashSet::new();
         let label = match &rec {
-            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot } => {
+            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot, ve_snapshot } => {
                 for &(x, y, z, old, _) in deltas.iter().rev() {
                     self.set_id_raw_no_tx(x, y, z, old);
                     dirty.insert((x.div_euclid(16), z.div_euclid(16)));
@@ -1325,9 +1477,12 @@ impl World {
                 if let Some((before_de, _)) = de_snapshot {
                     self.display_entities = before_de.clone();
                 }
+                if let Some((before_ve, _)) = ve_snapshot {
+                    self.vanilla_entities = before_ve.clone();
+                }
                 label.clone()
             }
-            TxRecord::CompressedSnapshots { label, before_z, be_deltas, biome_deltas, de_snapshot, .. } => {
+            TxRecord::CompressedSnapshots { label, before_z, be_deltas, biome_deltas, de_snapshot, ve_snapshot, .. } => {
                 let before = decompress_chunk_map(before_z);
                 for (ck, col_opt) in before {
                     match col_opt {
@@ -1356,11 +1511,16 @@ impl World {
                 if let Some((before_de, _)) = de_snapshot {
                     self.display_entities = before_de.clone();
                 }
+                if let Some((before_ve, _)) = ve_snapshot {
+                    self.vanilla_entities = before_ve.clone();
+                }
                 label.clone()
             }
         };
         self.redo_stack.push(rec);
         self.revision = self.revision.wrapping_add(1);
+        self.last_diff_summary = None;
+        self.last_diff_rev = 0;
         Some((label, self.expand_dirty(dirty)))
     }
 
@@ -1603,7 +1763,7 @@ impl World {
         let rec = self.redo_stack.pop()?;
         let mut dirty = HashSet::new();
         let label = match &rec {
-            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot } => {
+            TxRecord::BlockDeltas { label, deltas, be_deltas, biome_deltas, de_snapshot, ve_snapshot } => {
                 for &(x, y, z, _, new_v) in deltas.iter() {
                     self.set_id_raw_no_tx(x, y, z, new_v);
                     dirty.insert((x.div_euclid(16), z.div_euclid(16)));
@@ -1624,9 +1784,12 @@ impl World {
                 if let Some((_, after_de)) = de_snapshot {
                     self.display_entities = after_de.clone();
                 }
+                if let Some((_, after_ve)) = ve_snapshot {
+                    self.vanilla_entities = after_ve.clone();
+                }
                 label.clone()
             }
-            TxRecord::CompressedSnapshots { label, after_z, be_deltas, biome_deltas, de_snapshot, .. } => {
+            TxRecord::CompressedSnapshots { label, after_z, be_deltas, biome_deltas, de_snapshot, ve_snapshot, .. } => {
                 let after = decompress_chunk_map(after_z);
                 for (ck, col_opt) in after {
                     match col_opt {
@@ -1655,11 +1818,16 @@ impl World {
                 if let Some((_, after_de)) = de_snapshot {
                     self.display_entities = after_de.clone();
                 }
+                if let Some((_, after_ve)) = ve_snapshot {
+                    self.vanilla_entities = after_ve.clone();
+                }
                 label.clone()
             }
         };
         self.undo_stack.push(rec);
         self.revision = self.revision.wrapping_add(1);
+        self.last_diff_summary = None;
+        self.last_diff_rev = 0;
         Some((label, self.expand_dirty(dirty)))
     }
 
@@ -1841,6 +2009,7 @@ impl World {
             undo_ram_mb: ((undo_bytes as f64 / (1024.0 * 1024.0)) * 100.0).round() / 100.0,
             custom_block_entities: self.block_entities.len(),
             display_entities_count: self.display_entities.len(),
+            vanilla_entities_count: self.vanilla_entities.len(),
             annotations_count: self.annotations.iter().filter(|a| !a.resolved).count(),
             region_locks: self.region_locks.values().cloned().collect(),
         }
@@ -1955,6 +2124,7 @@ mod tests {
             items: Vec::new(),
             custom_name: Some("OldSign".into()),
             skull: None,
+            align_items_to_bottom: false,
         };
         w.set_block_entity(1, 64, 0, orig_be.clone());
 
@@ -1974,6 +2144,7 @@ mod tests {
             items: Vec::new(),
             custom_name: Some("NewSign".into()),
             skull: None,
+            align_items_to_bottom: false,
         };
         w.set_block_entity(2, 64, 0, new_be.clone());
 

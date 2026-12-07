@@ -26,6 +26,7 @@ pub struct ImportWorldReport {
     pub bounds: Option<[i32; 6]>,
     pub regions: Vec<String>,
     pub palette_size: usize,
+    pub vanilla_entities_loaded: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -930,6 +931,7 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
     let mut patterns = Vec::new();
     let mut items = Vec::new();
     let mut skull: Option<crate::custom_heads::SkullProfileData> = None;
+    let mut align_items_to_bottom = false;
 
     match short_id {
         "sign" | "hanging_sign" => {
@@ -981,6 +983,13 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
             }
         }
         "chest" | "trapped_chest" | "barrel" | "chiseled_bookshelf" | "shelf" => {
+            if short_id == "shelf" {
+                align_items_to_bottom = data
+                    .get("align_items_to_bottom")
+                    .and_then(|v| v.as_i32())
+                    .unwrap_or(0)
+                    != 0;
+            }
             if let Some(ilist) = data.get("Items").and_then(|v| v.as_list()) {
                 for it in ilist {
                     if let Some(ic) = it.as_compound() {
@@ -1056,7 +1065,13 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
     }
 
     let has_sign_text = front_lines.iter().any(|s| !s.is_empty()) || back_lines.iter().any(|s| !s.is_empty());
-    if !has_sign_text && patterns.is_empty() && items.is_empty() && custom_name.is_none() && skull.is_none() {
+    if !has_sign_text
+        && patterns.is_empty()
+        && items.is_empty()
+        && custom_name.is_none()
+        && skull.is_none()
+        && !align_items_to_bottom
+    {
         return None;
     }
 
@@ -1070,6 +1085,7 @@ fn parse_block_entity_fields(be_id: &str, data: &HashMap<String, NbtVal>) -> Opt
         items,
         custom_name,
         skull,
+        align_items_to_bottom,
     })
 }
 
@@ -1200,6 +1216,175 @@ fn parse_display_entity_nbt(
         bright,
         view_range,
         glow_color,
+        tag,
+    })
+}
+
+fn rotate_item_frame_facing_cw(facing: u8, turns_cw: i32) -> u8 {
+    let mut f = facing;
+    for _ in 0..turns_cw.rem_euclid(4) {
+        f = match f {
+            2 => 5,
+            5 => 3,
+            3 => 4,
+            4 => 2,
+            other => other,
+        };
+    }
+    f
+}
+
+fn rotate_painting_facing_cw(facing: u8, turns_cw: i32) -> u8 {
+    ((facing as i32 + turns_cw).rem_euclid(4)) as u8
+}
+
+fn parse_vanilla_entity_nbt(
+    eid: &str,
+    data: &HashMap<String, NbtVal>,
+    pos: [f64; 3],
+    bp_add: Option<[i32; 3]>,
+    seq_id: usize,
+) -> Option<crate::world::VanillaEntity> {
+    let kind = match eid.strip_prefix("minecraft:").unwrap_or(eid) {
+        "item_frame" => "item_frame",
+        "glow_item_frame" => "glow_item_frame",
+        "painting" => "painting",
+        "armor_stand" => "armor_stand",
+        _ => return None,
+    };
+
+    let raw_bp: Option<[i32; 3]> = if let Some(arr) = data.get("block_pos").and_then(|v| v.as_int_array())
+        && arr.len() >= 3
+    {
+        Some([arr[0], arr[1], arr[2]])
+    } else if let (Some(tx), Some(ty), Some(tz)) = (
+        data.get("TileX").and_then(|v| v.as_i32()),
+        data.get("TileY").and_then(|v| v.as_i32()),
+        data.get("TileZ").and_then(|v| v.as_i32()),
+    ) {
+        Some([tx, ty, tz])
+    } else {
+        None
+    };
+    let block_pos = if kind == "armor_stand" {
+        None
+    } else if let (Some(bp), Some(add)) = (raw_bp, bp_add) {
+        Some([bp[0] + add[0], bp[1] + add[1], bp[2] + add[2]])
+    } else {
+        Some([pos[0].floor() as i32, pos[1].floor() as i32, pos[2].floor() as i32])
+    };
+
+    let facing = data
+        .get("Facing")
+        .or_else(|| data.get("facing"))
+        .and_then(|v| v.as_i32())
+        .unwrap_or(0)
+        .clamp(0, 5) as u8;
+
+    let rotation = if let Some(rl) = data.get("Rotation").and_then(|v| v.as_list())
+        && rl.len() >= 2
+    {
+        [rl[0].as_f32().unwrap_or(0.0), rl[1].as_f32().unwrap_or(0.0)]
+    } else {
+        [0.0, 0.0]
+    };
+
+    let mut item_id: Option<String> = None;
+    let mut map_id: Option<i32> = None;
+    if let Some(ic) = data.get("Item").and_then(|v| v.as_compound()) {
+        if let Some(id_s) = ic.get("id").and_then(|v| v.as_str())
+            && !id_s.trim().is_empty()
+        {
+            item_id = Some(id_s.to_string());
+        }
+        if let Some(comps) = ic.get("components").and_then(|v| v.as_compound()) {
+            map_id = comps.get("minecraft:map_id").and_then(|v| v.as_i32());
+        }
+        if map_id.is_none()
+            && let Some(tag) = ic.get("tag").and_then(|v| v.as_compound())
+        {
+            map_id = tag.get("map").and_then(|v| v.as_i32());
+        }
+    }
+    let item_rotation = data
+        .get("ItemRotation")
+        .and_then(|v| v.as_i32())
+        .unwrap_or(0)
+        .rem_euclid(8) as u8;
+
+    let variant = data
+        .get("variant")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .filter(|s| !s.is_empty());
+
+    let invisible = data.get("Invisible").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
+    let fixed = data.get("Fixed").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
+    let small = data.get("Small").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
+    let show_arms = data.get("ShowArms").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
+    let no_base_plate = data.get("NoBasePlate").and_then(|v| v.as_i32()).unwrap_or(0) != 0;
+
+    let mut equipment: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    if kind == "armor_stand" {
+        if let Some(eq) = data.get("equipment").and_then(|v| v.as_compound()) {
+            for (slot_k, sv) in eq {
+                if let Some(sc) = sv.as_compound()
+                    && let Some(id_s) = sc.get("id").and_then(|v| v.as_str())
+                    && !id_s.trim().is_empty()
+                {
+                    equipment.insert(slot_k.clone(), id_s.to_string());
+                }
+            }
+        }
+        if equipment.is_empty() {
+            if let Some(al) = data.get("ArmorItems").and_then(|v| v.as_list()) {
+                for (idx, slot_name) in ["feet", "legs", "chest", "head"].iter().enumerate() {
+                    if let Some(sc) = al.get(idx).and_then(|v| v.as_compound())
+                        && let Some(id_s) = sc.get("id").and_then(|v| v.as_str())
+                        && !id_s.trim().is_empty()
+                    {
+                        equipment.insert((*slot_name).to_string(), id_s.to_string());
+                    }
+                }
+            }
+            if let Some(hl) = data.get("HandItems").and_then(|v| v.as_list()) {
+                for (idx, slot_name) in ["mainhand", "offhand"].iter().enumerate() {
+                    if let Some(sc) = hl.get(idx).and_then(|v| v.as_compound())
+                        && let Some(id_s) = sc.get("id").and_then(|v| v.as_str())
+                        && !id_s.trim().is_empty()
+                    {
+                        equipment.insert((*slot_name).to_string(), id_s.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    let tag = data
+        .get("Tags")
+        .and_then(|v| v.as_list())
+        .and_then(|l| l.first())
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    Some(crate::world::VanillaEntity {
+        id: format!("imp-ve-{}", seq_id),
+        kind: kind.to_string(),
+        pos,
+        block_pos,
+        facing,
+        rotation,
+        item_id,
+        item_rotation,
+        map_id,
+        variant,
+        invisible,
+        fixed,
+        small,
+        show_arms,
+        no_base_plate,
+        equipment,
         tag,
     })
 }
@@ -1855,6 +2040,7 @@ pub fn apply_parsed_schematic(
         let region_names_out: Vec<String> = parsed_regs.iter().map(|r| r.name.clone()).collect();
 
         world.begin_tx(&label, true);
+        let ve_start_len = world.vanilla_entities.len();
         for reg in &parsed_regs {
             let mut local_ids: Vec<(u16, bool)> = Vec::with_capacity(reg.pal_list.len());
             for entry in reg.pal_list {
@@ -2004,10 +2190,29 @@ pub fn apply_parsed_schematic(
                             de.block_spec = norm;
                         }
                         world.push_display_entity(de);
+                    } else {
+                        let bp_add = if turns == 0 && !opts.mirror_x && !opts.mirror_z {
+                            Some([ox + base_lx, oy + base_ly, oz + base_lz])
+                        } else {
+                            None
+                        };
+                        let vseq = world.vanilla_entities.len() + 1;
+                        if let Some(mut ve) = parse_vanilla_entity_nbt(eid, ec, wpos, bp_add, vseq) {
+                            if turns != 0 {
+                                if ve.kind == "painting" {
+                                    ve.facing = rotate_painting_facing_cw(ve.facing, turns);
+                                } else if ve.kind == "item_frame" || ve.kind == "glow_item_frame" {
+                                    ve.facing = rotate_item_frame_facing_cw(ve.facing, turns);
+                                }
+                                ve.rotation[0] = (ve.rotation[0] + (turns as f32) * 90.0).rem_euclid(360.0);
+                            }
+                            world.push_vanilla_entity(ve);
+                        }
                     }
                 }
             }
         }
+        let vanilla_entities_loaded = world.vanilla_entities.len().saturating_sub(ve_start_len);
         let dirty = world.commit_tx();
         let (out_w, out_d) = if turns % 2 == 1 { (total_d, total_w) } else { (total_w, total_d) };
         let rep = ImportWorldReport {
@@ -2025,6 +2230,7 @@ pub fn apply_parsed_schematic(
             bounds: tracker.bounds(),
             regions: region_names_out,
             palette_size: total_pal,
+            vanilla_entities_loaded,
         };
         return Ok((rep, dirty, removed_chunks));
     }
@@ -2110,6 +2316,7 @@ pub fn apply_parsed_schematic(
             bounds: tracker.bounds(),
             regions: vec!["Structure".to_string()],
             palette_size: local_ids.len(),
+            vanilla_entities_loaded: 0,
         };
         return Ok((rep, dirty, removed_chunks));
     }
@@ -2216,7 +2423,8 @@ pub fn apply_parsed_schematic(
             }
         }
 
-        // Import Sponge Display Entities (v3: {Id, Pos, Data} | v2: {Id, Pos, ...})
+        // Import Sponge Display & Vanilla Decorative Entities (v3: {Id, Pos, Data} | v2: {Id, Pos, ...})
+        let ve_start_len = world.vanilla_entities.len();
         if let Some(ents) = sponge_ents {
             for ev in ents {
                 let Some(ec) = ev.as_compound() else { continue };
@@ -2248,9 +2456,28 @@ pub fn apply_parsed_schematic(
                         de.block_spec = norm;
                     }
                     world.push_display_entity(de);
+                } else {
+                    let bp_add = if turns == 0 && !opts.mirror_x && !opts.mirror_z {
+                        Some([ox, oy, oz])
+                    } else {
+                        None
+                    };
+                    let vseq = world.vanilla_entities.len() + 1;
+                    if let Some(mut ve) = parse_vanilla_entity_nbt(eid, data_map, wpos, bp_add, vseq) {
+                        if turns != 0 {
+                            if ve.kind == "painting" {
+                                ve.facing = rotate_painting_facing_cw(ve.facing, turns);
+                            } else if ve.kind == "item_frame" || ve.kind == "glow_item_frame" {
+                                ve.facing = rotate_item_frame_facing_cw(ve.facing, turns);
+                            }
+                            ve.rotation[0] = (ve.rotation[0] + (turns as f32) * 90.0).rem_euclid(360.0);
+                        }
+                        world.push_vanilla_entity(ve);
+                    }
                 }
             }
         }
+        let vanilla_entities_loaded = world.vanilla_entities.len().saturating_sub(ve_start_len);
         let dirty = world.commit_tx();
         let (out_w, out_d) = if turns % 2 == 1 { (length as i32, width as i32) } else { (width as i32, length as i32) };
         let rep = ImportWorldReport {
@@ -2264,6 +2491,7 @@ pub fn apply_parsed_schematic(
             bounds: tracker.bounds(),
             regions: vec!["Schematic".to_string()],
             palette_size: pal_map.len(),
+            vanilla_entities_loaded,
         };
         return Ok((rep, dirty, removed_chunks));
     }
@@ -2340,6 +2568,7 @@ pub fn apply_parsed_schematic(
             bounds: tracker.bounds(),
             regions: vec!["LegacySchematic".to_string()],
             palette_size: cache.len(),
+            vanilla_entities_loaded: 0,
         };
         return Ok((rep, dirty, removed_chunks));
     }
@@ -2647,6 +2876,7 @@ pub fn import_world_or_schem(
     } else {
         None
     };
+    let mut vanilla_entities_loaded = 0usize;
     if let Some(ent_dir) = ent_dir_opt
         && let Ok(rd) = fs::read_dir(&ent_dir) {
             for ent in rd.flatten() {
@@ -2715,6 +2945,12 @@ pub fn import_world_or_schem(
                                 de.block_spec = norm;
                             }
                             world.push_display_entity(de);
+                        } else {
+                            let vseq = world.vanilla_entities.len() + 1;
+                            if let Some(ve) = parse_vanilla_entity_nbt(eid, ec, wpos, Some([ox, oy, oz]), vseq) {
+                                world.push_vanilla_entity(ve);
+                                vanilla_entities_loaded += 1;
+                            }
                         }
                     }
                 }
@@ -2739,6 +2975,7 @@ pub fn import_world_or_schem(
         bounds,
         regions: vec!["Anvil".to_string()],
         palette_size: world.palette.id_to_vis.len(),
+        vanilla_entities_loaded,
     };
     Ok((rep, dirty, removed_chunks))
 }
@@ -2784,6 +3021,7 @@ mod tests {
             items: Vec::new(),
             custom_name: None,
             skull: None,
+            align_items_to_bottom: false,
         });
         src.set_block_entity(3, 64, 2, BlockEntityData {
             kind: "banner".into(),
@@ -2795,6 +3033,7 @@ mod tests {
             items: Vec::new(),
             custom_name: None,
             skull: None,
+            align_items_to_bottom: false,
         });
         src.set_block_entity(4, 64, 2, BlockEntityData {
             kind: "chiseled_bookshelf".into(),
@@ -2806,6 +3045,7 @@ mod tests {
             items: vec![SlotItem { slot: 0, id: "minecraft:book".into(), count: 1 }],
             custom_name: Some("Archive".into()),
             skull: None,
+            align_items_to_bottom: false,
         });
 
         // Attach all 3 Display Entity kinds

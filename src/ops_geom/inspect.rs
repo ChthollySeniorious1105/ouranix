@@ -384,6 +384,29 @@ pub fn op_inspect_region(
                 while let Some((x, y, z)) = q.pop_front() {
                     if y == ya || y <= world.min_y_limit {
                         grounded = true;
+                    } else if !grounded {
+                        let cid = world.get_id(x, y, z);
+                        if cid != 0 {
+                            let bn = world.palette.vis(cid).base_name.as_str();
+                            // Water-surface plants (`lily_pad`, `frogspawn`) and submerged aquatic flora
+                            // resting on or inside a grounded water/ice body are validly grounded.
+                            let is_water_supported_flora = matches!(
+                                bn,
+                                "lily_pad"
+                                    | "frogspawn"
+                                    | "kelp"
+                                    | "kelp_plant"
+                                    | "seagrass"
+                                    | "tall_seagrass"
+                                    | "sea_pickle"
+                            ) || (bn.ends_with("_coral") && !bn.ends_with("_coral_block"))
+                                || bn.ends_with("_coral_fan");
+                            if is_water_supported_flora
+                                && crate::enclosure::is_water_or_ice_grounded_support(world, x, y, z, ya)
+                            {
+                                grounded = true;
+                            }
+                        }
                     }
                     members.push((x, y, z));
                     for (dx, dy, dz) in dirs {

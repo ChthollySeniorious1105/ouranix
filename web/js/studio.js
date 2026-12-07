@@ -11,6 +11,10 @@ if (window.location.search && /(?:^|[?&])token=/.test(window.location.search)) {
   } catch (_) {}
 }
 
+function uiIcon(id) {
+  return `<svg class="ui-ico" aria-hidden="true"><use href="#ico-${id}"/></svg>`;
+}
+
 const canvas = document.getElementById('canvas3d');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -59,13 +63,12 @@ function syncFreeLookFromCamera() {
 }
 
 controls.update = () => {
-  if (!fpWalkActive) syncFreeLookFromCamera();
+  syncFreeLookFromCamera();
 };
 syncFreeLookFromCamera();
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
-  if (fpWalkActive) return;
   e.preventDefault();
   applyFreeLookRotation();
   const step = -Math.sign(e.deltaY) * (e.shiftKey ? 24 : 9);
@@ -73,7 +76,7 @@ canvas.addEventListener('wheel', (e) => {
   controls.target.addScaledVector(_freeLookDir, step);
 }, { passive: false });
 window.addEventListener('pointermove', (e) => {
-  if (fpWalkActive || !camDragMode) return;
+  if (!camDragMode) return;
   const dx = e.clientX - camDragPrev[0];
   const dy = e.clientY - camDragPrev[1];
   camDragPrev = [e.clientX, e.clientY];
@@ -716,8 +719,8 @@ function applyTimeOfDay(hour) {
   const hh = Math.floor(h) % 24;
   const mm = Math.floor((h - Math.floor(h)) * 60);
   document.getElementById('timeLabel').innerText = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-  document.getElementById('timeIcon').innerText =
-    (h >= 5.5 && h < 8.0) ? '🌅' : (h >= 8.0 && h < 17.2) ? '☀' : (h >= 17.2 && h < 19.6) ? '🌇' : '🌙';
+  document.getElementById('timeIcon').innerHTML =
+    uiIcon((h >= 5.5 && h < 8.0) ? 'sunset' : (h >= 8.0 && h < 17.2) ? 'sun' : (h >= 17.2 && h < 19.6) ? 'sunset' : 'moon');
 }
 const timeSlider = document.getElementById('timeSlider');
 timeSlider.addEventListener('input', (e) => applyTimeOfDay(e.target.value));
@@ -1012,7 +1015,7 @@ let waitingBoxB = false;
 
 window.toggleShadows = () => {
   if (vanillaMode) {
-    showToast('原版着色器模式下不投射光影阴影；点击「🧊 原版」切回光影模式即可开启软阴影', 2400);
+    showToast('原版着色器模式下不投射光影阴影；点击「原版」切回光影模式即可开启软阴影', 2400);
     return;
   }
   shadowsEnabled = !shadowsEnabled;
@@ -1028,7 +1031,7 @@ window.toggleVanillaMode = (force) => {
   const btn = document.getElementById('btnVanilla');
   if (btn) {
     btn.classList.toggle('active', vanillaMode);
-    btn.innerText = vanillaMode ? '🧊 原版 ✓' : '🧊 原版';
+    btn.innerHTML = uiIcon('vanilla') + (vanillaMode ? ' 原版 ✓' : ' 原版');
   }
   applyTimeOfDay(timeSlider.value);
   if (!_hydratingUserConfig) {
@@ -1036,8 +1039,8 @@ window.toggleVanillaMode = (force) => {
   }
   showToast(
     vanillaMode
-      ? '🧊 已切换至 Minecraft 原版着色器（+Y=1.0 / ±Z=0.8 / ±X=0.6 / -Y=0.5 · 平滑 AO · 无光影偏色）'
-      : '✨ 已切回实时光影渲染模式',
+      ? '已切换至 Minecraft 原版着色器（+Y=1.0 / ±Z=0.8 / ±X=0.6 / -Y=0.5 · 平滑 AO · 无光影偏色）'
+      : '已切回实时光影渲染模式',
     2400
   );
 };
@@ -1216,13 +1219,6 @@ function updateLibGhostPreview() {
 }
 
 canvas.addEventListener('pointermove', (e) => {
-  if (fpWalkActive) {
-    if (document.pointerLockElement === canvas || fpDraggingLook) {
-      fpYaw -= e.movementX * 0.0024;
-      fpPitch = Math.max(-1.48, Math.min(1.48, fpPitch - e.movementY * 0.0024));
-    }
-    return;
-  }
   if (libPlaceAsset) {
     const pt = raycastSceneVoxel(e.clientX, e.clientY, true);
     if (pt) {
@@ -1270,22 +1266,12 @@ canvas.addEventListener('pointermove', (e) => {
 
 canvas.addEventListener('pointerdown', (e) => {
   downXY = [e.clientX, e.clientY];
-  if (fpWalkActive && e.button === 0) {
-    fpDraggingLook = true;
-    if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
-      try { canvas.requestPointerLock(); } catch (_) {}
-    }
-    return;
-  }
-  if (!fpWalkActive) {
-    camDragPrev = [e.clientX, e.clientY];
-    if (e.button === 0) camDragMode = 'look';
-    else if (e.button === 1 || e.button === 2) camDragMode = 'pan';
-  }
+  camDragPrev = [e.clientX, e.clientY];
+  if (e.button === 0) camDragMode = 'look';
+  else if (e.button === 1 || e.button === 2) camDragMode = 'pan';
 });
-window.addEventListener('pointerup', () => { fpDraggingLook = false; camDragMode = null; });
+window.addEventListener('pointerup', () => { camDragMode = null; });
 canvas.addEventListener('pointerup', async (e) => {
-  if (fpWalkActive) return;
   if (e.button !== 0) return;
   if (Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5) return;
   if (gradPickingStopIdx !== null) {
@@ -1318,7 +1304,7 @@ canvas.addEventListener('pointerup', async (e) => {
       archPickingCenter = false;
       document.getElementById('btnArchPickPt')?.classList.remove('active');
       clearGhostPreview();
-      showToast(`🎯 建筑中心已设为 (${pt[0]}, ${pt[1] + 1}, ${pt[2]})`, 2000);
+      showToast(`建筑中心已设为 (${pt[0]}, ${pt[1] + 1}, ${pt[2]})`, 2000);
     }
     return;
   }
@@ -1368,16 +1354,16 @@ canvas.addEventListener('pointerup', async (e) => {
       brushPickingSym = false;
       document.getElementById('btnPickSym')?.classList.remove('active');
       updateSymmetryGuide();
-      showToast(`🎯 对称中心已设为 XZ (${pt[0]}, ${pt[2]})`, 2000);
+      showToast(`对称中心已设为 XZ (${pt[0]}, ${pt[2]})`, 2000);
     } else if (isPickSel) {
       if (brushPickingSel === 'A') {
         brushSelA = pt;
         brushPickingSel = 'B';
-        showToast(`📍 选区点 A = (${pt.join(', ')})，请再点击对角点 B`, 2200);
+        showToast(`选区点 A = (${pt.join(', ')})，请再点击对角点 B`, 2200);
       } else {
         brushSelB = pt;
         brushPickingSel = null;
-        showToast(`📐 选区已框定！可用于移动阵列或曲线截面放样`, 2200);
+        showToast(`选区已框定！可用于移动阵列或曲线截面放样`, 2200);
       }
       refreshBrushSelPreview();
     } else if (isDbg) {
@@ -1615,7 +1601,7 @@ function updateGpuBadge(gpu) {
   if (!el || !gpu) return;
   if (gpu.enabled) {
     el.classList.remove('cpu');
-    el.innerText = `⚡ GPU 加速: ${gpu.adapter_name} (${gpu.backend})`;
+    el.innerText = `GPU 加速: ${gpu.adapter_name} (${gpu.backend})`;
     el.title = `已将光线追踪、地形噪声与小地图计算卸载至硬件 GPU`;
   } else {
     el.classList.add('cpu');
@@ -1648,11 +1634,11 @@ function syncMcVersionUi(ver) {
   const sel = document.getElementById('mcVerSel');
   if (sel && sel.value !== v) sel.value = v;
   const expTitle = document.getElementById('expWorldTitle');
-  if (expTitle) expTitle.innerText = `📦 导出 MC ${v} 存档 (.zip)`;
+  if (expTitle) expTitle.innerText = `导出 MC ${v} 存档 (.zip)`;
   const litTitle = document.getElementById('expLitTitle');
   if (litTitle) {
     const lv = v === '1.20.1' ? 'v6' : 'v7';
-    litTitle.innerText = `📐 导出 Litematica ${lv} 投影 (.litematic)`;
+    litTitle.innerText = `导出 Litematica ${lv} 投影 (.litematic)`;
   }
 }
 
@@ -1732,10 +1718,10 @@ window.uploadStudioBgm = async (inp) => {
     const data = await parseJsonSafe(res);
     if (!res.ok || !data.ok) throw new Error(data.error || '上传 BGM 失败');
     studioBgmPath = data.bgm_path;
-    if (lbl) lbl.innerText = `🎵 ${f.name.slice(0, 18)} (${data.size_kb} KB)`;
+    if (lbl) lbl.innerText = `${f.name.slice(0, 18)} (${data.size_kb} KB)`;
     const cb = document.getElementById('btnClearBgm');
     if (cb) cb.style.display = 'inline-flex';
-    showToast(`🎵 BGM 已就绪：${f.name}（成片自动混音并尾声淡出）`, 2600);
+    showToast(`BGM 已就绪：${f.name}（成片自动混音并尾声淡出）`, 2600);
   } catch (e) {
     if (lbl) lbl.innerText = '上传失败';
     showToast('上传 BGM 失败: ' + (e.message || e), 3200);
@@ -1762,7 +1748,7 @@ function renderStudioKeyframes() {
   list.innerHTML = studioKeyframes.map((kf, i) => `
     <div class="studio-kf-chip">
       <span>#${i + 1} (${kf.cam.map(v => Math.round(v)).join(',')})</span>
-      <button data-click="previewStudioKeyframe" data-click-args="${escAttrJson([i])}" title="视口飞往该关键帧">👁</button>
+      <button data-click="previewStudioKeyframe" data-click-args="${escAttrJson([i])}" title="视口飞往该关键帧">${uiIcon('eye')}</button>
       <button data-click="removeStudioKeyframe" data-click-args="${escAttrJson([i])}" title="删除">✕</button>
     </div>
   `).join('');
@@ -1962,7 +1948,7 @@ window.startStudioRender = async () => {
   }
 
   btn.disabled = true;
-  btn.innerText = '⏳ GPU 渲染中...';
+  btn.innerText = 'GPU 渲染中...';
   progBox.classList.add('show');
   prevBox.classList.remove('show');
   document.getElementById('studioBarFill').style.width = '3%';
@@ -1993,7 +1979,7 @@ window.startStudioRender = async () => {
         if (job.status === 'done') {
           clearInterval(studioPollTimer);
           btn.disabled = false;
-          btn.innerText = '🚀 再次渲染';
+          btn.innerHTML = uiIcon('play') + '再次渲染';
           const slot = document.getElementById('studioMediaSlot');
           const inlineUrl = `${job.download_url}?inline=1`;
           if (job.filename.endsWith('.mp4')) {
@@ -2001,7 +1987,7 @@ window.startStudioRender = async () => {
           } else if (job.filename.endsWith('.png')) {
             slot.innerHTML = `<img src="${escHtml(inlineUrl)}" alt="Cinematic Render" />`;
           } else {
-            slot.innerHTML = `<div style="padding:18px;text-align:center;color:var(--ink-2);font-size:12px;">📦 已导出无损帧序列压缩包：${escHtml(job.filename)}（安装 ffmpeg 后将直接封装 60fps MP4）</div>`;
+            slot.innerHTML = `<div style="padding:18px;text-align:center;color:var(--ink-2);font-size:12px;">${uiIcon('library')} 已导出无损帧序列压缩包：${escHtml(job.filename)}（安装 ffmpeg 后将直接封装 60fps MP4）</div>`;
           }
           document.getElementById('studioResultMeta').innerText =
             `${job.width}×${job.height}${job.fps ? ' @ ' + job.fps + 'fps' : ''} · ${job.encoder} · ${job.size_mb} MB · 耗时 ${job.elapsed_sec}s`;
@@ -2010,21 +1996,21 @@ window.startStudioRender = async () => {
           dl.download = job.filename;
           prevBox.classList.add('show');
           setTimeout(() => prevBox.scrollIntoView({ behavior: 'smooth', block: 'end' }), 80);
-          showToast(`🎬 渲染完成: ${job.filename} (${job.size_mb} MB · ${job.elapsed_sec}s)`, 4500);
+          showToast(`渲染完成: ${job.filename} (${job.size_mb} MB · ${job.elapsed_sec}s)`, 4500);
         } else if (job.status === 'error') {
           clearInterval(studioPollTimer);
           btn.disabled = false;
-          btn.innerText = '🚀 开始电影级渲染';
+          btn.innerHTML = uiIcon('play') + '开始 GPU 光影渲染';
           showToast('渲染失败: ' + (job.error || '未知错误'), 4500);
-          document.getElementById('studioStageTxt').innerText = '❌ ' + (job.error || '渲染失败');
+          document.getElementById('studioStageTxt').innerText = '' + (job.error || '渲染失败');
         }
       } catch (_) {}
     }, 350);
   } catch (e) {
     btn.disabled = false;
-    btn.innerText = '🚀 开始电影级渲染';
+    btn.innerHTML = uiIcon('play') + '开始 GPU 光影渲染';
     showToast('渲染工坊异常: ' + (e.message || e), 4000);
-    document.getElementById('studioStageTxt').innerText = '❌ ' + (e.message || e);
+    document.getElementById('studioStageTxt').innerText = '' + (e.message || e);
   }
 };
 
@@ -2153,7 +2139,7 @@ window.toggleLibSaveBox = (force) => {
     const z0 = Math.min(pickedPtA[2], pickedPtB[2]), z1 = Math.max(pickedPtA[2], pickedPtB[2]);
     txt.innerText = `来源：3D 框选 (${x0},${y0},${z0})→(${x1},${y1},${z1}) · ${x1-x0+1}×${y1-y0+1}×${z1-z0+1}`;
   } else {
-    txt.innerText = '来源：当前世界全部占用包围盒（也可先用 📍 标点 框选局部）';
+    txt.innerText = '来源：当前世界全部占用包围盒（也可先用 标点 框选局部）';
   }
 };
 
@@ -2201,13 +2187,13 @@ async function refreshLibraryPanel() {
     if ((data.total || 0) === 0) {
       stats.innerText = '资产库为空 · 框选建筑「+ 存为资产」或拖入 .litematic/.schem/.zip 资产包';
     } else {
-      stats.innerText = `共 ${data.total} 个持久化结构资产（当前显示 ${libAssetsList.length} 个）· 点击「🎯 摆放」可 3D 虚影落地`;
+      stats.innerText = `共 ${data.total} 个持久化结构资产（当前显示 ${libAssetsList.length} 个）· 点击「摆放」可 3D 虚影落地`;
     }
     const grid = document.getElementById('libGrid');
     grid.innerHTML = libAssetsList.map(a => {
       const placing = libPlaceAsset && libPlaceAsset.id === a.id;
       const sz = a.size ? `${a.size[0]}×${a.size[1]}×${a.size[2]}` : '';
-      const sock = (a.sockets && a.sockets.length) ? `<span class="lib-sock-pill">⚡${a.sockets.length}接口</span>` : '';
+      const sock = (a.sockets && a.sockets.length) ? `<span class="lib-sock-pill">${a.sockets.length}接口</span>` : '';
       const thumb = a.has_thumbnail
         ? `<img src="/api/library/thumb/${encodeURIComponent(a.id)}?v=${a.updated_at || 0}" alt="${escHtml(a.name)}" loading="lazy" />`
         : `<span style="font-size:10px;color:var(--ink-3);">无缩略图</span>`;
@@ -2218,7 +2204,7 @@ async function refreshLibraryPanel() {
           <div class="lib-name" title="${escHtml(a.name)} (${escHtml(a.id)})">${escHtml(a.name)}</div>
           <div class="lib-meta" title="${escHtml(metaLine)}">${escHtml(metaLine)}</div>
           <div class="lib-actions">
-            <button class="mini-btn" style="flex:1;color:#6ee7b7;" data-click="startLibPlacement" data-click-args="${escAttrJson([a.id])}">${placing ? '摆放中' : '🎯 摆放'}</button>
+            <button class="mini-btn" style="flex:1;color:#6ee7b7;" data-click="startLibPlacement" data-click-args="${escAttrJson([a.id])}">${placing ? '摆放中' : '摆放'}</button>
             <button class="mini-btn" title="复制资产 ID 给 AI 复用" data-click="copyLibAssetId" data-click-args="${escAttrJson([a.id])}">ID</button>
             <button class="mini-btn del" title="从资产库删除" data-click="deleteLibAssetUi" data-click-args="${escAttrJson([a.id])}">×</button>
           </div>
@@ -2235,7 +2221,7 @@ window.startLibPlacement = (id) => {
   libPlaceRotDeg = 0;
   libPlaceMirrorX = false;
   libHoverPt = null;
-  document.getElementById('libPlaceLabel').innerText = `📦 摆放：${found.name}`;
+  document.getElementById('libPlaceLabel').innerText = `摆放：${found.name}`;
   document.getElementById('libPlaceRot').innerText = '0°';
   document.getElementById('libPlaceMir').innerText = '关';
   document.getElementById('libPlaceHud').classList.add('open');
@@ -2384,7 +2370,7 @@ async function refreshModsPanel() {
     listEl.innerHTML = loadedModsList.map(m => {
       const vers = (m.compatible_mc_versions && m.compatible_mc_versions.length) ? m.compatible_mc_versions.join('/') : (m.mc_version_range || '通用');
       const warn = (m.compatible_mc_versions && m.compatible_mc_versions.length && !m.compatible_mc_versions.includes(curVer))
-        ? ` <span style="color:#fbbf24;" title="当前世界目标版本为 MC ${escHtml(curVer)}">⚠${escHtml(vers)}</span>`
+        ? ` <span style="color:#fbbf24;" title="当前世界目标版本为 MC ${escHtml(curVer)}">${uiIcon('warn')}${escHtml(vers)}</span>`
         : ` · MC ${escHtml(vers)}`;
       const loaderStr = escHtml(m.loaders && m.loaders.length ? m.loaders.join('+') : m.loader);
       return `
@@ -2464,7 +2450,7 @@ window.importModJarFiles = async (fileList) => {
   if (!fileList || fileList.length === 0) return;
   const statsEl = document.getElementById('modStats');
   for (const file of Array.from(fileList)) {
-    statsEl.innerText = `⏳ 正在解析模组 ${file.name} 并提取贴图与方块注册表...`;
+    statsEl.innerText = `正在解析模组 ${file.name} 并提取贴图与方块注册表...`;
     try {
       const buf = await file.arrayBuffer();
       const res = await fetch(`/api/mods/import?filename=${encodeURIComponent(file.name)}`, {
@@ -2494,7 +2480,7 @@ window.loadModFromLocalPath = async () => {
   if (!raw) { showToast('请先输入 mods/ 目录内的 .jar 文件名（或输入 . 扫描 mods/）', 2400); return; }
   inp.value = raw;
   const statsEl = document.getElementById('modStats');
-  statsEl.innerText = '⏳ 正在从受限 mods/ 目录解析模组 .jar...';
+  statsEl.innerText = '正在从受限 mods/ 目录解析模组 .jar...';
   try {
     const res = await fetch(`/api/mods/import?local_path=${encodeURIComponent(raw)}`, { method: 'POST' });
     const data = await parseJsonSafe(res);
@@ -2564,7 +2550,7 @@ window.scheduleMapartPreview = () => {
 window.refreshMapartPreview = async () => {
   if (!pendingMapartBytes) return;
   const statsEl = document.getElementById('mapartStats');
-  statsEl.innerText = '⏳ 正在按 MC 1.21.11 MapColor 求解阶梯色阶...';
+  statsEl.innerText = '正在按 MC 1.21.11 MapColor 求解阶梯色阶...';
   try {
     const res = await fetch(`/api/mapart/preview?${buildMapartParams().toString()}`, {
       method: 'POST',
@@ -2597,7 +2583,7 @@ window.runMapartBuild = async () => {
   if (!pendingMapartBytes) { showToast('请先选择或拖入一张图片（PNG/JPG/WebP）', 2400); return; }
   const btn = document.getElementById('btnBuildMapart');
   btn.disabled = true;
-  btn.innerText = '⏳ 正在构建 3D 立体地图画...';
+  btn.innerText = '正在构建 3D 立体地图画...';
   try {
     const res = await fetch(`/api/mapart/build?${buildMapartParams().toString()}`, {
       method: 'POST',
@@ -2623,7 +2609,7 @@ window.runMapartBuild = async () => {
     showToast(await diagnoseFetchError(e, '生成异常', false), 4200);
   } finally {
     btn.disabled = false;
-    btn.innerText = '🎨 生成立体地图画';
+    btn.innerHTML = uiIcon('mapart') + '生成立体地图画';
   }
 };
 
@@ -2668,7 +2654,7 @@ window.onImportFilePicked = async (file) => {
 };
 
 window.fillImportFromPin = () => {
-  if (!pickedPtA) { showToast('请先用 📍 标点 或 Alt+点击 视口中的任意方块', 2200); return; }
+  if (!pickedPtA) { showToast('请先用 标点 或 Alt+点击 视口中的任意方块', 2200); return; }
   document.getElementById('impOx').value = pickedPtA[0];
   document.getElementById('impOy').value = pickedPtA[1];
   document.getElementById('impOz').value = pickedPtA[2];
@@ -2680,7 +2666,7 @@ window.runSchematicImport = async () => {
   if (!pendingImportBytes || !pendingImportFile) { showToast('请先选择或拖入一个 .litematic / .schem / .schematic / .nbt 文件', 2400); return; }
   const btn = document.getElementById('btnDoImport');
   btn.disabled = true;
-  btn.innerText = '⏳ 正在解析并写入体素...';
+  btn.innerText = '正在解析并写入体素...';
   try {
     const params = new URLSearchParams();
     if (viewingWorldId) params.set('world', viewingWorldId);
@@ -2719,7 +2705,7 @@ window.runSchematicImport = async () => {
     showToast(await diagnoseFetchError(e, '导入异常', false), 4200);
   } finally {
     btn.disabled = false;
-    btn.innerText = '📥 导入到当前视口 (Ctrl+Z 可撤销)';
+    btn.innerHTML = uiIcon('import') + '导入到当前视口 (Ctrl+Z 可撤销)';
   }
 };
 
@@ -2880,8 +2866,8 @@ function renderWorkflowList() {
       </div>
       <div class="wf-sub">${escHtml(fmtBlocks(wf.non_air_blocks))}${wf.last_activity ? ' · ' + escHtml(wf.last_activity) : ''}</div>
       <div class="wf-actions">
-        <button class="mini-btn" data-click="saveWorkflow" data-click-args="${escAttrJson([wf.id])}" data-stop="1">💾 保存</button>
-        <button class="mini-btn" data-click="copyMcpUrl" data-click-args="${escAttrJson([wf.id])}" data-stop="1">🔗 MCP 地址</button>
+        <button class="mini-btn" data-click="saveWorkflow" data-click-args="${escAttrJson([wf.id])}" data-stop="1">${uiIcon('save')} 保存</button>
+        <button class="mini-btn" data-click="copyMcpUrl" data-click-args="${escAttrJson([wf.id])}" data-stop="1">${uiIcon('link')} MCP 地址</button>
         <button class="mini-btn del" data-click="deleteWorkflow" data-click-args="${escAttrJson([wf.id])}" data-stop="1">删除</button>
       </div>
     `;
@@ -3017,7 +3003,7 @@ window.exportWorld = async () => {
   document.getElementById('exportMenu').classList.remove('open');
   const btn = document.getElementById('btnExport');
   btn.disabled = true;
-  btn.innerText = '⏳ 正在打包存档...';
+  btn.innerText = '正在打包存档...';
   try {
     const res = await fetch('/api/export', {
       method: 'POST',
@@ -3035,7 +3021,7 @@ window.exportWorld = async () => {
     showToast('导出失败: ' + e.message, 3600);
   } finally {
     btn.disabled = false;
-    btn.innerText = '⬇ 导出 ▾';
+    btn.innerHTML = uiIcon('download') + '导出 ▾';
   }
 };
 
@@ -3043,7 +3029,7 @@ window.exportSchematicFormat = async (fmt, boundsOverride = null) => {
   document.getElementById('exportMenu').classList.remove('open');
   const btn = document.getElementById('btnExport');
   btn.disabled = true;
-  btn.innerText = `⏳ 导出 .${fmt}...`;
+  btn.innerText = `导出 .${fmt}...`;
   try {
     const ep = fmt === 'litematic' ? '/api/export_litematic' : fmt === 'schematic' ? '/api/export_schematic' : '/api/export_schem';
     const payload = { world_id: viewingWorldId };
@@ -3069,7 +3055,7 @@ window.exportSchematicFormat = async (fmt, boundsOverride = null) => {
     showToast(`导出 .${fmt} 失败: ` + e.message, 3600);
   } finally {
     btn.disabled = false;
-    btn.innerText = '⬇ 导出 ▾';
+    btn.innerHTML = uiIcon('download') + '导出 ▾';
   }
 };
 
@@ -3080,7 +3066,7 @@ window.exportGlbModel = async () => {
   document.getElementById('exportMenu').classList.remove('open');
   const btn = document.getElementById('btnExport');
   btn.disabled = true;
-  btn.innerText = '⏳ 导出 .glb...';
+  btn.innerText = '导出 .glb...';
   try {
     const res = await fetch('/api/export_glb', {
       method: 'POST',
@@ -3091,7 +3077,7 @@ window.exportGlbModel = async () => {
     if (!res.ok || !data.ok) throw new Error(data.error || '导出 .glb 失败');
     const r = data.result;
     const kb = Math.round((r.file_size_bytes || 0) / 1024);
-    showToast(`🧊 3D 模型已导出: ${r.filename} (${r.triangles.toLocaleString()} 三角面 · ${kb} KB · Blender/UE5 直开!)`, 4500);
+    showToast(`3D 模型已导出: ${r.filename} (${r.triangles.toLocaleString()} 三角面 · ${kb} KB · Blender/UE5 直开!)`, 4500);
     const a = document.createElement('a');
     a.href = data.download_url;
     a.download = r.filename;
@@ -3100,7 +3086,7 @@ window.exportGlbModel = async () => {
     showToast('导出 .glb 失败: ' + (e.message || e), 3800);
   } finally {
     btn.disabled = false;
-    btn.innerText = '⬇ 导出 ▾';
+    btn.innerHTML = uiIcon('download') + '导出 ▾';
   }
 };
 
@@ -3167,7 +3153,7 @@ window.downloadBom = async (fmt) => {
     });
     const data = await parseJsonSafe(res);
     if (!res.ok || !data.ok) throw new Error(data.error || '导出失败');
-    showToast(`📋 已导出材料清单: ${data.filename}`, 3200);
+    showToast(`已导出材料清单: ${data.filename}`, 3200);
     const a = document.createElement('a');
     a.href = data.download_url;
     a.download = data.filename;
@@ -3194,7 +3180,7 @@ window.runExportDatapack = async () => {
   const btn = document.getElementById('btnExportDp');
   const box = document.getElementById('dpResultBox');
   btn.disabled = true;
-  btn.innerText = '⏳ 正在编译 .mcfunction...';
+  btn.innerText = '正在编译 .mcfunction...';
   try {
     const res = await fetch('/api/export_datapack', {
       method: 'POST',
@@ -3211,10 +3197,10 @@ window.runExportDatapack = async () => {
     if (!res.ok || !data.ok) throw new Error(data.error || '生成数据包失败');
     const r = data.result;
     box.style.display = 'block';
-    box.innerHTML = `✅ 已生成 <strong>${escHtml(r.filename)}</strong> (MC ${r.mc_version} · pack_format ${r.pack_format})<br/>
+    box.innerHTML = `已生成 <strong>${escHtml(r.filename)}</strong> (MC ${r.mc_version} · pack_format ${r.pack_format})<br/>
       共 ${r.total_blocks.toLocaleString()} 方块 → RLE 压缩为 ${r.total_commands.toLocaleString()} 条指令 (${r.total_batches} 帧 · 预计 ~${r.estimated_duration_sec} 秒 · 顺序: ${r.order_used})<br/>
       游戏内命令：<code>/reload</code> → <code>/function ouranix:build_start</code>（暂停 <code>build_pause</code> / 瞬间建成 <code>build_instant</code>）`;
-    showToast(`⚡ 自动生长数据包已下载: ${r.filename}`, 4200);
+    showToast(`自动生长数据包已下载: ${r.filename}`, 4200);
     const a = document.createElement('a');
     a.href = data.download_url;
     a.download = r.filename;
@@ -3223,7 +3209,7 @@ window.runExportDatapack = async () => {
     showToast('生成数据包失败: ' + (e.message || e), 3600);
   } finally {
     btn.disabled = false;
-    btn.innerText = '⚡ 生成并下载数据包 (.zip)';
+    btn.innerHTML = uiIcon('bolt') + '生成并下载数据包 (.zip)';
   }
 };
 
@@ -3240,13 +3226,12 @@ let rpOpen = false;
 let clipWorldBounds = { min_x: -64, max_x: 64, min_y: 0, max_y: 128, min_z: -64, max_z: 64 };
 
 function syncOrbitRailActive() {
-  const anyOpen = brushMode || pinMode || clipOpen || perturbOpen || auditOpen || rpOpen || importOpen || mapartOpen || modOpen || libOpen || minimapOpen || archOpen || measureMode || fpWalkActive || displayOpen || variantOpen;
+  const anyOpen = brushMode || pinMode || clipOpen || perturbOpen || auditOpen || rpOpen || importOpen || mapartOpen || modOpen || libOpen || minimapOpen || archOpen || measureMode || displayOpen || variantOpen;
   document.getElementById('btnOrbitMode')?.classList.toggle('active', !anyOpen);
 }
 
 window.closeAllStudioPanels = (except = '') => {
   document.getElementById('wfDrawer')?.classList.remove('open');
-  if (except !== 'walk' && fpWalkActive) toggleWalkMode(false);
   if (except !== 'arch' && archOpen) toggleArchDock(false);
   if (except !== 'display' && displayOpen) toggleDisplayDock(false);
   if (except !== 'variants' && variantOpen) toggleVariantDock(false);
@@ -3271,7 +3256,7 @@ window.closeAllStudioPanels = (except = '') => {
 window.exportBlueprintHtml = async () => {
   document.getElementById('exportMenu')?.classList.remove('open');
   const btn = document.getElementById('btnExport');
-  if (btn) { btn.disabled = true; btn.innerText = '⏳ 生成逐层说明书...'; }
+  if (btn) { btn.disabled = true; btn.innerText = '生成逐层说明书...'; }
   try {
     const payload = { world_id: viewingWorldId };
     const ptA = brushSelA || pickedPtA;
@@ -3291,7 +3276,7 @@ window.exportBlueprintHtml = async () => {
     if (!res.ok || !data.ok) throw new Error(data.error || '导出逐层建造说明书失败');
     const r = data.result;
     const kb = Math.round((r.file_size_bytes || 0) / 1024);
-    showToast(`🧱 乐高式逐层建造说明书已导出: ${r.filename} (${r.layer_count} 层 · ${kb} KB · 离线双击照着盖!)`, 5000);
+    showToast(`乐高式逐层建造说明书已导出: ${r.filename} (${r.layer_count} 层 · ${kb} KB · 离线双击照着盖!)`, 5000);
     const a = document.createElement('a');
     a.href = data.download_url;
     a.download = r.filename;
@@ -3299,7 +3284,7 @@ window.exportBlueprintHtml = async () => {
   } catch (e) {
     showToast('导出逐层说明书失败: ' + (e.message || e), 3800);
   } finally {
-    if (btn) { btn.disabled = false; btn.innerText = '⬇ 导出 ▾'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('download') + '导出 ▾'; }
   }
 };
 
@@ -3346,7 +3331,7 @@ window.toggleClipDock = (force) => {
   document.getElementById('btnClip')?.classList.toggle('active', clipOpen);
   syncOrbitRailActive();
   if (clipOpen) {
-    showToast('✂️ 拖动 Y 高度滑块即可实时切开屋顶，透视室内每一层！', 2400);
+    showToast('拖动 Y 高度滑块即可实时切开屋顶，透视室内每一层！', 2400);
   }
 };
 
@@ -3453,7 +3438,7 @@ function renderRpPanelData(d) {
   list.innerHTML = packs.map(p => `
     <div class="pin-item" style="justify-content:space-between;align-items:center;">
       <div style="min-width:0;flex:1;">
-        <div style="font-weight:600;color:${p.active ? '#7dd3fc' : 'var(--ink)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.active ? '✅ ' : ''}${escHtml(p.filename)}</div>
+        <div style="font-weight:600;color:${p.active ? '#7dd3fc' : 'var(--ink)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.active ? '' : ''}${escHtml(p.filename)}</div>
         <div style="font-size:10px;color:var(--ink-3);font-family:var(--mono);">${p.size_kb} KB</div>
       </div>
       <div style="display:flex;gap:4px;">
@@ -3485,7 +3470,7 @@ window.toggleRpCard = (force) => {
 window.uploadResourcePackFiles = async (files) => {
   const f = files && files[0];
   if (!f) return;
-  showToast(`🧶 正在解析资源包 ${f.name} 并重绘 HD 图集...`, 3000);
+  showToast(`正在解析资源包 ${f.name} 并重绘 HD 图集...`, 3000);
   try {
     const buf = await f.arrayBuffer();
     const res = await fetch(`/api/resource_pack/upload?filename=${encodeURIComponent(f.name)}`, {
@@ -3498,7 +3483,7 @@ window.uploadResourcePackFiles = async (files) => {
     renderRpPanelData(data.data);
     reloadAtlasTexture(data.atlas_version, data.atlas_grid_cols, true);
     const rp = data.resource_pack;
-    showToast(`🧶 资源包「${rp.name}」(${rp.tile_px}× HD · ${rp.replaced_tiles} 张贴图) 已全链路热生效！`, 4200);
+    showToast(`资源包「${rp.name}」(${rp.tile_px}× HD · ${rp.replaced_tiles} 张贴图) 已全链路热生效！`, 4200);
   } catch (e) {
     showToast('资源包加载失败: ' + (e.message || e), 4000);
   }
@@ -3508,7 +3493,7 @@ window.uploadResourcePackLocal = async () => {
   const inp = document.getElementById('rpLocalPath');
   const lp = (inp?.value || '').trim();
   if (!lp) { showToast('请先输入 resourcepacks/ 目录内的 .zip 文件名', 2200); return; }
-  showToast('🧶 正在读取本地资源包并重绘 HD 图集...', 3000);
+  showToast('正在读取本地资源包并重绘 HD 图集...', 3000);
   try {
     const res = await fetch(`/api/resource_pack/upload?local_path=${encodeURIComponent(lp)}`, { method: 'POST' });
     const data = await parseJsonSafe(res);
@@ -3517,7 +3502,7 @@ window.uploadResourcePackLocal = async () => {
     renderRpPanelData(data.data);
     reloadAtlasTexture(data.atlas_version, data.atlas_grid_cols, true);
     const rp = data.resource_pack;
-    showToast(`🧶 资源包「${rp.name}」(${rp.tile_px}× HD) 已热生效！`, 4200);
+    showToast(`资源包「${rp.name}」(${rp.tile_px}× HD) 已热生效！`, 4200);
   } catch (e) {
     showToast('本地资源包加载失败: ' + (e.message || e), 4000);
   }
@@ -3534,7 +3519,7 @@ window.activateResourcePack = async (filename) => {
     if (!res.ok || !data.ok) throw new Error(data.error || '切换失败');
     renderRpPanelData(data.data);
     reloadAtlasTexture(data.atlas_version, data.atlas_grid_cols, true);
-    showToast(filename ? `🧶 已切换至资源包 ${filename}` : '↩ 已恢复原版 16× 默认材质', 2800);
+    showToast(filename ? `已切换至资源包 ${filename}` : '↩ 已恢复原版 16× 默认材质', 2800);
   } catch (e) {
     showToast('切换资源包失败: ' + (e.message || e), 3400);
   }
@@ -3547,7 +3532,7 @@ window.deleteResourcePack = async (filename) => {
     if (!res.ok || !data.ok) throw new Error(data.error || '删除失败');
     renderRpPanelData(data.data);
     reloadAtlasTexture(data.atlas_version, data.atlas_grid_cols, true);
-    showToast(`🗑 已删除资源包 ${filename}`, 2200);
+    showToast(`已删除资源包 ${filename}`, 2200);
   } catch (e) {
     showToast('删除资源包失败: ' + (e.message || e), 3200);
   }
@@ -3557,7 +3542,7 @@ window.exportShowcaseHtml = async () => {
   document.getElementById('exportMenu').classList.remove('open');
   const btn = document.getElementById('btnExport');
   btn.disabled = true;
-  btn.innerText = '⏳ 打包 3D 展厅...';
+  btn.innerText = '打包 3D 展厅...';
   try {
     const res = await fetch('/api/export_html', {
       method: 'POST',
@@ -3568,7 +3553,7 @@ window.exportShowcaseHtml = async () => {
     if (!res.ok || !data.ok) throw new Error(data.error || '导出交互展厅失败');
     const r = data.result;
     const kb = Math.round((r.file_size_bytes || 0) / 1024);
-    showToast(`🌐 离线单文件 3D 展厅已导出: ${r.filename} (${kb} KB · 发给甲方/粉丝双击直开!)`, 4800);
+    showToast(`离线单文件 3D 展厅已导出: ${r.filename} (${kb} KB · 发给甲方/粉丝双击直开!)`, 4800);
     const a = document.createElement('a');
     a.href = data.download_url;
     a.download = r.filename;
@@ -3577,7 +3562,7 @@ window.exportShowcaseHtml = async () => {
     showToast('导出 3D 展厅失败: ' + (e.message || e), 3800);
   } finally {
     btn.disabled = false;
-    btn.innerText = '⬇ 导出 ▾';
+    btn.innerHTML = uiIcon('download') + '导出 ▾';
   }
 };
 
@@ -3663,7 +3648,7 @@ window.toggleBrushMode = (force) => {
     if (libPlaceAsset) window.exitLibPlacement();
     searchBrushBlocks(document.getElementById('brushSearchInp')?.value || '');
     updateSymmetryGuide();
-    showToast('✏ 手修工坊已开启：支持平滑/融化 · 高级遮罩 · CIELAB色号渐变 · 调试棒 (Ctrl+Z 撤销)', 2600);
+    showToast('手修工坊已开启：支持平滑/融化 · 高级遮罩 · CIELAB色号渐变 · 调试棒 (Ctrl+Z 撤销)', 2600);
   } else {
     brushPickingSym = false;
     brushPickingSel = null;
@@ -3694,7 +3679,7 @@ window.setBrushTool = (tool) => {
 window.startPickSymOrigin = () => {
   brushPickingSym = true;
   document.getElementById('btnPickSym')?.classList.add('active');
-  showToast('🎯 请在 3D 视口中点击任意方块设为对称轴中心', 2400);
+  showToast('请在 3D 视口中点击任意方块设为对称轴中心', 2400);
 };
 
 window.resetSymOrigin = () => {
@@ -3730,7 +3715,7 @@ window.updateSymmetryGuide = () => {
 
 window.startBrushSelPick = (which) => {
   brushPickingSel = which;
-  showToast(`📍 请在 3D 视口中点击设置选区对角点 ${which}`, 2200);
+  showToast(`请在 3D 视口中点击设置选区对角点 ${which}`, 2200);
 };
 
 window.clearBrushSelection = () => {
@@ -3790,7 +3775,7 @@ window.runSelectionTransform = async (action) => {
       brushSelB = [r.new_bounds[3], r.new_bounds[4], r.new_bounds[5]];
       refreshBrushSelPreview();
     }
-    showToast(`📐 选区「${action}」完成，影响 ${r.blocks_changed.toLocaleString()} 个方块 · Ctrl+Z 可撤销`, 2600);
+    showToast(`选区「${action}」完成，影响 ${r.blocks_changed.toLocaleString()} 个方块 · Ctrl+Z 可撤销`, 2600);
   } catch (e) {
     showToast('选区变换失败: ' + (e.message || e), 3200);
   }
@@ -3818,7 +3803,7 @@ window.searchBrushBlocks = (q) => {
       list.innerHTML = (data.items || []).map(it => {
         const short = it.id.startsWith('minecraft:') ? it.id.slice(10) : it.id;
         const sel = it.id === brushBlock ? ' sel' : '';
-        return `<button class="brush-blk-pill${sel}" data-blk="${escHtml(it.id)}" data-click="selectBrushBlock" data-click-args="${escAttrJson([it.id])}" title="${escHtml(it.id)}">${it.is_modded ? '🧩 ' : ''}${escHtml(short)}</button>`;
+        return `<button class="brush-blk-pill${sel}" data-blk="${escHtml(it.id)}" data-click="selectBrushBlock" data-click-args="${escAttrJson([it.id])}" title="${escHtml(it.id)}">${it.is_modded ? '' : ''}${escHtml(short)}</button>`;
       }).join('');
     } catch (_) {}
   }, 110);
@@ -3833,7 +3818,7 @@ async function pickBlockEyedropper(pt) {
     if (res.ok && data.ok && !data.is_air) {
       selectBrushBlock(data.block);
       if (brushTool === 'eyedropper') setBrushTool('place');
-      showToast(`💉 吸管已拾取: ${data.block}`, 1800);
+      showToast(`吸管已拾取: ${data.block}`, 1800);
     }
   } catch (_) {}
 }
@@ -3928,7 +3913,7 @@ async function applyBrushStroke(pt) {
     if (data.changed > 0) {
       lastUndoDepth = data.undo_depth || lastUndoDepth + 1;
       if (brushTool === 'replace_connected' || data.changed > 1) {
-        showToast(`✏ 已修改 ${data.changed} 个方块 (${brushTool}) · Ctrl+Z 可撤销`, 1800);
+        showToast(`已修改 ${data.changed} 个方块 (${brushTool}) · Ctrl+Z 可撤销`, 1800);
       }
     }
   } catch (e) {
@@ -4051,7 +4036,7 @@ window.planFillDemo = () => {
 window.applyPlanSketch = async () => {
   const btn = document.getElementById('btnApplyPlan');
   btn.disabled = true;
-  btn.innerText = '⏳ 正在生成 3D 布局白模...';
+  btn.innerText = '正在生成 3D 布局白模...';
   try {
     const scale = Number(document.getElementById('planScaleSel')?.value || 2);
     const half = Math.floor((PLAN_N * scale) / 2);
@@ -4074,12 +4059,12 @@ window.applyPlanSketch = async () => {
     const r = data.result;
     closePlanModal();
     if (Array.isArray(data.annotations)) renderAnnotations3D(data.annotations);
-    showToast(`🗺 平面白模生成完成！写入 ${r.blocks_written.toLocaleString()} 方块 · 自动插入 ${r.pins_created} 个 AI 区域标点`, 4200);
+    showToast(`平面白模生成完成！写入 ${r.blocks_written.toLocaleString()} 方块 · 自动插入 ${r.pins_created} 个 AI 区域标点`, 4200);
   } catch (e) {
     showToast('平面草图生成失败: ' + (e.message || e), 3600);
   } finally {
     btn.disabled = false;
-    btn.innerText = '✨ 一键生成 3D 布局白模与分区标点';
+    btn.innerHTML = uiIcon('sparkles') + '一键生成 3D 布局白模与分区标点';
   }
 };
 
@@ -4101,7 +4086,7 @@ window.applyHeightmapImport = async () => {
   }
   const btn = document.getElementById('btnApplyHeightmap');
   btn.disabled = true;
-  btn.innerText = '⏳ GPU 水力侵蚀与建图中...';
+  btn.innerText = 'GPU 水力侵蚀与建图中...';
   try {
     const sz = document.getElementById('hmSizeSel')?.value || '192';
     const qs = new URLSearchParams({
@@ -4124,12 +4109,12 @@ window.applyHeightmapImport = async () => {
     if (!res.ok || !data.ok) throw new Error(data.error || '导入高度图失败');
     const r = data.result;
     closePlanModal();
-    showToast(`🏔 高度图地形生成完成！${r.width_blocks}×${r.depth_blocks} · ${r.erosion_used} · 种植 ${r.trees_planted} 棵树 (${r.elapsed_ms}ms)`, 4800);
+    showToast(`高度图地形生成完成！${r.width_blocks}×${r.depth_blocks} · ${r.erosion_used} · 种植 ${r.trees_planted} 棵树 (${r.elapsed_ms}ms)`, 4800);
   } catch (e) {
     showToast('高度图导入失败: ' + (e.message || e), 3800);
   } finally {
     btn.disabled = false;
-    btn.innerText = '🏔 一键生成 GPU 侵蚀 3D 地形';
+    btn.innerHTML = uiIcon('terrain') + '一键生成 GPU 侵蚀 3D 地形';
   }
 };
 
@@ -4253,249 +4238,8 @@ async function triggerHistory(act) {
   } catch (_) {}
 }
 // ============================================================================
-// 1.62-Block First-Person Walk-Through Mode + Debug Stick + Path Loft +
-// 3D Laser Measure Ruler + Parametric Architectural Geometry & Interior Studio
+// Debug Stick + Path Loft + 3D Laser Measure Ruler + Parametric Architecture
 // ============================================================================
-let fpWalkActive = false;
-let fpGravity = true;
-let fpDraggingLook = false;
-let fpPos = new THREE.Vector3(0, 66, 0); // Steve feet position
-let fpVel = new THREE.Vector3(0, 0, 0);
-let fpYaw = 0;
-let fpPitch = 0;
-let fpOnGround = false;
-let fpHudAccum = 0;
-const fpRay = new THREE.Raycaster();
-const FP_EYE_H = 1.62;
-const FP_BODY_H = 1.80;
-const FP_RADIUS = 0.28;
-const FP_STEP_H = 0.56;
-
-function collectNearbyChunkMeshes(wx, wz) {
-  const cx = Math.floor(wx / 16);
-  const cz = Math.floor(wz / 16);
-  const list = [];
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dz = -1; dz <= 1; dz++) {
-      const ent = chunkMeshes.get(`${cx + dx},${cz + dz}`);
-      if (ent) {
-        if (ent.op) list.push(ent.op);
-        if (ent.tr) list.push(ent.tr);
-      }
-    }
-  }
-  return list;
-}
-
-function sampleFloorYAt(x, yRef, z, meshes) {
-  if (!meshes.length) return null;
-  const pts = [
-    [0, 0], [FP_RADIUS * 0.85, 0], [-FP_RADIUS * 0.85, 0],
-    [0, FP_RADIUS * 0.85], [0, -FP_RADIUS * 0.85],
-  ];
-  let bestY = null;
-  const origin = new THREE.Vector3();
-  const downDir = new THREE.Vector3(0, -1, 0);
-  fpRay.near = 0.01;
-  fpRay.far = 3.6;
-  for (const [ox, oz] of pts) {
-    origin.set(x + ox, yRef + FP_STEP_H + 0.15, z + oz);
-    fpRay.set(origin, downDir);
-    const hits = fpRay.intersectObjects(meshes, false);
-    if (hits.length) {
-      const hy = hits[0].point.y;
-      if (hy <= yRef + FP_STEP_H + 0.05) {
-        if (bestY === null || hy > bestY) bestY = hy;
-      }
-    }
-  }
-  return bestY;
-}
-
-function isHorizontalBlocked(fromX, feetY, fromZ, dx, dz, meshes) {
-  if (!meshes.length) return false;
-  const len = Math.hypot(dx, dz);
-  if (len < 1e-5) return false;
-  const dir = new THREE.Vector3(dx / len, 0, dz / len);
-  const perp = new THREE.Vector3(-dir.z, 0, dir.x);
-  const heights = [FP_STEP_H + 0.08, 1.12, 1.66];
-  const origin = new THREE.Vector3();
-  fpRay.near = 0.01;
-  fpRay.far = len + FP_RADIUS + 0.04;
-  for (const h of heights) {
-    for (const s of [-FP_RADIUS * 0.72, 0, FP_RADIUS * 0.72]) {
-      origin.set(fromX + perp.x * s, feetY + h, fromZ + perp.z * s);
-      fpRay.set(origin, dir);
-      const hits = fpRay.intersectObjects(meshes, false);
-      if (hits.length && hits[0].distance < len + FP_RADIUS) return true;
-    }
-  }
-  return false;
-}
-
-function measureHeadroomAt(x, feetY, z, meshes) {
-  if (!meshes.length) return 99.0;
-  fpRay.near = 0.05;
-  fpRay.far = 16.0;
-  fpRay.set(new THREE.Vector3(x, feetY + 0.35, z), new THREE.Vector3(0, 1, 0));
-  const hits = fpRay.intersectObjects(meshes, false);
-  if (!hits.length) return 99.0;
-  return hits[0].point.y - feetY;
-}
-
-function stepFirstPersonWalk(dt) {
-  const meshes = collectNearbyChunkMeshes(fpPos.x, fpPos.z);
-  const lookDir = new THREE.Vector3(
-    -Math.sin(fpYaw) * Math.cos(fpPitch),
-    Math.sin(fpPitch),
-    -Math.cos(fpYaw) * Math.cos(fpPitch)
-  ).normalize();
-  const fwdXZ = new THREE.Vector3(-Math.sin(fpYaw), 0, -Math.cos(fpYaw)).normalize();
-  const rightXZ = new THREE.Vector3(Math.cos(fpYaw), 0, -Math.sin(fpYaw)).normalize();
-
-  const isSprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const isCrouch = keys.has('ControlLeft') || keys.has('ControlRight');
-  const moveSp = fpGravity ? (isSprint ? 6.2 : isCrouch ? 2.1 : 4.4) : (isSprint ? 18.0 : 9.0);
-  const move = new THREE.Vector3();
-  if (keys.has('KeyW')) move.add(fwdXZ);
-  if (keys.has('KeyS')) move.sub(fwdXZ);
-  if (keys.has('KeyD')) move.add(rightXZ);
-  if (keys.has('KeyA')) move.sub(rightXZ);
-  if (move.lengthSq() > 0) move.normalize().multiplyScalar(moveSp * dt);
-
-  if (!fpGravity) {
-    fpPos.x += move.x;
-    fpPos.z += move.z;
-    if (keys.has('Space') || keys.has('KeyE')) fpPos.y += moveSp * dt;
-    if (keys.has('KeyQ') || isCrouch) fpPos.y -= moveSp * dt;
-    fpVel.set(0, 0, 0);
-    fpOnGround = false;
-  } else {
-    // Separate X and Z slide collision so Steve glides smoothly along walls & through doorways!
-    if (Math.abs(move.x) > 1e-5 && !isHorizontalBlocked(fpPos.x, fpPos.y, fpPos.z, move.x, 0, meshes)) {
-      fpPos.x += move.x;
-    }
-    if (Math.abs(move.z) > 1e-5 && !isHorizontalBlocked(fpPos.x, fpPos.y, fpPos.z, 0, move.z, meshes)) {
-      fpPos.z += move.z;
-    }
-    // Jump when grounded
-    if (keys.has('Space') && fpOnGround) {
-      fpVel.y = 8.4;
-      fpOnGround = false;
-    }
-    fpVel.y -= 26.0 * dt;
-    if (fpVel.y < -28.0) fpVel.y = -28.0;
-    const nextY = fpPos.y + fpVel.y * dt;
-
-    // Ceiling bump check when jumping upward
-    const headroom = measureHeadroomAt(fpPos.x, fpPos.y, fpPos.z, meshes);
-    if (fpVel.y > 0 && headroom < FP_BODY_H + fpVel.y * dt) {
-      fpVel.y = 0;
-    } else {
-      fpPos.y = nextY;
-    }
-
-    // Floor & smooth 0.56-block auto stair/slab step-up!
-    const floorY = sampleFloorYAt(fpPos.x, fpPos.y, fpPos.z, meshes);
-    if (floorY !== null && fpVel.y <= 0 && fpPos.y <= floorY + 0.08 && floorY <= fpPos.y + FP_STEP_H + 0.08) {
-      fpPos.y = floorY;
-      fpVel.y = 0;
-      fpOnGround = true;
-    } else if (floorY !== null && fpOnGround && floorY > fpPos.y && floorY <= fpPos.y + FP_STEP_H) {
-      fpPos.y = floorY;
-    } else {
-      fpOnGround = false;
-    }
-    // Safety net if walking off floating island into void
-    if (fpPos.y < -80) {
-      fpPos.y = 70;
-      fpVel.y = 0;
-    }
-  }
-
-  const eyeOffset = (fpGravity && isCrouch) ? 1.27 : FP_EYE_H;
-  camera.position.set(fpPos.x, fpPos.y + eyeOffset, fpPos.z);
-  const target = camera.position.clone().add(lookDir);
-  camera.lookAt(target);
-  controls.target.copy(target);
-
-  fpHudAccum += dt;
-  if (fpHudAccum >= 0.12) {
-    fpHudAccum = 0;
-    const hr = measureHeadroomAt(fpPos.x, fpPos.y, fpPos.z, meshes);
-    const posEl = document.getElementById('fpPosTxt');
-    if (posEl) posEl.innerText = `脚底 (${fpPos.x.toFixed(1)}, ${fpPos.y.toFixed(2)}, ${fpPos.z.toFixed(1)}) · 眼高 +${eyeOffset.toFixed(2)}`;
-    const badge = document.getElementById('fpHeadroomBadge');
-    if (badge) {
-      if (hr < 1.85) {
-        badge.className = 'fp-badge warn';
-        badge.innerText = `⚠️ 碰头预警 (${hr.toFixed(2)}m)`;
-      } else if (hr < 15.0) {
-        badge.className = 'fp-badge ok';
-        badge.innerText = `层高 ${hr.toFixed(1)}m`;
-      } else {
-        badge.className = 'fp-badge ok';
-        badge.innerText = '露天视野';
-      }
-    }
-  }
-}
-
-window.toggleFpGravity = () => {
-  fpGravity = !fpGravity;
-  fpVel.set(0, 0, 0);
-  const b = document.getElementById('btnFpFly');
-  if (b) b.innerText = fpGravity ? '重力: 开' : '飞行模式';
-  showToast(fpGravity ? '🚶 已开启真实重力 + 0.5格台阶攀爬' : '🪽 已切换第一人称自由悬空飞行 (Space上升 / Q下降)', 2000);
-};
-
-window.toggleWalkMode = (force) => {
-  const next = typeof force === 'boolean' ? force : !fpWalkActive;
-  if (next === fpWalkActive) return;
-  fpWalkActive = next;
-  if (fpWalkActive) {
-    closeAllStudioPanels('walk');
-    controls.enabled = false;
-    // Drop Steve smoothly onto nearest walkable surface near current OrbitControls target!
-    const sx = controls.target.x;
-    const sz = controls.target.z;
-    const nearMeshes = collectNearbyChunkMeshes(sx, sz);
-    let spawnY = controls.target.y;
-    if (nearMeshes.length) {
-      fpRay.near = 0.1;
-      fpRay.far = 260.0;
-      fpRay.set(new THREE.Vector3(sx, controls.target.y + 80, sz), new THREE.Vector3(0, -1, 0));
-      const hits = fpRay.intersectObjects(nearMeshes, false);
-      if (hits.length) spawnY = hits[0].point.y;
-    }
-    fpPos.set(sx, spawnY, sz);
-    fpVel.set(0, 0, 0);
-    fpOnGround = true;
-    const dir = new THREE.Vector3();
-    camera.getWorldDirection(dir);
-    fpYaw = Math.atan2(-dir.x, -dir.z);
-    fpPitch = Math.max(-0.45, Math.min(0.45, Math.asin(Math.max(-0.99, Math.min(0.99, dir.y)))));
-    document.getElementById('fpWalkHud')?.classList.add('open');
-    document.getElementById('fpCrosshair')?.classList.add('open');
-    document.getElementById('btnWalkMode')?.classList.add('active');
-    showToast('🚶 已进入 1.62 格玩家第一人称漫步模式（WASD 步行 · Space 跳 · 点击画面旋转视角 · F/Esc 退出）', 3200);
-  } else {
-    if (document.pointerLockElement === canvas && document.exitPointerLock) {
-      try { document.exitPointerLock(); } catch (_) {}
-    }
-    fpDraggingLook = false;
-    controls.enabled = false;
-    const lookDir = new THREE.Vector3();
-    camera.getWorldDirection(lookDir);
-    controls.target.copy(camera.position).addScaledVector(lookDir, 24);
-    syncFreeLookFromCamera();
-    document.getElementById('fpWalkHud')?.classList.remove('open');
-    document.getElementById('fpCrosshair')?.classList.remove('open');
-    document.getElementById('btnWalkMode')?.classList.remove('active');
-    showToast('🖐️ 已退回上帝漫游视角', 1600);
-  }
-  syncOrbitRailActive();
-};
 
 // ---- 3D Debug Stick Controller ----
 let dbgLastInfo = null;
@@ -4551,7 +4295,7 @@ async function handleDebugStickClick(pt, reverse) {
     if (res.ok && data.ok && data.info) {
       renderDebugStickPanel(data.info);
       showGhostBox(pt[0], pt[1], pt[2], pt[0], pt[1], pt[2], 0x38bdf8);
-      showToast(`🔧 ${data.info.full_spec}`, 1600);
+      showToast(`${data.info.full_spec}`, 1600);
     } else {
       // Fallback inspect (e.g. solid cube with no states)
       const ir = await fetch(`/api/debug_stick/inspect?x=${pt[0]}&y=${pt[1]}&z=${pt[2]}${viewingWorldId ? '&world=' + encodeURIComponent(viewingWorldId) : ''}`);
@@ -4576,7 +4320,7 @@ window.cycleSpecificDebugProp = async (propName, reverse = false) => {
   const data = await parseJsonSafe(res);
   if (res.ok && data.ok && data.info) {
     renderDebugStickPanel(data.info);
-    showToast(`🔧 ${data.info.full_spec}`, 1400);
+    showToast(`${data.info.full_spec}`, 1400);
   }
 };
 
@@ -4590,7 +4334,7 @@ window.lockDebugStateToBrush = () => {
   selectBrushBlock(dbgLastInfo.full_spec);
   setBrushPanelTab('sculpt');
   setBrushTool('place');
-  showToast(`🔒 已锁定朝向状态「${dbgLastInfo.full_spec}」到单块连刷！`, 2600);
+  showToast(`已锁定朝向状态「${dbgLastInfo.full_spec}」到单块连刷！`, 2600);
 };
 
 // ---- Custom Cross-Section Path Loft Controller ----
@@ -4602,7 +4346,7 @@ window.toggleLoftPointPicking = (force) => {
   document.getElementById('btnLoftAddPts')?.classList.toggle('active', loftPickingPts);
   if (loftPickingPts) {
     brushPickingSel = null;
-    showToast('〰️ 请在 3D 视口依次点击 2~12 个曲线控制点（实时预览样条线）', 2600);
+    showToast('请在 3D 视口依次点击 2~12 个曲线控制点（实时预览样条线）', 2600);
   }
 };
 
@@ -4613,7 +4357,7 @@ function addLoftControlPoint(pt) {
   }
   loftPoints.push([pt[0], pt[1] + 1, pt[2]]);
   updateLoftPreview3D();
-  showToast(`〰️ 已添加曲线点 #${loftPoints.length}: (${pt[0]}, ${pt[1] + 1}, ${pt[2]})`, 1400);
+  showToast(`已添加曲线点 #${loftPoints.length}: (${pt[0]}, ${pt[1] + 1}, ${pt[2]})`, 1400);
 }
 
 window.undoLoftPoint = () => { loftPoints.pop(); updateLoftPreview3D(); };
@@ -4658,11 +4402,11 @@ window.runPathLoft = async () => {
     return;
   }
   if (loftPoints.length < 2) {
-    showToast('请先点击「〰️ 点选曲线控制点」在 3D 视口拾取至少 2 个路径点！', 2600);
+    showToast('请先点击「点选曲线控制点」在 3D 视口拾取至少 2 个路径点！', 2600);
     return;
   }
   const btn = document.getElementById('btnRunLoft');
-  if (btn) { btn.disabled = true; btn.innerText = '⏳ 曲线放样计算中...'; }
+  if (btn) { btn.disabled = true; btn.innerText = '曲线放样计算中...'; }
   try {
     const bounds = [
       Math.min(brushSelA[0], brushSelB[0]), Math.min(brushSelA[1], brushSelB[1]), Math.min(brushSelA[2], brushSelB[2]),
@@ -4684,13 +4428,13 @@ window.runPathLoft = async () => {
     const data = await parseJsonSafe(res);
     if (!res.ok || !data.ok) throw new Error(data.error || '曲线截面放样失败');
     const r = data.result;
-    showToast(`✨ 曲线截面放样完成！长度 ${r.curve_length} 格 · 生成 ${r.blocks_placed} 方块 · Ctrl+Z 一键撤销`, 3800);
+    showToast(`曲线截面放样完成！长度 ${r.curve_length} 格 · 生成 ${r.blocks_placed} 方块 · Ctrl+Z 一键撤销`, 3800);
     loftPickingPts = false;
     document.getElementById('btnLoftAddPts')?.classList.remove('active');
   } catch (err) {
     showToast('放样失败: ' + (err.message || err), 3200);
   } finally {
-    if (btn) { btn.disabled = false; btn.innerText = '✨ 沿 3D 曲线无破洞放样'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('loft') + '沿 3D 曲线无破洞放样'; }
   }
 };
 
@@ -4731,7 +4475,7 @@ window.toggleMeasureMode = (force) => {
     clearMeasureRuler();
     clearGhostPreview();
   } else {
-    showToast('📏 3D 激光测距尺已开启：依次点击两个方块测量跨度、奇偶对称中轴与坡度比', 2600);
+    showToast('3D 激光测距尺已开启：依次点击两个方块测量跨度、奇偶对称中轴与坡度比', 2600);
   }
   syncOrbitRailActive();
 };
@@ -4802,9 +4546,9 @@ let archPickingCenter = false;
 window.onStudioQualityChanged = (q) => {
   const btn = document.getElementById('btnStartStudio');
   if (!btn) return;
-  if (q === 'vanilla') btn.innerText = '🧊 开始原版着色器渲染';
-  else if (q === 'standard') btn.innerText = '⚡ 开始快速标准渲染';
-  else btn.innerText = '🚀 开始电影级渲染';
+  if (q === 'vanilla') btn.innerText = '开始原版着色器渲染';
+  else if (q === 'standard') btn.innerText = '开始快速标准渲染';
+  else btn.innerHTML = uiIcon('play') + '开始 GPU 光影渲染';
 };
 
 window.toggleArchDock = (force) => {
@@ -4834,7 +4578,7 @@ window.setArchTab = (tab) => {
 window.startArchCenterPick = () => {
   archPickingCenter = !archPickingCenter;
   document.getElementById('btnArchPickPt')?.classList.toggle('active', archPickingCenter);
-  if (archPickingCenter) showToast('🎯 请点击 3D 视口中任意方块设为建筑中心点 (CX, Y, CZ)', 2400);
+  if (archPickingCenter) showToast('请点击 3D 视口中任意方块设为建筑中心点 (CX, Y, CZ)', 2400);
 };
 
 window.setAoYaw = (deg) => {
@@ -4852,7 +4596,7 @@ window.fillInteriorBoundsFromSelection = () => {
   document.getElementById('aiX1').value = Math.max(a[0], b[0]);
   document.getElementById('aiY1').value = Math.max(a[1], b[1]);
   document.getElementById('aiZ1').value = Math.max(a[2], b[2]);
-  showToast('📐 已自动填入当前 A / B 选区边界', 1800);
+  showToast('已自动填入当前 A / B 选区边界', 1800);
 };
 
 window.fillInteriorBoundsFromWorld = () => {
@@ -4863,7 +4607,7 @@ window.fillInteriorBoundsFromWorld = () => {
   document.getElementById('aiX1').value = clipWorldBounds.max_x - 1;
   document.getElementById('aiY1').value = clipWorldBounds.max_y - 1;
   document.getElementById('aiZ1').value = clipWorldBounds.max_z - 1;
-  showToast('📦 已自动包围当前世界建筑边界', 1800);
+  showToast('已自动包围当前世界建筑边界', 1800);
 };
 
 window.runArchBuild = async (mode) => {
@@ -4958,7 +4702,7 @@ window.runArchBuild = async (mode) => {
     });
     const data = await parseJsonSafe(res);
     if (!res.ok || !data.ok) throw new Error(data.error || '建筑几何求解失败');
-    showToast(`🏛️ ${data.label} 完成（更新 ${data.dirty_chunks} 区块 · Ctrl+Z 一键撤销）`, 3200);
+    showToast(`${data.label} 完成（更新 ${data.dirty_chunks} 区块 · Ctrl+Z 一键撤销）`, 3200);
   } catch (err) {
     showToast('建筑求解失败: ' + (err.message || err), 3200);
   }
@@ -4975,21 +4719,6 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') {
     e.preventDefault();
     triggerHistory('redo');
-    return;
-  }
-  if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault();
-    window.toggleWalkMode();
-    return;
-  }
-  if (fpWalkActive && e.code === 'KeyV') {
-    e.preventDefault();
-    window.toggleFpGravity();
-    return;
-  }
-  if (fpWalkActive && e.code === 'Escape' && document.pointerLockElement !== canvas) {
-    e.preventDefault();
-    window.toggleWalkMode(false);
     return;
   }
   if (libPlaceAsset) {
@@ -5040,26 +4769,22 @@ function animate() {
   tickAtlasAnimations(dt);
   camTickAccum += dt;
 
-  if (fpWalkActive) {
-    stepFirstPersonWalk(dt);
-  } else {
-    const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 180 : 52;
-    let moved = false;
-    camera.getWorldDirection(fwd);
-    right.crossVectors(fwd, up).normalize();
-    const delta = new THREE.Vector3();
-    if (keys.has('KeyW')) { delta.addScaledVector(fwd, speed * dt); moved = true; }
-    if (keys.has('KeyS')) { delta.addScaledVector(fwd, -speed * dt); moved = true; }
-    if (keys.has('KeyD')) { delta.addScaledVector(right, speed * dt); moved = true; }
-    if (keys.has('KeyA')) { delta.addScaledVector(right, -speed * dt); moved = true; }
-    if (keys.has('KeyE') || keys.has('Space')) { delta.y += speed * dt; moved = true; }
-    if (keys.has('KeyQ')) { delta.y -= speed * dt; moved = true; }
-    if (moved) {
-      camera.position.add(delta);
-      controls.target.add(delta);
-    }
-    applyFreeLookRotation();
+  const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 180 : 52;
+  let moved = false;
+  camera.getWorldDirection(fwd);
+  right.crossVectors(fwd, up).normalize();
+  const delta = new THREE.Vector3();
+  if (keys.has('KeyW')) { delta.addScaledVector(fwd, speed * dt); moved = true; }
+  if (keys.has('KeyS')) { delta.addScaledVector(fwd, -speed * dt); moved = true; }
+  if (keys.has('KeyD')) { delta.addScaledVector(right, speed * dt); moved = true; }
+  if (keys.has('KeyA')) { delta.addScaledVector(right, -speed * dt); moved = true; }
+  if (keys.has('KeyE') || keys.has('Space')) { delta.y += speed * dt; moved = true; }
+  if (keys.has('KeyQ')) { delta.y -= speed * dt; moved = true; }
+  if (moved) {
+    camera.position.add(delta);
+    controls.target.add(delta);
   }
+  applyFreeLookRotation();
 
   if (camTickAccum >= 0.25) {
     camTickAccum = 0;
@@ -5128,7 +4853,7 @@ function animate() {
 // ============================================================================
 window.startGradEyedropper = (idx) => {
   gradPickingStopIdx = idx;
-  showToast(`💉 请点击 3D 场景中的方块作为渐变色标 #${idx + 1}`, 2400);
+  showToast(`请点击 3D 场景中的方块作为渐变色标 #${idx + 1}`, 2400);
 };
 
 async function finishGradEyedropper(pt) {
@@ -5144,7 +4869,7 @@ async function finishGradEyedropper(pt) {
       const clean = String(data.block || '').split('[')[0].replace(/^minecraft:/, '');
       const inp = document.getElementById(`gradStop${idx}`);
       if (inp) inp.value = clean;
-      showToast(`💉 渐变色标 #${idx + 1} 已设为 ${clean}`, 1800);
+      showToast(`渐变色标 #${idx + 1} 已设为 ${clean}`, 1800);
       await window.solveCielabGradient();
     }
   } catch (_) {}
@@ -5159,7 +4884,7 @@ window.solveCielabGradient = async () => {
     return;
   }
   const btn = document.getElementById('btnSolveGradient');
-  if (btn) { btn.disabled = true; btn.innerText = '⏳ 正在 CIELAB 求解...'; }
+  if (btn) { btn.disabled = true; btn.innerText = '正在 CIELAB 求解...'; }
   try {
     const res = await fetch('/api/color/solve_gradient', {
       method: 'POST',
@@ -5187,11 +4912,11 @@ window.solveCielabGradient = async () => {
         </span>
       `).join('');
     }
-    showToast(`🌈 CIELAB 已求解 ${solvedGradientData.palette.length} 阶丝滑渐变色带！`, 2200);
+    showToast(`CIELAB 已求解 ${solvedGradientData.palette.length} 阶丝滑渐变色带！`, 2200);
   } catch (e) {
     showToast('色号求解失败: ' + (e.message || e), 3000);
   } finally {
-    if (btn) { btn.disabled = false; btn.innerText = '✨ CIELAB 自动求解丝滑渐变色带'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('paint') + 'CIELAB 自动求解丝滑渐变色带'; }
   }
 };
 
@@ -5207,7 +4932,7 @@ window.loadSolvedGradientToBrush = () => {
   if (pm && ['vertical', 'directional_light', 'baked_ao'].includes(gm)) pm.value = gm;
   setBrushPanelTab('sculpt');
   setBrushTool('paint');
-  showToast('🖌️ 已将 CIELAB 渐变色带载入做旧笔刷，直接点涂建筑表面！', 2400);
+  showToast('已将 CIELAB 渐变色带载入做旧笔刷，直接点涂建筑表面！', 2400);
 };
 
 window.copySolvedGradientNames = async () => {
@@ -5216,7 +4941,7 @@ window.copySolvedGradientNames = async () => {
     return;
   }
   const txt = solvedGradientData.palette.join(', ');
-  try { await navigator.clipboard.writeText(txt); showToast('📋 已复制方块渐变色带列表', 1800); }
+  try { await navigator.clipboard.writeText(txt); showToast('已复制方块渐变色带列表', 1800); }
   catch (_) { showToast(txt, 3000); }
 };
 
@@ -5230,7 +4955,7 @@ window.runPaintGradientRegion = async () => {
     return;
   }
   const btn = document.getElementById('btnPaintGradientRegion');
-  if (btn) { btn.disabled = true; btn.innerText = '⏳ 正在绘画式涂装...'; }
+  if (btn) { btn.disabled = true; btn.innerText = '正在绘画式涂装...'; }
   try {
     const ptA = brushSelA || pickedPtA;
     const ptB = brushSelB || pickedPtB;
@@ -5262,11 +4987,11 @@ window.runPaintGradientRegion = async () => {
     if (!res.ok || !data.ok) throw new Error(data.error || '渐变涂装失败');
     const r = data.result;
     lastUndoDepth = r.undo_depth || lastUndoDepth + 1;
-    showToast(`🎨 渐变涂装 (${mode}) 完成！已上色 ${r.blocks_painted.toLocaleString()} 格 · Ctrl+Z 可撤销`, 2800);
+    showToast(`渐变涂装 (${mode}) 完成！已上色 ${r.blocks_painted.toLocaleString()} 格 · Ctrl+Z 可撤销`, 2800);
   } catch (e) {
     showToast('渐变涂装失败: ' + (e.message || e), 3000);
   } finally {
-    if (btn) { btn.disabled = false; btn.innerText = '🎨 一键涂装当前选区 / 全建筑 (Ctrl+Z可撤)'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('brush') + '一键涂装当前选区 / 全建筑 (Ctrl+Z可撤)'; }
   }
 };
 
@@ -5311,7 +5036,7 @@ window.toggleDePlaceMode = () => {
   dePlaceMode = !dePlaceMode;
   document.getElementById('btnDePlace3d')?.classList.toggle('active', dePlaceMode);
   if (dePlaceMode) {
-    showToast('🎯 请在 3D 视口中点击任意表面放置展示实体（再点按钮退出放置）', 2400);
+    showToast('请在 3D 视口中点击任意表面放置展示实体（再点按钮退出放置）', 2400);
   }
 };
 
@@ -5349,7 +5074,7 @@ async function spawnDisplayAtPos(pos) {
     }
     dePlaceMode = false;
     document.getElementById('btnDePlace3d')?.classList.remove('active');
-    showToast(`🎭 已放置 ${kind}，可在左侧实时微调亚格位置/缩放/旋转！`, 2200);
+    showToast(`已放置 ${kind}，可在左侧实时微调亚格位置/缩放/旋转！`, 2200);
   } catch (e) {
     showToast('放置展示实体失败: ' + (e.message || e), 2800);
   }
@@ -5365,7 +5090,7 @@ function renderDisplayStudioUi() {
   const inspEl = document.getElementById('deInspector');
   if (!listEl) return;
   if (!activeDisplayEntities.length) {
-    listEl.innerHTML = '<div style="font-size:11px;color:var(--ink-3);text-align:center;padding:8px;">暂无展示实体 · 点上方「🎯 点击 3D 放置」或「+ 新建」</div>';
+    listEl.innerHTML = '<div style="font-size:11px;color:var(--ink-3);text-align:center;padding:8px;">暂无展示实体 · 点上方「点击 3D 放置」或「+ 新建」</div>';
     if (inspEl) inspEl.style.display = 'none';
     selectedDisplayId = null;
     return;
@@ -5374,7 +5099,7 @@ function renderDisplayStudioUi() {
     selectedDisplayId = null;
   }
   listEl.innerHTML = activeDisplayEntities.map((de, idx) => {
-    const icon = de.kind === 'text_display' ? '💬' : (de.kind === 'item_display' ? '✨' : '🧱');
+    const icon = uiIcon(de.kind === 'text_display' ? 'chat' : (de.kind === 'item_display' ? 'sparkles' : 'cube'));
     const label = de.kind === 'text_display'
       ? (de.text || 'text_display')
       : (de.kind === 'item_display' ? (de.item_id || 'item') : (de.block_spec || 'block').replace(/^minecraft:/, ''));
@@ -5501,7 +5226,7 @@ window.mirrorSelectedDe = async (mode) => {
       selectedDisplayId = data.created[0].id;
     }
     if (data.display_entities) renderDisplayEntities3D(data.display_entities);
-    showToast(`🎭 展示实体 ${mode} 成功 (+${data.created_count} 个) · Ctrl+Z 可撤销`, 2000);
+    showToast(`展示实体 ${mode} 成功 (+${data.created_count} 个) · Ctrl+Z 可撤销`, 2000);
   } catch (e) {
     showToast('展示实体镜像失败: ' + (e.message || e), 2600);
   }
@@ -5519,7 +5244,7 @@ window.deleteSelectedDe = async () => {
     if (!res.ok || !data.ok) throw new Error(data.error || '删除失败');
     selectedDisplayId = null;
     if (data.display_entities) renderDisplayEntities3D(data.display_entities);
-    showToast('🗑️ 已删除展示实体 · Ctrl+Z 可撤销', 1800);
+    showToast('已删除展示实体 · Ctrl+Z 可撤销', 1800);
   } catch (e) {
     showToast('删除失败: ' + (e.message || e), 2400);
   }
@@ -5533,7 +5258,7 @@ window.exportDisplayOrnamentJson = () => {
   a.download = `ouranix_display_ornament_${Date.now()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  showToast(`📦 已打包 ${activeDisplayEntities.length} 个展示实体为可复用微雕饰件 JSON！`, 2200);
+  showToast(`已打包 ${activeDisplayEntities.length} 个展示实体为可复用微雕饰件 JSON！`, 2200);
 };
 
 window.importDisplayOrnamentJson = async (ev) => {
@@ -5566,7 +5291,7 @@ window.importDisplayOrnamentJson = async (ev) => {
     const lr = await fetch(`/api/display_entities${qs}`);
     const ld = await parseJsonSafe(lr);
     if (ld.ok) renderDisplayEntities3D(ld.display_entities || []);
-    showToast(`📥 已导入 ${entries.length} 个微雕展示实体！`, 2200);
+    showToast(`已导入 ${entries.length} 个微雕展示实体！`, 2200);
   } catch (e) {
     showToast('导入微雕 JSON 失败: ' + (e.message || e), 2800);
   } finally {
@@ -5596,7 +5321,7 @@ window.generateCreativeMcFunction = async () => {
     if (!res.ok || !data.ok) throw new Error(data.error || '生成命令失败');
     const out = document.getElementById('deMcfOut');
     if (out) out.value = data.commands || '';
-    showToast(`📜 已生成 MC ${data.mc_version} 精确 .mcfunction 命令 (${data.line_count} 行)`, 2200);
+    showToast(`已生成 MC ${data.mc_version} 精确 .mcfunction 命令 (${data.line_count} 行)`, 2200);
   } catch (e) {
     showToast('生成命令失败: ' + (e.message || e), 2600);
   }
@@ -5604,8 +5329,8 @@ window.generateCreativeMcFunction = async () => {
 
 window.copyDeMcfOut = async () => {
   const txt = document.getElementById('deMcfOut')?.value || '';
-  if (!txt) { showToast('请先点击「⚡ 生成命令」', 1800); return; }
-  try { await navigator.clipboard.writeText(txt); showToast('📋 已复制 .mcfunction 命令到剪贴板！', 1800); }
+  if (!txt) { showToast('请先点击「生成命令」', 1800); return; }
+  try { await navigator.clipboard.writeText(txt); showToast('已复制 .mcfunction 命令到剪贴板！', 1800); }
   catch (_) { showToast('请手动全选文本框复制', 2000); }
 };
 
@@ -5682,14 +5407,14 @@ function renderVariantsUi() {
   const selR = document.getElementById('varCmpRightSel');
   if (!listEl) return;
   if (!activeVariants.length) {
-    listEl.innerHTML = '<div style="font-size:11px;color:var(--ink-3);text-align:center;padding:12px 6px;">暂无已保存方案 · 点击「📸 保存分支」拍下当前方案 A，改完材质/形态后再存方案 B！</div>';
+    listEl.innerHTML = '<div style="font-size:11px;color:var(--ink-3);text-align:center;padding:12px 6px;">暂无已保存方案 · 点击「保存分支」拍下当前方案 A，改完材质/形态后再存方案 B！</div>';
     if (selL) selL.innerHTML = '<option value="">请至少保存 2 个方案</option>';
     if (selR) selR.innerHTML = '<option value="">请至少保存 2 个方案</option>';
     return;
   }
   listEl.innerHTML = activeVariants.map((v) => `
     <div class="var-card${v.active ? ' active' : ''}">
-      ${v.thumbnail ? `<img class="var-thumb" src="${v.thumbnail}" alt="" />` : '<div class="var-thumb" style="display:flex;align-items:center;justify-content:center;font-size:16px;">🔀</div>'}
+      ${v.thumbnail ? `<img class="var-thumb" src="${v.thumbnail}" alt="" />` : '<div class="var-thumb" style="display:flex;align-items:center;justify-content:center;font-size:16px;">${uiIcon('variants')}</div>'}
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
         <div style="display:flex;align-items:center;gap:5px;">
           <strong style="font-size:11.5px;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(v.name)}</strong>
@@ -5697,9 +5422,9 @@ function renderVariantsUi() {
         </div>
         <div style="font-size:10px;color:var(--ink-3);font-family:var(--mono);">${v.block_count.toLocaleString()} 方块 · ${v.unique_blocks} 材质${v.display_count ? ` · ${v.display_count} 实体` : ''}</div>
         <div style="display:flex;gap:4px;margin-top:2px;">
-          <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.45);color:#bae6fd;" data-click="applyDesignVariant" data-click-args="${escAttrJson([v.id])}">⚡ 切换</button>
-          <button class="mini-btn" style="background:rgba(16,185,129,0.20);border-color:rgba(16,185,129,0.48);color:#a7f3d0;" data-click="commitDesignVariant" data-click-args="${escAttrJson([v.id])}" title="敲定此方案并保存落盘">✅ 敲定</button>
-          <button class="mini-btn del" data-click="deleteDesignVariant" data-click-args="${escAttrJson([v.id])}" title="删除分支">🗑️</button>
+          <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.45);color:#bae6fd;" data-click="applyDesignVariant" data-click-args="${escAttrJson([v.id])}">切换</button>
+          <button class="mini-btn" style="background:rgba(16,185,129,0.20);border-color:rgba(16,185,129,0.48);color:#a7f3d0;" data-click="commitDesignVariant" data-click-args="${escAttrJson([v.id])}" title="敲定此方案并保存落盘">${uiIcon('check')} 敲定</button>
+          <button class="mini-btn del" data-click="deleteDesignVariant" data-click-args="${escAttrJson([v.id])}" title="删除分支">${uiIcon('trash')}</button>
         </div>
       </div>
     </div>
@@ -5745,7 +5470,7 @@ window.saveCurrentVariant = async () => {
     updateVariantBadgeUi(activeVariants.length);
     renderVariantsUi();
     if (inp) inp.value = '';
-    showToast(`📸 已保存设计方案分支「${data.variant.name}」(${data.variant.block_count.toLocaleString()} 方块)`, 2400);
+    showToast(`已保存设计方案分支「${data.variant.name}」(${data.variant.block_count.toLocaleString()} 方块)`, 2400);
   } catch (e) {
     showToast('保存分支失败: ' + (e.message || e), 2800);
   }
@@ -5763,7 +5488,7 @@ window.applyDesignVariant = async (id, silent = false) => {
     activeVariants = data.variants || activeVariants;
     updateVariantBadgeUi(activeVariants.length);
     renderVariantsUi();
-    if (!silent) showToast(`⚡ 已无损切换至「${data.variant.name}」· Ctrl+Z 可撤销`, 2200);
+    if (!silent) showToast(`已无损切换至「${data.variant.name}」· Ctrl+Z 可撤销`, 2200);
     return true;
   } catch (e) {
     if (!silent) showToast('切换方案失败: ' + (e.message || e), 2800);
@@ -5786,7 +5511,7 @@ window.commitDesignVariant = async (id) => {
     if (viewingWorldId) {
       fetch(`/api/workflows/${encodeURIComponent(viewingWorldId)}/save`, { method: 'POST' }).catch(() => {});
     }
-    showToast(`✅ 已敲定「${data.variant.name}」并同步落盘保存！`, 2600);
+    showToast(`已敲定「${data.variant.name}」并同步落盘保存！`, 2600);
   } catch (e) {
     showToast('敲定方案失败: ' + (e.message || e), 2800);
   }
@@ -5804,7 +5529,7 @@ window.deleteDesignVariant = async (id) => {
     activeVariants = data.variants || [];
     updateVariantBadgeUi(activeVariants.length);
     renderVariantsUi();
-    showToast('🗑️ 已删除设计方案分支', 1800);
+    showToast('已删除设计方案分支', 1800);
   } catch (e) {
     showToast('删除分支失败: ' + (e.message || e), 2400);
   }
@@ -5866,7 +5591,7 @@ window.refreshVariantSplitCompare = async () => {
   const overlay = document.getElementById('variantCompareOverlay');
   const bar = document.getElementById('variantCompareBar');
   if (overlay) overlay.classList.remove('open');
-  showToast(`🔄 正在同步分屏视角: 「${vL.name}」 vs 「${vR.name}」...`, 1600);
+  showToast(`正在同步分屏视角: 「${vL.name}」 vs 「${vR.name}」...`, 1600);
 
   // 1) Switch to Left Variant A, wait briefly for WS chunk mesh streaming, capture crisp frame!
   await window.applyDesignVariant(leftId, true);
@@ -5884,7 +5609,7 @@ window.refreshVariantSplitCompare = async () => {
   setVariantWipePct(variantCompareState.pct || 50);
   if (overlay) overlay.classList.add('open');
   if (bar) bar.classList.add('open');
-  showToast('🔀 分屏对比已就绪！左右拖动中间拉杆，随时可旋转镜头后点「🔄 同步视角」', 2600);
+  showToast('分屏对比已就绪！左右拖动中间拉杆，随时可旋转镜头后点「同步视角」', 2600);
 };
 
 window.adoptCompareSide = async (side) => {
@@ -5984,7 +5709,7 @@ window.onPerturbToggleChange = () => {
   }
   const intensity = pct / 100;
   syncPerturbUi({ enabled, intensity, max_slots: enabled ? (pct < 35 ? 1 : pct < 68 ? 2 : pct < 90 ? 3 : 4) : 0, max_coords: enabled ? (pct < 35 ? 1 : pct < 68 ? 3 : 4) : 0 });
-  savePerturbConfig(enabled, intensity, enabled ? `🎲 提示词词块微扰已开启（强度 ${pct}%）` : '🎲 提示词词块微扰已关闭（严格按原词执行）');
+  savePerturbConfig(enabled, intensity, enabled ? `提示词词块微扰已开启（强度 ${pct}%）` : '提示词词块微扰已关闭（严格按原词执行）');
 };
 
 window.onPerturbSliderInput = (commitNow) => {
@@ -6006,7 +5731,7 @@ window.onPerturbSliderInput = (commitNow) => {
 window.setPerturbPreset = (enabled, pct) => {
   const intensity = Math.max(0, Math.min(100, pct)) / 100;
   syncPerturbUi({ enabled, intensity });
-  savePerturbConfig(enabled, intensity, enabled ? `🎲 词块微扰已切换至 ${pct}%` : '🎲 词块微扰已关闭（严格按原词执行）');
+  savePerturbConfig(enabled, intensity, enabled ? `词块微扰已切换至 ${pct}%` : '词块微扰已关闭（严格按原词执行）');
 };
 
 window.previewPerturbPrompt = async () => {
@@ -6032,11 +5757,11 @@ window.previewPerturbPrompt = async () => {
       return `<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:999px;border:1px solid rgba(255,255,255,0.12);font-size:10.5px;color:${col};">${escHtml(c.original_chunk)} · ${act}</span>`;
     }).join('');
     const coords = (data.orthogonal_coords || []).map((ax) => {
-      const ic = ax.axis === 'relief_profile' ? '🏔️' : ax.axis === 'orientation_axis' ? '🧭' : ax.axis === 'massing_silhouette' ? '📐' : '🌤️';
+      const ic = ax.axis === 'relief_profile' ? '' : ax.axis === 'orientation_axis' ? '' : ax.axis === 'massing_silhouette' ? '' : '';
       return `<div style="font-size:10.5px;color:#e2e8f0;background:rgba(167,139,250,0.10);border:1px solid rgba(167,139,250,0.28);border-radius:6px;padding:3px 7px;margin-top:4px;"><span style="color:#c4b5fd;font-weight:600;">${ic} ${escHtml(ax.axis_label_zh)}：</span>${escHtml(ax.value_zh)}</div>`;
     }).join('');
     const lockedNote = (data.locked_physical_axes || []).length
-      ? `<div style="font-size:10px;color:#9ba4b4;margin-top:4px;">🔒 原词已锁定坐标（自动跳过防冲突）：${escHtml(data.locked_physical_axes.join(', '))}</div>`
+      ? `<div style="font-size:10px;color:#9ba4b4;margin-top:4px;">原词已锁定坐标（自动跳过防冲突）：${escHtml(data.locked_physical_axes.join(', '))}</div>`
       : '';
     out.style.display = 'block';
     out.innerHTML = `<div style="margin-bottom:5px;">${tplHtml}</div><div style="font-size:10.5px;color:var(--ink-2);">seed: <code style="color:#a78bfa;">${data.used_seed}</code> · 开槽 ${data.active_slot_count || 0}/${data.max_slots || 0} · 物理坐标 ${(data.orthogonal_coords || []).length}/${data.max_coords || 0}</div><div style="margin-top:4px;">${tags}</div>${coords}${lockedNote}`;
@@ -6179,12 +5904,12 @@ window.focusAuditMarker = (cx, cy, cz, span = 1) => {
   controls.target.set(tx, ty, tz);
   camera.position.set(tx + dist, ty + dist * 0.75, tz + dist);
   controls.update();
-  showToast(`🎯 已定位至缺陷坐标 [${Math.floor(tx)}, ${Math.floor(ty)}, ${Math.floor(tz)}]`, 1800);
+  showToast(`已定位至缺陷坐标 [${Math.floor(tx)}, ${Math.floor(ty)}, ${Math.floor(tz)}]`, 1800);
 };
 
 window.runAuditCheck = async (mode, autoSeal = false) => {
   const sumEl = document.getElementById('auditSummary');
-  if (sumEl) sumEl.innerHTML = `<span style="color:#7dd3fc;">⏳ 正在运行 ${escHtml(mode)}${autoSeal ? ' + 自动补封' : ''}...</span>`;
+  if (sumEl) sumEl.innerHTML = `<span style="color:#7dd3fc;">正在运行 ${escHtml(mode)}${autoSeal ? ' + 自动补封' : ''}...</span>`;
   try {
     const res = await fetch('/api/audit/run', {
       method: 'POST',
@@ -6204,13 +5929,13 @@ window.runAuditCheck = async (mode, autoSeal = false) => {
         || (sealRes.sealed_blocks ?? sealRes.placed_blocks ?? 0)
       : 0;
     const sealInfo = sealRes
-      ? `<div style="margin-top:4px;color:#34d399;">🔧 已自动补封屋顶/墙缝（修复 ${sealedCount} 格，视口已刷新）</div>`
+      ? `<div style="margin-top:4px;color:#34d399;">已自动补封屋顶/墙缝（修复 ${sealedCount} 格，视口已刷新）</div>`
       : '';
     const verdict = markers.length === 0
-      ? `<strong style="color:#34d399;">✅ ${escHtml(mode)} 体检通过（0 处缺陷）</strong>`
-      : `<strong style="color:#fca5a5;">⚠️ ${escHtml(mode)} 检出 ${markers.length} 处缺陷</strong>（红/黄线框已高亮，点击下方条目瞬移定位）`;
+      ? `<strong style="color:#34d399;">${uiIcon('check')} ${escHtml(mode)} 体检通过（0 处缺陷）</strong>`
+      : `<strong style="color:#fca5a5;">${uiIcon('warn')}️ ${escHtml(mode)} 检出 ${markers.length} 处缺陷</strong>（红/黄线框已高亮，点击下方条目瞬移定位）`;
     if (sumEl) sumEl.innerHTML = `${verdict}${sealInfo}`;
-    showToast(markers.length === 0 ? `✅ ${mode} 通过！` : `🩺 检出 ${markers.length} 处问题并已在 3D 视口红框标记`, 2400);
+    showToast(markers.length === 0 ? `${mode} 通过！` : `检出 ${markers.length} 处问题并已在 3D 视口红框标记`, 2400);
   } catch (e) {
     if (sumEl) sumEl.innerText = '体检请求异常: ' + (e.message || e);
   }
@@ -6388,7 +6113,6 @@ window.OuranixUI?.registerActions({
   toggleDisplayDock: window.toggleDisplayDock,
   toggleDrawer: window.toggleDrawer,
   toggleExportMenu: window.toggleExportMenu,
-  toggleFpGravity: window.toggleFpGravity,
   toggleImportCard: window.toggleImportCard,
   toggleLibCard: window.toggleLibCard,
   toggleLibSaveBox: window.toggleLibSaveBox,
@@ -6404,7 +6128,6 @@ window.OuranixUI?.registerActions({
   toggleShadows: window.toggleShadows,
   toggleVanillaMode: window.toggleVanillaMode,
   toggleVariantDock: window.toggleVariantDock,
-  toggleWalkMode: window.toggleWalkMode,
   triggerRedo: window.triggerRedo,
   triggerUndo: window.triggerUndo,
   undoLoftPoint: window.undoLoftPoint,

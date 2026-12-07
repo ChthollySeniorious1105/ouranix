@@ -1,14 +1,14 @@
-//! Perceptual CIELAB Color-Space Hex Gradient Engine & Painterly Baked-AO / Light Painter for Ouranix v1.0.0.
+//! CIELAB perceptual color-space palette solver and 3D region gradient painter.
 //!
-//! Designed directly for `ouranix_architect_color` and human builders in Ouranix Studio:
-//!   1. `solve_color_gradient`: Computes exact sRGB -> Linear -> D65 XYZ -> CIELAB (L*, a*, b*) +
-//!      per-tile texture roughness directly from the LIVE active texture atlas (including custom
-//!      HD Resource Packs .zip AND imported Mod JARs!). Given 2..5 Hex colors or block IDs,
-//!      solves the perceptually smoothest N-block gradient ramp with zero hardcoded color bans!
-//!   2. `paint_gradient_region`: Applies any solved or custom N-block ramp across a 3D region in
-//!      4 painterly modes (`vertical`, `radial`, `directional_light`, `baked_ao`) with 3D fbm3
-//!      brushstroke feathering, exposed-only skin preservation, blockstate property preservation,
-//!      and atomic `TxRecord` Undo!
+//! - **Is / Is not**: Samples mean sRGB + texture roughness from the active `World` palette/atlas
+//!   (including loaded resource packs and mods) to compute `solve_color_gradient`, `solve_palette_harmony`,
+//!   and `paint_gradient_region`; not a block-geometry builder.
+//! - **Must / Must not**: Architectural candidate filtering (`is_architectural_gradient_block`) MUST reject
+//!   non-FullCube shapes, vanilla non-cube baked models (e.g. `lever`, `*_shelf`, `*copper_golem_statue`),
+//!   technical/command/test blocks, and—when `exclude_gravity=true`—gravity blocks (`sand`, `gravel`,
+//!   `*_concrete_powder`). MUST preserve existing blockstate properties when re-skinning surfaces.
+//! - **Boundaries & caveats**: Color distance reflects the currently loaded atlas (procedural fallback vs
+//!   extracted vanilla/RP `.jar`); `paint_gradient_region` writes atomically inside the caller's `TxRecord`.
 
 use crate::ops_geom::fbm3;
 use crate::palette::{classify_shape, BlockShape};
@@ -174,38 +174,56 @@ pub struct SolveGradientResult {
     pub stops: Vec<SolvedGradientStop>,
 }
 
-/// Filter out non-architectural utility/technical/mechanical blocks so gradient ramps contain clean building blocks!
-fn is_architectural_gradient_block(short: &str, exclude_gravity: bool) -> bool {
-    if short.is_empty() || short == "air" || short == "cave_air" || short == "void_air" || short == "water" || short == "lava" {
+/// Filter out non-architectural utility/technical/mechanical blocks so gradient ramps and
+/// `palette_harmony` ONLY contain clean, full-cube, survival-buildable architectural blocks!
+pub fn is_architectural_gradient_block(short: &str, exclude_gravity: bool) -> bool {
+    if short.is_empty()
+        || short == "air"
+        || short == "cave_air"
+        || short == "void_air"
+        || short == "water"
+        || short == "lava"
+        || crate::palette::is_vanilla_non_cube_baked_model(short)
+    {
         return false;
     }
-    // Exclude technical, functional GUI, redstone, spawner, liquid, and fragile blocks
+    // Exclude technical/operator, functional GUI, redstone, interactive, spawner, liquid, nature & fragile blocks
     const BAD_SUBS: &[&str] = &[
-        "command_block", "structure_", "jigsaw", "barrier", "light", "spawner", "vault",
+        "command_block", "command", "structure_", "jigsaw", "barrier", "light", "debug",
+        "test_block", "test_instance_block", "spawner", "vault", "lever", "tripwire",
         "piston", "observer", "dispenser", "dropper", "hopper", "crafter", "furnace", "smoker",
-        "anvil", "crafting_table", "enchanting", "brewing", "beacon", "conduit", "portal",
-        "shulker", "chest", "bed", "door", "trapdoor", "button", "pressure_plate", "rail",
+        "anvil", "crafting_table", "enchanting", "brewing", "beacon", "conduit", "portal", "gateway",
+        "shulker", "chest", "barrel", "bed", "door", "trapdoor", "button", "pressure_plate", "rail",
         "sign", "banner", "head", "skull", "sapling", "leaves", "flower", "tulip", "orchid",
-        "poppy", "dandelion", "fern", "grass", "vine", "bush", "kelp", "seagrass", "coral_fan",
+        "poppy", "dandelion", "fern", "grass", "vine", "bush", "kelp", "seagrass", "coral",
         "dead_", "tnt", "cake", "candle", "lantern", "torch", "campfire", "chain", "bars", "pane",
-        "fence", "wall", "stairs", "slab", "carpet", "snow", "frosted_ice", "infested_",
-        "redstone", "repeater", "comparator", "target", "daylight", "sculk_sensor", "sculk_shrieker",
-        "sculk_catalyst", "calibrated_", "lectern", "loom", "cartography", "fletching", "smithing",
-        "stonecutter", "grindstone", "bell", "cauldron", "composter", "respawn_anchor", "lodestone",
-        "bee_nest", "beehive", "cake", "dragon_egg", "turtle_egg", "sniffer_egg", "frogspawn",
-        "amethyst_bud", "amethyst_cluster", "pointed_dripstone", "scaffolding", "cobweb", "ladder",
-        "glass", "ice", "slime_block", "honey_block", "potted_", "farmland", "dirt_path", "mycelium",
-        "podzol", "grass_block", "creaking_heart", "heavy_core", "decorated_pot", "chiseled_bookshelf",
-        "shelf", "trial_spawner", "copper_grate", "copper_bulb", "cactus", "sugar_cane", "bamboo",
-        "chorus_", "pumpkin", "melon", "jack_o_lantern", "sponge", "wet_sponge", "suspicious_",
-        "glazed_terracotta", "ore", "bedrock", "fire", "soul_fire", "stem", "hyphae",
+        "fence", "wall", "stairs", "slab", "carpet", "snow", "ice", "infested_", "moving_",
+        "redstone", "repeater", "comparator", "target", "daylight", "sculk", "calibrated_",
+        "lectern", "loom", "cartography", "fletching", "smithing", "stonecutter", "grindstone",
+        "bell", "cauldron", "composter", "respawn_anchor", "lodestone", "jukebox", "note_block",
+        "bee_", "beehive", "egg", "frogspawn", "amethyst_bud", "amethyst_cluster", "budding_",
+        "pointed_dripstone", "scaffolding", "cobweb", "ladder", "glass", "slime", "honey",
+        "potted_", "farmland", "dirt_path", "mycelium", "podzol", "creaking_heart", "heavy_core",
+        "decorated_pot", "bookshelf", "shelf", "copper_grate", "copper_bulb", "copper_golem",
+        "lightning_rod", "end_rod", "cactus", "sugar_cane", "bamboo", "chorus_", "pumpkin",
+        "melon", "jack_o_lantern", "sponge", "suspicious_", "glazed_terracotta", "ore",
+        "bedrock", "reinforced_deepslate", "fire", "stem", "hyphae", "leaf_litter", "pink_petals",
+        "wildflowers", "lily_pad", "dripleaf", "glow_lichen", "hanging_roots", "spore_blossom",
+        "propagule", "sea_pickle", "wheat", "carrot", "potato", "beetroot", "nether_wart",
+        "berry", "eyeblossom", "azalea", "cocoa", "resin_clump", "pale_hanging_moss",
+        "mushroom", "nether_sprouts", "roots", "fungus", "pitcher", "bubble_column",
     ];
     for sub in BAD_SUBS {
         if short.contains(sub) {
             return false;
         }
     }
-    !(exclude_gravity && (short.ends_with("_concrete_powder") || short == "sand" || short == "red_sand" || short == "gravel" || short == "dragon_egg"))
+    !(exclude_gravity
+        && (short.ends_with("_concrete_powder")
+            || short == "sand"
+            || short == "red_sand"
+            || short == "gravel"
+            || short == "dragon_egg"))
 }
 
 struct CandidateBlock {
@@ -253,7 +271,7 @@ fn build_gradient_candidates(world: &World, req: &SolveGradientReq) -> Vec<Candi
                 0.12,
                 1.0,
             ));
-        if coverage < 0.92 {
+        if coverage < 0.95 {
             continue; // Skip partial cutout sprites!
         }
         if roughness > req.max_roughness.clamp(0.06, 0.80) {
@@ -270,7 +288,7 @@ fn build_gradient_candidates(world: &World, req: &SolveGradientReq) -> Vec<Candi
     out
 }
 
-fn resolve_stop_lab(world: &World, stop: &str, use_top: bool) -> Result<([f32; 3], [f32; 3]), String> {
+pub fn resolve_stop_lab(world: &World, stop: &str, use_top: bool) -> Result<([f32; 3], [f32; 3]), String> {
     let trimmed = stop.trim();
     if let Some(rgb) = parse_hex_rgb(trimmed) {
         return Ok((rgb, rgb_to_lab(rgb)));
@@ -696,7 +714,7 @@ pub fn lch_to_lab(lch: [f32; 3]) -> [f32; 3] {
 
 /// Minimal angular hue difference in degrees `[0..180]`.
 #[inline]
-fn hue_diff_deg(a: f32, b: f32) -> f32 {
+pub fn hue_diff_deg(a: f32, b: f32) -> f32 {
     let d = (a - b).abs() % 360.0;
     if d > 180.0 { 360.0 - d } else { d }
 }
@@ -715,6 +733,9 @@ fn has_native_stair_slab(world: &World, block: &str) -> bool {
 /// (keeps 100% of real masonry, bricks, stone, wood planks/logs, terracotta, concrete, copper, quartz, slate, sandstone!).
 fn is_refined_palette_block(block: &str, role: &str) -> bool {
     let short = block.split(':').next_back().unwrap_or(block);
+    if !is_architectural_gradient_block(short, true) {
+        return false;
+    }
     const EXCLUDE_ANY: &[&str] = &[
         "raw_iron", "raw_gold", "raw_copper", "dripstone_block", "coal_block", "diamond_block",
         "emerald_block", "lapis_block", "iron_block", "gold_block", "netherite_block",
@@ -851,7 +872,22 @@ pub fn solve_palette_harmony(world: &World, args: &serde_json::Value) -> Result<
                 best_i = i;
             }
         }
-        // Fallback if strict filter was empty
+        // Fallback if strict role filter was empty (still strictly architectural full blocks only!)
+        if best_cost == f32::MAX {
+            for (i, c) in cands.iter().enumerate() {
+                if used_set.contains(&i) {
+                    continue;
+                }
+                if !c.is_mod && !is_refined_palette_block(&c.name, "any") {
+                    continue;
+                }
+                let cost = lab_distance(target_lab, c.lab);
+                if cost < best_cost {
+                    best_cost = cost;
+                    best_i = i;
+                }
+            }
+        }
         if best_cost == f32::MAX {
             for (i, c) in cands.iter().enumerate() {
                 if used_set.contains(&i) {

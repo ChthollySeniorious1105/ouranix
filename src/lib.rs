@@ -7,6 +7,7 @@ pub mod audit_log;
 pub mod base_atlas;
 pub mod botanical;
 pub mod color_gradient;
+pub mod craft_eval;
 pub mod custom_heads;
 pub mod enclosure;
 pub mod export_blueprint_html;

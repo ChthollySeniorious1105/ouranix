@@ -1,10 +1,11 @@
-//! Ouranix v1.1.4 Pro — Custom Botanical Trees & Organic Landscape Engine
+//! Procedural tree skeleton and landscape feature builders (trees, rockeries, waterfalls, paths, bridges).
 //!
-//! Replaces generic lollipop sphere trees with master-builder anatomical skeletons:
-//! flared buttress roots, organic all-bark (`*_wood`) curved tapered trunks,
-//! hierarchical primary boughs & fence/slab twigs, airy multi-tone persistent leaf pads,
-//! ground petal/leaf-litter scatter, plus Taihu sculptural rockeries, multi-tier
-//! waterfalls with shoreline ecology, feathered garden paths, and arch/zigzag bridges.
+//! - **Is / Is not**: Deterministic voxel generators mutating an existing `&mut World` transaction;
+//!   not a biome terrain generator (see `src/plan_terrain.rs`) and not an erosion pass.
+//! - **Must / Must not**: Every generated leaf block MUST carry `[persistent=true]` so foliage never
+//!   decays in-game; MUST NOT mutate outside the caller's region bounds or bypass `World` transactions.
+//! - **Boundaries & caveats**: Tree heights and canopy radii are clamped to prevent unbounded fills;
+//!   trunk/branch coordinates assume the caller verified or flattened the base footprint (`y`).
 
 use crate::world::World;
 use serde_json::{json, Value};

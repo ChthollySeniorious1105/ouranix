@@ -946,6 +946,7 @@ pub fn render_camera_rgba_with_meta(
                                 let nv = world.palette.vis(nid);
                                 match nv.shape {
                                     BlockShape::Fluid { level: nl, is_lava: nlava } if nlava == is_lava => (true, false, nl),
+                                    _ if !is_lava && nv.is_waterlogged => (true, false, 0),
                                     _ => (false, nv.is_full_cube, 0),
                                 }
                             };
@@ -955,8 +956,11 @@ pub fn render_camera_rgba_with_meta(
                                 1 => -step_y as i8,
                                 _ => -step_z as i8,
                             };
-                            let prev_same_fluid = prev_id != 0
-                                && matches!(world.palette.vis(prev_id).shape, BlockShape::Fluid { is_lava: pl, .. } if pl == is_lava);
+                            let prev_same_fluid = prev_id != 0 && {
+                                let pv = world.palette.vis(prev_id);
+                                matches!(pv.shape, BlockShape::Fluid { is_lava: pl, .. } if pl == is_lava)
+                                    || (!is_lava && pv.is_waterlogged)
+                            };
                             let local_o = [ox - ix as f32, oy - iy as f32, oz - iz as f32];
                             intersect_fluid_sloped_cpu(
                                 local_o,
@@ -1056,6 +1060,109 @@ pub fn render_camera_rgba_with_meta(
                                 (hit_t, hit_axis, hit_sign, tex, face_shade, nrm, false)
                             })
                         };
+
+                        // Pillar 2: translucent static water volume inside `waterlogged=true` blocks (CPU fallback 1:1 with GPU)!
+                        if vis.is_waterlogged {
+                            let above_is_w = if clip_y.is_some_and(|cy| iy + 1 > cy) {
+                                false
+                            } else {
+                                let aid = world.get_id(ix, iy + 1, iz);
+                                aid != 0 && {
+                                    let av = world.palette.vis(aid);
+                                    av.is_water || av.is_waterlogged
+                                }
+                            };
+                            let prev_is_w = prev_id != 0 && {
+                                let pv = world.palette.vis(prev_id);
+                                pv.is_water || pv.is_waterlogged
+                            };
+                            let wh: f32 = if above_is_w { 1.0 } else { 8.0 / 9.0 };
+                            let local_o = [ox - ix as f32, oy - iy as f32, oz - iz as f32];
+                            let entry_y = local_o[1] + rd[1] * cur_t.max(0.0);
+                            if (!prev_is_w || entry_y > wh + 1e-4)
+                                && let Some((wt, wax, wsgn)) = intersect_sub_box(
+                                    local_o,
+                                    rd,
+                                    [0.0, 0.0, 0.0, 1.0, wh, 1.0],
+                                    cur_t.max(0.0),
+                                    next_t + 1e-4,
+                                )
+                            {
+                                    let solid_ahead = resolved_hit.is_some_and(|(st, _, _, stex, _, _, _)| {
+                                        let s_empty = !vis.transparent && (stex[3] as f32 / 255.0) < 0.08;
+                                        !s_empty && st <= wt + 1e-4
+                                    });
+                                    if !solid_ahead {
+                                        let hx_w = ox + rd[0] * wt;
+                                        let hy_w = oy + rd[1] * wt;
+                                        let hz_w = oz + rd[2] * wt;
+                                        let fx_w = (hx_w - ix as f32).clamp(0.0, 0.9999);
+                                        let fy_w = (hy_w - iy as f32).clamp(0.0, 0.9999);
+                                        let fz_w = (hz_w - iz as f32).clamp(0.0, 0.9999);
+                                        let (wu, wv, wfsh, wnrm) = match wax {
+                                            1 => (
+                                                fx_w,
+                                                fz_w,
+                                                if wsgn < 0 { 0.58 } else { 1.00 },
+                                                [0.0, wsgn as f32, 0.0],
+                                            ),
+                                            0 => (
+                                                fz_w,
+                                                1.0 - fy_w,
+                                                if wsgn < 0 { 0.78 } else { 0.86 },
+                                                [wsgn as f32, 0.0, 0.0],
+                                            ),
+                                            _ => (
+                                                fx_w,
+                                                1.0 - fy_w,
+                                                if wsgn < 0 { 0.72 } else { 0.90 },
+                                                [0.0, 0.0, wsgn as f32],
+                                            ),
+                                        };
+                                        let wtex = world.palette.sample_tile(world.palette.water_tile(), wu, wv);
+                                        let wbase = [
+                                            wtex[0] as f32 / 255.0,
+                                            wtex[1] as f32 / 255.0,
+                                            wtex[2] as f32 / 255.0,
+                                        ];
+                                        let mut wcol = if is_vanilla {
+                                            let vf = match wax {
+                                                1 => if wsgn < 0 { 0.50 } else { 1.00 },
+                                                0 => 0.60,
+                                                _ => 0.80,
+                                            };
+                                            [wbase[0] * vf, wbase[1] * vf, wbase[2] * vf]
+                                        } else {
+                                            let sun_v = if wnrm[0] * sun[0] + wnrm[1] * sun[1] + wnrm[2] * sun[2] > 0.05 {
+                                                trace_shadow(
+                                                    world,
+                                                    hx_w + wnrm[0] * 0.06,
+                                                    hy_w + wnrm[1] * 0.06,
+                                                    hz_w + wnrm[2] * 0.06,
+                                                    sun,
+                                                    110.0,
+                                                    clip_y,
+                                                )
+                                            } else {
+                                                0.72
+                                            };
+                                            let sh = wfsh * (0.45 + 0.55 * sun_v) * ambient_scale;
+                                            [wbase[0] * sh, wbase[1] * sh, wbase[2] * sh]
+                                        };
+                                        let total_dw = start_t + wt;
+                                        if !is_transparent_bg && total_dw > fog_start {
+                                            let ft = ((total_dw - fog_start) / (max_dist - fog_start).max(1.0)).clamp(0.0, 0.88);
+                                            wcol = lerp3(wcol, bg_sky, ft * ft);
+                                        }
+                                        let walpha = 0.58;
+                                        let rem_w = 1.0 - acc_alpha;
+                                        acc_rgb[0] += wcol[0] * walpha * rem_w;
+                                        acc_rgb[1] += wcol[1] * walpha * rem_w;
+                                        acc_rgb[2] += wcol[2] * walpha * rem_w;
+                                        acc_alpha += walpha * rem_w;
+                                    }
+                            }
+                        }
 
                         if let Some((hit_t, hit_axis, hit_sign, tex, face_shade, nrm, custom_tint)) = resolved_hit {
                             let hx = ox + rd[0] * hit_t;

@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """
-Ouranix v1.4.1 Zero-Dependency Pure-TCP Client SDK (`ouranix_tcp.py`)
+Ouranix v1.4.2 Zero-Dependency Pure-TCP Client SDK (`ouranix_tcp.py`)
 
-Connects directly to Ouranix's native NDJSON TCP port (default 127.0.0.1:7861) using ONLY Python's
-standard library (`socket`, `json`). Zero MCP protocol overhead, zero third-party packages, real-time
-sync with Ouranix Studio 3D Web Viewport (http://127.0.0.1:7860/).
+Connects directly to Ouranix's native NDJSON TCP port (default 127.0.0.1:7861) using only Python's
+standard library (`socket`, `json`). Syncs live with Ouranix Studio (http://127.0.0.1:7860/).
 
-v1.2.3 Sculptural & Alive-Silhouette Upgrades (Zero Hardcoded Architectural Samples):
-  - `c.palette_harmony(anchor, ...)` : pure CIELAB color-theory palette solver over the live atlas
-  - `c.hall(..., porch_side=..., jetty=..., balcony_side=...)` : breathable shaded grey-space volumes
-  - `c.roof_curved(...)` / `c.roof_multi_wing(...)` / `c.roof_east_asian(...)` : sweeping curved roofs
-  - `c.rotated(...)` & `c.curve(...)` : 15°/30°/45° angled pavilions & Bézier/catenary arches/bridges
-  - `c.stream(points, ...)` & `c.soften_edges(...)` : sinuous water spines & organic edge-softening
-  - `c.audit("audit_craft")` : 5 Liveliness Metrics + CIELAB harmony check + 3-panel ASCII Skyline
+Key helpers:
+  - `c.palette_harmony(anchor, ...)` : CIELAB palette solver over the live atlas
+  - `c.hall(..., porch_side=..., jetty=..., balcony_side=...)` : structured volumes with porch/jetty/balcony
+  - `c.roof_curved(...)` / `c.roof_multi_wing(...)` / `c.roof_east_asian(...)` : curved roof compilers
+  - `c.rotated(...)` & `c.curve(...)` : rotated structures & Bézier/catenary curves
+  - `c.stream(points, ...)` & `c.soften_edges(...)` : curved water streams & edge transitions
+  - `c.audit("audit_craft")` / `c.assert_craft_pass()` : structural + heuristic craft gate
 """
 
 import json
@@ -332,10 +331,16 @@ class OuranixTCP:
     def set_blocks(self, blocks: List[Dict[str, Any]], *, part_id: Optional[str] = None, **kw: Any) -> Dict[str, Any]:
         return self.call("set_blocks", {"blocks": blocks, **kw}, part_id=part_id)
 
-    def replace(self, from_block: Optional[str] = None, **kw: Any) -> Dict[str, Any]:
+    def replace(self, from_block: Optional[str] = None, to_block: Optional[str] = None, **kw: Any) -> Dict[str, Any]:
         a = dict(kw)
         if from_block is not None and "from" not in a:
             a["from"] = from_block
+        if to_block is not None and "to" not in a:
+            a["to"] = to_block
+        elif "to_block" in a and "to" not in a:
+            a["to"] = a.pop("to_block")
+        if "from_block" in a and "from" not in a:
+            a["from"] = a.pop("from_block")
         return self.call("replace_blocks", a)
 
     def eval_sculpt(self, bounds: List[int], script: str, *, part_id: Optional[str] = None, see: bool = False) -> Dict[str, Any]:
@@ -365,14 +370,32 @@ class OuranixTCP:
     def audit(self, mode: str = "audit_craft", **kw: Any) -> Dict[str, Any]:
         return self.call("inspect_region", {"mode": mode, **kw})
 
+    def set_intent(self, **intent: Any) -> Dict[str, Any]:
+        """Declare verifiable architectural commitments (Intent Ledger) for the active world."""
+        return self.call("inspect_region", {"mode": "set_intent", "intent": intent})
+
+    def compare_variants(self, variant_a: str = "current", variant_b: str = "", **kw: Any) -> Dict[str, Any]:
+        """Pairwise A/B evaluation comparing two saved DesignVariants (or 'current' vs a variant)."""
+        return self.call("inspect_region", {"mode": "compare_variants", "variant_a": variant_a, "variant_b": variant_b, **kw})
+
     def assert_craft_pass(self, **kw: Any) -> Dict[str, Any]:
         """Run `audit_craft` and raise OuranixTCPError if verdict != PASS (fail-loud gate)."""
         resp = self.audit("audit_craft", **kw)
-        data = resp.get("data") or {}
-        if data.get("verdict") != "PASS":
-            defs = "; ".join(f"{d.get('code')}: {d.get('message')}" for d in data.get("defects", []))
-            raise OuranixTCPError(f"audit_craft verdict={data.get('verdict')} ({data.get('craft_score')}/{data.get('craft_grade')}): {defs}")
-        return data
+        data = resp.get("data") if isinstance(resp.get("data"), dict) else {}
+        verdict_raw = data.get("verdict") or resp.get("verdict") or "UNKNOWN"
+        verdict_up = str(verdict_raw).upper()
+        if verdict_up != "PASS":
+            defects = data.get("defects") or resp.get("top_defects") or []
+            defs = "; ".join(
+                f"{d.get('code', 'DEFECT')}: {d.get('message') or d.get('fix_hint') or d}"
+                for d in defects
+                if isinstance(d, dict)
+            )
+            detail = defs or str(resp.get("summary") or data.get("message") or resp)
+            score = data.get("craft_score", "?")
+            grade = data.get("craft_grade", "?")
+            raise OuranixTCPError(f"audit_craft verdict={verdict_raw} ({score}/{grade}): {detail}")
+        return data or resp
 
     def see(
         self,

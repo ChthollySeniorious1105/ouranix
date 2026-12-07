@@ -1,24 +1,11 @@
-//! Ouranix v1.0.9 Pro — Macro/Meso Architectural Engine & L0.5 Terrain-Constraint Solver
+//! Macro/meso architectural compilers: terrain grounding, CGA facades, multi-wing roofs, massing, and urban parcels.
 //!
-//! Solves the large-scale voxel architecture gap while keeping strictly 49 MCP tools:
-//! 1. L0.5 Terrain Constraint Analyzer (`analyze_site_constraints`) & 18-technique Hillside
-//!    Grounding Solver (`build_site_grounding`: plinth/terrace/drop_floor/stilts/cantilever/auto).
-//! 2. Meso CGA Facade Compiler (`build_cga_facade`): Base-Shaft-Crown 3-part hierarchy,
-//!    4..8-block proportional relief, Giant-Order pilasters, rhythmic A-B-C-B-A bays,
-//!    6 architectural arch vocabularies, and human-scale anchors.
-//! 3. Multi-Wing Intersecting Curved Roof Solver (`build_multi_wing_roof`): exact analytical
-//!    upper-envelope `max_i(roof_y_i(x,z))` solving true 3D valley gutters (天沟) across
-//!    L / T / U / Cross / Courtyard wing unions, with straight/concave_eave/convex_dome/ogee/
-//!    gambrel/mansard profiles, corner lift, slope-matched stairs/slabs, and roof dormers.
-//! 4. Greybox -> Meso -> Detailed Macro Massing Compiler (`build_macro_massing`): multi-wing
-//!    interlocking architectural complexes with auto-grounding, walkable floor plates, open
-//!    wing junctions, unified valley roofs, towers, bridges, and courtyard negative spaces.
-//! 5. Organic Urban Parcel Fabric Compiler (`build_urban_parcel_fabric`): curved-street parcel
-//!    subdivision with watertight 2x2 supersampled party-wall attached townhouses, varied roofs,
-//!    street-level arcades, deliberate cross-alleys, and per-parcel slope grounding.
-//! 6. Macro/Meso Large-Building Auditor (`run_macro_audit`): relief-to-width ratio, vertical
-//!    tripartite hierarchy, bay repetition monotony entropy, fifth-facade roof richness,
-//!    void ratio, skyline complexity, and CIELAB figure-ground ΔE contrast.
+//! - **Is / Is not**: Parametric geometry compilers dispatched through `ouranix_build_structure` and
+//!   `ouranix_survey_map`; not standalone MCP tools (keeps total MCP tool count at 49).
+//! - **Must / Must not**: All builders MUST derive sub-blocks (stairs/slabs/walls) from the caller's chosen
+//!   primary materials via `derive_subblock_name`, write inside a `World` transaction, and honor volume caps.
+//! - **Boundaries & caveats**: Multi-wing roof upper-envelope (`max_i(roof_y_i(x,z))`) requires finite wing
+//!   bounds; urban parcel subdivision assumes a non-degenerate footprint (`>= 16x16`) and clamps street widths.
 
 use crate::arch_geom::derive_subblock_name;
 use crate::palette::Palette;

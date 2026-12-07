@@ -1,6 +1,10 @@
 // =========================================================================
 // OPTIONAL 8-BIT ORE UI CLICK SFX
 // =========================================================================
+function uiIcon(id) {
+  return `<svg class="ui-ico" aria-hidden="true"><use href="#ico-${id}"/></svg>`;
+}
+
 let soundEnabled = false;
 let audioCtx = null;
 function playClick(pitch = 520) {
@@ -20,7 +24,7 @@ function playClick(pitch = 520) {
 }
 function toggleSound() {
   soundEnabled = !soundEnabled;
-  document.getElementById('btnSoundToggle').innerText = soundEnabled ? '🔊 音效：开' : '🔇 音效：关';
+  document.getElementById('btnSoundToggle').innerHTML = uiIcon(soundEnabled ? 'sound-on' : 'sound-off') + (soundEnabled ? ' 音效：开' : ' 音效：关');
   if (soundEnabled) playClick(660);
 }
 
@@ -74,7 +78,7 @@ function setOsTab(os) {
 }
 
 const DIR_MAP = [
-  ['assets/', '原版方块贴图图集（atlas.png）、7 维 246 精标视觉词典（block_affordances.json）与 357 套结构原子库（builtin_details_pack.json）。'],
+  ['assets/', '7 维 246 精标视觉词典（block_affordances.json）与 375 套结构原子库（内置 87 + builtin_details_pack.json 288）；原版贴图从本机 client_jars/ 提取，未提供时使用净室程序化图集兜底。'],
   ['configs/', '各主流 AI 客户端 MCP 配置模板（Claude Code / Codex / Cursor / Gemini CLI / OpenCode / VS Code / Stdio）。'],
   ['scripts/', '含零依赖 Pure-TCP Weak Python SDK（ouranix_tcp.py）与 OVOX 高吞吐流工具。'],
   ['skills/', '内置官方弱模型技能（ouranix_weak/SKILL.md）等配套提示词协议。'],
@@ -88,7 +92,7 @@ const DIR_MAP = [
 ];
 function initDirs() {
   document.getElementById('dirPills').innerHTML = DIR_MAP.map(([name], i) =>
-    `<button class="ore-btn ore-btn-sm ${i === 0 ? 'ore-btn-active-tab' : 'ore-btn-dark'} ore-mono" data-click="selectDir" data-click-args="[${i},&quot;$this&quot;]">📁 ${name}</button>`
+    `<button class="ore-btn ore-btn-sm ${i === 0 ? 'ore-btn-active-tab' : 'ore-btn-dark'} ore-mono" data-click="selectDir" data-click-args="[${i},&quot;$this&quot;]">${uiIcon('folder')} ${name}</button>`
   ).join('');
   document.getElementById('dirDesc').innerHTML = `<strong class="ore-mono" style="color:#8CF570;">${DIR_MAP[0][0]}</strong> — ${DIR_MAP[0][1]}`;
 }
@@ -195,7 +199,7 @@ function initPromptRecipes() {
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
           <span class="ore-tag ${r.cls}">${r.tag}</span>
-          <button class="ore-btn ore-btn-stone ore-btn-sm" data-click="copyPromptRecipe" data-click-args="[${i}]">📋 复制</button>
+          <button class="ore-btn ore-btn-stone ore-btn-sm" data-click="copyPromptRecipe" data-click-args="[${i}]">复制</button>
         </div>
         <div style="font-weight:800;color:#FFFFFF;font-size:13.5px;margin-bottom:6px;">${r.title}</div>
         <div class="ore-well" style="font-size:12.5px;color:#E2E8F0;">「${r.text}」</div>
@@ -207,29 +211,28 @@ function initPromptRecipes() {
 // OURANIX STUDIO 17-TOOL RAIL EXPLORER
 // =========================================================================
 const RAIL_TOOLS = [
-  { ico: '🖐️', name: '漫游浏览', cat: '视角控制', hot: 'Esc / 点击图标', desc: '关闭所有编辑浮窗，进入纯净无遮挡的 3D 赏景与自由旋转模式。', tip: '截屏或检查整体构图前先点此归位。' },
-  { ico: '🚶', name: '第一人称漫步', cat: '室内验收', hot: 'F 键 · WASD + 空格', desc: '1.62 格真实玩家眼高进屋漫步，含实体碰撞、0.5 格自动爬阶、门洞净空与楼梯碰头预警。', tip: '检查楼梯防碰头与门廊通透感最直观。' },
-  { ico: '🖌️', name: '3D 手修工坊', cat: '体素精雕', hot: '左键刷涂 · 右键吸色', desc: '球/盒/圆柱/涂装/植被笔刷、3D 平滑融化、条件遮罩、CIELAB 渐变刷、对称镜像、3D 调试棒（免敲命令切换方块状态）与曲线放样。', tip: '每笔手修都进 Ctrl+Z 撤销栈，且 AI 实时可见。' },
-  { ico: '🏛️', name: '参数化建筑', cat: '几何生成', hot: '面板实时调节', desc: '曲率屋顶、哥特拱顶与玫瑰窗花格、自动室内楼板/楼梯/暴露屋架，以及任意角度（22.5°/30°/45°）无破洞斜向构筑。', tip: '斜向旋转建筑自动封闭对角针孔。' },
-  { ico: '🎭', name: '展示实体微雕', cat: '严格按需', hot: '缩放/旋转/镜像', desc: '亚格精度管理 block_display / item_display / text_display，并一键导出隐形展示框/盔甲架 .mcfunction。', tip: '生存向建造默认不启用，授权特效后使用。' },
-  { ico: '🔀', name: '方案分支对比', cat: '方案迭代', hot: '拉杆左右分屏', desc: '对选区保存多个设计方案（A / B / C）无损切换，支持同视角分屏拉杆实时对比并一键采纳。', tip: '纠结两套配色或屋顶造型时直接存分支对比。' },
-  { ico: '🎲', name: '词块微扰滑块', cat: '随机控制', hot: '默认开 45% 均衡', desc: '控制无词池词块微扰与 4 维物理坐标骰子：提供总开关、0%–100% 连续滑块、4 档预设与「试抽一次」实时预览，即时联动 MCP。', tip: '严格字面复刻时直接点「关闭 0%」。' },
-  { ico: '🩺', name: '3D 缺陷体检', cat: '智能质检', hot: '一键红框定位+补封', desc: '一键调用 text_audit / audit_enclosure / audit_floating / audit_interior / audit_chinese，在 3D 视口以红/琥珀线框精确标绘漏洞，点击飞抵并支持「🔧 一键补封」。', tip: '导出 Litematica 前跑一次可瞬间清零漏风针孔与悬空碎块。' },
-  { ico: '📏', name: '3D 激光测距', cat: '精准量尺', hot: '点选 A / B 两点', desc: '显示 ΔX / ΔY / ΔZ 精确格数、奇偶中轴校验与坡度比。', tip: '查中式奇数开间与对称中轴很省事。' },
-  { ico: '📍', name: '3D 标点抠图', cat: '人机协同', hot: 'Alt + 点击表面', desc: '在方块表面插 3D 图钉并留修改备注，AI 调 ouranix_get_annotations 精准定点修改；也可两点框选抠图存库。', tip: '局部返修最稳最快的方式，避免文字描述错位。' },
-  { ico: '✂️', name: '实时 3D 剖切', cat: '室内透视', hot: 'X/Y/Z 滑块 · ±1 层', desc: '实时沿 X/Y/Z 切开屋顶墙体透视每层室内结构，并一键导出单文件离线逐层建造说明书 .html。', tip: '纯视觉剖切，绝不破坏真实方块。' },
-  { ico: '🗺️', name: '2D 草图/高度图', cat: '前期规划', hot: '画板 / 上传 PNG', desc: '手绘 2D 平面分区生成体量，或导入灰度 PNG 高度图一键编译 3D 地形。', tip: '复杂大地形先传高度图再细雕效率最高。' },
-  { ico: '🧶', name: '资源包热切换', cat: '材质预览', hot: '上传 .zip 秒切换', desc: '上传并热切换 16×/32×/64× HD 资源包，Ouranix Studio、GPU 渲染与 CIELAB 求解同步刷新；支持下载自绘资源包。', tip: '随时可一键切回纯原版 16×。' },
-  { ico: '🎨', name: '3D 地图画工坊', cat: '像素艺术', hot: '上传任意图片', desc: '将图片转为真 3D 阶梯或省料谷底压缩 MC 地图画，支持生存地毯预设。', tip: '适合大厅壁画或广场巨幅地画。' },
-  { ico: '📦', name: '3D 资产库', cat: '资产管理', hot: '选件 → 左键落地', desc: '管理 library/ 三级目录树 .litematic 资产（含 6 套种子），支持旋转、镜像与换肤粘贴。', tip: '精品树木与街景小品适合存库复用。' },
-  { ico: '🧩', name: '模组 .jar 管理', cat: '模组混搭', hot: '上传 .jar / 搜方块', desc: '导入 NeoForge / Fabric / Forge 模组 .jar，自动解析 3D 模型与动态贴图，支持与原版混搭。', tip: '让 AI 放模组块前先用 render_block_states 验外观。' },
-  { ico: '📥', name: '导入投影存档', cat: '二次改造', hot: '支持 4 种格式', desc: '拖入 .litematic / .schem / .schematic（1.12 扁平化）/ .nbt 导入当前世界平移旋转叠加。', tip: '可导入老作品让 AI 翻新或扩建。' },
-  { ico: '🧭', name: '卫星俯视地图', cat: '大世界导航', hot: '点击地图瞬移', desc: '俯瞰整张世界，点击任意位置瞬间飞跃到位。', tip: '大尺寸城池找街区与看整体路网必备。' }
+  { ico: 'orbit', name: '漫游浏览', cat: '视角控制', hot: 'Esc / 点击图标', desc: '关闭所有编辑浮窗，进入纯净无遮挡的 3D 赏景与自由旋转模式。', tip: '截屏或检查整体构图前先点此归位。' },
+  { ico: 'brush', name: '3D 手修工坊', cat: '体素精雕', hot: '左键刷涂 · 右键吸色', desc: '球/盒/圆柱/涂装/植被笔刷、3D 平滑融化、条件遮罩、CIELAB 渐变刷、对称镜像、3D 调试棒（免敲命令切换方块状态）与曲线放样。', tip: '每笔手修都进 Ctrl+Z 撤销栈，且 AI 实时可见。' },
+  { ico: 'arch', name: '参数化建筑', cat: '几何生成', hot: '面板实时调节', desc: '曲率屋顶、哥特拱顶与玫瑰窗花格、自动室内楼板/楼梯/暴露屋架，以及任意角度（22.5°/30°/45°）无破洞斜向构筑。', tip: '斜向旋转建筑自动封闭对角针孔。' },
+  { ico: 'display', name: '展示实体微雕', cat: '严格按需', hot: '缩放/旋转/镜像', desc: '亚格精度管理 block_display / item_display / text_display，并一键导出隐形展示框/盔甲架 .mcfunction。', tip: '生存向建造默认不启用，授权特效后使用。' },
+  { ico: 'variants', name: '方案分支对比', cat: '方案迭代', hot: '拉杆左右分屏', desc: '对选区保存多个设计方案（A / B / C）无损切换，支持同视角分屏拉杆实时对比并一键采纳。', tip: '纠结两套配色或屋顶造型时直接存分支对比。' },
+  { ico: 'perturb', name: '词块微扰滑块', cat: '随机控制', hot: '默认开 45% 均衡', desc: '控制无词池词块微扰与 4 维物理坐标骰子：提供总开关、0%–100% 连续滑块、4 档预设与「试抽一次」实时预览，即时联动 MCP。', tip: '严格字面复刻时直接点「关闭 0%」。' },
+  { ico: 'audit', name: '3D 缺陷体检', cat: '智能质检', hot: '一键红框定位+补封', desc: '一键调用 text_audit / audit_enclosure / audit_floating / audit_interior / audit_chinese，在 3D 视口以红/琥珀线框精确标绘漏洞，点击飞抵并支持「一键补封」。', tip: '导出 Litematica 前跑一次可瞬间清零漏风针孔与悬空碎块。' },
+  { ico: 'ruler', name: '3D 激光测距', cat: '精准量尺', hot: '点选 A / B 两点', desc: '显示 ΔX / ΔY / ΔZ 精确格数、奇偶中轴校验与坡度比。', tip: '查中式奇数开间与对称中轴很省事。' },
+  { ico: 'pin', name: '3D 标点抠图', cat: '人机协同', hot: 'Alt + 点击表面', desc: '在方块表面插 3D 图钉并留修改备注，AI 调 ouranix_get_annotations 精准定点修改；也可两点框选抠图存库。', tip: '局部返修最稳最快的方式，避免文字描述错位。' },
+  { ico: 'clip', name: '实时 3D 剖切', cat: '室内透视', hot: 'X/Y/Z 滑块 · ±1 层', desc: '实时沿 X/Y/Z 切开屋顶墙体透视每层室内结构，并一键导出单文件离线逐层建造说明书 .html。', tip: '纯视觉剖切，绝不破坏真实方块。' },
+  { ico: 'plan', name: '2D 草图/高度图', cat: '前期规划', hot: '画板 / 上传 PNG', desc: '手绘 2D 平面分区生成体量，或导入灰度 PNG 高度图一键编译 3D 地形。', tip: '复杂大地形先传高度图再细雕效率最高。' },
+  { ico: 'rp', name: '资源包热切换', cat: '材质预览', hot: '上传 .zip 秒切换', desc: '上传并热切换 16×/32×/64× HD 资源包，Ouranix Studio、GPU 渲染与 CIELAB 求解同步刷新；支持下载自绘资源包。', tip: '随时可一键切回纯原版 16×。' },
+  { ico: 'mapart', name: '3D 地图画工坊', cat: '像素艺术', hot: '上传任意图片', desc: '将图片转为真 3D 阶梯或省料谷底压缩 MC 地图画，支持生存地毯预设。', tip: '适合大厅壁画或广场巨幅地画。' },
+  { ico: 'library', name: '3D 资产库', cat: '资产管理', hot: '选件 → 左键落地', desc: '管理 library/ 三级目录树 .litematic 资产（含 6 套种子），支持旋转、镜像与换肤粘贴。', tip: '精品树木与街景小品适合存库复用。' },
+  { ico: 'mods', name: '模组 .jar 管理', cat: '模组混搭', hot: '上传 .jar / 搜方块', desc: '导入 NeoForge / Fabric / Forge 模组 .jar，自动解析 3D 模型与动态贴图，支持与原版混搭。', tip: '让 AI 放模组块前先用 render_block_states 验外观。' },
+  { ico: 'import', name: '导入投影存档', cat: '二次改造', hot: '支持 4 种格式', desc: '拖入 .litematic / .schem / .schematic（1.12 扁平化）/ .nbt 导入当前世界平移旋转叠加。', tip: '可导入老作品让 AI 翻新或扩建。' },
+  { ico: 'compass', name: '卫星俯视地图', cat: '大世界导航', hot: '点击地图瞬移', desc: '俯瞰整张世界，点击任意位置瞬间飞跃到位。', tip: '大尺寸城池找街区与看整体路网必备。' }
 ];
 function initRailExplorer() {
   document.getElementById('railGrid').innerHTML = RAIL_TOOLS.map((t, i) => `
     <button class="rail-tile ${i === 6 ? 'active' : ''}" data-click="selectRailTool" data-click-args="[${i},&quot;$this&quot;]">
-      <span class="ico">${t.ico}</span><span>${t.name}</span>
+      <span class="ico">${uiIcon(t.ico)}</span><span>${t.name}</span>
     </button>`).join('');
   selectRailTool(6);
 }
@@ -243,7 +246,7 @@ function selectRailTool(idx, btn) {
   document.getElementById('railDetail').innerHTML = `
     <div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding-bottom:10px;border-bottom:2px solid var(--ore-border);">
-        <div style="font-size:18px;font-weight:800;color:#FFFFFF;">${t.ico} ${t.name}</div>
+        <div style="font-size:18px;font-weight:800;color:#FFFFFF;">${uiIcon(t.ico)} ${t.name}</div>
         <span class="ore-tag ore-tag-purple">${t.cat}</span>
       </div>
       <div style="margin-bottom:10px;"><span class="ore-tag ore-tag-stone">操作：${t.hot}</span></div>
@@ -260,7 +263,7 @@ function selectRailTool(idx, btn) {
 // =========================================================================
 const PHYS_AXES = [
   {
-    key: 'relief_profile', icon: '🏔️', zh: '地势地貌', en: 'Terrain Relief',
+    key: 'relief_profile', icon: '', zh: '地势地貌', en: 'Terrain Relief',
     opts: [
       ['flat_ground', '平坦开阔地面（0~2格微差，无陡崖无瀑布）', 'flat open ground (0-2b relief, no cliffs/waterfalls)'],
       ['gentle_terraces', '缓坡微起伏阶地（3~8格温和坡度，无高崖跌瀑）', 'gentle rolling terraces (3-8b slope)'],
@@ -271,7 +274,7 @@ const PHYS_AXES = [
     ]
   },
   {
-    key: 'orientation_axis', icon: '🧭', zh: '主轴朝向', en: 'Orientation',
+    key: 'orientation_axis', icon: '', zh: '主轴朝向', en: 'Orientation',
     opts: [
       ['south', '主立面朝南（+Z，建筑主体偏北）', 'primary facade facing South (+Z)'],
       ['east', '主立面朝东（+X，建筑主体偏西）', 'primary facade facing East (+X)'],
@@ -282,7 +285,7 @@ const PHYS_AXES = [
     ]
   },
   {
-    key: 'massing_silhouette', icon: '📐', zh: '体量轮廓', en: 'Massing Silhouette',
+    key: 'massing_silhouette', icon: '', zh: '体量轮廓', en: 'Massing Silhouette',
     opts: [
       ['horizontal_courtyard', '低矮宽广围合院落（内向中庭，高宽比 < 0.5）', 'low wide enclosed courtyard (H/W < 0.5)'],
       ['vertical_tower', '纵深拔起的多层高耸主焦（垂直天际线，高宽比 > 1.1）', 'tall vertical multi-tier tower (H/W > 1.1)'],
@@ -293,7 +296,7 @@ const PHYS_AXES = [
     ]
   },
   {
-    key: 'season_light', icon: '🌤️', zh: '时节光影', en: 'Season & Light',
+    key: 'season_light', icon: '', zh: '时节光影', en: 'Season & Light',
     opts: [
       ['spring_morning', '春日清晨（柔和晨光、新绿与浅色早花）', 'spring morning (soft dawn light & greenery)'],
       ['summer_noon', '盛夏晴昼（高仰角明影、浓荫深绿高对比）', 'summer bright noon (crisp shadows, deep foliage)'],
@@ -448,8 +451,8 @@ function runSimRoll() {
         </div>`).join('')
     : '<div class="ore-well" style="font-size:12.5px;color:var(--ore-ink-muted);">原词已显式锁定全部 4 维坐标，零覆盖。</div>';
   const lockList = Array.from(locked), notes = [];
-  if (lockList.length) notes.push(`🔒 已锁定并自动跳过：${lockList.join(', ')}`);
-  if (lowStoryOnly && !locked.has('massing_silhouette')) notes.push('🏠 检测到低层数描述，已排除 vertical_tower');
+  if (lockList.length) notes.push(`已锁定并自动跳过：${lockList.join(', ')}`);
+  if (lowStoryOnly && !locked.has('massing_silhouette')) notes.push('检测到低层数描述，已排除 vertical_tower');
   document.getElementById('simLockedNote').innerText = notes.join(' ｜ ');
 }
 
@@ -505,9 +508,9 @@ const EXPORTS = [
   { fmt: '.schem / .schematic', cats: ['creative'], use: 'WorldEdit / FAWE / Axiom / Amulet 导入粘贴（.schematic 兼容 1.12.2）。', how: '导出菜单 / ouranix_export_schem / _schematic' },
   { fmt: '自动建造数据包 .zip', cats: ['creative','world'], use: '免装模组，放入存档 datapacks/ 执行原版命令自动搭建（完整支持展示实体）。', how: '导出菜单 / /api/export_datapack' },
   { fmt: '.mca Java 存档 / 原地补丁', cats: ['world','survival'], use: '直接放入 .minecraft/saves/ 开玩，或用 patch_world_dir + backup=true 无损补丁老存档。', how: '导出菜单 / ouranix_export_world' },
-  { fmt: '.ouranix 原生工程存档', cats: ['survival','creative','world'], use: '无损保存方块、群系、方块实体、展示实体、自定义头颅像素与撤销历史，随时续编。', how: '左上角 💾 保存 / ouranix_save_world' },
+  { fmt: '.ouranix 原生工程存档', cats: ['survival','creative','world'], use: '无损保存方块、群系、方块实体、展示实体、自定义头颅像素与撤销历史，随时续编。', how: '左上角 保存 / ouranix_save_world' },
   { fmt: '离线 3D 展示 .html & .glb', cats: ['showcase'], use: '双击离线 3D 旋转赏景，或导入 Blender / Unreal / Unity 二次渲染。', how: '导出菜单 / /api/export_html / /api/export_glb' },
-  { fmt: '4K 海报 / 60fps MP4 视频', cats: ['showcase'], use: 'GPU 电影光影海报、原版验色图、透明底立绘、环绕与建造生长延时视频。', how: '🎬 渲染工坊 / ouranix_capture_camera' }
+  { fmt: '4K 海报 / 60fps MP4 视频', cats: ['showcase'], use: 'GPU 电影光影海报、原版验色图、透明底立绘、环绕与建造生长延时视频。', how: '渲染工坊 / ouranix_capture_camera' }
 ];
 function filterExports(cat, btn) {
   if (btn) {
@@ -605,7 +608,7 @@ function renderToolsTable() {
 const FAQS = [
   ['启动提示 7860 或 7861 端口被占用怎么办？', '检查后台是否已有一个 Ouranix 窗口在运行；注意 <code>7860</code> 为 HTTP/Ouranix Studio/MCP 端口，<code>7861</code> 默认为 Pure-TCP Weak 端口。如需多开或避开冲突，请同时换掉两个端口：<code>ouranix serve --port 7870 --tcp-port 7871</code>，并将客户端地址相应改为 <code>:7870/mcp</code> 与 <code>:7871</code>。'],
   ['无独显笔记本或云服务器上 GPU 初始化报错/花屏怎么处理？', '启动时加 <code>--no-gpu</code>（<code>ouranix serve --port 7860 --no-gpu</code>），引擎自动切换多核纯 CPU Rayon 光线追踪，所有功能完整可用。'],
-  ['AI 在我没提雪景或朝向时自己加了变化，如何完全关闭？', '这是默认开启的 45% 词块微扰与正交物理坐标在工作。需要严格按原词执行时，在 Ouranix Studio 点左侧 <code>🎲</code> 切「关闭 0%」，或在对话中说明「严格按原词建造，关闭提示词微扰」（AI 会传 <code>perturb_prompt=false</code>）。'],
+  ['AI 在我没提雪景或朝向时自己加了变化，如何完全关闭？', '这是默认开启的 45% 词块微扰与正交物理坐标在工作。需要严格按原词执行时，在 Ouranix Studio 点左侧 <code></code> 切「关闭 0%」，或在对话中说明「严格按原词建造，关闭提示词微扰」（AI 会传 <code>perturb_prompt=false</code>）。'],
   ['导出的 .litematic 在 MC 1.20.1 提示找不到 iron_chain / pale_oak？', '未指定版本默认用 MC <code>1.21.11</code>。开工前在 Ouranix Studio 顶部栏或提示词开头写明「使用 MC 1.20.1」，引擎会自动替换为兼容方块并输出 Litematica v6 投影。'],
   ['不小心关掉窗口或断电，刚建好的建筑会丢吗？', '不会。引擎每 30 秒对空闲 ≥15 秒的已修改世界自动执行原子落盘备份（保留 <code>.bak</code>），重启后在左上角「并行施工工作流」抽屉直接加载即可恢复。'],
   ['导入模组 .jar 后出现紫黑缺失贴图块怎么办？', '确认 <code>.jar</code> 已放入 <code>mods/</code> 目录并重启或调 <code>ouranix_import_mod</code> 重扫；让 AI 放模组块前先用 <code>ouranix_capture_camera(preset="render_block_states", states=[...])</code> 预检外观，避开技术方块。'],

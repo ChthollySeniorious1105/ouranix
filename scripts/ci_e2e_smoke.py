@@ -187,7 +187,7 @@ def main() -> int:
             assert audit_p.is_file() and audit_p.stat().st_size > 0, "Expected non-empty audit.jsonl"
 
             print(
-                f"[CI E2E PASS] Live binary verified (strict CSP, 4 JS modules, MCP 49/13, "
+                f"[CI E2E PASS] Live binary verified (strict CSP, 4 JS modules, MCP 49/14, "
                 f"README quickstart assert_craft_pass + litematic export, audit.jsonl={audit_p.stat().st_size}B)"
             )
             return 0

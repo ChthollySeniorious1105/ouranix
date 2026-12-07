@@ -27,7 +27,7 @@
 
 | 运行模式 | 接入端点 | 适用模型 | 核心特点 |
 | :--- | :--- | :--- | :--- |
-| **完整模式（Full）** | `http://127.0.0.1:7860/mcp`<br>（或 `?profile=full`） | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **49 个原生 MCP 工具**，涵盖宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、词块微扰与 357 微结构库 |
+| **完整模式（Full）** | `http://127.0.0.1:7860/mcp`<br>（或 `?profile=full`） | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **49 个原生 MCP 工具**，涵盖宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、词块微扰与 375 微结构库 |
 | **弱模型纯 TCP 模式（Pure-TCP Weak · 推荐）** | `tcp://127.0.0.1:7861`<br>（`ouranix_tcp.py` / `ouranix tcp`） | 轻量/快速/弱推理模型（DeepSeek / Qwen-Flash / GLM / Flash-Lite 等，有 Python 或 Shell 环境） | **零 MCP 协议开销**的原生 NDJSON 长连接；内置 `palette_harmony`、`sculpt_stream`、`soften_edges`、`hall_box` 灰空间、`pipe` 批量管道、`measure_parts`、`txn_mark/revert`、`auto_repair` 与强校验 `assert_craft_pass`；实时同步 Ouranix Studio 视口 |
 | **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **14 个高密度核心工具**（含 `ouranix_build_rotated`，Schema 体积仅 ~10.5 KB，缩减 ~88%），自动注入高细度中性几何默认值与 6 阶段进度教练、`audit_craft` 导出门禁 |
 
@@ -56,7 +56,7 @@ Ouranix 采用静态 CRT 编译、绿色便携打包，无需安装任何运行�
 ### 2.3 运行目录说明
 | 目录 / 文件 | 用途说明 |
 | :--- | :--- |
-| `assets/` | 原版方块贴图图集（`atlas.png`）、7 维 246 精标视觉词典（`block_affordances.json`）、357 套结构原子库（`builtin_details_pack.json`） |
+| `assets/` | 图集色彩元数据（`atlas_meta.json`）、7 维 246 视觉词典（`block_affordances.json`）与 375 套结构原子库（内置 87 + `builtin_details_pack.json` 288）；原版贴图从本机 `client_jars/` 提取，未提供时使用程序化图集兜底 |
 | `configs/` | 各主流 AI 客户端 MCP 配置模板 |
 | `library/` | 持久化 3D 资产库（`.litematic` + 缩略图 + 接口元数据，出厂含 6 套模块化种子资产） |
 | `mods/` | 放入任意 NeoForge / Fabric / Quilt / Forge 模组 `.jar`，重启或调 `ouranix_import_mod` 自动解析 3D 模型与贴图 |
@@ -232,7 +232,7 @@ url = "http://127.0.0.1:7860/mcp"
 | **世界管理 (8)** | `ouranix_list_worlds`, `ouranix_world_info`, `ouranix_new_world`, `ouranix_save_world`, `ouranix_load_world`, `ouranix_delete_world`, `ouranix_set_mc_version`, `ouranix_import_world` | 多工作流管理、跨版本方块兼容转换、导入外部 `.mca/.litematic/.schem/.nbt` |
 | **地形植被 (6)** | `ouranix_sculpt_terrain`, `ouranix_erode_terrain`, `ouranix_terrain_brush`, `ouranix_sky_island`, `ouranix_scatter_forest`, `ouranix_set_biome` | GPU 地形/水力侵蚀、局部笔刷、浮空岛、真骨架生态造林与 4×4 生物群系 |
 | **建筑精雕 (10)** | `ouranix_build_structure`, `ouranix_build_blueprint`, `ouranix_sculpt_curve`, `ouranix_build_rotated`, `ouranix_eval_sculpt`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_replace_blocks`, `ouranix_set_block_entity`, `ouranix_build_mapart` | 全系参数化建筑/园林/中式/大建筑/内装编译器、3D 曲线放样、任意角度斜转、Rhai 400 万块与 2×/4× 子体素脚本、CIELAB 渐变风化、告示牌/旗帜/书架 NBT、3D 地图画 |
-| **微扰与资产库 (1)** | `ouranix_template` | `perturb_prompt` 词块微扰、`study_cluster` L2 共性学习、`study_library_cluster` L3 资产库学习、`seed_starter_library` 6 套种子、357 套微结构检索/预览/放置与复制粘贴 |
+| **微扰与资产库 (1)** | `ouranix_template` | `perturb_prompt` 词块微扰、`study_cluster` L2 共性学习、`study_library_cluster` L3 资产库学习、`seed_starter_library` 6 套种子、375 套微结构检索/预览/放置与复制粘贴 |
 | **审计勘测 (7)** | `ouranix_resolve_world`, `ouranix_query_surface`, `ouranix_survey_map`, `ouranix_inspect_region`, `ouranix_get_annotations`, `ouranix_resolve_annotation`, `ouranix_apply_voxel_bin` | 气密补封与连接态修复、表面探测、L0.5 坡度约束与 Lynch 五要素地图、8 种只读体检、读取/核销 Ouranix Studio 3D 标点、Python OVOX 高速写入 |
 | **渲染视口 (2)** | `ouranix_capture_camera`, `ouranix_focus_viewport` | GPU 离线拍照与拍片（`vanilla`/`cinematic`/`multiscale`/`turnaround`/`render_block_states`/异步 60fps MP4）及实时联动视口镜头 |
 | **协作撤销 (5)** | `ouranix_claim_region`, `ouranix_release_region`, `ouranix_list_regions`, `ouranix_undo`, `ouranix_redo` | 多 Agent 并行施工区域锁、全状态原子撤销/重做 |
@@ -328,15 +328,14 @@ Weak 模式（含 `assert_craft_pass()` 与 `export(check=True)`）强制执行�
 浏览器打开 `http://127.0.0.1:7860/` 即可进入 Ouranix Studio（原生渲染 Mojang 3D 烘焙模型：精准还原砂轮、梯子、甘蔗、竹子等复杂非整块造型；若 `client_jars/` 尚未放入正版客户端 `.jar`，会自动弹出引导框并支持一键上传或重新扫描）。
 
 ### 7.1 顶部栏与基础快捷键
-- **基础漫游**：左键拖拽旋转视角 · 右键拖拽平移 · 滚轮缩放 · `Ctrl+Z` / `Ctrl+Y` 全状态撤销/重做。
-- **第一人称漫步**：按 **`F`** 键以 `1.62m` 真实玩家眼高进屋漫步（`WASD` 移动、`空格` 跳跃，自带实体碰撞、0.5 格自动爬阶、门洞净空与楼梯碰头检查），按 `Esc` 退出。
-- **顶栏控件**：左上角「并行施工工作流」抽屉（新建/切换/加载/删除世界与版本切换 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`）；中部时间滑块与「原版 / 光影」实时着色切换；右侧「📖 手册」「🎬 渲染工坊」「💾 保存」「⬇ 导出」。
+- **基础漫游**：左键拖拽原地旋转视角 · 右键/中键拖拽平移 · 滚轮前后推进 · `WASD` + `Q/E` + `Shift` 自由飞行 · `Ctrl+Z` / `Ctrl+Y` 全状态撤销/重做。
+- **顶栏控件**：左上角「并行施工工作流」抽屉（新建/切换/加载/删除世界与版本切换 `1.20.1 / 1.21.1 / 1.21.11 / 26.3`）；中部时间滑块与「原版 / 光影」实时着色切换；右侧「手册」「渲染工坊」「保存」「导出」。
+- **底栏兜底贴图提醒**：未检测到原版客户端 `.jar` 时在视口底部提示，点击「收起」可折叠为右下角小徽章避免遮挡面板，导入 `.jar` 后自动隐藏。
 
 ### 7.2 左侧工具栏全导览
 | 工具 | 核心功能 |
 | :--- | :--- |
-| 🖐️ 漫游浏览 | 关闭所有浮窗，纯净赏景 |
-| 🚶 第一人称漫步 | `1.62m` 实景穿行，验收室内动线与视野 |
+| 漫游浏览 | 关闭所有浮窗，纯净赏景 |
 | 🖌️ 3D 手修工坊 | 球/盒/柱/涂装/植被笔刷、3D 平滑融化、条件遮罩、CIELAB 渐变刷、对称镜像、3D 调试棒与曲线放样；所有手修实时对 AI 可见且进入撤销栈 |
 | 🏛️ 参数化建筑 | 曲率屋顶、拱顶、自动室内楼板/楼梯/屋架及任意角度（22.5°/30°/45°）无破洞斜转 |
 | 🎭 展示实体微雕 | 【严格按需】管理 `block/item/text_display` 及导出 `.mcfunction` |

@@ -535,12 +535,14 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                             continue;
                         }
                         let vis = world.palette.vis(id);
-                        if vis.shape == BlockShape::FullCube && vis.baked_model.is_none() {
+                        let is_pass2_geom = vis.shape != BlockShape::FullCube || vis.baked_model.is_some();
+                        if !is_pass2_geom && !vis.is_waterlogged {
                             continue;
                         }
                         let lxi = lx as i32;
                         let lzi = lz as i32;
-                        let dst = if vis.transparent { &mut trans } else { &mut opaque };
+                        let wx = bx + lxi;
+                        let wz = bz + lzi;
 
                         let occ_yp = is_occluder(get_local(lxi, wy + 1, lzi));
                         let occ_yn = is_occluder(get_local(lxi, wy - 1, lzi));
@@ -550,7 +552,9 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                         let occ_zn = is_occluder(get_local(lxi, wy, lzi - 1));
                         let occ6 = [occ_yp, occ_yn, occ_xp, occ_xn, occ_zp, occ_zn];
 
-                        if let Some(ref baked) = vis.baked_model {
+                        if is_pass2_geom {
+                            let dst = if vis.transparent { &mut trans } else { &mut opaque };
+                            if let Some(ref baked) = vis.baked_model {
                             let tk = block_tint_kind(&vis.base_name, 1);
                             let biome_tint_id = biome_tint_code(
                                 world.biome_name(col.get_biome_local(lx, lz)),
@@ -635,10 +639,73 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                     push_mv(3);
                                 }
                             }
-                            continue;
-                        }
-
-                        if let BlockShape::Fluid { is_lava, .. } = vis.shape {
+                            // MC 1.21.9+ / 26.x `*_shelf`: render miniature 3D items sitting inside occupied cubby slots 0..=2!
+                            if vis.base_name.ends_with("_shelf")
+                                && let Some(be) = world.block_entities.get(&(wx, wy, wz))
+                                && !be.items.is_empty()
+                            {
+                                let facing_code: u8 = if vis.full_spec.contains("facing=east") {
+                                    1
+                                } else if vis.full_spec.contains("facing=north") {
+                                    2
+                                } else if vis.full_spec.contains("facing=west") {
+                                    3
+                                } else {
+                                    0 // south (+Z)
+                                };
+                                let (iy0, iy1) = if be.align_items_to_bottom {
+                                    (2.2f32 / 16.0, 9.4f32 / 16.0)
+                                } else {
+                                    (4.4f32 / 16.0, 11.6f32 / 16.0)
+                                };
+                                for item in &be.items {
+                                    if item.slot > 2 || item.id.trim().is_empty() {
+                                        continue;
+                                    }
+                                    let (cx0, cx1) = match item.slot {
+                                        0 => (1.8f32 / 16.0, 4.9f32 / 16.0),
+                                        1 => (6.4f32 / 16.0, 9.6f32 / 16.0),
+                                        _ => (11.1f32 / 16.0, 14.2f32 / 16.0),
+                                    };
+                                    let (cz0, cz1) = (2.1f32 / 16.0, 4.6f32 / 16.0);
+                                    let (x0, x1, z0, z1) = match facing_code {
+                                        1 => (cz0, cz1, 1.0 - cx1, 1.0 - cx0), // east (+X)
+                                        2 => (1.0 - cx1, 1.0 - cx0, 1.0 - cz1, 1.0 - cz0), // north (-Z)
+                                        3 => (1.0 - cz1, 1.0 - cz0, cx0, cx1), // west (-X)
+                                        _ => (cx0, cx1, cz0, cz1), // south (+Z)
+                                    };
+                                    let (item_tile, item_emissive) = world.palette.resolve_item_visual(&item.id);
+                                    type ShelfItemFace = (u8, f32, [[f32; 3]; 4], [[f32; 2]; 4]);
+                                    let item_faces: [ShelfItemFace; 6] = [
+                                        (0, 1.00, [[x0, iy1, z1], [x1, iy1, z1], [x1, iy1, z0], [x0, iy1, z0]], [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]),
+                                        (1, 0.62, [[x0, iy0, z0], [x1, iy0, z0], [x1, iy0, z1], [x0, iy0, z1]], [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
+                                        (2, 0.88, [[x1, iy0, z1], [x1, iy0, z0], [x1, iy1, z0], [x1, iy1, z1]], [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]),
+                                        (3, 0.82, [[x0, iy0, z0], [x0, iy0, z1], [x0, iy1, z1], [x0, iy1, z0]], [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]),
+                                        (4, 0.92, [[x0, iy0, z1], [x1, iy0, z1], [x1, iy1, z1], [x0, iy1, z1]], [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]),
+                                        (5, 0.78, [[x1, iy0, z0], [x0, iy0, z0], [x0, iy1, z0], [x1, iy1, z0]], [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]),
+                                    ];
+                                    for (nrm_id, shade, corners, uvs) in item_faces {
+                                        let meta = pack_meta(if item_emissive { 1.22 } else { shade }, nrm_id, false, item_emissive);
+                                        let mut push_iv = |ci: usize| {
+                                            let c = corners[ci];
+                                            let uv = uvs[ci];
+                                            let xq = ((lx as f32 + c[0] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                            let yq = ((y_blk_off + c[1]) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                            let zq = ((lz as f32 + c[2] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                            let uq = (uv[0] * 16.0).round() as u16;
+                                            let vq = (uv[1] * 16.0).round() as u16;
+                                            push_vert16(dst, [xq, yq, zq], [uq, vq], item_tile, meta, 1u16);
+                                        };
+                                        push_iv(0);
+                                        push_iv(1);
+                                        push_iv(2);
+                                        push_iv(0);
+                                        push_iv(2);
+                                        push_iv(3);
+                                    }
+                                }
+                            }
+                        } else if let BlockShape::Fluid { is_lava, .. } = vis.shape {
                             let sample_nb = |dx: i32, dy: i32, dz: i32| -> (bool, bool, u8) {
                                 let nid = get_local(lxi + dx, wy + dy, lzi + dz);
                                 if nid == 0 {
@@ -647,6 +714,7 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                 let nv = world.palette.vis(nid);
                                 match nv.shape {
                                     BlockShape::Fluid { level: nl, is_lava: nlava } if nlava == is_lava => (true, false, nl),
+                                    _ if !is_lava && nv.is_waterlogged => (true, false, 0),
                                     _ => (false, nv.is_full_cube, 0),
                                 }
                             };
@@ -746,12 +814,9 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                     push_fv(sc[i], su[i], vis.side_tile, shade, nrm_id);
                                 }
                             }
-                            continue;
-                        }
-
-                        // Authentic Mojang ±45° crossed diagonal 2D planes for flowers, grass, ferns, bushes, saplings, crops!
-                        // Uses full [0..1, 0..1] UV (never cropped thick boxes), double-sided for 360° visibility, crisp alpha-cutout!
-                        if vis.shape == BlockShape::CrossPlant {
+                        } else if vis.shape == BlockShape::CrossPlant {
+                            // Authentic Mojang ±45° crossed diagonal 2D planes for flowers, grass, ferns, bushes, saplings, crops!
+                            // Uses full [0..1, 0..1] UV (never cropped thick boxes), double-sided for 360° visibility, crisp alpha-cutout!
                             let tile = vis.side_tile;
                             let tk = block_tint_kind(&vis.base_name, 1);
                             let tint_id = if tk != 0 {
@@ -785,16 +850,13 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                                     push_cv(p[ci], uvs[ci]);
                                 }
                             }
-                            continue;
-                        }
-
-                        // Flat cutout ground flora (pink_petals, wildflowers, lily_pad, leaf_litter): crisp full-UV horizontal plane!
-                        if vis.shape == BlockShape::Carpet
+                        } else if vis.shape == BlockShape::Carpet
                             && matches!(
                                 vis.base_name.as_str(),
                                 "pink_petals" | "wildflowers" | "lily_pad" | "leaf_litter"
                             )
                         {
+                            // Flat cutout ground flora (pink_petals, wildflowers, lily_pad, leaf_litter): crisp full-UV horizontal plane!
                             let tile = vis.top_tile;
                             let tk = block_tint_kind(&vis.base_name, 0);
                             let tint_id = if tk != 0 {
@@ -827,68 +889,130 @@ pub fn mesh_chunk_binary(world: &World, cx: i32, cz: i32) -> Vec<u8> {
                             for &ci in &[0usize, 2, 1, 0, 3, 2] {
                                 push_gv(corners[ci], uvs[ci], meta_bot);
                             }
-                            continue;
+                        } else {
+                            let (cxn, cxp, czn, czp) = match vis.shape {
+                                BlockShape::WallPost | BlockShape::FencePost | BlockShape::PaneThin => (
+                                    shape_connects(vis.shape, world.palette.vis(get_local(lxi - 1, wy, lzi))),
+                                    shape_connects(vis.shape, world.palette.vis(get_local(lxi + 1, wy, lzi))),
+                                    shape_connects(vis.shape, world.palette.vis(get_local(lxi, wy, lzi - 1))),
+                                    shape_connects(vis.shape, world.palette.vis(get_local(lxi, wy, lzi + 1))),
+                                ),
+                                _ => (false, false, false, false),
+                            };
+                            let wall_tall = matches!(vis.shape, BlockShape::WallPost) && {
+                                let av = world.palette.vis(get_local(lxi, wy + 1, lzi));
+                                av.is_full_cube || matches!(av.shape, BlockShape::WallPost)
+                            };
+                            let (sub_boxes, n_boxes) = build_sub_boxes_ex(vis.shape, cxn, cxp, czn, czp, wall_tall);
+
+                            for b in &sub_boxes[..n_boxes] {
+                                let [x0, y0, z0, x1, y1, z1] = *b;
+                                type MeshSubFace = (bool, u8, u8, f32, [[f32; 3]; 4], [[f32; 2]; 4]);
+                                let sub_faces: [MeshSubFace; 6] = [
+                                    (y1 >= 0.999 && occ_yp, 0, 0, 1.00, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]),
+                                    (y0 <= 0.001 && occ_yn, 1, 2, 0.58, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]),
+                                    (x1 >= 0.999 && occ_xp, 2, 1, 0.86, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [[1.0 - z1, 1.0 - y0], [1.0 - z0, 1.0 - y0], [1.0 - z0, 1.0 - y1], [1.0 - z1, 1.0 - y1]]),
+                                    (x0 <= 0.001 && occ_xn, 3, 1, 0.80, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [[z0, 1.0 - y0], [z1, 1.0 - y0], [z1, 1.0 - y1], [z0, 1.0 - y1]]),
+                                    (z1 >= 0.999 && occ_zp, 4, 1, 0.90, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [[x0, 1.0 - y0], [x1, 1.0 - y0], [x1, 1.0 - y1], [x0, 1.0 - y1]]),
+                                    (z0 <= 0.001 && occ_zn, 5, 1, 0.74, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [[1.0 - x1, 1.0 - y0], [1.0 - x0, 1.0 - y0], [1.0 - x0, 1.0 - y1], [1.0 - x1, 1.0 - y1]]),
+                                ];
+                                for (culled, nrm_id, face_slot, face_shade, corners, luvs) in sub_faces {
+                                    if culled {
+                                        continue;
+                                    }
+                                    let tile = match face_slot {
+                                        0 => vis.top_tile,
+                                        2 => vis.bottom_tile,
+                                        _ => vis.side_tile,
+                                    };
+                                    let meta = pack_meta(if vis.emissive { 1.18 } else { face_shade }, nrm_id, vis.is_water, vis.emissive);
+                                    let tk = block_tint_kind(&vis.base_name, face_slot);
+                                    let tint_id = if tk != 0 {
+                                        biome_tint_code(world.biome_name(col.get_biome_local(lx, lz)), tk)
+                                    } else {
+                                        0
+                                    };
+                                    let v_flag = 1u16 | (((tint_id & 7) as u16) << 1);
+                                    let mut push_sv = |ci: usize| {
+                                        let c = corners[ci];
+                                        let luv = luvs[ci];
+                                        let xq = ((lx as f32 + c[0] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                        let yq = ((y_blk_off + c[1]) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                        let zq = ((lz as f32 + c[2] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                        let uq = (luv[0].clamp(0.0, 1.0) * 16.0).round() as u16;
+                                        let vq = (luv[1].clamp(0.0, 1.0) * 16.0).round() as u16;
+                                        push_vert16(dst, [xq, yq, zq], [uq, vq], tile, meta, v_flag);
+                                    };
+                                    push_sv(0);
+                                    push_sv(1);
+                                    push_sv(2);
+                                    push_sv(0);
+                                    push_sv(2);
+                                    push_sv(3);
+                                }
+                            }
+                        }
                         }
 
-                        let (cxn, cxp, czn, czp) = match vis.shape {
-                            BlockShape::WallPost | BlockShape::FencePost | BlockShape::PaneThin => (
-                                shape_connects(vis.shape, world.palette.vis(get_local(lxi - 1, wy, lzi))),
-                                shape_connects(vis.shape, world.palette.vis(get_local(lxi + 1, wy, lzi))),
-                                shape_connects(vis.shape, world.palette.vis(get_local(lxi, wy, lzi - 1))),
-                                shape_connects(vis.shape, world.palette.vis(get_local(lxi, wy, lzi + 1))),
-                            ),
-                            _ => (false, false, false, false),
-                        };
-                        let wall_tall = matches!(vis.shape, BlockShape::WallPost) && {
-                            let av = world.palette.vis(get_local(lxi, wy + 1, lzi));
-                            av.is_full_cube || matches!(av.shape, BlockShape::WallPost)
-                        };
-                        let (sub_boxes, n_boxes) = build_sub_boxes_ex(vis.shape, cxn, cxp, czn, czp, wall_tall);
-
-                        for b in &sub_boxes[..n_boxes] {
-                            let [x0, y0, z0, x1, y1, z1] = *b;
-                            type MeshSubFace = (bool, u8, u8, f32, [[f32; 3]; 4], [[f32; 2]; 4]);
-                            let sub_faces: [MeshSubFace; 6] = [
-                                (y1 >= 0.999 && occ_yp, 0, 0, 1.00, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]),
-                                (y0 <= 0.001 && occ_yn, 1, 2, 0.58, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]),
-                                (x1 >= 0.999 && occ_xp, 2, 1, 0.86, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [[1.0 - z1, 1.0 - y0], [1.0 - z0, 1.0 - y0], [1.0 - z0, 1.0 - y1], [1.0 - z1, 1.0 - y1]]),
-                                (x0 <= 0.001 && occ_xn, 3, 1, 0.80, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [[z0, 1.0 - y0], [z1, 1.0 - y0], [z1, 1.0 - y1], [z0, 1.0 - y1]]),
-                                (z1 >= 0.999 && occ_zp, 4, 1, 0.90, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [[x0, 1.0 - y0], [x1, 1.0 - y0], [x1, 1.0 - y1], [x0, 1.0 - y1]]),
-                                (z0 <= 0.001 && occ_zn, 5, 1, 0.74, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [[1.0 - x1, 1.0 - y0], [1.0 - x0, 1.0 - y0], [1.0 - x0, 1.0 - y1], [1.0 - x1, 1.0 - y1]]),
+                        // Pillar 2: translucent static water overlay for ANY `waterlogged=true` block
+                        // (stairs, slabs, grates, trapdoors, fences, walls, shelves, lanterns, campfires, etc.)
+                        if vis.is_waterlogged {
+                            let is_water_nb = |dx: i32, dy: i32, dz: i32| -> bool {
+                                let nid = get_local(lxi + dx, wy + dy, lzi + dz);
+                                if nid == 0 {
+                                    return false;
+                                }
+                                let nv = world.palette.vis(nid);
+                                nv.is_water || nv.is_waterlogged
+                            };
+                            let w_up = is_water_nb(0, 1, 0);
+                            let w_dn = is_water_nb(0, -1, 0);
+                            let w_xp = is_water_nb(1, 0, 0);
+                            let w_xn = is_water_nb(-1, 0, 0);
+                            let w_zp = is_water_nb(0, 0, 1);
+                            let w_zn = is_water_nb(0, 0, -1);
+                            let wh: f32 = if w_up { 1.0 } else { 8.0 / 9.0 };
+                            let w_tile = world.palette.water_tile();
+                            let mut push_wv = |c: [f32; 3], luv: [f32; 2], shade: f32, nrm_id: u8| {
+                                let xq = ((lx as f32 + c[0] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                let yq = ((y_blk_off + c[1]) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                let zq = ((lz as f32 + c[2] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
+                                let uq = (luv[0].clamp(0.0, 1.0) * 16.0).round() as u16;
+                                let vq = (luv[1].clamp(0.0, 1.0) * 16.0).round() as u16;
+                                let meta = pack_meta(shade, nrm_id, true, false);
+                                push_vert16(&mut trans, [xq, yq, zq], [uq, vq], w_tile, meta, 1u16);
+                            };
+                            if !w_up {
+                                let tc = [[0.0, wh, 1.0], [1.0, wh, 1.0], [1.0, wh, 0.0], [0.0, wh, 0.0]];
+                                let tu = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
+                                for &i in &[0, 1, 2, 0, 2, 3] {
+                                    push_wv(tc[i], tu[i], 1.00, 0);
+                                }
+                                for &i in &[0, 2, 1, 0, 3, 2] {
+                                    push_wv(tc[i], tu[i], 0.85, 1);
+                                }
+                            }
+                            if !w_dn && !occ_yn {
+                                let bc = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0], [0.0, 0.0, 1.0]];
+                                let bu = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+                                for &i in &[0, 1, 2, 0, 2, 3] {
+                                    push_wv(bc[i], bu[i], 0.58, 1);
+                                }
+                            }
+                            type WaterSideDef = (bool, u8, f32, [[f32; 3]; 4], [[f32; 2]; 4]);
+                            let w_sides: [WaterSideDef; 4] = [
+                                (w_xp || occ_xp, 2, 0.86, [[1.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, wh, 0.0], [1.0, wh, 1.0]], [[0.0, 1.0], [1.0, 1.0], [1.0, 1.0 - wh], [0.0, 1.0 - wh]]),
+                                (w_xn || occ_xn, 3, 0.80, [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, wh, 1.0], [0.0, wh, 0.0]], [[0.0, 1.0], [1.0, 1.0], [1.0, 1.0 - wh], [0.0, 1.0 - wh]]),
+                                (w_zp || occ_zp, 4, 0.90, [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, wh, 1.0], [0.0, wh, 1.0]], [[0.0, 1.0], [1.0, 1.0], [1.0, 1.0 - wh], [0.0, 1.0 - wh]]),
+                                (w_zn || occ_zn, 5, 0.74, [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, wh, 0.0], [1.0, wh, 0.0]], [[0.0, 1.0], [1.0, 1.0], [1.0, 1.0 - wh], [0.0, 1.0 - wh]]),
                             ];
-                            for (culled, nrm_id, face_slot, face_shade, corners, luvs) in sub_faces {
+                            for (culled, nrm_id, shade, sc, su) in w_sides {
                                 if culled {
                                     continue;
                                 }
-                                let tile = match face_slot {
-                                    0 => vis.top_tile,
-                                    2 => vis.bottom_tile,
-                                    _ => vis.side_tile,
-                                };
-                                let meta = pack_meta(if vis.emissive { 1.18 } else { face_shade }, nrm_id, vis.is_water, vis.emissive);
-                                let tk = block_tint_kind(&vis.base_name, face_slot);
-                                let tint_id = if tk != 0 {
-                                    biome_tint_code(world.biome_name(col.get_biome_local(lx, lz)), tk)
-                                } else {
-                                    0
-                                };
-                                let v_flag = 1u16 | (((tint_id & 7) as u16) << 1);
-                                let mut push_sv = |ci: usize| {
-                                    let c = corners[ci];
-                                    let luv = luvs[ci];
-                                    let xq = ((lx as f32 + c[0] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
-                                    let yq = ((y_blk_off + c[1]) * 32.0).round().clamp(0.0, 65535.0) as u16;
-                                    let zq = ((lz as f32 + c[2] + OCH2_PAD as f32) * 32.0).round().clamp(0.0, 65535.0) as u16;
-                                    let uq = (luv[0].clamp(0.0, 1.0) * 16.0).round() as u16;
-                                    let vq = (luv[1].clamp(0.0, 1.0) * 16.0).round() as u16;
-                                    push_vert16(dst, [xq, yq, zq], [uq, vq], tile, meta, v_flag);
-                                };
-                                push_sv(0);
-                                push_sv(1);
-                                push_sv(2);
-                                push_sv(0);
-                                push_sv(2);
-                                push_sv(3);
+                                for &i in &[0, 1, 2, 0, 2, 3] {
+                                    push_wv(sc[i], su[i], shade, nrm_id);
+                                }
                             }
                         }
                     }

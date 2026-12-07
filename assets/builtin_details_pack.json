@@ -55859,5 +55859,2237 @@
       "ornament"
     ],
     "gestalt_strategy": "closure"
+  },
+  {
+    "id": "shelf_recessed_wall_trim",
+    "name_zh": "内凹三格木架护墙板",
+    "name_en": "Recessed 3-Slot Shelf Wall Paneling",
+    "tree_path": "interior/study_library",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "universal",
+      "medieval",
+      "nordic",
+      "japanese",
+      "modern"
+    ],
+    "description_zh": "3x3x1 现代 1.21.9+ 内凹木架壁板：云杉与橡木 5/16 薄型三格架交错组合，自带立体阴角槽与活板门冠线。",
+    "size": [
+      3,
+      3,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "wood:spruce -> dark_oak",
+      "wood:oak -> birch"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_shelf[facing=south]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "oak_shelf[facing=south]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_shelf[facing=south]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "oak_shelf[facing=south]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_shelf[facing=south]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "oak_shelf[facing=south]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_trapdoor[facing=south,half=bottom,open=false]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_trapdoor[facing=south,half=bottom,open=false]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_trapdoor[facing=south,half=bottom,open=false]"
+      }
+    ],
+    "rc": 0.9,
+    "support_need": "back",
+    "joints": {
+      "back": "wall_backing"
+    },
+    "semantic_tags": [
+      "ornament",
+      "storage"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "shelf_apothecary_cabinet",
+    "name_zh": "炼金药柜木架组",
+    "name_en": "Shelf Apothecary Cabinet",
+    "tree_path": "interior/tavern_alchemy",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "fantasy",
+      "steampunk",
+      "chinese"
+    ],
+    "description_zh": "3x3x2 炼金药柜：木桶底座 + 内凹深色橡木/云杉木架 + 酿造台与花盆，轻盈不臃肿。",
+    "size": [
+      3,
+      3,
+      2
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "wood:dark_oak -> spruce",
+      "wood:spruce -> oak"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "barrel[facing=up]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "barrel[facing=up]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "dark_oak_shelf[facing=south]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "brewing_stand"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "dark_oak_shelf[facing=south]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "flower_pot"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "candle[candles=2,lit=true]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_shelf[facing=south]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_shelf[facing=south]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_shelf[facing=south]"
+      }
+    ],
+    "rc": 0.91,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor",
+      "back": "wall_backing"
+    },
+    "semantic_tags": [
+      "storage",
+      "interior"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "shelf_bakery_display_counter",
+    "name_zh": "烘焙店木架橱窗柜台",
+    "name_en": "Shelf Bakery Display Counter",
+    "tree_path": "interior/shop_display",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "modern",
+      "mediterranean",
+      "japanese"
+    ],
+    "description_zh": "4x3x2 商铺展示柜：桦木/橡木三格陈列架 + 玻璃防尘屏 + 暖光灯笼，可直接塞入 3 槽展示物品。",
+    "size": [
+      4,
+      3,
+      2
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "wood:birch -> pale_oak",
+      "wood:oak -> spruce"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "stripped_oak_log"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "oak_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "oak_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "stripped_oak_log"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_trapdoor[facing=south,half=bottom,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "birch_shelf[facing=south]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "birch_shelf[facing=south]"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_trapdoor[facing=south,half=bottom,open=true]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "oak_shelf[facing=south]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "glass_pane"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "glass_pane"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "oak_shelf[facing=south]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "oak_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "oak_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "oak_slab[type=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 0,
+        "block": "lantern"
+      }
+    ],
+    "rc": 0.9,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor"
+    },
+    "semantic_tags": [
+      "shop",
+      "storage"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "shelf_pale_oak_molding_pilaster",
+    "name_zh": "苍白橡木浮雕窗套",
+    "name_en": "Pale Oak Shelf Window Molding",
+    "tree_path": "facade_arch/shutter_frame",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "baroque",
+      "neoclassical",
+      "fantasy",
+      "modern"
+    ],
+    "description_zh": "3x4x2 苍白橡木外墙浮雕窗框：利用 5/16 内凹 pale_oak_shelf 构成轻巧线脚壁柱，配倒阶窗台与活板门檐。",
+    "size": [
+      3,
+      4,
+      2
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "wood:pale_oak -> birch"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "pale_oak_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "pale_oak_slab[type=top]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "pale_oak_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "pale_oak_shelf[facing=east]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "pale_oak_shelf[facing=west]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "light_gray_stained_glass_pane"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "pale_oak_shelf[facing=east]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "pale_oak_shelf[facing=west]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "light_gray_stained_glass_pane"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "pale_oak_trapdoor[facing=south,half=bottom,open=false]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "pale_oak_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "pale_oak_trapdoor[facing=south,half=bottom,open=false]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "flower_pot"
+      }
+    ],
+    "rc": 0.89,
+    "support_need": "back",
+    "joints": {
+      "back": "wall_backing"
+    },
+    "semantic_tags": [
+      "fenestration",
+      "ornament"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "campfire_timber_boardwalk_deck",
+    "name_zh": "熄灭篝火镂空木栈道",
+    "name_en": "Unlit Campfire Slatted Timber Boardwalk",
+    "tree_path": "terrain_transitions/water_crossings",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "japanese",
+      "chinese",
+      "nordic",
+      "coastal"
+    ],
+    "description_zh": "3x2x4 镂空圆木栈道/小码头：以熄灭 campfire[lit=false] 构成通透排木甲板，云杉桩柱落地并带灯笼系船柱。",
+    "size": [
+      3,
+      2,
+      4
+    ],
+    "anchor": [
+      1,
+      0,
+      2
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "wood:spruce -> oak"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 3,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 3,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "stripped_spruce_log"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "stripped_spruce_log"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 2,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 2,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 2,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 3,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 3,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 3,
+        "block": "lantern"
+      }
+    ],
+    "rc": 0.92,
+    "support_need": "below",
+    "joints": {
+      "bottom": "pier_pile"
+    },
+    "semantic_tags": [
+      "circulation",
+      "landscape"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "campfire_slatted_garden_pergola",
+    "name_zh": "熄灭篝火格栅花架凉亭",
+    "name_en": "Unlit Campfire Slatted Garden Pergola",
+    "tree_path": "garden_nature/bonsai_planter",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "mediterranean",
+      "japanese",
+      "chinese",
+      "modern",
+      "fantasy"
+    ],
+    "description_zh": "5x4x3 庭院格栅花架：四角橡木柱托起熄灭篝火镂空木格顶，底部配苔藓与杜鹃花槽。",
+    "size": [
+      5,
+      4,
+      3
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "wood:oak -> spruce"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "cobblestone_wall"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 0,
+        "block": "cobblestone_wall"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 2,
+        "block": "cobblestone_wall"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 2,
+        "block": "cobblestone_wall"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "moss_block"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "flowering_azalea"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "moss_block"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "oak_fence"
+      },
+      {
+        "x": 4,
+        "y": 1,
+        "z": 0,
+        "block": "oak_fence"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 2,
+        "block": "oak_fence"
+      },
+      {
+        "x": 4,
+        "y": 1,
+        "z": 2,
+        "block": "oak_fence"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "oak_fence"
+      },
+      {
+        "x": 4,
+        "y": 2,
+        "z": 0,
+        "block": "oak_fence"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 2,
+        "block": "oak_fence"
+      },
+      {
+        "x": 4,
+        "y": 2,
+        "z": 2,
+        "block": "oak_fence"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "oak_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "campfire[facing=east,lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "campfire[facing=east,lit=false]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 0,
+        "block": "campfire[facing=east,lit=false]"
+      },
+      {
+        "x": 4,
+        "y": 3,
+        "z": 0,
+        "block": "oak_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 1,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 1,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 1,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 1,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 4,
+        "y": 3,
+        "z": 1,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 2,
+        "block": "oak_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 2,
+        "block": "campfire[facing=east,lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 2,
+        "block": "campfire[facing=east,lit=false]"
+      },
+      {
+        "x": 3,
+        "y": 3,
+        "z": 2,
+        "block": "campfire[facing=east,lit=false]"
+      },
+      {
+        "x": 4,
+        "y": 3,
+        "z": 2,
+        "block": "oak_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.91,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor"
+    },
+    "semantic_tags": [
+      "landscape",
+      "canopy"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "campfire_firewood_shed_rack",
+    "name_zh": "柴火棚劈柴架",
+    "name_en": "Unlit Campfire Firewood Shed Rack",
+    "tree_path": "nordic_alpine/timber_stone_hearth",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "nordic",
+      "medieval",
+      "japanese"
+    ],
+    "description_zh": "3x3x2 户外柴火棚：双层熄灭篝火堆叠出逼真劈柴纹理，云杉活板门侧板与斜坡防雨檐收口。",
+    "size": [
+      3,
+      3,
+      2
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "wood:spruce -> dark_oak"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_trapdoor[facing=west,half=bottom,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "spruce_trapdoor[facing=east,half=bottom,open=true]"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "stripped_spruce_log[axis=x]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_fence"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_trapdoor[facing=west,half=bottom,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "campfire[facing=south,lit=false]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "spruce_trapdoor[facing=east,half=bottom,open=true]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "spruce_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 1,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 1,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 1,
+        "block": "spruce_stairs[facing=north,half=bottom]"
+      }
+    ],
+    "rc": 0.9,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor"
+    },
+    "semantic_tags": [
+      "prop",
+      "hearth"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "waterlogged_stair_courtyard_rill",
+    "name_zh": "含水石阶庭院暗渠水景",
+    "name_en": "Waterlogged Stair Courtyard Rill",
+    "tree_path": "garden_nature/fountain_birdbath",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "mediterranean",
+      "islamic",
+      "chinese",
+      "japanese",
+      "modern"
+    ],
+    "description_zh": "5x2x3 精致庭院窄水渠：使用 waterlogged=true 石砖阶梯雕出半格宽细水流，无泛滥风险且配苔石压顶。",
+    "size": [
+      5,
+      2,
+      3
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "stone:stone_brick -> sandstone",
+      "stone:mossy_cobblestone -> tuff_brick"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "chiseled_stone_bricks"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 0,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "stone_brick_stairs[facing=west,half=bottom,waterlogged=true]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "stone_brick_stairs[facing=north,half=bottom,waterlogged=true]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "stone_brick_stairs[facing=north,half=bottom,waterlogged=true]"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 1,
+        "block": "stone_brick_stairs[facing=north,half=bottom,waterlogged=true]"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 1,
+        "block": "stone_brick_stairs[facing=east,half=bottom,waterlogged=true]"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 2,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 2,
+        "block": "stone_brick_slab[type=bottom,waterlogged=true]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 2,
+        "block": "stone_brick_slab[type=bottom,waterlogged=true]"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 2,
+        "block": "stone_brick_slab[type=bottom,waterlogged=true]"
+      },
+      {
+        "x": 4,
+        "y": 0,
+        "z": 2,
+        "block": "stone_bricks"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "stone_brick_wall"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "moss_carpet"
+      },
+      {
+        "x": 4,
+        "y": 1,
+        "z": 0,
+        "block": "moss_carpet"
+      }
+    ],
+    "rc": 0.93,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor"
+    },
+    "semantic_tags": [
+      "water",
+      "landscape"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "waterlogged_copper_grate_drain",
+    "name_zh": "含水氧化铜格栅雨水井",
+    "name_en": "Waterlogged Copper Grate Storm Drain",
+    "tree_path": "terrain_transitions/retaining_drainage",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "steampunk",
+      "modern",
+      "cyberpunk",
+      "medieval"
+    ],
+    "description_zh": "3x2x3 街道路缘雨水井：深板岩瓦阶梯收边 + 含水氧化铜格栅透出井下暗水，提升街道真实感。",
+    "size": [
+      3,
+      2,
+      3
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "stone:deepslate_tile -> stone_brick"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "polished_deepslate"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "polished_deepslate"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "polished_deepslate"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "polished_deepslate"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "water"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "polished_deepslate"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 2,
+        "block": "polished_deepslate"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 2,
+        "block": "polished_deepslate"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 2,
+        "block": "polished_deepslate"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "deepslate_tile_stairs[facing=south,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "deepslate_tile_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "waxed_oxidized_copper_grate[waterlogged=true]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "deepslate_tile_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 2,
+        "block": "deepslate_tile_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 2,
+        "block": "deepslate_tile_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 2,
+        "block": "deepslate_tile_slab[type=bottom]"
+      }
+    ],
+    "rc": 0.92,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor"
+    },
+    "semantic_tags": [
+      "drainage",
+      "street"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "waterlogged_bamboo_tea_basin",
+    "name_zh": "日式含水蹲踞惊鹿水钵",
+    "name_en": "Waterlogged Japanese Tsukubai Water Basin",
+    "tree_path": "east_asian_arch/japanese/zen_garden",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "japanese",
+      "chinese"
+    ],
+    "description_zh": "3x2x3 枯山水/茶庭蹲踞水钵：四向含水安山岩阶梯围出石钵水面，配竹栅栏注水管与石灯笼。",
+    "size": [
+      3,
+      2,
+      3
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "stone:andesite -> cobblestone"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "moss_block"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "cobblestone"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "moss_block"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "cobblestone"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "andesite_stairs[facing=north,half=bottom,waterlogged=true]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "cobblestone"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 2,
+        "block": "moss_block"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 2,
+        "block": "andesite_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 2,
+        "block": "moss_block"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "bamboo_fence"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "lantern"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 2,
+        "block": "fern"
+      }
+    ],
+    "rc": 0.91,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor"
+    },
+    "semantic_tags": [
+      "water",
+      "zen"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "copper_bulb_inverted_rod_lamp",
+    "name_zh": "铜灯倒置避雷针街灯",
+    "name_en": "Copper Bulb & Inverted Lightning-Rod Streetlamp",
+    "tree_path": "lighting/garden_lantern",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "steampunk",
+      "victorian",
+      "modern",
+      "industrial"
+    ],
+    "description_zh": "1x5x1 维多利亚/蒸汽朋克路灯：深板岩基座 + 氧化铜栏杆灯杆 + 倒置避雷针卡扣 + 点亮铜灯与氧化铜活板门灯帽。",
+    "size": [
+      1,
+      5,
+      1
+    ],
+    "anchor": [
+      0,
+      0,
+      0
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "stone:polished_deepslate -> tuff_brick"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "polished_deepslate_wall"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "weathered_copper_bars"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "waxed_oxidized_lightning_rod[facing=down]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "waxed_copper_bulb[lit=true]"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 0,
+        "block": "waxed_oxidized_copper_trapdoor[facing=south,half=bottom,open=false]"
+      }
+    ],
+    "rc": 0.94,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor"
+    },
+    "semantic_tags": [
+      "lighting",
+      "street"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "bell_hopper_anvil_lamp_post",
+    "name_zh": "铁砧漏斗铜钟古典柱灯",
+    "name_en": "Anvil-Hopper-Bell Sculpted Streetlamp",
+    "tree_path": "lighting/garden_lantern",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "gothic",
+      "baroque",
+      "steampunk"
+    ],
+    "description_zh": "1x5x1 层次极密的欧式铁艺柱灯：铁砧锻铁底座 + 铁栏杆 + 漏斗灯托 + 悬灯与金钟顶饰。",
+    "size": [
+      1,
+      5,
+      1
+    ],
+    "anchor": [
+      0,
+      0,
+      0
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "metal:iron -> copper"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "deepslate_brick_wall"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "iron_bars"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "hopper[facing=down]"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "lantern"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "z": 0,
+        "block": "bell[attachment=floor,facing=south]"
+      }
+    ],
+    "rc": 0.92,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor"
+    },
+    "semantic_tags": [
+      "lighting",
+      "ornament"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "copper_golem_pedestal_niche",
+    "name_zh": "铜傀儡雕像壁龛台座",
+    "name_en": "Copper Golem Statue Pedestal Niche",
+    "tree_path": "monuments_ruins/classical_ruins",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "steampunk",
+      "fantasy",
+      "medieval",
+      "baroque"
+    ],
+    "description_zh": "3x4x2 凝灰岩雕刻壁龛：正中安放风化铜傀儡雕像，两侧石墙立柱与阶梯檐口围合。",
+    "size": [
+      3,
+      4,
+      2
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "stone:tuff_brick -> stone_brick"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "tuff_bricks"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "chiseled_tuff_bricks"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "tuff_bricks"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "tuff_brick_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "polished_tuff_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "tuff_brick_stairs[facing=north,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "tuff_brick_wall"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "weathered_copper_golem_statue[facing=south,copper_golem_pose=standing]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "tuff_brick_wall"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "tuff_brick_wall"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "tuff_brick_wall"
+      },
+      {
+        "x": 0,
+        "y": 3,
+        "z": 0,
+        "block": "tuff_brick_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "z": 0,
+        "block": "tuff_brick_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "z": 0,
+        "block": "tuff_brick_stairs[facing=west,half=bottom]"
+      }
+    ],
+    "rc": 0.91,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor"
+    },
+    "semantic_tags": [
+      "monument",
+      "ornament"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "copper_industrial_pipe_manifold",
+    "name_zh": "氧化铜锅炉管道阀门组",
+    "name_en": "Oxidized Copper Industrial Pipe Manifold",
+    "tree_path": "street_industry/steam_pipe_valve",
+    "scale": "standard",
+    "mount": "wall",
+    "styles": [
+      "steampunk",
+      "cyberpunk",
+      "industrial"
+    ],
+    "description_zh": "4x3x2 工业机械墙饰：铜格栅滤箱 + 点亮斑驳铜灯仪表 + 横纵铜链/避雷针管道 + 拉杆阀门。",
+    "size": [
+      4,
+      3,
+      2
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "copper:waxed_exposed -> waxed_weathered"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "waxed_oxidized_copper_grate"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "waxed_exposed_copper_bulb[lit=true]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "copper_chain[axis=x]"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "waxed_copper_grate"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "lightning_rod[facing=up]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "waxed_weathered_copper_trapdoor[facing=south,half=bottom,open=true]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "copper_chain[axis=y]"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "lightning_rod[facing=up]"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "waxed_cut_copper_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "waxed_cut_copper_slab[type=bottom]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "waxed_cut_copper_slab[type=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 2,
+        "z": 0,
+        "block": "waxed_cut_copper_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "lever[face=wall,facing=south,powered=false]"
+      }
+    ],
+    "rc": 0.89,
+    "support_need": "back",
+    "joints": {
+      "back": "wall_backing"
+    },
+    "semantic_tags": [
+      "industry",
+      "ornament"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "piston_stem_bistro_table",
+    "name_zh": "活塞细柱咖啡座",
+    "name_en": "Piston-Head Bistro Cafe Table Set",
+    "tree_path": "interior/bedroom_living",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "modern",
+      "mediterranean",
+      "medieval",
+      "japanese"
+    ],
+    "description_zh": "3x2x3 极简细脚圆桌咖啡座：朝上 piston_head 化作纤细立柱餐桌，配两侧活板门椅背与桌面花盆。",
+    "size": [
+      3,
+      2,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "wood:spruce -> oak"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_stairs[facing=east,half=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "piston_head[facing=up]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "spruce_stairs[facing=west,half=bottom]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_trapdoor[facing=east,half=bottom,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "flower_pot"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "spruce_trapdoor[facing=west,half=bottom,open=true]"
+      }
+    ],
+    "rc": 0.9,
+    "support_need": "below",
+    "joints": {
+      "bottom": "floor_anchor"
+    },
+    "semantic_tags": [
+      "furniture",
+      "interior"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "wildflower_leaf_litter_verge",
+    "name_zh": "野花落叶林间路缘组",
+    "name_en": "Wildflower & Leaf-Litter Woodland Verge",
+    "tree_path": "garden_nature/bonsai_planter",
+    "scale": "standard",
+    "mount": "floor",
+    "styles": [
+      "medieval",
+      "japanese",
+      "chinese",
+      "fantasy",
+      "nordic"
+    ],
+    "description_zh": "4x2x3 MC 1.21.5+ 自然地表微造景：将 leaf_litter 落叶层、wildflowers 野花、bush 灌木与踏脚石板错落叠放。",
+    "size": [
+      4,
+      2,
+      3
+    ],
+    "anchor": [
+      2,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "stone:cobblestone -> mossy_cobblestone"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "grass_block"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "coarse_dirt"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "grass_block"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 0,
+        "block": "moss_block"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "coarse_dirt"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "grass_block"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "moss_block"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 1,
+        "block": "grass_block"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 2,
+        "block": "grass_block"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 2,
+        "block": "moss_block"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 2,
+        "block": "coarse_dirt"
+      },
+      {
+        "x": 3,
+        "y": 0,
+        "z": 2,
+        "block": "grass_block"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "leaf_litter"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "wildflowers"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "bush"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 0,
+        "block": "moss_carpet"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 1,
+        "block": "cobblestone_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "leaf_litter"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 1,
+        "block": "short_dry_grass"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 1,
+        "block": "wildflowers"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 2,
+        "block": "wildflowers"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 2,
+        "block": "moss_carpet"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 2,
+        "block": "cobblestone_slab[type=bottom]"
+      },
+      {
+        "x": 3,
+        "y": 1,
+        "z": 2,
+        "block": "leaf_litter"
+      }
+    ],
+    "rc": 0.92,
+    "support_need": "below",
+    "joints": {
+      "bottom": "terrain_blend"
+    },
+    "semantic_tags": [
+      "landscape",
+      "foliage"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "banner_mirror_vanity_console",
+    "name_zh": "旗帜明镜梳妆台",
+    "name_en": "Banner Mirror & Shelf Vanity Console",
+    "tree_path": "interior/bedroom_living",
+    "scale": "micro",
+    "mount": "wall",
+    "styles": [
+      "modern",
+      "baroque",
+      "medieval",
+      "japanese"
+    ],
+    "description_zh": "3x3x2 极简旗帜挂镜梳妆台：浅蓝壁挂旗帜作镜面，下方苍白橡木台架配双支蜡烛与花盆。",
+    "size": [
+      3,
+      3,
+      1
+    ],
+    "anchor": [
+      1,
+      0,
+      0
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "wood:pale_oak -> birch"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "pale_oak_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "pale_oak_shelf[facing=south]"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "pale_oak_stairs[facing=north,half=top]"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "white_candle[candles=2,lit=true]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 0,
+        "block": "light_blue_wall_banner[facing=south]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "flower_pot"
+      },
+      {
+        "x": 0,
+        "y": 2,
+        "z": 0,
+        "block": "pale_oak_trapdoor[facing=east,half=bottom,open=true]"
+      },
+      {
+        "x": 1,
+        "y": 2,
+        "z": 0,
+        "block": "light_blue_wall_banner[facing=south]"
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "z": 0,
+        "block": "pale_oak_trapdoor[facing=west,half=bottom,open=true]"
+      }
+    ],
+    "rc": 0.89,
+    "support_need": "back",
+    "joints": {
+      "back": "wall_backing"
+    },
+    "semantic_tags": [
+      "furniture",
+      "interior"
+    ],
+    "gestalt_strategy": "closure"
+  },
+  {
+    "id": "turtle_egg_nest_coastal_rock",
+    "name_zh": "海岸卵石海龟蛋微景",
+    "name_en": "Coastal Pebble & Turtle-Egg Shore Detail",
+    "tree_path": "garden_nature/pier_bollard",
+    "scale": "micro",
+    "mount": "floor",
+    "styles": [
+      "coastal",
+      "mediterranean",
+      "japanese",
+      "fantasy"
+    ],
+    "description_zh": "3x2x3 滨水/庭院微缩鹅卵石组：利用 turtle_egg[eggs=3] 呈现精致鹅卵石/蛋簇，配砂岩半砖与岸边灯笼。",
+    "size": [
+      3,
+      2,
+      3
+    ],
+    "anchor": [
+      1,
+      0,
+      1
+    ],
+    "facing": "south",
+    "remap_hints": [
+      "stone:sandstone -> andesite"
+    ],
+    "voxels": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 0,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 0,
+        "block": "sandstone"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 1,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "z": 2,
+        "block": "sandstone"
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "z": 2,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 2,
+        "y": 0,
+        "z": 2,
+        "block": "smooth_sandstone"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "block": "sandstone_slab[type=bottom]"
+      },
+      {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "block": "turtle_egg[eggs=3]"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 0,
+        "block": "dead_bush"
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "z": 2,
+        "block": "lantern"
+      },
+      {
+        "x": 2,
+        "y": 1,
+        "z": 2,
+        "block": "pink_petals"
+      }
+    ],
+    "rc": 0.88,
+    "support_need": "below",
+    "joints": {
+      "bottom": "terrain_blend"
+    },
+    "semantic_tags": [
+      "landscape",
+      "coastal"
+    ],
+    "gestalt_strategy": "closure"
   }
 ]

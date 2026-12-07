@@ -2592,6 +2592,7 @@ mod tests {
             items: Vec::new(),
             custom_name: None,
             skull: None,
+            align_items_to_bottom: false,
         });
         w.push_display_entity(DisplayEntity {
             id: "de-wall-1".into(),

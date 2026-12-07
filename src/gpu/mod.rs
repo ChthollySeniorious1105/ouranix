@@ -34,7 +34,7 @@ struct GpuBlockVis {
     tiles_ts: u32,
     /// bits 0..16 = bottom_tile, bits 16..24 = shape_id (0..255), bits 24..26 = facing/axis, bit 26 = top/wall/hanging/potted, bit 27 = open, bits 28..31 = stair shape_kind
     tile_b_shape: u32,
-    /// bit 0 = transparent, bit 1 = emissive, bit 2 = is_water, bit 3 = is_full_cube, bits 4..7 = camera_tint_code (0..5), bit 7 = custom casts_shadow
+    /// bit 0 = transparent, bit 1 = emissive, bit 2 = is_water, bit 3 = is_full_cube, bits 4..7 = camera_tint_code (0..5), bit 7 = custom casts_shadow, bit 8 = is_waterlogged
     flags: u32,
     /// packed 0x00RRGGBB for fast minimap shading
     rgb: u32,
@@ -42,7 +42,8 @@ struct GpuBlockVis {
     custom_offset: u32,
     /// Number of boxes in `custom_boxes` (0 = use built-in vanilla `shape_id`)
     custom_count: u32,
-    _pad0: u32,
+    /// Atlas tile index for still water (used when `is_waterlogged` bit 8 is set)
+    water_tile: u32,
     _pad1: u32,
 }
 
@@ -800,6 +801,7 @@ impl GpuEngine {
         }
 
         let mut custom_boxes_gpu: Vec<GpuModelBox> = Vec::new();
+        let water_tile_u32 = world.palette.water_tile() as u32;
         let palette_gpu: Vec<GpuBlockVis> = world
             .palette
             .id_to_vis
@@ -847,7 +849,8 @@ impl GpuEngine {
                     | ((v.is_water as u32) << 2)
                     | ((v.is_full_cube as u32) << 3)
                     | ((tint_c & 7) << 4)
-                    | casts_shadow_bit;
+                    | casts_shadow_bit
+                    | ((v.is_waterlogged as u32) << 8);
                 let rgb = ((v.rgb[0] as u32) << 16) | ((v.rgb[1] as u32) << 8) | (v.rgb[2] as u32);
                 GpuBlockVis {
                     tiles_ts: (v.top_tile as u32) | ((v.side_tile as u32) << 16),
@@ -856,7 +859,7 @@ impl GpuEngine {
                     rgb,
                     custom_offset,
                     custom_count,
-                    _pad0: 0,
+                    water_tile: water_tile_u32,
                     _pad1: 0,
                 }
             })

@@ -138,16 +138,17 @@ pub(super) async fn dispatch(
         }
         "ouranix_sculpt_terrain" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let dirty = {
+            let (dirty, prev_rev) = {
                 let mut w = wf.world.write();
+                let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
-                ops::op_sculpt_terrain(&mut w, args)
+                (ops::op_sculpt_terrain(&mut w, args), pr)
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, "雕刻实时地形");
             let (info, diff) = {
                 let w = wf.world.read();
-                (w.info(), w.last_diff_summary().cloned())
+                (w.info(), w.diff_summary_for_rev(prev_rev))
             };
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff, "world": info })))
         }
@@ -369,40 +370,43 @@ pub(super) async fn dispatch(
         }
         "ouranix_sky_island" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let dirty = {
+            let (dirty, prev_rev) = {
                 let mut w = wf.world.write();
+                let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
-                ops::op_sky_island(&mut w, args)
+                (ops::op_sky_island(&mut w, args), pr)
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, "雕刻浮空悬崖岛");
             let (info, diff) = {
                 let w = wf.world.read();
-                (w.info(), w.last_diff_summary().cloned())
+                (w.info(), w.diff_summary_for_rev(prev_rev))
             };
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff, "world": info })))
         }
         "ouranix_fill_box" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let dirty = {
+            let (dirty, prev_rev) = {
                 let mut w = wf.world.write();
+                let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
-                ops::op_fill_box(&mut w, args)?
+                (ops::op_fill_box(&mut w, args)?, pr)
             };
             let n = dirty.len();
-            let diff = wf.world.read().last_diff_summary().cloned();
+            let diff = wf.world.read().diff_summary_for_rev(prev_rev);
             broadcast_workflow_dirty(&state, &wf, dirty, "区域体块编辑");
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff })))
         }
         "ouranix_set_blocks" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let (dirty, sv_stats) = {
+            let ((dirty, sv_stats), prev_rev) = {
                 let mut w = wf.world.write();
+                let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
-                ops::op_set_blocks_with_stats(&mut w, args)
+                (ops::op_set_blocks_with_stats(&mut w, args), pr)
             };
             let n = dirty.len();
-            let diff = wf.world.read().last_diff_summary().cloned();
+            let diff = wf.world.read().diff_summary_for_rev(prev_rev);
             broadcast_workflow_dirty(&state, &wf, dirty, if sv_stats.is_some() { "子体素高精度编译" } else { "精雕方块细节" });
             let mut out = json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff });
             if let Some(st) = sv_stats {
@@ -412,13 +416,14 @@ pub(super) async fn dispatch(
         }
         "ouranix_replace_blocks" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let (mut rep, dirty) = {
+            let ((mut rep, dirty), prev_rev) = {
                 let mut w = wf.world.write();
+                let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
-                ops_geom::op_replace_blocks(&mut w, args)?
+                (ops_geom::op_replace_blocks(&mut w, args)?, pr)
             };
             if let Some(obj) = rep.as_object_mut()
-                && let Some(diff) = wf.world.read().last_diff_summary().cloned()
+                && let Some(diff) = wf.world.read().diff_summary_for_rev(prev_rev)
             {
                 obj.insert("diff_summary".into(), serde_json::to_value(diff).unwrap_or(Value::Null));
             }
@@ -429,14 +434,57 @@ pub(super) async fn dispatch(
         }
         "ouranix_inspect_region" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            if args.get("mode").and_then(|v| v.as_str()).map(|s| s.eq_ignore_ascii_case("audit_craft")).unwrap_or(false) {
+            let mode_lc = args
+                .get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            if mode_lc == "audit_craft" {
                 let rep = {
                     let w = wf.world.read();
                     crate::weak_mode::run_craft_audit(&w, args)?
                 };
                 return Ok(text_ok(rep));
             }
-            if args.get("mode").and_then(|v| v.as_str()).map(|s| s.eq_ignore_ascii_case("material_list")).unwrap_or(false) {
+            if mode_lc == "set_intent" {
+                let intent_val = args.get("intent").unwrap_or(args);
+                let ledger: crate::craft_eval::IntentLedger = serde_json::from_value(intent_val.clone())
+                    .map_err(|e| format!("Invalid intent ledger payload: {}", e))?;
+                let out = {
+                    let mut w = wf.world.write();
+                    if ledger.is_empty() && args.get("clear").and_then(|v| v.as_bool()).unwrap_or(false) {
+                        w.intent_ledger = None;
+                    } else {
+                        w.intent_ledger = Some(ledger.clone());
+                    }
+                    json!({
+                        "ok": true,
+                        "mode": "set_intent",
+                        "intent_ledger": w.intent_ledger,
+                    })
+                };
+                return Ok(text_ok(out));
+            }
+            if mode_lc == "get_intent" {
+                let out = {
+                    let w = wf.world.read();
+                    json!({
+                        "ok": true,
+                        "mode": "get_intent",
+                        "intent_ledger": w.intent_ledger,
+                    })
+                };
+                return Ok(text_ok(out));
+            }
+            if mode_lc == "compare_variants" {
+                let rep = {
+                    let w = wf.world.read();
+                    crate::craft_eval::compare_saved_variants(&w, args)?
+                };
+                return Ok(text_ok(rep));
+            }
+            if mode_lc == "material_list" {
                 let bounds_opt = args.get("bounds").and_then(|v| v.as_array()).and_then(|a| {
                     if a.len() == 6 {
                         Some([
@@ -777,6 +825,7 @@ pub(super) async fn dispatch(
                             items: Vec::new(),
                             custom_name: pl.custom_name.clone(),
                             skull: Some(pl.profile.clone()),
+                            align_items_to_bottom: false,
                         };
                         w.set_block_entity(pl.x, pl.y, pl.z, be);
                         if placed_summary.len() < 32 {
@@ -845,16 +894,17 @@ pub(super) async fn dispatch(
         "ouranix_build_structure" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("hall_box").to_string();
-            let (dirty, details) = {
+            let ((dirty, details), prev_rev) = {
                 let mut w = wf.world.write();
+                let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
-                ops::op_build_structure_with_report(&mut w, args)?
+                (ops::op_build_structure_with_report(&mut w, args)?, pr)
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", kind));
             let (info, diff) = {
                 let w = wf.world.read();
-                (w.info(), w.last_diff_summary().cloned())
+                (w.info(), w.diff_summary_for_rev(prev_rev))
             };
             let mut out = json!({ "ok": true, "world_id": wf.id, "kind": kind, "dirty_chunks": n, "diff_summary": diff, "world": info });
             if let Some(rep) = details {
@@ -865,27 +915,29 @@ pub(super) async fn dispatch(
         "ouranix_build_blueprint" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("蓝图建筑").to_string();
-            let dirty = {
+            let (dirty, prev_rev) = {
                 let mut w = wf.world.write();
-                ops::op_build_blueprint(&mut w, args)?
+                let pr = w.revision;
+                (ops::op_build_blueprint(&mut w, args)?, pr)
             };
             let n = dirty.len();
             broadcast_workflow_dirty(&state, &wf, dirty, &format!("构建 {}", title));
             let (info, diff) = {
                 let w = wf.world.read();
-                (w.info(), w.last_diff_summary().cloned())
+                (w.info(), w.diff_summary_for_rev(prev_rev))
             };
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "title": title, "dirty_chunks": n, "diff_summary": diff, "world": info })))
         }
         "ouranix_scatter_forest" => {
             let wf = state.workflows.get_or_create(arg_world, None);
-            let dirty = {
+            let (dirty, prev_rev) = {
                 let mut w = wf.world.write();
+                let pr = w.revision;
                 check_agent_region_for_args(&w, args)?;
-                ops::op_scatter_forest(&mut w, args)
+                (ops::op_scatter_forest(&mut w, args), pr)
             };
             let n = dirty.len();
-            let diff = wf.world.read().last_diff_summary().cloned();
+            let diff = wf.world.read().diff_summary_for_rev(prev_rev);
             broadcast_workflow_dirty(&state, &wf, dirty, "种植定制生态林");
             Ok(text_ok(json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff })))
         }
@@ -937,10 +989,11 @@ pub(super) async fn dispatch(
                 .map(|s| s.trim())
                 .filter(|s| !s.is_empty());
             let steps = args.get("steps").and_then(|v| v.as_u64()).unwrap_or(1).clamp(1, 16) as usize;
+            let prev_rev = wf.world.read().revision;
             let res = state.workflows.undo_workflow_scoped(&wf, bbox_opt, label_opt, steps);
             let (all_displays, info, diff) = {
                 let w = wf.world.read();
-                (w.display_entities.clone(), w.info(), w.last_diff_summary().cloned())
+                (w.display_entities.clone(), w.info(), w.diff_summary_for_rev(prev_rev))
             };
             match res {
                 Some((label, reverted, dirty)) => {

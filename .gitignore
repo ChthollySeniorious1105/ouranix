@@ -27,6 +27,12 @@ audit.jsonl.*
 *.ouranix
 *.ouranos
 
+# Optional Node/Vite development tooling and isolated dev data
+/node_modules/
+/.ouranix-dev/
+/web/node_modules/
+/web/.vite/
+
 # Python / OS / IDE noise
 __pycache__/
 *.pyc

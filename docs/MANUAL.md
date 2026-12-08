@@ -63,7 +63,11 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 
 正式版默认将数据保存在**可执行文件所在目录**，不随调用目录改变；首次运行只初始化缺失的净室 JSON，已有文件不会覆盖。程序内嵌完整 Studio、Three.js 与离线手册，单独复制二进制也能启动，不解压前端到磁盘。
 
-用 `ouranix serve --data-dir "可写数据目录"` 或环境变量 `OURANIX_DATA_DIR` 可重定位数据；CLI 优先，相对路径以调用时工作目录为准。升级前停止旧实例，解压新包到新目录后迁移数据，或继续使用独立数据根；保留工程、导出、资产库、模组、资源包、客户端 JAR、`assets/` 与用户配置。
+用 `ouranix serve --data-dir "可写数据目录"` 或环境变量 `OURANIX_DATA_DIR` 可重定位数据；CLI 优先，相对路径以调用时工作目录为准。
+
+**只更新程序**：停止旧实例，在可写的安装目录运行 `./ouranix update`（Windows PowerShell：`.\ouranix.exe update`）。命令检查[上游最新 Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)；已是最新版或本机版本更高时不会降级。发现新版后输入 `Y` 才会下载对应平台的包并核对 SHA-256，回车或输入 `N` 则取消。需要代理时可设置 `HTTPS_PROXY`。
+
+**更新整个便携包**：若还要更新启动脚本、Skills 或配置模板，请将完整发布包解压到新目录，再迁移原有数据，或继续使用独立数据根。
 
 | 目录 / 文件           | 用途说明                                                                                                                       |
 | :-------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
@@ -88,6 +92,9 @@ ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile prog
 #   --safe-mode       安全启动：自动隔离损坏世界文件、跳过第三方模组/资源包与崩溃自动恢复、强制 CPU 渲染兜底
 #   --allow-remote    显式开启非本地（局域网/公网）访问：放宽 Host/Origin 本机校验，并在 --host 为默认 127.0.0.1 时自动绑定 0.0.0.0
 #   --auth-token <T>  可选访问口令（也支持环境变量 OURANIX_AUTH_TOKEN）；开启后 /mcp /sse /api/* /ws 与 TCP :7861 均需鉴权
+
+# 检查上游正式版，仅在确认后下载并替换程序
+ouranix update
 
 # 2. 环境一键体检 & 导出脱敏本地诊断包 & 确定性配方回放
 ouranix doctor [--json] [--port 7860] [--tcp-port 7861] [--no-gpu]

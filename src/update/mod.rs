@@ -106,22 +106,4 @@ fn confirm_update(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn accepts_only_version_tags_from_upstream_releases() {
-        let tag = format!("{RELEASES}/tag/v1.10.0");
-        for location in [format!("{GITHUB}{tag}"), tag] {
-            assert_eq!(release_version(&location).unwrap(), Version::new(1, 10, 0));
-        }
-        for location in [
-            format!("https://example.org{RELEASES}/tag/v1.10.0"),
-            format!("{GITHUB}/other/ouranix/releases/tag/v1.10.0"),
-            format!("{RELEASES}/tag/v1.10.0/other"),
-            format!("{RELEASES}/tag/nightly"),
-        ] {
-            assert!(release_version(&location).is_err(), "{location}");
-        }
-    }
-}
+mod tests;

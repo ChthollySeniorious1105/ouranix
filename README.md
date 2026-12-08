@@ -2,7 +2,7 @@
 
 **Ouranix** 是一个基于 Rust 与 `wgpu`（DX12 / Vulkan / Metal，无独显自动回退多核 CPU）的 **Minecraft Java Edition**（`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica `v6`/`v7`）本地 3D 体素编辑引擎与 MCP 服务端。双击即开浏览器 3D 视口（**Ouranix Studio**），无需 Node.js / Python，内置本地参数化模板（不连 AI 也能立刻生成可走入建筑）、跨重启版本快照、结构自动修复与多格式导出。
 
-> **Quick Links**：**[⬇ 下载预编译包 (Releases)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** ｜ **[⚡ 一键连 AI (`ouranix connect`)](#ai-客户端接入)** ｜ **[▶ 实操录屏 (B 站)](https://www.bilibili.com/video/BV19ckyzBEWT/)** ｜ **[渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/)** ｜ **[完整手册 (`docs/MANUAL.md`)](docs/MANUAL.md)**
+> **Quick Links**：**[⬇ 下载预编译包 (Releases)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** ｜ **[⚡ 一键连 AI (`ouranix connect`)](#ai-客户端接入)** ｜ **[▶ 实操录屏 (B 站)](https://www.bilibili.com/video/BV19ckyzBEWT/)** ｜ **[渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/)** ｜ **[完整手册 (`docs/MANUAL.md`)](docs/MANUAL.md)** ｜ **[鸣谢与赞助者 (`CONTRIBUTORS.md`)](CONTRIBUTORS.md)**
 >
 > **English Summary**: Native Rust + `wgpu` Minecraft Java (`1.20.1`–`26.3`) 3D voxel editor, 50-tool MCP server (default `/mcp` serves compact `?profile=progressive`, ~15 KB), Pure-TCP (`:7861`), and offline renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures bundled (clean-room procedural atlas until you supply a local client `.jar`).
 
@@ -143,7 +143,7 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 
 ## 文档、Skills 与打包
 
-- **使用与工程文档**：[中文使用手册 (`docs/MANUAL.md`)](docs/MANUAL.md) ｜ [架构说明 (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md) ｜ [安全策略 (`docs/SECURITY.md`)](docs/SECURITY.md) ｜ [资产溯源 (`docs/PROVENANCE.md`)](docs/PROVENANCE.md) ｜ [贡献指南 (`docs/CONTRIBUTING.md`)](docs/CONTRIBUTING.md)
+- **使用与工程文档**：[中文使用手册 (`docs/MANUAL.md`)](docs/MANUAL.md) ｜ [架构说明 (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md) ｜ [安全策略 (`docs/SECURITY.md`)](docs/SECURITY.md) ｜ [资产溯源 (`docs/PROVENANCE.md`)](docs/PROVENANCE.md) ｜ [贡献指南 (`docs/CONTRIBUTING.md`)](docs/CONTRIBUTING.md) ｜ [贡献者与赞助者 (`CONTRIBUTORS.md`)](CONTRIBUTORS.md)
 - **Agent Skills（12 套）**：位于 [`skills/`](skills/)（生存向、色彩向、建筑群、8 套风格专精与 `ouranix_weak`），公共脚本位于 [`scripts/ouranix_tcp.py`](scripts/ouranix_tcp.py) / [`scripts/ouranix_canvas.py`](scripts/ouranix_canvas.py)。
 
 <details>
@@ -174,6 +174,18 @@ python scripts/test_packaging.py -v
 - **零 Mojang 版权贴图**：遵循 Mojang EULA，不分发任何原版贴图；未提供本机 `.jar` 时自动使用内置 16×16 净室程序化图集兜底。
 - **启发式审计与弱模型门禁**：`audit_craft` 是确定性启发式结构体检器（非主观审美结论），仅在 `?profile=weak` 或 Pure-TCP `export(..., check=True)` 时阻断未通过导出；检出的常见阻塞项可直接通过 `ouranix_fix` 自动修复。
 - **运行定位**：定位于单机或受控局域网工具；开启 `--allow-remote` 时强制令牌鉴权，远程部署建议配合反向代理或 VPN/SSH 隧道（见 [`docs/SECURITY.md`](docs/SECURITY.md)）。
+
+---
+
+## 鸣谢与赞助贡献者
+
+特别感谢以下在 [爱发电（Chtholli）](https://ifdian.net/a/Chtholli?tab=sponsor) 赞助支持过 **Ouranix** 的全部 12 位朋友（完整名单见 [`CONTRIBUTORS.md`](CONTRIBUTORS.md)，点击昵称直达个人空间）：
+
+| 赞助者 | 赞助者 | 赞助者 | 赞助者 |
+| --- | --- | --- | --- |
+| [liuzc](https://ifdian.net/u/f677ee380aba11ef842552540025c377) | [爱发电用户\_26cbc](https://ifdian.net/u/26cbcb02eaee11f1b63b5254001e7c00) | [爱发电用户\_FfX9](https://ifdian.net/u/e3c855ba8c6911f1ae4e5254001e7c00) | [爱发电用户\_5HGc](https://ifdian.net/u/cc1ff24e8c3a11f1923b5254001e7c00) |
+| [zhenshiz](https://ifdian.net/a/zhenshiz) | [爱发电用户\_57ebc](https://ifdian.net/u/57ebc508ebb011f19ec952540083324c) | [喀耳刻](https://ifdian.net/u/46180a84fb8611eeb05352540025c377) | [T1ME](https://ifdian.net/a/Millian) |
+| [游一王](https://ifdian.net/u/62044ae0a4fe11f18be952540025c377) | [水晶](https://ifdian.net/u/5c6f893ebffe11ed981a52540025c377) | [爱发电用户\_NHVR](https://ifdian.net/u/5a9d3d545a9011ee9eff52540025c377) | [爱发电用户\_bd02e](https://ifdian.net/u/bd02e79a66d911efbc3d52540025c377) |
 
 ---
 

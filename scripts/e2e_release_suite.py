@@ -1457,7 +1457,9 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
         wk_tl = mcp_weak("tools/list", {}, 901)
         wk_tools = wk_tl["result"]["tools"]
         wk_chars = len(json.dumps(wk_tl, ensure_ascii=False))
-        assert len(wk_tools) == 14 and wk_chars < 12500, f"Expected 14 compact weak tools <12500 chars, got {len(wk_tools)} ({wk_chars})"
+        assert len(wk_tools) == 14 and wk_chars < 20000, f"Expected 14 compact weak tools <20000 chars, got {len(wk_tools)} ({wk_chars})"
+        bs_wk = next(t for t in wk_tools if t["name"] == "ouranix_build_structure")
+        assert len(bs_wk["inputSchema"]["properties"]["kind"].get("enum", [])) >= 30, "Expected full kind enum in ?profile=weak"
 
         # Flat grey box MUST be blocked on export in ?profile=weak!
         mcp_weak("tools/call", {"name": "ouranix_fill_box", "arguments": {"world_id": "wf-v120-bad", "x0": -6, "y0": 64, "z0": -6, "x1": 6, "y1": 74, "z1": 6, "block": "stone_bricks", "hollow": True}}, 902)
@@ -1572,7 +1574,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
         assert os.path.isfile(audit_p) and os.path.getsize(audit_p) > 0, (
             f"Expected non-empty audit.jsonl during smoke test at {audit_p}"
         )
-        print(f"  [SMOKE TEST] PASS! Standalone Ouranix v{expected_ver} verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 49 MCP Tools + Static CRT!)")
+        print(f"  [SMOKE TEST] PASS! Standalone Ouranix v{expected_ver} verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 50 MCP Tools + Static CRT!)")
     finally:
         proc.terminate()
         try:
@@ -1587,7 +1589,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
 def main() -> None:
     ap = argparse.ArgumentParser(description="Run standalone Ouranix E2E smoke test suite against a packaged bundle")
     ap.add_argument("--bundle", required=True, help="Path to extracted Ouranix bundle directory containing ouranix.exe")
-    ap.add_argument("--version", default="1.5.0", help="Expected Ouranix version string")
+    ap.add_argument("--version", default="1.5.1", help="Expected Ouranix version string")
     ap.add_argument("--port", type=int, default=7879, help="Ephemeral HTTP port (TCP uses port+1)")
     args = ap.parse_args()
     smoke_test_release(args.bundle, expected_ver=args.version, port=args.port)

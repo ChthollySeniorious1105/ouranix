@@ -1056,7 +1056,9 @@ function toggleShadows() {
   }
   shadowsEnabled = !shadowsEnabled;
   sharedUniforms.uShadowsOn.value = shadowsEnabled ? 1.0 : 0.0;
-  requiredElement('btnShadow', 'button').classList.toggle('active', shadowsEnabled);
+  const button = requiredElement('btnShadow', 'button');
+  button.classList.toggle('active', shadowsEnabled);
+  button.setAttribute('aria-pressed', String(shadowsEnabled));
   showToast(shadowsEnabled ? '已开启实时太阳软阴影' : '已关闭实时阴影', 1600);
 }
 
@@ -1067,8 +1069,12 @@ function toggleVanillaMode(force?: boolean) {
   const btn = optionalElement('btnVanilla', 'button');
   if (btn) {
     btn.classList.toggle('active', vanillaMode);
-    btn.innerHTML = uiIcon('vanilla') + (vanillaMode ? ' 原版 ✓' : ' 原版');
+    btn.setAttribute('aria-pressed', String(vanillaMode));
   }
+  const shadow = requiredElement('btnShadow', 'button');
+  shadow.disabled = vanillaMode;
+  shadow.setAttribute('aria-pressed', String(!vanillaMode && shadowsEnabled));
+  shadow.classList.toggle('active', !vanillaMode && shadowsEnabled);
   applyTimeOfDay(timeSlider.value);
   if (!_hydratingUserConfig) {
     saveUserConfigPatch({ render_quality: vanillaMode ? 'vanilla' : 'cinematic' });
@@ -1145,7 +1151,7 @@ function renderPinList() {
         <div class="pin-item-meta">${escHtml(coordStr)}</div>
         <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(a.note || '（无留言）')}</div>
       </div>
-      <button class="mini-btn del" data-click="deletePin" data-click-args="${escAttrJson([a.id])}" data-stop="1">×</button>
+      <button class="icon-btn mini-btn del" data-click="deletePin" data-click-args="${escAttrJson([a.id])}" data-stop="1" title="删除图钉" aria-label="删除图钉">${uiIcon('trash')}</button>
     `;
     box.appendChild(row);
   }
@@ -1768,14 +1774,14 @@ function renderStudioKeyframes() {
   const list = optionalElement('studioKfList', 'div');
   if (!list) return;
   if (!studioKeyframes.length) {
-    list.innerHTML = `<span style="font-size:11px;color:var(--ink-3);">尚未录制关键帧 — 请先关闭弹窗飞往第 1 个机位，或直接点击「+ 记录当前视角」</span>`;
+    list.innerHTML = `<span style="font-size:11px;color:var(--ink-3);">尚无关键帧，记录当前视角以开始。</span>`;
     return;
   }
   list.innerHTML = studioKeyframes.map((kf, i) => `
     <div class="studio-kf-chip">
       <span>#${i + 1} (${kf.cam.map(v => Math.round(v)).join(',')})</span>
-      <button data-click="previewStudioKeyframe" data-click-args="${escAttrJson([i])}" title="视口飞往该关键帧">${uiIcon('eye')}</button>
-      <button data-click="removeStudioKeyframe" data-click-args="${escAttrJson([i])}" title="删除">✕</button>
+      <button data-click="previewStudioKeyframe" data-click-args="${escAttrJson([i])}" class="icon-btn" title="预览关键帧" aria-label="预览关键帧">${uiIcon('eye')}</button>
+      <button data-click="removeStudioKeyframe" data-click-args="${escAttrJson([i])}" class="icon-btn" title="删除关键帧" aria-label="删除关键帧">${uiIcon('trash')}</button>
     </div>
   `).join('');
 }
@@ -1787,7 +1793,7 @@ function addStudioKeyframe() {
     fov_deg: Number((camera.fov || 48).toFixed(1)),
   });
   renderStudioKeyframes();
-  showToast(`已录制关键帧 #${studioKeyframes.length}（共 ${studioKeyframes.length} 帧）`, 1800);
+  showToast(`已录制关键帧 #${studioKeyframes.length}`, 1800);
 }
 
 function removeStudioKeyframe(idx: number) {
@@ -2251,7 +2257,7 @@ async function refreshLibraryPanel() {
           <div class="lib-actions">
             <button class="mini-btn" style="flex:1;color:#6ee7b7;" data-click="startLibPlacement" data-click-args="${escAttrJson([a.id])}">${placing ? '摆放中' : '摆放'}</button>
             <button class="mini-btn" title="复制资产 ID 给 AI 复用" data-click="copyLibAssetId" data-click-args="${escAttrJson([a.id])}">ID</button>
-            <button class="mini-btn del" title="从资产库删除" data-click="deleteLibAssetUi" data-click-args="${escAttrJson([a.id])}">×</button>
+            <button class="icon-btn mini-btn del" data-click="deleteLibAssetUi" data-click-args="${escAttrJson([a.id])}" title="删除资产" aria-label="删除资产">${uiIcon('trash')}</button>
           </div>
         </div>`;
     }).join('');
@@ -2908,8 +2914,8 @@ function renderWorkflowList() {
       </div>
       <div class="wf-sub">${escHtml(fmtBlocks(wf.non_air_blocks))}${wf.last_activity ? ' · ' + escHtml(wf.last_activity) : ''}</div>
       <div class="wf-actions">
-        <button class="mini-btn" data-click="saveWorkflow" data-click-args="${escAttrJson([wf.id])}" data-stop="1">${uiIcon('save')} 保存</button>
-        <button class="mini-btn" data-click="copyMcpUrl" data-click-args="${escAttrJson([wf.id])}" data-stop="1">${uiIcon('link')} MCP 地址</button>
+        <button class="icon-btn mini-btn" data-click="saveWorkflow" data-click-args="${escAttrJson([wf.id])}" data-stop="1" title="保存工作流" aria-label="保存工作流">${uiIcon('save')}</button>
+        <button class="icon-btn mini-btn" data-click="copyMcpUrl" data-click-args="${escAttrJson([wf.id])}" data-stop="1" title="复制工作流 MCP 地址" aria-label="复制工作流 MCP 地址">${uiIcon('link')}</button>
         <button class="mini-btn del" data-click="deleteWorkflow" data-click-args="${escAttrJson([wf.id])}" data-stop="1">删除</button>
       </div>
     `;
@@ -2967,7 +2973,7 @@ async function saveWorkflow(id: string | null) {
   if (data.ok) {
     workflows = data.workflows || workflows;
     renderWorkflowList();
-    showToast(`已保存进度: ${data.saved.title}（可随时继续修改）`);
+    showToast(`已保存：${data.saved.title}`);
   } else {
     showToast('保存失败: ' + (data.error || '未知错误'));
   }
@@ -3032,13 +3038,24 @@ async function copyClientConfig(client: string) {
   showToast(`已复制 ${label} MCP 配置`, 2600);
 }
 
+function setExportMenuOpen(open: boolean) {
+  requiredElement('exportMenu', 'div').classList.toggle('open', open);
+  requiredElement('btnExport', 'button').setAttribute('aria-expanded', String(open));
+}
+
+function setExportStatus(button: HTMLButtonElement, status = '') {
+  button.disabled = Boolean(status);
+  button.setAttribute('aria-busy', String(button.disabled));
+  button.title = status || '导出';
+  button.setAttribute('aria-label', button.title);
+}
+
 function toggleExportMenu(e?: Event) {
-  if (e) e.stopPropagation();
-  requiredElement('exportMenu', 'div').classList.toggle('open');
+  e?.stopPropagation();
+  setExportMenuOpen(!requiredElement('exportMenu', 'div').classList.contains('open'));
 }
 document.addEventListener('click', () => {
-  const m = optionalElement('exportMenu', 'div');
-  if (m) m.classList.remove('open');
+  if (requiredElement('exportMenu', 'div').classList.contains('open')) setExportMenuOpen(false);
 });
 
 let pendingExportAction: (() => void | Promise<void>) | null = null;
@@ -3059,7 +3076,7 @@ async function confirmPendingExport() {
 }
 
 async function requestExportWithPreview(format: string, label: string, boundsOverride: Studio.Box | null, execFn: () => Promise<void>) {
-  optionalElement('exportMenu', 'div')?.classList.remove('open');
+  setExportMenuOpen(false);
   if (skipExportConfirmSession) {
     await execFn();
     return;
@@ -3142,7 +3159,7 @@ function showExportedImagePreview(title: string, metaHtml: string, previewUrl: s
   if (statsEl) statsEl.innerHTML = metaHtml;
   if (safeEl) {
     safeEl.className = 'export-safe-pill';
-    safeEl.innerHTML = `已保存至 <code>exports/${escHtml(filename)}</code> 并已自动开始下载，可直接拖入社群/论坛分享！`;
+    safeEl.innerHTML = `已保存至 <code>exports/${escHtml(filename)}</code>，已开始下载。`;
   }
   if (partsEl) partsEl.style.display = 'none';
   if (imgWrap) imgWrap.style.display = 'flex';
@@ -3162,9 +3179,9 @@ function showExportedImagePreview(title: string, metaHtml: string, previewUrl: s
 }
 
 async function exportShowcaseCardPng() {
-  optionalElement('exportMenu', 'div')?.classList.remove('open');
+  setExportMenuOpen(false);
   const btn = optionalElement('btnExport', 'button');
-  if (btn) { btn.disabled = true; btn.innerText = '正在渲染作品卡...'; }
+  if (btn) { setExportStatus(btn, '正在渲染作品卡...'); }
   showToast('正在离线渲染高清作品卡 (.png)...', 2600);
   try {
     const res = await fetch('/api/render/card', {
@@ -3196,14 +3213,14 @@ async function exportShowcaseCardPng() {
   } catch (e) {
     showToast('导出作品卡失败: ' + errorMessage(e), 3800);
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('download') + '导出 ▾'; }
+    if (btn) { setExportStatus(btn); }
   }
 }
 
 async function exportCutawayPlanPng() {
-  optionalElement('exportMenu', 'div')?.classList.remove('open');
+  setExportMenuOpen(false);
   const btn = optionalElement('btnExport', 'button');
-  if (btn) { btn.disabled = true; btn.innerText = '正在生成剖面图...'; }
+  if (btn) { setExportStatus(btn, '正在生成剖面图...'); }
   const clipEnabled = !!optionalElement('clipEnableChk', 'input')?.checked;
   const clipSlider = optionalElement('clipYMax', 'input');
   const clipYVal = clipEnabled && clipSlider ? Number(clipSlider.value) : undefined;
@@ -3240,15 +3257,14 @@ async function exportCutawayPlanPng() {
   } catch (e) {
     showToast('导出剖面图失败: ' + errorMessage(e), 3800);
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('download') + '导出 ▾'; }
+    if (btn) { setExportStatus(btn); }
   }
 }
 
 async function exportWorld() {
   await requestExportWithPreview('zip', 'MC 存档 (.zip)', null, async () => {
     const btn = requiredElement('btnExport', 'button');
-    btn.disabled = true;
-    btn.innerText = '正在打包存档...';
+    setExportStatus(btn, '正在打包存档...');
     try {
       const res = await fetch('/api/export', {
         method: 'POST',
@@ -3265,8 +3281,7 @@ async function exportWorld() {
     } catch (e) {
       showToast('导出失败: ' + errorMessage(e), 3600);
     } finally {
-      btn.disabled = false;
-      btn.innerHTML = uiIcon('download') + '导出 ▾';
+      setExportStatus(btn);
     }
   });
 }
@@ -3274,8 +3289,7 @@ async function exportWorld() {
 async function exportSchematicFormat(fmt: string, boundsOverride: Studio.Box | null = null) {
   await requestExportWithPreview(fmt, `.${fmt} 投影文件`, boundsOverride, async () => {
     const btn = requiredElement('btnExport', 'button');
-    btn.disabled = true;
-    btn.innerText = `导出 .${fmt}...`;
+    setExportStatus(btn, `导出 .${fmt}...`);
     try {
       const ep = fmt === 'litematic' ? '/api/export_litematic' : fmt === 'schematic' ? '/api/export_schematic' : '/api/export_schem';
       const payload = {
@@ -3301,8 +3315,7 @@ async function exportSchematicFormat(fmt: string, boundsOverride: Studio.Box | n
     } catch (e) {
       showToast(`导出 .${fmt} 失败: ` + errorMessage(e), 3600);
     } finally {
-      btn.disabled = false;
-      btn.innerHTML = uiIcon('download') + '导出 ▾';
+      setExportStatus(btn);
     }
   });
 }
@@ -3313,8 +3326,7 @@ async function exportSchematicFormat(fmt: string, boundsOverride: Studio.Box | n
 async function exportGlbModel() {
   await requestExportWithPreview('glb', '3D 模型 (.glb)', null, async () => {
     const btn = requiredElement('btnExport', 'button');
-    btn.disabled = true;
-    btn.innerText = '导出 .glb...';
+    setExportStatus(btn, '导出 .glb...');
     try {
       const res = await fetch('/api/export_glb', {
         method: 'POST',
@@ -3333,8 +3345,7 @@ async function exportGlbModel() {
     } catch (e) {
       showToast('导出 .glb 失败: ' + errorMessage(e), 3800);
     } finally {
-      btn.disabled = false;
-      btn.innerHTML = uiIcon('download') + '导出 ▾';
+      setExportStatus(btn);
     }
   });
 }
@@ -3342,7 +3353,7 @@ async function exportGlbModel() {
 let lastBomReport: Studio.BomReport | null = null;
 
 async function openBomModal() {
-  requiredElement('exportMenu', 'div').classList.remove('open');
+  setExportMenuOpen(false);
   requiredElement('bomBackdrop', 'div').classList.add('open');
   requiredElement('bomTableBody', 'tbody').innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--ink-3);padding:20px;">正在统计全图生存材料与潜影盒数量...</td></tr>`;
   try {
@@ -3413,7 +3424,7 @@ async function downloadBom(fmt: string) {
 }
 
 function openDatapackModal() {
-  requiredElement('exportMenu', 'div').classList.remove('open');
+  setExportMenuOpen(false);
   const curVer = optionalElement('mcVerSel', 'select')?.value || '1.21.11';
   const dpSel = optionalElement('dpVerSel', 'select');
   if (dpSel) dpSel.value = curVer;
@@ -3505,7 +3516,7 @@ async function exportBlueprintHtml() {
     : null;
   await requestExportWithPreview('blueprint_html', '乐高式逐层建造说明书 (.html)', bounds, async () => {
     const btn = optionalElement('btnExport', 'button');
-    if (btn) { btn.disabled = true; btn.innerText = '生成逐层说明书...'; }
+    if (btn) { setExportStatus(btn, '生成逐层说明书...'); }
     try {
       const payload = { world_id: viewingWorldId, bounds: bounds ?? undefined };
       const res = await fetch('/api/export_blueprint_html', {
@@ -3525,7 +3536,7 @@ async function exportBlueprintHtml() {
     } catch (e) {
       showToast('导出逐层说明书失败: ' + errorMessage(e), 3800);
     } finally {
-      if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('download') + '导出 ▾'; }
+      if (btn) { setExportStatus(btn); }
     }
   });
 }
@@ -3781,8 +3792,7 @@ async function deleteResourcePack(filename: string) {
 async function exportShowcaseHtml() {
   await requestExportWithPreview('html', '单文件交互 3D 展厅 (.html)', null, async () => {
     const btn = requiredElement('btnExport', 'button');
-    btn.disabled = true;
-    btn.innerText = '打包 3D 展厅...';
+    setExportStatus(btn, '打包 3D 展厅...');
     try {
       const res = await fetch('/api/export_html', {
         method: 'POST',
@@ -3793,7 +3803,7 @@ async function exportShowcaseHtml() {
       if (!res.ok || !data.ok) throw new Error(data.error || '导出交互展厅失败');
       const r = data.result;
       const kb = Math.round((r.file_size_bytes || 0) / 1024);
-      showToast(`离线单文件 3D 展厅已导出: ${r.filename} (${kb} KB · 发给甲方/粉丝双击直开!)`, 4800);
+      showToast(`离线单文件 3D 展厅已导出: ${r.filename} (${kb} KB，可离线浏览)`, 4800);
       const a = document.createElement('a');
       a.href = data.download_url;
       a.download = r.filename;
@@ -3801,8 +3811,7 @@ async function exportShowcaseHtml() {
     } catch (e) {
       showToast('导出 3D 展厅失败: ' + errorMessage(e), 3800);
     } finally {
-      btn.disabled = false;
-      btn.innerHTML = uiIcon('download') + '导出 ▾';
+      setExportStatus(btn);
     }
   });
 }
@@ -5683,7 +5692,7 @@ function renderVariantsUi() {
         <div style="display:flex;gap:4px;margin-top:2px;">
           <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.45);color:#bae6fd;" data-click="applyDesignVariant" data-click-args="${escAttrJson([v.id])}">切换</button>
           <button class="mini-btn" style="background:rgba(16,185,129,0.20);border-color:rgba(16,185,129,0.48);color:#a7f3d0;" data-click="commitDesignVariant" data-click-args="${escAttrJson([v.id])}" title="敲定此方案并保存落盘">${uiIcon('check')} 敲定</button>
-          <button class="mini-btn del" data-click="deleteDesignVariant" data-click-args="${escAttrJson([v.id])}" title="删除分支">${uiIcon('trash')}</button>
+          <button class="icon-btn mini-btn del" data-click="deleteDesignVariant" data-click-args="${escAttrJson([v.id])}" title="删除方案分支" aria-label="删除方案分支">${uiIcon('trash')}</button>
         </div>
       </div>
     </div>

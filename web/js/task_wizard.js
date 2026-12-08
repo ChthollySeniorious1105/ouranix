@@ -2,7 +2,6 @@ const TEMPLATES = [
     {
         id: 'single_building',
         name: '整栋单体精建',
-        badge: 'SINGLE CRAFT',
         skill: 'ouranix_architect_survival / ouranix_architect_color',
         summary: '面向住宅、茶室、教堂、塔楼或地标单体，兼顾重力落地、立体进深与生存可造交付。',
         prompt: '请使用 Ouranix 在独立 world_id 中建造一栋具有清晰勒脚、深凹窗框、挑檐屋顶与可步行室内软装的建筑单体；按 part_id 分段施工（site -> shell -> roof -> interior），每步后调用 ouranix_capture_camera(quality="vanilla") 审图，终审通过 audit_enclosure / audit_interior 后导出 Litematica。',
@@ -16,7 +15,6 @@ const TEMPLATES = [
     {
         id: 'building_complex',
         name: '建筑群总体规划',
-        badge: 'COMPLEX MASTERPLAN',
         skill: 'ouranix_architect_complex',
         summary: '面向城邦、古镇、宫殿院落、维多利亚蒸汽街区与悬崖堡垒，严格反“摊大饼”与反火柴盒配楼。',
         prompt: '请加载 ouranix_architect_complex 技能规划建筑群：保持 55%-75% 建筑/绿水图底占比（单跨空地 <=14x14）、真实街道/运河断面、Hero/Secondary/L3 模块化配楼三阶体量（零火柴盒、统一 60/30/10 色谱）、全部分段带 part_id 便于隔离返修，并强制拍 1.62m 街景原版近拍验收。',
@@ -31,7 +29,6 @@ const TEMPLATES = [
     {
         id: 'renovate_existing',
         name: '现有存档导入精装',
-        badge: 'IMPORT & RENOVATE',
         skill: 'ouranix_architect_survival',
         summary: '导入已有 .litematic / .schem / .mca / .ouranix 工程，进行问题体检、3D 标点批注、局部修补与无损回写。',
         prompt: '请先对当前导入建筑运行 ouranix_inspect_region(mode="audit_enclosure" / "audit_interior" / "audit_floating") 并读取 ouranix_get_annotations 获取用户 3D 标点需求，按 part_id 对局部区域精细返修，保留未改动结构，最后保存并导出。',
@@ -45,7 +42,6 @@ const TEMPLATES = [
     {
         id: 'reference_recreate',
         name: '参考图复刻',
-        badge: 'REFERENCE VISION',
         skill: 'ouranix_architect_survival / ouranix_architect_color',
         summary: '对照照片、概念图或三视图精确复刻比例、体量与色相，采用灰模校准 + 多视角并排比对。',
         prompt: '请按参考图复刻协议执行：先调用 analyze_ref / analyze_multiview 拆解建筑比例与主色板，用 greybox 灰模对齐轮廓并设 part_id，再分段精修立面与屋顶；每阶段用 ouranix_capture_camera(quality="vanilla") 多角度与参考图并排校核。',
@@ -146,7 +142,7 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
     async function copyPromptText(text) {
         try {
             await navigator.clipboard.writeText(text);
-            showToast('已复制该任务模板的 AI 开局提示词，可直接粘贴给 Agent！', 2600);
+            showToast('已复制起始提示词', 2600);
         }
         catch (_) {
             showToast('复制失败，请手动选中复制。', 2400);
@@ -172,7 +168,7 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
                 const tag = document.createElement('span');
                 tag.className = 'tw-card-badge';
                 const done = countDone(tpl);
-                tag.textContent = state.activeTemplateId === tpl.id ? `${done}/${tpl.steps.length}` : tpl.badge;
+                tag.textContent = `${done}/${tpl.steps.length}`;
                 top.appendChild(name);
                 top.appendChild(tag);
                 const desc = document.createElement('div');
@@ -218,9 +214,9 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
                 const genHead = document.createElement('div');
                 genHead.className = 'tw-local-gen-head';
                 const genTitle = document.createElement('strong');
-                genTitle.textContent = '无需 AI Agent · 本地参数化一键生成';
+                genTitle.textContent = '在本地生成';
                 const genSub = document.createElement('span');
-                genSub.textContent = '直接调用引擎原语并绑定命名部件 (part_id)，即刻可逛可体检';
+                genSub.textContent = '无需连接 AI，生成后可按部件检查。';
                 genHead.appendChild(genTitle);
                 genHead.appendChild(genSub);
                 genCard.appendChild(genHead);
@@ -341,6 +337,7 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
                 const chk = document.createElement('input');
                 chk.type = 'checkbox';
                 chk.checked = isDone;
+                chk.setAttribute('aria-label', st.title);
                 chk.addEventListener('change', () => {
                     state.activeTemplateId = activeTpl.id;
                     state.completed[key] = chk.checked;

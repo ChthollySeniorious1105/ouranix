@@ -3,13 +3,16 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Ouranix Studio — Ouranix v1.5.0 GPU 渲染与 3D 建筑协同视口</title>
+<title>Ouranix Studio · 3D 建筑工作台</title>
 <link rel="stylesheet" href="/studio.css" />
 </head>
 <body>
 <svg id="ouranixIconSprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;">
   <defs>
     <!-- Viewport & Navigation -->
+    <symbol id="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="m6 6 12 12M18 6 6 18"/>
+    </symbol>
     <symbol id="ico-rail-fold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M5 4v16m11-14-6 6 6 6"/>
     </symbol>
@@ -199,6 +202,12 @@
     <symbol id="ico-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 7h16M9.5 4h5M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>
     </symbol>
+    <symbol id="ico-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 5 3 10l5 5M3 10h11a6 6 0 0 1 6 6v2"/>
+    </symbol>
+    <symbol id="ico-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m16 5 5 5-5 5m5-5H10a6 6 0 0 0-6 6v2"/>
+    </symbol>
     <symbol id="ico-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <rect x="8.5" y="8.5" width="11" height="11" rx="2"/>
       <path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>
@@ -341,20 +350,20 @@
   <div class="cluster">
     <div class="time-pill" title="拖动调节昼夜太阳光照 · 右侧一键切换原版着色器 / 实时光影">
       <span class="time-icon" id="timeIcon"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sun"/></svg></span>
-      <input class="time-slider" id="timeSlider" type="range" min="0" max="24" step="0.1" value="11.5" />
+      <input class="time-slider" id="timeSlider" aria-label="视口时间" type="range" min="0" max="24" step="0.1" value="11.5" />
       <span class="time-label" id="timeLabel">11:30</span>
-      <button class="shadow-mini active" id="btnShadow" title="实时太阳软阴影开关" data-click="toggleShadows"><svg class="ui-ico" aria-hidden="true"><use href="#ico-shadow"/></svg></button>
-      <button class="vanilla-mini" id="btnVanilla" title="一键切换 Minecraft 原版着色器（无光影 / 经典六向明暗 + 原版蓝天）" data-click="toggleVanillaMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-vanilla"/></svg> 原版</button>
+      <button class="shadow-mini active" id="btnShadow" aria-label="实时阴影" aria-pressed="true" title="实时太阳软阴影开关" data-click="toggleShadows"><svg class="ui-ico" aria-hidden="true"><use href="#ico-shadow"/></svg></button>
+      <button class="vanilla-mini" id="btnVanilla" aria-label="原版着色器" aria-pressed="false" title="一键切换 Minecraft 原版着色器（无光影 / 经典六向明暗 + 原版蓝天）" data-click="toggleVanillaMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-vanilla"/></svg> 原版</button>
     </div>
   </div>
 
   <div class="cluster">
-    <button class="btn" id="btnTaskWizard" title="轻量级可视化任务模式向导（单体精建 / 建筑群规划 / 存档导入精装 / 参考图复刻）" data-click="openTaskWizardModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 任务向导</button>
-    <button class="btn" id="btnManual" title="打开内嵌 Ore UI 使用手册（50 工具速查 / 提示词避坑 / 常用参数）" data-click="openUrl" data-click-args="[&quot;/manual&quot;,&quot;_blank&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 手册</button>
-    <button class="btn cinema" id="btnStudio" title="GPU 离线渲染工坊：晴雨雪/萤火虫 · 物理景深 · HDR辉光 · 关键帧运镜 · 竖屏+阶段字幕+BGM混流" data-click="openStudioModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 渲染工坊</button>
-    <button class="btn" id="btnSave" title="保存当前工作流快照" data-click="saveCurrentWorkflow"><svg class="ui-ico" aria-hidden="true"><use href="#ico-save"/></svg> 保存</button>
+    <button class="btn" id="btnTaskWizard" title="轻量级可视化任务模式向导（单体精建 / 建筑群规划 / 存档导入精装 / 参考图复刻）" data-click="openTaskWizardModal" aria-label="任务向导"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg><span class="top-label">任务向导</span></button>
+    <button class="btn icon-btn" id="btnManual" title="打开使用手册" data-click="openUrl" data-click-args="[&quot;/manual&quot;,&quot;_blank&quot;]" aria-label="使用手册"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg></button>
+    <button class="btn cinema" id="btnStudio" title="GPU 离线渲染工坊：晴雨雪/萤火虫 · 物理景深 · HDR辉光 · 关键帧运镜 · 竖屏+阶段字幕+BGM混流" data-click="openStudioModal" aria-label="渲染工坊"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg><span class="top-label">渲染工坊</span></button>
+    <button class="btn icon-btn" id="btnSave" title="保存当前工作流快照" data-click="saveCurrentWorkflow" aria-label="保存当前工作流"><svg class="ui-ico" aria-hidden="true"><use href="#ico-save"/></svg></button>
     <div class="export-wrap">
-      <button class="btn primary" id="btnExport" data-click="toggleExportMenu" data-click-args="[&quot;$event&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg>导出 ▾</button>
+      <button class="btn primary icon-btn" id="btnExport" data-click="toggleExportMenu" data-click-args="[&quot;$event&quot;]" aria-expanded="false" aria-controls="exportMenu" aria-label="导出" title="导出"><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg></button>
       <div class="export-menu" id="exportMenu">
         <button class="export-opt" data-click="exportWorld">
           <strong id="expWorldTitle"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg> 导出 MC 1.21.11 存档 (.zip)</strong>
@@ -378,7 +387,7 @@
         </button>
         <button class="export-opt" data-click="exportShowcaseHtml">
           <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-globe"/></svg> 导出单文件交互 3D 展厅 (.html)</strong>
-          <span>零依赖离线双击直开 · 360° 观赏+昼夜切换 · 发甲方/粉丝神器！</span>
+          <span>离线浏览，支持旋转和昼夜切换</span>
         </button>
         <button class="export-opt" data-click="exportBlueprintHtml">
           <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-cube"/></svg> 导出乐高式逐层建造说明书 (.html)</strong>
@@ -390,7 +399,7 @@
         </button>
         <button class="export-opt" data-click="exportShowcaseCardPng">
           <strong style="color:#a7f3d0;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-camera"/></svg> 一键导出作品卡 (.png · 含尺寸/方块数/评级)</strong>
-          <span>3/4 渲染图 + 建筑尺寸 / 方块总数 / 体检评级底栏 · 直接发群晒图</span>
+          <span>包含渲染图、建筑尺寸、方块总数与评级</span>
         </button>
         <button class="export-opt" data-click="exportCutawayPlanPng">
           <strong style="color:#fde68a;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg> 一键导出带尺寸剖面图 (.png · 含比例尺)</strong>
@@ -480,7 +489,7 @@
         <option value="cherry">Cherry Studio (HTTP / SSE)</option>
         <option value="antigravity">Antigravity (mcp_config.json)</option>
       </select>
-      <button class="chip" data-click="copyClientConfig" data-click-args="[&quot;$elVal:mcpClientSel&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
+      <button class="chip icon-btn" data-click="copyClientConfig" data-click-args="[&quot;$elVal:mcpClientSel&quot;]" aria-label="复制所选客户端配置" title="复制所选客户端配置"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
     </div>
     <div class="client-chips">
       <button class="chip" data-click="copyClientConfig" data-click-args="[&quot;http_url&quot;]" title="复制 Streamable HTTP 端点 URL">HTTP /mcp</button>
@@ -493,7 +502,7 @@
 <aside class="minimap-card" id="minimapCard">
   <div class="minimap-head">
     <span>卫星地图</span>
-    <button class="mini-btn" data-click="refreshMinimap">刷新</button>
+    <button class="mini-btn icon-btn" data-click="refreshMinimap" aria-label="刷新卫星地图" title="刷新卫星地图"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg></button>
   </div>
   <div class="minimap-wrap" id="minimapWrap" data-click="teleportFromMinimap" data-click-args="[&quot;$event&quot;]">
     <img id="minimapImg" alt="Satellite Minimap" />
@@ -507,12 +516,12 @@
     <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg> 3D 空间图钉批注（直通 AI）</span>
     <div style="display:flex;gap:4px;">
       <button class="mini-btn" data-click="clearAllPins">清空</button>
-      <button class="mini-btn" data-click="togglePinMode" data-click-args="[false]">收起</button>
+      <button class="mini-btn icon-btn" data-click="togglePinMode" data-click-args="[false]" aria-label="关闭标点面板" title="关闭标点面板"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div class="pin-coords">
     <span id="pinCoordTxt">点击 3D 方块拾取坐标（或 Alt+点击）</span>
-    <button class="mini-btn" data-click="copyPickedCoords">复制</button>
+    <button class="mini-btn icon-btn" data-click="copyPickedCoords" aria-label="复制坐标" title="复制坐标"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
   </div>
   <div class="pin-row">
     <button class="mini-btn" id="btnPinBox" data-click="togglePinBoxCorner" title="设置第二角点以框选 3D 区域">设为框选终点 B</button>
@@ -537,7 +546,7 @@
 <aside class="import-card" id="importCard">
   <div class="pin-head">
     <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-import"/></svg> 导入投影 (.litematic / .schem / .schematic / .nbt)</span>
-    <button class="mini-btn" data-click="toggleImportCard" data-click-args="[false]">收起</button>
+    <button class="mini-btn icon-btn" data-click="toggleImportCard" data-click-args="[false]" aria-label="关闭投影导入" title="关闭投影导入"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
   </div>
   <input type="file" id="importFileInput" accept=".litematic,.schem,.schematic,.nbt" style="display:none;" data-change="onImportFilePicked" data-change-args="[&quot;$file0&quot;]" data-clear="1" />
   <div class="import-drop" id="importDropBox" data-trigger-click="importFileInput">
@@ -574,7 +583,7 @@
 <aside class="mapart-card" id="mapartCard">
   <div class="pin-head">
     <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg> MC 1.21.11 3D 立体地图画工坊</span>
-    <button class="mini-btn" data-click="toggleMapartCard" data-click-args="[false]">收起</button>
+    <button class="mini-btn icon-btn" data-click="toggleMapartCard" data-click-args="[false]" aria-label="关闭地图画面板" title="关闭地图画面板"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
   </div>
   <input type="file" id="mapartFileInput" accept=".png,.jpg,.jpeg,.webp,.bmp,image/*" style="display:none;" data-change="onMapartFilePicked" data-change-args="[&quot;$file0&quot;]" data-clear="1" />
   <div class="import-drop" id="mapartDropBox" data-trigger-click="mapartFileInput">
@@ -646,7 +655,7 @@
 <aside class="mapart-card" id="modCard">
   <div class="pin-head">
     <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg> 模组方块库 (NeoForge / Fabric / Forge)</span>
-    <button class="mini-btn" data-click="toggleModCard" data-click-args="[false]">收起</button>
+    <button class="mini-btn icon-btn" data-click="toggleModCard" data-click-args="[false]" aria-label="关闭模组面板" title="关闭模组面板"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
   </div>
   <input type="file" id="modFileInput" accept=".jar,.zip" multiple style="display:none;" data-change="importModJarFiles" data-change-args="[&quot;$files&quot;]" data-clear="1" />
   <div class="import-drop" id="modDropBox" data-trigger-click="modFileInput">
@@ -673,7 +682,7 @@
     <div style="display:flex;gap:4px;">
       <button class="mini-btn" data-click="toggleLibSaveBox" title="将当前 3D 标点框选或整座场景收入资产库">+ 存为资产</button>
       <button class="mini-btn" data-click="exportLibraryPackUi" title="打包当前筛选分类或全库为 .zip 资产包">⬇ 导包</button>
-      <button class="mini-btn" data-click="toggleLibCard" data-click-args="[false]">收起</button>
+      <button class="mini-btn icon-btn" data-click="toggleLibCard" data-click-args="[false]" aria-label="关闭资产库" title="关闭资产库"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div class="lib-save-box" id="libSaveBox">
@@ -731,7 +740,7 @@
       <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:#7dd3fc;cursor:pointer;">
         <input type="checkbox" id="clipEnableChk" data-change="applyClipUniforms" /> 开启
       </label>
-      <button class="mini-btn" data-click="toggleClipDock" data-click-args="[false]">收起</button>
+      <button class="mini-btn icon-btn" data-click="toggleClipDock" data-click-args="[false]" aria-label="关闭剖切面板" title="关闭剖切面板"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,0.34);border:1px solid var(--stroke);border-radius:9px;padding:7px 10px;">
@@ -770,7 +779,7 @@
       <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:#34d399;cursor:pointer;">
         <input type="checkbox" id="perturbEnableChk" checked data-change="onPerturbToggleChange" /> 开启
       </label>
-      <button class="mini-btn" data-click="togglePerturbDock" data-click-args="[false]">收起</button>
+      <button class="mini-btn icon-btn" data-click="togglePerturbDock" data-click-args="[false]" aria-label="关闭微扰面板" title="关闭微扰面板"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,0.34);border:1px solid var(--stroke);border-radius:9px;padding:7px 10px;">
@@ -804,8 +813,8 @@
   <div class="pin-head">
     <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 建筑体检 & 3D 缺陷红框定位</span>
     <div style="display:flex;gap:6px;align-items:center;">
-      <button class="mini-btn" data-click="clearAuditMarkers"><svg class="ui-ico" aria-hidden="true"><use href="#ico-trash"/></svg> 清除</button>
-      <button class="mini-btn" data-click="toggleAuditDock" data-click-args="[false]">收起</button>
+      <button class="mini-btn icon-btn" data-click="clearAuditMarkers" aria-label="清除体检标记" title="清除体检标记"><svg class="ui-ico" aria-hidden="true"><use href="#ico-trash"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="toggleAuditDock" data-click-args="[false]" aria-label="关闭建筑体检" title="关闭建筑体检"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
@@ -827,7 +836,7 @@
 <aside class="mapart-card" id="rpCard">
   <div class="pin-head">
     <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-rp"/></svg> MC 资源包材质热切换 (.zip)</span>
-    <button class="mini-btn" data-click="toggleRpCard" data-click-args="[false]">收起</button>
+    <button class="mini-btn icon-btn" data-click="toggleRpCard" data-click-args="[false]" aria-label="关闭资源包面板" title="关闭资源包面板"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
   </div>
   <div id="rpActiveBanner" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.25);">
     <img id="rpIconImg" style="width:40px;height:40px;border-radius:8px;display:none;image-rendering:pixelated;border:1px solid rgba(255,255,255,0.18);flex-shrink:0;" alt=""/>
@@ -863,12 +872,12 @@
   <div class="studio-modal">
     <div class="studio-head">
       <div class="studio-title">
-        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 电影级 GPU 渲染工坊</span>
-        <span class="studio-pro-tag">PRO STUDIO</span>
+        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> GPU 渲染工坊</span>
+
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <span class="studio-caps" id="studioCapsBadge">检测 GPU & 编码器...</span>
-        <button class="mini-btn" data-click="closeStudioModal">✕ 关闭</button>
+        <button class="mini-btn icon-btn" data-click="closeStudioModal" aria-label="关闭渲染工坊" title="关闭渲染工坊"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
       </div>
     </div>
 
@@ -879,7 +888,7 @@
       </div>
       <div class="studio-fallback-notice-actions">
         <button class="mini-btn warn-primary" data-action="importClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 导入 .jar</button>
-        <button class="mini-btn" data-action="rescanClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 重新扫描</button>
+        <button class="mini-btn icon-btn" data-action="rescanClientJar" aria-label="重新扫描客户端目录" title="重新扫描客户端目录"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg></button>
       </div>
     </div>
 
@@ -918,7 +927,7 @@
         </div>
       </div>
       <div class="studio-kf-list" id="studioKfList">
-        <span style="font-size:11px;color:var(--ink-3);">尚未录制关键帧 — 请先关闭弹窗飞往第 1 个机位，或直接点击「+ 记录当前视角」</span>
+        <span style="font-size:11px;color:var(--ink-3);">尚无关键帧，记录当前视角以开始。</span>
       </div>
     </div>
 
@@ -1068,9 +1077,9 @@
   <div class="brush-head">
     <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg> 3D 手修工坊 <span style="font-weight:400;color:var(--ink-3);font-size:10px;">(Alt+左键吸管)</span></span>
     <div style="display:flex;gap:5px;">
-      <button class="mini-btn" data-click="triggerUndo" title="撤销 Ctrl+Z">↩</button>
-      <button class="mini-btn" data-click="triggerRedo" title="重做 Ctrl+Y">↪</button>
-      <button class="mini-btn" data-click="toggleBrushMode" data-click-args="[false]">✕</button>
+      <button class="mini-btn icon-btn" data-click="triggerUndo" title="撤销 Ctrl+Z" aria-label="撤销"><svg class="ui-ico" aria-hidden="true"><use href="#ico-undo"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="triggerRedo" title="重做 Ctrl+Y" aria-label="重做"><svg class="ui-ico" aria-hidden="true"><use href="#ico-redo"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="toggleBrushMode" data-click-args="[false]" aria-label="关闭手修工坊" title="关闭手修工坊"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div class="brush-tabs">
@@ -1245,7 +1254,7 @@
     </div>
     <div style="display:flex;gap:5px;">
       <button class="mini-btn" style="flex:1;background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.48);color:#bae6fd;" data-click="loadSolvedGradientToBrush"><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg> 载入做旧笔刷</button>
-      <button class="mini-btn" style="flex:1;" data-click="copySolvedGradientNames"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制方块表</button>
+      <button class="mini-btn" style="flex:1;" data-click="copySolvedGradientNames"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg> 复制方块表</button>
     </div>
     <div style="border-top:1px solid rgba(255,255,255,0.09);padding-top:7px;display:flex;flex-direction:column;gap:6px;">
       <div style="font-size:11px;font-weight:600;color:#e2e8f0;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg> 一键绘画式立面渐变 & 烘培光影涂装</div>
@@ -1296,7 +1305,7 @@
     </div>
     <div class="brush-tools" style="grid-template-columns:repeat(3,1fr);">
       <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;move&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg> 移动</button>
-      <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;copy&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
+      <button class="brush-tool-btn icon-btn" data-click="runSelectionTransform" data-click-args="[&quot;copy&quot;]" aria-label="复制选区" title="复制选区"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
       <button class="brush-tool-btn" style="border-color:rgba(251,191,36,0.5);color:#fde68a;" data-click="runSelectionTransform" data-click-args="[&quot;stack&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-cube"/></svg> 阵列堆叠</button>
       <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;rotate&quot;]">↻ 顺转90°</button>
       <button class="brush-tool-btn" data-click="runSelectionTransform" data-click-args="[&quot;mirror_x&quot;]">⇄ X镜像</button>
@@ -1369,8 +1378,8 @@
   <div class="brush-head">
     <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 建筑几何与室内结构工坊</span>
     <div style="display:flex;gap:5px;">
-      <button class="mini-btn" data-click="triggerUndo" title="撤销 Ctrl+Z">↩</button>
-      <button class="mini-btn" data-click="toggleArchDock" data-click-args="[false]">✕</button>
+      <button class="mini-btn icon-btn" data-click="triggerUndo" title="撤销 Ctrl+Z" aria-label="撤销"><svg class="ui-ico" aria-hidden="true"><use href="#ico-undo"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="toggleArchDock" data-click-args="[false]" aria-label="关闭建筑工坊" title="关闭建筑工坊"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div class="brush-tabs">
@@ -1586,8 +1595,8 @@
   <div class="brush-head">
     <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-display"/></svg> 3D 展示实体微雕工坊</span>
     <div style="display:flex;gap:5px;">
-      <button class="mini-btn" data-click="triggerUndo" title="撤销 Ctrl+Z">↩</button>
-      <button class="mini-btn" data-click="toggleDisplayDock" data-click-args="[false]">✕</button>
+      <button class="mini-btn icon-btn" data-click="triggerUndo" title="撤销 Ctrl+Z" aria-label="撤销"><svg class="ui-ico" aria-hidden="true"><use href="#ico-undo"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="toggleDisplayDock" data-click-args="[false]" aria-label="关闭展示实体面板" title="关闭展示实体面板"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div style="display:flex;gap:5px;align-items:center;">
@@ -1662,7 +1671,7 @@
       </select>
     </div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
-      <button class="mini-btn" data-click="mirrorSelectedDe" data-click-args="[&quot;duplicate&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制</button>
+      <button class="mini-btn icon-btn" data-click="mirrorSelectedDe" data-click-args="[&quot;duplicate&quot;]" aria-label="复制选中实体" title="复制选中实体"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
       <button class="mini-btn" data-click="mirrorSelectedDe" data-click-args="[&quot;mirror_x&quot;]">⇄ X镜像</button>
       <button class="mini-btn" data-click="mirrorSelectedDe" data-click-args="[&quot;mirror_z&quot;]">⇅ Z镜像</button>
       <button class="mini-btn" data-click="mirrorSelectedDe" data-click-args="[&quot;radial4&quot;]">✳ 4向</button>
@@ -1700,7 +1709,7 @@
         </label>
       </div>
       <textarea id="deMcfOut" rows="4" readonly style="width:100%;font-family:var(--mono);font-size:10px;padding:6px;border-radius:8px;background:rgba(5,9,17,0.9);border:1px solid rgba(255,255,255,0.12);color:#bae6fd;resize:vertical;" placeholder="点击「 生成命令」自动匹配当前 MC 版本语法..."></textarea>
-      <button class="mini-btn" style="width:100%;" data-click="copyDeMcfOut"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制命令片段</button>
+      <button class="mini-btn" style="width:100%;" data-click="copyDeMcfOut"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg> 复制命令片段</button>
     </div>
   </details>
 </div>
@@ -1710,8 +1719,8 @@
   <div class="brush-head">
     <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg> 设计方案分支 & 视口分屏对比</span>
     <div style="display:flex;gap:5px;">
-      <button class="mini-btn" data-click="triggerUndo" title="撤销 Ctrl+Z">↩</button>
-      <button class="mini-btn" data-click="toggleVariantDock" data-click-args="[false]">✕</button>
+      <button class="mini-btn icon-btn" data-click="triggerUndo" title="撤销 Ctrl+Z" aria-label="撤销"><svg class="ui-ico" aria-hidden="true"><use href="#ico-undo"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="toggleVariantDock" data-click-args="[false]" aria-label="关闭方案面板" title="关闭方案面板"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div style="font-size:11px;color:var(--ink-2);line-height:1.42;">
@@ -1758,7 +1767,7 @@
   <button class="mini-btn" data-click="refreshVariantSplitCompare" title="从当前新镜头角度重新同步 A/B 分屏"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 同步视角</button>
   <button class="mini-btn" style="background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.5);color:#e0f2fe;" data-click="adoptCompareSide" data-click-args="[&quot;left&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-check"/></svg> 采用左 A</button>
   <button class="mini-btn" style="background:rgba(16,185,129,0.22);border-color:rgba(16,185,129,0.5);color:#d1fae5;" data-click="adoptCompareSide" data-click-args="[&quot;right&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-check"/></svg> 采用右 B</button>
-  <button class="mini-btn del" data-click="stopVariantSplitCompare">✕ 退出对比</button>
+  <button class="mini-btn del icon-btn" data-click="stopVariantSplitCompare" aria-label="退出分屏对比" title="退出分屏对比"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
 </div>
 
 <!-- 3D Laser Measure Ruler Floating HUD -->
@@ -1767,7 +1776,7 @@
     <span style="font-weight:700;color:#7dd3fc;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-ruler"/></svg> 3D 激光测距尺 <span style="font-weight:400;color:var(--ink-3);font-size:10.5px;" id="measureStepHint">点击 3D 方块设起点 A</span></span>
     <div style="display:flex;gap:5px;">
       <button class="mini-btn" data-click="clearMeasureRuler">重置</button>
-      <button class="mini-btn" data-click="toggleMeasureMode" data-click-args="[false]">✕</button>
+      <button class="mini-btn icon-btn" data-click="toggleMeasureMode" data-click-args="[false]" aria-label="关闭测距尺" title="关闭测距尺"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div class="measure-grid" id="measureGrid">
@@ -1787,12 +1796,12 @@
     <div class="studio-head">
       <div class="studio-title" style="color:#a7f3d0;">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 生存材料总账 (BOM & 潜影盒计算)</span>
-        <span class="studio-pro-tag" style="background:linear-gradient(135deg,#10b981,#06b6d4);">SURVIVAL BOM</span>
+
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         <button class="mini-btn" data-click="downloadBom" data-click-args="[&quot;md&quot;]">⬇ 导出 Markdown (.md)</button>
         <button class="mini-btn" data-click="downloadBom" data-click-args="[&quot;csv&quot;]">⬇ 导出 Excel (.csv)</button>
-        <button class="mini-btn" data-click="closeBomModal">✕ 关闭</button>
+        <button class="mini-btn icon-btn" data-click="closeBomModal" aria-label="关闭材料总账" title="关闭材料总账"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
       </div>
     </div>
     <div class="bom-stats" id="bomStatsGrid">
@@ -1819,9 +1828,9 @@
     <div class="studio-head">
       <div class="studio-title" style="color:#e9d5ff;">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 游戏内自动生长动画数据包 (.zip)</span>
-        <span class="studio-pro-tag">MCFUNCTION</span>
+
       </div>
-      <button class="mini-btn" data-click="closeDatapackModal">✕ 关闭</button>
+      <button class="mini-btn icon-btn" data-click="closeDatapackModal" aria-label="关闭数据包导出" title="关闭数据包导出"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
     <div style="font-size:12px;color:var(--ink-2);line-height:1.55;">
       一键生成纯原版 Minecraft 数据包，丢入 <code style="color:#c4b5fd;">saves/&lt;存档&gt;/datapacks/</code> 后运行 <code style="color:#fde68a;">/function ouranix:build_start</code>，即可在游戏内配光影 + ReplayMod 实拍建筑逐帧生长！
@@ -1886,8 +1895,8 @@
       <div class="parts-dock-sub" id="partsCountLbl">0 个部件 · 0 条历史</div>
     </div>
     <div style="display:flex;gap:6px;">
-      <button class="mini-btn" data-click="refreshPartsAndHistory" title="刷新部件与历史列表"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg></button>
-      <button class="mini-btn" data-click="togglePartsDock">✕</button>
+      <button class="mini-btn icon-btn" data-click="refreshPartsAndHistory" title="刷新部件与历史列表" aria-label="刷新部件与历史"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="togglePartsDock" aria-label="关闭部件与历史" title="关闭部件与历史"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
   </div>
   <div class="parts-sec-title">命名部件列表（part_id）</div>
@@ -1909,13 +1918,13 @@
   <div class="studio-modal" style="width:min(760px,95vw);border-color:rgba(56,189,248,0.42);">
     <div class="studio-head">
       <div class="studio-title" style="color:#bae6fd;">
-        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> Ouranix 可视化任务模式向导</span>
-        <span class="studio-pro-tag" style="background:linear-gradient(135deg,#38bdf8,#6366f1);">4 TEMPLATES</span>
+        <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 任务向导</span>
+
       </div>
-      <button class="mini-btn" data-click="closeTaskWizardModal">✕ 关闭</button>
+      <button class="mini-btn icon-btn" data-click="closeTaskWizardModal" aria-label="关闭任务向导" title="关闭任务向导"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
     <div style="font-size:12px;color:var(--ink-2);line-height:1.55;">
-      选择当前创作目标，立即获取对应工作流阶段清单、一键 Studio 工具直达与可直接粘贴给 AI 的标准提示词：
+      选择创作目标，查看步骤、工具和起始提示词。
     </div>
     <div class="tw-cards-grid" id="taskWizardCards"></div>
     <div class="tw-detail-box" id="taskWizardDetail"></div>
@@ -1932,9 +1941,9 @@
     <div class="studio-head">
       <div class="studio-title" style="color:#fde68a;">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg> Minecraft 游戏资源初始化引导</span>
-        <span class="studio-pro-tag" id="onboardModalTag" style="background:linear-gradient(135deg,#f59e0b,#ea580c);">ONBOARDING</span>
+
       </div>
-      <button class="mini-btn" id="btnCloseClientJarModal" title="关闭后保留底部提示，以后不再自动弹出">✕ 关闭</button>
+      <button class="mini-btn icon-btn" id="btnCloseClientJarModal" title="关闭后保留底部提示，以后不再自动弹出" aria-label="关闭资源初始化引导"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
 
     <div class="onboard-stepper" id="onboardStepper" aria-label="资源初始化步骤">
@@ -1955,9 +1964,9 @@
       </div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <button class="mini-btn" id="btnToggleManualJarPanel"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 展开手动导入路径与图集诊断</button>
+        <button class="mini-btn" id="btnToggleManualJarPanel" aria-expanded="false" aria-controls="onboardManualBox">手动导入与诊断 <svg class="ui-ico" aria-hidden="true"><use href="#ico-chevron-down"/></svg></button>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="mini-btn" id="btnRescanClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 重新扫描目录</button>
+          <button class="mini-btn icon-btn" id="btnRescanClientJar" aria-label="重新扫描客户端目录" title="重新扫描客户端目录"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg></button>
           <button class="mini-btn" id="btnPickClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-upload"/></svg> 手动选择 .jar</button>
         </div>
       </div>
@@ -1966,12 +1975,12 @@
         <div style="display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:10px;background:rgba(0,0,0,0.34);border:1px solid rgba(245,158,11,0.28);">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <span style="font-size:11.5px;font-weight:700;color:#fde68a;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 指定优先扫描文件夹（放入即生效）</span>
-            <button class="mini-btn" id="btnCopyClientJarDir"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制目录路径</button>
+            <button class="mini-btn icon-btn" id="btnCopyClientJarDir" aria-label="复制目录路径" title="复制目录路径"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
           </div>
           <code id="clientJarDirPath" style="display:block;font-family:var(--mono);font-size:11.5px;color:#e0f2fe;background:rgba(15,23,42,0.72);padding:7px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.22);word-break:break-all;user-select:all;">client_jars/</code>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;">
             <span style="font-size:11px;color:var(--ink-2);"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terminal"/></svg> 或在启动 CLI 时手动指定客户端 <code>.jar</code>：</span>
-            <button class="mini-btn" id="btnCopyClientJarCli"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 复制 CLI 命令</button>
+            <button class="mini-btn icon-btn" id="btnCopyClientJarCli" aria-label="复制 CLI 命令" title="复制 CLI 命令"><svg class="ui-ico" aria-hidden="true"><use href="#ico-copy"/></svg></button>
           </div>
           <code id="clientJarCliCmd" style="display:block;font-family:var(--mono);font-size:11px;color:#cbd5e1;background:rgba(15,23,42,0.62);padding:6px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.18);word-break:break-all;user-select:all;">ouranix serve --mc-jar "&lt;路径&gt;/1.21.11.jar"</code>
           <div style="font-size:11px;color:var(--ink-3);line-height:1.5;">
@@ -2007,7 +2016,7 @@
         </div>
         <a class="onboard-eula-link" id="linkMinecraftEula" href="https://www.minecraft.net/zh-hans/eula" target="_blank" rel="noopener noreferrer">
           <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-link"/></svg> 查看官方 Minecraft 最终用户许可协议 (EULA)</span>
-          <span>打开条款 ↗</span>
+          <span aria-hidden="true">↗</span>
         </a>
         <div class="onboard-ver-row">
           <label for="onboardMcVersion">下载的客户端版本：</label>
@@ -2058,9 +2067,9 @@
     <div class="studio-head">
       <div class="studio-title" style="color:#bae6fd;">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-plan"/></svg> 2D 平面规划画板 & 地理高度图地形工坊</span>
-        <span class="studio-pro-tag" style="background:linear-gradient(135deg,#38bdf8,#34d399);">PLAN & DEM</span>
+
       </div>
-      <button class="mini-btn" data-click="closePlanModal">✕ 关闭</button>
+      <button class="mini-btn icon-btn" data-click="closePlanModal" aria-label="关闭平面规划" title="关闭平面规划"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
 
     <div class="studio-tabs" style="grid-template-columns:1fr 1fr;">
@@ -2079,7 +2088,7 @@
       <div style="display:flex;flex-direction:column;gap:7px;">
         <canvas id="planCanvas" width="64" height="64"></canvas>
         <div style="display:flex;gap:6px;justify-content:space-between;">
-          <button class="mini-btn" data-click="planUndoStroke">↩ 撤回一笔</button>
+          <button class="mini-btn icon-btn" data-click="planUndoStroke" aria-label="撤回一笔" title="撤回一笔"><svg class="ui-ico" aria-hidden="true"><use href="#ico-undo"/></svg></button>
           <button class="mini-btn" data-click="planFillDemo"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 填入城堡示例</button>
           <button class="mini-btn del" data-click="planClearCanvas">清空画布</button>
         </div>
@@ -2108,7 +2117,7 @@
           </select>
         </div>
         <div style="display:flex;gap:12px;font-size:11.5px;color:var(--ink-2);flex-wrap:wrap;">
-          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="planChkPins" checked /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg> 自动插 AI 分区标点（不跑偏！）</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="planChkPins" checked /> <svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg> 自动添加分区标点</label>
           <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="planChkClear" /> 清空当前世界再生成</label>
         </div>
         <button class="btn primary" id="btnApplyPlan" style="margin-top:auto;" data-click="applyPlanSketch"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 一键生成 3D 布局白模与分区标点</button>
@@ -2174,7 +2183,7 @@
   <div class="studio-modal" style="width:min(540px,94vw);" role="dialog" aria-modal="true" aria-labelledby="exportConfirmTitle">
     <div class="studio-head">
       <h3 id="exportConfirmTitle"><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg> 导出前预览与安全校验</h3>
-      <button class="mini-btn" data-click="closeExportConfirmModal">关闭</button>
+      <button class="mini-btn icon-btn" data-click="closeExportConfirmModal" aria-label="关闭导出预览" title="关闭导出预览"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
     <div style="padding:14px 16px;display:flex;flex-direction:column;gap:11px;">
       <div class="export-preview-grid" id="exportConfirmStats"></div>
@@ -2197,28 +2206,27 @@
 </div>
 
 <div class="empty-hint" id="emptyHint">
-  <h2>Ouranix Studio 实时视口就绪</h2>
-  <p>在任意已连接 MCP 的 AI 客户端 / CLI（Claude Code、Codex、Cursor、Gemini CLI、OpenCode 等）中下达指令，场景将实时构建于此</p>
+  <h2>视口已就绪</h2>
+  <p>在已连接的 AI 客户端中下达建造指令，或打开任务向导开始创作。</p>
 </div>
 
 <!-- Persistent (Collapsible) Bottom Viewport Warning Bar when atlas_mode === "procedural_fallback" -->
 <div class="fallback-atlas-bar" id="fallbackAtlasFooterBar" role="alert" aria-live="polite" hidden>
   <div class="fallback-atlas-bar-left">
-    <span class="fallback-atlas-badge">FALLBACK 贴图</span>
     <span class="fallback-atlas-msg"><svg class="ui-ico" aria-hidden="true"><use href="#ico-warn"/></svg> 未安装版本 jar，贴图存在问题</span>
     <span class="fallback-atlas-sub" id="fallbackAtlasDiagHint">当前使用程序化兜底贴图，导入原版客户端 .jar 后即可热切换并自动隐藏此提示</span>
   </div>
   <div class="fallback-atlas-bar-actions">
     <button class="fallback-bar-btn primary" id="btnFooterImportJar" data-action="importClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-folder"/></svg> 导入 .jar</button>
-    <button class="fallback-bar-btn" id="btnFooterRescanJar" data-action="rescanClientJar"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 重新扫描</button>
+    <button class="fallback-bar-btn icon-btn" id="btnFooterRescanJar" data-action="rescanClientJar" aria-label="重新扫描客户端目录" title="重新扫描客户端目录"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg></button>
     <button class="fallback-bar-btn ghost" id="btnFooterJarDetails" data-action="openClientJarModal" title="查看贴图诊断与 client_jars 目录路径">详情</button>
-    <button class="fallback-bar-btn ghost" id="btnFooterCollapseBar" data-action="collapseFallbackAtlasBar" title="收起底栏为右下角悬浮提醒徽章（避免遮挡下方工具面板）" aria-label="收起贴图警示底栏">▾ 收起</button>
+    <button class="fallback-bar-btn ghost icon-btn" id="btnFooterCollapseBar" data-action="collapseFallbackAtlasBar" title="收起底栏为右下角悬浮提醒徽章（避免遮挡下方工具面板）" aria-label="收起贴图警示底栏"><svg class="ui-ico" aria-hidden="true"><use href="#ico-chevron-down"/></svg></button>
   </div>
 </div>
 <button class="fallback-atlas-pill" id="fallbackAtlasCollapsedPill" data-action="expandFallbackAtlasBar" title="未安装版本 jar，贴图存在问题 · 点击展开完整底栏" aria-label="展开贴图警示底栏" hidden>
   <span class="fallback-pill-dot" aria-hidden="true"></span>
   <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-warn"/></svg> 未安装 .jar</span>
-  <span class="fallback-pill-expand">▴ 展开</span>
+  <svg class="ui-ico" aria-hidden="true"><use href="#ico-chevron-up"/></svg>
 </button>
 
 <!-- Interactive Dual-End Design Decision Tray (auto-pops on WS decision_created or ?decision= deep link) -->
@@ -2231,7 +2239,7 @@
     <div class="decision-tray-head-actions">
       <span class="decision-kbd-hint">1-4 预览 · Enter 采用</span>
       <button class="mini-btn" data-click="focusActiveDecisionBounds" title="将 3D 视口对准本次决策区域">3D 聚焦</button>
-      <button class="mini-btn" data-click="minimizeDecisionTray" title="收起为右下角提醒徽章">收起</button>
+      <button class="mini-btn icon-btn" data-click="minimizeDecisionTray" title="收起为右下角提醒徽章" aria-label="收起设计决策"><svg class="ui-ico" aria-hidden="true"><use href="#ico-chevron-down"/></svg></button>
     </div>
   </div>
   <div class="decision-cards" id="decisionCards"></div>
@@ -2246,7 +2254,7 @@
   <span id="decisionTrayPillTxt">有待确认的设计分支</span>
 </button>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js","three/addons/controls/OrbitControls.js":"/vendor/OrbitControls.js"}}</script>
 <script defer src="/js/ui_bindings.js"></script>

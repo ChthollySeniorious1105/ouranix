@@ -524,11 +524,6 @@
     display: flex; align-items: center; gap: 8px;
     font-size: 15px; font-weight: 700; color: #fef3c7;
   }
-  .studio-pro-tag {
-    font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
-    padding: 2px 7px; border-radius: 999px;
-    background: linear-gradient(135deg, #f59e0b, #a855f7); color: #090d14;
-  }
   .studio-caps {
     font-family: var(--mono); font-size: 10.5px; color: var(--ink-3);
     background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
@@ -706,6 +701,14 @@
   .time-icon .ui-ico { width: 14px; height: 14px; vertical-align: -2px; }
   .shadow-mini .ui-ico { width: 13px; height: 13px; margin: 0; }
   .vanilla-mini .ui-ico { width: 13px; height: 13px; margin-right: 2px; }
+  button.icon-btn {
+    display: inline-grid; place-items: center; flex: none;
+    min-width: 30px; min-height: 30px; padding: 5px; line-height: 1;
+  }
+  .icon-btn .ui-ico { margin: 0; width: 15px; height: 15px; }
+  .topbar .icon-btn { width: 36px; height: 36px; }
+  .topbar .btn .ui-ico { margin: 0; }
+  #btnToggleManualJarPanel[aria-expanded="true"] .ui-ico { transform: rotate(180deg); }
   .rail-sep { grid-column: 1 / -1; width: 100%; height: 1px; background: rgba(255, 255, 255, 0.10); margin: 2px 0; }
   .rail-btn {
     position: relative; width: 100%; min-width: 0; height: 38px; border-radius: 9px;
@@ -912,18 +915,8 @@
     width: 7px; height: 7px; border-radius: 50%; background: #fbbf24;
     box-shadow: 0 0 8px rgba(251, 191, 36, 0.9); flex-shrink: 0;
   }
-  .fallback-pill-expand {
-    padding-left: 6px; margin-left: 1px; border-left: 1px solid rgba(254, 243, 199, 0.32);
-    color: #fde68a; font-size: 11px; font-weight: 600;
-  }
   .fallback-atlas-bar-left {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; flex: 1;
-  }
-  .fallback-atlas-badge {
-    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
-    background: rgba(251, 191, 36, 0.24); border: 1px solid rgba(253, 224, 71, 0.65);
-    color: #fef08a; font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
-    flex-shrink: 0;
   }
   .fallback-atlas-msg {
     font-weight: 700; color: #fffbeb; font-size: 12.5px; white-space: nowrap;

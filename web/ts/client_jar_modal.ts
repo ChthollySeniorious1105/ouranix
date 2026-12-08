@@ -183,14 +183,7 @@ export function initClientJarModal({
     const box = document.getElementById('onboardManualBox');
     const btn = document.getElementById('btnToggleManualJarPanel');
     if (box) box.hidden = !visible;
-    if (btn) {
-      btn.dataset.expanded = visible ? '1' : '0';
-      const label = visible ? '收起手动导入路径与图集诊断' : '展开手动导入路径与图集诊断';
-      const ico = btn.querySelector('svg');
-      btn.textContent = '';
-      if (ico) btn.appendChild(ico);
-      btn.append(` ${label}`);
-    }
+    if (btn) btn.setAttribute('aria-expanded', String(visible));
   }
 
   function setOnboardingStep(step: OnboardingStep) {

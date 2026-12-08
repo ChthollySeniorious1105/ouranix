@@ -55,6 +55,8 @@
     --ore-red-top: #E05A5A;
     --ore-red-bot: #8F2222;
 
+    --ore-motion: 160ms;
+    --ore-ease: cubic-bezier(.2, .7, .25, 1);
     --font-ui: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", system-ui, sans-serif;
     --font-mono: "Cascadia Mono", "JetBrains Mono", "Consolas", "SFMono-Regular", monospace;
   }
@@ -134,7 +136,7 @@
     cursor: pointer; user-select: none;
     border: 2px solid var(--ore-border);
     margin-bottom: 4px;
-    transition: background-color 0.06s linear;
+    transition: background-color var(--ore-motion), transform 100ms var(--ore-ease);
     white-space: nowrap;
   }
   .ore-btn:active { transform: translateY(4px); box-shadow: none !important; }
@@ -221,7 +223,7 @@
 
   .ore-main { padding: 20px 24px 48px; min-width: 0; }
   .ore-page { display: none; }
-  .ore-page.active { display: block; animation: orePop 0.1s steps(3); }
+  .ore-page.active { display: block; animation: orePop var(--ore-motion) var(--ore-ease); }
   @keyframes orePop {
     from { opacity: 0.45; transform: translateY(3px); }
     to { opacity: 1; transform: translateY(0); }
@@ -431,7 +433,12 @@
     box-shadow: inset 0 2px 0 var(--ore-green-top);
   }
   .ore-faq-a { display: none; padding: 12px 14px; background: var(--ore-well); color: var(--ore-ink-2); font-size: 13px; }
-  .ore-faq-item.open .ore-faq-a { display: block; }
+  .ore-faq-item.open .ore-faq-a { display: block; animation: orePop var(--ore-motion) var(--ore-ease); }
+  .ore-faq-q .ui-ico { transition: transform var(--ore-motion) var(--ore-ease); }
+  .ore-faq-q[aria-expanded="true"] .ui-ico { transform: rotate(180deg); }
+  .ore-nav-btn, .rail-tile, .ore-faq-q, .ore-input { transition: background-color var(--ore-motion), border-color var(--ore-motion); }
+  :is(button, a, input, select, summary):focus-visible { outline: 2px solid #a5f3a0; outline-offset: 2px; }
+  #btnSoundToggle[aria-pressed="true"] { color: #b7f4a2; }
 
   /* Toast */
   .ore-toast {
@@ -440,12 +447,15 @@
     box-shadow: 0 0 0 2px var(--ore-border), 0 6px 0 rgba(0,0,0,0.55);
     padding: 10px 16px; display: none; align-items: center; gap: 10px; max-width: 380px;
   }
-  .ore-toast.show { display: flex; animation: orePop 0.1s steps(3); }
+  .ore-toast.show { display: flex; animation: orePop var(--ore-motion) var(--ore-ease); }
   .ore-toast-title { font-size: 12px; font-weight: 800; color: #F8D365; }
   .ore-toast-msg { font-size: 13px; color: #FFFFFF; font-weight: 600; }
 
+  @media (min-width: 961px) {
+    .ore-sidebar { position: sticky; top: var(--guide-header, 66px); align-self: start; max-height: calc(100dvh - var(--guide-header, 66px)); overflow-y: auto; }
+  }
   @media (max-width: 960px) {
-    .ore-shell { grid-template-columns: 1fr; }
+    .ore-shell { grid-template-columns: minmax(0, 1fr); }
     .ore-sidebar {
       flex-direction: row; overflow-x: auto;
       border-right: none; border-bottom: 3px solid var(--ore-border); padding: 8px;
@@ -456,6 +466,8 @@
     .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
+    .ore-topbar { position: static; }
+    .ore-top-actions { gap: 4px; }
     .ore-main { padding: 12px 12px 40px; }
     .grid-2, .grid-3, .grid-4, .cmp-box { grid-template-columns: 1fr; }
   }
@@ -463,6 +475,10 @@
   .ore-icon-btn .ui-ico, #btnSoundToggle .ui-ico { margin: 0; }
   .ore-icon-btn, #btnSoundToggle { min-width: 32px; min-height: 30px; }
   .ore-h1 .ui-ico { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    .ore-btn:active { transform: none; }
+  }
 </style>
 </head>
 <body>
@@ -804,7 +820,7 @@
 
   <aside class="ore-sidebar" role="navigation" aria-label="手册导航">
     <div class="ore-nav-section-lbl">部署与接入</div>
-    <button class="ore-nav-btn active" data-page="setup" data-click="switchPage" data-click-args="[&quot;setup&quot;]">
+    <button class="ore-nav-btn active" aria-current="page" data-page="setup" data-click="switchPage" data-click-args="[&quot;setup&quot;]">
       <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg></span><span>启动与 MCP 接入</span>
     </button>
     <button class="ore-nav-btn" data-page="weak" data-click="switchPage" data-click-args="[&quot;weak&quot;]">

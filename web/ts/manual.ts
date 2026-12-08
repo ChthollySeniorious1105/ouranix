@@ -101,7 +101,12 @@
     if (!page?.classList.contains('ore-page')) return;
     playClick(540);
     document.querySelectorAll('.ore-page').forEach(p => p.classList.remove('active'));
-    document.querySelectorAll('.ore-nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-page') === pageId));
+    document.querySelectorAll('.ore-nav-btn').forEach(b => {
+      const active = b.getAttribute('data-page') === pageId;
+      b.classList.toggle('active', active);
+      if (active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
     page.classList.add('active');
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
@@ -682,20 +687,24 @@
   function initFaq() {
     element('faqList').innerHTML = FAQS.map(([q, a], i) => `
       <div class="ore-faq-item ${i === 0 ? 'open' : ''}">
-        <button class="ore-faq-q" data-click="toggleFaq" data-click-args="[&quot;$this&quot;]"><span>Q${i + 1}. ${q}</span><span>${i === 0 ? '▼' : '▶'}</span></button>
-        <div class="ore-faq-a">${a}</div>
+        <button class="ore-faq-q" aria-expanded="${i === 0}" aria-controls="faq-answer-${i}" data-click="toggleFaq" data-click-args="[&quot;$this&quot;]"><span>Q${i + 1}. ${q}</span>${uiIcon('chevron-down')}</button>
+        <div class="ore-faq-a" id="faq-answer-${i}">${a}</div>
       </div>`).join('');
   }
   function toggleFaq(btn: HTMLButtonElement) {
     playClick(540);
     const open = btn.parentElement?.classList.toggle('open');
-    const indicator = btn.lastElementChild;
-    if (indicator) indicator.textContent = open ? '▼' : '▶';
+    btn.setAttribute('aria-expanded', String(Boolean(open)));
   }
 
   // =========================================================================
   // BOOTSTRAP
   // =========================================================================
+  const header = document.querySelector<HTMLElement>('.ore-topbar');
+  if (header) new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--guide-header', `${header.offsetHeight}px`);
+  }).observe(header);
+
   initDirs();
   renderMcpConfig();
   filterSkills('all');

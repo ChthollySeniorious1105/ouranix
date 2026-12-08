@@ -629,6 +629,7 @@ def main() -> int:
                         "unsupported_gravity_blocks": l0["gates"]["unsupported_gravity_blocks"]["count"],
                         "roof_open_holes": l0["gates"]["roof_open_holes"]["count"],
                         "interior_reachable": l0["gates"]["interior_reachable"]["passed"],
+                        "sealed_rooms": l0["gates"]["interior_reachable"].get("sealed_rooms", 0),
                         "reachable_interior_cells": l0["gates"]["interior_reachable"]["reachable_cells"],
                         "mean_interior_headroom": l0["gates"]["interior_reachable"]["mean_headroom"],
                         "engine_audit_agreement": cc.get("agreement", False),
@@ -653,10 +654,11 @@ def main() -> int:
                         "parts_count": info.get("parts_count", 0),
                     },
                     "internal_reward_appendix": {
-                        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade).",
+                        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade). Disclosed transparently alongside per-axis readouts.",
                         "engine_craft_verdict": audit_craft.get("verdict", "N/A"),
                         "engine_craft_score": audit_craft.get("craft_score", 0),
                         "engine_craft_grade": audit_craft.get("craft_grade", "N/A"),
+                        "engine_craft_axes": audit_craft.get("axes", audit_craft.get("scores", {})),
                         "engine_blocking_codes": bdefs,
                     },
                 }

@@ -11,7 +11,7 @@
 
 **[⬇ 下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** ｜ **[⚡ 30 秒上手](#30-秒上手)** ｜ **[📊 客观基准与独立校验](BENCHMARK.md)** ｜ **[💬 QQ 交流群：1134551346](#社区与文档)**
 
-> 同题可判定基准（独立零依赖校验器 `bench/verify.py` 直接检验 `.litematic` / `.schem` / `.mca` 产物，非内部自评分）：[查看 `BENCHMARK.md` →](BENCHMARK.md)  
+> 评测与独立校验：20 题 Agent + 真实人类偏好（`decision_choices.jsonl`）评测框架 [`bench/eval_agents.py`](bench/eval_agents.py) + 零依赖产物合同校验器 [`bench/verify.py`](bench/verify.py)：[查看 `BENCHMARK.md` →](BENCHMARK.md)  
 > 实操视频：[B 站实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/) ｜ [给 AI Agent 的入口 (`llms.txt`)](llms.txt)
 >
 > **English Summary**: Native Rust + `wgpu` Minecraft Java (`1.20.1`–`26.3`) 3D voxel engine, 51-tool MCP server (default `/mcp` serves compact `?profile=progressive`, ~16 KB), Pure-TCP (`:7861`), and offline renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures bundled (clean-room procedural fallback until you supply a local client `.jar`).
@@ -26,9 +26,9 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.5.7-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.5.7-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.5.7-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **Windows x64**：解压 `Ouranix-v1.5.8-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.5.8-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
+- **macOS Universal**：解压 `Ouranix-v1.5.8-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
 打开 **`http://127.0.0.1:7860/`**（离线手册 `/manual`）即可直接用左侧「建筑向导」生成可走入建筑；未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导（提取原版贴图），跳过则自动使用净室程序化贴图兜底。
 
@@ -49,8 +49,11 @@ cargo build --release --locked --bin ouranix
 ./target/release/ouranix export build.litematic --format blueprint-html
 ./target/release/ouranix serve --safe-mode
 
-# 独立零依赖产物验收器（直接解析 .litematic / .schem / .mca，不依赖 Ouranix 内部状态）
+# 独立零依赖产物合同校验器（直接解析 .litematic / .schem / .mca，不依赖 Ouranix 内部状态）
 python bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --strict
+
+# 20 题多 Agent 与真实人类偏好（decision_choices.jsonl）评测引擎（支持外部第三方盲测题库 --suite <dir>）
+python bench/eval_agents.py --suite examples/tasks/suite_v1 --validate-only
 ```
 
 开发验证与打包（详见 [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)）：
@@ -60,9 +63,10 @@ cargo fmt --all -- --check
 OURANIX_NO_AUTO_MC_JAR=1 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
+python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.5.7
-python scripts/package_release.py --version 1.5.7
+python scripts/build_skills.py --dist release --version 1.5.8
+python scripts/package_release.py --version 1.5.8
 python scripts/test_packaging.py -v
 ```
 

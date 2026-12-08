@@ -1,0 +1,126 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "T15_hillside_terraced_winery",
+  "title": "Terraced Stone Winery & Cellar (坡地台地酒庄)",
+  "category": "european_medieval",
+  "difficulty": "medium",
+  "recommended_decision_axes": [
+    "plinth_height",
+    "palette_shift"
+  ],
+  "prompt": "Build a stone-and-terracotta hillside winery set on a raised masonry plinth with an accessible barrel-lined cellar/tasting hall, upper terrace gallery reached by stairs, pitched tile roof, warm lanterns, and vineyard foliage.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "L0 physical gates and L1 task predicates are strictly binary contract floors evaluated solely on exported Minecraft artifacts (.litematic/.schem/.mca) by bench/verify.py. They verify structural validity and functional completeness — NOT aesthetic quality, which is evaluated separately via real human preference telemetry (decision_choices.jsonl) and blind pairwise comparison in bench/eval_agents.py.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Architectural footprint spans at least 16x12.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 16,
+        "min_minor_span": 12
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Structure rises at least 14 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 14
+      }
+    },
+    {
+      "id": "R03_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated tectonic non-cube framing ratio >= 8.0%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.08
+      }
+    },
+    {
+      "id": "R04_coherent_palette",
+      "category": "palette",
+      "description": "At least 18 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 18,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R05_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 12 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 12
+      }
+    },
+    {
+      "id": "R06_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 2.8 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 2.8
+      }
+    },
+    {
+      "id": "R07_lighting",
+      "category": "interior_site",
+      "description": "At least 6 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 6
+      }
+    },
+    {
+      "id": "R08_furnishing",
+      "category": "interior_site",
+      "description": "At least 8 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 8,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R09_pitched_roof",
+      "category": "envelope",
+      "description": "Tile pitched roof >= 24 sloped blocks across >= 3 wide levels.",
+      "predicate": "pitched_roof_profile",
+      "params": {
+        "min_y_above_ground": 9,
+        "min_sloped_blocks": 24,
+        "min_distinct_y_levels": 3,
+        "min_level_span": 6,
+        "min_blocks_per_level": 6
+      }
+    },
+    {
+      "id": "R10_two_levels",
+      "category": "playability",
+      "description": "Accessible stairs connect >= 2 walkable indoor floor levels.",
+      "predicate": "multi_floor_vertical_reach",
+      "params": {
+        "min_floors": 2,
+        "min_vertical_separation": 3,
+        "min_cells_per_floor": 5
+      }
+    },
+    {
+      "id": "R11_vineyard",
+      "category": "landscape",
+      "description": "Vineyard foliage >= 20 botanical blocks.",
+      "predicate": "botanical_landscape_blocks",
+      "params": {
+        "min_count": 20
+      }
+    }
+  ]
+}

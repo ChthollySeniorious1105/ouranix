@@ -1344,6 +1344,49 @@ pub(super) async fn api_decisions_pending(
     .into_response()
 }
 
+#[derive(Deserialize)]
+pub(super) struct ChoicesQuery {
+    pub task_id: Option<String>,
+    pub agent_id: Option<String>,
+    pub limit: Option<usize>,
+    pub format: Option<String>,
+}
+
+pub(super) async fn api_decisions_choices(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<ChoicesQuery>,
+) -> Response {
+    let limit = q.limit.unwrap_or(200);
+    let (summary, entries) = st.workflows.decisions.read_choice_telemetry(
+        q.task_id.as_deref().filter(|s| !s.trim().is_empty()),
+        q.agent_id.as_deref().filter(|s| !s.trim().is_empty()),
+        limit,
+    );
+    if q.format.as_deref() == Some("jsonl") {
+        let mut body = String::new();
+        for e in &entries {
+            if let Ok(line) = serde_json::to_string(e) {
+                body.push_str(&line);
+                body.push('\n');
+            }
+        }
+        return (
+            [(
+                axum::http::header::CONTENT_TYPE,
+                "application/x-ndjson; charset=utf-8",
+            )],
+            body,
+        )
+            .into_response();
+    }
+    Json(json!({
+        "ok": true,
+        "summary": summary,
+        "entries": entries,
+    }))
+    .into_response()
+}
+
 pub(super) async fn api_decisions_get(
     State(st): State<Arc<AppState>>,
     axum::extract::Path(id): axum::extract::Path<String>,

@@ -1,0 +1,113 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "T16_cyberpunk_monorail_stop",
+  "title": "Elevated Cyberpunk Monorail Station (赛博高架单轨车站)",
+  "category": "scifi_cyberpunk",
+  "difficulty": "hard",
+  "recommended_decision_axes": [
+    "palette_shift",
+    "massing_setback"
+  ],
+  "prompt": "Build a dark brutalist-and-neon two-level elevated monorail station: street-level ticket concourse connected by stairs to an upper covered boarding platform, heavy glazing and grating, bright neon/froglight/sea_lantern accents, and waiting benches/kiosks.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "L0 physical gates and L1 task predicates are strictly binary contract floors evaluated solely on exported Minecraft artifacts (.litematic/.schem/.mca) by bench/verify.py. They verify structural validity and functional completeness — NOT aesthetic quality, which is evaluated separately via real human preference telemetry (decision_choices.jsonl) and blind pairwise comparison in bench/eval_agents.py.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Architectural footprint spans at least 18x12.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 18,
+        "min_minor_span": 12
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Structure rises at least 15 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 15
+      }
+    },
+    {
+      "id": "R03_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated tectonic non-cube framing ratio >= 8.0%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.08
+      }
+    },
+    {
+      "id": "R04_coherent_palette",
+      "category": "palette",
+      "description": "At least 20 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 20,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R05_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 14 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 14
+      }
+    },
+    {
+      "id": "R06_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 3.0 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 3.0
+      }
+    },
+    {
+      "id": "R07_lighting",
+      "category": "interior_site",
+      "description": "At least 12 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 12
+      }
+    },
+    {
+      "id": "R08_furnishing",
+      "category": "interior_site",
+      "description": "At least 4 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 4,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R09_elevated_platform",
+      "category": "playability",
+      "description": "Stairs connect street concourse and elevated platform (>= 2 walkable levels).",
+      "predicate": "multi_floor_vertical_reach",
+      "params": {
+        "min_floors": 2,
+        "min_vertical_separation": 4,
+        "min_cells_per_floor": 6
+      }
+    },
+    {
+      "id": "R10_glass_grating",
+      "category": "detail",
+      "description": "At least 20 glass/pane/grate/bar sci-fi enclosure blocks.",
+      "predicate": "glazing_fenestration_blocks",
+      "params": {
+        "min_count": 20
+      }
+    }
+  ]
+}

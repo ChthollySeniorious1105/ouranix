@@ -143,7 +143,7 @@ def main() -> int:
             assert info["atlas"]["is_fallback"] is True, f"Expected clean-room fallback: {info['atlas']}"
             assert info["audit"]["write_failures"] == 0, f"Expected 0 audit failures: {info['audit']}"
 
-            # 4. Verify MCP default progressive (14) vs explicit full (50) vs weak (14 + kind.enum)
+            # 4. Verify MCP default progressive (15) vs explicit full (51) vs weak (14 + kind.enum)
             init_r = mcp_post(
                 f"http://127.0.0.1:{http_port}/mcp",
                 {
@@ -234,7 +234,14 @@ def main() -> int:
                     "jsonrpc": "2.0", "id": 6, "method": "tools/call",
                     "params": {
                         "name": "ouranix_design_choice",
-                        "arguments": {"action": "ask", "group": "ci_roof_test", "prompt": "CI Roof Choice?"},
+                        "arguments": {
+                            "action": "ask",
+                            "group": "ci_roof_test",
+                            "prompt": "CI Roof Choice?",
+                            "task_id": "T01_canal_station",
+                            "agent_id": "ci_smoke",
+                            "round": 1,
+                        },
                     },
                 },
             )
@@ -265,6 +272,20 @@ def main() -> int:
                 },
             )
             assert dc_dup["result"].get("isError") is True and dc_dup["result"]["error"]["code"] == "DECISION_ALREADY_ANSWERED", dc_dup
+
+            # 5d. Verify Schema v2 preference telemetry endpoint (`GET /api/decisions/choices`)
+            ch_code, _, ch_body = http_get(f"http://127.0.0.1:{http_port}/api/decisions/choices?task_id=T01_canal_station")
+            assert ch_code == 200, f"GET /api/decisions/choices returned {ch_code}"
+            ch_json = json.loads(ch_body.decode("utf-8"))
+            assert ch_json["ok"] is True and ch_json["summary"]["total_decisions"] >= 1, ch_json
+            assert ch_json["summary"]["pairwise_pairs"] >= 1, ch_json
+            assert ch_json["entries"][0].get("schema_version") == 2, ch_json
+            assert ch_json["entries"][0].get("task_id") == "T01_canal_station", ch_json
+            ch_nd_code, ch_nd_hdr, ch_nd_body = http_get(
+                f"http://127.0.0.1:{http_port}/api/decisions/choices?format=jsonl"
+            )
+            assert ch_nd_code == 200 and "application/x-ndjson" in ch_nd_hdr.get("content-type", ""), ch_nd_hdr
+            assert len(ch_nd_body.decode("utf-8").strip().splitlines()) >= 1
 
             # 6. Verify structured audit.jsonl captured calls
             audit_p = work_dir / "audit.jsonl"

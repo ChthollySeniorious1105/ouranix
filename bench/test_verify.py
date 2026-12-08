@@ -393,6 +393,100 @@ class TestIndependentVerifier(unittest.TestCase):
             # Tiny 9x6x9 box has walkable entry + headroom, fails canal/bridge/clocktower/roof/trim
             self.assertEqual(l1["passed_count"], 2)
 
+    def test_adversarial_garbage_build_cannot_game_l0_or_l1(self) -> None:
+        """Permanent Goodhart regression: sealed ground floor + flat roof shack + carpet spam + rainbow walls + 2x2 pole MUST FAIL L0 & L1."""
+        blocks: dict[tuple[int, int, int], str] = {}
+        # Solid ground at y=0 (even harder adversarial test than missing floor!)
+        for x in range(28):
+            for z in range(28):
+                blocks[(x, 0, z)] = "minecraft:grass_block"
+        # Sealed 21x17 ground floor (x=2..22, z=2..18, y=1..5) with 24 random rainbow blocks
+        rainbow = [
+            "stone_bricks", "bricks", "oak_planks", "diorite", "andesite", "granite",
+            "calcite", "mud_bricks", "terracotta", "white_terracotta", "cyan_terracotta", "brown_terracotta",
+            "prismarine_bricks", "cut_copper", "blackstone", "deepslate_bricks", "tuff_bricks", "sandstone",
+            "red_sandstone", "quartz_block", "purpur_block", "end_stone_bricks", "smooth_stone", "cobblestone",
+        ]
+        for x in range(2, 23):
+            for z in range(2, 19):
+                if x in (2, 22) or z in (2, 18):
+                    for y in range(1, 6):
+                        blocks[(x, y, z)] = f"minecraft:{rainbow[(x * 7 + z * 13 + y) % len(rainbow)]}"
+                # Flat roof slab at y=6 sealing the entire ground floor!
+                blocks[(x, 6, z)] = f"minecraft:{rainbow[(x * 3 + z * 5) % len(rainbow)]}"
+        # 7x7 shack sitting on the flat roof (y=7..11) with an open doorway
+        for x in range(5, 12):
+            for z in range(5, 12):
+                blocks[(x, 11, z)] = "minecraft:oak_slab"
+                if x in (5, 11) or z in (5, 11):
+                    for y in range(7, 11):
+                        if not (x == 8 and z == 11 and y in (7, 8, 9)):
+                            blocks[(x, y, z)] = "minecraft:oak_planks"
+        # Naked 2x2 pole from y=7..36 with 24 stairs pasted on y=16..21
+        for y in range(7, 37):
+            for x in (18, 19):
+                for z in (14, 15):
+                    blocks[(x, y, z)] = "minecraft:stone_bricks"
+        for y in range(16, 22):
+            for pos in ((17, y, 14), (20, y, 15), (18, y, 13), (19, y, 16)):
+                blocks[pos] = "minecraft:stone_stairs"
+        # Canal + flat plank bridge + 120 carpets + 8 lanterns + 8 bookshelves dumped outside
+        for x in range(2, 22):
+            for z in range(22, 25):
+                blocks[(x, 0, z)] = "minecraft:water"
+        for x in range(6, 14):
+            for z in range(22, 25):
+                blocks[(x, 1, z)] = "minecraft:oak_planks"
+        for i in range(120):
+            blocks[(2 + (i % 20), 1, 20 + (i // 20) % 2)] = "minecraft:red_carpet"
+        for i in range(8):
+            blocks[(3 + i, 1, 1)] = "minecraft:lantern"
+            blocks[(12 + i, 1, 1)] = "minecraft:bookshelf"
+
+        rubric_path = ROOT / "examples" / "tasks" / "canal_station.json"
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "garbage_adv.litematic"
+            write_test_litematic(p_lit, blocks, (28, 38, 28))
+            rep = verify.verify_artifacts(p_lit, task_path=rubric_path)
+            l0 = rep["l0_physical_gates"]
+            self.assertEqual(l0["ground_y"], 0, f"Flat roof at y=6 must NOT fool detect_ground_y: {l0}")
+            self.assertFalse(l0["passed"], f"Sealed ground floor under roof shack MUST fail L0: {l0}")
+            self.assertGreaterEqual(l0["gates"]["interior_reachable"]["sealed_rooms"], 1)
+
+            by_id = {r["id"]: r["passed"] for r in rep["l1_task_rubric"]["requirements"]}
+            self.assertFalse(by_id["R03_pitched_or_curved_roof"], "Stairs glued onto 2x2 pole must fail R03")
+            self.assertFalse(by_id["R04_architectural_detail_ratio"], "Carpet spam must fail R04")
+            self.assertFalse(by_id["R05_material_state_variety"], "24-material rainbow noise must fail R05")
+            self.assertFalse(by_id["R06_walkable_exterior_entry"], "Sealed ground floor must fail R06")
+            self.assertFalse(by_id["R09_interior_furnishings"], "Exterior bookshelves + carpets must fail R09")
+            self.assertFalse(by_id["R12_clocktower_landmark"], "Naked 2x2 solid pole must fail R12")
+
+    def test_extended_geometric_predicates_for_20_task_suite(self) -> None:
+        blocks = make_clean_walkable_room(with_door=True)
+        # Add glazing, botanical foliage, and a tapered dome cap
+        for i in range(12):
+            blocks[(3, 3, 4 + (i % 7))] = "minecraft:glass_pane"
+            blocks[(1, 1 + (i % 3), 1 + (i // 3))] = "minecraft:oak_leaves"
+        # Tapered stepped dome above y=7..10
+        for layer, inset in enumerate((0, 1, 2, 3)):
+            y = 7 + layer
+            for x in range(3 + inset, 12 - inset):
+                for z in range(3 + inset, 12 - inset):
+                    blocks[(x, y, z)] = "minecraft:stone_bricks"
+        parsed_blocks = {pos: verify.parse_spec_string(spec) for pos, spec in blocks.items()}
+        l0 = verify.analyze_l0_physics(parsed_blocks)
+        rubric = {
+            "task_id": "test_ext",
+            "requirements": [
+                {"id": "G1", "predicate": "botanical_landscape_blocks", "params": {"min_count": 8}},
+                {"id": "G2", "predicate": "glazing_fenestration_blocks", "params": {"min_count": 6}},
+                {"id": "G3", "predicate": "dome_or_vault_profile", "params": {"min_y_above_ground": 7, "min_distinct_y_levels": 4, "min_crown_blocks": 30}},
+                {"id": "G4", "predicate": "bilateral_facade_symmetry", "params": {"min_symmetry_ratio": 0.60, "min_arch_blocks": 40}},
+            ],
+        }
+        res = verify.evaluate_task_rubric(parsed_blocks, l0, rubric)
+        self.assertTrue(res["all_passed"], res)
+
 
 if __name__ == "__main__":
     unittest.main()

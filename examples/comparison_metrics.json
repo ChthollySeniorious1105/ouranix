@@ -10,18 +10,18 @@
     "l0_passed": true,
     "non_air_blocks": 18131,
     "unique_states": 93,
-    "run1_ms": 735.8,
-    "run2_ms": 721.2
+    "run1_ms": 703.4,
+    "run2_ms": 723.8
   },
   "tiers": {
     "baseline": {
       "artifacts": {
         "ouranix_file": "examples/canal_station_baseline.ouranix",
-        "ouranix_bytes": 2544,
+        "ouranix_bytes": 3119,
         "litematic_file": "examples/canal_station_baseline.litematic",
-        "litematic_bytes": 1002,
-        "schem_bytes": 475,
-        "mca_zip_bytes": 11937
+        "litematic_bytes": 995,
+        "schem_bytes": 511,
+        "mca_zip_bytes": 9050
       },
       "format_validation": {
         "all_valid": true,
@@ -38,6 +38,7 @@
         "unsupported_gravity_blocks": 0,
         "roof_open_holes": 0,
         "interior_reachable": true,
+        "sealed_rooms": 0,
         "reachable_interior_cells": 221,
         "mean_interior_headroom": 9.0,
         "engine_audit_agreement": true,
@@ -66,20 +67,21 @@
         ]
       },
       "l2_objective_stats": {
-        "build_ms": 64.7,
-        "export_litematic_ms": 8.7,
-        "export_schem_ms": 9.2,
-        "export_mca_ms": 19.2,
+        "build_ms": 57.4,
+        "export_litematic_ms": 21.7,
+        "export_schem_ms": 27.3,
+        "export_mca_ms": 40.9,
         "non_air_blocks": 5939,
         "unique_states": 4,
         "non_cube_arch_pct": 0.0,
         "parts_count": 2
       },
       "internal_reward_appendix": {
-        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade).",
+        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade). Disclosed transparently alongside per-axis readouts.",
         "engine_craft_verdict": "FAIL",
         "engine_craft_score": 28,
         "engine_craft_grade": "D",
+        "engine_craft_axes": {},
         "engine_blocking_codes": [
           "FLAT_MONOLITHIC_WALL",
           "MONOTONE_WALL_NO_WEATHERING"
@@ -89,11 +91,11 @@
     "weak": {
       "artifacts": {
         "ouranix_file": "examples/canal_station_weak.ouranix",
-        "ouranix_bytes": 6356,
+        "ouranix_bytes": 7408,
         "litematic_file": "examples/canal_station_weak.litematic",
-        "litematic_bytes": 3797,
-        "schem_bytes": 2062,
-        "mca_zip_bytes": 17105
+        "litematic_bytes": 3866,
+        "schem_bytes": 2090,
+        "mca_zip_bytes": 15545
       },
       "format_validation": {
         "all_valid": true,
@@ -110,6 +112,7 @@
         "unsupported_gravity_blocks": 0,
         "roof_open_holes": 0,
         "interior_reachable": true,
+        "sealed_rooms": 0,
         "reachable_interior_cells": 165,
         "mean_interior_headroom": 3.96,
         "engine_audit_agreement": true,
@@ -117,9 +120,9 @@
       },
       "l1_task_rubric": {
         "task_id": "canal_station",
-        "passed": 9,
+        "passed": 8,
         "total": 12,
-        "score_label": "9/12",
+        "score_label": "8/12",
         "passed_ids": [
           "R01_structure_footprint_span",
           "R02_multi_story_elevation",
@@ -128,41 +131,42 @@
           "R05_material_state_variety",
           "R06_walkable_exterior_entry",
           "R07_interior_clear_headroom",
-          "R08_lighting_fixtures",
-          "R09_interior_furnishings"
+          "R08_lighting_fixtures"
         ],
         "failed_ids": [
+          "R09_interior_furnishings",
           "R10_canal_waterway",
           "R11_bridge_spanning_water",
           "R12_clocktower_landmark"
         ]
       },
       "l2_objective_stats": {
-        "build_ms": 309.4,
-        "export_litematic_ms": 15.4,
-        "export_schem_ms": 13.2,
-        "export_mca_ms": 8.0,
+        "build_ms": 322.4,
+        "export_litematic_ms": 21.3,
+        "export_schem_ms": 57.1,
+        "export_mca_ms": 8.4,
         "non_air_blocks": 14793,
         "unique_states": 36,
-        "non_cube_arch_pct": 17.37,
+        "non_cube_arch_pct": 15.5,
         "parts_count": 5
       },
       "internal_reward_appendix": {
-        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade).",
+        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade). Disclosed transparently alongside per-axis readouts.",
         "engine_craft_verdict": "PASS",
         "engine_craft_score": 82,
         "engine_craft_grade": "A",
+        "engine_craft_axes": {},
         "engine_blocking_codes": []
       }
     },
     "complex": {
       "artifacts": {
         "ouranix_file": "examples/canal_station_complex.ouranix",
-        "ouranix_bytes": 14896,
+        "ouranix_bytes": 17110,
         "litematic_file": "examples/canal_station_complex.litematic",
-        "litematic_bytes": 8382,
-        "schem_bytes": 6822,
-        "mca_zip_bytes": 29296
+        "litematic_bytes": 8440,
+        "schem_bytes": 6839,
+        "mca_zip_bytes": 27697
       },
       "format_validation": {
         "all_valid": true,
@@ -179,6 +183,7 @@
         "unsupported_gravity_blocks": 0,
         "roof_open_holes": 0,
         "interior_reachable": true,
+        "sealed_rooms": 0,
         "reachable_interior_cells": 93,
         "mean_interior_headroom": 3.45,
         "engine_audit_agreement": true,
@@ -206,20 +211,21 @@
         "failed_ids": []
       },
       "l2_objective_stats": {
-        "build_ms": 188.4,
-        "export_litematic_ms": 26.3,
-        "export_schem_ms": 26.7,
-        "export_mca_ms": 7.9,
+        "build_ms": 414.3,
+        "export_litematic_ms": 60.1,
+        "export_schem_ms": 56.8,
+        "export_mca_ms": 27.3,
         "non_air_blocks": 32969,
         "unique_states": 133,
-        "non_cube_arch_pct": 19.61,
+        "non_cube_arch_pct": 17.34,
         "parts_count": 22
       },
       "internal_reward_appendix": {
-        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade).",
+        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade). Disclosed transparently alongside per-axis readouts.",
         "engine_craft_verdict": "PASS",
         "engine_craft_score": 73,
         "engine_craft_grade": "B",
+        "engine_craft_axes": {},
         "engine_blocking_codes": []
       }
     }

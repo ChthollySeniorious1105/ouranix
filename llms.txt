@@ -45,7 +45,7 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 2. **Massing & Default-ON Interactive Design Branches**:
    - Assign `part_id` to every major volume (`plinth`, `hall`, `roof`, `tower`) and pass `@<part_id>.top_y` / `@<part_id>.roof_y` for stacked parts so nothing floats or clips.
    - Use `hall_box` (with `porch_side`, `jetty`, `balcony_side`), `parametric_roof`, `east_asian_roof`, `parametric_vault`, `cga_facade`, `macro_massing`, `site_grounding`, `interior_structure` instead of bare `fill_box` cubes.
-   - **Default-ON Collaborative Choice (unless user asks for autonomous one-shot completion)**: At meaningful trade-off milestones (roof silhouette, massing setback, facade palette), call `ouranix_design_choice(action="draft", spec=..., axes=[...])` (lightweight receipt, server-rendered thumbnails, zero raw image bloat) -> `action="ask"` -> `action="await"`. If `fallback: true` (`ws_clients == 0`), present the numbered options + computed trade-offs in chat alongside `studio_url` and commit the user's pick via `action="answer"`. Number of decision rounds is decided by the user in conversation.
+   - **Default-ON Collaborative Choice (unless user asks for autonomous one-shot completion)**: At meaningful trade-off milestones (roof silhouette, massing setback, facade palette), call `ouranix_design_choice(action="draft", spec=..., axes=[...])` (lightweight receipt, server-rendered thumbnails, zero raw image bloat) -> `action="ask"` (accepts optional `task_id`, `agent_id`, `model`, `round` telemetry tags) -> `action="await"`. If `fallback: true` (`ws_clients == 0`), present the numbered options + computed trade-offs in chat alongside `studio_url` and commit the user's pick via `action="answer"`. Real human preference & audit-divergence telemetry is persisted to `decision_choices.jsonl` and queryable via `GET /api/decisions/choices`. Number of decision rounds is decided by the user in conversation.
 3. **Weathering, Landscape & Connection Resolution**:
    - Weather exposed walls via `ouranix_replace_blocks(gradient_mode="baked_ao"|"macro_tripartite", only_exposed=true, exclude_gravity=true)`.
    - Add trees (`kind="tree"`, always `persistent=true`), `sculpt_stream` (TCP), `soften_edges` (TCP), and lighting.
@@ -96,7 +96,7 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 - Complete Chinese Manual: `docs/MANUAL.md`
 - Engineering Design & Trade-Offs: `docs/DESIGN.md`
 - Module Architecture & Locking: `docs/ARCHITECTURE.md`
-- Verifiable Benchmark, Independent Artifact Verifier & Frozen Task Rubric: `BENCHMARK.md`, `bench/verify.py`, `examples/tasks/canal_station.json`, `examples/comparison_metrics.json`, `docs/RFC_RHYTHM_SYMMETRY.md`
+- Verifiable Benchmark, Independent Artifact Verifier & 20-Task Agent/Preference Eval: `BENCHMARK.md`, `bench/verify.py`, `bench/eval_agents.py`, `examples/tasks/suite_v1/`, `examples/tasks/canal_station.json`, `examples/comparison_metrics.json`, `docs/RFC_RHYTHM_SYMMETRY.md`
 - Security Model: `docs/SECURITY.md`
 - Pure-TCP Zero-Dependency Python SDK: `scripts/ouranix_tcp.py`
 - Official Skills (12 total: 11 main/style + `ouranix_weak`): `skills/`

@@ -1,0 +1,116 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "T14_nordic_mead_hall",
+  "title": "Nordic Timber Longhouse Mead Hall (北欧木构长屋大厅)",
+  "category": "european_medieval",
+  "difficulty": "easy",
+  "recommended_decision_axes": [
+    "roof_profile",
+    "eave_overhang"
+  ],
+  "prompt": "Build a symmetrical spruce-and-stone Nordic longhouse with a steep A-frame pitched timber roof, dramatic gable overhang, open hearth campfire lighting, long feast tables and barrels inside, and high vaulted clear headroom.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "L0 physical gates and L1 task predicates are strictly binary contract floors evaluated solely on exported Minecraft artifacts (.litematic/.schem/.mca) by bench/verify.py. They verify structural validity and functional completeness — NOT aesthetic quality, which is evaluated separately via real human preference telemetry (decision_choices.jsonl) and blind pairwise comparison in bench/eval_agents.py.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Architectural footprint spans at least 18x10.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 18,
+        "min_minor_span": 10
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Structure rises at least 13 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 13
+      }
+    },
+    {
+      "id": "R03_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated tectonic non-cube framing ratio >= 9.0%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.09
+      }
+    },
+    {
+      "id": "R04_coherent_palette",
+      "category": "palette",
+      "description": "At least 14 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 14,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R05_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 16 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 16
+      }
+    },
+    {
+      "id": "R06_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 3.5 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 3.5
+      }
+    },
+    {
+      "id": "R07_lighting",
+      "category": "interior_site",
+      "description": "At least 4 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 4
+      }
+    },
+    {
+      "id": "R08_furnishing",
+      "category": "interior_site",
+      "description": "At least 6 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 6,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R09_steep_gable",
+      "category": "envelope",
+      "description": "Steep pitched timber roof >= 32 sloped blocks across >= 4 wide levels.",
+      "predicate": "pitched_roof_profile",
+      "params": {
+        "min_y_above_ground": 6,
+        "min_sloped_blocks": 32,
+        "min_distinct_y_levels": 4,
+        "min_level_span": 6,
+        "min_blocks_per_level": 6
+      }
+    },
+    {
+      "id": "R10_symmetry",
+      "category": "massing",
+      "description": "Bilateral facade symmetry ratio >= 0.62.",
+      "predicate": "bilateral_facade_symmetry",
+      "params": {
+        "min_symmetry_ratio": 0.62,
+        "min_arch_blocks": 80
+      }
+    }
+  ]
+}

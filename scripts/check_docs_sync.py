@@ -97,6 +97,20 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
     if f"{len(names)}-tool" not in readme_txt and f"{len(names)} 工具" not in readme_txt and f"全部 {len(names)}" not in readme_txt:
         errors.append(f"README.md does not mention canonical {len(names)} tool count")
 
+    # Verify progressive tool count in src/mcp/protocol.rs stays synced with both E2E suites
+    proto_rs = (ROOT / "src" / "mcp" / "protocol.rs").read_text(encoding="utf-8", errors="ignore")
+    m_prog = re.search(r"const PROGRESSIVE_CORE_TOOLS:\s*&\[&str\]\s*=\s*&\[(.*?)\];", proto_rs, flags=re.S)
+    if m_prog:
+        prog_expected = len(re.findall(r'"ouranix_[a-z0-9_]+"', m_prog.group(1))) + 1  # +1 for ouranix_discover_tools
+        for rel_e2e in ("scripts/ci_e2e_smoke.py", "scripts/e2e_release_suite.py"):
+            e2e_txt = (ROOT / rel_e2e).read_text(encoding="utf-8", errors="ignore")
+            m_e2e = re.search(r"assert\s+len\(prog_tools\)\s*==\s*(\d+)", e2e_txt)
+            if not m_e2e or int(m_e2e.group(1)) != prog_expected:
+                errors.append(
+                    f"{rel_e2e} progressive tool count ({m_e2e.group(1) if m_e2e else 'missing'}) "
+                    f"does not match protocol.rs PROGRESSIVE_CORE_TOOLS + discover ({prog_expected})"
+                )
+
     return len(names)
 
 

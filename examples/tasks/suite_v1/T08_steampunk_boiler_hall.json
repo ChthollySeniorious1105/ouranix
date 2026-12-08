@@ -1,0 +1,128 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "T08_steampunk_boiler_hall",
+  "title": "Victorian Copper Boiler Hall (维多利亚蒸汽锅炉房)",
+  "category": "industrial_steampunk",
+  "difficulty": "hard",
+  "recommended_decision_axes": [
+    "palette_shift",
+    "spire_shape"
+  ],
+  "prompt": "Build a Victorian red-brick and oxidized-copper industrial boiler hall with arched factory windows, pitched clerestory roof, walkable turbine floor with furnaces/barrels/machinery, and a tall brick smokestack tower rising >= 24 blocks.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "L0 physical gates and L1 task predicates are strictly binary contract floors evaluated solely on exported Minecraft artifacts (.litematic/.schem/.mca) by bench/verify.py. They verify structural validity and functional completeness — NOT aesthetic quality, which is evaluated separately via real human preference telemetry (decision_choices.jsonl) and blind pairwise comparison in bench/eval_agents.py.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Architectural footprint spans at least 16x12.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 16,
+        "min_minor_span": 12
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Structure rises at least 24 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 24
+      }
+    },
+    {
+      "id": "R03_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated tectonic non-cube framing ratio >= 9.0%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.09
+      }
+    },
+    {
+      "id": "R04_coherent_palette",
+      "category": "palette",
+      "description": "At least 22 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 22,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R05_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 14 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 14
+      }
+    },
+    {
+      "id": "R06_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 3.5 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 3.5
+      }
+    },
+    {
+      "id": "R07_lighting",
+      "category": "interior_site",
+      "description": "At least 6 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 6
+      }
+    },
+    {
+      "id": "R08_furnishing",
+      "category": "interior_site",
+      "description": "At least 6 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 6,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R09_clerestory_roof",
+      "category": "envelope",
+      "description": "Industrial pitched roof >= 24 sloped blocks across >= 3 wide Y levels.",
+      "predicate": "pitched_roof_profile",
+      "params": {
+        "min_y_above_ground": 9,
+        "min_sloped_blocks": 24,
+        "min_distinct_y_levels": 3,
+        "min_level_span": 6,
+        "min_blocks_per_level": 6
+      }
+    },
+    {
+      "id": "R10_factory_windows",
+      "category": "detail",
+      "description": "At least 16 glazed/iron-bar industrial window blocks.",
+      "predicate": "glazing_fenestration_blocks",
+      "params": {
+        "min_count": 16
+      }
+    },
+    {
+      "id": "R11_smokestack",
+      "category": "site_prompt",
+      "description": "Tall articulated smokestack/chimney crown rising >= 24 blocks.",
+      "predicate": "vertical_tower_landmark",
+      "params": {
+        "min_height_above_ground": 24,
+        "crown_band_height": 7,
+        "min_crown_span": 3,
+        "max_crown_span": 10,
+        "min_crown_detail_blocks": 4
+      }
+    }
+  ]
+}

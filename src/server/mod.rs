@@ -283,6 +283,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/variants/commit", post(api_variants_commit))
         .route("/api/decisions/create", post(api_decisions_create))
         .route("/api/decisions/pending", get(api_decisions_pending))
+        .route("/api/decisions/choices", get(api_decisions_choices))
         .route("/api/decisions/{id}", get(api_decisions_get))
         .route("/api/decisions/{id}/answer", post(api_decisions_answer))
         .route("/api/decisions/{id}/cancel", post(api_decisions_cancel))

@@ -271,19 +271,20 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
         assert init["result"]["serverInfo"]["version"] == expected_ver, f"Expected version {expected_ver}, got {init['result']['serverInfo']}"
         assert init["result"]["serverInfo"]["profile"] == "progressive", f"Expected default progressive profile, got {init['result']['serverInfo']}"
         prog_tools = mcp("tools/list", {}, profile=None)["result"]["tools"]
-        assert len(prog_tools) == 14, f"Expected 14 default progressive tools, got {len(prog_tools)}"
+        assert len(prog_tools) == 15, f"Expected 15 default progressive tools, got {len(prog_tools)}"
         tools = mcp("tools/list", {}, profile="full")["result"]["tools"]
-        assert len(tools) >= 50, f"Expected >=50 full MCP tools in v{expected_ver}, got {len(tools)}"
+        assert len(tools) >= 51, f"Expected >=51 full MCP tools in v{expected_ver}, got {len(tools)}"
         tool_names = {t["name"] for t in tools}
         assert "ouranix_voxelize_mesh" not in tool_names, f"3D mesh voxelizer tool should be removed in v{expected_ver}!"
         for req_t in ("ouranix_set_mc_version", "ouranix_import_mod", "ouranix_list_mods", "ouranix_list_mod_blocks",
-                      "ouranix_spawn_display_entities", "ouranix_list_display_entities", "ouranix_clear_display_entities"):
+                      "ouranix_spawn_display_entities", "ouranix_list_display_entities", "ouranix_clear_display_entities",
+                      "ouranix_design_choice"):
             assert req_t in tool_names, f"Missing v{expected_ver} MCP tool: {req_t}"
         # Verify MCP tool schemas are de-templated (zero hardcoded Arcaea/Gothic stamps nudging models!)
         tools_blob = json.dumps(tools)
         for banned in ("rhythm_viaduct", "resonance_plaza", "belvedere_shrine", "mirror_lake_amphitheater", "gothic_portal_facade", "winged_finial"):
             assert banned not in tools_blob, f"Hardcoded template '{banned}' leaked into MCP tools/list!"
-        print("  [DE-TEMPLATE] PASS! 50 clean MCP tools with zero hardcoded architectural stamp biases")
+        print(f"  [DE-TEMPLATE] PASS! {len(tools)} clean MCP tools ({len(prog_tools)} default progressive) with zero hardcoded architectural stamp biases")
 
         # Check /api/gpu hardware offload status!
         gpu_before = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/gpu", timeout=5).read().decode("utf-8"))

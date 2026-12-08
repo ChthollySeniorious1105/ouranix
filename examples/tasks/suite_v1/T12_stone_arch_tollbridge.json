@@ -1,0 +1,125 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "T12_stone_arch_tollbridge",
+  "title": "Stone Arch Bridge & Toll Gatehouse (拱桥与桥头税卡楼)",
+  "category": "civic_waterfront",
+  "difficulty": "medium",
+  "recommended_decision_axes": [
+    "roof_profile",
+    "plinth_height"
+  ],
+  "prompt": "Build a vaulted stone arch bridge spanning a wide river channel with a roofed medieval toll gatehouse guarding one end: clear walkable roadway over the river, guard interior with lanterns and desk/barrels, and pitched roof over the gatehouse.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "L0 physical gates and L1 task predicates are strictly binary contract floors evaluated solely on exported Minecraft artifacts (.litematic/.schem/.mca) by bench/verify.py. They verify structural validity and functional completeness — NOT aesthetic quality, which is evaluated separately via real human preference telemetry (decision_choices.jsonl) and blind pairwise comparison in bench/eval_agents.py.",
+  "requirements": [
+    {
+      "id": "R01_footprint",
+      "category": "massing",
+      "description": "Architectural footprint spans at least 16x10.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 16,
+        "min_minor_span": 10
+      }
+    },
+    {
+      "id": "R02_elevation",
+      "category": "massing",
+      "description": "Structure rises at least 13 blocks above ground.",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 13
+      }
+    },
+    {
+      "id": "R03_tectonic_detail",
+      "category": "detail",
+      "description": "Elevated tectonic non-cube framing ratio >= 9.0%.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.09
+      }
+    },
+    {
+      "id": "R04_coherent_palette",
+      "category": "palette",
+      "description": "At least 16 unique block states with >= 55% horizontal material coherence.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 16,
+        "min_neighbor_coherence": 0.55
+      }
+    },
+    {
+      "id": "R05_walkable_interior",
+      "category": "playability",
+      "description": "Exterior 2-high BFS reaches >= 8 roofed interior cells with 0 sealed rooms.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 8
+      }
+    },
+    {
+      "id": "R06_headroom",
+      "category": "playability",
+      "description": "Reachable interior mean vertical headroom >= 2.8 blocks.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 2.8
+      }
+    },
+    {
+      "id": "R07_lighting",
+      "category": "interior_site",
+      "description": "At least 4 emissive light fixtures installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 4
+      }
+    },
+    {
+      "id": "R08_furnishing",
+      "category": "interior_site",
+      "description": "At least 4 non-carpet functional furnishings sheltered indoors.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 4,
+        "exclude_carpets": true,
+        "require_interior": true
+      }
+    },
+    {
+      "id": "R09_river_channel",
+      "category": "site_prompt",
+      "description": "Contiguous river channel >= 80 water blocks.",
+      "predicate": "contiguous_water_body",
+      "params": {
+        "min_water_blocks": 80
+      }
+    },
+    {
+      "id": "R10_arch_bridge_deck",
+      "category": "site_prompt",
+      "description": "Walkable bridge roadway >= 14 columns over water with >= 2 headroom.",
+      "predicate": "bridge_over_water",
+      "params": {
+        "min_deck_columns": 14,
+        "min_headroom": 2
+      }
+    },
+    {
+      "id": "R11_gatehouse_roof",
+      "category": "envelope",
+      "description": "Gatehouse pitched roof >= 18 sloped blocks across >= 3 wide levels.",
+      "predicate": "pitched_roof_profile",
+      "params": {
+        "min_y_above_ground": 8,
+        "min_sloped_blocks": 18,
+        "min_distinct_y_levels": 3,
+        "min_level_span": 5,
+        "min_blocks_per_level": 5
+      }
+    }
+  ]
+}

@@ -389,12 +389,102 @@ def is_botanical_block(base: str) -> bool:
         base.endswith("_leaves")
         or base == "azalea"
         or base == "flowering_azalea"
-        or base in ("vine", "moss_carpet", "short_grass", "tall_grass", "fern", "large_fern", "pink_petals")
+        or base in (
+            "vine",
+            "moss_carpet",
+            "moss_block",
+            "short_grass",
+            "tall_grass",
+            "fern",
+            "large_fern",
+            "pink_petals",
+            "bamboo",
+            "bamboo_sapling",
+            "lily_pad",
+            "sugar_cane",
+            "sweet_berry_bush",
+            "dandelion",
+            "poppy",
+            "blue_orchid",
+            "allium",
+            "azure_bluet",
+            "oxeye_daisy",
+            "cornflower",
+            "lily_of_the_valley",
+            "sunflower",
+            "lilac",
+            "rose_bush",
+            "peony",
+        )
         or base.endswith("_sapling")
+        or base.endswith("_tulip")
     )
 
 
+def is_glazing_or_fenestration(base: str) -> bool:
+    return (
+        base == "glass"
+        or base == "glass_pane"
+        or base == "tinted_glass"
+        or base.endswith("_stained_glass")
+        or base.endswith("_stained_glass_pane")
+        or base == "iron_bars"
+        or base.endswith("_bars")
+        or base.endswith("_grate")
+        or base.endswith("_trapdoor")
+    )
+
+
+def material_family(base: str) -> str:
+    """Normalize block variants (stairs/slabs/weathered/stripped/cracked) to an objective material family."""
+    b = base
+    for pre in (
+        "waxed_",
+        "exposed_",
+        "weathered_",
+        "oxidized_",
+        "stripped_",
+        "cracked_",
+        "mossy_",
+        "polished_",
+        "chiseled_",
+        "smooth_",
+        "cut_",
+        "infested_",
+        "cobbled_",
+    ):
+        if b.startswith(pre):
+            b = b[len(pre):]
+    for suf in (
+        "_stairs",
+        "_slab",
+        "_wall",
+        "_fence_gate",
+        "_fence",
+        "_door",
+        "_trapdoor",
+        "_planks",
+        "_log",
+        "_wood",
+        "_bricks",
+        "_brick",
+        "_tiles",
+        "_tile",
+        "_pillar",
+        "_block",
+        "_stained_glass_pane",
+        "_stained_glass",
+        "_pane",
+        "_glass",
+    ):
+        if b.endswith(suf) and len(b) > len(suf):
+            b = b[: -len(suf)]
+            break
+    return b or base
+
+
 def is_non_cube_arch_block(base: str) -> bool:
+    """Tectonic non-full-cube architectural framing & shaping blocks (excludes floor carpets/beds/banners/decor)."""
     if is_botanical_block(base) or base in AIR_BLOCKS or base in LIQUID_BLOCKS:
         return False
     suffixes = (
@@ -406,14 +496,8 @@ def is_non_cube_arch_block(base: str) -> bool:
         "_door",
         "_trapdoor",
         "_pane",
-        "_button",
-        "_pressure_plate",
         "_sign",
         "_hanging_sign",
-        "_banner",
-        "_carpet",
-        "_candle",
-        "_bed",
         "_bars",
         "_grate",
     )
@@ -423,47 +507,25 @@ def is_non_cube_arch_block(base: str) -> bool:
         "chain",
         "lantern",
         "soul_lantern",
-        "torch",
-        "wall_torch",
-        "soul_torch",
-        "soul_wall_torch",
         "end_rod",
-        "flower_pot",
         "bell",
-        "lectern",
-        "campfire",
-        "soul_campfire",
-        "anvil",
-        "chipped_anvil",
-        "damaged_anvil",
-        "grindstone",
-        "stonecutter",
         "lightning_rod",
-        "brewing_stand",
-        "enchanting_table",
         "ladder",
         "scaffolding",
-        "decorated_pot",
-        "chest",
-        "trapped_chest",
-        "ender_chest",
-        "cauldron",
-        "water_cauldron",
-        "hopper",
-        "lever",
-        "candle",
     }
-    return base in exact or base.endswith(suffixes) or base.startswith("potted_")
+    return base in exact or base.endswith(suffixes)
 
 
 def is_emissive_light(base: str) -> bool:
     return base in EMISSIVE_LIGHT_BLOCKS or base.endswith("_candle") or base == "candle"
 
 
-def is_furnishing_block(base: str) -> bool:
+def is_furnishing_block(base: str, exclude_carpets: bool = False) -> bool:
+    if exclude_carpets and base.endswith("_carpet"):
+        return False
     return (
         base in FURNISHING_EXACT
-        or base.endswith("_carpet")
+        or (not exclude_carpets and base.endswith("_carpet"))
         or base.endswith("_bed")
         or base.endswith("_banner")
         or base.endswith("_sign")
@@ -954,22 +1016,57 @@ def load_artifact(path: Path) -> VoxelArtifact:
 # ---------------------------------------------------------------------------
 
 def detect_ground_y(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> int:
-    """Deterministically detect top surface Y of ground/terrain slab purely from voxel density."""
+    """Deterministically detect top surface Y of ground/terrain slab purely from voxel topology.
+
+    Two anti-gaming invariants prevent flat roof slabs or hollow walls from masquerading as ground:
+    1. A real ground/terrain slab fills a broad share of the schematic's XZ footprint (>= 35% of
+       the total XZ area), disqualifying hollow perimeter walls (typically 15-25% fill).
+    2. An elevated layer (y > min_y + 1) must rest on solid support directly beneath >= 55% of its
+       blocks, disqualifying flat roofs / upper floors bridging over hollow cavities.
+    """
     if not blocks:
         return 0
+    xs = [x for (x, _, _) in blocks]
     ys = [y for (_, y, _) in blocks]
+    zs = [z for (_, _, z) in blocks]
     min_y, max_y = min(ys), max(ys)
     mid_y = min_y + max(1, (max_y - min_y) // 2)
-    counts: Counter[int] = Counter()
-    for (_, y, _), (base, _) in blocks.items():
-        if y <= mid_y and base not in LIQUID_BLOCKS:
-            counts[y] += 1
-    if not counts:
+    bbox_area = max(1, (max(xs) - min(xs) + 1) * (max(zs) - min(zs) + 1))
+
+    solid_by_y: dict[int, list[tuple[int, int]]] = {}
+    for (x, y, z), (base, spec) in blocks.items():
+        if y <= mid_y and base not in LIQUID_BLOCKS and not is_passable_for_player(base, spec):
+            solid_by_y.setdefault(y, []).append((x, z))
+    if not solid_by_y:
         return min_y
-    peak = max(counts.values())
-    # Highest Y in the lower half whose solid footprint is >= 70% of the widest lower layer
-    ground_candidates = [y for y, c in counts.items() if c >= peak * 0.70]
-    return max(ground_candidates) if ground_candidates else min_y
+
+    eligible_counts: dict[int, int] = {}
+    for y, cols in solid_by_y.items():
+        # Disqualify hollow perimeter walls that occupy < 35% of the schematic XZ footprint
+        if len(cols) < bbox_area * 0.35:
+            continue
+        if y <= min_y + 1:
+            eligible_counts[y] = len(cols)
+            continue
+        supported = 0
+        for cx, cz in cols:
+            below = blocks.get((cx, y - 1, cz))
+            if below is not None and below[0] not in AIR_BLOCKS and not is_passable_for_player(below[0], below[1]):
+                supported += 1
+        if supported >= len(cols) * 0.55:
+            eligible_counts[y] = len(cols)
+
+    if not eligible_counts:
+        return min_y
+
+    peak = max(eligible_counts.values())
+    dense_low = [y for y in sorted(eligible_counts) if eligible_counts[y] >= peak * 0.55]
+    if not dense_low:
+        return min_y
+    gy = dense_low[0]
+    while (gy + 1) in eligible_counts and eligible_counts[gy + 1] >= peak * 0.65:
+        gy += 1
+    return gy
 
 
 def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> dict[str, Any]:
@@ -1194,6 +1291,8 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
     # >= 70% overhead roof cover is a roofed interior chamber (excludes intentional open courtyards).
     roof_open_holes: list[list[int]] = []
     roofed_interior_cols: set[tuple[int, int]] = set()
+    roofed_rooms: list[set[tuple[int, int]]] = []
+    open_courtyards: list[set[tuple[int, int]]] = []
     seen_cols: set[tuple[int, int]] = set()
 
     for seed in enclosed_non_wall:
@@ -1216,12 +1315,16 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
         unroofed = [c for c in room if c not in col_roof_top]
         cover_ratio = len(roofed) / len(room)
         if cover_ratio >= 0.70:
-            roofed_interior_cols.update(roofed)
+            roofed_set = set(roofed)
+            roofed_interior_cols.update(roofed_set)
+            roofed_rooms.append(roofed_set)
             for ux, uz in unroofed:
                 # Ignore columns containing exterior-only water or tree canopies
                 if blocks.get((ux, ground_y, uz), ("", ""))[0] in LIQUID_BLOCKS:
                     continue
                 roof_open_holes.append([ux, ground_y + 1, uz])
+        elif cover_ratio <= 0.35:
+            open_courtyards.append(set(unroofed))
 
     # --- L0-4: Independent 2-high (0.6x1.8) Exterior-to-Interior BFS Reachability ---
     def is_standable_cell(x: int, y: int, z: int) -> bool:
@@ -1316,7 +1419,18 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
         if reachable_count > 0
         else 0.0
     )
-    interior_gate_pass = (not interior_applicable) or (reachable_count > 0)
+    # Every large enclosed ground-story roofed room (>= 12 cols) must have exterior-BFS reachability
+    # (prevents bypassing L0 by sealing a 21x17 ground hall while placing a small open shack on its roof).
+    reachable_cols_2d = {(cx, cz) for (cx, _, cz) in reachable_interior}
+    sealed_rooms: list[dict[str, Any]] = []
+    for rm in roofed_rooms:
+        if len(rm) < 12:
+            continue
+        if not any(col in reachable_cols_2d for col in rm):
+            sample_col = min(rm)
+            sealed_rooms.append({"columns": len(rm), "sample_xz": [sample_col[0], sample_col[1]]})
+
+    interior_gate_pass = (not interior_applicable) or (reachable_count > 0 and len(sealed_rooms) == 0)
 
     floating_pass = len(floating_clusters) == 0
     gravity_pass = len(unsupported_gravity) == 0
@@ -1350,6 +1464,9 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
                 "passed": interior_gate_pass,
                 "applicable": interior_applicable,
                 "roofed_interior_cols": len(roofed_interior_cols),
+                "roofed_rooms": len(roofed_rooms),
+                "sealed_rooms": len(sealed_rooms),
+                "sealed_room_samples": sealed_rooms[:5],
                 "walkable_cells": len(walkable_interior),
                 "reachable_cells": reachable_count,
                 "mean_headroom": mean_headroom,
@@ -1357,6 +1474,8 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
         },
         "spatial": {
             "roofed_interior_cols": len(roofed_interior_cols),
+            "roofed_interior_cols_list": sorted(roofed_interior_cols),
+            "open_courtyard_cols_max": max((len(c) for c in open_courtyards), default=0),
             "walkable_cells": len(walkable_interior),
             "reachable_cells": reachable_count,
             "mean_headroom": mean_headroom,
@@ -1426,9 +1545,32 @@ def evaluate_task_rubric(
         ax0 = ax1 = ay1 = az0 = az1 = 0
         arch_dx = arch_dz = arch_h = 0
 
-    non_cube_count = sum(1 for (base, _) in arch_blocks.values() if is_non_cube_arch_block(base))
+    # Elevated tectonic architectural framing (y >= ground_y + 2, excluding floor carpets/decor)
+    non_cube_count = sum(
+        1 for (_, y, _), (base, _) in arch_blocks.items()
+        if y >= ground_y + 2 and is_non_cube_arch_block(base)
+    )
     non_cube_ratio = round(non_cube_count / arch_count, 4) if arch_count > 0 else 0.0
     unique_states = int(l0.get("unique_states", 0))
+
+    # Horizontal neighbor material-family coherence (anti-rainbow-noise invariant)
+    same_nb = 0
+    tot_nb = 0
+    for (x, y, z), (base, _) in arch_blocks.items():
+        if base in LIQUID_BLOCKS:
+            continue
+        mf = material_family(base)
+        for dx, dz in ((1, 0), (0, 1)):
+            nb = arch_blocks.get((x + dx, y, z + dz))
+            if nb is not None and nb[0] not in LIQUID_BLOCKS:
+                tot_nb += 1
+                if material_family(nb[0]) == mf:
+                    same_nb += 1
+    neighbor_coherence = round(same_nb / tot_nb, 4) if tot_nb > 0 else 1.0
+
+    roofed_cols_set: set[tuple[int, int]] = {
+        (int(c[0]), int(c[1])) for c in l0.get("spatial", {}).get("roofed_interior_cols_list", [])
+    }
 
     # Water top Y per XZ column for bridge check
     water_top_y: dict[tuple[int, int], int] = {}
@@ -1460,33 +1602,53 @@ def evaluate_task_rubric(
 
         elif pred == "pitched_roof_profile":
             min_y_cut = ground_y + int(params["min_y_above_ground"])
-            sloped_ys: list[int] = [
-                y for (_, y, _), (base, _) in arch_blocks.items()
-                if y >= min_y_cut and base.endswith(("_stairs", "_slab"))
-            ]
-            distinct_ys = len(set(sloped_ys))
+            min_level_span = int(params.get("min_level_span", 6))
+            min_per_level = int(params.get("min_blocks_per_level", 6))
+            sloped_by_y: dict[int, list[tuple[int, int]]] = {}
+            total_sloped = 0
+            for (x, y, z), (base, _) in arch_blocks.items():
+                if y >= min_y_cut and base.endswith(("_stairs", "_slab")):
+                    sloped_by_y.setdefault(y, []).append((x, z))
+                    total_sloped += 1
+            wide_ys = 0
+            for y_lvl, pts in sloped_by_y.items():
+                if len(pts) < min_per_level:
+                    continue
+                sdx = max(p[0] for p in pts) - min(p[0] for p in pts) + 1
+                sdz = max(p[1] for p in pts) - min(p[1] for p in pts) + 1
+                if max(sdx, sdz) >= min_level_span:
+                    wide_ys += 1
             passed = (
-                len(sloped_ys) >= int(params["min_sloped_blocks"])
-                and distinct_ys >= int(params["min_distinct_y_levels"])
+                total_sloped >= int(params["min_sloped_blocks"])
+                and wide_ys >= int(params["min_distinct_y_levels"])
             )
-            measured = {"sloped_blocks": len(sloped_ys), "distinct_y_levels": distinct_ys}
+            measured = {
+                "sloped_blocks": total_sloped,
+                "distinct_y_levels": len(sloped_by_y),
+                "wide_roof_y_levels": wide_ys,
+            }
 
         elif pred == "non_cube_arch_ratio":
             passed = non_cube_ratio >= float(params["min_ratio"])
             measured = {
-                "non_cube_blocks": non_cube_count,
+                "tectonic_non_cube_blocks": non_cube_count,
                 "arch_blocks": arch_count,
                 "ratio": non_cube_ratio,
             }
 
         elif pred == "unique_block_states":
-            passed = unique_states >= int(params["min_states"])
-            measured = {"unique_states": unique_states}
+            min_coh = float(params.get("min_neighbor_coherence", 0.0))
+            passed = unique_states >= int(params["min_states"]) and neighbor_coherence >= min_coh
+            measured = {
+                "unique_states": unique_states,
+                "neighbor_coherence": neighbor_coherence,
+            }
 
         elif pred == "reachable_interior_cells":
             rc = int(l0["spatial"]["reachable_cells"])
-            passed = rc >= int(params["min_reachable_cells"])
-            measured = {"reachable_cells": rc}
+            sealed_cnt = int(l0["gates"]["interior_reachable"].get("sealed_rooms", 0))
+            passed = rc >= int(params["min_reachable_cells"]) and sealed_cnt == 0
+            measured = {"reachable_cells": rc, "sealed_rooms": sealed_cnt}
 
         elif pred == "mean_interior_headroom":
             hr = float(l0["spatial"]["mean_headroom"])
@@ -1499,9 +1661,37 @@ def evaluate_task_rubric(
             measured = {"light_blocks": cnt}
 
         elif pred == "furnishing_blocks":
-            cnt = sum(1 for (base, _) in blocks.values() if is_furnishing_block(base))
-            passed = cnt >= int(params["min_count"])
-            measured = {"furnishing_blocks": cnt}
+            exclude_carpets = bool(params.get("exclude_carpets", True))
+            require_interior = bool(params.get("require_interior", False))
+            sealed_cnt = int(l0["gates"]["interior_reachable"].get("sealed_rooms", 0))
+            if require_interior:
+                # Must sit sheltered beneath a solid non-botanical roof/ceiling block (ry >= y + 2)
+                # and the build must not have sealed unreachable ground-floor rooms!
+                arch_top_by_col: dict[tuple[int, int], int] = {}
+                for (ax, ay, az), (ab, aspec) in arch_blocks.items():
+                    if not is_passable_for_player(ab, aspec):
+                        prev = arch_top_by_col.get((ax, az))
+                        if prev is None or ay > prev:
+                            arch_top_by_col[(ax, az)] = ay
+                cnt = sum(
+                    1 for (x, y, z), (base, _) in blocks.items()
+                    if y > ground_y
+                    and is_furnishing_block(base, exclude_carpets=exclude_carpets)
+                    and arch_top_by_col.get((x, z), -9999) >= y + 2
+                )
+                passed = cnt >= int(params["min_count"]) and sealed_cnt == 0
+            else:
+                cnt = sum(
+                    1 for (x, y, z), (base, _) in blocks.items()
+                    if y > ground_y and is_furnishing_block(base, exclude_carpets=exclude_carpets)
+                )
+                passed = cnt >= int(params["min_count"])
+            measured = {
+                "furnishing_blocks": cnt,
+                "exclude_carpets": exclude_carpets,
+                "require_interior": require_interior,
+                "sealed_rooms": sealed_cnt,
+            }
 
         elif pred == "contiguous_water_body":
             passed = largest_water_voxels >= int(params["min_water_blocks"])
@@ -1511,8 +1701,6 @@ def evaluate_task_rubric(
             min_hr = int(params.get("min_headroom", 2))
             deck_cols = 0
             for (wx, wz), wy_top in water_top_y.items():
-                # Check if a solid non-botanical structural block sits 1..6 blocks above water surface
-                # with >= min_hr clear air blocks above it
                 found_deck = False
                 for y in range(wy_top + 1, wy_top + 7):
                     b = blocks.get((wx, y, wz))
@@ -1538,25 +1726,173 @@ def evaluate_task_rubric(
             min_h = int(params["min_height_above_ground"])
             band_h = int(params.get("crown_band_height", 8))
             max_span = int(params.get("max_crown_span", 14))
+            min_span = int(params.get("min_crown_span", 3))
+            min_detail = int(params.get("min_crown_detail_blocks", 4))
             crown_min_y = ay1 - band_h + 1
-            crown_pts = [(x, z) for (x, y, z) in arch_blocks if y >= crown_min_y]
-            if crown_pts:
-                cdx = max(p[0] for p in crown_pts) - min(p[0] for p in crown_pts) + 1
-                cdz = max(p[1] for p in crown_pts) - min(p[1] for p in crown_pts) + 1
+            crown_items = [
+                (x, y, z, base) for (x, y, z), (base, _) in arch_blocks.items() if y >= crown_min_y
+            ]
+            if crown_items:
+                cdx = max(p[0] for p in crown_items) - min(p[0] for p in crown_items) + 1
+                cdz = max(p[2] for p in crown_items) - min(p[2] for p in crown_items) + 1
+                cdetail = sum(
+                    1 for _, _, _, b in crown_items
+                    if is_non_cube_arch_block(b) or is_emissive_light(b) or is_glazing_or_fenestration(b)
+                )
             else:
-                cdx = cdz = 0
+                cdx = cdz = cdetail = 0
             passed = (
                 arch_h >= min_h
-                and len(crown_pts) >= 4
+                and len(crown_items) >= 4
+                and max(cdx, cdz) >= min_span
                 and cdx <= max_span
                 and cdz <= max_span
+                and cdetail >= min_detail
             )
             measured = {
                 "height_above_ground": arch_h,
                 "crown_dx": cdx,
                 "crown_dz": cdz,
-                "crown_voxels": len(crown_pts),
+                "crown_voxels": len(crown_items),
+                "crown_detail_blocks": cdetail,
             }
+
+        elif pred == "botanical_landscape_blocks":
+            cnt = sum(1 for (_, y, _), (base, _) in blocks.items() if y >= ground_y and is_botanical_block(base))
+            passed = cnt >= int(params["min_count"])
+            measured = {"botanical_blocks": cnt}
+
+        elif pred == "glazing_fenestration_blocks":
+            cnt = sum(
+                1 for (_, y, _), (base, _) in arch_blocks.items()
+                if y >= ground_y + 2 and is_glazing_or_fenestration(base)
+            )
+            passed = cnt >= int(params["min_count"])
+            measured = {"glazing_fenestration_blocks": cnt}
+
+        elif pred == "multi_floor_vertical_reach":
+            min_floors = int(params.get("min_floors", 2))
+            min_sep = int(params.get("min_vertical_separation", 3))
+            min_cells = int(params.get("min_cells_per_floor", 4))
+            # Run full-height 2-high 3D BFS (including ladders/stairs/slabs) from exterior ground
+            def _standable(x: int, y: int, z: int) -> bool:
+                below = blocks.get((x, y - 1, z))
+                if below is None or not is_solid_support_for_standing(below[0], below[1]):
+                    return False
+                b0 = blocks.get((x, y, z))
+                b1 = blocks.get((x, y + 1, z))
+                ok0 = b0 is None or is_passable_for_player(b0[0], b0[1])
+                ok1 = b1 is None or is_passable_for_player(b1[0], b1[1])
+                return ok0 and ok1
+
+            vis3: set[tuple[int, int, int]] = set()
+            q3: deque[tuple[int, int, int]] = deque()
+            bx0, bx1 = ax0 - 2, ax1 + 2
+            bz0, bz1 = az0 - 2, az1 + 2
+            by0, by1 = max(int(l0["bounds"][1]) + 1, ground_y), int(l0["bounds"][4]) + 1
+            for sx in range(bx0, bx1 + 1):
+                for sz in range(bz0, bz1 + 1):
+                    if (sx, sz) in roofed_cols_set:
+                        continue
+                    for sy in range(ground_y, min(by1, ground_y + 4) + 1):
+                        if _standable(sx, sy, sz):
+                            c = (sx, sy, sz)
+                            vis3.add(c)
+                            q3.append(c)
+            while q3:
+                cx, cy, cz = q3.popleft()
+                # Vertical ladder climb
+                cur_b = blocks.get((cx, cy, cz))
+                if cur_b is not None and cur_b[0] in ("ladder", "vine", "scaffolding"):
+                    for dy in (1, -1):
+                        ny = cy + dy
+                        if by0 <= ny <= by1 and (cx, ny, cz) not in vis3:
+                            b_top = blocks.get((cx, ny + 1, cz))
+                            if b_top is None or is_passable_for_player(b_top[0], b_top[1]):
+                                vis3.add((cx, ny, cz))
+                                q3.append((cx, ny, cz))
+                for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, nz = cx + dx, cz + dz
+                    if not (bx0 <= nx <= bx1 and bz0 <= nz <= bz1):
+                        continue
+                    for dy in (0, 1, -1):
+                        ny = cy + dy
+                        if not (by0 <= ny <= by1) or (nx, ny, nz) in vis3:
+                            continue
+                        if not _standable(nx, ny, nz):
+                            continue
+                        vis3.add((nx, ny, nz))
+                        q3.append((nx, ny, nz))
+            by_floor: Counter[int] = Counter()
+            for cx, cy, cz in vis3:
+                if (cx, cz) in roofed_cols_set:
+                    by_floor[cy] += 1
+            # Greedily select distinct floor bands separated by >= min_sep
+            qualifying_ys = sorted(y for y, c in by_floor.items() if c >= min_cells)
+            selected_floors: list[int] = []
+            for y in qualifying_ys:
+                if not selected_floors or y - selected_floors[-1] >= min_sep:
+                    selected_floors.append(y)
+            passed = len(selected_floors) >= min_floors
+            measured = {
+                "reachable_floors": len(selected_floors),
+                "floor_ys": selected_floors,
+            }
+
+        elif pred == "courtyard_open_enclosure":
+            min_cols = int(params.get("min_courtyard_cols", 12))
+            max_court = int(l0["spatial"].get("open_courtyard_cols_max", 0))
+            passed = max_court >= min_cols
+            measured = {"largest_open_courtyard_cols": max_court}
+
+        elif pred == "dome_or_vault_profile":
+            min_y_cut = ground_y + int(params.get("min_y_above_ground", 8))
+            min_lvls = int(params.get("min_distinct_y_levels", 4))
+            min_voxels = int(params.get("min_crown_blocks", 40))
+            upper_by_y: dict[int, list[tuple[int, int]]] = {}
+            for (x, y, z) in arch_blocks:
+                if y >= min_y_cut:
+                    upper_by_y.setdefault(y, []).append((x, z))
+            ys_sorted = sorted(upper_by_y)
+            tot_upper = sum(len(v) for v in upper_by_y.values())
+            if len(ys_sorted) >= 2:
+                bot_pts = upper_by_y[ys_sorted[0]]
+                top_pts = upper_by_y[ys_sorted[-1]]
+                bot_span = max(
+                    max(p[0] for p in bot_pts) - min(p[0] for p in bot_pts) + 1,
+                    max(p[1] for p in bot_pts) - min(p[1] for p in bot_pts) + 1,
+                )
+                top_span = max(
+                    max(p[0] for p in top_pts) - min(p[0] for p in top_pts) + 1,
+                    max(p[1] for p in top_pts) - min(p[1] for p in top_pts) + 1,
+                )
+                tapers = top_span < bot_span
+            else:
+                bot_span = top_span = 0
+                tapers = False
+            passed = len(ys_sorted) >= min_lvls and tot_upper >= min_voxels and tapers
+            measured = {
+                "distinct_y_levels": len(ys_sorted),
+                "upper_voxels": tot_upper,
+                "base_span": bot_span,
+                "top_span": top_span,
+                "tapers": tapers,
+            }
+
+        elif pred == "bilateral_facade_symmetry":
+            min_sym = float(params.get("min_symmetry_ratio", 0.60))
+            min_arch = int(params.get("min_arch_blocks", 40))
+            if arch_count < min_arch:
+                sym = 0.0
+            else:
+                arch_coords = set(arch_blocks.keys())
+                sum_x = ax0 + ax1
+                sum_z = az0 + az1
+                hit_x = sum(1 for (x, y, z) in arch_coords if (sum_x - x, y, z) in arch_coords)
+                hit_z = sum(1 for (x, y, z) in arch_coords if (x, y, sum_z - z) in arch_coords)
+                sym = round(max(hit_x, hit_z) / arch_count, 4)
+            passed = sym >= min_sym
+            measured = {"best_bilateral_symmetry": sym, "arch_blocks": arch_count}
 
         else:
             raise ValueError(f"Unknown task rubric predicate: {pred}")
@@ -1710,14 +2046,19 @@ def verify_artifacts(
                 f"Block count mismatch: {primary.fmt}={len(primary.blocks)} vs mca={mca['decoded_non_air_blocks']}"
             )
 
+    l0_for_json = dict(l0)
+    sp_clean = dict(l0.get("spatial", {}))
+    sp_clean.pop("roofed_interior_cols_list", None)
+    l0_for_json["spatial"] = sp_clean
+
     report: dict[str, Any] = {
-        "verifier": "ouranix-independent-verifier/1.0 (python-stdlib-only)",
+        "verifier": "ouranix-independent-verifier/1.1 (python-stdlib-only)",
         "primary_artifact": primary.path,
         "formats_all_valid": all(f["valid"] for f in formats.values()) and cross_format_parity,
         "cross_format_parity": cross_format_parity,
         "parity_errors": parity_errors,
         "formats": formats,
-        "l0_physical_gates": l0,
+        "l0_physical_gates": l0_for_json,
     }
 
     if task_path is not None:

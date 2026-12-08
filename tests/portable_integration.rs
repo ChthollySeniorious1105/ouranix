@@ -78,7 +78,30 @@ impl Server {
         if let Some(root) = env_root {
             command.env("OURANIX_DATA_DIR", root);
         }
-        let mut server = Self(command.spawn().unwrap(), port);
+        let child = {
+            let mut spawned = None;
+            let mut last_err = None;
+            for _ in 0..10 {
+                match command.spawn() {
+                    Ok(c) => {
+                        spawned = Some(c);
+                        break;
+                    }
+                    Err(e)
+                        if e.kind() == std::io::ErrorKind::ExecutableFileBusy
+                            || e.raw_os_error() == Some(26) =>
+                    {
+                        last_err = Some(e);
+                        std::thread::sleep(Duration::from_millis(30));
+                    }
+                    Err(e) => panic!("failed to spawn portable binary: {e}"),
+                }
+            }
+            spawned.unwrap_or_else(|| {
+                panic!("failed to spawn portable binary after retries: {last_err:?}")
+            })
+        };
+        let mut server = Self(child, port);
         let deadline = Instant::now() + Duration::from_secs(60);
         while Instant::now() < deadline {
             assert!(

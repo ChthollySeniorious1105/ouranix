@@ -1,6 +1,6 @@
 # Ouranix Architecture Overview
 
-Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7) architectural world engine, multi-profile AI MCP (`progressive` default / `full` 50-tool / `weak` 14-tool) & Pure-TCP server, GPU/CPU offline renderer (`wgpu` compute for raycasting, hydraulic erosion, terrain generation, and minimap; Rayon CPU for greedy chunk meshing, voxel ops, NBT I/O, and audits), and real-time Three.js WebGL2 Ouranix Studio.
+Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7) architectural world engine, multi-profile AI MCP (`progressive` default / `full` 51-tool / `weak` 14-tool) & Pure-TCP server, GPU/CPU offline renderer (`wgpu` compute for raycasting, hydraulic erosion, terrain generation, and minimap; Rayon CPU for greedy chunk meshing, voxel ops, NBT I/O, and audits), and real-time Three.js WebGL2 Ouranix Studio.
 
 ## High-Level Topology
 
@@ -19,7 +19,7 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
                   │ assets / world / mcp  │  │  Recovery + Receipt │
                   └──────┬────────┬───────┘  └──────┬──────────────┘
                          │        │                 │
-            Full (50)    │        │ Weak (14)       │
+            Full (51)    │        │ Weak (14)       │
           ┌──────────────▼──┐   ┌─▼─────────────────▼─┐
           │   src/mcp/      │   │   src/weak_mode.rs  │
           │ manifest.json / │   │  Alive-Silhouette & │
@@ -35,12 +35,13 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
     │                    Core Engine State                     │
     │  WorkflowManager (src/projects.rs) -> World (src/world.rs)│
     │  AssetLibrary (src/library.rs)  | ModRegistry (src/mods.rs)│
+    │  src/palette/  | src/variants.rs | src/decisions.rs       │
     │  src/affordance/   | src/micro_details/ | src/audit_log.rs│
     └───────┬──────────────────┬───────────────────┬───────────┘
             │                  │                   │
    ┌────────▼────────┐ ┌───────▼────────┐ ┌────────▼───────────┐
    │ Geometry & Ops  │ │ Audit & Vision │ │ Render & Exporters │
-   │ src/ops.rs      │ │ src/enclosure.rs│ │ src/mesher.rs      │
+   │ src/ops/        │ │ src/enclosure/ │ │ src/mesher.rs      │
    │ src/ops_geom/   │ │ src/craft_eval/  │ │ src/gpu/           │
    │ src/arch_geom.rs│ │ src/interior.rs│ │ src/raycast.rs   │
    │ src/macro_arch/ │ │ src/vision/    │ │ src/studio_render.rs│
@@ -53,6 +54,9 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
 
 ### Modular Subdirectories
 
+- `src/palette/`: `mod.rs` (core `Palette` loader, spec normalization & lookup), `shapes.rs` (`BlockShape`, fluid height corners, neighbor connectivity), `vanilla_models.rs` (Mojang baked non-cube 3D models), `geometry.rs` (tinting & sub-voxel box generation), `mod_compat.rs` (live mod connections & copycat baking), `catalog.rs` (item/swatch/search color catalog), `tests.rs`.
+- `src/enclosure/`: `mod.rs` (shared helpers & re-exports), `airtight.rs` (`run_enclosure_audit` & `seal_world_enclosure`), `east_asian_roof.rs` (`build_east_asian_roof` & cross-dynasty spline profiles), `chinese_timber.rs` (`build_chinese_column_grid` & `run_chinese_audit`), `attachments.rs` (`BlockAttachmentRule` & gravity/support physics audit), `tests.rs`.
+- `src/ops/`: `mod.rs` (noise & JSON helpers), `terrain.rs` (hydraulic erosion, terrain sculpting, sky islands, forest scatter), `blocks.rs` (`fill_box` & `set_blocks` with volume guards), `structure_args.rs` (kind registry, alias normalization & dispatcher), `structures_core.rs` (`plinth`, `hall_box`, `cyl_tower`), `structures_roofs.rs` (`roof_*` primitives), `structures_site.rs` (`arch_bridge`, `colonnade`, `staircase`, `chimney`, `gear_wheel`, `courtyard_wall`, `mega_spire`), `tests.rs`.
 - `src/ops_geom/`: `mod.rs` (noise & spline math), `geometry.rs`, `rhai_sculpt.rs` (sandboxed Rhai sculpting + region claim), `replace_and_be.rs` (state-preserving replacement & block entities), `inspect.rs` (`inspect_region`, erosion, survey map).
 - `src/macro_arch/`: `mod.rs` (shared palette & slope helpers), `site.rs` (terrain constraints, BFS drainage & hillside grounding), `facade.rs` (CGA facades & arches), `roof.rs` (multi-wing curved roofs), `massing.rs` (macro massing & urban parcels), `audit.rs`.
 - `src/craft_eval/`: `mod.rs` (shared voxel/component helpers, weighted heuristic aggregation, pairwise variant comparison), `material.rs` (register classification & non-saturating CIELAB coherence), `geometry.rs` (roof silhouette, eave overhang & rhythm/symmetry), `spatial.rs` (interior walkability & reachability), `intent.rs` (verifiable Intent Ledger), `tests.rs` (CI perturbation suite).
@@ -87,7 +91,7 @@ Shared engine state lives in `Arc<AppState>` (`src/server/mod.rs`) using **`park
   - Per-connection auth handshake when `--auth-token` is set.
   - Bounded `take(4 MiB + 2)` pre-allocation line reader (prevents unbounded-line OOM), `300s` idle read / `30s` write timeouts, and `tokio::sync::Semaphore(64)` concurrent connection cap.
   - Per-frame `catch_unwind` returning `receipt.v2` error frames (`INTERNAL_PANIC_RECOVERED`).
-- **Voxel Operations (`src/ops.rs`, `src/ops_geom/`)**:
+- **Voxel Operations (`src/ops/`, `src/ops_geom/`)**:
   - Overflow-safe volume caps (`MAX_FILL_BOX_VOLUME`, `MAX_BOUNDS_SCAN_VOLUME`) and explicit error + typo suggestions on unknown `build_structure` kinds.
 
 ## Frontend (`web/`)

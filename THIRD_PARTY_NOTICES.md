@@ -38,7 +38,7 @@ THE SOFTWARE.
 
 ---
 
-## 2. Direct Rust Dependencies (20 crates)
+## 2. Direct Rust Dependencies (23 crates)
 
 | Crate | Version | License (SPDX) | Repository |
 | :--- | :--- | :--- | :--- |
@@ -55,9 +55,12 @@ THE SOFTWARE.
 | `rayon` | `1.12.0` | `MIT OR Apache-2.0` | https://github.com/rayon-rs/rayon |
 | `rhai` | `1.27.0` | `MIT OR Apache-2.0` | https://github.com/rhaiscript/rhai |
 | `rustls` | `0.23.48` | `Apache-2.0 OR ISC OR MIT` | https://github.com/rustls/rustls |
+| `self-replace` | `1.5.1` | `Apache-2.0` | https://github.com/mitsuhiko/self-replace |
 | `semver` | `1.0.28` | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_json` | `1.0.157` | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
+| `tar` | `0.4.46` | `MIT OR Apache-2.0` | https://github.com/composefs/tar-rs |
+| `tempfile` | `3.27.0` | `MIT OR Apache-2.0` | https://github.com/Stebalien/tempfile |
 | `tokio` | `1.54.1` | `MIT` | https://github.com/tokio-rs/tokio |
 | `ureq` | `3.6.0` | `MIT OR Apache-2.0` | https://github.com/algesten/ureq |
 | `wgpu` | `24.0.5` | `MIT OR Apache-2.0` | https://github.com/gfx-rs/wgpu |
@@ -65,22 +68,22 @@ THE SOFTWARE.
 
 ---
 
-## 3. Full Transitive Rust Crate Inventory (258 crates from `Cargo.lock`)
+## 3. Full Transitive Rust Crate Inventory (266 crates from `Cargo.lock`)
 
 ### License Summary
 
 | SPDX License Expression | Crate Count |
 | :--- | ---: |
-| `MIT OR Apache-2.0` | 156 |
+| `MIT OR Apache-2.0` | 159 |
 | `MIT` | 38 |
-| `Apache-2.0 OR MIT` | 10 |
-| `MIT/Apache-2.0` | 8 |
-| `Apache-2.0` | 7 |
+| `Apache-2.0 OR MIT` | 11 |
+| `MIT/Apache-2.0` | 9 |
+| `Apache-2.0` | 8 |
+| `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 5 |
 | `Unlicense OR MIT` | 4 |
 | `MIT OR Apache-2.0 OR Zlib` | 4 |
 | `Zlib` | 3 |
 | `ISC` | 3 |
-| `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 3 |
 | `Zlib OR Apache-2.0 OR MIT` | 2 |
 | `CC0-1.0` | 2 |
 | `MIT OR Zlib OR Apache-2.0` | 2 |
@@ -99,7 +102,7 @@ THE SOFTWARE.
 | `CDLA-Permissive-2.0` | 1 |
 
 <details>
-<summary>Complete list of all 258 resolved Rust crates</summary>
+<summary>Complete list of all 266 resolved Rust crates</summary>
 
 | Crate | Version | License | Source |
 | :--- | :--- | :--- | :--- |
@@ -158,7 +161,10 @@ THE SOFTWARE.
 | `document-features` | `0.2.12` | `MIT OR Apache-2.0` | https://github.com/slint-ui/document-features |
 | `either` | `1.19.0` | `MIT OR Apache-2.0` | https://github.com/rayon-rs/either |
 | `equivalent` | `1.0.3` | `Apache-2.0 OR MIT` | https://github.com/indexmap-rs/equivalent |
+| `errno` | `0.3.14` | `MIT OR Apache-2.0` | https://github.com/lambda-fairy/rust-errno |
+| `fastrand` | `2.5.0` | `Apache-2.0 OR MIT` | https://github.com/smol-rs/fastrand |
 | `fdeflate` | `0.3.7` | `MIT OR Apache-2.0` | https://github.com/image-rs/fdeflate |
+| `filetime` | `0.2.30` | `MIT/Apache-2.0` | https://github.com/alexcrichton/filetime |
 | `find-msvc-tools` | `0.1.17` | `MIT OR Apache-2.0` | https://github.com/rust-lang/cc-rs |
 | `flate2` | `1.1.11` | `MIT OR Apache-2.0` | https://github.com/rust-lang/flate2-rs |
 | `foldhash` | `0.1.5` | `Zlib` | https://github.com/orlp/foldhash |
@@ -207,6 +213,7 @@ THE SOFTWARE.
 | `khronos_api` | `3.1.0` | `Apache-2.0` | https://github.com/brendanzab/gl-rs/ |
 | `libc` | `0.2.191` | `MIT OR Apache-2.0` | https://github.com/rust-lang/libc |
 | `libloading` | `0.8.9` | `ISC` | https://github.com/nagisa/rust_libloading/ |
+| `linux-raw-sys` | `0.12.1` | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | https://github.com/sunfishcode/linux-raw-sys |
 | `litrs` | `1.1.0` | `MIT OR Apache-2.0` | https://github.com/LukasKalbertodt/litrs |
 | `lock_api` | `0.4.14` | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | `log` | `0.4.35` | `MIT OR Apache-2.0` | https://github.com/rust-lang/log |
@@ -259,12 +266,14 @@ THE SOFTWARE.
 | `rhai_codegen` | `3.3.0` | `MIT OR Apache-2.0` | https://github.com/rhaiscript/rhai |
 | `ring` | `0.17.14` | `Apache-2.0 AND ISC` | https://github.com/briansmith/ring |
 | `rustc-hash` | `1.1.0` | `Apache-2.0/MIT` | https://github.com/rust-lang-nursery/rustc-hash |
+| `rustix` | `1.1.6` | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | https://github.com/bytecodealliance/rustix |
 | `rustls` | `0.23.48` | `Apache-2.0 OR ISC OR MIT` | https://github.com/rustls/rustls |
 | `rustls-pki-types` | `1.16.0` | `MIT OR Apache-2.0` | https://github.com/rustls/pki-types |
 | `rustls-webpki` | `0.103.17` | `ISC` | https://github.com/rustls/webpki |
 | `rustversion` | `1.0.23` | `MIT OR Apache-2.0` | https://github.com/dtolnay/rustversion |
 | `ryu` | `1.0.23` | `Apache-2.0 OR BSL-1.0` | https://github.com/dtolnay/ryu |
 | `scopeguard` | `1.2.0` | `MIT OR Apache-2.0` | https://github.com/bluss/scopeguard |
+| `self-replace` | `1.5.1` | `Apache-2.0` | https://github.com/mitsuhiko/self-replace |
 | `semver` | `1.0.28` | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_core` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
@@ -290,6 +299,8 @@ THE SOFTWARE.
 | `syn` | `2.0.119` | `MIT OR Apache-2.0` | https://github.com/dtolnay/syn |
 | `syn` | `3.0.10` | `MIT OR Apache-2.0` | https://github.com/dtolnay/syn |
 | `sync_wrapper` | `1.0.2` | `Apache-2.0` | https://github.com/Actyx/sync_wrapper |
+| `tar` | `0.4.46` | `MIT OR Apache-2.0` | https://github.com/composefs/tar-rs |
+| `tempfile` | `3.27.0` | `MIT OR Apache-2.0` | https://github.com/Stebalien/tempfile |
 | `termcolor` | `1.4.1` | `Unlicense OR MIT` | https://github.com/BurntSushi/termcolor |
 | `thin-vec` | `0.2.21` | `MIT OR Apache-2.0` | https://github.com/mozilla/thin-vec |
 | `thiserror` | `1.0.69` | `MIT OR Apache-2.0` | https://github.com/dtolnay/thiserror |

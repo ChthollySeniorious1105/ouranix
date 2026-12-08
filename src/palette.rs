@@ -2142,8 +2142,20 @@ impl Palette {
     }
 
     fn from_loaded_atlas(loaded: crate::base_atlas::LoadedBaseAtlas) -> Self {
-        let meta: AtlasMetaFile =
-            serde_json::from_str(&loaded.meta_str).expect("Invalid atlas_meta.json");
+        let meta: AtlasMetaFile = serde_json::from_str(&loaded.meta_str).unwrap_or_else(|e| {
+            eprintln!(
+                "[Ouranix] WARNING: Invalid atlas_meta.json ({}); falling back to embedded clean-room metadata.",
+                e
+            );
+            serde_json::from_str(crate::base_atlas::embedded_cleanroom_atlas_meta_json())
+                .unwrap_or(AtlasMetaFile {
+                    grid_cols: 32,
+                    tile_px: 16,
+                    atlas_px: 512,
+                    valid_blocks: Vec::new(),
+                    blocks: HashMap::new(),
+                })
+        });
         let atlas_rgba = loaded.atlas_rgba;
 
         let mut aliases = HashMap::new();

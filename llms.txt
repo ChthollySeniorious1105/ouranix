@@ -1,0 +1,95 @@
+# Ouranix — Machine-Readable Guide for AI Agents (`llms.txt`)
+
+> Native Rust + `wgpu` Minecraft Java (`1.20.1` / `1.21.1` / `1.21.11` default / `26.3` + Litematica v6/v7) 3D voxel engine, 50-tool MCP server, and Pure-TCP (`:7861`) engine.
+> Default HTTP/MCP server: `http://127.0.0.1:7860` | Default Pure-TCP NDJSON server: `127.0.0.1:7861`
+
+---
+
+## 1. Choosing the Right Profile (Start Here)
+
+| Profile | Endpoint / Transport | Payload | Best For |
+| --- | --- | --- | --- |
+| **`progressive` (Default)** | `http://127.0.0.1:7860/mcp` (or `?profile=progressive`) | ~15 KB (13 core tools + `ouranix_discover_tools`) | Most MCP agents (Claude Code, Codex, Cursor, Gemini, OpenCode). All 50 tools remain callable directly; call `ouranix_discover_tools` to load schemas on demand. |
+| **`weak` + Pure-TCP** | `tcp://127.0.0.1:7861` (`scripts/ouranix_tcp.py` / `ouranix tcp`) or `http://127.0.0.1:7860/mcp?profile=weak` | 0 MCP schema overhead (TCP) / ~14 KB (14 tools HTTP) | Fast/lightweight models (DeepSeek, Qwen-Flash, GLM, Flash-Lite). Enforces `assert_craft_pass()` export gate, `part_id` elevation ledger (`@part.top_y`, `@part.roof_y`), `pipe` batching, and `txn_mark`/`txn_revert`. |
+| **`full`** | `http://127.0.0.1:7860/mcp?profile=full` (filterable via `?domains=...` or `?exclude=...`) | ~100 KB (all 50 tools) | Large-context reasoning agents that want all 50 schemas upfront. |
+
+- Parallel workspace isolation: append `?world=<world_id>` on HTTP MCP or pass `"world": "<world_id>"` in Pure-TCP frames.
+- Compact tool receipts: pass `compact: true` where supported to shrink verbose JSON responses.
+- Remote auth (only if server started with `--allow-remote --auth-token <T>`): send `Authorization: Bearer <T>` (HTTP) or TCP `auth` handshake frame.
+
+---
+
+## 2. The 50 Canonical MCP Tools (Grouped by Domain)
+
+Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `src/mcp/manifest.json` for exact parameter schemas.
+
+- **World & Version (8)**: `ouranix_list_worlds`, `ouranix_world_info`, `ouranix_new_world`, `ouranix_save_world`, `ouranix_load_world`, `ouranix_delete_world`, `ouranix_set_mc_version`, `ouranix_import_world`
+- **Terrain & Ecology (6)**: `ouranix_sculpt_terrain`, `ouranix_erode_terrain`, `ouranix_terrain_brush`, `ouranix_sky_island`, `ouranix_scatter_forest`, `ouranix_set_biome`
+- **Structures, Sculpting & Painting (10)**: `ouranix_build_structure`, `ouranix_build_blueprint`, `ouranix_sculpt_curve`, `ouranix_build_rotated`, `ouranix_eval_sculpt`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_replace_blocks`, `ouranix_set_block_entity`, `ouranix_build_mapart`
+- **Templates, Perturbation & Detail Library (1)**: `ouranix_template`
+- **Audit, Survey, Repair & Annotations (8)**: `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_fix`, `ouranix_query_surface`, `ouranix_survey_map`, `ouranix_get_annotations`, `ouranix_resolve_annotation`, `ouranix_apply_voxel_bin`
+- **Camera & Studio Viewport (2)**: `ouranix_capture_camera`, `ouranix_focus_viewport`
+- **Collaboration & Undo (5)**: `ouranix_claim_region`, `ouranix_release_region`, `ouranix_list_regions`, `ouranix_undo`, `ouranix_redo`
+- **Mods & Display Entities (6)**: `ouranix_import_mod`, `ouranix_list_mods`, `ouranix_list_mod_blocks`, `ouranix_spawn_display_entities`, `ouranix_list_display_entities`, `ouranix_clear_display_entities`
+- **Exporters (4)**: `ouranix_export_litematic`, `ouranix_export_schem`, `ouranix_export_schematic`, `ouranix_export_world`
+
+*(In `progressive` profile, `ouranix_discover_tools` is dynamically exposed as the discovery helper alongside the 13 core tools.)*
+
+---
+
+## 3. Canonical 5-Step Build Loop
+
+1. **Palette & Site First**:
+   - Solve a coherent palette with `ouranix_replace_blocks(solve_palette_only=true, anchor=...)` (or TCP `palette_harmony`). Respect the returned 3-tier `L*` value hierarchy (`value_tiers` + `recommended_area_pct`: primary ~60%, structure ~30%, accent `<= 8%`).
+   - Sculpt terrain (`ouranix_sculpt_terrain`) and query/anchor ground height via `part_id` (`@site.top_y`) or `ouranix_query_surface`.
+2. **Massing with Named Anchors**:
+   - Assign `part_id` to every major volume (`plinth`, `hall`, `roof`, `tower`) and pass `@<part_id>.top_y` / `@<part_id>.roof_y` for stacked parts so nothing floats or clips.
+   - Use `hall_box` (with `porch_side`, `jetty`, `balcony_side`), `parametric_roof`, `east_asian_roof`, `parametric_vault`, `cga_facade`, `macro_massing`, `site_grounding`, `interior_structure` instead of bare `fill_box` cubes.
+3. **Weathering, Landscape & Connection Resolution**:
+   - Weather exposed walls via `ouranix_replace_blocks(gradient_mode="baked_ao"|"macro_tripartite", only_exposed=true, exclude_gravity=true)`.
+   - Add trees (`kind="tree"`, always `persistent=true`), `sculpt_stream` (TCP), `soften_edges` (TCP), and lighting.
+   - Run `ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)` to auto-connect stairs, walls, fences, and seal pinhole leaks.
+4. **Audit, Closed-Loop Fix & Visual Check**:
+   - Run `ouranix_inspect_region(mode="audit_craft")` (for multi-building or rotated complexes, pass `intent: { cluster: true }` or `{ rotation: true }`).
+   - If `blocking_defects` is non-empty, run `ouranix_fix(defect_code=...)` (idempotent on `PASS`; check `ok` and re-audit).
+   - Capture at least one `quality="vanilla"` preview (`ouranix_capture_camera`, e.g. `preset="front_right"` or `preset="eye_level"` / `preset="hero_low"`) before finalizing.
+5. **Save & Export**:
+   - Call `ouranix_save_world`, then export requested deliverables (`ouranix_export_litematic`, `ouranix_export_schem`, `ouranix_export_world` for `.mca` / `bom_md` / `blueprint_html`).
+
+---
+
+## 4. Common Failure Modes & Deterministic Recovery
+
+- **Silent wrong dimensions from guessed parameter names (`ignored_args`)**:
+  - `ouranix_build_structure` reports unknown keys in `ignored_args` + `hint`. Always inspect `ignored_args` if geometry looks wrong!
+  - Common aliases supported since `v1.5.3`: `east_asian_roof` accepts `w`/`d` (mapped to `rx`/`rz`); `roof_spire` accepts `h`.
+- **`UNREACHABLE_SEALED_INTERIOR` (blocked interior)**:
+  - Call `ouranix_fix(defect_code="UNREACHABLE_SEALED_INTERIOR")`. It searches real exterior-to-interior wall boundaries, cuts a 2×3 doorway + exterior step, and re-audits up to 4 faces.
+  - If it returns `ok: false, reason: "manual_door_required"`, inspect `candidate_positions` and carve a 2×3 opening directly at a ground-floor wall (not inside a roof attic).
+  - Note: `ouranix_fix` is idempotent — calling it on an already-`PASS` world returns `ok: true, actions_applied: []` without mutating geometry.
+- **`hall_box` doorway blocked under `jetty=true`**:
+  - Fixed in `v1.5.2`: `arch_door` automatically carves through the jetty collar. No workaround needed.
+- **Truncated Pure-TCP `audit_craft` receipts (`> 8192` chars)**:
+  - Compact truncation sets `data.truncated = true` and `data.original_chars`, while always preserving `verdict`, `data.export_allowed`, `data.audit_scope`, `data.craft_score`, `data.craft_grade`, and `data.blocking_defects[0..8]`.
+- **Non-blocking aesthetic advisories (`blocking: false`)**:
+  - `COMPRESSED_VALUE_RANGE`, `ACCENT_AREA_OVER_BUDGET`, and `LOCAL_MATERIAL_NOISE` appear in `audit_craft` advisories with `metrics.value_histogram`, `metrics.accent_area_pct`, and `metrics.local_16x16_materials`. They never block export; treat them as optional visual polish signals.
+- **`TERRAIN_OCCLUDING_BUILD`**:
+  - Your building sits below surrounding terrain. Raise `y` to `@site.top_y`, widen `center_plaza_r`, or use `site_grounding`.
+- **Prompt perturbation (`perturb_prompt`)**:
+  - Default-ON at 45% in `ouranix_template` to prevent repetitive layouts. Pass `perturb_prompt: false` whenever the user asks for strict literal execution.
+- **Strict Opt-In Red Lines**:
+  - Never call `ouranix_spawn_display_entities`, `ouranix_set_block_entity(kind="player_head")`, or `ouranix_import_mod(action="paint_resource_pack")` unless the user explicitly requests them.
+
+---
+
+## 5. Key Repository Files
+
+- Overview & Quickstart: `README.md`
+- Complete Chinese Manual: `docs/MANUAL.md`
+- Engineering Design & Trade-Offs: `docs/DESIGN.md`
+- Module Architecture & Locking: `docs/ARCHITECTURE.md`
+- Reproducible Benchmark & Metrics: `BENCHMARK.md`, `examples/comparison_metrics.json`, `docs/RFC_RHYTHM_SYMMETRY.md`
+- Security Model: `docs/SECURITY.md`
+- Pure-TCP Zero-Dependency Python SDK: `scripts/ouranix_tcp.py`
+- Official Skills (12 total: 11 main/style + `ouranix_weak`): `skills/`
+- Community Support: QQ Group `1134551346`

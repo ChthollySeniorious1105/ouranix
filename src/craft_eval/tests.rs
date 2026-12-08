@@ -1707,3 +1707,135 @@ fn test_intent_cluster_and_rotation_relieve_global_asymmetry_without_mutating_de
         "intent.cluster ({rhy_cls:.3}) & intent.rotation ({rhy_rot:.3}) must not score below global-bbox default ({rhy_def:.3})"
     );
 }
+
+#[test]
+fn test_aesthetic_advisories_value_histogram_accent_budget_and_16x16_noise() {
+    // 1. Mid-gray flat monotone box -> must report `value_histogram` + non-blocking `COMPRESSED_VALUE_RANGE` advisory
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut w_flat = World::new_with_auto_mc_jar(&assets, false);
+    for x in -14..=14 {
+        for z in -14..=14 {
+            let g = w_flat.palette.get_or_insert("grass_block");
+            w_flat.set_id(x, 63, z, g);
+        }
+    }
+    let stone = w_flat.palette.get_or_insert("stone");
+    let andesite = w_flat.palette.get_or_insert("andesite");
+    for x in -5..=5 {
+        for z in -5..=5 {
+            for y in 64..=71 {
+                if x == -5 || x == 5 || z == -5 || z == 5 || y == 64 || y == 71 {
+                    w_flat.set_id(
+                        x,
+                        y,
+                        z,
+                        if (x + y + z) % 2 == 0 {
+                            stone
+                        } else {
+                            andesite
+                        },
+                    );
+                }
+            }
+        }
+    }
+    // Open doorway so interior isn't sealed
+    w_flat.set_id(0, 65, 5, 0);
+    w_flat.set_id(0, 66, 5, 0);
+    w_flat.set_id(1, 65, 5, 0);
+    w_flat.set_id(1, 66, 5, 0);
+
+    let rep_flat = run_craft_audit(&w_flat, &json!({})).unwrap();
+    let vh = &rep_flat["material_audit"]["value_histogram"];
+    assert!(
+        vh["mid_pct"].as_f64().unwrap_or(0.0) >= 86.0,
+        "Expected compressed mid-tone: {}",
+        vh
+    );
+    let adv_codes_flat: Vec<&str> = rep_flat["advisories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["code"].as_str())
+        .collect();
+    assert!(
+        adv_codes_flat.contains(&"COMPRESSED_VALUE_RANGE"),
+        "Expected non-blocking COMPRESSED_VALUE_RANGE advisory, got advisories={:?}",
+        adv_codes_flat
+    );
+    let blk_codes_flat: Vec<&str> = rep_flat["blocking_defects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["code"].as_str())
+        .collect();
+    assert!(
+        !blk_codes_flat.contains(&"COMPRESSED_VALUE_RANGE"),
+        "Aesthetic advisories must NEVER become blocking defects!"
+    );
+
+    // 2. Patchwork 16x16 box mixing 20 different blocks -> must report `LOCAL_MATERIAL_NOISE` advisory
+    let mut w_noisy = World::new_with_auto_mc_jar(&assets, false);
+    let grass = w_noisy.palette.get_or_insert("grass_block");
+    for x in -12..=12 {
+        for z in -12..=12 {
+            w_noisy.set_id(x, 63, z, grass);
+        }
+    }
+    let twenty_blocks = [
+        "stone_bricks",
+        "cracked_stone_bricks",
+        "mossy_stone_bricks",
+        "chiseled_stone_bricks",
+        "andesite",
+        "polished_andesite",
+        "diorite",
+        "polished_diorite",
+        "granite",
+        "polished_granite",
+        "cobblestone",
+        "mossy_cobblestone",
+        "deepslate_bricks",
+        "deepslate_tiles",
+        "polished_deepslate",
+        "cobbled_deepslate",
+        "tuff",
+        "bricks",
+        "mud_bricks",
+        "sandstone",
+    ];
+    let ids: Vec<u16> = twenty_blocks
+        .iter()
+        .map(|b| w_noisy.palette.get_or_insert(b))
+        .collect();
+    for x in 0..=10 {
+        for z in 0..=10 {
+            for y in 64..=71 {
+                if x == 0 || x == 10 || z == 0 || z == 10 || y == 64 || y == 71 {
+                    let idx = ((x * 7 + y * 13 + z * 3) as usize) % ids.len();
+                    w_noisy.set_id(x, y, z, ids[idx]);
+                }
+            }
+        }
+    }
+    let rep_noisy = run_craft_audit(&w_noisy, &json!({})).unwrap();
+    let max_local = rep_noisy["material_audit"]["local_16x16_materials"]["max"]
+        .as_u64()
+        .unwrap_or(0);
+    assert!(
+        max_local >= 19,
+        "Expected >=19 materials in local 16x16 cell, got {}",
+        rep_noisy["material_audit"]
+    );
+    let adv_codes_noisy: Vec<&str> = rep_noisy["advisories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["code"].as_str())
+        .collect();
+    assert!(
+        adv_codes_noisy.contains(&"LOCAL_MATERIAL_NOISE"),
+        "Expected non-blocking LOCAL_MATERIAL_NOISE advisory, got {:?}",
+        adv_codes_noisy
+    );
+}

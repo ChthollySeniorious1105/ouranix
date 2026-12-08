@@ -294,6 +294,13 @@ pub struct MaterialCoherenceReport {
     pub weighted_median_chroma: f64,
     pub mean_lab: [f32; 3],
     pub lightness_range: f64,
+    pub dark_value_pct: f64,
+    pub mid_value_pct: f64,
+    pub light_value_pct: f64,
+    pub active_value_tiers: usize,
+    pub accent_area_pct: f64,
+    pub mean_materials_per_16x16: f64,
+    pub max_materials_per_16x16: usize,
     pub dominant_register: String,
     pub natural_share: f64,
     pub chroma_outliers: Vec<Value>,
@@ -323,6 +330,13 @@ pub fn evaluate_material_coherence(
             weighted_median_chroma: 0.0,
             mean_lab: [50.0, 0.0, 0.0],
             lightness_range: 0.0,
+            dark_value_pct: 0.0,
+            mid_value_pct: 0.0,
+            light_value_pct: 0.0,
+            active_value_tiers: 0,
+            accent_area_pct: 0.0,
+            mean_materials_per_16x16: 0.0,
+            max_materials_per_16x16: 0,
             dominant_register: "none".to_string(),
             natural_share: 0.0,
             chroma_outliers: Vec::new(),
@@ -342,6 +356,10 @@ pub fn evaluate_material_coherence(
     let mut min_l = 100.0f32;
     let mut max_l = 0.0f32;
     let mut dom_share = 0.0f64;
+    let mut dark_voxels = 0usize;
+    let mut mid_voxels = 0usize;
+    let mut light_voxels = 0usize;
+    let mut accent_voxels = 0usize;
 
     for (bname, &cnt) in arch_counts {
         if cnt == 0 {
@@ -359,12 +377,36 @@ pub fn evaluate_material_coherence(
         sum_l += lab[0] as f64 * cnt as f64;
         sum_a += lab[1] as f64 * cnt as f64;
         sum_b += lab[2] as f64 * cnt as f64;
+        if lch[0] < 42.0 {
+            dark_voxels += cnt;
+        } else if lch[0] <= 68.0 {
+            mid_voxels += cnt;
+        } else {
+            light_voxels += cnt;
+        }
+        // Focal accent share: vivid chroma blocks (C* >= 28; or C* >= 34 for warm natural terracotta/wood)
+        let is_vivid_accent = if reg.is_natural_or_plaster() {
+            lch[1] >= 34.0
+        } else {
+            lch[1] >= 28.0
+        };
+        if is_vivid_accent {
+            accent_voxels += cnt;
+        }
         if share >= 0.025 {
             min_l = min_l.min(lch[0]);
             max_l = max_l.max(lch[0]);
         }
         block_labs.push((bname.clone(), cnt, share, lab, lch, reg));
     }
+
+    let dark_value_pct = (dark_voxels as f64 / arch_total as f64) * 100.0;
+    let mid_value_pct = (mid_voxels as f64 / arch_total as f64) * 100.0;
+    let light_value_pct = (light_voxels as f64 / arch_total as f64) * 100.0;
+    let active_value_tiers = usize::from(dark_value_pct >= 8.0)
+        + usize::from(mid_value_pct >= 8.0)
+        + usize::from(light_value_pct >= 8.0);
+    let accent_area_pct = (accent_voxels as f64 / arch_total as f64) * 100.0;
 
     let mean_lab = [
         (sum_l / arch_total as f64) as f32,
@@ -623,6 +665,8 @@ pub fn evaluate_material_coherence(
     let mut crown_cnts: HashMap<String, usize> = HashMap::new();
     let mut band_l_sum = [0.0f64; 3];
     let mut band_n = [0usize; 3];
+    let mut chunk_16_mats: HashMap<(i32, i32), (usize, std::collections::HashSet<String>)> =
+        HashMap::new();
 
     let mut z = z0;
     while z <= z1 {
@@ -633,6 +677,13 @@ pub fn evaluate_material_coherence(
                 if !is_arch_voxel(world, x, y, z, id, ground_y) {
                     continue;
                 }
+                // Track local 16x16 patch material diversity (helps detect noisy patchwork facades)
+                let ck = (x.div_euclid(16), z.div_euclid(16));
+                let c_entry = chunk_16_mats
+                    .entry(ck)
+                    .or_insert_with(|| (0, std::collections::HashSet::new()));
+                c_entry.0 += 1;
+                c_entry.1.insert(world.palette.vis(id).base_name.clone());
                 // Check exposed
                 let exp = world.get_id(x + 1, y, z) == 0
                     || world.get_id(x - 1, y, z) == 0
@@ -816,6 +867,67 @@ pub fn evaluate_material_coherence(
         }));
     }
 
+    let mut chunk_var_sum = 0usize;
+    let mut chunk_var_cnt = 0usize;
+    let mut max_materials_per_16x16 = 0usize;
+    for (vox_cnt, mats) in chunk_16_mats.values() {
+        if *vox_cnt >= 24 {
+            chunk_var_sum += mats.len();
+            chunk_var_cnt += 1;
+            max_materials_per_16x16 = max_materials_per_16x16.max(mats.len());
+        }
+    }
+    let mean_materials_per_16x16 = if chunk_var_cnt > 0 {
+        chunk_var_sum as f64 / chunk_var_cnt as f64
+    } else {
+        arch_counts.len() as f64
+    };
+
+    // Non-blocking Aesthetic Advisories (guide weak & flagship models on value separation, accent budget, and local material discipline)
+    if arch_total >= 120 && mid_value_pct >= 86.0 && lightness_range < 18.0 {
+        defects.push(json!({
+            "code": "COMPRESSED_VALUE_RANGE",
+            "severity": "advisory",
+            "blocking": false,
+            "mid_value_pct": (mid_value_pct * 10.0).round() / 10.0,
+            "lightness_range": (lightness_range * 10.0).round() / 10.0,
+            "message": format!(
+                "{:.1}% of exposed architecture sits in a narrow mid-tone band (L* 42..68, range {:.1} < 18). Separate primary walls, structural trim/roof, and accents by >= 18 L* via `palette_harmony`.",
+                mid_value_pct, lightness_range
+            )
+        }));
+    }
+    if arch_total >= 120
+        && !allow_synthetic
+        && accent_area_pct > 12.0
+        && register_intrusions.is_empty()
+    {
+        defects.push(json!({
+            "code": "ACCENT_AREA_OVER_BUDGET",
+            "severity": "advisory",
+            "blocking": false,
+            "accent_area_pct": (accent_area_pct * 10.0).round() / 10.0,
+            "recommended_max_pct": 8.0,
+            "message": format!(
+                "High-chroma focal accent blocks occupy {:.1}% of the facade (recommended <= 8-10%). Keep ~90% of area in calmer primary wall & structural tones so focal accents read cleanly.",
+                accent_area_pct
+            )
+        }));
+    }
+    if arch_total >= 120 && max_materials_per_16x16 > 18 {
+        defects.push(json!({
+            "code": "LOCAL_MATERIAL_NOISE",
+            "severity": "advisory",
+            "blocking": false,
+            "max_materials_per_16x16": max_materials_per_16x16,
+            "mean_materials_per_16x16": (mean_materials_per_16x16 * 10.0).round() / 10.0,
+            "message": format!(
+                "A 16x16 architectural patch mixes {} distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+                max_materials_per_16x16
+            )
+        }));
+    }
+
     MaterialCoherenceReport {
         axis_score,
         total_material_loss,
@@ -827,6 +939,13 @@ pub fn evaluate_material_coherence(
         weighted_median_chroma,
         mean_lab,
         lightness_range,
+        dark_value_pct,
+        mid_value_pct,
+        light_value_pct,
+        active_value_tiers,
+        accent_area_pct,
+        mean_materials_per_16x16,
+        max_materials_per_16x16,
         dominant_register,
         natural_share,
         chroma_outliers,

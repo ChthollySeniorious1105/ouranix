@@ -2,7 +2,8 @@
 
 > **适用平台**：Windows x64、Linux x64（glibc 2.35+）与 macOS Universal（Apple Silicon + Intel）
 > **支持 MC Java 版本**：`1.20.1` / `1.21.1` / **`1.21.11`（默认）** / `26.3` + Litematica `v6` / `v7`  
-> **离线网页版 Ore UI 手册**：启动引擎后访问 `http://127.0.0.1:7860/manual`
+> **离线网页版 Ore UI 手册**：启动引擎后访问 `http://127.0.0.1:7860/manual`  
+> **交流群与文档**：QQ 交流群 **`1134551346`** ｜ [可复现测试报告 (`BENCHMARK.md`)](../BENCHMARK.md) ｜ [作品墙 (`GALLERY.md`)](../GALLERY.md) ｜ [代建服务 (`SERVICE.md`)](../SERVICE.md) ｜ [AI Agent 入口 (`llms.txt`)](../llms.txt)
 
 ---
 
@@ -11,8 +12,8 @@
 1. [产品概览与三种运行模式](#1-产品概览与三种运行模式)
 2. [安装、目录结构与启动命令](#2-安装目录结构与启动命令)
 3. [AI 客户端接入配置（MCP / Pure-TCP）](#3-ai-客户端接入配置mcp--pure-tcp)
-4. [11 套官方 Skill 选配与三大按需红线](#4-11-套官方-skill-选配与三大按需红线)
-5. [满血模式（49 工具）核心功能与工作流](#5-满血模式49-工具核心功能与工作流)
+4. [12 套官方 Skill 选配与三大按需红线](#4-12-套官方-skill-选配与三大按需红线)
+5. [完整模式（50 工具）核心功能与工作流](#5-完整模式50-工具核心功能与工作流)
 6. [弱模型模式（Weak Mode · Pure-TCP `:7861` / 14 工具 MCP）](#6-弱模型模式weak-mode--pure-tcp-7861--14-工具-mcp)
 7. [Ouranix Studio 实时 3D 视口与渲染工坊指南](#7-ouranix-实时-3d-视口与渲染工坊指南)
 8. [导入 / 导出格式与进游戏对照表](#8-导入--导出格式与进游戏对照表)
@@ -27,7 +28,7 @@
 
 | 运行模式 | 接入端点 | 适用模型 | 核心特点 |
 | :--- | :--- | :--- | :--- |
-| **完整模式（Full）** | `http://127.0.0.1:7860/mcp`<br>（或 `?profile=full`） | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **49 个原生 MCP 工具**，涵盖宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、词块微扰与 375 微结构库 |
+| **渐进按需 / 完整模式（Progressive / Full）** | `http://127.0.0.1:7860/mcp`（默认 `progressive`，约 15 KB）<br>或 `?profile=full` 全量展开 | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **50 个原生 MCP 工具**均直接可调（默认通过 `ouranix_discover_tools` 按需展开 Schema，节省上下文），涵盖宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、闭环修复 `ouranix_fix`、词块微扰与 375 微结构库 |
 | **弱模型纯 TCP 模式（Pure-TCP Weak · 推荐）** | `tcp://127.0.0.1:7861`<br>（`ouranix_tcp.py` / `ouranix tcp`） | 轻量/快速/弱推理模型（DeepSeek / Qwen-Flash / GLM / Flash-Lite 等，有 Python 或 Shell 环境） | **零 MCP 协议开销**的原生 NDJSON 长连接；内置 `palette_harmony`、`sculpt_stream`、`soften_edges`、`hall_box` 灰空间、`pipe` 批量管道、`measure_parts`、`txn_mark/revert`、`auto_repair` 与强校验 `assert_craft_pass`；实时同步 Ouranix Studio 视口 |
 | **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **14 个核心工具**（含 `ouranix_build_rotated` 及 `ouranix_replace_blocks(solve_palette_only=true, anchor=...)` CIELAB 配色求解，精简写入回执 `<= 1.5 KB`），自动注入中性几何默认值与结构完整性导出门禁 |
 
@@ -79,8 +80,8 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 
 ### 2.4 完整 CLI 子命令参考
 ```bash
-# 1. 启动引擎主服务（默认仅限本机访问：HTTP :7860 + Pure-TCP :7861 + Full 49 工具）
-ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile full|weak] [--data-dir <目录>] [--web-dir <目录>] [--no-gpu] [--allow-remote] [--auth-token <SECRET>]
+# 1. 启动引擎主服务（默认仅限本机访问：HTTP :7860 + Pure-TCP :7861；默认 /mcp 为 progressive 按需披露，全部 50 工具均可调用）
+ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile progressive|full|weak] [--data-dir <目录>] [--web-dir <目录>] [--no-gpu] [--allow-remote] [--auth-token <SECRET>]
 # 说明：
 #   --tcp-port 0      禁用 Pure-TCP 端口
 #   --no-gpu          强制多核纯 CPU Rayon 光追与计算
@@ -102,7 +103,8 @@ ouranix setup [all|claude|codex|cursor|windsurf|gemini|opencode|vscode|cline|cla
 ## 3. AI 客户端接入配置（MCP / Pure-TCP）
 
 先确保已启动 `ouranix serve`（HTTP 端口 `7860`，Pure-TCP 端口 `7861`）。支持在 URL 中按需附加参数：
-- 满血 49 工具：`http://127.0.0.1:7860/mcp`
+- 默认按需披露（`progressive`，~15 KB，全部 50 工具可直接调用或经 `ouranix_discover_tools` 按需展开）：`http://127.0.0.1:7860/mcp`
+- 一次展开全部 50 工具：`http://127.0.0.1:7860/mcp?profile=full`（支持按域裁剪 `?domains=world,build,audit`）
 - 弱模型 14 工具：`http://127.0.0.1:7860/mcp?profile=weak`
 - 指定独立并行世界：`http://127.0.0.1:7860/mcp?world=my_city`（可同时组合 `?profile=weak&world=my_city`）
 - 旧版 SSE 客户端：`http://127.0.0.1:7860/sse`
@@ -193,13 +195,16 @@ url = "http://127.0.0.1:7860/mcp"
 
 ---
 
-## 4. 11 套官方 Skill 选配与三大按需红线
+## 4. 12 套官方 Skill 选配与三大按需红线
 
-### 4.1 主控 Skill（按流派/模型三选一）
+> 官方共 **12 套 Skill**（11 套主控与风格专精 + 1 套弱模型专用 `ouranix_weak`）。
+
+### 4.1 主控 Skill（按流派/模型四选一）
 | Skill 名称 | 定位 | 适用场景 |
 | :--- | :--- | :--- |
-| **`ouranix_architect_survival`** | 满血主控 · 生存写实 | 真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、`0.6×1.8` 真实可步行室内、大建筑三阶白模到精雕流程 |
-| **`ouranix_architect_color`** | 满血主控 · 色彩艺术 | 以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色 |
+| **`ouranix_architect_survival`** | 完整主控 · 生存写实 | 真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、`0.6×1.8` 真实可步行室内、大建筑三阶白模到精雕流程 |
+| **`ouranix_architect_color`** | 完整主控 · 色彩艺术 | 以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色 |
+| **`ouranix_architect_complex`** | 完整主控 · 建筑群与城区 | 多建筑总体规划、反摊大饼图底比、三级天际线层次（主建筑 / 次级建筑 / L3 模块化配楼）、真实街道断面与街景小品 |
 | **`ouranix_weak`** | 弱模型专控 · 纯 TCP 优先 | 面向 DeepSeek / Qwen-Flash / GLM / Hydrogen-Low 等模型；零硬编码建筑样本，通过 5 条通用灵动法则 + Pure-TCP `ouranix_tcp.py` + 强门禁 `assert_craft_pass` 稳定出图 |
 
 ### 4.2 八大文明/题材专精 Skill（按需搭配满血主控）
@@ -219,7 +224,7 @@ url = "http://127.0.0.1:7860/mcp"
 
 ---
 
-## 5. 满血模式（49 工具）核心功能与工作流
+## 5. 完整模式（50 工具）核心功能与工作流
 
 ### 5.1 标准渐进式建造闭环
 推荐让 AI 严格遵守 **“分阶段建 → 每阶段实拍验图 → 审图修错 → 最终全量审计导出”** 的渐进工作流（切忌盲写几百行代码不看图）：
@@ -236,7 +241,7 @@ url = "http://127.0.0.1:7860/mcp"
 - **默认状态**：开启，强度 **`45%` 均衡档**（最多开 2 槽、抽 3 维物理坐标），并在 Ouranix Studio 左侧 `🎲` 面板实时可调、持久化到 `ouranix_config.json`。
 - **如何关闭**：需要 100% 严格按原提示词字面执行时，在 Ouranix Studio 点 `🎲` 切为 **关闭 0%**，或在对话中说明“关闭提示词微扰”（AI 会传 `perturb_prompt=false`）。
 
-### 5.3 49 个原生 MCP 工具分类速查
+### 5.3 50 个原生 MCP 工具分类速查
 
 | 分类 | 工具列表 | 核心用途 |
 | :--- | :--- | :--- |
@@ -244,7 +249,7 @@ url = "http://127.0.0.1:7860/mcp"
 | **地形植被 (6)** | `ouranix_sculpt_terrain`, `ouranix_erode_terrain`, `ouranix_terrain_brush`, `ouranix_sky_island`, `ouranix_scatter_forest`, `ouranix_set_biome` | GPU 地形/水力侵蚀、局部笔刷、浮空岛、真骨架生态造林与 4×4 生物群系 |
 | **建筑精雕 (10)** | `ouranix_build_structure`, `ouranix_build_blueprint`, `ouranix_sculpt_curve`, `ouranix_build_rotated`, `ouranix_eval_sculpt`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_replace_blocks`, `ouranix_set_block_entity`, `ouranix_build_mapart` | 全系参数化建筑/园林/中式/大建筑/内装编译器、3D 曲线放样、任意角度斜转、Rhai 400 万块与 2×/4× 子体素脚本、CIELAB 渐变风化、告示牌/旗帜/书架 NBT、3D 地图画 |
 | **微扰与资产库 (1)** | `ouranix_template` | `perturb_prompt` 词块微扰、`study_cluster` L2 共性学习、`study_library_cluster` L3 资产库学习、`seed_starter_library` 6 套种子、375 套微结构检索/预览/放置与复制粘贴 |
-| **审计勘测 (7)** | `ouranix_resolve_world`, `ouranix_query_surface`, `ouranix_survey_map`, `ouranix_inspect_region`, `ouranix_get_annotations`, `ouranix_resolve_annotation`, `ouranix_apply_voxel_bin` | 气密补封与连接态修复、表面探测、L0.5 坡度约束与 Lynch 五要素地图、8 种只读体检、读取/核销 Ouranix Studio 3D 标点、Python OVOX 高速写入 |
+| **审计修复与勘测 (8)** | `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_fix`, `ouranix_query_surface`, `ouranix_survey_map`, `ouranix_get_annotations`, `ouranix_resolve_annotation`, `ouranix_apply_voxel_bin` | 气密补封与连接态修复、多维只读审计、幂等闭环自动修复（`ouranix_fix`）、表面探测、L0.5 坡度约束与 Lynch 五要素地图、读取/核销 Ouranix Studio 3D 标点、Python OVOX 高速写入 |
 | **渲染视口 (2)** | `ouranix_capture_camera`, `ouranix_focus_viewport` | GPU 离线拍照与拍片（`vanilla`/`cinematic`/`multiscale`/`turnaround`/`render_block_states`/异步 60fps MP4）及实时联动视口镜头 |
 | **协作撤销 (5)** | `ouranix_claim_region`, `ouranix_release_region`, `ouranix_list_regions`, `ouranix_undo`, `ouranix_redo` | 多 Agent 并行施工区域锁、全状态原子撤销/重做 |
 | **模组与实体 (6)** | `ouranix_import_mod`, `ouranix_list_mods`, `ouranix_list_mod_blocks`, `ouranix_spawn_display_entities`, `ouranix_list_display_entities`, `ouranix_clear_display_entities` | 模组 `.jar` 导入、按需 `paint_resource_pack`、L1 7 维 246 词典 + 368 维双语检索与 `family_cluster_summary`、按需展示实体 |

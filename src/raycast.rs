@@ -249,13 +249,19 @@ fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 #[inline]
 fn sky_color(dy: f32, sun_dot: f32, time_mode: u8) -> [f32; 3] {
     let (zenith, horizon, sun_col) = match time_mode {
-        1 => ([0.24, 0.28, 0.56], [0.94, 0.56, 0.44], [1.0, 0.85, 0.55]), // sunset
+        1 => ([0.20, 0.27, 0.56], [0.95, 0.62, 0.44], [1.0, 0.88, 0.58]), // golden-hour sunset
         2 => ([0.06, 0.09, 0.22], [0.22, 0.20, 0.42], [0.85, 0.88, 1.0]), // twilight
         3 => ([0.03, 0.05, 0.12], [0.08, 0.11, 0.22], [0.82, 0.86, 1.0]), // night
-        _ => ([0.28, 0.56, 0.92], [0.76, 0.87, 0.97], [1.0, 0.97, 0.86]), // day
+        _ => ([0.26, 0.55, 0.92], [0.78, 0.88, 0.98], [1.0, 0.97, 0.86]), // crisp daylight
     };
     let t = (dy.max(0.0)).powf(0.55);
     let mut c = lerp3(horizon, zenith, t);
+    // Soft atmospheric solar scatter near horizon for golden-hour & daylight depth
+    if time_mode <= 1 && sun_dot > 0.2 {
+        let horizon_band = (1.0 - dy.abs() * 1.4).clamp(0.0, 1.0);
+        let scatter = sun_dot.powi(5) * horizon_band * if time_mode == 1 { 0.42 } else { 0.16 };
+        c = lerp3(c, sun_col, scatter);
+    }
     if sun_dot > 0.96 {
         let g = ((sun_dot - 0.96) / 0.04).powi(2);
         c = lerp3(c, sun_col, g);
@@ -859,7 +865,8 @@ pub fn render_camera_rgba_cpu_only(
     let sun_raw = settings
         .sun_dir_override
         .unwrap_or_else(|| match time_mode {
-            1 => [0.78f32, 0.28, 0.56],
+            // Low raking golden-hour side-light that carves reliefs, eaves, and plinth contact shadows
+            1 => [0.84f32, 0.24, 0.48],
             2 | 3 => [-0.45f32, 0.58, -0.68],
             _ => [0.64f32, 0.58, 0.50],
         });
@@ -880,7 +887,11 @@ pub fn render_camera_rgba_cpu_only(
     let is_vanilla = settings.vanilla;
     let is_transparent_bg = settings.transparent_bg;
     let bounds = world.info().bounds;
-    let fog_start = max_dist * 0.72;
+    let fog_start = if !is_vanilla && settings.fog_density > 0.0 {
+        max_dist * 0.58
+    } else {
+        max_dist * 0.72
+    };
     let point_lights = collect_emissive_lights(world, look_at, clip_y, 64);
 
     let rows: Vec<Vec<[u8; 4]>> = (0..h)
@@ -1393,7 +1404,9 @@ pub fn render_camera_rgba_cpu_only(
                                             base_rgb[2] * l2 * v_face * v_ao,
                                         ]
                                     } else {
-                                        let sun_vis = if nrm[0] * sun[0] + nrm[1] * sun[1] + nrm[2] * sun[2] > 0.05 {
+                                        let ndotl = (nrm[0] * sun[0] + nrm[1] * sun[1] + nrm[2] * sun[2])
+                                            .max(0.0);
+                                        let sun_vis = if ndotl > 0.05 {
                                             trace_shadow(
                                                 world,
                                                 hx + nrm[0] * 0.06,
@@ -1403,10 +1416,11 @@ pub fn render_camera_rgba_cpu_only(
                                                 110.0,
                                                 clip_y,
                                             )
+                                        } else if settings.cinematic || time_mode == 1 {
+                                            0.0
                                         } else {
                                             0.55
                                         };
-                                        let sh = face_shade * (0.36 + 0.64 * sun_vis) * ambient_scale * ao;
                                         let pt = gather_point_lights_cpu(
                                             world,
                                             &point_lights,
@@ -1415,11 +1429,30 @@ pub fn render_camera_rgba_cpu_only(
                                             time_mode,
                                             clip_y,
                                         );
-                                        [
-                                            base_rgb[0] * (sh + pt[0]),
-                                            base_rgb[1] * (sh + pt[1]),
-                                            base_rgb[2] * (sh + pt[2]),
-                                        ]
+                                        if settings.cinematic || time_mode == 1 {
+                                            // Warm directional key sun + cool sky-dome shadow fill + deepened contact AO
+                                            let contact_ao = ao.powf(1.22);
+                                            let (key_rgb, fill_rgb): ([f32; 3], [f32; 3]) = match time_mode {
+                                                1 => ([1.18, 0.94, 0.72], [0.46, 0.54, 0.74]), // golden-hour warm/cool split
+                                                2 => ([0.62, 0.66, 0.88], [0.34, 0.40, 0.58]),
+                                                3 => ([0.36, 0.44, 0.66], [0.22, 0.27, 0.42]),
+                                                _ => ([1.06, 1.02, 0.94], [0.64, 0.72, 0.86]), // crisp cinematic daylight
+                                            };
+                                            let key_w = (0.28 + 0.72 * ndotl) * sun_vis * face_shade * ambient_scale;
+                                            let fill_w = (0.34 + 0.14 * nrm[1].max(0.0)) * face_shade * ambient_scale * contact_ao;
+                                            [
+                                                base_rgb[0] * (fill_rgb[0] * fill_w + key_rgb[0] * key_w * (0.45 + 0.55 * contact_ao) + pt[0]),
+                                                base_rgb[1] * (fill_rgb[1] * fill_w + key_rgb[1] * key_w * (0.45 + 0.55 * contact_ao) + pt[1]),
+                                                base_rgb[2] * (fill_rgb[2] * fill_w + key_rgb[2] * key_w * (0.45 + 0.55 * contact_ao) + pt[2]),
+                                            ]
+                                        } else {
+                                            let sh = face_shade * (0.36 + 0.64 * sun_vis) * ambient_scale * ao;
+                                            [
+                                                base_rgb[0] * (sh + pt[0]),
+                                                base_rgb[1] * (sh + pt[1]),
+                                                base_rgb[2] * (sh + pt[2]),
+                                            ]
+                                        }
                                     }
                                 };
                                 let total_d = start_t + hit_t;
@@ -1982,6 +2015,40 @@ pub fn camera_for_named_view(
     };
 
     let v = view.trim().to_ascii_lowercase();
+    // Ground-anchored human eye-level hero perspectives (natural street/garden camera looking slightly upward)
+    if !is_ortho
+        && matches!(
+            v.as_str(),
+            "eye_level"
+                | "street_level"
+                | "pedestrian"
+                | "hero_low"
+                | "eye_level_left"
+                | "hero_low_left"
+        )
+    {
+        let side_sign = if v.ends_with("_left") {
+            -1.0f32
+        } else {
+            1.0f32
+        };
+        let hx = fx * 0.84 + rx * (0.54 * side_sign);
+        let hz = fz * 0.84 + rz * (0.54 * side_sign);
+        let hl = hx.hypot(hz).max(1e-5);
+        let (ux, uz) = (hx / hl, hz / hl);
+        let horiz_span = sx.max(sz);
+        let half_rad = (fov_deg.clamp(24.0, 90.0).to_radians() * 0.5)
+            .tan()
+            .max(0.18);
+        let dist = ((horiz_span.max(sy * 0.95) * 0.64) / half_rad).max(horiz_span * 0.95 + 6.0);
+        let cam_y = y0 as f32 + (sy * 0.14).clamp(1.8, 4.5);
+        let look_y = y0 as f32 + (sy * 0.44).max(3.5);
+        let cam = [cx + ux * dist, cam_y, cz + uz * dist];
+        let look = [cx, look_y, cz];
+        let max_d = (dist + sx.max(sy).max(sz) * 2.5 + 96.0).clamp(256.0, 16000.0);
+        return (cam, look, fov_deg.clamp(24.0, 90.0), max_d);
+    }
+
     let (dx, dy, dz) = match v.as_str() {
         "back" => (-fx, 0.0, -fz),
         "right" | "side" => (rx, 0.0, rz),
@@ -4199,5 +4266,40 @@ mod preview_tests {
                 mean_chan_diff
             );
         }
+    }
+
+    #[test]
+    fn test_eye_level_camera_preset_and_golden_hour_render() {
+        let bounds = [-10, 64, -10, 10, 84, 10];
+        let (cam, look, fov, max_d) =
+            camera_for_named_view(bounds, "eye_level", "+z", false, 45.0, 16.0 / 9.0);
+        assert!(
+            cam[1] >= 65.5 && cam[1] <= 69.0,
+            "eye_level camera must stay near human eye height above ground (y0=64), got {:?}",
+            cam
+        );
+        assert!(
+            look[1] > cam[1],
+            "eye_level camera should look gently upward at the facade (cam_y={}, look_y={})",
+            cam[1],
+            look[1]
+        );
+        let (cam_l, _, _, _) =
+            camera_for_named_view(bounds, "eye_level_left", "+z", false, 45.0, 16.0 / 9.0);
+        assert!(cam[0] > 0.0 && cam_l[0] < 0.0);
+
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        let sb = w.palette.get_or_insert("stone_bricks");
+        for x in -4..=4 {
+            for z in -4..=4 {
+                for y in 64..=72 {
+                    w.set_id(x, y, z, sb);
+                }
+            }
+        }
+        let view = CameraView::new(cam, look, fov, [120, 80], max_d, "golden_hour", None);
+        let rgba = render_camera_rgba_cpu_only(&w, &view, &crate::gpu::RenderSettings::cinematic());
+        assert_eq!(rgba.len(), 120 * 80 * 4);
     }
 }

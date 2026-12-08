@@ -396,31 +396,51 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
             let off = ((y * 16 + x) * 4) as usize;
             let n = hash_pixel(seed, x, y);
             let n_coarse = hash_pixel(seed ^ 0x9e37_79b9, x / 2, y / 2);
+            // Low-frequency 3x3 / 4x4 macro block mottling (tile-periodic friendly) for crisp distant readability
+            let n_macro3 = hash_pixel(seed ^ 0x517c_c1b7, (x / 3) % 5, (y / 3) % 5);
+            let n_patch4 = hash_pixel(seed ^ 0x243f_6a88, (x / 4) % 4, (y / 4) % 4);
+            let low_freq = (n_macro3 - 0.5) * 0.13 + (n_coarse - 0.5) * 0.08 + (n - 0.5) * 0.04;
 
             let (rgb, alpha) = if is_water {
-                let wave = (((x as f32 * 0.65) + (y as f32 * 0.45)).sin() * 0.5 + 0.5) * 0.16;
-                (scale_rgb(h.rgb, 0.92 + wave + (n - 0.5) * 0.06), 184u8)
+                // Exact 16px tile-periodic wave phase (`2*PI*k/16`) so adjacent water blocks NEVER show grid seams!
+                let tau_x = (x as f32) * std::f32::consts::TAU / 16.0;
+                let tau_y = (y as f32) * std::f32::consts::TAU / 16.0;
+                let wave =
+                    ((tau_x + tau_y).sin() * 0.5 + (tau_x * 2.0 - tau_y).cos() * 0.25 + 0.5) * 0.11;
+                let ripple = (n_patch4 - 0.5) * 0.04 + (n_coarse - 0.5) * 0.03;
+                (scale_rgb(h.rgb, 0.94 + wave + ripple), 172u8)
             } else if is_lava {
-                let ridge = (((x as f32 * 0.55) - (y as f32 * 0.7)).sin().abs()) * 0.28;
+                let tau_x = (x as f32) * std::f32::consts::TAU / 16.0;
+                let tau_y = (y as f32) * std::f32::consts::TAU / 16.0;
+                let ridge = ((tau_x - tau_y).sin().abs()) * 0.26;
                 let base = blend_rgb(h.rgb, [255, 224, 96], ridge);
-                (scale_rgb(base, 0.92 + n * 0.16), 255u8)
+                (
+                    scale_rgb(base, 0.94 + (n_coarse - 0.5) * 0.12 + (n - 0.5) * 0.05),
+                    255u8,
+                )
             } else if is_glass {
+                // Soft translucent pane with restrained fallback chroma (avoid garish neon stained-glass glare)
+                let lum =
+                    ((h.rgb[0] as f32 * 0.299 + h.rgb[1] as f32 * 0.587 + h.rgb[2] as f32 * 0.114)
+                        .round() as u8)
+                        .clamp(40, 235);
+                let calm_rgb = blend_rgb(h.rgb, [lum, lum, lum], 0.24);
                 let border = x == 0 || x == 15 || y == 0 || y == 15;
                 let inner_glint = (x + y == 6 && (2..=4).contains(&x))
                     || (x + y == 7 && (3..=4).contains(&x))
                     || (x + y == 23 && (11..=13).contains(&x));
                 if border {
-                    (scale_rgb(h.rgb, 1.08), 215u8)
+                    (scale_rgb(calm_rgb, 1.04), 165u8)
                 } else if inner_glint {
-                    (blend_rgb(h.rgb, [255, 255, 255], 0.65), 185u8)
+                    (blend_rgb(calm_rgb, [255, 255, 255], 0.55), 150u8)
                 } else {
-                    (h.rgb, 78u8)
+                    (calm_rgb, 72u8)
                 }
             } else if is_bars_or_chain {
                 let frame =
                     x == 1 || x == 14 || y == 1 || y == 14 || x == 7 || x == 8 || y == 7 || y == 8;
                 if frame {
-                    (scale_rgb(h.rgb, 0.88 + n * 0.24), 255u8)
+                    (scale_rgb(h.rgb, 0.92 + (n_coarse - 0.5) * 0.14), 255u8)
                 } else {
                     ([0, 0, 0], 0u8)
                 }
@@ -431,7 +451,7 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                     && (dx * dx + (y as i32 - 6) * (y as i32 - 6)) <= 20
                     && n > 0.22;
                 if stem || crown {
-                    (scale_rgb(h.rgb, 0.86 + n * 0.26), 255u8)
+                    (scale_rgb(h.rgb, 0.90 + (n_coarse - 0.5) * 0.18), 255u8)
                 } else {
                     ([0, 0, 0], 0u8)
                 }
@@ -439,27 +459,28 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                 let fringe = 3 + (hash_u32(seed ^ x.wrapping_mul(19)) & 3);
                 if y < fringe {
                     let gcol = [86, 134, 68];
-                    (scale_rgb(gcol, 0.84 + n * 0.28), 255u8)
+                    (scale_rgb(gcol, 0.98 + low_freq), 255u8)
                 } else {
                     let dirt = [132, 94, 65];
-                    (scale_rgb(dirt, 0.84 + n * 0.28), 255u8)
+                    (scale_rgb(dirt, 0.98 + low_freq), 255u8)
                 }
             } else if is_grass_top {
-                let gcol = [72, 110, 62];
-                let blade = 0.84 + n * 0.26 + (n_coarse - 0.5) * 0.14;
+                let gcol = [74, 114, 64];
+                let blade =
+                    0.99 + (n_patch4 - 0.5) * 0.12 + (n_macro3 - 0.5) * 0.10 + (n - 0.5) * 0.05;
                 (scale_rgb(gcol, blade), 255u8)
             } else if is_bookshelf {
                 if y <= 1 || y >= 14 || y == 7 || y == 8 {
-                    (scale_rgb(h.rgb, 0.90 + n * 0.14), 255u8)
+                    (scale_rgb(h.rgb, 0.95 + (n_coarse - 0.5) * 0.08), 255u8)
                 } else {
                     let book_col = match (x / 2 + (y / 8) * 3) % 5 {
-                        0 => [168, 56, 48],
-                        1 => [52, 108, 160],
-                        2 => [64, 134, 78],
-                        3 => [186, 148, 66],
-                        _ => [124, 76, 138],
+                        0 => [160, 62, 54],
+                        1 => [58, 106, 152],
+                        2 => [68, 128, 80],
+                        3 => [178, 144, 72],
+                        _ => [122, 80, 134],
                     };
-                    (scale_rgb(book_col, 0.88 + n * 0.18), 255u8)
+                    (scale_rgb(book_col, 0.94 + (n_coarse - 0.5) * 0.10), 255u8)
                 }
             } else if is_bricks {
                 let row = y / 4;
@@ -468,45 +489,48 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                 let mortar_v = (x + shift) % 8 == 0;
                 if mortar_h || mortar_v {
                     if is_red_brick {
-                        (blend_rgb(h.rgb, [196, 188, 180], 0.36), 255u8)
+                        (blend_rgb(h.rgb, [196, 188, 180], 0.34), 255u8)
                     } else {
-                        (scale_rgb(h.rgb, 0.64), 255u8)
+                        (scale_rgb(h.rgb, 0.72), 255u8)
                     }
                 } else {
                     let brick_id = row * 4 + ((x + shift) / 8);
                     let bevel_hi = if y % 4 == 1 {
-                        0.11
+                        0.09
                     } else if y % 4 == 3 {
-                        -0.08
+                        -0.06
                     } else {
                         0.0
                     };
                     let shade =
-                        0.96 + ((hash_u32(seed ^ brick_id) & 255) as f32 / 255.0) * 0.20 + bevel_hi;
+                        0.96 + ((hash_u32(seed ^ brick_id) & 255) as f32 / 255.0) * 0.16 + bevel_hi;
                     let base = if is_red_brick {
                         blend_rgb(h.rgb, [164, 78, 60], 0.24)
                     } else {
                         h.rgb
                     };
-                    (scale_rgb(base, shade + (n - 0.5) * 0.12), 255u8)
+                    (
+                        scale_rgb(base, shade + (n_coarse - 0.5) * 0.06 + (n - 0.5) * 0.03),
+                        255u8,
+                    )
                 }
             } else if is_planks {
                 let seam_h = y % 4 == 0;
                 let plank_row = y / 4;
                 let joint_x = (plank_row * 5 + 3) % 16;
                 if seam_h || x == joint_x {
-                    (scale_rgb(h.rgb, 0.72), 255u8)
+                    (scale_rgb(h.rgb, 0.76), 255u8)
                 } else {
                     let bevel_hi = if y % 4 == 1 {
-                        0.10
+                        0.08
                     } else if y % 4 == 3 {
-                        -0.06
+                        -0.05
                     } else {
                         0.0
                     };
                     let grain = 0.98
-                        + hash_pixel(seed ^ plank_row, x / 3, y) * 0.18
-                        + (n - 0.5) * 0.08
+                        + (hash_pixel(seed ^ plank_row, x / 4, y / 2) - 0.5) * 0.14
+                        + (n - 0.5) * 0.04
                         + bevel_hi;
                     (scale_rgb(h.rgb, grain), 255u8)
                 }
@@ -516,11 +540,11 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                 let checker = ((x / 4) + (y / 4)) % 2 == 0;
                 let seam = cell_x == 0 || cell_y == 0;
                 let f = if seam {
-                    0.66
+                    0.74
                 } else if checker {
-                    1.14 + (n - 0.5) * 0.14
+                    1.10 + (n_coarse - 0.5) * 0.08
                 } else {
-                    0.94 + (n - 0.5) * 0.14
+                    0.95 + (n_coarse - 0.5) * 0.08
                 };
                 (scale_rgb(h.rgb, f), 255u8)
             } else if is_log {
@@ -530,26 +554,27 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                     let ring = dx.max(dy);
                     let outer_bark = ring >= 6.5;
                     if outer_bark {
-                        (scale_rgb(h.rgb, 0.76 + n * 0.12), 255u8)
+                        (scale_rgb(h.rgb, 0.78 + (n_coarse - 0.5) * 0.08), 255u8)
                     } else {
                         let band = if (ring as u32).is_multiple_of(2) {
-                            1.14
+                            1.12
                         } else {
                             0.96
                         };
-                        (scale_rgb(h.rgb, band + (n - 0.5) * 0.08), 255u8)
+                        (scale_rgb(h.rgb, band + (n - 0.5) * 0.04), 255u8)
                     }
                 } else {
-                    let stripe = if x % 3 == 0 { 0.84 } else { 1.04 };
-                    let bark = stripe + (hash_pixel(seed, x, y / 2) - 0.5) * 0.18;
+                    let stripe = if x % 3 == 0 { 0.86 } else { 1.03 };
+                    let bark = stripe + (hash_pixel(seed, x / 2, y / 3) - 0.5) * 0.14;
                     (scale_rgb(h.rgb, bark), 255u8)
                 }
             } else if is_leaves {
-                let cutout = n < 0.18 && ((x + y) % 2 == 0);
+                let cutout = n < 0.16 && ((x + y) % 2 == 0);
                 if cutout && h.transparent {
                     ([0, 0, 0], 0u8)
                 } else {
-                    let cluster = 0.80 + n_coarse * 0.26 + (n - 0.5) * 0.12;
+                    let cluster =
+                        0.88 + (n_patch4 - 0.5) * 0.18 + (n_coarse - 0.5) * 0.12 + (n - 0.5) * 0.05;
                     (scale_rgb(h.rgb, cluster), 255u8)
                 }
             } else if h.emissive {
@@ -561,49 +586,49 @@ fn paint_cleanroom_tile(tidx: usize, hint: Option<&TileHint>) -> [u8; 1024] {
                     (scale_rgb(h.rgb, 0.55), 255u8)
                 } else {
                     let core = blend_rgb(h.rgb, [255, 250, 224], (1.0 - r) * 0.45);
-                    (scale_rgb(core, 0.92 + n * 0.14), 255u8)
+                    (scale_rgb(core, 0.95 + (n_coarse - 0.5) * 0.08), 255u8)
                 }
             } else if is_metal {
                 let border = x == 0 || x == 15 || y == 0 || y == 15;
                 let bevel_hi = (x == 1 || y == 1) && !border;
                 let bevel_lo = (x == 14 || y == 14) && !border && !bevel_hi;
                 let diag = (((x as f32 + y as f32) / 30.0) - 0.5).abs();
-                let sheen = (1.0 - diag * 2.0).max(0.0) * 0.22;
+                let sheen = (1.0 - diag * 2.0).max(0.0) * 0.20;
                 let rivet = blk.contains("copper") && ((x == 3 || x == 12) && (y == 3 || y == 12));
                 let f = if border {
-                    0.78
-                } else if rivet {
                     0.82
+                } else if rivet {
+                    0.84
                 } else if bevel_hi {
-                    1.22
+                    1.18
                 } else if bevel_lo {
-                    0.86
+                    0.88
                 } else {
-                    0.96 + sheen + (n - 0.5) * 0.10
+                    0.96 + sheen + (n_coarse - 0.5) * 0.06
                 };
                 (scale_rgb(h.rgb, f), 255u8)
             } else if is_wool {
-                let weave = if (x + y) % 2 == 0 { 1.04 } else { 0.95 };
-                (scale_rgb(h.rgb, weave + (n - 0.5) * 0.07), 255u8)
+                let weave = if (x + y) % 2 == 0 { 1.03 } else { 0.96 };
+                (scale_rgb(h.rgb, weave + (n_coarse - 0.5) * 0.05), 255u8)
             } else if is_cobble {
                 let cell_edge = ((x + (y / 4) * 3) % 5 == 0) || (y % 4 == 0 && (x % 3 != 0));
                 let f = if cell_edge {
-                    0.74
+                    0.78
                 } else {
-                    0.88 + n_coarse * 0.22 + (n - 0.5) * 0.08
+                    0.94 + (n_patch4 - 0.5) * 0.14 + (n_coarse - 0.5) * 0.08
                 };
                 (scale_rgb(h.rgb, f), 255u8)
             } else {
-                // Stone / terracotta / concrete / sandstone / dirt subtle micro-grain
+                // Stone / terracotta / concrete / sandstone / dirt cohesive low-frequency mottling
                 let strata = if blk.contains("sandstone") && (y == 3 || y == 11) {
-                    0.91
+                    0.92
                 } else {
                     1.0
                 };
                 let jitter = if blk.contains("concrete") && !blk.contains("powder") {
-                    (n - 0.5) * 0.06
+                    (n_patch4 - 0.5) * 0.04 + (n - 0.5) * 0.02
                 } else {
-                    (n - 0.5) * 0.18 + (n_coarse - 0.5) * 0.12
+                    low_freq
                 };
                 (scale_rgb(h.rgb, strata + jitter), 255u8)
             };
@@ -1018,6 +1043,57 @@ pub fn load_or_synthesize_base_atlas_ex(
     load_or_synthesize_base_atlas_inner(assets_dir, allow_auto_mc_jar, None)
 }
 
+/// Embedded clean-room metadata fallback (zero Mojang pixels — pure tile-index & average RGB table)
+/// so corrupted or missing on-disk `assets/atlas_meta.json` NEVER panics at startup.
+const EMBEDDED_CLEANROOM_ATLAS_META_JSON: &str = include_str!("../assets/atlas_meta.json");
+
+pub fn embedded_cleanroom_atlas_meta_json() -> &'static str {
+    EMBEDDED_CLEANROOM_ATLAS_META_JSON
+}
+
+fn validate_atlas_meta_value(val: &Value) -> bool {
+    let tile_px = val.get("tile_px").and_then(|v| v.as_u64()).unwrap_or(0);
+    let grid_cols = val.get("grid_cols").and_then(|v| v.as_u64()).unwrap_or(0);
+    let has_blocks = val
+        .get("blocks")
+        .and_then(|v| v.as_object())
+        .map(|m| !m.is_empty())
+        .unwrap_or(false);
+    tile_px == 16 && (1..=128).contains(&grid_cols) && has_blocks
+}
+
+fn load_atlas_meta_resilient(meta_path: &Path) -> (String, Value, Option<String>) {
+    let fallback = |msg: String| {
+        eprintln!("[Ouranix] WARNING: {}", msg);
+        let fallback_val = serde_json::from_str::<Value>(EMBEDDED_CLEANROOM_ATLAS_META_JSON)
+            .unwrap_or_else(|_| {
+                serde_json::json!({ "grid_cols": 32, "tile_px": 16, "atlas_px": 512, "tile_count": 1024, "blocks": {} })
+            });
+        (
+            EMBEDDED_CLEANROOM_ATLAS_META_JSON.to_string(),
+            fallback_val,
+            Some(msg),
+        )
+    };
+    match fs::read_to_string(meta_path) {
+        Ok(raw) => match serde_json::from_str::<Value>(&raw) {
+            Ok(val) if validate_atlas_meta_value(&val) => (raw, val, None),
+            Ok(_) => fallback(format!(
+                "atlas_meta.json at {:?} has invalid grid_cols/tile_px/blocks schema; falling back to embedded clean-room metadata",
+                meta_path
+            )),
+            Err(e) => fallback(format!(
+                "Corrupted atlas_meta.json at {:?} ({}); falling back to embedded clean-room metadata",
+                meta_path, e
+            )),
+        },
+        Err(e) => fallback(format!(
+            "Missing/unreadable atlas_meta.json at {:?} ({}); falling back to embedded clean-room metadata",
+            meta_path, e
+        )),
+    }
+}
+
 fn load_or_synthesize_base_atlas_inner(
     assets_dir: &Path,
     allow_auto_mc_jar: bool,
@@ -1029,9 +1105,7 @@ fn load_or_synthesize_base_atlas_inner(
     let diag_path = assets_dir.join(".atlas_diag.json");
     let client_jars_dir = client_jars_dir_for_assets(assets_dir);
 
-    let meta_str = fs::read_to_string(&meta_path)
-        .unwrap_or_else(|e| panic!("Failed to read {:?}: {}", meta_path, e));
-    let base_meta_json: Value = serde_json::from_str(&meta_str).expect("Invalid atlas_meta.json");
+    let (meta_str, base_meta_json, meta_fallback_warn) = load_atlas_meta_resilient(&meta_path);
     let base_grid = base_meta_json["grid_cols"].as_u64().unwrap_or(32) as u32;
     let tile_px = base_meta_json["tile_px"].as_u64().unwrap_or(16) as u32;
     let base_tile_count = base_meta_json["tile_count"]
@@ -1081,8 +1155,10 @@ fn load_or_synthesize_base_atlas_inner(
         }
     };
 
-    // Fast path: reuse local gitignored `assets/atlas.png` cache if no newer/different priority `.jar` is waiting!
-    if cache_matches_preferred
+    // Fast path: reuse local gitignored `assets/atlas.png` cache if no newer/different priority `.jar` is waiting
+    // AND disk `atlas_meta.json` did not require fallback!
+    if meta_fallback_warn.is_none()
+        && cache_matches_preferred
         && let Ok(raw_png) = fs::read(&atlas_path)
         && let Ok(dyn_img) = crate::io_guard::decode_image_standard(&raw_png)
     {
@@ -1621,5 +1697,45 @@ mod tests {
             sha256_bytes_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn test_corrupted_or_missing_atlas_meta_falls_back_without_panic() {
+        let base = std::env::temp_dir().join(format!(
+            "ouranix_corrupt_meta_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+
+        // 1. Corrupted JSON on disk
+        let corrupt_dir = base.join("corrupt");
+        fs::create_dir_all(&corrupt_dir).unwrap();
+        fs::write(corrupt_dir.join("atlas_meta.json"), "{ invalid json !!!").unwrap();
+        let mut pal1 = crate::palette::Palette::load_with_auto_mc_jar(&corrupt_dir, false);
+        assert!(pal1.get_or_insert("stone_bricks") != 0);
+        assert!(pal1.get_or_insert("water") != 0);
+
+        // 2. Missing file on disk
+        let missing_dir = base.join("missing");
+        fs::create_dir_all(&missing_dir).unwrap();
+        let mut pal2 = crate::palette::Palette::load_with_auto_mc_jar(&missing_dir, false);
+        assert!(pal2.get_or_insert("oak_planks") != 0);
+
+        // 3. Invalid schema (`tile_px: 32`, empty blocks)
+        let bad_schema_dir = base.join("bad_schema");
+        fs::create_dir_all(&bad_schema_dir).unwrap();
+        fs::write(
+            bad_schema_dir.join("atlas_meta.json"),
+            r#"{"grid_cols": 32, "tile_px": 32, "blocks": {}}"#,
+        )
+        .unwrap();
+        let loaded = load_or_synthesize_base_atlas_ex(&bad_schema_dir, false);
+        assert_eq!(loaded.tile_px, 16);
+        assert!(loaded.vanilla_block_tiles.contains_key("stone_bricks"));
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

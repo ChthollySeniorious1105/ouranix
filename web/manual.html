@@ -788,7 +788,7 @@
     </div>
     <div>
       <div class="ore-brand-title">OURANIX 使用手册</div>
-      <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 49 工具完整 MCP · Pure-TCP :7861 弱模型引擎 · Ouranix Studio 3D</div>
+      <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 50 工具完整 MCP · Pure-TCP :7861 弱模型引擎 · Ouranix Studio 3D · QQ 群 1134551346</div>
     </div>
   </div>
   <div class="ore-top-actions">
@@ -824,7 +824,7 @@
 
     <div class="ore-nav-section-lbl">速查与排错</div>
     <button class="ore-nav-btn" data-page="tools" data-click="switchPage" data-click-args="[&quot;tools&quot;]">
-      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg></span><span>导出格式 & 49 工具</span><span class="ore-nav-badge">49</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg></span><span>导出格式 & 50 工具</span><span class="ore-nav-badge">50</span>
     </button>
     <button class="ore-nav-btn" data-page="faq" data-click="switchPage" data-click-args="[&quot;faq&quot;]">
       <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-help"/></svg></span><span>常见问题与排错</span>
@@ -847,10 +847,10 @@
         <div class="grid-3" style="margin-bottom:14px;">
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="color:#8CF570;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 完整模式 (Full)</strong>
-              <span class="ore-tag ore-tag-green">49 工具</span>
+              <strong style="color:#8CF570;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 完整模式 (Progressive / Full)</strong>
+              <span class="ore-tag ore-tag-green">50 工具</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code><br>面向强推理模型，开放全部 49 工具、Rhai 子体素、18 手法接地与词块微扰。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code>（默认按需渐进，或 <code>?profile=full</code>）<br>面向强推理模型，开放全部 50 工具、Rhai 子体素、18 手法接地、<code>ouranix_fix</code> 闭环修复与词块微扰。</div>
           </div>
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -935,7 +935,7 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
           <div>
             <label style="display:block;font-size:12px;font-weight:800;color:var(--ore-ink-2);margin-bottom:4px;">工具档位（Profile）</label>
             <select class="ore-select" id="mcpProfileSel" data-change="renderMcpConfig">
-              <option value="full">Full 满血模式 (49 工具)</option>
+              <option value="full">Full 完整模式 (50 工具)</option>
               <option value="weak">Weak 弱模型模式 (14 工具)</option>
             </select>
           </div>
@@ -959,10 +959,10 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 11 套官方 Skill 选配</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 12 套官方 Skill 选配</h1>
           <div style="display:flex;gap:6px;">
-            <button class="ore-btn ore-btn-sm ore-btn-active-tab" id="skAll" data-click="filterSkills" data-click-args="[&quot;all&quot;]">全部 11 套</button>
-            <button class="ore-btn ore-btn-sm ore-btn-dark" id="skCore" data-click="filterSkills" data-click-args="[&quot;core&quot;]">核心主控 3</button>
+            <button class="ore-btn ore-btn-sm ore-btn-active-tab" id="skAll" data-click="filterSkills" data-click-args="[&quot;all&quot;]">全部 12 套</button>
+            <button class="ore-btn ore-btn-sm ore-btn-dark" id="skCore" data-click="filterSkills" data-click-args="[&quot;core&quot;]">核心主控 4</button>
             <button class="ore-btn ore-btn-sm ore-btn-dark" id="skStyle" data-click="filterSkills" data-click-args="[&quot;style&quot;]">风格专精 8</button>
           </div>
         </div>
@@ -996,7 +996,7 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
             <div style="font-weight:800;color:#F8D365;margin-bottom:6px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plug"/></svg> 通道 B：精简 14 工具 HTTP MCP（无 Shell 兜底）</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);line-height:1.65;">
               • 端点：<code>http://127.0.0.1:7860/mcp?profile=weak</code>（或双击 <code>start_ouranix_weak.bat</code> 设为默认）<br>
-              • 仅暴露 <strong>14 个核心工具</strong>（含 <code>ouranix_build_rotated</code>，~10.5 KB，比 49 工具缩减 88%），自动补全高细度中性几何默认值。<br>
+              • 仅暴露 <strong>14 个核心工具</strong>（含 <code>ouranix_build_rotated</code>，~14 KB，比全量 50 工具大幅缩减），自动补全高细度中性几何默认值。<br>
               • 内置 6 阶段进度教练与导出硬门禁，未通过 <code>audit_craft</code> 前禁止直接导出成品。
             </div>
           </div>
@@ -1420,8 +1420,8 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 49 个原生 MCP 工具实时检索</h1>
-          <span class="ore-tag ore-tag-green" id="toolCountBadge">显示 49 / 49</span>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 50 个原生 MCP 工具实时检索</h1>
+          <span class="ore-tag ore-tag-green" id="toolCountBadge">显示 50 / 50</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <input id="toolSearchInp" class="ore-input" style="flex:1;min-width:220px;" placeholder="按工具名或功能关键词筛选（如：roof / perturb / litematic / audit / mod / undo）..." data-input="renderToolsTable" />

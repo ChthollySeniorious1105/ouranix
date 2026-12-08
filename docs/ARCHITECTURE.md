@@ -1,6 +1,6 @@
 # Ouranix Architecture Overview
 
-Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7) architectural world engine, dual-profile AI MCP / Pure-TCP server, GPU/CPU offline renderer (`wgpu` compute for raycasting, hydraulic erosion, terrain generation, and minimap; Rayon CPU for greedy chunk meshing, voxel ops, NBT I/O, and audits), and real-time Three.js WebGL2 Ouranix Studio.
+Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.1` / `1.21.11` / `26.3` + Litematica v7) architectural world engine, multi-profile AI MCP (`progressive` default / `full` 50-tool / `weak` 14-tool) & Pure-TCP server, GPU/CPU offline renderer (`wgpu` compute for raycasting, hydraulic erosion, terrain generation, and minimap; Rayon CPU for greedy chunk meshing, voxel ops, NBT I/O, and audits), and real-time Three.js WebGL2 Ouranix Studio.
 
 ## High-Level Topology
 
@@ -19,7 +19,7 @@ Ouranix is a single-binary native Rust Minecraft Java Edition (`1.20.1` / `1.21.
                   │ assets / world / mcp  │  │  Recovery + Receipt │
                   └──────┬────────┬───────┘  └──────┬──────────────┘
                          │        │                 │
-            Full (49)    │        │ Weak (14)       │
+            Full (50)    │        │ Weak (14)       │
           ┌──────────────▼──┐   ┌─▼─────────────────▼─┐
           │   src/mcp/      │   │   src/weak_mode.rs  │
           │ manifest.json / │   │  Alive-Silhouette & │

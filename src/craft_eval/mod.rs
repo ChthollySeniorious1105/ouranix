@@ -570,6 +570,17 @@ impl SignedQualityReport {
                 "natural_share_pct": (self.material.natural_share * 100.0).round(),
                 "weighted_median_chroma": (self.material.weighted_median_chroma * 10.0).round() / 10.0,
                 "lightness_range": (self.material.lightness_range * 10.0).round() / 10.0,
+                "value_histogram": {
+                    "dark_pct": (self.material.dark_value_pct * 10.0).round() / 10.0,
+                    "mid_pct": (self.material.mid_value_pct * 10.0).round() / 10.0,
+                    "light_pct": (self.material.light_value_pct * 10.0).round() / 10.0,
+                    "active_tiers": self.material.active_value_tiers,
+                },
+                "accent_area_pct": (self.material.accent_area_pct * 10.0).round() / 10.0,
+                "local_16x16_materials": {
+                    "mean": (self.material.mean_materials_per_16x16 * 10.0).round() / 10.0,
+                    "max": self.material.max_materials_per_16x16,
+                },
                 "vertical_hierarchy": (self.material.vertical_hierarchy_score * 100.0).round() / 100.0,
                 "share_balance": (self.material.share_balance_score * 100.0).round() / 100.0,
                 "total_material_loss": (self.material.total_material_loss * 10.0).round() / 10.0,

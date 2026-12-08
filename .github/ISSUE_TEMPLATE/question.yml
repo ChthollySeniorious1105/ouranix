@@ -1,0 +1,40 @@
+name: Question & Usage Help / 使用咨询与配置求助
+description: Ask about installation, MCP/TCP Agent setup, Skills, Studio workflow, or export usage / 咨询安装启动、MCP/Agent 接入、Skill 用法或导出流程
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提问！发帖前建议先查看 [使用手册 (MANUAL.md)](https://github.com/ChthollySeniorious1105/ouranix/blob/main/docs/MANUAL.md) 与 [README](https://github.com/ChthollySeniorious1105/ouranix/blob/main/README.md)；也可以直接加入 **QQ 交流群 `1134551346`** 获取实时排查与社区支持。
+        Welcome! Please check [MANUAL.md](https://github.com/ChthollySeniorious1105/ouranix/blob/main/docs/MANUAL.md) first if you haven't already, or join QQ Group `1134551346` for community support.
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic / 咨询主题
+      options:
+        - First-Run Setup & Client JAR / 首次启动与客户端贴图导入
+        - Agent / MCP / Pure-TCP Integration / 接入 Agent、MCP 或 Pure-TCP
+        - Skills & Prompt Workflow / 建筑 Skill 与提示词工作流
+        - Mod Blocks & Resource Packs / 模组方块与材质包
+        - Export & In-Game Loading / 导出格式与游戏内加载（Litematica / Schem / Anvil）
+        - Other / 其他
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: Environment (Optional) / 运行环境（可选）
+      placeholder: "e.g. Windows 11, Ouranix v1.5.4, Claude Code / Codex / Cursor"
+    validations:
+      required: false
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your Question / 具体问题
+      description: Share what you are trying to achieve, what you already tried, and any relevant screenshots or logs (redact tokens). / 请描述目标、已尝试步骤及必要的截图或脱敏日志。
+    validations:
+      required: true

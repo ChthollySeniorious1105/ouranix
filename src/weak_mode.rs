@@ -1762,6 +1762,15 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
                     action_hints.push(m.to_string());
                 }
             }
+            "COMPRESSED_VALUE_RANGE" => {
+                action_hints.push("Optional polish: separate primary wall, structural trim/roof, and focal accents by >= 18 L* via `palette_harmony`.".to_string());
+            }
+            "ACCENT_AREA_OVER_BUDGET" => {
+                action_hints.push("Optional polish: trim vivid accent coverage back toward <= 8-10% so focal details punctuate calmly.".to_string());
+            }
+            "LOCAL_MATERIAL_NOISE" => {
+                action_hints.push("Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials.".to_string());
+            }
             _ => {}
         }
     }

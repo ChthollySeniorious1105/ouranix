@@ -1299,24 +1299,32 @@ pub fn solve_palette_harmony(
         (ch.name.clone(), lab_to_lch(ch.lab), rgb_to_hex(ch.rgb))
     };
 
-    // 1. Wall ramp (3 cohesive blocks centered near anchor lightness, restrained architectural chroma <= 24)
-    let wall_mid_l = la.clamp(46.0, 82.0);
+    // 1. Wall ramp (60% primary body: preserves both light limestone/plaster and dark slate/timber anchors!)
+    let wall_mid_l = la.clamp(28.0, 82.0);
     let wall_c = (ca * chroma_scale).clamp(2.0, 22.0);
     let mut wall_ramp = Vec::with_capacity(3);
-    for &dl in &[-10.0f32, 0.0, 9.0] {
-        let (bn, _, _) = pick_closest(
-            [(wall_mid_l + dl).clamp(26.0, 94.0), wall_c, base_h],
+    let mut wall_l_sum = 0.0f32;
+    for &dl in &[-9.0f32, 0.0, 8.0] {
+        let (bn, chosen_lch, _) = pick_closest(
+            [(wall_mid_l + dl).clamp(20.0, 94.0), wall_c, base_h],
             "wall",
             false,
             26.0,
             &mut used,
         );
+        wall_l_sum += chosen_lch[0];
         wall_ramp.push(bn);
     }
     let wall_primary = wall_ramp[1].clone();
+    let wall_actual_l = wall_l_sum / 3.0;
+    let is_light_body = wall_actual_l >= 52.0;
 
     // 2. Foundation (grounded masonry/stone with native stair/slab, low chroma)
-    let fnd_l = (wall_mid_l - contrast_span - 8.0).clamp(18.0, 44.0);
+    let fnd_l = if is_light_body {
+        (wall_actual_l - contrast_span - 6.0).clamp(18.0, 44.0)
+    } else {
+        (wall_actual_l - 10.0).clamp(14.0, 34.0)
+    };
     let (foundation, _, _) = pick_closest(
         [fnd_l, (wall_c * 0.45).clamp(1.0, 12.0), base_h],
         "foundation",
@@ -1325,13 +1333,18 @@ pub fn solve_palette_harmony(
         &mut used,
     );
 
-    // 3. Structural trim / pillar (clear tonal separation >= contrast_span from wall, native stair/slab)
-    let trim_l = if wall_mid_l >= 56.0 {
-        (wall_mid_l - contrast_span).clamp(20.0, 48.0)
-    } else {
-        (wall_mid_l + contrast_span).clamp(64.0, 88.0)
+    // 3. Structural trim / pillar (30% structure tier: enforce >= min_sep relative L* contrast from wall!)
+    let min_sep = match contrast.as_str() {
+        "soft" => 15.0f32,
+        "dramatic" => 30.0f32,
+        _ => 22.0f32,
     };
-    let (trim, _, _) = pick_closest(
+    let trim_l = if is_light_body {
+        (wall_actual_l - contrast_span.max(min_sep)).clamp(20.0, 48.0)
+    } else {
+        (wall_actual_l + contrast_span.max(min_sep)).clamp(62.0, 88.0)
+    };
+    let (trim, trim_lch, _) = pick_closest(
         [
             trim_l,
             (wall_c * 0.75).clamp(2.0, 18.0),
@@ -1346,9 +1359,12 @@ pub fn solve_palette_harmony(
     // 4. Roof ramp (3 cohesive blocks with harmony hue shift, HARD-REQUIRING native stair/slab on primary!)
     let roof_h = (base_h + roof_dh).rem_euclid(360.0);
     let (roof_mid_l, roof_c) = match roof_tone.as_str() {
-        "lighter" => (70.0f32, (ca * 0.65).clamp(4.0, 22.0)),
-        "accent_hue" | "accent" => (44.0f32, (ca * 0.95).clamp(12.0, 30.0)),
-        _ => (30.0f32, (ca * 0.70).clamp(3.0, 22.0)), // darker grounded roof
+        "lighter" => (72.0f32, (ca * 0.65).clamp(4.0, 22.0)),
+        "accent_hue" | "accent" => (42.0f32, (ca * 0.95).clamp(12.0, 30.0)),
+        _ => (
+            if is_light_body { 30.0f32 } else { 24.0f32 },
+            (ca * 0.70).clamp(3.0, 22.0),
+        ), // darker grounded roof
     };
     let mut roof_ramp = Vec::with_capacity(3);
     for &dl in &[-8.0f32, 0.0, 8.0] {
@@ -1363,10 +1379,16 @@ pub fn solve_palette_harmony(
     }
     let roof_primary = roof_ramp[1].clone();
 
-    // 5. Accent (10% focal character block, controlled saturation <= 38)
+    // 5. Accent (<= 8% focal character tier: clear value polarity <= 42 or >= 78 so accents punctuate instead of muddying mid-tones!)
     let accent_h = (base_h + accent_dh).rem_euclid(360.0);
-    let accent_l = if wall_mid_l >= 58.0 { 48.0 } else { 66.0 };
-    let (accent, _, _) = pick_closest(
+    let accent_l = if is_light_body {
+        // Dark rich accent on light walls (or bright highlight if wall is already mid-light <= 64)
+        if wall_actual_l >= 66.0 { 36.0 } else { 82.0 }
+    } else {
+        // Bright luminous focal accent on dark walls
+        82.0
+    };
+    let (accent, accent_lch, _) = pick_closest(
         [accent_l, (ca * 1.1).clamp(16.0, 34.0), accent_h],
         "accent",
         false,
@@ -1384,6 +1406,7 @@ pub fn solve_palette_harmony(
     let (trim_stairs, trim_slab) = world.palette.stair_slab_pair(&trim);
     let (roof_stairs, roof_slab) = world.palette.stair_slab_pair(&roof_primary);
     let (foundation_stairs, foundation_slab) = world.palette.stair_slab_pair(&foundation);
+    let delta_l_wall_struct = (wall_actual_l - trim_lch[0]).abs();
 
     Ok(serde_json::json!({
         "anchor": anchor,
@@ -1406,6 +1429,18 @@ pub fn solve_palette_harmony(
         "roof_slab": roof_slab,
         "accent": accent,
         "road_ramp": road_ramp,
+        "value_hierarchy": {
+            "scheme": if is_light_body { "light_body_dark_structure" } else { "dark_body_light_structure" },
+            "wall_l_star": (wall_actual_l * 10.0).round() / 10.0,
+            "structure_l_star": (trim_lch[0] * 10.0).round() / 10.0,
+            "accent_l_star": (accent_lch[0] * 10.0).round() / 10.0,
+            "delta_l_wall_structure": (delta_l_wall_struct * 10.0).round() / 10.0,
+            "recommended_area_pct": {
+                "primary": 60,
+                "structure": 30,
+                "accent_max": 8
+            }
+        }
     }))
 }
 
@@ -1628,6 +1663,47 @@ mod tests {
             calm_rep["harmony_clash"], false,
             "Calm palette must not flag clash: {}",
             calm_rep
+        );
+
+        // Verify 3-tier relative L* value hierarchy works for BOTH light-body and dark-body anchors
+        let light_harm = solve_palette_harmony(
+            &w,
+            &serde_json::json!({
+                "anchor": "calcite",
+                "harmony": "analogous",
+                "contrast": "balanced"
+            }),
+        )
+        .unwrap();
+        let lvh = &light_harm["value_hierarchy"];
+        assert_eq!(lvh["scheme"], "light_body_dark_structure");
+        assert!(
+            lvh["delta_l_wall_structure"].as_f64().unwrap_or(0.0) >= 15.0,
+            "Light body must clearly separate structure L*: {}",
+            lvh
+        );
+        assert_eq!(lvh["recommended_area_pct"]["accent_max"], 8);
+
+        let dark_harm = solve_palette_harmony(
+            &w,
+            &serde_json::json!({
+                "anchor": "deepslate_bricks",
+                "harmony": "analogous",
+                "contrast": "balanced"
+            }),
+        )
+        .unwrap();
+        let dvh = &dark_harm["value_hierarchy"];
+        assert_eq!(dvh["scheme"], "dark_body_light_structure");
+        assert!(
+            dvh["wall_l_star"].as_f64().unwrap_or(100.0) < 52.0,
+            "Dark anchor must remain a dark-body palette: {}",
+            dvh
+        );
+        assert!(
+            dvh["delta_l_wall_structure"].as_f64().unwrap_or(0.0) >= 15.0,
+            "Dark body must separate structure L* upward: {}",
+            dvh
         );
     }
 }

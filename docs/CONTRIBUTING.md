@@ -73,7 +73,7 @@ Release runtime data defaults to the executable's directory. `--data-dir` overri
 
 ## Engineering Invariants (Please Respect)
 
-1. **Tool Surface Discipline**: Full MCP maintains its curated **49-tool surface**; Weak Mode maintains its lean **14-tool MCP / Pure-TCP** surface. Do not fragment existing multi-kind architectural builders into dozens of single-purpose tools.
+1. **Tool Surface Discipline**: Full MCP maintains its curated **50-tool surface** (served compactly via `progressive` by default); Weak Mode maintains its lean **14-tool MCP / Pure-TCP** surface. Do not fragment existing multi-kind architectural builders into dozens of single-purpose tools.
 2. **Zero-Build Release Frontend**: Native modules under `web/` are embedded unchanged by Cargo; no Node.js / Vite toolchain is required for releases. Vite is optional development tooling only. Keep the static importmap and strict production CSP synchronized.
 3. **Locking Order (Prevent ABBA Deadlocks)**: Never hold `world` lock while acquiring `library` lock (or perform disk I/O under `world` lock). Always follow: acquire `library` before `world`, or snapshot world data and drop `world` lock completely before touching `library`.
 4. **Security & Bounds**: Validate coordinate ranges and volumes on new voxel mutators, and keep local-only defaults strict unless `--allow-remote` is explicitly enabled.

@@ -1589,7 +1589,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
 def main() -> None:
     ap = argparse.ArgumentParser(description="Run standalone Ouranix E2E smoke test suite against a packaged bundle")
     ap.add_argument("--bundle", required=True, help="Path to extracted Ouranix bundle directory containing ouranix.exe")
-    ap.add_argument("--version", default="1.5.3", help="Expected Ouranix version string")
+    ap.add_argument("--version", default="1.5.4", help="Expected Ouranix version string")
     ap.add_argument("--port", type=int, default=7879, help="Ephemeral HTTP port (TCP uses port+1)")
     args = ap.parse_args()
     smoke_test_release(args.bundle, expected_ver=args.version, port=args.port)

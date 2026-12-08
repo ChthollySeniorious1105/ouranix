@@ -10,7 +10,7 @@ on:
         description: "Release version (must match Cargo.toml)"
         type: string
         required: true
-        default: "1.5.3"
+        default: "1.5.4"
       publish_release:
         description: "Automatically publish/update GitHub Release when all 3 platforms succeed"
         type: boolean
@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 env:
-  RELEASE_VERSION: ${{ inputs.version || '1.5.3' }}
+  RELEASE_VERSION: ${{ inputs.version || '1.5.4' }}
   OURANIX_NO_AUTO_MC_JAR: "1"
   CARGO_TERM_COLOR: always
 
@@ -245,6 +245,7 @@ jobs:
             gh release create "$RELEASE_TAG" release-publish/* \
               --repo "$GITHUB_REPOSITORY" \
               --title "Ouranix ${RELEASE_TAG}" \
+              --notes "交流与支持：**QQ 交流群 \`1134551346\`** ｜ 30 秒上手：下载对应平台压缩包 → 双击启动脚本 → 浏览器打开 \`127.0.0.1:7860\`" \
               --generate-notes \
               --latest
           fi

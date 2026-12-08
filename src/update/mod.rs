@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Ouranix Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+mod bundle;
+
 use semver::Version;
 use std::error::Error;
 use std::time::Duration;
@@ -53,10 +55,18 @@ fn latest_version(agent: &ureq::Agent) -> Result<Version> {
 
 pub(super) fn run() -> Result<()> {
     let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
-    let latest = latest_version(&http_agent())?;
+    let agent = http_agent();
+    let latest = latest_version(&agent)?;
     if latest.cmp_precedence(&current).is_gt() {
         println!(
             "Ouranix v{latest} is available (installed v{current}): {GITHUB}{RELEASES}/tag/v{latest}"
+        );
+        let bundle =
+            bundle::Bundle::for_target(&latest, std::env::consts::OS, std::env::consts::ARCH)?;
+        let checksum = bundle::checksum(&agent, &latest, &bundle.filename)?;
+        println!(
+            "Download: {}\nSHA-256: {checksum}",
+            bundle::asset_url(&latest, &bundle.filename)
         );
     } else {
         println!("No update available (installed v{current}, upstream v{latest}).");

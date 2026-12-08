@@ -26,9 +26,9 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.5.5-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.5.5-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.5.5-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **Windows x64**：解压 `Ouranix-v1.5.6-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.5.6-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
+- **macOS Universal**：解压 `Ouranix-v1.5.6-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
 打开 **`http://127.0.0.1:7860/`**（离线手册 `/manual`）即可直接用左侧「建筑向导」生成可走入建筑；未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导（自动拉取提取原版贴图），跳过则自动使用净室程序化贴图兜底。
 
@@ -154,8 +154,8 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 ```bash
 python scripts/check_docs_sync.py
 python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
-python scripts/build_skills.py --dist release --version 1.5.5
-python scripts/package_release.py --version 1.5.5
+python scripts/build_skills.py --dist release --version 1.5.6
+python scripts/package_release.py --version 1.5.6
 python scripts/test_packaging.py -v
 ```
 

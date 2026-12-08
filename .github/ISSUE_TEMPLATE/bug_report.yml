@@ -30,7 +30,7 @@ body:
     attributes:
       label: Ouranix Version / 版本号
       description: Run `ouranix --version` or check the release tag / 运行 `ouranix --version` 或查看 Release 标签
-      placeholder: "e.g. v1.5.5"
+      placeholder: "e.g. v1.5.6"
     validations:
       required: true
 

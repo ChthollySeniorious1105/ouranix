@@ -4,7 +4,7 @@
   "description": "Deterministic clean-room Jiangnan courtyard pavilion reproducible offline via `ouranix replay examples/jiangnan_pavilion.recipe.json --audit --export ouranix`.",
   "author": "Ouranix Contributors",
   "prompt": "Jiangnan courtyard pavilion over a stone plinth with concave xieshan roof, curved brook, bridge, willow & cherry trees, and clustered foliage.",
-  "ouranix_version": "1.5.5",
+  "ouranix_version": "1.5.6",
   "mc_version": "1.21.11",
   "seed": 2026,
   "steps": [

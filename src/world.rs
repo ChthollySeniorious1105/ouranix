@@ -28,7 +28,7 @@ impl Section16 {
             blocks: vec![0u16; SECTION_LEN]
                 .into_boxed_slice()
                 .try_into()
-                .unwrap(),
+                .unwrap_or_else(|_| Box::new([0u16; SECTION_LEN])),
             non_air: 0,
         }
     }

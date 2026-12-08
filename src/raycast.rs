@@ -3264,7 +3264,9 @@ fn eval_single_block_ray(
         return [0.0, 0.0, 0.0, 0.0];
     }
 
-    let vis = vis_opt.unwrap();
+    let Some(vis) = vis_opt else {
+        return [0.0, 0.0, 0.0, 0.0];
+    };
     let mut hits: Vec<(f32, [f32; 3], f32)> = Vec::with_capacity(8);
 
     if let Some(ref baked) = vis.baked_model {

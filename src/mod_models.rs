@@ -322,7 +322,7 @@ fn parse_when_expr(val: &Value) -> WhenExpr {
     if clauses.is_empty() {
         WhenExpr::Always
     } else if clauses.len() == 1 {
-        clauses.into_iter().next().unwrap()
+        clauses.into_iter().next().unwrap_or(WhenExpr::Always)
     } else {
         WhenExpr::And(clauses)
     }

@@ -246,7 +246,11 @@ pub fn op_replace_blocks(
             face: j_str(args, "face", "side").to_string(),
         };
         let solved = crate::color_gradient::solve_color_gradient(world, &req)?;
-        return Ok((serde_json::to_value(solved).unwrap(), HashSet::new()));
+        return Ok((
+            serde_json::to_value(solved)
+                .map_err(|e| format!("Serialize solved color gradient failed: {}", e))?,
+            HashSet::new(),
+        ));
     }
 
     crate::mcp::contracts::validate_world_block_args(world, "ouranix_replace_blocks", args)?;
@@ -350,7 +354,11 @@ pub fn op_replace_blocks(
             seed: j_i32(args, "seed", 2026) as u32,
         };
         let (res, dirty) = crate::color_gradient::paint_gradient_region(world, &paint_req)?;
-        return Ok((serde_json::to_value(res).unwrap(), dirty));
+        return Ok((
+            serde_json::to_value(res)
+                .map_err(|e| format!("Serialize painted gradient report failed: {}", e))?,
+            dirty,
+        ));
     }
 
     // 1. Parse source `from` / `from_block` pattern(s)

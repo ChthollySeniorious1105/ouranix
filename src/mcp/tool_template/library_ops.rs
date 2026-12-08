@@ -446,7 +446,9 @@ pub(super) async fn handle(
                     .to_string(),
                 ));
             }
-            Ok(text_ok(serde_json::to_value(rep).unwrap()))
+            Ok(text_ok(serde_json::to_value(rep).map_err(|e| {
+                format!("Serialize library report failed: {}", e)
+            })?))
         }
         "scatter" => {
             let asset_ids: Vec<String> = if let Some(arr) = args

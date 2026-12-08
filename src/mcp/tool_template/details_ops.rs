@@ -766,7 +766,9 @@ pub(super) fn handle(
                         .to_string(),
                     ));
                 }
-                Ok(text_ok(serde_json::to_value(rep).unwrap()))
+                Ok(text_ok(serde_json::to_value(rep).map_err(|e| {
+                    format!("Serialize details report failed: {}", e)
+                })?))
             } else {
                 let (rep, dirty) = {
                     let mut w = wf.world.write();

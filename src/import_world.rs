@@ -832,10 +832,12 @@ pub(crate) fn transform_block_spec(
     mirror_z: bool,
 ) -> String {
     let t = turns_cw.rem_euclid(4);
-    if (t == 0 && !mirror_x && !mirror_z) || !spec.contains('[') {
+    if t == 0 && !mirror_x && !mirror_z {
         return spec.to_string();
     }
-    let idx = spec.find('[').unwrap();
+    let Some(idx) = spec.find('[') else {
+        return spec.to_string();
+    };
     let head = &spec[..idx];
     let inner = spec[idx + 1..].trim_end_matches(']');
 

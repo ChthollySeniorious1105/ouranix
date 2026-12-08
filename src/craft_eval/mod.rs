@@ -51,6 +51,11 @@ pub use material::{
 };
 pub use spatial::{SpatialInteriorReport, evaluate_spatial_interior};
 
+#[inline]
+pub fn finite_or_zero(v: f64) -> f64 {
+    if v.is_finite() { v } else { 0.0 }
+}
+
 pub(super) fn glob_match(pat: &str, text: &str) -> bool {
     let p = pat.strip_prefix("minecraft:").unwrap_or(pat);
     let t = text.strip_prefix("minecraft:").unwrap_or(text);
@@ -804,14 +809,21 @@ pub fn evaluate_signed_quality(
     //   1. No ceiling saturation at 100 (positive axes span realistic ~50..96 headroom).
     //   2. No floor saturation at 0: stacking 1st, 2nd, 3rd category errors (`lime_concrete` ->
     //      `+magenta_glazed_terracotta` -> `+bedrock`) ALWAYS strictly reduces `quality_score`!
-    let negative_loss = (material.chroma_outlier_loss * 0.48)
-        + (material.register_intrusion_loss * 0.55)
-        + (material.anomalous_block_loss * 1.35)
-        + (inp.structural_defect_loss * 0.85)
-        + spatial_interior.loss
-        + intent_penalty;
+    let positive_total = finite_or_zero(positive_total).clamp(0.0, 100.0);
+    let negative_loss = finite_or_zero(
+        (material.chroma_outlier_loss * 0.48)
+            + (material.register_intrusion_loss * 0.55)
+            + (material.anomalous_block_loss * 1.35)
+            + (inp.structural_defect_loss * 0.85)
+            + spatial_interior.loss
+            + intent_penalty,
+    )
+    .max(0.0);
 
-    let quality_score = (positive_total * (-negative_loss / 100.0).exp()).clamp(0.0, 100.0);
+    let quality_score =
+        finite_or_zero(positive_total * (-negative_loss / 100.0).exp()).clamp(0.0, 100.0);
+    let massing_relief_axis = finite_or_zero(massing_relief_axis).clamp(0.0, 1.0);
+    let site_integration_axis = finite_or_zero(site_integration_axis).clamp(0.0, 1.0);
 
     let mut extra_defects = material.defects.clone();
     extra_defects.extend(spatial_interior.defects.clone());

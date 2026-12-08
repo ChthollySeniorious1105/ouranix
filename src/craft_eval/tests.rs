@@ -1839,3 +1839,30 @@ fn test_aesthetic_advisories_value_histogram_accent_budget_and_16x16_noise() {
         adv_codes_noisy
     );
 }
+
+#[test]
+fn test_empty_and_single_block_world_audits_never_panic_or_emit_nan() {
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    // 1. Completely empty world (0 blocks)
+    let w_empty = World::new_with_auto_mc_jar(&assets, false);
+    let _ = run_craft_audit(&w_empty, &json!({}));
+    let _ = crate::enclosure::run_enclosure_audit(&w_empty, &json!({}));
+
+    // 2. Single-block world (1 stone_bricks block) + empty selection bounds
+    let mut w_one = World::new_with_auto_mc_jar(&assets, false);
+    let stone = w_one.palette.get_or_insert("stone_bricks");
+    w_one.set_id(0, 64, 0, stone);
+    let rep_one = run_craft_audit(&w_one, &json!({})).expect("1-block audit should not fail");
+    let serialized = serde_json::to_string(&rep_one).expect("1-block audit must serialize cleanly");
+    assert!(
+        !serialized.contains("NaN") && !serialized.contains("Infinity"),
+        "Audit output must never emit non-finite floats: {}",
+        serialized
+    );
+    let _ = run_craft_audit(&w_one, &json!({ "bounds": [50, 64, 50, 60, 70, 60] }));
+    let enc_one = crate::enclosure::run_enclosure_audit(&w_one, &json!({}));
+    if let Ok(v) = enc_one {
+        let s = serde_json::to_string(&v).expect("enclosure audit must serialize");
+        assert!(!s.contains("NaN") && !s.contains("Infinity"));
+    }
+}

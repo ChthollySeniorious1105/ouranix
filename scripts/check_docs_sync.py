@@ -316,17 +316,23 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
         if "three.js authors" not in ntxt.lower() or "mit" not in ntxt.lower():
             errors.append("THIRD_PARTY_NOTICES.md must preserve the Three.js MIT license notice")
 
-    # Enforce 100% io_guard coverage: ZERO raw `image::load_from_memory(` calls in production src/!
+    # Enforce 100% io_guard coverage & zero production `.unwrap()` calls across `src/`!
     for rs_path in sorted((ROOT / "src").rglob("*.rs")):
         if rs_path.name == "tests.rs":
             continue
         rel = rs_path.relative_to(ROOT).as_posix()
         text = rs_path.read_text(encoding="utf-8", errors="ignore")
-        prod_text = text.split("#[cfg(test)]", 1)[0]
+        prod_text = re.split(r"#\[cfg\((?:test|all\(test\b)", text, maxsplit=1)[0]
         if "image::load_from_memory(" in prod_text:
             errors.append(
                 f"Production code in {rel} calls raw image::load_from_memory(); route through crate::io_guard::decode_image_* instead"
             )
+        for ln_no, line in enumerate(prod_text.splitlines(), 1):
+            code = line.split("//", 1)[0]
+            if ".unwrap()" in code:
+                errors.append(
+                    f"Production code in {rel}:{ln_no} calls .unwrap(); use proper error propagation, pattern matching, or unwrap_or*"
+                )
 
 
 def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:

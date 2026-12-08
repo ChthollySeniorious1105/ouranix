@@ -581,8 +581,8 @@ fn parse_face_value(
             let mut row = Vec::with_capacity(cells.len());
             for c in cells {
                 let cs = c.as_str().unwrap_or("");
-                let col = if cs.chars().count() == 1 {
-                    let ch = cs.chars().next().unwrap();
+                let mut cs_chars = cs.chars();
+                let col = if let (Some(ch), None) = (cs_chars.next(), cs_chars.next()) {
                     palette
                         .get(&ch)
                         .copied()

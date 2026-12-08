@@ -1333,8 +1333,7 @@ pub fn build_urban_parcel_fabric(world: &mut World, args: &Value) -> Value {
     // Carves a formal Node Plaza & Focal Landmark Tower/Obelisk at the climax end of the curved street!
     let settlement_layout = j_bool(args, "settlement_layout", false);
     let mut lynch_node_landmark: Option<Value> = None;
-    if settlement_layout && !samples.is_empty() {
-        let (ex, ez, tx, tz) = *samples.last().unwrap();
+    if settlement_layout && let Some(&(ex, ez, tx, tz)) = samples.last() {
         let node_cx = (ex + tx * 8.0).round() as i32;
         let node_cz = (ez + tz * 8.0).round() as i32;
         let node_y = terrain_ground_y(world, node_cx, node_cz, None)

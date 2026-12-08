@@ -411,7 +411,9 @@ pub(super) async fn dispatch(
                 let w = wf.world.read();
                 export_schem_v3(&w, bounds, &state.exports_dir, name_ov.as_deref(), ver_ov)?
             };
-            Ok(text_ok(serde_json::to_value(res).unwrap()))
+            Ok(text_ok(serde_json::to_value(res).map_err(|e| {
+                format!("Serialize export result failed: {}", e)
+            })?))
         }
         "ouranix_export_litematic" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -476,7 +478,9 @@ pub(super) async fn dispatch(
                     lit_ver_ov,
                 )?
             };
-            Ok(text_ok(serde_json::to_value(res).unwrap()))
+            Ok(text_ok(serde_json::to_value(res).map_err(|e| {
+                format!("Serialize export result failed: {}", e)
+            })?))
         }
         "ouranix_export_schematic" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -513,7 +517,9 @@ pub(super) async fn dispatch(
                 let w = wf.world.read();
                 export_legacy_schematic(&w, bounds, &state.exports_dir, name_ov.as_deref())?
             };
-            Ok(text_ok(serde_json::to_value(res).unwrap()))
+            Ok(text_ok(serde_json::to_value(res).map_err(|e| {
+                format!("Serialize export result failed: {}", e)
+            })?))
         }
         "ouranix_export_world" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -818,7 +824,10 @@ pub(super) async fn dispatch(
                     patch_world_mc_inplace(&w, &resolved_patch, ver_ov, create_backup)
                         .map_err(|e| format!("In-place patch failed: {}", e))?
                 };
-                return Ok(text_ok(serde_json::to_value(res).unwrap()));
+                return Ok(text_ok(
+                    serde_json::to_value(res)
+                        .map_err(|e| format!("Serialize export result failed: {}", e))?,
+                ));
             }
             let res = {
                 let w = wf.world.read();
@@ -840,7 +849,9 @@ pub(super) async fn dispatch(
                 })
                 .to_string(),
             ));
-            Ok(text_ok(serde_json::to_value(res).unwrap()))
+            Ok(text_ok(serde_json::to_value(res).map_err(|e| {
+                format!("Serialize export result failed: {}", e)
+            })?))
         }
         _ => unreachable!(),
     }

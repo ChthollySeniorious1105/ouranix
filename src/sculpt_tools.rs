@@ -1980,7 +1980,7 @@ pub fn apply_path_loft(
             return dense_pts[0];
         }
         if idx >= dense_pts.len() {
-            return *dense_pts.last().unwrap();
+            return dense_pts.last().copied().unwrap_or([0.0, 0.0, 0.0]);
         }
         let s0 = cum_len[idx - 1];
         let s1 = cum_len[idx];

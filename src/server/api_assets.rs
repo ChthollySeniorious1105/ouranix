@@ -233,9 +233,9 @@ pub(super) async fn api_info(
         )
     };
     let is_fallback_effective = atlas_mode == "procedural_fallback";
-    let mut v = serde_json::to_value(info).unwrap();
+    let mut v = serde_json::to_value(info).unwrap_or_else(|_| json!({}));
     v["world_id"] = json!(wf.id);
-    v["display_entities"] = serde_json::to_value(display_entities).unwrap();
+    v["display_entities"] = serde_json::to_value(display_entities).unwrap_or_else(|_| json!([]));
     v["mods"] = json!({
         "mod_count": mod_count,
         "mod_blocks": mod_blocks,
@@ -243,7 +243,7 @@ pub(super) async fn api_info(
         "atlas_grid_cols": atlas_grid_cols,
     });
     v["atlas_mode"] = json!(atlas_mode);
-    v["atlas_diagnostics"] = serde_json::to_value(&atlas_diagnostics).unwrap();
+    v["atlas_diagnostics"] = serde_json::to_value(&atlas_diagnostics).unwrap_or(Value::Null);
     v["atlas"] = json!({
         "atlas_mode": atlas_mode,
         "is_fallback": is_fallback_effective,
@@ -259,7 +259,7 @@ pub(super) async fn api_info(
         "active_resource_pack": active_rp_name,
         "diagnostics": atlas_diagnostics,
     });
-    v["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap();
+    v["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap_or(Value::Null);
     v["tcp_weak_port"] = json!(st.tcp_port);
     v["audit"] = json!({
         "path": st.audit_log.path().map(|p| p.to_string_lossy().to_string()),
@@ -441,7 +441,10 @@ pub(super) async fn api_recipe(
 }
 
 pub(super) async fn api_gpu() -> Json<Value> {
-    Json(serde_json::to_value(crate::gpu::gpu_status()).unwrap())
+    Json(
+        serde_json::to_value(crate::gpu::gpu_status())
+            .unwrap_or_else(|_| json!({ "enabled": false })),
+    )
 }
 
 pub(super) async fn api_minimap_png(

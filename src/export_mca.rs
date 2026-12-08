@@ -1642,6 +1642,15 @@ pub struct ExportResult {
     pub elapsed_sec: f64,
 }
 
+fn zlib_compress_nbt(raw_nbt: &[u8], cap_div: usize) -> std::io::Result<Vec<u8>> {
+    let mut enc = ZlibEncoder::new(
+        Vec::with_capacity(raw_nbt.len() / cap_div.max(1)),
+        Compression::fast(),
+    );
+    enc.write_all(raw_nbt)?;
+    enc.finish()
+}
+
 /// 100% Native Rust Unlimited-Size MC 1.20.1 / 1.21.1 / 1.21.11 World Exporter!
 pub fn export_world_mc12111(
     world: &World,
@@ -1737,17 +1746,12 @@ pub fn export_world_mc12111(
         .try_for_each(|((rx, rz), chunk_list)| -> std::io::Result<()> {
             let encoded: Vec<((i32, i32), Vec<u8>)> = chunk_list
                 .par_iter()
-                .map(|&(cx, cz)| {
+                .map(|&(cx, cz)| -> std::io::Result<((i32, i32), Vec<u8>)> {
                     let raw_nbt = encode_chunk_nbt(world, cx, cz, min_y, max_y, ver);
-                    let mut enc = ZlibEncoder::new(
-                        Vec::with_capacity(raw_nbt.len() / 3),
-                        Compression::fast(),
-                    );
-                    enc.write_all(&raw_nbt).unwrap();
-                    let comp = enc.finish().unwrap();
-                    ((cx, cz), comp)
+                    let comp = zlib_compress_nbt(&raw_nbt, 3)?;
+                    Ok(((cx, cz), comp))
                 })
-                .collect();
+                .collect::<std::io::Result<Vec<_>>>()?;
 
             let mca_path = reg_dir.join(format!("r.{}.{}.mca", rx, rz));
             write_anvil_region_file(&mca_path, encoded)
@@ -1793,17 +1797,21 @@ pub fn export_world_mc12111(
         for ((rx, rz), chunk_map) in ent_by_region {
             let encoded: Vec<((i32, i32), Vec<u8>)> = chunk_map
                 .into_iter()
-                .map(|((cx, cz), (de_list, ve_list))| {
-                    let raw_nbt =
-                        encode_entity_chunk_nbt(cx, cz, &de_list, &ve_list, ver, &world.palette);
-                    let mut enc = ZlibEncoder::new(
-                        Vec::with_capacity(raw_nbt.len() / 2),
-                        Compression::fast(),
-                    );
-                    enc.write_all(&raw_nbt).unwrap();
-                    ((cx, cz), enc.finish().unwrap())
-                })
-                .collect();
+                .map(
+                    |((cx, cz), (de_list, ve_list))| -> std::io::Result<((i32, i32), Vec<u8>)> {
+                        let raw_nbt = encode_entity_chunk_nbt(
+                            cx,
+                            cz,
+                            &de_list,
+                            &ve_list,
+                            ver,
+                            &world.palette,
+                        );
+                        let comp = zlib_compress_nbt(&raw_nbt, 2)?;
+                        Ok(((cx, cz), comp))
+                    },
+                )
+                .collect::<std::io::Result<Vec<_>>>()?;
             let ent_mca = ent_dir.join(format!("r.{}.{}.mca", rx, rz));
             write_anvil_region_file(&ent_mca, encoded)?;
         }
@@ -2004,18 +2012,15 @@ pub fn patch_world_mc_inplace(
 
         let encoded: Vec<((usize, usize), Vec<u8>)> = chunk_list
             .par_iter()
-            .map(|&(cx, cz)| {
+            .map(|&(cx, cz)| -> std::io::Result<((usize, usize), Vec<u8>)> {
                 let raw_nbt = encode_chunk_nbt(world, cx, cz, min_y, max_y, ver);
-                let mut enc =
-                    ZlibEncoder::new(Vec::with_capacity(raw_nbt.len() / 3), Compression::fast());
-                enc.write_all(&raw_nbt).unwrap();
-                let comp = enc.finish().unwrap();
-                (
+                let comp = zlib_compress_nbt(&raw_nbt, 3)?;
+                Ok((
                     (cx.rem_euclid(32) as usize, cz.rem_euclid(32) as usize),
                     comp,
-                )
+                ))
             })
-            .collect();
+            .collect::<std::io::Result<Vec<_>>>()?;
 
         for (slot_key, comp) in encoded {
             slots.insert(slot_key, (2u8, comp, now_s as u32));
@@ -2075,10 +2080,7 @@ pub fn patch_world_mc_inplace(
             for ((cx, cz), (de_list, ve_list)) in chunk_map {
                 let raw_nbt =
                     encode_entity_chunk_nbt(cx, cz, &de_list, &ve_list, ver, &world.palette);
-                let mut enc =
-                    ZlibEncoder::new(Vec::with_capacity(raw_nbt.len() / 2), Compression::fast());
-                enc.write_all(&raw_nbt).unwrap();
-                let comp = enc.finish().unwrap();
+                let comp = zlib_compress_nbt(&raw_nbt, 2)?;
                 slots.insert(
                     (cx.rem_euclid(32) as usize, cz.rem_euclid(32) as usize),
                     (2u8, comp, now_s as u32),

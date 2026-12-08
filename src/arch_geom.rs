@@ -3173,8 +3173,10 @@ pub fn build_interior_structure_with_report(world: &mut World, args: &Value) -> 
     }
 
     // 3) Connect multi-story floors with a headroom-verified Staircase!
-    if add_stairs && story_ys.len() >= 2 {
-        let top_floor_y = *story_ys.last().unwrap();
+    if add_stairs
+        && story_ys.len() >= 2
+        && let Some(&top_floor_y) = story_ys.last()
+    {
         let st_args = json!({
             "cx": stair_cx,
             "cz": stair_cz,

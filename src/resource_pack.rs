@@ -1545,8 +1545,8 @@ fn parse_texture_source_to_rgba(
             let mut row = Vec::with_capacity(cells.len());
             for c in cells {
                 let cs = c.as_str().unwrap_or("");
-                let col = if cs.chars().count() == 1 {
-                    let ch = cs.chars().next().unwrap();
+                let mut cs_chars = cs.chars();
+                let col = if let (Some(ch), None) = (cs_chars.next(), cs_chars.next()) {
                     palette.get(&ch).copied().unwrap_or([0, 0, 0, 0])
                 } else {
                     parse_rgba_hex_rp(cs).unwrap_or([160, 160, 160, 255])

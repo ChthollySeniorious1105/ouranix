@@ -482,12 +482,10 @@ pub fn export_build_datapack(
     };
     zw.start_file("pack.mcmeta", opts)
         .map_err(|e| format!("写入 pack.mcmeta 失败: {}", e))?;
-    zw.write_all(
-        serde_json::to_string_pretty(&pack_mcmeta)
-            .unwrap()
-            .as_bytes(),
-    )
-    .map_err(|e| format!("写入 pack.mcmeta 内容失败: {}", e))?;
+    let pack_mcmeta_str = serde_json::to_string_pretty(&pack_mcmeta)
+        .map_err(|e| format!("序列化 pack.mcmeta 失败: {}", e))?;
+    zw.write_all(pack_mcmeta_str.as_bytes())
+        .map_err(|e| format!("写入 pack.mcmeta 内容失败: {}", e))?;
 
     // 2) Minecraft function tags (load.json & tick.json)
     zw.start_file(format!("{}/load.json", tag_dir), opts)

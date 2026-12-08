@@ -105,10 +105,10 @@ pub(super) async fn dispatch(
         "ouranix_world_info" => {
             let wf = state.workflows.get_or_create(arg_world, None);
             let w = wf.world.read();
-            let mut info = serde_json::to_value(w.info()).unwrap();
+            let mut info = serde_json::to_value(w.info()).unwrap_or_else(|_| json!({}));
             info["world_id"] = json!(wf.id);
             info["ouranix_url"] = json!(format!("http://127.0.0.1:{}", state.port));
-            info["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap();
+            info["gpu"] = serde_json::to_value(crate::gpu::gpu_status()).unwrap_or(Value::Null);
             let parts_summary: Vec<Value> = w
                 .parts
                 .values()
@@ -179,7 +179,7 @@ pub(super) async fn dispatch(
             let _ = wf.tx_ws.send(WsEvent::Text(
                 json!({ "type": "world_reset", "world_id": wf.id, "removed": removed, "info": info, "activity": format!("新建 MC {} 世界 {}", mc_ver.as_str(), name) }).to_string(),
             ));
-            let mut out = serde_json::to_value(info).unwrap();
+            let mut out = serde_json::to_value(info).unwrap_or_else(|_| json!({}));
             out["world_id"] = json!(wf.id);
             Ok(text_ok(out))
         }
@@ -405,7 +405,9 @@ pub(super) async fn dispatch(
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(&state, &wf, dirty, &format!("脚本雕刻 · {}", rep.label));
             }
-            Ok(text_ok(serde_json::to_value(rep).unwrap()))
+            Ok(text_ok(
+                serde_json::to_value(rep).map_err(|e| format!("Serialize report failed: {}", e))?,
+            ))
         }
         "ouranix_set_biome" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -482,7 +484,9 @@ pub(super) async fn dispatch(
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(&state, &wf, dirty, "校正方块连接与含水状态");
             }
-            Ok(text_ok(serde_json::to_value(rep).unwrap()))
+            Ok(text_ok(
+                serde_json::to_value(rep).map_err(|e| format!("Serialize report failed: {}", e))?,
+            ))
         }
         "ouranix_claim_region" => {
             let wf = state.workflows.get_or_create(arg_world, None);
@@ -611,7 +615,7 @@ pub(super) async fn dispatch(
             let mut out =
                 json!({ "ok": true, "world_id": wf.id, "dirty_chunks": n, "diff_summary": diff });
             if let Some(st) = sv_stats {
-                out["subvoxel_stats"] = serde_json::to_value(st).unwrap();
+                out["subvoxel_stats"] = serde_json::to_value(st).unwrap_or(Value::Null);
             }
             Ok(text_ok(out))
         }
@@ -716,7 +720,10 @@ pub(super) async fn dispatch(
                     let w = wf.world.read();
                     crate::export_glb::compute_material_list(&w, bounds_opt)
                 };
-                return Ok(text_ok(serde_json::to_value(rep).unwrap()));
+                return Ok(text_ok(
+                    serde_json::to_value(rep)
+                        .map_err(|e| format!("Serialize material_list failed: {}", e))?,
+                ));
             }
             let wf_b = wf.clone();
             let args_b = args.clone();

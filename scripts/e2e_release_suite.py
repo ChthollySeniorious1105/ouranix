@@ -1469,10 +1469,10 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
 
         # 6-stage sculpted build via ?profile=weak MUST pass audit_craft & allow export!
         mcp_weak("tools/call", {"name": "ouranix_new_world", "arguments": {"world_id": "wf-v120-ok", "name": "WeakSmokeBuild"}}, 904)
-        mcp_weak("tools/call", {"name": "ouranix_sculpt_terrain", "arguments": {"world_id": "wf-v120-ok", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63}}, 905)
-        r_hb = mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks", "porch_side": "south", "jetty": True}}, 906)
+        mcp_weak("tools/call", {"name": "ouranix_sculpt_terrain", "arguments": {"world_id": "wf-v120-ok", "part_id": "site_pad", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63}}, 905)
+        r_hb = mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "part_id": "main_hall", "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks", "porch_side": "south", "jetty": True}}, 906)
         assert "_weak_coach" in r_hb["result"]["content"][0]["text"]
-        mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "parametric_roof", "cx": 0, "y": 75, "cz": 0, "w": 17, "d": 15, "h": 7, "roof": "deepslate_tiles", "trim": "polished_andesite", "profile": "concave", "overhang": 2.0}}, 9061)
+        mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "part_id": "main_roof", "kind": "parametric_roof", "cx": 0, "y": 75, "cz": 0, "w": 17, "d": 15, "h": 7, "roof": "deepslate_tiles", "trim": "polished_andesite", "profile": "concave", "overhang": 2.0}}, 9061)
         mcp_weak("tools/call", {"name": "ouranix_replace_blocks", "arguments": {"world_id": "wf-v120-ok", "from": "stone_bricks", "to_palette": ["deepslate_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "stone_bricks", "andesite"], "gradient_mode": "macro_tripartite", "only_exposed": True, "exclude_gravity": True, "bounds": [-12, 64, -12, 12, 82, 12]}}, 907)
         mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "tree", "species": "oak", "x": -14, "y": 64, "z": 12, "h": 10}}, 908)
         mcp_weak("tools/call", {"name": "ouranix_resolve_world", "arguments": {"world_id": "wf-v120-ok"}}, 909)
@@ -1519,6 +1519,8 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
             assert st["verdict"] == "pass" and st["data"]["water_voxels"] > 15, f"TCP sculpt_stream failed: {st}"
             se = tcp_req({"id": 13, "op": "soften_edges", "part_id": "soft", "args": {"foliage": ["oak_leaves[persistent=true]", "moss_carpet", "fern"], "density": 0.6}})
             assert se["verdict"] == "pass" and se["data"]["foliage_placed"] > 0, f"TCP soften_edges failed: {se}"
+            as_r = tcp_req({"id": 14, "op": "audit_see", "args": {"mode": "parts_color", "width": 320, "height": 180}})
+            assert as_r["data"]["snapshot_consistent"] is True and as_r["data"]["world_id"] == "wf-tcp-smoke" and as_r["preview"]["world_rev"] == as_r["data"]["world_rev"], f"TCP atomic audit_see failed: {as_r}"
             tf.close()
         print(f"  [PRO v{expected_ver} PURE-TCP ALIVE AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + CIELAB palette_harmony + sculpt_stream + soften_edges + porch/jetty + ASCII Skyline + parts_color & auto_repair verified!")
 

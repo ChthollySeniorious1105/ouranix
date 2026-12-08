@@ -38,7 +38,7 @@ THE SOFTWARE.
 
 ---
 
-## 2. Direct Rust Dependencies (19 crates)
+## 2. Direct Rust Dependencies (20 crates)
 
 | Crate | Version | License (SPDX) | Repository |
 | :--- | :--- | :--- | :--- |
@@ -55,6 +55,7 @@ THE SOFTWARE.
 | `rayon` | `1.12.0` | `MIT OR Apache-2.0` | https://github.com/rayon-rs/rayon |
 | `rhai` | `1.27.0` | `MIT OR Apache-2.0` | https://github.com/rhaiscript/rhai |
 | `rustls` | `0.23.48` | `Apache-2.0 OR ISC OR MIT` | https://github.com/rustls/rustls |
+| `semver` | `1.0.28` | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_json` | `1.0.157` | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
 | `tokio` | `1.54.1` | `MIT` | https://github.com/tokio-rs/tokio |
@@ -64,13 +65,13 @@ THE SOFTWARE.
 
 ---
 
-## 3. Full Transitive Rust Crate Inventory (257 crates from `Cargo.lock`)
+## 3. Full Transitive Rust Crate Inventory (258 crates from `Cargo.lock`)
 
 ### License Summary
 
 | SPDX License Expression | Crate Count |
 | :--- | ---: |
-| `MIT OR Apache-2.0` | 155 |
+| `MIT OR Apache-2.0` | 156 |
 | `MIT` | 38 |
 | `Apache-2.0 OR MIT` | 10 |
 | `MIT/Apache-2.0` | 8 |
@@ -98,7 +99,7 @@ THE SOFTWARE.
 | `CDLA-Permissive-2.0` | 1 |
 
 <details>
-<summary>Complete list of all 257 resolved Rust crates</summary>
+<summary>Complete list of all 258 resolved Rust crates</summary>
 
 | Crate | Version | License | Source |
 | :--- | :--- | :--- | :--- |
@@ -264,6 +265,7 @@ THE SOFTWARE.
 | `rustversion` | `1.0.23` | `MIT OR Apache-2.0` | https://github.com/dtolnay/rustversion |
 | `ryu` | `1.0.23` | `Apache-2.0 OR BSL-1.0` | https://github.com/dtolnay/ryu |
 | `scopeguard` | `1.2.0` | `MIT OR Apache-2.0` | https://github.com/bluss/scopeguard |
+| `semver` | `1.0.28` | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_core` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_derive` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |

@@ -17,10 +17,10 @@
     }
   ],
   "rustCrateSummary": {
-    "directCount": 19,
-    "transitiveCount": 257,
+    "directCount": 20,
+    "transitiveCount": 258,
     "licenseCounts": {
-      "MIT OR Apache-2.0": 155,
+      "MIT OR Apache-2.0": 156,
       "MIT": 38,
       "Apache-2.0 OR MIT": 10,
       "MIT/Apache-2.0": 8,
@@ -1182,6 +1182,13 @@
       "direct": false,
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/bluss/scopeguard"
+    },
+    {
+      "name": "semver",
+      "version": "1.0.28",
+      "direct": true,
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/semver"
     },
     {
       "name": "serde",

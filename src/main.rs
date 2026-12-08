@@ -13,6 +13,7 @@ use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 mod launcher;
+mod update;
 
 #[derive(Parser)]
 #[command(
@@ -33,6 +34,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Check the upstream GitHub Releases for a newer Ouranix executable
+    Update,
     /// Run live Ouranix multi-workflow Rust engine + Hardware GPU Offload + Ouranix Studio 3D viewport + MCP HTTP (/mcp)
     Serve {
         // Launchers prepend defaults; explicit user options must win.
@@ -547,6 +550,7 @@ async fn main() {
                 | Commands::Setup { .. }
                 | Commands::Connect { .. }
                 | Commands::Doctor { .. }
+                | Commands::Update
                 | Commands::Diag { .. }
         )
     ) && let Err(error) = ouranix::runtime::prepare_data_dir(&root)
@@ -573,6 +577,12 @@ async fn main() {
         max_undo_depth: 32,
         safe_mode: false,
     }) {
+        Commands::Update => {
+            if let Err(error) = update::run() {
+                eprintln!("[Ouranix Update] {error}");
+                std::process::exit(1);
+            }
+        }
         Commands::Serve {
             port,
             host,

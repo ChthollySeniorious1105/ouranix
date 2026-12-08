@@ -14,6 +14,7 @@ pub mod color_gradient;
 pub mod connect;
 pub mod craft_eval;
 pub mod custom_heads;
+pub mod decisions;
 pub mod diag;
 pub mod doctor;
 pub mod enclosure;

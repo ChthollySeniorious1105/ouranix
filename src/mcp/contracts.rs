@@ -543,8 +543,8 @@ mod tests {
         let arr = manifest.as_array().expect("manifest array");
         assert_eq!(
             arr.len(),
-            50,
-            "Canonical MCP manifest must contain exactly 50 tools"
+            51,
+            "Canonical MCP manifest must contain exactly 51 tools"
         );
 
         let mut manifest_names: HashSet<String> = HashSet::new();
@@ -557,6 +557,7 @@ mod tests {
             );
             let handled = name == "ouranix_template"
                 || name == "ouranix_capture_camera"
+                || name == "ouranix_design_choice"
                 || dispatch_build::handles(&name)
                 || dispatch_io::handles(&name);
             assert!(
@@ -588,7 +589,7 @@ mod tests {
             }
         }
 
-        // Weak-mode 14 tools must be a strict subset of canonical 50 manifest tools
+        // Weak-mode 14 tools must be a strict subset of canonical 51 manifest tools
         let weak_val = crate::weak_mode::weak_tools_manifest();
         let weak_arr = weak_val.as_array().expect("weak manifest array");
         assert_eq!(
@@ -600,7 +601,7 @@ mod tests {
             let wn = wt["name"].as_str().expect("weak tool name");
             assert!(
                 manifest_names.contains(wn),
-                "Weak tool '{}' missing from canonical 50-tool manifest",
+                "Weak tool '{}' missing from canonical 51-tool manifest",
                 wn
             );
         }
@@ -1544,8 +1545,8 @@ mod tests {
             .filter_map(|t| t["description"].as_str().map(|s| s.len()))
             .sum();
         assert!(
-            desc_bytes <= 10_000,
-            "50-tool manifest descriptions must stay <= 10 KB, got {}",
+            desc_bytes <= 10_500,
+            "51-tool manifest descriptions must stay <= 10.5 KB, got {}",
             desc_bytes
         );
 

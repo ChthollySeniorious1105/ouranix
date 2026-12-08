@@ -1,6 +1,6 @@
-# Ouranix Pro 双引擎协作手册（49 原生 MCP 工具 × Python OVOX 选型与避坑）
+# Ouranix Pro 双引擎协作手册（51 原生 MCP 工具 × Python OVOX 选型与避坑）
 
-Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Minecraft Java 引擎（支持 **`1.20.1 / 1.21.1 / 1.21.11 / 26.3`，默认 `1.21.11`**，Ouranix Studio `http://127.0.0.1:7860`），提供 **49 个原生 MCP 工具**（全状态原子 Undo/Redo 覆盖方块、方块实体、展示实体与群系）与高速批处理 **Python `OuranixCanvas` + `ouranix_apply_voxel_bin`**。核心原则：**让两套能力各展所长，并始终“建一点、看一眼”**。
+Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Minecraft Java 引擎（支持 **`1.20.1 / 1.21.1 / 1.21.11 / 26.3`，默认 `1.21.11`**，Ouranix Studio `http://127.0.0.1:7860`），提供 **51 个原生 MCP 工具**（全状态原子 Undo/Redo 覆盖方块、方块实体、展示实体与群系）与高速批处理 **Python `OuranixCanvas` + `ouranix_apply_voxel_bin`**。核心原则：**让两套能力各展所长，并始终“建一点、看一眼”；除非用户明确要求「全自动一次性完成」，默认在关键设计取舍节点启用引擎侧多分支与人工拍板（`ouranix_design_choice`）**。
 
 ---
 
@@ -23,7 +23,7 @@ Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Min
 
 ---
 
-## 一、Ouranix 49 工具分层路由表
+## 一、Ouranix 51 工具分层路由表
 
 | 场景 | 工具组合 | 关键参数与要点 |
 | :--- | :--- | :--- |
@@ -40,6 +40,7 @@ Ouranix 是基于 Rust + 硬件 GPU（DX12/Vulkan/Metal）的实时多版本 Min
 | **11. MC 多版本与三系列模组** | `new_world(mc_version=..., mod_loader=...)` / `set_mc_version(convert_existing=true)` / `import_mod` → `list_mods` → `list_mod_blocks` → `capture_camera(preset="render_block_states")` | 支持 NeoForge / Fabric / Quilt / Forge；放模组块前必先 `render_block_states` 看透明底 256×256 真图与 `MISSING` 标记。 |
 | **12. 严格按需三件套（展示实体 / 头颅 / 自绘资源包）** | • 展示实体：`spawn_display_entities` / `list_` / `clear_`<br>• 自定义 3D 头颅：`set_block_entity(head_id, material, shading, palette, faces, hat_faces, preview=true)`<br>• AI 自绘资源包：`import_mod(action="paint_resource_pack"\|"list_resource_packs"\|"activate_resource_pack"\|"delete_resource_pack")` | **生存模式下三者均默认禁用；色彩模式下头颅与自绘资源包亦严格禁止默认调用**！仅获用户明确要求/许可后启用：头颅零预设且必须绘制底壳 `faces` + 凸起 3D `hat_faces`（或外部 64×64 PNG / HeadDB 哈希）；资源包传 `filename=""` 可还原纯原版 16×。 |
 | **13. 中式弹性比例与零漏风导出** | `chinese_column_grid(clear_stale_columns=true)` + `east_asian_roof` / `cruciform_xieshan` → `audit_chinese` / `audit_enclosure` → `resolve_world(auto_seal_roof=true, auto_seal_seams=true)` → `save_world` → `export_world` / `_litematic` / `_schem` | 檐厚随跨度缩放：小品（`≤14`）`0.5~1.5` 格薄檐（`double_rafter=false`、可关 `rafter_structure=false`）；中型（`15~26`）`1.5~2.5` 格单椽；仅宏伟大殿（`≥28`）全开五层重椽（`2.5~4` 格）。忌平瓦斑马噪点；审计为辅助，视觉比例优先。 |
+| **14. 默认开启：引擎侧多分支 + 双端决策（`ouranix_design_choice`）** | `ouranix_design_choice(action="draft"\|"ask"\|"await"\|"answer"\|"cancel"\|"list")` | **除非用户明确要求“全自动一次性完成/不用问我”，默认开启**：在关键取舍点（屋顶轮廓、体量退台、主立面配色等）由引擎一次沿真实建筑轴采样 2~4 稿（服务端自渲缩略图 + 客观差异对比，默认不回图省 Token），调 `ask` 推至 Studio 右下角卡片托盘（`?decision=<id>`），按 `ws_clients` 自动分流：Studio 在线则给深链并分块 `await`，离线（`fallback: true`）则直接在聊天里列客观取舍选项问人并调 `answer` 幂等落盘。触发轮次由用户在对话中决定（建议按需多轮，可随时切全自动）。 |
 
 > **慎用泛型占位原语**：主角建筑请用参数化屋顶/拱顶、曲线放样、斜向构筑、`eval_sculpt`、`set_blocks` 或 Python `OuranixCanvas` 协同雕刻，切勿拿简单模板复制堆满全城。
 

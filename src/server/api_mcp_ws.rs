@@ -595,7 +595,8 @@ pub(super) async fn handle_ws_client(
                     "mod_count": mod_cnt,
                     "mod_blocks": mod_blk_cnt,
                     "custom_head_count": head_cnt,
-                }
+                },
+                "pending_decisions": st.workflows.decisions.list_pending(Some(&wf.id)),
             })
             .to_string()
             .into(),
@@ -1540,9 +1541,9 @@ mod tests {
         );
         let prog_body = prog_resp.split("\r\n\r\n").nth(1).unwrap_or("");
         let prog_j: serde_json::Value = serde_json::from_str(prog_body).unwrap();
-        assert_eq!(prog_j["result"]["tools"].as_array().unwrap().len(), 14);
+        assert_eq!(prog_j["result"]["tools"].as_array().unwrap().len(), 15);
 
-        // Explicit `?profile=full` serves all 50 flagship tools
+        // Explicit `?profile=full` serves all 51 canonical tools
         let full_resp = send_test_http(
             addr,
             &format!(
@@ -1560,7 +1561,7 @@ mod tests {
         );
         let full_body = full_resp.split("\r\n\r\n").nth(1).unwrap_or("");
         let full_j: serde_json::Value = serde_json::from_str(full_body).unwrap();
-        assert_eq!(full_j["result"]["tools"].as_array().unwrap().len(), 50);
+        assert_eq!(full_j["result"]["tools"].as_array().unwrap().len(), 51);
 
         let weak_resp = send_test_http(
             addr,

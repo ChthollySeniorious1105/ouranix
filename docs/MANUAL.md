@@ -13,7 +13,7 @@
 2. [安装、目录结构与启动命令](#2-安装目录结构与启动命令)
 3. [AI 客户端接入配置（MCP / Pure-TCP）](#3-ai-客户端接入配置mcp--pure-tcp)
 4. [12 套官方 Skill 选配与三大按需红线](#4-12-套官方-skill-选配与三大按需红线)
-5. [完整模式（50 工具）核心功能与工作流](#5-完整模式50-工具核心功能与工作流)
+5. [完整模式（51 工具）核心功能与工作流](#5-完整模式51-工具核心功能与工作流)
 6. [弱模型模式（Weak Mode · Pure-TCP `:7861` / 14 工具 MCP）](#6-弱模型模式weak-mode--pure-tcp-7861--14-工具-mcp)
 7. [Ouranix Studio 实时 3D 视口与渲染工坊指南](#7-ouranix-实时-3d-视口与渲染工坊指南)
 8. [导入 / 导出格式与进游戏对照表](#8-导入--导出格式与进游戏对照表)
@@ -28,7 +28,7 @@
 
 | 运行模式 | 接入端点 | 适用模型 | 核心特点 |
 | :--- | :--- | :--- | :--- |
-| **渐进按需 / 完整模式（Progressive / Full）** | `http://127.0.0.1:7860/mcp`（默认 `progressive`，约 15 KB）<br>或 `?profile=full` 全量展开 | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **50 个原生 MCP 工具**均直接可调（默认通过 `ouranix_discover_tools` 按需展开 Schema，节省上下文），涵盖宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、闭环修复 `ouranix_fix`、词块微扰与 375 微结构库 |
+| **渐进按需 / 完整模式（Progressive / Full）** | `http://127.0.0.1:7860/mcp`（默认 `progressive`，约 16 KB）<br>或 `?profile=full` 全量展开 | 强推理模型（Claude / Gemini Pro / GPT / 多模态模型） | 全量 **51 个原生 MCP 工具**均直接可调（默认通过 `ouranix_discover_tools` 按需展开 Schema，节省上下文），涵盖引擎侧多分支决策 `ouranix_design_choice`、宏观 CGA、18 手法坡地接地、Morphogen、Rhai 2×/4× 子体素脚本、闭环修复 `ouranix_fix`、词块微扰与 375 微结构库 |
 | **弱模型纯 TCP 模式（Pure-TCP Weak · 推荐）** | `tcp://127.0.0.1:7861`<br>（`ouranix_tcp.py` / `ouranix tcp`） | 轻量/快速/弱推理模型（DeepSeek / Qwen-Flash / GLM / Flash-Lite 等，有 Python 或 Shell 环境） | **零 MCP 协议开销**的原生 NDJSON 长连接；内置 `palette_harmony`、`sculpt_stream`、`soften_edges`、`hall_box` 灰空间、`pipe` 批量管道、`measure_parts`、`txn_mark/revert`、`auto_repair` 与强校验 `assert_craft_pass`；实时同步 Ouranix Studio 视口 |
 | **弱模型精简 HTTP MCP 模式（Weak HTTP）** | `http://127.0.0.1:7860/mcp?profile=weak` | 无 Shell/Python 环境的轻量模型客户端 | 仅暴露 **14 个核心工具**（含 `ouranix_build_rotated` 及 `ouranix_replace_blocks(solve_palette_only=true, anchor=...)` CIELAB 配色求解，精简写入回执 `<= 1.5 KB`），自动注入中性几何默认值与结构完整性导出门禁 |
 
@@ -80,7 +80,7 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 
 ### 2.4 完整 CLI 子命令参考
 ```bash
-# 1. 启动引擎主服务（默认仅限本机访问：HTTP :7860 + Pure-TCP :7861；默认 /mcp 为 progressive 按需披露，全部 50 工具均可调用）
+# 1. 启动引擎主服务（默认仅限本机访问：HTTP :7860 + Pure-TCP :7861；默认 /mcp 为 progressive 按需披露，全部 51 工具均可调用）
 ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile progressive|full|weak] [--data-dir <目录>] [--web-dir <目录>] [--no-gpu] [--safe-mode] [--allow-remote] [--auth-token <SECRET>]
 # 说明：
 #   --tcp-port 0      禁用 Pure-TCP 端口
@@ -109,8 +109,8 @@ ouranix setup [all|claude|codex|cursor|windsurf|gemini|opencode|vscode|cline|cla
 ## 3. AI 客户端接入配置（MCP / Pure-TCP）
 
 先确保已启动 `ouranix serve`（HTTP 端口 `7860`，Pure-TCP 端口 `7861`）。支持在 URL 中按需附加参数：
-- 默认按需披露（`progressive`，~15 KB，全部 50 工具可直接调用或经 `ouranix_discover_tools` 按需展开）：`http://127.0.0.1:7860/mcp`
-- 一次展开全部 50 工具：`http://127.0.0.1:7860/mcp?profile=full`（支持按域裁剪 `?domains=world,build,audit`）
+- 默认按需披露（`progressive`，~16 KB，全部 51 工具可直接调用或经 `ouranix_discover_tools` 按需展开）：`http://127.0.0.1:7860/mcp`
+- 一次展开全部 51 工具：`http://127.0.0.1:7860/mcp?profile=full`（支持按域裁剪 `?domains=world,build,audit`）
 - 弱模型 14 工具：`http://127.0.0.1:7860/mcp?profile=weak`
 - 指定独立并行世界：`http://127.0.0.1:7860/mcp?world=my_city`（可同时组合 `?profile=weak&world=my_city`）
 - 旧版 SSE 客户端：`http://127.0.0.1:7860/sse`
@@ -230,7 +230,7 @@ url = "http://127.0.0.1:7860/mcp"
 
 ---
 
-## 5. 完整模式（50 工具）核心功能与工作流
+## 5. 完整模式（51 工具）核心功能与工作流
 
 ### 5.1 标准渐进式建造闭环
 推荐让 AI 严格遵守 **“分阶段建 → 每阶段实拍验图 → 审图修错 → 最终全量审计导出”** 的渐进工作流（切忌盲写几百行代码不看图）：
@@ -247,7 +247,7 @@ url = "http://127.0.0.1:7860/mcp"
 - **默认状态**：开启，强度 **`45%` 均衡档**（最多开 2 槽、抽 3 维物理坐标），并在 Ouranix Studio 左侧 `🎲` 面板实时可调、持久化到 `ouranix_config.json`。
 - **如何关闭**：需要 100% 严格按原提示词字面执行时，在 Ouranix Studio 点 `🎲` 切为 **关闭 0%**，或在对话中说明“关闭提示词微扰”（AI 会传 `perturb_prompt=false`）。
 
-### 5.3 50 个原生 MCP 工具分类速查
+### 5.3 51 个原生 MCP 工具分类速查
 
 | 分类 | 工具列表 | 核心用途 |
 | :--- | :--- | :--- |
@@ -423,7 +423,7 @@ Weak 模式（含 `/mcp?profile=weak`、Pure-TCP `assert_craft_pass()` 与 `expo
 4. **善用 Ouranix Studio 3D 标点返修**：发现局部瑕疵（如楼梯口不合理、避雷针悬空、窗户遮挡），直接在视口 **`Alt + 点击`** 插图钉写备注，再告诉 AI「看一下我的标记点」，比纯文字描述精准 10 倍。
 5. **验收必看 `vanilla` 原版图**：光影图容易掩盖材质杂乱与过曝灯光，定稿前务必看一张 `quality="vanilla"` 原版实拍。
 6. **三大按需能力显式表态**：需要展示实体微雕、自定义 3D 头颅摆件或自绘材质包贴图时，在提示词中明确授权，否则 AI 会按红线默认跳过。
-7. **弱模型务必配 Pure-TCP + `ouranix_weak`**：用 DeepSeek / Flash / Qwen 等模型时，启动 `:7861` 并让其走 `ouranix_tcp.py` + `assert_craft_pass()`，稳定度远高于让弱模型盲调全部 50 个 MCP 工具。
+7. **弱模型务必配 Pure-TCP + `ouranix_weak`**：用 DeepSeek / Flash / Qwen 等模型时，启动 `:7861` 并让其走 `ouranix_tcp.py` + `assert_craft_pass()`，稳定度远高于让弱模型盲调全部 51 个 MCP 工具。
 8. **改造老存档先局部导入再补丁**：用 `ouranix_import_world` 指定有限坐标区导入改造，验收满意后再用 `patch_world_dir`（`backup=true`）无损写回。
 9. **善用 `🔀` 分支对比**：纠结屋顶曲线或两种配色方案时，让 AI 或自己在 Ouranix Studio 里存 A/B 分支，用分屏拉杆直观二选一。
 

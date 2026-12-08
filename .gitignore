@@ -30,6 +30,7 @@ configs/ouranix.env
 configs/.env
 audit.jsonl
 audit.jsonl.*
+decision_choices.jsonl
 *.ouranix
 !examples/*.ouranix
 *.ouranos

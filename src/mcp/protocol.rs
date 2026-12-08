@@ -313,6 +313,7 @@ impl McpDomainFilter {
             | "ouranix_list_regions"
             | "ouranix_get_annotations"
             | "ouranix_resolve_annotation" => &["collab"],
+            "ouranix_design_choice" => &["build", "collab"],
             _ => &["misc"],
         }
     }
@@ -481,10 +482,9 @@ pub async fn handle_mcp_jsonrpc_with_options(
                 concat!(
                     "Ouranix v",
                     env!("CARGO_PKG_VERSION"),
-                    " (Windows/Linux/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 50 MCP tools (default `?profile=progressive`: 13 core + discovery; `?profile=full` for all 50; `?domains=world,build,camera,export` to prune; `?profile=weak` for 14-tool guided mode; `compact: true` for minimal receipts). ",
-                    "Targets MC 1.20.1/1.21.1/1.21.11/26.3 and exports `.litematic` (v6/v7), `.schem`, `.schematic`, `.mca` (incl. in-place `patch_world_dir`), `.glb`, and HTML blueprints. ",
-                    "Offline renderer (`ouranix_capture_camera`): GPU wgpu + CPU fallback (`vanilla`/`standard`/`cinematic`), posters, orbit/timelapse MP4. ",
-                    "Strictly opt-in only (never use unless explicitly requested): Display Entities (`ouranix_spawn_display_entities`), Custom Player Heads (`ouranix_set_block_entity`), and AI-painted Resource Packs (`ouranix_import_mod`)."
+                    " (Windows/Linux/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 51 MCP tools (default `?profile=progressive`: 14 core + discovery; `?profile=full` for all 51; `?domains=...` to prune; `?profile=weak` for 14-tool guided mode; `compact: true` for minimal receipts). ",
+                    "Default collaborative workflow (unless user asks for autonomous one-shot): use `ouranix_design_choice` (draft->ask->await, or chat fallback+answer if ws_clients=0) at key architectural trade-offs; rounds are user-paced. ",
+                    "Exports `.litematic` (v6/v7), `.schem`, `.schematic`, `.mca`, `.glb`, HTML blueprints. Strictly opt-in only: Display Entities, Custom Player Heads, AI-painted Resource Packs."
                 )
             };
             Ok(json!({
@@ -876,7 +876,7 @@ pub(super) fn suggest_similar_tools(raw_tool: &str) -> String {
     };
     if let Some(h) = alias_hint {
         return format!(
-            "Unknown Ouranix tool '{}'. Did you mean {}? Call `tools/list` for all 50 tools.",
+            "Unknown Ouranix tool '{}'. Did you mean {}? Call `tools/list` for all 51 tools.",
             raw_tool, h
         );
     }
@@ -910,12 +910,12 @@ pub(super) fn suggest_similar_tools(raw_tool: &str) -> String {
         .collect();
     if top.is_empty() {
         format!(
-            "Unknown Ouranix tool '{}'. Call `tools/list` to inspect all 50 valid tool names.",
+            "Unknown Ouranix tool '{}'. Call `tools/list` to inspect all 51 valid tool names.",
             raw_tool
         )
     } else {
         format!(
-            "Unknown Ouranix tool '{}'. Did you mean: {}? Call `tools/list` for all 50 tools.",
+            "Unknown Ouranix tool '{}'. Did you mean: {}? Call `tools/list` for all 51 tools.",
             raw_tool,
             top.join(", ")
         )
@@ -1283,6 +1283,7 @@ const PROGRESSIVE_CORE_TOOLS: &[&str] = &[
     "ouranix_resolve_world",
     "ouranix_inspect_region",
     "ouranix_fix",
+    "ouranix_design_choice",
     "ouranix_capture_camera",
     "ouranix_export_world",
     "ouranix_undo",
@@ -1445,7 +1446,7 @@ fn execute_discover_tools(args: &Value) -> Value {
             "total_tools": arr.len(),
             "core_tools_loaded": PROGRESSIVE_CORE_TOOLS,
             "domains": by_domain,
-            "hint": "Call ouranix_discover_tools(domain='mods') or query='roof' to expand full inputSchemas. All 50 tools are callable directly even before discovery. Pass compact=true on any tool call for compact receipts."
+            "hint": "Call ouranix_discover_tools(domain='mods') or query='roof' to expand full inputSchemas. All 51 tools are callable directly even before discovery. Pass compact=true on any tool call for compact receipts."
         });
         return json!({
             "content": [{
@@ -2011,13 +2012,18 @@ mod tests {
         .await
         .expect("progressive tools/list");
         let prog_tools = list_prog["result"]["tools"].as_array().unwrap();
-        assert_eq!(prog_tools.len(), 14);
+        assert_eq!(prog_tools.len(), 15);
         assert!(
             prog_tools
                 .iter()
                 .any(|t| t["name"] == "ouranix_discover_tools")
         );
         assert!(prog_tools.iter().any(|t| t["name"] == "ouranix_fix"));
+        assert!(
+            prog_tools
+                .iter()
+                .any(|t| t["name"] == "ouranix_design_choice")
+        );
         let full_bytes = serde_json::to_string(&list_full).unwrap().len();
         let prog_bytes = serde_json::to_string(&list_prog).unwrap().len();
         assert!(

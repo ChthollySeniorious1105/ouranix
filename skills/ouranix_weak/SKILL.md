@@ -63,6 +63,7 @@ with OuranixTCP("127.0.0.1", 7861, world="<WORLD_ID>") as c:
     print("EXPORTED:", exp_w["data"], exp_l["data"])
 ```
 
-## 3. Non-Negotiable `receipt.v2` & Honest Reporting Discipline
+## 3. Non-Negotiable `receipt.v2`, Default Collaborative Choice & Honest Reporting Discipline
+- **Default-ON human design choice (unless user asks for fully autonomous one-shot)**: At key silhouette/palette trade-offs (e.g., roofline profile or facade palette), call `c.design_choice("draft", spec=..., axes=["roof_profile"])` -> `c.design_choice("ask", prompt=...)` -> `c.design_choice("await", decision_id=...)` (or if `fallback=True`, ask the user in chat and commit via `c.design_choice("answer", ...)`). Number of rounds is decided by the user in conversation.
 - **Never fake success**: ALWAYS use `c.assert_craft_pass()` and `c.export(..., check=True)`. If `assert_craft_pass()` raises `OuranixTCPError`, fix the reported defects (`TERRAIN_OCCLUDING_BUILD`, `FLOATING_BLOCKS`, `ENCLOSURE_LEAKS`, `FLAT_MONOLITHIC_WALL`, `FLAT_MONOLITHIC_SKYLINE`, `RIGID_RECTANGULAR_FOOTPRINT`, `LACKS_BREATHABLE_GREY_SPACE`, `STIFF_FULLCUBE_GEOMETRY`, `PALETTE_CHROMA_CLASH`, `MONOTONE_WALL_NO_WEATHERING`, `INSUFFICIENT_LIGHTING`, `NO_BOTANICAL_LANDSCAPE`) and re-run until `PASS`.
 - **Report only real tool-returned paths**: print and report the exact `preview["path"]` and `export` paths returned by the engine — never invent file paths.

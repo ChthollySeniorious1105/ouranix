@@ -2,7 +2,7 @@
 
 **一句话，造一座能走进去的 Minecraft 建筑。**
 
-原生 Rust + GPU 体素引擎 · 50 个 MCP 工具 · Windows / macOS / Linux 双击即开  
+原生 Rust + GPU 体素引擎 · 51 个 MCP 工具 · Windows / macOS / Linux 双击即开  
 不接 AI 也能用：内置 4 套本地参数化向导，30 秒出图
 
 | 江南水榭园林 | 哥特尖顶大教堂 |
@@ -14,7 +14,7 @@
 > 同题可判定基准（独立零依赖校验器 `bench/verify.py` 直接检验 `.litematic` / `.schem` / `.mca` 产物，非内部自评分）：[查看 `BENCHMARK.md` →](BENCHMARK.md)  
 > 实操视频：[B 站实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/) ｜ [给 AI Agent 的入口 (`llms.txt`)](llms.txt)
 >
-> **English Summary**: Native Rust + `wgpu` Minecraft Java (`1.20.1`–`26.3`) 3D voxel engine, 50-tool MCP server (default `/mcp` serves compact `?profile=progressive`, ~15 KB), Pure-TCP (`:7861`), and offline renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures bundled (clean-room procedural fallback until you supply a local client `.jar`).
+> **English Summary**: Native Rust + `wgpu` Minecraft Java (`1.20.1`–`26.3`) 3D voxel engine, 51-tool MCP server (default `/mcp` serves compact `?profile=progressive`, ~16 KB), Pure-TCP (`:7861`), and offline renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures bundled (clean-room procedural fallback until you supply a local client `.jar`).
 
 ---
 
@@ -26,9 +26,9 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.5.6-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.5.6-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.5.6-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **Windows x64**：解压 `Ouranix-v1.5.7-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.5.7-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
+- **macOS Universal**：解压 `Ouranix-v1.5.7-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
 打开 **`http://127.0.0.1:7860/`**（离线手册 `/manual`）即可直接用左侧「建筑向导」生成可走入建筑；未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导（提取原版贴图），跳过则自动使用净室程序化贴图兜底。
 
@@ -61,8 +61,8 @@ OURANIX_NO_AUTO_MC_JAR=1 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.5.6
-python scripts/package_release.py --version 1.5.6
+python scripts/build_skills.py --dist release --version 1.5.7
+python scripts/package_release.py --version 1.5.7
 python scripts/test_packaging.py -v
 ```
 
@@ -90,8 +90,8 @@ python scripts/test_packaging.py -v
 }
 ```
 
-- 默认 `/mcp` 为 **`?profile=progressive`**（13 核心工具 + `ouranix_discover_tools`，~15 KB；全部 50 个原生工具均可直接调用或按需发现）。
-- 一次展开全部 50 工具：`?profile=full`；轻量 / 快模型推荐 Pure-TCP `:7861` 或 `?profile=weak`（14 工具 + 完整 `kind` 枚举）。详见 [`llms.txt`](llms.txt)。
+- 默认 `/mcp` 为 **`?profile=progressive`**（14 核心工具 + `ouranix_discover_tools`，~16 KB；全部 51 个原生工具均可直接调用或按需发现）。
+- 一次展开全部 51 工具：`?profile=full`；轻量 / 快模型推荐 Pure-TCP `:7861` 或 `?profile=weak`（14 工具 + 完整 `kind` 枚举）。详见 [`llms.txt`](llms.txt)。
 
 <details>
 <summary>Pure-TCP Python SDK 示例与远程鉴权</summary>
@@ -122,7 +122,7 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 
 ## 核心能力
 
-- **实时 Studio 与本地向导**：单二进制内嵌 Three.js WebGL2 视口，服务秒起并异步提取本机 `.jar` 贴图；内置 4 套参数化向导、崩溃恢复与跨重启版本快照。
+- **实时 Studio 与引擎侧多分支决策**：单二进制内嵌 Three.js WebGL2 视口，服务秒起并异步提取本机 `.jar` 贴图；内置 4 套参数化向导、崩溃恢复与持久化设计分支（`ouranix_design_choice` 默认开启：引擎沿真实建筑轴采样 2–4 稿并服务端出缩略图，Studio 右下角弹窗键盘 `1-4` 预览/分屏对比后原子敲定并自动复审）。
 - **物理门禁与闭环修复**：引擎内置 `audit_craft`（面向 Agent/Fixer 的内部反馈信号）+ `ouranix_fix` 自动修复浮空、重力无支撑、屋顶漏风与封闭不可达室内；同时提供零依赖独立校验器 [`bench/verify.py`](bench/verify.py) 直接对导出产物执行客观验收。
 - **多格式导出与复现**：Java 存档 `.zip`（支持原存档 `.mca` 备份写回与 `session.lock` 校验）、`Litematica v6/v7`、`.schem`、`.schematic`、`.glb`、离线 3D 展厅 `.html`、逐层乐高说明书 `.html`、生存 BOM，以及确定性 `.recipe.json` 配方回放。
 

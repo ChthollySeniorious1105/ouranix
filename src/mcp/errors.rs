@@ -70,6 +70,24 @@ pub fn classify_tool_error(tool: &str, raw_err: &str) -> StructuredToolError {
                     .to_string()
             }),
         )
+    } else if lc.contains("already answered") && lc.contains("decision") {
+        (
+            "DECISION_ALREADY_ANSWERED",
+            "This decision was already resolved by the other endpoint (Studio UI or chat). Call `ouranix_design_choice(action=\"list\")` to inspect the committed variant."
+                .to_string(),
+        )
+    } else if lc.contains("already cancelled") && lc.contains("decision") {
+        (
+            "DECISION_CANCELLED",
+            "This decision was cancelled. Create a new choice with `ouranix_design_choice(action=\"ask\")` if still needed."
+                .to_string(),
+        )
+    } else if lc.contains("decision '") && lc.contains("not found") {
+        (
+            "DECISION_NOT_FOUND",
+            "Call `ouranix_design_choice(action=\"list\")` to inspect active decision IDs, or create a new one with `action=\"ask\"`."
+                .to_string(),
+        )
     } else if lc.contains("region conflict")
         || lc.contains("region lock")
         || lc.contains("claimed by")

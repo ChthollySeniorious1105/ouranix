@@ -170,8 +170,8 @@ def main() -> int:
                 f"http://127.0.0.1:{http_port}/mcp?profile=weak",
                 {"jsonrpc": "2.0", "id": 4, "method": "tools/list", "params": {}},
             )["result"]["tools"]
-            assert len(prog_tools) == 14, f"Expected 14 default progressive tools, got {len(prog_tools)}"
-            assert len(full_tools) >= 50, f"Expected >=50 full tools, got {len(full_tools)}"
+            assert len(prog_tools) == 15, f"Expected 15 default progressive tools, got {len(prog_tools)}"
+            assert len(full_tools) >= 51, f"Expected >=51 full tools, got {len(full_tools)}"
             assert len(weak_tools) == 14, f"Expected 14 weak tools, got {len(weak_tools)}"
             bs_weak = next(t for t in weak_tools if t["name"] == "ouranix_build_structure")
             assert len(bs_weak["inputSchema"]["properties"]["kind"].get("enum", [])) >= 30, "Expected kind enum in weak mode"
@@ -204,6 +204,68 @@ def main() -> int:
             v_data = json.loads(v_proc.stdout)
             assert v_data["formats_all_valid"] is True and v_data["l0_physical_gates"]["passed"] is True, v_data
 
+            # 5c. Verify engine-side design_choice (draft -> ask -> answer -> duplicate conflict)
+            dc_draft = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_quickstart",
+                {
+                    "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_design_choice",
+                        "arguments": {
+                            "action": "draft",
+                            "group": "ci_roof_test",
+                            "count": 2,
+                            "axes": ["roof_profile"],
+                            "render_thumbs": True,
+                            "spec": {
+                                "kind": "parametric_roof",
+                                "cx": 0, "y": 75, "cz": 0, "w": 17, "d": 15, "h": 7,
+                                "roof": "deepslate_tiles", "trim": "spruce_planks",
+                            },
+                        },
+                    },
+                },
+            )
+            draft_body = json.loads(dc_draft["result"]["content"][0]["text"])
+            assert draft_body["ok"] is True and draft_body["count"] == 2, draft_body
+            dc_ask = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_quickstart",
+                {
+                    "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_design_choice",
+                        "arguments": {"action": "ask", "group": "ci_roof_test", "prompt": "CI Roof Choice?"},
+                    },
+                },
+            )
+            ask_body = json.loads(dc_ask["result"]["content"][0]["text"])
+            assert ask_body["ok"] is True and ask_body["fallback"] is True, ask_body
+            dec_id = ask_body["decision_id"]
+            dc_ans = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_quickstart",
+                {
+                    "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_design_choice",
+                        "arguments": {"action": "answer", "decision_id": dec_id, "choice": 1, "by": "human_chat"},
+                    },
+                },
+            )
+            ans_body = json.loads(dc_ans["result"]["content"][0]["text"])
+            assert ans_body["ok"] is True and ans_body["status"] == "answered", ans_body
+            # Second answer on the same decision_id MUST fail idempotently with DECISION_ALREADY_ANSWERED
+            dc_dup = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_quickstart",
+                {
+                    "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_design_choice",
+                        "arguments": {"action": "answer", "decision_id": dec_id, "choice": 2, "by": "human_studio"},
+                    },
+                },
+            )
+            assert dc_dup["result"].get("isError") is True and dc_dup["result"]["error"]["code"] == "DECISION_ALREADY_ANSWERED", dc_dup
+
             # 6. Verify structured audit.jsonl captured calls
             audit_p = work_dir / "audit.jsonl"
             assert audit_p.is_file() and audit_p.stat().st_size > 0, "Expected non-empty audit.jsonl"
@@ -215,8 +277,8 @@ def main() -> int:
                 assert code == 200 and content_type in headers["content-type"] and len(body) > 100
 
             print(
-                f"[CI E2E PASS] Live binary verified (strict CSP, 4 JS modules, MCP 14/50/14, "
-                f"README quickstart assert_craft_pass + litematic export, audit.jsonl={audit_p.stat().st_size}B)"
+                f"[CI E2E PASS] Live binary verified (strict CSP, 4 JS modules, MCP 15/51/14, "
+                f"design_choice draft->ask->answer+idempotent, quickstart + bench/verify.py, audit.jsonl={audit_p.stat().st_size}B)"
             )
             return 0
         finally:

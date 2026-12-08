@@ -72,8 +72,9 @@ pub fn progressive_server_instructions() -> &'static str {
     concat!(
         "Ouranix v",
         env!("CARGO_PKG_VERSION"),
-        " Progressive Discovery Mode (default `/mcp`, ~15 KB vs ~100 KB full): exposes core tools + `ouranix_discover_tools(domain|query)` to keep initial schema context lean. ",
-        "Call `ouranix_discover_tools(domain='mods'|'terrain'|'paint'|'audit'|'camera'|'export'|'template'|'display'|'collab'|'world'|'build')` on demand to expand full inputSchemas; all tools are directly callable at any time (or connect to `/mcp?profile=full` for the complete upfront manifest). ",
+        " Progressive Discovery Mode (default `/mcp`, ~16 KB vs ~100 KB full): exposes 14 core tools + `ouranix_discover_tools(domain|query)` to keep initial schema context lean. ",
+        "Default collaborative workflow (unless the user asks for autonomous one-shot completion): at key architectural trade-offs (roof silhouette, massing, facade palette), call `ouranix_design_choice(action='draft')` -> `ask` -> `await` (degrade to chat options + `answer` if `ws_clients == 0`); number of rounds follows user preference. ",
+        "Call `ouranix_discover_tools(domain='mods'|'terrain'|'paint'|'audit'|'camera'|'export'|'template'|'display'|'collab'|'world'|'build')` on demand to expand full inputSchemas; all 51 tools are directly callable at any time (or connect to `/mcp?profile=full` for the complete upfront manifest). ",
         "Pass `compact: true` to any write/query/audit tool to receive minimal compact JSON receipts."
     )
 }

@@ -486,6 +486,7 @@ fn test_ci_intent_ledger_reference_direction_and_variant_comparison() {
             group: "roof_study".to_string(),
             bounds: Some([-8, 63, -7, 8, 78, 7]),
             thumbnail: String::new(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -511,6 +512,7 @@ fn test_ci_intent_ledger_reference_direction_and_variant_comparison() {
             group: "roof_study".to_string(),
             bounds: Some([-8, 63, -7, 8, 78, 7]),
             thumbnail: String::new(),
+            ..Default::default()
         },
     )
     .unwrap();

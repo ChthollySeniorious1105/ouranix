@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 static CACHED_MANIFEST: OnceLock<Value> = OnceLock::new();
 
 /// Canonical tool count declared in `src/mcp/manifest.json` (verified by unit tests & CI sync guard).
-pub const CANONICAL_TOOL_COUNT: usize = 50;
+pub const CANONICAL_TOOL_COUNT: usize = 51;
 
 /// Compact JSON Schema manifest (cached once from `manifest.json`).
 pub fn tools_manifest() -> Value {

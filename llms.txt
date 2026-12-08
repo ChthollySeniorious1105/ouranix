@@ -1,6 +1,6 @@
 # Ouranix — Machine-Readable Guide for AI Agents (`llms.txt`)
 
-> Native Rust + `wgpu` Minecraft Java (`1.20.1` / `1.21.1` / `1.21.11` default / `26.3` + Litematica v6/v7) 3D voxel engine, 50-tool MCP server, and Pure-TCP (`:7861`) engine.
+> Native Rust + `wgpu` Minecraft Java (`1.20.1` / `1.21.1` / `1.21.11` default / `26.3` + Litematica v6/v7) 3D voxel engine, 51-tool MCP server, and Pure-TCP (`:7861`) engine.
 > Default HTTP/MCP server: `http://127.0.0.1:7860` | Default Pure-TCP NDJSON server: `127.0.0.1:7861`
 
 ---
@@ -9,9 +9,9 @@
 
 | Profile | Endpoint / Transport | Payload | Best For |
 | --- | --- | --- | --- |
-| **`progressive` (Default)** | `http://127.0.0.1:7860/mcp` (or `?profile=progressive`) | ~15 KB (13 core tools + `ouranix_discover_tools`) | Most MCP agents (Claude Code, Codex, Cursor, Gemini, OpenCode). All 50 tools remain callable directly; call `ouranix_discover_tools` to load schemas on demand. |
+| **`progressive` (Default)** | `http://127.0.0.1:7860/mcp` (or `?profile=progressive`) | ~16 KB (14 core tools + `ouranix_discover_tools`) | Most MCP agents (Claude Code, Codex, Cursor, Gemini, OpenCode). All 51 tools remain callable directly; call `ouranix_discover_tools` to load schemas on demand. |
 | **`weak` + Pure-TCP** | `tcp://127.0.0.1:7861` (`scripts/ouranix_tcp.py` / `ouranix tcp`) or `http://127.0.0.1:7860/mcp?profile=weak` | 0 MCP schema overhead (TCP) / ~14 KB (14 tools HTTP) | Fast/lightweight models (DeepSeek, Qwen-Flash, GLM, Flash-Lite). Enforces `assert_craft_pass()` export gate, `part_id` elevation ledger (`@part.top_y`, `@part.roof_y`), `pipe` batching, and `txn_mark`/`txn_revert`. |
-| **`full`** | `http://127.0.0.1:7860/mcp?profile=full` (filterable via `?domains=...` or `?exclude=...`) | ~100 KB (all 50 tools) | Large-context reasoning agents that want all 50 schemas upfront. |
+| **`full`** | `http://127.0.0.1:7860/mcp?profile=full` (filterable via `?domains=...` or `?exclude=...`) | ~100 KB (all 51 tools) | Large-context reasoning agents that want all 51 schemas upfront. |
 
 - Parallel workspace isolation: append `?world=<world_id>` on HTTP MCP or pass `"world": "<world_id>"` in Pure-TCP frames.
 - Compact tool receipts: pass `compact: true` where supported to shrink verbose JSON responses.
@@ -19,7 +19,7 @@
 
 ---
 
-## 2. The 50 Canonical MCP Tools (Grouped by Domain)
+## 2. The 51 Canonical MCP Tools (Grouped by Domain)
 
 Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `src/mcp/manifest.json` for exact parameter schemas.
 
@@ -29,11 +29,11 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 - **Templates, Perturbation & Detail Library (1)**: `ouranix_template`
 - **Audit, Survey, Repair & Annotations (8)**: `ouranix_resolve_world`, `ouranix_inspect_region`, `ouranix_fix`, `ouranix_query_surface`, `ouranix_survey_map`, `ouranix_get_annotations`, `ouranix_resolve_annotation`, `ouranix_apply_voxel_bin`
 - **Camera & Studio Viewport (2)**: `ouranix_capture_camera`, `ouranix_focus_viewport`
-- **Collaboration & Undo (5)**: `ouranix_claim_region`, `ouranix_release_region`, `ouranix_list_regions`, `ouranix_undo`, `ouranix_redo`
+- **Collaboration, Design Choices & Undo (6)**: `ouranix_design_choice`, `ouranix_claim_region`, `ouranix_release_region`, `ouranix_list_regions`, `ouranix_undo`, `ouranix_redo`
 - **Mods & Display Entities (6)**: `ouranix_import_mod`, `ouranix_list_mods`, `ouranix_list_mod_blocks`, `ouranix_spawn_display_entities`, `ouranix_list_display_entities`, `ouranix_clear_display_entities`
 - **Exporters (4)**: `ouranix_export_litematic`, `ouranix_export_schem`, `ouranix_export_schematic`, `ouranix_export_world`
 
-*(In `progressive` profile, `ouranix_discover_tools` is dynamically exposed as the discovery helper alongside the 13 core tools.)*
+*(In `progressive` profile, `ouranix_discover_tools` is dynamically exposed as the discovery helper alongside the 14 core tools, including `ouranix_design_choice`.)*
 
 ---
 
@@ -42,9 +42,10 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 1. **Palette & Site First**:
    - Solve a coherent palette with `ouranix_replace_blocks(solve_palette_only=true, anchor=...)` (or TCP `palette_harmony`). Respect the returned 3-tier `L*` value hierarchy (`value_tiers` + `recommended_area_pct`: primary ~60%, structure ~30%, accent `<= 8%`).
    - Sculpt terrain (`ouranix_sculpt_terrain`) and query/anchor ground height via `part_id` (`@site.top_y`) or `ouranix_query_surface`.
-2. **Massing with Named Anchors**:
+2. **Massing & Default-ON Interactive Design Branches**:
    - Assign `part_id` to every major volume (`plinth`, `hall`, `roof`, `tower`) and pass `@<part_id>.top_y` / `@<part_id>.roof_y` for stacked parts so nothing floats or clips.
    - Use `hall_box` (with `porch_side`, `jetty`, `balcony_side`), `parametric_roof`, `east_asian_roof`, `parametric_vault`, `cga_facade`, `macro_massing`, `site_grounding`, `interior_structure` instead of bare `fill_box` cubes.
+   - **Default-ON Collaborative Choice (unless user asks for autonomous one-shot completion)**: At meaningful trade-off milestones (roof silhouette, massing setback, facade palette), call `ouranix_design_choice(action="draft", spec=..., axes=[...])` (lightweight receipt, server-rendered thumbnails, zero raw image bloat) -> `action="ask"` -> `action="await"`. If `fallback: true` (`ws_clients == 0`), present the numbered options + computed trade-offs in chat alongside `studio_url` and commit the user's pick via `action="answer"`. Number of decision rounds is decided by the user in conversation.
 3. **Weathering, Landscape & Connection Resolution**:
    - Weather exposed walls via `ouranix_replace_blocks(gradient_mode="baked_ao"|"macro_tripartite", only_exposed=true, exclude_gravity=true)`.
    - Add trees (`kind="tree"`, always `persistent=true`), `sculpt_stream` (TCP), `soften_edges` (TCP), and lighting.

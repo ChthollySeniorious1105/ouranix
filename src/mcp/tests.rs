@@ -13,7 +13,7 @@ fn test_mcp_protocol_negotiation_and_manifest_neutrality() {
 
     let tools = tools_manifest();
     let arr = tools.as_array().unwrap();
-    assert_eq!(arr.len(), 50, "Exact 50 MCP tools invariant must hold");
+    assert_eq!(arr.len(), 51, "Exact 51 MCP tools invariant must hold");
     let serialized = tools.to_string().to_lowercase();
     assert!(
         !serialized.contains("antigravity"),
@@ -395,7 +395,7 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
             });
 
-            // 1. Flagship Full profile still returns exact 50 tools & zero _weak_coach!
+            // 1. Flagship Full profile still returns exact 51 tools & zero _weak_coach!
             let full_list = handle_mcp_payload_with_profile(
                 st.clone(),
                 json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }),
@@ -404,7 +404,7 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
             )
             .await
             .unwrap();
-            assert_eq!(full_list["result"]["tools"].as_array().unwrap().len(), 50);
+            assert_eq!(full_list["result"]["tools"].as_array().unwrap().len(), 51);
 
             // 2. Weak profile returns 14 compact tools (<20.0 KB, with complete kind JSON Schema enum!)
             let weak_list = handle_mcp_payload_with_profile(
@@ -804,6 +804,127 @@ fn test_structured_mcp_error_codes_ring_buffer_and_recipe_recording() {
             let steps = wf.snapshot_recipe_steps();
             assert_eq!(steps.len(), 1);
             assert_eq!(steps[0].tool.as_deref(), Some("ouranix_fill_box"));
+
+            // 5. End-to-end `ouranix_design_choice` (draft -> ask -> answer -> duplicate conflict -> list)
+            let _ = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0", "id": 50, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_build_structure",
+                        "arguments": {
+                            "kind": "hall_box", "part_id": "hall",
+                            "cx": 0, "y": 64, "cz": 0, "w": 13, "h": 9, "d": 11,
+                            "wall": "bricks", "trim": "spruce_planks", "porch_side": "south"
+                        }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+
+            let r_draft = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0", "id": 51, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_design_choice",
+                        "arguments": {
+                            "action": "draft",
+                            "group": "mcp_roof_test",
+                            "count": 3,
+                            "axes": ["roof_profile"],
+                            "render_thumbs": false,
+                            "spec": {
+                                "kind": "parametric_roof",
+                                "cx": 0, "y": "@hall.roof_y", "cz": 0,
+                                "w": 15, "d": 13, "h": 6,
+                                "roof": "deepslate_tiles", "trim": "spruce_planks"
+                            }
+                        }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert!(r_draft["result"].get("isError").is_none(), "draft failed: {}", r_draft);
+            let draft_txt = r_draft["result"]["content"][0]["text"].as_str().unwrap();
+            assert!(!draft_txt.contains("data:image/"), "Default draft receipt must not inline base64 images");
+            let draft_json: Value = serde_json::from_str(draft_txt).unwrap();
+            assert_eq!(draft_json["count"], 3);
+
+            let r_ask = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0", "id": 52, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_design_choice",
+                        "arguments": {
+                            "action": "ask",
+                            "group": "mcp_roof_test",
+                            "prompt": "屋顶轮廓选哪一种？"
+                        }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            let ask_json: Value =
+                serde_json::from_str(r_ask["result"]["content"][0]["text"].as_str().unwrap())
+                    .unwrap();
+            assert_eq!(ask_json["fallback"], json!(true));
+            let dec_id = ask_json["decision_id"].as_str().unwrap().to_string();
+
+            let r_ans = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0", "id": 53, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_design_choice",
+                        "arguments": {
+                            "action": "answer",
+                            "decision_id": dec_id,
+                            "choice": 2,
+                            "by": "human_chat",
+                            "reason": "更喜欢直坡硬朗轮廓"
+                        }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            let ans_json: Value =
+                serde_json::from_str(r_ans["result"]["content"][0]["text"].as_str().unwrap())
+                    .unwrap();
+            assert_eq!(ans_json["status"], "answered");
+            assert_eq!(ans_json["chosen_index"], 2);
+            assert!(ans_json["audit_after"].get("verdict").is_some());
+
+            // Second answer MUST fail idempotently with DECISION_ALREADY_ANSWERED
+            let r_dup = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0", "id": 54, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_design_choice",
+                        "arguments": {
+                            "action": "answer",
+                            "decision_id": dec_id,
+                            "choice": 1,
+                            "by": "human_studio"
+                        }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert_eq!(r_dup["result"]["isError"], true);
+            assert_eq!(r_dup["result"]["error"]["code"], "DECISION_ALREADY_ANSWERED");
 
             let _ = std::fs::remove_dir_all(&tmp);
         });

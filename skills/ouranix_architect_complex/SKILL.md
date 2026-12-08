@@ -101,8 +101,8 @@ description: >-
    - 用 `macro_massing(phase="greybox", wings=[...])`（配合非正交 `yaw` 偏转）落全区 Hero + Secondary + Infill 体块，检查三阶高度梯度、街道围合度（高宽比 `H:W ≈ 1:1 ~ 2:1`）与对景焦点。
    - 调 `capture_camera(preset="multiscale", quality="vanilla")`：若广场太宽、楼距太散或天际线扁平，在灰模阶段立即收紧布局，**切勿等到精修后才发现摊大饼！**
 
-4. **Step 3 · 核心地标（Hero）与次级锚点（Secondary）精建 + 近拍验收**：
-   - 优先完成 1~2 栋 Hero 地标与跨河拱桥/门楼/拱廊：深进深柱廊、多层屋顶/穹顶/塔尖、可步行主大厅或门厅。
+4. **Step 3 · 核心地标（Hero）与次级锚点（Secondary）精建 + 默认分支拍板**：
+   - 优先完成 1~2 栋 Hero 地标与跨河拱桥/门楼/拱廊：深进深柱廊、多层屋顶/穹顶/塔尖、可步行主大厅或门厅。**除非用户明确要求「全自动一次性完成」，在地标屋顶、立面材质或天际线取舍点默认调用 `ouranix_design_choice`（引擎侧 `draft` → `ask` → `await`，Studio 离线时降级聊天选项 + `answer`），让人选定方向后再批量展开配楼，轮次由用户决定。**
    - 立刻拍 **2 张近景原版图**（主立面 + 桥面/入口）+ `audit_enclosure` / `audit_macro`，核验零光板墙、零漏风、零断杆。
 
 5. **Step 4 · L3 模块化肌理配楼（Infill）与街景叙事小品（Vignettes）**：

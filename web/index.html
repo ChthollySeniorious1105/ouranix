@@ -2222,6 +2222,31 @@
   <span class="fallback-pill-expand">▴ 展开</span>
 </button>
 
+<!-- Interactive Dual-End Design Decision Tray (auto-pops on WS decision_created or ?decision= deep link) -->
+<section class="decision-tray" id="decisionTray" role="dialog" aria-label="设计方案决策卡片" hidden>
+  <div class="decision-tray-head">
+    <div class="decision-tray-title-wrap">
+      <span class="decision-tray-badge"><svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg> 待你拍板</span>
+      <strong class="decision-tray-prompt" id="decisionTrayPrompt">请选择方案</strong>
+    </div>
+    <div class="decision-tray-head-actions">
+      <span class="decision-kbd-hint">1-4 预览 · Enter 采用</span>
+      <button class="mini-btn" data-click="focusActiveDecisionBounds" title="将 3D 视口对准本次决策区域">3D 聚焦</button>
+      <button class="mini-btn" data-click="minimizeDecisionTray" title="收起为右下角提醒徽章">收起</button>
+    </div>
+  </div>
+  <div class="decision-cards" id="decisionCards"></div>
+  <div class="decision-tray-foot">
+    <input class="decision-reason-input" id="decisionReasonInput" type="text" maxlength="200" placeholder="可选：写一句选它的理由（将同步回 Agent 指导后续精修）..." data-enter="adoptPreviewedDecision" />
+    <button class="mini-btn" data-click="cancelActiveDecision" title="跳过本轮决策">跳过</button>
+  </div>
+</section>
+<button class="decision-tray-pill" id="decisionTrayPill" data-click="restoreDecisionTray" hidden>
+  <span class="decision-pill-dot" aria-hidden="true"></span>
+  <svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg>
+  <span id="decisionTrayPillTxt">有待确认的设计分支</span>
+</button>
+
 <div class="toast" id="toast"></div>
 
 <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js","three/addons/controls/OrbitControls.js":"/vendor/OrbitControls.js"}}</script>

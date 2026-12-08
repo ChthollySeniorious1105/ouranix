@@ -1050,10 +1050,26 @@ pub(super) async fn api_variants_list(
 pub(super) async fn api_variants_save(
     State(st): State<Arc<AppState>>,
     Query(q): Query<WorldQuery>,
-    Json(req): Json<crate::variants::SaveVariantReq>,
+    Json(mut req): Json<crate::variants::SaveVariantReq>,
 ) -> Response {
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
+    // If no browser viewport thumbnail was supplied, render one server-side so cards are never blank!
+    if req.thumbnail.trim().is_empty() {
+        let snap_opt = {
+            let w = wf.world.read();
+            let b = req.bounds.or_else(|| w.occupied_bounds());
+            b.map(|bb| (w.clone_for_studio(false), bb))
+        };
+        if let Some((w_snap, bb)) = snap_opt
+            && let Ok(thumb) = tokio::task::spawn_blocking(move || {
+                crate::variants::render_variant_thumbnail_data_url(&w_snap, bb)
+            })
+            .await
+        {
+            req.thumbnail = thumb;
+        }
+    }
     let res = {
         let mut w = wf.world.write();
         match crate::variants::save_variant(&mut w, &req) {
@@ -1069,6 +1085,21 @@ pub(super) async fn api_variants_save(
             ));
             Json(json!({ "ok": true, "variant": summary, "variants": list })).into_response()
         }
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+pub(super) async fn api_variants_draft(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::variants::DraftVariantsReq>,
+) -> Response {
+    match crate::decisions::run_draft_variants(st, req, q.world.as_deref()).await {
+        Ok((payload, _)) => Json(payload).into_response(),
         Err(e) => (
             StatusCode::BAD_REQUEST,
             Json(json!({ "ok": false, "error": e })),
@@ -1205,22 +1236,27 @@ pub(super) async fn api_variants_commit(
 ) -> Response {
     let wid = req.world_id.as_deref().or(q.world.as_deref());
     let wf = st.workflows.get_or_create(wid, None);
-    let res = {
-        let mut w = wf.world.write();
-        match crate::variants::commit_variant(&mut w, &req) {
-            Ok((summary, dirty, pruned)) => Ok((
+    let wf_b = wf.clone();
+    let req_b = req.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let mut w = wf_b.world.write();
+        match crate::variants::commit_variant_with_audit(&mut w, &req_b) {
+            Ok((summary, dirty, pruned, audit_after)) => Ok((
                 summary,
                 dirty,
                 pruned,
+                audit_after,
                 w.info(),
                 w.display_entities.clone(),
                 crate::variants::list_variants(&w),
             )),
             Err(e) => Err(e),
         }
-    };
+    })
+    .await
+    .unwrap_or_else(|e| Err(format!("Commit worker error: {}", e)));
     match res {
-        Ok((summary, dirty, pruned, info, displays, list)) => {
+        Ok((summary, dirty, pruned, audit_after, info, displays, list)) => {
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(
                     &st,
@@ -1242,10 +1278,22 @@ pub(super) async fn api_variants_commit(
                 json!({ "type": "variants_updated", "world_id": wf.id, "variants": list })
                     .to_string(),
             ));
+            let _ = wf.tx_ws.send(WsEvent::Text(
+                json!({
+                    "type": "variant_committed",
+                    "world_id": wf.id,
+                    "id": summary.id,
+                    "name": summary.name,
+                    "by": "human",
+                    "audit_after": audit_after,
+                })
+                .to_string(),
+            ));
             Json(json!({
                 "ok": true,
                 "variant": summary,
                 "pruned": pruned,
+                "audit_after": audit_after,
                 "variants": list,
                 "info": info
             }))
@@ -1256,6 +1304,134 @@ pub(super) async fn api_variants_commit(
             Json(json!({ "ok": false, "error": e })),
         )
             .into_response(),
+    }
+}
+
+pub(super) async fn api_decisions_create(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(body): Json<Value>,
+) -> Response {
+    match crate::decisions::run_ask_decision(&st, &body, q.world.as_deref()) {
+        Ok((rec, resp)) => {
+            let mut full = resp;
+            if let Some(obj) = full.as_object_mut() {
+                obj.insert(
+                    "decision_full".into(),
+                    serde_json::to_value(rec).unwrap_or(Value::Null),
+                );
+            }
+            Json(full).into_response()
+        }
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+pub(super) async fn api_decisions_pending(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
+    let list = st.workflows.decisions.list_pending(q.world.as_deref());
+    Json(json!({
+        "ok": true,
+        "count": list.len(),
+        "decisions": list,
+    }))
+    .into_response()
+}
+
+pub(super) async fn api_decisions_get(
+    State(st): State<Arc<AppState>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Response {
+    match st.workflows.decisions.get(&id) {
+        Some(rec) => Json(json!({ "ok": true, "decision": rec })).into_response(),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "ok": false, "code": "DECISION_NOT_FOUND", "error": format!("Decision '{}' not found", id) })),
+        )
+            .into_response(),
+    }
+}
+
+pub(super) async fn api_decisions_answer(
+    State(st): State<Arc<AppState>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(body): Json<Value>,
+) -> Response {
+    let choice_index = body
+        .get("choice")
+        .or_else(|| body.get("index"))
+        .and_then(|v| v.as_u64())
+        .map(|n| n as usize);
+    let variant_id = body
+        .get("variant_id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let by = body
+        .get("by")
+        .and_then(|v| v.as_str())
+        .unwrap_or("human_studio")
+        .to_string();
+    let reason = body
+        .get("reason")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let prune_others = body
+        .get("prune_others")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+
+    match crate::decisions::run_answer_decision(
+        st,
+        &id,
+        choice_index,
+        variant_id.as_deref(),
+        &by,
+        reason,
+        prune_others,
+    )
+    .await
+    {
+        Ok((_rec, resp)) => Json(resp).into_response(),
+        Err(e) => {
+            let status = match e {
+                crate::decisions::DecisionError::NotFound(_) => StatusCode::NOT_FOUND,
+                crate::decisions::DecisionError::AlreadyAnswered { .. }
+                | crate::decisions::DecisionError::Cancelled(_) => StatusCode::CONFLICT,
+                crate::decisions::DecisionError::InvalidOption(_) => StatusCode::BAD_REQUEST,
+            };
+            (
+                status,
+                Json(json!({ "ok": false, "code": e.code(), "error": e.message() })),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub(super) async fn api_decisions_cancel(
+    State(st): State<Arc<AppState>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Response {
+    match crate::decisions::run_cancel_decision(&st, &id) {
+        Ok((_rec, resp)) => Json(resp).into_response(),
+        Err(e) => {
+            let status = match e {
+                crate::decisions::DecisionError::NotFound(_) => StatusCode::NOT_FOUND,
+                _ => StatusCode::CONFLICT,
+            };
+            (
+                status,
+                Json(json!({ "ok": false, "code": e.code(), "error": e.message() })),
+            )
+                .into_response()
+        }
     }
 }
 

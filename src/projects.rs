@@ -458,6 +458,8 @@ pub struct WorkflowManager {
     pub safe_mode: bool,
     /// Corrupted world metadata/snapshot files detected and skipped safely so the server never fails to boot.
     pub corrupted_worlds: RwLock<Vec<CorruptedWorldEntry>>,
+    /// Dual-end interactive design-choice decision registry (Studio UI <-> Agent MCP/Pure-TCP).
+    pub decisions: Arc<crate::decisions::DecisionRegistry>,
 }
 
 impl WorkflowManager {
@@ -668,6 +670,10 @@ impl WorkflowManager {
             let _ = write_file_atomic(&session_path, js.as_bytes(), false);
         }
 
+        let decisions_dir = projects_dir
+            .parent()
+            .unwrap_or(projects_dir.as_path())
+            .to_path_buf();
         Self {
             entries: RwLock::new(map),
             active_id: RwLock::new(first_id),
@@ -681,6 +687,7 @@ impl WorkflowManager {
             pending_recovery: RwLock::new(detected_recovery),
             safe_mode,
             corrupted_worlds: RwLock::new(corrupted_list),
+            decisions: Arc::new(crate::decisions::DecisionRegistry::new(decisions_dir)),
         }
     }
 
@@ -1753,6 +1760,19 @@ pub fn encode_world_ovz_with_mods(
     raw.extend_from_slice(&(parts_json.len() as u32).to_le_bytes());
     raw.extend_from_slice(&parts_json);
 
+    // Optional Design Variants tail (v1.5.7+: persisted A/B/C branches + thumbnails + audit snapshots; backward compatible!)
+    let variants_json = if world.variants.is_empty() && world.active_variant_id.is_none() {
+        Vec::new()
+    } else {
+        serde_json::to_vec(&serde_json::json!({
+            "active_variant_id": world.active_variant_id,
+            "variants": world.variants,
+        }))
+        .unwrap_or_default()
+    };
+    raw.extend_from_slice(&(variants_json.len() as u32).to_le_bytes());
+    raw.extend_from_slice(&variants_json);
+
     let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
     enc.write_all(&raw).map_err(|e| e.to_string())?;
     let comp = enc.finish().map_err(|e| e.to_string())?;
@@ -2059,6 +2079,26 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
                     if !p.part_id.trim().is_empty() {
                         world.parts.insert(p.part_id.clone(), p);
                     }
+                }
+            }
+            off = (off + parts_len).min(raw.len());
+        }
+        if off + 4 <= raw.len() {
+            let var_len = ru32(&raw, &mut off)? as usize;
+            if var_len > 0
+                && off + var_len <= raw.len()
+                && let Ok(val) =
+                    serde_json::from_slice::<serde_json::Value>(&raw[off..off + var_len])
+            {
+                world.active_variant_id = val
+                    .get("active_variant_id")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                if let Some(arr) = val.get("variants")
+                    && let Ok(list) =
+                        serde_json::from_value::<Vec<crate::variants::DesignVariant>>(arr.clone())
+                {
+                    world.variants = list;
                 }
             }
         }

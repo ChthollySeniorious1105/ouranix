@@ -319,6 +319,10 @@ class OuranixTCP:
             a["vines"] = vines
         return self.call("soften_edges", a, part_id=part_id, see=see)
 
+    def design_choice(self, action: str, **kw: Any) -> Dict[str, Any]:
+        """Engine-side design branch drafter & dual-end human decision protocol (`draft|ask|await|answer|cancel|list`)."""
+        return self.call("design_choice", {"action": action, **kw})
+
     # ── Low-Level Primitives, Weathering, Pipe & Verification ──
 
     def fill(self, x0: int, y0: int, z0: int, x1: int, y1: int, z1: int, block: str, *, part_id: Optional[str] = None, **kw: Any) -> Dict[str, Any]:

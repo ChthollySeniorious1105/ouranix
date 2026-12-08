@@ -4414,6 +4414,30 @@ function connectWs(worldId = null) {
           }
         }
         if (msg.activity) showToast(msg.activity);
+        if (Array.isArray(msg.pending_decisions) && msg.pending_decisions.length > 0) {
+          openDecisionTray(msg.pending_decisions[msg.pending_decisions.length - 1], false);
+        }
+      } else if (msg.type === 'decision_created' && msg.decision) {
+        if (!viewingWorldId || msg.world_id === viewingWorldId) {
+          openDecisionTray(msg.decision, true);
+          showToast(`收到新的设计决策：${msg.decision.prompt || '请选择方案'}`, 3200);
+        } else {
+          showToast(`工作流 ${msg.world_id} 有待确认的设计分支，可切换查看`, 3200);
+        }
+      } else if (msg.type === 'decision_answered' && msg.decision) {
+        if (activeDecisionState.decision && activeDecisionState.decision.id === msg.decision.id) {
+          closeDecisionTray();
+          const byLbl = msg.decision.chosen_by === 'human_chat' ? '聊天端' : 'Studio';
+          showToast(`决策已由 ${byLbl} 敲定方案 #${msg.decision.chosen_index || '?'}`, 2600);
+        }
+        refreshVariantsList();
+      } else if (msg.type === 'decision_cancelled') {
+        if (activeDecisionState.decision && activeDecisionState.decision.id === msg.decision_id) {
+          closeDecisionTray();
+          showToast('当前设计决策已取消', 2200);
+        }
+      } else if (msg.type === 'variant_committed') {
+        refreshVariantsList();
       } else if (msg.type === 'atlas_updated') {
         updateModBadgeUi(msg.mod_count || 0);
         reloadAtlasTexture(msg.version, msg.grid_cols, true);
@@ -5801,13 +5825,18 @@ function setVariantWipePct(pct) {
 
 function waitMs(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-window.startVariantSplitCompare = async () => {
+window.startVariantSplitCompare = async (explicitLeftId, explicitRightId) => {
+  if (explicitLeftId && explicitRightId) {
+    if (!activeVariants.some(v => v.id === explicitLeftId) || !activeVariants.some(v => v.id === explicitRightId)) {
+      await refreshVariantsList();
+    }
+  }
   if (activeVariants.length < 2) {
     showToast('请至少保存 2 个不同的设计方案分支后再开启分屏对比！', 2600);
     return;
   }
-  const leftId = document.getElementById('varCmpLeftSel')?.value;
-  const rightId = document.getElementById('varCmpRightSel')?.value;
+  const leftId = (typeof explicitLeftId === 'string' && explicitLeftId) ? explicitLeftId : document.getElementById('varCmpLeftSel')?.value;
+  const rightId = (typeof explicitRightId === 'string' && explicitRightId) ? explicitRightId : document.getElementById('varCmpRightSel')?.value;
   if (!leftId || !rightId || leftId === rightId) {
     showToast('请选择 2 个不同的方案作为左 A 与右 B！', 2400);
     return;
@@ -5851,7 +5880,13 @@ window.refreshVariantSplitCompare = async () => {
 window.adoptCompareSide = async (side) => {
   const id = side === 'left' ? variantCompareState.leftId : variantCompareState.rightId;
   window.stopVariantSplitCompare();
-  if (id) await window.commitDesignVariant(id);
+  if (!id) return;
+  if (activeDecisionState.decision && activeDecisionState.decision.status === 'pending' &&
+      (activeDecisionState.decision.options || []).some(o => o.variant_id === id)) {
+    await window.adoptDecisionOption(id);
+  } else {
+    await window.commitDesignVariant(id);
+  }
 };
 
 window.stopVariantSplitCompare = () => {
@@ -5859,6 +5894,250 @@ window.stopVariantSplitCompare = () => {
   document.getElementById('variantCompareOverlay')?.classList.remove('open');
   document.getElementById('variantCompareBar')?.classList.remove('open');
 };
+
+// ============================================================================
+// Dual-End Interactive Design Decision Tray (L1 ?decision= Deep Link + L2 Tray)
+// ============================================================================
+let activeDecisionState = {
+  decision: null,
+  previewedVariantId: null,
+  minimized: false,
+  submitting: false,
+};
+
+function focusBoundsInViewport(bounds) {
+  if (!Array.isArray(bounds) || bounds.length !== 6) return;
+  const cx = (bounds[0] + bounds[3]) * 0.5 + 0.5;
+  const cy = (bounds[1] + bounds[4]) * 0.5 + 0.5;
+  const cz = (bounds[2] + bounds[5]) * 0.5 + 0.5;
+  const dx = Math.max(1, bounds[3] - bounds[0] + 1);
+  const dy = Math.max(1, bounds[4] - bounds[1] + 1);
+  const dz = Math.max(1, bounds[5] - bounds[2] + 1);
+  const span = Math.max(dx, dy, dz, 8);
+  const dist = span * 1.48 + 6;
+  camera.position.set(cx + dist * 0.72, cy + dist * 0.52 + dy * 0.12, cz + dist * 0.72);
+  controls.target.set(cx, cy, cz);
+  controls.update();
+  sendCamPos(true);
+}
+
+function renderDecisionTray() {
+  const tray = document.getElementById('decisionTray');
+  const pill = document.getElementById('decisionTrayPill');
+  const promptEl = document.getElementById('decisionTrayPrompt');
+  const cardsEl = document.getElementById('decisionCards');
+  const pillTxt = document.getElementById('decisionTrayPillTxt');
+  const dec = activeDecisionState.decision;
+  if (!tray || !pill || !cardsEl) return;
+
+  if (!dec || dec.status !== 'pending') {
+    tray.hidden = true;
+    pill.hidden = true;
+    return;
+  }
+  if (promptEl) promptEl.textContent = dec.prompt || '请选择更偏好的建筑方案';
+  if (pillTxt) pillTxt.textContent = `待确认方案 (${(dec.options || []).length} 选 1)`;
+
+  if (activeDecisionState.minimized) {
+    tray.hidden = true;
+    pill.hidden = false;
+    return;
+  }
+  pill.hidden = true;
+  tray.hidden = false;
+
+  const opts = Array.isArray(dec.options) ? dec.options : [];
+  cardsEl.classList.toggle('grid-2', opts.length <= 2 || opts.length === 4);
+
+  cardsEl.innerHTML = opts.map((opt) => {
+    const isPrev = activeDecisionState.previewedVariantId === opt.variant_id;
+    const isRec = dec.recommended_variant_id && dec.recommended_variant_id === opt.variant_id;
+    const thumbSrc = safeImgSrc(opt.thumbnail);
+    const audit = opt.audit || null;
+    const blkCnt = audit ? Number(audit.blocking_count || 0) : 0;
+    const auditLbl = audit ? (blkCnt === 0 ? '门禁 0 缺陷' : `缺陷 ${blkCnt}`) : '待审计';
+    const axisLbl = opt.axis_value ? `${opt.axis || 'axis'}: ${opt.axis_value}` : (opt.axis || '方案');
+    const vidArg = escHtml(JSON.stringify([opt.variant_id]));
+    return `
+      <div class="decision-card${isPrev ? ' previewing' : ''}">
+        <div class="decision-thumb-wrap">
+          ${thumbSrc ? `<img src="${thumbSrc}" alt="" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--ink-3);">${uiIcon('variants')}</div>`}
+          <span class="decision-key-chip">${Number(opt.index || 1)}</span>
+          ${isRec ? '<span class="decision-rec-chip">审计推荐</span>' : ''}
+        </div>
+        <div class="decision-card-title" title="${escHtml(opt.label || '')}">${escHtml(opt.label || `方案 ${opt.index}`)}</div>
+        <div class="decision-card-meta">
+          <span class="decision-axis-pill">${escHtml(axisLbl)}</span>
+          <span class="decision-audit-pill${blkCnt > 0 ? ' warn' : ''}">${escHtml(auditLbl)}</span>
+        </div>
+        <div class="decision-card-note" title="${escHtml(opt.note || '')}">${escHtml(opt.note || '点击预览在 3D 视口中实时切换观察')}</div>
+        <div class="decision-card-btns">
+          <button class="mini-btn" data-click="previewDecisionOption" data-click-args="${vidArg}">预览</button>
+          <button class="mini-btn" data-click="compareDecisionOption" data-click-args="${vidArg}">分屏对比</button>
+          <button class="mini-btn adopt-btn" data-click="adoptDecisionOption" data-click-args="${vidArg}">采用</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function openDecisionTray(dec, autoFocus = false) {
+  if (!dec || dec.status !== 'pending') return;
+  const opts = Array.isArray(dec.options) ? dec.options : [];
+  activeDecisionState = {
+    decision: dec,
+    previewedVariantId: dec.recommended_variant_id || (opts[0] ? opts[0].variant_id : null),
+    minimized: false,
+    submitting: false,
+  };
+  const reasonEl = document.getElementById('decisionReasonInput');
+  if (reasonEl) reasonEl.value = '';
+  renderDecisionTray();
+  refreshVariantsList();
+  if (autoFocus && dec.bounds) focusBoundsInViewport(dec.bounds);
+}
+
+function closeDecisionTray() {
+  activeDecisionState = { decision: null, previewedVariantId: null, minimized: false, submitting: false };
+  renderDecisionTray();
+}
+
+window.focusActiveDecisionBounds = () => {
+  const b = activeDecisionState.decision?.bounds;
+  if (b) {
+    focusBoundsInViewport(b);
+    showToast('已将镜头对准当前设计分支区域', 1600);
+  }
+};
+
+window.minimizeDecisionTray = () => {
+  activeDecisionState.minimized = true;
+  renderDecisionTray();
+};
+
+window.restoreDecisionTray = () => {
+  activeDecisionState.minimized = false;
+  renderDecisionTray();
+};
+
+window.previewDecisionOption = async (variantId) => {
+  if (!variantId) return;
+  activeDecisionState.previewedVariantId = variantId;
+  renderDecisionTray();
+  await window.applyDesignVariant(variantId, false);
+};
+
+window.compareDecisionOption = async (variantId) => {
+  const dec = activeDecisionState.decision;
+  if (!dec || !Array.isArray(dec.options) || dec.options.length < 2) return;
+  let leftId = activeDecisionState.previewedVariantId;
+  if (!leftId || leftId === variantId) {
+    const other = dec.options.find(o => o.variant_id !== variantId);
+    leftId = other ? other.variant_id : null;
+  }
+  if (!leftId || leftId === variantId) return;
+  activeDecisionState.minimized = true;
+  renderDecisionTray();
+  await window.startVariantSplitCompare(leftId, variantId);
+};
+
+window.adoptDecisionOption = async (variantId) => {
+  const dec = activeDecisionState.decision;
+  if (!dec || !variantId || activeDecisionState.submitting) return;
+  activeDecisionState.submitting = true;
+  const reason = (document.getElementById('decisionReasonInput')?.value || '').trim();
+  try {
+    const res = await fetch(`/api/decisions/${encodeURIComponent(dec.id)}/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        variant_id: variantId,
+        by: 'human_studio',
+        reason: reason || undefined,
+        prune_others: true,
+      }),
+    });
+    const data = await parseJsonSafe(res);
+    if (res.ok && data.ok) {
+      if (variantCompareState.active) window.stopVariantSplitCompare();
+      closeDecisionTray();
+      const verdict = data.audit_after?.verdict || '';
+      showToast(`已采用方案 #${data.chosen_index || '?'} 并同步至 Agent${verdict ? `（合并后审计: ${verdict}）` : ''}`, 3000);
+      refreshVariantsList();
+    } else if (res.status === 409) {
+      closeDecisionTray();
+      showToast(data.error || '该决策已在另一端回答', 2800);
+    } else {
+      showToast(data.error || '提交选择失败', 2800);
+    }
+  } catch (err) {
+    showToast(await diagnoseFetchError(err, '提交设计选择失败'), 3000);
+  } finally {
+    activeDecisionState.submitting = false;
+  }
+};
+
+window.adoptPreviewedDecision = async () => {
+  if (activeDecisionState.previewedVariantId) {
+    await window.adoptDecisionOption(activeDecisionState.previewedVariantId);
+  }
+};
+
+window.cancelActiveDecision = async () => {
+  const dec = activeDecisionState.decision;
+  if (!dec) return;
+  try {
+    await fetch(`/api/decisions/${encodeURIComponent(dec.id)}/cancel`, { method: 'POST' });
+  } catch (_) {}
+  closeDecisionTray();
+};
+
+// Keyboard 1-4 preview + Enter adopt while Decision Tray is open
+window.addEventListener('keydown', (e) => {
+  const dec = activeDecisionState.decision;
+  if (!dec || dec.status !== 'pending' || activeDecisionState.minimized) return;
+  const tag = (document.activeElement?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key >= '1' && e.key <= '4') {
+    const idx = Number(e.key);
+    const opt = (dec.options || []).find(o => Number(o.index) === idx);
+    if (opt) {
+      e.preventDefault();
+      window.previewDecisionOption(opt.variant_id);
+    }
+  } else if (e.key === 'Enter' && activeDecisionState.previewedVariantId) {
+    e.preventDefault();
+    window.adoptDecisionOption(activeDecisionState.previewedVariantId);
+  } else if (e.key === 'Escape') {
+    window.minimizeDecisionTray();
+  }
+});
+
+async function initDecisionDeepLink() {
+  try {
+    const qs = new URLSearchParams(window.location.search);
+    const decId = (qs.get('decision') || '').trim();
+    if (!decId) return;
+    const res = await fetch(`/api/decisions/${encodeURIComponent(decId)}`, { cache: 'no-store' });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.ok || !data.decision) {
+      showToast(`未找到决策 ${decId}（可能已过期或重启）`, 3200);
+      return;
+    }
+    const dec = data.decision;
+    if (dec.world_id && dec.world_id !== viewingWorldId && typeof window.selectWorkflow === 'function') {
+      await window.selectWorkflow(dec.world_id);
+    }
+    if (dec.status === 'pending') {
+      openDecisionTray(dec, true);
+      showToast(`已定位到待决策分支：${dec.prompt}`, 2800);
+    } else {
+      if (dec.bounds) focusBoundsInViewport(dec.bounds);
+      showToast(`该决策已结束（状态: ${dec.status}，采用方案 #${dec.chosen_index || '-'}）`, 3000);
+    }
+  } catch (_) {}
+}
 
 // ============================================================================
 // v1.1.2 Stochastic Prompt Chunk Perturbation Slider Controller (Zero Word Pool)
@@ -6327,12 +6606,15 @@ window.OuranixUI?.registerActions({
   activateResourcePack: window.activateResourcePack,
   addStudioKeyframe: window.addStudioKeyframe,
   adoptCompareSide: window.adoptCompareSide,
+  adoptDecisionOption: window.adoptDecisionOption,
+  adoptPreviewedDecision: window.adoptPreviewedDecision,
   applyClipUniforms: window.applyClipUniforms,
   applyDeTagPreset: window.applyDeTagPreset,
   applyDesignVariant: window.applyDesignVariant,
   applyHeightmapImport: window.applyHeightmapImport,
   applyPlanSketch: window.applyPlanSketch,
   applySelectedDeUpdate: window.applySelectedDeUpdate,
+  cancelActiveDecision: window.cancelActiveDecision,
   clearAllPins: window.clearAllPins,
   clearAuditMarkers: window.clearAuditMarkers,
   clearBrushMask: window.clearBrushMask,
@@ -6348,6 +6630,7 @@ window.OuranixUI?.registerActions({
   closePlanModal: window.closePlanModal,
   closeStudioModal: window.closeStudioModal,
   commitDesignVariant: window.commitDesignVariant,
+  compareDecisionOption: window.compareDecisionOption,
   copyClientConfig: window.copyClientConfig,
   copyDeMcfOut: window.copyDeMcfOut,
   copyLibAssetId: window.copyLibAssetId,
@@ -6381,6 +6664,7 @@ window.OuranixUI?.registerActions({
   fillImportFromPin: window.fillImportFromPin,
   fillInteriorBoundsFromSelection: window.fillInteriorBoundsFromSelection,
   fillInteriorBoundsFromWorld: window.fillInteriorBoundsFromWorld,
+  focusActiveDecisionBounds: window.focusActiveDecisionBounds,
   focusAuditMarker: window.focusAuditMarker,
   generateCreativeMcFunction: window.generateCreativeMcFunction,
   importDisplayOrnamentJson: window.importDisplayOrnamentJson,
@@ -6390,6 +6674,7 @@ window.OuranixUI?.registerActions({
   loadModFromLocalPath: window.loadModFromLocalPath,
   loadSolvedGradientToBrush: window.loadSolvedGradientToBrush,
   lockDebugStateToBrush: window.lockDebugStateToBrush,
+  minimizeDecisionTray: window.minimizeDecisionTray,
   mirrorSelectedDe: window.mirrorSelectedDe,
   nudgeDePos: window.nudgeDePos,
   onClipSliderInput: window.onClipSliderInput,
@@ -6409,6 +6694,7 @@ window.OuranixUI?.registerActions({
   planClearCanvas: window.planClearCanvas,
   planFillDemo: window.planFillDemo,
   planUndoStroke: window.planUndoStroke,
+  previewDecisionOption: window.previewDecisionOption,
   previewPerturbPrompt: window.previewPerturbPrompt,
   previewStudioKeyframe: window.previewStudioKeyframe,
   refreshImportGhost: window.refreshImportGhost,
@@ -6420,6 +6706,7 @@ window.OuranixUI?.registerActions({
   renderBomTable: window.renderBomTable,
   resetClipPlane: window.resetClipPlane,
   resetSymOrigin: window.resetSymOrigin,
+  restoreDecisionTray: window.restoreDecisionTray,
   runArchBuild: window.runArchBuild,
   runAuditCheck: window.runAuditCheck,
   runCraftAutoFix: window.runCraftAutoFix,
@@ -6506,4 +6793,5 @@ window.OuranixUI?.registerActions({
 loadPerturbConfig();
 loadUserConfig();
 checkClientJarFallback(true);
+initDecisionDeepLink();
 animate();

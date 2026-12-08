@@ -78,7 +78,7 @@ description: >-
 1. **Step 0 · 需求与勘测**：建独立 `world_id` 与目标 `mc_version`；改图先跑 `survey_map` + `get_annotations`；复刻先跑 `analyze_ref` / `analyze_multiview`。
 2. **Step 1 · 骨架、色板与动线规划**：定非规整地形高差、主次体块、可生存获取色板与核心镜头。
 3. **Step 2 · 地形雕琢 + 第一眼验收**：`sculpt_terrain` + `erode_terrain` + `query_surface` → `capture_camera` 验地形落差。
-4. **Step 3 · 渐进分段施工（边建边看）**：基建接地 → 主体与参数化屋顶/拱顶/斜翼 → 室内楼板/柱网/楼梯/软装 → 植被与 `replace_blocks` 风化 → 告示牌/旗帜/容器与群系。
+4. **Step 3 · 渐进分段施工与默认人机协同分支（边建边看）**：基建接地 → 主体与参数化屋顶/拱顶/斜翼 → 室内楼板/柱网/楼梯/软装 → 植被与 `replace_blocks` 风化 → 告示牌/旗帜/容器与群系。**除非用户明确要求「全自动一次性完成/不用问我」，在屋顶轮廓、体量进退、主墙配色等关键取舍点默认调用 `ouranix_design_choice`（`draft` → `ask` → `await`，离线时按 `fallback: true` 在聊天问人后调 `answer`）让人在 3D Studio 里对比选定后再精修；决策轮次由用户在对话中自由决定。**
 5. **Step 4 · 原版 + 光影双视觉与生存动线终审**：`quality="vanilla"` 验真色 + `audit_interior`（`0.6×1.8` 全房可达）+ `audit_floating` + `audit_micro` + `interior_rooms` / `underside` 纠偏。
 6. **Step 5 · 解算、拍片与生存友好交付**：
    - `ouranix_resolve_world` → `ouranix_save_world` → 按需导出 `.zip` 存档 / Litematica v7 `.litematic` / `.schem` / **生存材料总账 BOM（潜影盒）** / **乐高式逐层建造说明书 `.html`** / 3D 展厅 `.html` / 透明底立绘（`transparent=true`）/ 自动生长数据包 `.zip`；

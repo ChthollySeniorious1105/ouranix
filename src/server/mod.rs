@@ -276,10 +276,16 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/color/paint_region", post(api_color_paint_region))
         .route("/api/variants/list", get(api_variants_list))
         .route("/api/variants/save", post(api_variants_save))
+        .route("/api/variants/draft", post(api_variants_draft))
         .route("/api/variants/apply", post(api_variants_apply))
         .route("/api/variants/rename", post(api_variants_rename))
         .route("/api/variants/delete", post(api_variants_delete))
         .route("/api/variants/commit", post(api_variants_commit))
+        .route("/api/decisions/create", post(api_decisions_create))
+        .route("/api/decisions/pending", get(api_decisions_pending))
+        .route("/api/decisions/{id}", get(api_decisions_get))
+        .route("/api/decisions/{id}/answer", post(api_decisions_answer))
+        .route("/api/decisions/{id}/cancel", post(api_decisions_cancel))
         .route("/api/mc_version", post(api_set_mc_version))
         .route(
             "/api/workflows",

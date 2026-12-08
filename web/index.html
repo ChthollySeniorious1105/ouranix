@@ -460,7 +460,7 @@
   </div>
 </nav>
 
-<aside class="drawer" id="wfDrawer">
+<aside class="drawer" id="wfDrawer" inert>
   <div class="drawer-head">
     <div class="drawer-title-row">
       <span class="drawer-title">并行施工工作流</span>
@@ -499,7 +499,7 @@
   </div>
 </aside>
 
-<aside class="minimap-card" id="minimapCard">
+<aside class="minimap-card" id="minimapCard" inert>
   <div class="minimap-head">
     <span>卫星地图</span>
     <button class="mini-btn icon-btn" data-click="refreshMinimap" aria-label="刷新卫星地图" title="刷新卫星地图"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg></button>
@@ -868,16 +868,16 @@
 </div>
 
 <!-- Pro Cinematic GPU Render Studio Modal -->
-<div class="studio-backdrop" id="studioBackdrop" data-click="closeStudioModal" data-self="1">
+<dialog class="studio-backdrop" id="studioBackdrop" aria-labelledby="studioDialogTitle" data-click="closeStudioModal" data-self="1">
   <div class="studio-modal">
     <div class="studio-head">
-      <div class="studio-title">
+      <div class="studio-title" id="studioDialogTitle">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> GPU 渲染工坊</span>
 
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <span class="studio-caps" id="studioCapsBadge">检测 GPU & 编码器...</span>
-        <button class="mini-btn icon-btn" data-click="closeStudioModal" aria-label="关闭渲染工坊" title="关闭渲染工坊"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
+        <button class="mini-btn icon-btn" data-click="closeStudioModal" aria-label="关闭渲染工坊" title="关闭渲染工坊" data-dismiss-dialog><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
       </div>
     </div>
 
@@ -1070,7 +1070,7 @@
       <button class="btn cinema" id="btnStartStudio" data-click="startStudioRender"><svg class="ui-ico" aria-hidden="true"><use href="#ico-play"/></svg> 开始 GPU 光影渲染</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <!-- Floating Axiom-Lite 3D Voxel Sculpt Brush & Selection Transform Dock -->
 <div class="brush-dock" id="brushDock">
@@ -1791,17 +1791,17 @@
 </div>
 
 <!-- Survival Material List (BOM & Shulker Box Calculator) Modal -->
-<div class="studio-backdrop" id="bomBackdrop" data-click="closeBomModal" data-self="1">
+<dialog class="studio-backdrop" id="bomBackdrop" aria-labelledby="bomDialogTitle" data-click="closeBomModal" data-self="1">
   <div class="studio-modal" style="border-color:rgba(52,211,153,0.36);">
     <div class="studio-head">
-      <div class="studio-title" style="color:#a7f3d0;">
+      <div class="studio-title" id="bomDialogTitle" style="color:#a7f3d0;">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 生存材料总账 (BOM & 潜影盒计算)</span>
 
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         <button class="mini-btn" data-click="downloadBom" data-click-args="[&quot;md&quot;]">⬇ 导出 Markdown (.md)</button>
         <button class="mini-btn" data-click="downloadBom" data-click-args="[&quot;csv&quot;]">⬇ 导出 Excel (.csv)</button>
-        <button class="mini-btn icon-btn" data-click="closeBomModal" aria-label="关闭材料总账" title="关闭材料总账"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
+        <button class="mini-btn icon-btn" data-click="closeBomModal" aria-label="关闭材料总账" title="关闭材料总账" data-dismiss-dialog><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
       </div>
     </div>
     <div class="bom-stats" id="bomStatsGrid">
@@ -1820,17 +1820,17 @@
       </table>
     </div>
   </div>
-</div>
+</dialog>
 
 <!-- One-Click In-Game Auto-Build Animation Datapack Modal -->
-<div class="studio-backdrop" id="dpBackdrop" data-click="closeDatapackModal" data-self="1">
+<dialog class="studio-backdrop" id="dpBackdrop" aria-labelledby="dpDialogTitle" data-click="closeDatapackModal" data-self="1">
   <div class="studio-modal" style="width:min(580px,94vw);border-color:rgba(168,85,247,0.42);">
     <div class="studio-head">
-      <div class="studio-title" style="color:#e9d5ff;">
+      <div class="studio-title" id="dpDialogTitle" style="color:#e9d5ff;">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 游戏内自动生长动画数据包 (.zip)</span>
 
       </div>
-      <button class="mini-btn icon-btn" data-click="closeDatapackModal" aria-label="关闭数据包导出" title="关闭数据包导出"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="closeDatapackModal" aria-label="关闭数据包导出" title="关闭数据包导出" data-dismiss-dialog><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
     <div style="font-size:12px;color:var(--ink-2);line-height:1.55;">
       一键生成纯原版 Minecraft 数据包，丢入 <code style="color:#c4b5fd;">saves/&lt;存档&gt;/datapacks/</code> 后运行 <code style="color:#fde68a;">/function ouranix:build_start</code>，即可在游戏内配光影 + ReplayMod 实拍建筑逐帧生长！
@@ -1875,7 +1875,7 @@
       <button class="btn primary" id="btnExportDp" data-click="runExportDatapack"><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 生成并下载数据包 (.zip)</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <!-- Active Task Wizard Compact Progress Pill & Part Isolation Banner -->
 <button class="tw-progress-pill" id="taskWizardProgressPill" data-click="openTaskWizardModal" title="点击打开任务模式向导与阶段清单" hidden>
@@ -1914,14 +1914,14 @@
 </aside>
 
 <!-- Visual Task-Mode Wizard Modal (4 Out-of-the-Box Templates) -->
-<div class="studio-backdrop" id="taskWizardBackdrop" data-click="closeTaskWizardModal" data-self="1">
+<dialog class="studio-backdrop" id="taskWizardBackdrop" aria-labelledby="taskWizardDialogTitle" data-click="closeTaskWizardModal" data-self="1">
   <div class="studio-modal" style="width:min(760px,95vw);border-color:rgba(56,189,248,0.42);">
     <div class="studio-head">
-      <div class="studio-title" style="color:#bae6fd;">
+      <div class="studio-title" id="taskWizardDialogTitle" style="color:#bae6fd;">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 任务向导</span>
 
       </div>
-      <button class="mini-btn icon-btn" data-click="closeTaskWizardModal" aria-label="关闭任务向导" title="关闭任务向导"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="closeTaskWizardModal" aria-label="关闭任务向导" title="关闭任务向导" data-dismiss-dialog><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
     <div style="font-size:12px;color:var(--ink-2);line-height:1.55;">
       选择创作目标，查看步骤、工具和起始提示词。
@@ -1933,17 +1933,17 @@
       <button class="btn primary" style="margin-left:auto;" data-click="closeTaskWizardModal">开始创作</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <!-- Optional EULA-Gated Resource Onboarding & Client JAR Modal -->
-<div class="studio-backdrop" id="clientJarBackdrop">
+<dialog class="studio-backdrop" id="clientJarBackdrop" aria-labelledby="clientJarDialogTitle">
   <div class="studio-modal" style="width:min(640px,95vw);border-color:rgba(245,158,11,0.48);">
     <div class="studio-head">
-      <div class="studio-title" style="color:#fde68a;">
+      <div class="studio-title" id="clientJarDialogTitle" style="color:#fde68a;">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg> Minecraft 游戏资源初始化引导</span>
 
       </div>
-      <button class="mini-btn icon-btn" id="btnCloseClientJarModal" title="关闭后保留底部提示，以后不再自动弹出" aria-label="关闭资源初始化引导"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
+      <button class="mini-btn icon-btn" id="btnCloseClientJarModal" title="关闭后保留底部提示，以后不再自动弹出" aria-label="关闭资源初始化引导" data-dismiss-dialog><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
 
     <div class="onboard-stepper" id="onboardStepper" aria-label="资源初始化步骤">
@@ -2059,17 +2059,17 @@
     <div id="clientJarStatusBox" style="display:none;padding:9px 11px;border-radius:9px;font-size:11.5px;line-height:1.5;"></div>
     <input type="file" id="clientJarFileInput" accept=".jar" style="display:none;" />
   </div>
-</div>
+</dialog>
 
 <!-- 2D Plan Sketch Canvas & Real Heightmap PNG -> 3D Terrain Workshop Modal -->
-<div class="studio-backdrop" id="planBackdrop" data-click="closePlanModal" data-self="1">
+<dialog class="studio-backdrop" id="planBackdrop" aria-labelledby="planDialogTitle" data-click="closePlanModal" data-self="1">
   <div class="studio-modal" style="width:min(760px,95vw);border-color:rgba(56,189,248,0.38);">
     <div class="studio-head">
-      <div class="studio-title" style="color:#bae6fd;">
+      <div class="studio-title" id="planDialogTitle" style="color:#bae6fd;">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-plan"/></svg> 2D 平面规划画板 & 地理高度图地形工坊</span>
 
       </div>
-      <button class="mini-btn icon-btn" data-click="closePlanModal" aria-label="关闭平面规划" title="关闭平面规划"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="closePlanModal" aria-label="关闭平面规划" title="关闭平面规划" data-dismiss-dialog><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
 
     <div class="studio-tabs" style="grid-template-columns:1fr 1fr;">
@@ -2176,14 +2176,14 @@
       </div>
     </div>
   </div>
-</div>
+</dialog>
 
 <!-- Pre-Export Diff & Safety Confirmation Modal + Instant Showcase Card / Cutaway Preview -->
-<div class="studio-backdrop" id="exportConfirmBackdrop" data-click="closeExportConfirmModal" data-self="1">
-  <div class="studio-modal" style="width:min(540px,94vw);" role="dialog" aria-modal="true" aria-labelledby="exportConfirmTitle">
+<dialog class="studio-backdrop" id="exportConfirmBackdrop" aria-labelledby="exportConfirmTitle" data-click="closeExportConfirmModal" data-self="1">
+  <div class="studio-modal" style="width:min(540px,94vw);">
     <div class="studio-head">
       <h3 id="exportConfirmTitle"><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg> 导出前预览与安全校验</h3>
-      <button class="mini-btn icon-btn" data-click="closeExportConfirmModal" aria-label="关闭导出预览" title="关闭导出预览"><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
+      <button class="mini-btn icon-btn" data-click="closeExportConfirmModal" aria-label="关闭导出预览" title="关闭导出预览" data-dismiss-dialog><svg class="ui-ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
     <div style="padding:14px 16px;display:flex;flex-direction:column;gap:11px;">
       <div class="export-preview-grid" id="exportConfirmStats"></div>
@@ -2203,11 +2203,14 @@
       </div>
     </div>
   </div>
-</div>
+</dialog>
 
 <div class="empty-hint" id="emptyHint">
-  <h2>视口已就绪</h2>
-  <p>在已连接的 AI 客户端中下达建造指令，或打开任务向导开始创作。</p>
+  <div class="empty-message">
+    <svg class="ui-ico" aria-hidden="true"><use href="#ico-vanilla"/></svg>
+    <h2>视口已就绪</h2>
+    <p>在已连接的 AI 客户端中下达建造指令，或打开任务向导开始创作。</p>
+  </div>
 </div>
 
 <!-- Persistent (Collapsible) Bottom Viewport Warning Bar when atlas_mode === "procedural_fallback" -->

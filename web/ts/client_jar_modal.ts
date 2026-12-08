@@ -331,14 +331,14 @@ export function initClientJarModal({
       }
     }
     if (!isFallback) {
-      document.getElementById('clientJarBackdrop')?.classList.remove('open');
+      document.querySelector<HTMLDialogElement>('#clientJarBackdrop')?.close();
       return;
     }
     if (allowAutoPopup && !isOnboardingDismissed()) {
       setClientJarStatus('', 'info');
       setManualBoxVisible(false);
       setOnboardingStep(1);
-      document.getElementById('clientJarBackdrop')?.classList.add('open');
+      document.querySelector<HTMLDialogElement>('#clientJarBackdrop')?.showModal();
     }
   }
 
@@ -496,7 +496,7 @@ export function initClientJarModal({
       await checkClientJarFallback(false);
       showToast(`已自动获取 Minecraft ${resolvedVer} 原版贴图并热加载完成！`, 4400);
       setTimeout(() => {
-        document.getElementById('clientJarBackdrop')?.classList.remove('open');
+        document.querySelector<HTMLDialogElement>('#clientJarBackdrop')?.close();
       }, 650);
     } catch (e) {
       clearTimeout(t1);
@@ -561,7 +561,7 @@ export function initClientJarModal({
       setManualBoxVisible(!fallbackActive);
     }
     await checkClientJarFallback(false);
-    document.getElementById('clientJarBackdrop')?.classList.add('open');
+    document.querySelector<HTMLDialogElement>('#clientJarBackdrop')?.showModal();
   }
 
   function closeClientJarModal(rememberDismiss = false) {
@@ -569,7 +569,7 @@ export function initClientJarModal({
       showToast('正在下载并提取官方客户端资源，请等待当前任务完成...', 2600);
       return;
     }
-    document.getElementById('clientJarBackdrop')?.classList.remove('open');
+    document.querySelector<HTMLDialogElement>('#clientJarBackdrop')?.close();
     if (rememberDismiss) {
       markOnboardingDismissed();
     }

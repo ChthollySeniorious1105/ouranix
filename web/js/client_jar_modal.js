@@ -289,14 +289,14 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
             }
         }
         if (!isFallback) {
-            document.getElementById('clientJarBackdrop')?.classList.remove('open');
+            document.querySelector('#clientJarBackdrop')?.close();
             return;
         }
         if (allowAutoPopup && !isOnboardingDismissed()) {
             setClientJarStatus('', 'info');
             setManualBoxVisible(false);
             setOnboardingStep(1);
-            document.getElementById('clientJarBackdrop')?.classList.add('open');
+            document.querySelector('#clientJarBackdrop')?.showModal();
         }
     }
     async function checkClientJarFallback(allowAutoPopup = false) {
@@ -455,7 +455,7 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
             await checkClientJarFallback(false);
             showToast(`已自动获取 Minecraft ${resolvedVer} 原版贴图并热加载完成！`, 4400);
             setTimeout(() => {
-                document.getElementById('clientJarBackdrop')?.classList.remove('open');
+                document.querySelector('#clientJarBackdrop')?.close();
             }, 650);
         }
         catch (e) {
@@ -522,14 +522,14 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
             setManualBoxVisible(!fallbackActive);
         }
         await checkClientJarFallback(false);
-        document.getElementById('clientJarBackdrop')?.classList.add('open');
+        document.querySelector('#clientJarBackdrop')?.showModal();
     }
     function closeClientJarModal(rememberDismiss = false) {
         if (autoDownloadBusy) {
             showToast('正在下载并提取官方客户端资源，请等待当前任务完成...', 2600);
             return;
         }
-        document.getElementById('clientJarBackdrop')?.classList.remove('open');
+        document.querySelector('#clientJarBackdrop')?.close();
         if (rememberDismiss) {
             markOnboardingDismissed();
         }

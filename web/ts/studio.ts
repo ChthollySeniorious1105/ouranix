@@ -1641,8 +1641,15 @@ function updateGpuBadge(gpu: Studio.GpuInfo) {
 }
 
 let toastTimer: number | undefined;
+function toastHost() {
+  return document.activeElement?.closest('dialog[open]') ?? document.body;
+}
+
 function showToast(msg: string, ms = 2400) {
   const el = requiredElement('toast', 'div');
+  const host = toastHost();
+  // A live region outside a native modal is inert while the modal has focus.
+  if (el.parentElement !== host) host.append(el);
   el.innerText = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
@@ -1908,7 +1915,7 @@ function setStudioMode(mode: string) {
 }
 
 async function openStudioModal() {
-  requiredElement('studioBackdrop', 'div').classList.add('open');
+  requiredElement('studioBackdrop', 'dialog').showModal();
   updateStudioHistoryHint();
   updateStudioDurLbl();
   updateStudioElevLbl();
@@ -1929,7 +1936,7 @@ async function openStudioModal() {
 }
 
 function closeStudioModal() {
-  requiredElement('studioBackdrop', 'div').classList.remove('open');
+  requiredElement('studioBackdrop', 'dialog').close();
 }
 
 async function startStudioRender() {
@@ -2027,7 +2034,7 @@ async function startStudioRender() {
           dl.href = job.download_url;
           dl.download = job.filename;
           prevBox.classList.add('show');
-          setTimeout(() => prevBox.scrollIntoView({ behavior: 'smooth', block: 'end' }), 80);
+          prevBox.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'end' });
           showToast(`渲染完成: ${job.filename} (${job.size_mb} MB · ${job.elapsed_sec}s)`, 4500);
         } else if (job.status === 'error') {
           clearInterval(studioPollTimer);
@@ -2819,7 +2826,9 @@ window.addEventListener('drop', (e) => {
 function toggleMinimap(force?: boolean) {
   minimapOpen = typeof force === 'boolean' ? force : !minimapOpen;
   if (minimapOpen) closeAllStudioPanels('minimap');
-  requiredElement('minimapCard', 'aside').classList.toggle('open', minimapOpen);
+  const card = requiredElement('minimapCard', 'aside');
+  card.inert = !minimapOpen;
+  card.classList.toggle('open', minimapOpen);
   requiredElement('btnMap', 'button').classList.toggle('active', minimapOpen);
   if (minimapOpen) refreshMinimap();
 }
@@ -2924,7 +2933,9 @@ function renderWorkflowList() {
 }
 
 function setDrawerOpen(open: boolean) {
-  requiredElement('wfDrawer', 'aside').classList.toggle('open', open);
+  const drawer = requiredElement('wfDrawer', 'aside');
+  drawer.inert = !open;
+  drawer.classList.toggle('open', open);
   const button = requiredElement('brandBtn', 'button');
   button.classList.toggle('open', open);
   button.setAttribute('aria-expanded', String(open));
@@ -3063,7 +3074,7 @@ let skipExportConfirmSession = false;
 
 function closeExportConfirmModal() {
   pendingExportAction = null;
-  optionalElement('exportConfirmBackdrop', 'div')?.classList.remove('open');
+  optionalElement('exportConfirmBackdrop', 'dialog')?.close();
 }
 
 async function confirmPendingExport() {
@@ -3071,7 +3082,7 @@ async function confirmPendingExport() {
   if (skipChk && skipChk.checked) skipExportConfirmSession = true;
   const fn = pendingExportAction;
   pendingExportAction = null;
-  optionalElement('exportConfirmBackdrop', 'div')?.classList.remove('open');
+  optionalElement('exportConfirmBackdrop', 'dialog')?.close();
   if (typeof fn === 'function') await fn();
 }
 
@@ -3081,7 +3092,7 @@ async function requestExportWithPreview(format: string, label: string, boundsOve
     await execFn();
     return;
   }
-  const bd = optionalElement('exportConfirmBackdrop', 'div');
+  const bd = optionalElement('exportConfirmBackdrop', 'dialog');
   if (!bd) {
     await execFn();
     return;
@@ -3107,7 +3118,7 @@ async function requestExportWithPreview(format: string, label: string, boundsOve
   }
   if (partsEl) partsEl.style.display = 'none';
   pendingExportAction = execFn;
-  bd.classList.add('open');
+  bd.showModal();
   try {
     const payload = { world_id: viewingWorldId, format, bounds: boundsOverride ?? undefined };
     const res = await fetch('/api/export/preview', {
@@ -3145,7 +3156,7 @@ async function requestExportWithPreview(format: string, label: string, boundsOve
 }
 
 function showExportedImagePreview(title: string, metaHtml: string, previewUrl: string, downloadUrl: string, filename: string) {
-  const bd = optionalElement('exportConfirmBackdrop', 'div');
+  const bd = optionalElement('exportConfirmBackdrop', 'dialog');
   const titleEl = optionalElement('exportConfirmTitle', 'h3');
   const statsEl = optionalElement('exportConfirmStats', 'div');
   const safeEl = optionalElement('exportConfirmSafety', 'div');
@@ -3175,7 +3186,7 @@ function showExportedImagePreview(title: string, metaHtml: string, previewUrl: s
     goBtn.style.display = 'inline-flex';
     goBtn.innerHTML = uiIcon('download') + ' 再次下载 PNG';
   }
-  bd.classList.add('open');
+  bd.showModal();
 }
 
 async function exportShowcaseCardPng() {
@@ -3354,7 +3365,7 @@ let lastBomReport: Studio.BomReport | null = null;
 
 async function openBomModal() {
   setExportMenuOpen(false);
-  requiredElement('bomBackdrop', 'div').classList.add('open');
+  requiredElement('bomBackdrop', 'dialog').showModal();
   requiredElement('bomTableBody', 'tbody').innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--ink-3);padding:20px;">正在统计全图生存材料与潜影盒数量...</td></tr>`;
   try {
     const qs = viewingWorldId ? `?world=${encodeURIComponent(viewingWorldId)}` : '';
@@ -3373,7 +3384,7 @@ async function openBomModal() {
 }
 
 function closeBomModal() {
-  requiredElement('bomBackdrop', 'div').classList.remove('open');
+  requiredElement('bomBackdrop', 'dialog').close();
 }
 
 function renderBomTable() {
@@ -3429,11 +3440,11 @@ function openDatapackModal() {
   const dpSel = optionalElement('dpVerSel', 'select');
   if (dpSel) dpSel.value = curVer;
   requiredElement('dpResultBox', 'div').style.display = 'none';
-  requiredElement('dpBackdrop', 'div').classList.add('open');
+  requiredElement('dpBackdrop', 'dialog').showModal();
 }
 
 function closeDatapackModal() {
-  requiredElement('dpBackdrop', 'div').classList.remove('open');
+  requiredElement('dpBackdrop', 'dialog').close();
 }
 
 async function runExportDatapack() {
@@ -4224,13 +4235,13 @@ function initPlanCanvasEvents() {
 
 function openPlanModal() {
   closeAllStudioPanels();
-  requiredElement('planBackdrop', 'div').classList.add('open');
+  requiredElement('planBackdrop', 'dialog').showModal();
   initPlanCanvasEvents();
   renderPlanCanvas();
 }
 
 function closePlanModal() {
-  requiredElement('planBackdrop', 'div').classList.remove('open');
+  requiredElement('planBackdrop', 'dialog').close();
 }
 
 function setPlanTab(tab: string) {
@@ -4982,6 +4993,8 @@ async function runArchBuild(mode: string) {
 
 const keys = new Set<string>();
 window.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return;
+  if (e.code === 'Space' && e.target instanceof Element && e.target.closest('button, a, summary')) return;
   if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'SELECT')) return;
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
     e.preventDefault();
@@ -6101,11 +6114,11 @@ async function cancelActiveDecision() {
 // Keyboard 1-4 preview + Enter adopt while Decision Tray is open
 window.addEventListener('keydown', (e) => {
   const dec = activeDecisionState.decision;
-  if (!dec || dec.status !== 'pending' || activeDecisionState.minimized) return;
+  if (!dec || dec.status !== 'pending' || activeDecisionState.minimized || document.querySelector('dialog[open]')) return;
   const tag = (document.activeElement?.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.isComposing
       || (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable)) return;
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || (e.key === 'Enter' && (tag === 'button' || tag === 'a'))) return;
   if (e.key >= '1' && e.key <= '4') {
     const idx = Number(e.key);
     const opt = (dec.options || []).find(o => Number(o.index) === idx);
@@ -6621,6 +6634,18 @@ if (topbar) {
   };
   sizeWorkspace();
   new ResizeObserver(sizeWorkspace).observe(topbar);
+}
+
+// Escape takes the same path as the close button (including EULA download and export guards).
+for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog.studio-backdrop')) {
+  dialog.addEventListener('close', () => {
+    const toast = dialog.querySelector('#toast');
+    if (toast) toastHost().append(toast);
+  });
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    dialog.querySelector<HTMLButtonElement>('[data-dismiss-dialog]')?.click();
+  });
 }
 
 // Declarative arguments come from HTML/JSON, not typed callers. Narrow them at registration.

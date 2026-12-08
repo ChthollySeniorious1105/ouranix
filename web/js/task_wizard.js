@@ -159,6 +159,8 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
                 const card = document.createElement('button');
                 card.type = 'button';
                 card.className = 'tw-card';
+                card.dataset.template = tpl.id;
+                card.setAttribute('aria-pressed', String(tpl.id === selectedId));
                 if (tpl.id === selectedId)
                     card.classList.add('active');
                 const top = document.createElement('div');
@@ -180,6 +182,7 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
                     state.activeTemplateId = tpl.id;
                     saveState();
                     renderWizard();
+                    cardsBox.querySelector('.tw-card.active')?.focus({ preventScroll: true });
                     syncTopPill();
                 });
                 cardsBox.appendChild(card);
@@ -341,8 +344,13 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
                 chk.addEventListener('change', () => {
                     state.activeTemplateId = activeTpl.id;
                     state.completed[key] = chk.checked;
+                    row.classList.toggle('done', chk.checked);
+                    const progress = `${countDone(activeTpl)} / ${activeTpl.steps.length}`;
+                    hSub.textContent = `阶段进度：${progress} 已完成`;
+                    const badge = cardsBox?.querySelector(`[data-template="${activeTpl.id}"] .tw-card-badge`);
+                    if (badge)
+                        badge.textContent = progress;
                     saveState();
-                    renderWizard();
                     syncTopPill();
                 });
                 const textCol = document.createElement('div');
@@ -376,10 +384,10 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
     }
     function openTaskWizardModal() {
         renderWizard();
-        document.getElementById('taskWizardBackdrop')?.classList.add('open');
+        document.querySelector('#taskWizardBackdrop')?.showModal();
     }
     function closeTaskWizardModal() {
-        document.getElementById('taskWizardBackdrop')?.classList.remove('open');
+        document.querySelector('#taskWizardBackdrop')?.close();
     }
     function clearActiveTaskWizard() {
         state.activeTemplateId = null;

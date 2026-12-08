@@ -2909,6 +2909,7 @@ window.switchWorkflow = async (id) => {
   connectWs(id);
   renderWorkflowList();
 };
+window.selectWorkflow = window.switchWorkflow;
 
 window.createWorkflow = async () => {
   const inp = document.getElementById('newWfName');
@@ -5756,7 +5757,11 @@ window.applyDesignVariant = async (id, silent = false) => {
   }
 };
 
+let committingVariant = false;
 window.commitDesignVariant = async (id) => {
+  if (!id || committingVariant) return;
+  committingVariant = true;
+  showToast('正在敲定并保存方案...', 2000);
   try {
     const res = await fetch('/api/variants/commit', {
       method: 'POST',
@@ -5774,6 +5779,8 @@ window.commitDesignVariant = async (id) => {
     showToast(`已敲定「${data.variant.name}」并同步落盘保存！`, 2600);
   } catch (e) {
     showToast('敲定方案失败: ' + (e.message || e), 2800);
+  } finally {
+    committingVariant = false;
   }
 };
 
@@ -5903,6 +5910,7 @@ let activeDecisionState = {
   previewedVariantId: null,
   minimized: false,
   submitting: false,
+  submittingVariantId: null,
 };
 
 function focusBoundsInViewport(bounds) {
@@ -5947,19 +5955,27 @@ function renderDecisionTray() {
   tray.hidden = false;
 
   const opts = Array.isArray(dec.options) ? dec.options : [];
+  const isSubmitting = !!activeDecisionState.submitting;
+  tray.classList.toggle('is-submitting', isSubmitting);
+  const reasonEl = document.getElementById('decisionReasonInput');
+  if (reasonEl) reasonEl.disabled = isSubmitting;
+  const skipBtn = tray.querySelector('[data-click="cancelActiveDecision"]');
+  if (skipBtn) skipBtn.disabled = isSubmitting;
   cardsEl.classList.toggle('grid-2', opts.length <= 2 || opts.length === 4);
 
   cardsEl.innerHTML = opts.map((opt) => {
     const isPrev = activeDecisionState.previewedVariantId === opt.variant_id;
     const isRec = dec.recommended_variant_id && dec.recommended_variant_id === opt.variant_id;
+    const isThisAdopt = isSubmitting && activeDecisionState.submittingVariantId === opt.variant_id;
     const thumbSrc = safeImgSrc(opt.thumbnail);
     const audit = opt.audit || null;
     const blkCnt = audit ? Number(audit.blocking_count || 0) : 0;
     const auditLbl = audit ? (blkCnt === 0 ? '门禁 0 缺陷' : `缺陷 ${blkCnt}`) : '待审计';
     const axisLbl = opt.axis_value ? `${opt.axis || 'axis'}: ${opt.axis_value}` : (opt.axis || '方案');
     const vidArg = escHtml(JSON.stringify([opt.variant_id]));
+    const disAttr = isSubmitting ? ' disabled' : '';
     return `
-      <div class="decision-card${isPrev ? ' previewing' : ''}">
+      <div class="decision-card${isPrev ? ' previewing' : ''}${isThisAdopt ? ' adopting' : ''}">
         <div class="decision-thumb-wrap">
           ${thumbSrc ? `<img src="${thumbSrc}" alt="" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--ink-3);">${uiIcon('variants')}</div>`}
           <span class="decision-key-chip">${Number(opt.index || 1)}</span>
@@ -5972,9 +5988,9 @@ function renderDecisionTray() {
         </div>
         <div class="decision-card-note" title="${escHtml(opt.note || '')}">${escHtml(opt.note || '点击预览在 3D 视口中实时切换观察')}</div>
         <div class="decision-card-btns">
-          <button class="mini-btn" data-click="previewDecisionOption" data-click-args="${vidArg}">预览</button>
-          <button class="mini-btn" data-click="compareDecisionOption" data-click-args="${vidArg}">分屏对比</button>
-          <button class="mini-btn adopt-btn" data-click="adoptDecisionOption" data-click-args="${vidArg}">采用</button>
+          <button class="mini-btn" data-click="previewDecisionOption" data-click-args="${vidArg}"${disAttr}>预览</button>
+          <button class="mini-btn" data-click="compareDecisionOption" data-click-args="${vidArg}"${disAttr}>分屏对比</button>
+          <button class="mini-btn adopt-btn${isThisAdopt ? ' is-loading' : ''}" data-click="adoptDecisionOption" data-click-args="${vidArg}"${disAttr}>${isThisAdopt ? '应用中...' : '采用'}</button>
         </div>
       </div>
     `;
@@ -5983,12 +5999,20 @@ function renderDecisionTray() {
 
 function openDecisionTray(dec, autoFocus = false) {
   if (!dec || dec.status !== 'pending') return;
+  if (activeDecisionState.decision && activeDecisionState.decision.id === dec.id) {
+    activeDecisionState.decision = dec;
+    if (!activeDecisionState.submitting) {
+      renderDecisionTray();
+    }
+    return;
+  }
   const opts = Array.isArray(dec.options) ? dec.options : [];
   activeDecisionState = {
     decision: dec,
     previewedVariantId: dec.recommended_variant_id || (opts[0] ? opts[0].variant_id : null),
     minimized: false,
     submitting: false,
+    submittingVariantId: null,
   };
   const reasonEl = document.getElementById('decisionReasonInput');
   if (reasonEl) reasonEl.value = '';
@@ -5998,7 +6022,13 @@ function openDecisionTray(dec, autoFocus = false) {
 }
 
 function closeDecisionTray() {
-  activeDecisionState = { decision: null, previewedVariantId: null, minimized: false, submitting: false };
+  activeDecisionState = {
+    decision: null,
+    previewedVariantId: null,
+    minimized: false,
+    submitting: false,
+    submittingVariantId: null,
+  };
   renderDecisionTray();
 }
 
@@ -6045,6 +6075,10 @@ window.adoptDecisionOption = async (variantId) => {
   const dec = activeDecisionState.decision;
   if (!dec || !variantId || activeDecisionState.submitting) return;
   activeDecisionState.submitting = true;
+  activeDecisionState.submittingVariantId = variantId;
+  activeDecisionState.previewedVariantId = variantId;
+  renderDecisionTray();
+  showToast('正在应用所选方案...', 2400);
   const reason = (document.getElementById('decisionReasonInput')?.value || '').trim();
   try {
     const res = await fetch(`/api/decisions/${encodeURIComponent(dec.id)}/answer`, {
@@ -6073,7 +6107,11 @@ window.adoptDecisionOption = async (variantId) => {
   } catch (err) {
     showToast(await diagnoseFetchError(err, '提交设计选择失败'), 3000);
   } finally {
-    activeDecisionState.submitting = false;
+    if (activeDecisionState.decision && activeDecisionState.decision.id === dec.id) {
+      activeDecisionState.submitting = false;
+      activeDecisionState.submittingVariantId = null;
+      renderDecisionTray();
+    }
   }
 };
 
@@ -6539,8 +6577,8 @@ const partsHistoryCtl = initPartsHistoryPanel({
     if (typeof loadInitialChunks === 'function') loadInitialChunks();
   },
   onSelectWorkflow: async (worldId) => {
-    if (worldId && typeof selectWorkflow === 'function') {
-      await selectWorkflow(worldId);
+    if (worldId && typeof window.switchWorkflow === 'function') {
+      await window.switchWorkflow(worldId);
     } else if (typeof loadInitialChunks === 'function') {
       await loadInitialChunks();
     }
@@ -6555,8 +6593,8 @@ initTaskWizard({
     if (typeof fn === 'function') fn();
   },
   onWizardGenerated: async (worldId) => {
-    if (worldId && typeof selectWorkflow === 'function') {
-      await selectWorkflow(worldId);
+    if (worldId && typeof window.switchWorkflow === 'function') {
+      await window.switchWorkflow(worldId);
     } else if (typeof loadInitialChunks === 'function') {
       await loadInitialChunks();
     }

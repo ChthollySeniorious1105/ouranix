@@ -176,9 +176,18 @@ pub(super) fn is_autumn_canopy_block(world: &World, id: u16) -> bool {
 /// trunks/branches + branch-tip slabs surrounded by or beneath leaves/autumn canopy), so enclosure
 /// leak audits and auto-sealers never mistake trees for roofs or wall-ceiling slits.
 pub(super) fn is_tree_canopy_context(world: &World, x: i32, y: i32, z: i32) -> bool {
+    if !world.palette.has_canopy_blocks {
+        return false;
+    }
     let cid = world.get_id(x, y, z);
     let b1 = world.get_id(x, y - 1, z);
     let a1 = world.get_id(x, y + 1, z);
+    let near_autumn_core = is_autumn_canopy_block(world, cid)
+        || is_autumn_canopy_block(world, b1)
+        || is_autumn_canopy_block(world, a1);
+    if !world.palette.has_tree_bark_blocks && !near_autumn_core {
+        return false;
+    }
     let self_or_vert_bark =
         is_bark_wood(world, cid) || is_bark_wood(world, b1) || is_bark_wood(world, a1);
     let mut nearby_bark = self_or_vert_bark;
@@ -212,16 +221,13 @@ pub(super) fn is_tree_canopy_context(world: &World, x: i32, y: i32, z: i32) -> b
     // Outer autumn maple/ginkgo canopy pads (`nether_wart_block` / `yellow_terracotta` + stained_glass):
     // MUST verify real foliage OR a nearby unstripped tree trunk/bough (`±4` XZ, `-6..=+2` Y) so
     // stained-glass roofs, desert terracotta palaces & red nether-wart roofs are NEVER skipped!
-    let near_autumn_core = is_autumn_canopy_block(world, cid)
-        || is_autumn_canopy_block(world, b1)
-        || is_autumn_canopy_block(world, a1);
     if !near_autumn_core {
         return false;
     }
     if foliage_hits >= 2 {
         return true;
     }
-    if autumn_hits >= 3 {
+    if autumn_hits >= 3 && world.palette.has_tree_bark_blocks {
         for dy in -6..=2 {
             for dz in -4..=4 {
                 for dx in -4..=4 {
@@ -518,31 +524,54 @@ fn detect_roof_open_holes_single(
     let (qy0, qy1) = q_y;
     let w = (ox1 - ox0 + 1).max(1) as usize;
     let d = (oz1 - oz0 + 1).max(1) as usize;
-    if w < 3 || d < 3 || w * d > 120_000 {
+    if w < 3 || d < 3 || oy1 < oy0 + 3 || w * d > 120_000 {
         return (0, Vec::new(), Vec::new());
     }
 
-    // Step 1: Discover candidate architectural floor elevations (solid arch floor with >=2 air above)
+    // Step 1: Discover candidate architectural floor elevations (solid arch floor with >=2 air above).
+    // Check cheap `(is_opaque_cube || is_partial_roof_or_shell) && air above` BEFORE `is_tree_canopy_context`
+    // so buried terrain/wall blocks never trigger 5x5x5 canopy neighborhood scans!
     let mut floor_hist: HashMap<i32, usize> = HashMap::new();
     let sample_step = if w * d > 36_000 { 2 } else { 1 };
     let mut z = oz0;
     while z <= oz1 {
         let mut x = ox0;
         while x <= ox1 {
-            for y in oy0..=(oy1 - 3) {
-                let id = world.get_id(x, y, z);
-                if id == 0
-                    || is_terrain_or_foliage(world, id)
-                    || is_roof_top_decor_skip(world, id)
-                    || is_tree_canopy_context(world, x, y, z)
-                {
+            let Some(col) = world.chunks.get(&(x.div_euclid(16), z.div_euclid(16))) else {
+                x += sample_step;
+                continue;
+            };
+            if col.non_air == 0 {
+                x += sample_step;
+                continue;
+            }
+            let lx = x.rem_euclid(16) as usize;
+            let lz = z.rem_euclid(16) as usize;
+            let sy0 = oy0.div_euclid(16);
+            let sy1 = (oy1 - 3).div_euclid(16);
+            for (&sy, sec) in col.sections.range(sy0..=sy1) {
+                if sec.non_air == 0 {
                     continue;
                 }
-                if (is_opaque_cube(world, id) || is_partial_roof_or_shell(world, id))
-                    && world.get_id(x, y + 1, z) == 0
-                    && world.get_id(x, y + 2, z) == 0
-                {
-                    *floor_hist.entry(y).or_insert(0) += 1;
+                let base_y = sy * 16;
+                let ly0 = (oy0 - base_y).clamp(0, 15) as usize;
+                let ly1 = ((oy1 - 3) - base_y).clamp(0, 15) as usize;
+                for ly in ly0..=ly1 {
+                    let id = sec.get(lx, ly, lz);
+                    if id == 0
+                        || is_terrain_or_foliage(world, id)
+                        || is_roof_top_decor_skip(world, id)
+                        || !(is_opaque_cube(world, id) || is_partial_roof_or_shell(world, id))
+                    {
+                        continue;
+                    }
+                    let y = base_y + ly as i32;
+                    if world.get_id(x, y + 1, z) == 0
+                        && world.get_id(x, y + 2, z) == 0
+                        && !is_tree_canopy_context(world, x, y, z)
+                    {
+                        *floor_hist.entry(y).or_insert(0) += 1;
+                    }
                 }
             }
             x += sample_step;

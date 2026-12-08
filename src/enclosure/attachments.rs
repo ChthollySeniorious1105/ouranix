@@ -749,3 +749,82 @@ pub fn is_diagonal_eave_ornament_exempt(
     }
     has_diag_roof_anchor
 }
+
+/// Exempt small botanical canopy clusters (1..=8 leaves/vines/petals/azalea) that touch a grounded
+/// tree leaf, wood trunk, log, branch, or moss voxel via 26-neighbor diagonal/edge adjacency so
+/// procedural organic canopies are never falsely flagged as floating structural debris while
+/// truly detached mid-air blocks (distance >= 2) are still caught!
+pub fn is_diagonal_botanical_canopy_exempt(
+    world: &World,
+    members: &[(i32, i32, i32)],
+    grounded_solids: &HashSet<(i32, i32, i32)>,
+) -> bool {
+    if members.is_empty() || members.len() > 8 {
+        return false;
+    }
+    let mut has_diag_tree_anchor = false;
+    for &(x, y, z) in members {
+        let id = world.get_id(x, y, z);
+        if id == 0 {
+            return false;
+        }
+        let bn = world.palette.vis(id).base_name.as_str();
+        let is_canopy_member = bn.ends_with("_leaves")
+            || bn.ends_with("_vines")
+            || bn.ends_with("_vines_plant")
+            || matches!(
+                bn,
+                "azalea"
+                    | "flowering_azalea"
+                    | "vine"
+                    | "moss_carpet"
+                    | "pink_petals"
+                    | "spore_blossom"
+                    | "hanging_roots"
+                    | "leaf_litter"
+            );
+        if !is_canopy_member {
+            return false;
+        }
+        if !has_diag_tree_anchor {
+            'diag: for dy in -1..=1 {
+                for dz in -1..=1 {
+                    for dx in -1..=1 {
+                        if dx == 0 && dy == 0 && dz == 0 {
+                            continue;
+                        }
+                        let (nx, ny, nz) = (x + dx, y + dy, z + dz);
+                        if !grounded_solids.contains(&(nx, ny, nz)) {
+                            continue;
+                        }
+                        let nid = world.get_id(nx, ny, nz);
+                        if nid == 0 {
+                            continue;
+                        }
+                        let nbn = world.palette.vis(nid).base_name.as_str();
+                        let is_tree_anchor = nbn.ends_with("_leaves")
+                            || nbn.ends_with("_wood")
+                            || nbn.ends_with("_log")
+                            || nbn.ends_with("_fence")
+                            || nbn.ends_with("_vines")
+                            || matches!(
+                                nbn,
+                                "azalea"
+                                    | "flowering_azalea"
+                                    | "moss_block"
+                                    | "vine"
+                                    | "nether_wart_block"
+                                    | "warped_wart_block"
+                                    | "bamboo"
+                            );
+                        if is_tree_anchor {
+                            has_diag_tree_anchor = true;
+                            break 'diag;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    has_diag_tree_anchor
+}

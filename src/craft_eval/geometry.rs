@@ -584,23 +584,17 @@ pub fn evaluate_eave_overhang(
     while z <= z1 {
         let mut x = x0;
         while x <= x1 {
-            for y in (y0 + 3)..=y1 {
+            // Single linear O(H) pass from `y0 + 1` upward: the lowest architectural voxel in this
+            // column determines whether it is a grounded wall (`<= y0 + 2`) or an exterior overhang (`>= y0 + 3`).
+            for y in (y0 + 1)..=y1 {
                 let id = world.get_id(x, y, z);
-                if !is_arch_voxel(world, x, y, z, id, ground_y) {
+                if id == 0 || !is_arch_voxel(world, x, y, z, id, ground_y) {
                     continue;
                 }
-                // Check if this column has open air/water beneath it down to `y0 + 1` (exterior eave!)
-                let mut open_below = true;
-                for by in (y0 + 1)..y {
-                    if is_arch_voxel(world, x, by, z, world.get_id(x, by, z), ground_y) {
-                        open_below = false;
-                        break;
-                    }
-                }
-                if open_below {
+                if y >= y0 + 3 {
                     *overhang_ys.entry(y).or_insert(0) += 1;
-                    break;
                 }
+                break;
             }
             x += step;
         }
@@ -937,26 +931,33 @@ pub fn evaluate_rhythm_symmetry(
                     let vis = world.palette.vis(id);
                     let bn = vis.base_name.as_str();
                     let is_post_mat = is_structural_post_material(bn);
+                    let is_masonry_mat =
+                        vis.shape == BlockShape::FullCube && is_masonry_pier_material(bn);
+                    // Fast-path: check 4 horizontal neighbors via raw `get_id` first!
+                    // A buried cliff/wall interior voxel surrounded on all 4 sides by identical solid
+                    // blocks can NEVER be a freestanding post, timber column, or protruding masonry pier.
+                    let n_ids = [
+                        world.get_id(x + 1, y, z),
+                        world.get_id(x - 1, y, z),
+                        world.get_id(x, y, z + 1),
+                        world.get_id(x, y, z - 1),
+                    ];
+                    if n_ids.iter().all(|&nid| nid == id) {
+                        run_len = 0;
+                        continue;
+                    }
                     let is_fence_like =
                         matches!(vis.shape, BlockShape::FencePost | BlockShape::WallPost);
-                    let horiz_nb = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                    let same_mat_horiz_nb = n_ids
                         .iter()
-                        .filter(|&&(dx, dz)| {
-                            is_arch_voxel(
-                                world,
-                                x + dx,
-                                y,
-                                z + dz,
-                                world.get_id(x + dx, y, z + dz),
-                                ground_y,
-                            )
-                        })
+                        .filter(|&&nid| nid != 0 && world.palette.vis(nid).base_name.as_str() == bn)
                         .count();
-                    let same_mat_horiz_nb = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                    let nb_dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+                    let horiz_nb = nb_dirs
                         .iter()
-                        .filter(|&&(dx, dz)| {
-                            let nid = world.get_id(x + dx, y, z + dz);
-                            nid != 0 && world.palette.vis(nid).base_name.as_str() == bn
+                        .zip(n_ids.iter())
+                        .filter(|&(&(dx, dz), &nid)| {
+                            nid != 0 && is_arch_voxel(world, x + dx, y, z + dz, nid, ground_y)
                         })
                         .count();
                     // Recognize:
@@ -964,8 +965,7 @@ pub fn evaluate_rhythm_symmetry(
                     //  (b) Free-standing slender post (`horiz_nb <= 1`)
                     //  (c) Protruding masonry pier (`horiz_nb <= 1`) OR flush contrasting structural pier/pilaster
                     //      embedded between glazing/cladding panels (`same_mat_horiz_nb == 0 && horiz_nb <= 2`)
-                    let is_masonry_pier = vis.shape == BlockShape::FullCube
-                        && is_masonry_pier_material(bn)
+                    let is_masonry_pier = is_masonry_mat
                         && (horiz_nb <= 1 || (same_mat_horiz_nb == 0 && horiz_nb <= 2));
                     if (is_post_mat && horiz_nb <= 3) || horiz_nb == 0 || is_masonry_pier {
                         if run_len == 0 {

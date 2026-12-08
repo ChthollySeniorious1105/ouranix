@@ -589,10 +589,12 @@ pub fn commit_variant(
     Ok((summary, dirty, pruned))
 }
 
+#[allow(dead_code)]
 pub type CommitVariantAuditOutput = (VariantSummary, HashSet<(i32, i32)>, usize, Value);
 
 /// Commit a variant atomically AND force a post-merge `audit_craft` check so any structural
 /// coupling defects introduced by combining branches are immediately surfaced.
+#[allow(dead_code)]
 pub fn commit_variant_with_audit(
     w: &mut World,
     req: &CommitVariantReq,

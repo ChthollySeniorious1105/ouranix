@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "project": "ouranix",
-  "version": "1.5.9",
+  "version": "1.5.10",
   "projectLicense": "AGPL-3.0-or-later",
   "frontendComponents": [
     {

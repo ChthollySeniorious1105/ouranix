@@ -132,6 +132,9 @@ pub fn is_botanical_tree_voxel(world: &World, x: i32, y: i32, z: i32, ground_y: 
             return true;
         }
     }
+    if !world.palette.has_canopy_blocks {
+        return false;
+    }
     // Autumn/cherry botanical canopy substitutes (`nether_wart_block`, `warped_wart_block`, colored terracotta/glass)
     // when touching leaves or perched inside a tree canopy (not resting on an architectural wall).
     if matches!(
@@ -163,12 +166,25 @@ pub fn is_botanical_tree_voxel(world: &World, x: i32, y: i32, z: i32, ground_y: 
             }
         }
     }
-    // Tree trunks, buttress roots, boughs, and twigs (`*_wood`, `*_log`, `*_fence`, `*_slab` in canopy):
+    // Tree trunks, buttress roots, boughs, and twigs (`*_wood`, `*_log`, `*_fence`, wooden `*_slab` in canopy):
     // recognized physically when directly topped by or adjacent to a leaf/wart canopy with no roof masonry above.
-    if bn.ends_with("_wood")
-        || bn.ends_with("_log")
-        || bn.ends_with("_fence")
-        || bn.ends_with("_slab")
+    let is_wood_twig_slab = bn.ends_with("_slab")
+        && matches!(
+            bn,
+            "oak_slab"
+                | "spruce_slab"
+                | "birch_slab"
+                | "jungle_slab"
+                | "acacia_slab"
+                | "dark_oak_slab"
+                | "mangrove_slab"
+                | "cherry_slab"
+                | "pale_oak_slab"
+                | "bamboo_slab"
+                | "crimson_slab"
+                | "warped_slab"
+        );
+    if bn.ends_with("_wood") || bn.ends_with("_log") || bn.ends_with("_fence") || is_wood_twig_slab
     {
         let mut saw_canopy = false;
         let mut saw_masonry_above = false;

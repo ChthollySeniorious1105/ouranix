@@ -15,7 +15,7 @@ description: >-
 
 # Ouranix Architect · Complex & District Edition — 建筑群总体规划 · 反摊大饼 · 街景质感专精指南
 
-面向 **Ouranix Pro MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，49 原生工具 + Python `OuranixCanvas`）的**多建筑群、城邦、街区、院落、工业区与复合地标群专精工作流**。
+面向 **Ouranix Pro MCP**（支持 **MC Java `1.20.1 / 1.21.1 / 1.21.11 / 26.3` + Litematica v6/v7，默认 `1.21.11`**，51 原生工具 + Python `OuranixCanvas`）的**多建筑群、城邦、街区、院落、工业区与复合地标群专精工作流**。
 
 > 单栋建筑可只盯“单体造型”，但**建筑群的成败 70% 决定于图底密度、街道断面、体量分级与次级配楼完成度**——只要出现大片光板石砖广场、远处 2012 式火柴盒配楼、满地随机方块垃圾或未检模组断开件，再精致的主地标也会被整体拖垮。本技能从规划源头根除建筑群十大通病。
 
@@ -80,7 +80,7 @@ description: >-
 | **街道断面、L3配楼套件与排雷清单** | 设计道路/运河/广场断面、编写模块化配楼生成器、排布街景小品与排查八大致命雷区前（**必读**） | [references/streetscape-and-modular-kits.md](./references/streetscape-and-modular-kits.md) |
 | **立面进深与反光板平墙** | 做厚墙浮雕、屋顶破形、退台接地与消除 `FLAT_BLANK_WALL_PANEL` 时 | [references/depth-and-anti-flatness.md](./references/depth-and-anti-flatness.md) |
 | **主奇观与高阶构图** | 拔高核心地标天际线戏剧性与视觉焦点时 | [references/spectacle-and-signature-craft.md](./references/spectacle-and-signature-craft.md) |
-| **双引擎 49 工具选型** | 查 `macro_massing` / `urban_parcel_fabric` / `cga_facade` / `build_rotated` / `resolve_world` 详细参数时 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
+| **双引擎 51 工具选型** | 查 `macro_massing` / `urban_parcel_fabric` / `cga_facade` / `build_rotated` / `resolve_world` 详细参数时 | [references/ouranix-mcp-playbook.md](./references/ouranix-mcp-playbook.md) |
 | **参考图并排校核** | 用户提供城市/街区参考图复刻时 | [references/reference-vision-protocol.md](./references/reference-vision-protocol.md) |
 | **Python 批量编排库** | 编写模块化建筑群 Python 脚本时直接 `import` | [scripts/ouranix_canvas.py](./scripts/ouranix_canvas.py) |
 

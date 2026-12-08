@@ -23,8 +23,8 @@ mod tests;
 pub use airtight::{run_enclosure_audit, seal_world_enclosure};
 pub use attachments::{
     AttachmentAuditReport, AttachmentViolation, BlockAttachmentRule, audit_block_attachments,
-    check_block_attachment, classify_attachment_rule, is_diagonal_eave_ornament_exempt,
-    is_water_or_ice_grounded_support,
+    check_block_attachment, classify_attachment_rule, is_diagonal_botanical_canopy_exempt,
+    is_diagonal_eave_ornament_exempt, is_water_or_ice_grounded_support,
 };
 pub use chinese_timber::{build_chinese_column_grid, run_chinese_audit};
 pub use east_asian_roof::build_east_asian_roof;

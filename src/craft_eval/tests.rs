@@ -1872,3 +1872,160 @@ fn test_empty_and_single_block_world_audits_never_panic_or_emit_nan() {
         assert!(!s.contains("NaN") && !s.contains("Infinity"));
     }
 }
+
+#[test]
+fn test_v1510_palette_raw_block_exclusion_cliffside_room_and_diagonal_leaves() {
+    // 1. Palette gradient/harmony filter MUST reject `raw_*`, ores, and strictly anomalous blocks
+    for bad in [
+        "raw_gold_block",
+        "raw_iron_block",
+        "raw_copper_block",
+        "gold_ore",
+        "deepslate_diamond_ore",
+        "sponge",
+        "wet_sponge",
+        "slime_block",
+        "honey_block",
+    ] {
+        assert!(
+            !crate::color_gradient::is_architectural_gradient_block(bad, true),
+            "Architectural gradient/palette pool must reject '{}'",
+            bad
+        );
+    }
+
+    // 2. Cliffside / high-plinth building (14-block solid cliff base y=54..67 + real hollow room
+    //    y=68..75 with open doorway) MUST NOT falsely emit SOLID_HOLLOWLESS_SHELL!
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut w = World::new_with_auto_mc_jar(&assets, false);
+    w.begin_tx("cliffside_sanctum", false);
+    let cliff = w.palette.get_or_insert("cobbled_deepslate");
+    let floor = w.palette.get_or_insert("polished_deepslate");
+    let wall = w.palette.get_or_insert("deepslate_bricks");
+    let roof = w.palette.get_or_insert("deepslate_tiles");
+    let oak_log = w.palette.get_or_insert("oak_log");
+    let leaves = w.palette.get_or_insert("cherry_leaves[persistent=true]");
+    let stone_debris = w.palette.get_or_insert("stone_bricks");
+
+    // Solid cliff terrace y=54..67 spanning 26x26
+    for x in -13..=12 {
+        for z in -13..=12 {
+            for y in 54..=67 {
+                w.set_id(x, y, z, cliff);
+            }
+        }
+    }
+    // Hollow walled hall sitting on top of the cliff at y=68..76 (`[-6..=6, -5..=5]`)
+    for x in -6..=6 {
+        for z in -5..=5 {
+            w.set_id(x, 67, z, floor);
+            let is_wall = x == -6 || x == 6 || z == -5 || z == 5;
+            if is_wall {
+                for y in 68..=74 {
+                    // Open 3-wide south doorway at z=5, x=-1..=1, y=68..=71
+                    if z == 5 && (-1..=1).contains(&x) && y <= 71 {
+                        continue;
+                    }
+                    w.set_id(x, y, z, wall);
+                }
+            }
+            w.set_id(x, 75, z, roof);
+        }
+    }
+    // Small tree on terrace with a diagonal corner leaf touching diagonally (26-connected)
+    for y in 68..=71 {
+        w.set_id(9, y, 8, oak_log);
+    }
+    w.set_id(9, 72, 8, leaves);
+    w.set_id(10, 73, 9, leaves); // Diagonal canopy corner leaf (1, 1, 1) -> MUST be exempted!
+    // Truly detached stone block floating 5 blocks away in mid-air -> MUST still be caught!
+    w.set_id(-10, 82, -10, stone_debris);
+    w.commit_tx();
+
+    let rep = run_craft_audit(&w, &json!({})).expect("cliffside audit");
+    let codes: Vec<&str> = rep["defects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["code"].as_str())
+        .collect();
+    assert!(
+        !codes.contains(&"SOLID_HOLLOWLESS_SHELL"),
+        "Cliffside building with real elevated room must NOT falsely emit SOLID_HOLLOWLESS_SHELL: {:?} | spatial={}",
+        codes,
+        rep["spatial_audit"]
+    );
+    assert_eq!(
+        rep["spatial_audit"]["entry_connected"], true,
+        "Elevated cliffside hall with open doorway must be entry_connected: {}",
+        rep["spatial_audit"]
+    );
+
+    let (fl, _) = crate::ops_geom::op_inspect_region(
+        &mut w,
+        &json!({ "mode": "audit_floating", "auto_remove_max_size": 0 }),
+    )
+    .expect("floating audit");
+    assert_eq!(
+        fl["floating_clusters"].as_u64().unwrap(),
+        1,
+        "Only the truly detached mid-air stone block (not diagonal cherry_leaves) should be flagged: {}",
+        fl
+    );
+    assert_eq!(fl["clusters"][0]["sample_block"], "stone_bricks");
+
+    // 3. Multi-level terraced cliffside complex (`ground_y = 54` water/shore + 14-block solid
+    //    stone cliff rising `y = 55..67` + hollow hall sitting at `y = 68..76`) -> `span_y > 16`,
+    //    exercises the elevated walled-story discovery & lower-terrace exclusion!
+    let mut w2 = World::new_with_auto_mc_jar(&assets, false);
+    w2.begin_tx("terraced_seacliff_hall", false);
+    let grass = w2.palette.get_or_insert("grass_block");
+    let cliff2 = w2.palette.get_or_insert("cobbled_deepslate");
+    let wall2 = w2.palette.get_or_insert("deepslate_bricks");
+    let roof2 = w2.palette.get_or_insert("deepslate_tiles");
+    for x in -22..=22 {
+        for z in -22..=22 {
+            w2.set_id(x, 54, z, grass);
+        }
+    }
+    for x in -10..=10 {
+        for z in -10..=10 {
+            for y in 55..=67 {
+                w2.set_id(x, y, z, cliff2);
+            }
+        }
+    }
+    for x in -6..=6 {
+        for z in -5..=5 {
+            let is_wall = x == -6 || x == 6 || z == -5 || z == 5;
+            if is_wall {
+                for y in 68..=74 {
+                    if z == 5 && (-1..=1).contains(&x) && y <= 71 {
+                        continue;
+                    }
+                    w2.set_id(x, y, z, wall2);
+                }
+            }
+            w2.set_id(x, 75, z, roof2);
+        }
+    }
+    w2.commit_tx();
+    let rep2 = run_craft_audit(&w2, &json!({})).expect("terraced seacliff audit");
+    let codes2: Vec<&str> = rep2["defects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["code"].as_str())
+        .collect();
+    assert!(
+        !codes2.contains(&"SOLID_HOLLOWLESS_SHELL"),
+        "Terraced seacliff building with elevated hollow room must NOT emit SOLID_HOLLOWLESS_SHELL: {:?} | spatial={}",
+        codes2,
+        rep2["spatial_audit"]
+    );
+    assert_eq!(
+        rep2["spatial_audit"]["entry_connected"], true,
+        "Terraced seacliff hall must be entry_connected: {}",
+        rep2["spatial_audit"]
+    );
+}

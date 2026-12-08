@@ -1240,12 +1240,11 @@ pub(super) async fn api_variants_commit(
     let req_b = req.clone();
     let res = tokio::task::spawn_blocking(move || {
         let mut w = wf_b.world.write();
-        match crate::variants::commit_variant_with_audit(&mut w, &req_b) {
-            Ok((summary, dirty, pruned, audit_after)) => Ok((
+        match crate::variants::commit_variant(&mut w, &req_b) {
+            Ok((summary, dirty, pruned)) => Ok((
                 summary,
                 dirty,
                 pruned,
-                audit_after,
                 w.info(),
                 w.display_entities.clone(),
                 crate::variants::list_variants(&w),
@@ -1256,7 +1255,7 @@ pub(super) async fn api_variants_commit(
     .await
     .unwrap_or_else(|e| Err(format!("Commit worker error: {}", e)));
     match res {
-        Ok((summary, dirty, pruned, audit_after, info, displays, list)) => {
+        Ok((summary, dirty, pruned, info, displays, list)) => {
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(
                     &st,
@@ -1278,6 +1277,14 @@ pub(super) async fn api_variants_commit(
                 json!({ "type": "variants_updated", "world_id": wf.id, "variants": list })
                     .to_string(),
             ));
+            let wf_audit = wf.clone();
+            let audit_after = tokio::task::spawn_blocking(move || {
+                let w = wf_audit.world.read();
+                crate::weak_mode::run_craft_audit(&w, &json!({}))
+                    .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e }))
+            })
+            .await
+            .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e.to_string() }));
             let _ = wf.tx_ws.send(WsEvent::Text(
                 json!({
                     "type": "variant_committed",

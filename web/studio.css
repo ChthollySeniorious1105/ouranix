@@ -1424,6 +1424,16 @@
     background: rgba(16, 185, 129, 0.22); border-color: rgba(52, 211, 153, 0.56); color: #a7f3d0; font-weight: 700;
   }
   .decision-card-btns .adopt-btn:hover { background: rgba(16, 185, 129, 0.36); color: #ecfdf5; }
+  .decision-card.adopting {
+    border-color: rgba(52, 211, 153, 0.92);
+    box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.45) inset;
+  }
+  .decision-card-btns .adopt-btn.is-loading {
+    background: rgba(16, 185, 129, 0.44); border-color: rgba(110, 231, 183, 0.85); color: #ffffff; cursor: wait;
+  }
+  .decision-tray.is-submitting .decision-card-btns .mini-btn:disabled:not(.is-loading) {
+    opacity: 0.45; cursor: wait;
+  }
   .decision-tray-foot {
     display: flex; align-items: center; gap: 8px;
     padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.14);

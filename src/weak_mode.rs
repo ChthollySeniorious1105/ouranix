@@ -976,6 +976,57 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
 
     let ground_y = estimate_local_ground_y(world, q, arch_scope);
 
+    // Precompute per-column highest non-foliage block Y inside `[qx0..=qx1, qy0..=qy1, qz0..=qz1]`
+    // via chunk/section iteration so `is_exterior_air` runs in O(1) instead of scanning up to `qy1`
+    // for every exposed voxel x 4 directions x 3 steps!
+    let mut top_non_foliage: HashMap<(i32, i32), i32> = HashMap::new();
+    {
+        let min_cx = qx0.div_euclid(16);
+        let max_cx = qx1.div_euclid(16);
+        let min_cz = qz0.div_euclid(16);
+        let max_cz = qz1.div_euclid(16);
+        let min_sy = qy0.div_euclid(16);
+        let max_sy = qy1.div_euclid(16);
+        for (&(cx, cz), col) in &world.chunks {
+            if cx < min_cx || cx > max_cx || cz < min_cz || cz > max_cz || col.non_air == 0 {
+                continue;
+            }
+            let bx = cx * 16;
+            let bz = cz * 16;
+            let lx0 = (qx0 - bx).clamp(0, 15) as usize;
+            let lx1 = (qx1 - bx).clamp(0, 15) as usize;
+            let lz0 = (qz0 - bz).clamp(0, 15) as usize;
+            let lz1 = (qz1 - bz).clamp(0, 15) as usize;
+            for (&sy, sec) in col.sections.range(min_sy..=max_sy) {
+                if sec.non_air == 0 {
+                    continue;
+                }
+                let by = sy * 16;
+                let ly0 = (qy0 - by).clamp(0, 15) as usize;
+                let ly1 = (qy1 - by).clamp(0, 15) as usize;
+                for ly in ly0..=ly1 {
+                    let y = by + ly as i32;
+                    for lz in lz0..=lz1 {
+                        let wz = bz + lz as i32;
+                        for lx in lx0..=lx1 {
+                            let bid = sec.get(lx, ly, lz);
+                            if bid == 0
+                                || is_foliage_or_nature(world.palette.vis(bid).base_name.as_str())
+                            {
+                                continue;
+                            }
+                            let wx = bx + lx as i32;
+                            let e = top_non_foliage.entry((wx, wz)).or_insert(i32::MIN);
+                            if y > *e {
+                                *e = y;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     let is_exterior_air = |ax: i32, ay: i32, az: i32, dx: i32, dz: i32| -> bool {
         for step in 0..=2 {
             let sx = ax + dx * step;
@@ -986,14 +1037,10 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             if step > 0 && world.get_id(sx, ay, sz) != 0 {
                 break;
             }
-            let mut blocked_above = false;
-            for yy in (ay + 1)..=qy1 {
-                let bid = world.get_id(sx, yy, sz);
-                if bid != 0 && !is_foliage_or_nature(world.palette.vis(bid).base_name.as_str()) {
-                    blocked_above = true;
-                    break;
-                }
-            }
+            let blocked_above = top_non_foliage
+                .get(&(sx, sz))
+                .copied()
+                .is_some_and(|ty| ty > ay);
             if !blocked_above {
                 return true;
             }

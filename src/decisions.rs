@@ -933,16 +933,16 @@ pub async fn run_answer_decision(
         id: opt.variant_id.clone(),
         prune_others,
     };
+    // Phase 1: Hold `world.write()` ONLY for the fast (~5-15ms) voxel commit and release it
+    // immediately so Studio & MCP readers never stall waiting on the post-merge craft audit!
     let wf_b = wf.clone();
     let commit_res = tokio::task::spawn_blocking(move || {
         let mut w = wf_b.world.write();
-        let (summary, dirty, pruned, audit_after) =
-            crate::variants::commit_variant_with_audit(&mut w, &commit_req)?;
+        let (summary, dirty, pruned) = crate::variants::commit_variant(&mut w, &commit_req)?;
         Ok::<_, String>((
             summary,
             dirty,
             pruned,
-            audit_after,
             w.info(),
             w.display_entities.clone(),
             crate::variants::list_variants(&w),
@@ -954,7 +954,7 @@ pub async fn run_answer_decision(
         DecisionError::InvalidOption(format!("Commit worker error: {}", e))
     })?;
 
-    let (summary, dirty, pruned, audit_after, info, displays, list) = match commit_res {
+    let (summary, dirty, pruned, info, displays, list) = match commit_res {
         Ok(ok) => ok,
         Err(e) => {
             state.workflows.decisions.rollback_to_pending(decision_id);
@@ -962,6 +962,7 @@ pub async fn run_answer_decision(
         }
     };
 
+    // Phase 2: Immediately push committed voxels & variant list to Studio 3D viewport!
     if !dirty.is_empty() {
         crate::server::broadcast_workflow_dirty(
             &state,
@@ -970,13 +971,6 @@ pub async fn run_answer_decision(
             &format!("敲定设计决策方案: {}", summary.name),
         );
     }
-
-    let final_rec = state
-        .workflows
-        .decisions
-        .finalize_answer(decision_id, audit_after.clone())
-        .ok_or_else(|| DecisionError::NotFound(decision_id.to_string()))?;
-
     let _ = wf.tx_ws.send(crate::server::WsEvent::Text(
         json!({
             "type": "display_entities_updated",
@@ -989,6 +983,23 @@ pub async fn run_answer_decision(
     let _ = wf.tx_ws.send(crate::server::WsEvent::Text(
         json!({ "type": "variants_updated", "world_id": wf.id, "variants": list }).to_string(),
     ));
+
+    // Phase 3: Run post-merge `audit_craft` under a shared READ lock (zero reader blocking).
+    let wf_audit = wf.clone();
+    let audit_after = tokio::task::spawn_blocking(move || {
+        let w = wf_audit.world.read();
+        crate::weak_mode::run_craft_audit(&w, &json!({}))
+            .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e }))
+    })
+    .await
+    .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e.to_string() }));
+
+    let final_rec = state
+        .workflows
+        .decisions
+        .finalize_answer(decision_id, audit_after.clone())
+        .ok_or_else(|| DecisionError::NotFound(decision_id.to_string()))?;
+
     let committed_msg = json!({
         "type": "variant_committed",
         "world_id": wf.id,

@@ -34,7 +34,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Check the upstream GitHub Releases for a newer Ouranix executable
+    /// Check upstream Releases and install a newer executable after confirmation
     Update,
     /// Run live Ouranix multi-workflow Rust engine + Hardware GPU Offload + Ouranix Studio 3D viewport + MCP HTTP (/mcp)
     Serve {

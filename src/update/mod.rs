@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 mod bundle;
+mod install;
 
 use semver::Version;
 use std::error::Error;
+use std::io::{self, BufRead, Write};
 use std::time::Duration;
 
 const GITHUB: &str = "https://github.com";
@@ -57,21 +59,50 @@ pub(super) fn run() -> Result<()> {
     let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
     let agent = http_agent();
     let latest = latest_version(&agent)?;
-    if latest.cmp_precedence(&current).is_gt() {
-        println!(
-            "Ouranix v{latest} is available (installed v{current}): {GITHUB}{RELEASES}/tag/v{latest}"
-        );
-        let bundle =
-            bundle::Bundle::for_target(&latest, std::env::consts::OS, std::env::consts::ARCH)?;
-        let checksum = bundle::checksum(&agent, &latest, &bundle.filename)?;
-        println!(
-            "Download: {}\nSHA-256: {checksum}",
-            bundle::asset_url(&latest, &bundle.filename)
-        );
-    } else {
-        println!("No update available (installed v{current}, upstream v{latest}).");
+    let mut output = io::stdout().lock();
+    if !confirm_update(&current, &latest, io::stdin().lock(), &mut output)? {
+        return Ok(());
     }
+    let bundle = bundle::Bundle::for_target(&latest, std::env::consts::OS, std::env::consts::ARCH)?;
+    writeln!(output, "Downloading and verifying {}...", bundle.filename)?;
+    let checksum = bundle::checksum(&agent, &latest, &bundle.filename)?;
+    let body = bundle::fetch_asset(&agent, &latest, &bundle.filename)?;
+    let exe = std::env::current_exe()?.canonicalize()?;
+    install::install(&bundle, body.into_reader(), &checksum, &exe)
+        .map_err(|e| format!("Could not update {}: {e}", exe.display()))?;
+    writeln!(
+        output,
+        "Updated to Ouranix v{latest}. The new version is ready for the next launch."
+    )?;
     Ok(())
+}
+
+fn confirm_update(
+    current: &Version,
+    latest: &Version,
+    mut input: impl BufRead,
+    mut output: impl Write,
+) -> Result<bool> {
+    if !latest.cmp_precedence(current).is_gt() {
+        writeln!(
+            output,
+            "No update available (installed v{current}, upstream v{latest})."
+        )?;
+        return Ok(false);
+    }
+    writeln!(
+        output,
+        "Ouranix v{latest} is available (installed v{current}): {GITHUB}{RELEASES}/tag/v{latest}"
+    )?;
+    write!(output, "Replace the current executable? [y/N] ")?;
+    output.flush()?;
+    let mut answer = String::new();
+    input.read_line(&mut answer)?;
+    let confirmed = matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes");
+    if !confirmed {
+        writeln!(output, "Update cancelled.")?;
+    }
+    Ok(confirmed)
 }
 
 #[cfg(test)]

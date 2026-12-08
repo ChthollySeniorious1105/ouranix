@@ -6,24 +6,23 @@ use semver::Version;
 
 pub(super) struct Bundle {
     pub(super) filename: String,
+    pub(super) member: String,
 }
 
 impl Bundle {
     pub(super) fn for_target(version: &Version, os: &str, arch: &str) -> Result<Self> {
-        let suffix = match (os, arch) {
-            ("windows", "x86_64") => "win64.zip",
-            ("linux", "x86_64") => "linux-x64.tar.gz",
-            ("macos", "x86_64" | "aarch64") => "macos-universal.zip",
+        let (platform, extension, binary) = match (os, arch) {
+            ("windows", "x86_64") => ("win64", "zip", "ouranix.exe"),
+            ("linux", "x86_64") => ("linux-x64", "tar.gz", "ouranix"),
+            ("macos", "x86_64" | "aarch64") => ("macos-universal", "zip", "ouranix"),
             _ => return Err(format!("No upstream release bundle for {os}/{arch}").into()),
         };
+        let root = format!("Ouranix-v{version}-{platform}");
         Ok(Self {
-            filename: format!("Ouranix-v{version}-{suffix}"),
+            filename: format!("{root}.{extension}"),
+            member: format!("{root}/{binary}"),
         })
     }
-}
-
-pub(super) fn asset_url(version: &Version, name: &str) -> String {
-    format!("{GITHUB}{RELEASES}/download/v{version}/{name}")
 }
 
 pub(super) fn fetch_asset(
@@ -31,7 +30,7 @@ pub(super) fn fetch_asset(
     version: &Version,
     name: &str,
 ) -> Result<ureq::Body> {
-    let url = asset_url(version, name);
+    let url = format!("{GITHUB}{RELEASES}/download/v{version}/{name}");
     let response = agent
         .get(&url)
         .call()

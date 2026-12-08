@@ -303,14 +303,12 @@ mod tests {
         .unwrap();
 
         let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes)).unwrap();
-        let names: Vec<String> = archive
-            .file_names()
-            .map(|name| name.unwrap().into_owned())
-            .collect();
-        assert!(names.contains(&"README_DIAG.txt".to_string()));
-        assert!(names.contains(&"doctor.json".to_string()));
-        assert!(names.contains(&"tool_calls_ring.json".to_string()));
-        assert!(names.contains(&"environment.json".to_string()));
+        for name in ["README_DIAG.txt", "doctor.json", "environment.json"] {
+            let mut entry = archive.by_name(name).unwrap();
+            let mut text = String::new();
+            entry.read_to_string(&mut text).unwrap();
+            assert!(!text.is_empty(), "empty diagnostic entry: {name}");
+        }
 
         let mut ring_txt = String::new();
         archive

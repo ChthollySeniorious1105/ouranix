@@ -17,7 +17,7 @@ Ouranix is free and open-source software licensed under the **GNU Affero General
 - **Rust** (stable toolchain, Edition 2024)
 - **Python 3.11+** for release packaging and verification utilities (`ouranix_tcp.py` itself supports Python 3.9+).
 - Windows 10/11 (DX12), macOS (Metal), or Linux (Vulkan) for hardware GPU rendering; software CPU fallback works everywhere.
-- Optional: Node.js 20.19+ / 22.12+ and pnpm 10 for frontend live development. Neither is required to build or run the release binary.
+- To edit or regenerate the frontend, use Node.js 20.19+ (20.x) or 22.12+, and the pnpm version pinned in `package.json`. Neither Node nor pnpm is required for a Cargo-only build or to run the binary.
 
 ## Build, Test & Lint
 
@@ -38,21 +38,33 @@ cargo build --release --bin ouranix
 python -m py_compile scripts/ouranix_tcp.py
 ```
 
-## Live Development
+## Frontend Build & Live Development
+
+Edit application logic in `web/ts/`, not `web/js/`. TypeScript 7 emits ES2022 JavaScript directly: Studio is a native module, while `ui_bindings.js` and `manual.js` are classic deferred scripts (no top-level imports or exports). Three.js is resolved by the offline importmap in `web/index.html`; Vite is a dev server, not the production bundler.
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm dev                     # Rust backend + Vite at http://127.0.0.1:5173
+pnpm typecheck               # Strict type checking only; no JS is written
+pnpm build:web               # Emit web/ts -> web/js with LF line endings
+pnpm check:web               # Compile in a temp directory; compare filenames and exact bytes
+pnpm build                   # Build the frontend, then the optimized embedded Rust binary
+pnpm build:debug             # Same pipeline with a debug Rust binary
+pnpm dev                     # Compile, then start Rust + Vite at http://127.0.0.1:5173
 pnpm dev -- --no-gpu         # CPU-only development
-pnpm dev:web                 # Vite only; start the backend separately
-pnpm test:dev                # Metadata sync and backend watcher regressions
+pnpm dev:web                 # Compile and start only Vite; run the backend separately
+pnpm watch:web               # Compiler only; no Vite or Rust server
+pnpm test:dev                # Frontend build, proxy, watcher and metadata regressions
 ```
 
-CSS updates in place; HTML and native JS modules trigger a browser reload. Changes to backend inputs under `src/` (including the MCP manifest and WGSL shaders), Cargo files, or bundled JSON metadata rebuild and restart the backend, then reload connected browsers. Backend watching survives Vite config/env restarts. Failed builds remain visible in the terminal and retry on the next save. Ctrl+C closes the dev server and its own child processes.
+Commit `web/js/` with the corresponding `web/ts/` changes. After renaming or removing a source, remove its old JS too: `tsc` does not prune outputs. Run `pnpm check:web` **before** committing. CI and release jobs run the same clean comparison, so missing, extra or edited outputs fail without rewriting them.
+
+During `dev` and `dev:web`, saving a TS source, declaration or `tsconfig.json` recompiles the frontend. A compile error leaves the last successful JS in place and reports diagnostics; fix the error and save to retry. CSS updates in place and HTML reloads. Changes to `src/` (including the MCP manifest and WGSL shaders), Cargo files, or bundled JSON metadata rebuild and restart the backend, then reload connected browsers. Backend watching survives Vite config/env restarts. Ctrl+C closes the dev server.
 
 The default backend ports remain HTTP `7860` and Pure-TCP `7861`. Override `OURANIX_PORT`, `OURANIX_TCP_PORT` (`0` disables TCP), or `OURANIX_DEV_PORT` before starting. API, MCP, SSE, generated atlas, and application WebSocket requests are proxied to Rust without relaxing its production security checks. Use the Vite URL for frontend live reload, not the backend URL.
 
-Development data defaults to gitignored `.ouranix-dev/`; `OURANIX_DATA_DIR` overrides it. Before each successful backend start, the dev launcher refreshes top-level `assets/*.json` from source in that directory; it leaves projects, texture caches, and other user files untouched. Use a dedicated development directory, not production data. Release initialization still only seeds missing metadata. Rust-only development can use `cargo run -- serve --web-dir web --data-dir .ouranix-dev` without Node (without automatic metadata sync). The default `embed-web` feature includes every regular file under `web/`; `cargo build --no-default-features` omits it and requires `--web-dir` at runtime. The dev launcher uses that faster disk-only mode, so saving frontend files never recompiles Rust.
+Development data defaults to gitignored `.ouranix-dev/`; `OURANIX_DATA_DIR` overrides it. Before each successful backend start, the dev launcher refreshes top-level `assets/*.json` from source in that directory; it leaves projects, texture caches, and other user files untouched. Use a dedicated development directory, not production data. Release initialization still only seeds missing metadata.
+
+For Rust-only development, use `cargo run -- serve --web-dir web --data-dir .ouranix-dev` without Node or automatic metadata sync. The default `embed-web` feature embeds `index.html`, `manual.html`, `studio.css`, and the checked-in `web/js/` and `web/vendor/` assets; it does not compile TS or include its sources. `cargo build --no-default-features` omits the embedded assets and requires a web directory at runtime. `pnpm dev` uses this disk-only mode so frontend edits do not recompile Rust.
 
 ## Portable Release Packaging
 
@@ -74,7 +86,7 @@ Release runtime data defaults to the executable's directory. `--data-dir` overri
 ## Engineering Invariants (Please Respect)
 
 1. **Tool Surface Discipline**: Full MCP maintains its curated **50-tool surface** (served compactly via `progressive` by default); Weak Mode maintains its lean **14-tool MCP / Pure-TCP** surface. Do not fragment existing multi-kind architectural builders into dozens of single-purpose tools.
-2. **Zero-Build Release Frontend**: Native modules under `web/` are embedded unchanged by Cargo; no Node.js / Vite toolchain is required for releases. Vite is optional development tooling only. Keep the static importmap and strict production CSP synchronized.
+2. **Node-free Cargo Builds**: Commit deterministic JavaScript output; Cargo embeds it unchanged. Keep browser import URLs, the offline importmap, and the strict production CSP hash synchronized. Do not replace them with CDN imports or dev-server URLs.
 3. **Locking Order (Prevent ABBA Deadlocks)**: Never hold `world` lock while acquiring `library` lock (or perform disk I/O under `world` lock). Always follow: acquire `library` before `world`, or snapshot world data and drop `world` lock completely before touching `library`.
 4. **Security & Bounds**: Validate coordinate ranges and volumes on new voxel mutators, and keep local-only defaults strict unless `--allow-remote` is explicitly enabled.
 5. **No Silent Failures**: Reject unknown `kind` / `action` inputs with clear error messages and actionable hints instead of silently returning `ok: true`.

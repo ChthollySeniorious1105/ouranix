@@ -35,7 +35,11 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  frontend:
+    uses: ./.github/workflows/web.yml
+
   build:
+    needs: frontend
     name: Build & Package (${{ matrix.platform }})
     runs-on: ${{ matrix.platform == 'macos-universal' && (inputs.runner || 'macos-latest') || matrix.os }}
     timeout-minutes: 90

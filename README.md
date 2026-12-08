@@ -36,7 +36,7 @@
 <summary>从源码编译与无头 CLI（doctor / diag / replay / audit / render / export）</summary>
 
 ```bash
-# 需 Rust 1.89+ (Edition 2024)；前端已内嵌二进制，无需 Node.js
+# 需 Rust 1.89+ (Edition 2024)；Cargo 直接嵌入仓库中的前端产物，无需 Node.js
 cargo build --release --locked --bin ouranix
 ./target/release/ouranix serve --port 7860 --tcp-port 7861
 
@@ -51,6 +51,16 @@ cargo build --release --locked --bin ouranix
 
 # 独立零依赖产物验收器（直接解析 .litematic / .schem / .mca，不依赖 Ouranix 内部状态）
 python bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --strict
+```
+
+修改前端时编辑 `web/ts/`，将生成的 `web/js/` 与源码一起提交：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev                          # 启动 Rust + Vite 热重载
+pnpm typecheck                    # 只检查类型，不写 JS
+pnpm build:web && pnpm check:web  # 生成 JS，再逐文件核对产物
+pnpm build                        # 编译前端并构建内嵌资源的 Rust 发布二进制
 ```
 
 开发验证与打包（详见 [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)）：

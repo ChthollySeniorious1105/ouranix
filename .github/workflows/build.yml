@@ -1,13 +1,21 @@
 name: Build Ouranix (Windows, Linux & macOS)
 
 on:
+  push:
+    tags:
+      - "v*.*.*"
   workflow_dispatch:
     inputs:
       version:
         description: "Release version (must match Cargo.toml)"
         type: string
         required: true
-        default: "1.5.1"
+        default: "1.5.2"
+      publish_release:
+        description: "Automatically publish/update GitHub Release when all 3 platforms succeed"
+        type: boolean
+        required: false
+        default: false
       runner:
         description: "macOS runner (builds both Apple Silicon and Intel targets)"
         required: false
@@ -22,7 +30,7 @@ permissions:
   contents: read
 
 env:
-  RELEASE_VERSION: ${{ inputs.version || '1.5.1' }}
+  RELEASE_VERSION: ${{ inputs.version || '1.5.2' }}
   OURANIX_NO_AUTO_MC_JAR: "1"
   CARGO_TERM_COLOR: always
 
@@ -52,6 +60,16 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-tags: true
+
+      - name: Resolve effective release version from tag or workflow_dispatch
+        run: |
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" && "${GITHUB_REF_NAME:-}" == v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER="${RELEASE_VERSION}"
+          fi
+          echo "RELEASE_VERSION=${VER}" >> "$GITHUB_ENV"
+          echo "Resolved RELEASE_VERSION=${VER}"
 
       - name: Set up Python for release tools
         uses: actions/setup-python@v5
@@ -130,3 +148,99 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build]
+    if: success() && (github.ref_type == 'tag' || inputs.publish_release == true)
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Resolve effective release version and tag
+        run: |
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" && "${GITHUB_REF_NAME:-}" == v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VER="${RELEASE_VERSION}"
+            TAG="v${VER}"
+          fi
+          echo "RELEASE_VERSION=${VER}" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+
+      - name: Download all 3 platform build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-artifacts
+
+      - name: Verify per-platform SHA-256 checksums and merge release manifest
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, shutil
+          from pathlib import Path
+
+          ver = os.environ["RELEASE_VERSION"]
+          tag = os.environ["RELEASE_TAG"]
+          base = Path("dist-artifacts")
+          pub = Path("release-publish")
+          pub.mkdir(parents=True, exist_ok=True)
+
+          merged_manifests = []
+          archive_hashes = {}
+          for plat in ("win64", "linux-x64", "macos-universal"):
+              pdir = base / f"Ouranix-v{ver}-{plat}"
+              sums = {}
+              for line in (pdir / f"SHA256SUMS-{plat}.txt").read_text(encoding="utf-8").splitlines():
+                  line = line.strip()
+                  if not line:
+                      continue
+                  h, name = line.split(None, 1)
+                  sums[name.strip()] = h.lower()
+              for f in sorted(pdir.iterdir()):
+                  if f.is_file() and (f.name.endswith(".zip") or f.name.endswith(".tar.gz")):
+                      actual = hashlib.sha256(f.read_bytes()).hexdigest().lower()
+                      expected = sums.get(f.name)
+                      assert expected == actual, f"SHA256 mismatch for {plat}/{f.name}: {actual} != {expected}"
+                      dst = pub / f.name
+                      if not dst.exists():
+                          shutil.copy2(f, dst)
+                      archive_hashes[f.name] = actual
+              merged_manifests.append(json.loads((pdir / f"release-manifest-{plat}.json").read_text(encoding="utf-8")))
+
+          (pub / f"SHA256SUMS-v{ver}.txt").write_text(
+              "\n".join(f"{archive_hashes[k]}  {k}" for k in sorted(archive_hashes)) + "\n",
+              encoding="utf-8",
+          )
+          merged = {
+              "schemaVersion": 1,
+              "version": ver,
+              "tag": tag,
+              "commit": os.environ.get("GITHUB_SHA", ""),
+              "ciRunUrl": f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}",
+              "platforms": merged_manifests,
+              "sha256": archive_hashes,
+          }
+          (pub / f"release-manifest-v{ver}.json").write_text(
+              json.dumps(merged, indent=2, ensure_ascii=False) + "\n",
+              encoding="utf-8",
+          )
+          print(f"[OK] Verified & merged {len(list(pub.iterdir()))} release files for {tag}")
+          PY
+
+      - name: Create or update GitHub Release automatically
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release-publish/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" release-publish/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Ouranix ${RELEASE_TAG}" \
+              --generate-notes \
+              --latest
+          fi

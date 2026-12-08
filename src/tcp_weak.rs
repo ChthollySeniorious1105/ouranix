@@ -1436,12 +1436,14 @@ fn pack_receipt_v2(
                 env["data"] = compact;
                 env["data_truncated_chars"] = json!(s.len());
             } else {
-                // Ultimate bounded summary object: ALWAYS preserves verdict/score/grade/defects/path/ok!
+                // Ultimate bounded summary object: ALWAYS preserves verdict/score/grade/blocking_defects/export_allowed/path/ok!
                 let mut essential = serde_json::Map::new();
                 if let Some(src) = d.as_object() {
                     for keep in [
                         "ok",
                         "verdict",
+                        "export_allowed",
+                        "audit_scope",
                         "craft_score",
                         "quality_score",
                         "gate_score",
@@ -1469,10 +1471,36 @@ fn pack_receipt_v2(
                             essential.insert(keep.to_string(), v.clone());
                         }
                     }
+                    let trim_defect = |item: &Value| -> Value {
+                        let mut m = serde_json::Map::new();
+                        for fk in [
+                            "code",
+                            "severity",
+                            "blocking",
+                            "message",
+                            "auto_fixable",
+                            "fix_tool",
+                        ] {
+                            if let Some(v) = item.get(fk) {
+                                m.insert(fk.to_string(), v.clone());
+                            }
+                        }
+                        if m.is_empty() {
+                            item.clone()
+                        } else {
+                            Value::Object(m)
+                        }
+                    };
+                    if let Some(bdefs) = src.get("blocking_defects").and_then(|v| v.as_array()) {
+                        essential.insert(
+                            "blocking_defects".to_string(),
+                            Value::Array(bdefs.iter().take(8).map(trim_defect).collect()),
+                        );
+                    }
                     if let Some(defs) = src.get("defects").and_then(|v| v.as_array()) {
                         essential.insert(
                             "defects".to_string(),
-                            Value::Array(defs.iter().take(10).cloned().collect()),
+                            Value::Array(defs.iter().take(10).map(trim_defect).collect()),
                         );
                     }
                 }
@@ -3746,5 +3774,74 @@ mod tests {
             drop(l1);
             srv.abort();
         }
+    }
+
+    #[test]
+    fn test_tcp_truncation_preserves_blocking_defects_and_export_allowed() {
+        // Construct a >10 KB audit_craft payload that forces the `essential` truncation fallback!
+        let big_pad = "X".repeat(9600);
+        let huge_audit = json!({
+            "mode": "audit_craft",
+            "verdict": "FAIL",
+            "export_allowed": false,
+            "audit_scope": "arch_edit_bounds",
+            "craft_score": 52,
+            "craft_grade": "C",
+            "blocking_defects": [
+                {
+                    "code": "UNREACHABLE_SEALED_INTERIOR",
+                    "severity": "fail",
+                    "blocking": true,
+                    "message": "Interior cavity cannot be reached from exterior",
+                    "auto_fixable": true,
+                    "fix_tool": "ouranix_fix",
+                    "huge_extra": "A".repeat(1200)
+                },
+                {
+                    "code": "FLOATING_BLOCKS",
+                    "severity": "fixable",
+                    "blocking": true,
+                    "message": "Found 2 floating clusters",
+                    "auto_fixable": true,
+                    "fix_tool": "ouranix_fix"
+                }
+            ],
+            "defects": [
+                {
+                    "code": "UNREACHABLE_SEALED_INTERIOR",
+                    "severity": "fail",
+                    "blocking": true,
+                    "message": "Interior cavity cannot be reached from exterior"
+                }
+            ],
+            "extra_huge_blob": big_pad
+        });
+
+        let env = pack_receipt_v2(
+            json!(99),
+            "audit_craft",
+            true,
+            "fail",
+            "audit failed".to_string(),
+            ReceiptExtras {
+                data: Some(huge_audit),
+                ..Default::default()
+            },
+        );
+        let d = &env["data"];
+        assert_eq!(d["truncated"], json!(true));
+        assert!(d["original_chars"].as_u64().unwrap_or(0) > 8192);
+        assert_eq!(d["export_allowed"], json!(false));
+        assert_eq!(d["audit_scope"], json!("arch_edit_bounds"));
+        let bdefs = d["blocking_defects"]
+            .as_array()
+            .expect("blocking_defects must survive truncation");
+        assert_eq!(bdefs.len(), 2);
+        assert_eq!(bdefs[0]["code"], json!("UNREACHABLE_SEALED_INTERIOR"));
+        assert_eq!(bdefs[0]["auto_fixable"], json!(true));
+        assert!(
+            bdefs[0].get("huge_extra").is_none(),
+            "Oversized subfields should be trimmed"
+        );
     }
 }

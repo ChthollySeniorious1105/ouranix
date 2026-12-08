@@ -595,6 +595,7 @@ impl SignedQualityReport {
                 "eave_overhang_area_ratio": (self.eave.overhang_area_ratio * 1000.0).round() / 1000.0,
                 "detected_columns": self.rhythm.detected_columns,
                 "column_symmetry": (self.rhythm.column_symmetry * 1000.0).round() / 1000.0,
+                "dominant_facade_symmetry": (self.rhythm.dominant_facade_symmetry * 1000.0).round() / 1000.0,
                 "grid_alignment": (self.rhythm.grid_alignment * 1000.0).round() / 1000.0,
                 "bay_regularity": (self.rhythm.bay_regularity * 1000.0).round() / 1000.0,
                 "load_path_alignment": (self.rhythm.load_path_alignment * 1000.0).round() / 1000.0,

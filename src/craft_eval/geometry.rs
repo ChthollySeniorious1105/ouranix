@@ -860,6 +860,7 @@ pub struct RhythmSymmetryReport {
     pub axis_score: f64,
     pub detected_columns: usize,
     pub column_symmetry: f64,
+    pub dominant_facade_symmetry: f64,
     pub grid_alignment: f64,
     pub bay_regularity: f64,
     pub load_path_alignment: f64,
@@ -903,6 +904,7 @@ pub fn evaluate_rhythm_symmetry(
             axis_score: 0.5,
             detected_columns: 0,
             column_symmetry: 0.5,
+            dominant_facade_symmetry: 0.5,
             grid_alignment: 0.5,
             bay_regularity: 0.5,
             load_path_alignment: 1.0,
@@ -1137,7 +1139,42 @@ pub fn evaluate_rhythm_symmetry(
         0.5
     };
 
-    let intent_asymmetric = intent.and_then(|i| i.axial_symmetry) == Some(false);
+    // Dominant facade plane symmetry: pick the single densest vertical wall plane (X=const or Z=const)
+    // and measure bilateral reflection symmetry strictly within that plane's own horizontal span so
+    // asymmetric multi-building compounds (e.g. hall + side clocktower) expose fair primary-facade rhythm!
+    let dominant_facade_symmetry = if !wall_occ.is_empty() {
+        let mut by_x_plane: HashMap<i32, Vec<(i32, i32)>> = HashMap::new();
+        let mut by_z_plane: HashMap<i32, Vec<(i32, i32)>> = HashMap::new();
+        for &(x, y, z) in &wall_occ {
+            by_x_plane.entry(x).or_default().push((z, y));
+            by_z_plane.entry(z).or_default().push((x, y));
+        }
+        let best_plane = by_x_plane
+            .values()
+            .chain(by_z_plane.values())
+            .max_by_key(|pts| pts.len());
+        if let Some(pts) = best_plane
+            && pts.len() >= 12
+        {
+            let u_min = pts.iter().map(|p| p.0).min().unwrap_or(0);
+            let u_max = pts.iter().map(|p| p.0).max().unwrap_or(0);
+            let u_sum = u_min + u_max;
+            let set: HashSet<(i32, i32)> = pts.iter().copied().collect();
+            let matched = pts
+                .iter()
+                .filter(|&&(u, y)| set.contains(&(u_sum - u, y)))
+                .count();
+            (matched as f64 / pts.len() as f64).clamp(0.0, 1.0)
+        } else {
+            mass_symmetry
+        }
+    } else {
+        0.5
+    };
+
+    let intent_asymmetric = intent.and_then(|i| i.axial_symmetry) == Some(false)
+        || intent.and_then(|i| i.cluster) == Some(true)
+        || intent.and_then(|i| i.rotation) == Some(true);
     let spam_penalty = if unloaded_spam_posts > 0 {
         let ratio =
             unloaded_spam_posts as f64 / (columns.len() + unloaded_spam_posts).max(1) as f64;
@@ -1149,7 +1186,7 @@ pub fn evaluate_rhythm_symmetry(
     let detected_columns = columns.len();
     if detected_columns < 2 {
         let base_s = if intent_asymmetric {
-            0.70
+            (dominant_facade_symmetry * 0.40 + 0.42).clamp(0.50, 0.90)
         } else {
             (mass_symmetry * 0.70 + 0.15).clamp(0.0, 1.0)
         };
@@ -1157,6 +1194,7 @@ pub fn evaluate_rhythm_symmetry(
             axis_score: (base_s - spam_penalty).clamp(0.0, 1.0),
             detected_columns,
             column_symmetry: mass_symmetry,
+            dominant_facade_symmetry,
             grid_alignment: 0.5,
             bay_regularity: 0.5,
             load_path_alignment: if unloaded_spam_posts > 0 { 0.4 } else { 0.8 },
@@ -1304,9 +1342,13 @@ pub fn evaluate_rhythm_symmetry(
     };
 
     let raw_axis = if intent_asymmetric {
-        // Explicitly asymmetric architectural intent: evaluate structural grid discipline & load-path
-        // continuity without penalizing intentional bilateral asymmetry!
-        grid_alignment * 0.35 + bay_regularity * 0.30 + load_path_alignment * 0.35
+        // Explicitly asymmetric / cluster / rotated intent: evaluate structural grid discipline,
+        // bay regularity, load-path continuity & dominant-facade rhythm without penalizing global
+        // bounding-box bilateral asymmetry!
+        grid_alignment * 0.30
+            + bay_regularity * 0.25
+            + load_path_alignment * 0.25
+            + dominant_facade_symmetry * 0.20
     } else {
         column_symmetry * 0.34
             + grid_alignment * 0.24
@@ -1320,6 +1362,7 @@ pub fn evaluate_rhythm_symmetry(
         axis_score,
         detected_columns,
         column_symmetry,
+        dominant_facade_symmetry,
         grid_alignment,
         bay_regularity,
         load_path_alignment,

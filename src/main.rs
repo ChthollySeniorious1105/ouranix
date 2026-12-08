@@ -18,7 +18,7 @@ mod launcher;
 #[command(
     name = "ouranix",
     version,
-    about = concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " (AGPL-3.0) — Native Rust + wgpu Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7) 3D Studio, 49-Tool MCP Server, Pure-TCP Engine, and Offline Renderer")
+    about = concat!("Ouranix v", env!("CARGO_PKG_VERSION"), " (AGPL-3.0) — Native Rust + wgpu Minecraft Java (1.20.1/1.21.1/1.21.11/26.3 + Litematica v7) 3D Studio, MCP Server (progressive / weak / full profiles), Pure-TCP Engine, and Offline Renderer")
 )]
 struct Cli {
     /// Runtime data root (or OURANIX_DATA_DIR); release builds default to the executable directory

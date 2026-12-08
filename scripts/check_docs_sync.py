@@ -79,6 +79,24 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
     missing_dispatch = [n for n in names if f'"{n}"' not in mcp_rs_blob]
     if missing_dispatch:
         errors.append(f"Manifest tools missing from src/mcp/*.rs dispatch: {missing_dispatch}")
+
+    # Verify Rust CANONICAL_TOOL_COUNT constant matches manifest.json length & zero stale 49-tool CLI/README drift
+    mf_rs = (ROOT / "src" / "mcp" / "manifest.rs").read_text(encoding="utf-8", errors="ignore")
+    m_cnt = re.search(r"pub const CANONICAL_TOOL_COUNT:\s*usize\s*=\s*(\d+);", mf_rs)
+    if not m_cnt or int(m_cnt.group(1)) != len(names):
+        errors.append(
+            f"src/mcp/manifest.rs CANONICAL_TOOL_COUNT ({m_cnt.group(1) if m_cnt else 'missing'}) "
+            f"does not match manifest.json length ({len(names)})"
+        )
+    main_rs = (ROOT / "src" / "main.rs").read_text(encoding="utf-8", errors="ignore")
+    if re.search(r"\b49-Tool\b|\b49\s+MCP\b", main_rs):
+        errors.append("src/main.rs still contains stale hardcoded '49-Tool' / '49 MCP' text")
+    readme_txt = (ROOT / "README.md").read_text(encoding="utf-8", errors="ignore")
+    if re.search(r"\b49-tool\b|\b49\s*工具|\b49\s*个.*工具", readme_txt, flags=re.I):
+        errors.append(f"README.md contains stale '49' tool count (manifest.json has {len(names)} tools)")
+    if f"{len(names)}-tool" not in readme_txt and f"{len(names)} 工具" not in readme_txt and f"全部 {len(names)}" not in readme_txt:
+        errors.append(f"README.md does not mention canonical {len(names)} tool count")
+
     return len(names)
 
 

@@ -13,7 +13,15 @@
     "blocking_codes": [
       "FLAT_MONOLITHIC_WALL",
       "MONOTONE_WALL_NO_WEATHERING"
-    ]
+    ],
+    "scoring_rfc_preview": {
+      "default_rhythm_symmetry": 0.847,
+      "dominant_facade_symmetry": 1.0,
+      "intent_cluster_rhythm_symmetry": 0.82,
+      "intent_cluster_craft_score": 28,
+      "intent_cluster_quality_score": 27.63,
+      "intent_cluster_grade": "D"
+    }
   },
   "weak": {
     "file": "examples/canal_station_weak.ouranix",
@@ -26,7 +34,15 @@
     "quality_score": 85.57,
     "craft_grade": "S",
     "blocking_defects": 0,
-    "blocking_codes": []
+    "blocking_codes": [],
+    "scoring_rfc_preview": {
+      "default_rhythm_symmetry": 0.729,
+      "dominant_facade_symmetry": 1.0,
+      "intent_cluster_rhythm_symmetry": 0.874,
+      "intent_cluster_craft_score": 88,
+      "intent_cluster_quality_score": 87.6,
+      "intent_cluster_grade": "S"
+    }
   },
   "complex": {
     "file": "examples/canal_station_complex.ouranix",
@@ -39,6 +55,14 @@
     "quality_score": 72.96,
     "craft_grade": "B",
     "blocking_defects": 0,
-    "blocking_codes": []
+    "blocking_codes": [],
+    "scoring_rfc_preview": {
+      "default_rhythm_symmetry": 0.435,
+      "dominant_facade_symmetry": 0.653,
+      "intent_cluster_rhythm_symmetry": 0.649,
+      "intent_cluster_craft_score": 76,
+      "intent_cluster_quality_score": 75.96,
+      "intent_cluster_grade": "A"
+    }
   }
 }

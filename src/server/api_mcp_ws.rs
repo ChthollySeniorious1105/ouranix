@@ -98,9 +98,9 @@ pub(super) async fn mcp_get_handler(
             "defaultProfile": crate::weak_mode::default_profile().as_str(),
             "allowRemote": st.allow_remote,
             "authRequired": st.auth_token.as_ref().map(|t| !t.is_empty()).unwrap_or(false),
-            "toolsCount": 50,
-            "progressiveToolsCount": 14,
-            "weakToolsCount": 14
+            "toolsCount": crate::mcp::tools_manifest_count(),
+            "progressiveToolsCount": crate::mcp::progressive_tools_count(),
+            "weakToolsCount": crate::weak_mode::weak_tools_manifest().as_array().map(|a| a.len()).unwrap_or(14)
         })),
     )
         .into_response()

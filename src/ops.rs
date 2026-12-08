@@ -2202,6 +2202,118 @@ fn build_hall_box(world: &mut World, args: &Value) {
             }
         }
     }
+
+    // 4d. Guaranteed-Walkable Entrance Clearance & Multi-Step Grounding Pass:
+    //     Runs AFTER high_detail plinth aprons, jetty corbels, porch railings, and balconies so
+    //     `arch_door` can NEVER be sealed by overhanging corbels, plinth slabs, or a raised y0!
+    if arch_door != "none"
+        && arch_door != "round"
+        && matches!(door_side.as_str(), "north" | "south" | "east" | "west")
+    {
+        let is_z = door_side == "north" || door_side == "south";
+        let out_d = if door_side == "north" || door_side == "west" {
+            -1
+        } else {
+            1
+        };
+        let fc = match door_side.as_str() {
+            "north" => z0,
+            "south" => z1,
+            "west" => x0,
+            _ => x1,
+        };
+        let uc = if is_z { cx } else { cz };
+        let step_in_door = match door_side.as_str() {
+            "north" => tst_up_s,
+            "south" => tst_up_n,
+            "west" => tst_up_e,
+            _ => tst_up_w,
+        };
+        let has_porch_here = porch_side == door_side;
+        let p_depth_here = if has_porch_here {
+            j_i32(args, "porch_depth", 3).clamp(2, 5)
+        } else {
+            0
+        };
+        let clear_to_dep = if has_porch_here { p_depth_here + 1 } else { 2 };
+        let pos_d = |u: i32, dep: i32| -> (i32, i32) {
+            if is_z {
+                (u, fc + out_d * dep)
+            } else {
+                (fc + out_d * dep, u)
+            }
+        };
+
+        // Re-clear 3-wide x 3-high doorway throat & ensure solid threshold floor
+        for du in -1..=1 {
+            for dep in -1..=clear_to_dep {
+                let (wx, wz) = pos_d(uc + du, dep);
+                for yy in (y0 + 1)..=(y0 + 3).min(y1 - 1) {
+                    world.set_id(wx, yy, wz, 0);
+                }
+                if dep >= 0 && dep < clear_to_dep && world.get_id(wx, y0, wz) == 0 {
+                    world.set_id(wx, y0, wz, fnd);
+                }
+            }
+        }
+
+        // Probe surrounding ground elevation right outside the entrance
+        let mut probe_gy: Option<i32> = None;
+        for probe_dep in (clear_to_dep + 1)..=(clear_to_dep + 3) {
+            for du in -1..=1 {
+                let (wx, wz) = pos_d(uc + du, probe_dep);
+                for yy in ((y0 - 6)..=y0).rev() {
+                    let id = world.get_id(wx, yy, wz);
+                    if id != 0 && !world.palette.vis(id).is_water {
+                        probe_gy = Some(probe_gy.map_or(yy, |cur| cur.max(yy)));
+                        break;
+                    }
+                }
+            }
+        }
+
+        if let Some(ty) = probe_gy {
+            let drop = (y0 - ty).max(0);
+            if drop >= 1 {
+                let steps = drop.min(5);
+                for i in 0..steps {
+                    let dep = clear_to_dep + i;
+                    let sy = y0 - i;
+                    for du in -1..=1 {
+                        let (wx, wz) = pos_d(uc + du, dep);
+                        world.set_id(wx, sy, wz, step_in_door);
+                        for by in (ty + 1)..sy {
+                            if world.get_id(wx, by, wz) == 0 {
+                                world.set_id(wx, by, wz, fnd);
+                            }
+                        }
+                        for hy in (sy + 1)..=(sy + 3) {
+                            world.set_id(wx, hy, wz, 0);
+                        }
+                    }
+                }
+            } else {
+                // Ground is flush or slightly higher; clear immediate step-out headroom
+                for du in -1..=1 {
+                    let (wx, wz) = pos_d(uc + du, clear_to_dep);
+                    for hy in (y0 + 1)..=(y0 + 3) {
+                        world.set_id(wx, hy, wz, 0);
+                    }
+                }
+            }
+        } else {
+            // No surrounding terrain (isolated floating hall_box): build a connected 3x2 open-sky stoop
+            for dep in clear_to_dep..=(clear_to_dep + 1) {
+                for du in -1..=1 {
+                    let (wx, wz) = pos_d(uc + du, dep);
+                    world.set_id(wx, y0, wz, fnd);
+                    for hy in (y0 + 1)..=(y0 + 3) {
+                        world.set_id(wx, hy, wz, 0);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn build_cyl_tower(world: &mut World, args: &Value) {
@@ -3791,5 +3903,56 @@ mod tests {
             );
         }
         assert!(w.info().non_air_blocks > 500);
+    }
+
+    #[test]
+    fn test_hall_box_arch_door_never_sealed_by_jetty_porch_or_elevation() {
+        for door_side in ["north", "south", "east", "west"] {
+            for jetty in [false, true] {
+                for porch_side in ["none", "south"] {
+                    for base_y in [64i32, 65i32] {
+                        let mut w = test_world();
+                        op_sculpt_terrain(
+                            &mut w,
+                            &json!({
+                                "cx": 0, "cz": 0, "rx": 24, "rz": 24,
+                                "profile": "flat", "base_y": 63
+                            }),
+                        );
+                        op_build_structure(
+                            &mut w,
+                            &json!({
+                                "kind": "hall_box",
+                                "cx": 0, "y": base_y, "cz": 0,
+                                "w": 13, "h": 10, "d": 11,
+                                "wall": "stone_bricks",
+                                "trim": "deepslate_bricks",
+                                "door_side": door_side,
+                                "arch_door": "semicircle",
+                                "jetty": jetty,
+                                "porch_side": porch_side,
+                                "detail_level": "high"
+                            }),
+                        )
+                        .expect("hall_box build");
+
+                        let audit = crate::weak_mode::run_craft_audit(&w, &json!({})).unwrap();
+                        let has_sealed = audit["blocking_defects"]
+                            .as_array()
+                            .map(|arr| {
+                                arr.iter().any(|d| {
+                                    d["code"].as_str() == Some("UNREACHABLE_SEALED_INTERIOR")
+                                })
+                            })
+                            .unwrap_or(false);
+                        assert!(
+                            !has_sealed,
+                            "hall_box(y={base_y}, door_side={door_side}, jetty={jetty}, porch_side={porch_side}) must NEVER produce UNREACHABLE_SEALED_INTERIOR: {}",
+                            audit["blocking_defects"]
+                        );
+                    }
+                }
+            }
+        }
     }
 }

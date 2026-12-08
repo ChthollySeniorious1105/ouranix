@@ -1323,8 +1323,12 @@ fn slim_tool_schema(tool_entry: &Value) -> Value {
     })
 }
 
-/// Curated `?profile=progressive` manifest: 12 high-frequency core tools (slimmed schemas)
-/// + 1 `ouranix_discover_tools` meta-tool (~11 KB vs ~79 KB full manifest).
+pub fn progressive_tools_count() -> usize {
+    PROGRESSIVE_CORE_TOOLS.len() + 1
+}
+
+/// Curated `?profile=progressive` manifest: 13 high-frequency core tools (slimmed schemas)
+/// + 1 `ouranix_discover_tools` meta-tool (~15 KB vs ~100 KB full manifest).
 pub fn progressive_tools_manifest() -> Value {
     let full = tools_manifest();
     let mut out: Vec<Value> = Vec::with_capacity(PROGRESSIVE_CORE_TOOLS.len() + 1);

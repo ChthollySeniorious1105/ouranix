@@ -325,12 +325,28 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     c.export("my_weak_build", fmt="litematic", check=True)
 ```
 
-### 6.3 `audit_craft` 客观硬门禁与已知局限
-Weak 模式（含 `assert_craft_pass()` 与 `export(check=True)`）强制执行以下纯几何/色彩硬体检，任何阻断项未通过都会返回 `verdict="fail"`：
-- **空间与结构安全**：`TERRAIN_OCCLUDING_BUILD`（检测建筑是否被地形土石掩埋/陷入坑中）、`FLOATING_BLOCKS`（悬空碎块）、`ENCLOSURE_LEAKS`（屋顶针孔与墙顶漏缝）
+### 6.3 `audit_craft` 客观硬门禁、修复闭环与 Pure-TCP 最小契约字段
+Weak 模式（含 `/mcp?profile=weak`、Pure-TCP `assert_craft_pass()` 与 `export(check=True)`）强制执行**导出前 `PASS` 硬门禁**：任何阻塞型缺陷（`blocking_defects` 非空）都会返回 `verdict="fail"` 或 `verdict="fixable"` 并阻断导出（需要导出半成品时可显式传 `check=False` 或切至默认 `/mcp`）。
+
+- **推荐闭环修复流程**：
+  1. 运行 `ouranix_resolve_world` 自动对齐楼梯/墙体/栏杆/模组连接并补封基础漏缝；
+  2. 运行 `ouranix_inspect_region(mode="audit_craft")`（或 Pure-TCP `audit_craft`）检出阻塞缺陷；
+  3. 对可自动修复项调用 **`ouranix_fix`**（可传 `defect_code` 定向修复或 `"ALL"`，支持 `dry_run: true` 预览坐标；自动修复会内部复检，若 `UNREACHABLE_SEALED_INTERIOR` 经四面尝试仍无法打通将如实返回 `ok: false, reason: "manual_door_required"` 并附候选坐标）；
+  4. 修复完成后建议补跑一次 `ouranix_resolve_world` 与 `audit_craft`，确认 `verdict == "PASS"` 且 `export_allowed == true` 后再执行 `export(..., check=True)`。
+- **空间与结构安全**：`TERRAIN_OCCLUDING_BUILD`（检测建筑是否被地形土石掩埋/陷入坑中）、`FLOATING_BLOCKS`（悬空碎块）、`ENCLOSURE_LEAKS`（屋顶针孔与墙顶漏缝）、`UNREACHABLE_SEALED_INTERIOR`（封闭不可达室内）
 - **5 大灵动度指标（Liveliness Gates）**：`FLAT_MONOLITHIC_SKYLINE`（需 `silhouette_tiers >= 3`）、`RIGID_RECTANGULAR_FOOTPRINT`（需 `footprint_boxiness <= 78%`）、`LACKS_BREATHABLE_GREY_SPACE`（挑檐/灰空间 `>= 6%`）、`STIFF_FULLCUBE_GEOMETRY`（楼梯/半砖/墙/栅栏等非整块精雕 `>= 10%`）、`PALETTE_CHROMA_CLASH`（CIELAB 色相/对比度和谐校验）
 - **质感与环境完备性**：`FLAT_MONOTONIC_WALL`、`MONOTONE_WALL_NO_WEATHERING`、`INSUFFICIENT_LIGHTING`、`NO_BOTANICAL_LANDSCAPE`
 - **无视觉模型辅助反馈**：自动输出 3 面板纯文本 ASCII 天际线（正视 / 侧视 / 俯视）与 `parts_color` 分色预览，让纯文本弱模型也能“看清”自身造型问题。
+- **Pure-TCP `audit_craft` 截断安全与最小稳定契约字段**：当单次回执 `data` 超过 `8192` 字符触发紧凑截断（`essential` 分支）时，引擎会在 `data` 中标记 `truncated: true` 与 `original_chars: <整数>`，并**始终保留以下最小契约字段**供脚本/Agent 稳定消费（不会因截断丢失）：
+
+| 字段路径 | 类型 | 说明 |
+| :--- | :--- | :--- |
+| `verdict` / `data.verdict` | `string` | 顶层小写 `"pass"`/`"fail"`；`data.verdict` 为 `"PASS"`/`"FIXABLE"`/`"FAIL"` |
+| `data.export_allowed` | `bool` | 是否允许通过弱模式导出门禁（`verdict == "PASS"`） |
+| `data.audit_scope` | `string` | 审计边界来源（`explicit_bounds` / `arch_edit_bounds` / `world_bounds`） |
+| `data.craft_score` / `data.craft_grade` | `int` / `string` | 综合工艺分（`0–100`）与评级（`S/A/B/C/D`） |
+| `data.blocking_defects` | `array` | 前 8 条阻塞缺陷，每条保底含 `code`、`severity`、`blocking`、`message`、`auto_fixable`、`fix_tool` |
+| `data.truncated` / `data.original_chars` | `bool` / `int` | 仅当超出 `8192` 字符触发紧凑摘要时出现 |
 
 ---
 
@@ -396,7 +412,7 @@ Weak 模式（含 `assert_craft_pass()` 与 `export(check=True)`）强制执行�
 4. **善用 Ouranix Studio 3D 标点返修**：发现局部瑕疵（如楼梯口不合理、避雷针悬空、窗户遮挡），直接在视口 **`Alt + 点击`** 插图钉写备注，再告诉 AI「看一下我的标记点」，比纯文字描述精准 10 倍。
 5. **验收必看 `vanilla` 原版图**：光影图容易掩盖材质杂乱与过曝灯光，定稿前务必看一张 `quality="vanilla"` 原版实拍。
 6. **三大按需能力显式表态**：需要展示实体微雕、自定义 3D 头颅摆件或自绘材质包贴图时，在提示词中明确授权，否则 AI 会按红线默认跳过。
-7. **弱模型务必配 Pure-TCP + `ouranix_weak`**：用 DeepSeek / Flash / Qwen 等模型时，启动 `:7861` 并让其走 `ouranix_tcp.py` + `assert_craft_pass()`，稳定度远高于让弱模型盲调 49 个 MCP 工具。
+7. **弱模型务必配 Pure-TCP + `ouranix_weak`**：用 DeepSeek / Flash / Qwen 等模型时，启动 `:7861` 并让其走 `ouranix_tcp.py` + `assert_craft_pass()`，稳定度远高于让弱模型盲调全部 50 个 MCP 工具。
 8. **改造老存档先局部导入再补丁**：用 `ouranix_import_world` 指定有限坐标区导入改造，验收满意后再用 `patch_world_dir`（`backup=true`）无损写回。
 9. **善用 `🔀` 分支对比**：纠结屋顶曲线或两种配色方案时，让 AI 或自己在 Ouranix Studio 里存 A/B 分支，用分屏拉杆直观二选一。
 

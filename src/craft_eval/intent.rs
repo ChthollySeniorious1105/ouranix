@@ -78,6 +78,15 @@ pub struct IntentLedger {
     /// Require strong bilateral axial symmetry (`>= 0.80`).
     #[serde(default)]
     pub axial_symmetry: Option<bool>,
+    /// Explicitly declare intentional rotated / oblique building orientation (`true` relieves global
+    /// axis-aligned bilateral asymmetry penalties in `rhythm_symmetry` while keeping bay & load-path checks).
+    #[serde(default)]
+    pub rotation: Option<bool>,
+    /// Explicitly declare an intentional asymmetric multi-building cluster / complex (`true` relieves
+    /// global bounding-box bilateral symmetry penalties in `rhythm_symmetry`, evaluating dominant-facade
+    /// rhythm, column grid alignment, and load-path continuity instead).
+    #[serde(default)]
+    pub cluster: Option<bool>,
     /// Require direct water contact along/under the building footprint (e.g. waterside pavilion).
     #[serde(default)]
     pub water_contact: Option<bool>,
@@ -102,6 +111,8 @@ impl IntentLedger {
             && self.biome_context.is_none()
             && self.require_interior.is_none()
             && self.axial_symmetry.is_none()
+            && self.rotation.is_none()
+            && self.cluster.is_none()
             && self.water_contact.is_none()
             && self.min_tiers.is_none()
             && self.reference_profile.is_none()

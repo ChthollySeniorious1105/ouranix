@@ -81,6 +81,10 @@ pub struct AuditSnapshotSummary {
 pub struct FixDefectReport {
     pub ok: bool,
     pub dry_run: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub candidate_positions: Vec<[i32; 3]>,
     pub before: AuditSnapshotSummary,
     pub after: AuditSnapshotSummary,
     pub fixed_count: usize,
@@ -205,6 +209,372 @@ pub fn is_auto_fixable_code(code: &str) -> bool {
             | "LOW_LIGHTING"
             | "DARK_INTERIOR"
     )
+}
+
+#[derive(Debug, Clone)]
+struct DoorCandidate {
+    face: &'static str,
+    face_zh: &'static str,
+    is_z: bool,
+    out_sign: i32,
+    u_start: i32,
+    inner_edge: i32,
+    wall_out: i32,
+    landing_end: i32,
+    door_floor_y: i32,
+}
+
+impl DoorCandidate {
+    fn pos_at(&self, du: i32, y: i32, axis_coord: i32) -> [i32; 3] {
+        if self.is_z {
+            [self.u_start + du, y, axis_coord]
+        } else {
+            [axis_coord, y, self.u_start + du]
+        }
+    }
+
+    fn wall_sample_pos(&self) -> [i32; 3] {
+        self.pos_at(0, self.door_floor_y, self.wall_out)
+    }
+}
+
+fn is_solid_non_air(world: &World, x: i32, y: i32, z: i32) -> bool {
+    let id = world.get_id(x, y, z);
+    if id == 0 {
+        return false;
+    }
+    let vis = world.palette.vis(id);
+    !vis.is_water && !vis.base_name.ends_with("_leaves")
+}
+
+/// Inspect the actual sheltered hollow interior inside `eff_bounds` to find the true ground-floor
+/// standing elevation `door_floor_y` (immune to misestimated `metrics.ground_y` in no-terrain scenes)
+/// and produce up to 4 exterior-facing wall door candidates in order: south -> east -> north -> west.
+fn find_sealed_interior_door_candidates(
+    world: &World,
+    eff_bounds: [i32; 6],
+    fallback_ground_y: i32,
+) -> Vec<DoorCandidate> {
+    let [x0, y0, z0, x1, y1, z1] = eff_bounds;
+    let span_y = (y1 - y0 + 1).max(1);
+    let scan_y0 = (y0 + 1).min(y1);
+    let scan_y1 = (y0 + (span_y * 55 / 100).clamp(4, 12)).min(y1.saturating_sub(2));
+
+    // 1. Collect sheltered standable interior cells `(x, y, z)` (solid floor at y-1, air at y..=y+1,
+    //    overhead roof/ceiling block at >= y+2, and bounded horizontally inside the shell).
+    let mut by_y: HashMap<i32, Vec<(i32, i32)>> = HashMap::new();
+    for z in (z0 + 1)..z1 {
+        for x in (x0 + 1)..x1 {
+            // Find highest overhead solid block in this column
+            let mut roof_y: Option<i32> = None;
+            for yy in (scan_y0 + 2..=y1).rev() {
+                if is_solid_non_air(world, x, yy, z) {
+                    roof_y = Some(yy);
+                    break;
+                }
+            }
+            let Some(ry) = roof_y else {
+                continue;
+            };
+            for y in scan_y0..=scan_y1.min(ry - 2) {
+                if is_solid_non_air(world, x, y - 1, z)
+                    && world.get_id(x, y, z) == 0
+                    && world.get_id(x, y + 1, z) == 0
+                {
+                    // Confirm at least 3 cardinal rays hit a solid enclosing wall within eff_bounds
+                    let mut enclosed = 0u8;
+                    for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let mut cx = x + dx;
+                        let mut cz = z + dz;
+                        while cx >= x0 && cx <= x1 && cz >= z0 && cz <= z1 {
+                            if is_solid_non_air(world, cx, y, cz)
+                                || is_solid_non_air(world, cx, y + 1, cz)
+                            {
+                                enclosed += 1;
+                                break;
+                            }
+                            cx += dx;
+                            cz += dz;
+                        }
+                    }
+                    if enclosed >= 3 {
+                        by_y.entry(y).or_default().push((x, z));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    let (door_floor_y, interior_cells) =
+        if let Some((&best_y, cells)) = by_y.iter().max_by_key(|(y, pts)| (pts.len(), -(**y))) {
+            (best_y, cells.clone())
+        } else {
+            // Fallback: prefer building base `eff_bounds[1]`, clamping `fallback_ground_y` to `[y0-1, y0+1]`
+            let clamped_base = fallback_ground_y.clamp(y0 - 1, y0 + 1);
+            let fy = (clamped_base + 1).max(y0 + 1).min(y1.saturating_sub(2));
+            let mut pts = Vec::new();
+            for z in (z0 + 2).min(z1)..=(z1 - 2).max(z0) {
+                for x in (x0 + 2).min(x1)..=(x1 - 2).max(x0) {
+                    pts.push((x, z));
+                }
+            }
+            (fy, pts)
+        };
+
+    if interior_cells.is_empty() {
+        return Vec::new();
+    }
+
+    let ix0 = interior_cells.iter().map(|p| p.0).min().unwrap_or(x0 + 1);
+    let ix1 = interior_cells.iter().map(|p| p.0).max().unwrap_or(x1 - 1);
+    let iz0 = interior_cells.iter().map(|p| p.1).min().unwrap_or(z0 + 1);
+    let iz1 = interior_cells.iter().map(|p| p.1).max().unwrap_or(z1 - 1);
+
+    let faces: [(&'static str, &'static str, bool, i32); 4] = [
+        ("south", "南立面", true, 1),
+        ("east", "东立面", false, 1),
+        ("north", "北立面", true, -1),
+        ("west", "西立面", false, -1),
+    ];
+
+    let mut out = Vec::with_capacity(4);
+    for (face, face_zh, is_z, out_sign) in faces {
+        // Pick lateral door center from actual interior hollow cells near this face edge
+        let mut edge_us: Vec<i32> = interior_cells
+            .iter()
+            .filter(|&&(x, z)| match (is_z, out_sign) {
+                (true, 1) => z >= iz1 - 1,
+                (true, -1) => z <= iz0 + 1,
+                (false, 1) => x >= ix1 - 1,
+                _ => x <= ix0 + 1,
+            })
+            .map(|&(x, z)| if is_z { x } else { z })
+            .collect();
+        edge_us.sort_unstable();
+        edge_us.dedup();
+        let u_mid = if !edge_us.is_empty() {
+            edge_us[edge_us.len() / 2]
+        } else if is_z {
+            (ix0 + ix1) / 2
+        } else {
+            (iz0 + iz1) / 2
+        };
+        let (u_min_bound, u_max_bound) = if is_z {
+            (x0 + 1, x1 - 2)
+        } else {
+            (z0 + 1, z1 - 2)
+        };
+        let u_start = u_mid.clamp(u_min_bound.min(u_max_bound), u_max_bound.max(u_min_bound));
+
+        let inner_edge = match (is_z, out_sign) {
+            (true, 1) => iz1,
+            (true, -1) => iz0,
+            (false, 1) => ix1,
+            _ => ix0,
+        };
+        let bound_limit = match (is_z, out_sign) {
+            (true, 1) => z1 + 3,
+            (true, -1) => z0 - 3,
+            (false, 1) => x1 + 3,
+            _ => x0 - 3,
+        };
+
+        // Scan outward from inner_edge to find outermost wall block and outermost eave drip line
+        let mut wall_out = inner_edge + out_sign;
+        let mut eave_out = wall_out;
+        let max_steps = (bound_limit - inner_edge).abs().clamp(2, 20);
+        for s in 1..=max_steps {
+            let c = inner_edge + out_sign * s;
+            let mut hit_wall = false;
+            let mut hit_eave = false;
+            for du in 0..=1 {
+                for dy in 0..=2 {
+                    let p = if is_z {
+                        [u_start + du, door_floor_y + dy, c]
+                    } else {
+                        [c, door_floor_y + dy, u_start + du]
+                    };
+                    if is_solid_non_air(world, p[0], p[1], p[2]) {
+                        hit_wall = true;
+                    }
+                }
+                for yy in (door_floor_y + 2)..=y1 {
+                    let p = if is_z {
+                        [u_start + du, yy, c]
+                    } else {
+                        [c, yy, u_start + du]
+                    };
+                    if is_solid_non_air(world, p[0], p[1], p[2]) {
+                        hit_eave = true;
+                        break;
+                    }
+                }
+            }
+            if hit_wall {
+                wall_out = c;
+            }
+            if hit_eave {
+                eave_out = c;
+            }
+        }
+
+        let outer_extent = if out_sign > 0 {
+            wall_out.max(eave_out)
+        } else {
+            wall_out.min(eave_out)
+        };
+        let landing_end = outer_extent + out_sign * 2;
+        out.push(DoorCandidate {
+            face,
+            face_zh,
+            is_z,
+            out_sign,
+            u_start,
+            inner_edge,
+            wall_out,
+            landing_end,
+            door_floor_y,
+        });
+    }
+    out
+}
+
+fn has_blocking_code(audit: &Value, code: &str) -> bool {
+    audit["blocking_defects"]
+        .as_array()
+        .map(|arr| {
+            arr.iter().any(|d| {
+                d["code"]
+                    .as_str()
+                    .map(|s| s.eq_ignore_ascii_case(code))
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
+}
+
+/// Carve a 2-wide x 3-high walkable doorway on `cand`, add an open-sky exterior landing pad
+/// beyond the roof drip line, and step down smoothly to surrounding terrain if present.
+fn carve_verified_door_candidate(
+    world: &mut World,
+    cand: &DoorCandidate,
+) -> (usize, HashSet<(i32, i32)>) {
+    world.begin_tx(
+        &format!("ouranix_fix:UNREACHABLE_SEALED_INTERIOR:{}", cand.face),
+        false,
+    );
+    let mut changed = 0usize;
+    let floor_id = world.palette.get_or_insert("stone_bricks");
+    let step_facing = match cand.face {
+        "south" => "north",
+        "north" => "south",
+        "east" => "west",
+        _ => "east",
+    };
+    let stair_id = world.palette.get_or_insert(&format!(
+        "stone_brick_stairs[facing={},half=bottom]",
+        step_facing
+    ));
+
+    let total_steps = (cand.landing_end - cand.inner_edge).abs().max(2);
+    // 1. Carve 2-wide x 3-high clear corridor + solid 2-wide floor threshold through landing_end
+    for s in 0..=total_steps {
+        let c = cand.inner_edge + cand.out_sign * s;
+        for du in 0..=1 {
+            // Solid floor at door_floor_y - 1
+            let fp = cand.pos_at(du, cand.door_floor_y - 1, c);
+            if world.get_id(fp[0], fp[1], fp[2]) == 0 {
+                world.set_id(fp[0], fp[1], fp[2], floor_id);
+                changed += 1;
+            }
+            // Clear 3-block headroom at door_floor_y..=door_floor_y + 2
+            for dy in 0..=2 {
+                let ap = cand.pos_at(du, cand.door_floor_y + dy, c);
+                if world.get_id(ap[0], ap[1], ap[2]) != 0 {
+                    world.set_id(ap[0], ap[1], ap[2], 0);
+                    changed += 1;
+                }
+            }
+        }
+    }
+
+    // 2. Probe surrounding terrain just past landing_end; if terrain lies 1..=6 blocks below the
+    //    landing floor, build a smooth 1-block-per-step descending stair flight to ground!
+    let mut terrain_y_opt: Option<i32> = None;
+    for probe_s in 1..=3 {
+        let pc = cand.landing_end + cand.out_sign * probe_s;
+        for du in 0..=1 {
+            for yy in ((cand.door_floor_y - 8)..=(cand.door_floor_y - 1)).rev() {
+                let p = cand.pos_at(du, yy, pc);
+                if is_solid_non_air(world, p[0], p[1], p[2]) {
+                    terrain_y_opt = Some(terrain_y_opt.map_or(yy, |cur| cur.max(yy)));
+                    break;
+                }
+            }
+        }
+    }
+
+    if let Some(ty) = terrain_y_opt {
+        // Ground the outer landing edge down to terrain so there are zero overhang gaps
+        for s in 1..=total_steps {
+            let c = cand.inner_edge + cand.out_sign * s;
+            for du in 0..=1 {
+                for yy in (ty + 1)..(cand.door_floor_y - 1) {
+                    let p = cand.pos_at(du, yy, c);
+                    if world.get_id(p[0], p[1], p[2]) == 0 {
+                        world.set_id(p[0], p[1], p[2], floor_id);
+                        changed += 1;
+                    }
+                }
+            }
+        }
+        // Step down 1 block per outward step from (door_floor_y - 2) down to (ty + 1)
+        let drop = (cand.door_floor_y - 1) - ty;
+        if drop >= 2 {
+            let n_steps = (drop - 1).min(6);
+            for i in 1..=n_steps {
+                let sc = cand.landing_end + cand.out_sign * i;
+                let sy = (cand.door_floor_y - 1) - i;
+                for du in 0..=1 {
+                    let sp = cand.pos_at(du, sy, sc);
+                    world.set_id(sp[0], sp[1], sp[2], stair_id);
+                    changed += 1;
+                    // Support underneath down to terrain
+                    for yy in (ty + 1)..sy {
+                        let bp = cand.pos_at(du, yy, sc);
+                        if world.get_id(bp[0], bp[1], bp[2]) == 0 {
+                            world.set_id(bp[0], bp[1], bp[2], floor_id);
+                            changed += 1;
+                        }
+                    }
+                    // Clear 3 blocks headroom above each stair
+                    for dy in 1..=3 {
+                        let hp = cand.pos_at(du, sy + dy, sc);
+                        if world.get_id(hp[0], hp[1], hp[2]) != 0 {
+                            world.set_id(hp[0], hp[1], hp[2], 0);
+                            changed += 1;
+                        }
+                    }
+                }
+            }
+        } else {
+            // Clear headroom right outside the landing so player steps straight onto terrain
+            let sc = cand.landing_end + cand.out_sign;
+            for du in 0..=1 {
+                for dy in 0..=2 {
+                    let hp = cand.pos_at(du, cand.door_floor_y + dy, sc);
+                    if world.get_id(hp[0], hp[1], hp[2]) != 0 {
+                        world.set_id(hp[0], hp[1], hp[2], 0);
+                        changed += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    let tx_dirty = world.commit_tx();
+    (changed, tx_dirty)
 }
 
 /// Execute closed-loop defect repair on `world`, returning `(dirty_chunks, report)`.
@@ -543,58 +913,63 @@ pub fn run_craft_fix(
         }
     }
 
-    // 5. UNREACHABLE_SEALED_INTERIOR: open a clean 1x3 walkable arched doorway on the south front wall
+    // 5. UNREACHABLE_SEALED_INTERIOR: closed-loop exterior-wall 2x3 door carver + open-sky landing
+    //    Tries south -> east -> north -> west, re-audits after each trial, undoes ineffective trials,
+    //    and reports `ok: false, reason: "manual_door_required"` if all 4 cardinal faces fail!
+    let mut sealed_fix_failed_reason: Option<String> = None;
+    let mut sealed_candidates_out: Vec<[i32; 3]> = Vec::new();
     if wants("UNREACHABLE_SEALED_INTERIOR")
         && (present_codes.contains("UNREACHABLE_SEALED_INTERIOR")
             || target_filter.as_deref() == Some("UNREACHABLE_SEALED_INTERIOR"))
     {
-        let ground_y = before_audit["metrics"]["ground_y"].as_i64().unwrap_or(63) as i32;
-        let mid_x = (eff_bounds[0] + eff_bounds[3]) / 2;
-        let mut wall_z: Option<i32> = None;
-        for z in (eff_bounds[2]..=eff_bounds[5]).rev() {
-            if world.get_id(mid_x, ground_y + 2, z) != 0 {
-                wall_z = Some(z);
-                break;
+        let fallback_gy = before_audit["metrics"]["ground_y"]
+            .as_i64()
+            .unwrap_or(eff_bounds[1] as i64) as i32;
+        let candidates = find_sealed_interior_door_candidates(world, eff_bounds, fallback_gy);
+        sealed_candidates_out = candidates
+            .iter()
+            .map(DoorCandidate::wall_sample_pos)
+            .collect();
+
+        if req.dry_run {
+            if let Some(first) = candidates.first() {
+                let sp = first.wall_sample_pos();
+                actions.push(FixActionApplied {
+                    defect_code: "UNREACHABLE_SEALED_INTERIOR".to_string(),
+                    voxels_changed: 12,
+                    summary: format!(
+                        "[预览] 将在{} ({}, {}, {}) 开设 2×3 可步行入口门洞与门前落地踏步以连通封闭室内",
+                        first.face_zh, sp[0], sp[1], sp[2]
+                    ),
+                    sample_pos: Some(sp),
+                });
             }
-        }
-        if let Some(wz) = wall_z {
-            if !req.dry_run {
-                world.begin_tx("ouranix_fix:UNREACHABLE_SEALED_INTERIOR", false);
-                let mut carved = 0usize;
-                for dz in -1..=1 {
-                    for dy in 1..=3 {
-                        if world.get_id(mid_x, ground_y + dy, wz + dz) != 0 {
-                            world.set_id(mid_x, ground_y + dy, wz + dz, 0);
-                            carved += 1;
-                        }
-                    }
+        } else {
+            let mut resolved = false;
+            for cand in &candidates {
+                let (changed, tx_dirty) = carve_verified_door_candidate(world, cand);
+                let check_audit = run_craft_audit(world, &bounds_arg)?;
+                if !has_blocking_code(&check_audit, "UNREACHABLE_SEALED_INTERIOR") {
+                    dirty.extend(tx_dirty);
+                    let sp = cand.wall_sample_pos();
+                    actions.push(FixActionApplied {
+                        defect_code: "UNREACHABLE_SEALED_INTERIOR".to_string(),
+                        voxels_changed: changed,
+                        summary: format!(
+                            "已在{} ({}, {}, {}) 开设 2×3 可步行入口门洞与外置踏步，复检已消除 UNREACHABLE_SEALED_INTERIOR",
+                            cand.face_zh, sp[0], sp[1], sp[2]
+                        ),
+                        sample_pos: Some(sp),
+                    });
+                    resolved = true;
+                    break;
+                } else {
+                    // Roll back ineffective trial so we never blindly scar a facade
+                    let _ = world.undo();
                 }
-                let step = world.palette.get_or_insert("stone_brick_slab[type=bottom]");
-                world.set_id(mid_x, ground_y + 1, wz + 2, step);
-                dirty.extend(world.commit_tx());
-                actions.push(FixActionApplied {
-                    defect_code: "UNREACHABLE_SEALED_INTERIOR".to_string(),
-                    voxels_changed: carved + 1,
-                    summary: format!(
-                        "已在南立面 ({}, {}, {}) 开设可步行 1×3 入口门洞与踏步，打通室内外动线",
-                        mid_x,
-                        ground_y + 1,
-                        wz
-                    ),
-                    sample_pos: Some([mid_x, ground_y + 1, wz]),
-                });
-            } else {
-                actions.push(FixActionApplied {
-                    defect_code: "UNREACHABLE_SEALED_INTERIOR".to_string(),
-                    voxels_changed: 4,
-                    summary: format!(
-                        "[预览] 将在 ({}, {}, {}) 开设入口门洞以连通封闭室内",
-                        mid_x,
-                        ground_y + 1,
-                        wz
-                    ),
-                    sample_pos: Some([mid_x, ground_y + 1, wz]),
-                });
+            }
+            if !resolved {
+                sealed_fix_failed_reason = Some("manual_door_required".to_string());
             }
         }
     }
@@ -611,12 +986,19 @@ pub fn run_craft_fix(
         .unwrap_or_default();
     let total_voxels_changed: usize = actions.iter().map(|a| a.voxels_changed).sum();
     let fixed_count = actions.len();
+    let overall_ok = sealed_fix_failed_reason.is_none();
 
     Ok((
         dirty,
         FixDefectReport {
-            ok: true,
+            ok: overall_ok,
             dry_run: req.dry_run,
+            reason: sealed_fix_failed_reason,
+            candidate_positions: if overall_ok && !req.dry_run {
+                Vec::new()
+            } else {
+                sealed_candidates_out
+            },
             before: before_summary,
             after: after_summary,
             fixed_count,
@@ -683,5 +1065,120 @@ mod tests {
             w.palette.vis(w.get_id(5, 67, 0)).base_name,
             "smooth_sandstone"
         );
+    }
+
+    #[test]
+    fn test_ouranix_fix_sealed_interior_with_terrain_and_no_terrain_at_y65() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+
+        // Case A: flat terrain at y=63 + sealed hall_box at y=65 (arch_door="none")
+        {
+            let mut w = World::new_with_auto_mc_jar(&assets, false);
+            crate::ops::op_sculpt_terrain(
+                &mut w,
+                &json!({ "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63 }),
+            );
+            crate::ops::op_build_structure(
+                &mut w,
+                &json!({
+                    "kind": "hall_box",
+                    "cx": 0, "y": 65, "cz": 0,
+                    "w": 13, "h": 9, "d": 11,
+                    "wall": "stone_bricks",
+                    "trim": "deepslate_bricks",
+                    "arch_door": "none"
+                }),
+            )
+            .unwrap();
+            let pre = run_craft_audit(&w, &json!({})).unwrap();
+            assert!(
+                has_blocking_code(&pre, "UNREACHABLE_SEALED_INTERIOR"),
+                "Precondition: sealed hall_box on terrain@y=65 must report UNREACHABLE_SEALED_INTERIOR: {}",
+                pre["blocking_defects"]
+            );
+
+            let (dirty, rep) = run_craft_fix(
+                &mut w,
+                &CraftFixReq {
+                    defect_code: Some("UNREACHABLE_SEALED_INTERIOR".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert!(rep.ok, "Expected closed-loop sealed fix ok=true: {:?}", rep);
+            assert!(!dirty.is_empty());
+            assert!(rep.total_voxels_changed > 0);
+            let post = run_craft_audit(&w, &json!({})).unwrap();
+            assert!(
+                !has_blocking_code(&post, "UNREACHABLE_SEALED_INTERIOR"),
+                "Post-fix audit MUST NOT contain UNREACHABLE_SEALED_INTERIOR (Case A terrain@y=65): {}",
+                post["blocking_defects"]
+            );
+        }
+
+        // Case B: NO terrain at all + sealed hall_box at y=65 (arch_door="none")
+        {
+            let mut w = World::new_with_auto_mc_jar(&assets, false);
+            crate::ops::op_build_structure(
+                &mut w,
+                &json!({
+                    "kind": "hall_box",
+                    "cx": 0, "y": 65, "cz": 0,
+                    "w": 13, "h": 9, "d": 11,
+                    "wall": "stone_bricks",
+                    "trim": "deepslate_bricks",
+                    "arch_door": "none",
+                    "ground_skirt": false
+                }),
+            )
+            .unwrap();
+            let pre = run_craft_audit(&w, &json!({})).unwrap();
+            assert!(
+                has_blocking_code(&pre, "UNREACHABLE_SEALED_INTERIOR"),
+                "Precondition: no-terrain sealed hall_box@y=65 must report UNREACHABLE_SEALED_INTERIOR: {}",
+                pre["blocking_defects"]
+            );
+
+            // Verify dry_run returns real wall coordinates near y=66 (not y=49!)
+            let (_, dry_rep) = run_craft_fix(
+                &mut w,
+                &CraftFixReq {
+                    defect_code: Some("UNREACHABLE_SEALED_INTERIOR".to_string()),
+                    dry_run: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let sp = dry_rep.actions_applied[0]
+                .sample_pos
+                .expect("dry_run sample_pos");
+            assert!(
+                (65..=67).contains(&sp[1]),
+                "dry_run door Y must match interior floor (~66), got {:?}",
+                sp
+            );
+
+            let (dirty, rep) = run_craft_fix(
+                &mut w,
+                &CraftFixReq {
+                    defect_code: Some("UNREACHABLE_SEALED_INTERIOR".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert!(
+                rep.ok,
+                "Expected closed-loop sealed fix ok=true (Case B): {:?}",
+                rep
+            );
+            assert!(!dirty.is_empty());
+            assert!(rep.total_voxels_changed > 0);
+            let post = run_craft_audit(&w, &json!({})).unwrap();
+            assert!(
+                !has_blocking_code(&post, "UNREACHABLE_SEALED_INTERIOR"),
+                "Post-fix audit MUST NOT contain UNREACHABLE_SEALED_INTERIOR (Case B no-terrain@y=65): {}",
+                post["blocking_defects"]
+            );
+        }
     }
 }

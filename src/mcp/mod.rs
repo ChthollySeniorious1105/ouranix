@@ -1,7 +1,7 @@
-//! Ouranix MCP Server & 49-Tool Dispatch Engine
+//! Ouranix MCP Server & Tool Dispatch Engine
 //!
 //! Modularized into cohesive sub-modules:
-//! - `manifest`: 49-tool JSON Schema definitions
+//! - `manifest`: canonical JSON Schema definitions (`src/mcp/manifest.json`)
 //! - `protocol`: JSON-RPC 2.0 single/batch transport, version negotiation, capture dedup & pitfall guards
 //! - `dispatch_build`: world lifecycle, terrain, structures, block entities, annotations & undo/redo
 //! - `tool_template`: 3-tier asset/detail library, invariant clustering & prompt perturbation
@@ -19,12 +19,12 @@ mod tool_template;
 #[cfg(test)]
 mod tests;
 
-pub use manifest::tools_manifest;
+pub use manifest::{CANONICAL_TOOL_COUNT, tools_manifest, tools_manifest_count};
 pub use protocol::{
     CaptureDedupCache, McpDomainFilter, canonical_tool_name, execute_tool,
     execute_tool_with_profile, handle_mcp_jsonrpc_with_options, handle_mcp_jsonrpc_with_profile,
     handle_mcp_payload, handle_mcp_payload_with_options, handle_mcp_payload_with_profile,
-    negotiate_protocol_version,
+    negotiate_protocol_version, progressive_tools_count,
 };
 
 use crate::server::AppState;

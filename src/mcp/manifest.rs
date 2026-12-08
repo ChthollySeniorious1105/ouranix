@@ -3,7 +3,10 @@ use std::sync::OnceLock;
 
 static CACHED_MANIFEST: OnceLock<Value> = OnceLock::new();
 
-/// Compact 49-tool JSON Schema manifest (cached once from `manifest.json`).
+/// Canonical tool count declared in `src/mcp/manifest.json` (verified by unit tests & CI sync guard).
+pub const CANONICAL_TOOL_COUNT: usize = 50;
+
+/// Compact JSON Schema manifest (cached once from `manifest.json`).
 pub fn tools_manifest() -> Value {
     CACHED_MANIFEST
         .get_or_init(|| {
@@ -11,4 +14,12 @@ pub fn tools_manifest() -> Value {
                 .expect("embedded src/mcp/manifest.json must be valid JSON")
         })
         .clone()
+}
+
+/// Live canonical tool count derived directly from the parsed embedded manifest.
+pub fn tools_manifest_count() -> usize {
+    tools_manifest()
+        .as_array()
+        .map(|a| a.len())
+        .unwrap_or(CANONICAL_TOOL_COUNT)
 }

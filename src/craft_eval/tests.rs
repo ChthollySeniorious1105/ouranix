@@ -1650,3 +1650,60 @@ fn test_ci_fake_outer_fence_cage_with_top_rail_blocked() {
         qc
     );
 }
+
+#[test]
+fn test_intent_cluster_and_rotation_relieve_global_asymmetry_without_mutating_defaults() {
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut w = World::new_with_auto_mc_jar(&assets, false);
+    // Build an intentionally asymmetric 2-building complex (main hall + offset east clocktower)
+    let _ = crate::ops::op_sculpt_terrain(
+        &mut w,
+        &json!({ "cx": 0, "cz": 0, "rx": 28, "rz": 28, "profile": "flat", "base_y": 63 }),
+    );
+    crate::ops::op_build_structure(
+        &mut w,
+        &json!({
+            "kind": "hall_box",
+            "cx": -4, "y": 64, "cz": 0,
+            "w": 13, "h": 9, "d": 11,
+            "wall": "stone_bricks",
+            "trim": "deepslate_bricks",
+            "pillar": "stripped_spruce_log",
+            "porch_side": "south"
+        }),
+    )
+    .unwrap();
+    crate::ops::op_build_structure(
+        &mut w,
+        &json!({
+            "kind": "cyl_tower",
+            "cx": 9, "y": 64, "cz": -2,
+            "r": 4.0, "h": 16,
+            "wall": "stone_bricks",
+            "trim": "deepslate_bricks"
+        }),
+    )
+    .unwrap();
+
+    let default_rep = run_craft_audit(&w, &json!({})).unwrap();
+    let cluster_rep = run_craft_audit(&w, &json!({ "intent": { "cluster": true } })).unwrap();
+    let rot_rep = run_craft_audit(&w, &json!({ "intent": { "rotation": true } })).unwrap();
+
+    let rhy_def = default_rep["positive_axes"]["rhythm_symmetry"]
+        .as_f64()
+        .unwrap();
+    let rhy_cls = cluster_rep["positive_axes"]["rhythm_symmetry"]
+        .as_f64()
+        .unwrap();
+    let rhy_rot = rot_rep["positive_axes"]["rhythm_symmetry"]
+        .as_f64()
+        .unwrap();
+    assert!(
+        default_rep["geometry_audit"]["dominant_facade_symmetry"].is_number(),
+        "geometry_audit must expose dominant_facade_symmetry"
+    );
+    assert!(
+        rhy_cls >= rhy_def && rhy_rot >= rhy_def,
+        "intent.cluster ({rhy_cls:.3}) & intent.rotation ({rhy_rot:.3}) must not score below global-bbox default ({rhy_def:.3})"
+    );
+}

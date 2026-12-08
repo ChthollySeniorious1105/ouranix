@@ -1274,7 +1274,8 @@ pub fn extract_skin_url_from_texture_value(tex_val: &str) -> Option<String> {
 }
 
 /// Download a real 64×64 Minecraft skin PNG from an official validated `textures.minecraft.net/texture/<hex>` URL.
-/// Uses OS `curl` with an argument array (zero shell injection) and a strict 5-second timeout.
+/// Uses the pure-Rust `ureq` + `rustls` (`ring`) HTTP client (zero external `curl` binary dependency)
+/// with strict host allowlist validation, 3s connect / 5s global timeouts, and a 512 KiB size cap.
 pub fn fetch_mojang_skin_png(url: &str) -> Option<Vec<u8>> {
     if !is_valid_mojang_skin_url(url) {
         return None;
@@ -1284,19 +1285,35 @@ pub fn fetch_mojang_skin_png(url: &str) -> Option<Vec<u8>> {
     } else {
         url.trim().to_string()
     };
-    let out = std::process::Command::new("curl")
-        .args([
-            "-fsSL",
-            "--max-time",
-            "5",
-            "--connect-timeout",
-            "3",
-            &https_url,
-        ])
-        .output()
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let cfg = ureq::Agent::config_builder()
+        .timeout_connect(Some(std::time::Duration::from_secs(3)))
+        .timeout_global(Some(std::time::Duration::from_secs(5)))
+        .max_redirects(2)
+        .build();
+    let agent: ureq::Agent = cfg.into();
+    let resp = agent
+        .get(&https_url)
+        .header(
+            "User-Agent",
+            concat!(
+                "Ouranix/",
+                env!("CARGO_PKG_VERSION"),
+                " (+https://github.com/ChthollySeniorious1105/ouranix)"
+            ),
+        )
+        .call()
         .ok()?;
-    if out.status.success() && out.stdout.len() >= 64 && out.stdout.len() <= 512 * 1024 {
-        Some(out.stdout)
+    use std::io::Read;
+    let mut out = Vec::new();
+    resp.into_body()
+        .into_reader()
+        .take((512 * 1024 + 1) as u64)
+        .read_to_end(&mut out)
+        .ok()?;
+    if out.len() >= 64 && out.len() <= 512 * 1024 {
+        Some(out)
     } else {
         None
     }

@@ -30,7 +30,7 @@ body:
     attributes:
       label: Ouranix Version / 版本号
       description: Run `ouranix --version` or check the release tag / 运行 `ouranix --version` 或查看 Release 标签
-      placeholder: "e.g. v1.5.4"
+      placeholder: "e.g. v1.5.5"
     validations:
       required: true
 
@@ -116,8 +116,8 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Screenshots, Diagnostics, or Logs / 截图、诊断信息或终端日志
-      description: Paste screenshots, browser console errors, `audit_craft` / `ignored_args` receipts, or terminal output (please redact any tokens). / 可粘贴截图、控制台报错、`audit_craft` 或终端日志（请注意脱敏 token）。
+      label: Screenshots, Diagnostics (`ouranix diag`), or Logs / 截图、诊断包或终端日志
+      description: Run `ouranix diag` to export a secret-redacted diagnostic `.zip` (includes `ouranix doctor` + last 50 tool calls) and drag it here, or paste screenshots / terminal logs (redact any tokens). / 推荐先运行 `ouranix diag` 生成脱敏诊断包 `.zip`（含 `ouranix doctor` 环境体检与最近 50 次工具调用）并直接拖入此处，或粘贴截图与日志。
       render: shell
     validations:
       required: false

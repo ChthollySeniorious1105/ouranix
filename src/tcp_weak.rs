@@ -522,6 +522,45 @@ async fn handle_tcp_connection_with_limits(
                 }
                 // Panic isolation: catch any unexpected panic inside a TCP op instead of terminating the daemon!
                 let req_id = req.get("id").cloned().unwrap_or(Value::Null);
+                let recipe_capture = {
+                    let op_clean = req_op.trim().to_ascii_lowercase();
+                    let op_norm = op_clean.strip_prefix("ouranix_").unwrap_or(&op_clean);
+                    if op_norm == "new_world" || crate::recipe::is_recordable_tcp_op(op_norm) {
+                        let pid = req
+                            .get("part_id")
+                            .or_else(|| req.get("args").and_then(|a| a.get("part_id")))
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string());
+                        let step_args = if let Some(a) = req.get("args") {
+                            a.clone()
+                        } else if let Some(obj) = req.as_object() {
+                            let mut m = serde_json::Map::new();
+                            for (k, v) in obj {
+                                if !matches!(
+                                    k.as_str(),
+                                    "id" | "op"
+                                        | "tool"
+                                        | "method"
+                                        | "world"
+                                        | "world_id"
+                                        | "part_id"
+                                        | "token"
+                                        | "see"
+                                        | "see_mode"
+                                        | "see_preset"
+                                ) {
+                                    m.insert(k.clone(), v.clone());
+                                }
+                            }
+                            Value::Object(m)
+                        } else {
+                            json!({})
+                        };
+                        Some((op_norm.to_string(), pid, step_args))
+                    } else {
+                        None
+                    }
+                };
                 let fut = handle_tcp_request(
                     state.clone(),
                     req,
@@ -531,6 +570,25 @@ async fn handle_tcp_connection_with_limits(
                 match std::panic::AssertUnwindSafe(fut).catch_unwind().await {
                     Ok(v) => {
                         let ok = v.get("ok").and_then(|x| x.as_bool()).unwrap_or(false);
+                        if ok && let Some((op_norm, pid, step_args)) = recipe_capture {
+                            let wid = session_world
+                                .as_deref()
+                                .map(crate::projects::sanitize_world_id)
+                                .unwrap_or_else(|| state.workflows.active_id.read().clone());
+                            if let Some(wf) = state.workflows.entries.read().get(&wid).cloned() {
+                                if op_norm == "new_world" {
+                                    wf.clear_recipe_steps();
+                                } else {
+                                    wf.record_recipe_step(crate::recipe::RecipeStep {
+                                        op: Some(op_norm),
+                                        tool: None,
+                                        part_id: pid,
+                                        save_as: None,
+                                        args: step_args,
+                                    });
+                                }
+                            }
+                        }
                         let err_s = if ok {
                             None
                         } else {
@@ -538,15 +596,59 @@ async fn handle_tcp_connection_with_limits(
                                 .and_then(|s| s.as_str())
                                 .map(|s| crate::audit_log::truncate_audit_text(s, 240))
                         };
+                        let err_code = if ok {
+                            None
+                        } else {
+                            v.get("top_defects")
+                                .and_then(|d| d.as_array())
+                                .and_then(|a| a.first())
+                                .and_then(|d| d.get("code"))
+                                .and_then(|c| c.as_str())
+                                .map(|s| s.to_string())
+                                .or_else(|| {
+                                    err_s.as_deref().map(|s| {
+                                        crate::mcp::classify_tool_error(&req_op, s).code.to_string()
+                                    })
+                                })
+                        };
+                        let world_revision = {
+                            let wid = session_world
+                                .as_deref()
+                                .map(crate::projects::sanitize_world_id)
+                                .unwrap_or_else(|| state.workflows.active_id.read().clone());
+                            state
+                                .workflows
+                                .entries
+                                .read()
+                                .get(&wid)
+                                .map(|wf| wf.world.read().revision)
+                        };
+                        let ts_unix_ms = crate::audit_log::now_unix_ms();
+                        let duration_ms = t_req.elapsed().as_millis() as u64;
+                        state
+                            .audit_log
+                            .record_tool_call(crate::audit_log::ToolCallRingEntry {
+                                seq: 0,
+                                ts_unix_ms,
+                                transport: "tcp".to_string(),
+                                tool: req_op.clone(),
+                                world_id: session_world.clone(),
+                                args_summary: req_summary.clone(),
+                                duration_ms,
+                                ok,
+                                error_code: err_code,
+                                error_message: err_s.clone(),
+                                world_revision,
+                            });
                         state.audit_log.record(crate::audit_log::AuditRecord {
-                            ts_unix_ms: crate::audit_log::now_unix_ms(),
+                            ts_unix_ms,
                             channel: "tcp",
                             actor: peer_label.clone(),
                             world_id: session_world.clone(),
                             op: req_op,
                             profile: Some("weak".to_string()),
                             status: if ok { "ok" } else { "error" },
-                            duration_ms: t_req.elapsed().as_millis() as u64,
+                            duration_ms,
                             args_summary: req_summary,
                             error: err_s,
                         });
@@ -565,17 +667,35 @@ async fn handle_tcp_connection_with_limits(
                             "[Ouranix TCP PANIC] recovered on op '{}' (rolled_back_tx={}): {}",
                             req_op, rolled, msg
                         );
+                        let ts_unix_ms = crate::audit_log::now_unix_ms();
+                        let duration_ms = t_req.elapsed().as_millis() as u64;
+                        let err_msg = crate::audit_log::truncate_audit_text(&msg, 240);
+                        state
+                            .audit_log
+                            .record_tool_call(crate::audit_log::ToolCallRingEntry {
+                                seq: 0,
+                                ts_unix_ms,
+                                transport: "tcp".to_string(),
+                                tool: req_op.clone(),
+                                world_id: session_world.clone(),
+                                args_summary: req_summary.clone(),
+                                duration_ms,
+                                ok: false,
+                                error_code: Some("INTERNAL_PANIC_RECOVERED".to_string()),
+                                error_message: Some(err_msg.clone()),
+                                world_revision: None,
+                            });
                         state.audit_log.record(crate::audit_log::AuditRecord {
-                            ts_unix_ms: crate::audit_log::now_unix_ms(),
+                            ts_unix_ms,
                             channel: "tcp",
                             actor: peer_label.clone(),
                             world_id: session_world.clone(),
                             op: req_op.clone(),
                             profile: Some("weak".to_string()),
                             status: "panic",
-                            duration_ms: t_req.elapsed().as_millis() as u64,
+                            duration_ms,
                             args_summary: req_summary,
-                            error: Some(crate::audit_log::truncate_audit_text(&msg, 240)),
+                            error: Some(err_msg),
                         });
                         json!({
                             "contract": "receipt.v2",
@@ -2905,6 +3025,7 @@ fn run_tcp_sculpt_stream(
 
         let id_water = w.palette.get_or_insert("water");
         let id_step = w.palette.get_or_insert(step_block_s);
+        let id_subbed = w.palette.get_or_insert("stone");
         let bed_ids: Vec<u16> = bed_names
             .iter()
             .map(|s| w.palette.get_or_insert(s))
@@ -3001,6 +3122,9 @@ fn run_tcp_sculpt_stream(
                     } else {
                         bed_ids[(ribbon_n * bed_ids.len() as f32) as usize % bed_ids.len()]
                     };
+                    if w.get_id(x, bed_y - 1, z) == 0 {
+                        w.set_id(x, bed_y - 1, z, id_subbed);
+                    }
                     w.set_id(x, bed_y, z, bed_id);
                     for yy in (bed_y + 1)..=water_y {
                         w.set_id(x, yy, z, id_water);
@@ -3026,6 +3150,9 @@ fn run_tcp_sculpt_stream(
                         };
                     let bank_id =
                         bank_ids[(ribbon_n * bank_ids.len() as f32) as usize % bank_ids.len()];
+                    if w.get_id(x, water_y - 2, z) == 0 {
+                        w.set_id(x, water_y - 2, z, id_subbed);
+                    }
                     for yy in (water_y - 1)..=bank_top {
                         w.set_id(x, yy, z, bank_id);
                     }

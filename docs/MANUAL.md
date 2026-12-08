@@ -81,14 +81,20 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 ### 2.4 完整 CLI 子命令参考
 ```bash
 # 1. 启动引擎主服务（默认仅限本机访问：HTTP :7860 + Pure-TCP :7861；默认 /mcp 为 progressive 按需披露，全部 50 工具均可调用）
-ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile progressive|full|weak] [--data-dir <目录>] [--web-dir <目录>] [--no-gpu] [--allow-remote] [--auth-token <SECRET>]
+ouranix serve [--port 7860] [--host 127.0.0.1] [--tcp-port 7861] [--profile progressive|full|weak] [--data-dir <目录>] [--web-dir <目录>] [--no-gpu] [--safe-mode] [--allow-remote] [--auth-token <SECRET>]
 # 说明：
 #   --tcp-port 0      禁用 Pure-TCP 端口
 #   --no-gpu          强制多核纯 CPU Rayon 光追与计算
+#   --safe-mode       安全启动：自动隔离损坏世界文件、跳过第三方模组/资源包与崩溃自动恢复、强制 CPU 渲染兜底
 #   --allow-remote    显式开启非本地（局域网/公网）访问：放宽 Host/Origin 本机校验，并在 --host 为默认 127.0.0.1 时自动绑定 0.0.0.0
 #   --auth-token <T>  可选访问口令（也支持环境变量 OURANIX_AUTH_TOKEN）；开启后 /mcp /sse /api/* /ws 与 TCP :7861 均需鉴权
 
-# 2. 直接通过命令行向 Pure-TCP Weak 引擎发送 NDJSON 指令
+# 2. 环境一键体检 & 导出脱敏本地诊断包 & 确定性配方回放
+ouranix doctor [--json] [--port 7860] [--tcp-port 7861] [--no-gpu]
+ouranix diag [--out diag.zip] [--port 7860] [--token <SECRET>]
+ouranix replay <file.recipe.json> [--out exports/] [--export ouranix,litematic] [--render out.png] [--audit] [--strict]
+
+# 3. 直接通过命令行向 Pure-TCP Weak 引擎发送 NDJSON 指令
 ouranix tcp [--host 127.0.0.1] [--port 7861] [--world <id>] [--token <SECRET>] [--file cmds.ndjson] ['{"op":"status"}']
 
 # 3. 启动 Stdio MCP 桥接（供 Claude Desktop / Zed / Continue 等仅支持 Stdio 的客户端使用）
@@ -388,7 +394,7 @@ Weak 模式（含 `/mcp?profile=weak`、Pure-TCP `assert_craft_pass()` 与 `expo
 ### 7.3 渲染工坊 Pro（`🎬` / `ouranix_capture_camera`）
 - **原版验色（`quality="vanilla"`）**：正宗 MC 原版着色与方向光，无后处理滤镜干扰，最适合核对材质与方块色差。
 - **电影光影（`quality="cinematic"`）**：硬件 GPU 路径追踪软阴影、水面反射、体积雾、景深（DoF）与自然泛光。
-- **专业相机预设**：`multiscale`（宏观+第五立面+中观+1.62m 四宫格）、`turnaround`（四向环视+剖切）、`interior_rooms`（室内自动取景）、`render_block_states`（模组方块状态预检）、支持透明底抠图与异步 60fps 环绕/生长延时 MP4 视频导出。
+- **专业相机预设与 MP4 导出**：`multiscale`（宏观+第五立面+中观+1.62m 四宫格）、`turnaround`（四向环视+剖切）、`interior_rooms`（室内自动取景）、`render_block_states`（模组方块状态预检）、支持透明底抠图与异步 60fps 环绕/生长延时 MP4 视频导出（**导出 MP4 需本机已安装 `ffmpeg`**，Windows 可执行 `winget install Gyan.FFmpeg`，macOS `brew install ffmpeg`，Linux `sudo apt install ffmpeg`，运行 `ouranix doctor` 可一键检测）。
 
 ---
 
@@ -474,3 +480,8 @@ ouranix serve --host 127.0.0.1 --allow-remote --trusted-proxy --auth-token my_se
 - 浏览器访问 Ouranix Studio：`http://<服务器IP>:7860/?token=my_secret_token`（自动写入 `HttpOnly` Cookie 完成全站与 WebSocket 鉴权）；
 - 远程 MCP 客户端：在请求头带 `Authorization: Bearer my_secret_token`（或 URL 加 `?token=my_secret_token`）；
 - 远程 Pure-TCP Python SDK：`OuranixTCP("<服务器IP>", 7861, token="my_secret_token")` 或 `ouranix tcp --host <IP> --token my_secret_token`。
+
+**Q9. 导出 60fps MP4 环绕/生长视频提示找不到 `ffmpeg`，或遇到异常如何快速排查反馈？**  
+1. 运行 **`ouranix doctor`** 一键检查 `ffmpeg`、`client_jars/`、GPU/CPU 回退、端口 `7860/7861` 占用、`data_dir` 权限与损坏工程文件；若缺失 `ffmpeg`，按输出指引安装即可（不影响静态 PNG / 3D 视口 / 投影导出）。  
+2. 若单个 `.ouranix` 存档损坏导致旧工程异常，启动时引擎会自动跳过损坏文件；也可执行 **`ouranix serve --safe-mode`** 跳过第三方模组与旧会话安全启动。  
+3. 提 Bug 或进 **QQ 交流群 `1134551346`** 求助前，运行 **`ouranix diag`** 导出脱敏诊断包 `.zip`（含 `doctor.json` + 最近 50 次工具调用环缓 + 脱敏日志，不含任何密钥或世界体素），直接附在 Issue 或发群即可大幅缩短定位时间。

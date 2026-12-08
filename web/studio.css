@@ -666,7 +666,7 @@
   /* Sleek Photoshop/Blender-style 2-Column Compact Left Studio Tool Palette */
   .tool-rail {
     position: fixed; left: 14px; top: 50%; transform: translateY(-50%); z-index: 34;
-    display: grid; grid-template-columns: repeat(2, 36px); align-items: center; justify-items: center; gap: 5px;
+    display: grid; grid-template-columns: repeat(2, 38px); align-items: center; justify-items: center; gap: 5px;
     padding: 7px 6px; border-radius: 16px;
     background: rgba(12, 15, 22, 0.86); backdrop-filter: blur(20px);
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -684,7 +684,7 @@
   .vanilla-mini .ui-ico { width: 13px; height: 13px; margin-right: 2px; }
   .rail-sep { grid-column: 1 / -1; width: 100%; height: 1px; background: rgba(255, 255, 255, 0.10); margin: 2px 0; }
   .rail-btn {
-    position: relative; width: 36px; height: 36px; border-radius: 10px;
+    position: relative; width: 38px; height: 36px; border-radius: 10px;
     border: 1px solid transparent; background: transparent; color: var(--ink-2);
     display: flex; align-items: center; justify-content: center; font-size: 16px;
     cursor: pointer; transition: all 0.14s ease;
@@ -1200,13 +1200,62 @@
   }
   @keyframes ouranixSpin { to { transform: rotate(360deg); } }
 
-  /* Collapsible Secondary Tools in Left Rail */
+  /* Collapsible Secondary Tools in Left Rail (symmetrical 2-column grid matching core rail) */
   .rail-more-group {
-    display: none; flex-direction: column; align-items: center; gap: 3px;
-    max-height: 52vh; overflow-y: auto; scrollbar-width: none; padding-top: 2px;
+    display: none;
+    grid-column: 1 / -1;
+    width: 100%;
+    grid-template-columns: repeat(2, 38px);
+    align-items: center;
+    justify-items: center;
+    gap: 5px;
+    padding-top: 2px;
   }
-  .rail-more-group::-webkit-scrollbar { display: none; }
-  .rail-more-group.open { display: flex; }
+  .rail-more-group.open {
+    display: grid;
+    animation: ouranixRailExpand 0.16s ease-out;
+  }
+  @keyframes ouranixRailExpand {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .rail-sec-lbl {
+    grid-column: 1 / -1;
+    width: 100%;
+    text-align: center;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: rgba(148, 163, 184, 0.72);
+    padding: 1px 0 0;
+    user-select: none;
+  }
+  .rail-btn.rail-btn-pill {
+    justify-content: flex-start;
+    padding: 0 5px;
+    gap: 3px;
+    height: 30px;
+    font-size: 10.5px;
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  .rail-btn.rail-btn-pill .ui-ico { width: 13px; height: 13px; }
+  .rail-btn.rail-btn-pill .rail-badge {
+    position: static;
+    margin-left: auto;
+    display: inline-flex;
+    height: 15px;
+    padding: 0 4px;
+    font-size: 8.5px;
+  }
+  #btnMoreTools {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  #btnMoreTools:hover {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
 
   /* Task Wizard Local Parameterized Generator */
   .tw-local-gen {

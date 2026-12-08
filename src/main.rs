@@ -71,6 +71,9 @@ enum Commands {
         /// Per-world maximum Undo stack depth (`1..=256`, default `32`).
         #[arg(long, default_value_t = 32)]
         max_undo_depth: usize,
+        /// Safe Mode: skips third-party mods/resource packs, forces CPU Rayon fallback, suppresses crash auto-recovery, and isolates any corrupted world files so the server always boots cleanly.
+        #[arg(long, default_value_t = false)]
+        safe_mode: bool,
     },
     /// Send NDJSON commands directly to the Pure-TCP Weak-Mode engine (default 127.0.0.1:7861) with zero MCP overhead
     Tcp {
@@ -201,6 +204,92 @@ enum Commands {
         /// For --format bom: md (default) or csv
         #[arg(long, default_value = "md")]
         bom_format: String,
+        /// Optional path to a local official Minecraft client `.jar`
+        #[arg(long)]
+        mc_jar: Option<PathBuf>,
+    },
+    /// Run a one-shot environment diagnostic check (ffmpeg, client_jars, GPU vs CPU fallback, ports 7860/7861, data-dir & project integrity)
+    Doctor {
+        /// Emit machine-readable JSON report to stdout
+        #[arg(long, default_value_t = false)]
+        json: bool,
+        /// Host to probe for port occupancy
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        /// HTTP/Studio/MCP port to check
+        #[arg(long, default_value_t = 7860)]
+        port: u16,
+        /// Pure-TCP Weak-Mode port to check (0 skips)
+        #[arg(long, default_value_t = 7861)]
+        tcp_port: u16,
+        /// Skip GPU probe and test CPU Rayon fallback status
+        #[arg(long, default_value_t = false)]
+        no_gpu: bool,
+    },
+    /// Export a secret-redacted local diagnostic ZIP bundle (doctor report + last 50 tool calls + audit tail + project health) for bug reports
+    Diag {
+        /// Output ZIP file path (defaults to `./ouranix-diag-v<ver>-<ts>.zip`)
+        #[arg(long, short = 'o')]
+        out: Option<PathBuf>,
+        /// Running Ouranix server host to fetch live in-memory 50-call ring buffer from
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        /// Running Ouranix server HTTP port
+        #[arg(long, default_value_t = 7860)]
+        port: u16,
+        /// Pure-TCP port to check inside doctor report
+        #[arg(long, default_value_t = 7861)]
+        tcp_port: u16,
+        /// Optional auth token (or OURANIX_AUTH_TOKEN) when querying a token-protected live server
+        #[arg(long)]
+        token: Option<String>,
+        /// Skip GPU probe inside doctor report
+        #[arg(long, default_value_t = false)]
+        no_gpu: bool,
+        /// Emit machine-readable JSON summary to stdout
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Deterministically replay a `.recipe.json` (`ouranix.recipe.v1`) build offline in-process, with optional audit, export & render
+    Replay {
+        /// Path to a `.recipe.json` build recipe
+        recipe: PathBuf,
+        /// Output directory for exported files (defaults to `<data_dir>/exports`)
+        #[arg(long, short = 'o')]
+        out: Option<PathBuf>,
+        /// Export format(s) after replay (repeatable or comma-separated: ouranix | litematic | schem | world | blueprint-html | all)
+        #[arg(long, short = 'e', value_delimiter = ',')]
+        export: Vec<String>,
+        /// Optional output PNG path to render after replay
+        #[arg(long)]
+        render: Option<PathBuf>,
+        /// Render view preset when `--render` is set
+        #[arg(long, default_value = "front_right")]
+        view: String,
+        /// Render quality when `--render` is set: standard | vanilla | cinematic
+        #[arg(long, default_value = "standard")]
+        quality: String,
+        /// Render width when `--render` is set
+        #[arg(long, default_value_t = 1280)]
+        width: u32,
+        /// Render height when `--render` is set
+        #[arg(long, default_value_t = 720)]
+        height: u32,
+        /// Optional seed override (replaces `recipe.seed`)
+        #[arg(long)]
+        seed: Option<u64>,
+        /// Run `audit_craft` after replay and include results in report
+        #[arg(long, default_value_t = false)]
+        audit: bool,
+        /// Exit with status code 2 if `expected_metrics` in the recipe do not match
+        #[arg(long, default_value_t = false)]
+        strict: bool,
+        /// Force pure CPU Rayon renderer if `--render` is set
+        #[arg(long, default_value_t = false)]
+        no_gpu: bool,
+        /// Emit machine-readable JSON report to stdout
+        #[arg(long, default_value_t = false)]
+        json: bool,
         /// Optional path to a local official Minecraft client `.jar`
         #[arg(long)]
         mc_jar: Option<PathBuf>,
@@ -457,6 +546,8 @@ async fn main() {
                 | Commands::McpStdio { .. }
                 | Commands::Setup { .. }
                 | Commands::Connect { .. }
+                | Commands::Doctor { .. }
+                | Commands::Diag { .. }
         )
     ) && let Err(error) = ouranix::runtime::prepare_data_dir(&root)
     {
@@ -471,7 +562,7 @@ async fn main() {
         port: 7860,
         host: None,
         no_gpu: false,
-        profile: "full".to_string(),
+        profile: "progressive".to_string(),
         tcp_port: 7861,
         allow_remote: false,
         trusted_proxy: false,
@@ -480,6 +571,7 @@ async fn main() {
         web_dir: None,
         max_resident_worlds: 8,
         max_undo_depth: 32,
+        safe_mode: false,
     }) {
         Commands::Serve {
             port,
@@ -494,6 +586,7 @@ async fn main() {
             web_dir,
             max_resident_worlds,
             max_undo_depth,
+            safe_mode,
         } => {
             let port = if cli_arg_explicit("port") {
                 port
@@ -599,14 +692,34 @@ async fn main() {
             std::fs::create_dir_all(&library_dir).ok();
             std::fs::create_dir_all(&client_jars_dir).ok();
 
-            let allow_auto_jar = std::env::var("OURANIX_NO_AUTO_MC_JAR")
-                .map(|v| v.trim() != "1" && !v.eq_ignore_ascii_case("true"))
-                .unwrap_or(true);
+            let effective_no_gpu = no_gpu || safe_mode;
+            if safe_mode {
+                eprintln!(
+                    "=========================================================================="
+                );
+                eprintln!("[Ouranix SAFE-MODE] Booting in Safe Mode:");
+                eprintln!(
+                    "  - Corrupted world files under projects/ are isolated & skipped safely"
+                );
+                eprintln!(
+                    "  - Third-party mods, custom resource packs & crash auto-recovery disabled"
+                );
+                eprintln!("  - GPU compute disabled (pure CPU Rayon fallback)");
+                eprintln!(
+                    "=========================================================================="
+                );
+            }
+            let allow_auto_jar = !safe_mode
+                && std::env::var("OURANIX_NO_AUTO_MC_JAR")
+                    .map(|v| v.trim() != "1" && !v.eq_ignore_ascii_case("true"))
+                    .unwrap_or(true);
             // Eliminate 5-6s cold-start connection-refused window: when `assets/atlas.png` is not yet cached,
             // boot instantly with clean-room procedural tiles, bind HTTP immediately, and extract any local
             // Minecraft client `.jar` asynchronously in the background while Studio displays a live loading pill.
             let defer_jar_extract = allow_auto_jar && !assets_dir.join("atlas.png").is_file();
-            let mod_reg = if defer_jar_extract {
+            let mod_reg = if safe_mode {
+                mods::ModRegistry::init_safe_mode(assets_dir.clone(), mods_dir)
+            } else if defer_jar_extract {
                 let r =
                     mods::ModRegistry::init_with_auto_mc_jar(assets_dir.clone(), mods_dir, false);
                 r.atlas_loading
@@ -624,7 +737,7 @@ async fn main() {
                 && mod_reg.atlas_is_fallback
                 && mod_reg.active_resource_pack.is_none();
             let boot_client_jars_dir = mod_reg.client_jars_dir.clone();
-            let gpu_st = gpu::init_gpu(&assets_dir, !no_gpu);
+            let gpu_st = gpu::init_gpu(&assets_dir, !effective_no_gpu);
             let boot_mod_count = mod_reg.mods.len();
             let boot_mod_blocks = mod_reg.blocks.len();
             let boot_custom_heads = mod_reg.custom_heads.len();
@@ -642,7 +755,12 @@ async fn main() {
             let boot_lib_count = lib_mgr.index.len();
             let mods = Arc::new(RwLock::new(mod_reg));
             let library = Arc::new(RwLock::new(lib_mgr));
-            let workflows = WorkflowManager::init(assets_dir.clone(), projects_dir, mods.clone());
+            let workflows = WorkflowManager::init_with_safe_mode(
+                assets_dir.clone(),
+                projects_dir,
+                mods.clone(),
+                safe_mode,
+            );
             workflows.set_memory_limits(max_resident_worlds, max_undo_depth);
             let config_path = root.join("ouranix_config.json");
             let legacy_config_path = root.join("ouranos_config.json");
@@ -1204,6 +1322,241 @@ async fn main() {
                 }
                 Err(e) => {
                     eprintln!("[Ouranix Export] {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        Commands::Doctor {
+            json,
+            host,
+            port,
+            tcp_port,
+            no_gpu,
+        } => {
+            let port = if cli_arg_explicit("port") {
+                port
+            } else {
+                env_cfg.get_u16("OURANIX_PORT").unwrap_or(port)
+            };
+            let tcp_port = if cli_arg_explicit("tcp_port") {
+                tcp_port
+            } else {
+                env_cfg.get_u16("OURANIX_TCP_PORT").unwrap_or(tcp_port)
+            };
+            let report = ouranix::doctor::run_doctor(&ouranix::doctor::DoctorOptions {
+                data_dir: root.clone(),
+                host,
+                port,
+                tcp_port,
+                no_gpu,
+                live_server: false,
+                safe_mode: false,
+            });
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string())
+                );
+            } else {
+                println!("{}", ouranix::doctor::format_doctor_human(&report));
+            }
+            if !report.ok {
+                std::process::exit(1);
+            }
+        }
+        Commands::Diag {
+            out,
+            host,
+            port,
+            tcp_port,
+            token,
+            no_gpu,
+            json,
+        } => {
+            let port = if cli_arg_explicit("port") {
+                port
+            } else {
+                env_cfg.get_u16("OURANIX_PORT").unwrap_or(port)
+            };
+            let tcp_port = if cli_arg_explicit("tcp_port") {
+                tcp_port
+            } else {
+                env_cfg.get_u16("OURANIX_TCP_PORT").unwrap_or(tcp_port)
+            };
+            let tok = token
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .or_else(|| env_cfg.auth_token());
+            let live = ouranix::diag::try_fetch_live_diag(&host, port, tok.as_deref());
+            let (live_reached, recent_calls, workflows_meta) = match live {
+                Some((calls, wfs)) => (true, calls, wfs),
+                None => (
+                    false,
+                    ouranix::diag::load_offline_tool_calls_from_audit(
+                        &root.join("audit.jsonl"),
+                        ouranix::audit_log::TOOL_CALL_RING_CAPACITY,
+                    ),
+                    Vec::new(),
+                ),
+            };
+            let doctor = ouranix::doctor::run_doctor(&ouranix::doctor::DoctorOptions {
+                data_dir: root.clone(),
+                host,
+                port,
+                tcp_port,
+                no_gpu,
+                live_server: live_reached,
+                safe_mode: false,
+            });
+            let corrupted = doctor.projects.corrupted_worlds.clone();
+            let input = ouranix::diag::DiagBundleInput {
+                data_dir: root.clone(),
+                doctor,
+                recent_tool_calls: recent_calls,
+                live_server_reached: live_reached,
+                workflows: workflows_meta,
+                corrupted_worlds: corrupted,
+            };
+            let out_path = out.unwrap_or_else(|| {
+                PathBuf::from(format!(
+                    "ouranix-diag-v{}-{}.zip",
+                    env!("CARGO_PKG_VERSION"),
+                    ouranix::projects::now_unix()
+                ))
+            });
+            match ouranix::diag::build_diag_zip_bytes(&input) {
+                Ok(bytes) => {
+                    if let Some(parent) = out_path.parent()
+                        && !parent.as_os_str().is_empty()
+                    {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Err(e) = std::fs::write(&out_path, &bytes) {
+                        eprintln!(
+                            "[Ouranix Diag] Failed writing '{}': {}",
+                            out_path.display(),
+                            e
+                        );
+                        std::process::exit(1);
+                    }
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "ok": true,
+                                "path": out_path.to_string_lossy(),
+                                "bytes": bytes.len(),
+                                "live_server_reached": live_reached,
+                                "tool_calls_captured": input.recent_tool_calls.len(),
+                                "corrupted_worlds": input.corrupted_worlds.len()
+                            }))
+                            .unwrap_or_else(|_| "{}".to_string())
+                        );
+                    } else {
+                        println!(
+                            "[OK] Diagnostic bundle written to {} ({} bytes | live_server={} | tool_calls={} | corrupted_worlds={})\n     Attach this ZIP to your GitHub Issue or QQ Group 1134551346 (contains zero secrets or world dumps).",
+                            out_path.display(),
+                            bytes.len(),
+                            live_reached,
+                            input.recent_tool_calls.len(),
+                            input.corrupted_worlds.len()
+                        );
+                    }
+                }
+                Err(e) => {
+                    eprintln!("[Ouranix Diag] {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        Commands::Replay {
+            recipe,
+            out,
+            export,
+            render,
+            view,
+            quality,
+            width,
+            height,
+            seed,
+            audit,
+            strict,
+            no_gpu,
+            json,
+            mc_jar,
+        } => {
+            base_atlas::set_mc_jar_override(mc_jar);
+            let parsed = match ouranix::recipe::load_recipe_file(&recipe) {
+                Ok(r) => r,
+                Err(e) => {
+                    if json {
+                        println!("{}", serde_json::json!({ "ok": false, "error": e }));
+                    } else {
+                        eprintln!("[Ouranix Replay] {}", e);
+                    }
+                    std::process::exit(1);
+                }
+            };
+            let opts = ouranix::recipe::ReplayOptions {
+                data_dir: root.clone(),
+                seed_override: seed,
+                out_dir: out,
+                export_formats: export,
+                render_out: render,
+                render_view: view,
+                render_quality: quality,
+                render_width: width,
+                render_height: height,
+                no_gpu,
+                run_audit: audit,
+                strict,
+            };
+            match ouranix::recipe::replay_recipe(&parsed, &opts).await {
+                Ok(rep) => {
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&rep).unwrap_or_else(|_| "{}".to_string())
+                        );
+                    } else {
+                        let verdict_s = rep
+                            .audit
+                            .as_ref()
+                            .and_then(|a| a.get("verdict"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("SKIPPED");
+                        println!(
+                            "Ouranix Replay [{}] (seed={}, mc={})\n  Steps: {} | Blocks: {} | States: {} | Parts: {} | Audit: {} | Metrics Matched: {}",
+                            rep.name,
+                            rep.seed,
+                            rep.mc_version,
+                            rep.steps_executed,
+                            rep.non_air_blocks,
+                            rep.unique_states,
+                            rep.parts_count,
+                            verdict_s,
+                            rep.metrics_matched
+                        );
+                        for m in &rep.metric_mismatches {
+                            println!("  [MISMATCH] {}", m);
+                        }
+                        for e in &rep.exported_files {
+                            println!("  [EXPORT] {}", e);
+                        }
+                        if let Some(ref r) = rep.rendered_png {
+                            println!("  [RENDER] {}", r);
+                        }
+                    }
+                    if strict && !rep.metrics_matched {
+                        std::process::exit(2);
+                    }
+                }
+                Err(e) => {
+                    if json {
+                        println!("{}", serde_json::json!({ "ok": false, "error": e }));
+                    } else {
+                        eprintln!("[Ouranix Replay] {}", e);
+                    }
                     std::process::exit(1);
                 }
             }
@@ -1941,6 +2294,52 @@ mod main_tests {
         ])
         .expect("export parse");
         assert!(matches!(p_export.cmd, Some(Commands::Export { .. })));
+
+        let p_doctor =
+            Cli::try_parse_from(["ouranix", "doctor", "--json", "--no-gpu"]).expect("doctor parse");
+        assert!(matches!(
+            p_doctor.cmd,
+            Some(Commands::Doctor {
+                json: true,
+                no_gpu: true,
+                ..
+            })
+        ));
+
+        let p_diag = Cli::try_parse_from(["ouranix", "diag", "--out", "bundle.zip", "--json"])
+            .expect("diag parse");
+        assert!(matches!(
+            p_diag.cmd,
+            Some(Commands::Diag { json: true, .. })
+        ));
+
+        let p_replay = Cli::try_parse_from([
+            "ouranix",
+            "replay",
+            "examples/jiangnan_pavilion.recipe.json",
+            "--export",
+            "ouranix,litematic",
+            "--audit",
+            "--strict",
+        ])
+        .expect("replay parse");
+        assert!(matches!(
+            p_replay.cmd,
+            Some(Commands::Replay {
+                audit: true,
+                strict: true,
+                ..
+            })
+        ));
+
+        let p_safe = Cli::try_parse_from(["ouranix", "serve", "--safe-mode"]).expect("safe parse");
+        assert!(matches!(
+            p_safe.cmd,
+            Some(Commands::Serve {
+                safe_mode: true,
+                ..
+            })
+        ));
 
         // 2. End-to-end headless run on a temporary .ouranix snapshot
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));

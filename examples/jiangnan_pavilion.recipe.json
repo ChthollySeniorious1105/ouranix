@@ -1,0 +1,178 @@
+{
+  "schema": "ouranix.recipe.v1",
+  "name": "Jiangnan_Pavilion_Example",
+  "description": "Deterministic clean-room Jiangnan courtyard pavilion reproducible offline via `ouranix replay examples/jiangnan_pavilion.recipe.json --audit --export ouranix`.",
+  "author": "Ouranix Contributors",
+  "prompt": "Jiangnan courtyard pavilion over a stone plinth with concave xieshan roof, curved brook, bridge, willow & cherry trees, and clustered foliage.",
+  "ouranix_version": "1.5.5",
+  "mc_version": "1.21.11",
+  "seed": 2026,
+  "steps": [
+    {
+      "op": "sculpt_terrain",
+      "part_id": "site",
+      "args": {
+        "cx": 0,
+        "cz": 0,
+        "rx": 28,
+        "rz": 28,
+        "profile": "flat",
+        "base_y": 63,
+        "depth": 3,
+        "seed": "$seed"
+      }
+    },
+    {
+      "op": "build_structure",
+      "part_id": "plinth",
+      "args": {
+        "kind": "plinth",
+        "cx": 0,
+        "y": 64,
+        "cz": 0,
+        "rx": 11,
+        "rz": 10,
+        "h": 2,
+        "block": "polished_andesite",
+        "trim": "deepslate_tile_slab"
+      }
+    },
+    {
+      "op": "build_structure",
+      "part_id": "hall",
+      "args": {
+        "kind": "hall_box",
+        "cx": 0,
+        "y": "@plinth.top_y",
+        "cz": 0,
+        "w": 17,
+        "h": 9,
+        "d": 15,
+        "wall": "white_concrete",
+        "trim": "dark_oak_log",
+        "pillar": "dark_oak_log",
+        "foundation": "stone_bricks",
+        "porch_side": "south",
+        "jetty": true,
+        "detail_level": "high"
+      }
+    },
+    {
+      "op": "build_structure",
+      "part_id": "roof",
+      "args": {
+        "kind": "east_asian_roof",
+        "cx": 0,
+        "y": "@hall.roof_y",
+        "cz": 0,
+        "w": 19,
+        "d": 17,
+        "h": 7,
+        "roof": "deepslate_tiles",
+        "trim": "dark_oak_planks",
+        "ridge": "polished_deepslate",
+        "style": "xieshan"
+      }
+    },
+    {
+      "op": "replace_blocks",
+      "args": {
+        "from": "white_concrete",
+        "to_palette": ["white_concrete", "calcite", "smooth_quartz", "diorite"],
+        "gradient_mode": "baked_ao",
+        "only_exposed": true,
+        "exclude_gravity": true,
+        "bounds": [-16, 64, -16, 16, 90, 16]
+      }
+    },
+    {
+      "op": "sculpt_stream",
+      "part_id": "brook",
+      "args": {
+        "points": [[-22, 13], [-8, 16], [8, 14], [22, 17]],
+        "width": 4.0,
+        "depth": 2
+      }
+    },
+    {
+      "op": "build_structure",
+      "part_id": "bridge",
+      "args": {
+        "kind": "garden_bridge",
+        "cx": 0,
+        "y": 64,
+        "cz": 15,
+        "span": 8,
+        "w": 4,
+        "block": "dark_oak_planks",
+        "trim": "stone_brick_wall"
+      }
+    },
+    {
+      "op": "build_structure",
+      "part_id": "willow",
+      "args": {
+        "kind": "tree",
+        "species": "weeping_willow",
+        "x": -15,
+        "y": 64,
+        "z": 11,
+        "h": 11,
+        "seed": "$seed+1"
+      }
+    },
+    {
+      "op": "build_structure",
+      "part_id": "cherry",
+      "args": {
+        "kind": "tree",
+        "species": "cherry",
+        "x": 15,
+        "y": 64,
+        "z": -10,
+        "h": 10,
+        "seed": "$seed+2"
+      }
+    },
+    {
+      "op": "build_structure",
+      "part_id": "rock",
+      "args": {
+        "kind": "garden_rock",
+        "cx": 12,
+        "y": 64,
+        "cz": 9,
+        "rx": 3,
+        "h": 4,
+        "seed": "$seed+3"
+      }
+    },
+    {
+      "op": "soften_edges",
+      "args": {
+        "foliage": ["azalea_leaves[persistent=true]", "moss_carpet", "fern"],
+        "density": 0.55,
+        "seed": "$seed+4"
+      }
+    },
+    {
+      "op": "resolve_world",
+      "args": {}
+    },
+    {
+      "tool": "ouranix_fix",
+      "args": {
+        "defect_code": "ALL"
+      }
+    },
+    {
+      "op": "resolve_world",
+      "args": {}
+    }
+  ],
+  "expected_metrics": {
+    "non_air_blocks": 18131,
+    "audit_verdict": "PASS",
+    "min_craft_score": 70
+  }
+}

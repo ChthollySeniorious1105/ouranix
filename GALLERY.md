@@ -36,7 +36,7 @@
 | --- | --- |
 | ![江南水榭园林](docs/images/showcase_jiangnan_cleanroom.png) | ![哥特尖顶大教堂](docs/images/showcase_gothic_cleanroom.png) |
 
-- 江南水榭园林 · 一键复现：`python scripts/generate_showcase.py --scene jiangnan --seed 2026` · 构建方式：Pure-TCP `:7861` 参数化工作流（[`scripts/generate_showcase.py`](scripts/generate_showcase.py)）
+- 江南水榭园林 · 一键复现：`ouranix replay examples/jiangnan_pavilion.recipe.json --audit --export ouranix`（[下载 `.recipe.json`](examples/jiangnan_pavilion.recipe.json)）或 `python scripts/generate_showcase.py --scene jiangnan --seed 2026` · 构建方式：确定性配方回放 / Pure-TCP `:7861`（[`scripts/generate_showcase.py`](scripts/generate_showcase.py)）
 - 哥特尖顶大教堂 · 一键复现：`python scripts/generate_showcase.py --scene gothic --seed 2026 --exclude-pedestal` · 构建方式：Pure-TCP `:7861` 参数化工作流（[`scripts/generate_showcase.py`](scripts/generate_showcase.py)）
 
 ---

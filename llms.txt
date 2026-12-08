@@ -60,6 +60,13 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 
 ## 4. Common Failure Modes & Deterministic Recovery
 
+- **Structured Error Codes (`{ code, message, fix }`)**:
+  - Every MCP tool failure returns `isError: true` with `result.error = { code, message, fix }` AND JSON text `{"ok":false,"code":"...","message":"...","fix":"...","tool":"..."}` (unknown tools return JSON-RPC `-32602` with `error.data.{code, message, fix}`).
+  - Always branch on `code` and follow `fix`: `UNKNOWN_TOOL`, `MISSING_REQUIRED_PARAM`, `INVALID_PARAM_TYPE`, `UNKNOWN_KIND`, `UNKNOWN_ACTION`, `SIZE_TOO_LARGE`, `COORDINATES_OUT_OF_RANGE`, `BLOCK_UNKNOWN`, `REGION_LOCKED`, `AT_REF_UNRESOLVED`, `PART_NOT_FOUND`, `WORLD_NOT_FOUND`, `WORLD_EMPTY`, `PATH_FORBIDDEN`, `FILE_NOT_FOUND`, `FFMPEG_MISSING`, `CRAFT_GATE_FAILED`, `RHAI_SCRIPT_ERROR`, `MOD_LOAD_FAILED`, `EXPORT_FAILED`.
+- **Diagnostics & Deterministic Replay**:
+  - Environment self-check: `ouranix doctor --json` (or `GET /api/doctor`).
+  - Last 50 tool calls + diagnostic bundle: `ouranix diag` (or `GET /api/diag` / `GET /api/diag/bundle`).
+  - Export/replay deterministic `.recipe.json` (`ouranix.recipe.v1`): `GET /api/recipe?world=<id>` and `ouranix replay <file.recipe.json> --audit --export ouranix`.
 - **Silent wrong dimensions from guessed parameter names (`ignored_args`)**:
   - `ouranix_build_structure` reports unknown keys in `ignored_args` + `hint`. Always inspect `ignored_args` if geometry looks wrong!
   - Common aliases supported since `v1.5.3`: `east_asian_roof` accepts `w`/`d` (mapped to `rx`/`rz`); `roof_spire` accepts `h`.

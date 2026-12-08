@@ -699,11 +699,27 @@ impl ModRegistry {
         Self::init_with_auto_mc_jar(assets_dir, mods_dir, allow_auto)
     }
 
+    /// Safe-mode initializer: uses clean-room/cached base atlas only and skips loading third-party
+    /// mod JARs, custom resource packs, and persisted custom player heads so corrupted extensions
+    /// can never prevent server boot.
+    pub fn init_safe_mode(assets_dir: PathBuf, mods_dir: PathBuf) -> Self {
+        Self::init_inner(assets_dir, mods_dir, false, true)
+    }
+
     /// Explicit `allow_auto_mc_jar` initializer (allows deterministic unit tests without mutating env vars).
     pub fn init_with_auto_mc_jar(
         assets_dir: PathBuf,
         mods_dir: PathBuf,
         allow_auto_mc_jar: bool,
+    ) -> Self {
+        Self::init_inner(assets_dir, mods_dir, allow_auto_mc_jar, false)
+    }
+
+    fn init_inner(
+        assets_dir: PathBuf,
+        mods_dir: PathBuf,
+        allow_auto_mc_jar: bool,
+        skip_extensions: bool,
     ) -> Self {
         let _ = fs::create_dir_all(&mods_dir);
         let loaded =
@@ -747,6 +763,11 @@ impl ModRegistry {
             blocks: BTreeMap::new(),
             custom_heads: BTreeMap::new(),
         };
+
+        if skip_extensions {
+            reg.refresh_anim_pack();
+            return reg;
+        }
 
         // Auto-load persisted mod .jar files from <root>/mods/ with size+mtime+SHA-256 disk cache!
         let mut any_loaded = false;

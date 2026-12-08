@@ -666,3 +666,145 @@ fn test_no_abba_deadlock_concurrent_library_save_and_paste_scatter() {
             let _ = std::fs::remove_dir_all(&tmp);
         });
 }
+
+#[test]
+fn test_structured_mcp_error_codes_ring_buffer_and_recipe_recording() {
+    tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(async {
+            let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+            let tmp = std::env::temp_dir().join(format!(
+                "ouranix_mcp_structured_err_{}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&tmp);
+            let mods = Arc::new(parking_lot::RwLock::new(
+                crate::mods::ModRegistry::init_with_auto_mc_jar(
+                    assets.clone(),
+                    tmp.join("mods"),
+                    false,
+                ),
+            ));
+            let lib = Arc::new(parking_lot::RwLock::new(
+                crate::library::AssetLibrary::init(tmp.join("library"), assets.clone(), None),
+            ));
+            let workflows =
+                crate::projects::WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+            let st = Arc::new(AppState {
+                workflows,
+                mods,
+                library: lib,
+                prompt_perturb: Arc::new(parking_lot::RwLock::new(Default::default())),
+                user_config: Arc::new(parking_lot::RwLock::new(Default::default())),
+                config_path: tmp.join("ouranix_config.json"),
+                sse_sessions: Arc::new(parking_lot::RwLock::new(Default::default())),
+                studio_jobs: Arc::new(parking_lot::RwLock::new(Default::default())),
+                assets_dir: assets,
+                exports_dir: tmp.join("exports"),
+                web_dir: std::path::PathBuf::new(),
+                port: 0,
+                tcp_port: 0,
+                allow_remote: false,
+                trusted_proxy: false,
+                auth_token: None,
+                audit_log: Arc::new(crate::audit_log::AuditLogger::noop()),
+                http_inflight_sem: Arc::new(tokio::sync::Semaphore::new(64)),
+                http_rate_limiter: Arc::new(parking_lot::Mutex::new(
+                    crate::server::HttpRateLimiter::for_mode(false),
+                )),
+                tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
+                capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
+                weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            });
+
+            // 1. Missing required param -> structured {code, message, fix}
+            let r_missing = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": { "name": "ouranix_fill_box", "arguments": { "block": "stone_bricks" } }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert_eq!(r_missing["result"]["isError"], true);
+            assert_eq!(r_missing["result"]["error"]["code"], "MISSING_REQUIRED_PARAM");
+            assert!(!r_missing["result"]["error"]["fix"].as_str().unwrap_or("").is_empty());
+            let txt_json: Value =
+                serde_json::from_str(r_missing["result"]["content"][0]["text"].as_str().unwrap())
+                    .unwrap();
+            assert_eq!(txt_json["code"], "MISSING_REQUIRED_PARAM");
+            assert_eq!(txt_json["ok"], false);
+
+            // 2. Unknown tool -> JSON-RPC -32602 + structured error.data
+            let r_unk = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": { "name": "ouranix_totally_fake", "arguments": {} }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert_eq!(r_unk["error"]["code"], -32602);
+            assert_eq!(r_unk["error"]["data"]["code"], "UNKNOWN_TOOL");
+
+            // 3. Unresolved @part.anchor -> AT_REF_UNRESOLVED
+            let r_ref = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_build_structure",
+                        "arguments": { "kind": "plinth", "cx": 0, "y": "@missing_part.top_y", "cz": 0, "rx": 4, "rz": 4, "h": 2 }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert_eq!(r_ref["result"]["isError"], true);
+            assert_eq!(r_ref["result"]["error"]["code"], "AT_REF_UNRESOLVED");
+
+            // 4. Successful build call -> captured in ring buffer AND recorded into recipe steps
+            let r_ok = handle_mcp_payload(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_fill_box",
+                        "arguments": { "x0": 0, "y0": 64, "z0": 0, "x1": 2, "y1": 65, "z1": 2, "block": "stone_bricks" }
+                    }
+                }),
+                None,
+            )
+            .await
+            .unwrap();
+            assert!(r_ok["result"].get("isError").is_none());
+
+            let calls = st.audit_log.recent_tool_calls();
+            assert_eq!(calls.len(), 4);
+            assert_eq!(calls[0].error_code.as_deref(), Some("MISSING_REQUIRED_PARAM"));
+            assert_eq!(calls[1].error_code.as_deref(), Some("UNKNOWN_TOOL"));
+            assert_eq!(calls[2].error_code.as_deref(), Some("AT_REF_UNRESOLVED"));
+            assert!(calls[3].ok);
+            assert!(calls[3].error_code.is_none());
+
+            let wf = st.workflows.get_or_create(None, None);
+            let steps = wf.snapshot_recipe_steps();
+            assert_eq!(steps.len(), 1);
+            assert_eq!(steps[0].tool.as_deref(), Some("ouranix_fill_box"));
+
+            let _ = std::fs::remove_dir_all(&tmp);
+        });
+}

@@ -116,6 +116,170 @@ pub struct SavedProjectMeta {
     pub saved_at: u64,
 }
 
+/// Diagnostic record for a corrupted or unreadable file under `projects/` skipped safely at startup.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CorruptedWorldEntry {
+    pub world_id: String,
+    pub file: String,
+    /// `"meta_json"` | `"world_ovz"` | `"session_state"`
+    pub kind: String,
+    pub error: String,
+    pub has_backup: bool,
+    pub recovery_hint: String,
+}
+
+/// Fast non-destructive integrity check for an `.ouranix` / `.ouranos` binary payload (`OUR2` / `OUR3` + zlib stream).
+pub fn validate_ovz_bytes_integrity(data: &[u8]) -> Result<(), String> {
+    if data.len() < 8 {
+        return Err(format!(
+            "File too small ({} bytes; expected >= 8-byte OUR2/OUR3 header)",
+            data.len()
+        ));
+    }
+    if !matches!(&data[0..4], b"OUR2" | b"OUR3") {
+        return Err("Invalid magic header (expected OUR2 or OUR3)".to_string());
+    }
+    let raw = crate::io_guard::read_zlib_bounded(
+        &data[4..],
+        crate::io_guard::MAX_DECOMPRESSED_WORLD_SNAP_BYTES,
+        "ouranix_snapshot",
+    )?;
+    if raw.len() < 26 {
+        return Err(format!(
+            "Truncated decompressed snapshot payload ({} bytes)",
+            raw.len()
+        ));
+    }
+    let nlen = u16::from_le_bytes([raw[0], raw[1]]) as usize;
+    if 2 + nlen + 24 > raw.len() {
+        return Err("Truncated world header inside snapshot".to_string());
+    }
+    Ok(())
+}
+
+/// Non-destructive scan of `projects/` returning `(healthy_world_count, corrupted_entries)`.
+/// Used by startup Safe Mode, `ouranix doctor`, and `ouranix diag`.
+pub fn scan_corrupted_projects(projects_dir: &Path) -> (usize, Vec<CorruptedWorldEntry>) {
+    let mut corrupted = Vec::new();
+    let mut healthy_ids: HashSet<String> = HashSet::new();
+    let Ok(rd) = fs::read_dir(projects_dir) else {
+        return (0, corrupted);
+    };
+    let mut paths: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+    paths.sort();
+
+    for p in &paths {
+        if !p.is_file() {
+            continue;
+        }
+        let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if fname.ends_with(".tmp") || fname.ends_with(".bak") {
+            continue;
+        }
+        if fname == ".session_state.json" {
+            match fs::read_to_string(p)
+                .map_err(|e| e.to_string())
+                .and_then(|s| serde_json::from_str::<SessionMarker>(&s).map_err(|e| e.to_string()))
+            {
+                Ok(_) => {}
+                Err(e) => corrupted.push(CorruptedWorldEntry {
+                    world_id: ".session_state".to_string(),
+                    file: fname.to_string(),
+                    kind: "session_state".to_string(),
+                    error: e,
+                    has_backup: false,
+                    recovery_hint:
+                        "Ignored automatically; clean session marker is rewritten on startup."
+                            .to_string(),
+                }),
+            }
+            continue;
+        }
+        if fname.ends_with(".json") {
+            let wid = fname
+                .strip_suffix(".autosave.json")
+                .or_else(|| fname.strip_suffix(".json"))
+                .unwrap_or(fname)
+                .to_string();
+            match fs::read_to_string(p)
+                .map_err(|e| e.to_string())
+                .and_then(|s| {
+                    serde_json::from_str::<SavedProjectMeta>(&s).map_err(|e| e.to_string())
+                }) {
+                Ok(meta) => {
+                    healthy_ids.insert(meta.id);
+                }
+                Err(e) => {
+                    let has_bak = projects_dir.join(format!("{}.bak", fname)).is_file()
+                        || projects_dir.join(format!("{}.ouranix.bak", wid)).is_file();
+                    corrupted.push(CorruptedWorldEntry {
+                        world_id: wid.clone(),
+                        file: fname.to_string(),
+                        kind: "meta_json".to_string(),
+                        error: e,
+                        has_backup: has_bak,
+                        recovery_hint: if has_bak {
+                            format!(
+                                "Skipped corrupted metadata; restore from '{}.bak' or start with `ouranix serve --safe-mode`.",
+                                fname
+                            )
+                        } else {
+                            format!(
+                                "Skipped corrupted metadata '{}'; move it aside or start with `ouranix serve --safe-mode`.",
+                                fname
+                            )
+                        },
+                    });
+                }
+            }
+            continue;
+        }
+        if fname.ends_with(".ouranix") || fname.ends_with(".ouranos") {
+            let wid = fname
+                .strip_suffix(".autosave.ouranix")
+                .or_else(|| fname.strip_suffix(".autosave.ouranos"))
+                .or_else(|| fname.strip_suffix(".ouranix"))
+                .or_else(|| fname.strip_suffix(".ouranos"))
+                .unwrap_or(fname)
+                .to_string();
+            match fs::read(p)
+                .map_err(|e| e.to_string())
+                .and_then(|b| validate_ovz_bytes_integrity(&b))
+            {
+                Ok(()) => {
+                    healthy_ids.insert(wid);
+                }
+                Err(e) => {
+                    let bak_p = projects_dir.join(format!("{}.bak", fname));
+                    let bak_ok = bak_p.is_file()
+                        && fs::read(&bak_p)
+                            .ok()
+                            .is_some_and(|b| validate_ovz_bytes_integrity(&b).is_ok());
+                    corrupted.push(CorruptedWorldEntry {
+                        world_id: wid.clone(),
+                        file: fname.to_string(),
+                        kind: "world_ovz".to_string(),
+                        error: e,
+                        has_backup: bak_ok,
+                        recovery_hint: if bak_ok {
+                            format!(
+                                "Primary '{}' is corrupted, but valid backup '{}.bak' is available and will be used automatically on load.",
+                                fname, fname
+                            )
+                        } else {
+                            format!(
+                                "Corrupted snapshot '{}' skipped safely so other worlds stay accessible; inspect backups under projects/.snapshots/{}/.",
+                                fname, wid
+                            )
+                        },
+                    });
+                }
+            }
+        }
+    }
+    (healthy_ids.len(), corrupted)
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkflowSummary {
     pub id: String,
@@ -146,6 +310,8 @@ pub struct WorkflowEntry {
     pub last_saved_rev: RwLock<u64>,
     pub last_autosave_rev: RwLock<u64>,
     pub last_access_seq: RwLock<u64>,
+    /// Recorded deterministic build steps for one-click `.recipe.json` export (`GET /api/recipe`).
+    pub recipe_steps: RwLock<Vec<crate::recipe::RecipeStep>>,
 }
 
 impl WorkflowEntry {
@@ -180,7 +346,23 @@ impl WorkflowEntry {
             last_saved_rev: RwLock::new(init_rev),
             last_autosave_rev: RwLock::new(init_rev),
             last_access_seq: RwLock::new(1),
+            recipe_steps: RwLock::new(Vec::new()),
         }
+    }
+
+    pub fn record_recipe_step(&self, step: crate::recipe::RecipeStep) {
+        let mut g = self.recipe_steps.write();
+        if g.len() < crate::recipe::MAX_RECORDED_RECIPE_STEPS {
+            g.push(step);
+        }
+    }
+
+    pub fn clear_recipe_steps(&self) {
+        self.recipe_steps.write().clear();
+    }
+
+    pub fn snapshot_recipe_steps(&self) -> Vec<crate::recipe::RecipeStep> {
+        self.recipe_steps.read().clone()
     }
 
     pub fn summary(&self, projects_dir: &Path, active_id: &str) -> WorkflowSummary {
@@ -272,6 +454,10 @@ pub struct WorkflowManager {
     access_clock: std::sync::atomic::AtomicU64,
     /// Pending ungraceful-exit recovery banner candidate detected at startup.
     pub pending_recovery: RwLock<Option<CrashRecoveryInfo>>,
+    /// True when booted with `--safe-mode` (isolates corrupted files, skips crash auto-recovery/last-world restore).
+    pub safe_mode: bool,
+    /// Corrupted world metadata/snapshot files detected and skipped safely so the server never fails to boot.
+    pub corrupted_worlds: RwLock<Vec<CorruptedWorldEntry>>,
 }
 
 impl WorkflowManager {
@@ -280,9 +466,40 @@ impl WorkflowManager {
         projects_dir: PathBuf,
         mods: Arc<RwLock<crate::mods::ModRegistry>>,
     ) -> Self {
+        Self::init_with_safe_mode(assets_dir, projects_dir, mods, false)
+    }
+
+    pub fn init_with_safe_mode(
+        assets_dir: PathBuf,
+        projects_dir: PathBuf,
+        mods: Arc<RwLock<crate::mods::ModRegistry>>,
+        safe_mode: bool,
+    ) -> Self {
         let _ = fs::create_dir_all(&projects_dir);
         let (tx_global, _) = broadcast::channel(1024);
         let mut map: BTreeMap<String, Arc<WorkflowEntry>> = BTreeMap::new();
+
+        // Always perform a non-destructive corruption scan so a single broken file never blocks boot!
+        let (_healthy_cnt, corrupted_list) = scan_corrupted_projects(&projects_dir);
+        let unrecoverable_ids: HashSet<String> = corrupted_list
+            .iter()
+            .filter(|c| c.kind == "world_ovz" && !c.has_backup)
+            .map(|c| c.world_id.clone())
+            .collect();
+        if !corrupted_list.is_empty() {
+            eprintln!(
+                "[Ouranix{}] Detected {} corrupted file(s) under {} (skipped safely so healthy worlds stay usable):",
+                if safe_mode { " SAFE-MODE" } else { "" },
+                corrupted_list.len(),
+                projects_dir.display()
+            );
+            for c in &corrupted_list {
+                eprintln!(
+                    "  - [{}] {} ({}): {} -> {}",
+                    c.kind, c.file, c.world_id, c.error, c.recovery_hint
+                );
+            }
+        }
 
         // Scan existing saved projects in projects/*.json (and crash-recovery *.autosave.json) so builds persist across restarts!
         if let Ok(rd) = fs::read_dir(&projects_dir) {
@@ -294,10 +511,33 @@ impl WorkflowManager {
                     continue;
                 }
                 let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                if fname == ".session_state.json" {
+                    continue;
+                }
                 let is_autosave = fname.ends_with(".autosave.json");
                 if let Ok(txt) = fs::read_to_string(&p)
                     && let Ok(meta) = serde_json::from_str::<SavedProjectMeta>(&txt)
                 {
+                    // Skip worlds whose ONLY binary snapshot is unrecoverably corrupted (preserve disk file untouched).
+                    if unrecoverable_ids.contains(&meta.id) {
+                        let alt_ok = [
+                            format!("{}.ouranix", meta.id),
+                            format!("{}.autosave.ouranix", meta.id),
+                            format!("{}.ouranix.bak", meta.id),
+                            format!("{}.ouranos", meta.id),
+                        ]
+                        .into_iter()
+                        .any(|cand| {
+                            let cp = projects_dir.join(cand);
+                            cp.is_file()
+                                && fs::read(&cp)
+                                    .ok()
+                                    .is_some_and(|b| validate_ovz_bytes_integrity(&b).is_ok())
+                        });
+                        if !alt_ok {
+                            continue;
+                        }
+                    }
                     if let Some(existing) = map.get(&meta.id) {
                         // If an autosave is strictly newer than the primary saved meta, surface its fresher stats!
                         let prev_ts = existing.saved_at.read().unwrap_or(0);
@@ -331,28 +571,40 @@ impl WorkflowManager {
             }
         }
 
-        // Ensure at least one default workspace exists
-        if map.is_empty() {
+        // In `--safe-mode` (or when all saved worlds were skipped / none exist), ensure a clean fresh `default` workspace is active!
+        if map.is_empty() || (safe_mode && !map.contains_key("default")) {
             let def = Arc::new(WorkflowEntry::new(
                 "default".to_string(),
-                "Ouranix_Realm".to_string(),
+                if safe_mode {
+                    "Ouranix_SafeMode".to_string()
+                } else {
+                    "Ouranix_Realm".to_string()
+                },
                 &assets_dir,
                 Some(&mods),
                 true,
             ));
+            if safe_mode {
+                *def.last_activity.write() =
+                    "Safe Mode 已启动（已隔离损坏文件，未自动加载旧世界）".to_string();
+            }
             map.insert("default".to_string(), def);
         }
 
-        let first_id = map
-            .keys()
-            .next()
-            .cloned()
-            .unwrap_or_else(|| "default".to_string());
+        let first_id = if safe_mode {
+            "default".to_string()
+        } else {
+            map.keys()
+                .next()
+                .cloned()
+                .unwrap_or_else(|| "default".to_string())
+        };
 
-        // Detect ungraceful prior shutdown via `.session_state.json` and identify the best recovery candidate.
+        // Detect ungraceful prior shutdown via `.session_state.json` (suppressed in `--safe-mode` so broken autosaves never re-trigger).
         let session_path = projects_dir.join(".session_state.json");
         let mut detected_recovery: Option<CrashRecoveryInfo> = None;
-        if let Ok(raw) = fs::read_to_string(&session_path)
+        if !safe_mode
+            && let Ok(raw) = fs::read_to_string(&session_path)
             && let Ok(prev) = serde_json::from_str::<SessionMarker>(&raw)
             && !prev.clean_shutdown
         {
@@ -365,6 +617,7 @@ impl WorkflowManager {
                         && let Ok(txt) = fs::read_to_string(&p)
                         && let Ok(meta) = serde_json::from_str::<SavedProjectMeta>(&txt)
                         && meta.non_air_blocks > 0
+                        && !unrecoverable_ids.contains(&meta.id)
                         && best_auto
                             .as_ref()
                             .is_none_or(|cur| meta.saved_at > cur.saved_at)
@@ -426,7 +679,17 @@ impl WorkflowManager {
             max_undo_depth: RwLock::new(32),
             access_clock: std::sync::atomic::AtomicU64::new(2),
             pending_recovery: RwLock::new(detected_recovery),
+            safe_mode,
+            corrupted_worlds: RwLock::new(corrupted_list),
         }
+    }
+
+    pub fn corrupted_worlds(&self) -> Vec<CorruptedWorldEntry> {
+        self.corrupted_worlds.read().clone()
+    }
+
+    pub fn is_safe_mode(&self) -> bool {
+        self.safe_mode
     }
 
     /// Configure LRU resident-world cap (`0` = unlimited) and per-world Undo stack depth cap (`1..=256`).
@@ -886,21 +1149,53 @@ impl WorkflowManager {
         }
         let undo_cap = *self.max_undo_depth.read();
         let mut decoded_ok = false;
+        let mut had_blobs = false;
+        let mut last_decode_err: Option<String> = None;
         if let Ok(blobs) = self.read_best_snapshot_bytes(&wf.id, true) {
+            had_blobs = !blobs.is_empty();
             let mut w = wf.world.write();
             w.set_max_undo_depth(undo_cap);
             for bytes in blobs {
-                if decode_world_ovz(&mut w, &bytes).is_ok() {
-                    let rev = w.revision;
-                    *wf.last_saved_rev.write() = rev;
-                    *wf.last_autosave_rev.write() = rev;
-                    decoded_ok = true;
-                    break;
+                match decode_world_ovz(&mut w, &bytes) {
+                    Ok(_) => {
+                        let rev = w.revision;
+                        *wf.last_saved_rev.write() = rev;
+                        *wf.last_autosave_rev.write() = rev;
+                        decoded_ok = true;
+                        break;
+                    }
+                    Err(e) => {
+                        last_decode_err = Some(e);
+                    }
                 }
             }
         }
         if decoded_ok {
             self.rehydrate_and_sync_world_heads(wf);
+        } else if had_blobs && let Some(err) = last_decode_err {
+            eprintln!(
+                "[Ouranix SAFE-LOAD] Skipped corrupted snapshot for world '{}': {}",
+                wf.id, err
+            );
+            *wf.last_activity.write() =
+                format!("存档解码失败已安全跳过（保留空白工作区）: {}", err);
+            let mut cw = self.corrupted_worlds.write();
+            if !cw
+                .iter()
+                .any(|c| c.world_id == wf.id && c.kind == "world_ovz")
+            {
+                cw.push(CorruptedWorldEntry {
+                    world_id: wf.id.clone(),
+                    file: format!("{}.ouranix", wf.id),
+                    kind: "world_ovz".to_string(),
+                    error: err,
+                    has_backup: false,
+                    recovery_hint: format!(
+                        "Snapshot decode failed; inspect projects/.snapshots/{}/ or run `ouranix doctor`.",
+                        wf.id
+                    ),
+                });
+            }
         }
         *wf.loaded.write() = true;
         self.touch_access(wf);
@@ -2151,6 +2446,70 @@ mod tests {
             let mgr3 = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
             assert!(mgr3.get_crash_recovery().is_none());
         }
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_safe_mode_isolates_corrupted_worlds_without_blocking_boot() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp =
+            std::env::temp_dir().join(format!("ouranix_safe_mode_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let proj_dir = tmp.join("projects");
+        fs::create_dir_all(&proj_dir).unwrap();
+        let mods = Arc::new(RwLock::new(crate::mods::ModRegistry::init_safe_mode(
+            assets.clone(),
+            tmp.join("mods"),
+        )));
+
+        // Save 1 healthy world first
+        {
+            let mgr = WorkflowManager::init(assets.clone(), proj_dir.clone(), mods.clone());
+            let wf = mgr.get_or_create(Some("healthy_keep"), Some("Healthy Keep"));
+            {
+                let mut w = wf.world.write();
+                let st = w.palette.get_or_insert("stone_bricks");
+                w.set_id(0, 64, 0, st);
+            }
+            mgr.save_workflow(Some("healthy_keep")).unwrap();
+            mgr.mark_clean_shutdown();
+        }
+
+        // Plant corrupted files: invalid .ouranix, truncated .json, corrupted .session_state.json
+        fs::write(proj_dir.join("corrupted_bin.ouranix"), b"CORRUPTED_BYTES").unwrap();
+        fs::write(
+            proj_dir.join("corrupted_bin.json"),
+            r#"{"id":"corrupted_bin","title":"Broken","min_y_limit":-64,"max_y_limit":320,"spawn":[0,64,0],"chunk_count":1,"non_air_blocks":5,"saved_at":100}"#,
+        )
+        .unwrap();
+        fs::write(proj_dir.join("corrupted_meta.json"), b"{bad json").unwrap();
+        fs::write(proj_dir.join(".session_state.json"), b"not json").unwrap();
+
+        // Boot in Safe Mode: must succeed, isolate corrupted files, keep healthy_keep intact, and activate fresh default!
+        let mgr_safe = WorkflowManager::init_with_safe_mode(
+            assets.clone(),
+            proj_dir.clone(),
+            mods.clone(),
+            true,
+        );
+        assert!(mgr_safe.is_safe_mode());
+        let corrupted = mgr_safe.corrupted_worlds();
+        assert!(
+            corrupted.len() >= 3,
+            "Expected >= 3 corrupted files reported, got {:?}",
+            corrupted
+        );
+        assert_eq!(*mgr_safe.active_id.read(), "default");
+        let summaries = mgr_safe.list_summaries();
+        assert!(
+            summaries.iter().any(|s| s.id == "healthy_keep"),
+            "Healthy world must stay available alongside corrupted ones"
+        );
+        assert!(
+            !summaries.iter().any(|s| s.id == "corrupted_bin"),
+            "Unrecoverable corrupted world must be skipped cleanly"
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -533,23 +533,47 @@ pub async fn handle_mcp_jsonrpc_with_options(
     };
 
     let is_tool_call = method == "tools/call";
+    let called_tool_name: String = if is_tool_call {
+        let raw_name = req
+            .get("params")
+            .and_then(|p| p.get("name"))
+            .and_then(|s| s.as_str())
+            .unwrap_or("");
+        canonical_tool_name(raw_name).into_owned()
+    } else {
+        String::new()
+    };
     let resp = match result {
         Ok(res) => json!({ "jsonrpc": "2.0", "id": id.unwrap_or(Value::Null), "result": res }),
         Err(msg) if is_tool_call => {
-            if msg.starts_with("Unknown Ouranix tool ") {
+            let structured = super::errors::classify_tool_error(&called_tool_name, &msg);
+            if structured.code == "UNKNOWN_TOOL" {
                 json!({
                     "jsonrpc": "2.0",
                     "id": id.unwrap_or(Value::Null),
-                    "error": { "code": -32602, "message": msg }
+                    "error": {
+                        "code": -32602,
+                        "message": structured.message,
+                        "data": {
+                            "code": structured.code,
+                            "message": structured.message,
+                            "fix": structured.fix,
+                            "tool": called_tool_name
+                        }
+                    }
                 })
             } else {
-                // MCP specification: tool validation & execution errors return result.isError = true.
+                // MCP specification: tool validation & execution errors return result.isError = true,
+                // carrying structured `{ code, message, fix }` in both `result.error` and JSON `content[0].text`
+                // so lightweight/weak models can read `code` and `fix` directly.
+                let text_json = structured.to_mcp_text_json();
                 json!({
                     "jsonrpc": "2.0",
                     "id": id.unwrap_or(Value::Null),
                     "result": {
                         "isError": true,
-                        "content": [{ "type": "text", "text": msg }]
+                        "error": structured.to_error_object(),
+                        "content": [{ "type": "text", "text": text_json }]
                     }
                 })
             }
@@ -1614,27 +1638,93 @@ fn record_mcp_audit(
         .and_then(|v| v.as_str())
         .or(query_world)
         .map(|s| s.to_string());
-    let (status, error) = if blocked_by_gate {
+    let (status, error, error_code) = if blocked_by_gate {
         (
             "blocked",
             Some("Blocked by weak-mode craft export gate".to_string()),
+            Some("CRAFT_GATE_FAILED".to_string()),
         )
     } else {
         match result {
-            Ok(_) => ("ok", None),
-            Err(e) => ("error", Some(crate::audit_log::truncate_audit_text(e, 240))),
+            Ok(_) => ("ok", None, None),
+            Err(e) => {
+                let code = super::errors::classify_tool_error(tool, e).code.to_string();
+                (
+                    "error",
+                    Some(crate::audit_log::truncate_audit_text(e, 240)),
+                    Some(code),
+                )
+            }
         }
     };
+    let duration_ms = t0.elapsed().as_millis() as u64;
+    let ts_unix_ms = crate::audit_log::now_unix_ms();
+    let args_summary = crate::audit_log::summarize_args_redacted(args);
+    let world_revision = {
+        let wid = world_id
+            .as_deref()
+            .map(crate::projects::sanitize_world_id)
+            .unwrap_or_else(|| state.workflows.active_id.read().clone());
+        state
+            .workflows
+            .entries
+            .read()
+            .get(&wid)
+            .map(|wf| wf.world.read().revision)
+    };
+    state
+        .audit_log
+        .record_tool_call(crate::audit_log::ToolCallRingEntry {
+            seq: 0,
+            ts_unix_ms,
+            transport: "mcp".to_string(),
+            tool: tool.to_string(),
+            world_id: world_id.clone(),
+            args_summary: args_summary.clone(),
+            duration_ms,
+            ok: status == "ok",
+            error_code,
+            error_message: error.clone(),
+            world_revision,
+        });
+    if status == "ok" {
+        let wid = world_id
+            .as_deref()
+            .map(crate::projects::sanitize_world_id)
+            .unwrap_or_else(|| state.workflows.active_id.read().clone());
+        if let Some(wf) = state.workflows.entries.read().get(&wid).cloned() {
+            if tool == "ouranix_new_world" {
+                wf.clear_recipe_steps();
+            } else if crate::recipe::is_recordable_mcp_tool(tool) {
+                let mut clean_args = args.clone();
+                if let Some(obj) = clean_args.as_object_mut() {
+                    obj.remove("world_id");
+                    obj.remove("compact");
+                }
+                let part_id = args
+                    .get("part_id")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                wf.record_recipe_step(crate::recipe::RecipeStep {
+                    op: None,
+                    tool: Some(tool.to_string()),
+                    part_id,
+                    save_as: None,
+                    args: clean_args,
+                });
+            }
+        }
+    }
     state.audit_log.record(crate::audit_log::AuditRecord {
-        ts_unix_ms: crate::audit_log::now_unix_ms(),
+        ts_unix_ms,
         channel: "mcp",
         actor,
         world_id,
         op: tool.to_string(),
         profile: Some(profile.to_string()),
         status,
-        duration_ms: t0.elapsed().as_millis() as u64,
-        args_summary: crate::audit_log::summarize_args_redacted(args),
+        duration_ms,
+        args_summary,
         error,
     });
 }

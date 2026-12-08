@@ -265,7 +265,179 @@ pub(super) async fn api_info(
         "path": st.audit_log.path().map(|p| p.to_string_lossy().to_string()),
         "write_failures": st.audit_log.write_failures(),
     });
+    v["safe_mode"] = json!(st.workflows.is_safe_mode());
+    v["corrupted_worlds"] =
+        serde_json::to_value(st.workflows.corrupted_worlds()).unwrap_or_else(|_| json!([]));
     Json(v)
+}
+
+pub(super) async fn api_doctor(State(st): State<Arc<AppState>>) -> Json<Value> {
+    let data_dir = st
+        .assets_dir
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| st.assets_dir.clone());
+    let report = crate::doctor::run_doctor(&crate::doctor::DoctorOptions {
+        data_dir,
+        host: "127.0.0.1".to_string(),
+        port: st.port,
+        tcp_port: st.tcp_port,
+        no_gpu: !crate::gpu::gpu_status().enabled,
+        live_server: true,
+        safe_mode: st.workflows.is_safe_mode(),
+    });
+    Json(serde_json::to_value(report).unwrap_or_else(|_| json!({ "ok": false })))
+}
+
+pub(super) async fn api_diag(State(st): State<Arc<AppState>>) -> Json<Value> {
+    let data_dir = st
+        .assets_dir
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| st.assets_dir.clone());
+    let doctor = crate::doctor::run_doctor(&crate::doctor::DoctorOptions {
+        data_dir,
+        host: "127.0.0.1".to_string(),
+        port: st.port,
+        tcp_port: st.tcp_port,
+        no_gpu: !crate::gpu::gpu_status().enabled,
+        live_server: true,
+        safe_mode: st.workflows.is_safe_mode(),
+    });
+    let calls = st.audit_log.recent_tool_calls();
+    let workflows = st.workflows.list_summaries();
+    let corrupted = st.workflows.corrupted_worlds();
+    Json(json!({
+        "ok": true,
+        "version": env!("CARGO_PKG_VERSION"),
+        "safe_mode": st.workflows.is_safe_mode(),
+        "doctor": doctor,
+        "ring_capacity": crate::audit_log::TOOL_CALL_RING_CAPACITY,
+        "recent_tool_calls": calls,
+        "workflows": workflows,
+        "corrupted_worlds": corrupted
+    }))
+}
+
+pub(super) async fn api_diag_bundle(State(st): State<Arc<AppState>>) -> Response {
+    let data_dir = st
+        .assets_dir
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| st.assets_dir.clone());
+    let doctor = crate::doctor::run_doctor(&crate::doctor::DoctorOptions {
+        data_dir: data_dir.clone(),
+        host: "127.0.0.1".to_string(),
+        port: st.port,
+        tcp_port: st.tcp_port,
+        no_gpu: !crate::gpu::gpu_status().enabled,
+        live_server: true,
+        safe_mode: st.workflows.is_safe_mode(),
+    });
+    let workflows: Vec<Value> = st
+        .workflows
+        .list_summaries()
+        .into_iter()
+        .filter_map(|s| serde_json::to_value(s).ok())
+        .collect();
+    let input = crate::diag::DiagBundleInput {
+        data_dir,
+        doctor,
+        recent_tool_calls: st.audit_log.recent_tool_calls(),
+        live_server_reached: true,
+        workflows,
+        corrupted_worlds: st.workflows.corrupted_worlds(),
+    };
+    match crate::diag::build_diag_zip_bytes(&input) {
+        Ok(bytes) => {
+            let fname = format!(
+                "ouranix-diag-v{}-{}.zip",
+                env!("CARGO_PKG_VERSION"),
+                crate::projects::now_unix()
+            );
+            let mut resp = (StatusCode::OK, bytes).into_response();
+            resp.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/zip"),
+            );
+            if let Ok(cd) = HeaderValue::from_str(&format!("attachment; filename=\"{}\"", fname)) {
+                resp.headers_mut().insert(header::CONTENT_DISPOSITION, cd);
+            }
+            resp
+        }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct RecipeQuery {
+    pub world: Option<String>,
+    pub name: Option<String>,
+    pub author: Option<String>,
+    pub prompt: Option<String>,
+    pub seed: Option<u64>,
+    pub download: Option<bool>,
+}
+
+pub(super) async fn api_recipe(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<RecipeQuery>,
+) -> Response {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    let (w_name, mc_ver, non_air) = {
+        let w = wf.world.read();
+        let info = w.info();
+        (
+            w.name.clone(),
+            w.mc_version.as_str().to_string(),
+            info.non_air_blocks,
+        )
+    };
+    let steps = wf.snapshot_recipe_steps();
+    let name = q
+        .name
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| w_name.clone());
+    let recipe = crate::recipe::RecipeFile {
+        schema: crate::recipe::RECIPE_SCHEMA_V1.to_string(),
+        name: name.clone(),
+        description: Some(format!(
+            "Exported from Ouranix world '{}' ({} recorded steps)",
+            wf.id,
+            steps.len()
+        )),
+        author: q.author.filter(|s| !s.trim().is_empty()),
+        prompt: q.prompt.filter(|s| !s.trim().is_empty()),
+        ouranix_version: Some(env!("CARGO_PKG_VERSION").to_string()),
+        mc_version: mc_ver,
+        seed: q.seed.unwrap_or(2026),
+        vars: std::collections::BTreeMap::new(),
+        steps,
+        expected_metrics: Some(crate::recipe::RecipeExpectedMetrics {
+            non_air_blocks: Some(non_air),
+            audit_verdict: None,
+            min_craft_score: None,
+        }),
+    };
+    let body = serde_json::to_string_pretty(&recipe).unwrap_or_else(|_| "{}".to_string());
+    let mut resp = (StatusCode::OK, body).into_response();
+    resp.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json; charset=utf-8"),
+    );
+    if q.download.unwrap_or(false) {
+        let stem = crate::projects::sanitize_world_id(&name);
+        if let Ok(cd) =
+            HeaderValue::from_str(&format!("attachment; filename=\"{}.recipe.json\"", stem))
+        {
+            resp.headers_mut().insert(header::CONTENT_DISPOSITION, cd);
+        }
+    }
+    resp
 }
 
 pub(super) async fn api_gpu() -> Json<Value> {

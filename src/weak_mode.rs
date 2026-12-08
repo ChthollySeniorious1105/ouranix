@@ -2510,16 +2510,25 @@ impl WeakLedger {
             return Ok(());
         }
 
+        let gate_msg = "Export blocked in Weak Mode (`?profile=weak`) until all 6 craft stages & `audit_craft` PASS. Complete the missing stages using your own style & palette, then re-run `ouranix_inspect_region(mode='audit_craft')`.";
+        let gate_fix = "Run `ouranix_resolve_world`, fix blocking defects via `ouranix_fix`, and re-check `ouranix_inspect_region(mode='audit_craft')` until `verdict == PASS`.";
         Err(json!({
             "isError": true,
+            "error": {
+                "code": "CRAFT_GATE_FAILED",
+                "message": gate_msg,
+                "fix": gate_fix
+            },
             "content": [{
                 "type": "text",
                 "text": serde_json::to_string_pretty(&json!({
                     "ok": false,
+                    "code": "CRAFT_GATE_FAILED",
                     "blocked_by": "WEAK_MODE_CRAFT_GATE",
                     "verdict": "INCOMPLETE_CRAFT",
                     "world_id": world_id,
-                    "message": "Export blocked in Weak Mode (`?profile=weak`) until all 6 craft stages & `audit_craft` PASS. Complete the missing stages using your own style & palette, then re-run `ouranix_inspect_region(mode='audit_craft')`.",
+                    "message": gate_msg,
+                    "fix": gate_fix,
                     "missing_stages": missing_stages,
                     "craft_audit": audit,
                     "_weak_coach": coach

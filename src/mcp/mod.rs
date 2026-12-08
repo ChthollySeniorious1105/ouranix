@@ -11,6 +11,7 @@
 pub mod contracts;
 mod dispatch_build;
 mod dispatch_io;
+pub mod errors;
 mod manifest;
 mod protocol;
 mod tool_camera;
@@ -19,6 +20,7 @@ mod tool_template;
 #[cfg(test)]
 mod tests;
 
+pub use errors::{StructuredToolError, classify_tool_error};
 pub use manifest::{CANONICAL_TOOL_COUNT, tools_manifest, tools_manifest_count};
 pub use protocol::{
     CaptureDedupCache, McpDomainFilter, canonical_tool_name, execute_tool,

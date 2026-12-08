@@ -6,8 +6,9 @@
 //! *when*, and *whether it succeeded or was blocked*.
 
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Rotate `audit.jsonl` -> `audit.jsonl.1` once it exceeds 10 MiB so audit logs never fill disk.
 pub const MAX_AUDIT_LOG_BYTES: u64 = 10 * 1024 * 1024;
+/// In-memory ring buffer capacity for `ouranix diag` / `GET /api/diag`.
+pub const TOOL_CALL_RING_CAPACITY: usize = 50;
 
 const MAX_STR_LEN: usize = 160;
 const MAX_ARRAY_ITEMS: usize = 12;
@@ -39,6 +42,26 @@ pub struct AuditRecord {
     pub error: Option<String>,
 }
 
+/// Compact secret-redacted record stored in the 50-entry diagnostic ring buffer (`ouranix diag`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToolCallRingEntry {
+    pub seq: u64,
+    pub ts_unix_ms: u64,
+    pub transport: String,
+    pub tool: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub world_id: Option<String>,
+    pub args_summary: Value,
+    pub duration_ms: u64,
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub world_revision: Option<u64>,
+}
+
 struct AuditSink {
     path: Option<PathBuf>,
     max_bytes: u64,
@@ -48,6 +71,8 @@ pub struct AuditLogger {
     sink: Mutex<AuditSink>,
     write_failures: AtomicU64,
     warned_once: AtomicBool,
+    ring: Mutex<VecDeque<ToolCallRingEntry>>,
+    ring_seq: AtomicU64,
 }
 
 impl AuditLogger {
@@ -69,7 +94,24 @@ impl AuditLogger {
             }),
             write_failures: AtomicU64::new(0),
             warned_once: AtomicBool::new(false),
+            ring: Mutex::new(VecDeque::with_capacity(TOOL_CALL_RING_CAPACITY)),
+            ring_seq: AtomicU64::new(1),
         }
+    }
+
+    /// Push a sanitized tool call into the bounded 50-entry diagnostic ring buffer.
+    pub fn record_tool_call(&self, mut entry: ToolCallRingEntry) {
+        entry.seq = self.ring_seq.fetch_add(1, Ordering::Relaxed);
+        let mut g = self.ring.lock();
+        if g.len() >= TOOL_CALL_RING_CAPACITY {
+            g.pop_front();
+        }
+        g.push_back(entry);
+    }
+
+    /// Snapshot up to the last 50 tool calls in chronological order for `ouranix diag` / `/api/diag`.
+    pub fn recent_tool_calls(&self) -> Vec<ToolCallRingEntry> {
+        self.ring.lock().iter().cloned().collect()
     }
 
     pub fn path(&self) -> Option<PathBuf> {

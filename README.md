@@ -26,9 +26,9 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.5.4-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.5.4-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.5.4-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **Windows x64**：解压 `Ouranix-v1.5.5-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.5.5-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
+- **macOS Universal**：解压 `Ouranix-v1.5.5-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
 打开 **`http://127.0.0.1:7860/`**（离线手册 `/manual`）即可直接用左侧「建筑向导」生成可走入建筑；未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导（自动拉取提取原版贴图），跳过则自动使用净室程序化贴图兜底。
 
@@ -40,10 +40,14 @@
 cargo build --release --locked --bin ouranix
 ./target/release/ouranix serve --port 7860 --tcp-port 7861
 
-# 无头 CLI 批处理（审计 / 渲染 / 导出）
+# 无头 CLI：环境体检 / 诊断包 / 确定性配方回放 / 审计 / 渲染 / 导出
+./target/release/ouranix doctor
+./target/release/ouranix diag --out diag.zip
+./target/release/ouranix replay examples/jiangnan_pavilion.recipe.json --audit --export ouranix
 ./target/release/ouranix audit build.litematic --json
 ./target/release/ouranix render build.litematic --out preview.png
 ./target/release/ouranix export build.litematic --format blueprint-html
+./target/release/ouranix serve --safe-mode   # 跳过损坏存档/第三方模组安全启动
 ```
 
 开发模式热重载与验证（详情见 [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)）：
@@ -150,8 +154,8 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 ```bash
 python scripts/check_docs_sync.py
 python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
-python scripts/build_skills.py --dist release --version 1.5.4
-python scripts/package_release.py --version 1.5.4
+python scripts/build_skills.py --dist release --version 1.5.5
+python scripts/package_release.py --version 1.5.5
 python scripts/test_packaging.py -v
 ```
 
@@ -169,7 +173,7 @@ python scripts/test_packaging.py -v
 
 - **品牌迁移（Ouranos → Artismix → Ouranix）**：历史 `.ouranos` 存档、`ouranos_*` MCP 工具别名、`ouranos_config.json`、`X-Ouranos-Token` 与 `ovox_studio.py` 均保持向后兼容。
 - **MC 版本与模组**：离散支持 `1.20.1`、`1.21.1`、`1.21.11`（默认）、`26.3`；支持导入 NeoForge / Fabric / Forge `.jar` 模组与自定义资源包 `.zip` 热切换。
-- **零 Mojang 版权贴图**：遵循 Mojang EULA，仓库与发布包均不夹带原版贴图。
+- **零 Mojang 版权贴图与可选 `ffmpeg`**：遵循 Mojang EULA，仓库与发布包均不夹带原版贴图；导出 60fps MP4 运镜/生长视频需本机安装 `ffmpeg`（Windows `winget install Gyan.FFmpeg` / macOS `brew install ffmpeg` / Linux `sudo apt install ffmpeg`，可用 `ouranix doctor` 一键检查）。
 
 ---
 

@@ -647,6 +647,8 @@ impl SignedQualityReport {
                 "non_botanical_context": self.non_botanical_context,
                 "roof_profile": self.roof.detected_profile,
                 "roof_rise_blocks": (self.roof.rise_blocks * 100.0).round() / 100.0,
+                "roof_eave_y": (self.roof.eave_y * 10.0).round() / 10.0,
+                "roof_mean_pitch_deg": (self.roof.mean_pitch_deg * 10.0).round() / 10.0,
                 "roof_concavity_ratio": (self.roof.concavity_ratio * 100.0).round() / 100.0,
                 "roof_reversal_rate": (self.roof.reversal_rate * 1000.0).round() / 1000.0,
                 "roof_kink_energy": (self.roof.kink_energy * 1000.0).round() / 1000.0,

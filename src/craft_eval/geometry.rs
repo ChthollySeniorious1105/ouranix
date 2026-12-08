@@ -20,6 +20,9 @@ pub struct RoofSilhouetteReport {
     pub roof_symmetry: f64,
     pub subblock_ratio: f64,
     pub detected_profile: String,
+    pub eave_y: f64,
+    pub ridge_y: f64,
+    pub mean_pitch_deg: f64,
 }
 
 fn subvoxel_top_offset(shape: BlockShape, _spec: &str) -> f64 {
@@ -67,6 +70,9 @@ pub fn evaluate_roof_silhouette(
             roof_symmetry: 1.0,
             subblock_ratio: 0.0,
             detected_profile: "flat".to_string(),
+            eave_y: y0 as f64,
+            ridge_y: y1 as f64,
+            mean_pitch_deg: 0.0,
         };
     }
 
@@ -116,6 +122,9 @@ pub fn evaluate_roof_silhouette(
             roof_symmetry: 1.0,
             subblock_ratio: 0.0,
             detected_profile: "flat".to_string(),
+            eave_y: if h_min.is_finite() { h_min } else { y0 as f64 },
+            ridge_y: if h_max.is_finite() { h_max } else { y1 as f64 },
+            mean_pitch_deg: 0.0,
         };
     }
 
@@ -525,6 +534,28 @@ pub fn evaluate_roof_silhouette(
             .clamp(0.0, 1.0)
     };
 
+    let mut perimeter_hs: Vec<f64> = hmap
+        .iter()
+        .filter(|(pos, _)| dist.get(*pos).copied().unwrap_or(0) == 0)
+        .map(|(_, &(h, _))| h)
+        .collect();
+    perimeter_hs.sort_by(|a, b| a.total_cmp(b));
+    let eave_y = if !perimeter_hs.is_empty() {
+        perimeter_hs[perimeter_hs.len() / 4]
+    } else if h_min.is_finite() {
+        h_min
+    } else {
+        y0 as f64
+    };
+    let ridge_y = if h_max.is_finite() { h_max } else { y1 as f64 };
+    let mean_pitch_deg = if ring_mean.len() >= 2 {
+        let run = ((ring_mean.len() - 1) as f64 * step as f64).max(1.0);
+        let rise = (ridge_y - eave_y).max(0.0);
+        (rise / run).atan().to_degrees()
+    } else {
+        0.0
+    };
+
     RoofSilhouetteReport {
         axis_score,
         roof_cols,
@@ -535,6 +566,9 @@ pub fn evaluate_roof_silhouette(
         roof_symmetry,
         subblock_ratio,
         detected_profile,
+        eave_y,
+        ridge_y,
+        mean_pitch_deg,
     }
 }
 

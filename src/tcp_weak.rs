@@ -608,11 +608,19 @@ async fn handle_tcp_connection_with_limits(
                                 if op_norm == "new_world" {
                                     wf.clear_recipe_steps();
                                 } else {
+                                    let refspec_sha256 = wf
+                                        .world
+                                        .read()
+                                        .refspec
+                                        .as_ref()
+                                        .map(|r| r.refspec_sha256.clone())
+                                        .filter(|s| !s.is_empty());
                                     wf.record_recipe_step(crate::recipe::RecipeStep {
                                         op: Some(op_norm),
                                         tool: None,
                                         part_id: pid,
                                         save_as: None,
+                                        refspec_sha256,
                                         args: step_args,
                                     });
                                 }
@@ -1597,6 +1605,14 @@ fn pack_receipt_v2(
                 for big_key in [
                     "ascii_skyline",
                     "skyline_ascii",
+                    "ascii_front_elevation_xy",
+                    "ascii_side_elevation_zy",
+                    "ascii_plan_base_xz",
+                    "ascii_plan_mid_xz",
+                    "ascii_plan_upper_xz",
+                    "vanilla_palette_by_cell",
+                    "vanilla_palette_by_band",
+                    "salient_regions",
                     "blocks",
                     "voxels",
                     "slice_rows",
@@ -1622,7 +1638,7 @@ fn pack_receipt_v2(
                 env["data"] = compact;
                 env["data_truncated_chars"] = json!(s.len());
             } else {
-                // Ultimate bounded summary object: ALWAYS preserves verdict/score/grade/blocking_defects/export_allowed/path/ok!
+                // Ultimate bounded summary object: ALWAYS preserves verdict/score/grade/blocking_defects/export_allowed/path/ok/refspec!
                 let mut essential = serde_json::Map::new();
                 if let Some(src) = d.as_object() {
                     for keep in [
@@ -1646,6 +1662,30 @@ fn pack_receipt_v2(
                         "material_audit",
                         "geometry_audit",
                         "intent_report",
+                        "refspec_report",
+                        "refspec",
+                        "refspec_path",
+                        "refspec_sha256",
+                        "image_sha256",
+                        "refspec_diff_recorded",
+                        "preset",
+                        "images_mode",
+                        "images",
+                        "saved_path",
+                        "saved_paths",
+                        "architectural_structure",
+                        "single_view_geometry",
+                        "lighting_profile",
+                        "depth_layers",
+                        "albedo_debiased_palette",
+                        "hull_computed",
+                        "hull_status",
+                        "degraded_to",
+                        "refusal_reason",
+                        "required_views",
+                        "structure_only",
+                        "derived_dims_whd",
+                        "diff_metrics",
                         "winner",
                         "delta_quality_score",
                         "axes_delta",
@@ -1711,19 +1751,45 @@ fn pack_receipt_v2(
     env
 }
 
-/// Extract parsed JSON body from an MCP `tools/call` result (`content[0].text`).
+/// Extract parsed JSON body from an MCP `tools/call` result (finding the `type=='text'` item
+/// regardless of leading `type=='image'` blocks so megabytes of base64 NEVER leak into TCP `data`).
 fn parse_mcp_tool_text(mcp_res: &Value) -> Value {
-    if let Some(txt) = mcp_res
-        .get("content")
-        .and_then(|c| c.as_array())
-        .and_then(|a| a.first())
-        .and_then(|item| item.get("text"))
-        .and_then(|v| v.as_str())
-    {
-        serde_json::from_str::<Value>(txt).unwrap_or_else(|_| json!({ "text": txt }))
-    } else {
-        mcp_res.clone()
+    if let Some(arr) = mcp_res.get("content").and_then(|c| c.as_array()) {
+        let mut image_count = 0usize;
+        let mut parsed_text: Option<Value> = None;
+        for item in arr {
+            match item.get("type").and_then(|t| t.as_str()) {
+                Some("image") => image_count += 1,
+                _ => {
+                    if parsed_text.is_none()
+                        && let Some(txt) = item.get("text").and_then(|v| v.as_str())
+                    {
+                        parsed_text = Some(
+                            serde_json::from_str::<Value>(txt)
+                                .unwrap_or_else(|_| json!({ "text": txt })),
+                        );
+                    }
+                }
+            }
+        }
+        if let Some(mut val) = parsed_text {
+            if image_count > 0
+                && let Some(obj) = val.as_object_mut()
+            {
+                obj.entry("inline_images_omitted_on_tcp".to_string())
+                    .or_insert_with(|| json!(image_count));
+            }
+            return val;
+        }
+        if image_count > 0 {
+            return json!({
+                "ok": true,
+                "inline_images_omitted_on_tcp": image_count,
+                "message": "MCP tool returned image blocks only; pass `images='paths'` to receive saved PNG paths."
+            });
+        }
     }
+    mcp_res.clone()
 }
 
 /// Core single-request handler shared by TCP daemon, `ouranix tcp` CLI, and unit tests!
@@ -2867,40 +2933,63 @@ pub async fn handle_tcp_request(
         }
     }
 
-    // ── 2. Dispatch any of the 49 canonical Ouranix tools in Weak Profile ──
-    let Some(tool_name) = canonicalize_tool_name(&op_raw) else {
-        let suggestion = suggest_tcp_op(&op_raw);
-        let hint = match &suggestion {
-            Some(s) => format!(
-                "Unknown op '{}'. Did you mean '{}'? Call `{{\"op\":\"catalog\"}}` to browse all families.",
-                op_raw, s
-            ),
-            None => format!(
-                "Unknown op '{}'. Call `{{\"op\":\"catalog\"}}` to browse all families.",
-                op_raw
-            ),
-        };
-        return pack_receipt_v2(
-            id,
-            &op_raw,
-            false,
-            "fail",
-            hint.clone(),
-            ReceiptExtras {
-                top_defects: vec![
-                    json!({"code": "UNKNOWN_OP", "did_you_mean": suggestion, "fix_hint": hint}),
-                ],
-                next: vec![
-                    json!({"op": "catalog", "why": "List valid TCP & Ouranix tool families"}),
-                ],
-                ..Default::default()
-            },
-        );
+    // ── 2. Dispatch canonical Ouranix tools & ergonomic vision/refspec TCP shorthands in Weak Profile ──
+    let (tool_name, shorthand_handled) = match op_clean {
+        "analyze_ref" | "analyze_multiview" | "visual_hull" | "multiview_diff" => {
+            if let Some(obj) = args.as_object_mut() {
+                obj.entry("preset".to_string())
+                    .or_insert_with(|| json!(op_clean));
+            }
+            ("ouranix_capture_camera".to_string(), true)
+        }
+        "set_refspec" | "get_refspec" => {
+            if let Some(obj) = args.as_object_mut() {
+                obj.insert("mode".to_string(), json!(op_clean));
+            }
+            ("ouranix_inspect_region".to_string(), true)
+        }
+        _ => match canonicalize_tool_name(&op_raw) {
+            Some(name) => (name, false),
+            None => {
+                let suggestion = suggest_tcp_op(&op_raw);
+                let hint = match &suggestion {
+                    Some(s) => format!(
+                        "Unknown op '{}'. Did you mean '{}'? Call `{{\"op\":\"catalog\"}}` to browse all families.",
+                        op_raw, s
+                    ),
+                    None => format!(
+                        "Unknown op '{}'. Call `{{\"op\":\"catalog\"}}` to browse all families.",
+                        op_raw
+                    ),
+                };
+                return pack_receipt_v2(
+                    id,
+                    &op_raw,
+                    false,
+                    "fail",
+                    hint.clone(),
+                    ReceiptExtras {
+                        top_defects: vec![
+                            json!({"code": "UNKNOWN_OP", "did_you_mean": suggestion, "fix_hint": hint}),
+                        ],
+                        next: vec![
+                            json!({"op": "catalog", "why": "List valid TCP & Ouranix tool families"}),
+                        ],
+                        ..Default::default()
+                    },
+                );
+            }
+        },
     };
+    let _ = shorthand_handled;
 
-    // Strip TCP-only `part_id` before passing into core tool execution
+    // Strip TCP-only `part_id` before passing into core tool execution; default camera over TCP to `images='paths'`
     if let Some(obj) = args.as_object_mut() {
         obj.remove("part_id");
+        if tool_name == "ouranix_capture_camera" {
+            obj.entry("images".to_string())
+                .or_insert_with(|| json!("paths"));
+        }
     }
 
     // Enforce Weak Craft Gate on ALL export ops over TCP (`export_world`, `export_litematic`, `export_schem`, `export_schematic`)
@@ -3063,6 +3152,11 @@ pub async fn handle_tcp_request(
             // Three-state verdict mapping (`pass` | `fail` | `degraded`)
             let verdict = if is_err_flag {
                 "fail"
+            } else if parsed.get("degraded_to").is_some()
+                || parsed.get("hull_status").and_then(|v| v.as_str())
+                    == Some("refused_unknown_pose")
+            {
+                "degraded"
             } else if let Some(v) = parsed.get("verdict").and_then(|v| v.as_str()) {
                 match v.to_ascii_uppercase().as_str() {
                     "PASS" => "pass",

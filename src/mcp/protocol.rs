@@ -722,7 +722,11 @@ fn check_capture_dedup(
         return None;
     }
     let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or("");
-    if !is_dedup_eligible_preset(preset) {
+    let has_ref_image = args
+        .get("reference_image")
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| !s.trim().is_empty());
+    if has_ref_image || !is_dedup_eligible_preset(preset) {
         return None;
     }
     let wf = state.workflows.get_or_create(arg_world, None);
@@ -1727,11 +1731,19 @@ fn record_mcp_audit(
                     .get("part_id")
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string());
+                let refspec_sha256 = wf
+                    .world
+                    .read()
+                    .refspec
+                    .as_ref()
+                    .map(|r| r.refspec_sha256.clone())
+                    .filter(|s| !s.is_empty());
                 wf.record_recipe_step(crate::recipe::RecipeStep {
                     op: None,
                     tool: Some(tool.to_string()),
                     part_id,
                     save_as: None,
+                    refspec_sha256,
                     args: clean_args,
                 });
             }

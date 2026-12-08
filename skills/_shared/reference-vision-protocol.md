@@ -8,19 +8,23 @@
 
 当用户只给 **1 张参考图** 时，严禁只看压缩原图就猜尺寸和材质：
 
-### 1. 一键拆解（`analyze_ref` 前景紧框高分切片 + 几何测算 + Sobel 线稿 + Oklab 配表）
+### 1. 一键拆解（`analyze_ref` 前景紧框高分切片 + 几何测算 + `refspec.json` 落盘契约）
 ```json
 {
   "tool": "ouranix_capture_camera",
   "arguments": {
     "preset": "analyze_ref",
     "reference_image": "<参考图本地路径>",
-    "ref_view": "both",
+    "ref_view": "all",
+    "images": "paths",
     "width": 1280,
     "height": 840
   }
 }
 ```
+- **零 7MB 截断（默认 `images: "paths"`）**：`analyze_ref` / `analyze_multiview` / `visual_hull` / `multiview_diff`（及所有 Pure-TCP 相机调用）默认 **`images: "paths"`**——切片 PNG 写盘后仅在独立 JSON 中返回 `images` / `saved_paths` 路径，绝不内联数 MB base64 撑爆 Pure-TCP 或上下文；仅当 MCP 视觉客户端需要内联图块时显式传 **`images: "inline"`**，只要结构数据时传 **`images: "none"`**。
+- **自动落盘 `refspec.json` + Hash 绑定**：调用 `analyze_ref` / `analyze_multiview` 会自动计算原图 `image_sha256` 与规范 `refspec_sha256`，把测得的 `bays` / `datum` / `pitch` 持久化写入工程 **`projects/<world_id>/refspec.json`**（同步嵌入 `.ouranix` 快照并在每个建筑部件与 `.recipe.json` 构筑步骤上记录 `refspec_sha256`）；如需按目测人工校准开间/标高/坡度，调用 `ouranix_inspect_region(mode="set_refspec", refspec={bays, datum, pitch})` 即可更新并落盘。
+- **可执行审计契约（不再只是口头约定）**：只要世界声明了 `refspec`，`audit_craft` 会自动校验：① `bays` / `datum` / `pitch` 三项是否完整记录（缺项报红 `REFSPEC_INCOMPLETE`）；② 实际建出的主立面开间数、檐脊标高比、屋面坡度是否符合 `refspec`（偏离报红 `REFSPEC_BAYS_MISMATCH` / `REFSPEC_DATUM_MISMATCH` / `REFSPEC_PITCH_MISMATCH`）；③ 是否真正执行过参考图视觉 Diff（`compare_image` 或 `multiview_diff`，跳过直接报红 `REFSPEC_DIFF_SKIPPED`）。
 引擎会一次性返回（全部内建抗水印/抗云海连通域清洗）：
 - **图 1（`grid`）**：`A1–C3` 九宫格 + `10%–90%` 边缘标尺 + 左右 `15%` 黄色边缘提醒线（`ref_view="all"` 时同步标出金色 `S1..S4` 显著细节框）；
 - **图 2（`crops_2x2`）**：**前景聚焦 `2×2` 高分重叠切片**（中心 `16%` 重叠不切门窗）；
@@ -69,12 +73,14 @@
 1. **多视角自动精选与总控图板（`preset="analyze_multiview"`）**：
    - 若有几十上百张图或视频帧目录，直接传 **`image_dir: "<文件夹路径>"`** + **`auto_curate: true`** + **`max_views: 6..12`**，Pure-Rust 自动过滤模糊过渡帧（Laplacian 清晰度）、64 位 dHash 去重、按视角分类（`front_wide` / `facade_closeup` / `oblique_34` / `top_plan` / `interior`）挑出信息最互补的 6–12 张！
    - 若已精选 2–6 张图，直接传 `views: [{ref, view, label}, ...]`：一次输出带共享水平 `Y` 标高参考线的多视角总控板、**跨视角融合去偏色 `fused_albedo_vanilla_palette`**、每视角对称/开间/坡度 `structure` 与 `recommended_3d_scale_blocks`。
-2. **多视角彩色剪影反投 3D 包络笼（`preset="visual_hull"`）**：
+2. **多视角彩色剪影反投 3D 包络笼（`preset="visual_hull"`，严格正交视角门控）**：
+   - **视角前提**：`visual_hull` **只接受明确标定、覆盖至少 2 条正交轴的正/侧/背/顶正交视图**（`front` / `back` + `left` / `right` / `side` / `top`）。若输入缺少 `view`、标记为 `unknown`/`auto`/`3/4`/`front_right`/`oblique`/`perspective`/`phone`、或仅有单轴视角（如仅正+背），引擎会**直接拒绝生成包络与 `place_guide`，自动降级为 `structure_only` 结构解析**并明示需要正/侧/背/顶正交图，杜绝 3/4 透视或手机随拍产出畸变包络。
    ```json
    {
      "tool": "ouranix_capture_camera",
      "arguments": {
        "preset": "visual_hull",
+       "images": "paths",
        "views": [
          { "ref": "<正面图>", "view": "front" },
          { "ref": "<右面图>", "view": "right" },

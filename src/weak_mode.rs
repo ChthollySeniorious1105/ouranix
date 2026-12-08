@@ -1878,6 +1878,33 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         }
     }
 
+    // Executable RefSpec contract: when a world declares a reference spec (`world.refspec` or inline `args.refspec`),
+    // require recorded `bays` / `datum` / `pitch`, compare built geometry against spec, and verify visual diff ran.
+    let inline_refspec: Option<crate::refspec::RefSpec> = args
+        .get("refspec")
+        .filter(|v| v.is_object())
+        .and_then(|v| serde_json::from_value(v.clone()).ok());
+    let active_refspec = inline_refspec.as_ref().or(world.refspec.as_ref());
+    let refspec_report_opt = active_refspec.map(|spec| {
+        let rs_out = crate::refspec::evaluate_refspec_contract(
+            world,
+            eff_bounds,
+            ground_y,
+            arch_total,
+            &signed.roof,
+            &signed.rhythm,
+            spec,
+        );
+        for d in rs_out.defects {
+            if d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true) {
+                hard_fail = true;
+            }
+            defects.push(d);
+        }
+        action_hints.extend(rs_out.action_hints);
+        rs_out.report_json
+    });
+
     let quality_score = (signed.quality_score * 100.0).round() / 100.0;
     let craft_score = signed.quality_score.round().clamp(0.0, 100.0) as i64;
     let signed_json = signed.to_json();
@@ -2027,6 +2054,9 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     });
     if let Some(ir) = signed_json.get("intent_report") {
         out["intent_report"] = ir.clone();
+    }
+    if let Some(rs_rep) = refspec_report_opt {
+        out["refspec_report"] = rs_rep;
     }
     Ok(out)
 }

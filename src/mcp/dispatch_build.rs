@@ -788,6 +788,85 @@ pub(super) async fn dispatch(
                 };
                 return Ok(text_ok(out));
             }
+            if mode_lc == "set_refspec" {
+                let patch = args.get("refspec").unwrap_or(args);
+                let clear = args.get("clear").and_then(|v| v.as_bool()).unwrap_or(false)
+                    || patch
+                        .get("clear")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                if clear {
+                    {
+                        let mut w = wf.world.write();
+                        w.refspec = None;
+                    }
+                    let rs_p =
+                        crate::refspec::refspec_disk_path(&state.workflows.projects_dir, &wf.id);
+                    let _ = std::fs::remove_file(&rs_p);
+                    return Ok(text_ok(json!({
+                        "ok": true,
+                        "mode": "set_refspec",
+                        "cleared": true,
+                        "world_id": wf.id,
+                        "refspec": Value::Null,
+                    })));
+                }
+                let lib_dir = state.library.read().library_dir.clone();
+                let resolve_ref = |raw: &str| {
+                    crate::io_guard::resolve_user_path_for_mode(
+                        state.allow_remote,
+                        &[&state.exports_dir, &state.workflows.projects_dir, &lib_dir],
+                        raw,
+                        false,
+                        true,
+                        "refspec reference_image",
+                    )
+                };
+                let updated = {
+                    let mut w = wf.world.write();
+                    let mut spec = w
+                        .refspec
+                        .clone()
+                        .unwrap_or_else(|| crate::refspec::RefSpec {
+                            world_id: wf.id.clone(),
+                            ..Default::default()
+                        });
+                    if spec.world_id.is_empty() {
+                        spec.world_id = wf.id.clone();
+                    }
+                    spec.apply_patch(patch, resolve_ref)?;
+                    w.refspec = Some(spec.clone());
+                    spec
+                };
+                let rs_path = crate::refspec::save_refspec_to_project(
+                    &state.workflows.projects_dir,
+                    &wf.id,
+                    &updated,
+                )?;
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "mode": "set_refspec",
+                    "world_id": wf.id,
+                    "refspec_path": rs_path.to_string_lossy(),
+                    "refspec_sha256": updated.refspec_sha256,
+                    "missing_fields": updated.missing_required_fields(),
+                    "refspec": updated,
+                })));
+            }
+            if mode_lc == "get_refspec" {
+                let spec_opt = wf.world.read().refspec.clone();
+                let rs_path =
+                    crate::refspec::refspec_disk_path(&state.workflows.projects_dir, &wf.id);
+                return Ok(text_ok(json!({
+                    "ok": true,
+                    "mode": "get_refspec",
+                    "world_id": wf.id,
+                    "refspec_path": rs_path.to_string_lossy(),
+                    "refspec_exists_on_disk": rs_path.is_file(),
+                    "refspec_sha256": spec_opt.as_ref().map(|s| s.refspec_sha256.clone()),
+                    "refspec": spec_opt,
+                })));
+            }
             if mode_lc == "compare_variants" {
                 let rep = {
                     let w = wf.world.read();

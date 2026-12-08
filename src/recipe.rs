@@ -58,6 +58,9 @@ pub struct RecipeStep {
     /// Optional variable binding capturing this step's output data (e.g. `save_as: "pal"` -> `$pal.wall`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_as: Option<String>,
+    /// Optional SHA-256 of the active `refspec.json` under which this build step was executed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refspec_sha256: Option<String>,
     #[serde(default)]
     pub args: Value,
 }
@@ -79,6 +82,15 @@ pub struct RecipeFile {
     pub mc_version: String,
     #[serde(default = "default_seed")]
     pub seed: u64,
+    /// Optional SHA-256 of the persisted `refspec.json` binding this build recipe to its source reference photo(s).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refspec_sha256: Option<String>,
+    /// Optional list of source reference image digests (`{ path, sha256, view }`) for reproducibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reference_images: Vec<crate::refspec::RefSourceImage>,
+    /// Optional embedded `RefSpec` contract rehydrated automatically during `ouranix replay`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refspec: Option<crate::refspec::RefSpec>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub vars: BTreeMap<String, Value>,
     pub steps: Vec<RecipeStep>,
@@ -358,6 +370,13 @@ pub async fn replay_recipe(
         &mut last_preview_hash,
     )
     .await;
+
+    // Rehydrate embedded `refspec` into the fresh replay world + project `refspec.json`
+    if let Some(ref spec) = recipe.refspec {
+        let wf = state.workflows.get_or_create(Some(&wid), None);
+        wf.world.write().refspec = Some(spec.clone());
+        let _ = crate::refspec::save_refspec_to_project(&state.workflows.projects_dir, &wid, spec);
+    }
 
     let mut vars = recipe.vars.clone();
     vars.insert("seed".to_string(), json!(seed));
@@ -749,6 +768,9 @@ mod tests {
             ouranix_version: Some(env!("CARGO_PKG_VERSION").to_string()),
             mc_version: "1.21.11".to_string(),
             seed: 2026,
+            refspec_sha256: None,
+            reference_images: Vec::new(),
+            refspec: None,
             vars: BTreeMap::new(),
             steps: vec![
                 RecipeStep {
@@ -756,6 +778,7 @@ mod tests {
                     tool: None,
                     part_id: None,
                     save_as: Some("pal".into()),
+                    refspec_sha256: None,
                     args: json!({ "anchor": "#8C857B", "harmony": "analogous", "exclude_gravity": true }),
                 },
                 RecipeStep {
@@ -763,6 +786,7 @@ mod tests {
                     tool: None,
                     part_id: Some("site".into()),
                     save_as: None,
+                    refspec_sha256: None,
                     args: json!({ "cx": 0, "cz": 0, "rx": 18, "rz": 18, "profile": "flat", "base_y": 63, "depth": 3, "seed": "$seed" }),
                 },
                 RecipeStep {
@@ -770,6 +794,7 @@ mod tests {
                     tool: None,
                     part_id: Some("hall".into()),
                     save_as: None,
+                    refspec_sha256: None,
                     args: json!({
                         "kind": "hall_box", "cx": 0, "y": "@site.top_y", "cz": 0,
                         "w": 13, "h": 9, "d": 11,
@@ -782,6 +807,7 @@ mod tests {
                     tool: None,
                     part_id: Some("roof".into()),
                     save_as: None,
+                    refspec_sha256: None,
                     args: json!({
                         "kind": "parametric_roof", "cx": 0, "y": "@hall.roof_y", "cz": 0,
                         "w": 15, "d": 13, "h": 6, "roof": "$pal.roof", "trim": "$pal.trim",
@@ -793,6 +819,7 @@ mod tests {
                     tool: None,
                     part_id: None,
                     save_as: None,
+                    refspec_sha256: None,
                     args: json!({}),
                 },
             ],

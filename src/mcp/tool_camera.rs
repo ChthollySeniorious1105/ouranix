@@ -8,6 +8,92 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ImageReturnMode {
+    Paths,
+    Inline,
+    None,
+}
+
+impl ImageReturnMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Paths => "paths",
+            Self::Inline => "inline",
+            Self::None => "none",
+        }
+    }
+}
+
+fn parse_image_return_mode(
+    args: &Value,
+    default_mode: ImageReturnMode,
+) -> Result<ImageReturnMode, String> {
+    let Some(raw) = args.get("images").and_then(|v| v.as_str()) else {
+        return Ok(default_mode);
+    };
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "" => Ok(default_mode),
+        "paths" | "path" | "file" | "files" => Ok(ImageReturnMode::Paths),
+        "inline" | "base64" | "embed" => Ok(ImageReturnMode::Inline),
+        "none" | "off" | "json" | "json_only" => Ok(ImageReturnMode::None),
+        other => Err(format!(
+            "Invalid `images` mode '{}': expected 'paths' | 'inline' | 'none'",
+            other
+        )),
+    }
+}
+
+/// Write camera/analysis images to disk (unless `images='none'`), attach structured file paths to JSON,
+/// and only inline base64 MCP image blocks when `images='inline'` is requested.
+fn pack_camera_images_response(
+    mode: ImageReturnMode,
+    entries: Vec<(String, PathBuf, Vec<u8>)>,
+    mut meta: Value,
+) -> Value {
+    let mut image_records: Vec<Value> = Vec::new();
+    let mut saved_paths: Vec<String> = Vec::new();
+    let mut content: Vec<Value> = Vec::new();
+
+    if mode != ImageReturnMode::None {
+        for (tag, fpath, png_bytes) in entries {
+            let _ = fs::write(&fpath, &png_bytes);
+            let path_str = fpath.to_string_lossy().to_string();
+            let byte_len = png_bytes.len();
+            image_records.push(json!({
+                "tag": tag,
+                "path": path_str,
+                "bytes": byte_len,
+            }));
+            saved_paths.push(path_str);
+            if mode == ImageReturnMode::Inline {
+                let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+                content.push(json!({
+                    "type": "image",
+                    "data": b64,
+                    "mimeType": "image/png"
+                }));
+            }
+        }
+    }
+
+    meta["images_mode"] = json!(mode.as_str());
+    meta["images"] = json!(image_records);
+    if !saved_paths.is_empty() {
+        meta["saved_paths"] = json!(saved_paths);
+        if meta.get("saved_path").is_none() {
+            meta["saved_path"] = json!(saved_paths[0]);
+        }
+    } else if mode == ImageReturnMode::None {
+        meta["saved_paths"] = json!([]);
+    }
+    content.push(json!({
+        "type": "text",
+        "text": serde_json::to_string_pretty(&meta).unwrap_or_default()
+    }));
+    json!({ "content": content })
+}
+
 pub(super) async fn handle_capture_camera(
     state: Arc<AppState>,
     args: &Value,
@@ -43,10 +129,30 @@ pub(super) async fn handle_capture_camera(
         .and_then(|v| v.as_str())
         .unwrap_or("capture");
     let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or("");
-    let projection = args
+    let explicit_projection_arg = args
         .get("projection")
         .and_then(|v| v.as_str())
-        .unwrap_or("perspective");
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let projection = explicit_projection_arg.unwrap_or("perspective");
+    let is_ref_analysis_preset = preset.eq_ignore_ascii_case("analyze_ref")
+        || preset.eq_ignore_ascii_case("analyze_multiview")
+        || preset.eq_ignore_ascii_case("visual_hull")
+        || preset.eq_ignore_ascii_case("multiview_diff")
+        || (preset.is_empty()
+            && args
+                .get("reference_image")
+                .and_then(|v| v.as_str())
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false));
+    let images_mode = parse_image_return_mode(
+        args,
+        if is_ref_analysis_preset {
+            ImageReturnMode::Paths
+        } else {
+            ImageReturnMode::Inline
+        },
+    )?;
     let is_ortho_req =
         projection.eq_ignore_ascii_case("ortho") || projection.eq_ignore_ascii_case("orthographic");
     let ortho_scale_opt = args
@@ -100,11 +206,16 @@ pub(super) async fn handle_capture_camera(
         None => None,
     };
 
-    let parse_views_list = || -> Result<Vec<crate::vision::MultiViewInput>, String> {
+    type ParsedViewsWithFlags = (
+        Vec<crate::vision::MultiViewInput>,
+        Vec<(Option<String>, Option<String>)>,
+    );
+    let parse_views_list_ex = |default_view: &str| -> Result<ParsedViewsWithFlags, String> {
         let Some(arr) = args.get("views").and_then(|v| v.as_array()) else {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         };
         let mut out = Vec::with_capacity(arr.len());
+        let mut flags = Vec::with_capacity(arr.len());
         for (i, item) in arr.iter().enumerate() {
             let Some(p) = item
                 .get("ref")
@@ -120,8 +231,9 @@ pub(super) async fn handle_capture_camera(
             let vn = item
                 .get("view")
                 .and_then(|v| v.as_str())
-                .unwrap_or("front")
-                .trim()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(default_view)
                 .to_string();
             let lbl = item
                 .get("label")
@@ -129,13 +241,26 @@ pub(super) async fn handle_capture_camera(
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| format!("V{}", i + 1));
+            let pv_pose = item
+                .get("pose")
+                .or_else(|| item.get("camera_pose"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string());
+            let pv_proj = item
+                .get("projection")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string());
             out.push(crate::vision::MultiViewInput {
                 view: vn,
                 path: resolved_p.to_string_lossy().to_string(),
                 label: lbl,
             });
+            flags.push((pv_pose, pv_proj));
         }
-        Ok(out)
+        Ok((out, flags))
+    };
+    let parse_views_list = || -> Result<Vec<crate::vision::MultiViewInput>, String> {
+        Ok(parse_views_list_ex("front")?.0)
     };
 
     let parse_user_bounds = || {
@@ -238,21 +363,110 @@ pub(super) async fn handle_capture_camera(
             .unwrap_or(0);
         let safe_lbl = label.replace(|c: char| !c.is_alphanumeric() && c != '_', "_");
         let fpath = cap_dir.join(format!("{}_multiview_ref_{}.png", safe_lbl, ts));
-        let _ = fs::write(&fpath, &png_bytes);
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+        let declared_pose = args
+            .get("pose")
+            .or_else(|| args.get("camera_pose"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let refspec = {
+            let mut w = wf.world.write();
+            let spec = crate::refspec::RefSpec::from_multiview(
+                &wf.id,
+                &selected_views,
+                &meta,
+                declared_pose,
+                w.refspec.as_ref().and_then(|r| r.hull_status.clone()),
+                w.refspec.as_ref(),
+            );
+            w.refspec = Some(spec.clone());
+            spec
+        };
+        if let Ok(rs_path) =
+            crate::refspec::save_refspec_to_project(&state.workflows.projects_dir, &wf.id, &refspec)
+        {
+            meta["refspec_path"] = json!(rs_path.to_string_lossy());
+        }
+        meta["refspec_sha256"] = json!(refspec.refspec_sha256);
+        meta["refspec"] = serde_json::to_value(&refspec).unwrap_or(Value::Null);
         meta["world_id"] = json!(wf.id);
-        meta["saved_path"] = json!(fpath.to_string_lossy());
-        return Ok(json!({
-            "content": [
-                { "type": "image", "data": b64, "mimeType": "image/png" },
-                { "type": "text", "text": serde_json::to_string_pretty(&meta).unwrap_or_default() }
-            ]
-        }));
+        return Ok(pack_camera_images_response(
+            images_mode,
+            vec![("multiview_ref".to_string(), fpath, png_bytes)],
+            meta,
+        ));
     }
 
-    // 1B. Multi-View Silhouette Visual Hull 3D Envelope (`visual_hull` + optional `colorize_hull`)
+    // 1B. Multi-View Silhouette Visual Hull 3D Envelope (`visual_hull` + strict pose gate + structure-only fallback)
     if preset.eq_ignore_ascii_case("visual_hull") {
-        let views_in = parse_views_list()?;
+        let (views_in, per_view_flags) = parse_views_list_ex("")?;
+        let top_pose = args
+            .get("pose")
+            .or_else(|| args.get("camera_pose"))
+            .and_then(|v| v.as_str());
+        if let Err(refusal_reason) = crate::vision::validate_visual_hull_poses(
+            &views_in,
+            top_pose,
+            explicit_projection_arg,
+            &per_view_flags,
+        ) {
+            let structure_only = if !views_in.is_empty() {
+                let w = wf.world.read();
+                crate::vision::analyze_views_structure_only(&w.palette, &views_in)?
+            } else {
+                json!({ "mode": "structure_only", "view_count": 0, "views": [] })
+            };
+            let mut meta = json!({
+                "preset": "visual_hull",
+                "world_id": wf.id,
+                "hull_computed": false,
+                "hull_status": "refused_unknown_pose",
+                "degraded_to": "structure_only",
+                "refusal_reason": refusal_reason,
+                "required_views": ["front", "side (left|right)", "back", "top"],
+                "guide_blocks_placed": 0,
+                "message": format!(
+                    "Visual hull refused (需要正/侧/背/顶正交视图，不支持未知视角、3/4透视或手机随拍): {}. Degraded to structure-only analysis.",
+                    refusal_reason
+                ),
+                "structure_only": structure_only,
+            });
+            if !views_in.is_empty() {
+                let refspec = {
+                    let mut w = wf.world.write();
+                    let spec = crate::refspec::RefSpec::from_multiview(
+                        &wf.id,
+                        &views_in,
+                        &meta,
+                        Some(
+                            top_pose
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or("unknown_or_non_ortho")
+                                .to_string(),
+                        ),
+                        Some("refused_unknown_pose".to_string()),
+                        w.refspec.as_ref(),
+                    );
+                    w.refspec = Some(spec.clone());
+                    spec
+                };
+                if let Ok(rs_path) = crate::refspec::save_refspec_to_project(
+                    &state.workflows.projects_dir,
+                    &wf.id,
+                    &refspec,
+                ) {
+                    meta["refspec_path"] = json!(rs_path.to_string_lossy());
+                }
+                meta["refspec_sha256"] = json!(refspec.refspec_sha256);
+            }
+            return Ok(pack_camera_images_response(
+                ImageReturnMode::None,
+                Vec::new(),
+                meta,
+            ));
+        }
+
         let target_w = args
             .get("target_width")
             .and_then(|v| v.as_i64())
@@ -267,6 +481,8 @@ pub(super) async fn handle_capture_camera(
             .unwrap_or(false);
         let (png_bytes, mut meta, voxels) =
             crate::vision::compute_visual_hull(&views_in, target_w)?;
+        meta["hull_computed"] = json!(true);
+        meta["hull_status"] = json!("computed_ortho");
         let dims = [
             meta["derived_dims_whd"][0].as_u64().unwrap_or(16) as usize,
             meta["derived_dims_whd"][1].as_u64().unwrap_or(16) as usize,
@@ -336,20 +552,14 @@ pub(super) async fn handle_capture_camera(
             .unwrap_or(0);
         let safe_lbl = label.replace(|c: char| !c.is_alphanumeric() && c != '_', "_");
         let fpath = cap_dir.join(format!("{}_visual_hull_{}.png", safe_lbl, ts));
-        let _ = fs::write(&fpath, &png_bytes);
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
         meta["world_id"] = json!(wf.id);
-        meta["saved_path"] = json!(fpath.to_string_lossy());
-        let mut content = vec![json!({ "type": "image", "data": b64, "mimeType": "image/png" })];
+        let mut img_entries = vec![("visual_hull".to_string(), fpath, png_bytes)];
         if let Some((_, cpng)) = colorized_opt {
             let cpath = cap_dir.join(format!("{}_visual_hull_color_{}.png", safe_lbl, ts));
-            let _ = fs::write(&cpath, &cpng);
             meta["colorized_saved_path"] = json!(cpath.to_string_lossy());
-            let cb64 = base64::engine::general_purpose::STANDARD.encode(&cpng);
-            content.push(json!({ "type": "image", "data": cb64, "mimeType": "image/png" }));
+            img_entries.push(("visual_hull_color".to_string(), cpath, cpng));
         }
-        content.push(json!({ "type": "text", "text": serde_json::to_string_pretty(&meta).unwrap_or_default() }));
-        return Ok(json!({ "content": content }));
+        return Ok(pack_camera_images_response(images_mode, img_entries, meta));
     }
 
     // 1C. Multi-View Sync Visual Diff Matrix (`multiview_diff` + auto_match_camera + semantic diff + Z-buffer 3D fix boxes!)
@@ -540,17 +750,38 @@ pub(super) async fn handle_capture_camera(
             .unwrap_or(0);
         let safe_lbl = label.replace(|c: char| !c.is_alphanumeric() && c != '_', "_");
         let fpath = cap_dir.join(format!("{}_multiview_diff_{}.png", safe_lbl, ts));
-        let _ = fs::write(&fpath, &final_png);
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&final_png);
         meta["world_id"] = json!(wf.id);
         meta["front_axis"] = json!(front_axis);
-        meta["saved_path"] = json!(fpath.to_string_lossy());
-        return Ok(json!({
-            "content": [
-                { "type": "image", "data": b64, "mimeType": "image/png" },
-                { "type": "text", "text": serde_json::to_string_pretty(&meta).unwrap_or_default() }
-            ]
-        }));
+        // Record completed visual diff milestone into persisted RefSpec contract
+        let avg_iou = meta
+            .get("mean_aligned_silhouette_iou_pct")
+            .or_else(|| meta.get("mean_silhouette_iou_pct"))
+            .and_then(|v| v.as_f64())
+            .map(|v| v as f32);
+        let updated_spec_opt = {
+            let mut w = wf.world.write();
+            let rev = w.revision;
+            if let Some(ref mut spec) = w.refspec {
+                spec.record_diff_check(rev, avg_iou);
+                Some(spec.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(spec) = updated_spec_opt {
+            let _ = crate::refspec::save_refspec_to_project(
+                &state.workflows.projects_dir,
+                &wf.id,
+                &spec,
+            );
+            meta["refspec_diff_recorded"] = json!(true);
+            meta["refspec_sha256"] = json!(spec.refspec_sha256);
+        }
+        return Ok(pack_camera_images_response(
+            images_mode,
+            vec![("multiview_diff".to_string(), fpath, final_png)],
+            meta,
+        ));
     }
 
     // 1D. Single-Image Reference Active Vision Analyzer (A1-C3 Grid + FG-Focused 2x2 Crops + Sobel Edges + Geometry + Oklab!)
@@ -600,14 +831,14 @@ pub(super) async fn handle_capture_camera(
         });
         let (imgs, mut meta) = {
             let w = wf.world.read();
-            crate::vision::analyze_reference_image(
+            crate::vision::analyze_reference_image_with_opts(
                 &w.palette,
                 &ref_resolved,
                 ref_view,
                 crop_opt,
                 tile_opt,
-                width,
-                height,
+                [width, height],
+                images_mode != ImageReturnMode::None,
             )?
         };
         let cap_dir = state.exports_dir.join("captures");
@@ -617,19 +848,48 @@ pub(super) async fn handle_capture_camera(
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let safe_lbl = label.replace(|c: char| !c.is_alphanumeric() && c != '_', "_");
-        let mut content: Vec<Value> = Vec::with_capacity(imgs.len() + 1);
-        let mut saved_paths: Vec<String> = Vec::new();
-        for (tag, png_bytes) in imgs {
-            let fpath = cap_dir.join(format!("{}_ref_{}_{}.png", safe_lbl, tag, ts));
-            let _ = fs::write(&fpath, &png_bytes);
-            saved_paths.push(fpath.to_string_lossy().to_string());
-            let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
-            content.push(json!({ "type": "image", "data": b64, "mimeType": "image/png" }));
+        let entries: Vec<(String, PathBuf, Vec<u8>)> = imgs
+            .into_iter()
+            .map(|(tag, png_bytes)| {
+                let fpath = cap_dir.join(format!("{}_ref_{}_{}.png", safe_lbl, tag, ts));
+                (tag, fpath, png_bytes)
+            })
+            .collect();
+        // Persist RefSpec to `projects/<world_id>/refspec.json` + live `World.refspec` (skip overwrite on pure ROI zoom!)
+        if meta.get("mode").and_then(|v| v.as_str()) != Some("zoom") {
+            let declared_pose = args
+                .get("pose")
+                .or_else(|| args.get("camera_pose"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let refspec = {
+                let mut w = wf.world.write();
+                let spec = crate::refspec::RefSpec::from_analyze_ref(
+                    &wf.id,
+                    &ref_resolved,
+                    &meta,
+                    declared_pose,
+                    w.refspec.as_ref(),
+                );
+                w.refspec = Some(spec.clone());
+                spec
+            };
+            if let Ok(rs_path) = crate::refspec::save_refspec_to_project(
+                &state.workflows.projects_dir,
+                &wf.id,
+                &refspec,
+            ) {
+                meta["refspec_path"] = json!(rs_path.to_string_lossy());
+            }
+            meta["refspec_sha256"] = json!(refspec.refspec_sha256);
+            if let Some(src0) = refspec.sources.first() {
+                meta["image_sha256"] = json!(src0.sha256);
+            }
+            meta["refspec"] = serde_json::to_value(&refspec).unwrap_or(Value::Null);
         }
         meta["world_id"] = json!(wf.id);
-        meta["saved_paths"] = json!(saved_paths);
-        content.push(json!({ "type": "text", "text": serde_json::to_string_pretty(&meta).unwrap_or_default() }));
-        return Ok(json!({ "content": content }));
+        return Ok(pack_camera_images_response(images_mode, entries, meta));
     }
 
     // 1E. Automatic Interior Room Photography (Multi-room board or single-room 360° N/E/S/W) & Terrain-Stripped Underside View
@@ -1767,8 +2027,6 @@ pub(super) async fn handle_capture_camera(
         ts
     );
     let fpath = cap_dir.join(&fname);
-    let _ = fs::write(&fpath, &final_png);
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&final_png);
 
     let mut resp_meta = json!({
         "world_id": wf.id,
@@ -1793,18 +2051,41 @@ pub(super) async fn handle_capture_camera(
         "transparent": is_transparent_req,
         "resolution": [width, height]
     });
-    if let Some(dm) = diff_metrics_opt {
-        resp_meta["diff_metrics"] = dm;
+    if let Some(ref dm) = diff_metrics_opt {
+        resp_meta["diff_metrics"] = dm.clone();
+        // Record completed visual diff milestone into persisted RefSpec contract
+        let iou_pct = dm
+            .get("aligned_silhouette_iou_pct")
+            .or_else(|| dm.get("silhouette_iou_pct"))
+            .and_then(|v| v.as_f64())
+            .map(|v| v as f32);
+        let updated_spec_opt = {
+            let mut w = wf.world.write();
+            if let Some(ref mut spec) = w.refspec {
+                spec.record_diff_check(snap_rev, iou_pct);
+                Some(spec.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(spec) = updated_spec_opt {
+            let _ = crate::refspec::save_refspec_to_project(
+                &state.workflows.projects_dir,
+                &wf.id,
+                &spec,
+            );
+            resp_meta["refspec_diff_recorded"] = json!(true);
+            resp_meta["refspec_sha256"] = json!(spec.refspec_sha256);
+        }
     }
     if let Some(aud) = audit_opt {
         resp_meta["audit_craft"] = aud;
     }
-    Ok(json!({
-        "content": [
-            { "type": "image", "data": b64, "mimeType": "image/png" },
-            { "type": "text", "text": serde_json::to_string_pretty(&resp_meta).unwrap_or_default() }
-        ]
-    }))
+    Ok(pack_camera_images_response(
+        images_mode,
+        vec![("render".to_string(), fpath, final_png)],
+        resp_meta,
+    ))
 }
 
 #[cfg(test)]
@@ -1882,6 +2163,442 @@ mod tests {
         assert!(err_bgm_flag.contains("Leading '-'"), "{}", err_bgm_flag);
 
         let _ = std::fs::remove_dir_all(&outside_dir);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    fn write_synthetic_facade_png(path: &std::path::Path, w: u32, h: u32) {
+        let mut img: image::RgbaImage =
+            image::ImageBuffer::from_pixel(w, h, image::Rgba([140, 185, 235, 255]));
+        // Draw pitched roof triangle + 5-bay columned facade
+        let x0 = w / 6;
+        let x1 = w - w / 6;
+        let y_roof_top = h / 6;
+        let y_eave = h / 2;
+        let y_base = h - h / 8;
+        let cx = (x0 + x1) / 2;
+        for y in y_roof_top..=y_eave {
+            let t = (y - y_roof_top) as f32 / (y_eave - y_roof_top).max(1) as f32;
+            let half = ((x1 - x0) as f32 * 0.5 * t) as u32;
+            for x in cx.saturating_sub(half)..=(cx + half).min(w - 1) {
+                img.put_pixel(x, y, image::Rgba([62, 68, 82, 255]));
+            }
+        }
+        for y in y_eave..=y_base {
+            for x in x0..=x1 {
+                img.put_pixel(x, y, image::Rgba([225, 218, 205, 255]));
+            }
+        }
+        // 6 dark vertical columns -> 5 bays
+        let span = x1 - x0;
+        for i in 0..=5 {
+            let px = x0 + (span * i) / 5;
+            for dx in 0..4 {
+                for y in y_eave..=y_base {
+                    img.put_pixel((px + dx).min(x1), y, image::Rgba([92, 54, 36, 255]));
+                }
+            }
+        }
+        let mut buf = Vec::new();
+        image::DynamicImage::ImageRgba8(img)
+            .write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
+            .unwrap();
+        std::fs::write(path, &buf).unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_analyze_ref_images_modes_refspec_persistence_contract_and_visual_hull_pose_gate()
+    {
+        let (st, tmp) = make_test_app_state("refspec_contract_e2e");
+        let ref_path = st.exports_dir.join("test_5bay_hall.png");
+        write_synthetic_facade_png(&ref_path, 640, 420);
+
+        // 1. Default `analyze_ref(ref_view="all")` MUST default to `images="paths"` (ZERO inline base64!)
+        //    and MUST persist `projects/<world_id>/refspec.json` with SHA-256!
+        let r_paths = handle_capture_camera(
+            st.clone(),
+            &json!({
+                "preset": "analyze_ref",
+                "reference_image": ref_path.to_string_lossy(),
+                "ref_view": "all",
+                "width": 640,
+                "height": 420
+            }),
+            Some("ref_w1"),
+        )
+        .await
+        .expect("analyze_ref paths mode should succeed");
+        let c_paths = r_paths["content"].as_array().unwrap();
+        assert_eq!(
+            c_paths.len(),
+            1,
+            "Default images='paths' must return ONLY 1 text content block (no inline base64)"
+        );
+        assert_eq!(c_paths[0]["type"], "text");
+        let j_paths: Value = serde_json::from_str(c_paths[0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(j_paths["images_mode"], "paths");
+        let imgs_arr = j_paths["images"].as_array().unwrap();
+        assert_eq!(imgs_arr.len(), 4, "ref_view='all' writes 4 PNGs to disk");
+        for item in imgs_arr {
+            let p = item["path"].as_str().unwrap();
+            assert!(
+                std::path::Path::new(p).is_file(),
+                "Saved analysis image must exist on disk: {}",
+                p
+            );
+        }
+        let rs_path = j_paths["refspec_path"].as_str().unwrap();
+        assert!(
+            std::path::Path::new(rs_path).is_file(),
+            "refspec.json must be written inside project dir: {}",
+            rs_path
+        );
+        let rs_sha = j_paths["refspec_sha256"].as_str().unwrap().to_string();
+        assert_eq!(rs_sha.len(), 64, "refspec_sha256 must be full SHA-256 hex");
+        assert_eq!(
+            j_paths["image_sha256"].as_str().unwrap().len(),
+            64,
+            "image_sha256 must be full SHA-256 hex"
+        );
+
+        // 2. `images="none"` returns 0 saved images while still returning full structural JSON
+        let r_none = handle_capture_camera(
+            st.clone(),
+            &json!({
+                "preset": "analyze_ref",
+                "reference_image": ref_path.to_string_lossy(),
+                "ref_view": "all",
+                "images": "none"
+            }),
+            Some("ref_w1"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r_none["content"].as_array().unwrap().len(), 1);
+        let j_none: Value =
+            serde_json::from_str(r_none["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(j_none["images_mode"], "none");
+        assert!(j_none["images"].as_array().unwrap().is_empty());
+        assert!(j_none["architectural_structure"]["roof_pitch_deg"].is_number());
+
+        // 3. `images="inline"` explicitly opts into MCP inline image blocks
+        let r_inline = handle_capture_camera(
+            st.clone(),
+            &json!({
+                "preset": "analyze_ref",
+                "reference_image": ref_path.to_string_lossy(),
+                "ref_view": "grid",
+                "images": "inline"
+            }),
+            Some("ref_w1"),
+        )
+        .await
+        .unwrap();
+        let c_in = r_inline["content"].as_array().unwrap();
+        assert_eq!(c_in.len(), 2);
+        assert_eq!(c_in[0]["type"], "image");
+        assert_eq!(c_in[1]["type"], "text");
+
+        // 4. Pure-TCP `analyze_ref(ref_view="all")` MUST NEVER blow up into 7MB truncated blob!
+        let mut sess = Some("ref_tcp".to_string());
+        let mut last_pv: Option<String> = None;
+        let tcp_res = crate::tcp_weak::handle_tcp_request(
+            st.clone(),
+            json!({
+                "id": 10,
+                "op": "analyze_ref",
+                "world": "ref_tcp",
+                "args": {
+                    "reference_image": ref_path.to_string_lossy(),
+                    "ref_view": "all",
+                    "width": 1280,
+                    "height": 840
+                }
+            }),
+            &mut sess,
+            &mut last_pv,
+        )
+        .await;
+        assert_eq!(tcp_res["ok"], true, "TCP analyze_ref failed: {}", tcp_res);
+        let tcp_json_len = serde_json::to_string(&tcp_res).unwrap().len();
+        assert!(
+            tcp_json_len < 16_384,
+            "TCP analyze_ref receipt must be compact (<16KB), got {} chars",
+            tcp_json_len
+        );
+        assert_eq!(tcp_res["data"]["images_mode"], "paths");
+        assert_eq!(tcp_res["data"]["images"].as_array().unwrap().len(), 4);
+        assert!(tcp_res["data"]["architectural_structure"]["detected_horizontal_bays"].is_number());
+        assert!(tcp_res["data"]["refspec_sha256"].as_str().unwrap().len() == 64);
+
+        // 5. Visual Hull MUST refuse unknown/omitted/3-4/perspective/single-axis poses & degrade to structure-only!
+        let r_hull_bad = handle_capture_camera(
+            st.clone(),
+            &json!({
+                "preset": "visual_hull",
+                "place_guide": true,
+                "views": [
+                    { "ref": ref_path.to_string_lossy(), "view": "front_right" },
+                    { "ref": ref_path.to_string_lossy() }
+                ]
+            }),
+            Some("ref_w1"),
+        )
+        .await
+        .expect("visual_hull should degrade cleanly rather than crash");
+        let j_hb: Value =
+            serde_json::from_str(r_hull_bad["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(j_hb["hull_computed"], false);
+        assert_eq!(j_hb["hull_status"], "refused_unknown_pose");
+        assert_eq!(j_hb["degraded_to"], "structure_only");
+        assert_eq!(j_hb["guide_blocks_placed"], 0);
+        assert!(
+            j_hb["message"].as_str().unwrap().contains("正/侧/背/顶"),
+            "Refusal message must explicitly explain required ortho views: {}",
+            j_hb["message"]
+        );
+        assert_eq!(j_hb["structure_only"]["view_count"], 2);
+
+        // Single-axis `[front, back]` also refused!
+        let r_hull_1axis = handle_capture_camera(
+            st.clone(),
+            &json!({
+                "preset": "visual_hull",
+                "views": [
+                    { "ref": ref_path.to_string_lossy(), "view": "front" },
+                    { "ref": ref_path.to_string_lossy(), "view": "back" }
+                ]
+            }),
+            Some("ref_w1"),
+        )
+        .await
+        .unwrap();
+        let j_h1: Value =
+            serde_json::from_str(r_hull_1axis["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(j_h1["hull_computed"], false);
+        assert_eq!(j_h1["degraded_to"], "structure_only");
+
+        // Calibrated orthographic `[front, right]` succeeds with `images_mode="paths"`!
+        let r_hull_ok = handle_capture_camera(
+            st.clone(),
+            &json!({
+                "preset": "visual_hull",
+                "target_width": 14,
+                "views": [
+                    { "ref": ref_path.to_string_lossy(), "view": "front" },
+                    { "ref": ref_path.to_string_lossy(), "view": "right" }
+                ]
+            }),
+            Some("ref_w1"),
+        )
+        .await
+        .unwrap();
+        let j_hok: Value =
+            serde_json::from_str(r_hull_ok["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(j_hok["hull_computed"], true);
+        assert_eq!(j_hok["hull_status"], "computed_ortho");
+        assert_eq!(j_hok["images_mode"], "paths");
+
+        // 6. Executable RefSpec contract in `audit_craft` + Part/Recipe hash binding!
+        let wf = st.workflows.get_or_create(Some("ref_contract_w"), None);
+        // Build a matching 5-bay (6 timber columns across X=-10..=10) pitched-roof hall first
+        {
+            let mut w = wf.world.write();
+            let grass = w.palette.get_or_insert("grass_block");
+            let stone = w.palette.get_or_insert("stone_bricks");
+            let plaster = w.palette.get_or_insert("calcite");
+            let log = w.palette.get_or_insert("stripped_spruce_log[axis=y]");
+            let roof = w
+                .palette
+                .get_or_insert("deepslate_tile_stairs[facing=north,half=bottom]");
+            w.begin_tx("ground", false);
+            for x in -16..=16 {
+                for z in -12..=12 {
+                    w.set_id(x, 64, z, grass);
+                }
+            }
+            w.commit_tx();
+
+            w.begin_tx("build_hall", false);
+            // Floor + walls X=-10..=10 (width 21), Z=-6..=6 (depth 13), wall height 65..=70
+            for x in -10..=10 {
+                for z in -6..=6 {
+                    w.set_id(x, 64, z, stone);
+                    if x == -10 || x == 10 || z == -6 || z == 6 {
+                        for y in 65..=70 {
+                            w.set_id(x, y, z, plaster);
+                        }
+                    }
+                }
+            }
+            // 6 timber columns on front (z=6) & back (z=-6) at x = -10, -6, -2, 2, 6, 10 -> 5 bays!
+            for &cx in &[-10, -6, -2, 2, 6, 10] {
+                for y in 65..=70 {
+                    w.set_id(cx, y, 6, log);
+                    w.set_id(cx, y, -6, log);
+                }
+            }
+            // 1:1 45-degree gable roof rising 6 blocks from z=-6..=6 (y=70..=76)
+            for layer in 0..=6 {
+                let rz0 = -6 + layer;
+                let rz1 = 6 - layer;
+                for x in -10..=10 {
+                    for z in rz0..=rz1 {
+                        if z == rz0 || z == rz1 || layer == 6 {
+                            w.set_id(x, 70 + layer, z, roof);
+                        }
+                    }
+                }
+            }
+            w.commit_tx();
+        }
+        // 6a. Incomplete refspec (missing datum & pitch) -> RED `REFSPEC_INCOMPLETE`
+        let _ = crate::mcp::execute_tool(
+            st.clone(),
+            "ouranix_inspect_region",
+            &json!({
+                "world_id": "ref_contract_w",
+                "mode": "set_refspec",
+                "refspec": {
+                    "reference_image": ref_path.to_string_lossy(),
+                    "bays": 5
+                }
+            }),
+            Some("ref_contract_w"),
+        )
+        .await
+        .unwrap();
+        let aud_inc = crate::weak_mode::run_craft_audit(&wf.world.read(), &json!({})).unwrap();
+        let inc_codes: Vec<&str> = aud_inc["blocking_defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(
+            inc_codes.contains(&"REFSPEC_INCOMPLETE"),
+            "Incomplete refspec must fail audit: {:?}",
+            inc_codes
+        );
+        assert_eq!(aud_inc["verdict"], "FAIL");
+
+        // 6b. Lock complete 5-bay pitched refspec (ground=64, eave=70, ridge=76, pitch=45 deg)
+        let set_ok = crate::mcp::execute_tool(
+            st.clone(),
+            "ouranix_inspect_region",
+            &json!({
+                "world_id": "ref_contract_w",
+                "mode": "set_refspec",
+                "refspec": {
+                    "bays": 5,
+                    "datum": { "y_ground": 64, "y_eave": 70, "y_ridge": 76 },
+                    "pitch": { "roof_pitch_deg": 45.0, "step_recipe": "classic_full_stairs (1:1)" }
+                }
+            }),
+            Some("ref_contract_w"),
+        )
+        .await
+        .unwrap();
+        let set_j: Value =
+            serde_json::from_str(set_ok["content"][0]["text"].as_str().unwrap()).unwrap();
+        let locked_hash = set_j["refspec_sha256"].as_str().unwrap().to_string();
+        {
+            let mut w = wf.world.write();
+            let part = w
+                .record_part_from_last_tx("main_hall", "build_structure", "hall")
+                .unwrap();
+            assert_eq!(
+                part.refspec_sha256.as_deref(),
+                Some(locked_hash.as_str()),
+                "Built part must record active refspec_sha256"
+            );
+        }
+
+        // Before running visual diff -> bays/datum/pitch match, ONLY `REFSPEC_DIFF_SKIPPED` fails RED!
+        let aud_nodiff = crate::weak_mode::run_craft_audit(&wf.world.read(), &json!({})).unwrap();
+        assert_eq!(aud_nodiff["refspec_report"]["measured"]["bays"], 5);
+        assert_eq!(aud_nodiff["refspec_report"]["checks"]["bays_match"], true);
+        assert_eq!(aud_nodiff["refspec_report"]["checks"]["datum_match"], true);
+        assert_eq!(aud_nodiff["refspec_report"]["checks"]["pitch_match"], true);
+        assert_eq!(
+            aud_nodiff["refspec_report"]["checks"]["diff_checked"],
+            false
+        );
+        assert!(
+            aud_nodiff["blocking_defects"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["code"] == "REFSPEC_DIFF_SKIPPED"),
+            "Skipping visual diff must trigger REFSPEC_DIFF_SKIPPED: {}",
+            aud_nodiff["blocking_defects"]
+        );
+
+        // Run visual diff (`compare_image`) -> records diff check in refspec + refspec_report.passed == true!
+        let diff_res = handle_capture_camera(
+            st.clone(),
+            &json!({
+                "compare_image": ref_path.to_string_lossy(),
+                "images": "paths",
+                "width": 320,
+                "height": 200
+            }),
+            Some("ref_contract_w"),
+        )
+        .await
+        .unwrap();
+        let diff_j: Value =
+            serde_json::from_str(diff_res["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(diff_j["refspec_diff_recorded"], true);
+
+        let aud_after = crate::weak_mode::run_craft_audit(&wf.world.read(), &json!({})).unwrap();
+        assert_eq!(
+            aud_after["refspec_report"]["passed"], true,
+            "After diff, matching 5-bay pitched hall must pass refspec contract: {}",
+            aud_after["refspec_report"]
+        );
+
+        // 6c. Change spec to 9 bays -> MUST turn RED with `REFSPEC_BAYS_MISMATCH`!
+        let _ = crate::mcp::execute_tool(
+            st.clone(),
+            "ouranix_inspect_region",
+            &json!({
+                "world_id": "ref_contract_w",
+                "mode": "set_refspec",
+                "refspec": { "bays": 9 }
+            }),
+            Some("ref_contract_w"),
+        )
+        .await
+        .unwrap();
+        let aud_bad_bays = crate::weak_mode::run_craft_audit(&wf.world.read(), &json!({})).unwrap();
+        assert_eq!(
+            aud_bad_bays["refspec_report"]["checks"]["bays_match"],
+            false
+        );
+        assert!(
+            aud_bad_bays["blocking_defects"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["code"] == "REFSPEC_BAYS_MISMATCH"),
+            "Mismatched bay count must fail RED: {}",
+            aud_bad_bays["blocking_defects"]
+        );
+
+        // 6d. `.ouranix` OVZ roundtrip preserves `world.refspec` and `part.refspec_sha256`!
+        let ovz = crate::projects::encode_world_ovz(&wf.world.read()).unwrap();
+        let mut reloaded = crate::world::World::new_with_auto_mc_jar(&st.assets_dir, false);
+        crate::projects::decode_world_ovz(&mut reloaded, &ovz).unwrap();
+        assert_eq!(
+            reloaded.refspec.as_ref().and_then(|r| r.bays),
+            Some(9),
+            ".ouranix OVZ roundtrip must preserve RefSpec"
+        );
+        assert_eq!(
+            reloaded.parts["main_hall"].refspec_sha256.as_deref(),
+            Some(locked_hash.as_str())
+        );
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

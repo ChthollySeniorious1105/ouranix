@@ -1259,6 +1259,27 @@ pub fn analyze_reference_image(
     width: u32,
     height: u32,
 ) -> Result<ReferenceAnalysisOutput, String> {
+    analyze_reference_image_with_opts(
+        palette,
+        ref_path,
+        ref_view,
+        crop_opt,
+        tile_opt,
+        [width, height],
+        true,
+    )
+}
+
+pub fn analyze_reference_image_with_opts(
+    palette: &Palette,
+    ref_path: &Path,
+    ref_view: &str,
+    crop_opt: Option<[f32; 4]>,
+    tile_opt: Option<&str>,
+    dims: [u32; 2],
+    render_images: bool,
+) -> Result<ReferenceAnalysisOutput, String> {
+    let [width, height] = dims;
     let raw_bytes = std::fs::read(ref_path)
         .map_err(|e| format!("Failed to read reference_image {:?}: {}", ref_path, e))?;
     let src = crate::io_guard::decode_image_standard(&raw_bytes)
@@ -1313,14 +1334,22 @@ pub fn analyze_reference_image(
             "target_mc_version": palette.target_version.as_str(),
             "roi_vanilla_palette": roi_swatches
         });
-        return Ok((vec![("zoom".into(), encode_png(&zoomed))], meta));
+        let imgs = if render_images {
+            vec![("zoom".into(), encode_png(&zoomed))]
+        } else {
+            Vec::new()
+        };
+        return Ok((imgs, meta));
     }
 
     let mode = ref_view.trim().to_ascii_lowercase();
-    let want_grid = mode.is_empty() || mode == "both" || mode == "grid" || mode == "all";
-    let want_crops = mode.is_empty() || mode == "both" || mode == "crops" || mode == "all";
-    let want_edges = mode == "edges" || mode == "all";
-    let want_salient = mode == "salient_crops" || mode == "salient" || mode == "all";
+    let want_grid =
+        render_images && (mode.is_empty() || mode == "both" || mode == "grid" || mode == "all");
+    let want_crops =
+        render_images && (mode.is_empty() || mode == "both" || mode == "crops" || mode == "all");
+    let want_edges = render_images && (mode == "edges" || mode == "all");
+    let want_salient =
+        render_images && (mode == "salient_crops" || mode == "salient" || mode == "all");
 
     let fg_mask = extract_foreground_mask(&src, 96, 72);
     let lp = crate::vision::arch::estimate_lighting_and_wb(&src, &fg_mask);
@@ -1513,6 +1542,9 @@ pub fn compose_side_by_side_diff_with_metrics_ex(
 
     let pw = ren_img.width().max(320);
     let ph = ren_img.height().max(240);
+    if ren_img.width() != pw || ren_img.height() != ph {
+        ren_img = image::imageops::resize(&ren_img, pw, ph, FilterType::Triangle);
+    }
     let mut left_panel = crop_region_rgba(&ref_img, [0.0, 0.0, 1.0, 1.0], pw, ph);
 
     // Compute quantitative error radar + Z-buffer 3D fix boxes BEFORE drawing overlays/badges!
@@ -1618,6 +1650,9 @@ pub fn compose_side_by_side_diff(
 
     let pw = ren_img.width().max(320);
     let ph = ren_img.height().max(240);
+    if ren_img.width() != pw || ren_img.height() != ph {
+        ren_img = image::imageops::resize(&ren_img, pw, ph, FilterType::Triangle);
+    }
     let mut left_panel = crop_region_rgba(&ref_img, [0.0, 0.0, 1.0, 1.0], pw, ph);
     if overlay_grid {
         overlay_a1_c3_grid(&mut left_panel, false);
@@ -2058,16 +2093,174 @@ impl HullViewMask {
     }
 }
 
+/// Validate that all views supplied to `visual_hull` carry calibrated canonical orthographic poses
+/// (`front`, `back`, `left`, `right`, `side`, `top`, `plan`) spanning >= 2 orthogonal axes.
+/// Rejects omitted/unknown poses, 3/4 oblique views, casual phone/perspective photos, or single-axis pairs.
+pub fn validate_visual_hull_poses(
+    views: &[MultiViewInput],
+    top_pose: Option<&str>,
+    explicit_top_projection: Option<&str>,
+    per_view_flags: &[(Option<String>, Option<String>)],
+) -> Result<(), String> {
+    let is_bad_pose = |p: &str| {
+        matches!(
+            p.trim().to_ascii_lowercase().as_str(),
+            "unknown"
+                | "auto"
+                | "3/4"
+                | "three_quarter"
+                | "oblique"
+                | "perspective"
+                | "persp"
+                | "pinhole"
+                | "phone"
+                | "casual"
+                | "photo"
+                | "handheld"
+                | "uncalibrated"
+        )
+    };
+    if let Some(tp) = top_pose
+        && !tp.trim().is_empty()
+        && is_bad_pose(tp)
+    {
+        return Err(format!(
+            "camera pose '{}' is unknown or perspective/oblique — visual_hull requires calibrated orthographic views (front / side [left|right] / back / top; 需要正/侧/背/顶正交视图)",
+            tp.trim()
+        ));
+    }
+    if let Some(proj) = explicit_top_projection
+        && !proj.trim().is_empty()
+        && !proj.eq_ignore_ascii_case("ortho")
+        && !proj.eq_ignore_ascii_case("orthographic")
+    {
+        return Err(format!(
+            "projection '{}' is non-orthographic — visual_hull requires calibrated orthographic views (front / side [left|right] / back / top; 需要正/侧/背/顶正交视图)",
+            proj.trim()
+        ));
+    }
+    if views.len() < 2 {
+        return Err(
+            "fewer than 2 orthographic views supplied — visual_hull requires at least 2 orthogonal views (e.g. front + left/right, or front + side + top; 需要正/侧/背/顶正交视图)"
+                .to_string(),
+        );
+    }
+
+    let mut has_fb = false;
+    let mut has_lr = false;
+    let mut has_tb = false;
+    for (idx, v) in views.iter().enumerate() {
+        let vn = v.view.trim().to_ascii_lowercase();
+        if let Some((pv_pose, pv_proj)) = per_view_flags.get(idx) {
+            if let Some(pp) = pv_pose.as_deref()
+                && !pp.trim().is_empty()
+                && is_bad_pose(pp)
+            {
+                return Err(format!(
+                    "view #{} ('{}') declares non-orthographic/unknown pose '{}' — visual_hull requires front / side (left|right) / back / top orthographic views (需要正/侧/背/顶正交视图)",
+                    idx + 1,
+                    v.label,
+                    pp.trim()
+                ));
+            }
+            if let Some(pr) = pv_proj.as_deref()
+                && !pr.trim().is_empty()
+                && !pr.eq_ignore_ascii_case("ortho")
+                && !pr.eq_ignore_ascii_case("orthographic")
+            {
+                return Err(format!(
+                    "view #{} ('{}') uses non-orthographic projection '{}' — visual_hull requires front / side (left|right) / back / top orthographic views (需要正/侧/背/顶正交视图)",
+                    idx + 1,
+                    v.label,
+                    pr.trim()
+                ));
+            }
+        }
+        match vn.as_str() {
+            "front" | "back" => has_fb = true,
+            "left" | "right" | "side" => has_lr = true,
+            "top" | "plan" => has_tb = true,
+            "" => {
+                return Err(format!(
+                    "view #{} ('{}') omitted explicit orthographic `view` pose — pose is unknown; visual_hull requires explicit front / side (left|right) / back / top views (需要正/侧/背/顶正交视图)",
+                    idx + 1,
+                    v.label
+                ));
+            }
+            other => {
+                return Err(format!(
+                    "view #{} ('{}') has non-orthographic/unknown view '{}' (3/4 oblique, perspective, or uncalibrated photo cannot carve a reliable 3D visual hull) — requires front / side (left|right) / back / top views (需要正/侧/背/顶正交视图)",
+                    idx + 1,
+                    v.label,
+                    other
+                ));
+            }
+        }
+    }
+
+    let axis_count = usize::from(has_fb) + usize::from(has_lr) + usize::from(has_tb);
+    if axis_count < 2 {
+        return Err(
+            "supplied views only cover 1 orthogonal axis (e.g. front+back with no side or top) — visual_hull requires >= 2 orthogonal axes from front/back + left/right/side + top (需要正/侧/背/顶正交视图)"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+/// Structure-only fallback analysis when `visual_hull` refuses unknown/oblique/3/4 camera poses.
+/// Extracts per-view geometry, architectural structure (bays/datum/pitch/symmetry), depth layers,
+/// lighting profile, and albedo-debiased palette without carving an erroneous 3D hull.
+pub fn analyze_views_structure_only(
+    palette: &Palette,
+    views: &[MultiViewInput],
+) -> Result<Value, String> {
+    let swatches = VanillaSwatchIndex::from_palette(palette);
+    let mut per_views: Vec<Value> = Vec::with_capacity(views.len());
+    for (idx, v) in views.iter().take(6).enumerate() {
+        let raw = std::fs::read(&v.path)
+            .map_err(|e| format!("Failed to read view '{}' ({}): {}", v.label, v.path, e))?;
+        let src = crate::io_guard::decode_image_standard(&raw)
+            .map_err(|e| format!("Failed to decode view '{}' ({}): {}", v.label, v.path, e))?
+            .to_rgba8();
+        let fg_mask = extract_foreground_mask(&src, 96, 72);
+        let lp = crate::vision::arch::estimate_lighting_and_wb(&src, &fg_mask);
+        let albedo = crate::vision::arch::apply_chromatic_adaptation(&src, lp.wb_gains);
+        let geom = analyze_silhouette_geometry(&src);
+        let structure = crate::vision::arch::analyze_architectural_structure(&src, &geom);
+        let depth = crate::vision::arch::estimate_25d_depth_layers(&src, &geom);
+        let albedo_bands = json!({
+            "top_roof_band": crate::vision::arch::extract_albedo_paired_band_palette(&albedo, [0.10, 0.02, 0.90, 0.36], 3, &swatches),
+            "mid_facade_band": crate::vision::arch::extract_albedo_paired_band_palette(&albedo, [0.12, 0.32, 0.88, 0.72], 3, &swatches),
+            "base_ground_band": crate::vision::arch::extract_albedo_paired_band_palette(&albedo, [0.05, 0.68, 0.95, 0.98], 2, &swatches),
+        });
+        per_views.push(json!({
+            "index": idx + 1,
+            "view": if v.view.trim().is_empty() { "unknown" } else { v.view.as_str() },
+            "label": v.label,
+            "source_resolution": [src.width(), src.height()],
+            "geometry": silhouette_summary_json(&geom),
+            "structure": structure,
+            "depth_layers": depth,
+            "lighting": crate::vision::arch::lighting_profile_json(&lp),
+            "albedo_debiased_palette": albedo_bands,
+        }));
+    }
+    Ok(json!({
+        "mode": "structure_only",
+        "view_count": per_views.len(),
+        "views": per_views,
+    }))
+}
+
 /// Pure-Rust Multi-View Silhouette Back-Projection Visual Hull:
-/// Intersects 2..=6 silhouette views (`front`, `back`, `left`, `right`, `top`, `front_left`, `front_right`, `back_left`, `back_right`)
-/// into an exact `W x H x D` 3D voxel proportion cage + ASCII Front/Side elevations & Top/Mid/Upper plans + 2x2 PNG sheet!
+/// Intersects 2..=6 calibrated orthographic silhouette views (`front`, `back`, `left`, `right`, `side`, `top`, `plan`)
+/// spanning >= 2 orthogonal axes into an exact `W x H x D` 3D voxel proportion cage + ASCII elevations & plans + 2x2 PNG sheet.
 pub fn compute_visual_hull(
     views: &[MultiViewInput],
     target_width: i32,
 ) -> Result<VisualHullOutput, String> {
-    if views.len() < 2 {
-        return Err("preset='visual_hull' requires at least 2 views (e.g. front + left/right, or front + side + top)".into());
-    }
+    validate_visual_hull_poses(views, None, None, &[])?;
     let mut masks: Vec<HullViewMask> = Vec::with_capacity(views.len());
     for v in views.iter().take(6) {
         masks.push(load_cropped_silhouette_mask(&v.path, &v.view)?);

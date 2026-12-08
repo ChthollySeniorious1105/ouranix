@@ -575,6 +575,9 @@ pub struct WorldPartRecord {
     /// Exact pre-edit voxel specs `(pos, old_spec)` for zero-collateral local reset of this part.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restore_deltas: Vec<([i32; 3], String)>,
+    /// Optional SHA-256 of the active `refspec.json` under which this part was built.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refspec_sha256: Option<String>,
 }
 
 /// Result of resetting a single named part: `(removed_part, restored_voxel_count, dirty_chunks)`.
@@ -664,6 +667,7 @@ pub struct World {
     pub variants: Vec<crate::variants::DesignVariant>,
     pub active_variant_id: Option<String>,
     pub intent_ledger: Option<crate::craft_eval::IntentLedger>,
+    pub refspec: Option<crate::refspec::RefSpec>,
     pub undo_stack: Vec<TxRecord>,
     pub redo_stack: Vec<TxRecord>,
     pub max_undo_depth: usize,
@@ -733,6 +737,7 @@ impl World {
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
+            refspec: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: MAX_UNDO_HISTORY,
@@ -813,6 +818,7 @@ impl World {
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
+            refspec: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
@@ -869,6 +875,7 @@ impl World {
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: self.intent_ledger.clone(),
+            refspec: self.refspec.clone(),
             undo_stack: if include_history {
                 self.undo_stack.clone()
             } else {
@@ -929,6 +936,7 @@ impl World {
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
+            refspec: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
@@ -1059,6 +1067,7 @@ impl World {
         self.variants.clear();
         self.active_variant_id = None;
         self.intent_ledger = None;
+        self.refspec = None;
         self.last_tx_bounds = None;
         self.last_tx_blocks = 0;
         self.arch_edit_bounds = None;
@@ -2208,6 +2217,11 @@ impl World {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
+        let active_refspec_hash = self
+            .refspec
+            .as_ref()
+            .map(|r| r.refspec_sha256.clone())
+            .filter(|s| !s.is_empty());
         let rec = WorldPartRecord {
             part_id: pid.to_string(),
             op: op.to_string(),
@@ -2217,6 +2231,7 @@ impl World {
             revision: self.revision,
             updated_at: now,
             restore_deltas,
+            refspec_sha256: active_refspec_hash,
         };
         self.parts.insert(pid.to_string(), rec.clone());
         self.tag_last_tx_with_part(pid);

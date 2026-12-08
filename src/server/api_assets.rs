@@ -388,13 +388,14 @@ pub(super) async fn api_recipe(
     Query(q): Query<RecipeQuery>,
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let (w_name, mc_ver, non_air) = {
+    let (w_name, mc_ver, non_air, active_refspec) = {
         let w = wf.world.read();
         let info = w.info();
         (
             w.name.clone(),
             w.mc_version.as_str().to_string(),
             info.non_air_blocks,
+            w.refspec.clone(),
         )
     };
     let steps = wf.snapshot_recipe_steps();
@@ -415,6 +416,15 @@ pub(super) async fn api_recipe(
         ouranix_version: Some(env!("CARGO_PKG_VERSION").to_string()),
         mc_version: mc_ver,
         seed: q.seed.unwrap_or(2026),
+        refspec_sha256: active_refspec
+            .as_ref()
+            .map(|r| r.refspec_sha256.clone())
+            .filter(|s| !s.is_empty()),
+        reference_images: active_refspec
+            .as_ref()
+            .map(|r| r.sources.clone())
+            .unwrap_or_default(),
+        refspec: active_refspec,
         vars: std::collections::BTreeMap::new(),
         steps,
         expected_metrics: Some(crate::recipe::RecipeExpectedMetrics {

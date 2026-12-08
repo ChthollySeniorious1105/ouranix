@@ -1237,6 +1237,15 @@ pub(super) async fn dispatch(
                 out["part"] = pj;
             }
             if let Some(rep) = details {
+                if let Some(ig) = rep.get("ignored_args") {
+                    out["ignored_args"] = ig.clone();
+                }
+                if let Some(al) = rep.get("aliased_args") {
+                    out["aliased_args"] = al.clone();
+                }
+                if let Some(w) = rep.get("warnings") {
+                    out["warnings"] = w.clone();
+                }
                 out["details"] = rep;
             }
             Ok(text_ok(out))

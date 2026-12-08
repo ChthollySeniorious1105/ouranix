@@ -1399,6 +1399,21 @@ fn pack_receipt_v2(
         env["preview"] = pv;
     }
     if let Some(d) = data {
+        if let Some(ig) = d.get("ignored_args")
+            && ig.as_array().map(|a| !a.is_empty()).unwrap_or(false)
+        {
+            env["ignored_args"] = ig.clone();
+        }
+        if let Some(al) = d.get("aliased_args")
+            && al.as_object().map(|m| !m.is_empty()).unwrap_or(false)
+        {
+            env["aliased_args"] = al.clone();
+        }
+        if let Some(w) = d.get("warnings")
+            && w.as_array().map(|a| !a.is_empty()).unwrap_or(false)
+        {
+            env["warnings"] = w.clone();
+        }
         let s = serde_json::to_string(&d).unwrap_or_default();
         if s.len() <= 6000 {
             env["data"] = d;
@@ -1466,6 +1481,9 @@ fn pack_receipt_v2(
                         "format",
                         "action_hints",
                         "metrics",
+                        "ignored_args",
+                        "aliased_args",
+                        "warnings",
                     ] {
                         if let Some(v) = src.get(keep) {
                             essential.insert(keep.to_string(), v.clone());
@@ -2565,12 +2583,29 @@ pub async fn handle_tcp_request(
                 "pass"
             };
 
-            let defects = parsed
+            let mut defects = parsed
                 .get("defects")
                 .or_else(|| parsed.get("audit_craft").and_then(|a| a.get("defects")))
                 .and_then(|v| v.as_array())
                 .cloned()
                 .unwrap_or_default();
+            if let Some(ig) = parsed.get("ignored_args").and_then(|v| v.as_array())
+                && !ig.is_empty()
+            {
+                let hint = parsed
+                    .get("warnings")
+                    .and_then(|v| v.as_array())
+                    .and_then(|a| a.first())
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Remove or rename unrecognized build_structure parameter(s).");
+                defects.push(json!({
+                    "code": "IGNORED_ARGS",
+                    "severity": "warning",
+                    "blocking": false,
+                    "ignored_args": ig,
+                    "fix_hint": hint,
+                }));
+            }
 
             let coach = parsed.get("_weak_coach").cloned();
             let mut next_actions = Vec::new();
@@ -2583,7 +2618,7 @@ pub async fn handle_tcp_request(
                 }));
             }
 
-            let summary = if let Some(ref pj) = part_json {
+            let mut summary = if let Some(ref pj) = part_json {
                 format!(
                     "{} -> part '{}' bounds={} roof_y={} ({} blocks)",
                     op_clean,
@@ -2599,6 +2634,12 @@ pub async fn handle_tcp_request(
             } else {
                 format!("{} completed (verdict={})", op_clean, verdict)
             };
+            if let Some(ig) = parsed.get("ignored_args").and_then(|v| v.as_array())
+                && !ig.is_empty()
+            {
+                let names: Vec<&str> = ig.iter().filter_map(|v| v.as_str()).collect();
+                summary.push_str(&format!(" | WARN ignored_args={:?}", names));
+            }
 
             let preview = if want_see {
                 render_tcp_see(
@@ -3843,5 +3884,33 @@ mod tests {
             bdefs[0].get("huge_extra").is_none(),
             "Oversized subfields should be trimmed"
         );
+
+        // Also verify `ignored_args`, `aliased_args`, and `warnings` surface at top level AND survive truncation!
+        let ignored_payload = json!({
+            "ok": true,
+            "kind": "east_asian_roof",
+            "ignored_args": ["bogus_flag", "overhang"],
+            "aliased_args": { "w": "rx=8 (half of w=16)" },
+            "warnings": ["Ignored unrecognized argument(s) for build_structure kind 'east_asian_roof': 'bogus_flag', 'overhang'."],
+            "huge_blob": big_pad
+        });
+        let env_ig = pack_receipt_v2(
+            json!(100),
+            "build_structure",
+            true,
+            "pass",
+            "build ok".to_string(),
+            ReceiptExtras {
+                data: Some(ignored_payload),
+                ..Default::default()
+            },
+        );
+        assert_eq!(env_ig["ignored_args"], json!(["bogus_flag", "overhang"]));
+        assert_eq!(
+            env_ig["data"]["ignored_args"],
+            json!(["bogus_flag", "overhang"])
+        );
+        assert!(env_ig["warnings"].as_array().is_some_and(|a| !a.is_empty()));
+        assert!(env_ig["aliased_args"]["w"].is_string());
     }
 }

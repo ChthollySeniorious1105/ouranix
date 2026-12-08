@@ -21,7 +21,7 @@ pub struct CraftFixReq {
     /// Optional specific defect code to repair (e.g. `"FLOATING_BLOCKS"`, `"UNSUPPORTED_GRAVITY_BLOCKS"`,
     /// `"ROOF_PINHOLE"`, `"MONOTONE_WALL_NO_WEATHERING"`, `"UNREACHABLE_SEALED_INTERIOR"`, `"ALL"`).
     /// Omit or pass `"ALL"` to repair all auto-fixable defects.
-    #[serde(default)]
+    #[serde(default, alias = "code")]
     pub defect_code: Option<String>,
     /// Alias for `defect_code`
     #[serde(default)]
@@ -201,6 +201,7 @@ pub fn is_auto_fixable_code(code: &str) -> bool {
             | "FLOATING_BLOCKS"
             | "ROOF_PINHOLE"
             | "ENCLOSURE_LEAK"
+            | "ENCLOSURE_LEAKS"
             | "WALL_CEILING_SEAM"
             | "UNJOINED_STAIR_CORNERS"
             | "MONOTONE_WALL_NO_WEATHERING"
@@ -248,8 +249,15 @@ fn is_solid_non_air(world: &World, x: i32, y: i32, z: i32) -> bool {
 }
 
 /// Inspect the actual sheltered hollow interior inside `eff_bounds` to find the true ground-floor
-/// standing elevation `door_floor_y` (immune to misestimated `metrics.ground_y` in no-terrain scenes)
-/// and produce up to 4 exterior-facing wall door candidates in order: south -> east -> north -> west.
+/// standing elevation `door_floor_y` (immune to misestimated `metrics.ground_y` in no-terrain scenes
+/// and immune to high overhanging roof/attic cavities above `story_cap`) and produce up to 4
+/// exterior-facing wall door candidates in order: south -> east -> north -> west.
+///
+/// Includes a `>= 30%` horizontal footprint-overlap guardrail: if the detected interior column set
+/// spills outside the lower-story wall footprint or covers `< 30%` of the building's horizontal
+/// bounding box (e.g. a malformed oversized roof canopy over a tiny room), aborts cleanly by
+/// returning an empty candidate list so `ouranix_fix` reports `manual_door_required` without
+/// targeting roof cavities.
 fn find_sealed_interior_door_candidates(
     world: &World,
     eff_bounds: [i32; 6],
@@ -257,15 +265,52 @@ fn find_sealed_interior_door_candidates(
 ) -> Vec<DoorCandidate> {
     let [x0, y0, z0, x1, y1, z1] = eff_bounds;
     let span_y = (y1 - y0 + 1).max(1);
-    let scan_y0 = (y0 + 1).min(y1);
-    let scan_y1 = (y0 + (span_y * 55 / 100).clamp(4, 12)).min(y1.saturating_sub(2));
+    let lower_wall_y0 = (y0 + 1).min(y1);
+    // Align with `spatial.rs` ground-story wall & cavity bands so high roof/attic cavities
+    // (such as a coffered-ceiling East-Asian roof attic) NEVER hijack ground-floor door placement!
+    let lower_wall_y1 = (y0 + 3).min(y0 + (span_y * 38 / 100).max(2)).min(y1);
+    let scan_y0 = lower_wall_y0;
+    let scan_y1 = (y0 + (span_y * 45 / 100).clamp(3, 6)).min(y1.saturating_sub(2));
+
+    // 0. Measure lower-story wall footprint AND overall above-base structure horizontal bbox
+    let mut lower_wall_cols: HashSet<(i32, i32)> = HashSet::new();
+    let (mut lx0, mut lx1, mut lz0, mut lz1) = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
+    let (mut sx0, mut sx1, mut sz0, mut sz1) = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            let mut has_struct = false;
+            for yy in lower_wall_y0..=y1 {
+                if is_solid_non_air(world, x, yy, z) {
+                    has_struct = true;
+                    if yy <= lower_wall_y1 {
+                        lower_wall_cols.insert((x, z));
+                        lx0 = lx0.min(x);
+                        lx1 = lx1.max(x);
+                        lz0 = lz0.min(z);
+                        lz1 = lz1.max(z);
+                    }
+                    break;
+                }
+            }
+            if has_struct {
+                sx0 = sx0.min(x);
+                sx1 = sx1.max(x);
+                sz0 = sz0.min(z);
+                sz1 = sz1.max(z);
+            }
+        }
+    }
+    let struct_area = if sx0 <= sx1 && sz0 <= sz1 {
+        ((sx1 - sx0 + 1) as f64) * ((sz1 - sz0 + 1) as f64)
+    } else {
+        ((x1 - x0 + 1).max(1) as f64) * ((z1 - z0 + 1).max(1) as f64)
+    };
 
     // 1. Collect sheltered standable interior cells `(x, y, z)` (solid floor at y-1, air at y..=y+1,
-    //    overhead roof/ceiling block at >= y+2, and bounded horizontally inside the shell).
+    //    overhead roof/ceiling block at >= y+2, and bounded horizontally inside the ground-story shell).
     let mut by_y: HashMap<i32, Vec<(i32, i32)>> = HashMap::new();
     for z in (z0 + 1)..z1 {
         for x in (x0 + 1)..x1 {
-            // Find highest overhead solid block in this column
             let mut roof_y: Option<i32> = None;
             for yy in (scan_y0 + 2..=y1).rev() {
                 if is_solid_non_air(world, x, yy, z) {
@@ -281,7 +326,6 @@ fn find_sealed_interior_door_candidates(
                     && world.get_id(x, y, z) == 0
                     && world.get_id(x, y + 1, z) == 0
                 {
-                    // Confirm at least 3 cardinal rays hit a solid enclosing wall within eff_bounds
                     let mut enclosed = 0u8;
                     for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
                         let mut cx = x + dx;
@@ -306,16 +350,57 @@ fn find_sealed_interior_door_candidates(
         }
     }
 
+    // 2. Filter candidate floor levels with the >= 30% footprint-overlap guardrail:
+    //    - Must overlap >= 30% with the lower-story wall footprint (rejects overhanging roof cavities)
+    //    - Enclosed room+wall footprint must cover >= 30% of the structure's horizontal bounding box
+    //      (aborts cleanly on severely malformed oversized-canopy scenes instead of guessing)
+    let mut valid_levels: Vec<(i32, Vec<(i32, i32)>)> = Vec::new();
+    for (y, cells) in by_y {
+        if cells.len() < 4 {
+            continue;
+        }
+        if !lower_wall_cols.is_empty() {
+            let in_lower = cells
+                .iter()
+                .filter(|&&(x, z)| x >= lx0 && x <= lx1 && z >= lz0 && z <= lz1)
+                .count();
+            if (in_lower as f64 / cells.len() as f64) < 0.30 {
+                continue;
+            }
+        }
+        let cix0 = cells.iter().map(|p| p.0).min().unwrap_or(x0 + 1);
+        let cix1 = cells.iter().map(|p| p.0).max().unwrap_or(x1 - 1);
+        let ciz0 = cells.iter().map(|p| p.1).min().unwrap_or(z0 + 1);
+        let ciz1 = cells.iter().map(|p| p.1).max().unwrap_or(z1 - 1);
+        let enclosed_area = ((cix1 - cix0 + 3).max(1) as f64) * ((ciz1 - ciz0 + 3).max(1) as f64);
+        if (enclosed_area / struct_area.max(1.0)) < 0.30 {
+            continue;
+        }
+        valid_levels.push((y, cells));
+    }
+
+    // Prefer the lowest genuine ground-story floor (tie-breaking within 1 block by larger cell count)
+    valid_levels.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.len().cmp(&a.1.len())));
+
     let (door_floor_y, interior_cells) =
-        if let Some((&best_y, cells)) = by_y.iter().max_by_key(|(y, pts)| (pts.len(), -(**y))) {
-            (best_y, cells.clone())
+        if let Some((best_y, cells)) = valid_levels.into_iter().next() {
+            (best_y, cells)
         } else {
-            // Fallback: prefer building base `eff_bounds[1]`, clamping `fallback_ground_y` to `[y0-1, y0+1]`
+            // Guardrail: if lower walls cover < 30% of structure horizontal bbox (e.g. giant overhanging
+            // roof canopy or floating attic with no matching ground shell), abort cleanly instead of guessing!
+            let lower_area = if lx0 <= lx1 && lz0 <= lz1 {
+                ((lx1 - lx0 + 1) as f64) * ((lz1 - lz0 + 1) as f64)
+            } else {
+                0.0
+            };
+            if lower_wall_cols.is_empty() || (lower_area / struct_area.max(1.0)) < 0.30 {
+                return Vec::new();
+            }
             let clamped_base = fallback_ground_y.clamp(y0 - 1, y0 + 1);
             let fy = (clamped_base + 1).max(y0 + 1).min(y1.saturating_sub(2));
             let mut pts = Vec::new();
-            for z in (z0 + 2).min(z1)..=(z1 - 2).max(z0) {
-                for x in (x0 + 2).min(x1)..=(x1 - 2).max(x0) {
+            for z in (lz0 + 1).min(lz1)..=(lz1 - 1).max(lz0) {
+                for x in (lx0 + 1).min(lx1)..=(lx1 - 1).max(lx0) {
                     pts.push((x, z));
                 }
             }
@@ -419,10 +504,15 @@ fn find_sealed_interior_door_candidates(
             }
         }
 
-        let outer_extent = if out_sign > 0 {
-            wall_out.max(eave_out)
+        let eave_ext = if (eave_out - wall_out).abs() <= 6 {
+            eave_out
         } else {
-            wall_out.min(eave_out)
+            wall_out + out_sign
+        };
+        let outer_extent = if out_sign > 0 {
+            wall_out.max(eave_ext)
+        } else {
+            wall_out.min(eave_ext)
         };
         let landing_end = outer_extent + out_sign * 2;
         out.push(DoorCandidate {
@@ -608,8 +698,53 @@ pub fn run_craft_fix(
         .into_iter()
         .flatten()
         .chain(before_audit["advisories"].as_array().into_iter().flatten())
+        .chain(before_audit["defects"].as_array().into_iter().flatten())
         .filter_map(|d| d["code"].as_str().map(|s| s.to_ascii_uppercase()))
         .collect();
+
+    let is_enclosure_code = |c: &str| {
+        matches!(
+            c,
+            "ROOF_PINHOLE"
+                | "ENCLOSURE_LEAK"
+                | "ENCLOSURE_LEAKS"
+                | "WALL_CEILING_SEAM"
+                | "UNJOINED_STAIR_CORNERS"
+        )
+    };
+    let has_enclosure_present = present_codes.iter().any(|c| is_enclosure_code(c));
+
+    // Strict idempotency entry guard: if a specific target defect code was requested and is NOT
+    // present in `before_audit`, return an immediate no-op (`ok: true, actions_applied: []`)
+    // without touching the world!
+    if let Some(ref target) = target_filter {
+        let target_present = if is_enclosure_code(target) {
+            has_enclosure_present
+        } else {
+            present_codes.contains(target)
+        };
+        if !target_present {
+            let remaining_defects = before_audit["blocking_defects"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            return Ok((
+                HashSet::new(),
+                FixDefectReport {
+                    ok: true,
+                    dry_run: req.dry_run,
+                    reason: None,
+                    candidate_positions: Vec::new(),
+                    before: before_summary.clone(),
+                    after: before_summary,
+                    fixed_count: 0,
+                    total_voxels_changed: 0,
+                    actions_applied: Vec::new(),
+                    remaining_defects,
+                },
+            ));
+        }
+    }
 
     let eff_bounds: [i32; 6] = before_audit["bounds"]
         .as_array()
@@ -637,9 +772,7 @@ pub fn run_craft_fix(
     let mut actions: Vec<FixActionApplied> = Vec::new();
 
     // 1. UNSUPPORTED_GRAVITY_BLOCKS: replace unsupported falling sand/gravel/powder with solid equivalents
-    if wants("UNSUPPORTED_GRAVITY_BLOCKS")
-        && (present_codes.contains("UNSUPPORTED_GRAVITY_BLOCKS") || target_filter.is_some())
-    {
+    if wants("UNSUPPORTED_GRAVITY_BLOCKS") && present_codes.contains("UNSUPPORTED_GRAVITY_BLOCKS") {
         let fl_args = json!({
             "mode": "audit_floating",
             "bounds": eff_bounds,
@@ -695,9 +828,7 @@ pub fn run_craft_fix(
     }
 
     // 2. FLOATING_BLOCKS: clean small detached debris & optionally shore up larger overhangs
-    if wants("FLOATING_BLOCKS")
-        && (present_codes.contains("FLOATING_BLOCKS") || target_filter.is_some())
-    {
+    if wants("FLOATING_BLOCKS") && present_codes.contains("FLOATING_BLOCKS") {
         let fl_args = json!({
             "mode": "audit_floating",
             "bounds": eff_bounds,
@@ -771,17 +902,13 @@ pub fn run_craft_fix(
         }
     }
 
-    // 3. ROOF_PINHOLE / ENCLOSURE_LEAK / WALL_CEILING_SEAM: run watertight auto-seal + resolve_world
+    // 3. ROOF_PINHOLE / ENCLOSURE_LEAK(S) / WALL_CEILING_SEAM: run watertight auto-seal + resolve_world
     let wants_enclosure = wants("ROOF_PINHOLE")
         || wants("ENCLOSURE_LEAK")
+        || wants("ENCLOSURE_LEAKS")
         || wants("WALL_CEILING_SEAM")
         || wants("UNJOINED_STAIR_CORNERS");
-    let has_enclosure_issue = present_codes.contains("ROOF_PINHOLE")
-        || present_codes.contains("ENCLOSURE_LEAK")
-        || present_codes.contains("WALL_CEILING_SEAM")
-        || present_codes.contains("UNJOINED_STAIR_CORNERS")
-        || target_filter.is_none();
-    if wants_enclosure && has_enclosure_issue {
+    if wants_enclosure && has_enclosure_present {
         if !req.dry_run {
             let (res_rep, res_dirty) = resolve_world_v1010(
                 world,
@@ -792,7 +919,7 @@ pub fn run_craft_fix(
                     auto_leaves: true,
                     auto_seal_roof: true,
                     auto_seal_seams: true,
-                    seal_block: "",
+                    seal_block: "stone_bricks",
                 },
             );
             dirty.extend(res_dirty);
@@ -841,8 +968,7 @@ pub fn run_craft_fix(
     // 4. MONOTONE_WALL_NO_WEATHERING / FLAT_MONOLITHIC_WALL: apply subtle exposed baked_ao weathering
     if (wants("MONOTONE_WALL_NO_WEATHERING") || wants("FLAT_MONOLITHIC_WALL"))
         && (present_codes.contains("MONOTONE_WALL_NO_WEATHERING")
-            || present_codes.contains("FLAT_MONOLITHIC_WALL")
-            || target_filter.as_deref() == Some("MONOTONE_WALL_NO_WEATHERING"))
+            || present_codes.contains("FLAT_MONOLITHIC_WALL"))
     {
         let ground_y = before_audit["metrics"]["ground_y"].as_i64().unwrap_or(63) as i32;
         let mut counts: HashMap<String, usize> = HashMap::new();
@@ -918,9 +1044,7 @@ pub fn run_craft_fix(
     //    and reports `ok: false, reason: "manual_door_required"` if all 4 cardinal faces fail!
     let mut sealed_fix_failed_reason: Option<String> = None;
     let mut sealed_candidates_out: Vec<[i32; 3]> = Vec::new();
-    if wants("UNREACHABLE_SEALED_INTERIOR")
-        && (present_codes.contains("UNREACHABLE_SEALED_INTERIOR")
-            || target_filter.as_deref() == Some("UNREACHABLE_SEALED_INTERIOR"))
+    if wants("UNREACHABLE_SEALED_INTERIOR") && present_codes.contains("UNREACHABLE_SEALED_INTERIOR")
     {
         let fallback_gy = before_audit["metrics"]["ground_y"]
             .as_i64()
@@ -974,7 +1098,7 @@ pub fn run_craft_fix(
         }
     }
 
-    let after_audit = if req.dry_run {
+    let after_audit = if req.dry_run || (actions.is_empty() && sealed_fix_failed_reason.is_none()) {
         before_audit.clone()
     } else {
         run_craft_audit(world, &bounds_arg)?
@@ -1180,5 +1304,155 @@ mod tests {
                 post["blocking_defects"]
             );
         }
+    }
+
+    #[test]
+    fn test_ouranix_fix_is_idempotent_on_passing_build() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        crate::ops::op_sculpt_terrain(
+            &mut w,
+            &json!({ "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63 }),
+        );
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "hall_box",
+                "cx": 0, "y": 64, "cz": 0,
+                "w": 13, "h": 9, "d": 11,
+                "wall": "stone_bricks",
+                "trim": "deepslate_bricks",
+                "door_side": "south",
+                "arch_door": "semicircle",
+                "detail_level": "high"
+            }),
+        )
+        .unwrap();
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "roof_gable",
+                "cx": 0, "y": 73, "cz": 0,
+                "w": 13, "d": 11,
+                "roof": "deepslate_tiles",
+                "wall": "stone_bricks"
+            }),
+        )
+        .unwrap();
+        let pre = run_craft_audit(&w, &json!({})).unwrap();
+        assert_eq!(
+            pre["verdict"].as_str(),
+            Some("PASS"),
+            "Precondition: complete open-door hall+roof must PASS: {}",
+            pre["blocking_defects"]
+        );
+
+        let rev_before = w.revision;
+        let blocks_before = w.info().non_air_blocks;
+
+        // Explicitly targeting an absent defect code MUST be a strict no-op (ok=true, actions=[], 0 voxels changed)
+        let (dirty, rep) = run_craft_fix(
+            &mut w,
+            &CraftFixReq {
+                defect_code: Some("UNREACHABLE_SEALED_INTERIOR".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(rep.ok);
+        assert!(dirty.is_empty(), "No-op fix must not dirty any chunks");
+        assert!(
+            rep.actions_applied.is_empty(),
+            "Must NOT carve a door on a PASS build: {:?}",
+            rep
+        );
+        assert_eq!(rep.fixed_count, 0);
+        assert_eq!(rep.total_voxels_changed, 0);
+        assert_eq!(w.revision, rev_before);
+        assert_eq!(w.info().non_air_blocks, blocks_before);
+
+        // Even `ALL` run twice must reach a strict fixed point with zero further mutations
+        let _ = run_craft_fix(&mut w, &CraftFixReq::default()).unwrap();
+        let rev_after_first_all = w.revision;
+        let blocks_after_first_all = w.info().non_air_blocks;
+        let (dirty2, rep2) = run_craft_fix(&mut w, &CraftFixReq::default()).unwrap();
+        assert!(rep2.ok);
+        assert!(
+            dirty2.is_empty(),
+            "Second ALL fix must be idempotent (0 dirty), got dirty={} rep2={:?}",
+            dirty2.len(),
+            rep2
+        );
+        assert_eq!(rep2.total_voxels_changed, 0);
+        assert!(rep2.actions_applied.is_empty());
+        assert_eq!(w.revision, rev_after_first_all);
+        assert_eq!(w.info().non_air_blocks, blocks_after_first_all);
+    }
+
+    #[test]
+    fn test_ouranix_fix_rejects_giant_roof_attic_cavity_below_30pct_overlap() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        crate::ops::op_sculpt_terrain(
+            &mut w,
+            &json!({ "cx": 0, "cz": 0, "rx": 32, "rz": 32, "profile": "flat", "base_y": 63 }),
+        );
+        // Small sealed 13x11 hall_box at y=65..74 topped by a monstrous 52x40 east_asian_roof at y=74
+        // (with coffered ceiling attic at y=75 spanning x/z = ±24/±18)
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "hall_box",
+                "cx": 0, "y": 65, "cz": 0,
+                "w": 13, "h": 9, "d": 11,
+                "wall": "stone_bricks",
+                "trim": "deepslate_bricks",
+                "arch_door": "none"
+            }),
+        )
+        .unwrap();
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "east_asian_roof",
+                "cx": 0, "y": 74, "cz": 0,
+                "rx": 24, "rz": 18
+            }),
+        )
+        .unwrap();
+
+        let pre = run_craft_audit(&w, &json!({})).unwrap();
+        assert!(
+            has_blocking_code(&pre, "UNREACHABLE_SEALED_INTERIOR"),
+            "Precondition: sealed hall under giant roof should emit UNREACHABLE_SEALED_INTERIOR: {}",
+            pre["blocking_defects"]
+        );
+
+        let rev_before = w.revision;
+        let (dirty, rep) = run_craft_fix(
+            &mut w,
+            &CraftFixReq {
+                defect_code: Some("UNREACHABLE_SEALED_INTERIOR".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(
+            !rep.ok,
+            "Oversized roof canopy (<30% footprint overlap) should abort cleanly with manual_door_required: {:?}",
+            rep
+        );
+        assert_eq!(rep.reason.as_deref(), Some("manual_door_required"));
+        assert!(dirty.is_empty());
+        assert_eq!(rep.total_voxels_changed, 0);
+        assert_eq!(w.revision, rev_before);
+        // Must NEVER output roof-attic candidates at y=75 / ±24!
+        assert!(
+            rep.candidate_positions
+                .iter()
+                .all(|p| p[1] < 74 && p[0].abs() < 20 && p[2].abs() < 16),
+            "Fixer must never target roof attic cavity coordinates: {:?}",
+            rep.candidate_positions
+        );
     }
 }

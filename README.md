@@ -45,9 +45,9 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载：
 
-- **Windows x64**：解压 `Ouranix-v1.5.2-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.5.2-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.5.2-macos-universal.zip`，双击 **`start_ouranix.command`**（如遇 Gatekeeper 拦截先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **Windows x64**：解压 `Ouranix-v1.5.3-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.5.3-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
+- **macOS Universal**：解压 `Ouranix-v1.5.3-macos-universal.zip`，双击 **`start_ouranix.command`**（如遇 Gatekeeper 拦截先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
 启动后浏览器访问 **`http://127.0.0.1:7860/`**（离线手册 `/manual`）。未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导弹窗（同意官方 [Minecraft EULA](https://www.minecraft.net/zh-hans/eula) 后自动拉取提取贴图，关闭则保留底部 Fallback 提示）。便携数据默认存放于程序旁（可用 `--data-dir` / `OURANIX_DATA_DIR` 指定独立目录以便平滑升级）。
 
@@ -152,8 +152,8 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 ```bash
 python scripts/check_docs_sync.py
 python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
-python scripts/build_skills.py --dist release --version 1.5.2
-python scripts/package_release.py --version 1.5.2
+python scripts/build_skills.py --dist release --version 1.5.3
+python scripts/package_release.py --version 1.5.3
 python scripts/test_packaging.py -v
 ```
 

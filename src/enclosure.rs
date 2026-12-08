@@ -1232,7 +1232,18 @@ pub fn seal_world_enclosure(
     let (ya, yb) = (y0.min(y1), y0.max(y1));
     let (za, zb) = (z0.min(z1), z0.max(z1));
 
-    let seal_id = world.palette.get_or_insert(seal_block);
+    let eff_seal_block = if seal_block.trim().is_empty()
+        || seal_block.trim().eq_ignore_ascii_case("air")
+        || seal_block.trim().eq_ignore_ascii_case("minecraft:air")
+    {
+        "stone_bricks"
+    } else {
+        seal_block.trim()
+    };
+    let seal_id = world.palette.get_or_insert(eff_seal_block);
+    if seal_id == 0 {
+        return (0, 0, HashSet::new());
+    }
     let mut dirty: HashSet<(i32, i32)> = HashSet::new();
     let mut roof_sealed = 0usize;
     let mut seam_sealed = 0usize;
@@ -2092,8 +2103,8 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
     let cx = j_i32(args, "cx", 0);
     let y_eave = j_i32(args, "y", 64);
     let cz = j_i32(args, "cz", 0);
-    let rx = j_i32(args, "rx", 24).clamp(6, 96);
-    let rz = j_i32(args, "rz", 18).clamp(6, 96);
+    let rx = j_i32(args, "rx", 24).clamp(4, 96);
+    let rz = j_i32(args, "rz", 18).clamp(4, 96);
 
     let era_name = j_str(args, "era_profile", j_str(args, "era", "song_jin"));
     let mut era = ChineseEraProfile::from_name(era_name);

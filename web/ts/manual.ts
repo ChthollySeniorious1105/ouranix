@@ -59,7 +59,10 @@
   }
   function toggleSound() {
     soundEnabled = !soundEnabled;
-    element('btnSoundToggle').innerHTML = uiIcon(soundEnabled ? 'sound-on' : 'sound-off') + (soundEnabled ? ' 音效：开' : ' 音效：关');
+    const button = element('btnSoundToggle', HTMLButtonElement);
+    button.innerHTML = uiIcon(soundEnabled ? 'sound-on' : 'sound-off');
+    button.setAttribute('aria-pressed', String(soundEnabled));
+    button.title = soundEnabled ? '关闭音效' : '开启音效';
     if (soundEnabled) playClick(660);
   }
 
@@ -78,7 +81,7 @@
   function copyText(str: string) {
     playClick(640);
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(str).then(() => showToast('复制成功', '已写入剪贴板')).catch(() => fallbackCopy(str));
+      navigator.clipboard.writeText(str).then(() => showToast('已复制', '')).catch(() => fallbackCopy(str));
     } else {
       fallbackCopy(str);
     }
@@ -86,7 +89,7 @@
   function fallbackCopy(str: string) {
     const ta = document.createElement('textarea');
     ta.value = str; document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); showToast('复制成功', '已写入剪贴板'); } catch (_) { showToast('提示', '请手动全选复制'); }
+    try { document.execCommand('copy'); showToast('已复制', ''); } catch (_) { showToast('提示', '请手动全选复制'); }
     document.body.removeChild(ta);
   }
 
@@ -190,9 +193,9 @@
   function copyGeneratedMcp() { copyText(element('mcpCodeOut').innerText); }
 
   const SKILLS: readonly { name: string; type: SkillType; badge: string; desc: string }[] = [
-    { name: 'ouranix_architect_survival', type: 'core', badge: '主控 · 生存写实', desc: '完整 50 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线、大建筑三阶流；展示实体/头颅/自绘材质包严格按需。' },
-    { name: 'ouranix_architect_color', type: 'core', badge: '主控 · 色彩艺术', desc: '完整 50 工具主控：以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色；头颅与自绘材质包同样严格按需。' },
-    { name: 'ouranix_architect_complex', type: 'core', badge: '主控 · 建筑群城区', desc: '完整 50 工具主控：面向多建筑群、城镇街区与宫殿院落，强化反摊大饼图底比、三级天际线层次（主建筑 / 次级建筑 / L3 配楼）与真实街道断面。' },
+    { name: 'ouranix_architect_survival', type: 'core', badge: '主控 · 生存写实', desc: '完整 51 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线、大建筑三阶流；展示实体/头颅/自绘材质包严格按需。' },
+    { name: 'ouranix_architect_color', type: 'core', badge: '主控 · 色彩艺术', desc: '完整 51 工具主控：以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色；头颅与自绘材质包同样严格按需。' },
+    { name: 'ouranix_architect_complex', type: 'core', badge: '主控 · 建筑群城区', desc: '完整 51 工具主控：面向多建筑群、城镇街区与宫殿院落，强化反摊大饼图底比、三级天际线层次（主建筑 / 次级建筑 / L3 配楼）与真实街道断面。' },
     { name: 'ouranix_weak', type: 'core', badge: '主控 · 弱模型纯 TCP', desc: '轻量/弱模型专控（DeepSeek / Qwen-Flash / GLM / Flash-Lite）：优先直连 Pure-TCP :7861（ouranix_tcp.py），零硬编码建筑样本，自带 CIELAB palette_harmony、5 项启发式门禁、防地形埋屋与 assert_craft_pass 强验收。' },
     { name: 'ouranix_style_chinese', type: 'style', badge: '专精 · 中式古建', desc: '覆盖唐辽/宋金/元/明清/江南/晋陕/徽派 7 大法式、按建筑跨度自适应薄檐、同材质 3D 凹凸瓦垄与规范柱网。' },
     { name: 'ouranix_style_japanese', type: 'style', badge: '专精 · 日式和风', desc: '神社鸟居、入母屋/唐破风曲檐、枯山水庭院、障子格栅、町屋街道与石灯笼。' },
@@ -555,7 +558,7 @@
   }
 
   // =========================================================================
-  // EXPORTS MATRIX & 50 MCP TOOLS
+  // EXPORTS MATRIX & MCP TOOLS
   // =========================================================================
   const EXPORTS: readonly { fmt: string; cats: readonly ExportCategory[]; use: string; how: string }[] = [
     { fmt: '.litematic (v6 / v7)', cats: ['survival','creative'], use: '配合 Litematica 投影模组在生存模式逐层照着盖，兼容 MC 1.20.1 ~ 26.3。', how: 'Ouranix Studio 导出菜单 / ouranix_export_litematic' },
@@ -581,7 +584,7 @@
 
   const TOOL_CATEGORIES = ['全部', '世界管理', '地形植被', '建筑精雕', '微扰与资产库', '审计勘测', '渲染视口', '协作撤销', '模组与实体', '多格式导出'] as const;
   type ToolCategory = (typeof TOOL_CATEGORIES)[number];
-  const TOOLS_50: readonly (readonly [name: string, category: ToolCategory, description: string])[] = [
+  const MCP_TOOLS: readonly (readonly [name: string, category: ToolCategory, description: string])[] = [
     ['ouranix_list_worlds','世界管理','列出当前所有内存/落盘工作流世界及状态'],
     ['ouranix_world_info','世界管理','查看目标世界的方块数、包围盒、区块数与 MC 版本'],
     ['ouranix_new_world','世界管理','新建独立并行工作流世界（支持指定 MC 版本与加载器）'],
@@ -617,6 +620,7 @@
     ['ouranix_apply_voxel_bin','审计勘测','接收 Python OVOX 高吞吐二进制流（百毫秒落数十万方块）'],
     ['ouranix_capture_camera','渲染视口','GPU 离线拍照与拍片：vanilla 验色 / cinematic 光影 / multiscale 四尺度板 / render_block_states 模组验块 / ascii_views / 4K 海报 / 异步 60fps MP4'],
     ['ouranix_focus_viewport','渲染视口','实时联动聚焦 Ouranix Studio 浏览器 3D 视口镜头至指定坐标'],
+    ['ouranix_design_choice','协作撤销','在 Studio 与聊天端预览和比较设计分支，并采用或取消本轮决策'],
     ['ouranix_claim_region','协作撤销','多 Agent 并行分区施工时申请独占区域锁防冲突'],
     ['ouranix_release_region','协作撤销','完工后释放当前 Agent 持有的区域锁'],
     ['ouranix_list_regions','协作撤销','查看当前世界所有活跃的区域占用锁清单'],
@@ -637,7 +641,7 @@
   function initToolsIndex() {
 
     element('toolCatPills').innerHTML = TOOL_CATEGORIES.map(c => {
-      const cnt = c === '全部' ? TOOLS_50.length : TOOLS_50.filter(t => t[1] === c).length;
+      const cnt = c === '全部' ? MCP_TOOLS.length : MCP_TOOLS.filter(t => t[1] === c).length;
       return `<button class="ore-btn ore-btn-sm ${c === '全部' ? 'ore-btn-active-tab' : 'ore-btn-dark'}" data-click="setToolCat" data-click-args="[&quot;${c}&quot;,&quot;$this&quot;]">${c} (${cnt})</button>`;
     }).join('');
     renderToolsTable();
@@ -650,12 +654,12 @@
   }
   function renderToolsTable() {
     const q = (element('toolSearchInp', HTMLInputElement).value || '').trim().toLowerCase();
-    const list = TOOLS_50.filter(([name, cat, desc]) => {
+    const list = MCP_TOOLS.filter(([name, cat, desc]) => {
       if (currentToolCat !== '全部' && cat !== currentToolCat) return false;
       if (!q) return true;
       return name.toLowerCase().includes(q) || cat.toLowerCase().includes(q) || desc.toLowerCase().includes(q);
     });
-    element('toolCountBadge').innerText = `显示 ${list.length} / ${TOOLS_50.length}`;
+    element('toolCountBadge').innerText = `显示 ${list.length} / ${MCP_TOOLS.length}`;
     element('toolsTableBody').innerHTML = list.length
       ? list.map(([name, cat, desc]) => `<tr><td class="ore-mono" style="color:#8CF570;font-weight:700;">${name}</td><td><span class="ore-tag">${cat}</span></td><td>${desc}</td></tr>`).join('')
       : '<tr><td colspan="3" style="text-align:center;color:var(--ore-ink-muted);padding:18px;">没有匹配的工具。</td></tr>';

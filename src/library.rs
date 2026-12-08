@@ -2241,7 +2241,10 @@ impl AssetLibrary {
             if f.is_dir() {
                 continue;
             }
-            let name = f.name().replace('\\', "/");
+            let Ok(name) = crate::io_guard::zip_entry_name(&f) else {
+                continue;
+            };
+            let name = name.replace('\\', "/");
             if name.contains("..") {
                 continue;
             }

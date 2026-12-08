@@ -528,8 +528,10 @@ pub fn parse_resource_pack_zip(
     // Detect optional single top-level wrapper folder (e.g. "Faithful_32x/pack.mcmeta")
     let mut names: Vec<String> = Vec::with_capacity(zf.len());
     for i in 0..zf.len() {
-        if let Ok(f) = zf.by_index(i) {
-            names.push(f.name().replace('\\', "/"));
+        if let Ok(f) = zf.by_index(i)
+            && let Ok(name) = crate::io_guard::zip_entry_name(&f)
+        {
+            names.push(name.replace('\\', "/"));
         }
     }
     let prefix = {
@@ -564,7 +566,10 @@ pub fn parse_resource_pack_zip(
         if f.is_dir() {
             continue;
         }
-        let full = f.name().replace('\\', "/");
+        let Ok(name) = crate::io_guard::zip_entry_name(&f) else {
+            continue;
+        };
+        let full = name.replace('\\', "/");
         if full.starts_with("__MACOSX/") {
             continue;
         }
@@ -1655,7 +1660,10 @@ pub fn paint_ai_resource_pack_zip(
                 if f.is_dir() {
                     continue;
                 }
-                let name = f.name().replace('\\', "/");
+                let Ok(name) = crate::io_guard::zip_entry_name(&f) else {
+                    continue;
+                };
+                let name = name.replace('\\', "/");
                 if name.starts_with("__MACOSX/") || name.contains("..") {
                     continue;
                 }
@@ -2046,6 +2054,61 @@ mod tests {
         enc.write_image(img.as_raw(), w, h, ColorType::Rgba8.into())
             .unwrap();
         buf
+    }
+
+    fn cp437_zip(entries: &[(&[u8], &[u8])]) -> Vec<u8> {
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        // ZipWriter accepts UTF-8 names. Reserve equal-length ASCII names (EFS clear),
+        // then fill only the name fields in the local and central headers with CP437 bytes.
+        for (i, &(name, data)) in entries.iter().enumerate() {
+            let placeholder = format!("{i:0width$}", width = name.len());
+            writer
+                .start_file(placeholder, SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(data).unwrap();
+        }
+        let mut bytes = writer.finish().unwrap().into_inner();
+        let archive = ZipArchive::new(Cursor::new(&bytes)).unwrap();
+        let offsets: Vec<_> = (0..archive.len())
+            .map(|i| {
+                let entry = archive.by_index_data(i).unwrap();
+                (
+                    entry.header_start() as usize + 30,
+                    entry.central_header_start() as usize + 46,
+                )
+            })
+            .collect();
+        for ((local, central), &(name, _)) in offsets.into_iter().zip(entries) {
+            for start in [local, central] {
+                bytes[start..start + name.len()].copy_from_slice(name);
+            }
+        }
+        bytes
+    }
+
+    #[test]
+    fn cp437_wrapper_is_consistent_across_entries() {
+        let pixel = [120, 80, 40, 255];
+        let png = make_solid_png(16, 16, pixel);
+        let bytes = cp437_zip(&[
+            (b"\xc3\xa9/assets/minecraft/textures/block/stone.png", &png),
+            (b"\xc3\xa9/\x82.txt", b"readme"),
+        ]);
+        let tiles = HashMap::from([("stone".to_owned(), (0, 0, 0, [0; 3]))]);
+        let overlay = parse_resource_pack_zip(&bytes, "legacy.zip", &tiles, 1, 16).unwrap();
+        assert_eq!(&overlay.tile_overrides[&0][..4], &pixel);
+    }
+
+    #[test]
+    fn cp437_names_remain_distinct_after_incremental_paint() {
+        let bytes = cp437_zip(&[(b"\xc3\xa9.txt", b"first"), (b"\x82.txt", b"second")]);
+        let args = json!({"block": "stone", "color": "#abcdef"});
+        let (painted, _) = paint_ai_resource_pack_zip(&args, Some(&bytes), "1.21.11").unwrap();
+        let mut archive = ZipArchive::new(Cursor::new(painted)).unwrap();
+        for (name, expected) in [("\u{251c}\u{2310}.txt", "first"), ("\u{e9}.txt", "second")] {
+            let entry = archive.by_name(name).unwrap();
+            assert_eq!(std::io::read_to_string(entry).unwrap(), expected);
+        }
     }
 
     #[test]

@@ -83,20 +83,23 @@ pub(super) async fn mcp_get_handler(
             "transports": {
                 "streamable_http": format!("http://127.0.0.1:{}/mcp", st.port),
                 "streamable_http_progressive": format!("http://127.0.0.1:{}/mcp?profile=progressive", st.port),
+                "streamable_http_full": format!("http://127.0.0.1:{}/mcp?profile=full", st.port),
                 "streamable_http_weak": format!("http://127.0.0.1:{}/mcp?profile=weak", st.port),
                 "legacy_sse": format!("http://127.0.0.1:{}/sse", st.port),
                 "legacy_sse_progressive": format!("http://127.0.0.1:{}/sse?profile=progressive", st.port),
+                "legacy_sse_full": format!("http://127.0.0.1:{}/sse?profile=full", st.port),
                 "legacy_sse_weak": format!("http://127.0.0.1:{}/sse?profile=weak", st.port),
                 "stdio": format!("ouranix mcp-stdio --port {}", st.port),
                 "stdio_progressive": format!("ouranix mcp-stdio --port {} --profile progressive", st.port),
+                "stdio_full": format!("ouranix mcp-stdio --port {} --profile full", st.port),
                 "stdio_weak": format!("ouranix mcp-stdio --port {} --profile weak", st.port)
             },
             "protocolVersions": ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"],
             "defaultProfile": crate::weak_mode::default_profile().as_str(),
             "allowRemote": st.allow_remote,
             "authRequired": st.auth_token.as_ref().map(|t| !t.is_empty()).unwrap_or(false),
-            "toolsCount": 49,
-            "progressiveToolsCount": 13,
+            "toolsCount": 50,
+            "progressiveToolsCount": 14,
             "weakToolsCount": 14
         })),
     )
@@ -149,10 +152,18 @@ pub(super) async fn mcp_http_handler(
         && !accept.contains("application/json")
         && !accept.contains("*/*");
 
-    let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
-        .unwrap_or_else(crate::weak_mode::default_profile);
     let domain_filter =
         crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
+    let eff_profile =
+        crate::weak_mode::McpProfile::parse(q.profile.as_deref()).unwrap_or_else(|| {
+            if !domain_filter.include_domains.is_empty()
+                || !domain_filter.exclude_domains.is_empty()
+            {
+                crate::weak_mode::McpProfile::Full
+            } else {
+                crate::weak_mode::default_profile()
+            }
+        });
     match crate::mcp::handle_mcp_payload_with_options(
         st,
         req,
@@ -263,10 +274,18 @@ pub(super) async fn mcp_messages_handler(
 ) -> Response {
     let h = cors_headers_for(&st, &headers);
     let sid = q.session_id.clone();
-    let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
-        .unwrap_or_else(crate::weak_mode::default_profile);
     let domain_filter =
         crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
+    let eff_profile =
+        crate::weak_mode::McpProfile::parse(q.profile.as_deref()).unwrap_or_else(|| {
+            if !domain_filter.include_domains.is_empty()
+                || !domain_filter.exclude_domains.is_empty()
+            {
+                crate::weak_mode::McpProfile::Full
+            } else {
+                crate::weak_mode::default_profile()
+            }
+        });
     let resp_opt = crate::mcp::handle_mcp_payload_with_options(
         st.clone(),
         req,
@@ -1206,6 +1225,50 @@ pub(super) fn extract_audit_markers(mode: &str, report: &Value) -> Vec<Value> {
                 }
             }
         }
+        "audit_craft" => {
+            if let Some(arr) = report.get("defects").and_then(|v| v.as_array()) {
+                let b = report.get("bounds").and_then(|v| v.as_array());
+                let center_pos = if let Some(b) = b
+                    && b.len() == 6
+                {
+                    [
+                        ((b[0].as_i64().unwrap_or(0) + b[3].as_i64().unwrap_or(0)) / 2) as i32,
+                        ((b[1].as_i64().unwrap_or(64) + b[4].as_i64().unwrap_or(72)) / 2) as i32,
+                        ((b[2].as_i64().unwrap_or(0) + b[5].as_i64().unwrap_or(0)) / 2) as i32,
+                    ]
+                } else {
+                    [0, 68, 0]
+                };
+                for d in arr.iter().take(40) {
+                    let code = d.get("code").and_then(|v| v.as_str()).unwrap_or("DEFECT");
+                    let msg = d.get("message").and_then(|v| v.as_str()).unwrap_or(code);
+                    let blocking = d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let fixable = d
+                        .get("auto_fixable")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    let pos = d
+                        .get("samples")
+                        .and_then(|v| v.as_array())
+                        .and_then(|a| a.first())
+                        .and_then(parse_xyz_val)
+                        .or_else(|| d.get("sample_pos").and_then(parse_xyz_val))
+                        .unwrap_or(center_pos);
+                    let id = markers.len() + 1;
+                    markers.push(json!({
+                        "id": id,
+                        "kind": code,
+                        "code": code,
+                        "severity": if blocking { "error" } else { "warn" },
+                        "auto_fixable": fixable,
+                        "pos": pos,
+                        "size": [2, 2, 2],
+                        "label": format!("{}: {}", code, msg.chars().take(48).collect::<String>()),
+                        "fix_hint": msg
+                    }));
+                }
+            }
+        }
         _ => {
             // Unified `text_audit`
             if let Some(enc) = report.get("enclosure_audit") {
@@ -1312,6 +1375,7 @@ pub(super) async fn api_audit_run(
     let wf = st.workflows.get_or_create(req.world_id.as_deref(), None);
     let mode_raw = req.mode.unwrap_or_else(|| "text_audit".to_string());
     let mode = match mode_raw.as_str() {
+        "craft" | "audit_craft" => "audit_craft",
         "enclosure" | "audit_enclosure" => "audit_enclosure",
         "floating" | "audit_floating" => "audit_floating",
         "interior" | "audit_interior" => "audit_interior",
@@ -1385,6 +1449,60 @@ pub(super) async fn api_audit_run(
     }
 }
 
+#[derive(Deserialize, Default)]
+pub(super) struct AuditFixHttpReq {
+    world_id: Option<String>,
+    defect_code: Option<String>,
+    defect_id: Option<String>,
+    bounds: Option<[i32; 6]>,
+    #[serde(default)]
+    dry_run: bool,
+    max_debris_size: Option<usize>,
+    support_overhangs: Option<bool>,
+}
+
+pub(super) async fn api_audit_fix(
+    State(st): State<Arc<AppState>>,
+    Json(req): Json<AuditFixHttpReq>,
+) -> Json<Value> {
+    let wf = st.workflows.get_or_create(req.world_id.as_deref(), None);
+    let fix_req = crate::craft_eval::CraftFixReq {
+        defect_code: req.defect_code,
+        defect_id: req.defect_id,
+        bounds: req.bounds,
+        dry_run: req.dry_run,
+        max_debris_size: req.max_debris_size.unwrap_or(12),
+        support_overhangs: req.support_overhangs.unwrap_or(true),
+    };
+    let wf_bg = wf.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let mut w = wf_bg.world.write();
+        crate::craft_eval::run_craft_fix(&mut w, &fix_req)
+    })
+    .await;
+
+    match res {
+        Ok(Ok((dirty, report))) => {
+            if !dirty.is_empty() {
+                super::broadcast_workflow_dirty(
+                    &st,
+                    &wf,
+                    dirty,
+                    &format!(
+                        "一键修复 {} 项缺陷（{} -> {}）",
+                        report.fixed_count, report.before.craft_grade, report.after.craft_grade
+                    ),
+                );
+            }
+            let mut out = serde_json::to_value(&report).unwrap_or_else(|_| json!({ "ok": true }));
+            out["world_id"] = json!(wf.id);
+            Json(out)
+        }
+        Ok(Err(e)) => Json(json!({ "ok": false, "error": e })),
+        Err(e) => Json(json!({ "ok": false, "error": format!("Fix worker failed: {}", e) })),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::server::{build_router, make_test_app_state, send_test_http};
@@ -1404,7 +1522,8 @@ mod tests {
         });
 
         let list_req = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}"#;
-        let full_resp = send_test_http(
+        // Default `/mcp` now serves `progressive` (14 tools: 13 core + discover_tools)
+        let prog_resp = send_test_http(
             addr,
             &format!(
                 "POST /mcp HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -1415,13 +1534,33 @@ mod tests {
         )
         .await;
         assert!(
-            full_resp.starts_with("HTTP/1.1 200"),
+            prog_resp.starts_with("HTTP/1.1 200"),
             "POST /mcp failed: {}",
+            prog_resp
+        );
+        let prog_body = prog_resp.split("\r\n\r\n").nth(1).unwrap_or("");
+        let prog_j: serde_json::Value = serde_json::from_str(prog_body).unwrap();
+        assert_eq!(prog_j["result"]["tools"].as_array().unwrap().len(), 14);
+
+        // Explicit `?profile=full` serves all 50 flagship tools
+        let full_resp = send_test_http(
+            addr,
+            &format!(
+                "POST /mcp?profile=full HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                addr,
+                list_req.len(),
+                list_req
+            ),
+        )
+        .await;
+        assert!(
+            full_resp.starts_with("HTTP/1.1 200"),
+            "POST /mcp?profile=full failed: {}",
             full_resp
         );
         let full_body = full_resp.split("\r\n\r\n").nth(1).unwrap_or("");
         let full_j: serde_json::Value = serde_json::from_str(full_body).unwrap();
-        assert_eq!(full_j["result"]["tools"].as_array().unwrap().len(), 49);
+        assert_eq!(full_j["result"]["tools"].as_array().unwrap().len(), 50);
 
         let weak_resp = send_test_http(
             addr,

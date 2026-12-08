@@ -43,6 +43,7 @@ pub(super) fn handles(tool: &str) -> bool {
             | "ouranix_query_surface"
             | "ouranix_undo"
             | "ouranix_redo"
+            | "ouranix_fix"
     )
 }
 
@@ -1516,6 +1517,35 @@ pub(super) async fn dispatch(
                     json!({ "ok": false, "message": "Nothing to redo" }),
                 )),
             }
+        }
+        "ouranix_fix" => {
+            let wf = state.workflows.get_or_create(arg_world, None);
+            let req: crate::craft_eval::CraftFixReq =
+                serde_json::from_value(args.clone()).unwrap_or_default();
+            let wf_b = wf.clone();
+            let args_b = args.clone();
+            let (dirty, report) = run_blocking(move || {
+                let mut w = wf_b.world.write();
+                if !req.dry_run {
+                    check_agent_region_for_args(&w, &args_b)?;
+                }
+                crate::craft_eval::run_craft_fix(&mut w, &req)
+            })
+            .await?;
+            if !dirty.is_empty() {
+                broadcast_workflow_dirty(
+                    &state,
+                    &wf,
+                    dirty,
+                    &format!(
+                        "智能修复 {} 项缺陷（{} -> {}）",
+                        report.fixed_count, report.before.craft_grade, report.after.craft_grade
+                    ),
+                );
+            }
+            let mut out = serde_json::to_value(&report).unwrap_or_else(|_| json!({ "ok": true }));
+            out["world_id"] = json!(wf.id);
+            Ok(text_ok(out))
         }
         _ => Err(super::protocol::suggest_similar_tools(tool)),
     }

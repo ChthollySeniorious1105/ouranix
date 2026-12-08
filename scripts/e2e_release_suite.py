@@ -249,9 +249,14 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
         assert b"OCH2" in js_b and b"OLOD" in js_b
         assert b"doUndo" not in html_b and b"fitWorld" not in html_b
 
-        # 2. MCP helper
-        def mcp(method: str, params: dict, world: str | None = None) -> dict:
-            qs = f"?world={world}" if world else ""
+        # 2. MCP helper (explicit profile=full for full-catalog verification, plus default progressive check)
+        def mcp(method: str, params: dict, world: str | None = None, profile: str | None = "full") -> dict:
+            q_parts = []
+            if profile:
+                q_parts.append(f"profile={profile}")
+            if world:
+                q_parts.append(f"world={world}")
+            qs = ("?" + "&".join(q_parts)) if q_parts else ""
             req = urllib.request.Request(
                 f"http://127.0.0.1:{port}/mcp{qs}",
                 data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8"),
@@ -262,10 +267,13 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
 
         print("  [STANDALONE] PASS! Portable release bundle ready out-of-the-box!")
 
-        init = mcp("initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "9"}})
+        init = mcp("initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "9"}}, profile=None)
         assert init["result"]["serverInfo"]["version"] == expected_ver, f"Expected version {expected_ver}, got {init['result']['serverInfo']}"
-        tools = mcp("tools/list", {})["result"]["tools"]
-        assert len(tools) == 49, f"Expected 49 MCP tools in v{expected_ver}, got {len(tools)}"
+        assert init["result"]["serverInfo"]["profile"] == "progressive", f"Expected default progressive profile, got {init['result']['serverInfo']}"
+        prog_tools = mcp("tools/list", {}, profile=None)["result"]["tools"]
+        assert len(prog_tools) == 14, f"Expected 14 default progressive tools, got {len(prog_tools)}"
+        tools = mcp("tools/list", {}, profile="full")["result"]["tools"]
+        assert len(tools) >= 50, f"Expected >=50 full MCP tools in v{expected_ver}, got {len(tools)}"
         tool_names = {t["name"] for t in tools}
         assert "ouranix_voxelize_mesh" not in tool_names, f"3D mesh voxelizer tool should be removed in v{expected_ver}!"
         for req_t in ("ouranix_set_mc_version", "ouranix_import_mod", "ouranix_list_mods", "ouranix_list_mod_blocks",
@@ -275,7 +283,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
         tools_blob = json.dumps(tools)
         for banned in ("rhythm_viaduct", "resonance_plaza", "belvedere_shrine", "mirror_lake_amphitheater", "gothic_portal_facade", "winged_finial"):
             assert banned not in tools_blob, f"Hardcoded template '{banned}' leaked into MCP tools/list!"
-        print("  [DE-TEMPLATE] PASS! 49 clean MCP tools with zero hardcoded architectural stamp biases")
+        print("  [DE-TEMPLATE] PASS! 50 clean MCP tools with zero hardcoded architectural stamp biases")
 
         # Check /api/gpu hardware offload status!
         gpu_before = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/gpu", timeout=5).read().decode("utf-8"))

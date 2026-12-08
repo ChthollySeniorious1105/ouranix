@@ -213,6 +213,51 @@ impl WorkflowEntry {
 
 pub type LoadedWorkflow = (Arc<WorkflowEntry>, HashSet<(i32, i32)>);
 
+/// Lightweight cross-session version snapshot metadata stored under `projects/.snapshots/<world_id>/index.json`.
+/// Return tuple for workflow loads & crash-recovery restores.
+pub type LoadedWorkflowResult = (Arc<WorkflowEntry>, HashSet<(i32, i32)>);
+/// Return tuple for cross-session snapshot restores.
+pub type RestoredSnapshotResult = (Arc<WorkflowEntry>, WorldSnapshotMeta, HashSet<(i32, i32)>);
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorldSnapshotMeta {
+    pub id: String,
+    pub world_id: String,
+    pub label: String,
+    /// `"auto"` | `"manual"` | `"pre_restore"`
+    pub kind: String,
+    pub created_at: u64,
+    pub non_air_blocks: usize,
+    pub parts_count: usize,
+    pub bytes: usize,
+}
+
+/// Crash-recovery candidate detected at startup when previous `.session_state.json` had `clean_shutdown == false`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CrashRecoveryInfo {
+    pub world_id: String,
+    pub title: String,
+    pub updated_at: u64,
+    pub non_air_blocks: usize,
+    /// `"autosave"` | `"snapshot"`
+    pub source: String,
+    #[serde(default)]
+    pub snapshot_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SessionMarker {
+    clean_shutdown: bool,
+    started_at: u64,
+    updated_at: u64,
+    pid: u32,
+    #[serde(default)]
+    last_world_id: Option<String>,
+}
+
+const MAX_SNAPSHOTS_PER_WORLD: usize = 24;
+static SNAPSHOT_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 pub struct WorkflowManager {
     pub entries: RwLock<BTreeMap<String, Arc<WorkflowEntry>>>,
     pub active_id: RwLock<String>,
@@ -225,6 +270,8 @@ pub struct WorkflowManager {
     /// Per-world Undo history depth limit applied to all resident/newly-created worlds.
     pub max_undo_depth: RwLock<usize>,
     access_clock: std::sync::atomic::AtomicU64,
+    /// Pending ungraceful-exit recovery banner candidate detected at startup.
+    pub pending_recovery: RwLock<Option<CrashRecoveryInfo>>,
 }
 
 impl WorkflowManager {
@@ -301,6 +348,73 @@ impl WorkflowManager {
             .next()
             .cloned()
             .unwrap_or_else(|| "default".to_string());
+
+        // Detect ungraceful prior shutdown via `.session_state.json` and identify the best recovery candidate.
+        let session_path = projects_dir.join(".session_state.json");
+        let mut detected_recovery: Option<CrashRecoveryInfo> = None;
+        if let Ok(raw) = fs::read_to_string(&session_path)
+            && let Ok(prev) = serde_json::from_str::<SessionMarker>(&raw)
+            && !prev.clean_shutdown
+        {
+            // Prefer freshest `.autosave.json` with blocks, or latest snapshot from `prev.last_world_id`
+            let mut best_auto: Option<SavedProjectMeta> = None;
+            if let Ok(rd) = fs::read_dir(&projects_dir) {
+                for p in rd.flatten().map(|e| e.path()) {
+                    let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                    if fname.ends_with(".autosave.json")
+                        && let Ok(txt) = fs::read_to_string(&p)
+                        && let Ok(meta) = serde_json::from_str::<SavedProjectMeta>(&txt)
+                        && meta.non_air_blocks > 0
+                        && best_auto
+                            .as_ref()
+                            .is_none_or(|cur| meta.saved_at > cur.saved_at)
+                    {
+                        best_auto = Some(meta);
+                    }
+                }
+            }
+            if let Some(meta) = best_auto {
+                detected_recovery = Some(CrashRecoveryInfo {
+                    world_id: meta.id,
+                    title: meta.title,
+                    updated_at: meta.saved_at,
+                    non_air_blocks: meta.non_air_blocks,
+                    source: "autosave".to_string(),
+                    snapshot_id: None,
+                });
+            } else if let Some(ref prev_wid) = prev.last_world_id {
+                let clean = sanitize_world_id(prev_wid);
+                let snaps = Self::read_snapshot_index_for(&projects_dir, &clean);
+                if let Some(latest) = snaps.first()
+                    && latest.non_air_blocks > 0
+                {
+                    let title = map
+                        .get(&clean)
+                        .map(|e| e.title.read().clone())
+                        .unwrap_or_else(|| clean.clone());
+                    detected_recovery = Some(CrashRecoveryInfo {
+                        world_id: clean,
+                        title,
+                        updated_at: latest.created_at,
+                        non_air_blocks: latest.non_air_blocks,
+                        source: "snapshot".to_string(),
+                        snapshot_id: Some(latest.id.clone()),
+                    });
+                }
+            }
+        }
+        let now = now_unix();
+        let marker = SessionMarker {
+            clean_shutdown: false,
+            started_at: now,
+            updated_at: now,
+            pid: std::process::id(),
+            last_world_id: Some(first_id.clone()),
+        };
+        if let Ok(js) = serde_json::to_string_pretty(&marker) {
+            let _ = write_file_atomic(&session_path, js.as_bytes(), false);
+        }
+
         Self {
             entries: RwLock::new(map),
             active_id: RwLock::new(first_id),
@@ -311,6 +425,7 @@ impl WorkflowManager {
             max_resident_worlds: RwLock::new(8),
             max_undo_depth: RwLock::new(32),
             access_clock: std::sync::atomic::AtomicU64::new(2),
+            pending_recovery: RwLock::new(detected_recovery),
         }
     }
 
@@ -555,6 +670,10 @@ impl WorkflowManager {
             let _ = wf.tx_ws.send(WsEvent::DirtyChunks { chunks, info_json });
         }
         (grid_cols, version)
+    }
+
+    pub fn broadcast_text_all(&self, msg: &str) {
+        let _ = self.tx_global.send(msg.to_string());
     }
 
     pub fn notify_list_changed(&self) {
@@ -845,8 +964,191 @@ impl WorkflowManager {
         *wf.updated_at.write() = meta.saved_at;
         *wf.status.write() = "saved".to_string();
         *wf.last_activity.write() = "已原子保存项目快照 (含 .bak 备份)".to_string();
+        let _ = self.record_snapshot_bytes(
+            &wf.id,
+            &bytes,
+            meta.non_air_blocks,
+            wf.world.read().parts.len(),
+            "手动保存",
+            "manual",
+        );
+        self.touch_session_marker(&wf.id, false);
         self.notify_list_changed();
         Ok(meta)
+    }
+
+    fn snapshots_dir_for(projects_dir: &Path, clean_id: &str) -> PathBuf {
+        projects_dir.join(".snapshots").join(clean_id)
+    }
+
+    fn read_snapshot_index_for(projects_dir: &Path, clean_id: &str) -> Vec<WorldSnapshotMeta> {
+        let idx_path = Self::snapshots_dir_for(projects_dir, clean_id).join("index.json");
+        fs::read_to_string(idx_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Vec<WorldSnapshotMeta>>(&s).ok())
+            .unwrap_or_default()
+    }
+
+    fn touch_session_marker(&self, wid: &str, clean_shutdown: bool) {
+        let now = now_unix();
+        let marker = SessionMarker {
+            clean_shutdown,
+            started_at: now,
+            updated_at: now,
+            pid: std::process::id(),
+            last_world_id: Some(sanitize_world_id(wid)),
+        };
+        if let Ok(js) = serde_json::to_string_pretty(&marker) {
+            let _ = write_file_atomic(
+                &self.projects_dir.join(".session_state.json"),
+                js.as_bytes(),
+                false,
+            );
+        }
+    }
+
+    /// Mark session cleanly closed so next boot will not raise a false crash-recovery prompt.
+    pub fn mark_clean_shutdown(&self) {
+        let active = self.active_id.read().clone();
+        self.touch_session_marker(&active, true);
+    }
+
+    pub fn get_crash_recovery(&self) -> Option<CrashRecoveryInfo> {
+        self.pending_recovery.read().clone()
+    }
+
+    pub fn dismiss_crash_recovery(&self) {
+        *self.pending_recovery.write() = None;
+    }
+
+    pub fn apply_crash_recovery(&self) -> Result<LoadedWorkflowResult, String> {
+        let Some(info) = self.pending_recovery.write().take() else {
+            return Err("No pending crash recovery session found".to_string());
+        };
+        if info.source == "snapshot"
+            && let Some(ref sid) = info.snapshot_id
+        {
+            let (wf, _, dirty) = self.restore_snapshot(Some(&info.world_id), sid)?;
+            let _ = self.set_active(&wf.id);
+            return Ok((wf, dirty));
+        }
+        let (wf, dirty) = self.load_workflow(&info.world_id)?;
+        let _ = self.set_active(&wf.id);
+        Ok((wf, dirty))
+    }
+
+    fn record_snapshot_bytes(
+        &self,
+        clean_id: &str,
+        bytes: &[u8],
+        non_air_blocks: usize,
+        parts_count: usize,
+        label: &str,
+        kind: &str,
+    ) -> Result<WorldSnapshotMeta, String> {
+        let dir = Self::snapshots_dir_for(&self.projects_dir, clean_id);
+        fs::create_dir_all(&dir).map_err(|e| format!("Failed to create snapshots dir: {e}"))?;
+        let ts = now_unix();
+        let seq = SNAPSHOT_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let snap_id = format!("snap_{ts}_{seq}");
+        let snap_path = dir.join(format!("{snap_id}.ouranix"));
+        write_file_atomic(&snap_path, bytes, false)
+            .map_err(|e| format!("Failed to write snapshot {snap_id}: {e}"))?;
+
+        let meta = WorldSnapshotMeta {
+            id: snap_id,
+            world_id: clean_id.to_string(),
+            label: if label.trim().is_empty() {
+                "手动快照".to_string()
+            } else {
+                label.trim().to_string()
+            },
+            kind: kind.to_string(),
+            created_at: ts,
+            non_air_blocks,
+            parts_count,
+            bytes: bytes.len(),
+        };
+        let mut idx = Self::read_snapshot_index_for(&self.projects_dir, clean_id);
+        idx.insert(0, meta.clone());
+        while idx.len() > MAX_SNAPSHOTS_PER_WORLD {
+            // Prefer pruning oldest auto snapshots before manual milestones
+            let drop_pos = idx
+                .iter()
+                .rposition(|s| s.kind == "auto")
+                .unwrap_or(idx.len() - 1);
+            let dropped = idx.remove(drop_pos);
+            let _ = fs::remove_file(dir.join(format!("{}.ouranix", dropped.id)));
+        }
+        let idx_str = serde_json::to_string_pretty(&idx).unwrap_or_default();
+        let _ = write_file_atomic(&dir.join("index.json"), idx_str.as_bytes(), false);
+        Ok(meta)
+    }
+
+    /// Create an explicit persistent version snapshot for `wid` (survives restarts).
+    pub fn create_snapshot(
+        &self,
+        id_opt: Option<&str>,
+        label: &str,
+        kind: &str,
+    ) -> Result<WorldSnapshotMeta, String> {
+        let wf = self.get_or_create(id_opt, None);
+        let (bytes, non_air, parts_cnt) = {
+            let reg = self.mods.read();
+            let w = wf.world.read();
+            let info = w.info();
+            let bytes = encode_world_ovz_with_mods(&w, Some(&reg))?;
+            (bytes, info.non_air_blocks, info.parts_count)
+        };
+        let meta = self.record_snapshot_bytes(&wf.id, &bytes, non_air, parts_cnt, label, kind)?;
+        self.touch_session_marker(&wf.id, false);
+        Ok(meta)
+    }
+
+    pub fn list_snapshots(&self, id_opt: Option<&str>) -> Vec<WorldSnapshotMeta> {
+        let wf = self.get_or_create(id_opt, None);
+        Self::read_snapshot_index_for(&self.projects_dir, &wf.id)
+    }
+
+    /// Restore a saved cross-session version snapshot into `wid` (recording a safety pre-restore snapshot first).
+    pub fn restore_snapshot(
+        &self,
+        id_opt: Option<&str>,
+        snap_id: &str,
+    ) -> Result<RestoredSnapshotResult, String> {
+        let wf = self.get_or_create(id_opt, None);
+        let clean_snap = snap_id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .collect::<String>();
+        let idx = Self::read_snapshot_index_for(&self.projects_dir, &wf.id);
+        let target_meta = idx
+            .into_iter()
+            .find(|s| s.id == clean_snap)
+            .ok_or_else(|| format!("Snapshot `{snap_id}` not found for world `{}`", wf.id))?;
+        let snap_path = Self::snapshots_dir_for(&self.projects_dir, &wf.id)
+            .join(format!("{clean_snap}.ouranix"));
+        let bytes = fs::read(&snap_path)
+            .map_err(|e| format!("Failed to read snapshot `{clean_snap}`: {e}"))?;
+
+        // Take an automatic safety snapshot of current state before overwriting
+        if wf.world.read().info().non_air_blocks > 0 {
+            let _ = self.create_snapshot(Some(&wf.id), "恢复前自动保护点", "pre_restore");
+        }
+
+        let dirty: HashSet<(i32, i32)> = {
+            let mut w = wf.world.write();
+            let mut prev_chunks: HashSet<(i32, i32)> = w.chunks.keys().copied().collect();
+            decode_world_ovz(&mut w, &bytes)?;
+            prev_chunks.extend(w.chunks.keys().copied());
+            prev_chunks
+        };
+        self.rehydrate_and_sync_world_heads(&wf);
+        *wf.loaded.write() = true;
+        *wf.updated_at.write() = now_unix();
+        *wf.last_activity.write() = format!("已恢复版本快照：{}", target_meta.label);
+        self.notify_list_changed();
+        Ok((wf, target_meta, dirty))
     }
 
     /// Background idle crash-recovery autosave pass:
@@ -902,6 +1204,24 @@ impl WorkflowManager {
                 {
                     *wf.last_autosave_rev.write() = rev;
                     saved_count += 1;
+                    // Also keep a throttled persistent version snapshot (max 1 auto snapshot per 60s)
+                    let existing_snaps = Self::read_snapshot_index_for(&self.projects_dir, &wf.id);
+                    let latest_auto_ts = existing_snaps
+                        .iter()
+                        .find(|s| s.kind == "auto")
+                        .map(|s| s.created_at)
+                        .unwrap_or(0);
+                    if now.saturating_sub(latest_auto_ts) >= 60 {
+                        let _ = self.record_snapshot_bytes(
+                            &wf.id,
+                            &bytes,
+                            meta.non_air_blocks,
+                            wf.world.read().parts.len(),
+                            "自动快照",
+                            "auto",
+                        );
+                    }
+                    self.touch_session_marker(&wf.id, false);
                 }
             }
         }
@@ -1759,6 +2079,78 @@ mod tests {
         );
         let w = wf_a_reloaded.world.read();
         assert_eq!(w.palette.vis(w.get_id(5, 70, 5)).base_name, "gold_block");
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_snapshots_and_crash_recovery_roundtrip() {
+        let tmp =
+            std::env::temp_dir().join(format!("ouranix_snap_recovery_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mods = Arc::new(RwLock::new(
+            crate::mods::ModRegistry::init_with_auto_mc_jar(
+                assets.clone(),
+                tmp.join("mods"),
+                false,
+            ),
+        ));
+
+        // Session 1: build v1, take manual snapshot, mutate to v2, run autosave, then simulate crash (no mark_clean_shutdown!)
+        {
+            let mgr = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+            assert!(mgr.get_crash_recovery().is_none());
+            let wf = mgr.get_or_create(Some("castle"), Some("Castle"));
+            {
+                let mut w = wf.world.write();
+                let stone = w.palette.get_or_insert("stone_bricks");
+                w.begin_tx("v1", false);
+                w.set_id(0, 64, 0, stone);
+                w.commit_tx();
+            }
+            let snap1 = mgr
+                .create_snapshot(Some("castle"), "城墙初版", "manual")
+                .unwrap();
+            assert_eq!(snap1.non_air_blocks, 1);
+            {
+                let mut w = wf.world.write();
+                let gold = w.palette.get_or_insert("gold_block");
+                w.begin_tx("v2", false);
+                w.set_id(1, 64, 0, gold);
+                w.commit_tx();
+            }
+            *wf.updated_at.write() = 1;
+            assert_eq!(mgr.run_idle_autosave_pass(0), 1);
+
+            // Restore snap1 -> reverts gold_block while creating a pre_restore safety snapshot!
+            let (_, restored, _) = mgr.restore_snapshot(Some("castle"), &snap1.id).unwrap();
+            assert_eq!(restored.label, "城墙初版");
+            assert_eq!(wf.world.read().get_id(1, 64, 0), 0);
+            assert!(mgr.list_snapshots(Some("castle")).len() >= 2);
+            // Drop mgr WITHOUT calling mark_clean_shutdown() to simulate process crash!
+        }
+
+        // Session 2: restarts and detects crash recovery candidate from previous session!
+        {
+            let mgr2 = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+            let rec = mgr2
+                .get_crash_recovery()
+                .expect("Should detect ungraceful shutdown recovery candidate");
+            assert_eq!(rec.world_id, "castle");
+            let (wf_rec, dirty) = mgr2.apply_crash_recovery().unwrap();
+            assert_eq!(wf_rec.id, "castle");
+            assert!(!dirty.is_empty());
+            assert!(mgr2.get_crash_recovery().is_none());
+            // Graceful shutdown clears flag so session 3 shows NO recovery prompt!
+            mgr2.mark_clean_shutdown();
+        }
+
+        // Session 3: clean restart -> zero crash recovery prompt!
+        {
+            let mgr3 = WorkflowManager::init(assets.clone(), tmp.join("projects"), mods.clone());
+            assert!(mgr3.get_crash_recovery().is_none());
+        }
 
         let _ = fs::remove_dir_all(&tmp);
     }

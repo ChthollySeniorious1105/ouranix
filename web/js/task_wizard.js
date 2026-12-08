@@ -2,8 +2,18 @@
  * Studio Lightweight Visual Task-Mode Wizard (4 High-Frequency Out-of-the-Box Templates).
  * Pure native ES module, zero build step, zero Node.js runtime, strict CSP, zero raw emojis.
  */
-export function initTaskWizard({ showToast, openStudioAction }) {
+export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId, onWizardGenerated }) {
   const STORAGE_KEY = 'ouranix_task_wizard_state_v1';
+  let localGenBusy = false;
+  let localGenCfg = {
+    style: 'canal_station',
+    size: 'medium',
+    floors: 2,
+    include_interior: true,
+    include_garden: true,
+    create_new_world: true,
+  };
+  let lastGenSummary = '';
 
   const TEMPLATES = [
     {
@@ -183,6 +193,150 @@ export function initTaskWizard({ showToast, openStudioAction }) {
       header.appendChild(titleWrap);
       header.appendChild(copyBtn);
       detailBox.appendChild(header);
+
+      // Local Parameterized Execution Card (works offline with ZERO AI Agent required!)
+      if (activeTpl.id === 'single_building' || activeTpl.id === 'building_complex') {
+        const genCard = document.createElement('div');
+        genCard.className = 'tw-local-gen';
+
+        const genHead = document.createElement('div');
+        genHead.className = 'tw-local-gen-head';
+        const genTitle = document.createElement('strong');
+        genTitle.textContent = '无需 AI Agent · 本地参数化一键生成';
+        const genSub = document.createElement('span');
+        genSub.textContent = '直接调用引擎原语并绑定命名部件 (part_id)，即刻可逛可体检';
+        genHead.appendChild(genTitle);
+        genHead.appendChild(genSub);
+        genCard.appendChild(genHead);
+
+        const row = document.createElement('div');
+        row.className = 'tw-local-gen-grid';
+
+        const mkSelect = (labelText, opts, value, onChange) => {
+          const lbl = document.createElement('label');
+          lbl.className = 'tw-gen-lbl';
+          const sp = document.createElement('span');
+          sp.textContent = labelText;
+          const sel = document.createElement('select');
+          for (const [val, txt] of opts) {
+            const o = document.createElement('option');
+            o.value = String(val);
+            o.textContent = txt;
+            if (String(val) === String(value)) o.selected = true;
+            sel.appendChild(o);
+          }
+          sel.addEventListener('change', () => onChange(sel.value));
+          lbl.appendChild(sp);
+          lbl.appendChild(sel);
+          return lbl;
+        };
+
+        row.appendChild(
+          mkSelect(
+            '建筑风格',
+            [
+              ['canal_station', '临水钟楼驿站（砖石+铜顶+运河桥）'],
+              ['chinese_pavilion', '东方园林雅阁（青瓦挑檐+红柱）'],
+              ['gothic_tower', '哥特尖顶塔楼（深板岩+螺旋梯）'],
+              ['timber_manor', '欧式半木庄园（悬挑二层+凹坡顶）'],
+            ],
+            localGenCfg.style,
+            (v) => { localGenCfg.style = v; },
+          ),
+        );
+        row.appendChild(
+          mkSelect(
+            '建筑规模',
+            [
+              ['small', '精致小尺幅 (13x11)'],
+              ['medium', '标准中尺幅 (17x13)'],
+              ['large', '宏大尺幅 (23x17)'],
+            ],
+            localGenCfg.size,
+            (v) => { localGenCfg.size = v; },
+          ),
+        );
+        row.appendChild(
+          mkSelect(
+            '主体层数',
+            [
+              ['1', '1 层'],
+              ['2', '2 层'],
+              ['3', '3 层'],
+            ],
+            localGenCfg.floors,
+            (v) => { localGenCfg.floors = Number(v) || 2; },
+          ),
+        );
+        genCard.appendChild(row);
+
+        const optRow = document.createElement('div');
+        optRow.className = 'tw-local-gen-opts';
+        const mkChk = (labelText, checked, onChange) => {
+          const lbl = document.createElement('label');
+          lbl.className = 'tw-gen-chk';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = !!checked;
+          cb.addEventListener('change', () => onChange(cb.checked));
+          const sp = document.createElement('span');
+          sp.textContent = labelText;
+          lbl.appendChild(cb);
+          lbl.appendChild(sp);
+          return lbl;
+        };
+        optRow.appendChild(mkChk('含可步行室内软装', localGenCfg.include_interior, (v) => { localGenCfg.include_interior = v; }));
+        optRow.appendChild(mkChk('含庭院/运河造景', localGenCfg.include_garden, (v) => { localGenCfg.include_garden = v; }));
+        optRow.appendChild(mkChk('新建独立工程', localGenCfg.create_new_world, (v) => { localGenCfg.create_new_world = v; }));
+
+        const runBtn = document.createElement('button');
+        runBtn.type = 'button';
+        runBtn.className = 'mini-btn primary';
+        runBtn.disabled = localGenBusy;
+        runBtn.textContent = localGenBusy ? '正在本地生成...' : '立即本地生成';
+        runBtn.addEventListener('click', async () => {
+          if (localGenBusy) return;
+          localGenBusy = true;
+          renderWizard();
+          try {
+            const payload = {
+              ...localGenCfg,
+              world_id: typeof getViewingWorldId === 'function' ? getViewingWorldId() : undefined,
+            };
+            const res = await fetch('/api/wizard/generate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok || !data?.ok) {
+              throw new Error(data?.error || `HTTP ${res.status}`);
+            }
+            const r = data.report || {};
+            lastGenSummary = `已生成 ${data.title || data.world_id}：${r.non_air_blocks || 0} 方块 · ${r.parts_count || 0} 个命名部件 · 体检 ${r.verdict || 'PASS'} (${r.craft_score || 0}/${r.craft_grade || 'A'})`;
+            showToast(lastGenSummary, 4200);
+            closeTaskWizardModal();
+            if (typeof onWizardGenerated === 'function') {
+              await onWizardGenerated(data.world_id);
+            }
+          } catch (err) {
+            showToast(`本地生成失败：${err?.message || err}`, 3600);
+          } finally {
+            localGenBusy = false;
+            renderWizard();
+          }
+        });
+        optRow.appendChild(runBtn);
+        genCard.appendChild(optRow);
+
+        if (lastGenSummary) {
+          const stat = document.createElement('div');
+          stat.className = 'tw-local-gen-stat';
+          stat.textContent = lastGenSummary;
+          genCard.appendChild(stat);
+        }
+        detailBox.appendChild(genCard);
+      }
 
       const list = document.createElement('div');
       list.className = 'tw-step-list';

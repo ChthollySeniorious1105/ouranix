@@ -298,6 +298,7 @@ impl McpDomainFilter {
             "ouranix_sculpt_curve" | "ouranix_eval_sculpt" => &["sculpt", "build"],
             "ouranix_template" => &["template"],
             "ouranix_inspect_region" => &["audit"],
+            "ouranix_fix" => &["audit", "build"],
             "ouranix_capture_camera" | "ouranix_focus_viewport" => &["camera"],
             "ouranix_export_schem"
             | "ouranix_export_litematic"
@@ -480,7 +481,7 @@ pub async fn handle_mcp_jsonrpc_with_options(
                 concat!(
                     "Ouranix v",
                     env!("CARGO_PKG_VERSION"),
-                    " (Windows/Linux/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 49 MCP tools (use `?profile=progressive` for 12 core + on-demand discovery; `?domains=world,build,camera,export` to prune schemas; `?profile=weak` for 14-tool guided mode; pass `compact: true` for minimal JSON receipts). ",
+                    " (Windows/Linux/macOS): Rust Minecraft Java voxel engine synced to Studio (http://127.0.0.1:7860), 50 MCP tools (default `?profile=progressive`: 13 core + discovery; `?profile=full` for all 50; `?domains=world,build,camera,export` to prune; `?profile=weak` for 14-tool guided mode; `compact: true` for minimal receipts). ",
                     "Targets MC 1.20.1/1.21.1/1.21.11/26.3 and exports `.litematic` (v6/v7), `.schem`, `.schematic`, `.mca` (incl. in-place `patch_world_dir`), `.glb`, and HTML blueprints. ",
                     "Offline renderer (`ouranix_capture_camera`): GPU wgpu + CPU fallback (`vanilla`/`standard`/`cinematic`), posters, orbit/timelapse MP4. ",
                     "Strictly opt-in only (never use unless explicitly requested): Display Entities (`ouranix_spawn_display_entities`), Custom Player Heads (`ouranix_set_block_entity`), and AI-painted Resource Packs (`ouranix_import_mod`)."
@@ -846,11 +847,12 @@ pub(super) fn suggest_similar_tools(raw_tool: &str) -> String {
         "redo" => Some("`ouranix_redo`"),
         "terrain" | "sculpt_terrain" => Some("`ouranix_sculpt_terrain`"),
         "resolve" | "resolve_world" | "auto_seal" => Some("`ouranix_resolve_world`"),
+        "fix" | "auto_fix" | "repair" | "fix_defects" => Some("`ouranix_fix`"),
         _ => None,
     };
     if let Some(h) = alias_hint {
         return format!(
-            "Unknown Ouranix tool '{}'. Did you mean {}? Call `tools/list` for all 49 tools.",
+            "Unknown Ouranix tool '{}'. Did you mean {}? Call `tools/list` for all 50 tools.",
             raw_tool, h
         );
     }
@@ -884,12 +886,12 @@ pub(super) fn suggest_similar_tools(raw_tool: &str) -> String {
         .collect();
     if top.is_empty() {
         format!(
-            "Unknown Ouranix tool '{}'. Call `tools/list` to inspect all 49 valid tool names.",
+            "Unknown Ouranix tool '{}'. Call `tools/list` to inspect all 50 valid tool names.",
             raw_tool
         )
     } else {
         format!(
-            "Unknown Ouranix tool '{}'. Did you mean: {}? Call `tools/list` for all 49 tools.",
+            "Unknown Ouranix tool '{}'. Did you mean: {}? Call `tools/list` for all 50 tools.",
             raw_tool,
             top.join(", ")
         )
@@ -1256,6 +1258,7 @@ const PROGRESSIVE_CORE_TOOLS: &[&str] = &[
     "ouranix_eval_sculpt",
     "ouranix_resolve_world",
     "ouranix_inspect_region",
+    "ouranix_fix",
     "ouranix_capture_camera",
     "ouranix_export_world",
     "ouranix_undo",
@@ -1414,7 +1417,7 @@ fn execute_discover_tools(args: &Value) -> Value {
             "total_tools": arr.len(),
             "core_tools_loaded": PROGRESSIVE_CORE_TOOLS,
             "domains": by_domain,
-            "hint": "Call ouranix_discover_tools(domain='mods') or query='roof' to expand full inputSchemas. All 49 tools are callable directly even before discovery. Pass compact=true on any tool call for compact receipts."
+            "hint": "Call ouranix_discover_tools(domain='mods') or query='roof' to expand full inputSchemas. All 50 tools are callable directly even before discovery. Pass compact=true on any tool call for compact receipts."
         });
         return json!({
             "content": [{
@@ -1914,12 +1917,13 @@ mod tests {
         .await
         .expect("progressive tools/list");
         let prog_tools = list_prog["result"]["tools"].as_array().unwrap();
-        assert_eq!(prog_tools.len(), 13);
+        assert_eq!(prog_tools.len(), 14);
         assert!(
             prog_tools
                 .iter()
                 .any(|t| t["name"] == "ouranix_discover_tools")
         );
+        assert!(prog_tools.iter().any(|t| t["name"] == "ouranix_fix"));
         let full_bytes = serde_json::to_string(&list_full).unwrap().len();
         let prog_bytes = serde_json::to_string(&list_prog).unwrap().len();
         assert!(

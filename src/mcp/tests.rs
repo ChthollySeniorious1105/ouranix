@@ -13,7 +13,7 @@ fn test_mcp_protocol_negotiation_and_manifest_neutrality() {
 
     let tools = tools_manifest();
     let arr = tools.as_array().unwrap();
-    assert_eq!(arr.len(), 49, "Exact 49 MCP tools invariant must hold");
+    assert_eq!(arr.len(), 50, "Exact 50 MCP tools invariant must hold");
     let serialized = tools.to_string().to_lowercase();
     assert!(
         !serialized.contains("antigravity"),
@@ -395,7 +395,7 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
             });
 
-            // 1. Flagship Full profile still returns exact 49 tools & zero _weak_coach!
+            // 1. Flagship Full profile still returns exact 50 tools & zero _weak_coach!
             let full_list = handle_mcp_payload_with_profile(
                 st.clone(),
                 json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }),
@@ -404,9 +404,9 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
             )
             .await
             .unwrap();
-            assert_eq!(full_list["result"]["tools"].as_array().unwrap().len(), 49);
+            assert_eq!(full_list["result"]["tools"].as_array().unwrap().len(), 50);
 
-            // 2. Weak profile returns 14 ultra-compact tools (<14.0 KB, incl. ouranix_build_rotated!)
+            // 2. Weak profile returns 14 compact tools (<20.0 KB, with complete kind JSON Schema enum!)
             let weak_list = handle_mcp_payload_with_profile(
                 st.clone(),
                 json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }),
@@ -415,8 +415,20 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
             )
             .await
             .unwrap();
-            assert_eq!(weak_list["result"]["tools"].as_array().unwrap().len(), 14);
-            assert!(serde_json::to_string(&weak_list).unwrap().len() < 14_000);
+            let weak_tools_arr = weak_list["result"]["tools"].as_array().unwrap();
+            assert_eq!(weak_tools_arr.len(), 14);
+            assert!(serde_json::to_string(&weak_list).unwrap().len() < 20_000);
+            let bs_weak = weak_tools_arr
+                .iter()
+                .find(|t| t["name"] == "ouranix_build_structure")
+                .expect("ouranix_build_structure in weak profile");
+            assert!(
+                bs_weak["inputSchema"]["properties"]["kind"]["enum"]
+                    .as_array()
+                    .map(|a| a.len() >= 30)
+                    .unwrap_or(false),
+                "Weak profile ouranix_build_structure.kind must expose full enum"
+            );
 
             // 3. In Weak profile, building only a flat box gets `_weak_coach` AND blocks export!
             let r_box = execute_tool_with_profile(

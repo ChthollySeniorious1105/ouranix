@@ -175,6 +175,7 @@ pub struct ModRegistry {
     pub atlas_version: u64,
     pub atlas_source: String,
     pub atlas_is_fallback: bool,
+    pub atlas_loading: Arc<std::sync::atomic::AtomicBool>,
     pub allow_auto_mc_jar: bool,
     pub base_diagnostics: crate::base_atlas::AtlasDiagnostics,
     pub mod_cache_hit: bool,
@@ -737,6 +738,7 @@ impl ModRegistry {
             atlas_version: 1,
             atlas_source: loaded.source_label,
             atlas_is_fallback: loaded.is_procedural_fallback,
+            atlas_loading: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             allow_auto_mc_jar,
             base_diagnostics: loaded.diagnostics,
             mod_cache_hit: false,
@@ -2971,6 +2973,36 @@ impl ModRegistry {
         self.refresh_anim_pack();
     }
 
+    /// Apply a pre-extracted `LoadedBaseAtlas` (e.g. from async startup extraction) without
+    /// blocking any locks while reading/decoding the `.jar` file.
+    pub fn apply_loaded_base_atlas(
+        &mut self,
+        loaded: crate::base_atlas::LoadedBaseAtlas,
+    ) -> (bool, String, u32, u64) {
+        let base_n = loaded.base_tiles.len();
+        self.base_tiles = loaded.base_tiles;
+        for i in 0..base_n.min(self.tiles.len()) {
+            self.tiles[i] = self.base_tiles[i];
+        }
+        self.atlas_source = loaded.source_label.clone();
+        self.atlas_is_fallback = loaded.is_procedural_fallback;
+        self.allow_auto_mc_jar = true;
+        self.base_diagnostics = loaded.diagnostics;
+        self.rebuild_packed_atlas();
+        crate::gpu::reload_gpu_atlas(
+            &self.atlas_rgba,
+            self.grid_cols,
+            self.tile_px,
+            self.atlas_px,
+        );
+        (
+            self.atlas_is_fallback,
+            self.atlas_source.clone(),
+            self.grid_cols,
+            self.atlas_version,
+        )
+    }
+
     /// Hot-reload the vanilla base texture atlas from `client_jars/` (or local MC launchers),
     /// updating live WebGL2 & GPU textures in-place without restarting Ouranix!
     pub fn reload_base_atlas_from_client_jars(
@@ -2981,27 +3013,7 @@ impl ModRegistry {
             &self.assets_dir,
             self.allow_auto_mc_jar,
         );
-        let base_n = loaded.base_tiles.len();
-        self.base_tiles = loaded.base_tiles;
-        for i in 0..base_n.min(self.tiles.len()) {
-            self.tiles[i] = self.base_tiles[i];
-        }
-        self.atlas_source = loaded.source_label.clone();
-        self.atlas_is_fallback = loaded.is_procedural_fallback;
-        self.base_diagnostics = loaded.diagnostics;
-        self.rebuild_packed_atlas();
-        crate::gpu::reload_gpu_atlas(
-            &self.atlas_rgba,
-            self.grid_cols,
-            self.tile_px,
-            self.atlas_px,
-        );
-        Ok((
-            self.atlas_is_fallback,
-            self.atlas_source.clone(),
-            self.grid_cols,
-            self.atlas_version,
-        ))
+        Ok(self.apply_loaded_base_atlas(loaded))
     }
 
     /// Validate and store a user-supplied Minecraft Java client `.jar` inside `<root>/client_jars/`

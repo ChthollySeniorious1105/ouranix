@@ -213,6 +213,7 @@ pub(super) async fn api_info(
         atlas_source,
         client_jars_dir,
         active_rp_name,
+        atlas_loading,
     ) = {
         let m = st.mods.read();
         (
@@ -228,6 +229,7 @@ pub(super) async fn api_info(
             m.active_resource_pack
                 .as_ref()
                 .map(|rp| rp.info.name.clone()),
+            m.atlas_loading.load(std::sync::atomic::Ordering::Acquire),
         )
     };
     let is_fallback_effective = atlas_mode == "procedural_fallback";
@@ -246,6 +248,12 @@ pub(super) async fn api_info(
         "atlas_mode": atlas_mode,
         "is_fallback": is_fallback_effective,
         "base_is_fallback": atlas_is_fallback,
+        "loading": atlas_loading,
+        "loading_message": if atlas_loading {
+            "正在提取本地 MC 贴图（首次约 5 秒），完成后自动刷新画面..."
+        } else {
+            ""
+        },
         "source": atlas_source,
         "client_jars_dir": client_jars_dir,
         "active_resource_pack": active_rp_name,

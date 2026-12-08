@@ -2021,6 +2021,450 @@ pub(super) async fn api_rollback_history(
     }
 }
 
+#[derive(Deserialize)]
+pub(super) struct CreateSnapshotReq {
+    pub world_id: Option<String>,
+    pub label: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RestoreSnapshotReq {
+    pub world_id: Option<String>,
+    pub snapshot_id: String,
+}
+
+pub(super) async fn api_list_snapshots(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+) -> Response {
+    let wf = st.workflows.get_or_create(q.world.as_deref(), None);
+    let snaps = st.workflows.list_snapshots(Some(&wf.id));
+    Json(json!({
+        "ok": true,
+        "world_id": wf.id,
+        "snapshots": snaps,
+    }))
+    .into_response()
+}
+
+pub(super) async fn api_create_snapshot(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<CreateSnapshotReq>,
+) -> Response {
+    let wid = req
+        .world_id
+        .as_deref()
+        .or(q.world.as_deref())
+        .map(String::from);
+    let label = req.label.unwrap_or_else(|| "手动里程碑快照".to_string());
+    let st_bg = st.clone();
+    match tokio::task::spawn_blocking(move || {
+        st_bg
+            .workflows
+            .create_snapshot(wid.as_deref(), &label, "manual")
+    })
+    .await
+    {
+        Ok(Ok(meta)) => Json(json!({ "ok": true, "snapshot": meta })).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+pub(super) async fn api_restore_snapshot(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<RestoreSnapshotReq>,
+) -> Response {
+    let wid = req
+        .world_id
+        .as_deref()
+        .or(q.world.as_deref())
+        .map(String::from);
+    let snap_id = req.snapshot_id.clone();
+    let st_bg = st.clone();
+    match tokio::task::spawn_blocking(move || {
+        st_bg.workflows.restore_snapshot(wid.as_deref(), &snap_id)
+    })
+    .await
+    {
+        Ok(Ok((wf, meta, dirty))) => {
+            let info = wf.world.read().info();
+            let _ = wf.tx_ws.send(WsEvent::Text(
+                json!({
+                    "type": "world_reset",
+                    "world_id": wf.id,
+                    "info": info,
+                    "activity": format!("已恢复版本快照：{}", meta.label),
+                })
+                .to_string(),
+            ));
+            broadcast_workflow_dirty(&st, &wf, dirty, &format!("恢复版本快照: {}", meta.label));
+            Json(json!({ "ok": true, "world_id": wf.id, "snapshot": meta })).into_response()
+        }
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+pub(super) async fn api_get_crash_recovery(State(st): State<Arc<AppState>>) -> Response {
+    Json(json!({
+        "ok": true,
+        "pending": st.workflows.get_crash_recovery(),
+    }))
+    .into_response()
+}
+
+pub(super) async fn api_apply_crash_recovery(State(st): State<Arc<AppState>>) -> Response {
+    let st_bg = st.clone();
+    match tokio::task::spawn_blocking(move || st_bg.workflows.apply_crash_recovery()).await {
+        Ok(Ok((wf, dirty))) => {
+            let info = wf.world.read().info();
+            let _ = wf.tx_ws.send(WsEvent::Text(
+                json!({
+                    "type": "world_reset",
+                    "world_id": wf.id,
+                    "info": info,
+                    "activity": "已从崩溃恢复点还原上次会话",
+                })
+                .to_string(),
+            ));
+            broadcast_workflow_dirty(&st, &wf, dirty, "崩溃恢复还原会话");
+            Json(json!({ "ok": true, "world_id": wf.id, "title": wf.title.read().clone() }))
+                .into_response()
+        }
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+pub(super) async fn api_dismiss_crash_recovery(State(st): State<Arc<AppState>>) -> Response {
+    st.workflows.dismiss_crash_recovery();
+    Json(json!({ "ok": true })).into_response()
+}
+
+pub(super) async fn api_wizard_generate(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::wizard_gen::WizardGenerateReq>,
+) -> Response {
+    let style_label = match req.style.trim().to_ascii_lowercase().as_str() {
+        "chinese_pavilion" | "chinese" => "东方园林雅阁",
+        "gothic_tower" | "gothic" => "哥特尖顶塔楼",
+        "timber_manor" | "manor" | "medieval" => "欧式半木庄园",
+        _ => "临水钟楼驿站",
+    };
+    let wf = if req.create_new_world {
+        let wid = format!(
+            "wizard_{}_{}",
+            req.style.trim().to_ascii_lowercase().replace(' ', "_"),
+            now_unix() % 100_000
+        );
+        let title = format!("{}（本地生成）", style_label);
+        let entry = st.workflows.get_or_create(Some(&wid), Some(&title));
+        *entry.title.write() = title;
+        let _ = st.workflows.set_active(&entry.id);
+        entry
+    } else {
+        let wid = req.world_id.as_deref().or(q.world.as_deref());
+        st.workflows.get_or_create(wid, None)
+    };
+
+    let wf_bg = wf.clone();
+    let req_bg = req.clone();
+    let gen_res = tokio::task::spawn_blocking(move || {
+        let mut w = wf_bg.world.write();
+        crate::wizard_gen::generate_wizard_building(&mut w, &req_bg)
+    })
+    .await;
+
+    match gen_res {
+        Ok(Ok((dirty, report))) => {
+            broadcast_workflow_dirty(&st, &wf, dirty, &format!("本地向导生成: {}", style_label));
+            let _ = st.workflows.save_workflow(Some(&wf.id));
+            Json(json!({
+                "ok": true,
+                "world_id": wf.id,
+                "title": wf.title.read().clone(),
+                "report": report,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("Generator worker failed: {}", e) })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct ExportPreviewReq {
+    world_id: Option<String>,
+    format: Option<String>,
+    bounds: Option<[i32; 6]>,
+    patch_world_dir: Option<String>,
+}
+
+pub(super) async fn api_export_preview(
+    State(st): State<Arc<AppState>>,
+    Json(req): Json<ExportPreviewReq>,
+) -> Response {
+    let wf = st.workflows.get_or_create(req.world_id.as_deref(), None);
+    let fmt = req
+        .format
+        .as_deref()
+        .unwrap_or("zip")
+        .trim()
+        .to_ascii_lowercase();
+    let (info, bounds_opt, parts_names, mc_ver, undo_depth, chunks_count) = {
+        let w = wf.world.read();
+        let mut pnames: Vec<String> = w.parts.keys().cloned().collect();
+        pnames.sort();
+        (
+            w.info(),
+            req.bounds.or_else(|| w.occupied_bounds()),
+            pnames,
+            w.mc_version.as_str().to_string(),
+            w.undo_stack.len(),
+            w.chunks.len(),
+        )
+    };
+    let dims = bounds_opt
+        .map(|b| {
+            [
+                (b[3] - b[0] + 1).max(1),
+                (b[4] - b[1] + 1).max(1),
+                (b[5] - b[2] + 1).max(1),
+            ]
+        })
+        .unwrap_or([0, 0, 0]);
+    let ext = match fmt.as_str() {
+        "litematic" => "litematic",
+        "schem" => "schem",
+        "schematic" => "schematic",
+        "glb" => "glb",
+        "html" | "showcase_html" => "html",
+        "blueprint_html" => "blueprint.html",
+        "card" | "png" => "card.png",
+        "cutaway" => "cutaway.png",
+        _ => "zip",
+    };
+    let safe_base = crate::projects::sanitize_world_id(&info.name);
+    let target_filename = format!("{}.{}", safe_base, ext);
+    let target_exists = st.exports_dir.join(&target_filename).is_file();
+
+    let (is_inplace_patch, session_lock_detected, backup_note) = if let Some(ref pdir) =
+        req.patch_world_dir
+        && !pdir.trim().is_empty()
+    {
+        let p = PathBuf::from(pdir);
+        let has_lock = p.join("session.lock").is_file();
+        (
+            true,
+            has_lock,
+            format!(
+                "原地写回模式：所有受影响的 .mca 区块文件将先原子备份至 {}/ouranix_backups/ 再校验写回",
+                pdir
+            ),
+        )
+    } else {
+        (
+            false,
+            false,
+            "独立原子导出：先写入临时文件校验完整性再替换目标，绝不破坏你的原游戏存档".to_string(),
+        )
+    };
+
+    let snaps = st.workflows.list_snapshots(Some(&wf.id));
+    Json(json!({
+        "ok": true,
+        "world_id": wf.id,
+        "world_name": info.name,
+        "format": fmt,
+        "mc_version": mc_ver,
+        "non_air_blocks": info.non_air_blocks,
+        "unique_states": info.unique_states,
+        "chunks_count": chunks_count,
+        "bounds": bounds_opt,
+        "dimensions_whd": dims,
+        "parts_count": parts_names.len(),
+        "parts_sample": parts_names.into_iter().take(8).collect::<Vec<_>>(),
+        "undo_depth": undo_depth,
+        "snapshot_count": snaps.len(),
+        "target_filename": target_filename,
+        "target_exists": target_exists,
+        "is_inplace_patch": is_inplace_patch,
+        "session_lock_detected": session_lock_detected,
+        "backup_note": backup_note
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct RenderCardHttpReq {
+    world_id: Option<String>,
+    title: Option<String>,
+    author: Option<String>,
+    time_of_day: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+    quality: Option<String>,
+}
+
+pub(super) async fn api_render_showcase_card(
+    State(st): State<Arc<AppState>>,
+    Json(req): Json<RenderCardHttpReq>,
+) -> Response {
+    let wf = st.workflows.get_or_create(req.world_id.as_deref(), None);
+    let opts = crate::showcase_card::ShowcaseCardOpts {
+        title: req.title,
+        author: req.author,
+        time_of_day: req.time_of_day,
+        width: req.width,
+        height: req.height,
+        quality: req.quality,
+    };
+    let wf_bg = wf.clone();
+    let exports_dir = st.exports_dir.clone();
+    let wid = wf.id.clone();
+    let res = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        let mut w = wf_bg.world.write();
+        let card = crate::showcase_card::render_showcase_card_png(&mut w, &opts)?;
+        let _ = fs::create_dir_all(&exports_dir);
+        let fname = format!("{}_card.png", crate::projects::sanitize_world_id(&wid));
+        let out_path = exports_dir.join(&fname);
+        let tmp_path = out_path.with_extension("png.tmp");
+        fs::write(&tmp_path, &card.png_bytes).map_err(|e| e.to_string())?;
+        if fs::rename(&tmp_path, &out_path).is_err() {
+            fs::copy(&tmp_path, &out_path).map_err(|e| e.to_string())?;
+            let _ = fs::remove_file(&tmp_path);
+        }
+        Ok((fname, card))
+    })
+    .await;
+
+    match res {
+        Ok(Ok((fname, card))) => Json(json!({
+            "ok": true,
+            "world_id": wf.id,
+            "filename": fname,
+            "download_url": format!("/api/download/{}", fname),
+            "preview_url": format!("/api/download/{}?inline=1&t={}", fname, now_unix()),
+            "card": card
+        }))
+        .into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("Render card worker failed: {}", e) })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct RenderCutawayHttpReq {
+    world_id: Option<String>,
+    title: Option<String>,
+    clip_y: Option<i32>,
+    view: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+}
+
+pub(super) async fn api_render_cutaway_plan(
+    State(st): State<Arc<AppState>>,
+    Json(req): Json<RenderCutawayHttpReq>,
+) -> Response {
+    let wf = st.workflows.get_or_create(req.world_id.as_deref(), None);
+    let opts = crate::showcase_card::CutawayPlanOpts {
+        title: req.title,
+        clip_y: req.clip_y,
+        view: req.view,
+        width: req.width,
+        height: req.height,
+    };
+    let wf_bg = wf.clone();
+    let exports_dir = st.exports_dir.clone();
+    let wid = wf.id.clone();
+    let res = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        let w = wf_bg.world.read();
+        let cut = crate::showcase_card::render_dimensioned_cutaway_png(&w, &opts)?;
+        let _ = fs::create_dir_all(&exports_dir);
+        let fname = format!(
+            "{}_cutaway_y{}.png",
+            crate::projects::sanitize_world_id(&wid),
+            cut.clip_y
+        );
+        let out_path = exports_dir.join(&fname);
+        let tmp_path = out_path.with_extension("png.tmp");
+        fs::write(&tmp_path, &cut.png_bytes).map_err(|e| e.to_string())?;
+        if fs::rename(&tmp_path, &out_path).is_err() {
+            fs::copy(&tmp_path, &out_path).map_err(|e| e.to_string())?;
+            let _ = fs::remove_file(&tmp_path);
+        }
+        Ok((fname, cut))
+    })
+    .await;
+
+    match res {
+        Ok(Ok((fname, cut))) => Json(json!({
+            "ok": true,
+            "world_id": wf.id,
+            "filename": fname,
+            "download_url": format!("/api/download/{}", fname),
+            "preview_url": format!("/api/download/{}?inline=1&t={}", fname, now_unix()),
+            "cutaway": cut
+        }))
+        .into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("Cutaway render worker failed: {}", e) })),
+        )
+            .into_response(),
+    }
+}
+
 pub(super) async fn api_plan_apply(
     State(st): State<Arc<AppState>>,
     Query(q): Query<WorldQuery>,

@@ -25,6 +25,7 @@ use crate::world::World;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 
+pub mod fixer;
 pub mod geometry;
 pub mod intent;
 pub mod material;
@@ -32,6 +33,8 @@ pub mod spatial;
 
 #[cfg(test)]
 mod tests;
+
+pub use fixer::{CraftFixReq, FixDefectReport, is_auto_fixable_code, run_craft_fix};
 
 pub use geometry::{
     EaveOverhangReport, RhythmSymmetryReport, RoofSilhouetteReport, evaluate_eave_overhang,

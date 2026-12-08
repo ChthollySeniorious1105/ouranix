@@ -1,10 +1,10 @@
 [package]
 name = "ouranix"
-version = "1.5.0"
+version = "1.5.1"
 edition = "2024"
 rust-version = "1.89"
 license = "AGPL-3.0-or-later"
-description = "Native Rust + wgpu Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7) 3D architectural studio, 49-tool MCP server, Pure-TCP weak-model engine, and local offline renderer"
+description = "Native Rust + wgpu Minecraft Java (1.20.1 / 1.21.1 / 1.21.11 / 26.3 + Litematica v7) 3D architectural studio, 50-tool MCP server, Pure-TCP weak-model engine, and local offline renderer"
 
 [lib]
 name = "ouranix"

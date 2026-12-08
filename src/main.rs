@@ -44,8 +44,8 @@ enum Commands {
         /// Disable automatic hardware GPU compute offload and force pure CPU Rayon fallback
         #[arg(long, default_value_t = false)]
         no_gpu: bool,
-        /// Default MCP tool profile: `full` (49 tools for flagship models) or `weak` (14-tool zero-sample guided 6-stage mode for DeepSeek-Flash / Qwen-Flash / weak models). Always overridable per-URL via ?profile=full|weak.
-        #[arg(long, default_value = "full", overrides_with = "profile")]
+        /// Default MCP tool profile: `progressive` (default ~15 KB / 13 tools + on-demand `ouranix_discover_tools`), `full` (complete upfront tool manifest), or `weak` (14-tool guided 6-stage mode). Always overridable per-URL via ?profile=progressive|full|weak.
+        #[arg(long, default_value = "progressive", overrides_with = "profile")]
         profile: String,
         /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Ouranix Studio 3D state.
         #[arg(long, default_value_t = 7861, overrides_with = "tcp_port")]
@@ -99,7 +99,7 @@ enum Commands {
         /// Optional dedicated workflow/world ID so multiple agents build in parallel!
         #[arg(long)]
         world: Option<String>,
-        /// Optional MCP profile override (`full` | `weak`)
+        /// Optional MCP profile override (`progressive` | `full` | `weak`)
         #[arg(long)]
         profile: Option<String>,
     },
@@ -571,8 +571,8 @@ async fn main() {
                     src
                 );
             }
-            let def_prof =
-                weak_mode::McpProfile::parse(Some(&profile)).unwrap_or(weak_mode::McpProfile::Full);
+            let def_prof = weak_mode::McpProfile::parse(Some(&profile))
+                .unwrap_or(weak_mode::McpProfile::Progressive);
             weak_mode::set_default_profile(def_prof);
             let assets_dir = root.join("assets");
             let exports_dir = root.join("exports");
@@ -599,10 +599,30 @@ async fn main() {
             std::fs::create_dir_all(&library_dir).ok();
             std::fs::create_dir_all(&client_jars_dir).ok();
 
-            let mod_reg = mods::ModRegistry::init(assets_dir.clone(), mods_dir);
-            let boot_atlas_source = mod_reg.atlas_source.clone();
-            let boot_atlas_fallback =
-                mod_reg.atlas_is_fallback && mod_reg.active_resource_pack.is_none();
+            let allow_auto_jar = std::env::var("OURANIX_NO_AUTO_MC_JAR")
+                .map(|v| v.trim() != "1" && !v.eq_ignore_ascii_case("true"))
+                .unwrap_or(true);
+            // Eliminate 5-6s cold-start connection-refused window: when `assets/atlas.png` is not yet cached,
+            // boot instantly with clean-room procedural tiles, bind HTTP immediately, and extract any local
+            // Minecraft client `.jar` asynchronously in the background while Studio displays a live loading pill.
+            let defer_jar_extract = allow_auto_jar && !assets_dir.join("atlas.png").is_file();
+            let mod_reg = if defer_jar_extract {
+                let r =
+                    mods::ModRegistry::init_with_auto_mc_jar(assets_dir.clone(), mods_dir, false);
+                r.atlas_loading
+                    .store(true, std::sync::atomic::Ordering::Release);
+                r
+            } else {
+                mods::ModRegistry::init(assets_dir.clone(), mods_dir)
+            };
+            let boot_atlas_source = if defer_jar_extract {
+                "正在后台扫描并提取本机 Minecraft 客户端 .jar...".to_string()
+            } else {
+                mod_reg.atlas_source.clone()
+            };
+            let boot_atlas_fallback = !defer_jar_extract
+                && mod_reg.atlas_is_fallback
+                && mod_reg.active_resource_pack.is_none();
             let boot_client_jars_dir = mod_reg.client_jars_dir.clone();
             let gpu_st = gpu::init_gpu(&assets_dir, !no_gpu);
             let boot_mod_count = mod_reg.mods.len();
@@ -703,11 +723,57 @@ async fn main() {
                 }
             });
 
+            let state_bg_atlas = state.clone();
+            let state_shutdown = state.clone();
             let app = build_router(state);
             let addr = format!("{}:{}", effective_host, port);
             let listener = tokio::net::TcpListener::bind(&addr)
                 .await
                 .unwrap_or_else(|e| panic!("Failed to bind {}: {}", addr, e));
+            if defer_jar_extract {
+                tokio::spawn(async move {
+                    let assets_p = state_bg_atlas.assets_dir.clone();
+                    let loaded_res = tokio::task::spawn_blocking(move || {
+                        base_atlas::load_or_synthesize_base_atlas_ex(&assets_p, true)
+                    })
+                    .await;
+                    let (is_fb, src, cols, ver) = match loaded_res {
+                        Ok(loaded) => {
+                            let mut m = state_bg_atlas.mods.write();
+                            let out = m.apply_loaded_base_atlas(loaded);
+                            m.atlas_loading
+                                .store(false, std::sync::atomic::Ordering::Release);
+                            out
+                        }
+                        Err(_) => {
+                            let m = state_bg_atlas.mods.read();
+                            m.atlas_loading
+                                .store(false, std::sync::atomic::Ordering::Release);
+                            (
+                                m.atlas_is_fallback,
+                                m.atlas_source.clone(),
+                                m.grid_cols,
+                                m.atlas_version,
+                            )
+                        }
+                    };
+                    if !is_fb {
+                        eprintln!(
+                            "[Ouranix] 后台原版贴图提取完成 -> {} (atlas v{}, {} cols)",
+                            src, ver, cols
+                        );
+                    }
+                    let msg = serde_json::json!({
+                        "type": "atlas_ready",
+                        "is_fallback": is_fb,
+                        "source": src,
+                        "atlas_version": ver,
+                        "atlas_grid_cols": cols,
+                    })
+                    .to_string();
+                    state_bg_atlas.workflows.broadcast_text_all(&msg);
+                });
+            }
             let gpu_label = if gpu_st.enabled {
                 format!(
                     "ENABLED ({} via {} · {})",
@@ -794,12 +860,13 @@ async fn main() {
                     tcp_port,
                 );
             }
-            if let Err(e) = axum::serve(
+            let serve_res = axum::serve(
                 listener,
                 app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
             )
-            .await
-            {
+            .await;
+            state_shutdown.workflows.mark_clean_shutdown();
+            if let Err(e) = serve_res {
                 eprintln!("[Ouranix] HTTP server error: {}", e);
                 std::process::exit(1);
             }

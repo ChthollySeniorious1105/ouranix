@@ -60,8 +60,8 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
         return 0
 
     names = [t.get("name", "") for t in tools]
-    if len(names) != 49:
-        errors.append(f"Expected 49 flagship tools in manifest.json, found {len(names)}")
+    if len(names) != 50:
+        errors.append(f"Expected 50 flagship tools in manifest.json, found {len(names)}")
     if len(set(names)) != len(names):
         errors.append("Duplicate tool names found in src/mcp/manifest.json")
     non_ouranix = [n for n in names if not n.startswith("ouranix_")]

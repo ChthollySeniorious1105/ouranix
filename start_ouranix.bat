@@ -2,7 +2,7 @@
 setlocal
 if not defined OURANIX_PORT set "OURANIX_PORT=7860"
 if not defined OURANIX_TCP_PORT set "OURANIX_TCP_PORT=7861"
-if not defined OURANIX_PROFILE set "OURANIX_PROFILE=full"
+if not defined OURANIX_PROFILE set "OURANIX_PROFILE=progressive"
 if not exist "%~dp0ouranix.exe" (
     echo Missing executable: "%~dp0ouranix.exe" 1>&2
     if not defined OURANIX_NO_PAUSE pause

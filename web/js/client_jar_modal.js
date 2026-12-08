@@ -169,9 +169,34 @@ export function initClientJarModal({ showToast, parseJsonSafe, reloadAtlasTextur
     }
   }
 
+  let atlasLoadingPollTimer = null;
+
+  function syncAtlasLoadingBanner(loading, message) {
+    const el = document.getElementById('atlasLoadingBanner');
+    const txt = document.getElementById('atlasLoadingText');
+    if (el) el.hidden = !loading;
+    if (txt && message) txt.textContent = message;
+    if (loading && !atlasLoadingPollTimer) {
+      atlasLoadingPollTimer = setInterval(() => {
+        checkClientJarFallback(true);
+      }, 1400);
+    } else if (!loading && atlasLoadingPollTimer) {
+      clearInterval(atlasLoadingPollTimer);
+      atlasLoadingPollTimer = null;
+    }
+  }
+
   function applyClientJarAtlasInfo(atlas, allowAutoPopup = false) {
     if (!atlas || typeof atlas !== 'object') return;
     clientJarAtlasInfo = atlas;
+    const isLoading = !!atlas.loading;
+    syncAtlasLoadingBanner(isLoading, atlas.loading_message || '');
+    if (isLoading) {
+      // Do not flash a premature "no JAR found" banner or onboarding popup while background extraction is still running
+      fallbackActive = false;
+      syncFallbackBarLayout();
+      return;
+    }
     const atlasMode = atlas.atlas_mode || (atlas.is_fallback ? 'procedural_fallback' : 'vanilla_jar');
     const isFallback = atlasMode === 'procedural_fallback';
 

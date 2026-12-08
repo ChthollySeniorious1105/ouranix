@@ -28,7 +28,7 @@ pub enum McpProfile {
     Progressive,
 }
 
-static DEFAULT_PROFILE: AtomicU8 = AtomicU8::new(0); // 0 = Full, 1 = Weak, 2 = Progressive
+static DEFAULT_PROFILE: AtomicU8 = AtomicU8::new(2); // 0 = Full, 1 = Weak, 2 = Progressive (default)
 
 pub fn set_default_profile(p: McpProfile) {
     let code = match p {
@@ -41,9 +41,9 @@ pub fn set_default_profile(p: McpProfile) {
 
 pub fn default_profile() -> McpProfile {
     match DEFAULT_PROFILE.load(Ordering::Relaxed) {
+        0 => McpProfile::Full,
         1 => McpProfile::Weak,
-        2 => McpProfile::Progressive,
-        _ => McpProfile::Full,
+        _ => McpProfile::Progressive,
     }
 }
 
@@ -53,8 +53,8 @@ impl McpProfile {
         match s.as_str() {
             "" => None,
             "weak" | "flash" | "lite" | "guided" | "coach" | "weak_ver" => Some(Self::Weak),
-            "progressive" | "prog" | "discover" | "compact" => Some(Self::Progressive),
-            "full" | "pro" | "flagship" | "default" => Some(Self::Full),
+            "progressive" | "prog" | "discover" | "compact" | "default" => Some(Self::Progressive),
+            "full" | "pro" | "flagship" => Some(Self::Full),
             _ => None,
         }
     }
@@ -72,8 +72,8 @@ pub fn progressive_server_instructions() -> &'static str {
     concat!(
         "Ouranix v",
         env!("CARGO_PKG_VERSION"),
-        " Progressive Discovery Mode (`?profile=progressive`): exposes 12 core tools + `ouranix_discover_tools(domain|query)` to keep initial schema context small (~12 KB vs 79 KB). ",
-        "Call `ouranix_discover_tools(domain='mods'|'terrain'|'paint'|'audit'|'camera'|'export'|'template'|'display'|'collab'|'world'|'build')` on demand to expand full inputSchemas; all 49 tools are directly callable at any time. ",
+        " Progressive Discovery Mode (default `/mcp`, ~15 KB vs ~100 KB full): exposes core tools + `ouranix_discover_tools(domain|query)` to keep initial schema context lean. ",
+        "Call `ouranix_discover_tools(domain='mods'|'terrain'|'paint'|'audit'|'camera'|'export'|'template'|'display'|'collab'|'world'|'build')` on demand to expand full inputSchemas; all tools are directly callable at any time (or connect to `/mcp?profile=full` for the complete upfront manifest). ",
         "Pass `compact: true` to any write/query/audit tool to receive minimal compact JSON receipts."
     )
 }
@@ -122,74 +122,107 @@ pub fn weak_tools_manifest() -> Value {
         },
         {
             "name": "ouranix_sculpt_terrain",
-            "description": "Stage S1: Sculpt natural terrain relief, hills, water, or a flattened build plaza (`center_plaza_r`, `center_plaza_y`). Profiles: hill | flat | alpine_peaks | archipelago | canyon_mesa.",
+            "description": "Stage S1: Sculpt natural terrain relief, hills, water, or a flattened build plaza (`center_plaza_r`, `center_plaza_y`).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "world_id": { "type": "string" },
-                    "cx": { "type": "integer", "default": 0 },
-                    "cz": { "type": "integer", "default": 0 },
-                    "rx": { "type": "integer", "default": 48 },
-                    "rz": { "type": "integer", "default": 48 },
-                    "profile": { "type": "string", "default": "hill" },
-                    "base_y": { "type": "integer", "default": 64 },
-                    "water_y": { "type": "integer", "default": 60 },
-                    "peak_height": { "type": "integer", "default": 24 },
-                    "center_plaza_r": { "type": "number", "default": 24 },
-                    "center_plaza_y": { "type": "integer", "default": 64 }
+                    "world_id": { "type": "string", "description": "Target world ID" },
+                    "cx": { "type": "integer", "default": 0, "description": "Center X coordinate" },
+                    "cz": { "type": "integer", "default": 0, "description": "Center Z coordinate" },
+                    "rx": { "type": "integer", "default": 48, "description": "X half-radius in blocks" },
+                    "rz": { "type": "integer", "default": 48, "description": "Z half-radius in blocks" },
+                    "profile": {
+                        "type": "string",
+                        "enum": ["hill", "flat", "alpine_peaks", "archipelago", "canyon_mesa"],
+                        "default": "hill",
+                        "description": "Terrain heightfield archetype"
+                    },
+                    "base_y": { "type": "integer", "default": 64, "description": "Ground surface Y elevation" },
+                    "depth": { "type": "integer", "default": 4, "description": "Soil/stone pad depth below base_y for flat profile" },
+                    "water_y": { "type": "integer", "default": 60, "description": "Water surface Y elevation" },
+                    "peak_height": { "type": "integer", "default": 24, "description": "Max relief height above base_y" },
+                    "center_plaza_r": { "type": "number", "default": 24, "description": "Flat hilltop/plaza radius for building" },
+                    "center_plaza_y": { "type": "integer", "default": 64, "description": "Target Y elevation of flattened plaza" }
                 }
             }
         },
         {
             "name": "ouranix_build_structure",
-            "description": "Stage S2/S3/S5 PRIMARY ARCHITECTURAL COMPILER (Weak Mode defaults `detail_level='high'`, `furnish=true`, `watertight=true`, deriving all trim/coping neutrally from your own chosen blocks!). Kinds: hall_box (w,h,d,floors,wall,trim,pillar,foundation,window,crenellated), cyl_tower (r,h,wall,trim,pillar,foundation,crenellated), courtyard_wall (w,d,h,wall,cap,pillar,foundation,gate_side,crenellated), roof_gable, roof_hip, roof_spire, east_asian_roof (rx,rz,roof_style,era_profile,tile_full,tile_slab,tile_stair,trim_full,ridge_full), parametric_roof, cga_facade, interior_structure (bounds,furnish,room_type), tree (x,y,z,species,h,seed), garden_rock, waterfall, garden_path (points,width,style), garden_bridge, plinth, arch_bridge.",
+            "description": "Stage S2/S3/S5 PRIMARY ARCHITECTURAL COMPILER (Weak Mode defaults `detail_level='high'`, `furnish=true`, `watertight=true`, deriving all trim/coping neutrally from your own chosen blocks!).",
             "inputSchema": {
                 "type": "object",
                 "required": ["kind"],
                 "properties": {
-                    "world_id": { "type": "string" },
-                    "kind": { "type": "string" },
-                    "cx": { "type": "integer" },
-                    "y": {},
-                    "cz": { "type": "integer" },
-                    "x": { "type": "integer" },
-                    "z": { "type": "integer" },
-                    "w": { "type": "integer" },
-                    "h": { "type": "integer" },
-                    "d": { "type": "integer" },
-                    "r": { "type": "number" },
-                    "wall": { "type": "string" },
-                    "trim": { "type": "string" },
-                    "pillar": { "type": "string" },
-                    "cap": { "type": "string" },
-                    "roof": { "type": "string" },
-                    "foundation": { "type": "string" },
-                    "crenellated": { "type": "boolean" },
-                    "species": { "type": "string" },
-                    "bounds": { "type": "array", "items": { "type": "integer" } },
-                    "points": { "type": "array" }
+                    "world_id": { "type": "string", "description": "Target world ID" },
+                    "part_id": { "type": "string", "description": "Named part ID for `@part.anchor` chaining and local repair" },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "hall_box", "cyl_tower", "courtyard_wall", "plinth", "colonnade",
+                            "arch_bridge", "staircase", "roof_gable", "roof_hip", "roof_pagoda",
+                            "roof_dome", "roof_spire", "parametric_roof", "parametric_vault",
+                            "east_asian_roof", "chinese_column_grid", "multi_wing_roof",
+                            "cga_facade", "macro_massing", "site_grounding", "site_connector",
+                            "terrain_grade", "seam_blend", "urban_parcel_fabric", "morphogen_spec",
+                            "interior_structure", "interior_staircase", "roof_truss",
+                            "tree", "garden_rock", "waterfall", "garden_path", "garden_bridge"
+                        ],
+                        "description": "Architectural primitive kind: volumes (hall_box, cyl_tower, courtyard_wall, plinth, colonnade), roofs (parametric_roof, east_asian_roof, roof_gable, roof_hip, roof_spire, roof_dome, parametric_vault, multi_wing_roof), detail/interior (cga_facade, interior_structure, interior_staircase, roof_truss), site/landscape (tree, garden_rock, waterfall, garden_path, garden_bridge, arch_bridge, staircase)."
+                    },
+                    "cx": { "type": "integer", "description": "Center X coordinate" },
+                    "y": { "description": "Base Y integer or `@part.roof_y` / `@part.top_y` anchor string" },
+                    "cz": { "type": "integer", "description": "Center Z coordinate" },
+                    "x": { "type": "integer", "description": "Origin X (for tree/garden_rock/waterfall)" },
+                    "z": { "type": "integer", "description": "Origin Z (for tree/garden_rock/waterfall)" },
+                    "w": { "type": "integer", "description": "Width along X (blocks)" },
+                    "h": { "type": "integer", "description": "Height along Y (blocks)" },
+                    "d": { "type": "integer", "description": "Depth along Z (blocks)" },
+                    "r": { "type": "number", "description": "Radius in blocks (cyl_tower, roof_spire, roof_dome)" },
+                    "wall": { "type": "string", "description": "Primary wall block ID" },
+                    "trim": { "type": "string", "description": "Trim/cornice/eave block ID" },
+                    "pillar": { "type": "string", "description": "Corner/bay column block ID" },
+                    "cap": { "type": "string", "description": "Parapet/wall coping block ID" },
+                    "roof": { "type": "string", "description": "Roof surface block ID" },
+                    "foundation": { "type": "string", "description": "Plinth/foundation block ID" },
+                    "porch_side": { "type": "string", "enum": ["north", "south", "east", "west", "none"], "description": "Recessed entrance porch side for hall_box" },
+                    "jetty": { "type": "boolean", "description": "Enable cantilevered upper story overhang on hall_box" },
+                    "crenellated": { "type": "boolean", "description": "Add crenellated battlements on top rim" },
+                    "profile": { "type": "string", "enum": ["concave", "convex", "gambrel", "mansard", "gable", "hip", "bell", "onion"], "description": "Curvature profile for parametric_roof" },
+                    "species": { "type": "string", "enum": ["oak", "birch", "spruce", "dark_oak", "cherry", "pine", "willow", "weeping_willow", "bamboo", "maple", "palm"], "description": "Tree species for kind='tree'" },
+                    "bounds": { "type": "array", "items": { "type": "integer" }, "description": "[x0,y0,z0,x1,y1,z1] bounding box (wrap outer walls for interior_structure)" },
+                    "points": { "type": "array", "description": "Polyline control points [[x,z], ...] for garden_path" }
                 },
                 "additionalProperties": true
             }
         },
         {
             "name": "ouranix_build_rotated",
-            "description": "Stage S2/S3 OBLIQUE ROTATION & ENTROPY: Build watertight yaw/pitch/roll rotated structures (`pitched_hall`, `hollow_box`, `bridge_span`, `arch_wall`, `gable_roof`, `cylinder`) OR rotate any existing region (`kind='rotate_bounds'`, `source_bounds`, `yaw=15..45`, `move_source=true`) to break rigid 0°/90° cluster grids!",
+            "description": "Stage S2/S3 OBLIQUE ROTATION & ENTROPY: Build watertight yaw/pitch/roll rotated structures OR rotate an existing region (`kind='rotate_bounds'`) to break rigid 0°/90° grids.",
             "inputSchema": {
                 "type": "object",
                 "required": ["kind", "cx", "cz"],
                 "properties": {
-                    "world_id": { "type": "string" },
-                    "kind": { "type": "string" },
-                    "cx": { "type": "number" }, "y": {}, "cz": { "type": "number" },
-                    "yaw": { "type": "number", "default": 0 },
-                    "pitch": { "type": "number", "default": 0 },
-                    "roll": { "type": "number", "default": 0 },
-                    "w": { "type": "number" }, "h": { "type": "number" }, "d": { "type": "number" },
-                    "wall": { "type": "string" }, "trim": { "type": "string" }, "roof": { "type": "string" },
-                    "source_bounds": { "type": "array", "items": { "type": "integer" } },
-                    "move_source": { "type": "boolean", "default": false },
-                    "watertight": { "type": "boolean", "default": true }
+                    "world_id": { "type": "string", "description": "Target world ID" },
+                    "kind": {
+                        "type": "string",
+                        "enum": ["pitched_hall", "hollow_box", "bridge_span", "arch_wall", "gable_roof", "cylinder", "rotate_bounds"],
+                        "description": "Rotated geometry kind or 'rotate_bounds' to rotate existing voxels"
+                    },
+                    "cx": { "type": "number", "description": "Pivot center X" },
+                    "y": { "description": "Base Y integer or `@part.anchor`" },
+                    "cz": { "type": "number", "description": "Pivot center Z" },
+                    "yaw": { "type": "number", "default": 0, "description": "Horizontal yaw angle in degrees (e.g. 15..45)" },
+                    "pitch": { "type": "number", "default": 0, "description": "Pitch tilt angle in degrees" },
+                    "roll": { "type": "number", "default": 0, "description": "Roll bank angle in degrees" },
+                    "w": { "type": "number", "description": "Width (blocks)" },
+                    "h": { "type": "number", "description": "Height (blocks)" },
+                    "d": { "type": "number", "description": "Depth (blocks)" },
+                    "wall": { "type": "string", "description": "Wall block ID" },
+                    "trim": { "type": "string", "description": "Trim block ID" },
+                    "roof": { "type": "string", "description": "Roof block ID" },
+                    "source_bounds": { "type": "array", "items": { "type": "integer" }, "description": "[x0,y0,z0,x1,y1,z1] region for kind='rotate_bounds'" },
+                    "move_source": { "type": "boolean", "default": false, "description": "Clear original source region after rotating" },
+                    "watertight": { "type": "boolean", "default": true, "description": "Close diagonal shell pinholes" }
                 },
                 "additionalProperties": true
             }
@@ -309,11 +342,12 @@ pub fn weak_tools_manifest() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "world_id": { "type": "string" },
-                    "preset": { "type": "string", "default": "turnaround" },
-                    "quality": { "type": "string", "enum": ["standard", "vanilla", "cinematic"], "default": "standard" },
-                    "time_of_day": { "type": "string", "default": "day" },
-                    "bounds": { "type": "array", "items": { "type": "integer" } },
+                    "world_id": { "type": "string", "description": "Target world ID" },
+                    "preset": { "type": "string", "enum": ["turnaround", "auto", "closeups", "top", "front", "back", "left", "right"], "default": "turnaround", "description": "Camera framing preset" },
+                    "quality": { "type": "string", "enum": ["standard", "vanilla", "cinematic"], "default": "standard", "description": "Shading mode" },
+                    "time_of_day": { "type": "string", "enum": ["day", "sunset", "night", "noon", "sunrise"], "default": "day", "description": "Sun/sky lighting preset" },
+                    "bounds": { "type": "array", "items": { "type": "integer" }, "description": "Optional [x0,y0,z0,x1,y1,z1] focus bounds" },
+                    "clip_y": { "type": "integer", "description": "Optional horizontal Y cutaway plane height" },
                     "width": { "type": "integer", "default": 960 },
                     "height": { "type": "integer", "default": 540 },
                     "force_render": { "type": "boolean", "default": false }
@@ -1772,6 +1806,23 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         ));
     }
 
+    // Tag every defect with closed-loop auto-fix metadata so Studio & AI agents can repair directly via `ouranix_fix`
+    for d in &mut defects {
+        if let Some(obj) = d.as_object_mut() {
+            let code = obj
+                .get("code")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let fixable = crate::craft_eval::is_auto_fixable_code(&code);
+            obj.insert("auto_fixable".to_string(), json!(fixable));
+            if fixable {
+                obj.insert("fix_tool".to_string(), json!("ouranix_fix"));
+                obj.insert("fix_args".to_string(), json!({ "defect_code": code }));
+            }
+        }
+    }
+
     let blocking_defects: Vec<Value> = defects
         .iter()
         .filter(|d| d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true))
@@ -2226,6 +2277,26 @@ impl WeakLedger {
             "ouranix_scatter_forest" => {
                 entry.stages_triggered.insert("S5_landscape_life");
             }
+            "ouranix_fix" => {
+                if let Some(txt) = res
+                    .get("content")
+                    .and_then(|c| c.as_array())
+                    .and_then(|a| a.first())
+                    .and_then(|i| i.get("text"))
+                    .and_then(|t| t.as_str())
+                    && let Ok(j) = serde_json::from_str::<Value>(txt)
+                    && let Some(v) = j
+                        .get("after")
+                        .and_then(|a| a.get("verdict"))
+                        .and_then(|x| x.as_str())
+                {
+                    entry.last_craft_verdict = Some(v.to_string());
+                    entry.last_craft_revision = world.revision;
+                    if v == "PASS" {
+                        entry.stages_triggered.insert("S6_craft_gate");
+                    }
+                }
+            }
             "ouranix_inspect_region" => {
                 let mode = args
                     .get("mode")
@@ -2466,10 +2537,35 @@ mod tests {
         assert_eq!(arr.len(), 14);
         let raw_len = serde_json::to_string(&wm).unwrap().len();
         assert!(
-            raw_len < 13_500,
-            "Weak manifest should stay ultra-compact (<13.5KB), got {}",
+            raw_len < 20_000,
+            "Weak manifest should stay compact (<20KB) even with full kind enums, got {}",
             raw_len
         );
+        // Verify constrained-decoding JSON Schema enums are present on `kind`, `profile`, `mode`, `format`!
+        let bs = arr
+            .iter()
+            .find(|t| t["name"] == "ouranix_build_structure")
+            .unwrap();
+        let kinds = bs["inputSchema"]["properties"]["kind"]["enum"]
+            .as_array()
+            .expect("weak ouranix_build_structure.kind MUST declare JSON Schema enum");
+        assert!(
+            kinds.len() >= 30
+                && kinds.iter().any(|k| k == "hall_box")
+                && kinds.iter().any(|k| k == "parametric_roof"),
+            "Expected >=30 canonical kinds in weak enum, got {}",
+            kinds.len()
+        );
+        let st = arr
+            .iter()
+            .find(|t| t["name"] == "ouranix_sculpt_terrain")
+            .unwrap();
+        assert!(st["inputSchema"]["properties"]["profile"]["enum"].is_array());
+        let br = arr
+            .iter()
+            .find(|t| t["name"] == "ouranix_build_rotated")
+            .unwrap();
+        assert!(br["inputSchema"]["properties"]["kind"]["enum"].is_array());
 
         // Reproduce flat grey prison box + floating cap + cobble desert
         let mut w = test_world();

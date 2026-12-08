@@ -287,6 +287,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/workflows/{id}", delete(api_delete_workflow))
         .route("/api/undo", post(api_undo))
         .route("/api/redo", post(api_redo))
+        .route("/api/export/preview", post(api_export_preview))
         .route("/api/export", post(api_export))
         .route("/api/export_schem", post(api_export_schem))
         .route("/api/export_litematic", post(api_export_litematic))
@@ -340,6 +341,15 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/parts/reset", post(api_reset_named_part))
         .route("/api/history/rollback", post(api_rollback_history))
         .route(
+            "/api/snapshots",
+            get(api_list_snapshots).post(api_create_snapshot),
+        )
+        .route("/api/snapshots/restore", post(api_restore_snapshot))
+        .route("/api/recovery", get(api_get_crash_recovery))
+        .route("/api/recovery/restore", post(api_apply_crash_recovery))
+        .route("/api/recovery/dismiss", post(api_dismiss_crash_recovery))
+        .route("/api/wizard/generate", post(api_wizard_generate))
+        .route(
             "/api/terrain/heightmap",
             post(api_terrain_heightmap).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
@@ -371,6 +381,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/tool/{name}", post(api_tool_direct))
         .route("/api/studio/capabilities", get(api_studio_capabilities))
         .route("/api/studio/render", post(api_studio_render))
+        .route("/api/render/card", post(api_render_showcase_card))
+        .route("/api/render/cutaway", post(api_render_cutaway_plan))
         .route("/api/studio/job/{id}", get(api_studio_job))
         .route(
             "/api/studio/export_camera_path",
@@ -386,6 +398,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/config", get(api_get_config).post(api_set_config))
         .route("/api/audit/run", post(api_audit_run))
+        .route("/api/audit/fix", post(api_audit_fix))
         .route("/api/download/{filename}", get(api_download))
         .layer(middleware::from_fn_with_state(
             state.clone(),

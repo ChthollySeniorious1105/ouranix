@@ -17,13 +17,33 @@ export function initPartsHistoryPanel({
   closeAllStudioPanels,
   syncOrbitRailActive,
   refreshWorldAfterMutation,
+  onSelectWorkflow,
 }) {
   let panelOpen = false;
   let cachedParts = [];
   let cachedHistory = [];
+  let cachedSnapshots = [];
   let isolatedPartId = null;
   let highlightedPartId = null;
   let highlightGroup = null;
+
+  function formatSnapshotTime(unixSec) {
+    const ts = Number(unixSec || 0) * 1000;
+    if (!ts) return '未知时间';
+    const d = new Date(ts);
+    const now = new Date();
+    const diffSec = Math.max(0, Math.floor((now.getTime() - ts) / 1000));
+    if (diffSec < 60) return '刚刚';
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const sameDay = d.toDateString() === now.toDateString();
+    if (sameDay) return `今天 ${hh}:${mm}`;
+    const yest = new Date(now.getTime() - 86400_000);
+    if (d.toDateString() === yest.toDateString()) return `昨天 ${hh}:${mm}`;
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    return `${mo}-${da} ${hh}:${mm}`;
+  }
 
   function clearHighlightMesh() {
     if (highlightGroup) {
@@ -149,7 +169,7 @@ export function initPartsHistoryPanel({
       badge.style.display = cachedParts.length > 0 ? '' : 'none';
     }
     if (countLbl) {
-      countLbl.textContent = `${cachedParts.length} 个部件 · ${cachedHistory.length} 条历史`;
+      countLbl.textContent = `${cachedParts.length} 个部件 · ${cachedHistory.length} 条历史 · ${cachedSnapshots.length} 个快照`;
     }
 
     if (partsEl) {
@@ -269,24 +289,163 @@ export function initPartsHistoryPanel({
         }
       }
     }
+
+    const snapEl = document.getElementById('snapshotsListBox');
+    if (snapEl) {
+      snapEl.textContent = '';
+      if (!cachedSnapshots.length) {
+        const empty = document.createElement('div');
+        empty.className = 'parts-empty-hint';
+        empty.textContent = '暂无磁盘版本快照。保存工程、空闲自动存档或点击「＋ 记一版」都会留下轻量快照，重启后仍可一键回到任意历史版本。';
+        snapEl.appendChild(empty);
+      } else {
+        for (const s of cachedSnapshots) {
+          const row = document.createElement('div');
+          row.className = 'parts-row';
+
+          const info = document.createElement('div');
+          info.className = 'parts-row-info';
+
+          const title = document.createElement('div');
+          title.className = 'parts-row-title';
+          const badge = document.createElement('span');
+          badge.className = `snap-kind-badge ${s.kind || 'auto'}`;
+          badge.textContent = s.kind === 'manual' ? '手动' : (s.kind === 'pre_restore' ? '保护' : '自动');
+          title.appendChild(badge);
+          title.append(s.label || s.id);
+
+          const meta = document.createElement('div');
+          meta.className = 'parts-row-meta';
+          const kb = Math.max(1, Math.round((Number(s.bytes) || 0) / 1024));
+          meta.textContent = `${formatSnapshotTime(s.created_at)} · ${s.non_air_blocks || 0} 格 · ${kb} KB`;
+
+          info.appendChild(title);
+          info.appendChild(meta);
+
+          const btnRestore = document.createElement('button');
+          btnRestore.className = 'mini-btn';
+          btnRestore.textContent = '恢复此版';
+          btnRestore.addEventListener('click', () => restoreSnapshotOnServer(s.id, s.label));
+
+          row.appendChild(info);
+          row.appendChild(btnRestore);
+          snapEl.appendChild(row);
+        }
+      }
+    }
   }
 
   async function refreshPartsAndHistory() {
     try {
       const wid = getViewingWorldId();
       const qs = wid ? `?world=${encodeURIComponent(wid)}` : '';
-      const res = await fetch(`/api/parts${qs}`, { cache: 'no-store' });
+      const [resParts, resSnaps] = await Promise.all([
+        fetch(`/api/parts${qs}`, { cache: 'no-store' }),
+        fetch(`/api/snapshots${qs}`, { cache: 'no-store' }),
+      ]);
+      if (resParts.ok) {
+        const data = await parseJsonSafe(resParts);
+        if (data && data.ok) {
+          cachedParts = Array.isArray(data.parts) ? data.parts : [];
+          cachedHistory = Array.isArray(data.history) ? data.history : [];
+          if (isolatedPartId && !cachedParts.some((p) => p.part_id === isolatedPartId)) {
+            exitPartIsolation(true);
+          }
+        }
+      }
+      if (resSnaps.ok) {
+        const sdata = await parseJsonSafe(resSnaps);
+        if (sdata && sdata.ok) {
+          cachedSnapshots = Array.isArray(sdata.snapshots) ? sdata.snapshots : [];
+        }
+      }
+      renderLists();
+    } catch (_) {}
+  }
+
+  async function createManualSnapshot() {
+    try {
+      const wid = getViewingWorldId();
+      const qs = wid ? `?world=${encodeURIComponent(wid)}` : '';
+      const res = await fetch(`/api/snapshots${qs}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          world_id: wid || undefined,
+          label: `里程碑 (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`,
+        }),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      showToast(`已记录持久化版本快照：${data.snapshot?.label || '完成'}`, 2400);
+      await refreshPartsAndHistory();
+    } catch (e) {
+      showToast(`创建快照失败：${e.message || e}`, 3000);
+    }
+  }
+
+  async function restoreSnapshotOnServer(snapshotId, label) {
+    try {
+      const wid = getViewingWorldId();
+      const qs = wid ? `?world=${encodeURIComponent(wid)}` : '';
+      const res = await fetch(`/api/snapshots/restore${qs}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ world_id: wid || undefined, snapshot_id: snapshotId }),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      showToast(`已恢复至版本「${label || snapshotId}」（原状态已自动存为保护快照）`, 3200);
+      await refreshPartsAndHistory();
+      if (typeof refreshWorldAfterMutation === 'function') refreshWorldAfterMutation();
+    } catch (e) {
+      showToast(`恢复快照失败：${e.message || e}`, 3200);
+    }
+  }
+
+  async function checkCrashRecoveryBanner() {
+    try {
+      const res = await fetch('/api/recovery', { cache: 'no-store' });
       if (!res.ok) return;
       const data = await parseJsonSafe(res);
-      if (data && data.ok) {
-        cachedParts = Array.isArray(data.parts) ? data.parts : [];
-        cachedHistory = Array.isArray(data.history) ? data.history : [];
-        if (isolatedPartId && !cachedParts.some((p) => p.part_id === isolatedPartId)) {
-          exitPartIsolation(true);
-        }
-        renderLists();
+      const pending = data?.pending;
+      const bar = document.getElementById('crashRecoveryBanner');
+      const txt = document.getElementById('crashRecoveryText');
+      if (!bar) return;
+      if (!pending) {
+        bar.hidden = true;
+        return;
       }
+      if (txt) {
+        txt.textContent = `检测到上次非正常退出：${pending.title || pending.world_id}（${pending.non_air_blocks || 0} 方块 · ${formatSnapshotTime(pending.updated_at)}）`;
+      }
+      bar.hidden = false;
     } catch (_) {}
+  }
+
+  async function applyCrashRecovery() {
+    try {
+      const res = await fetch('/api/recovery/restore', { method: 'POST' });
+      const data = await parseJsonSafe(res);
+      if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      const bar = document.getElementById('crashRecoveryBanner');
+      if (bar) bar.hidden = true;
+      showToast(`已恢复上次会话：${data.title || data.world_id}`, 3200);
+      if (data.world_id && typeof onSelectWorkflow === 'function') {
+        await onSelectWorkflow(data.world_id);
+      } else if (typeof refreshWorldAfterMutation === 'function') {
+        refreshWorldAfterMutation();
+      }
+      await refreshPartsAndHistory();
+    } catch (e) {
+      showToast(`会话恢复失败：${e.message || e}`, 3200);
+    }
+  }
+
+  async function dismissCrashRecovery() {
+    const bar = document.getElementById('crashRecoveryBanner');
+    if (bar) bar.hidden = true;
+    try { await fetch('/api/recovery/dismiss', { method: 'POST' }); } catch (_) {}
   }
 
   async function resetPartOnServer(partId) {
@@ -345,17 +504,27 @@ export function initPartsHistoryPanel({
   window.refreshPartsAndHistory = refreshPartsAndHistory;
   window.exitPartIsolation = () => exitPartIsolation(false);
   window.rollbackHistoryToZero = () => rollbackHistoryOnServer(0);
+  window.createManualSnapshot = createManualSnapshot;
+  window.applyCrashRecovery = applyCrashRecovery;
+  window.dismissCrashRecovery = dismissCrashRecovery;
 
   window.OuranixUI?.registerActions({
     togglePartsDock: window.togglePartsDock,
     refreshPartsAndHistory: window.refreshPartsAndHistory,
     exitPartIsolation: window.exitPartIsolation,
     rollbackHistoryToZero: window.rollbackHistoryToZero,
+    createManualSnapshot: window.createManualSnapshot,
+    applyCrashRecovery: window.applyCrashRecovery,
+    dismissCrashRecovery: window.dismissCrashRecovery,
   });
+
+  // Check for ungraceful previous exit on boot
+  checkCrashRecoveryBanner();
 
   return {
     togglePartsDock,
     refreshPartsAndHistory,
+    refresh: refreshPartsAndHistory,
     exitPartIsolation,
     isOpen: () => panelOpen,
   };

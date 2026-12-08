@@ -143,7 +143,7 @@ def main() -> int:
             assert info["atlas"]["is_fallback"] is True, f"Expected clean-room fallback: {info['atlas']}"
             assert info["audit"]["write_failures"] == 0, f"Expected 0 audit failures: {info['audit']}"
 
-            # 4. Verify MCP full (49) vs weak (14)
+            # 4. Verify MCP default progressive (14) vs explicit full (50) vs weak (14 + kind.enum)
             init_r = mcp_post(
                 f"http://127.0.0.1:{http_port}/mcp",
                 {
@@ -154,19 +154,27 @@ def main() -> int:
                 },
             )
             assert init_r["result"]["serverInfo"]["name"] == "ouranix"
+            assert init_r["result"]["serverInfo"]["profile"] == "progressive", f"Expected default progressive profile: {init_r}"
             if args.expected_version:
                 assert init_r["result"]["serverInfo"]["version"] == args.expected_version
 
-            full_tools = mcp_post(
+            prog_tools = mcp_post(
                 f"http://127.0.0.1:{http_port}/mcp",
                 {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
             )["result"]["tools"]
-            weak_tools = mcp_post(
-                f"http://127.0.0.1:{http_port}/mcp?profile=weak",
+            full_tools = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?profile=full",
                 {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}},
             )["result"]["tools"]
-            assert len(full_tools) == 49, f"Expected 49 full tools, got {len(full_tools)}"
+            weak_tools = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?profile=weak",
+                {"jsonrpc": "2.0", "id": 4, "method": "tools/list", "params": {}},
+            )["result"]["tools"]
+            assert len(prog_tools) == 14, f"Expected 14 default progressive tools, got {len(prog_tools)}"
+            assert len(full_tools) >= 50, f"Expected >=50 full tools, got {len(full_tools)}"
             assert len(weak_tools) == 14, f"Expected 14 weak tools, got {len(weak_tools)}"
+            bs_weak = next(t for t in weak_tools if t["name"] == "ouranix_build_structure")
+            assert len(bs_weak["inputSchema"]["properties"]["kind"].get("enum", [])) >= 30, "Expected kind enum in weak mode"
 
             # 5. Execute exact README 3-minute Pure-TCP quickstart & verify assert_craft_pass + export!
             with OuranixTCP("127.0.0.1", tcp_port, world="ci_quickstart") as c:
@@ -193,7 +201,7 @@ def main() -> int:
                 assert code == 200 and content_type in headers["content-type"] and len(body) > 100
 
             print(
-                f"[CI E2E PASS] Live binary verified (strict CSP, 4 JS modules, MCP 49/14, "
+                f"[CI E2E PASS] Live binary verified (strict CSP, 4 JS modules, MCP 14/50/14, "
                 f"README quickstart assert_craft_pass + litematic export, audit.jsonl={audit_p.stat().st_size}B)"
             )
             return 0

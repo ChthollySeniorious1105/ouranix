@@ -3012,95 +3012,302 @@ document.addEventListener('click', () => {
   if (m) m.classList.remove('open');
 });
 
-window.exportWorld = async () => {
-  document.getElementById('exportMenu').classList.remove('open');
-  const btn = document.getElementById('btnExport');
-  btn.disabled = true;
-  btn.innerText = '正在打包存档...';
-  try {
-    const res = await fetch('/api/export', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ world_id: viewingWorldId }),
-    });
-    const data = await res.json();
-    if (data.error) throw new Error(data.error);
-    showToast(`存档导出完成: ${data.export.zip_mb} MB (H${data.export.world_height} · 纯虚空外围)`, 3600);
-    const a = document.createElement('a');
-    a.href = data.download_url;
-    a.download = data.export.zip_filename;
-    a.click();
-  } catch (e) {
-    showToast('导出失败: ' + e.message, 3600);
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = uiIcon('download') + '导出 ▾';
-  }
+let pendingExportAction = null;
+let skipExportConfirmSession = false;
+
+window.closeExportConfirmModal = () => {
+  pendingExportAction = null;
+  document.getElementById('exportConfirmBackdrop')?.classList.remove('open');
 };
 
-window.exportSchematicFormat = async (fmt, boundsOverride = null) => {
-  document.getElementById('exportMenu').classList.remove('open');
-  const btn = document.getElementById('btnExport');
-  btn.disabled = true;
-  btn.innerText = `导出 .${fmt}...`;
+window.confirmPendingExport = async () => {
+  const skipChk = document.getElementById('exportSkipConfirmChk');
+  if (skipChk && skipChk.checked) skipExportConfirmSession = true;
+  const fn = pendingExportAction;
+  pendingExportAction = null;
+  document.getElementById('exportConfirmBackdrop')?.classList.remove('open');
+  if (typeof fn === 'function') await fn();
+};
+
+async function requestExportWithPreview(format, label, boundsOverride, execFn) {
+  document.getElementById('exportMenu')?.classList.remove('open');
+  if (skipExportConfirmSession) {
+    await execFn();
+    return;
+  }
+  const bd = document.getElementById('exportConfirmBackdrop');
+  if (!bd) {
+    await execFn();
+    return;
+  }
+  const titleEl = document.getElementById('exportConfirmTitle');
+  const statsEl = document.getElementById('exportConfirmStats');
+  const safeEl = document.getElementById('exportConfirmSafety');
+  const partsEl = document.getElementById('exportConfirmParts');
+  const imgWrap = document.getElementById('exportConfirmImgWrap');
+  const skipWrap = document.getElementById('exportSkipConfirmWrap');
+  const goBtn = document.getElementById('btnConfirmExportGo');
+  if (imgWrap) imgWrap.style.display = 'none';
+  if (skipWrap) skipWrap.style.display = 'inline-flex';
+  if (goBtn) {
+    goBtn.style.display = 'inline-flex';
+    goBtn.innerHTML = uiIcon('download') + ' 确认导出';
+  }
+  if (titleEl) titleEl.innerHTML = `${uiIcon('download')} 导出前确认 · ${escHtml(label)}`;
+  if (statsEl) statsEl.innerHTML = `<div class="export-stat-card" style="grid-column:span 3;"><span>正在校验世界体积与导出安全状态...</span><strong>...</strong></div>`;
+  if (safeEl) {
+    safeEl.className = 'export-safe-pill';
+    safeEl.innerText = '正在检查目标路径、块数与原子写入策略...';
+  }
+  if (partsEl) partsEl.style.display = 'none';
+  pendingExportAction = execFn;
+  bd.classList.add('open');
   try {
-    const ep = fmt === 'litematic' ? '/api/export_litematic' : fmt === 'schematic' ? '/api/export_schematic' : '/api/export_schem';
-    const payload = { world_id: viewingWorldId };
-    if (boundsOverride && boundsOverride.length === 6) {
-      payload.bounds = boundsOverride;
-      payload.name = (document.getElementById('activeTitle').innerText || 'Ouranix') + '_Crop';
-    }
-    const res = await fetch(ep, {
+    const payload = { world_id: viewingWorldId, format };
+    if (boundsOverride && boundsOverride.length === 6) payload.bounds = boundsOverride;
+    const res = await fetch('/api/export/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
-    if (!res.ok || data.error) throw new Error(data.error || '导出失败');
-    const meta = data.litematic || data.schematic || data.schem;
-    const tag = boundsOverride ? '选区抠图' : '紧边界导出';
-    showToast(`${tag}完成: ${meta.filename} (${meta.dimensions.join('×')} · ${meta.size_kb} KB)`, 3800);
+    const d = await parseJsonSafe(res);
+    if (!res.ok || !d.ok) throw new Error(d.error || '预览失败');
+    const dims = Array.isArray(d.dimensions_whd) ? d.dimensions_whd.join('×') : '0×0×0';
+    if (statsEl) {
+      statsEl.innerHTML = [
+        `<div class="export-stat-card"><span>紧包围尺寸 (W×H×D)</span><strong>${escHtml(dims)}</strong></div>`,
+        `<div class="export-stat-card"><span>非空气方块总数</span><strong>${Number(d.non_air_blocks || 0).toLocaleString()}</strong></div>`,
+        `<div class="export-stat-card"><span>方块状态 / 命名部件</span><strong>${Number(d.unique_states || 0)} / ${Number(d.parts_count || 0)}</strong></div>`,
+      ].join('');
+    }
+    const overwriteTag = d.target_exists
+      ? `将覆盖已有导出文件 exports/${escHtml(d.target_filename || '')}`
+      : `新建导出文件 exports/${escHtml(d.target_filename || '')}`;
+    if (safeEl) {
+      safeEl.className = d.target_exists || d.session_lock_detected ? 'export-safe-pill warn' : 'export-safe-pill';
+      safeEl.innerHTML = `<strong>${overwriteTag}</strong>（MC ${escHtml(d.mc_version || '1.21.11')} · 历史快照 ${Number(d.snapshot_count || 0)} 版）<br/>${escHtml(d.backup_note || '')}`;
+    }
+    if (partsEl && Array.isArray(d.parts_sample) && d.parts_sample.length > 0) {
+      partsEl.style.display = 'block';
+      partsEl.innerHTML = `包含命名部件：<code>${d.parts_sample.map(escHtml).join('</code> · <code>')}</code>${d.parts_count > d.parts_sample.length ? ` 等 ${d.parts_count} 项` : ''}`;
+    }
+  } catch (e) {
+    if (safeEl) {
+      safeEl.className = 'export-safe-pill warn';
+      safeEl.innerText = '预检信息读取失败（仍可继续导出）: ' + (e.message || e);
+    }
+  }
+}
+
+function showExportedImagePreview(title, metaHtml, previewUrl, downloadUrl, filename) {
+  const bd = document.getElementById('exportConfirmBackdrop');
+  const titleEl = document.getElementById('exportConfirmTitle');
+  const statsEl = document.getElementById('exportConfirmStats');
+  const safeEl = document.getElementById('exportConfirmSafety');
+  const partsEl = document.getElementById('exportConfirmParts');
+  const imgWrap = document.getElementById('exportConfirmImgWrap');
+  const imgEl = document.getElementById('exportConfirmImg');
+  const skipWrap = document.getElementById('exportSkipConfirmWrap');
+  const goBtn = document.getElementById('btnConfirmExportGo');
+  if (!bd || !imgEl) return;
+  if (titleEl) titleEl.innerHTML = `${uiIcon('camera')} ${escHtml(title)}`;
+  if (statsEl) statsEl.innerHTML = metaHtml;
+  if (safeEl) {
+    safeEl.className = 'export-safe-pill';
+    safeEl.innerHTML = `已保存至 <code>exports/${escHtml(filename)}</code> 并已自动开始下载，可直接拖入社群/论坛分享！`;
+  }
+  if (partsEl) partsEl.style.display = 'none';
+  if (imgWrap) imgWrap.style.display = 'flex';
+  imgEl.src = previewUrl;
+  if (skipWrap) skipWrap.style.display = 'none';
+  pendingExportAction = () => {
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = filename;
+    a.click();
+  };
+  if (goBtn) {
+    goBtn.style.display = 'inline-flex';
+    goBtn.innerHTML = uiIcon('download') + ' 再次下载 PNG';
+  }
+  bd.classList.add('open');
+}
+
+window.exportShowcaseCardPng = async () => {
+  document.getElementById('exportMenu')?.classList.remove('open');
+  const btn = document.getElementById('btnExport');
+  if (btn) { btn.disabled = true; btn.innerText = '正在渲染作品卡...'; }
+  showToast('正在离线渲染高清作品卡 (.png)...', 2600);
+  try {
+    const res = await fetch('/api/render/card', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        world_id: viewingWorldId,
+        title: document.getElementById('activeTitle')?.innerText || undefined,
+      }),
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.ok) throw new Error(data.error || '生成作品卡失败');
+    const c = data.card || {};
+    const dims = Array.isArray(c.dimensions_whd) ? c.dimensions_whd.join('×') : '';
     const a = document.createElement('a');
     a.href = data.download_url;
-    a.download = meta.filename;
+    a.download = data.filename;
     a.click();
+    showToast(`作品卡已导出: ${data.filename} (${c.craft_score}/${c.craft_grade})`, 3600);
+    showExportedImagePreview(
+      '作品卡已生成 (.png)',
+      `<div class="export-stat-card"><span>尺寸 (W×H×D)</span><strong>${escHtml(dims)}</strong></div>` +
+      `<div class="export-stat-card"><span>非空气方块</span><strong>${Number(c.non_air_blocks || 0).toLocaleString()}</strong></div>` +
+      `<div class="export-stat-card"><span>工艺评级</span><strong>${escHtml(String(c.craft_score ?? 0))}/${escHtml(c.craft_grade || 'N/A')}</strong></div>`,
+      data.preview_url,
+      data.download_url,
+      data.filename,
+    );
   } catch (e) {
-    showToast(`导出 .${fmt} 失败: ` + e.message, 3600);
+    showToast('导出作品卡失败: ' + (e.message || e), 3800);
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = uiIcon('download') + '导出 ▾';
+    if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('download') + '导出 ▾'; }
   }
+};
+
+window.exportCutawayPlanPng = async () => {
+  document.getElementById('exportMenu')?.classList.remove('open');
+  const btn = document.getElementById('btnExport');
+  if (btn) { btn.disabled = true; btn.innerText = '正在生成剖面图...'; }
+  const clipEnabled = !!document.getElementById('clipEnableChk')?.checked;
+  const clipSlider = document.getElementById('clipYMax');
+  const clipYVal = clipEnabled && clipSlider ? Number(clipSlider.value) : undefined;
+  showToast('正在渲染带尺寸标注与比例尺的水平剖面图 (.png)...', 2600);
+  try {
+    const res = await fetch('/api/render/cutaway', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        world_id: viewingWorldId,
+        title: document.getElementById('activeTitle')?.innerText || undefined,
+        clip_y: Number.isFinite(clipYVal) ? clipYVal : undefined,
+        view: 'top',
+      }),
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.ok) throw new Error(data.error || '生成剖面图失败');
+    const c = data.cutaway || {};
+    const dims = Array.isArray(c.dimensions_whd) ? c.dimensions_whd.join('×') : '';
+    const a = document.createElement('a');
+    a.href = data.download_url;
+    a.download = data.filename;
+    a.click();
+    showToast(`带尺寸剖面图已导出: ${data.filename} (Y <= ${c.clip_y})`, 3600);
+    showExportedImagePreview(
+      `带尺寸剖面图已生成 (Y <= ${c.clip_y})`,
+      `<div class="export-stat-card"><span>剖切高度 Y</span><strong>Y <= ${escHtml(String(c.clip_y ?? ''))}</strong></div>` +
+      `<div class="export-stat-card"><span>建筑尺寸 (W×H×D)</span><strong>${escHtml(dims)}</strong></div>` +
+      `<div class="export-stat-card"><span>投影模式</span><strong>正交平面 + 比例尺</strong></div>`,
+      data.preview_url,
+      data.download_url,
+      data.filename,
+    );
+  } catch (e) {
+    showToast('导出剖面图失败: ' + (e.message || e), 3800);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('download') + '导出 ▾'; }
+  }
+};
+
+window.exportWorld = async () => {
+  await requestExportWithPreview('zip', 'MC 存档 (.zip)', null, async () => {
+    const btn = document.getElementById('btnExport');
+    btn.disabled = true;
+    btn.innerText = '正在打包存档...';
+    try {
+      const res = await fetch('/api/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ world_id: viewingWorldId }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      showToast(`存档导出完成: ${data.export.zip_mb} MB (H${data.export.world_height} · 纯虚空外围)`, 3600);
+      const a = document.createElement('a');
+      a.href = data.download_url;
+      a.download = data.export.zip_filename;
+      a.click();
+    } catch (e) {
+      showToast('导出失败: ' + e.message, 3600);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = uiIcon('download') + '导出 ▾';
+    }
+  });
+};
+
+window.exportSchematicFormat = async (fmt, boundsOverride = null) => {
+  await requestExportWithPreview(fmt, `.${fmt} 投影文件`, boundsOverride, async () => {
+    const btn = document.getElementById('btnExport');
+    btn.disabled = true;
+    btn.innerText = `导出 .${fmt}...`;
+    try {
+      const ep = fmt === 'litematic' ? '/api/export_litematic' : fmt === 'schematic' ? '/api/export_schematic' : '/api/export_schem';
+      const payload = { world_id: viewingWorldId };
+      if (boundsOverride && boundsOverride.length === 6) {
+        payload.bounds = boundsOverride;
+        payload.name = (document.getElementById('activeTitle').innerText || 'Ouranix') + '_Crop';
+      }
+      const res = await fetch(ep, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || '导出失败');
+      const meta = data.litematic || data.schematic || data.schem;
+      const tag = boundsOverride ? '选区抠图' : '紧边界导出';
+      showToast(`${tag}完成: ${meta.filename} (${meta.dimensions.join('×')} · ${meta.size_kb} KB)`, 3800);
+      const a = document.createElement('a');
+      a.href = data.download_url;
+      a.download = meta.filename;
+      a.click();
+    } catch (e) {
+      showToast(`导出 .${fmt} 失败: ` + e.message, 3600);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = uiIcon('download') + '导出 ▾';
+    }
+  });
 };
 
 // ============================================================================
 // PRO v0.11.0: 3D GLB Mesh Export + Survival BOM + Auto-Build Datapack + 3D Voxel Brush
 // ============================================================================
 window.exportGlbModel = async () => {
-  document.getElementById('exportMenu').classList.remove('open');
-  const btn = document.getElementById('btnExport');
-  btn.disabled = true;
-  btn.innerText = '导出 .glb...';
-  try {
-    const res = await fetch('/api/export_glb', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ world_id: viewingWorldId, center_origin: true }),
-    });
-    const data = await parseJsonSafe(res);
-    if (!res.ok || !data.ok) throw new Error(data.error || '导出 .glb 失败');
-    const r = data.result;
-    const kb = Math.round((r.file_size_bytes || 0) / 1024);
-    showToast(`3D 模型已导出: ${r.filename} (${r.triangles.toLocaleString()} 三角面 · ${kb} KB · Blender/UE5 直开!)`, 4500);
-    const a = document.createElement('a');
-    a.href = data.download_url;
-    a.download = r.filename;
-    a.click();
-  } catch (e) {
-    showToast('导出 .glb 失败: ' + (e.message || e), 3800);
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = uiIcon('download') + '导出 ▾';
-  }
+  await requestExportWithPreview('glb', '3D 模型 (.glb)', null, async () => {
+    const btn = document.getElementById('btnExport');
+    btn.disabled = true;
+    btn.innerText = '导出 .glb...';
+    try {
+      const res = await fetch('/api/export_glb', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ world_id: viewingWorldId, center_origin: true }),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok || !data.ok) throw new Error(data.error || '导出 .glb 失败');
+      const r = data.result;
+      const kb = Math.round((r.file_size_bytes || 0) / 1024);
+      showToast(`3D 模型已导出: ${r.filename} (${r.triangles.toLocaleString()} 三角面 · ${kb} KB · Blender/UE5 直开!)`, 4500);
+      const a = document.createElement('a');
+      a.href = data.download_url;
+      a.download = r.filename;
+      a.click();
+    } catch (e) {
+      showToast('导出 .glb 失败: ' + (e.message || e), 3800);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = uiIcon('download') + '导出 ▾';
+    }
+  });
 };
 
 let lastBomReport = null;
@@ -3268,38 +3475,40 @@ window.closeAllStudioPanels = (except = '') => {
 // Lego-Style Single-File Layer-by-Layer Build Blueprint Manual (.html) Exporter
 // ============================================================================
 window.exportBlueprintHtml = async () => {
-  document.getElementById('exportMenu')?.classList.remove('open');
-  const btn = document.getElementById('btnExport');
-  if (btn) { btn.disabled = true; btn.innerText = '生成逐层说明书...'; }
-  try {
-    const payload = { world_id: viewingWorldId };
-    const ptA = brushSelA || pickedPtA;
-    const ptB = brushSelB || pickedPtB;
-    if (ptA && ptB) {
-      payload.bounds = [
-        Math.min(ptA[0], ptB[0]), Math.min(ptA[1], ptB[1]), Math.min(ptA[2], ptB[2]),
-        Math.max(ptA[0], ptB[0]), Math.max(ptA[1], ptB[1]), Math.max(ptA[2], ptB[2]),
-      ];
+  const ptA = brushSelA || pickedPtA;
+  const ptB = brushSelB || pickedPtB;
+  const bounds = (ptA && ptB)
+    ? [
+      Math.min(ptA[0], ptB[0]), Math.min(ptA[1], ptB[1]), Math.min(ptA[2], ptB[2]),
+      Math.max(ptA[0], ptB[0]), Math.max(ptA[1], ptB[1]), Math.max(ptA[2], ptB[2]),
+    ]
+    : null;
+  await requestExportWithPreview('blueprint_html', '乐高式逐层建造说明书 (.html)', bounds, async () => {
+    const btn = document.getElementById('btnExport');
+    if (btn) { btn.disabled = true; btn.innerText = '生成逐层说明书...'; }
+    try {
+      const payload = { world_id: viewingWorldId };
+      if (bounds) payload.bounds = bounds;
+      const res = await fetch('/api/export_blueprint_html', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok || !data.ok) throw new Error(data.error || '导出逐层建造说明书失败');
+      const r = data.result;
+      const kb = Math.round((r.file_size_bytes || 0) / 1024);
+      showToast(`乐高式逐层建造说明书已导出: ${r.filename} (${r.layer_count} 层 · ${kb} KB · 离线双击照着盖!)`, 5000);
+      const a = document.createElement('a');
+      a.href = data.download_url;
+      a.download = r.filename;
+      a.click();
+    } catch (e) {
+      showToast('导出逐层说明书失败: ' + (e.message || e), 3800);
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('download') + '导出 ▾'; }
     }
-    const res = await fetch('/api/export_blueprint_html', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await parseJsonSafe(res);
-    if (!res.ok || !data.ok) throw new Error(data.error || '导出逐层建造说明书失败');
-    const r = data.result;
-    const kb = Math.round((r.file_size_bytes || 0) / 1024);
-    showToast(`乐高式逐层建造说明书已导出: ${r.filename} (${r.layer_count} 层 · ${kb} KB · 离线双击照着盖!)`, 5000);
-    const a = document.createElement('a');
-    a.href = data.download_url;
-    a.download = r.filename;
-    a.click();
-  } catch (e) {
-    showToast('导出逐层说明书失败: ' + (e.message || e), 3800);
-  } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = uiIcon('download') + '导出 ▾'; }
-  }
+  });
 };
 
 // ============================================================================
@@ -3553,31 +3762,32 @@ window.deleteResourcePack = async (filename) => {
 };
 
 window.exportShowcaseHtml = async () => {
-  document.getElementById('exportMenu').classList.remove('open');
-  const btn = document.getElementById('btnExport');
-  btn.disabled = true;
-  btn.innerText = '打包 3D 展厅...';
-  try {
-    const res = await fetch('/api/export_html', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ world_id: viewingWorldId }),
-    });
-    const data = await parseJsonSafe(res);
-    if (!res.ok || !data.ok) throw new Error(data.error || '导出交互展厅失败');
-    const r = data.result;
-    const kb = Math.round((r.file_size_bytes || 0) / 1024);
-    showToast(`离线单文件 3D 展厅已导出: ${r.filename} (${kb} KB · 发给甲方/粉丝双击直开!)`, 4800);
-    const a = document.createElement('a');
-    a.href = data.download_url;
-    a.download = r.filename;
-    a.click();
-  } catch (e) {
-    showToast('导出 3D 展厅失败: ' + (e.message || e), 3800);
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = uiIcon('download') + '导出 ▾';
-  }
+  await requestExportWithPreview('html', '单文件交互 3D 展厅 (.html)', null, async () => {
+    const btn = document.getElementById('btnExport');
+    btn.disabled = true;
+    btn.innerText = '打包 3D 展厅...';
+    try {
+      const res = await fetch('/api/export_html', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ world_id: viewingWorldId }),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok || !data.ok) throw new Error(data.error || '导出交互展厅失败');
+      const r = data.result;
+      const kb = Math.round((r.file_size_bytes || 0) / 1024);
+      showToast(`离线单文件 3D 展厅已导出: ${r.filename} (${kb} KB · 发给甲方/粉丝双击直开!)`, 4800);
+      const a = document.createElement('a');
+      a.href = data.download_url;
+      a.download = r.filename;
+      a.click();
+    } catch (e) {
+      showToast('导出 3D 展厅失败: ' + (e.message || e), 3800);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = uiIcon('download') + '导出 ▾';
+    }
+  });
 };
 
 // Interactive Axiom-Lite 3D Voxel Sculpt Brush & Selection Transform State
@@ -4169,6 +4379,18 @@ function connectWs(worldId = null) {
         if (!viewingWorldId) viewingWorldId = msg.viewing_id || msg.active_id;
         if (msg.gpu) updateGpuBadge(msg.gpu);
         renderWorkflowList();
+      } else if (msg.type === 'atlas_ready') {
+        const loadBanner = document.getElementById('atlasLoadingBanner');
+        if (loadBanner) loadBanner.hidden = true;
+        if (msg.atlas_version && msg.atlas_grid_cols && typeof reloadAtlasTexture === 'function') {
+          reloadAtlasTexture(msg.atlas_version, msg.atlas_grid_cols);
+        }
+        if (typeof window.checkClientJarFallback === 'function') {
+          window.checkClientJarFallback(true);
+        }
+        if (!msg.is_fallback) {
+          showToast('本机原版贴图提取完成，已自动热刷新 3D 视口！', 3200);
+        }
       } else if (msg.type === 'world_reset') {
         pendingBinaryMeshes.clear();
         clearAllChunks();
@@ -5901,10 +6123,14 @@ function renderAuditMarkers3D(markers) {
     const pillCol = isErr ? '#fca5a5' : '#fde047';
     const pillBg = isErr ? 'rgba(239,68,68,0.16)' : 'rgba(251,191,36,0.14)';
     const hintTitle = m.fix_hint ? ` title="${escHtml(m.fix_hint)}"` : '';
+    const fixBtn = m.auto_fixable && m.code
+      ? `<button class="mini-btn" style="padding:3px 7px;font-size:10.5px;color:#34d399;border-color:rgba(52,211,153,0.55);flex-shrink:0;" data-click="runCraftAutoFix" data-click-args="${escAttrJson([m.code])}">修复此项</button>`
+      : '';
     itemsHtml.push(
-      `<button class="mini-btn"${hintTitle} style="text-align:left;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;gap:6px;background:${pillBg};border-color:${isErr ? 'rgba(248,113,113,0.38)' : 'rgba(251,191,36,0.34)'};" data-click="focusAuditMarker" data-click-args="${escAttrJson([cx, cy, cz, Math.max(sx, sy, szz)])}">` +
+      `<div style="display:flex;align-items:center;gap:4px;">` +
+      `<button class="mini-btn"${hintTitle} style="flex:1;min-width:0;text-align:left;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;gap:6px;background:${pillBg};border-color:${isErr ? 'rgba(248,113,113,0.38)' : 'rgba(251,191,36,0.34)'};" data-click="focusAuditMarker" data-click-args="${escAttrJson([cx, cy, cz, Math.max(sx, sy, szz)])}">` +
       `<span style="font-size:11px;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${idx + 1} ${escHtml(m.label || m.kind || '缺陷')}</span>` +
-      `<code style="font-size:10.5px;color:${pillCol};flex-shrink:0;">[${x},${y},${z}]</code></button>`
+      `<code style="font-size:10.5px;color:${pillCol};flex-shrink:0;">[${x},${y},${z}]</code></button>${fixBtn}</div>`
     );
   });
   if (listEl) listEl.innerHTML = itemsHtml.join('');
@@ -5945,13 +6171,68 @@ window.runAuditCheck = async (mode, autoSeal = false) => {
     const sealInfo = sealRes
       ? `<div style="margin-top:4px;color:#34d399;">已自动补封屋顶/墙缝（修复 ${sealedCount} 格，视口已刷新）</div>`
       : '';
+    let craftHeader = '';
+    if (mode === 'audit_craft' && data.report) {
+      const r = data.report;
+      const vCol = r.verdict === 'PASS' ? '#34d399' : (r.verdict === 'FIXABLE' ? '#fbbf24' : '#fca5a5');
+      craftHeader = `<div style="margin-bottom:4px;"><strong style="color:${vCol};">工艺评级 ${escHtml(String(r.craft_score ?? 0))}/${escHtml(r.craft_grade || 'D')} (${escHtml(r.verdict || '')})</strong> · 阻塞 ${(r.blocking_defects || []).length} 项</div>`;
+    }
     const verdict = markers.length === 0
       ? `<strong style="color:#34d399;">${uiIcon('check')} ${escHtml(mode)} 体检通过（0 处缺陷）</strong>`
-      : `<strong style="color:#fca5a5;">${uiIcon('warn')} ${escHtml(mode)} 检出 ${markers.length} 处缺陷</strong>（红/黄线框已高亮，点击下方条目瞬移定位）`;
-    if (sumEl) sumEl.innerHTML = `${verdict}${sealInfo}`;
+      : `<strong style="color:#fca5a5;">${uiIcon('warn')} ${escHtml(mode)} 检出 ${markers.length} 处缺陷</strong>（点击条目定位，可修复项可直接点右侧按钮修复）`;
+    if (sumEl) sumEl.innerHTML = `${craftHeader}${verdict}${sealInfo}`;
     showToast(markers.length === 0 ? `${mode} 通过！` : `检出 ${markers.length} 处问题并已在 3D 视口红框标记`, 2400);
   } catch (e) {
     if (sumEl) sumEl.innerText = '体检请求异常: ' + (e.message || e);
+  }
+};
+
+window.runCraftAutoFix = async (defectCode = 'ALL') => {
+  const sumEl = document.getElementById('auditSummary');
+  const label = defectCode && defectCode !== 'ALL' ? defectCode : '全部可自动修复项';
+  if (sumEl) sumEl.innerHTML = `<span style="color:#34d399;">正在执行智能修复（${escHtml(label)}）...</span>`;
+  try {
+    const res = await fetch('/api/audit/fix', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        world_id: viewingWorldId,
+        defect_code: defectCode || 'ALL',
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      if (sumEl) sumEl.innerText = '智能修复失败: ' + (data.error || res.status);
+      return;
+    }
+    const before = data.before || {};
+    const after = data.after || {};
+    const acts = Array.isArray(data.actions_applied) ? data.actions_applied : [];
+    const actLines = acts.length
+      ? acts.map((a) => `<div style="font-size:10.5px;color:#a7f3d0;margin-top:2px;">• ${escHtml(a.summary || a.defect_code)}</div>`).join('')
+      : '<div style="font-size:10.5px;color:var(--ink-2);margin-top:2px;">当前世界没有命中可自动修复的结构缺陷。</div>';
+    if (sumEl) {
+      sumEl.innerHTML =
+        `<strong style="color:#34d399;">${uiIcon('check')} 智能修复完成：${escHtml(String(before.craft_score ?? 0))}/${escHtml(before.craft_grade || 'D')} → ${escHtml(String(after.craft_score ?? 0))}/${escHtml(after.craft_grade || 'D')}</strong>` +
+        `<div style="font-size:11px;color:#e2e8f0;margin-top:2px;">修改 ${Number(data.total_voxels_changed || 0)} 格 · 阻塞缺陷 ${Number(before.blocking_defects || 0)} → ${Number(after.blocking_defects || 0)}（支持 Ctrl+Z 撤销）</div>` +
+        actLines;
+    }
+    if (typeof loadInitialChunks === 'function' && Number(data.total_voxels_changed || 0) > 0) {
+      await loadInitialChunks();
+    }
+    if (typeof partsHistoryCtl?.refresh === 'function') {
+      partsHistoryCtl.refresh();
+    }
+    showToast(`智能修复完成：修改 ${Number(data.total_voxels_changed || 0)} 格`, 2600);
+    // Re-run craft audit markers so list refreshes to remaining defects
+    const remaining = Array.isArray(data.remaining_defects) ? data.remaining_defects : [];
+    if (remaining.length === 0) {
+      clearAuditMarkers();
+    } else {
+      await window.runAuditCheck('audit_craft', false);
+    }
+  } catch (e) {
+    if (sumEl) sumEl.innerText = '智能修复请求异常: ' + (e.message || e);
   }
 };
 
@@ -5978,13 +6259,31 @@ const partsHistoryCtl = initPartsHistoryPanel({
   refreshWorldAfterMutation: () => {
     if (typeof loadInitialChunks === 'function') loadInitialChunks();
   },
+  onSelectWorkflow: async (worldId) => {
+    if (worldId && typeof selectWorkflow === 'function') {
+      await selectWorkflow(worldId);
+    } else if (typeof loadInitialChunks === 'function') {
+      await loadInitialChunks();
+    }
+  },
 });
 
 initTaskWizard({
   showToast,
+  getViewingWorldId: () => viewingWorldId,
   openStudioAction: (actionName) => {
     const fn = window[actionName];
     if (typeof fn === 'function') fn();
+  },
+  onWizardGenerated: async (worldId) => {
+    if (worldId && typeof selectWorkflow === 'function') {
+      await selectWorkflow(worldId);
+    } else if (typeof loadInitialChunks === 'function') {
+      await loadInitialChunks();
+    }
+    if (typeof partsHistoryCtl?.refresh === 'function') {
+      partsHistoryCtl.refresh();
+    }
   },
 });
 
@@ -6009,7 +6308,22 @@ window.selectBrushBlockWithToast = (block) => {
 };
 
 // Register every declarative UI action into the explicit OuranixUI allowlist (zero `window[name]` dispatch).
+let railMoreToolsOpen = false;
+window.toggleMoreRailTools = (force) => {
+  railMoreToolsOpen = typeof force === 'boolean' ? force : !railMoreToolsOpen;
+  const grp = document.getElementById('railMoreTools');
+  const btn = document.getElementById('btnMoreTools');
+  const lbl = document.getElementById('moreToolsLbl');
+  if (grp) grp.classList.toggle('open', railMoreToolsOpen);
+  if (btn) {
+    btn.classList.toggle('active', railMoreToolsOpen);
+    btn.setAttribute('aria-expanded', railMoreToolsOpen ? 'true' : 'false');
+  }
+  if (lbl) lbl.textContent = railMoreToolsOpen ? '收起' : '更多';
+};
+
 window.OuranixUI?.registerActions({
+  toggleMoreRailTools: window.toggleMoreRailTools,
   activateResourcePack: window.activateResourcePack,
   addStudioKeyframe: window.addStudioKeyframe,
   adoptCompareSide: window.adoptCompareSide,
@@ -6051,12 +6365,16 @@ window.OuranixUI?.registerActions({
   deleteWorkflow: window.deleteWorkflow,
   downloadBom: window.downloadBom,
   exitLibPlacement: window.exitLibPlacement,
+  closeExportConfirmModal: window.closeExportConfirmModal,
+  confirmPendingExport: window.confirmPendingExport,
   exportBlueprintHtml: window.exportBlueprintHtml,
+  exportCutawayPlanPng: window.exportCutawayPlanPng,
   exportDisplayOrnamentJson: window.exportDisplayOrnamentJson,
   exportGlbModel: window.exportGlbModel,
   exportLibraryPackUi: window.exportLibraryPackUi,
   exportSchematicFormat: window.exportSchematicFormat,
   exportSelectedBox: window.exportSelectedBox,
+  exportShowcaseCardPng: window.exportShowcaseCardPng,
   exportShowcaseHtml: window.exportShowcaseHtml,
   exportStudioCameraPath: window.exportStudioCameraPath,
   exportWorld: window.exportWorld,
@@ -6104,6 +6422,7 @@ window.OuranixUI?.registerActions({
   resetSymOrigin: window.resetSymOrigin,
   runArchBuild: window.runArchBuild,
   runAuditCheck: window.runAuditCheck,
+  runCraftAutoFix: window.runCraftAutoFix,
   runExportDatapack: window.runExportDatapack,
   runMapartBuild: window.runMapartBuild,
   runPaintGradientRegion: window.runPaintGradientRegion,

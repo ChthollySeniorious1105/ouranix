@@ -352,7 +352,7 @@
 
   <div class="cluster">
     <button class="btn" id="btnTaskWizard" title="轻量级可视化任务模式向导（单体精建 / 建筑群规划 / 存档导入精装 / 参考图复刻）" data-click="openTaskWizardModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 任务向导</button>
-    <button class="btn" id="btnManual" title="打开内嵌 Ore UI 使用手册（49 工具速查 / 提示词避坑 / 常用参数）" data-click="openUrl" data-click-args="[&quot;/manual&quot;,&quot;_blank&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 手册</button>
+    <button class="btn" id="btnManual" title="打开内嵌 Ore UI 使用手册（50 工具速查 / 提示词避坑 / 常用参数）" data-click="openUrl" data-click-args="[&quot;/manual&quot;,&quot;_blank&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 手册</button>
     <button class="btn cinema" id="btnStudio" title="GPU 离线渲染工坊：晴雨雪/萤火虫 · 物理景深 · HDR辉光 · 关键帧运镜 · 竖屏+阶段字幕+BGM混流" data-click="openStudioModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 渲染工坊</button>
     <button class="btn" id="btnSave" title="保存当前工作流快照" data-click="saveCurrentWorkflow"><svg class="ui-ico" aria-hidden="true"><use href="#ico-save"/></svg> 保存</button>
     <div class="export-wrap">
@@ -390,6 +390,14 @@
           <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-bolt"/></svg> 导出游戏内生长动画数据包 (.zip)</strong>
           <span>纯原版 /function ouranix:build_start 逐帧自动建造！</span>
         </button>
+        <button class="export-opt" data-click="exportShowcaseCardPng">
+          <strong style="color:#a7f3d0;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-camera"/></svg> 一键导出作品卡 (.png · 含尺寸/方块数/评级)</strong>
+          <span>3/4 渲染图 + 建筑尺寸 / 方块总数 / 体检评级底栏 · 直接发群晒图</span>
+        </button>
+        <button class="export-opt" data-click="exportCutawayPlanPng">
+          <strong style="color:#fde68a;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg> 一键导出带尺寸剖面图 (.png · 含比例尺)</strong>
+          <span>正交水平 Y 剖切平面图 · 自动标出 W×D 尺寸与物理比例尺</span>
+        </button>
         <button class="export-opt" data-click="openBomModal">
           <strong><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 生存材料总账 (BOM & 潜影盒计算)</strong>
           <span>合并朝向与半砖 · 精确折算组数/潜影盒 · 导出 MD/CSV</span>
@@ -399,28 +407,46 @@
   </div>
 </header>
 
-<!-- Sleek Vertical Studio Left Tool Rail (Blender / Figma-style clean workspace!) -->
+<!-- Non-blocking First-Run Atlas Extraction Loading Pill (eliminates cold-start blank/refused wait!) -->
+<div class="atlas-loading-banner" id="atlasLoadingBanner" role="status" hidden>
+  <span class="atlas-loading-spinner" aria-hidden="true"></span>
+  <span id="atlasLoadingText">正在提取本机 Minecraft 原版贴图（首次约 5 秒），完成后将自动刷新画面...</span>
+</div>
+
+<!-- Ungraceful-Exit Crash Recovery Banner -->
+<div class="crash-recovery-banner" id="crashRecoveryBanner" role="alert" hidden>
+  <svg class="ui-ico" aria-hidden="true"><use href="#ico-warn"/></svg>
+  <span id="crashRecoveryText">检测到上次会话非正常退出，可恢复自动快照</span>
+  <button class="mini-btn warn-primary" data-click="applyCrashRecovery">恢复上次会话</button>
+  <button class="mini-btn" data-click="dismissCrashRecovery">忽略</button>
+</div>
+
+<!-- Sleek Vertical Studio Left Tool Rail: Core 5 + Collapsible "More" Drawer -->
 <nav class="tool-rail" id="studioToolRail" aria-label="Ouranix Studio 工具栏">
   <button class="rail-btn rail-btn-wide active" id="btnOrbitMode" data-tip="漫游浏览（关闭编辑面板）" data-click="closeAllStudioPanels"><svg class="ui-ico" aria-hidden="true"><use href="#ico-orbit"/></svg><span class="rail-wide-lbl">漫游</span></button>
   <div class="rail-sep"></div>
-  <button class="rail-btn" id="btnBrush" data-tip="3D 手修工坊（笔刷 · 遮罩 · 平滑/融化 · CIELAB色号渐变 · 调试棒 · 放样）" data-click="toggleBrushMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg></button>
-  <button class="rail-btn" id="btnArch" data-tip="参数化建筑几何 & 室内结构工坊（曲率屋顶 · 拱顶花格 · 自动楼梯桁架 · 斜向无破洞）" data-click="toggleArchDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg></button>
-  <button class="rail-btn" id="btnDisplay" data-tip="3D 展示实体微雕工坊（亚格精度 · 非均匀缩放 · 旋转镜像 · 隐形展示框/盔甲架命令）" data-click="toggleDisplayDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-display"/></svg><span class="rail-badge" id="displayBadge">0</span></button>
-  <button class="rail-btn" id="btnVariants" data-tip="选区设计方案分支 & 视口分屏对比（方案 A/B/C 无损切换 · 拉杆分屏对比）" data-click="toggleVariantDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg><span class="rail-badge green" id="variantBadge">0</span></button>
-  <button class="rail-btn" id="btnPerturb" data-tip="提示词词块微扰（默认开启 · 强度滑块 · 无硬词池由模型自扩充）" data-click="togglePerturbDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg><span class="rail-badge green" id="perturbBadge">45%</span></button>
-  <button class="rail-btn" id="btnAudit" data-tip="建筑体检与 3D 缺陷红框高亮（气密漏风 · 浮空块 · 室内动线 · 一键补封）" data-click="toggleAuditDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg><span class="rail-badge" id="auditBadge" style="display:none;">0</span></button>
-  <button class="rail-btn" id="btnMeasure" data-tip="3D 激光测距尺（ΔX/Y/Z · 奇偶中轴校验 · 坡度比）" data-click="toggleMeasureMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-ruler"/></svg></button>
-  <button class="rail-btn" id="btnPin" data-tip="3D 标点与选区抠图（Alt+点击）" data-click="togglePinMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg></button>
-  <button class="rail-btn" id="btnClip" data-tip="实时 3D 剖切面（X/Y/Z 切开屋顶透视室内）" data-click="toggleClipDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg></button>
-  <button class="rail-btn" id="btnPartsHistory" data-tip="命名部件 (part_id) 隔离高亮 & 增量历史回滚" data-click="togglePartsDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg><span class="rail-badge green" id="partsBadge" style="display:none;">0</span></button>
-  <button class="rail-btn" id="btnPlan" data-tip="2D 平面草图画板 & 高度图 PNG 地形导入" data-click="openPlanModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plan"/></svg></button>
+  <button class="rail-btn" id="btnAudit" data-tip="建筑体检与一键修复（气密漏风 · 浮空块 · 室内动线 · 一键修复）" data-click="toggleAuditDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg><span class="rail-badge" id="auditBadge" style="display:none;">0</span></button>
+  <button class="rail-btn" id="btnClip" data-tip="实时 3D 剖切面与带尺寸剖面图导出" data-click="toggleClipDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg></button>
+  <button class="rail-btn" id="btnPartsHistory" data-tip="命名部件 (part_id) 隔离高亮 · 版本快照 & 增量历史回滚" data-click="togglePartsDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg><span class="rail-badge green" id="partsBadge" style="display:none;">0</span></button>
+  <button class="rail-btn" id="btnArch" data-tip="参数化建筑几何 & 室内结构工坊（曲率屋顶 · 拱顶花格 · 自动楼梯桁架）" data-click="toggleArchDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg></button>
   <div class="rail-sep"></div>
-  <button class="rail-btn" id="btnRp" data-tip="MC 资源包材质热切换（Faithful 32× / 国风 / 写实 .zip）" data-click="toggleRpCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-rp"/></svg><span class="rail-badge" id="rpBadge">HD</span></button>
-  <button class="rail-btn" id="btnMapart" data-tip="MC 3D 立体地图画工坊" data-click="toggleMapartCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg></button>
-  <button class="rail-btn" id="btnLibrary" data-tip="持久化 3D 结构资产库" data-click="toggleLibCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg><span class="rail-badge green" id="libBadge">0</span></button>
-  <button class="rail-btn" id="btnMods" data-tip="模组 .jar 混搭管理" data-click="toggleModCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg><span class="rail-badge" id="modBadge">0</span></button>
-  <button class="rail-btn" id="btnImport" data-tip="导入投影 (.litematic / .schem / .nbt)" data-click="toggleImportCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-import"/></svg></button>
-  <button class="rail-btn" id="btnMap" data-tip="卫星俯视地图（点击瞬移）" data-click="toggleMinimap"><svg class="ui-ico" aria-hidden="true"><use href="#ico-compass"/></svg></button>
+  <button class="rail-btn rail-btn-wide" id="btnMoreTools" data-tip="展开/收起更多高级工具（笔刷 · 标点 · 模组 · 材质包 · 地图画 · 资产库 · 变体 · 微扰）" data-click="toggleMoreRailTools" aria-expanded="false"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg><span class="rail-wide-lbl" id="moreToolsLbl">更多</span></button>
+  <div class="rail-more-group" id="railMoreTools">
+    <button class="rail-btn" id="btnBrush" data-tip="3D 手修工坊（笔刷 · 遮罩 · 平滑/融化 · CIELAB色号渐变 · 调试棒 · 放样）" data-click="toggleBrushMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg></button>
+    <button class="rail-btn" id="btnPin" data-tip="3D 标点与选区抠图（Alt+点击）" data-click="togglePinMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg></button>
+    <button class="rail-btn" id="btnMeasure" data-tip="3D 激光测距尺（ΔX/Y/Z · 奇偶中轴校验 · 坡度比）" data-click="toggleMeasureMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-ruler"/></svg></button>
+    <button class="rail-btn" id="btnPlan" data-tip="2D 平面草图画板 & 高度图 PNG 地形导入" data-click="openPlanModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plan"/></svg></button>
+    <button class="rail-btn" id="btnDisplay" data-tip="3D 展示实体微雕工坊（亚格精度 · 非均匀缩放 · 旋转镜像）" data-click="toggleDisplayDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-display"/></svg><span class="rail-badge" id="displayBadge">0</span></button>
+    <button class="rail-btn" id="btnVariants" data-tip="选区设计方案分支 & 视口分屏对比" data-click="toggleVariantDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg><span class="rail-badge green" id="variantBadge">0</span></button>
+    <div class="rail-sep"></div>
+    <button class="rail-btn" id="btnRp" data-tip="MC 资源包材质热切换（Faithful 32× / 国风 / 写实 .zip）" data-click="toggleRpCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-rp"/></svg><span class="rail-badge" id="rpBadge">HD</span></button>
+    <button class="rail-btn" id="btnMods" data-tip="模组 .jar 混搭管理" data-click="toggleModCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg><span class="rail-badge" id="modBadge">0</span></button>
+    <button class="rail-btn" id="btnImport" data-tip="导入投影 (.litematic / .schem / .nbt)" data-click="toggleImportCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-import"/></svg></button>
+    <button class="rail-btn" id="btnLibrary" data-tip="持久化 3D 结构资产库" data-click="toggleLibCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg><span class="rail-badge green" id="libBadge">0</span></button>
+    <button class="rail-btn" id="btnMapart" data-tip="MC 3D 立体地图画工坊" data-click="toggleMapartCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg></button>
+    <button class="rail-btn" id="btnMap" data-tip="卫星俯视地图（点击瞬移）" data-click="toggleMinimap"><svg class="ui-ico" aria-hidden="true"><use href="#ico-compass"/></svg></button>
+    <button class="rail-btn" id="btnPerturb" data-tip="细节库检索词块微扰（高级采样参数）" data-click="togglePerturbDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg><span class="rail-badge green" id="perturbBadge">45%</span></button>
+  </div>
 </nav>
 
 <aside class="drawer" id="wfDrawer">
@@ -732,6 +758,7 @@
     <button class="mini-btn" style="flex:1;" data-click="resetClipPlane"><svg class="ui-ico" aria-hidden="true"><use href="#ico-refresh"/></svg> 复原全显</button>
     <button class="mini-btn" style="flex:1;color:#fde68a;border-color:rgba(251,191,36,0.42);" data-click="exportBlueprintHtml"><svg class="ui-ico" aria-hidden="true"><use href="#ico-cube"/></svg> 导逐层说明书</button>
   </div>
+  <button class="mini-btn" style="width:100%;color:#38bdf8;border-color:rgba(56,189,248,0.48);font-weight:700;" data-click="exportCutawayPlanPng"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg> 一键导出当前 Y 剖面图 (.png · 带尺寸与比例尺)</button>
 </aside>
 
 <aside class="pin-card" id="perturbDock" style="width:372px;">
@@ -780,15 +807,17 @@
     </div>
   </div>
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
-    <button class="mini-btn" style="color:#7dd3fc;border-color:rgba(56,189,248,0.45);" data-click="runAuditCheck" data-click-args="[&quot;text_audit&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 综合体检</button>
+    <button class="mini-btn" style="color:#38bdf8;border-color:rgba(56,189,248,0.55);font-weight:700;" data-click="runAuditCheck" data-click-args="[&quot;audit_craft&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 工艺体检</button>
+    <button class="mini-btn" style="color:#34d399;border-color:rgba(52,211,153,0.62);font-weight:700;" data-click="runCraftAutoFix" data-click-args="[&quot;ALL&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 一键智能修复</button>
+    <button class="mini-btn" style="color:#7dd3fc;border-color:rgba(56,189,248,0.42);" data-click="runAuditCheck" data-click-args="[&quot;text_audit&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 综合体检</button>
     <button class="mini-btn" style="color:#fca5a5;border-color:rgba(248,113,113,0.45);" data-click="runAuditCheck" data-click-args="[&quot;audit_enclosure&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg> 气密漏风</button>
     <button class="mini-btn" style="color:#fbbf24;border-color:rgba(251,191,36,0.45);" data-click="runAuditCheck" data-click-args="[&quot;audit_floating&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-float"/></svg> 浮空检查</button>
     <button class="mini-btn" style="color:#86efac;border-color:rgba(74,222,128,0.42);" data-click="runAuditCheck" data-click-args="[&quot;audit_interior&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-door"/></svg> 室内动线</button>
     <button class="mini-btn" style="color:#c4b5fd;border-color:rgba(167,139,250,0.42);" data-click="runAuditCheck" data-click-args="[&quot;audit_chinese&quot;,false]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-roof"/></svg> 中式构造</button>
-    <button class="mini-btn" style="color:#34d399;border-color:rgba(52,211,153,0.55);font-weight:700;" data-click="runAuditCheck" data-click-args="[&quot;audit_enclosure&quot;,true]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 一键补封</button>
+    <button class="mini-btn" style="color:#6ee7b7;border-color:rgba(52,211,153,0.45);grid-column:span 2;" data-click="runAuditCheck" data-click-args="[&quot;audit_enclosure&quot;,true]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 气密一键补封</button>
   </div>
   <div id="auditSummary" style="font-size:11.5px;line-height:1.45;color:var(--ink-2);background:rgba(0,0,0,0.34);border:1px solid var(--stroke);border-radius:8px;padding:7px 10px;">
-    点击上方体检项，将在 3D 视口中用<strong style="color:#f87171;">红/琥珀色线框</strong>精确框出漏风缝、浮空块与门洞/采光缺陷；点击任意列表条目即可瞬移定位。
+    点击<strong style="color:#38bdf8;">工艺体检</strong>查看结构评分与逐项缺陷；可对每条可修复项点击<strong style="color:#34d399;">修复此项</strong>或直接<strong style="color:#34d399;">一键智能修复</strong>（支持撤销）。
   </div>
   <div id="auditMarkerList" style="display:flex;flex-direction:column;gap:4px;max-height:260px;overflow-y:auto;"></div>
 </aside>
@@ -1866,6 +1895,11 @@
     <button class="mini-btn" data-click="rollbackHistoryToZero" title="撤销全部历史回到初始状态">回退至 #0</button>
   </div>
   <div class="parts-list-box" id="historyListBox"></div>
+  <div class="parts-sec-head">
+    <span class="parts-sec-title">版本快照（跨重启持久化）</span>
+    <button class="mini-btn" data-click="createManualSnapshot" title="保存一个轻量持久化版本里程碑">＋ 记一版</button>
+  </div>
+  <div class="parts-list-box" id="snapshotsListBox"></div>
 </aside>
 
 <!-- Visual Task-Mode Wizard Modal (4 Out-of-the-Box Templates) -->
@@ -2128,6 +2162,33 @@
           <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="hmChkClear" checked /> 清空原地形</label>
         </div>
         <button class="btn primary" id="btnApplyHeightmap" data-click="applyHeightmapImport"><svg class="ui-ico" aria-hidden="true"><use href="#ico-terrain"/></svg> 一键生成 GPU 侵蚀 3D 地形</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Pre-Export Diff & Safety Confirmation Modal + Instant Showcase Card / Cutaway Preview -->
+<div class="studio-backdrop" id="exportConfirmBackdrop" data-click="closeExportConfirmModal" data-self="1">
+  <div class="studio-modal" style="width:min(540px,94vw);" role="dialog" aria-modal="true" aria-labelledby="exportConfirmTitle">
+    <div class="studio-head">
+      <h3 id="exportConfirmTitle"><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg> 导出前预览与安全校验</h3>
+      <button class="mini-btn" data-click="closeExportConfirmModal">关闭</button>
+    </div>
+    <div style="padding:14px 16px;display:flex;flex-direction:column;gap:11px;">
+      <div class="export-preview-grid" id="exportConfirmStats"></div>
+      <div class="export-safe-pill" id="exportConfirmSafety"></div>
+      <div id="exportConfirmParts" style="font-size:11px;color:var(--ink-2);display:none;"></div>
+      <div id="exportConfirmImgWrap" style="display:none;flex-direction:column;gap:8px;">
+        <img id="exportConfirmImg" alt="导出成图预览" style="width:100%;max-height:320px;object-fit:contain;border-radius:10px;border:1px solid rgba(56,189,248,0.34);background:#090d16;" />
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+        <label id="exportSkipConfirmWrap" style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-2);cursor:pointer;">
+          <input type="checkbox" id="exportSkipConfirmChk" /> 本次会话跳过导出前确认
+        </label>
+        <div style="display:flex;gap:8px;margin-left:auto;">
+          <button class="mini-btn" data-click="closeExportConfirmModal">取消</button>
+          <button class="btn primary" id="btnConfirmExportGo" data-click="confirmPendingExport"><svg class="ui-ico" aria-hidden="true"><use href="#ico-download"/></svg> 确认导出</button>
+        </div>
       </div>
     </div>
   </div>

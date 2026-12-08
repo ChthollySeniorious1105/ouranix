@@ -538,13 +538,13 @@ mod tests {
     }
 
     #[test]
-    fn test_all_49_manifest_and_14_weak_tools_dispatch_coverage() {
+    fn test_all_50_manifest_and_14_weak_tools_dispatch_coverage() {
         let manifest = tools_manifest();
         let arr = manifest.as_array().expect("manifest array");
         assert_eq!(
             arr.len(),
-            49,
-            "Canonical MCP manifest must contain exactly 49 tools"
+            50,
+            "Canonical MCP manifest must contain exactly 50 tools"
         );
 
         let mut manifest_names: HashSet<String> = HashSet::new();
@@ -588,7 +588,7 @@ mod tests {
             }
         }
 
-        // Weak-mode 14 tools must be a strict subset of canonical 49 manifest tools
+        // Weak-mode 14 tools must be a strict subset of canonical 50 manifest tools
         let weak_val = crate::weak_mode::weak_tools_manifest();
         let weak_arr = weak_val.as_array().expect("weak manifest array");
         assert_eq!(
@@ -600,7 +600,7 @@ mod tests {
             let wn = wt["name"].as_str().expect("weak tool name");
             assert!(
                 manifest_names.contains(wn),
-                "Weak tool '{}' missing from canonical 49-tool manifest",
+                "Weak tool '{}' missing from canonical 50-tool manifest",
                 wn
             );
         }
@@ -1545,7 +1545,7 @@ mod tests {
             .sum();
         assert!(
             desc_bytes <= 10_000,
-            "49-tool manifest descriptions must stay <= 10 KB, got {}",
+            "50-tool manifest descriptions must stay <= 10 KB, got {}",
             desc_bytes
         );
 

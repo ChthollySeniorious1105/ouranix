@@ -658,6 +658,9 @@ pub struct World {
     pub vanilla_entities: Vec<VanillaEntity>,
     pub annotations: Vec<SpatialAnnotation>,
     pub parts: BTreeMap<String, WorldPartRecord>,
+    /// True ONLY when this world was populated by importing an external schematic/save
+    /// (`.litematic`/`.schem`/`.schematic`/`.nbt`/Anvil `.mca`) which carries no Ouranix `parts` table.
+    pub imported_from_external_schematic: bool,
     pub variants: Vec<crate::variants::DesignVariant>,
     pub active_variant_id: Option<String>,
     pub intent_ledger: Option<crate::craft_eval::IntentLedger>,
@@ -726,6 +729,7 @@ impl World {
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             parts: BTreeMap::new(),
+            imported_from_external_schematic: false,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
@@ -805,6 +809,7 @@ impl World {
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             parts: BTreeMap::new(),
+            imported_from_external_schematic: false,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
@@ -860,6 +865,7 @@ impl World {
             vanilla_entities: self.vanilla_entities.clone(),
             annotations: Vec::new(),
             parts: self.parts.clone(),
+            imported_from_external_schematic: self.imported_from_external_schematic,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: self.intent_ledger.clone(),
@@ -919,6 +925,7 @@ impl World {
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             parts: BTreeMap::new(),
+            imported_from_external_schematic: false,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
@@ -1047,6 +1054,8 @@ impl World {
         self.display_entities.clear();
         self.vanilla_entities.clear();
         self.annotations.clear();
+        self.parts.clear();
+        self.imported_from_external_schematic = false;
         self.variants.clear();
         self.active_variant_id = None;
         self.intent_ledger = None;

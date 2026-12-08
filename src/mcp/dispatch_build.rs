@@ -81,18 +81,36 @@ pub(super) async fn dispatch(
             Ok(text_ok(json!({ "ok": true, "saved": meta })))
         }
         "ouranix_load_world" => {
-            let wid = arg_world.ok_or("Missing required 'world_id'")?;
+            let wid = arg_world
+                .or_else(|| args.get("id").and_then(|v| v.as_str()))
+                .or_else(|| args.get("name").and_then(|v| v.as_str()))
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .ok_or("Missing required 'world_id'")?;
             let (wf, dirty) = state.workflows.load_workflow(wid)?;
             let _ = state.workflows.set_active(&wf.id);
-            let info = wf.world.read().info();
+            state.capture_dedup.clear_world(&wf.id);
+            state.weak_ledger.clear_world(&wf.id);
+            let (info, rev, uid, parts_count) = {
+                let w = wf.world.read();
+                state.tcp_part_ledger.clear_world_parts(&wf.id, w.uid);
+                let synced = state.tcp_part_ledger.sync_from_world(&wf.id, &w);
+                (w.info(), w.revision, w.uid, w.parts.len().max(synced.len()))
+            };
             let _ = wf.tx_ws.send(WsEvent::Text(
                 json!({ "type": "world_reset", "world_id": wf.id, "info": info, "activity": "已加载保存快照" })
                     .to_string(),
             ));
             broadcast_workflow_dirty(&state, &wf, dirty, "已加载保存快照");
-            Ok(text_ok(
-                json!({ "ok": true, "world_id": wf.id, "world": info }),
-            ))
+            Ok(text_ok(json!({
+                "ok": true,
+                "world_id": wf.id,
+                "active_world_id": wf.id,
+                "world_rev": rev,
+                "world_uid": uid,
+                "parts_count": parts_count,
+                "world": info
+            })))
         }
         "ouranix_delete_world" => {
             let wid = arg_world.ok_or("Missing required 'world_id'")?;
@@ -652,13 +670,89 @@ pub(super) async fn dispatch(
                 .trim()
                 .to_ascii_lowercase();
             if mode_lc == "audit_craft" {
+                let include_preview = args
+                    .get("include_preview")
+                    .or_else(|| args.get("see"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let preview_mode = args
+                    .get("preview_mode")
+                    .or_else(|| args.get("see_mode"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("vanilla")
+                    .to_string();
+                let preview_preset = args
+                    .get("preview_preset")
+                    .or_else(|| args.get("see_preset"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("front_right")
+                    .to_string();
+                let preview_w = args
+                    .get("preview_width")
+                    .or_else(|| args.get("width"))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(640)
+                    .clamp(240, 1280) as u32;
+                let preview_h = args
+                    .get("preview_height")
+                    .or_else(|| args.get("height"))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(360)
+                    .clamp(160, 720) as u32;
+                let active_wid = state.workflows.active_id.read().clone();
                 let wf_b = wf.clone();
+                let state_b = state.clone();
                 let args_b = args.clone();
-                let rep = run_blocking(move || {
-                    let w = wf_b.world.read();
-                    crate::weak_mode::run_craft_audit(&w, &args_b)
+                let (mut rep, png_opt) = run_blocking(move || {
+                    let (snap, parts, uid, rev, parts_count) = {
+                        let w = wf_b.world.read();
+                        let p = state_b.tcp_part_ledger.sync_from_world(&wf_b.id, &w);
+                        let pcnt = w.parts.len().max(p.len());
+                        (w.clone_for_studio(false), p, w.uid, w.revision, pcnt)
+                    };
+                    let mut audit_rep = crate::weak_mode::run_craft_audit(&snap, &args_b)?;
+                    audit_rep["world_id"] = json!(wf_b.id);
+                    audit_rep["active_world_id"] = json!(active_wid);
+                    audit_rep["world_rev"] = json!(rev);
+                    audit_rep["world_uid"] = json!(uid);
+                    audit_rep["parts_count"] = json!(parts_count);
+                    audit_rep["snapshot_consistent"] = json!(true);
+                    if !include_preview {
+                        return Ok((audit_rep, None));
+                    }
+                    let mut dummy_hash = None;
+                    let pv_meta = crate::tcp_weak::render_tcp_see_from_snapshot(
+                        &state_b,
+                        &wf_b.id,
+                        &snap,
+                        &parts,
+                        crate::tcp_weak::TcpSeeReq {
+                            mode: &preview_mode,
+                            preset: &preview_preset,
+                            size: [preview_w, preview_h],
+                            force: true,
+                        },
+                        &mut dummy_hash,
+                    )?;
+                    let png_bytes = pv_meta
+                        .get("path")
+                        .and_then(|v| v.as_str())
+                        .and_then(|p| std::fs::read(p).ok());
+                    audit_rep["preview"] = pv_meta;
+                    Ok((audit_rep, png_bytes))
                 })
                 .await?;
+                if let Some(png_bytes) = png_opt {
+                    use base64::Engine;
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+                    rep["snapshot_consistent"] = json!(true);
+                    return Ok(json!({
+                        "content": [
+                            { "type": "image", "data": b64, "mimeType": "image/png" },
+                            { "type": "text", "text": serde_json::to_string_pretty(&rep).unwrap_or_default() }
+                        ]
+                    }));
+                }
                 return Ok(text_ok(rep));
             }
             if mode_lc == "set_intent" {

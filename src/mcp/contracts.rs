@@ -107,6 +107,12 @@ pub struct InspectRegionArgs {
     pub auto_remove_max_size: Option<i32>,
     #[serde(default)]
     pub largest_is_grounded: Option<bool>,
+    #[serde(default)]
+    pub include_preview: Option<bool>,
+    #[serde(default)]
+    pub preview_mode: Option<String>,
+    #[serde(default)]
+    pub preview_preset: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

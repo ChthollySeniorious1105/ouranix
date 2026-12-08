@@ -195,6 +195,7 @@ fn build_reference_waterside_pavilion() -> World {
     );
 
     w.commit_tx();
+    w.record_part_from_last_tx("waterside_pavilion", "build_structure", "pavilion");
     w
 }
 
@@ -733,6 +734,7 @@ fn test_ci_flat_roof_modern_and_asymmetric_intent_not_penalized() {
         &json!({"x": 14, "y": 64, "z": -8, "species": "oak", "h": 8, "seed": 19}),
     );
     w.commit_tx();
+    w.record_part_from_last_tx("modern_villa", "build_structure", "villa");
 
     w.intent_ledger = Some(IntentLedger {
         thesis: Some(
@@ -911,6 +913,7 @@ fn test_ci_rotated_45deg_pavilion_obb_symmetry_fairness() {
         &json!({"x": -13, "y": 64, "z": -10, "species": "willow", "h": 8, "seed": 5}),
     );
     w.commit_tx();
+    w.record_part_from_last_tx("rot45_pavilion", "build_structure", "pavilion");
 
     let rr = run_craft_audit(&w, &json!({})).unwrap();
     let roof_sym = rr["geometry_audit"]["roof_symmetry"].as_f64().unwrap();
@@ -1490,6 +1493,7 @@ fn test_ci_arid_desert_temple_zero_trees_and_crenellated_keep_no_eave_bias() {
         desert.set_id(lx, ly, lz, lantern);
     }
     desert.commit_tx();
+    desert.record_part_from_last_tx("desert_keep", "build_structure", "fortress");
 
     desert.intent_ledger = Some(IntentLedger {
         thesis: Some(

@@ -361,30 +361,57 @@ pub(super) fn discover_arch_components(
     ground_y: i32,
 ) -> Vec<([i32; 6], usize)> {
     let [x0, y0, z0, x1, y1, z1] = eff_bounds;
-    let span_x = (x1 - x0 + 1).max(1);
-    let span_z = (z1 - z0 + 1).max(1);
-    let step = ((span_x.max(span_z)) / 96).max(1);
+    let min_cx = x0.div_euclid(16);
+    let max_cx = x1.div_euclid(16);
+    let min_cz = z0.div_euclid(16);
+    let max_cz = z1.div_euclid(16);
+    let min_sy = y0.div_euclid(16);
+    let max_sy = y1.div_euclid(16);
 
+    // Chunk-accelerated exact `stride = 1` architectural column discovery (skips 100% of empty chunks
+    // and empty sections so 512x512 multi-building worlds discover every building with exact bounds!).
     let mut occ_cols: HashMap<(i32, i32), (i32, i32)> = HashMap::new();
-    let mut z = z0;
-    while z <= z1 {
-        let mut x = x0;
-        while x <= x1 {
-            let mut cmin = i32::MAX;
-            let mut cmax = i32::MIN;
-            for y in y0..=y1 {
-                let id = world.get_id(x, y, z);
-                if is_arch_voxel(world, x, y, z, id, ground_y) {
-                    cmin = cmin.min(y);
-                    cmax = cmax.max(y);
+    for (&(cx, cz), col) in &world.chunks {
+        if cx < min_cx || cx > max_cx || cz < min_cz || cz > max_cz || col.non_air == 0 {
+            continue;
+        }
+        let base_x = cx * 16;
+        let base_z = cz * 16;
+        let lx0 = (x0 - base_x).clamp(0, 15) as usize;
+        let lx1 = (x1 - base_x).clamp(0, 15) as usize;
+        let lz0 = (z0 - base_z).clamp(0, 15) as usize;
+        let lz1 = (z1 - base_z).clamp(0, 15) as usize;
+
+        for (&sy, sec) in col.sections.range(min_sy..=max_sy) {
+            if sec.non_air == 0 {
+                continue;
+            }
+            let base_y = sy * 16;
+            let ly0 = (y0 - base_y).clamp(0, 15) as usize;
+            let ly1 = (y1 - base_y).clamp(0, 15) as usize;
+            for ly in ly0..=ly1 {
+                let y = base_y + ly as i32;
+                for lz in lz0..=lz1 {
+                    let z = base_z + lz as i32;
+                    for lx in lx0..=lx1 {
+                        let id = sec.get(lx, ly, lz);
+                        if id == 0 {
+                            continue;
+                        }
+                        let x = base_x + lx as i32;
+                        if is_arch_voxel(world, x, y, z, id, ground_y) {
+                            occ_cols
+                                .entry((x, z))
+                                .and_modify(|(cmin, cmax)| {
+                                    *cmin = (*cmin).min(y);
+                                    *cmax = (*cmax).max(y);
+                                })
+                                .or_insert((y, y));
+                        }
+                    }
                 }
             }
-            if cmin <= cmax {
-                occ_cols.insert((x, z), (cmin, cmax));
-            }
-            x += step;
         }
-        z += step;
     }
     if occ_cols.is_empty() {
         return vec![(eff_bounds, 1)];
@@ -392,7 +419,9 @@ pub(super) fn discover_arch_components(
 
     let mut visited: HashSet<(i32, i32)> = HashSet::with_capacity(occ_cols.len());
     let mut comps: Vec<Vec<(i32, i32)>> = Vec::new();
-    for &start in occ_cols.keys() {
+    let mut sorted_keys: Vec<(i32, i32)> = occ_cols.keys().copied().collect();
+    sorted_keys.sort_unstable();
+    for start in sorted_keys {
         if !visited.insert(start) {
             continue;
         }
@@ -401,8 +430,8 @@ pub(super) fn discover_arch_components(
         q.push_back(start);
         while let Some((cx, cz)) = q.pop_front() {
             comp.push((cx, cz));
-            for dx in [-step, 0, step] {
-                for dz in [-step, 0, step] {
+            for dx in [-1i32, 0, 1] {
+                for dz in [-1i32, 0, 1] {
                     if dx == 0 && dz == 0 {
                         continue;
                     }
@@ -421,9 +450,9 @@ pub(super) fn discover_arch_components(
     if largest < 12 {
         return vec![(eff_bounds, largest.max(1))];
     }
-    let min_keep = (largest * 8 / 100).clamp(9, 20);
+    let min_keep = (largest * 8 / 100).clamp(16, 48);
     let mut out: Vec<([i32; 6], usize)> = Vec::new();
-    for comp in comps.into_iter().take(6) {
+    for comp in comps.into_iter().take(12) {
         if out.is_empty() || comp.len() >= min_keep {
             let area = comp.len();
             let (mut bx0, mut by0, mut bz0) = (i32::MAX, i32::MAX, i32::MAX);
@@ -624,6 +653,8 @@ impl SignedQualityReport {
                 "interior_hollow_pct": (self.spatial_interior.interior_hollow_ratio * 100.0).round(),
                 "mean_headroom": (self.spatial_interior.mean_headroom * 100.0).round() / 100.0,
                 "entry_connected": self.spatial_interior.entry_connected,
+                "sealed_rooms_count": self.spatial_interior.sealed_rooms_count,
+                "sealed_room_bounds": self.spatial_interior.sealed_room_bounds,
             }
         });
         if let Some(ref ir) = self.intent {
@@ -696,9 +727,122 @@ pub fn evaluate_signed_quality(
         (r_rep, e_rep, s_rep)
     };
 
-    // Axis 6 (Orthogonal Spatial & Interior Walkability — closes solid movie-set facade shell loophole!)
-    let spatial_interior =
-        evaluate_spatial_interior(world, primary_bounds, inp.ground_y, inp.intent);
+    // Axis 6 (Orthogonal Spatial & Interior Walkability — closes solid movie-set facade shell loophole
+    // AND evaluates ALL distinct buildings in multi-building / 512x512 complexes!)
+    let spatial_interior = if components.len() <= 1 {
+        evaluate_spatial_interior(world, primary_bounds, inp.ground_y, inp.intent)
+    } else {
+        let mut combined =
+            evaluate_spatial_interior(world, primary_bounds, inp.ground_y, inp.intent);
+        let mut total_weight = if combined.applicable {
+            combined.interior_cols.max(1) as f64
+        } else {
+            0.0
+        };
+        let mut axis_acc = if combined.applicable {
+            combined.axis_score * total_weight
+        } else {
+            0.0
+        };
+        let mut headroom_acc = if combined.applicable && combined.walkable_cells > 0 {
+            combined.mean_headroom * combined.walkable_cells as f64
+        } else {
+            0.0
+        };
+        let mut hollow_acc = if combined.applicable {
+            combined.interior_hollow_ratio * combined.interior_cols as f64
+        } else {
+            0.0
+        };
+        let mut has_solid_defect = combined
+            .defects
+            .iter()
+            .any(|d| d["code"].as_str() == Some("SOLID_HOLLOWLESS_SHELL"));
+        let mut any_sealed_building = !combined.entry_connected && combined.applicable;
+        if any_sealed_building && combined.sealed_room_bounds.is_empty() {
+            combined.sealed_room_bounds.push(primary_bounds);
+            combined.sealed_rooms_count = combined.sealed_room_bounds.len();
+        }
+        for &(cb, _area) in components.iter().skip(1).take(11) {
+            let cs = evaluate_spatial_interior(world, cb, inp.ground_y, inp.intent);
+            if !cs.applicable {
+                continue;
+            }
+            let wt = cs.interior_cols.max(1) as f64;
+            if !combined.applicable {
+                combined.applicable = true;
+            }
+            total_weight += wt;
+            axis_acc += cs.axis_score * wt;
+            headroom_acc += cs.mean_headroom * cs.walkable_cells as f64;
+            hollow_acc += cs.interior_hollow_ratio * cs.interior_cols as f64;
+            combined.interior_cols += cs.interior_cols;
+            combined.walkable_cells += cs.walkable_cells;
+            combined.reachable_cells += cs.reachable_cells;
+            combined.loss = combined.loss.max(cs.loss);
+            if cs
+                .defects
+                .iter()
+                .any(|d| d["code"].as_str() == Some("SOLID_HOLLOWLESS_SHELL"))
+                && !has_solid_defect
+            {
+                has_solid_defect = true;
+                for d in &cs.defects {
+                    if d["code"].as_str() == Some("SOLID_HOLLOWLESS_SHELL") {
+                        combined.defects.push(d.clone());
+                    }
+                }
+            }
+            if !cs.entry_connected {
+                any_sealed_building = true;
+                if cs.sealed_room_bounds.is_empty() {
+                    if !combined.sealed_room_bounds.contains(&cb) {
+                        combined.sealed_room_bounds.push(cb);
+                    }
+                } else {
+                    for b in cs.sealed_room_bounds {
+                        if !combined.sealed_room_bounds.contains(&b) {
+                            combined.sealed_room_bounds.push(b);
+                        }
+                    }
+                }
+            }
+        }
+        if total_weight > 0.0 {
+            combined.axis_score = (axis_acc / total_weight).clamp(0.0, 1.0);
+            combined.interior_hollow_ratio =
+                (hollow_acc / combined.interior_cols.max(1) as f64).clamp(0.0, 1.0);
+            combined.mean_headroom = if combined.walkable_cells > 0 {
+                headroom_acc / combined.walkable_cells as f64
+            } else {
+                0.0
+            };
+        }
+        combined.sealed_rooms_count = combined.sealed_room_bounds.len();
+        combined.entry_connected = !any_sealed_building;
+        if any_sealed_building && !has_solid_defect {
+            combined.loss = combined.loss.max(12.0);
+            combined
+                .defects
+                .retain(|d| d["code"].as_str() != Some("UNREACHABLE_SEALED_INTERIOR"));
+            combined.defects.push(json!({
+                "code": "UNREACHABLE_SEALED_INTERIOR",
+                "severity": "fixable",
+                "interior_cols": combined.interior_cols,
+                "walkable_cells": combined.walkable_cells,
+                "reachable_cells": combined.reachable_cells,
+                "sealed_rooms_count": combined.sealed_rooms_count.max(1),
+                "sealed_room_bounds": combined.sealed_room_bounds,
+                "message": format!(
+                    "Detected {} sealed building chamber(s) across the multi-building complex ({} walkable cells, {} reachable) without a walkable exterior entrance.",
+                    combined.sealed_rooms_count.max(1),
+                    combined.walkable_cells,
+                    combined.reachable_cells
+                )
+            }));
+        }
+        combined
+    };
 
     // Axis 5: 3D Massing & Relief (anti-gaming coherence-weighted!)
     let relief_norm = (inp.facade_relief_score as f64 / 75.0).clamp(0.0, 1.0);

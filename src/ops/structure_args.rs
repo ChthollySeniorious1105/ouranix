@@ -604,6 +604,7 @@ pub fn known_args_for_structure_kind(kind: &str) -> Vec<&'static str> {
             "cx",
             "cz",
             "detail_level",
+            "door_side",
             "fence",
             "foundation",
             "glow",

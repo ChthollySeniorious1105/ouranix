@@ -714,6 +714,10 @@ fn check_capture_dedup(
         .get("force_render")
         .and_then(|v| v.as_bool())
         .unwrap_or(false)
+        || args
+            .get("include_audit")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
     {
         return None;
     }
@@ -1205,7 +1209,24 @@ pub async fn execute_tool_with_profile(
     };
 
     // 4. Record 6-stage craft progress & piggyback compact `_weak_coach` with live `bounds` + next call!
-    let wf = state.workflows.get_or_create(arg_world, None);
+    let res_world_id = if matches!(tool, "ouranix_load_world" | "ouranix_new_world") {
+        res.get("content")
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|item| item.get("text"))
+            .and_then(|v| v.as_str())
+            .and_then(|txt| serde_json::from_str::<Value>(txt).ok())
+            .and_then(|v| {
+                v.get("world_id")
+                    .and_then(|w| w.as_str())
+                    .map(|s| s.to_string())
+            })
+    } else {
+        None
+    };
+    let wf = state
+        .workflows
+        .get_or_create(res_world_id.as_deref().or(arg_world), None);
     {
         let w = wf.world.read();
         state
@@ -1790,7 +1811,7 @@ async fn execute_tool_core(
         .get("replace_part")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let pre_rev = if is_part_write_tool && part_id_req.is_some() {
+    let pre_rev = if is_part_write_tool {
         let wf = state.workflows.get_or_create(arg_world, None);
         if replace_part && let Some(pid) = part_id_req {
             let dirty_opt = {
@@ -1818,29 +1839,60 @@ async fn execute_tool_core(
     };
 
     match execute_tool_inner(state.clone(), tool, args, query_world).await {
-        Ok(res) => {
-            if let (Some((wf, rev_before)), Some(pid)) = (pre_rev, part_id_req) {
-                let kind_str = args
-                    .get("kind")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .trim();
-                let mut w = wf.world.write();
-                if w.revision != rev_before {
-                    let op_short = tool.strip_prefix("ouranix_").unwrap_or(tool);
-                    if let Some(rec) = w.record_part_from_last_tx(pid, op_short, kind_str) {
-                        state.tcp_part_ledger.record_part(
-                            &wf.id,
-                            w.uid,
-                            crate::tcp_weak::PartRecordSpec {
-                                explicit_id: Some(&rec.part_id),
-                                op: op_short,
-                                kind: kind_str,
-                                bounds: rec.bounds,
-                                blocks: rec.voxel_count,
-                                revision: w.revision,
-                            },
+        Ok(mut res) => {
+            if let Some((wf, rev_before)) = pre_rev {
+                if let Some(pid) = part_id_req {
+                    let kind_str = args
+                        .get("kind")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim();
+                    let mut w = wf.world.write();
+                    if w.revision != rev_before {
+                        let op_short = tool.strip_prefix("ouranix_").unwrap_or(tool);
+                        if let Some(rec) = w.record_part_from_last_tx(pid, op_short, kind_str) {
+                            state.tcp_part_ledger.record_part(
+                                &wf.id,
+                                w.uid,
+                                crate::tcp_weak::PartRecordSpec {
+                                    explicit_id: Some(&rec.part_id),
+                                    op: op_short,
+                                    kind: kind_str,
+                                    bounds: rec.bounds,
+                                    blocks: rec.voxel_count,
+                                    revision: w.revision,
+                                },
+                            );
+                        }
+                    }
+                } else if !matches!(
+                    tool,
+                    "ouranix_sculpt_terrain"
+                        | "ouranix_erode_terrain"
+                        | "ouranix_terrain_brush"
+                        | "ouranix_scatter_forest"
+                        | "ouranix_replace_blocks"
+                ) {
+                    let (changed_rev, tx_blocks, cur_parts) = {
+                        let w = wf.world.read();
+                        (w.revision != rev_before, w.last_tx_blocks, w.parts.len())
+                    };
+                    if changed_rev && tx_blocks >= 64 {
+                        let warn_msg = format!(
+                            "Wrote {} blocks via `{}` without `part_id` (world currently has {} named part(s)). Pass `part_id` (e.g. 'main_hall', 'north_roof') on architectural writes so `audit_craft` passes NO_NAMED_PARTS, `see(mode='parts_color')` works, and local repair is enabled.",
+                            tx_blocks, tool, cur_parts
                         );
+                        if let Some(arr) = res.get_mut("content").and_then(|v| v.as_array_mut())
+                            && let Some(first) = arr.first_mut()
+                            && let Some(raw_txt) = first.get("text").and_then(|v| v.as_str())
+                            && let Ok(mut parsed) = serde_json::from_str::<Value>(raw_txt)
+                            && let Some(obj) = parsed.as_object_mut()
+                        {
+                            obj.insert("unnamed_write_warning".to_string(), json!(warn_msg));
+                            if let Ok(updated) = serde_json::to_string_pretty(&parsed) {
+                                first["text"] = Value::String(updated);
+                            }
+                        }
                     }
                 }
             }

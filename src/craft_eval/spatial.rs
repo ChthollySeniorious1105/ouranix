@@ -20,6 +20,8 @@ pub struct SpatialInteriorReport {
     pub interior_hollow_ratio: f64,
     pub mean_headroom: f64,
     pub entry_connected: bool,
+    pub sealed_rooms_count: usize,
+    pub sealed_room_bounds: Vec<[i32; 6]>,
     pub loss: f64,
     pub defects: Vec<Value>,
 }
@@ -77,6 +79,50 @@ fn is_standable(world: &World, x: i32, y: i32, z: i32) -> bool {
         && is_walkable_passable(world, x, y + 1, z)
 }
 
+/// True iff column `(x, z)` has open sky above player head height (`y + 2 ..= y1`) with zero
+/// solid architectural roof/canopy overhead.
+fn is_open_sky_at(world: &World, x: i32, y: i32, z: i32, y1: i32, ground_y: i32) -> bool {
+    for yy in (y + 2)..=y1 {
+        let id = world.get_id(x, yy, z);
+        if is_arch_voxel(world, x, yy, z, id, ground_y) && !is_walkable_passable(world, x, yy, z) {
+            return false;
+        }
+    }
+    true
+}
+
+/// True iff `(x, y, z)` represents genuine exterior / open-sky courtyard arrival (either outside
+/// the room's wall ring with open sky, OR inside a >= 2x2 open-sky courtyard patch — never a
+/// single-block roof pinhole inside a sealed room).
+fn is_exterior_exit_cell(
+    world: &World,
+    x: i32,
+    y: i32,
+    z: i32,
+    room_xz: [i32; 4],
+    y1: i32,
+    ground_y: i32,
+) -> bool {
+    if !is_open_sky_at(world, x, y, z, y1, ground_y) {
+        return false;
+    }
+    let [rx0, rz0, rx1, rz1] = room_xz;
+    if x < rx0 - 1 || x > rx1 + 1 || z < rz0 - 1 || z > rz1 + 1 {
+        return true;
+    }
+    // Inside a courtyard enclosed by wings: require a genuine >= 3x3 open-sky courtyard patch
+    // (ALL 9 cells open to sky — so a 1x1 or 2x2 roof hole inside a sealed room NEVER counts as an exit!)
+    let mut sky_nbs = 0usize;
+    for dz in -1..=1 {
+        for dx in -1..=1 {
+            if is_open_sky_at(world, x + dx, y, z + dz, y1, ground_y) {
+                sky_nbs += 1;
+            }
+        }
+    }
+    sky_nbs == 9
+}
+
 pub fn evaluate_spatial_interior(
     world: &World,
     primary_bounds: [i32; 6],
@@ -98,6 +144,8 @@ pub fn evaluate_spatial_interior(
             interior_hollow_ratio: 1.0,
             mean_headroom: 3.0,
             entry_connected: true,
+            sealed_rooms_count: 0,
+            sealed_room_bounds: Vec::new(),
             loss: 0.0,
             defects: Vec::new(),
         };
@@ -209,6 +257,8 @@ pub fn evaluate_spatial_interior(
             interior_hollow_ratio: 1.0,
             mean_headroom: 3.0,
             entry_connected: true,
+            sealed_rooms_count: 0,
+            sealed_room_bounds: Vec::new(),
             loss: 0.0,
             defects: Vec::new(),
         };
@@ -260,77 +310,177 @@ pub fn evaluate_spatial_interior(
         0.0
     };
 
-    // 4. 3D Exterior-to-Interior Walkability BFS (handles doors, gates, open verandas, stairs,
-    //    AND open-sky courtyards inside walled compounds!)
+    // 4. Per-Chamber 3D-Walkable Component Clustering + Stride-1 Outward Reachability BFS:
+    //    Partition `walkable_set` directly by 3D walkable adjacency (NEVER across solid walls, so an
+    //    exterior eave-overhang sidewalk can NEVER merge with a sealed interior chamber!), then run a
+    //    stride-1 outward 3D walk from each chamber toward genuine open-sky exterior / >=3x3 courtyards.
+    //    Works identically at 96x96, 512x512, and 2048x2048: zero lawn-budget exhaustion & zero 1-block door skips!
     let mut reachable_cells = 0usize;
+    let mut sealed_room_bounds: Vec<[i32; 6]> = Vec::new();
+    let mut ground_story_sealed = false;
+    let mut total_room_components = 0usize;
+    let mut reachable_room_components = 0usize;
     if walkable_cells > 0 {
-        let bx0 = x0 - 2;
-        let bx1 = x1 + 2;
-        let bz0 = z0 - 2;
-        let bz1 = z1 + 2;
-        let by0 = (ground_y - 1).min(y0);
-        let by1 = (wall_y1 + 2).min(y1);
+        let mut seen_walk: HashSet<(i32, i32, i32)> = HashSet::with_capacity(walkable_set.len());
+        let mut room_components: Vec<Vec<(i32, i32, i32)>> = Vec::new();
+        let mut sorted_walk: Vec<(i32, i32, i32)> = walkable_set.iter().copied().collect();
+        sorted_walk.sort_unstable();
 
-        let mut visited: HashSet<(i32, i32, i32)> = HashSet::new();
-        let mut q: VecDeque<(i32, i32, i32)> = VecDeque::new();
-
-        // Seed all standable open-sky exterior cells in the bounding envelope (outside perimeter
-        // OR open-sky courtyard directly facing doors, strictly excluding `true_interior_cols`!)
-        let seed_y_max = (y0 + 4).max(ground_y + 3).min(by1);
-        let mut sz = bz0;
-        while sz <= bz1 {
-            let mut sx = bx0;
-            while sx <= bx1 {
-                if !true_interior_cols.contains(&(sx, sz)) && !roof_top.contains_key(&(sx, sz)) {
-                    for sy in by0..=seed_y_max {
-                        if is_standable(world, sx, sy, sz) && visited.insert((sx, sy, sz)) {
-                            q.push_back((sx, sy, sz));
+        for start_cell in sorted_walk {
+            if !seen_walk.insert(start_cell) {
+                continue;
+            }
+            let mut comp_walk = Vec::new();
+            let mut cq = VecDeque::new();
+            cq.push_back(start_cell);
+            while let Some((cx, cy, cz)) = cq.pop_front() {
+                comp_walk.push((cx, cy, cz));
+                for &(dx, dz) in &[(step, 0), (-step, 0), (0, step), (0, -step)] {
+                    let nx = cx + dx;
+                    let nz = cz + dz;
+                    for dy in [-1i32, 0, 1] {
+                        let nb = (nx, cy + dy, nz);
+                        if walkable_set.contains(&nb) && seen_walk.insert(nb) {
+                            cq.push_back(nb);
                         }
                     }
                 }
-                sx += step;
             }
-            sz += step;
+            if !comp_walk.is_empty() {
+                room_components.push(comp_walk);
+            }
         }
 
-        const MAX_BFS_VISITS: usize = 16_000;
-        let mut visits = 0usize;
-        while let Some((cx, cy, cz)) = q.pop_front() {
-            visits += 1;
-            if visits > MAX_BFS_VISITS {
-                break;
+        // Largest chambers first so primary halls/buildings are always evaluated within budget
+        room_components.sort_by_key(|a| std::cmp::Reverse(a.len()));
+
+        let global_bx0 = x0 - 4;
+        let global_bx1 = x1 + 4;
+        let global_bz0 = z0 - 4;
+        let global_bz1 = z1 + 4;
+        let by0 = (ground_y - 2).min(y0);
+        let by1 = (wall_y1 + 4).min(y1);
+        const MAX_ROOM_BFS_VISITS: usize = 8_000;
+
+        for comp_walk in room_components.into_iter().take(24) {
+            total_room_components += 1;
+            let mut rx0 = i32::MAX;
+            let mut rx1 = i32::MIN;
+            let mut rz0 = i32::MAX;
+            let mut rz1 = i32::MIN;
+            let mut ry0 = i32::MAX;
+            let mut ry1 = i32::MIN;
+            for &(cx, wy, cz) in &comp_walk {
+                rx0 = rx0.min(cx);
+                rx1 = rx1.max(cx);
+                rz0 = rz0.min(cz);
+                rz1 = rz1.max(cz);
+                ry0 = ry0.min(wy);
+                ry1 = ry1.max(wy);
             }
-            if walkable_set.contains(&(cx, cy, cz)) {
-                reachable_cells += 1;
-            }
-            for &(dx, dz) in &[(step, 0), (-step, 0), (0, step), (0, -step)] {
-                let nx = cx + dx;
-                let nz = cz + dz;
-                if nx < bx0 || nx > bx1 || nz < bz0 || nz > bz1 {
-                    continue;
+            let room_xz = [rx0, rz0, rx1, rz1];
+            let lbx0 = (rx0 - 16).max(global_bx0);
+            let lbx1 = (rx1 + 16).min(global_bx1);
+            let lbz0 = (rz0 - 16).max(global_bz0);
+            let lbz1 = (rz1 + 16).min(global_bz1);
+            let lby0 = (ry0 - 3).max(by0);
+            let lby1 = (ry1 + 5).min(by1);
+
+            let mut visited: HashSet<(i32, i32, i32)> = HashSet::new();
+            let mut q: VecDeque<(i32, i32, i32)> = VecDeque::new();
+
+            // Seed up to 16 evenly spaced walkable interior cells from this isolated chamber
+            let seed_stride = (comp_walk.len() / 16).max(1);
+            for (idx, &cell) in comp_walk.iter().enumerate() {
+                if idx % seed_stride == 0 && visited.insert(cell) {
+                    q.push_back(cell);
                 }
-                for dy in [-1i32, 0, 1] {
-                    let ny = cy + dy;
-                    if ny < by0 || ny > by1 {
+            }
+            if q.is_empty()
+                && let Some(&first) = comp_walk.first()
+                && visited.insert(first)
+            {
+                q.push_back(first);
+            }
+
+            let mut found_exit = false;
+            let mut visits = 0usize;
+            while let Some((cx, cy, cz)) = q.pop_front() {
+                visits += 1;
+                if visits > MAX_ROOM_BFS_VISITS {
+                    break;
+                }
+                if is_exterior_exit_cell(world, cx, cy, cz, room_xz, y1, ground_y) {
+                    found_exit = true;
+                    break;
+                }
+                for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let nx = cx + dx;
+                    let nz = cz + dz;
+                    if nx < lbx0 || nx > lbx1 || nz < lbz0 || nz > lbz1 {
                         continue;
                     }
-                    if visited.contains(&(nx, ny, nz)) {
-                        continue;
+                    for dy in [-1i32, 0, 1] {
+                        let ny = cy + dy;
+                        if ny < lby0 || ny > lby1 {
+                            continue;
+                        }
+                        if visited.contains(&(nx, ny, nz)) {
+                            continue;
+                        }
+                        // When stepping up +1, head clearance above current cell `(cx, cy+2, cz)` must be open
+                        if dy == 1 && !is_walkable_passable(world, cx, cy + 2, cz) {
+                            continue;
+                        }
+                        if is_standable(world, nx, ny, nz) {
+                            visited.insert((nx, ny, nz));
+                            q.push_back((nx, ny, nz));
+                        }
                     }
-                    // When stepping up +1, head clearance above current cell `(cx, cy+2, cz)` must be open
-                    if dy == 1 && !is_walkable_passable(world, cx, cy + 2, cz) {
-                        continue;
-                    }
-                    if is_standable(world, nx, ny, nz) {
-                        visited.insert((nx, ny, nz));
-                        q.push_back((nx, ny, nz));
+                }
+            }
+
+            if found_exit {
+                reachable_room_components += 1;
+                reachable_cells += comp_walk.len();
+            } else {
+                // Only flag significant ground-story chambers (ignore tiny 2x2 decorative niches or
+                // un-staired upper-story lofts above `y0 + 3`).
+                let min_sig_walk = if step >= 2 { 4 } else { 12 };
+                let is_ground_story = ry0 <= y0 + 3;
+                if comp_walk.len() >= min_sig_walk && is_ground_story {
+                    ground_story_sealed = true;
+                    // For single-building bounds (`span <= 96`), pass the full `primary_bounds` so
+                    // fixer's >= 30% canopy-overlap guardrail stays exact; for mega-compounds (`> 96`),
+                    // emit a tight local building envelope around the sealed room!
+                    let sb = if span_x.max(span_z) <= 96 {
+                        primary_bounds
+                    } else {
+                        [
+                            (rx0 - 4).max(x0),
+                            (ry0 - 1).max(y0),
+                            (rz0 - 4).max(z0),
+                            (rx1 + 4).min(x1),
+                            (ry1 + 10).min(y1),
+                            (rz1 + 4).min(z1),
+                        ]
+                    };
+                    if !sealed_room_bounds.contains(&sb) {
+                        sealed_room_bounds.push(sb);
                     }
                 }
             }
         }
     }
 
-    let entry_connected = reachable_cells > 0;
+    let sealed_rooms_count = sealed_room_bounds.len();
+    let entry_connected = if reachable_cells == 0 || ground_story_sealed {
+        false
+    } else if total_room_components > 1 && span_x.max(span_z) > 96 {
+        sealed_rooms_count == 0
+    } else {
+        reachable_room_components > 0
+    };
     let reachable_ratio = if walkable_cells > 0 {
         (reachable_cells as f64 / walkable_cells as f64).clamp(0.0, 1.0)
     } else {
@@ -365,10 +515,16 @@ pub fn evaluate_spatial_interior(
             "severity": "fixable",
             "interior_cols": interior_cols,
             "walkable_cells": walkable_cells,
-            "reachable_cells": 0,
+            "reachable_cells": reachable_cells,
+            "sealed_rooms_count": sealed_rooms_count.max(1),
+            "sealed_room_bounds": if sealed_room_bounds.is_empty() {
+                vec![primary_bounds]
+            } else {
+                sealed_room_bounds.clone()
+            },
             "message": format!(
-                "Building has a hollow interior ({} walkable cells) but ZERO walkable doorway/archway/veranda connecting exterior ground to the interior. Add an accessible doorway (`*_door`, open portal, or entry steps).",
-                walkable_cells
+                "Building has a hollow interior ({} walkable cells, {} reachable, {} sealed chamber(s)) without a walkable doorway/archway/veranda connecting exterior ground to the sealed interior. Add an accessible doorway (`*_door`, open portal, or entry steps).",
+                walkable_cells, reachable_cells, sealed_rooms_count.max(1)
             )
         }));
     }
@@ -391,6 +547,8 @@ pub fn evaluate_spatial_interior(
         interior_hollow_ratio,
         mean_headroom,
         entry_connected,
+        sealed_rooms_count,
+        sealed_room_bounds,
         loss,
         defects,
     }

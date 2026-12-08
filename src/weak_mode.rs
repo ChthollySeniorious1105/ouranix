@@ -1397,6 +1397,49 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let mut action_hints: Vec<String> = Vec::new();
     let mut hard_fail = false;
 
+    // 4a. Mandatory Named Parts Gate (prevents monolithic raw fill/set_blocks dumps that cannot be
+    //     edited, isolated in `see(mode="parts_color")`, or locally repaired). External schematic/Anvil
+    //     imports (`.litematic`/`.schem`/`.mca`) carry no Ouranix parts table and are exempted.
+    let parts_count = world.parts.len();
+    let arch_parts_count = world
+        .parts
+        .values()
+        .filter(|p| {
+            p.voxel_count > 0
+                && !matches!(
+                    p.op.as_str(),
+                    "sculpt_terrain"
+                        | "erode_terrain"
+                        | "terrain_brush"
+                        | "scatter_forest"
+                        | "set_biome"
+                )
+        })
+        .count();
+    let require_named_parts = !world.imported_from_external_schematic
+        && arch_total >= 160
+        && arch_xz_cols >= 24
+        && arch_parts_count == 0;
+    if require_named_parts {
+        score -= 25;
+        hard_fail = true;
+        defects.push(json!({
+            "code": "NO_NAMED_PARTS",
+            "severity": "fail",
+            "blocking": true,
+            "parts_count": parts_count,
+            "arch_parts_count": arch_parts_count,
+            "arch_blocks": arch_total,
+            "message": format!(
+                "Built {} exposed architectural blocks with 0 named architectural parts (`parts_count={}`). Monolithic unnamed builds cannot be locally repaired, isolated in Studio, or inspected via `see(mode='parts_color')`. Pass `part_id` (e.g. 'main_hall', 'north_roof', 'clock_tower') on every architectural write call.",
+                arch_total, parts_count
+            )
+        }));
+        action_hints.push(
+            "Rebuild or replace architectural volumes with explicit `part_id` on `ouranix_build_structure`, `ouranix_fill_box`, `ouranix_set_blocks`, or `ouranix_eval_sculpt` so every major component is addressable and locally repairable.".to_string(),
+        );
+    }
+
     if terrain_occluding_build {
         score -= 30;
         hard_fail = true;
@@ -1470,23 +1513,35 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
 
     if flat_panel_cnt > 0 {
         let worst = &flat_wall_panels["panels"][0];
+        let worst_w = worst["width"].as_i64().unwrap_or(0);
+        let worst_h = worst["height"].as_i64().unwrap_or(0);
+        let worst_area = worst_w * worst_h;
+        let severe_blank_wall = flat_panel_cnt >= 2 || worst_area >= 64;
+        if severe_blank_wall {
+            score -= 16;
+        }
         defects.push(json!({
             "code": "FLAT_BLANK_WALL_PANEL",
-            "severity": "advisory",
-            "blocking": false,
+            "severity": if severe_blank_wall { "fixable" } else { "advisory" },
+            "blocking": severe_blank_wall,
             "count": flat_panel_cnt,
+            "worst_panel_area": worst_area,
             "worst_panel": worst,
             "message": format!(
-                "Detected {} dead-flat unadorned exterior wall slab(s) (worst: {}x{} '{}' facing {} at {:?}) with zero 3D protrusion — consider adding projecting pilasters, belt courses, recessed openings, or focal portals.",
+                "Detected {} dead-flat unadorned exterior wall slab(s) (worst: {}x{} '{}' facing {} at {:?}) with zero 3D protrusion — add projecting pilasters, belt courses, recessed framed openings, or focal portals.",
                 flat_panel_cnt,
-                worst["width"].as_i64().unwrap_or(0),
-                worst["height"].as_i64().unwrap_or(0),
+                worst_w,
+                worst_h,
                 worst["dominant_block"].as_str().unwrap_or("wall"),
                 worst["facing"].as_str().unwrap_or("unknown"),
                 worst["center"]
             )
         }));
-        action_hints.push("Consider breaking large blank flat wall panels with protruding pilasters, belt courses, recessed framed windows, or a projecting portal.".to_string());
+        action_hints.push(if severe_blank_wall {
+            "Articulate blank flat wall slabs with protruding pilasters/buttresses, horizontal belt courses, recessed framed windows, or a projecting portal (`ouranix_build_structure` with `part_id` or `cga_facade`).".to_string()
+        } else {
+            "Consider breaking large blank flat wall panels with protruding pilasters, belt courses, recessed framed windows, or a projecting portal.".to_string()
+        });
     }
 
     if cluster_regularity["rigid_cluster_grid"]
@@ -1872,6 +1927,10 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         "positive_total": signed_json["positive_total"],
         "negative_loss": signed_json["negative_loss"],
         "craft_grade": grade,
+        "world_rev": world.revision,
+        "world_uid": world.uid,
+        "parts_count": parts_count,
+        "arch_parts_count": arch_parts_count,
         "bounds": eff_bounds,
         "positive_axes": signed_json["positive_axes"],
         "material_audit": signed_json["material_audit"],
@@ -1879,6 +1938,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         "spatial_audit": signed_json["spatial_audit"],
         "metrics": {
             "non_air_blocks": info.non_air_blocks,
+            "parts_count": parts_count,
+            "arch_parts_count": arch_parts_count,
             "ground_y": ground_y,
             "floating_clusters": floating_clusters,
             "floating_voxels": floating_voxels,
@@ -2682,6 +2743,7 @@ mod tests {
             "cx": 0, "y": 64, "cz": -2, "w": 15, "h": 11, "d": 13,
             "wall": "white_concrete", "trim": "stripped_spruce_log", "foundation": "deepslate_bricks"
         })).unwrap();
+        w.record_part_from_last_tx("sculpted_courtyard", "build_structure", "hall_box");
         let _ = crate::enclosure::build_east_asian_roof(
             &mut w,
             &json!({
@@ -2871,6 +2933,7 @@ mod tests {
             }),
         )
         .unwrap();
+        w.record_part_from_last_tx("main_hall", "build_structure", "hall_box");
         crate::ops::op_build_structure(
             &mut w,
             &json!({
@@ -2879,6 +2942,7 @@ mod tests {
             }),
         )
         .unwrap();
+        w.record_part_from_last_tx("main_roof", "build_structure", "parametric_roof");
         crate::ops::op_build_structure(
             &mut w,
             &json!({
@@ -3005,6 +3069,7 @@ mod tests {
             }),
         )
         .unwrap();
+        w.record_part_from_last_tx("hilltop_hall", "build_structure", "hall_box");
         crate::ops::op_build_structure(
             &mut w,
             &json!({
@@ -3013,6 +3078,7 @@ mod tests {
             }),
         )
         .unwrap();
+        w.record_part_from_last_tx("hilltop_roof", "build_structure", "parametric_roof");
         let _ = crate::ops_geom::op_replace_blocks(
             &mut w,
             &json!({
@@ -3134,5 +3200,141 @@ mod tests {
             "WeakLedger must cap worlds at <=64"
         );
         ledger.clear_world("lru_weak_world_79");
+    }
+
+    #[test]
+    fn test_mandatory_named_parts_blank_wall_and_material_noise_gates() {
+        // 1. Unnamed monolithic build (`parts_count == 0`) MUST fail with blocking `NO_NAMED_PARTS`
+        let mut w = test_world();
+        let _ = crate::ops::op_sculpt_terrain(
+            &mut w,
+            &json!({ "cx": 0, "cz": 0, "rx": 20, "rz": 20, "profile": "flat", "base_y": 63 }),
+        );
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "hall_box", "cx": 0, "y": 64, "cz": 0,
+                "w": 13, "h": 9, "d": 11, "wall": "stone_bricks", "trim": "deepslate_bricks",
+                "door_side": "south", "arch_door": "semicircle", "detail_level": "high"
+            }),
+        )
+        .unwrap();
+        let rep_unnamed = run_craft_audit(&w, &json!({})).unwrap();
+        assert_eq!(rep_unnamed["verdict"], "FAIL");
+        assert_eq!(rep_unnamed["export_allowed"], false);
+        assert_eq!(rep_unnamed["parts_count"], json!(0));
+        let blk_unnamed: Vec<&str> = rep_unnamed["blocking_defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(
+            blk_unnamed.contains(&"NO_NAMED_PARTS"),
+            "Unnamed build must fail with NO_NAMED_PARTS: {:?}",
+            blk_unnamed
+        );
+
+        // 2. External schematic imports (`.litematic`/`.schem`/`.mca`) are exempted from `NO_NAMED_PARTS`
+        w.imported_from_external_schematic = true;
+        let rep_ext = run_craft_audit(&w, &json!({})).unwrap();
+        let blk_ext: Vec<&str> = rep_ext["blocking_defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(
+            !blk_ext.contains(&"NO_NAMED_PARTS"),
+            "External schematic imports must not false-fail NO_NAMED_PARTS: {:?}",
+            blk_ext
+        );
+
+        // 3. Registering a named architectural part clears `NO_NAMED_PARTS` for native builds
+        w.imported_from_external_schematic = false;
+        w.record_part_from_last_tx("main_hall", "build_structure", "hall_box");
+        let rep_named = run_craft_audit(&w, &json!({})).unwrap();
+        let blk_named: Vec<&str> = rep_named["blocking_defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(
+            !blk_named.contains(&"NO_NAMED_PARTS"),
+            "Named architectural part must clear NO_NAMED_PARTS: {:?}",
+            blk_named
+        );
+        assert_eq!(rep_named["arch_parts_count"], json!(1));
+
+        // 4. Flat blank wall slab + 24-material random confetti noise MUST block both
+        //    `FLAT_BLANK_WALL_PANEL` and `LOCAL_MATERIAL_NOISE`!
+        let mut w_noise = test_world();
+        let grass = w_noise.palette.get_or_insert("grass_block");
+        for x in -14..=14 {
+            for z in -14..=14 {
+                w_noise.set_id(x, 63, z, grass);
+            }
+        }
+        let confetti_blocks = [
+            "stone_bricks",
+            "cracked_stone_bricks",
+            "mossy_stone_bricks",
+            "chiseled_stone_bricks",
+            "andesite",
+            "polished_andesite",
+            "diorite",
+            "polished_diorite",
+            "granite",
+            "polished_granite",
+            "cobblestone",
+            "mossy_cobblestone",
+            "deepslate_bricks",
+            "deepslate_tiles",
+            "polished_deepslate",
+            "cobbled_deepslate",
+            "tuff",
+            "tuff_bricks",
+            "bricks",
+            "mud_bricks",
+            "sandstone",
+            "smooth_sandstone",
+            "cut_sandstone",
+            "calcite",
+        ];
+        let ids: Vec<u16> = confetti_blocks
+            .iter()
+            .map(|b| w_noise.palette.get_or_insert(b))
+            .collect();
+        w_noise.begin_tx("blank_confetti_box", false);
+        for x in 0..=14 {
+            for z in 0..=14 {
+                for y in 64..=72 {
+                    if x == 0 || x == 14 || z == 0 || z == 14 || y == 64 || y == 72 {
+                        let idx = ((x * 7 + y * 13 + z * 5) as usize) % ids.len();
+                        w_noise.set_id(x, y, z, ids[idx]);
+                    }
+                }
+            }
+        }
+        w_noise.commit_tx();
+        w_noise.record_part_from_last_tx("noisy_box", "fill_box", "box");
+        let rep_noise = run_craft_audit(&w_noise, &json!({})).unwrap();
+        let blk_noise: Vec<&str> = rep_noise["blocking_defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(
+            blk_noise.contains(&"FLAT_BLANK_WALL_PANEL"),
+            "Large blank flat wall panels must be blocking defects: {:?}",
+            blk_noise
+        );
+        assert!(
+            blk_noise.contains(&"LOCAL_MATERIAL_NOISE"),
+            "24-material random confetti with low continuity must be blocking LOCAL_MATERIAL_NOISE: {:?}",
+            blk_noise
+        );
     }
 }

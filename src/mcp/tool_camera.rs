@@ -1469,8 +1469,27 @@ pub(super) async fn handle_capture_camera(
         crate::gpu::RenderSettings::standard()
     };
     render_cfg.transparent_bg = is_transparent_req;
-    let (cam, look_at, used_max_dist, occ_bounds, final_png, diff_metrics_opt, used_renderer) = {
+    let include_audit_req = args
+        .get("include_audit")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let (
+        cam,
+        look_at,
+        used_max_dist,
+        occ_bounds,
+        final_png,
+        diff_metrics_opt,
+        used_renderer,
+        snap_rev,
+        snap_uid,
+        snap_parts_count,
+        audit_opt,
+    ) = {
         let w = wf.world.read();
+        let snap_rev = w.revision;
+        let snap_uid = w.uid;
+        let snap_parts_count = w.parts.len();
         let bounds_opt = w.info().bounds;
         let occ_b = parse_user_bounds().or_else(|| w.occupied_bounds());
         let max_w = if is_cinematic_req || is_vanilla_req {
@@ -1709,7 +1728,31 @@ pub(super) async fn handle_capture_camera(
         } else {
             (png, None)
         };
-        (c, l, max_dist, occ_b, out_png, dm_opt, used_renderer)
+        let audit_opt = if include_audit_req {
+            let mut a = crate::weak_mode::run_craft_audit(&w, &json!({}))
+                .unwrap_or_else(|e| json!({ "error": e }));
+            a["world_id"] = json!(wf.id);
+            a["world_rev"] = json!(snap_rev);
+            a["world_uid"] = json!(snap_uid);
+            a["parts_count"] = json!(snap_parts_count);
+            a["snapshot_consistent"] = json!(true);
+            Some(a)
+        } else {
+            None
+        };
+        (
+            c,
+            l,
+            max_dist,
+            occ_b,
+            out_png,
+            dm_opt,
+            used_renderer,
+            snap_rev,
+            snap_uid,
+            snap_parts_count,
+            audit_opt,
+        )
     };
 
     let cap_dir = state.exports_dir.join("captures");
@@ -1729,6 +1772,10 @@ pub(super) async fn handle_capture_camera(
 
     let mut resp_meta = json!({
         "world_id": wf.id,
+        "world_rev": snap_rev,
+        "world_uid": snap_uid,
+        "parts_count": snap_parts_count,
+        "snapshot_consistent": true,
         "saved_path": fpath.to_string_lossy(),
         "renderer": used_renderer,
         "cam": cam,
@@ -1748,6 +1795,9 @@ pub(super) async fn handle_capture_camera(
     });
     if let Some(dm) = diff_metrics_opt {
         resp_meta["diff_metrics"] = dm;
+    }
+    if let Some(aud) = audit_opt {
+        resp_meta["audit_craft"] = aud;
     }
     Ok(json!({
         "content": [

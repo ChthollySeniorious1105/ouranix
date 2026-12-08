@@ -526,32 +526,60 @@ pub(super) fn build_hall_box(world: &mut World, args: &Value) {
         .palette
         .get_or_insert(&format!("{}[facing=west,half=bottom]", tst_p));
 
-    // 4a. Cantilevered Upper Jetty (`jetty=true`)
+    // 4a. Cantilevered Upper Jetty (`jetty=true`) with real 3D projecting bay pilasters & recessed upper windows
     if j_bool(args, "jetty", false) && h >= 8 {
         let jy = floor_ys
             .get(1)
             .copied()
             .unwrap_or(y0 + h / 2)
             .clamp(y0 + 4, y1 - 2);
+        let pil_base_n = world.palette.vis(pil).base_name.clone();
+        let jetty_pilaster_name = if pil_base_n.contains("brick")
+            || pil_base_n.contains("stone")
+            || pil_base_n.contains("deepslate")
+            || pil_base_n.contains("sandstone")
+            || pil_base_n.contains("tuff")
+            || pil_base_n.contains("diorite")
+            || pil_base_n.contains("andesite")
+            || pil_base_n.contains("granite")
+            || pil_base_n.contains("prismarine")
+            || pil_base_n.contains("blackstone")
+            || pil_base_n.contains("mud")
+        {
+            if pil_base_n.ends_with('s') {
+                format!("{}_wall", &pil_base_n[..pil_base_n.len() - 1])
+            } else {
+                format!("{}_wall", pil_base_n)
+            }
+        } else {
+            rail_s.to_string()
+        };
+        let jetty_pil = world.palette.get_or_insert(&jetty_pilaster_name);
+        let jetty_pil_id = if jetty_pil != 0 { jetty_pil } else { rail_id };
+        let win_y0 = (jy + 2).min(y1 - 1);
+        let win_y1 = (y1 - 2).max(win_y0);
+
         // Corbel brackets at jy-1 and cantilevered timber/masonry collar from jy..=y1
         for x in (x0 - 1)..=(x1 + 1) {
             for &(zz, dz_out, corb) in &[(z0 - 1, -1, tst_s), (z1 + 1, 1, tst_n)] {
                 world.set_id(x, jy - 1, zz, corb);
                 world.set_id(x, jy, zz, trim);
+                let on_post = (x == x0 - 1) || (x == x1 + 1) || ((x - x0).rem_euclid(bay) == 0);
+                let on_win_col = x > x0 && x < x1 && ((x - x0).rem_euclid(bay) == bay / 2);
                 for yy in (jy + 1)..y1 {
-                    let on_post = (x == x0 - 1) || (x == x1 + 1) || ((x - x0).rem_euclid(bay) == 0);
                     if on_post {
                         world.set_id(x, yy, zz, pil);
-                    } else if yy == jy + 1 || yy == y1 - 1 {
-                        world.set_id(x, yy, zz, wall);
-                    } else if ((x - x0).rem_euclid(bay) == bay / 2)
-                        && world.get_id(x, yy, zz - dz_out) == win
-                    {
+                        world.set_id(x, yy, zz + dz_out, jetty_pil_id);
+                    } else if on_win_col && (win_y0..=win_y1).contains(&yy) {
+                        // Recessed 1-block upper window backed by watertight glazing on inner plane
+                        world.set_id(x, yy, zz - dz_out, win);
                         world.set_id(x, yy, zz, 0);
-                        world.set_id(x, yy, zz + dz_out, 0);
                     } else {
                         world.set_id(x, yy, zz, wall);
                     }
+                }
+                if on_win_col && win_y0 > jy + 1 {
+                    world.set_id(x, jy + 1, zz + dz_out, tsl_top);
                 }
                 world.set_id(x, y1, zz, trim);
                 world.set_id(x, y1, zz + dz_out, tsl_top);
@@ -561,19 +589,21 @@ pub(super) fn build_hall_box(world: &mut World, args: &Value) {
             for &(xx, dx_out, corb) in &[(x0 - 1, -1, tst_e), (x1 + 1, 1, tst_w)] {
                 world.set_id(xx, jy - 1, z, corb);
                 world.set_id(xx, jy, z, trim);
+                let on_post = (z == z0 - 1) || (z == z1 + 1) || ((z - z0).rem_euclid(bay) == 0);
+                let on_win_col = z > z0 && z < z1 && ((z - z0).rem_euclid(bay) == bay / 2);
                 for yy in (jy + 1)..y1 {
-                    let on_post = (z == z0 - 1) || (z == z1 + 1) || ((z - z0).rem_euclid(bay) == 0);
                     if on_post {
                         world.set_id(xx, yy, z, pil);
-                    } else if yy == jy + 1 || yy == y1 - 1 {
-                        world.set_id(xx, yy, z, wall);
-                    } else if ((z - z0).rem_euclid(bay) == bay / 2)
-                        && world.get_id(xx - dx_out, yy, z) == win
-                    {
+                        world.set_id(xx + dx_out, yy, z, jetty_pil_id);
+                    } else if on_win_col && (win_y0..=win_y1).contains(&yy) {
+                        world.set_id(xx - dx_out, yy, z, win);
                         world.set_id(xx, yy, z, 0);
                     } else {
                         world.set_id(xx, yy, z, wall);
                     }
+                }
+                if on_win_col && win_y0 > jy + 1 {
+                    world.set_id(xx + dx_out, jy + 1, z, tsl_top);
                 }
                 world.set_id(xx, y1, z, trim);
                 world.set_id(xx + dx_out, y1, z, tsl_top);
@@ -1059,6 +1089,41 @@ pub(super) fn build_cyl_tower(world: &mut World, args: &Value) {
         }
         for dy in (5..body_h.saturating_sub(2)).step_by(7) {
             world.set_id(cx, y0 + dy, cz, glow);
+        }
+    }
+
+    // Walkable ground-floor arched entrance doorway (`door_side="south"|"north"|"east"|"west"|"none"`)
+    // so hollow `cyl_tower` chambers are directly accessible instead of sealed stone drums!
+    let door_side = j_str(args, "door_side", "south").to_ascii_lowercase();
+    if matches!(door_side.as_str(), "north" | "south" | "east" | "west") && body_h >= 5 {
+        let (ddx, ddz) = match door_side.as_str() {
+            "north" => (0, -1),
+            "south" => (0, 1),
+            "west" => (-1, 0),
+            _ => (1, 0),
+        };
+        let (pdx, pdz) = if ddx == 0 { (1, 0) } else { (0, 1) };
+        let r_start = ((r_bot - 1.5).floor() as i32).max(1);
+        let r_end = (r_bot.ceil() as i32) + 2;
+        for step in r_start..=r_end {
+            let bx = cx + ddx * step;
+            let bz = cz + ddz * step;
+            world.set_id(bx, y0, bz, fnd);
+            world.ground_down(bx, y0, bz, fnd, 12);
+            world.set_id(bx, y0 + 1, bz, 0);
+            world.set_id(bx, y0 + 2, bz, 0);
+            if step <= (r_bot.ceil() as i32) + 1 {
+                world.set_id(bx, y0 + 3, bz, 0);
+                // Solid doorway jambs & lintel at tower shell radius
+                if step > r_start && step <= r_bot.ceil() as i32 {
+                    world.set_id(bx, y0 + 4, bz, trim);
+                    for s in [-1i32, 1] {
+                        world.set_id(bx + pdx * s, y0 + 1, bz + pdz * s, pil);
+                        world.set_id(bx + pdx * s, y0 + 2, bz + pdz * s, pil);
+                        world.set_id(bx + pdx * s, y0 + 3, bz + pdz * s, pil);
+                    }
+                }
+            }
         }
     }
 }

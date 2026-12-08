@@ -50,10 +50,13 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
    - Weather exposed walls via `ouranix_replace_blocks(gradient_mode="baked_ao"|"macro_tripartite", only_exposed=true, exclude_gravity=true)`.
    - Add trees (`kind="tree"`, always `persistent=true`), `sculpt_stream` (TCP), `soften_edges` (TCP), and lighting.
    - Run `ouranix_resolve_world(auto_seal_roof=true, auto_seal_seams=true)` to auto-connect stairs, walls, fences, and seal pinhole leaks.
-4. **Audit, Closed-Loop Fix & Visual Check**:
-   - Run `ouranix_inspect_region(mode="audit_craft")` (for multi-building or rotated complexes, pass `intent: { cluster: true }` or `{ rotation: true }`).
+4. **Atomic Audit + Preview & Closed-Loop Fix**:
+   - Prefer ONE atomic snapshot loop so audit and screenshot can NEVER drift across worlds or revisions:
+     - MCP: `ouranix_inspect_region(mode="audit_craft", include_preview=true, preview_mode="vanilla"|"parts_color")` or `ouranix_capture_camera(preset="front_right", quality="vanilla", include_audit=true)` (both stamp `world_id`, `world_rev`, `parts_count`, `snapshot_consistent: true`).
+     - Pure-TCP: `{"op":"audit_see","args":{"mode":"vanilla"|"parts_color","preset":"hero_3q"}}`.
+   - Every architectural write MUST pass `part_id` (`NO_NAMED_PARTS` is a hard `FAIL` on builds with `parts_count == 0`).
+   - `96×96` is the recommended sweet spot for richly articulated architecture; for `512×512` districts, verify `ENCLOSURE_LEAKS == 0` and `UNREACHABLE_SEALED_INTERIOR == 0` across every building via `ouranix_fix`.
    - If `blocking_defects` is non-empty, run `ouranix_fix(defect_code=...)` (idempotent on `PASS`; check `ok` and re-audit).
-   - Capture at least one `quality="vanilla"` preview (`ouranix_capture_camera`, e.g. `preset="front_right"` or `preset="eye_level"` / `preset="hero_low"`) before finalizing.
 5. **Save & Export**:
    - Call `ouranix_save_world`, then export requested deliverables (`ouranix_export_litematic`, `ouranix_export_schem`, `ouranix_export_world` for `.mca` / `bom_md` / `blueprint_html`).
 
@@ -79,8 +82,9 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
   - Fixed in `v1.5.2`: `arch_door` automatically carves through the jetty collar. No workaround needed.
 - **Truncated Pure-TCP `audit_craft` receipts (`> 8192` chars)**:
   - Compact truncation sets `data.truncated = true` and `data.original_chars`, while always preserving `verdict`, `data.export_allowed`, `data.audit_scope`, `data.craft_score`, `data.craft_grade`, and `data.blocking_defects[0..8]`.
-- **Non-blocking aesthetic advisories (`blocking: false`)**:
-  - `COMPRESSED_VALUE_RANGE`, `ACCENT_AREA_OVER_BUDGET`, and `LOCAL_MATERIAL_NOISE` appear in `audit_craft` advisories with `metrics.value_histogram`, `metrics.accent_area_pct`, and `metrics.local_16x16_materials`. They never block export; treat them as optional visual polish signals.
+- **`NO_NAMED_PARTS`, `FLAT_BLANK_WALL_PANEL`, and `LOCAL_MATERIAL_NOISE` gates**:
+  - Architectural builds with `parts_count == 0` (`arch_parts_count == 0`) fail `audit_craft` with blocking `NO_NAMED_PARTS` (external `.litematic`/`.schem`/`.mca` imports are exempted). Always pass `part_id` on every architectural write call (`ouranix_build_structure`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_eval_sculpt`).
+  - Severe dead-flat unadorned exterior slabs (`>= 2` panels or worst panel `>= 64` blocks) block with `FLAT_BLANK_WALL_PANEL`, and severe low-continuity salt-and-pepper confetti (`>= 21` mixed block IDs in a 16×16 patch with `< 60%` spatial continuity) blocks with `LOCAL_MATERIAL_NOISE`. Mild `COMPRESSED_VALUE_RANGE`, `ACCENT_AREA_OVER_BUDGET`, and coherent high-detail `LOCAL_MATERIAL_NOISE` remain non-blocking advisories.
 - **`TERRAIN_OCCLUDING_BUILD`**:
   - Your building sits below surrounding terrain. Raise `y` to `@site.top_y`, widen `center_plaza_r`, or use `site_grounding`.
 - **Prompt perturbation (`perturb_prompt`)**:

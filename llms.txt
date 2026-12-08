@@ -95,7 +95,7 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 - Complete Chinese Manual: `docs/MANUAL.md`
 - Engineering Design & Trade-Offs: `docs/DESIGN.md`
 - Module Architecture & Locking: `docs/ARCHITECTURE.md`
-- Reproducible Benchmark & Metrics: `BENCHMARK.md`, `examples/comparison_metrics.json`, `docs/RFC_RHYTHM_SYMMETRY.md`
+- Verifiable Benchmark, Independent Artifact Verifier & Frozen Task Rubric: `BENCHMARK.md`, `bench/verify.py`, `examples/tasks/canal_station.json`, `examples/comparison_metrics.json`, `docs/RFC_RHYTHM_SYMMETRY.md`
 - Security Model: `docs/SECURITY.md`
 - Pure-TCP Zero-Dependency Python SDK: `scripts/ouranix_tcp.py`
 - Official Skills (12 total: 11 main/style + `ouranix_weak`): `skills/`

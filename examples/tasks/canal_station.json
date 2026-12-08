@@ -1,0 +1,125 @@
+{
+  "schema": "ouranix.task_rubric.v1",
+  "task_id": "canal_station",
+  "title": "Canal-Side Clocktower Station (临水钟楼驿站)",
+  "prompt": "Build a canal-side clocktower station: a multi-story walkable brick/stone station hall with a pitched or curved roof and framed architectural detail, furnished and lit interior, a rising clocktower landmark above the main roofline, a waterway canal along the quay, and a walkable bridge spanning the canal.",
+  "mc_version": "1.21.11",
+  "frozen_at": "2026-12-08",
+  "evaluation_contract": "All requirements are strictly binary (pass/fail) and evaluated exclusively on exported Minecraft artifacts (.litematic / .schem / .mca) by an independent zero-dependency verifier (bench/verify.py) without reading Ouranix internal state or subjective aesthetic scores.",
+  "requirements": [
+    {
+      "id": "R01_structure_footprint_span",
+      "category": "massing",
+      "description": "Architectural structure (excluding flat terrain/water) spans at least 16 blocks on one horizontal axis and 12 blocks on the other.",
+      "predicate": "arch_footprint_span",
+      "params": {
+        "min_major_span": 16,
+        "min_minor_span": 12
+      }
+    },
+    {
+      "id": "R02_multi_story_elevation",
+      "category": "massing",
+      "description": "Architectural mass rises at least 15 blocks above ground level (multi-story body plus roof, not a single-story flat box).",
+      "predicate": "arch_height_above_ground",
+      "params": {
+        "min_height": 15
+      }
+    },
+    {
+      "id": "R03_pitched_or_curved_roof",
+      "category": "envelope",
+      "description": "Upper roofline (y >= ground_y + 10) uses at least 24 sloped roof blocks (stairs/slabs) across at least 3 distinct Y elevations.",
+      "predicate": "pitched_roof_profile",
+      "params": {
+        "min_y_above_ground": 10,
+        "min_sloped_blocks": 24,
+        "min_distinct_y_levels": 3
+      }
+    },
+    {
+      "id": "R04_architectural_detail_ratio",
+      "category": "detail",
+      "description": "Non-full-cube architectural blocks (stairs, slabs, walls, fences, doors, trapdoors, glass panes, iron bars, lanterns) account for at least 8.0% of architectural blocks.",
+      "predicate": "non_cube_arch_ratio",
+      "params": {
+        "min_ratio": 0.08
+      }
+    },
+    {
+      "id": "R05_material_state_variety",
+      "category": "palette",
+      "description": "Exported artifact contains at least 20 distinct block states (block name + properties), avoiding monochrome single-block boxes.",
+      "predicate": "unique_block_states",
+      "params": {
+        "min_states": 20
+      }
+    },
+    {
+      "id": "R06_walkable_exterior_entry",
+      "category": "playability",
+      "description": "Independent 2-high (0.6x1.8 player clearance) 3D BFS from open-sky exterior ground reaches at least 12 roof-sheltered interior floor cells.",
+      "predicate": "reachable_interior_cells",
+      "params": {
+        "min_reachable_cells": 12
+      }
+    },
+    {
+      "id": "R07_interior_clear_headroom",
+      "category": "playability",
+      "description": "Reachable roof-sheltered interior floor cells provide at least 3.0 blocks of average clear vertical headroom.",
+      "predicate": "mean_interior_headroom",
+      "params": {
+        "min_headroom": 3.0
+      }
+    },
+    {
+      "id": "R08_lighting_fixtures",
+      "category": "interior_site",
+      "description": "At least 4 emissive lighting blocks (lanterns, torches, glowstone, sea_lantern, shroomlight, campfires, candles, etc.) are installed.",
+      "predicate": "emissive_light_blocks",
+      "params": {
+        "min_count": 4
+      }
+    },
+    {
+      "id": "R09_interior_furnishings",
+      "category": "interior_site",
+      "description": "At least 6 functional/furnishing blocks (bookshelves, carpets, lecterns, crafting tables, barrels, chests, beds, pots, benches/tables, etc.) exist in the build.",
+      "predicate": "furnishing_blocks",
+      "params": {
+        "min_count": 6
+      }
+    },
+    {
+      "id": "R10_canal_waterway",
+      "category": "site_prompt",
+      "description": "A contiguous water body of at least 60 water blocks forms the canal along the site.",
+      "predicate": "contiguous_water_body",
+      "params": {
+        "min_water_blocks": 60
+      }
+    },
+    {
+      "id": "R11_bridge_spanning_water",
+      "category": "site_prompt",
+      "description": "A walkable non-water structural crossing of at least 8 deck columns spans directly over the canal water with >= 2 blocks of clear air above the deck.",
+      "predicate": "bridge_over_water",
+      "params": {
+        "min_deck_columns": 8,
+        "min_headroom": 2
+      }
+    },
+    {
+      "id": "R12_clocktower_landmark",
+      "category": "site_prompt",
+      "description": "A distinct tall tower/spire rises at least 26 blocks above ground with a slender crown (top 8 blocks footprint <= 14x14).",
+      "predicate": "vertical_tower_landmark",
+      "params": {
+        "min_height_above_ground": 26,
+        "crown_band_height": 8,
+        "max_crown_span": 14
+      }
+    }
+  ]
+}

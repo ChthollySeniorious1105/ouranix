@@ -33,7 +33,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "bench"))
 from ouranix_tcp import OuranixTCP  # noqa: E402
+import verify as artifact_verifier  # noqa: E402
 
 
 def pick_free_port() -> int:
@@ -49,11 +51,15 @@ def find_binary(explicit: str | None) -> Path:
             raise FileNotFoundError(f"Binary not found: {p}")
         return p
     ext = ".exe" if os.name == "nt" else ""
-    for profile in ("release", "debug"):
-        cand = ROOT / "target" / profile / f"ouranix{ext}"
-        if cand.is_file():
-            return cand
-    raise FileNotFoundError("Build ouranix first (`cargo build --bin ouranix`).")
+    cands = [
+        ROOT / "target" / profile / f"ouranix{ext}"
+        for profile in ("release", "debug")
+        if (ROOT / "target" / profile / f"ouranix{ext}").is_file()
+    ]
+    if cands:
+        # Prefer the most recently built binary to avoid stale release artifacts after local edits
+        return max(cands, key=lambda p: p.stat().st_mtime)
+    raise FileNotFoundError("Build ouranix first (`cargo build --release --bin ouranix`).")
 
 
 def mcp_call(http_port: int, tool: str, arguments: dict, world: str) -> dict:
@@ -501,6 +507,7 @@ def main() -> int:
 
             examples_dir = ROOT / "examples"
             images_dir = ROOT / "docs" / "images"
+            rubric_path = examples_dir / "tasks" / "canal_station.json"
             examples_dir.mkdir(parents=True, exist_ok=True)
             images_dir.mkdir(parents=True, exist_ok=True)
 
@@ -509,17 +516,66 @@ def main() -> int:
                 ("weak", "canal_station_weak", build_tier2_weak),
                 ("complex", "canal_station_complex", build_tier3_complex),
             ]
-            metrics: dict[str, dict] = {}
+            tier_results: dict[str, dict] = {}
 
             for key, stem, builder in tiers:
+                t_build0 = time.perf_counter()
                 wid = builder(http_port, tcp_port)
+                build_ms = round((time.perf_counter() - t_build0) * 1000.0, 1)
+
                 info = extract_json_text(mcp_call(http_port, "ouranix_world_info", {}, wid))
-                audit = extract_json_text(mcp_call(http_port, "ouranix_inspect_region", {"mode": "audit_craft"}, wid))
+                audit_craft = extract_json_text(mcp_call(http_port, "ouranix_inspect_region", {"mode": "audit_craft"}, wid))
 
                 # Copy saved .ouranix snapshot into examples/
                 src_ovz = work_dir / "projects" / f"{wid}.ouranix"
                 dst_ovz = examples_dir / f"{stem}.ouranix"
                 shutil.copy2(src_ovz, dst_ovz)
+
+                # Export all 3 independent Minecraft formats without mutating raw geometry (auto_resolve=False)
+                t_lit0 = time.perf_counter()
+                lit_resp = extract_json_text(mcp_call(http_port, "ouranix_export_litematic", {
+                    "name": stem, "auto_resolve": False, "litematic_version": 7,
+                }, wid))
+                lit_ms = round((time.perf_counter() - t_lit0) * 1000.0, 1)
+                lit_src = Path(lit_resp["path"])
+                dst_lit = examples_dir / f"{stem}.litematic"
+                shutil.copy2(lit_src, dst_lit)
+
+                t_sch0 = time.perf_counter()
+                sch_resp = extract_json_text(mcp_call(http_port, "ouranix_export_schem", {
+                    "name": stem, "auto_resolve": False,
+                }, wid))
+                sch_ms = round((time.perf_counter() - t_sch0) * 1000.0, 1)
+                sch_src = Path(sch_resp["path"])
+
+                t_mca0 = time.perf_counter()
+                mca_resp = extract_json_text(mcp_call(http_port, "ouranix_export_world", {
+                    "name": stem, "format": "world", "auto_resolve": False,
+                }, wid))
+                mca_ms = round((time.perf_counter() - t_mca0) * 1000.0, 1)
+                mca_zip = work_dir / "exports" / mca_resp["zip_filename"]
+
+                # Run headless CLI `ouranix audit <litematic> --json` for independent-vs-engine cross-check
+                eng_audit_proc = subprocess.run(
+                    [str(bin_path), "--data-dir", str(work_dir), "audit", str(dst_lit), "--json"],
+                    cwd=str(ROOT),
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                eng_audit_json = json.loads(eng_audit_proc.stdout) if eng_audit_proc.stdout.strip() else {}
+                eng_audit_file = work_dir / f"{stem}_engine_audit.json"
+                eng_audit_file.write_text(json.dumps(eng_audit_json), encoding="utf-8")
+
+                # Independent stdlib-only verification directly on exported artifacts (.litematic / .schem / .mca)
+                vrep = artifact_verifier.verify_artifacts(
+                    primary_path=dst_lit,
+                    schem_path=sch_src,
+                    mca_path=mca_zip,
+                    task_path=rubric_path if rubric_path.is_file() else None,
+                    engine_audit_path=eng_audit_file if eng_audit_json else None,
+                )
 
                 # Identical Exterior 3/4 view across all 3 tiers (clean-room procedural atlas)
                 save_camera_png(http_port, wid, images_dir / f"compare_{key}_ext.png", {
@@ -543,28 +599,137 @@ def main() -> int:
                     "force_render": True,
                 })
 
-                bdefs = [d.get("code", "?") for d in audit.get("blocking_defects", [])]
-                metrics[key] = {
-                    "file": f"examples/{stem}.ouranix",
-                    "bytes": dst_ovz.stat().st_size,
-                    "non_air_blocks": info.get("non_air_blocks", 0),
-                    "unique_states": info.get("unique_states", 0),
-                    "parts_count": info.get("parts_count", 0),
-                    "audit_verdict": audit.get("verdict", "N/A"),
-                    "craft_score": audit.get("craft_score", 0),
-                    "quality_score": audit.get("quality_score", 0.0),
-                    "craft_grade": audit.get("craft_grade", "N/A"),
-                    "blocking_defects": len(bdefs),
-                    "blocking_codes": bdefs,
-                }
-                print(f"[TIER {key:8s}] {metrics[key]}")
+                l0 = vrep["l0_physical_gates"]
+                l1 = vrep.get("l1_task_rubric", {})
+                cc = vrep.get("engine_audit_crosscheck", {})
+                fmts = vrep["formats"]
+                bdefs = [d.get("code", "?") for d in audit_craft.get("blocking_defects", [])]
 
+                tier_results[key] = {
+                    "artifacts": {
+                        "ouranix_file": f"examples/{stem}.ouranix",
+                        "ouranix_bytes": dst_ovz.stat().st_size,
+                        "litematic_file": f"examples/{stem}.litematic",
+                        "litematic_bytes": dst_lit.stat().st_size,
+                        "schem_bytes": sch_src.stat().st_size,
+                        "mca_zip_bytes": mca_zip.stat().st_size,
+                    },
+                    "format_validation": {
+                        "all_valid": vrep["formats_all_valid"],
+                        "cross_format_block_parity": vrep["cross_format_parity"],
+                        "litematic_v7_valid": fmts["litematic"]["valid"],
+                        "schem_v3_valid": fmts["schem"]["valid"],
+                        "mca_anvil_valid": fmts["mca"]["valid"],
+                        "mca_chunks_verified": fmts["mca"]["chunks_verified"],
+                        "decoded_non_air_blocks": fmts["litematic"]["decoded_non_air_blocks"],
+                    },
+                    "l0_physical_gates": {
+                        "all_passed": l0["passed"],
+                        "floating_clusters": l0["gates"]["floating_clusters"]["count"],
+                        "unsupported_gravity_blocks": l0["gates"]["unsupported_gravity_blocks"]["count"],
+                        "roof_open_holes": l0["gates"]["roof_open_holes"]["count"],
+                        "interior_reachable": l0["gates"]["interior_reachable"]["passed"],
+                        "reachable_interior_cells": l0["gates"]["interior_reachable"]["reachable_cells"],
+                        "mean_interior_headroom": l0["gates"]["interior_reachable"]["mean_headroom"],
+                        "engine_audit_agreement": cc.get("agreement", False),
+                        "engine_audit_mismatches": cc.get("mismatch_count", -1),
+                    },
+                    "l1_task_rubric": {
+                        "task_id": l1.get("task_id", "canal_station"),
+                        "passed": l1.get("passed_count", 0),
+                        "total": l1.get("total_count", 0),
+                        "score_label": l1.get("score_label", "0/0"),
+                        "passed_ids": [r["id"] for r in l1.get("requirements", []) if r["passed"]],
+                        "failed_ids": [r["id"] for r in l1.get("requirements", []) if not r["passed"]],
+                    },
+                    "l2_objective_stats": {
+                        "build_ms": build_ms,
+                        "export_litematic_ms": lit_ms,
+                        "export_schem_ms": sch_ms,
+                        "export_mca_ms": mca_ms,
+                        "non_air_blocks": info.get("non_air_blocks", 0),
+                        "unique_states": info.get("unique_states", 0),
+                        "non_cube_arch_pct": l1.get("non_cube_arch_pct", 0.0),
+                        "parts_count": info.get("parts_count", 0),
+                    },
+                    "internal_reward_appendix": {
+                        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade).",
+                        "engine_craft_verdict": audit_craft.get("verdict", "N/A"),
+                        "engine_craft_score": audit_craft.get("craft_score", 0),
+                        "engine_craft_grade": audit_craft.get("craft_grade", "N/A"),
+                        "engine_blocking_codes": bdefs,
+                    },
+                }
+                print(
+                    f"[TIER {key:8s}] formats={'OK' if vrep['formats_all_valid'] else 'FAIL'} | "
+                    f"L0={'PASS' if l0['passed'] else 'FAIL'} (agree={cc.get('agreement')}) | "
+                    f"L1={l1.get('score_label')} | blocks={info.get('non_air_blocks')} | "
+                    f"states={info.get('unique_states')} | build={build_ms}ms"
+                )
+
+            # Deterministic `.recipe.json` replay check (2 consecutive offline runs)
+            recipe_path = examples_dir / "jiangnan_pavilion.recipe.json"
+            replay_summary: dict = {"recipe": "examples/jiangnan_pavilion.recipe.json", "deterministic": False}
+            if recipe_path.is_file():
+                runs = []
+                for idx in (1, 2):
+                    r_dir = work_dir / f"replay_run_{idx}"
+                    r_dir.mkdir(parents=True, exist_ok=True)
+                    t_r0 = time.perf_counter()
+                    rp = subprocess.run(
+                        [
+                            str(bin_path), "--data-dir", str(r_dir),
+                            "replay", str(recipe_path), "--audit", "--export", "litematic", "--json",
+                        ],
+                        cwd=str(ROOT),
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    r_ms = round((time.perf_counter() - t_r0) * 1000.0, 1)
+                    if rp.returncode != 0 or not rp.stdout.strip():
+                        raise RuntimeError(f"Recipe replay run {idx} failed (rc={rp.returncode}): {rp.stderr}")
+                    rdata = json.loads(rp.stdout)
+                    lit_candidates = sorted((r_dir / "exports").glob("*.litematic"))
+                    lit_v = artifact_verifier.verify_artifacts(lit_candidates[0]) if lit_candidates else None
+                    runs.append({
+                        "replay_ms": r_ms,
+                        "non_air_blocks": lit_v["l0_physical_gates"]["non_air_blocks"] if lit_v else rdata.get("non_air_blocks", 0),
+                        "unique_states": lit_v["l0_physical_gates"]["unique_states"] if lit_v else rdata.get("unique_states", 0),
+                        "l0_passed": lit_v["l0_physical_gates"]["passed"] if lit_v else False,
+                    })
+                same = (
+                    runs[0]["non_air_blocks"] == runs[1]["non_air_blocks"]
+                    and runs[0]["unique_states"] == runs[1]["unique_states"]
+                    and runs[0]["non_air_blocks"] > 0
+                )
+                replay_summary = {
+                    "recipe": "examples/jiangnan_pavilion.recipe.json",
+                    "deterministic": same,
+                    "l0_passed": runs[0]["l0_passed"] and runs[1]["l0_passed"],
+                    "non_air_blocks": runs[0]["non_air_blocks"],
+                    "unique_states": runs[0]["unique_states"],
+                    "run1_ms": runs[0]["replay_ms"],
+                    "run2_ms": runs[1]["replay_ms"],
+                }
+                print(f"[REPLAY       ] {replay_summary}")
+
+            payload = {
+                "schema": "ouranix.benchmark_metrics.v2",
+                "verifier": "bench/verify.py (python-stdlib-only, zero Ouranix imports)",
+                "task_rubric": "examples/tasks/canal_station.json",
+                "mc_version": "1.21.11",
+                "atlas_mode": "clean-room procedural fallback (OURANIX_NO_AUTO_MC_JAR=1)",
+                "deterministic_replay": replay_summary,
+                "tiers": tier_results,
+            }
             (examples_dir / "comparison_metrics.json").write_text(
-                json.dumps(metrics, indent=2, ensure_ascii=False) + "\n",
+                json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8",
                 newline="\n",
             )
-            print("[OK] Generated all 3 comparison .ouranix files + 6 clean-room PNG renders.")
+            print("[OK] Generated 3 comparison .ouranix + .litematic artifacts, 6 clean-room PNG renders, and verifiable comparison_metrics.json.")
             return 0
         finally:
             proc.terminate()

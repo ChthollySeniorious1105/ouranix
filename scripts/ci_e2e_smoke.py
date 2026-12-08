@@ -190,6 +190,20 @@ def main() -> int:
                 exp = c.export("ci_quickstart", "litematic", check=True)
                 assert exp.get("ok") is True, f"Quickstart litematic export failed: {exp}"
 
+            # 5b. Independently verify the exported .litematic artifact via stdlib-only bench/verify.py
+            lit_files = sorted((work_dir / "exports").glob("*.litematic"))
+            assert lit_files, f"Expected exported .litematic under {work_dir / 'exports'}"
+            v_proc = subprocess.run(
+                [sys.executable, str(ROOT / "bench" / "verify.py"), str(lit_files[0]), "--json", "--strict"],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert v_proc.returncode == 0, f"Independent bench/verify.py failed on live export: {v_proc.stdout}\n{v_proc.stderr}"
+            v_data = json.loads(v_proc.stdout)
+            assert v_data["formats_all_valid"] is True and v_data["l0_physical_gates"]["passed"] is True, v_data
+
             # 6. Verify structured audit.jsonl captured calls
             audit_p = work_dir / "audit.jsonl"
             assert audit_p.is_file() and audit_p.stat().st_size > 0, "Expected non-empty audit.jsonl"

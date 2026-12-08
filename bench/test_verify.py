@@ -1,0 +1,398 @@
+#!/usr/bin/env python3
+"""
+Unit & Adversarial Test Suite for Independent Artifact Verifier (`bench/test_verify.py`).
+
+Verifies that `bench/verify.py` (stdlib-only, zero Ouranix imports):
+  1. Accurately decodes binary Litematica v7 (`.litematic`), Sponge v3 (`.schem`),
+     and Java Edition Anvil `.mca` save `.zip` archives (with `level.dat` + `region/r.0.0.mca`).
+  2. Passes clean walkable structures on all 4 L0 physical gates and 3-format parity.
+  3. Reliably catches every adversarial physical defect:
+     - Floating masonry cluster (`floating_clusters > 0`)
+     - Unsupported gravity blocks (`sand` over air / `gravel` over water)
+     - Open roof sky hole in an enclosed room (`roof_open_holes > 0`)
+     - Sealed unreachable hollow interior (`interior_reachable == False`)
+     - Corrupt `Metadata.TotalBlocks` count in `.litematic`
+     - Discrepancy between independent L0 check and engine audit JSON
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import struct
+import sys
+import tempfile
+import unittest
+import zipfile
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "bench"))
+
+import verify  # noqa: E402
+
+
+# ---------------------------------------------------------------------------
+# Minimal Test NBT & Artifact Writers (strictly for unit tests)
+# ---------------------------------------------------------------------------
+
+class _NbtWriter:
+    def __init__(self) -> None:
+        self.buf = bytearray()
+
+    def _str(self, s: str) -> None:
+        b = s.encode("utf-8")
+        self.buf.extend(struct.pack(">H", len(b)))
+        self.buf.extend(b)
+
+    def _hdr(self, tag: int, name: str) -> None:
+        self.buf.append(tag)
+        self._str(name)
+
+    def start_compound(self, name: str) -> None:
+        self._hdr(10, name)
+
+    def end_compound(self) -> None:
+        self.buf.append(0)
+
+    def short(self, name: str, val: int) -> None:
+        self._hdr(2, name)
+        self.buf.extend(struct.pack(">h", val))
+
+    def int(self, name: str, val: int) -> None:
+        self._hdr(3, name)
+        self.buf.extend(struct.pack(">i", val))
+
+    def string(self, name: str, val: str) -> None:
+        self._hdr(8, name)
+        self._str(val)
+
+    def byte_array(self, name: str, data: bytes) -> None:
+        self._hdr(7, name)
+        self.buf.extend(struct.pack(">i", len(data)))
+        self.buf.extend(data)
+
+    def long_array(self, name: str, vals: list[int]) -> None:
+        self._hdr(12, name)
+        self.buf.extend(struct.pack(">i", len(vals)))
+        for v in vals:
+            self.buf.extend(struct.pack(">q", v))
+
+    def start_list(self, name: str, elem_tag: int, length: int) -> None:
+        self._hdr(9, name)
+        self.buf.append(elem_tag)
+        self.buf.extend(struct.pack(">i", length))
+
+
+def write_test_litematic(
+    path: Path,
+    blocks: dict[tuple[int, int, int], str],
+    size: tuple[int, int, int],
+    override_total_blocks: int | None = None,
+) -> None:
+    sw, sh, sd = size
+    pal = ["minecraft:air"]
+    pal_map = {"minecraft:air": 0}
+    indices: list[int] = []
+    non_air = 0
+    for ly in range(sh):
+        for lz in range(sd):
+            for lx in range(sw):
+                spec = blocks.get((lx, ly, lz), "minecraft:air")
+                if spec != "minecraft:air":
+                    non_air += 1
+                if spec not in pal_map:
+                    pal_map[spec] = len(pal)
+                    pal.append(spec)
+                indices.append(pal_map[spec])
+
+    bits = max(2, (len(pal) - 1).bit_length()) if len(pal) > 1 else 2
+    n_longs = max(1, (len(indices) * bits + 63) // 64)
+    packed = [0] * n_longs
+    for i, val in enumerate(indices):
+        sb = i * bits
+        li = sb >> 6
+        bo = sb & 63
+        packed[li] |= (val << bo) & 0xFFFFFFFFFFFFFFFF
+        if bo + bits > 64:
+            packed[li + 1] |= (val >> (64 - bo)) & 0xFFFFFFFFFFFFFFFF
+    signed = [v - (1 << 64) if v >= (1 << 63) else v for v in packed]
+
+    w = _NbtWriter()
+    w.start_compound("")
+    w.int("Version", 7)
+    w.int("SubVersion", 1)
+    w.int("MinecraftDataVersion", 4671)
+    w.start_compound("Metadata")
+    w.string("Name", "test_build")
+    w.int("TotalBlocks", non_air if override_total_blocks is None else override_total_blocks)
+    w.start_compound("EnclosingSize")
+    w.int("x", sw)
+    w.int("y", sh)
+    w.int("z", sd)
+    w.end_compound()
+    w.end_compound()
+    w.start_compound("Regions")
+    w.start_compound("main")
+    w.start_compound("Position")
+    w.int("x", 0)
+    w.int("y", 0)
+    w.int("z", 0)
+    w.end_compound()
+    w.start_compound("Size")
+    w.int("x", sw)
+    w.int("y", sh)
+    w.int("z", sd)
+    w.end_compound()
+    w.start_list("BlockStatePalette", 10, len(pal))
+    for spec in pal:
+        w.string("Name", spec)
+        w.end_compound()
+    w.long_array("BlockStates", signed)
+    w.end_compound()
+    w.end_compound()
+    w.end_compound()
+    path.write_bytes(gzip.compress(bytes(w.buf)))
+
+
+def write_test_schem_v3(
+    path: Path,
+    blocks: dict[tuple[int, int, int], str],
+    size: tuple[int, int, int],
+) -> None:
+    sw, sh, sd = size
+    pal_map: dict[str, int] = {}
+    vbytes = bytearray()
+    for ly in range(sh):
+        for lz in range(sd):
+            for lx in range(sw):
+                spec = blocks.get((lx, ly, lz), "minecraft:air")
+                pid = pal_map.setdefault(spec, len(pal_map))
+                v = pid
+                while v >= 0x80:
+                    vbytes.append((v & 0x7F) | 0x80)
+                    v >>= 7
+                vbytes.append(v)
+
+    w = _NbtWriter()
+    w.start_compound("")
+    w.start_compound("Schematic")
+    w.int("Version", 3)
+    w.int("DataVersion", 4671)
+    w.short("Width", sw)
+    w.short("Height", sh)
+    w.short("Length", sd)
+    w.start_compound("Blocks")
+    w.start_compound("Palette")
+    for spec, pid in pal_map.items():
+        w.int(spec, pid)
+    w.end_compound()
+    w.byte_array("Data", bytes(vbytes))
+    w.end_compound()
+    w.end_compound()
+    w.end_compound()
+    path.write_bytes(gzip.compress(bytes(w.buf)))
+
+
+def write_test_mca_zip(
+    path: Path,
+    blocks: dict[tuple[int, int, int], str],
+) -> None:
+    """Write a minimal single-chunk (0..15, 0..15, 0..15) valid Java 1.21.11 save .zip."""
+    ld = _NbtWriter()
+    ld.start_compound("")
+    ld.start_compound("Data")
+    ld.string("LevelName", "TestSave")
+    ld.int("DataVersion", 4671)
+    ld.end_compound()
+    ld.end_compound()
+    level_dat = gzip.compress(bytes(ld.buf))
+
+    # Build chunk (0, 0) section Y=0 (blocks 0..15 in x,y,z)
+    pal = ["minecraft:air"]
+    pal_map = {"minecraft:air": 0}
+    indices = [0] * 4096
+    for (x, y, z), spec in blocks.items():
+        if 0 <= x < 16 and 0 <= y < 16 and 0 <= z < 16 and spec != "minecraft:air":
+            pid = pal_map.setdefault(spec, len(pal))
+            if pid == len(pal):
+                pal.append(spec)
+            indices[(y * 16 + z) * 16 + x] = pid
+
+    cw = _NbtWriter()
+    cw.start_compound("")
+    cw.int("DataVersion", 4671)
+    cw.int("xPos", 0)
+    cw.int("zPos", 0)
+    cw.string("Status", "minecraft:full")
+    cw.start_list("sections", 10, 1)
+    cw.start_compound("block_states")
+    cw.start_list("palette", 10, len(pal))
+    for spec in pal:
+        cw.string("Name", spec)
+        cw.end_compound()
+    if len(pal) > 1:
+        bits = max(4, (len(pal) - 1).bit_length())
+        per_long = 64 // bits
+        n_longs = (4096 + per_long - 1) // per_long
+        longs = [0] * n_longs
+        for i, val in enumerate(indices):
+            li = i // per_long
+            bo = (i % per_long) * bits
+            longs[li] |= (val << bo) & 0xFFFFFFFFFFFFFFFF
+        signed = [v - (1 << 64) if v >= (1 << 63) else v for v in longs]
+        cw.long_array("data", signed)
+    cw.end_compound()
+    cw.end_compound()
+    cw.end_compound()
+
+    comp_chunk = zlib.compress(bytes(cw.buf))
+    payload = struct.pack(">I", len(comp_chunk) + 1) + bytes([2]) + comp_chunk
+    sectors_needed = (len(payload) + 4095) // 4096
+    padded_chunk = payload + b"\x00" * (sectors_needed * 4096 - len(payload))
+
+    loc_table = bytearray(4096)
+    loc_entry = (2 << 8) | sectors_needed
+    struct.pack_into(">I", loc_table, 0, loc_entry)
+    ts_table = bytes(4096)
+    mca_bytes = bytes(loc_table) + ts_table + padded_chunk
+
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("TestSave/level.dat", level_dat)
+        zf.writestr("TestSave/region/r.0.0.mca", mca_bytes)
+
+
+def make_clean_walkable_room(with_door: bool = True, roof_hole: bool = False) -> dict[tuple[int, int, int], str]:
+    """Build a 15x10x15 scene: ground slab at y=0, 9x6x9 hollow brick room at x=3..11, z=3..11, y=1..6."""
+    blocks: dict[tuple[int, int, int], str] = {}
+    for x in range(15):
+        for z in range(15):
+            blocks[(x, 0, z)] = "minecraft:grass_block"
+    for x in range(3, 12):
+        for z in range(3, 12):
+            blocks[(x, 1, z)] = "minecraft:oak_planks"
+            if not (roof_hole and x == 7 and z == 7):
+                blocks[(x, 6, z)] = "minecraft:stone_bricks"
+            for y in range(2, 6):
+                if x in (3, 11) or z in (3, 11):
+                    blocks[(x, y, z)] = "minecraft:bricks"
+    if with_door:
+        for y in (2, 3, 4):
+            blocks.pop((7, y, 11), None)
+    return blocks
+
+
+class TestIndependentVerifier(unittest.TestCase):
+    def test_clean_house_passes_all_formats_and_l0_gates(self) -> None:
+        blocks = make_clean_walkable_room(with_door=True, roof_hole=False)
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "clean.litematic"
+            p_sch = Path(td) / "clean.schem"
+            p_mca = Path(td) / "clean.zip"
+            write_test_litematic(p_lit, blocks, (15, 10, 15))
+            write_test_schem_v3(p_sch, blocks, (15, 10, 15))
+            write_test_mca_zip(p_mca, blocks)
+
+            rep = verify.verify_artifacts(p_lit, schem_path=p_sch, mca_path=p_mca)
+            self.assertTrue(rep["formats_all_valid"], rep)
+            self.assertTrue(rep["cross_format_parity"], rep)
+            self.assertEqual(rep["formats"]["litematic"]["decoded_non_air_blocks"], len(blocks))
+            self.assertEqual(rep["formats"]["schem"]["decoded_non_air_blocks"], len(blocks))
+            self.assertEqual(rep["formats"]["mca"]["decoded_non_air_blocks"], len(blocks))
+
+            l0 = rep["l0_physical_gates"]
+            self.assertTrue(l0["passed"], l0)
+            self.assertEqual(l0["gates"]["floating_clusters"]["count"], 0)
+            self.assertEqual(l0["gates"]["unsupported_gravity_blocks"]["count"], 0)
+            self.assertEqual(l0["gates"]["roof_open_holes"]["count"], 0)
+            self.assertTrue(l0["gates"]["interior_reachable"]["passed"])
+            self.assertGreaterEqual(l0["gates"]["interior_reachable"]["reachable_cells"], 40)
+
+    def test_detects_floating_masonry_cluster(self) -> None:
+        blocks = make_clean_walkable_room(with_door=True)
+        # Inject disconnected floating stone_bricks block high in mid-air
+        blocks[(1, 8, 1)] = "minecraft:stone_bricks"
+        blocks[(2, 8, 1)] = "minecraft:stone_bricks"
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "float.litematic"
+            write_test_litematic(p_lit, blocks, (15, 10, 15))
+            rep = verify.verify_artifacts(p_lit)
+            self.assertFalse(rep["l0_physical_gates"]["passed"])
+            self.assertFalse(rep["l0_physical_gates"]["gates"]["floating_clusters"]["passed"])
+            self.assertEqual(rep["l0_physical_gates"]["gates"]["floating_clusters"]["count"], 1)
+
+    def test_detects_unsupported_gravity_blocks(self) -> None:
+        blocks = make_clean_walkable_room(with_door=True)
+        # Sand suspended over air (connected horizontally to wall so not caught as floating)
+        blocks[(12, 3, 7)] = "minecraft:sand"
+        # Gravel suspended over water
+        blocks[(1, 1, 1)] = "minecraft:water"
+        blocks[(1, 2, 1)] = "minecraft:gravel"
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "grav.litematic"
+            write_test_litematic(p_lit, blocks, (15, 10, 15))
+            rep = verify.verify_artifacts(p_lit)
+            self.assertFalse(rep["l0_physical_gates"]["passed"])
+            self.assertFalse(rep["l0_physical_gates"]["gates"]["unsupported_gravity_blocks"]["passed"])
+            self.assertEqual(rep["l0_physical_gates"]["gates"]["unsupported_gravity_blocks"]["count"], 2)
+
+    def test_detects_roof_open_hole(self) -> None:
+        blocks = make_clean_walkable_room(with_door=True, roof_hole=True)
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "hole.litematic"
+            write_test_litematic(p_lit, blocks, (15, 10, 15))
+            rep = verify.verify_artifacts(p_lit)
+            self.assertFalse(rep["l0_physical_gates"]["passed"])
+            self.assertFalse(rep["l0_physical_gates"]["gates"]["roof_open_holes"]["passed"])
+            self.assertGreaterEqual(rep["l0_physical_gates"]["gates"]["roof_open_holes"]["count"], 1)
+
+    def test_detects_unreachable_sealed_interior(self) -> None:
+        blocks = make_clean_walkable_room(with_door=False)
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "sealed.litematic"
+            write_test_litematic(p_lit, blocks, (15, 10, 15))
+            rep = verify.verify_artifacts(p_lit)
+            self.assertFalse(rep["l0_physical_gates"]["passed"])
+            self.assertFalse(rep["l0_physical_gates"]["gates"]["interior_reachable"]["passed"])
+            self.assertEqual(rep["l0_physical_gates"]["gates"]["interior_reachable"]["reachable_cells"], 0)
+
+    def test_detects_corrupt_litematic_metadata_and_engine_mismatch(self) -> None:
+        blocks = make_clean_walkable_room(with_door=False)
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "corrupt.litematic"
+            write_test_litematic(p_lit, blocks, (15, 10, 15), override_total_blocks=999999)
+            rep = verify.verify_artifacts(p_lit)
+            self.assertFalse(rep["formats_all_valid"])
+            self.assertFalse(rep["formats"]["litematic"]["valid"])
+
+            # Cross-check against a falsely optimistic engine audit JSON must report a mismatch
+            fake_engine = {
+                "floating": {"floating_clusters": 0},
+                "enclosure": {"roof_open_holes": 0},
+                "craft": {"blocking_defects": []},
+            }
+            cc = verify.cross_check_engine_audit(rep["l0_physical_gates"], fake_engine)
+            self.assertFalse(cc["agreement"])
+            self.assertEqual(cc["mismatch_count"], 1)
+            self.assertEqual(cc["mismatches"][0]["gate"], "interior_reachable")
+
+    def test_frozen_canal_station_rubric_schema_is_valid(self) -> None:
+        rubric_path = ROOT / "examples" / "tasks" / "canal_station.json"
+        self.assertTrue(rubric_path.is_file(), f"Missing frozen task rubric: {rubric_path}")
+        rubric = json.loads(rubric_path.read_text(encoding="utf-8"))
+        self.assertEqual(rubric.get("schema"), "ouranix.task_rubric.v1")
+        self.assertEqual(len(rubric.get("requirements", [])), 12)
+        blocks = make_clean_walkable_room(with_door=True)
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "mini.litematic"
+            write_test_litematic(p_lit, blocks, (15, 10, 15))
+            rep = verify.verify_artifacts(p_lit, task_path=rubric_path)
+            l1 = rep["l1_task_rubric"]
+            self.assertEqual(l1["total_count"], 12)
+            # Tiny 9x6x9 box has walkable entry + headroom, fails canal/bridge/clocktower/roof/trim
+            self.assertEqual(l1["passed_count"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

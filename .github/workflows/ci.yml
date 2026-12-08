@@ -58,9 +58,11 @@ jobs:
       - name: Run fuzz crate unit & adversarial smoke tests (libFuzzer targets run via cargo-fuzz)
         run: cargo test --manifest-path fuzz/Cargo.toml --lib -- --nocapture
 
-      - name: Check Python scripts, packaging contracts, skills & docs/security sync
+      - name: Check Python scripts, independent verifier, packaging contracts, skills & docs/security sync
         run: |
-          python3 -m py_compile scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/build_skills.py scripts/check_docs_sync.py scripts/ci_e2e_smoke.py scripts/package_release.py scripts/package_macos.py scripts/test_packaging.py scripts/e2e_release_suite.py scripts/generate_showcase.py || python -m py_compile scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/build_skills.py scripts/check_docs_sync.py scripts/ci_e2e_smoke.py scripts/package_release.py scripts/package_macos.py scripts/test_packaging.py scripts/e2e_release_suite.py scripts/generate_showcase.py
+          python3 -m py_compile bench/verify.py bench/test_verify.py scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/build_skills.py scripts/check_docs_sync.py scripts/ci_e2e_smoke.py scripts/package_release.py scripts/package_macos.py scripts/test_packaging.py scripts/e2e_release_suite.py scripts/generate_showcase.py scripts/generate_comparison_examples.py || python -m py_compile bench/verify.py bench/test_verify.py scripts/ouranix_canvas.py scripts/ovox_studio.py scripts/ouranix_tcp.py scripts/build_skills.py scripts/check_docs_sync.py scripts/ci_e2e_smoke.py scripts/package_release.py scripts/package_macos.py scripts/test_packaging.py scripts/e2e_release_suite.py scripts/generate_showcase.py scripts/generate_comparison_examples.py
+          python3 bench/test_verify.py -v || python bench/test_verify.py -v
+          python3 bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --strict || python bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --strict
           python3 scripts/check_docs_sync.py || python scripts/check_docs_sync.py
           python3 scripts/test_packaging.py -v || python scripts/test_packaging.py -v
 

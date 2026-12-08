@@ -244,10 +244,10 @@
       </div>`).join('');
     }
     // =========================================================================
-    // OURANIX STUDIO 17-TOOL RAIL EXPLORER
+    // OURANIX STUDIO TOOL RAIL EXPLORER
     // =========================================================================
     const RAIL_TOOLS = [
-        { ico: 'orbit', name: '漫游浏览', cat: '视角控制', hot: 'Esc / 点击图标', desc: '关闭所有编辑浮窗，进入纯净无遮挡的 3D 赏景与自由旋转模式。', tip: '截屏或检查整体构图前先点此归位。' },
+        { ico: 'rail-fold', name: '收起工具栏', cat: '界面布局', hot: '点击侧栏顶部箭头', desc: '收起左侧工具栏，为视口或当前面板腾出空间。', tip: '再次点击箭头可恢复工具栏；已打开的工具和视角不变。' },
         { ico: 'brush', name: '3D 手修工坊', cat: '体素精雕', hot: '左键刷涂 · 右键吸色', desc: '球/盒/圆柱/涂装/植被笔刷、3D 平滑融化、条件遮罩、CIELAB 渐变刷、对称镜像、3D 调试棒（免敲命令切换方块状态）与曲线放样。', tip: '每笔手修都进 Ctrl+Z 撤销栈，且 AI 实时可见。' },
         { ico: 'arch', name: '参数化建筑', cat: '几何生成', hot: '面板实时调节', desc: '曲率屋顶、哥特拱顶与玫瑰窗花格、自动室内楼板/楼梯/暴露屋架，以及任意角度（22.5°/30°/45°）无破洞斜向构筑。', tip: '斜向旋转建筑自动封闭对角针孔。' },
         { ico: 'display', name: '展示实体微雕', cat: '严格按需', hot: '缩放/旋转/镜像', desc: '亚格精度管理 block_display / item_display / text_display，并一键导出隐形展示框/盔甲架 .mcfunction。', tip: '生存向建造默认不启用，授权特效后使用。' },
@@ -256,6 +256,7 @@
         { ico: 'audit', name: '3D 缺陷体检', cat: '智能质检', hot: '一键红框定位+补封', desc: '一键调用 text_audit / audit_enclosure / audit_floating / audit_interior / audit_chinese，在 3D 视口以红/琥珀线框精确标绘漏洞，点击飞抵并支持「一键补封」。', tip: '导出 Litematica 前跑一次可瞬间清零漏风针孔与悬空碎块。' },
         { ico: 'ruler', name: '3D 激光测距', cat: '精准量尺', hot: '点选 A / B 两点', desc: '显示 ΔX / ΔY / ΔZ 精确格数、奇偶中轴校验与坡度比。', tip: '查中式奇数开间与对称中轴很省事。' },
         { ico: 'pin', name: '3D 标点抠图', cat: '人机协同', hot: 'Alt + 点击表面', desc: '在方块表面插 3D 图钉并留修改备注，AI 调 ouranix_get_annotations 精准定点修改；也可两点框选抠图存库。', tip: '局部返修最稳最快的方式，避免文字描述错位。' },
+        { ico: 'layers', name: '部件与历史', cat: '版本管理', hot: '点击图层图标', desc: '隔离已命名的部件，查看增量历史或从持久化快照恢复。', tip: '只想检查一个部件时，先高亮或隔离，无需回滚。' },
         { ico: 'clip', name: '实时 3D 剖切', cat: '室内透视', hot: 'X/Y/Z 滑块 · ±1 层', desc: '实时沿 X/Y/Z 切开屋顶墙体透视每层室内结构，并一键导出单文件离线逐层建造说明书 .html。', tip: '纯视觉剖切，绝不破坏真实方块。' },
         { ico: 'plan', name: '2D 草图/高度图', cat: '前期规划', hot: '画板 / 上传 PNG', desc: '手绘 2D 平面分区生成体量，或导入灰度 PNG 高度图一键编译 3D 地形。', tip: '复杂大地形先传高度图再细雕效率最高。' },
         { ico: 'rp', name: '资源包热切换', cat: '材质预览', hot: '上传 .zip 秒切换', desc: '上传并热切换 16×/32×/64× HD 资源包，Ouranix Studio、GPU 渲染与 CIELAB 求解同步刷新；支持下载自绘资源包。', tip: '随时可一键切回纯原版 16×。' },

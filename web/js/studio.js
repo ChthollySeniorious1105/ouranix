@@ -1037,7 +1037,6 @@ function togglePinMode(force) {
         closeAllStudioPanels('pin');
     requiredElement('btnPin', 'button').classList.toggle('active', pinMode);
     requiredElement('pinCard', 'aside').classList.toggle('open', pinMode);
-    syncOrbitRailActive();
     if (pinMode) {
         renderPinList();
         showToast('标点模式已开启：点击任意 3D 方块即可取坐标并给 AI 留言', 2400);
@@ -2114,7 +2113,6 @@ function toggleImportCard(force) {
         closeAllStudioPanels('import');
     requiredElement('importCard', 'aside').classList.toggle('open', importOpen);
     requiredElement('btnImport', 'button').classList.toggle('active', importOpen);
-    syncOrbitRailActive();
     if (importOpen && pendingImportDims)
         refreshImportGhost();
     else if (!importOpen)
@@ -2126,7 +2124,6 @@ function toggleMapartCard(force) {
         closeAllStudioPanels('mapart');
     requiredElement('mapartCard', 'aside').classList.toggle('open', mapartOpen);
     requiredElement('btnMapart', 'button').classList.toggle('active', mapartOpen);
-    syncOrbitRailActive();
 }
 function updateModBadgeUi(modCount) {
     const b = optionalElement('modBadge', 'span');
@@ -2158,7 +2155,6 @@ function toggleModCard(force) {
         closeAllStudioPanels('mod');
     requiredElement('modCard', 'aside').classList.toggle('open', modOpen);
     requiredElement('btnMods', 'button').classList.toggle('active', modOpen);
-    syncOrbitRailActive();
     if (modOpen)
         refreshModsPanel();
 }
@@ -2168,7 +2164,6 @@ function toggleLibCard(force) {
         closeAllStudioPanels('lib');
     requiredElement('libCard', 'aside').classList.toggle('open', libOpen);
     requiredElement('btnLibrary', 'button').classList.toggle('active', libOpen);
-    syncOrbitRailActive();
     if (libOpen)
         refreshLibraryPanel();
 }
@@ -2895,7 +2890,6 @@ function toggleMinimap(force) {
         closeAllStudioPanels('minimap');
     requiredElement('minimapCard', 'aside').classList.toggle('open', minimapOpen);
     requiredElement('btnMap', 'button').classList.toggle('active', minimapOpen);
-    syncOrbitRailActive();
     if (minimapOpen)
         refreshMinimap();
 }
@@ -2998,17 +2992,16 @@ function renderWorkflowList() {
         box.appendChild(card);
     }
 }
-function toggleDrawer() {
-    const d = requiredElement('wfDrawer', 'aside');
-    const b = requiredElement('brandBtn', 'button');
-    const open = !d.classList.contains('open');
-    d.classList.toggle('open', open);
-    b.classList.toggle('open', open);
+function setDrawerOpen(open) {
+    requiredElement('wfDrawer', 'aside').classList.toggle('open', open);
+    const button = requiredElement('brandBtn', 'button');
+    button.classList.toggle('open', open);
+    button.setAttribute('aria-expanded', String(open));
 }
-canvas.addEventListener('pointerdown', () => {
-    requiredElement('wfDrawer', 'aside').classList.remove('open');
-    requiredElement('brandBtn', 'button').classList.remove('open');
-});
+function toggleDrawer() {
+    setDrawerOpen(!requiredElement('wfDrawer', 'aside').classList.contains('open'));
+}
+canvas.addEventListener('pointerdown', () => setDrawerOpen(false));
 async function switchWorkflow(id) {
     if (!id || id === viewingWorldId)
         return;
@@ -3599,12 +3592,8 @@ let _hydratingUserConfig = false;
 let perturbConfig = { enabled: true, intensity: 0.45, intensity_pct: 45, leave_blank_prob: 0.56, max_slots: 2, intensity_label: 'balanced (均衡)' };
 let rpOpen = false;
 let clipWorldBounds = { min_x: -64, max_x: 64, min_y: 0, max_y: 128, min_z: -64, max_z: 64 };
-function syncOrbitRailActive() {
-    const anyOpen = brushMode || pinMode || clipOpen || perturbOpen || auditOpen || rpOpen || importOpen || mapartOpen || modOpen || libOpen || minimapOpen || archOpen || measureMode || displayOpen || variantOpen;
-    optionalElement('btnOrbitMode', 'button')?.classList.toggle('active', !anyOpen);
-}
 function closeAllStudioPanels(except = '') {
-    optionalElement('wfDrawer', 'aside')?.classList.remove('open');
+    setDrawerOpen(false);
     if (except !== 'arch' && archOpen)
         toggleArchDock(false);
     if (except !== 'display' && displayOpen)
@@ -3637,7 +3626,6 @@ function closeAllStudioPanels(except = '') {
         toggleLibCard(false);
     if (except !== 'minimap' && minimapOpen)
         toggleMinimap(false);
-    syncOrbitRailActive();
 }
 // ============================================================================
 // Lego-Style Single-File Layer-by-Layer Build Blueprint Manual (.html) Exporter
@@ -3726,7 +3714,6 @@ function toggleClipDock(force) {
         closeAllStudioPanels('clip');
     optionalElement('clipDock', 'aside')?.classList.toggle('open', clipOpen);
     optionalElement('btnClip', 'button')?.classList.toggle('active', clipOpen);
-    syncOrbitRailActive();
     if (clipOpen) {
         showToast('拖动 Y 高度滑块即可实时切开屋顶，透视室内每一层！', 2400);
     }
@@ -3879,7 +3866,6 @@ function toggleRpCard(force) {
         closeAllStudioPanels('rp');
     optionalElement('rpCard', 'aside')?.classList.toggle('open', rpOpen);
     optionalElement('btnRp', 'button')?.classList.toggle('active', rpOpen);
-    syncOrbitRailActive();
     if (rpOpen)
         refreshResourcePacksPanel();
 }
@@ -4075,7 +4061,6 @@ function toggleBrushMode(force) {
         closeAllStudioPanels('brush');
     optionalElement('btnBrush', 'button')?.classList.toggle('active', brushMode);
     optionalElement('brushDock', 'div')?.classList.toggle('open', brushMode);
-    syncOrbitRailActive();
     if (brushMode) {
         if (libPlaceAsset)
             exitLibPlacement();
@@ -5026,7 +5011,6 @@ function toggleMeasureMode(force) {
     else {
         showToast('3D 激光测距尺已开启：依次点击两个方块测量跨度、奇偶对称中轴与坡度比', 2600);
     }
-    syncOrbitRailActive();
 }
 function handleMeasureClick(pt) {
     if (!measurePtA || (measurePtA && measurePtB)) {
@@ -5105,7 +5089,6 @@ function toggleArchDock(force) {
         optionalElement('btnArchPickPt', 'button')?.classList.remove('active');
         clearGhostPreview();
     }
-    syncOrbitRailActive();
 }
 function setArchTab(tab) {
     archTab = tab;
@@ -5610,7 +5593,6 @@ function toggleDisplayDock(force) {
     else {
         renderDisplayStudioUi();
     }
-    syncOrbitRailActive();
 }
 function toggleDePlaceMode() {
     dePlaceMode = !dePlaceMode;
@@ -5977,7 +5959,6 @@ async function toggleVariantDock(force) {
         updateVariantRegionLabel();
         await refreshVariantsList();
     }
-    syncOrbitRailActive();
 }
 function updateVariantRegionLabel() {
     const el = optionalElement('varRegionTxt', 'span');
@@ -6585,7 +6566,6 @@ function togglePerturbDock(force) {
     }
     optionalElement('perturbDock', 'aside')?.classList.toggle('open', perturbOpen);
     optionalElement('btnPerturb', 'button')?.classList.toggle('active', perturbOpen);
-    syncOrbitRailActive();
 }
 function onPerturbToggleChange() {
     const chk = optionalElement('perturbEnableChk', 'input');
@@ -6716,7 +6696,6 @@ function toggleAuditDock(force) {
         closeAllStudioPanels('audit');
     optionalElement('auditDock', 'aside')?.classList.toggle('open', auditOpen);
     optionalElement('btnAudit', 'button')?.classList.toggle('active', auditOpen);
-    syncOrbitRailActive();
 }
 function clearAuditMarkers() {
     clearOverlay(auditGroup);
@@ -6913,7 +6892,6 @@ const partsHistoryCtl = initPartsHistoryPanel({
     parseJsonSafe,
     applyClipUniforms,
     closeAllStudioPanels,
-    syncOrbitRailActive,
     refreshWorldAfterMutation,
     onSelectWorkflow: selectOrRefreshWorkflow,
 });
@@ -6975,21 +6953,37 @@ function selectBrushBlockWithToast(block) {
     selectBrushBlock(block);
     showToast(`已选方块: ${block}`, 1500);
 }
-// The rail remains an explicit Studio action, alongside the other declarative controls.
-let railMoreToolsOpen = false;
-function toggleMoreRailTools(force) {
-    railMoreToolsOpen = typeof force === 'boolean' ? force : !railMoreToolsOpen;
-    const grp = optionalElement('railMoreTools', 'div');
-    const btn = optionalElement('btnMoreTools', 'button');
-    const lbl = optionalElement('moreToolsLbl', 'span');
-    if (grp)
-        grp.classList.toggle('open', railMoreToolsOpen);
-    if (btn) {
-        btn.classList.toggle('active', railMoreToolsOpen);
-        btn.setAttribute('aria-expanded', railMoreToolsOpen ? 'true' : 'false');
-    }
-    if (lbl)
-        lbl.textContent = railMoreToolsOpen ? '收起' : '更多';
+function toggleToolRail() {
+    const tools = requiredElement('studioRailTools', 'div');
+    const button = requiredElement('btnToggleRail', 'button');
+    const expand = tools.hidden;
+    if (!expand && tools.contains(document.activeElement))
+        button.focus();
+    tools.inert = !expand;
+    tools.hidden = !expand;
+    document.body.classList.toggle('rail-collapsed', !expand);
+    button.setAttribute('aria-expanded', String(expand));
+    button.title = expand ? '收起工具栏' : '展开工具栏';
+    button.setAttribute('aria-label', button.title);
+}
+function toggleMoreRailTools() {
+    const group = requiredElement('railMoreTools', 'div');
+    const button = requiredElement('btnMoreTools', 'button');
+    const expand = group.hidden;
+    if (!expand && group.contains(document.activeElement))
+        button.focus();
+    group.inert = !expand;
+    group.hidden = !expand;
+    button.setAttribute('aria-expanded', String(expand));
+}
+// A wrapped toolbar or a change in text zoom changes the space available to every dock.
+const topbar = document.querySelector('.topbar');
+if (topbar) {
+    const sizeWorkspace = () => {
+        document.body.style.setProperty('--tools-top', `${Math.ceil(topbar.getBoundingClientRect().bottom) + 10}px`);
+    };
+    sizeWorkspace();
+    new ResizeObserver(sizeWorkspace).observe(topbar);
 }
 // Declarative arguments come from HTML/JSON, not typed callers. Narrow them at registration.
 function argument(accepts, run) {
@@ -7012,7 +7006,8 @@ function textAndFlag(run) {
         return run(text, flag); };
 }
 window.OuranixUI?.registerActions({
-    toggleMoreRailTools: argument(isFlag, toggleMoreRailTools),
+    toggleMoreRailTools,
+    toggleToolRail,
     activateResourcePack: argument(isText, activateResourcePack),
     addStudioKeyframe,
     adoptCompareSide: argument(isText, adoptCompareSide),

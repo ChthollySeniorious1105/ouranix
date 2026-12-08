@@ -55,7 +55,7 @@ export interface PartsHistoryPanelOptions {
   parseJsonSafe(response: Response): Promise<unknown>;
   applyClipUniforms?(): void;
   closeAllStudioPanels?(except: 'parts'): void;
-  syncOrbitRailActive?(): void;
+
   refreshWorldAfterMutation?(): void | Promise<void>;
   onSelectWorkflow?(worldId: string): void | Promise<void>;
 }
@@ -140,7 +140,7 @@ export function initPartsHistoryPanel({
   parseJsonSafe,
   applyClipUniforms,
   closeAllStudioPanels,
-  syncOrbitRailActive,
+
   refreshWorldAfterMutation,
   onSelectWorkflow,
 }: PartsHistoryPanelOptions): PartsHistoryController {
@@ -632,7 +632,7 @@ export function initPartsHistoryPanel({
     if (dock) dock.classList.toggle('open', panelOpen);
     if (btn) btn.classList.toggle('active', panelOpen);
     if (panelOpen) refreshPartsAndHistory();
-    syncOrbitRailActive?.();
+
   }
 
   window.OuranixUI?.registerActions({

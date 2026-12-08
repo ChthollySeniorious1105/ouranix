@@ -10,10 +10,8 @@
 <svg id="ouranixIconSprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;">
   <defs>
     <!-- Viewport & Navigation -->
-    <symbol id="ico-orbit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="3.2"/>
-      <ellipse cx="12" cy="12" rx="9.5" ry="4.4" transform="rotate(-24 12 12)"/>
-      <ellipse cx="12" cy="12" rx="9.5" ry="4.4" transform="rotate(24 12 12)" stroke-opacity="0.55"/>
+    <symbol id="ico-rail-fold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 4v16m11-14-6 6 6 6"/>
     </symbol>
     <symbol id="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="4"/>
@@ -319,7 +317,7 @@
 
 <header class="topbar">
   <div class="cluster">
-    <button class="brand-trigger" id="brandBtn" data-click="toggleDrawer">
+    <button class="brand-trigger" id="brandBtn" aria-expanded="false" aria-controls="wfDrawer" data-click="toggleDrawer">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
         <path d="M12 2.5L20.5 7.4V16.6L12 21.5L3.5 16.6V7.4L12 2.5Z" stroke="currentColor" stroke-width="1.8"/>
         <path d="M12 2.5V12M12 12L20.5 7.4M12 12L3.5 7.4M12 12V21.5" stroke="currentColor" stroke-width="1.3" stroke-opacity="0.55"/>
@@ -421,34 +419,35 @@
   <button class="mini-btn" data-click="dismissCrashRecovery">忽略</button>
 </div>
 
-<!-- Sleek Vertical Studio Left Tool Rail: Core 5 + Collapsible "More" Drawer -->
+<!-- The toggle stays outside the scroll area, even when the viewport is short. -->
 <nav class="tool-rail" id="studioToolRail" aria-label="Ouranix Studio 工具栏">
-  <button class="rail-btn rail-btn-wide active" id="btnOrbitMode" data-tip="漫游浏览（关闭编辑面板）" data-click="closeAllStudioPanels"><svg class="ui-ico" aria-hidden="true"><use href="#ico-orbit"/></svg><span class="rail-wide-lbl">漫游</span></button>
-  <div class="rail-sep"></div>
-  <button class="rail-btn" id="btnAudit" data-tip="建筑体检与一键修复（气密漏风 · 浮空块 · 室内动线 · 一键修复）" data-click="toggleAuditDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg><span class="rail-badge" id="auditBadge" style="display:none;">0</span></button>
-  <button class="rail-btn" id="btnClip" data-tip="实时 3D 剖切面与带尺寸剖面图导出" data-click="toggleClipDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg></button>
-  <button class="rail-btn" id="btnPartsHistory" data-tip="命名部件 (part_id) 隔离高亮 · 版本快照 & 增量历史回滚" data-click="togglePartsDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg><span class="rail-badge green" id="partsBadge" style="display:none;">0</span></button>
-  <button class="rail-btn" id="btnArch" data-tip="参数化建筑几何 & 室内结构工坊（曲率屋顶 · 拱顶花格 · 自动楼梯桁架）" data-click="toggleArchDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg></button>
-  <div class="rail-sep"></div>
-  <button class="rail-btn rail-btn-wide" id="btnMoreTools" data-tip="展开/收起更多高级工具（笔刷 · 标点 · 模组 · 材质包 · 地图画 · 资产库 · 变体 · 微扰）" data-click="toggleMoreRailTools" aria-expanded="false"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg><span class="rail-wide-lbl" id="moreToolsLbl">更多</span></button>
-  <div class="rail-more-group" id="railMoreTools">
-    <div class="rail-sec-lbl">编辑</div>
-    <button class="rail-btn" id="btnBrush" data-tip="3D 手修工坊（笔刷 · 遮罩 · 平滑/融化 · CIELAB色号渐变 · 调试棒 · 放样）" data-click="toggleBrushMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg></button>
-    <button class="rail-btn" id="btnPin" data-tip="3D 标点与选区抠图（Alt+点击）" data-click="togglePinMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg></button>
-    <button class="rail-btn" id="btnMeasure" data-tip="3D 激光测距尺（ΔX/Y/Z · 奇偶中轴校验 · 坡度比）" data-click="toggleMeasureMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-ruler"/></svg></button>
-    <button class="rail-btn" id="btnPlan" data-tip="2D 平面草图画板 & 高度图 PNG 地形导入" data-click="openPlanModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plan"/></svg></button>
-    <button class="rail-btn" id="btnDisplay" data-tip="3D 展示实体微雕工坊（亚格精度 · 非均匀缩放 · 旋转镜像）" data-click="toggleDisplayDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-display"/></svg><span class="rail-badge" id="displayBadge">0</span></button>
-    <button class="rail-btn" id="btnVariants" data-tip="选区设计方案分支 & 视口分屏对比" data-click="toggleVariantDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg><span class="rail-badge green" id="variantBadge">0</span></button>
+  <button type="button" class="rail-btn rail-toggle" id="btnToggleRail" data-click="toggleToolRail" aria-controls="studioRailTools" aria-expanded="true" aria-label="收起工具栏" title="收起工具栏"><svg class="ui-ico" aria-hidden="true"><use href="#ico-rail-fold"/></svg></button>
+  <div class="rail-tools" id="studioRailTools">
+    <button class="rail-btn" id="btnAudit" aria-label="建筑体检" title="建筑体检与一键修复（气密漏风 · 浮空块 · 室内动线 · 一键修复）" data-click="toggleAuditDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-audit"/></svg><span class="rail-badge" id="auditBadge" style="display:none;">0</span></button>
+    <button class="rail-btn" id="btnClip" aria-label="实时剖切" title="实时 3D 剖切面与带尺寸剖面图导出" data-click="toggleClipDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clip"/></svg></button>
+    <button class="rail-btn" id="btnPartsHistory" aria-label="部件与历史" title="命名部件 (part_id) 隔离高亮 · 版本快照 & 增量历史回滚" data-click="togglePartsDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-layers"/></svg><span class="rail-badge green" id="partsBadge" style="display:none;">0</span></button>
+    <button class="rail-btn" id="btnArch" aria-label="参数化建筑" title="参数化建筑几何 & 室内结构工坊（曲率屋顶 · 拱顶花格 · 自动楼梯桁架）" data-click="toggleArchDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg></button>
     <div class="rail-sep"></div>
-    <div class="rail-sec-lbl">资产</div>
-    <button class="rail-btn" id="btnRp" data-tip="MC 资源包材质热切换（Faithful 32× / 国风 / 写实 .zip）" data-click="toggleRpCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-rp"/></svg><span class="rail-badge" id="rpBadge">HD</span></button>
-    <button class="rail-btn" id="btnMods" data-tip="模组 .jar 混搭管理" data-click="toggleModCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg><span class="rail-badge" id="modBadge">0</span></button>
-    <button class="rail-btn" id="btnImport" data-tip="导入投影 (.litematic / .schem / .nbt)" data-click="toggleImportCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-import"/></svg></button>
-    <button class="rail-btn" id="btnLibrary" data-tip="持久化 3D 结构资产库" data-click="toggleLibCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg><span class="rail-badge green" id="libBadge">0</span></button>
-    <button class="rail-btn" id="btnMapart" data-tip="MC 3D 立体地图画工坊" data-click="toggleMapartCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg></button>
-    <button class="rail-btn" id="btnMap" data-tip="卫星俯视地图（点击瞬移）" data-click="toggleMinimap"><svg class="ui-ico" aria-hidden="true"><use href="#ico-compass"/></svg></button>
-    <div class="rail-sep"></div>
-    <button class="rail-btn rail-btn-wide rail-btn-pill" id="btnPerturb" data-tip="细节库检索词块微扰（高级采样参数）" data-click="togglePerturbDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg><span class="rail-wide-lbl">微扰</span><span class="rail-badge green" id="perturbBadge">45%</span></button>
+    <button class="rail-btn rail-btn-wide" id="btnMoreTools" type="button" data-click="toggleMoreRailTools" aria-controls="railMoreTools" aria-expanded="false" aria-label="更多工具" title="更多工具"><span>更多</span><svg class="ui-ico" aria-hidden="true"><use href="#ico-chevron-down"/></svg></button>
+    <div class="rail-more-group" id="railMoreTools" hidden>
+      <div class="rail-sec-lbl">编辑</div>
+      <button class="rail-btn" id="btnBrush" aria-label="手修笔刷" title="3D 手修工坊（笔刷 · 遮罩 · 平滑/融化 · CIELAB色号渐变 · 调试棒 · 放样）" data-click="toggleBrushMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-brush"/></svg></button>
+      <button class="rail-btn" id="btnPin" aria-label="标点与选区" title="3D 标点与选区抠图（Alt+点击）" data-click="togglePinMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-pin"/></svg></button>
+      <button class="rail-btn" id="btnMeasure" aria-label="测距尺" title="3D 激光测距尺（ΔX/Y/Z · 奇偶中轴校验 · 坡度比）" data-click="toggleMeasureMode"><svg class="ui-ico" aria-hidden="true"><use href="#ico-ruler"/></svg></button>
+      <button class="rail-btn" id="btnPlan" aria-label="平面规划" title="2D 平面草图画板 & 高度图 PNG 地形导入" data-click="openPlanModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plan"/></svg></button>
+      <button class="rail-btn" id="btnDisplay" aria-label="展示实体" title="3D 展示实体微雕工坊（亚格精度 · 非均匀缩放 · 旋转镜像）" data-click="toggleDisplayDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-display"/></svg><span class="rail-badge" id="displayBadge">0</span></button>
+      <button class="rail-btn" id="btnVariants" aria-label="方案对比" title="选区设计方案分支 & 视口分屏对比" data-click="toggleVariantDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-variants"/></svg><span class="rail-badge green" id="variantBadge">0</span></button>
+      <div class="rail-sep"></div>
+      <div class="rail-sec-lbl">资产</div>
+      <button class="rail-btn" id="btnRp" aria-label="资源包" title="MC 资源包材质热切换（Faithful 32× / 国风 / 写实 .zip）" data-click="toggleRpCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-rp"/></svg><span class="rail-badge" id="rpBadge">HD</span></button>
+      <button class="rail-btn" id="btnMods" aria-label="模组" title="模组 .jar 混搭管理" data-click="toggleModCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mods"/></svg><span class="rail-badge" id="modBadge">0</span></button>
+      <button class="rail-btn" id="btnImport" aria-label="导入投影" title="导入投影 (.litematic / .schem / .nbt)" data-click="toggleImportCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-import"/></svg></button>
+      <button class="rail-btn" id="btnLibrary" aria-label="资产库" title="持久化 3D 结构资产库" data-click="toggleLibCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg><span class="rail-badge green" id="libBadge">0</span></button>
+      <button class="rail-btn" id="btnMapart" aria-label="地图画" title="MC 3D 立体地图画工坊" data-click="toggleMapartCard"><svg class="ui-ico" aria-hidden="true"><use href="#ico-mapart"/></svg></button>
+      <button class="rail-btn" id="btnMap" aria-label="卫星地图" title="卫星俯视地图（点击瞬移）" data-click="toggleMinimap"><svg class="ui-ico" aria-hidden="true"><use href="#ico-compass"/></svg></button>
+      <div class="rail-sep"></div>
+      <button class="rail-btn rail-btn-wide rail-btn-pill" id="btnPerturb" aria-label="词块微扰" title="细节库检索词块微扰（高级采样参数）" data-click="togglePerturbDock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg><span class="rail-wide-lbl">微扰</span><span class="rail-badge green" id="perturbBadge">45%</span></button>
+    </div>
   </div>
 </nav>
 

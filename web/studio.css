@@ -37,13 +37,23 @@
   }
   #canvas3d { display: block; width: 100vw; height: 100vh; }
 
+  body {
+    --space-edge: 14px;
+    --tools-top: 62px;
+    --tools-bottom: calc(max(var(--space-edge), env(safe-area-inset-bottom)) + var(--fallback-bar-h, 0px));
+    --tools-height: max(0px, calc(100dvh - var(--tools-top) - var(--tools-bottom)));
+    --rail-width: 102px;
+    --panel-left: calc(var(--space-edge) + var(--rail-width) + 8px);
+  }
+  body.rail-collapsed { --rail-width: 48px; }
+
   /* Minimal Floating Studio Top Bar */
   .topbar {
-    position: fixed; top: 16px; left: 18px; right: 18px;
+    position: fixed; top: 12px; left: var(--space-edge); right: var(--space-edge);
     display: flex; align-items: center; justify-content: space-between;
-    pointer-events: none; z-index: 30; gap: 12px;
+    pointer-events: none; z-index: 32; gap: 8px; flex-wrap: wrap;
   }
-  .cluster { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+  .cluster { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; pointer-events: auto; }
 
   /* Clickable Ouranix Studio Brand Pill (Expands Left Workflow List) */
   .brand-trigger {
@@ -126,8 +136,8 @@
 
   /* Expandable Left Multi-Workflow Drawer */
   .drawer {
-    position: fixed; top: 64px; left: 112px; width: 326px;
-    max-height: calc(100vh - 86px);
+    position: fixed; top: var(--tools-top); left: var(--panel-left); width: 326px;
+    max-height: var(--tools-height);
     display: flex; flex-direction: column;
     border-radius: 18px;
     background: rgba(14, 17, 22, 0.88); backdrop-filter: blur(24px);
@@ -217,7 +227,7 @@
 
   /* Collapsible Top-Right Satellite Minimap Card (Collapsed by default!) */
   .minimap-card {
-    position: fixed; top: 64px; right: 18px; width: 236px;
+    position: fixed; top: var(--tools-top); right: 18px; width: 236px;
     padding: 10px; border-radius: 16px;
     background: rgba(14, 17, 22, 0.88); backdrop-filter: blur(22px);
     border: 1px solid var(--stroke);
@@ -269,8 +279,8 @@
 
   /* Collapsible 3D Spatial Pin / Annotation Co-Pilot Card (Bottom-Left, beside 2-Col Tool Rail) */
   .pin-card {
-    position: fixed; left: 112px; bottom: calc(18px + var(--fallback-bar-h, 0px)); width: 312px;
-    max-height: min(68vh, calc(100vh - 90px - var(--fallback-bar-h, 0px))); overflow-y: auto;
+    position: fixed; left: var(--panel-left); bottom: var(--tools-bottom); width: 312px;
+    max-height: var(--tools-height); overflow-y: auto;
     background: var(--glass-hi); backdrop-filter: blur(22px);
     border: 1px solid var(--stroke-hi); border-radius: 14px; padding: 12px 13px;
     box-shadow: 0 18px 46px rgba(0, 0, 0, 0.52);
@@ -302,7 +312,7 @@
 
   /* Collapsible Schematic / Litematic Import Card (Top-Right) */
   .import-card {
-    position: fixed; top: 64px; right: 18px; width: 320px;
+    position: fixed; top: var(--tools-top); right: 18px; width: 320px;
     padding: 13px 14px; border-radius: 16px;
     background: rgba(14, 17, 22, 0.92); backdrop-filter: blur(22px);
     border: 1px solid var(--stroke-hi);
@@ -342,7 +352,7 @@
 
   /* 3D Staircased MapArt Studio Card (Top-Right) */
   .mapart-card {
-    position: fixed; top: 64px; right: 18px; width: 364px; max-height: calc(100vh - 84px);
+    position: fixed; top: var(--tools-top); right: 18px; width: 364px; max-height: var(--tools-height);
     overflow-y: auto; padding: 13px 14px; border-radius: 16px;
     background: rgba(14, 17, 22, 0.94); backdrop-filter: blur(22px);
     border: 1px solid var(--stroke-hi);
@@ -605,8 +615,8 @@
   .studio-kf-chip button:hover { background: rgba(255,255,255,0.2); color: #fff; }
   /* Floating 3D Voxel Sculpt Brush Dock */
   .brush-dock {
-    position: fixed; left: 112px; top: 68px; z-index: 42;
-    width: 356px; max-height: calc(100vh - 96px); overflow-y: auto;
+    position: fixed; left: var(--panel-left); top: var(--tools-top); z-index: 42;
+    width: 356px; max-height: var(--tools-height); overflow-y: auto;
     padding: 12px 13px; border-radius: 16px;
     background: rgba(12, 16, 24, 0.92); backdrop-filter: blur(18px);
     border: 1px solid rgba(56, 189, 248, 0.36);
@@ -657,21 +667,35 @@
   .bom-table td { padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); color: #e2e8f0; }
   .bom-table tr:hover td { background: rgba(255,255,255,0.035); }
   .bom-mod-tag { font-size: 9.5px; padding: 1px 5px; border-radius: 4px; background: rgba(168,85,247,0.22); color: #d8b4fe; margin-left: 5px; }
-  .topbar {
-    position: fixed; top: 12px; left: 14px; right: 14px;
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    z-index: 32; pointer-events: none;
-  }
-  .topbar .cluster { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
-  /* Sleek Photoshop/Blender-style 2-Column Compact Left Studio Tool Palette */
+  /* The header stays accessible while the two-column palette scrolls as one unit. */
   .tool-rail {
-    position: fixed; left: 14px; top: 50%; transform: translateY(-50%); z-index: 34;
-    display: grid; grid-template-columns: repeat(2, 38px); align-items: center; justify-items: center; gap: 5px;
-    padding: 7px 6px; border-radius: 16px;
-    background: rgba(12, 15, 22, 0.86); backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.52);
+    position: fixed; left: var(--space-edge); top: var(--tools-top); z-index: 34;
+    width: var(--rail-width); max-height: var(--tools-height);
+    display: flex; flex-direction: column; align-items: stretch;
+    gap: 4px; pointer-events: none;
   }
+  .tool-rail > * {
+    pointer-events: auto; border: 1px solid var(--stroke);
+    background: var(--glass-hi); backdrop-filter: blur(20px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+  }
+  .rail-tools, .rail-more-group {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+    align-content: start; align-items: center;
+  }
+  .rail-tools {
+    min-height: 0; overflow: hidden auto; overscroll-behavior: contain;
+    padding: 4px; border-radius: 13px; scrollbar-width: thin;
+  }
+  .rail-tools[hidden], .rail-more-group[hidden] { display: none; }
+  .rail-more-group { grid-column: 1 / -1; }
+  /* Keep the hit target anchored when the rest of the palette retracts. */
+  .tool-rail .rail-toggle {
+    align-self: flex-start; flex: none; width: 40px; height: 36px;
+    border: 1px solid var(--stroke); background: var(--glass-hi);
+  }
+  .rail-toggle[aria-expanded="false"] .ui-ico { transform: rotate(180deg); }
+  #btnMoreTools[aria-expanded="true"] .ui-ico { transform: rotate(180deg); }
   .rail-btn .ui-ico { width: 17px; height: 17px; }
   .ui-ico {
     width: 14px; height: 14px; display: inline-block; flex-shrink: 0;
@@ -684,7 +708,7 @@
   .vanilla-mini .ui-ico { width: 13px; height: 13px; margin-right: 2px; }
   .rail-sep { grid-column: 1 / -1; width: 100%; height: 1px; background: rgba(255, 255, 255, 0.10); margin: 2px 0; }
   .rail-btn {
-    position: relative; width: 38px; height: 36px; border-radius: 10px;
+    position: relative; width: 100%; min-width: 0; height: 38px; border-radius: 9px;
     border: 1px solid transparent; background: transparent; color: var(--ink-2);
     display: flex; align-items: center; justify-content: center; font-size: 16px;
     cursor: pointer; transition: all 0.14s ease;
@@ -701,14 +725,6 @@
     border-color: rgba(125, 211, 252, 0.60); color: #fff;
     box-shadow: 0 0 16px rgba(56, 189, 248, 0.22);
   }
-  .rail-btn::after {
-    content: attr(data-tip); position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%);
-    padding: 5px 10px; border-radius: 8px; white-space: nowrap; pointer-events: none; z-index: 65;
-    background: rgba(10, 14, 24, 0.96); border: 1px solid rgba(255, 255, 255, 0.15);
-    color: #f1f5f9; font-size: 11.5px; font-weight: 500; opacity: 0;
-    transition: opacity 0.12s ease; box-shadow: 0 8px 24px rgba(0,0,0,0.48);
-  }
-  .rail-btn:hover::after { opacity: 1; }
   .rail-badge {
     position: absolute; top: 2px; right: 2px; min-width: 14px; height: 14px; padding: 0 3px;
     border-radius: 999px; font-family: var(--mono); font-size: 9px; font-weight: 700;
@@ -729,7 +745,7 @@
   }
   .vanilla-mini:hover { background: rgba(255,255,255,0.14); color: #fff; }
   .vanilla-mini.active { background: rgba(56, 189, 248, 0.26); border-color: rgba(125, 211, 252, 0.65); color: #e0f2fe; }
-  .brush-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+  .brush-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
   .brush-tab {
     cursor: pointer; padding: 5px 2px; border-radius: 8px; font-size: 10px; font-weight: 600;
     background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); color: var(--ink-3);
@@ -804,7 +820,7 @@
     color: #f8fafc; box-shadow: 0 10px 30px rgba(0,0,0,0.62);
   }
   .variant-compare-bar {
-    position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 44;
+    position: fixed; top: var(--tools-top); left: 50%; transform: translateX(-50%); z-index: 44;
     display: none; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px;
     background: rgba(10, 14, 24, 0.92); backdrop-filter: blur(18px);
     border: 1px solid rgba(56, 189, 248, 0.48); box-shadow: 0 14px 36px rgba(0,0,0,0.58);
@@ -824,7 +840,7 @@
   }
   .dbg-prop-val:hover { background: rgba(99,102,241,0.45); }
   .measure-hud {
-    position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 40;
+    position: fixed; top: var(--tools-top); left: 50%; transform: translateX(-50%); z-index: 40;
     display: none; flex-direction: column; gap: 5px; padding: 10px 14px; border-radius: 14px;
     background: rgba(10, 15, 26, 0.92); backdrop-filter: blur(18px);
     border: 1px solid rgba(56, 189, 248, 0.48); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
@@ -834,7 +850,7 @@
   .measure-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-family: var(--mono); font-size: 11px; }
   .measure-cell { padding: 4px 7px; border-radius: 7px; background: rgba(255,255,255,0.05); text-align: center; }
   .arch-dock {
-    position: fixed; left: 112px; top: 66px; z-index: 35; width: 336px; max-height: calc(100vh - 96px);
+    position: fixed; left: var(--panel-left); top: var(--tools-top); z-index: 35; width: 336px; max-height: var(--tools-height);
     overflow-y: auto; display: none; flex-direction: column; gap: 9px; padding: 12px 13px; border-radius: 16px;
     background: rgba(12, 16, 25, 0.92); backdrop-filter: blur(22px);
     border: 1px solid rgba(139, 92, 246, 0.36); box-shadow: 0 20px 54px rgba(0,0,0,0.58); color: #f1f5f9;
@@ -939,18 +955,36 @@
   .fallback-bar-btn:disabled { opacity: 0.55; cursor: wait; }
   body.has-fallback-atlas-bar .toast { bottom: calc(20px + var(--fallback-bar-h, 0px)); }
   body.has-fallback-atlas-bar .lib-place-hud { bottom: calc(22px + var(--fallback-bar-h, 0px)); }
-  body.has-fallback-atlas-bar .drawer { max-height: calc(100vh - 86px - var(--fallback-bar-h, 0px)); }
-  body.has-fallback-atlas-bar .brush-dock,
-  body.has-fallback-atlas-bar .arch-dock { max-height: calc(100vh - 96px - var(--fallback-bar-h, 0px)); }
-  body.has-fallback-atlas-bar .mapart-card { max-height: calc(100vh - 84px - var(--fallback-bar-h, 0px)); }
-  body.has-fallback-atlas-bar .tool-rail { top: calc(50% - var(--fallback-bar-h, 0px) / 2); }
+  .drawer, .pin-card, .brush-dock, .arch-dock, .parts-dock, .mapart-card, .import-card {
+    max-width: calc(100vw - var(--panel-left) - var(--space-edge));
+  }
+  .drawer, .import-card { max-height: var(--tools-height); overflow-y: auto; }
+  .drawer-head, .drawer-foot { flex: none; }
+  .wf-list { flex: 1 1 auto; min-height: min(88px, 24dvh); }
+  #archDock .brush-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pin-head, .brush-head { gap: 6px; }
+  .pin-head > span, .brush-head > span, .brush-row > input, .arch-lbl { min-width: 0; }
+  .decision-tray, .decision-tray-pill { --tray-bottom: max(54px, var(--tools-bottom)); }
   @media (max-width: 720px) {
     .fallback-atlas-bar { padding: 8px 12px max(10px, env(safe-area-inset-bottom)); gap: 8px; }
     .fallback-atlas-bar-left { gap: 6px; }
     .fallback-atlas-msg { white-space: normal; font-size: 12px; }
     .fallback-atlas-sub { white-space: normal; font-size: 10.5px; }
     .fallback-atlas-bar-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
-    .pin-card { left: 98px; width: min(332px, calc(100vw - 110px)) !important; }
+    body { --space-edge: 8px; --rail-width: 94px; }
+    body.rail-collapsed { --rail-width: 44px; }
+    .topbar { top: 8px; gap: 5px; }
+    .cluster { gap: 5px; }
+    .topbar .wf-current { max-width: clamp(48px, 19vw, 135px); }
+    .topbar .btn { padding: 7px 9px; }
+    .topbar .time-slider { width: 68px; }
+    .drawer .wf-actions, .brush-head, .pin-head { flex-wrap: wrap; }
+    .brush-tools, .arch-grid2, .arch-grid3 { min-width: 0; }
+    .brush-tab { white-space: normal; }
+    .minimap-card, .mapart-card, .import-card { right: var(--space-edge); }
+    body .atlas-loading-banner, body .crash-recovery-banner {
+      left: var(--panel-left); right: var(--space-edge); transform: none; width: fit-content;
+    }
   }
 
   /* Offline Render Studio Panel Synchronized Fallback Notice */
@@ -1092,14 +1126,14 @@
   .part-isolate-pill[hidden],
   .tw-progress-pill[hidden] { display: none !important; }
   .part-isolate-pill {
-    position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 44;
+    position: fixed; top: var(--tools-top); left: 50%; transform: translateX(-50%); z-index: 44;
     display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px;
     background: rgba(6, 28, 24, 0.94); border: 1.5px solid rgba(52, 211, 153, 0.68);
     color: #d1fae5; font-size: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.56);
     backdrop-filter: blur(16px);
   }
   .tw-progress-pill {
-    position: fixed; top: 66px; right: 16px; z-index: 36; cursor: pointer;
+    position: fixed; top: var(--tools-top); right: 16px; z-index: 36; cursor: pointer;
     display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
     background: rgba(12, 20, 36, 0.9); border: 1px solid rgba(56, 189, 248, 0.55);
     color: #bae6fd; font-size: 11.5px; font-weight: 600;
@@ -1107,8 +1141,8 @@
   }
   .tw-progress-pill:hover { border-color: rgba(125, 211, 252, 0.9); color: #f0f9ff; }
   .parts-dock {
-    position: fixed; left: 112px; top: 66px; z-index: 35; width: 352px;
-    max-height: calc(100vh - 96px - var(--fallback-bar-h, 0px));
+    position: fixed; left: var(--panel-left); top: var(--tools-top); z-index: 35; width: 352px;
+    max-height: var(--tools-height);
     overflow-y: auto; display: none; flex-direction: column; gap: 10px; padding: 12px 13px; border-radius: 16px;
     background: rgba(12, 16, 26, 0.94); backdrop-filter: blur(22px);
     border: 1px solid rgba(56, 189, 248, 0.36); box-shadow: 0 20px 54px rgba(0, 0, 0, 0.58); color: #f1f5f9;
@@ -1183,7 +1217,7 @@
 
   /* First-Run Async Atlas Loading Pill */
   .atlas-loading-banner {
-    position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+    position: fixed; top: var(--tools-top); left: 50%; transform: translateX(-50%);
     z-index: 48; display: inline-flex; align-items: center; gap: 9px;
     padding: 8px 16px; border-radius: 999px;
     background: rgba(12, 20, 34, 0.92); backdrop-filter: blur(18px);
@@ -1200,25 +1234,6 @@
   }
   @keyframes ouranixSpin { to { transform: rotate(360deg); } }
 
-  /* Collapsible Secondary Tools in Left Rail (symmetrical 2-column grid matching core rail) */
-  .rail-more-group {
-    display: none;
-    grid-column: 1 / -1;
-    width: 100%;
-    grid-template-columns: repeat(2, 38px);
-    align-items: center;
-    justify-items: center;
-    gap: 5px;
-    padding-top: 2px;
-  }
-  .rail-more-group.open {
-    display: grid;
-    animation: ouranixRailExpand 0.16s ease-out;
-  }
-  @keyframes ouranixRailExpand {
-    from { opacity: 0; transform: translateY(-4px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
   .rail-sec-lbl {
     grid-column: 1 / -1;
     width: 100%;
@@ -1232,13 +1247,14 @@
   }
   .rail-btn.rail-btn-pill {
     justify-content: flex-start;
-    padding: 0 5px;
-    gap: 3px;
+    padding: 0 4px;
+    gap: 2px;
     height: 30px;
     font-size: 10.5px;
     background: rgba(255, 255, 255, 0.04);
     border-color: rgba(255, 255, 255, 0.08);
   }
+  .rail-btn.rail-btn-pill .rail-wide-lbl { font-size: 10px; }
   .rail-btn.rail-btn-pill .ui-ico { width: 13px; height: 13px; }
   .rail-btn.rail-btn-pill .rail-badge {
     position: static;
@@ -1252,7 +1268,7 @@
     background: rgba(255, 255, 255, 0.04);
     border-color: rgba(255, 255, 255, 0.08);
   }
-  #btnMoreTools:hover {
+  #btnMoreTools[aria-expanded="true"], #btnMoreTools:hover {
     background: rgba(255, 255, 255, 0.11);
     border-color: rgba(255, 255, 255, 0.16);
   }
@@ -1282,7 +1298,7 @@
 
   /* Crash Recovery Banner */
   .crash-recovery-banner {
-    position: fixed; top: 108px; left: 50%; transform: translateX(-50%);
+    position: fixed; top: calc(var(--tools-top) + 44px); left: 50%; transform: translateX(-50%);
     z-index: 47; display: inline-flex; align-items: center; gap: 9px; flex-wrap: wrap;
     padding: 8px 14px; border-radius: 12px;
     background: rgba(34, 22, 10, 0.94); backdrop-filter: blur(18px);
@@ -1319,9 +1335,9 @@
 
   /* Interactive Dual-End Design Decision Tray (L1 + L2) */
   .decision-tray {
-    position: fixed; right: 16px; bottom: 54px; z-index: 44;
-    width: min(720px, calc(100vw - 104px));
-    max-height: min(76vh, 620px);
+    position: fixed; right: var(--space-edge); bottom: var(--tray-bottom); z-index: 44;
+    width: min(720px, calc(100vw - var(--panel-left) - var(--space-edge)));
+    max-height: min(620px, calc(100dvh - var(--tools-top) - var(--tray-bottom)));
     display: flex; flex-direction: column; gap: 10px;
     padding: 12px 14px; border-radius: 16px;
     background: rgba(11, 16, 28, 0.94); backdrop-filter: blur(22px);
@@ -1435,7 +1451,7 @@
   }
   .decision-reason-input:focus { border-color: rgba(56, 189, 248, 0.65); }
   .decision-tray-pill {
-    position: fixed; right: 16px; bottom: 54px; z-index: 44;
+    position: fixed; right: var(--space-edge); bottom: var(--tray-bottom); z-index: 44;
     display: inline-flex; align-items: center; gap: 7px;
     padding: 8px 13px; border-radius: 999px; cursor: pointer;
     background: rgba(11, 16, 28, 0.94); color: #e0f2fe; font-size: 12px; font-weight: 600;

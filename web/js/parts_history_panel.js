@@ -53,7 +53,7 @@ function errorMessage(error) {
  * Named Part (`part_id`) 3D Highlight / Isolation & Incremental History Rollback Controller.
  * Standalone ES module (zero inline handlers, zero raw OS emojis, strict CSP).
  */
-export function initPartsHistoryPanel({ THREE, scene, camera, controls, sharedUniforms, matShadowDepth, matOpaque, getViewingWorldId, showToast, parseJsonSafe, applyClipUniforms, closeAllStudioPanels, syncOrbitRailActive, refreshWorldAfterMutation, onSelectWorkflow, }) {
+export function initPartsHistoryPanel({ THREE, scene, camera, controls, sharedUniforms, matShadowDepth, matOpaque, getViewingWorldId, showToast, parseJsonSafe, applyClipUniforms, closeAllStudioPanels, refreshWorldAfterMutation, onSelectWorkflow, }) {
     let panelOpen = false;
     let cachedParts = [];
     let cachedHistory = [];
@@ -534,7 +534,6 @@ export function initPartsHistoryPanel({ THREE, scene, camera, controls, sharedUn
             btn.classList.toggle('active', panelOpen);
         if (panelOpen)
             refreshPartsAndHistory();
-        syncOrbitRailActive?.();
     }
     window.OuranixUI?.registerActions({
         togglePartsDock: force => togglePartsDock(typeof force === 'boolean' ? force : undefined),

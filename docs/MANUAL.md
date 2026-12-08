@@ -3,7 +3,7 @@
 > **适用平台**：Windows x64、Linux x64（glibc 2.35+）与 macOS Universal（Apple Silicon + Intel）
 > **支持 MC Java 版本**：`1.20.1` / `1.21.1` / **`1.21.11`（默认）** / `26.3` + Litematica `v6` / `v7`  
 > **离线网页版 Ore UI 手册**：启动引擎后访问 `http://127.0.0.1:7860/manual`  
-> **交流群与文档**：QQ 交流群 **`1134551346`** ｜ [可复现测试报告 (`BENCHMARK.md`)](../BENCHMARK.md) ｜ [作品墙 (`GALLERY.md`)](../GALLERY.md) ｜ [代建服务 (`SERVICE.md`)](../SERVICE.md) ｜ [AI Agent 入口 (`llms.txt`)](../llms.txt)
+> **交流群与文档**：QQ 交流群 **`1134551346`** ｜ [可复现测试报告 (`BENCHMARK.md`)](../BENCHMARK.md) ｜ [作品墙 (`GALLERY.md`)](../GALLERY.md) ｜ [AI Agent 入口 (`llms.txt`)](../llms.txt)
 
 ---
 

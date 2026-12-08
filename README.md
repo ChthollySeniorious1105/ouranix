@@ -9,7 +9,7 @@
 | --- | --- |
 | ![Jiangnan Courtyard Pavilion](docs/images/showcase_jiangnan_cleanroom.png) | ![Gothic Cathedral](docs/images/showcase_gothic_cleanroom.png) |
 
-**[⬇ 下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** ｜ **[⚡ 30 秒上手](#30-秒上手)** ｜ **[💬 QQ 交流群：1134551346](#交流群与社区)** ｜ **[🖼 作品墙](GALLERY.md)** ｜ **[📊 可复现测试报告](BENCHMARK.md)** ｜ **[📖 完整手册](docs/MANUAL.md)** ｜ **[🏗 代建服务](SERVICE.md)**
+**[⬇ 下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** ｜ **[⚡ 30 秒上手](#30-秒上手)** ｜ **[💬 QQ 交流群：1134551346](#交流群与社区)** ｜ **[🖼 作品墙](GALLERY.md)** ｜ **[📊 可复现测试报告](BENCHMARK.md)** ｜ **[📖 完整手册](docs/MANUAL.md)**
 
 > 同题三向对照（裸拼 / 弱模型 / 完整工作流）：[查看可复现测试报告 (`BENCHMARK.md`) →](BENCHMARK.md)  
 > 实操视频：[B 站实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/) ｜ [给 AI Agent 的入口 (`llms.txt`)](llms.txt)
@@ -127,9 +127,8 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 
 ## 交流群与社区
 
-- **QQ 交流群：`1134551346`**（问题排查、作品分享、版本更新通知、定制代建沟通）
+- **QQ 交流群：`1134551346`**（问题排查、作品分享、版本更新通知）
 - **作品墙与投稿**：[`GALLERY.md`](GALLERY.md)（欢迎把你的 `.ouranix` 工程与截图 PR 进来，或在 QQ 群 `1134551346` 投稿）
-- **透明代建与技术服务**：[`SERVICE.md`](SERVICE.md)（明码标价、交付清单与边界白纸黑字）
 - **B 站视频**：[实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/)
 
 ---
@@ -140,7 +139,6 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 | --- | --- |
 | [`BENCHMARK.md`](BENCHMARK.md) | 同题三向对照可复现测试报告、完整复现脚本与 `comparison_metrics.json` 原文 |
 | [`GALLERY.md`](GALLERY.md) | 静态作品墙与可下载 `.ouranix` 示例工程 |
-| [`SERVICE.md`](SERVICE.md) | 服务器主城代建透明报价单、交付清单与边界说明 |
 | [`llms.txt`](llms.txt) | 面向 AI Agent 的机器可读入口（3 档 profile 选型、50 工具分组、失败恢复清单） |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | 工程设计与架构取舍长文（单二进制、分级投喂、净室合规、审计边界） |
 | [`docs/MANUAL.md`](docs/MANUAL.md) | 中文完整使用手册与 12 套官方 Skill（11 + 1 弱模型专用）说明 |

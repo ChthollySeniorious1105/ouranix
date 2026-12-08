@@ -9,6 +9,7 @@
 
 use flate2::read::{GzDecoder, ZlibDecoder};
 use image::{DynamicImage, ImageReader, Limits};
+use std::borrow::Cow;
 use std::fs;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -89,6 +90,37 @@ pub fn read_zlib_bounded(raw: &[u8], max_bytes: u64, label: &str) -> Result<Vec<
     read_bounded(ZlibDecoder::new(raw), max_bytes, label)
 }
 
+/// Decode a ZIP name using its language encoding flag, not a UTF-8 heuristic.
+pub(crate) fn zip_entry_name<'a, R: Read>(
+    entry: &'a zip::read::ZipFile<'_, R>,
+) -> Result<Cow<'a, str>, std::str::Utf8Error> {
+    const UTF8_FLAG: u16 = 1 << 11;
+    const CP437_HIGH: [char; 128] = [
+        'Ç', 'ü', 'é', 'â', 'ä', 'à', 'å', 'ç', 'ê', 'ë', 'è', 'ï', 'î', 'ì', 'Ä', 'Å', 'É', 'æ',
+        'Æ', 'ô', 'ö', 'ò', 'û', 'ù', 'ÿ', 'Ö', 'Ü', '¢', '£', '¥', '₧', 'ƒ', 'á', 'í', 'ó', 'ú',
+        'ñ', 'Ñ', 'ª', 'º', '¿', '⌐', '¬', '½', '¼', '¡', '«', '»', '░', '▒', '▓', '│', '┤', '╡',
+        '╢', '╖', '╕', '╣', '║', '╗', '╝', '╜', '╛', '┐', '└', '┴', '┬', '├', '─', '┼', '╞', '╟',
+        '╚', '╔', '╩', '╦', '╠', '═', '╬', '╧', '╨', '╤', '╥', '╙', '╘', '╒', '╓', '╫', '╪', '┘',
+        '┌', '█', '▄', '▌', '▐', '▀', 'α', 'ß', 'Γ', 'π', 'Σ', 'σ', 'µ', 'τ', 'Φ', 'Θ', 'Ω', 'δ',
+        '∞', 'φ', 'ε', '∩', '≡', '±', '≥', '≤', '⌠', '⌡', '÷', '≈', '°', '∙', '·', '√', 'ⁿ', '²',
+        '■', '\u{a0}',
+    ];
+
+    let raw = entry.name_raw();
+    // zip also sets this flag when it applies a CRC-validated Unicode Path extra field.
+    if entry.flags().as_u16() & UTF8_FLAG != 0 || raw.is_ascii() {
+        return std::str::from_utf8(raw).map(Cow::Borrowed);
+    }
+    Ok(Cow::Owned(
+        raw.iter()
+            .map(|&b| match b {
+                0..=0x7f => char::from(b),
+                _ => CP437_HIGH[usize::from(b - 0x80)],
+            })
+            .collect(),
+    ))
+}
+
 /// Bounded ZIP/JAR entry reader checking BOTH declared uncompressed size (`entry.size()`)
 /// and actual inflated byte stream against per-entry & cumulative archive budgets.
 pub fn read_zip_entry_bounded<R: Read>(
@@ -97,9 +129,7 @@ pub fn read_zip_entry_bounded<R: Read>(
     total_used: &mut u64,
     max_total_bytes: u64,
 ) -> Result<Vec<u8>, String> {
-    let name = entry
-        .name()
-        .map_err(|e| format!("Invalid ZIP entry name: {e}"))?;
+    let name = zip_entry_name(entry).map_err(|e| format!("Invalid ZIP entry name: {e}"))?;
     let label = format!("ZIP entry '{name}'");
     let declared = entry.size();
     if declared > max_entry_bytes {
@@ -566,6 +596,26 @@ mod tests {
             "Gzip bomb must be rejected before full decompression!"
         );
         assert!(res.unwrap_err().contains("exceeded maximum allowed size"));
+    }
+
+    #[test]
+    fn zip_entry_name_honors_unicode_path_extra_field() {
+        let legacy = "cafe.txt";
+        let unicode = "caf\u{e9}.txt";
+        let mut crc = flate2::Crc::new();
+        crc.update(legacy.as_bytes());
+        let mut field = vec![1]; // Info-ZIP Unicode Path field version
+        field.extend_from_slice(&crc.sum().to_le_bytes());
+        field.extend_from_slice(unicode.as_bytes());
+        let mut options = zip::write::FullFileOptions::default();
+        options.add_extra_field(0x7075, field, false).unwrap();
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        writer.start_file(legacy, options).unwrap();
+        let mut archive = zip::ZipArchive::new(writer.finish().unwrap()).unwrap();
+        assert_eq!(
+            zip_entry_name(&archive.by_index(0).unwrap()).unwrap(),
+            unicode
+        );
     }
 
     #[test]

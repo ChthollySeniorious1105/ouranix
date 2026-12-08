@@ -1661,7 +1661,9 @@ impl ModRegistry {
             if file.is_dir() {
                 continue;
             }
-            let Ok(name) = file.name() else { continue };
+            let Ok(name) = crate::io_guard::zip_entry_name(&file) else {
+                continue;
+            };
             let name = name.replace('\\', "/");
 
             // 1. Mod metadata discovery (Fabric / Quilt / NeoForge / Forge across MC 1.20.1, 1.21.1, 1.21.11!)

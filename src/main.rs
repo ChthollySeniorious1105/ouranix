@@ -103,9 +103,9 @@ enum Commands {
         #[arg(long)]
         profile: Option<String>,
     },
-    /// Interactive agent MCP & Ouranix-skills configurator (Codex / Claude Code / OpenCode / Antigravity(Gemini) / Pi)
+    /// Interactive agent MCP & Ouranix-skills configurator (Codex / Claude Code / OpenCode / Antigravity(Gemini) / Pi / Oh My Pi (omp.sh))
     Connect {
-        /// Skip interactive menu and connect directly to an agent (codex | claude | opencode | antigravity | pi | later)
+        /// Skip interactive menu and connect directly to an agent (codex | claude | opencode | antigravity | pi | omp | later)
         #[arg(long)]
         agent: Option<String>,
         /// Skip skills confirmation prompt (`true` installs skills, `false` skips)
@@ -130,7 +130,7 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         dry_run: bool,
     },
-    /// Print ready-to-use MCP configuration snippets (all | claude | codex | cursor | windsurf | gemini | opencode | pi | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio)
+    /// Print ready-to-use MCP configuration snippets (all | claude | codex | cursor | windsurf | gemini | opencode | pi | omp | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio)
     Setup {
         #[arg(default_value = "all")]
         client: String,
@@ -377,9 +377,19 @@ fn print_setup(client: &str, port: u16, world: Option<&str>) {
             http_url
         );
     }
+    if show_all || c == "omp" || c == "omp.sh" || c == "oh-my-pi" || c == "ohmypi" {
+        matched = true;
+        println!(
+            "\n=== Oh My Pi / omp.sh (~/.omp/agent/mcp.json or project .omp/mcp.json; skills in ~/.omp/agent/skills/) ==="
+        );
+        println!(
+            "{{\n  \"mcpServers\": {{\n    \"ouranix\": {{\n      \"type\": \"http\",\n      \"url\": \"{}\"\n    }}\n  }}\n}}",
+            http_url
+        );
+    }
     if !matched {
         println!(
-            "未识别的客户端名称 `{}`。可选: all | claude | codex | cursor | windsurf | gemini | opencode | pi | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio",
+            "未识别的客户端名称 `{}`。可选: all | claude | codex | cursor | windsurf | gemini | opencode | pi | omp | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio",
             client
         );
     }

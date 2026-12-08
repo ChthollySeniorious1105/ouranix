@@ -118,7 +118,7 @@ pnpm dev
 }
 ```
 
-可按需附加 `?profile=progressive`（渐进式按需披露：初始仅返回 12 个核心工具 + `ouranix_discover_tools`，manifest 体积缩减 >65%，且任何工具均可附加 `compact: true` 压缩回执）、`?domains=world,build,audit` 或 `?exclude=mods,display` 裁剪工具列表以减少上下文占用；也可直接运行交互式向导 **`./ouranix connect`** 一键为 **Codex / Claude Code / OpenCode / Antigravity(Gemini) / Pi** 写入全局 MCP 配置并可选安装全部 Ouranix Skills；其他客户端可运行 `./ouranix setup <claude|codex|cursor|gemini|opencode|pi|vscode|cline|desktop>` 查看自定义接入模板（模板亦位于 [`configs/`](configs/)）。
+可按需附加 `?profile=progressive`（渐进式按需披露：初始仅返回 12 个核心工具 + `ouranix_discover_tools`，manifest 体积缩减 >65%，且任何工具均可附加 `compact: true` 压缩回执）、`?domains=world,build,audit` 或 `?exclude=mods,display` 裁剪工具列表以减少上下文占用；也可直接运行交互式向导 **`./ouranix connect`** 一键为 **Codex / Claude Code / OpenCode / Antigravity(Gemini) / Pi / Oh My Pi (`omp.sh`)** 写入全局 MCP 配置并可选安装全部 Ouranix Skills；其他客户端可运行 `./ouranix setup <claude|codex|cursor|gemini|opencode|pi|omp|vscode|cline|desktop>` 查看自定义接入模板（模板亦位于 [`configs/`](configs/)）。
 
 ### 2. Pure-TCP 直连（轻量模型 / Python 脚本）
 

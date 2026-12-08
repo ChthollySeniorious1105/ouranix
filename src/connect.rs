@@ -9,7 +9,8 @@
 //! 3. OpenCode (`~/.config/opencode/opencode.json` + `~/.config/opencode/skills/`)
 //! 4. Antigravity (Gemini) (`~/.gemini/config/mcp_config.json` + `~/.gemini/config/skills/`)
 //! 5. Pi (`~/.pi/agent/mcp.json` + `~/.pi/agent/skills/`)
-//! 6. Connect Later (retains universal custom-client connection guide)
+//! 6. Oh My Pi / `omp.sh` (`~/.omp/agent/mcp.json` + `~/.omp/agent/skills/`)
+//! 7. Connect Later (retains universal custom-client connection guide)
 
 use serde_json::{Map, Value, json};
 use std::fs;
@@ -36,6 +37,7 @@ pub enum AgentTarget {
     OpenCode,
     Antigravity,
     Pi,
+    OhMyPi,
     ConnectLater,
 }
 
@@ -47,6 +49,7 @@ impl AgentTarget {
             Self::OpenCode => "OpenCode",
             Self::Antigravity => "Antigravity(Gemini)",
             Self::Pi => "Pi",
+            Self::OhMyPi => "Oh My Pi (omp.sh)",
             Self::ConnectLater => "Connect Later",
         }
     }
@@ -67,7 +70,8 @@ impl AgentTarget {
             | "gemini"
             | "agy" => Some(Self::Antigravity),
             "5" | "pi" | "pi-agent" | "pi agent" => Some(Self::Pi),
-            "6" | "later" | "connect later" | "connect-later" | "skip" | "cancel" | "quit"
+            "6" | "omp" | "omp.sh" | "oh-my-pi" | "oh my pi" | "ohmypi" => Some(Self::OhMyPi),
+            "7" | "later" | "connect later" | "connect-later" | "skip" | "cancel" | "quit"
             | "q" => Some(Self::ConnectLater),
             _ => None,
         }
@@ -80,6 +84,7 @@ impl AgentTarget {
             Self::OpenCode => Some(home.join(".config").join("opencode").join("opencode.json")),
             Self::Antigravity => Some(home.join(".gemini").join("config").join("mcp_config.json")),
             Self::Pi => Some(home.join(".pi").join("agent").join("mcp.json")),
+            Self::OhMyPi => Some(home.join(".omp").join("agent").join("mcp.json")),
             Self::ConnectLater => None,
         }
     }
@@ -91,6 +96,7 @@ impl AgentTarget {
             Self::OpenCode => Some(home.join(".config").join("opencode").join("skills")),
             Self::Antigravity => Some(home.join(".gemini").join("config").join("skills")),
             Self::Pi => Some(home.join(".pi").join("agent").join("skills")),
+            Self::OhMyPi => Some(home.join(".omp").join("agent").join("skills")),
             Self::ConnectLater => None,
         }
     }
@@ -271,7 +277,7 @@ pub fn merge_agent_mcp_json(
     let headers_val = token_clean.map(|tok| json!({ "Authorization": format!("Bearer {tok}") }));
 
     match target {
-        AgentTarget::ClaudeCode => {
+        AgentTarget::ClaudeCode | AgentTarget::OhMyPi => {
             let entry = if let Some(h) = headers_val {
                 json!({ "type": "http", "url": url, "headers": h })
             } else {
@@ -520,7 +526,7 @@ pub fn run_connect_interactive<R: BufRead, W: Write>(
     let chosen = if let Some(ref preset) = opts.preset_agent {
         AgentTarget::parse_selection(preset).ok_or_else(|| {
             format!(
-                "Unrecognized agent `{preset}`. Valid options: codex, claude, opencode, antigravity, pi, later"
+                "Unrecognized agent `{preset}`. Valid options: codex, claude, opencode, antigravity, pi, omp, later"
             )
         })?
     } else {
@@ -530,7 +536,8 @@ pub fn run_connect_interactive<R: BufRead, W: Write>(
         let _ = writeln!(out, "3. OpenCode");
         let _ = writeln!(out, "4. Antigravity(Gemini)");
         let _ = writeln!(out, "5. Pi");
-        let _ = writeln!(out, "6. Connect Later");
+        let _ = writeln!(out, "6. Oh My Pi (omp.sh)");
+        let _ = writeln!(out, "7. Connect Later");
         let _ = writeln!(out);
 
         loop {
@@ -549,7 +556,7 @@ pub fn run_connect_interactive<R: BufRead, W: Write>(
             }
             let _ = writeln!(
                 out,
-                "Invalid selection `{}`. Please enter 1-6 or an agent name (e.g. codex, claude, opencode, antigravity, pi, later).",
+                "Invalid selection `{}`. Please enter 1-7 or an agent name (e.g. codex, claude, opencode, antigravity, pi, omp, later).",
                 line.trim()
             );
         }
@@ -588,6 +595,12 @@ pub fn run_connect_interactive<R: BufRead, W: Write>(
         let _ = writeln!(
             out,
             "  Tip for Pi: ensure `pi-mcp-adapter` is installed (`pi install npm:pi-mcp-adapter`)."
+        );
+    }
+    if chosen == AgentTarget::OhMyPi {
+        let _ = writeln!(
+            out,
+            "  Tip for Oh My Pi (omp.sh): HTTP MCP is natively supported; use `/mcp` inside omp or `.omp/mcp.json` for project-local overrides."
         );
     }
     if chosen == AgentTarget::Antigravity {
@@ -739,8 +752,21 @@ mod tests {
             Some(AgentTarget::Antigravity)
         );
         assert_eq!(AgentTarget::parse_selection("5"), Some(AgentTarget::Pi));
+        assert_eq!(AgentTarget::parse_selection("6"), Some(AgentTarget::OhMyPi));
         assert_eq!(
-            AgentTarget::parse_selection("6"),
+            AgentTarget::parse_selection("omp"),
+            Some(AgentTarget::OhMyPi)
+        );
+        assert_eq!(
+            AgentTarget::parse_selection("omp.sh"),
+            Some(AgentTarget::OhMyPi)
+        );
+        assert_eq!(
+            AgentTarget::parse_selection("oh-my-pi"),
+            Some(AgentTarget::OhMyPi)
+        );
+        assert_eq!(
+            AgentTarget::parse_selection("7"),
             Some(AgentTarget::ConnectLater)
         );
         assert_eq!(
@@ -794,6 +820,25 @@ mod tests {
         let v_oc: Value = serde_json::from_str(&oc).unwrap();
         assert_eq!(v_oc["mcp"]["ouranix"]["type"], "remote");
         assert_eq!(v_oc["mcp"]["ouranix"]["url"], "http://127.0.0.1:7860/mcp");
+
+        let omp = merge_agent_mcp_json(
+            AgentTarget::OhMyPi,
+            Some(r#"{"mcpServers":{"other":{"type":"stdio","command":"npx"}}}"#),
+            "http://127.0.0.1:7860/mcp",
+            Some("omp-tok"),
+        )
+        .unwrap();
+        let v_omp: Value = serde_json::from_str(&omp).unwrap();
+        assert_eq!(v_omp["mcpServers"]["other"]["command"], "npx");
+        assert_eq!(v_omp["mcpServers"]["ouranix"]["type"], "http");
+        assert_eq!(
+            v_omp["mcpServers"]["ouranix"]["url"],
+            "http://127.0.0.1:7860/mcp"
+        );
+        assert_eq!(
+            v_omp["mcpServers"]["ouranix"]["headers"]["Authorization"],
+            "Bearer omp-tok"
+        );
     }
 
     #[test]
@@ -862,8 +907,39 @@ mod tests {
                 .exists()
         );
 
-        // 3) Interactive select "6" (Connect Later)
-        let mut input3 = io::Cursor::new(b"6\n".to_vec());
+        // 3) Interactive select "omp.sh" (Oh My Pi) + "Y" (install skills)
+        let mut input_omp = io::Cursor::new(b"omp.sh\nY\n".to_vec());
+        let mut output_omp = Vec::new();
+        run_connect_interactive(&opts, &fake_home, &mut input_omp, &mut output_omp).unwrap();
+        let out_str_omp = String::from_utf8(output_omp).unwrap();
+        assert!(out_str_omp.contains("Oh My Pi (omp.sh)"));
+        assert!(out_str_omp.contains("[OK] Installed 1 Ouranix skills"));
+        let omp_cfg_path = fake_home.join(".omp/agent/mcp.json");
+        assert!(omp_cfg_path.is_file());
+        let omp_cfg: Value =
+            serde_json::from_str(&fs::read_to_string(&omp_cfg_path).unwrap()).unwrap();
+        assert_eq!(omp_cfg["mcpServers"]["ouranix"]["type"], "http");
+        assert_eq!(
+            omp_cfg["mcpServers"]["ouranix"]["url"],
+            "http://127.0.0.1:7860/mcp"
+        );
+        assert_eq!(
+            omp_cfg["mcpServers"]["ouranix"]["headers"]["Authorization"],
+            "Bearer my-tok"
+        );
+        assert!(
+            fake_home
+                .join(".omp/agent/skills/ouranix_architect_complex/SKILL.md")
+                .is_file()
+        );
+        assert!(
+            fake_home
+                .join(".omp/agent/skills/ouranix_architect_complex/scripts/ouranix_canvas.py")
+                .is_file()
+        );
+
+        // 4) Interactive select "7" (Connect Later)
+        let mut input3 = io::Cursor::new(b"7\n".to_vec());
         let mut output3 = Vec::new();
         run_connect_interactive(&opts, &fake_home, &mut input3, &mut output3).unwrap();
         let out_str3 = String::from_utf8(output3).unwrap();

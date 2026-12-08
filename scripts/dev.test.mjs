@@ -7,8 +7,12 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { Script } from 'node:vm';
 import { createServer } from 'vite';
 import { backendProxy, backendWatchPlugin, isBackendInput, resolveDevPorts, syncDevMetadata } from './dev-tools.mjs';
+import { compileWeb, typescriptSyncPlugin } from './dev-web.mjs';
 
 const metadataFiles = [
   'atlas_meta.json', 'block_affordances.json', 'builtin_details_pack.json',
@@ -26,6 +30,100 @@ async function put(root, file, value) {
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, value);
 }
+
+test('committed deferred browser scripts parse as classic scripts, not just as ESM', async () => {
+  for (const name of ['manual.js', 'ui_bindings.js']) {
+    const source = await readFile(new URL(`../web/js/${name}`, import.meta.url), 'utf8');
+    new Script(source, { filename: name });
+  }
+});
+
+test('clean TypeScript build detects missing, orphaned and byte-different JS without writing the checkout', async (t) => {
+  const root = await tempRoot(t);
+  await put(root, 'tsconfig.json', await readFile(new URL('../tsconfig.json', import.meta.url)));
+  const checkWeb = () => promisify(execFile)(process.execPath,
+    [fileURLToPath(new URL('./dev-check-web.mjs', import.meta.url))], { cwd: root });
+  await put(root, 'web/ts/ui_bindings.ts', 'const caption: string = "Ouranix";\r\n');
+  await put(root, 'web/ts/manual.ts', 'document.title = caption;\r\n');
+  await put(root, 'web/ts/widget.ts', 'export const title = "Studio";\r\n');
+  await put(root, 'web/ts/studio.ts', 'export { title } from "/js/widget.js";\r\n');
+  await compileWeb(root);
+  assert.match((await checkWeb()).stdout, /web\/js matches/);
+  const manual = await readFile(path.join(root, 'web/js/manual.js'), 'utf8');
+  assert.ok(!manual.includes('\r'));
+  new Script(manual);
+  assert.match(await readFile(path.join(root, 'web/js/studio.js'), 'utf8'), /from "\/js\/widget\.js"/);
+
+  await put(root, 'web/js/manual.js', manual.replaceAll('\n', '\r\n'));
+  await put(root, 'web/js/nested/orphan.js', '// no corresponding source');
+  await put(root, 'web/ts/new.ts', 'export const added = true;');
+  await assert.rejects(checkWeb(), (error) => {
+    assert.equal(error.code, 1);
+    assert.match(error.stderr, /changed: web\/js\/manual\.js/);
+    assert.match(error.stderr, /missing: web\/js\/new\.js/);
+    assert.match(error.stderr, /unexpected: web\/js\/nested\/orphan\.js/);
+    return true;
+  });
+  assert.equal(await readFile(path.join(root, 'web/js/manual.js'), 'utf8'), manual.replaceAll('\n', '\r\n'));
+  await assert.rejects(stat(path.join(root, 'web/js/new.js')), { code: 'ENOENT' });
+
+  await put(root, 'web/ts/widget.ts', 'export function title(x) { try { return x; } catch (e) { return e.message; } }');
+  await assert.rejects(compileWeb(root), (error) => {
+    assert.match(error.message, /TS7006/); // noImplicitAny
+    assert.match(error.message, /TS18046/); // useUnknownInCatchVariables
+    return true;
+  });
+  await assert.rejects(stat(path.join(root, 'web/js/new.js')), { code: 'ENOENT' });
+});
+
+test('TS watcher scopes inputs, coalesces saves and recovers after compiler errors', async () => {
+  const root = path.resolve('ouranix dev');
+  const watcher = new EventEmitter();
+  const watched = [];
+  watcher.add = (file) => watched.push(file);
+  const builds = [];
+  const messages = [];
+  const errors = [];
+  const compile = () => new Promise((resolve, reject) => builds.push({ resolve, reject }));
+  const plugin = typescriptSyncPlugin(root, compile);
+  plugin.configureServer({
+    watcher, ws: { send: (message) => messages.push(message) },
+    config: { logger: { error: (message) => errors.push(message) } },
+  });
+  const emit = (event, file) => watcher.emit('all', event, path.join(root, file));
+  assert.deepEqual(watched, [path.join(root, 'tsconfig.json')]);
+  for (const file of ['web/js/manual.js', 'src/backend.ts', '../other/web/ts/main.ts']) emit('change', file);
+  emit('addDir', 'web/ts');
+  await delay(0);
+  assert.equal(builds.length, 0);
+  emit('add', 'web/ts/panel.ts');
+  await delay(0);
+  emit('change', 'web/ts/global.d.ts');
+  emit('unlink', 'web/ts/old.ts');
+  assert.equal(builds.length, 1);
+  builds[0].resolve();
+  await delay(0);
+  assert.equal(builds.length, 2);
+  assert.deepEqual(messages, []);
+  builds[1].reject(new Error('TS7006'));
+  await delay(0);
+  assert.match(errors[0], /TS7006/);
+  assert.equal(messages[0].type, 'error');
+  emit('change', 'tsconfig.json');
+  await delay(0);
+  builds[2].resolve();
+  await delay(0);
+  assert.equal(messages[1].type, 'full-reload');
+  emit('unlink', 'web/ts/global.d.ts');
+  await delay(0);
+  emit('change', 'web/ts/manual.ts');
+  const closing = plugin.closeServer();
+  builds[3].resolve();
+  await closing;
+  assert.equal(builds.length, 4);
+  assert.equal(messages.length, 2);
+  assert.equal(watcher.listenerCount('all'), 0);
+});
 
 test('dev ports use the last CLI override in split or equals form before environment defaults', () => {
   assert.deepEqual(resolveDevPorts([], {}), { port: 7860, tcpPort: 7861, devPort: 5173 });
@@ -61,20 +159,23 @@ test('real Vite proxy follows resolved CLI ports across config restarts', { time
     response.end(JSON.stringify({ path: request.url }));
   });
   let server;
+  const frontend = createHttpServer((req, res) => server.middlewares(req, res));
   try {
     backend.listen(0, '127.0.0.1');
     await once(backend, 'listening');
     const actualPort = backend.address().port;
     const { port } = resolveDevPorts(['--port', '1', `--port=${actualPort}`], { OURANIX_PORT: '2' });
+    // Let the OS allocate a loopback port, rather than Vite probing wildcard IPv4/IPv6 addresses.
     server = await createServer({
       configFile: fileURLToPath(new URL('../vite.config.mjs', import.meta.url)),
       logLevel: 'silent',
-      server: { host: '127.0.0.1', port: 0, strictPort: false, proxy: backendProxy(port) },
+      server: { middlewareMode: { server: frontend }, watch: null, ws: false, proxy: backendProxy(port) },
     });
-    await server.listen();
+    frontend.listen(0, '127.0.0.1');
+    await once(frontend, 'listening');
+    const address = frontend.address();
     for (let generation = 0; generation < 3; generation++) {
       if (generation > 0) await server.restart();
-      const address = server.httpServer.address();
       assert.equal(server.config.server.proxy['^/ws(\\?|$)'].target, `http://127.0.0.1:${actualPort}`);
       assert.equal(server.config.server.proxy['^/ws(\\?|$)'].ws, true);
       for (const endpoint of ['/api/info', '/assets/atlas_meta.json', '/mcp?profile=weak', '/sse', '/messages']) {
@@ -85,6 +186,7 @@ test('real Vite proxy follows resolved CLI ports across config restarts', { time
     }
   } finally {
     await server?.close();
+    await new Promise((resolve) => frontend.close(resolve));
     await new Promise((resolve) => backend.close(resolve));
   }
 });
@@ -182,9 +284,8 @@ test('real Vite watchers keep backend inputs across repeated restarts without du
     server = await createServer({
       configFile: false, root: path.join(root, 'web'), logLevel: 'silent',
       plugins: [plugin], optimizeDeps: { noDiscovery: true, include: [] },
-      server: { host: '127.0.0.1', port: 0, strictPort: false, ws: false },
+      server: { middlewareMode: true, ws: false },
     });
-    await server.listen();
     for (let generation = 0; generation < 3; generation++) {
       if (generation > 0) {
         const previous = server.watcher;

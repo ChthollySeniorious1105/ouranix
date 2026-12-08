@@ -1,3 +1,4 @@
+"use strict";
 /**
  * Ouranix Studio & Ore UI Manual — Strict-CSP Explicit-Allowlist Event Delegation.
  *
@@ -6,176 +7,174 @@
  * explicitly registered into the private `actionRegistry` (never reading arbitrary `window[name]`).
  */
 (function () {
-  'use strict';
-
-  const actionRegistry = new Map();
-
-  function registerAction(name, fn) {
-    if (typeof name === 'string' && name && typeof fn === 'function') {
-      actionRegistry.set(name, fn);
+    'use strict';
+    const actionRegistry = new Map();
+    const boundRoots = new WeakSet();
+    function registerAction(name, fn) {
+        if (typeof name === 'string' && name && typeof fn === 'function') {
+            actionRegistry.set(name, fn);
+        }
     }
-  }
-
-  function registerActions(entries) {
-    if (!entries || typeof entries !== 'object') return;
-    for (const [name, fn] of Object.entries(entries)) {
-      registerAction(name, fn);
+    function registerActions(entries) {
+        if (!entries || typeof entries !== 'object')
+            return;
+        for (const [name, fn] of Object.entries(entries))
+            registerAction(name, fn);
     }
-  }
-
-  function resolveArg(token, el, event) {
-    if (typeof token !== 'string') return token;
-    if (token === '$this') return el;
-    if (token === '$event') return event;
-    if (token === '$value') return el.value;
-    if (token === '$files') return el.files;
-    if (token === '$file0') return el.files ? el.files[0] : undefined;
-    if (token === '$shift') return !!(event && event.shiftKey);
-    if (token.startsWith('$elText:')) {
-      const target = document.getElementById(token.slice(8));
-      return target ? target.innerText : '';
+    function hasValue(el) {
+        return el instanceof HTMLInputElement || el instanceof HTMLSelectElement ||
+            el instanceof HTMLTextAreaElement || el instanceof HTMLButtonElement;
     }
-    if (token.startsWith('$elVal:')) {
-      const target = document.getElementById(token.slice(7));
-      return target ? target.value : '';
+    function resolveArg(token, el, event) {
+        if (typeof token !== 'string')
+            return token;
+        if (token === '$this')
+            return el;
+        if (token === '$event')
+            return event;
+        if (token === '$value')
+            return hasValue(el) ? el.value : undefined;
+        if (token === '$files')
+            return el instanceof HTMLInputElement ? el.files : undefined;
+        if (token === '$file0')
+            return el instanceof HTMLInputElement ? el.files?.[0] : undefined;
+        if (token === '$shift')
+            return 'shiftKey' in event && event.shiftKey === true;
+        if (token.startsWith('$elText:')) {
+            return document.getElementById(token.slice(8))?.innerText ?? '';
+        }
+        if (token.startsWith('$elVal:')) {
+            const target = document.getElementById(token.slice(7));
+            return hasValue(target) ? target.value : '';
+        }
+        return token;
     }
-    return token;
-  }
-
-  function parseArgs(raw, el, event) {
-    if (!raw) return [];
-    try {
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [resolveArg(parsed, el, event)];
-      return parsed.map((item) => resolveArg(item, el, event));
-    } catch (err) {
-      console.error('[OuranixUI] Invalid JSON in data-*-args:', raw, err);
-      return [];
+    function parseArgs(raw, el, event) {
+        if (!raw)
+            return [];
+        try {
+            const parsed = JSON.parse(raw);
+            const tokens = Array.isArray(parsed) ? parsed : [parsed];
+            return tokens.map(token => resolveArg(token, el, event));
+        }
+        catch (err) {
+            console.error('[OuranixUI] Invalid JSON in data-*-args:', raw, err);
+            return null;
+        }
     }
-  }
-
-  function invokeAction(fnName, args) {
-    if (!fnName) return;
-    const fn = actionRegistry.get(fnName);
-    if (typeof fn === 'function') {
-      fn.apply(null, args);
-    } else {
-      console.warn('[OuranixUI] Rejected unregistered action:', fnName);
+    function invokeAction(name, args) {
+        if (!name || !args)
+            return;
+        const fn = actionRegistry.get(name);
+        if (fn)
+            fn(...args);
+        else
+            console.warn('[OuranixUI] Rejected unregistered action:', name);
     }
-  }
-
-  function formatMirrorValue(val, fmt) {
-    const s = String(val ?? '');
-    switch (fmt) {
-      case 'deg':
-        return s + '°';
-      case 'fixed1':
-        return Number(s).toFixed(1);
-      case 'fixed2':
-        return Number(s).toFixed(2);
-      case 'drops':
-        return Number(s).toLocaleString() + ' 滴';
-      case 'blocks':
-        return s + ' 格';
-      case 'y':
-        return 'Y=' + s;
-      case 'copies':
-        return s + '份';
-      case 'x2mul':
-        return s.replace('x', '×');
-      default:
-        return s;
+    function formatMirrorValue(val, fmt) {
+        const s = val;
+        switch (fmt) {
+            case 'deg':
+                return s + '°';
+            case 'fixed1':
+                return Number(s).toFixed(1);
+            case 'fixed2':
+                return Number(s).toFixed(2);
+            case 'drops':
+                return Number(s).toLocaleString() + ' 滴';
+            case 'blocks':
+                return s + ' 格';
+            case 'y':
+                return 'Y=' + s;
+            case 'copies':
+                return s + '份';
+            case 'x2mul':
+                return s.replace('x', '×');
+            default:
+                return s;
+        }
     }
-  }
-
-  function applyMirror(el) {
-    const textTargetId = el.getAttribute('data-mirror-text');
-    if (textTargetId) {
-      const t = document.getElementById(textTargetId);
-      if (t) t.innerText = formatMirrorValue(el.value, el.getAttribute('data-mirror-fmt') || 'raw');
+    function applyMirror(el) {
+        if (!hasValue(el))
+            return;
+        const textId = el.getAttribute('data-mirror-text');
+        const text = textId && document.getElementById(textId);
+        if (text)
+            text.innerText = formatMirrorValue(el.value, el.getAttribute('data-mirror-fmt'));
+        const upperId = el.getAttribute('data-mirror-upper');
+        const upper = upperId ? document.getElementById(upperId) : null;
+        if (hasValue(upper))
+            upper.value = el.value.toUpperCase();
     }
-    const upperTargetId = el.getAttribute('data-mirror-upper');
-    if (upperTargetId) {
-      const t = document.getElementById(upperTargetId);
-      if (t) t.value = String(el.value || '').toUpperCase();
+    function bindDeclarativeEvents(scope = document) {
+        if (boundRoots.has(scope))
+            return;
+        boundRoots.add(scope);
+        // Capture before pin/workflow card listeners. An SVG path or <use> can be the target.
+        scope.addEventListener('click', (event) => {
+            const target = event.target;
+            const origin = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+            if (!origin)
+                return;
+            const trigger = origin.closest('[data-trigger-click]');
+            if (trigger && scope.contains(trigger)) {
+                const id = trigger.getAttribute('data-trigger-click');
+                const input = id && document.getElementById(id);
+                if (input && input !== origin)
+                    input.click();
+            }
+            const el = origin.closest('[data-action], [data-click]');
+            if (!el || !scope.contains(el))
+                return;
+            if (el.getAttribute('data-self') === '1' && target !== el)
+                return;
+            if (el.getAttribute('data-stop') === '1')
+                event.stopPropagation();
+            const name = el.getAttribute('data-action') || el.getAttribute('data-click');
+            const raw = el.getAttribute('data-action-args') || el.getAttribute('data-click-args');
+            invokeAction(name, parseArgs(raw, el, event));
+        }, true);
+        for (const kind of ['change', 'input']) {
+            scope.addEventListener(kind, (event) => {
+                const el = event.target;
+                if (!(el instanceof Element))
+                    return;
+                applyMirror(el);
+                const name = el.getAttribute(`data-${kind}`);
+                if (!name)
+                    return;
+                invokeAction(name, parseArgs(el.getAttribute(`data-${kind}-args`), el, event));
+                if (kind === 'change' && el.getAttribute('data-clear') === '1' && hasValue(el))
+                    el.value = '';
+            });
+        }
+        scope.addEventListener('keydown', (event) => {
+            if (!(event instanceof KeyboardEvent) || event.key !== 'Enter')
+                return;
+            const el = event.target;
+            if (el instanceof Element)
+                invokeAction(el.getAttribute('data-enter'), [el, event]);
+        });
     }
-  }
-
-  function bindDeclarativeEvents(root) {
-    const scope = root || document;
-    if (scope.__ouranixUiBound) return;
-    scope.__ouranixUiBound = true;
-
-    // Use capture phase for click so `data-stop="1"` prevents parent element listeners
-    // (such as pin cards / workflow items with direct addEventListener) from firing.
-    scope.addEventListener('click', (event) => {
-      const triggerEl = event.target && event.target.closest ? event.target.closest('[data-trigger-click]') : null;
-      if (triggerEl) {
-        const targetId = triggerEl.getAttribute('data-trigger-click');
-        const target = targetId ? document.getElementById(targetId) : null;
-        if (target) target.click();
-      }
-
-      const el = event.target && event.target.closest ? event.target.closest('[data-action], [data-click]') : null;
-      if (!el) return;
-      if (el.getAttribute('data-self') === '1' && event.target !== el) return;
-      if (el.getAttribute('data-stop') === '1') event.stopPropagation();
-      const fnName = el.getAttribute('data-action') || el.getAttribute('data-click');
-      const rawArgs = el.getAttribute('data-action-args') || el.getAttribute('data-click-args');
-      const args = parseArgs(rawArgs, el, event);
-      invokeAction(fnName, args);
-    }, true);
-
-    scope.addEventListener('change', (event) => {
-      const el = event.target;
-      if (!el || !el.getAttribute) return;
-      applyMirror(el);
-      const fnName = el.getAttribute('data-change');
-      if (!fnName) return;
-      const args = parseArgs(el.getAttribute('data-change-args'), el, event);
-      invokeAction(fnName, args);
-      if (el.getAttribute('data-clear') === '1') {
-        el.value = '';
-      }
+    registerAction('openUrl', (url, target) => {
+        if (typeof url !== 'string' || !url.startsWith('/') || url.startsWith('//') || url.includes('\\'))
+            return;
+        const current = new URL(window.location.href);
+        const resolved = new URL(url, current);
+        if (resolved.protocol === current.protocol && resolved.host === current.host) {
+            window.open(resolved.href, typeof target === 'string' && target ? target : '_blank', 'noopener');
+        }
     });
-
-    scope.addEventListener('input', (event) => {
-      const el = event.target;
-      if (!el || !el.getAttribute) return;
-      applyMirror(el);
-      const fnName = el.getAttribute('data-input');
-      if (!fnName) return;
-      const args = parseArgs(el.getAttribute('data-input-args'), el, event);
-      invokeAction(fnName, args);
+    window.OuranixUI = Object.freeze({
+        bindDeclarativeEvents,
+        registerAction,
+        registerActions,
+        hasAction: name => actionRegistry.has(name),
     });
-
-    scope.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter') return;
-      const el = event.target;
-      if (!el || !el.getAttribute) return;
-      const fnName = el.getAttribute('data-enter');
-      if (!fnName) return;
-      invokeAction(fnName, [el, event]);
-    });
-  }
-
-  // Only local relative navigation is pre-registered here.
-  registerAction('openUrl', (url, target) => {
-    if (typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')) {
-      window.open(url, target || '_blank', 'noopener');
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => bindDeclarativeEvents(document));
     }
-  });
-
-  window.OuranixUI = Object.freeze({
-    bindDeclarativeEvents,
-    registerAction,
-    registerActions,
-    hasAction: (name) => actionRegistry.has(name),
-  });
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => bindDeclarativeEvents(document));
-  } else {
-    bindDeclarativeEvents(document);
-  }
+    else {
+        bindDeclarativeEvents(document);
+    }
 })();

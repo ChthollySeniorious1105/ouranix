@@ -3850,4 +3850,191 @@ mod tests {
 
         let _ = fs::remove_dir_all(&tmp_root);
     }
+
+    #[test]
+    fn test_corrupt_jar_and_malformed_json_resilience() {
+        let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp_root = std::env::temp_dir().join(format!(
+            "ouranix_mod_corrupt_{}_{}",
+            std::process::id(),
+            now_unix()
+        ));
+        let _ = fs::remove_dir_all(&tmp_root);
+        let mods_dir = tmp_root.join("mods");
+        fs::create_dir_all(&mods_dir).unwrap();
+
+        let mut reg = ModRegistry::init_with_auto_mc_jar(assets, mods_dir, false);
+
+        // 1. Empty / non-ZIP / truncated ZIP bytes must cleanly return Err without panicking
+        assert!(reg.import_jar_bytes(&[], "empty.jar").is_err());
+        assert!(
+            reg.import_jar_bytes(b"definitely not a zip", "bad.jar")
+                .is_err()
+        );
+        assert!(
+            reg.import_jar_bytes(&[0x50, 0x4b, 0x03, 0x04, 0x14], "trunc.jar")
+                .is_err()
+        );
+
+        // 2. Valid ZIP containing corrupt fabric.mod.json + corrupt blockstate/model JSON + one healthy block
+        let mut cur = Cursor::new(Vec::new());
+        {
+            let mut zw = ZipWriter::new(&mut cur);
+            let opt = SimpleFileOptions::default();
+            zw.start_file("fabric.mod.json", opt).unwrap();
+            zw.write_all(b"{invalid_json!!!").unwrap();
+            zw.start_file("assets/brokencraft/blockstates/corrupt_bs.json", opt)
+                .unwrap();
+            zw.write_all(b"{{not valid json").unwrap();
+            zw.start_file("assets/brokencraft/blockstates/good_tile.json", opt)
+                .unwrap();
+            zw.write_all(br#"{"variants":{"":{"model":"brokencraft:block/good_tile"}}}"#)
+                .unwrap();
+            zw.start_file("assets/brokencraft/models/block/good_tile.json", opt)
+                .unwrap();
+            zw.write_all(
+                br#"{"parent":"minecraft:block/cube_all","textures":{"all":"brokencraft:block/good_tile"}}"#,
+            )
+            .unwrap();
+            zw.start_file("assets/brokencraft/textures/block/good_tile.png", opt)
+                .unwrap();
+            zw.write_all(&make_solid_png(95, 145, 200, 255)).unwrap();
+            zw.finish().unwrap();
+        }
+        let rep = reg
+            .import_jar_bytes(&cur.into_inner(), "brokencraft-0.1.jar")
+            .expect("valid ZIP with partial malformed JSON must still import healthy blocks");
+        assert!(reg.blocks.contains_key("brokencraft:good_tile"));
+        assert_eq!(reg.blocks["brokencraft:good_tile"].rgb, [95, 145, 200]);
+        assert!(rep.blocks_added >= 1);
+
+        let _ = fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
+    fn test_fabric_multipart_blockstate_and_search_pagination() {
+        let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp_root = std::env::temp_dir().join(format!(
+            "ouranix_mod_fabric_mp_{}_{}",
+            std::process::id(),
+            now_unix()
+        ));
+        let _ = fs::remove_dir_all(&tmp_root);
+        let mods_dir = tmp_root.join("mods");
+        fs::create_dir_all(&mods_dir).unwrap();
+
+        let mut reg = ModRegistry::init_with_auto_mc_jar(assets, mods_dir, false);
+
+        let mut cur = Cursor::new(Vec::new());
+        {
+            let mut zw = ZipWriter::new(&mut cur);
+            let opt = SimpleFileOptions::default();
+            zw.start_file("fabric.mod.json", opt).unwrap();
+            zw.write_all(
+                br#"{"schemaVersion":1,"id":"fabdecor","version":"2.3.4","name":"Fabric Decor","depends":{"minecraft":"~1.21.11"}}"#,
+            )
+            .unwrap();
+            // Block 1: multipart fence/lattice blockstate
+            zw.start_file("assets/fabdecor/blockstates/iron_lattice.json", opt)
+                .unwrap();
+            zw.write_all(
+                br#"{"multipart":[{"apply":{"model":"fabdecor:block/iron_lattice_post"}},{"when":{"north":"true"},"apply":{"model":"fabdecor:block/iron_lattice_post"}}]}"#,
+            )
+            .unwrap();
+            zw.start_file("assets/fabdecor/models/block/iron_lattice_post.json", opt)
+                .unwrap();
+            zw.write_all(
+                br#"{"parent":"minecraft:block/cube_all","textures":{"all":"fabdecor:block/iron_lattice"}}"#,
+            )
+            .unwrap();
+            zw.start_file("assets/fabdecor/textures/block/iron_lattice.png", opt)
+                .unwrap();
+            zw.write_all(&make_solid_png(75, 82, 92, 255)).unwrap();
+
+            // Block 2: translucent cyan glass
+            zw.start_file("assets/fabdecor/blockstates/teal_glass.json", opt)
+                .unwrap();
+            zw.write_all(br#"{"variants":{"":{"model":"fabdecor:block/teal_glass"}}}"#)
+                .unwrap();
+            zw.start_file("assets/fabdecor/models/block/teal_glass.json", opt)
+                .unwrap();
+            zw.write_all(
+                br#"{"parent":"minecraft:block/cube_all","textures":{"all":"fabdecor:block/teal_glass"}}"#,
+            )
+            .unwrap();
+            zw.start_file("assets/fabdecor/textures/block/teal_glass.png", opt)
+                .unwrap();
+            zw.write_all(&make_solid_png(40, 200, 190, 128)).unwrap();
+
+            // Block 3: solid warm brick
+            zw.start_file("assets/fabdecor/blockstates/terracotta_masonry.json", opt)
+                .unwrap();
+            zw.write_all(br#"{"variants":{"":{"model":"fabdecor:block/terracotta_masonry"}}}"#)
+                .unwrap();
+            zw.start_file("assets/fabdecor/models/block/terracotta_masonry.json", opt)
+                .unwrap();
+            zw.write_all(
+                br#"{"parent":"minecraft:block/cube_all","textures":{"all":"fabdecor:block/terracotta_masonry"}}"#,
+            )
+            .unwrap();
+            zw.start_file("assets/fabdecor/textures/block/terracotta_masonry.png", opt)
+                .unwrap();
+            zw.write_all(&make_solid_png(185, 92, 64, 255)).unwrap();
+            zw.finish().unwrap();
+        }
+
+        let rep = reg
+            .import_jar_bytes(&cur.into_inner(), "fabdecor-2.3.4.jar")
+            .unwrap();
+        assert_eq!(rep.mod_info.mod_id, "fabdecor");
+        assert_eq!(rep.mod_info.loader, "fabric");
+        assert_eq!(rep.blocks_added, 3);
+        assert!(reg.blocks.contains_key("fabdecor:iron_lattice"));
+        assert!(reg.blocks["fabdecor:teal_glass"].transparent);
+        assert!(!reg.blocks["fabdecor:terracotta_masonry"].transparent);
+
+        // Verify search pagination (limit=2, offset=0 then offset=2) covers all 3 without duplicates
+        let p0 = reg.search_blocks(Some("fabdecor"), None, None, None, 2, 0);
+        let p1 = reg.search_blocks(Some("fabdecor"), None, None, None, 2, 2);
+        assert_eq!(p0["total_matched"].as_u64().unwrap(), 3);
+        let b0 = p0["blocks"].as_array().unwrap();
+        let b1 = p1["blocks"].as_array().unwrap();
+        assert_eq!(b0.len(), 2);
+        assert_eq!(b1.len(), 1);
+        let ids: std::collections::HashSet<&str> = b0
+            .iter()
+            .chain(b1.iter())
+            .filter_map(|v| v["id"].as_str())
+            .collect();
+        assert_eq!(ids.len(), 3);
+
+        let _ = fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
+    fn test_corrupt_resource_pack_rejected_cleanly() {
+        let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp_root = std::env::temp_dir().join(format!(
+            "ouranix_rp_corrupt_{}_{}",
+            std::process::id(),
+            now_unix()
+        ));
+        let _ = fs::remove_dir_all(&tmp_root);
+        let mods_dir = tmp_root.join("mods");
+        fs::create_dir_all(&mods_dir).unwrap();
+
+        let mut reg = ModRegistry::init_with_auto_mc_jar(assets, mods_dir, false);
+        fs::write(
+            reg.resourcepacks_dir.join("broken_pack.zip"),
+            b"not a zip archive",
+        )
+        .unwrap();
+        assert!(
+            reg.import_resource_pack_from_local_path("broken_pack.zip")
+                .is_err(),
+            "Corrupt resource pack ZIP must return Err without panicking"
+        );
+
+        let _ = fs::remove_dir_all(&tmp_root);
+    }
 }

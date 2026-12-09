@@ -3980,4 +3980,276 @@ mod tests {
 
         let _ = fs::remove_dir_all(&tmp);
     }
+
+    #[test]
+    fn test_schematic_rotation_mirror_and_header_inspection() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp =
+            std::env::temp_dir().join(format!("ouranix_test_import_rot_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        // Asymmetric 3x1x2 footprint: stair at (0,0,0) facing north, log along X at (2,0,0), gold marker at (0,0,1)
+        let mut src = World::new_with_auto_mc_jar(&assets, false);
+        let stair_n = src
+            .palette
+            .get_or_insert("minecraft:oak_stairs[facing=north,half=bottom]");
+        let log_x = src.palette.get_or_insert("minecraft:oak_log[axis=x]");
+        let gold = src.palette.get_or_insert("minecraft:gold_block");
+        src.set_id(0, 64, 0, stair_n);
+        src.set_id(2, 64, 0, log_x);
+        src.set_id(0, 64, 1, gold);
+
+        let exp_lit = export_litematic(&src, None, &tmp, Some("rot_lit"), None).unwrap();
+        let lit_bytes = fs::read(&exp_lit.path).unwrap();
+        let hdr = inspect_schematic_header(&lit_bytes, "rot_lit.litematic").unwrap();
+        assert_eq!(hdr.size, [3, 1, 2]);
+        assert!(hdr.format.starts_with("litematic"));
+
+        // Rotate 90° CW: width/depth swap to [2, 1, 3]; north stair -> east; axis=x log -> axis=z
+        let mut dst90 = World::new_with_auto_mc_jar(&assets, false);
+        let (rep90, _, _) = import_schematic_bytes(
+            &mut dst90,
+            &lit_bytes,
+            "rot_lit.litematic",
+            &ImportOptions {
+                offset: [0, 64, 0],
+                rotate_y: 90,
+                skip_air: true,
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(rep90.size, [2, 1, 3]);
+        assert_eq!(rep90.blocks_placed, 3);
+        // Find rotated stair & log in dst90
+        let mut found_east_stair = false;
+        let mut found_z_log = false;
+        for x in 0..2 {
+            for z in 0..3 {
+                let id = dst90.get_id(x, 64, z);
+                if id != 0 {
+                    let spec = &dst90.palette.vis(id).full_spec;
+                    if spec.contains("oak_stairs") && spec.contains("facing=east") {
+                        found_east_stair = true;
+                    }
+                    if spec.contains("oak_log") && spec.contains("axis=z") {
+                        found_z_log = true;
+                    }
+                }
+            }
+        }
+        assert!(
+            found_east_stair,
+            "90° CW rotation must turn north stair to east"
+        );
+        assert!(
+            found_z_log,
+            "90° CW rotation must turn axis=x log to axis=z"
+        );
+
+        // Sponge .schem v3 with mirror_x + 180° rotation: north stair -> south
+        let exp_sch = export_schem_v3(&src, None, &tmp, Some("rot_sch"), None).unwrap();
+        let sch_bytes = fs::read(&exp_sch.path).unwrap();
+        let mut dst180 = World::new_with_auto_mc_jar(&assets, false);
+        let (rep180, _, _) = import_schematic_bytes(
+            &mut dst180,
+            &sch_bytes,
+            "rot_sch.schem",
+            &ImportOptions {
+                offset: [10, 64, 10],
+                rotate_y: 180,
+                mirror_x: true,
+                skip_air: true,
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(rep180.blocks_placed, 3);
+        let mut found_south_stair = false;
+        for x in 10..13 {
+            for z in 10..12 {
+                let id = dst180.get_id(x, 64, z);
+                if id != 0 && dst180.palette.vis(id).full_spec.contains("facing=south") {
+                    found_south_stair = true;
+                }
+            }
+        }
+        assert!(
+            found_south_stair,
+            "180° rotation must turn north stair to south"
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_legacy_schematic_flattening_and_skip_air_overlay() {
+        use flate2::Compression;
+        use flate2::write::GzEncoder;
+        use std::io::Write;
+
+        // Build a minimal 2x1x2 MCEdit legacy `.schematic` NBT:
+        // (0,0,0)=stone (1:0), (1,0,0)=red_wool (35:14), (0,0,1)=oak_stairs (53:2), (1,0,1)=air (0:0)
+        let mut nbt = Vec::new();
+        let push_str = |buf: &mut Vec<u8>, s: &str| {
+            buf.extend_from_slice(&(s.len() as u16).to_be_bytes());
+            buf.extend_from_slice(s.as_bytes());
+        };
+        nbt.push(10); // TAG_Compound root
+        push_str(&mut nbt, "Schematic");
+        for (name, val) in [("Width", 2i16), ("Height", 1i16), ("Length", 2i16)] {
+            nbt.push(2); // TAG_Short
+            push_str(&mut nbt, name);
+            nbt.extend_from_slice(&val.to_be_bytes());
+        }
+        nbt.push(7); // TAG_Byte_Array Blocks
+        push_str(&mut nbt, "Blocks");
+        nbt.extend_from_slice(&4i32.to_be_bytes());
+        nbt.extend_from_slice(&[1u8, 35u8, 53u8, 0u8]);
+        nbt.push(7); // TAG_Byte_Array Data
+        push_str(&mut nbt, "Data");
+        nbt.extend_from_slice(&4i32.to_be_bytes());
+        nbt.extend_from_slice(&[0u8, 14u8, 2u8, 0u8]);
+        nbt.push(0); // TAG_End
+
+        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+        gz.write_all(&nbt).unwrap();
+        let schem_bytes = gz.finish().unwrap();
+
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        let gold = w.palette.get_or_insert("minecraft:gold_block");
+        w.set_id(1, 64, 1, gold);
+
+        // 1. skip_air = true MUST preserve the existing gold_block at (1, 64, 1)
+        let (rep_keep, _, _) = import_schematic_bytes(
+            &mut w,
+            &schem_bytes,
+            "legacy.schematic",
+            &ImportOptions {
+                offset: [0, 64, 0],
+                skip_air: true,
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(rep_keep.format, "legacy_schematic");
+        assert_eq!(rep_keep.blocks_placed, 3);
+        assert_eq!(w.palette.vis(w.get_id(0, 64, 0)).base_name, "stone");
+        assert_eq!(w.palette.vis(w.get_id(1, 64, 0)).base_name, "red_wool");
+        assert_eq!(w.palette.vis(w.get_id(0, 64, 1)).base_name, "oak_stairs");
+        assert_eq!(
+            w.palette.vis(w.get_id(1, 64, 1)).base_name,
+            "gold_block",
+            "skip_air=true must preserve existing non-air block under schematic air cell"
+        );
+
+        // 2. skip_air = false MUST overwrite (1, 64, 1) with air
+        let (rep_clear, _, _) = import_schematic_bytes(
+            &mut w,
+            &schem_bytes,
+            "legacy.schematic",
+            &ImportOptions {
+                offset: [0, 64, 0],
+                skip_air: false,
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(rep_clear.blocks_placed, 4);
+        assert_eq!(w.get_id(1, 64, 1), 0, "skip_air=false must clear air cell");
+    }
+
+    #[test]
+    fn test_crop_window_and_negative_offset_bounds() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp =
+            std::env::temp_dir().join(format!("ouranix_test_import_crop_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut src = World::new_with_auto_mc_jar(&assets, false);
+        let stone = src.palette.get_or_insert("minecraft:stone_bricks");
+        for x in 0..5 {
+            for y in 0..2 {
+                for z in 0..5 {
+                    src.set_id(x, 64 + y, z, stone);
+                }
+            }
+        }
+        let exp = export_litematic(&src, None, &tmp, Some("crop_lit"), None).unwrap();
+        let bytes = fs::read(&exp.path).unwrap();
+
+        let mut dst = World::new_with_auto_mc_jar(&assets, false);
+        let (rep, _, _) = import_schematic_bytes(
+            &mut dst,
+            &bytes,
+            "crop_lit.litematic",
+            &ImportOptions {
+                offset: [-20, 40, -18],
+                crop: Some([-19, -17, -17, -16]), // 3x2 XZ window * 2 height = 12 blocks
+                skip_air: true,
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(rep.blocks_placed, 12);
+        assert_eq!(rep.bounds, Some([-19, 40, -17, -17, 41, -16]));
+        assert_eq!(
+            dst.get_id(-20, 40, -18),
+            0,
+            "Outside crop min must remain air"
+        );
+        assert_eq!(
+            dst.get_id(-16, 40, -14),
+            0,
+            "Outside crop max must remain air"
+        );
+        assert_ne!(
+            dst.get_id(-18, 41, -16),
+            0,
+            "Inside crop window must be populated"
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_import_rejects_corrupt_truncated_and_unknown_schematics_cleanly() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        let opts = ImportOptions::default();
+
+        // Empty bytes & random non-NBT garbage
+        assert!(import_schematic_bytes(&mut w, &[], "empty.litematic", &opts).is_err());
+        assert!(inspect_schematic_header(&[], "empty.litematic").is_err());
+        assert!(
+            import_schematic_bytes(&mut w, b"NOT_A_SCHEMATIC_AT_ALL", "bad.schem", &opts).is_err()
+        );
+
+        // Truncated gzip header
+        assert!(
+            import_schematic_bytes(
+                &mut w,
+                &[0x1f, 0x8b, 0x08, 0x00, 0x00],
+                "trunc.litematic",
+                &opts
+            )
+            .is_err()
+        );
+
+        // Valid empty NBT compound (neither litematic, schem, legacy schematic, nor vanilla .nbt)
+        let empty_compound = [10u8, 0, 0, 0];
+        let err =
+            import_schematic_bytes(&mut w, &empty_compound, "unknown.nbt", &opts).unwrap_err();
+        assert!(
+            err.contains("Unrecognized schematic NBT") || err.contains("Unsupported schematic NBT"),
+            "Unexpected error message: {err}"
+        );
+
+        // Nonexistent disk path
+        let missing = std::env::temp_dir().join("ouranix_definitely_missing_999999.litematic");
+        assert!(import_world_or_schem(&mut w, &missing, &opts).is_err());
+    }
 }

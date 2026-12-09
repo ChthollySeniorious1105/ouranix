@@ -141,6 +141,7 @@ pub struct ReplayReport {
     pub chunk_count: usize,
     pub unique_states: usize,
     pub parts_count: usize,
+    pub voxel_sha256: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audit: Option<Value>,
     pub metrics_matched: bool,
@@ -346,6 +347,81 @@ fn build_isolated_replay_state(data_dir: &Path) -> (Arc<AppState>, PathBuf) {
     (state, scratch)
 }
 
+/// Compute a deterministic, order-independent SHA-256 digest of a world's voxels (by canonical
+/// block spec string, independent of palette insertion order), biomes, block entities, and parts.
+pub fn compute_world_voxel_sha256(world: &crate::world::World) -> String {
+    let mut buf = Vec::with_capacity(64 * 1024);
+    buf.extend_from_slice(b"OURANIX_VOXEL_SHA256_V1\0");
+
+    let mut chunk_keys: Vec<(i32, i32)> = world.chunks.keys().copied().collect();
+    chunk_keys.sort_unstable();
+    for &(cx, cz) in &chunk_keys {
+        let Some(col) = world.chunks.get(&(cx, cz)) else {
+            continue;
+        };
+        if col.non_air == 0 {
+            continue;
+        }
+        buf.extend_from_slice(b"C");
+        buf.extend_from_slice(&cx.to_le_bytes());
+        buf.extend_from_slice(&cz.to_le_bytes());
+        buf.extend_from_slice(&col.biomes);
+
+        let mut sec_keys: Vec<i32> = col.sections.keys().copied().collect();
+        sec_keys.sort_unstable();
+        for sy in sec_keys {
+            let Some(sec) = col.sections.get(&sy) else {
+                continue;
+            };
+            if sec.non_air == 0 {
+                continue;
+            }
+            buf.extend_from_slice(b"S");
+            buf.extend_from_slice(&sy.to_le_bytes());
+            for (idx, &bid) in sec.blocks.iter().enumerate() {
+                if bid == 0 {
+                    continue;
+                }
+                let spec = world
+                    .palette
+                    .id_to_vis
+                    .get(bid as usize)
+                    .map(|v| v.full_spec.as_str())
+                    .unwrap_or("minecraft:air");
+                buf.extend_from_slice(&(idx as u16).to_le_bytes());
+                buf.extend_from_slice(&(spec.len() as u16).to_le_bytes());
+                buf.extend_from_slice(spec.as_bytes());
+            }
+        }
+    }
+
+    let mut be_keys: Vec<(i32, i32, i32)> = world.block_entities.keys().copied().collect();
+    be_keys.sort_unstable();
+    for pos in be_keys {
+        if let Some(be) = world.block_entities.get(&pos) {
+            buf.extend_from_slice(b"B");
+            buf.extend_from_slice(&pos.0.to_le_bytes());
+            buf.extend_from_slice(&pos.1.to_le_bytes());
+            buf.extend_from_slice(&pos.2.to_le_bytes());
+            let ser = serde_json::to_vec(be).unwrap_or_default();
+            buf.extend_from_slice(&(ser.len() as u32).to_le_bytes());
+            buf.extend_from_slice(&ser);
+        }
+    }
+
+    for (pid, rec) in &world.parts {
+        buf.extend_from_slice(b"P");
+        buf.extend_from_slice(&(pid.len() as u16).to_le_bytes());
+        buf.extend_from_slice(pid.as_bytes());
+        for b in rec.bounds {
+            buf.extend_from_slice(&b.to_le_bytes());
+        }
+        buf.extend_from_slice(&(rec.voxel_count as u64).to_le_bytes());
+    }
+
+    crate::base_atlas::sha256_bytes_hex(&buf)
+}
+
 /// Execute a `.recipe.json` deterministically in-process, optionally running `audit_craft`,
 /// checking `expected_metrics`, exporting artifacts, and rendering an offline preview PNG.
 pub async fn replay_recipe(
@@ -499,11 +575,12 @@ pub async fn replay_recipe(
     }
 
     let wf = state.workflows.get_or_create(Some(&wid), None);
-    let (non_air_blocks, chunk_count, unique_states, parts_count, audit_opt) = {
+    let (non_air_blocks, chunk_count, unique_states, parts_count, voxel_sha256, audit_opt) = {
         let w = wf.world.read();
         let info = w.info();
         let unique_states = w.palette.spec_to_id.len();
         let parts_count = w.parts.len();
+        let voxel_sha256 = compute_world_voxel_sha256(&w);
         let need_bench_score = recipe
             .expected_metrics
             .as_ref()
@@ -523,6 +600,7 @@ pub async fn replay_recipe(
             info.chunk_count,
             unique_states,
             parts_count,
+            voxel_sha256,
             audit,
         )
     };
@@ -730,6 +808,7 @@ pub async fn replay_recipe(
         chunk_count,
         unique_states,
         parts_count,
+        voxel_sha256,
         audit: audit_opt,
         metrics_matched,
         metric_mismatches,

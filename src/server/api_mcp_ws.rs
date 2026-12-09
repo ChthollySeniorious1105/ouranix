@@ -929,12 +929,20 @@ pub(super) async fn api_set_config(
         if let Some(w) = req.last_world_id {
             uc.last_world_id = if w.trim().is_empty() { None } else { Some(w) };
         }
-        let _ = uc.save_atomic(&st.config_path);
-        uc.clone()
+        let save_err = uc.save_atomic(&st.config_path).err();
+        if let Some(ref err) = save_err {
+            eprintln!(
+                "[Ouranix] Failed to persist user config {:?}: {}",
+                st.config_path, err
+            );
+        }
+        (uc.clone(), save_err)
     };
+    let (uc_snap, persist_err) = uc_snap;
     Json(json!({
-        "ok": true,
-        "persisted": true,
+        "ok": persist_err.is_none(),
+        "persisted": persist_err.is_none(),
+        "persist_error": persist_err,
         "prompt_perturbation": pp_snap.to_json(),
         "default_mc_version": uc_snap.default_mc_version,
         "time_of_day": uc_snap.time_of_day,

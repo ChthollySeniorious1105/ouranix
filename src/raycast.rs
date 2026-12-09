@@ -728,12 +728,24 @@ pub fn render_camera_png(world: &World, view: &CameraView<'_>) -> Vec<u8> {
 }
 
 /// Extended camera renderer returning PNG bytes AND explicit renderer tag (`"gpu_wgpu"` | `"cpu_fallback"`).
-pub fn render_camera_png_with_meta(
+/// Encode an RGBA8 image buffer as PNG without panicking on encoder errors.
+pub fn encode_rgba_image_png(
+    img: &ImageBuffer<Rgba<u8>, Vec<u8>>,
+    context: &str,
+) -> Result<Vec<u8>, String> {
+    let mut out = Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|e| format!("{context}: PNG encode failed: {e}"))?;
+    Ok(out.into_inner())
+}
+
+/// Fallible camera renderer returning PNG bytes + active backend telemetry (zero-panic).
+pub fn try_render_camera_png_with_meta(
     world: &World,
     view: &CameraView<'_>,
     settings: &crate::gpu::RenderSettings,
     on_progress: Option<&mut dyn FnMut(f32)>,
-) -> RenderOutput {
+) -> Result<RenderOutput, String> {
     let w = view.width.clamp(160, 3840);
     let h = view.height.clamp(120, 2160);
     let max_dist = view.max_dist.clamp(64.0, 16000.0);
@@ -744,20 +756,41 @@ pub fn render_camera_png_with_meta(
         ..*view
     };
     let rgba_out = render_camera_rgba_with_meta(world, &eff_view, settings, on_progress);
+    let expected_bytes = (w as usize).saturating_mul(h as usize).saturating_mul(4);
+    let got_bytes = rgba_out.bytes.len();
     let img: ImageBuffer<Rgba<u8>, Vec<u8>> =
-        ImageBuffer::from_raw(w, h, rgba_out.bytes).expect("RGBA buffer size mismatch");
-    let mut out = Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png)
-        .expect("PNG encode failed");
-    let png = out.into_inner();
+        ImageBuffer::from_raw(w, h, rgba_out.bytes).ok_or_else(|| {
+            format!(
+                "Camera RGBA buffer size mismatch for {w}x{h}: expected {expected_bytes} bytes, got {got_bytes}"
+            )
+        })?;
+    let png = encode_rgba_image_png(&img, "render_camera_png_with_meta")?;
     let bytes = if world.display_entities.is_empty() {
         png
     } else {
         composite_display_entities_overlay(png, world, &eff_view)
     };
-    RenderOutput {
+    Ok(RenderOutput {
         bytes,
         renderer: rgba_out.renderer,
+    })
+}
+
+pub fn render_camera_png_with_meta(
+    world: &World,
+    view: &CameraView<'_>,
+    settings: &crate::gpu::RenderSettings,
+    on_progress: Option<&mut dyn FnMut(f32)>,
+) -> RenderOutput {
+    match try_render_camera_png_with_meta(world, view, settings, on_progress) {
+        Ok(out) => out,
+        Err(err) => {
+            eprintln!("[Ouranix] {err}");
+            RenderOutput {
+                bytes: Vec::new(),
+                renderer: "error",
+            }
+        }
     }
 }
 
@@ -1533,7 +1566,7 @@ pub fn render_camera_rgba_cpu_only(
 /// Q2 (Top-Right)    = Back 3/4 (day)
 /// Q3 (Bottom-Left)  = Side Warm-Glow 3/4 (sunset or custom time_of_day)
 /// Q4 (Bottom-Right) = Interior Cutaway Top-Down (clip_y)
-pub fn render_turnaround_png(
+pub fn try_render_turnaround_png(
     world: &World,
     bounds: [i32; 6],
     fov_deg: f32,
@@ -1541,7 +1574,7 @@ pub fn render_turnaround_png(
     height: u32,
     time_of_day: &str,
     clip_y_opt: Option<i32>,
-) -> (Vec<u8>, serde_json::Value) {
+) -> Result<(Vec<u8>, serde_json::Value), String> {
     let [x0, y0, z0, x1, y1, z1] = [
         bounds[0].min(bounds[3]),
         bounds[1].min(bounds[4]),
@@ -1635,10 +1668,7 @@ pub fn render_turnaround_png(
         canvas.put_pixel(x, ph.min(full_h - 1), border);
     }
 
-    let mut out = Cursor::new(Vec::new());
-    canvas
-        .write_to(&mut out, image::ImageFormat::Png)
-        .expect("Turnaround PNG encode failed");
+    let png = encode_rgba_image_png(&canvas, "render_turnaround_png")?;
     let meta = serde_json::json!({
         "preset": "turnaround",
         "bounds": [x0, y0, z0, x1, y1, z1],
@@ -1651,7 +1681,36 @@ pub fn render_turnaround_png(
             "bottom_right": format!("Interior Cutaway Top-Down (Y <= {})", cut_y)
         }
     });
-    (out.into_inner(), meta)
+    Ok((png, meta))
+}
+
+pub fn render_turnaround_png(
+    world: &World,
+    bounds: [i32; 6],
+    fov_deg: f32,
+    width: u32,
+    height: u32,
+    time_of_day: &str,
+    clip_y_opt: Option<i32>,
+) -> (Vec<u8>, serde_json::Value) {
+    match try_render_turnaround_png(
+        world,
+        bounds,
+        fov_deg,
+        width,
+        height,
+        time_of_day,
+        clip_y_opt,
+    ) {
+        Ok(res) => res,
+        Err(err) => {
+            eprintln!("[Ouranix] {err}");
+            (
+                Vec::new(),
+                serde_json::json!({ "preset": "turnaround", "error": err }),
+            )
+        }
+    }
 }
 
 /// One-shot 2x2 Multi-Scale Large-Building Verification Board (`preset="multiscale"`, v1.0.9!):
@@ -1660,7 +1719,7 @@ pub fn render_turnaround_png(
 ///   TR = [2] FIFTH FACADE TOP (steep aerial roof valleys, courtyards & urban fabric)
 ///   BL = [3] MESO ELEVATION   (mid-distance Base-Shaft-Crown rhythm & 4..8 block relief)
 ///   BR = [4] MICRO EYE 1.62M  (street-level human scale anchor & slope grounding close-up)
-pub fn render_multiscale_png(
+pub fn try_render_multiscale_png(
     world: &World,
     bounds: [i32; 6],
     fov_deg: f32,
@@ -1668,7 +1727,7 @@ pub fn render_multiscale_png(
     height: u32,
     time_of_day: &str,
     quality: &str,
-) -> (Vec<u8>, serde_json::Value) {
+) -> Result<(Vec<u8>, serde_json::Value), String> {
     let [x0, y0, z0, x1, y1, z1] = [
         bounds[0].min(bounds[3]),
         bounds[1].min(bounds[4]),
@@ -1809,10 +1868,7 @@ pub fn render_multiscale_png(
         canvas.put_pixel(x, ph.min(full_h - 1), border);
     }
 
-    let mut out = Cursor::new(Vec::new());
-    canvas
-        .write_to(&mut out, image::ImageFormat::Png)
-        .expect("Multiscale PNG encode failed");
+    let png = encode_rgba_image_png(&canvas, "render_multiscale_png")?;
     let meta = serde_json::json!({
         "preset": "multiscale",
         "quality": quality,
@@ -1825,13 +1881,34 @@ pub fn render_multiscale_png(
             "bottom_right": { "label": "Micro Eye 1.62m", "cam": c_micro, "look_at": l_micro }
         }
     });
-    (out.into_inner(), meta)
+    Ok((png, meta))
+}
+
+pub fn render_multiscale_png(
+    world: &World,
+    bounds: [i32; 6],
+    fov_deg: f32,
+    width: u32,
+    height: u32,
+    time_of_day: &str,
+    quality: &str,
+) -> (Vec<u8>, serde_json::Value) {
+    match try_render_multiscale_png(world, bounds, fov_deg, width, height, time_of_day, quality) {
+        Ok(res) => res,
+        Err(err) => {
+            eprintln!("[Ouranix] {err}");
+            (
+                Vec::new(),
+                serde_json::json!({ "preset": "multiscale", "error": err }),
+            )
+        }
+    }
 }
 
 /// One-shot 2x2 High-Detail Close-Up Inspection Sheet (tight FOV 38 deg) targeting 4 micro-architecture zones:
 ///   TL = Front Entrance & Base | TR = Roofline, Eaves & Gable
 ///   BL = Corner Relief & Side Trim | BR = Back Facade & Yard Transition
-pub fn render_closeups_png(
+pub fn try_render_closeups_png(
     world: &World,
     bounds: [i32; 6],
     width: u32,
@@ -1839,7 +1916,7 @@ pub fn render_closeups_png(
     time_of_day: &str,
     overlay_axes: bool,
     overlay_grid: bool,
-) -> (Vec<u8>, serde_json::Value) {
+) -> Result<(Vec<u8>, serde_json::Value), String> {
     let pw = (width / 2).clamp(240, 960);
     let ph = (height / 2).clamp(160, 540);
     let [x0, y0, z0, x1, y1, z1] = [
@@ -1962,10 +2039,7 @@ pub fn render_closeups_png(
         canvas.put_pixel(x, ph.min(full_h - 1), border);
     }
 
-    let mut out = Cursor::new(Vec::new());
-    canvas
-        .write_to(&mut out, image::ImageFormat::Png)
-        .expect("Closeups PNG encode failed");
+    let png = encode_rgba_image_png(&canvas, "render_closeups_png")?;
     let meta = serde_json::json!({
         "preset": "closeups",
         "bounds": [x0, y0, z0, x1, y1, z1],
@@ -1977,7 +2051,36 @@ pub fn render_closeups_png(
             "bottom_right": shots[3].3
         }
     });
-    (out.into_inner(), meta)
+    Ok((png, meta))
+}
+
+pub fn render_closeups_png(
+    world: &World,
+    bounds: [i32; 6],
+    width: u32,
+    height: u32,
+    time_of_day: &str,
+    overlay_axes: bool,
+    overlay_grid: bool,
+) -> (Vec<u8>, serde_json::Value) {
+    match try_render_closeups_png(
+        world,
+        bounds,
+        width,
+        height,
+        time_of_day,
+        overlay_axes,
+        overlay_grid,
+    ) {
+        Ok(res) => res,
+        Err(err) => {
+            eprintln!("[Ouranix] {err}");
+            (
+                Vec::new(),
+                serde_json::json!({ "preset": "closeups", "error": err }),
+            )
+        }
+    }
 }
 
 /// Compute exact `(cam, look_at, fov_or_neg_ortho_half_h, max_dist)` for a named architectural view
@@ -2116,11 +2219,11 @@ pub struct OrthoElevationOpts<'a> {
 /// One-shot 2x2 True Orthographic Architectural Elevations Sheet (ZERO perspective distortion!):
 ///   TL = Front Ortho | TR = Right Ortho
 ///   BL = Back Ortho  | BR = Left Ortho (or Top Plan when `include_top=true`)
-pub fn render_ortho_elevations_png(
+pub fn try_render_ortho_elevations_png(
     world: &World,
     bounds: [i32; 6],
     opts: &OrthoElevationOpts<'_>,
-) -> (Vec<u8>, serde_json::Value) {
+) -> Result<(Vec<u8>, serde_json::Value), String> {
     let OrthoElevationOpts {
         front_axis,
         width,
@@ -2194,10 +2297,7 @@ pub fn render_ortho_elevations_png(
         canvas.put_pixel(x, ph.min(full_h - 1), border);
     }
 
-    let mut out = Cursor::new(Vec::new());
-    canvas
-        .write_to(&mut out, image::ImageFormat::Png)
-        .expect("Ortho elevations PNG encode failed");
+    let png = encode_rgba_image_png(&canvas, "render_ortho_elevations_png")?;
     let meta = serde_json::json!({
         "preset": "ortho_elevations",
         "projection": "ortho",
@@ -2212,7 +2312,24 @@ pub fn render_ortho_elevations_png(
             "bottom_right": "Left Elevation (True Ortho)"
         }
     });
-    (out.into_inner(), meta)
+    Ok((png, meta))
+}
+
+pub fn render_ortho_elevations_png(
+    world: &World,
+    bounds: [i32; 6],
+    opts: &OrthoElevationOpts<'_>,
+) -> (Vec<u8>, serde_json::Value) {
+    match try_render_ortho_elevations_png(world, bounds, opts) {
+        Ok(res) => res,
+        Err(err) => {
+            eprintln!("[Ouranix] {err}");
+            (
+                Vec::new(),
+                serde_json::json!({ "preset": "ortho_elevations", "error": err }),
+            )
+        }
+    }
 }
 
 #[inline]
@@ -2772,10 +2889,13 @@ fn composite_display_entities_overlay(
         }
     }
 
-    let mut out = Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png)
-        .expect("PNG overlay encode failed");
-    out.into_inner()
+    match encode_rgba_image_png(&img, "composite_display_entities_overlay") {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            eprintln!("[Ouranix] {err}; returning base PNG without display overlay");
+            png_bytes
+        }
+    }
 }
 
 /// Fast 2-level empty-skipping Rayon DDA primary-hit Z-buffer sampler (works identically for Perspective & True Ortho!).
@@ -4303,5 +4423,232 @@ mod preview_tests {
         let view = CameraView::new(cam, look, fov, [120, 80], max_d, "golden_hour", None);
         let rgba = render_camera_rgba_cpu_only(&w, &view, &crate::gpu::RenderSettings::cinematic());
         assert_eq!(rgba.len(), 120 * 80 * 4);
+    }
+
+    #[test]
+    fn test_try_render_all_sheet_modes_return_valid_png_without_panicking() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        let floor = w.palette.get_or_insert("stone_bricks");
+        let wall = w.palette.get_or_insert("white_concrete");
+        let roof = w
+            .palette
+            .get_or_insert("deepslate_tile_stairs[facing=north,half=bottom]");
+        for x in -4..=4 {
+            for z in -4..=4 {
+                w.set_id(x, 64, z, floor);
+                if x.abs() == 4 || z.abs() == 4 {
+                    for y in 65..=68 {
+                        w.set_id(x, y, z, wall);
+                    }
+                }
+                w.set_id(x, 69, z, roof);
+            }
+        }
+        let bounds = [-4, 64, -4, 4, 69, 4];
+
+        let (turn_png, turn_meta) =
+            try_render_turnaround_png(&w, bounds, 45.0, 320, 240, "day", None)
+                .expect("turnaround must succeed");
+        assert!(turn_png.starts_with(b"\x89PNG"));
+        assert!(image::load_from_memory(&turn_png).is_ok());
+        assert!(turn_meta.is_object());
+
+        let (ms_png, ms_meta) =
+            try_render_multiscale_png(&w, bounds, 45.0, 320, 240, "day", "vanilla")
+                .expect("multiscale must succeed");
+        assert!(ms_png.starts_with(b"\x89PNG"));
+        assert!(image::load_from_memory(&ms_png).is_ok());
+        assert!(ms_meta.is_object());
+
+        let (cu_png, cu_meta) = try_render_closeups_png(&w, bounds, 320, 240, "day", true, true)
+            .expect("closeups must succeed");
+        assert!(cu_png.starts_with(b"\x89PNG"));
+        assert!(image::load_from_memory(&cu_png).is_ok());
+        assert!(cu_meta.is_object());
+
+        let ortho_opts = OrthoElevationOpts {
+            front_axis: "+z",
+            width: 320,
+            height: 240,
+            time_of_day: "day",
+            overlay_grid: true,
+            overlay_axes: true,
+        };
+        let (ortho_png, ortho_meta) = try_render_ortho_elevations_png(&w, bounds, &ortho_opts)
+            .expect("ortho elevations must succeed");
+        assert!(ortho_png.starts_with(b"\x89PNG"));
+        assert!(image::load_from_memory(&ortho_png).is_ok());
+        assert!(ortho_meta.is_object());
+    }
+
+    #[test]
+    fn test_try_render_empty_world_and_degenerate_bounds_clamps_safely() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let empty = World::new_with_auto_mc_jar(&assets, false);
+
+        // Extreme tiny viewport [1, 1] and tiny max_dist must clamp gracefully to >=160x120 without panicking
+        let view = CameraView::new(
+            [8.0, 70.0, 8.0],
+            [0.0, 64.0, 0.0],
+            50.0,
+            [1, 1],
+            1.0,
+            "night",
+            None,
+        );
+        let out = try_render_camera_png_with_meta(
+            &empty,
+            &view,
+            &crate::gpu::RenderSettings::vanilla(),
+            None,
+        )
+        .expect("empty world render must succeed");
+        let decoded = image::load_from_memory(&out.bytes).expect("valid empty-world PNG");
+        assert_eq!(decoded.width(), 160);
+        assert_eq!(decoded.height(), 120);
+
+        // Inverted bounds and zero-span point bounds must normalize cleanly without divide-by-zero or panic
+        let (inv_png, _) = try_render_turnaround_png(
+            &empty,
+            [10, 72, 10, -5, 64, -5],
+            45.0,
+            200,
+            160,
+            "day",
+            None,
+        )
+        .expect("inverted bounds turnaround must succeed");
+        assert!(inv_png.starts_with(b"\x89PNG"));
+
+        let ortho_opts = OrthoElevationOpts {
+            front_axis: "-x",
+            width: 200,
+            height: 160,
+            time_of_day: "sunset",
+            overlay_grid: false,
+            overlay_axes: false,
+        };
+        let (pt_png, _) =
+            try_render_ortho_elevations_png(&empty, [0, 64, 0, 0, 64, 0], &ortho_opts)
+                .expect("zero-span ortho elevations must succeed");
+        assert!(pt_png.starts_with(b"\x89PNG"));
+    }
+
+    #[test]
+    fn test_encode_rgba_image_png_and_depth_grid_hit_accuracy() {
+        let img = ImageBuffer::from_pixel(4, 3, Rgba([12, 34, 56, 255]));
+        let png = encode_rgba_image_png(&img, "unit_test").expect("PNG encode must succeed");
+        let decoded = image::load_from_memory(&png)
+            .expect("PNG must decode")
+            .to_rgba8();
+        assert_eq!(decoded.dimensions(), (4, 3));
+        assert_eq!(decoded.get_pixel(2, 1).0, [12, 34, 56, 255]);
+
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        let gold_id = w.palette.get_or_insert("minecraft:gold_block");
+        w.set_id(0, 64, 0, gold_id);
+
+        let view = CameraView::new(
+            [0.5, 64.5, 5.5],
+            [0.5, 64.5, 0.5],
+            50.0,
+            [17, 17],
+            32.0,
+            "day",
+            None,
+        );
+        let grid = sample_camera_depth_grid(&w, &view);
+        assert_eq!(grid.len(), 17 * 17);
+        assert_eq!(grid[0], None, "Top-left sky corner ray must miss");
+        let center_hit = grid[8 * 17 + 8].expect("Center ray must hit the target block");
+        assert_eq!(center_hit.0, [0, 64, 0]);
+        assert_eq!(center_hit.1, gold_id);
+    }
+
+    #[test]
+    fn test_try_render_camera_with_display_entity_overlay() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        let stone = w.palette.get_or_insert("stone_bricks");
+        for x in -3..=3 {
+            for y in 63..=68 {
+                w.set_id(x, y, -2, stone);
+            }
+        }
+        let view = CameraView::new(
+            [0.5, 65.5, 5.5],
+            [0.5, 65.5, 0.0],
+            50.0,
+            [160, 120],
+            48.0,
+            "day",
+            None,
+        );
+        let base = try_render_camera_png_with_meta(
+            &w,
+            &view,
+            &crate::gpu::RenderSettings::vanilla(),
+            None,
+        )
+        .expect("base render must succeed");
+
+        w.push_display_entity(crate::world::DisplayEntity {
+            id: "de-box".into(),
+            kind: "block_display".into(),
+            pos: [0.5, 65.5, 1.0],
+            scale: [1.0, 1.0, 1.0],
+            yaw: 20.0,
+            pitch: 0.0,
+            roll: 0.0,
+            translation: [-0.5, -0.5, -0.5],
+            block_spec: "minecraft:gold_block".into(),
+            item_id: String::new(),
+            text: String::new(),
+            text_color: "white".into(),
+            bold: false,
+            background: 0x40000000,
+            billboard: "fixed".into(),
+            bright: true,
+            view_range: 2.0,
+            glow_color: None,
+            tag: "test".into(),
+        });
+        w.push_display_entity(crate::world::DisplayEntity {
+            id: "de-txt".into(),
+            kind: "text_display".into(),
+            pos: [0.5, 67.0, 1.0],
+            scale: [1.0, 1.0, 1.0],
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            translation: [0.0, 0.0, 0.0],
+            block_spec: String::new(),
+            item_id: String::new(),
+            text: "TEST".into(),
+            text_color: "yellow".into(),
+            bold: true,
+            background: 0x40000000,
+            billboard: "center".into(),
+            bright: true,
+            view_range: 2.0,
+            glow_color: None,
+            tag: "test".into(),
+        });
+
+        let with_de = try_render_camera_png_with_meta(
+            &w,
+            &view,
+            &crate::gpu::RenderSettings::vanilla(),
+            None,
+        )
+        .expect("display entity overlay render must succeed");
+        assert!(with_de.bytes.starts_with(b"\x89PNG"));
+        assert!(image::load_from_memory(&with_de.bytes).is_ok());
+        assert_ne!(
+            base.bytes, with_de.bytes,
+            "Visible display entities must alter the rendered frame"
+        );
     }
 }

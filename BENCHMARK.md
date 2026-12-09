@@ -2,10 +2,11 @@
 
 > **合同下限 ≠ 审美质量。** 独立校验器 [`bench/verify.py`](bench/verify.py) 的 **L0 硬物理门禁**、**L1 冻结验收谓词** 以及引擎自带的 `audit_craft` 结构缺陷预算只证明“物理合法、无阻断缺陷、委托要素齐全”（必要条件），**绝不回答“这个建筑好不好看”**。生产环境默认**关闭**一切启发式打分与 `S/A/B/C/D` 字母评级，审美判断始终交给实时渲染图与人类选择。
 >
-> **其余三条边界声明**：
+> **其余四条边界声明**：
 > 1. **编译器回归 ≠ 智能体评测**：本报告严格拆分为 **Track 1（智能体与人机决策评测 · 20 题 × N Agent + `decision_choices.jsonl`）** 与 **Track 2（确定性引擎编译器回归 · 非 Agent 评测）**，绝不拿脚本跑出的图元覆盖度冒充 LLM 设计判断力。
-> 2. **不强迫相信作者自写题库**：仓库内置 20 题冻结题库 [`examples/tasks/suite_v1/`](examples/tasks/suite_v1/)，同时支持任何第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
-> 3. **零伪造数据**：所有尚未完成多 Agent 实跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
+> 2. **当前全部为作者实跑基线，尚无外部第三方独立复跑**：本文记录的 20 题 `suite_v1`、`bench/verify.py` 校验及 1M/10M 性能基线均由作者本人执行（`rubric_blind_author_run` / 作者工作站实测），尚未收集独立第三方复跑与真实人类 L3 盲选样本。仓库完整公开题库、产物、原始 JSON 与一键复现命令，同时支持任意第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
+> 3. **净室独立校验 ≠ 自动化真实游戏客户端 E2E**：[`bench/verify.py`](bench/verify.py) 证明的是“独立于 Ouranix 引擎的第三方 NBT/位压缩解码器能够解析产物并通过物理/空间门禁”，**并非**自动化启动 Mojang 官方 Minecraft Java 客户端 + Litematica 模组的端到端加载测试（官方客户端/服务端 JAR 受 Mojang EULA 约束，不纳入开源净室 CI；详见第 3 节本机手动加载步骤）。
+> 4. **零伪造数据**：所有尚未完成外部独立复跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
 
 ---
 
@@ -171,13 +172,14 @@ python bench/verify.py examples/canal_station_complex.litematic  --task examples
 | **L2 规模（非空气方块 / 状态数 / 立面结构细节占比）** | `5,939` / `4` / `0.00%` | `14,793` / `36` / `15.50%` | `32,969` / `133` / `17.34%` |
 | **产物直接下载** | [`.litematic`](examples/canal_station_baseline.litematic) · [`.ouranix`](examples/canal_station_baseline.ouranix) | [`.litematic`](examples/canal_station_weak.litematic) · [`.ouranix`](examples/canal_station_weak.ouranix) | [`.litematic`](examples/canal_station_complex.litematic) · [`.ouranix`](examples/canal_station_complex.ouranix) |
 
-### 2.3 确定性配方回放验证（`.recipe.json`）
+### 2.3 确定性配方回放与多线程并行确定性验证（`.recipe.json` · `RAYON_NUM_THREADS=1` vs `16`）
 
-对 [`examples/jiangnan_pavilion.recipe.json`](examples/jiangnan_pavilion.recipe.json) 连续执行两次离线回放并导出 `.litematic`，由 `bench/verify.py` 独立核验：
+对 [`examples/jiangnan_pavilion.recipe.json`](examples/jiangnan_pavilion.recipe.json) 离线回放并导出 `.litematic` / `.schem`，同时纳入自动化集成测试 [`tests/determinism_parallel.rs`](tests/determinism_parallel.rs)（强制以 `RAYON_NUM_THREADS=1` 与 `RAYON_NUM_THREADS=16` 各启动独立进程回放同一配方，校验 `voxel_sha256` 与导出再导入后的体素 SHA-256 完全逐位一致）：
 
 | 检查项 | 实测结果 |
 | --- | --- |
-| 复现命令 | `ouranix replay examples/jiangnan_pavilion.recipe.json --audit --export litematic --json` |
+| 单机复现命令 | `ouranix replay examples/jiangnan_pavilion.recipe.json --audit --export litematic --json` |
+| 多线程确定性集成测试 | `OURANIX_NO_AUTO_MC_JAR=1 cargo test --locked --test determinism_parallel`（`RAYON_NUM_THREADS=1` vs `16` 同配方 `voxel_sha256` 与 `.litematic`/`.schem` 导出重读 SHA-256 100% 相同） |
 | 两次回放体素完全一致（`deterministic`） | ✔ `true`（`18,131` 非空气方块 / `93` 独立方块状态） |
 | 独立 L0 物理门禁（`bench/verify.py`） | ✔ `PASS` |
 | 回放耗时（第 1 次 / 第 2 次） | `703.4 ms` / `723.8 ms` |
@@ -262,9 +264,11 @@ python bench/verify.py examples/canal_station_complex.litematic \
     --compare-engine /tmp/eng_audit.json --strict
 ```
 
-**可选：本机原版 / Paper 服务端加载验证（需用户自行持有官方 `server.jar`，不纳入净室 CI）：**
+**手动客户端 / 服务端端到端加载说明（CI 不含真实游戏客户端 E2E）：**
 
-将 `ouranix export examples/canal_station_complex.ouranix --format world` 导出的世界目录解压为 `world/`，在包含 `eula.txt`（`eula=true`）与自备 `server.jar` 的临时目录运行 `java -Xmx2G -jar server.jar --nogui`，确认 60 秒内输出 `Done (...)! For help, type "help"` 且日志无 `Chunk loading error` / `Malformed NBT` 后输入 `stop` 退出即可完成端到端服务端兼容性实测。
+受 Mojang EULA 与净室开源 CI 限制，本仓库**没有**在 GitHub Actions 中拉起真实 Minecraft Java 客户端 + Litematica 模组做自动加载测试——`bench/verify.py` 仅独立证明导出文件符合格式规范并通过物理/空间校验。如需亲自验证游戏本体读取：
+- **原版 / Paper 服务端加载 `.mca`**：将 `ouranix export examples/canal_station_complex.ouranix --format world` 导出的世界目录解压为 `world/`，在包含 `eula.txt`（`eula=true`）与自备 `server.jar` 的临时目录运行 `java -Xmx2G -jar server.jar --nogui`，确认 60 秒内输出 `Done (...)! For help, type "help"` 且日志无 `Chunk loading error` / `Malformed NBT` 后输入 `stop` 退出。
+- **Minecraft 客户端 + Litematica 加载 `.litematic`**：将导出的 `.litematic` 放入 `.minecraft/schematics/`，在对应目标 MC 版本（如 `1.21.11` / `1.20.1`）客户端中打开 Litematica `Load Schematics` 确认渲染与材料表无报错。
 
 ---
 

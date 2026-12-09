@@ -3320,4 +3320,155 @@ mod tests {
 
         let _ = fs::remove_dir_all(&tmp);
     }
+
+    #[test]
+    fn test_sanitize_asset_id_and_tree_path_adversarial_inputs() {
+        // Traversal paths & separators must never escape or contain path separators or ".."
+        for raw in [
+            "../../etc/passwd",
+            "..\\..\\Windows\\System32\\cmd",
+            "foo/bar/baz.litematic",
+            "  Hello World!!  ",
+            "",
+            "   ",
+            "a\0b",
+        ] {
+            let id = sanitize_asset_id(raw);
+            assert!(
+                !id.is_empty(),
+                "Sanitized ID must never be empty for {raw:?}"
+            );
+            assert!(!id.contains('/'), "ID must not contain '/': {id}");
+            assert!(!id.contains('\\'), "ID must not contain '\\': {id}");
+            assert!(!id.contains(".."), "ID must not contain '..': {id}");
+            assert!(!id.contains('\0'), "ID must not contain NUL: {id}");
+            assert!(id.len() <= 65, "ID must be length-bounded: {id}");
+        }
+
+        // Windows reserved device names must be safely prefixed
+        for res in ["CON", "PRN", "AUX", "NUL", "com1", "lpt9"] {
+            let id = sanitize_asset_id(res);
+            assert!(
+                !crate::io_guard::is_windows_reserved_name(&id),
+                "Reserved name {res} remained reserved after sanitize: {id}"
+            );
+        }
+
+        // Extremely long name clamps to <= 64 chars
+        let long_id = sanitize_asset_id(&"x".repeat(200));
+        assert_eq!(long_id.len(), 64);
+
+        // Tree path normalization strips traversal / caps depth to 5 segments
+        let tp = normalize_tree_path("a/b/c/d/e/f/g", "fallback");
+        assert_eq!(tp.split('/').count(), 5);
+        assert_eq!(normalize_tree_path("///   ", "Prop Kit"), "prop_kit");
+    }
+
+    #[test]
+    fn test_apply_palette_remap_families_and_copper_oxidation() {
+        let mut remap = HashMap::new();
+        remap.insert("wood:oak".into(), "dark_oak".into());
+        remap.insert("color:white".into(), "cyan".into());
+        remap.insert("stone:stone_brick".into(), "deepslate_brick".into());
+        remap.insert("copper:copper".into(), "oxidized".into());
+        remap.insert("cobblestone".into(), "mossy_cobblestone".into());
+
+        // Wood family preserves stripped prefix & blockstate properties
+        assert_eq!(
+            apply_palette_remap("minecraft:stripped_oak_log[axis=y]", &remap),
+            "minecraft:stripped_dark_oak_log[axis=y]"
+        );
+        assert_eq!(
+            apply_palette_remap("minecraft:oak_stairs[facing=north,half=bottom]", &remap),
+            "minecraft:dark_oak_stairs[facing=north,half=bottom]"
+        );
+        // Color & stone & exact block swaps
+        assert_eq!(
+            apply_palette_remap("minecraft:white_concrete", &remap),
+            "minecraft:cyan_concrete"
+        );
+        assert_eq!(
+            apply_palette_remap("minecraft:stone_brick_wall[north=low]", &remap),
+            "minecraft:deepslate_brick_wall[north=low]"
+        );
+        assert_eq!(
+            apply_palette_remap("minecraft:cobblestone", &remap),
+            "minecraft:mossy_cobblestone"
+        );
+        // Copper oxidation family transforms copper blocks & waxed copper but NEVER ores/raw blocks
+        assert_eq!(
+            apply_palette_remap("minecraft:copper_block", &remap),
+            "minecraft:oxidized_copper"
+        );
+        assert_eq!(
+            apply_palette_remap("minecraft:waxed_cut_copper_stairs[facing=east]", &remap),
+            "minecraft:waxed_oxidized_cut_copper_stairs[facing=east]"
+        );
+        assert_eq!(
+            apply_palette_remap("minecraft:copper_ore", &remap),
+            "minecraft:copper_ore"
+        );
+        assert_eq!(
+            apply_palette_remap("minecraft:raw_copper_block", &remap),
+            "minecraft:raw_copper_block"
+        );
+    }
+
+    #[test]
+    fn test_library_rescan_corrupt_files_and_delete_lifecycle() {
+        let assets_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!(
+            "ouranix_lib_rescan_{}_{}",
+            std::process::id(),
+            now_unix()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        let lib_dir = tmp.join("library");
+        fs::create_dir_all(&lib_dir).unwrap();
+
+        let mut lib = AssetLibrary::init(lib_dir.clone(), assets_dir.clone(), None);
+        let mut w = World::new_with_auto_mc_jar(&assets_dir, false);
+        let sb = w.palette.get_or_insert("stone_bricks");
+        w.set_id(0, 64, 0, sb);
+        w.set_id(1, 64, 0, sb);
+        let saved = lib
+            .save_from_world(
+                &w,
+                [0, 64, 0, 1, 64, 0],
+                SaveAssetParams {
+                    id: Some("valid_pillar".into()),
+                    name: "Valid Pillar".into(),
+                    category: "structural".into(),
+                    trim_air: true,
+                    ..Default::default()
+                },
+                None,
+            )
+            .unwrap();
+        assert_eq!(saved.id, "valid_pillar");
+
+        // Inject corrupt meta JSON, orphan meta without .litematic, and corrupt bare .litematic
+        fs::write(lib_dir.join("corrupt.meta.json"), b"{not json").unwrap();
+        let orphan_meta = serde_json::to_string(&saved)
+            .unwrap()
+            .replace("valid_pillar", "orphan_asset");
+        fs::write(lib_dir.join("orphan_asset.meta.json"), orphan_meta).unwrap();
+        fs::write(lib_dir.join("broken_drop.litematic"), b"garbage bytes").unwrap();
+
+        // Fresh init/rescan MUST survive all corrupt entries and index only the valid asset
+        let mut lib2 = AssetLibrary::init(lib_dir.clone(), assets_dir, None);
+        assert_eq!(lib2.index.len(), 1);
+        assert!(lib2.get("valid_pillar").is_some());
+        assert!(lib2.get("orphan_asset").is_none());
+
+        // Delete removes all 3 backing files and returns false on repeat / nonexistent
+        assert!(lib2.delete("valid_pillar").unwrap());
+        assert!(!lib2.delete("valid_pillar").unwrap());
+        assert!(!lib2.delete("does_not_exist").unwrap());
+        assert!(!lib2.litematic_path("valid_pillar").exists());
+        assert!(!lib2.meta_path("valid_pillar").exists());
+        assert!(!lib2.thumb_path("valid_pillar").exists());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

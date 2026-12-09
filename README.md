@@ -8,8 +8,16 @@
 
 Deterministic voxel compilation · physical structural audits & closed-loop auto-repair · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` / `full` / `weak`) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast/minimap/terrain/erosion) · `GNU AGPL-3.0-or-later`
 
-> **Target Audience**: Designed for AI-agent developers, server admins, map makers, and technical creators comfortable with MCP / CLI workflows. The bundled 3D Studio & local parameterized templates are for live inspection, manual touch-ups, and rapid prototyping — **not** a casual one-click consumer app for everyday Minecraft players.  
-> **Looking for a lighter, more player-friendly experience?** Check out these community projects instead: [PixelBuilder (像素景构)](https://pixelbuilder.cn/) (hosted web AI creation platform) · [menghuigit (梦绘)](https://github.com/chaijiaxiugou/menghuigit) (local NL-to-`.litematic` generator) · [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) (standalone NeoForge `1.21.1` in-game mod) · [Archivox](https://github.com/ariamather/Archivox) (3D building workbench & agent workflow) · [BuilderMCP](https://github.com/IAFEnvoy/BuilderMCP) (lightweight modded-block MCP builder).
+### Quick Routing: Pick the Right Tool for Your Workflow
+
+| What you need | Recommended | Why |
+| --- | --- | --- |
+| Zero local setup — open a browser and generate builds immediately | [PixelBuilder (像素景构)](https://pixelbuilder.cn/) | Hosted web AI creation platform with zero local install or MCP wiring |
+| Import terrain schematics and generate `.litematic` builds from natural language | [menghuigit (梦绘)](https://github.com/chaijiaxiugou/menghuigit) | Streamlined local NL-to-Litematica generator with guided construction previews |
+| Build directly inside Minecraft without leaving the game for MCP/CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | Standalone NeoForge `1.21.1` in-game mod for immediate in-world building |
+| A dedicated 3D building workbench paired with an agent workflow | [Archivox](https://github.com/ariamather/Archivox) | Focused 3D workbench ergonomics and agent-assisted building workflow |
+| A lightweight MCP bridge focused on quick modded-block placement | [BuilderMCP](https://github.com/IAFEnvoy/BuilderMCP) | Minimal MCP surface built specifically for fast modded-block building |
+| **A local engine with independent verification, atomic rollback, and safe save write-back** | **Stay right here (Ouranix)** | Deterministic Rust voxel compilation · physical audit & auto-repair · multi-branch review · atomic undo · lossless multi-version `.litematic` / `.schem` / in-place `.mca` world patching |
 
 | Jiangnan Courtyard Pavilion | Gothic Spire Cathedral |
 | --- | --- |

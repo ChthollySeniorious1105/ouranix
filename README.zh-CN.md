@@ -8,8 +8,16 @@
 
 原生 Rust 确定性体素编译 · 物理门禁审计与闭环自动修复 · 零依赖 `.litematic` / `.schem` 独立验收 · **51 个 MCP 工具**（`progressive` / `full` / `weak`）+ Pure-TCP `:7861` · 内嵌 Three.js WebGL2 3D 视口（可选 `wgpu` 加速离线光追/小地图/地形/侵蚀 4 条计算管线）· `GNU AGPL-3.0-or-later`
 
-> **适用人群说明**：面向 AI Agent 开发者、服务器主、地图作者与熟悉 MCP / CLI 工作流的技术型创作者；内置 3D Studio 与参数化模板用于实时验收、方案拍板、局部手修与快速原型测试，**不是面向普通玩家的“一句话一键出图”消费级软件**。  
-> **普通玩家想要更轻量、开箱即用的体验？** 推荐直接看看这些社区项目：[像素景构 (PixelBuilder)](https://pixelbuilder.cn/)（在线一站式 AI 建筑/创作平台）｜[梦绘 (menghuigit)](https://github.com/chaijiaxiugou/menghuigit)（本地自然语言生成 `.litematic` 投影）｜[SmartBuilder](https://github.com/xuebogod-lab/smartbuilder)（MC `1.21.1` NeoForge 游戏内独立模组）｜[Archivox](https://github.com/ariamather/Archivox)（3D 建筑工作台与 Agent 工作流）｜[BuilderMCP](https://github.com/IAFEnvoy/BuilderMCP)（轻量模组方块 MCP 建造工具）。
+### 选型速查：按你的需求对号入座
+
+| 你的需求 | 推荐 | 为什么 |
+| --- | --- | --- |
+| 不想装本地环境，打开浏览器就能一键生成建筑 | [像素景构 (PixelBuilder)](https://pixelbuilder.cn/) | 托管式在线 AI 建筑创作平台，零本地部署与配置门槛 |
+| 导入地形投影后用自然语言生成单体或建筑群 `.litematic` | [梦绘 (menghuigit)](https://github.com/chaijiaxiugou/menghuigit) | 聚焦自然语言到 Litematica 投影的本地向导式工作流，带施工打样 |
+| 直接在游戏内边玩边建，不想切出到外部 MCP / CLI | [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) | Minecraft `1.21.1` NeoForge 游戏内独立模组，沉浸式就地建造 |
+| 偏好 3D 建筑工作台与轻量 Agent 协作体验 | [Archivox](https://github.com/ariamather/Archivox) | 面向建筑工作台体验设计的 3D 交互与 Agent 工作流 |
+| 只需要一个轻量的模组方块 MCP 建造桥接 | [BuilderMCP](https://github.com/IAFEnvoy/BuilderMCP) | 精简小巧的 MCP 接入层，专注模组方块快速施工 |
+| **需要可独立验收、可原子回滚、能安全写回存档的本地建筑引擎** | **留在这（Ouranix）** | 确定性 Rust 体素编译 · 物理门禁与闭环自动修复 · 多分支拍板 · 原子 Undo · 多版本无损 `.litematic` / `.schem` 导出与原存档原地修补（`.mca`） |
 
 | 江南水榭园林 | 哥特尖顶大教堂 |
 | --- | --- |

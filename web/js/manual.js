@@ -152,16 +152,23 @@ function renderMcpConfig() {
 function copyGeneratedMcp() { copyText(document.getElementById('mcpCodeOut').innerText); }
 
 const SKILLS = [
-  { name: 'ouranix_architect_survival', type: 'core', badge: '轻量主控 · 生存写实', desc: '51 工具生存向精简指南：只守住工具契约、原版验色、0 阻断物理闭环与按需红线，鼓励动工前主动联网查证真实建筑资料，不限制任何建筑风格。' },
-  { name: 'ouranix_architect_color', type: 'core', badge: '轻量主控 · 色彩艺术', desc: '51 工具色彩流精简指南：聚焦 CIELAB 色阶求解、烘培 AO 涂装与展示实体微雕，全方块自由混色，鼓励主动联网找实景配色与造型参考。' },
-  { name: 'ouranix_architect_complex', type: 'core', badge: '轻量主控 · 建筑群城区', desc: '51 工具建筑群精简指南：聚焦一栋一 part_id 隔离、模组安全预检与 1.62m 街景近拍门控，鼓励先上网查证真实街巷与格局案例，不套僵化模板。' },
-  { name: 'ouranix_weak', type: 'weak', badge: '弱模型专控 · 纯 TCP', desc: '轻量/弱模型专控（DeepSeek / Qwen-Flash / GLM / Flash-Lite）：优先直连 Pure-TCP :7861（ouranix_tcp.py），支持先查真实建筑参考 + CIELAB palette_harmony + assert_craft_pass 强验收。' }
+  { name: 'ouranix_architect_survival', type: 'core', badge: '主控 · 生存写实', desc: '完整 51 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线、大建筑三阶流；展示实体/头颅/自绘材质包严格按需。' },
+  { name: 'ouranix_architect_color', type: 'core', badge: '主控 · 色彩艺术', desc: '完整 51 工具主控：以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色；头颅与自绘材质包同样严格按需。' },
+  { name: 'ouranix_architect_complex', type: 'core', badge: '主控 · 建筑群城区', desc: '完整 51 工具主控：面向多建筑群、城镇街区与宫殿院落，强化反摊大饼图底比、三级天际线层次（主建筑 / 次级建筑 / L3 配楼）与真实街道断面。' },
+  { name: 'ouranix_weak', type: 'core', badge: '主控 · 弱模型纯 TCP', desc: '轻量/弱模型专控（DeepSeek / Qwen-Flash / GLM / Flash-Lite）：优先直连 Pure-TCP :7861（ouranix_tcp.py），零硬编码建筑样本，自带 CIELAB palette_harmony、5 项启发式门禁、防地形埋屋与 assert_craft_pass 强验收。' },
+  { name: 'ouranix_style_chinese', type: 'style', badge: '专精 · 中式古建', desc: '覆盖唐辽/宋金/元/明清/江南/晋陕/徽派 7 大法式、按建筑跨度自适应薄檐、同材质 3D 凹凸瓦垄与规范柱网。' },
+  { name: 'ouranix_style_japanese', type: 'style', badge: '专精 · 日式和风', desc: '神社鸟居、入母屋/唐破风曲檐、枯山水庭院、障子格栅、町屋街道与石灯笼。' },
+  { name: 'ouranix_style_gothic_medieval', type: 'style', badge: '专精 · 哥特中世纪', desc: '尖拱肋架穹顶、飞扶壁、玫瑰花窗、半木筋墙城镇、要塞城堡与陡坡石砌街区。' },
+  { name: 'ouranix_style_steampunk_victorian', type: 'style', badge: '专精 · 蒸汽维多利亚', desc: '红砖铸铁拱廊、铜管齿轮工坊、法式孟莎顶、巴洛克山花雕窗与复古车站。' },
+  { name: 'ouranix_style_modern_brutalist', type: 'style', badge: '专精 · 现代粗野', desc: '悬挑体块、清水混凝土/大面玻璃幕墙、格栅遮阳、下沉广场与极简空间光影。' },
+  { name: 'ouranix_style_cyberpunk_scifi', type: 'style', badge: '专精 · 赛博科幻', desc: '垂直多层立体街区、工业管廊、霓虹发光招牌、太空舱桁架与冷暖赛博氛围。' },
+  { name: 'ouranix_style_desert_byzantine', type: 'style', badge: '专精 · 沙漠拜占庭', desc: '洋葱顶/帆拱大穹顶、马蹄拱、镂空雕花窗格、绿洲水渠与夯土民居。' },
+  { name: 'ouranix_style_fantasy_organic', type: 'style', badge: '专精 · 奇幻有机', desc: '参天古树树屋、浮空岛瀑布、水晶尖塔、盘龙有机曲线与魔法学院。' }
 ];
 function filterSkills(mode) {
   playClick(540);
-  ['All','Core','Weak'].forEach(k => {
-    const el = document.getElementById('sk' + k);
-    if (el) el.className = 'ore-btn ore-btn-sm ' + (k.toLowerCase() === mode ? 'ore-btn-active-tab' : 'ore-btn-dark');
+  ['All','Core','Style'].forEach(k => {
+    document.getElementById('sk' + k).className = 'ore-btn ore-btn-sm ' + (k.toLowerCase() === mode ? 'ore-btn-active-tab' : 'ore-btn-dark');
   });
   const list = mode === 'all' ? SKILLS : SKILLS.filter(s => s.type === mode);
   document.getElementById('skillsGrid').innerHTML = list.map(s => `

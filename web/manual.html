@@ -959,15 +959,15 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 12 套官方 Skill 选配</h1>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 4 套轻量官方 Skill 选配</h1>
           <div style="display:flex;gap:6px;">
-            <button class="ore-btn ore-btn-sm ore-btn-active-tab" id="skAll" data-click="filterSkills" data-click-args="[&quot;all&quot;]">全部 12 套</button>
-            <button class="ore-btn ore-btn-sm ore-btn-dark" id="skCore" data-click="filterSkills" data-click-args="[&quot;core&quot;]">核心主控 4</button>
-            <button class="ore-btn ore-btn-sm ore-btn-dark" id="skStyle" data-click="filterSkills" data-click-args="[&quot;style&quot;]">风格专精 8</button>
+            <button class="ore-btn ore-btn-sm ore-btn-active-tab" id="skAll" data-click="filterSkills" data-click-args="[&quot;all&quot;]">全部 4 套</button>
+            <button class="ore-btn ore-btn-sm ore-btn-dark" id="skCore" data-click="filterSkills" data-click-args="[&quot;core&quot;]">核心主控 3</button>
+            <button class="ore-btn ore-btn-sm ore-btn-dark" id="skWeak" data-click="filterSkills" data-click-args="[&quot;weak&quot;]">弱模型 1</button>
           </div>
         </div>
         <div class="ore-alert ore-alert-ok" style="margin-bottom:12px;">
-          <strong>装配原则</strong>：强模型装 <strong>1 个满血主控</strong>（写实生存用 <code>ouranix_architect_survival</code>，色彩艺术用 <code>ouranix_architect_color</code>）+ 按需叠装 <strong>风格专精 Skill</strong>；DeepSeek / Qwen-Flash / GLM / Hydrogen-Low 等轻量弱模型直接单装 <strong><code>ouranix_weak</code></strong> 并走 Pure-TCP <code>:7861</code>。
+          <strong>装配原则</strong>：强模型直接按需装 <strong>1 套轻量主控</strong>（生存用 <code>ouranix_architect_survival</code>，色彩艺术用 <code>ouranix_architect_color</code>，建筑群用 <code>ouranix_architect_complex</code>），不再用硬编码风格规矩限制创意，动工前引导 AI 主动上网查证真实建筑资料与参考图；轻量弱模型单装 <strong><code>ouranix_weak</code></strong> 并走 Pure-TCP <code>:7861</code>。
         </div>
         <div class="grid-2" id="skillsGrid"></div>
       </div>

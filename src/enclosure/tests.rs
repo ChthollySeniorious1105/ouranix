@@ -333,6 +333,53 @@ fn test_v111_scale_proportional_chinese_roof_defaults_and_thin_eave_audit() {
     assert_eq!(res_big["scale_tier"], "large_five_layer");
     assert_eq!(res_big["double_rafter"], true);
     assert_eq!(res_big["rafter_structure"], true);
+
+    // 3. Passing custom `tile_full` + `trim_full` MUST auto-derive trim_slab/stair/ridge (zero green dark_prismarine bleed!)
+    //    AND small pavilions MUST build a sleek ridge (max_y <= ridge_y + 2, zero 4-block chimney chiwen!).
+    let mut w_custom = test_world();
+    let res_custom = build_east_asian_roof(
+        &mut w_custom,
+        &json!({
+            "era_profile": "song",
+            "roof_style": "xieshan",
+            "cx": 0, "y": 70, "cz": 0, "rx": 5, "rz": 5, "height": 5,
+            "tile_full": "deepslate_tiles",
+            "trim_full": "polished_deepslate"
+        }),
+    );
+    let ridge_y = res_custom["ridge_y"].as_i64().unwrap() as i32;
+    let b = w_custom.occupied_bounds().expect("custom roof bounds");
+    assert!(
+        b[4] <= ridge_y + 2,
+        "Small pavilion ridge/chiwen must stay sleek (<= ridge_y+2={}), got max_y={}",
+        ridge_y + 2,
+        b[4]
+    );
+    for name in w_custom.palette.spec_to_id.keys() {
+        assert!(
+            !name.contains("dark_prismarine") && !name.contains("oxidized_cut_copper"),
+            "Custom trim_full='polished_deepslate' must NOT bleed green preset block '{}'",
+            name
+        );
+    }
+
+    // 4. `jiangnan_southern` defaults to pure `jiangnan_ink` (zero green prismarine, zero red mangrove!)
+    let mut w_jn = test_world();
+    let _ = build_east_asian_roof(
+        &mut w_jn,
+        &json!({
+            "era_profile": "jiangnan_southern",
+            "roof_style": "xieshan",
+            "cx": 0, "y": 70, "cz": 0, "rx": 8, "rz": 6
+        }),
+    );
+    for name in w_jn.palette.spec_to_id.keys() {
+        assert!(
+            !name.contains("dark_prismarine") && !name.contains("mangrove"),
+            "jiangnan_southern default palette must be pure ink-and-dark-wood, found '{}'",
+            name
+        );
+    }
 }
 
 #[test]

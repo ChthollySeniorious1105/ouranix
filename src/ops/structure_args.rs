@@ -192,6 +192,7 @@ const EAST_ASIAN_PALETTE_OVERRIDE_KEYS: &[&str] = &[
     "purlin",
     "rafter_tip",
     "wadang_trapdoor",
+    "ridge_full",
     "ridge_accent",
     "gable_wall",
 ];

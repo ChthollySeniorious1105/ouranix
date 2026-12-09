@@ -306,8 +306,33 @@ pub(super) struct EastAsianPalette {
 }
 
 impl EastAsianPalette {
-    fn from_preset(preset: &str, args: &Value) -> Self {
+    fn from_preset(preset: &str, args: &Value, palette: &crate::palette::Palette) -> Self {
         let mut p = match preset.to_lowercase().as_str() {
+            "jiangnan_ink" | "suzhou_ink" | "jiangnan_grey" | "suzhou_grey" => Self {
+                // Authentic Jiangnan / Suzhou ink-tile & dark-timber palette (`粉墙黛瓦 · 栗壳木构`, zero green/red bleed!)
+                tile_field_slab: "deepslate_tile_slab".into(),
+                tile_field_stair: "deepslate_tile_stairs".into(),
+                tile_field_full: "deepslate_tiles".into(),
+                tile_alt_slab: "polished_deepslate_slab".into(),
+                tile_alt_stair: "polished_deepslate_stairs".into(),
+                tile_alt_full: "polished_deepslate".into(),
+                trim_slab: "polished_deepslate_slab".into(),
+                trim_stair: "polished_deepslate_stairs".into(),
+                trim_full: "polished_deepslate".into(),
+                ridge_full: "polished_deepslate".into(),
+                ridge_accent: "deepslate_bricks".into(),
+                wangban_full: "spruce_planks".into(),
+                eave_rafter_log: "stripped_dark_oak_log".into(),
+                fly_rafter_log: "stripped_spruce_log".into(),
+                purlin_log: "stripped_dark_oak_log".into(),
+                rafter_tip_slab: "dark_oak_slab".into(),
+                wadang_trapdoor: "dark_oak_trapdoor".into(),
+                gable_wall: "calcite".into(),
+                gable_frame: "stripped_dark_oak_wood".into(),
+                ceiling_beam: "stripped_dark_oak_wood".into(),
+                ceiling_panel: "spruce_planks".into(),
+                ceiling_accent: "polished_deepslate".into(),
+            },
             "song_grey_green_trim" | "moni_song" | "song_green_trim" => Self {
                 // Authentic Song grey cylindrical tile field + emerald green glazed trim (`青灰筒瓦 + 绿琉璃剪边`)
                 tile_field_slab: "deepslate_tile_slab".into(),
@@ -411,6 +436,11 @@ impl EastAsianPalette {
                 ceiling_accent: "dark_prismarine".into(),
             },
         };
+        let has_str = |k: &str| {
+            args.get(k)
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| !s.trim().is_empty())
+        };
         let ov = |dst: &mut String, k: &str| {
             if let Some(s) = args
                 .get(k)
@@ -420,12 +450,44 @@ impl EastAsianPalette {
                 *dst = s.trim().trim_start_matches("minecraft:").to_string();
             }
         };
+        let custom_tile_full = has_str("tile_full");
+        let custom_trim_full = has_str("trim_full");
         ov(&mut p.tile_field_full, "tile_full");
+        if custom_tile_full {
+            let (st, sl) = palette.stair_slab_pair(&p.tile_field_full);
+            if !has_str("tile_slab") {
+                p.tile_field_slab = sl.clone();
+            }
+            if !has_str("tile_stair") {
+                p.tile_field_stair = st.clone();
+            }
+            p.tile_alt_full = p.tile_field_full.clone();
+            p.tile_alt_slab = sl;
+            p.tile_alt_stair = st;
+        }
         ov(&mut p.tile_field_slab, "tile_slab");
         ov(&mut p.tile_field_stair, "tile_stair");
+
         ov(&mut p.trim_full, "trim_full");
+        if custom_trim_full {
+            let (st, sl) = palette.stair_slab_pair(&p.trim_full);
+            if !has_str("trim_slab") {
+                p.trim_slab = sl;
+            }
+            if !has_str("trim_stair") {
+                p.trim_stair = st;
+            }
+            if !has_str("ridge_full") {
+                p.ridge_full = p.trim_full.clone();
+            }
+            if !has_str("ridge_accent") {
+                p.ridge_accent = p.trim_full.clone();
+            }
+            p.ceiling_accent = p.trim_full.clone();
+        }
         ov(&mut p.trim_slab, "trim_slab");
         ov(&mut p.trim_stair, "trim_stair");
+        ov(&mut p.ridge_full, "ridge_full");
         ov(&mut p.wangban_full, "wangban");
         ov(&mut p.wangban_full, "soffit");
         ov(&mut p.eave_rafter_log, "eave_rafter");
@@ -513,7 +575,8 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
 
     let roof_style = j_str(args, "roof_style", j_str(args, "style", "xieshan")).to_lowercase();
     let default_pal = match era.name {
-        "tang_liao" | "huizhou_minju" | "jiangnan_southern" => "tang_charcoal",
+        "jiangnan_southern" | "huizhou_minju" => "jiangnan_ink",
+        "tang_liao" => "tang_charcoal",
         "ming_qing_official" => "ming_imperial_gold",
         "vernacular_shanxi" => "shanxi_jade",
         _ => "song_grey_green_trim",
@@ -569,7 +632,7 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
     let coffered_ceiling = j_bool(args, "coffered_ceiling", true);
     let wind_bells = j_bool(args, "wind_bells", true);
 
-    let pal = EastAsianPalette::from_preset(palette_preset, args);
+    let pal = EastAsianPalette::from_preset(palette_preset, args, &world.palette);
     let purlin_pts = era.purlin_pts.clone();
     let eval_section =
         |t: f32| -> f32 { y_eave as f32 + (height as f32) * eval_purlin_spline(&purlin_pts, t) };
@@ -1063,6 +1126,10 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
         }
     };
 
+    let sleek_ridge = scale_tier == "small_thin_eave"
+        || (matches!(era.name, "jiangnan_southern" | "huizhou_minju") && min_span <= 24);
+    let medium_ridge = !sleek_ridge && scale_tier == "medium_single_rafter";
+
     if matches!(
         roof_style.as_str(),
         "xieshan"
@@ -1076,23 +1143,50 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
         let bfx = if is_gable_only { rx } else { bf_x as i32 };
         for x in -bfx..=bfx {
             world.set_id(cx + x, y_ridge, cz, ridge_full_id);
-            world.set_id(
-                cx + x,
-                y_ridge + 1,
-                cz,
-                if x.rem_euclid(2) == 0 {
-                    ridge_acc_id
-                } else {
-                    ridge_full_id
-                },
-            );
-            world.set_id(cx + x, y_ridge + 2, cz, trim_slab_bot_id);
+            if sleek_ridge {
+                world.set_id(cx + x, y_ridge + 1, cz, trim_slab_bot_id);
+            } else if medium_ridge {
+                world.set_id(
+                    cx + x,
+                    y_ridge + 1,
+                    cz,
+                    if x.rem_euclid(2) == 0 {
+                        ridge_acc_id
+                    } else {
+                        trim_slab_bot_id
+                    },
+                );
+            } else {
+                world.set_id(
+                    cx + x,
+                    y_ridge + 1,
+                    cz,
+                    if x.rem_euclid(2) == 0 {
+                        ridge_acc_id
+                    } else {
+                        ridge_full_id
+                    },
+                );
+                world.set_id(cx + x, y_ridge + 2, cz, trim_slab_bot_id);
+            }
         }
         for sx in [-1i32, 1i32] {
-            world.set_id(cx + (bfx - 1) * sx, y_ridge + 2, cz, ridge_acc_id);
-            world.set_id(cx + (bfx - 1) * sx, y_ridge + 3, cz, ridge_acc_id);
-            world.set_id(cx + (bfx - 1) * sx, y_ridge + 4, cz, trim_slab_bot_id);
-            world.set_id(cx + (bfx - 2) * sx, y_ridge + 3, cz, trim_slab_bot_id);
+            if sleek_ridge {
+                // Sleek, lightweight upturned ridge finial (`轻巧翘吻`) — zero bulky chimney pillars on small pavilions!
+                let tip_x = cx + (bfx - 1).max(0) * sx;
+                world.set_id(tip_x, y_ridge + 1, cz, ridge_acc_id);
+                world.set_id(tip_x, y_ridge + 2, cz, trim_slab_bot_id);
+            } else if medium_ridge {
+                let tip_x = cx + (bfx - 1).max(0) * sx;
+                world.set_id(tip_x, y_ridge + 1, cz, ridge_acc_id);
+                world.set_id(tip_x, y_ridge + 2, cz, ridge_acc_id);
+                world.set_id(tip_x, y_ridge + 3, cz, trim_slab_bot_id);
+            } else {
+                world.set_id(cx + (bfx - 1) * sx, y_ridge + 2, cz, ridge_acc_id);
+                world.set_id(cx + (bfx - 1) * sx, y_ridge + 3, cz, ridge_acc_id);
+                world.set_id(cx + (bfx - 1) * sx, y_ridge + 4, cz, trim_slab_bot_id);
+                world.set_id(cx + (bfx - 2) * sx, y_ridge + 3, cz, trim_slab_bot_id);
+            }
             place_gable_end(world, true, sx, bfx, rz - 2);
         }
     }
@@ -1103,26 +1197,59 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
         let bfz = bf_z as i32;
         for z in -bfz..=bfz {
             world.set_id(cx, y_ridge, cz + z, ridge_full_id);
-            world.set_id(
-                cx,
-                y_ridge + 1,
-                cz + z,
-                if z.rem_euclid(2) == 0 {
-                    ridge_acc_id
-                } else {
-                    ridge_full_id
-                },
-            );
-            world.set_id(cx, y_ridge + 2, cz + z, trim_slab_bot_id);
+            if sleek_ridge {
+                world.set_id(cx, y_ridge + 1, cz + z, trim_slab_bot_id);
+            } else if medium_ridge {
+                world.set_id(
+                    cx,
+                    y_ridge + 1,
+                    cz + z,
+                    if z.rem_euclid(2) == 0 {
+                        ridge_acc_id
+                    } else {
+                        trim_slab_bot_id
+                    },
+                );
+            } else {
+                world.set_id(
+                    cx,
+                    y_ridge + 1,
+                    cz + z,
+                    if z.rem_euclid(2) == 0 {
+                        ridge_acc_id
+                    } else {
+                        ridge_full_id
+                    },
+                );
+                world.set_id(cx, y_ridge + 2, cz + z, trim_slab_bot_id);
+            }
         }
         for sz in [-1i32, 1i32] {
-            world.set_id(cx, y_ridge + 2, cz + (bfz - 1) * sz, ridge_acc_id);
-            world.set_id(cx, y_ridge + 3, cz + (bfz - 1) * sz, ridge_acc_id);
-            world.set_id(cx, y_ridge + 4, cz + (bfz - 1) * sz, trim_slab_bot_id);
-            world.set_id(cx, y_ridge + 3, cz + (bfz - 2) * sz, trim_slab_bot_id);
+            if sleek_ridge {
+                let tip_z = cz + (bfz - 1).max(0) * sz;
+                world.set_id(cx, y_ridge + 1, tip_z, ridge_acc_id);
+                world.set_id(cx, y_ridge + 2, tip_z, trim_slab_bot_id);
+            } else if medium_ridge {
+                let tip_z = cz + (bfz - 1).max(0) * sz;
+                world.set_id(cx, y_ridge + 1, tip_z, ridge_acc_id);
+                world.set_id(cx, y_ridge + 2, tip_z, ridge_acc_id);
+                world.set_id(cx, y_ridge + 3, tip_z, trim_slab_bot_id);
+            } else {
+                world.set_id(cx, y_ridge + 2, cz + (bfz - 1) * sz, ridge_acc_id);
+                world.set_id(cx, y_ridge + 3, cz + (bfz - 1) * sz, ridge_acc_id);
+                world.set_id(cx, y_ridge + 4, cz + (bfz - 1) * sz, trim_slab_bot_id);
+                world.set_id(cx, y_ridge + 3, cz + (bfz - 2) * sz, trim_slab_bot_id);
+            }
             place_gable_end(world, false, sz, bfz, rx - 2);
         }
-        for dy in 1..=5 {
+        let finial_h = if sleek_ridge {
+            2
+        } else if medium_ridge {
+            3
+        } else {
+            5
+        };
+        for dy in 1..=finial_h {
             world.set_id(
                 cx,
                 y_ridge + dy,
@@ -1135,7 +1262,7 @@ pub fn build_east_asian_roof(world: &mut World, args: &Value) -> Value {
             );
         }
         let rod = world.palette.get_or_insert("lightning_rod");
-        world.set_id(cx, y_ridge + 6, cz, rod);
+        world.set_id(cx, y_ridge + finial_h + 1, cz, rod);
     }
 
     // 4. Optional Wind Bells (`风铃`) hanging cleanly beneath the 4 smooth 6-connected wingtips (no vertical cactus pegs!)

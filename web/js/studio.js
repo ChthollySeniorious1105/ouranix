@@ -1884,7 +1884,9 @@ window.openStudioModal = async () => {
   updateStudioElevLbl();
   updateStudioOpticsLbl();
   renderStudioKeyframes();
-  checkClientJarFallback(false);
+  if (typeof window.checkClientJarFallback === 'function') {
+    window.checkClientJarFallback(false);
+  }
   try {
     const res = await fetch('/api/studio/capabilities');
     const data = await parseJsonSafe(res);
@@ -4450,7 +4452,9 @@ function connectWs(worldId = null) {
         reloadAtlasTexture(msg.version, msg.grid_cols, true);
         if (modOpen) refreshModsPanel();
         refreshResourcePacksPanel();
-        checkClientJarFallback(false);
+        if (typeof window.checkClientJarFallback === 'function') {
+          window.checkClientJarFallback(false);
+        }
         const headCount = Number(msg.custom_head_count || 0);
         const headSuffix = headCount > 0 ? ` · ${headCount} 个自定义头颅` : '';
         showToast(`贴图图集已热更新（${msg.mod_count || 0} 个模组 · ${(msg.mod_blocks || 0).toLocaleString()} 方块${headSuffix}）`, 2600);

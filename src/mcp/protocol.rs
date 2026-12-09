@@ -1173,8 +1173,8 @@ pub async fn execute_tool_with_profile(
         .and_then(|v| v.as_str())
         .or(query_world);
 
-    // 2. Hard craft gate BEFORE `ouranix_export_world` (blocks flat grey boxes & floating caps!)
-    if tool == "ouranix_export_world" {
+    // 2. Hard craft gate BEFORE ANY gated export tool (`export_world`, `export_litematic`, `export_schem`, `export_schematic`)
+    if crate::weak_mode::is_gated_export_tool(tool) {
         let wf = state.workflows.get_or_create(arg_world, None);
         let gate_res = {
             let w = wf.world.read();
@@ -2422,6 +2422,88 @@ mod tests {
         }
         assert!(dedup.world_count() <= MAX_CAPTURE_DEDUP_WORLDS);
         dedup.clear_world("lru_cap_w_79");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn weak_profile_blocks_all_four_export_tools_before_craft_pass() {
+        let (st, tmp) = crate::server::make_test_app_state("weak_export_gate_all4");
+
+        // Build a bare unnamed box (violates craft gate: NO_NAMED_PARTS / flat box)
+        let _ = handle_mcp_payload_with_options(
+            st.clone(),
+            json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "ouranix_fill_box",
+                    "arguments": {
+                        "world_id": "gate_w",
+                        "x0": -3, "y0": 64, "z0": -3,
+                        "x1": 3, "y1": 68, "z1": 3,
+                        "block": "stone_bricks"
+                    }
+                }
+            }),
+            Some("gate_w"),
+            crate::weak_mode::McpProfile::Weak,
+            &McpDomainFilter::default(),
+        )
+        .await
+        .expect("fill_box");
+
+        // ALL 4 export tools MUST be blocked by Weak Craft Gate on HTTP `/mcp?profile=weak`
+        for (idx, tool_name) in [
+            "ouranix_export_world",
+            "ouranix_export_litematic",
+            "ouranix_export_schem",
+            "ouranix_export_schematic",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let resp = handle_mcp_payload_with_options(
+                st.clone(),
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": idx + 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": tool_name,
+                        "arguments": {
+                            "world_id": "gate_w",
+                            "filename": format!("blocked_{idx}")
+                        }
+                    }
+                }),
+                Some("gate_w"),
+                crate::weak_mode::McpProfile::Weak,
+                &McpDomainFilter::default(),
+            )
+            .await
+            .expect("gated export call");
+            let txt = resp["result"]["content"][0]["text"]
+                .as_str()
+                .expect("text payload");
+            let parsed: Value = serde_json::from_str(txt).expect("json body");
+            assert_eq!(
+                parsed["ok"],
+                json!(false),
+                "{tool_name} must be blocked under ?profile=weak, got: {parsed}"
+            );
+            assert_eq!(
+                parsed["code"],
+                json!("CRAFT_GATE_FAILED"),
+                "{tool_name} missing code=CRAFT_GATE_FAILED: {parsed}"
+            );
+            assert_eq!(
+                parsed["blocked_by"],
+                json!("WEAK_MODE_CRAFT_GATE"),
+                "{tool_name} missing blocked_by=WEAK_MODE_CRAFT_GATE: {parsed}"
+            );
+        }
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

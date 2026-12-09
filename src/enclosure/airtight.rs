@@ -780,6 +780,96 @@ fn detect_roof_open_holes_single(
 /// Fast 3D Airtightness & Enclosure Leak Auditor (`mode = "audit_enclosure"` / `"audit_leaks"`).
 ///
 /// Detects 5 distinct structural airtightness defects ("漏风"):
+/// Check whether column `(x, z)` has an enclosed roofed interior cavity below `y` (3+ horizontal walls
+/// within `max_ray` blocks at ceiling/lower height levels and non-terrain floor below >= 2 air cells).
+/// Shared 1:1 by `run_enclosure_audit` and `seal_world_enclosure` (roof + seam passes) so audit & seal never drift.
+fn has_interior_cavity_below(
+    world: &World,
+    x: i32,
+    y: i32,
+    z: i32,
+    bounds: [i32; 6],
+    max_ray: i32,
+) -> Option<i32> {
+    let [ox0, oy0, oz0, ox1, _oy1, oz1] = bounds;
+    let mut air_below = 0usize;
+    let mut local_floor_y = oy0;
+    let mut found_floor = false;
+    for dy in 1..=36 {
+        let yy = y - dy;
+        if yy < oy0 {
+            break;
+        }
+        let bid = world.get_id(x, yy, z);
+        if is_wind_passable(world, bid) {
+            air_below += 1;
+        } else {
+            local_floor_y = yy;
+            found_floor = true;
+            break;
+        }
+    }
+    if air_below < 2
+        || !found_floor
+        || is_terrain_or_foliage(world, world.get_id(x, local_floor_y, z))
+    {
+        return None;
+    }
+    let check_y1 = (y - 3).max(local_floor_y + 1).max(oy0);
+    let check_y2 = if found_floor && local_floor_y + 2 < check_y1 {
+        Some(local_floor_y + 2)
+    } else {
+        None
+    };
+    let mut dirs_y1 = 0usize;
+    let mut dirs_y2 = 0usize;
+    for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
+        let mut hit1 = false;
+        let mut hit2 = false;
+        for step in 1..=max_ray {
+            let nx = x + dx * step;
+            let nz = z + dz * step;
+            if nx < ox0 || nx > ox1 || nz < oz0 || nz > oz1 {
+                break;
+            }
+            if !hit1 {
+                let nid1 = world.get_id(nx, check_y1, nz);
+                if nid1 != 0
+                    && !is_terrain_or_foliage(world, nid1)
+                    && !is_roof_top_decor_skip(world, nid1)
+                    && !is_tree_canopy_context(world, nx, check_y1, nz)
+                {
+                    hit1 = true;
+                }
+            }
+            if !hit2 && let Some(cy2) = check_y2 {
+                let nid2 = world.get_id(nx, cy2, nz);
+                if nid2 != 0
+                    && !is_terrain_or_foliage(world, nid2)
+                    && !is_roof_top_decor_skip(world, nid2)
+                    && !is_tree_canopy_context(world, nx, cy2, nz)
+                {
+                    hit2 = true;
+                }
+            }
+            if hit1 && (hit2 || check_y2.is_none()) {
+                break;
+            }
+        }
+        if hit1 {
+            dirs_y1 += 1;
+        }
+        if hit2 {
+            dirs_y2 += 1;
+        }
+    }
+    if dirs_y1 >= 3 || dirs_y2 >= 3 {
+        Some(local_floor_y)
+    } else {
+        None
+    }
+}
+
 /// 1. `ROOF_OPEN_HOLE`: Direct sky-open puncture(s) inside an enclosed roofed interior chamber
 ///    (missing roof patches, square tower corners around round spires, unsealed valleys — ANY span/height!).
 /// 2. `ROOF_PINHOLE_LEAK`: Steep curved/pitched roof/dome stairs/slabs with diagonal air gaps or
@@ -808,85 +898,9 @@ pub fn run_enclosure_audit(world: &World, args: &Value) -> Result<Value, String>
     let d = (oz1 - oz0 + 1).max(1);
     let max_ray = w.max(d).clamp(16, 64);
 
-    // Helper: does column (x, z) have an enclosed roofed interior cavity below `y`?
-    // Supports wide-span halls/cathedrals (up to 128-wide via 64-block rays) AND low wings beside tall towers!
+    let occ_bounds = [ox0, oy0, oz0, ox1, oy1, oz1];
     let has_interior_cavity_below = |x: i32, y: i32, z: i32| -> Option<i32> {
-        let mut air_below = 0usize;
-        let mut local_floor_y = oy0;
-        let mut found_floor = false;
-        for dy in 1..=36 {
-            let yy = y - dy;
-            if yy < oy0 {
-                break;
-            }
-            let bid = world.get_id(x, yy, z);
-            if is_wind_passable(world, bid) {
-                air_below += 1;
-            } else {
-                local_floor_y = yy;
-                found_floor = true;
-                break;
-            }
-        }
-        if air_below < 2
-            || !found_floor
-            || is_terrain_or_foliage(world, world.get_id(x, local_floor_y, z))
-        {
-            return None;
-        }
-        let check_y1 = (y - 3).max(local_floor_y + 1).max(oy0);
-        let check_y2 = if found_floor && local_floor_y + 2 < check_y1 {
-            Some(local_floor_y + 2)
-        } else {
-            None
-        };
-        let mut dirs_y1 = 0usize;
-        let mut dirs_y2 = 0usize;
-        for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
-            let mut hit1 = false;
-            let mut hit2 = false;
-            for step in 1..=max_ray {
-                let nx = x + dx * step;
-                let nz = z + dz * step;
-                if nx < ox0 || nx > ox1 || nz < oz0 || nz > oz1 {
-                    break;
-                }
-                if !hit1 {
-                    let nid1 = world.get_id(nx, check_y1, nz);
-                    if nid1 != 0
-                        && !is_terrain_or_foliage(world, nid1)
-                        && !is_roof_top_decor_skip(world, nid1)
-                        && !is_tree_canopy_context(world, nx, check_y1, nz)
-                    {
-                        hit1 = true;
-                    }
-                }
-                if !hit2 && let Some(cy2) = check_y2 {
-                    let nid2 = world.get_id(nx, cy2, nz);
-                    if nid2 != 0
-                        && !is_terrain_or_foliage(world, nid2)
-                        && !is_roof_top_decor_skip(world, nid2)
-                        && !is_tree_canopy_context(world, nx, cy2, nz)
-                    {
-                        hit2 = true;
-                    }
-                }
-                if hit1 && (hit2 || check_y2.is_none()) {
-                    break;
-                }
-            }
-            if hit1 {
-                dirs_y1 += 1;
-            }
-            if hit2 {
-                dirs_y2 += 1;
-            }
-        }
-        if dirs_y1 >= 3 || dirs_y2 >= 3 {
-            Some(local_floor_y)
-        } else {
-            None
-        }
+        has_interior_cavity_below(world, x, y, z, occ_bounds, max_ray)
     };
 
     // Helper: does an air cell `(x, y, z)` have an unobstructed horizontal wind escape to exterior sky?
@@ -1375,6 +1389,7 @@ pub fn seal_world_enclosure(
         return (0, 0, HashSet::new());
     }
 
+    let occ_bounds = [ox0, oy0, oz0, ox1, oy1, oz1];
     let max_ray = (ox1 - ox0 + 1).max(oz1 - oz0 + 1).clamp(16, 64);
 
     // 1. Surgical Watertight Roof & Dome Skirt Backing + Open Roof Hole Patching
@@ -1384,82 +1399,7 @@ pub fn seal_world_enclosure(
 
         {
             let has_interior_cavity = |x: i32, y: i32, z: i32| -> Option<i32> {
-                let mut air_below = 0usize;
-                let mut local_floor_y = oy0;
-                let mut found_floor = false;
-                for dy in 1..=36 {
-                    let yy = y - dy;
-                    if yy < oy0 {
-                        break;
-                    }
-                    let bid = world.get_id(x, yy, z);
-                    if is_wind_passable(world, bid) {
-                        air_below += 1;
-                    } else {
-                        local_floor_y = yy;
-                        found_floor = true;
-                        break;
-                    }
-                }
-                if air_below < 2
-                    || !found_floor
-                    || is_terrain_or_foliage(world, world.get_id(x, local_floor_y, z))
-                {
-                    return None;
-                }
-                let check_y1 = (y - 3).max(local_floor_y + 1).max(oy0);
-                let check_y2 = if found_floor && local_floor_y + 2 < check_y1 {
-                    Some(local_floor_y + 2)
-                } else {
-                    None
-                };
-                let mut dirs_y1 = 0usize;
-                let mut dirs_y2 = 0usize;
-                for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                    let mut hit1 = false;
-                    let mut hit2 = false;
-                    for step in 1..=max_ray {
-                        let nx = x + dx * step;
-                        let nz = z + dz * step;
-                        if nx < ox0 || nx > ox1 || nz < oz0 || nz > oz1 {
-                            break;
-                        }
-                        if !hit1 {
-                            let nid1 = world.get_id(nx, check_y1, nz);
-                            if nid1 != 0
-                                && !is_terrain_or_foliage(world, nid1)
-                                && !is_roof_top_decor_skip(world, nid1)
-                                && !is_tree_canopy_context(world, nx, check_y1, nz)
-                            {
-                                hit1 = true;
-                            }
-                        }
-                        if !hit2 && let Some(cy2) = check_y2 {
-                            let nid2 = world.get_id(nx, cy2, nz);
-                            if nid2 != 0
-                                && !is_terrain_or_foliage(world, nid2)
-                                && !is_roof_top_decor_skip(world, nid2)
-                                && !is_tree_canopy_context(world, nx, cy2, nz)
-                            {
-                                hit2 = true;
-                            }
-                        }
-                        if hit1 && (hit2 || check_y2.is_none()) {
-                            break;
-                        }
-                    }
-                    if hit1 {
-                        dirs_y1 += 1;
-                    }
-                    if hit2 {
-                        dirs_y2 += 1;
-                    }
-                }
-                if dirs_y1 >= 3 || dirs_y2 >= 3 {
-                    Some(local_floor_y)
-                } else {
-                    None
-                }
+                has_interior_cavity_below(world, x, y, z, occ_bounds, max_ray)
             };
 
             // 1a. Patch detected sky-open roof holes inside enclosed roofed chambers
@@ -1599,82 +1539,7 @@ pub fn seal_world_enclosure(
         let mut placed_set: HashSet<(i32, i32, i32)> = HashSet::new();
         {
             let has_interior_cavity_seam = |x: i32, y: i32, z: i32| -> Option<i32> {
-                let mut air_below = 0usize;
-                let mut local_floor_y = oy0;
-                let mut found_floor = false;
-                for dy in 1..=36 {
-                    let yy = y - dy;
-                    if yy < oy0 {
-                        break;
-                    }
-                    let bid = world.get_id(x, yy, z);
-                    if is_wind_passable(world, bid) {
-                        air_below += 1;
-                    } else {
-                        local_floor_y = yy;
-                        found_floor = true;
-                        break;
-                    }
-                }
-                if air_below < 2
-                    || !found_floor
-                    || is_terrain_or_foliage(world, world.get_id(x, local_floor_y, z))
-                {
-                    return None;
-                }
-                let check_y1 = (y - 3).max(local_floor_y + 1).max(oy0);
-                let check_y2 = if found_floor && local_floor_y + 2 < check_y1 {
-                    Some(local_floor_y + 2)
-                } else {
-                    None
-                };
-                let mut dirs_y1 = 0usize;
-                let mut dirs_y2 = 0usize;
-                for &(dx, dz) in &[(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                    let mut hit1 = false;
-                    let mut hit2 = false;
-                    for step in 1..=max_ray {
-                        let nx = x + dx * step;
-                        let nz = z + dz * step;
-                        if nx < ox0 || nx > ox1 || nz < oz0 || nz > oz1 {
-                            break;
-                        }
-                        if !hit1 {
-                            let nid1 = world.get_id(nx, check_y1, nz);
-                            if nid1 != 0
-                                && !is_terrain_or_foliage(world, nid1)
-                                && !is_roof_top_decor_skip(world, nid1)
-                                && !is_tree_canopy_context(world, nx, check_y1, nz)
-                            {
-                                hit1 = true;
-                            }
-                        }
-                        if !hit2 && let Some(cy2) = check_y2 {
-                            let nid2 = world.get_id(nx, cy2, nz);
-                            if nid2 != 0
-                                && !is_terrain_or_foliage(world, nid2)
-                                && !is_roof_top_decor_skip(world, nid2)
-                                && !is_tree_canopy_context(world, nx, cy2, nz)
-                            {
-                                hit2 = true;
-                            }
-                        }
-                        if hit1 && (hit2 || check_y2.is_none()) {
-                            break;
-                        }
-                    }
-                    if hit1 {
-                        dirs_y1 += 1;
-                    }
-                    if hit2 {
-                        dirs_y2 += 1;
-                    }
-                }
-                if dirs_y1 >= 3 || dirs_y2 >= 3 {
-                    Some(local_floor_y)
-                } else {
-                    None
-                }
+                has_interior_cavity_below(world, x, y, z, occ_bounds, max_ray)
             };
 
             let escapes_horizontally = |x: i32, y: i32, z: i32| -> Option<(i32, i32)> {

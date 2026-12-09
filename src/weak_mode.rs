@@ -2,7 +2,7 @@
 //!
 //! - **Is / Is not**: An opt-in guardrail layer for lightweight/fast models restricting tool surface to 14
 //!   canonical `ouranix_*` tools and gating exports behind structural integrity checks in `audit_craft`;
-//!   NOT an objective aesthetic truth oracle and MUST NOT alter behavior on the default full `/mcp` (49-tool) profile.
+//!   NOT an objective aesthetic truth oracle and MUST NOT alter behavior on the default full `/mcp` (51-tool) profile.
 //! - **Must / Must not**: MUST NOT hardcode architectural styles, presets, or block palettes into defaults.
 //!   MUST isolate built architecture from surrounding mountain/wilderness terrain via `world.arch_edit_bounds`
 //!   and separate blocking structural defects from non-blocking stylistic advisories.
@@ -20,6 +20,17 @@ use parking_lot::Mutex;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+
+/// Canonical set of export tools gated by Weak-Mode (`?profile=weak`) and Pure-TCP Craft Gate.
+pub fn is_gated_export_tool(tool: &str) -> bool {
+    matches!(
+        tool,
+        "ouranix_export_world"
+            | "ouranix_export_litematic"
+            | "ouranix_export_schem"
+            | "ouranix_export_schematic"
+    )
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpProfile {

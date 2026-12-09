@@ -53,6 +53,90 @@ impl NbtBuf {
         self.tag_hdr(5, name);
         self.0.extend_from_slice(&v.to_be_bytes());
     }
+    fn double(&mut self, name: &str, v: f64) {
+        self.tag_hdr(6, name);
+        self.0.extend_from_slice(&v.to_be_bytes());
+    }
+    fn write_raw_nbt_payload(&mut self, v: &crate::world::RawNbtValue) {
+        use crate::world::RawNbtValue;
+        match v {
+            RawNbtValue::Byte(x) => self.0.push(*x as u8),
+            RawNbtValue::Short(x) => self.0.extend_from_slice(&x.to_be_bytes()),
+            RawNbtValue::Int(x) => self.0.extend_from_slice(&x.to_be_bytes()),
+            RawNbtValue::Long(x) => self.0.extend_from_slice(&x.to_be_bytes()),
+            RawNbtValue::Float(x) => self.0.extend_from_slice(&x.to_be_bytes()),
+            RawNbtValue::Double(x) => self.0.extend_from_slice(&x.to_be_bytes()),
+            RawNbtValue::ByteArray(vals) => {
+                self.0.extend_from_slice(&(vals.len() as i32).to_be_bytes());
+                self.0.extend_from_slice(vals);
+            }
+            RawNbtValue::String(s) => self.write_str_raw(s),
+            RawNbtValue::List(elem_tag, items) => {
+                let eff_tag = if items.is_empty() {
+                    *elem_tag
+                } else {
+                    raw_nbt_tag_id(&items[0])
+                };
+                self.0.push(eff_tag);
+                self.0
+                    .extend_from_slice(&(items.len() as i32).to_be_bytes());
+                for it in items {
+                    self.write_raw_nbt_payload(it);
+                }
+            }
+            RawNbtValue::Compound(map) => {
+                for (k, val) in map {
+                    self.write_raw_nbt_entry(k, val);
+                }
+                self.end_compound();
+            }
+            RawNbtValue::IntArray(vals) => {
+                self.0.extend_from_slice(&(vals.len() as i32).to_be_bytes());
+                for &x in vals {
+                    self.0.extend_from_slice(&x.to_be_bytes());
+                }
+            }
+            RawNbtValue::LongArray(vals) => {
+                self.0.extend_from_slice(&(vals.len() as i32).to_be_bytes());
+                for &x in vals {
+                    self.0.extend_from_slice(&x.to_be_bytes());
+                }
+            }
+        }
+    }
+    fn write_raw_nbt_entry(&mut self, name: &str, v: &crate::world::RawNbtValue) {
+        use crate::world::RawNbtValue;
+        match v {
+            RawNbtValue::Byte(x) => self.byte(name, *x),
+            RawNbtValue::Short(x) => self.short(name, *x),
+            RawNbtValue::Int(x) => self.int(name, *x),
+            RawNbtValue::Long(x) => self.long(name, *x),
+            RawNbtValue::Float(x) => self.float(name, *x),
+            RawNbtValue::Double(x) => self.double(name, *x),
+            RawNbtValue::ByteArray(vals) => self.byte_array(name, vals),
+            RawNbtValue::String(s) => self.string(name, s),
+            RawNbtValue::List(elem_tag, items) => {
+                let eff_tag = if items.is_empty() {
+                    *elem_tag
+                } else {
+                    raw_nbt_tag_id(&items[0])
+                };
+                self.start_list(name, eff_tag, items.len() as i32);
+                for it in items {
+                    self.write_raw_nbt_payload(it);
+                }
+            }
+            RawNbtValue::Compound(map) => {
+                self.start_compound(name);
+                for (k, val) in map {
+                    self.write_raw_nbt_entry(k, val);
+                }
+                self.end_compound();
+            }
+            RawNbtValue::IntArray(vals) => self.int_array(name, vals),
+            RawNbtValue::LongArray(vals) => self.long_array(name, vals),
+        }
+    }
     fn write_f32_raw(&mut self, v: f32) {
         self.0.extend_from_slice(&v.to_be_bytes());
     }
@@ -204,7 +288,25 @@ fn block_entity_id_for(base: &str) -> Option<&'static str> {
     }
 }
 
-/// Resolve BlockEntity ID for both vanilla blocks and Create / Copycats+ sub-voxel blocks.
+fn raw_nbt_tag_id(v: &crate::world::RawNbtValue) -> u8 {
+    use crate::world::RawNbtValue;
+    match v {
+        RawNbtValue::Byte(_) => 1,
+        RawNbtValue::Short(_) => 2,
+        RawNbtValue::Int(_) => 3,
+        RawNbtValue::Long(_) => 4,
+        RawNbtValue::Float(_) => 5,
+        RawNbtValue::Double(_) => 6,
+        RawNbtValue::ByteArray(_) => 7,
+        RawNbtValue::String(_) => 8,
+        RawNbtValue::List(_, _) => 9,
+        RawNbtValue::Compound(_) => 10,
+        RawNbtValue::IntArray(_) => 11,
+        RawNbtValue::LongArray(_) => 12,
+    }
+}
+
+/// Resolve BlockEntity ID for vanilla, Create / Copycats+, AND unknown/modded raw-NBT passthrough BEs.
 fn block_entity_id_for_block(
     full_spec: &str,
     base: &str,
@@ -224,6 +326,12 @@ fn block_entity_id_for_block(
         } else {
             "create:copycat".to_string()
         });
+    }
+    if let Some(cd) = custom
+        && let Some(ref rid) = cd.raw_id
+        && !rid.trim().is_empty()
+    {
+        return Some(rid.trim().to_string());
     }
     if let Some(id) = block_entity_id_for(base) {
         return Some(id.to_string());
@@ -498,7 +606,26 @@ fn write_custom_be_fields(
                 }
             }
             "minecraft:beacon" => {
-                b.int("Levels", 1);
+                if let Some(ref raw_map) = cd.raw_nbt
+                    && !raw_map.is_empty()
+                {
+                    for (k, v) in raw_map {
+                        if matches!(
+                            k.as_str(),
+                            "x" | "y" | "z" | "id" | "Id" | "Pos" | "keepPacked"
+                        ) {
+                            continue;
+                        }
+                        if k == "CustomName"
+                            && cd.custom_name.as_deref().is_some_and(|s| !s.is_empty())
+                        {
+                            continue;
+                        }
+                        b.write_raw_nbt_entry(k, v);
+                    }
+                } else {
+                    b.int("Levels", 1);
+                }
             }
             "minecraft:skull" => {
                 if let Some(ref sk) = cd.skull {
@@ -590,6 +717,23 @@ fn write_custom_be_fields(
                             b.end_compound();
                         }
                         b.end_compound();
+                    }
+                }
+                if let Some(ref raw_map) = cd.raw_nbt {
+                    for (k, v) in raw_map {
+                        // Never duplicate positional/envelope keys or already-emitted CustomName
+                        if matches!(
+                            k.as_str(),
+                            "x" | "y" | "z" | "id" | "Id" | "Pos" | "keepPacked"
+                        ) {
+                            continue;
+                        }
+                        if k == "CustomName"
+                            && cd.custom_name.as_deref().is_some_and(|s| !s.is_empty())
+                        {
+                            continue;
+                        }
+                        b.write_raw_nbt_entry(k, v);
                     }
                 }
             }
@@ -3344,6 +3488,7 @@ mod tests {
                 skull: None,
                 align_items_to_bottom: false,
                 copycat: None,
+                ..Default::default()
             },
         );
 

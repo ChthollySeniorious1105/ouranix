@@ -30,9 +30,9 @@ Extract archive → Start ouranix serve → Run ./ouranix connect --smoke to wir
 
 Download the standalone archive from [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) (no Node.js or Python required):
 
-- **Windows x64**: Extract `Ouranix-v1.6.5-win64.zip` and run **`start_ouranix.bat`** (or **`start_ouranix_weak.bat`** for weak-model default).
-- **Linux x64**: Extract `Ouranix-v1.6.5-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
-- **macOS Universal**: Extract `Ouranix-v1.6.5-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`).
+- **Windows x64**: Extract `Ouranix-v1.6.6-test.1-win64.zip` and run **`start_ouranix.bat`** (or **`start_ouranix_weak.bat`** for weak-model default).
+- **Linux x64**: Extract `Ouranix-v1.6.6-test.1-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
+- **macOS Universal**: Extract `Ouranix-v1.6.6-test.1-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`).
 
 The embedded 3D inspection workbench opens at **`http://127.0.0.1:7860/`** (live **EN / 中文** switcher on the top bar; offline reference at `/manual`, unified error codes at `/manual#errors`) for real-time agent viewport monitoring, design-branch review, 3D pin annotations, and quick local fixture testing (via **Wizard**). If no local Minecraft client `.jar` is present, an optional EULA dialog extracts vanilla textures locally; skipping it runs immediately on clean-room procedural textures.
 
@@ -74,8 +74,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.6.5
-python scripts/package_release.py --version 1.6.5
+python scripts/build_skills.py --dist release --version 1.6.6-test.1
+python scripts/package_release.py --version 1.6.6-test.1
 python scripts/test_packaging.py -v
 ```
 

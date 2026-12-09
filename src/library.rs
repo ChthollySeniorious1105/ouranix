@@ -3078,6 +3078,7 @@ mod tests {
                 skull: None,
                 align_items_to_bottom: false,
                 copycat: None,
+                ..Default::default()
             },
         );
         w.push_display_entity(DisplayEntity {

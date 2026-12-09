@@ -1291,6 +1291,7 @@ pub(super) async fn dispatch(
                             skull: Some(pl.profile.clone()),
                             align_items_to_bottom: false,
                             copycat: None,
+                            ..Default::default()
                         };
                         w.set_block_entity(pl.x, pl.y, pl.z, be);
                         if placed_summary.len() < 32 {

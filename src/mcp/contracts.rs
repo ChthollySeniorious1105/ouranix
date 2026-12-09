@@ -1134,6 +1134,7 @@ mod tests {
                 skull: None,
                 align_items_to_bottom: true,
                 copycat: None,
+                ..Default::default()
             },
         );
         let mesh_items = crate::mesher::mesh_chunk_binary(&w, 0, 0);

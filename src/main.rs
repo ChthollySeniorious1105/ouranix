@@ -58,7 +58,7 @@ enum Commands {
         /// Trust the rightmost proxy-appended `X-Forwarded-For` IP (only from loopback/private proxy peers) for HTTP rate-limiting and audit attribution. Default false: always key strictly on socket peer IP.
         #[arg(long, default_value_t = false)]
         trusted_proxy: bool,
-        /// Optional bearer/query/header secret token (`OURANIX_AUTH_TOKEN` env also supported) required on `/mcp`, `/sse`, `/api/*`, `/ws` and Pure-TCP `:7861`.
+        /// Optional bearer/header secret token (`OURANIX_AUTH_TOKEN` env also supported) required on `/mcp`, `/sse`, `/api/*`, `/ws` and Pure-TCP `:7861`.
         #[arg(long)]
         auth_token: Option<String>,
         /// Optional path to a local official Minecraft client `.jar` (also supports `OURANIX_MC_JAR` env) for client-side vanilla texture extraction.
@@ -671,6 +671,14 @@ async fn main() {
                     env_config::mask_token(tok),
                     src
                 );
+                if !src.starts_with("cli:")
+                    && !src.starts_with("env:")
+                    && src != "auto-ephemeral"
+                    && let Some(warn) =
+                        env_config::audit_plaintext_token_file(std::path::Path::new(src))
+                {
+                    eprintln!("[Ouranix SECURITY WARN] {warn}");
+                }
             }
             let def_prof = weak_mode::McpProfile::parse(Some(&profile))
                 .unwrap_or(weak_mode::McpProfile::Progressive);

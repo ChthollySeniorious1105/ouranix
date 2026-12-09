@@ -30,9 +30,9 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.6.5-win64.zip`，运行 **`start_ouranix.bat`**（弱模型默认运行 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.6.5-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.6.5-macos-universal.zip`，运行 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **Windows x64**：解压 `Ouranix-v1.6.6-test.1-win64.zip`，运行 **`start_ouranix.bat`**（弱模型默认运行 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.6.6-test.1-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
+- **macOS Universal**：解压 `Ouranix-v1.6.6-test.1-macos-universal.zip`，运行 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
 内嵌 3D 验收工作台运行在 **`http://127.0.0.1:7860/`**（顶栏内置 **EN / 中文** 实时切换；离线手册 `/manual`、统一错误码 `/manual#errors`），用于实时监控 Agent 施工、多分支决策拍板、3D 标点返修与快速本地原型测试（顶栏「任务向导」）。未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导提取原版贴图；跳过则直接以净室程序化贴图启动。
 
@@ -74,8 +74,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.6.5
-python scripts/package_release.py --version 1.6.5
+python scripts/build_skills.py --dist release --version 1.6.6-test.1
+python scripts/package_release.py --version 1.6.6-test.1
 python scripts/test_packaging.py -v
 ```
 

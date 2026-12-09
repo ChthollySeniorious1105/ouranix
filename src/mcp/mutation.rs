@@ -469,10 +469,12 @@ pub async fn run_world_tx_dry_run(
         super::protocol::check_agent_region_for_args(&w, args)?;
     }
 
-    // 2. Snapshot lightweight world metadata + undo depth before executing
+    // 2. Snapshot lightweight world metadata AND isolate undo/redo stacks before executing so a
+    //    large dry-run preview (or an already-full undo_stack at max_undo_depth) can NEVER evict
+    //    pre-existing user undo history or skip rollback!
     let (
         rev_before,
-        undo_depth_before,
+        saved_undo_stack,
         redo_before,
         parts_before,
         arch_bounds_before,
@@ -485,11 +487,13 @@ pub async fn run_world_tx_dry_run(
         refspec_before,
         non_air_before,
     ) = {
-        let w = wf.world.read();
+        let mut w = wf.world.write();
+        let saved_undo = std::mem::take(&mut w.undo_stack);
+        let saved_redo = std::mem::take(&mut w.redo_stack);
         (
             w.revision,
-            w.undo_stack.len(),
-            w.redo_stack.clone(),
+            saved_undo,
+            saved_redo,
             w.parts.clone(),
             w.arch_edit_bounds,
             w.last_tx_bounds,
@@ -506,6 +510,13 @@ pub async fn run_world_tx_dry_run(
     // 3. Execute tool cleanly (strip `dry_run` from forwarded args so inner op executes its normal write path,
     //    EXCEPT `ouranix_fix` which already implements its own non-mutating native `dry_run` preview!)
     if tool == "ouranix_fix" {
+        // Restore isolated undo/redo stacks immediately because native `ouranix_fix(dry_run=true)`
+        // does not mutate world blocks or push transactions.
+        {
+            let mut w = wf.world.write();
+            w.undo_stack = saved_undo_stack;
+            w.redo_stack = redo_before;
+        }
         let mut inner_res = super::execute_tool_inner(state, tool, args, query_world).await?;
         if let Some(content) = inner_res.get_mut("content").and_then(|v| v.as_array_mut())
             && let Some(first) = content.first_mut()
@@ -553,11 +564,11 @@ pub async fn run_world_tx_dry_run(
             (w.last_tx_blocks, w.last_tx_bounds, Vec::new())
         };
 
-        // Roll back ALL transactions committed during this dry-run
-        if w.undo_stack.len() > undo_depth_before {
-            let _ = w.rollback_to_undo_depth(undo_depth_before);
-        }
-        // Restore every metadata field bit-for-bit
+        // Roll back ALL transactions committed during this dry-run (even when the pre-existing
+        // undo_stack was full or the previewed edit was massive!)
+        while w.undo().is_some() {}
+        // Restore pre-existing undo/redo stacks & every metadata field bit-for-bit
+        w.undo_stack = saved_undo_stack;
         w.revision = rev_before;
         w.redo_stack = redo_before;
         w.parts = parts_before;
@@ -902,6 +913,129 @@ mod tests {
             "Audit log must record dry_run=true status cleanly: {}",
             audit_txt
         );
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_concurrent_preview_then_external_write_rejects_commit_and_preserves_full_undo() {
+        let (st, tmp) = make_test_app_state("concurrent_preview_guard");
+        let wf = st.workflows.get_or_create(Some("preview_race_w"), None);
+        {
+            let mut w = wf.world.write();
+            w.set_max_undo_depth(2);
+        }
+
+        // 1. Fill undo_stack completely to max_undo_depth (2) with two baseline writes
+        for (i, z) in [(1, 0), (2, 10)] {
+            let r = handle_mcp_payload_with_profile(
+                st.clone(),
+                json!({"jsonrpc":"2.0","id":i,"method":"tools/call","params":{"name":"ouranix_fill_box","arguments":{
+                    "world_id":"preview_race_w",
+                    "x0":0,"y0":64,"z0":z,"x1":1,"y1":64,"z1":z,"block":"oak_planks",
+                    "label": format!("base_{i}")
+                }}}),
+                None,
+                McpProfile::Full,
+            )
+            .await
+            .unwrap();
+            assert!(r["result"].get("isError").is_none());
+        }
+        let rev_after_base = wf.world.read().revision;
+        assert_eq!(wf.world.read().undo_stack.len(), 2);
+
+        // 2. Agent A previews a box edit (`dry_run: true`) while undo_stack is FULL (2/2)
+        let preview_res = handle_mcp_payload_with_profile(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"ouranix_fill_box","arguments":{
+                "world_id":"preview_race_w","dry_run":true,
+                "x0":20,"y0":64,"z0":20,"x1":22,"y1":66,"z1":22,"block":"deepslate_bricks"
+            }}}),
+            None,
+            McpProfile::Full,
+        )
+        .await
+        .unwrap();
+        assert!(preview_res["result"].get("isError").is_none());
+        let pv_json: Value = serde_json::from_str(
+            preview_res["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(pv_json["dry_run"], json!(true));
+        assert_eq!(pv_json["current_revision"], json!(rev_after_base));
+        assert_eq!(pv_json["would_write_blocks"], json!(27));
+        // Preview MUST roll back 100% AND preserve both pre-existing undo records intact!
+        {
+            let w = wf.world.read();
+            assert_eq!(
+                w.get_id(20, 64, 20),
+                0,
+                "Previewed blocks must be rolled back even when undo_stack is full"
+            );
+            assert_eq!(w.revision, rev_after_base);
+            assert_eq!(
+                w.undo_stack.len(),
+                2,
+                "Pre-existing undo history must not be evicted by dry_run"
+            );
+            assert_eq!(w.undo_stack[0].label(), "base_1");
+            assert_eq!(w.undo_stack[1].label(), "base_2");
+        }
+
+        // 3. Concurrently, Agent B writes to overlapping coordinates, advancing revision!
+        let writer_b = handle_mcp_payload_with_profile(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"ouranix_fill_box","arguments":{
+                "world_id":"preview_race_w",
+                "x0":20,"y0":64,"z0":20,"x1":21,"y1":64,"z1":21,"block":"gold_block",
+                "label":"agent_b_commit"
+            }}}),
+            None,
+            McpProfile::Full,
+        )
+        .await
+        .unwrap();
+        assert!(writer_b["result"].get("isError").is_none());
+        let rev_after_b = wf.world.read().revision;
+        assert_eq!(rev_after_b, rev_after_base + 1);
+
+        // 4. Agent A tries to commit its previewed edit using stale `expected_revision = rev_after_base`
+        //    -> MUST be REJECTED with REVISION_CONFLICT and zero mutation!
+        let stale_commit = handle_mcp_payload_with_profile(
+            st.clone(),
+            json!({"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"ouranix_fill_box","arguments":{
+                "world_id":"preview_race_w",
+                "op_id":"agent-a-commit-1",
+                "expected_revision":rev_after_base,
+                "x0":20,"y0":64,"z0":20,"x1":22,"y1":66,"z1":22,"block":"deepslate_bricks"
+            }}}),
+            None,
+            McpProfile::Full,
+        )
+        .await
+        .unwrap();
+        assert_eq!(stale_commit["result"]["isError"], json!(true));
+        assert_eq!(
+            stale_commit["result"]["error"]["code"],
+            json!("REVISION_CONFLICT")
+        );
+        let msg = stale_commit["result"]["error"]["message"]
+            .as_str()
+            .unwrap_or("");
+        assert!(
+            msg.contains(&format!("revision {rev_after_b}")),
+            "Conflict message must report latest revision {rev_after_b}: {msg}"
+        );
+        // Agent B's gold_block MUST remain intact and Agent A's deepslate_bricks MUST NOT be written!
+        {
+            let w = wf.world.read();
+            assert_eq!(w.revision, rev_after_b);
+            assert_eq!(w.palette.vis(w.get_id(20, 64, 20)).base_name, "gold_block");
+            assert_eq!(w.get_id(22, 66, 22), 0);
+        }
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

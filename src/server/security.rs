@@ -210,9 +210,12 @@ pub(super) fn extract_cookie_value(headers: &HeaderMap, name: &str) -> Option<St
     None
 }
 
+/// Header/cookie-only token validator (`Authorization: Bearer`, `X-Ouranix-Token`, or `HttpOnly`
+/// `ouranix_token` cookie). Deliberately ignores `?token=` query parameters so credentials never
+/// leak into reverse-proxy access logs, browser history, or `Referer` headers.
 pub(super) fn request_has_valid_token(
     headers: &HeaderMap,
-    query: Option<&str>,
+    _query: Option<&str>,
     expected: &str,
 ) -> bool {
     if let Some(auth) = headers
@@ -231,12 +234,6 @@ pub(super) fn request_has_valid_token(
         .or_else(|| headers.get("x-ouranos-token"))
         .and_then(|v| v.to_str().ok())
         && constant_time_eq(tok.trim(), expected)
-    {
-        return true;
-    }
-    if let Some(q) = query
-        && let Some(tok) = extract_query_param(q, "token")
-        && constant_time_eq(&tok, expected)
     {
         return true;
     }
@@ -426,15 +423,19 @@ pub(super) async fn security_and_cors_middleware(
             || path.starts_with("/vendor/")
             || path.starts_with("/assets/");
         if is_public_static {
-            // If user visits `/?token=<SECRET>` (or `/manual?token=<SECRET>`), immediately set
-            // the HttpOnly cookie and issue a 303 redirect stripping `?token=` from the URL bar,
-            // browser history, and Referer header.
+            // Deprecated legacy UI fallback: if a user visits `/?token=<SECRET>` (or `/manual?token=<SECRET>`),
+            // immediately set the HttpOnly cookie, emit `Deprecation: true` + `Warning: 299`, and 303-redirect
+            // to strip `?token=` from the URL bar. Prefer `POST /api/auth/session` so tokens never enter URLs.
             if (path == "/" || path == "/manual")
                 && method == Method::GET
                 && let Some(ref q) = query
                 && let Some(tok) = extract_query_param(q, "token")
                 && constant_time_eq(&tok, expected_token)
             {
+                eprintln!(
+                    "[Ouranix SECURITY WARN] Deprecated `?token=` query login used on `{}`; migrate to `POST /api/auth/session` so credentials never hit access logs or Referer.",
+                    path
+                );
                 let cookie_val = format!("ouranix_token={}; Path=/; HttpOnly; SameSite=Lax", tok);
                 let mut resp = StatusCode::SEE_OTHER.into_response();
                 if let Ok(loc) = HeaderValue::from_str(&path) {
@@ -445,11 +446,30 @@ pub(super) async fn security_and_cors_middleware(
                 }
                 resp.headers_mut()
                     .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                resp.headers_mut().insert(
+                    header::HeaderName::from_static("deprecation"),
+                    HeaderValue::from_static("true"),
+                );
+                resp.headers_mut().insert(
+                    header::WARNING,
+                    HeaderValue::from_static(
+                        r#"299 - "Query ?token= is deprecated; authenticate via POST /api/auth/session or Authorization: Bearer header""#,
+                    ),
+                );
                 apply_security_headers(resp.headers_mut());
                 return resp;
             }
         } else if !request_has_valid_token(&headers, query.as_deref(), expected_token) {
+            let supplied_query_token = query
+                .as_deref()
+                .and_then(|q| extract_query_param(q, "token"))
+                .is_some();
             drain_small_body(req).await;
+            let err_msg = if supplied_query_token {
+                "Query `?token=` authentication is deprecated and rejected on API/MCP/SSE/WS endpoints (credentials leak into access logs & Referer). Send `Authorization: Bearer <token>`, `X-Ouranix-Token`, or login via `POST /api/auth/session`."
+            } else {
+                "Unauthorized: missing or invalid Ouranix auth token (supply `Authorization: Bearer <token>`, `X-Ouranix-Token`, or login via `POST /api/auth/session`)."
+            };
             st.audit_log.record(AuditRecord {
                 ts_unix_ms: now_unix_ms(),
                 channel: "http",
@@ -460,17 +480,38 @@ pub(super) async fn security_and_cors_middleware(
                 status: "unauthorized",
                 duration_ms: t0.elapsed().as_millis() as u64,
                 args_summary: sanitize_query_for_audit(query.as_deref()),
-                error: Some("Missing or invalid Ouranix auth token".to_string()),
+                error: Some(if supplied_query_token {
+                    "Rejected deprecated query ?token= on API/MCP/SSE/WS endpoint".to_string()
+                } else {
+                    "Missing or invalid Ouranix auth token".to_string()
+                }),
                 ..Default::default()
             });
-            let mut resp = (
-                StatusCode::UNAUTHORIZED,
-                Json(json!({
+            let body = if supplied_query_token {
+                json!({
                     "ok": false,
-                    "error": "Unauthorized: missing or invalid Ouranix auth token (supply `Authorization: Bearer <token>`, `X-Ouranix-Token`, or login via `POST /api/auth/session`)."
-                })),
-            )
-                .into_response();
+                    "code": "QUERY_TOKEN_DEPRECATED",
+                    "error": err_msg,
+                })
+            } else {
+                json!({
+                    "ok": false,
+                    "error": err_msg,
+                })
+            };
+            let mut resp = (StatusCode::UNAUTHORIZED, Json(body)).into_response();
+            if supplied_query_token {
+                resp.headers_mut().insert(
+                    header::HeaderName::from_static("deprecation"),
+                    HeaderValue::from_static("true"),
+                );
+                resp.headers_mut().insert(
+                    header::WARNING,
+                    HeaderValue::from_static(
+                        r#"299 - "Query ?token= is deprecated and rejected on API/MCP/SSE/WS endpoints; send Authorization: Bearer <token>, X-Ouranix-Token, or POST /api/auth/session""#,
+                    ),
+                );
+            }
             apply_security_headers(resp.headers_mut());
             return resp;
         }

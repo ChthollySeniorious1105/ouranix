@@ -1233,6 +1233,7 @@ pub fn op_set_block_entity(
             skull: None,
             align_items_to_bottom,
             copycat,
+            ..Default::default()
         };
         world.set_block_entity(x, y, z, data);
         configured += 1;

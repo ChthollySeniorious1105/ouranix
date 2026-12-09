@@ -363,8 +363,28 @@ mod brush_tests {
             r_auth
         );
 
-        // 3. Static `/` with `?token=` immediately redirects (303 See Other -> `/`) with HttpOnly cookie & no-store
-        //    so `?token=` never persists in the URL bar, browser history, or Referer header!
+        // 2b. Query `?token=` MUST be REJECTED (401 + Deprecation: true) on API / MCP endpoints (header/cookie-only!)
+        let r_q_mcp = send_raw_http(addr, "GET /mcp?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
+        let r_q_mcp_lc = r_q_mcp.to_lowercase();
+        assert!(
+            r_q_mcp.starts_with("HTTP/1.1 401"),
+            "Query ?token= on /mcp must be rejected with 401 (header-only): {}",
+            r_q_mcp
+        );
+        assert!(
+            r_q_mcp_lc.contains("deprecation: true") && r_q_mcp.contains("QUERY_TOKEN_DEPRECATED"),
+            "Query ?token= rejection must carry Deprecation header & code: {}",
+            r_q_mcp
+        );
+        let r_q_api = send_raw_http(addr, "GET /api/worlds?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
+        assert!(
+            r_q_api.starts_with("HTTP/1.1 401"),
+            "Query ?token= on /api/worlds must be rejected with 401: {}",
+            r_q_api
+        );
+
+        // 3. Static `/` with deprecated `?token=` immediately redirects (303 See Other -> `/`) with
+        //    HttpOnly cookie, no-store, AND explicit Deprecation + Warning headers!
         let r_ui = send_raw_http(addr, "GET /?token=s3cr3t-tok HTTP/1.1\r\nHost: lan-box.internal:7860\r\nConnection: close\r\n\r\n").await;
         let r_ui_lc = r_ui.to_lowercase();
         assert!(
@@ -385,6 +405,11 @@ mod brush_tests {
         assert!(
             r_ui_lc.contains("cache-control: no-store"),
             "Must disable caching on token redirect: {}",
+            r_ui
+        );
+        assert!(
+            r_ui_lc.contains("deprecation: true") && r_ui_lc.contains("warning: 299"),
+            "Legacy /?token= redirect must emit Deprecation & Warning headers: {}",
             r_ui
         );
 

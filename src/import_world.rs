@@ -1,6 +1,6 @@
-use crate::world::{BannerPattern, BlockEntityData, DisplayEntity, SlotItem, World};
+use crate::world::{BannerPattern, BlockEntityData, DisplayEntity, RawNbtValue, SlotItem, World};
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -27,6 +27,10 @@ pub struct ImportWorldReport {
     pub regions: Vec<String>,
     pub palette_size: usize,
     pub vanilla_entities_loaded: usize,
+    pub block_entities_loaded: usize,
+    pub unknown_block_entities_preserved: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dropped_block_entities: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -359,7 +363,7 @@ enum NbtVal {
     Double(f64),
     ByteArray(Vec<u8>),
     String(String),
-    List(Vec<NbtVal>),
+    List(u8, Vec<NbtVal>),
     Compound(HashMap<String, NbtVal>),
     IntArray(Vec<i32>),
     LongArray(Vec<i64>),
@@ -374,7 +378,7 @@ impl NbtVal {
     }
     fn as_list(&self) -> Option<&Vec<NbtVal>> {
         match self {
-            NbtVal::List(v) => Some(v),
+            NbtVal::List(_, v) => Some(v),
             _ => None,
         }
     }
@@ -660,7 +664,7 @@ impl<'a> NbtCur<'a> {
                 for _ in 0..n {
                     out.push(self.read_payload(et, depth + 1)?);
                 }
-                Ok(NbtVal::List(out))
+                Ok(NbtVal::List(et, out))
             }
             10 => {
                 let mut map = HashMap::new();
@@ -932,13 +936,43 @@ pub(crate) fn transform_block_spec(
                 };
                 out_props.push((k, nv));
             }
-            "shape" if flip_handedness => {
-                let nv = match v.as_str() {
-                    "inner_left" => "inner_right".to_string(),
-                    "inner_right" => "inner_left".to_string(),
-                    "outer_left" => "outer_right".to_string(),
-                    "outer_right" => "outer_left".to_string(),
-                    _ => v,
+            "shape" => {
+                let nv = if let Some(rest) = v.strip_prefix("ascending_") {
+                    format!("ascending_{}", map_key_dir(rest))
+                } else if matches!(
+                    v.as_str(),
+                    "north_east" | "north_west" | "south_east" | "south_west"
+                ) {
+                    let (a, b) = v.split_once('_').unwrap_or(("north", "east"));
+                    let ta = map_key_dir(a);
+                    let tb = map_key_dir(b);
+                    let ns = if ta == "north" || ta == "south" {
+                        ta.as_str()
+                    } else {
+                        tb.as_str()
+                    };
+                    let ew = if ta == "east" || ta == "west" {
+                        ta.as_str()
+                    } else {
+                        tb.as_str()
+                    };
+                    format!("{ns}_{ew}")
+                } else if matches!(v.as_str(), "north_south" | "east_west") && t % 2 == 1 {
+                    if v == "north_south" {
+                        "east_west".to_string()
+                    } else {
+                        "north_south".to_string()
+                    }
+                } else if flip_handedness {
+                    match v.as_str() {
+                        "inner_left" => "inner_right".to_string(),
+                        "inner_right" => "inner_left".to_string(),
+                        "outer_left" => "outer_right".to_string(),
+                        "outer_right" => "outer_left".to_string(),
+                        _ => v,
+                    }
+                } else {
+                    v
                 };
                 out_props.push((k, nv));
             }
@@ -1078,10 +1112,133 @@ fn legacy_banner_code_to_pattern(code: &str) -> String {
     .to_string()
 }
 
+fn nbt_val_to_raw(v: &NbtVal) -> RawNbtValue {
+    match v {
+        NbtVal::Byte(x) => RawNbtValue::Byte(*x),
+        NbtVal::Short(x) => RawNbtValue::Short(*x),
+        NbtVal::Int(x) => RawNbtValue::Int(*x),
+        NbtVal::Long(x) => RawNbtValue::Long(*x),
+        NbtVal::Float(x) => RawNbtValue::Float(*x),
+        NbtVal::Double(x) => RawNbtValue::Double(*x),
+        NbtVal::ByteArray(b) => RawNbtValue::ByteArray(b.clone()),
+        NbtVal::String(s) => RawNbtValue::String(s.clone()),
+        NbtVal::List(et, items) => {
+            RawNbtValue::List(*et, items.iter().map(nbt_val_to_raw).collect())
+        }
+        NbtVal::Compound(map) => {
+            let mut out = BTreeMap::new();
+            for (k, val) in map {
+                out.insert(k.clone(), nbt_val_to_raw(val));
+            }
+            RawNbtValue::Compound(out)
+        }
+        NbtVal::IntArray(a) => RawNbtValue::IntArray(a.clone()),
+        NbtVal::LongArray(a) => RawNbtValue::LongArray(a.clone()),
+    }
+}
+
+fn extract_raw_be_fields(data: &HashMap<String, NbtVal>) -> BTreeMap<String, RawNbtValue> {
+    let mut out = BTreeMap::new();
+    for (k, v) in data {
+        if matches!(
+            k.as_str(),
+            "x" | "y" | "z" | "id" | "Id" | "Pos" | "keepPacked"
+        ) {
+            continue;
+        }
+        out.insert(k.clone(), nbt_val_to_raw(v));
+    }
+    out
+}
+
+/// Transform Create / Copycats+ inner `Material` blockstates and directional `material_data`
+/// sub-part keys (compass faces, octant corners like `top_north_east`, and `left`/`right` halves)
+/// whenever a schematic is mirrored or rotated on import!
+fn transform_copycat_data(be: &mut BlockEntityData, turns_cw: i32, mirror_x: bool, mirror_z: bool) {
+    let t = turns_cw.rem_euclid(4);
+    if t == 0 && !mirror_x && !mirror_z {
+        return;
+    }
+    let Some(ref mut cc) = be.copycat else {
+        return;
+    };
+    if let Some(ref mut mat) = cc.material {
+        *mat = transform_block_spec(mat, t, mirror_x, mirror_z);
+    }
+    if cc.material_data.is_empty() {
+        return;
+    }
+    let flip_handedness = mirror_x ^ mirror_z;
+    let map_cardinal = |d: &str| -> &'static str {
+        let mut cur = match d {
+            "east" if mirror_x => "west",
+            "west" if mirror_x => "east",
+            other => other,
+        };
+        cur = match cur {
+            "north" if mirror_z => "south",
+            "south" if mirror_z => "north",
+            other => other,
+        };
+        for _ in 0..t {
+            cur = match cur {
+                "north" => "east",
+                "east" => "south",
+                "south" => "west",
+                "west" => "north",
+                other => other,
+            };
+        }
+        match cur {
+            "north" => "north",
+            "east" => "east",
+            "south" => "south",
+            "west" => "west",
+            _ => "",
+        }
+    };
+    let transform_part_key = |key: &str| -> String {
+        if matches!(key, "north" | "south" | "east" | "west") {
+            return map_cardinal(key).to_string();
+        }
+        if flip_handedness && matches!(key, "left" | "right") {
+            return if key == "left" {
+                "right".to_string()
+            } else {
+                "left".to_string()
+            };
+        }
+        // Copycats+ `copycat_byte` octant keys: `{top|bottom}_{north|south}_{east|west}`
+        let parts: Vec<&str> = key.split('_').collect();
+        if parts.len() == 3
+            && matches!(parts[0], "top" | "bottom")
+            && matches!(parts[1], "north" | "south")
+            && matches!(parts[2], "east" | "west")
+        {
+            let a = map_cardinal(parts[1]);
+            let b = map_cardinal(parts[2]);
+            let ns = if a == "north" || a == "south" { a } else { b };
+            let ew = if a == "east" || a == "west" { a } else { b };
+            return format!("{}_{}_{}", parts[0], ns, ew);
+        }
+        key.to_string()
+    };
+
+    let old_map = std::mem::take(&mut cc.material_data);
+    for (k, mut sub) in old_map {
+        sub.material = transform_block_spec(&sub.material, t, mirror_x, mirror_z);
+        cc.material_data.insert(transform_part_key(&k), sub);
+    }
+}
+
+/// Parse a BlockEntity compound into `BlockEntityData`.
+/// Returns `(Some(data), is_unknown_raw_passthrough)` so known vanilla/copycat BEs keep structured
+/// fields AND unknown/modded/unstructured BEs preserve their full raw NBT losslessly instead of
+/// being silently dropped!
 fn parse_block_entity_fields(
     be_id: &str,
     data: &HashMap<String, NbtVal>,
-) -> Option<BlockEntityData> {
+) -> (Option<BlockEntityData>, bool) {
     let short_id = be_id.strip_prefix("minecraft:").unwrap_or(be_id);
     let custom_name = data
         .get("CustomName")
@@ -1329,8 +1486,55 @@ fn parse_block_entity_fields(
         }
     }
 
+    let is_structured_known = matches!(
+        short_id,
+        "sign"
+            | "hanging_sign"
+            | "banner"
+            | "chest"
+            | "trapped_chest"
+            | "barrel"
+            | "chiseled_bookshelf"
+            | "shelf"
+            | "skull"
+    ) || copycat.is_some();
+
     let has_sign_text =
         front_lines.iter().any(|s| !s.is_empty()) || back_lines.iter().any(|s| !s.is_empty());
+
+    // Preserve unknown / modded / unstructured vanilla BlockEntities (e.g. Create machines, AE2 drives,
+    // beacons, furnaces, spawners, command blocks) via lossless raw NBT passthrough instead of dropping them!
+    if !is_structured_known {
+        let raw_fields = extract_raw_be_fields(data);
+        let is_modded_id = be_id.contains(':') && !be_id.starts_with("minecraft:");
+        if !raw_fields.is_empty() || is_modded_id || custom_name.is_some() {
+            let canonical_id = if be_id.contains(':') {
+                be_id.to_string()
+            } else {
+                format!("minecraft:{be_id}")
+            };
+            return (
+                Some(BlockEntityData {
+                    kind: short_id.to_string(),
+                    front_lines,
+                    back_lines,
+                    text_color,
+                    glowing,
+                    patterns,
+                    items,
+                    custom_name,
+                    skull,
+                    align_items_to_bottom,
+                    copycat,
+                    raw_id: Some(canonical_id),
+                    raw_nbt: Some(raw_fields),
+                }),
+                true,
+            );
+        }
+        return (None, false);
+    }
+
     if !has_sign_text
         && patterns.is_empty()
         && items.is_empty()
@@ -1339,22 +1543,27 @@ fn parse_block_entity_fields(
         && copycat.is_none()
         && !align_items_to_bottom
     {
-        return None;
+        return (None, false);
     }
 
-    Some(BlockEntityData {
-        kind: short_id.to_string(),
-        front_lines,
-        back_lines,
-        text_color,
-        glowing,
-        patterns,
-        items,
-        custom_name,
-        skull,
-        align_items_to_bottom,
-        copycat,
-    })
+    (
+        Some(BlockEntityData {
+            kind: short_id.to_string(),
+            front_lines,
+            back_lines,
+            text_color,
+            glowing,
+            patterns,
+            items,
+            custom_name,
+            skull,
+            align_items_to_bottom,
+            copycat,
+            raw_id: None,
+            raw_nbt: None,
+        }),
+        false,
+    )
 }
 
 /// Inverse of `world::euler_to_quat_mc`: convert intrinsic Y->X->Z unit quaternion `[qx, qy, qz, qw]` -> `(yaw_deg, pitch_deg, roll_deg)`.
@@ -2480,6 +2689,9 @@ pub fn apply_parsed_schematic(
 
         let mut total_pal = 0usize;
         let mut tracker = PlacedTracker::new();
+        let mut block_entities_loaded = 0usize;
+        let mut unknown_block_entities_preserved = 0usize;
+        let mut dropped_block_entities: Vec<String> = Vec::new();
         let region_names_out: Vec<String> = parsed_regs.iter().map(|r| r.name.clone()).collect();
 
         world.begin_tx(&label, true);
@@ -2599,37 +2811,58 @@ pub fn apply_parsed_schematic(
                         continue;
                     }
                     // Litematica v7 may omit explicit `id` inside TileEntities; infer from placed block!
-                    let inferred_id: Option<&str> = tc
+                    let inferred_id: Option<String> = tc
                         .get("id")
                         .or_else(|| tc.get("Id"))
                         .and_then(|v| v.as_str())
+                        .map(str::to_string)
                         .or_else(|| {
-                            let placed_base = world
-                                .palette
-                                .vis(world.get_id(wx, wy, wz))
-                                .base_name
-                                .as_str();
+                            let placed_id = world.get_id(wx, wy, wz);
+                            if placed_id == 0 {
+                                return None;
+                            }
+                            let vis = world.palette.vis(placed_id);
+                            let placed_base = vis.base_name.as_str();
                             if placed_base.ends_with("_hanging_sign") {
-                                Some("minecraft:hanging_sign")
+                                Some("minecraft:hanging_sign".to_string())
                             } else if placed_base.ends_with("_sign") {
-                                Some("minecraft:sign")
+                                Some("minecraft:sign".to_string())
                             } else if placed_base.ends_with("_banner") {
-                                Some("minecraft:banner")
+                                Some("minecraft:banner".to_string())
                             } else if placed_base.ends_with("_shelf") {
-                                Some("minecraft:shelf")
+                                Some("minecraft:shelf".to_string())
                             } else if placed_base == "chiseled_bookshelf" {
-                                Some("minecraft:chiseled_bookshelf")
+                                Some("minecraft:chiseled_bookshelf".to_string())
                             } else if placed_base.ends_with("chest") {
-                                Some("minecraft:chest")
+                                Some("minecraft:chest".to_string())
                             } else if placed_base == "barrel" {
-                                Some("minecraft:barrel")
+                                Some("minecraft:barrel".to_string())
                             } else {
-                                None
+                                let ns_name = vis.full_spec.split('[').next().unwrap_or("").trim();
+                                if ns_name.is_empty() || ns_name == "minecraft:air" {
+                                    None
+                                } else {
+                                    Some(ns_name.to_string())
+                                }
                             }
                         });
-                    let Some(be_id) = inferred_id else { continue };
-                    if let Some(be_data) = parse_block_entity_fields(be_id, tc) {
+                    let Some(be_id) = inferred_id else {
+                        if dropped_block_entities.len() < 64 {
+                            dropped_block_entities.push(format!(
+                                "missing_id @ [{wx},{wy},{wz}] (region {})",
+                                reg.name
+                            ));
+                        }
+                        continue;
+                    };
+                    let (be_opt, is_raw) = parse_block_entity_fields(&be_id, tc);
+                    if let Some(mut be_data) = be_opt {
+                        transform_copycat_data(&mut be_data, turns, opts.mirror_x, opts.mirror_z);
                         world.set_block_entity(wx, wy, wz, be_data);
+                        block_entities_loaded += 1;
+                        if is_raw {
+                            unknown_block_entities_preserved += 1;
+                        }
                     }
                 }
             }
@@ -2708,6 +2941,14 @@ pub fn apply_parsed_schematic(
         } else {
             (total_w, total_d)
         };
+        if !dropped_block_entities.is_empty() {
+            eprintln!(
+                "[Ouranix IMPORT WARN] Dropped {} unidentifiable BlockEntity(s) from {}: {:?}",
+                dropped_block_entities.len(),
+                source_name,
+                dropped_block_entities
+            );
+        }
         let rep = ImportWorldReport {
             source: source_name.to_string(),
             format: if lit_version >= 7 {
@@ -2724,6 +2965,9 @@ pub fn apply_parsed_schematic(
             regions: region_names_out,
             palette_size: total_pal,
             vanilla_entities_loaded,
+            block_entities_loaded,
+            unknown_block_entities_preserved,
+            dropped_block_entities,
         };
         return Ok((rep, dirty, removed_chunks));
     }
@@ -2783,6 +3027,9 @@ pub fn apply_parsed_schematic(
         }
 
         let mut tracker = PlacedTracker::new();
+        let mut block_entities_loaded = 0usize;
+        let mut unknown_block_entities_preserved = 0usize;
+        let mut dropped_block_entities: Vec<String> = Vec::new();
         world.begin_tx(&label, true);
         for bv in blocks_list {
             let Some(bc) = bv.as_compound() else { continue };
@@ -2811,6 +3058,45 @@ pub fn apply_parsed_schematic(
             }
             world.set_id(wx, wy, wz, bid);
             tracker.record(wx, wy, wz);
+            if let Some(nbt_comp) = bc.get("nbt").and_then(|v| v.as_compound()) {
+                let be_id_opt = nbt_comp
+                    .get("id")
+                    .or_else(|| nbt_comp.get("Id"))
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+                    .or_else(|| {
+                        if bid == 0 {
+                            None
+                        } else {
+                            let ns = world
+                                .palette
+                                .vis(bid)
+                                .full_spec
+                                .split('[')
+                                .next()
+                                .unwrap_or("")
+                                .trim();
+                            if ns.is_empty() {
+                                None
+                            } else {
+                                Some(ns.to_string())
+                            }
+                        }
+                    });
+                if let Some(be_id) = be_id_opt {
+                    let (be_opt, is_raw) = parse_block_entity_fields(&be_id, nbt_comp);
+                    if let Some(mut be_data) = be_opt {
+                        transform_copycat_data(&mut be_data, turns, opts.mirror_x, opts.mirror_z);
+                        world.set_block_entity(wx, wy, wz, be_data);
+                        block_entities_loaded += 1;
+                        if is_raw {
+                            unknown_block_entities_preserved += 1;
+                        }
+                    }
+                } else if dropped_block_entities.len() < 64 {
+                    dropped_block_entities.push(format!("missing_id @ [{wx},{wy},{wz}]"));
+                }
+            }
         }
         let dirty = world.commit_tx();
         let (out_w, out_d) = if turns % 2 == 1 { (sd, sw) } else { (sw, sd) };
@@ -2826,6 +3112,9 @@ pub fn apply_parsed_schematic(
             regions: vec!["Structure".to_string()],
             palette_size: local_ids.len(),
             vanilla_entities_loaded: 0,
+            block_entities_loaded,
+            unknown_block_entities_preserved,
+            dropped_block_entities,
         };
         return Ok((rep, dirty, removed_chunks));
     }
@@ -2939,24 +3228,47 @@ pub fn apply_parsed_schematic(
         }
 
         // Import Sponge BlockEntities (v3: {Id, Pos, Data} | v2: {Id, Pos, ...})
+        let mut block_entities_loaded = 0usize;
+        let mut unknown_block_entities_preserved = 0usize;
+        let mut dropped_block_entities: Vec<String> = Vec::new();
         if let Some(bes) = sponge_bes {
             for be_val in bes {
                 let Some(bc) = be_val.as_compound() else {
+                    if dropped_block_entities.len() < 64 {
+                        dropped_block_entities.push("non_compound_be".to_string());
+                    }
                     continue;
                 };
+                let Some(pos_arr) = bc.get("Pos").and_then(|v| v.as_int_array()) else {
+                    if dropped_block_entities.len() < 64 {
+                        let id_s = bc
+                            .get("Id")
+                            .or_else(|| bc.get("id"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("<unknown>");
+                        dropped_block_entities.push(format!("{id_s} (missing Pos)"));
+                    }
+                    continue;
+                };
+                if pos_arr.len() < 3 {
+                    if dropped_block_entities.len() < 64 {
+                        dropped_block_entities.push("invalid_pos_len".to_string());
+                    }
+                    continue;
+                }
                 let Some(be_id) = bc
                     .get("Id")
                     .or_else(|| bc.get("id"))
                     .and_then(|v| v.as_str())
                 else {
+                    if dropped_block_entities.len() < 64 {
+                        dropped_block_entities.push(format!(
+                            "missing_id @ [{},{},{}]",
+                            pos_arr[0], pos_arr[1], pos_arr[2]
+                        ));
+                    }
                     continue;
                 };
-                let Some(pos_arr) = bc.get("Pos").and_then(|v| v.as_int_array()) else {
-                    continue;
-                };
-                if pos_arr.len() < 3 {
-                    continue;
-                }
                 let (tx, tz) = transform_local_xz(
                     pos_arr[0],
                     pos_arr[2],
@@ -2979,8 +3291,14 @@ pub fn apply_parsed_schematic(
                 } else {
                     bc
                 };
-                if let Some(be_data) = parse_block_entity_fields(be_id, data_map) {
+                let (be_opt, is_raw) = parse_block_entity_fields(be_id, data_map);
+                if let Some(mut be_data) = be_opt {
+                    transform_copycat_data(&mut be_data, turns, opts.mirror_x, opts.mirror_z);
                     world.set_block_entity(wx, wy, wz, be_data);
+                    block_entities_loaded += 1;
+                    if is_raw {
+                        unknown_block_entities_preserved += 1;
+                    }
                 }
             }
         }
@@ -3069,6 +3387,14 @@ pub fn apply_parsed_schematic(
         } else {
             (width as i32, length as i32)
         };
+        if !dropped_block_entities.is_empty() {
+            eprintln!(
+                "[Ouranix IMPORT WARN] Dropped {} unidentifiable BlockEntity(s) from {}: {:?}",
+                dropped_block_entities.len(),
+                source_name,
+                dropped_block_entities
+            );
+        }
         let rep = ImportWorldReport {
             source: source_name.to_string(),
             format: fmt_label.to_string(),
@@ -3081,6 +3407,9 @@ pub fn apply_parsed_schematic(
             regions: vec!["Schematic".to_string()],
             palette_size: pal_map.len(),
             vanilla_entities_loaded,
+            block_entities_loaded,
+            unknown_block_entities_preserved,
+            dropped_block_entities,
         };
         return Ok((rep, dirty, removed_chunks));
     }
@@ -3180,6 +3509,9 @@ pub fn apply_parsed_schematic(
             regions: vec!["LegacySchematic".to_string()],
             palette_size: cache.len(),
             vanilla_entities_loaded: 0,
+            block_entities_loaded: 0,
+            unknown_block_entities_preserved: 0,
+            dropped_block_entities: Vec::new(),
         };
         return Ok((rep, dirty, removed_chunks));
     }
@@ -3270,6 +3602,9 @@ pub fn import_world_or_schem(
     world.begin_tx(&label, true);
     let mut chunks_loaded = 0usize;
     let mut tracker = PlacedTracker::new();
+    let mut block_entities_loaded = 0usize;
+    let mut unknown_block_entities_preserved = 0usize;
+    let mut dropped_block_entities: Vec<String> = Vec::new();
     let [ox, oy, oz] = opts.offset;
 
     for mca in &mca_files {
@@ -3476,22 +3811,29 @@ pub fn import_world_or_schem(
                 apply_section_biomes(world, bc, base_x, base_z, opts.crop);
             }
 
-            // Import Anvil chunk block_entities (signs, banners, containers, bookshelves!)
+            // Import Anvil chunk block_entities (signs, banners, containers, bookshelves, plus raw NBT passthrough for unknown/modded BEs!)
             if let Some(bes) = root.get("block_entities").and_then(|v| v.as_list()) {
                 for be_val in bes {
                     let Some(bc) = be_val.as_compound() else {
+                        if dropped_block_entities.len() < 64 {
+                            dropped_block_entities.push("non_compound_be".to_string());
+                        }
                         continue;
                     };
                     let Some(be_id) = bc.get("id").and_then(|v| v.as_str()) else {
+                        if dropped_block_entities.len() < 64 {
+                            dropped_block_entities.push("missing_id (anvil)".to_string());
+                        }
                         continue;
                     };
-                    let Some(bx) = bc.get("x").and_then(|v| v.as_i32()) else {
-                        continue;
-                    };
-                    let Some(by) = bc.get("y").and_then(|v| v.as_i32()) else {
-                        continue;
-                    };
-                    let Some(bz) = bc.get("z").and_then(|v| v.as_i32()) else {
+                    let (Some(bx), Some(by), Some(bz)) = (
+                        bc.get("x").and_then(|v| v.as_i32()),
+                        bc.get("y").and_then(|v| v.as_i32()),
+                        bc.get("z").and_then(|v| v.as_i32()),
+                    ) else {
+                        if dropped_block_entities.len() < 64 {
+                            dropped_block_entities.push(format!("{be_id} (missing x/y/z)"));
+                        }
                         continue;
                     };
                     let wx = bx + ox;
@@ -3502,8 +3844,13 @@ pub fn import_world_or_schem(
                     {
                         continue;
                     }
-                    if let Some(be_data) = parse_block_entity_fields(be_id, bc) {
+                    let (be_opt, is_raw) = parse_block_entity_fields(be_id, bc);
+                    if let Some(be_data) = be_opt {
                         world.set_block_entity(wx, wy, wz, be_data);
+                        block_entities_loaded += 1;
+                        if is_raw {
+                            unknown_block_entities_preserved += 1;
+                        }
                     }
                 }
             }
@@ -3646,6 +3993,14 @@ pub fn import_world_or_schem(
     } else {
         [0, 0, 0]
     };
+    if !dropped_block_entities.is_empty() {
+        eprintln!(
+            "[Ouranix IMPORT WARN] Dropped {} unidentifiable BlockEntity(s) from {}: {:?}",
+            dropped_block_entities.len(),
+            src_path.display(),
+            dropped_block_entities
+        );
+    }
     let rep = ImportWorldReport {
         source: src_path.to_string_lossy().into_owned(),
         format: "anvil_mca".to_string(),
@@ -3658,6 +4013,9 @@ pub fn import_world_or_schem(
         regions: vec!["Anvil".to_string()],
         palette_size: world.palette.id_to_vis.len(),
         vanilla_entities_loaded,
+        block_entities_loaded,
+        unknown_block_entities_preserved,
+        dropped_block_entities,
     };
     Ok((rep, dirty, removed_chunks))
 }
@@ -3716,6 +4074,7 @@ mod tests {
                 skull: None,
                 align_items_to_bottom: false,
                 copycat: None,
+                ..Default::default()
             },
         );
         src.set_block_entity(
@@ -3737,6 +4096,7 @@ mod tests {
                 skull: None,
                 align_items_to_bottom: false,
                 copycat: None,
+                ..Default::default()
             },
         );
         src.set_block_entity(
@@ -3759,6 +4119,7 @@ mod tests {
                 skull: None,
                 align_items_to_bottom: false,
                 copycat: None,
+                ..Default::default()
             },
         );
 
@@ -4251,5 +4612,495 @@ mod tests {
         // Nonexistent disk path
         let missing = std::env::temp_dir().join("ouranix_definitely_missing_999999.litematic");
         assert!(import_world_or_schem(&mut w, &missing, &opts).is_err());
+    }
+
+    #[test]
+    fn test_unknown_modded_block_entities_preserved_losslessly_and_malformed_reported() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp =
+            std::env::temp_dir().join(format!("ouranix_test_unknown_be_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        // Build a world with (a) an unknown modded BE (`create:mechanical_mixer`) carrying nested
+        // compound + list + float + int_array + byte + string, and (b) an unstructured vanilla BE
+        // (`minecraft:beacon` with `Levels` + `primary_effect`).
+        let mut src = World::new_with_auto_mc_jar(&assets, false);
+        let mixer_bid = src.palette.get_or_insert("create:mechanical_mixer");
+        let beacon_bid = src.palette.get_or_insert("minecraft:beacon");
+        src.set_id(0, 64, 0, mixer_bid);
+        src.set_id(1, 64, 0, beacon_bid);
+
+        let mut nested = BTreeMap::new();
+        nested.insert("Running".to_string(), RawNbtValue::Byte(1));
+        nested.insert("Speed".to_string(), RawNbtValue::Float(64.5));
+        let mut mixer_raw = BTreeMap::new();
+        mixer_raw.insert("Kinetic".to_string(), RawNbtValue::Compound(nested));
+        mixer_raw.insert(
+            "Tags".to_string(),
+            RawNbtValue::List(
+                8,
+                vec![
+                    RawNbtValue::String("brass".into()),
+                    RawNbtValue::String("auto".into()),
+                ],
+            ),
+        );
+        mixer_raw.insert("Slots".to_string(), RawNbtValue::IntArray(vec![1, 2, 3]));
+        src.set_block_entity(
+            0,
+            64,
+            0,
+            BlockEntityData {
+                kind: "create:mechanical_mixer".into(),
+                raw_id: Some("create:mechanical_mixer".into()),
+                raw_nbt: Some(mixer_raw.clone()),
+                ..Default::default()
+            },
+        );
+
+        let mut beacon_raw = BTreeMap::new();
+        beacon_raw.insert("Levels".to_string(), RawNbtValue::Int(4));
+        beacon_raw.insert(
+            "primary_effect".to_string(),
+            RawNbtValue::String("minecraft:speed".into()),
+        );
+        src.set_block_entity(
+            1,
+            64,
+            0,
+            BlockEntityData {
+                kind: "beacon".into(),
+                raw_id: Some("minecraft:beacon".into()),
+                raw_nbt: Some(beacon_raw.clone()),
+                ..Default::default()
+            },
+        );
+
+        // 1. Roundtrip via `.ouranix` OUR3 binary snapshot
+        let ovz = crate::projects::encode_world_ovz(&src).unwrap();
+        let mut dst_ovz = World::new_with_auto_mc_jar(&assets, false);
+        crate::projects::decode_world_ovz(&mut dst_ovz, &ovz).unwrap();
+        assert_eq!(
+            dst_ovz
+                .block_entities
+                .get(&(0, 64, 0))
+                .unwrap()
+                .raw_id
+                .as_deref(),
+            Some("create:mechanical_mixer")
+        );
+        assert_eq!(
+            dst_ovz
+                .block_entities
+                .get(&(0, 64, 0))
+                .unwrap()
+                .raw_nbt
+                .as_ref(),
+            Some(&mixer_raw)
+        );
+        assert_eq!(
+            dst_ovz
+                .block_entities
+                .get(&(1, 64, 0))
+                .unwrap()
+                .raw_nbt
+                .as_ref(),
+            Some(&beacon_raw)
+        );
+
+        // 2. Roundtrip via Litematica `.litematic`, Sponge `.schem` v3, AND Anvil `.mca`!
+        let exp_lit = export_litematic(&src, None, &tmp, Some("unk_lit"), None).unwrap();
+        let exp_sch = export_schem_v3(&src, None, &tmp, Some("unk_sch"), None).unwrap();
+        let exp_mca = export_world_mc12111(&src, &tmp, &assets, Some("unk_mca"), None).unwrap();
+
+        for (label, path, offset) in [
+            ("litematic", PathBuf::from(&exp_lit.path), [0, 64, 0]),
+            ("schem_v3", PathBuf::from(&exp_sch.path), [0, 64, 0]),
+            ("anvil_mca", PathBuf::from(&exp_mca.world_dir), [0, 0, 0]),
+        ] {
+            let mut dst = World::new_with_auto_mc_jar(&assets, false);
+            let (rep, _, _) = import_world_or_schem(
+                &mut dst,
+                &path,
+                &ImportOptions {
+                    offset,
+                    clear_first: true,
+                    ..ImportOptions::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                rep.block_entities_loaded, 2,
+                "{label}: expected 2 BEs loaded, got {rep:?}"
+            );
+            assert_eq!(
+                rep.unknown_block_entities_preserved, 2,
+                "{label}: expected 2 unknown/unstructured BEs preserved via raw NBT"
+            );
+            assert!(
+                rep.dropped_block_entities.is_empty(),
+                "{label}: expected 0 dropped BEs"
+            );
+            let got_mixer = dst
+                .block_entities
+                .get(&(0, 64, 0))
+                .unwrap_or_else(|| panic!("{label}: create:mechanical_mixer BE was dropped!"));
+            assert_eq!(got_mixer.raw_id.as_deref(), Some("create:mechanical_mixer"));
+            assert_eq!(
+                got_mixer.raw_nbt.as_ref(),
+                Some(&mixer_raw),
+                "{label}: mechanical_mixer raw NBT mutated"
+            );
+            let got_beacon = dst
+                .block_entities
+                .get(&(1, 64, 0))
+                .unwrap_or_else(|| panic!("{label}: minecraft:beacon BE was dropped!"));
+            assert_eq!(got_beacon.raw_nbt.as_ref(), Some(&beacon_raw));
+        }
+
+        // 3. Sponge `.schem` with a malformed BE missing `Id` MUST be reported in `dropped_block_entities`!
+        let mut bad_schem_nbt = Vec::new();
+        let push_s = |buf: &mut Vec<u8>, s: &str| {
+            buf.extend_from_slice(&(s.len() as u16).to_be_bytes());
+            buf.extend_from_slice(s.as_bytes());
+        };
+        bad_schem_nbt.push(10);
+        push_s(&mut bad_schem_nbt, "Schematic");
+        bad_schem_nbt.push(3);
+        push_s(&mut bad_schem_nbt, "Version");
+        bad_schem_nbt.extend_from_slice(&2i32.to_be_bytes());
+        for (k, v) in [("Width", 1i16), ("Height", 1i16), ("Length", 1i16)] {
+            bad_schem_nbt.push(2);
+            push_s(&mut bad_schem_nbt, k);
+            bad_schem_nbt.extend_from_slice(&v.to_be_bytes());
+        }
+        bad_schem_nbt.push(10);
+        push_s(&mut bad_schem_nbt, "Palette");
+        bad_schem_nbt.push(3);
+        push_s(&mut bad_schem_nbt, "minecraft:stone");
+        bad_schem_nbt.extend_from_slice(&0i32.to_be_bytes());
+        bad_schem_nbt.push(0); // end Palette
+        bad_schem_nbt.push(7);
+        push_s(&mut bad_schem_nbt, "BlockData");
+        bad_schem_nbt.extend_from_slice(&1i32.to_be_bytes());
+        bad_schem_nbt.push(0);
+        // BlockEntities: 1 compound with Pos=[0,0,0] but NO Id/id!
+        bad_schem_nbt.push(9);
+        push_s(&mut bad_schem_nbt, "BlockEntities");
+        bad_schem_nbt.push(10); // list of Compound
+        bad_schem_nbt.extend_from_slice(&1i32.to_be_bytes());
+        bad_schem_nbt.push(11);
+        push_s(&mut bad_schem_nbt, "Pos");
+        bad_schem_nbt.extend_from_slice(&3i32.to_be_bytes());
+        for c in [0i32, 0, 0] {
+            bad_schem_nbt.extend_from_slice(&c.to_be_bytes());
+        }
+        bad_schem_nbt.push(0); // end compound #0
+        bad_schem_nbt.push(0); // end Schematic
+
+        let mut dst_bad = World::new_with_auto_mc_jar(&assets, false);
+        let (bad_rep, _, _) = import_schematic_bytes(
+            &mut dst_bad,
+            &bad_schem_nbt,
+            "missing_be_id.schem",
+            &ImportOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            bad_rep.dropped_block_entities.len(),
+            1,
+            "Malformed BE missing Id must be surfaced in dropped_block_entities: {bad_rep:?}"
+        );
+        assert!(bad_rep.dropped_block_entities[0].contains("missing_id"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_subvoxel_copycat_mirror_flip_multiversion_1201_to_12111_matrix() {
+        use crate::export_mca::export_litematic_with_version;
+        use crate::mc_version::McVersion;
+
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let tmp = std::env::temp_dir().join(format!(
+            "ouranix_test_copycat_mirror_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        // Fixture 1: MC 1.20.1 `create:copycat_step[facing=east]` wrapping directional
+        // `minecraft:oak_stairs[facing=east,half=bottom,shape=outer_left]` -> mirror_x -> export MC 1.21.11!
+        let mut src1 = World::new_with_auto_mc_jar(&assets, false);
+        src1.mc_version = McVersion::V1_20_1;
+        let cc_step = src1
+            .palette
+            .get_or_insert("create:copycat_step[facing=east,half=bottom]");
+        src1.set_id(0, 64, 0, cc_step);
+        src1.set_block_entity(
+            0,
+            64,
+            0,
+            BlockEntityData {
+                kind: "create:copycat".into(),
+                copycat: Some(crate::world::CopycatData {
+                    be_id: "create:copycat".into(),
+                    material: Some(
+                        "minecraft:oak_stairs[facing=east,half=bottom,shape=outer_left]".into(),
+                    ),
+                    consumed_item: Some("minecraft:oak_stairs".into()),
+                    material_data: BTreeMap::new(),
+                }),
+                ..Default::default()
+            },
+        );
+        let f1_120 = export_litematic_with_version(
+            &src1,
+            None,
+            &tmp,
+            Some("f1_1201"),
+            Some(McVersion::V1_20_1),
+            None,
+        )
+        .unwrap();
+        let mut mid1 = World::new_with_auto_mc_jar(&assets, false);
+        import_world_or_schem(
+            &mut mid1,
+            Path::new(&f1_120.path),
+            &ImportOptions {
+                offset: [0, 64, 0],
+                mirror_x: true,
+                clear_first: true,
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+        let f1_121 = export_litematic_with_version(
+            &mid1,
+            None,
+            &tmp,
+            Some("f1_12111"),
+            Some(McVersion::V1_21_11),
+            None,
+        )
+        .unwrap();
+        let mut out1 = World::new_with_auto_mc_jar(&assets, false);
+        import_world_or_schem(
+            &mut out1,
+            Path::new(&f1_121.path),
+            &ImportOptions {
+                offset: [0, 64, 0],
+                clear_first: true,
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+        let out1_spec = &out1.palette.vis(out1.get_id(0, 64, 0)).full_spec;
+        assert!(
+            out1_spec.contains("facing=west"),
+            "Fixture 1 outer copycat_step facing must mirror east->west: {out1_spec}"
+        );
+        let out1_mat = out1
+            .block_entities
+            .get(&(0, 64, 0))
+            .and_then(|b| b.copycat.as_ref())
+            .and_then(|c| c.material.as_deref())
+            .expect("Fixture 1 copycat Material must survive 1.20.1 -> mirror_x -> 1.21.11");
+        assert!(
+            out1_mat.contains("facing=west") && out1_mat.contains("shape=outer_right"),
+            "Fixture 1 inner copycat Material must also mirror facing east->west & shape outer_left->outer_right, got: {out1_mat}"
+        );
+
+        // Fixture 2: MC 1.20.1 `copycats:copycat_byte` (`copycats:multistate_copycat`) with directional
+        // octant sub-part keys (`top_north_east`, `bottom_south_west`) -> mirror_x -> export MC 1.21.11!
+        let mut src2 = World::new_with_auto_mc_jar(&assets, false);
+        src2.mc_version = McVersion::V1_20_1;
+        let cc_byte = src2.palette.get_or_insert("copycats:copycat_byte");
+        src2.set_id(0, 64, 0, cc_byte);
+        let mut md = BTreeMap::new();
+        md.insert(
+            "top_north_east".to_string(),
+            crate::world::CopycatSubMaterial {
+                material: "minecraft:spruce_planks".into(),
+                consumed_item: Some("minecraft:spruce_planks".into()),
+            },
+        );
+        md.insert(
+            "bottom_south_west".to_string(),
+            crate::world::CopycatSubMaterial {
+                material: "minecraft:oak_stairs[facing=east,half=bottom]".into(),
+                consumed_item: Some("minecraft:oak_stairs".into()),
+            },
+        );
+        src2.set_block_entity(
+            0,
+            64,
+            0,
+            BlockEntityData {
+                kind: "copycats:multistate_copycat".into(),
+                copycat: Some(crate::world::CopycatData {
+                    be_id: "copycats:multistate_copycat".into(),
+                    material: None,
+                    consumed_item: None,
+                    material_data: md,
+                }),
+                ..Default::default()
+            },
+        );
+        let f2_120 = export_litematic_with_version(
+            &src2,
+            None,
+            &tmp,
+            Some("f2_1201"),
+            Some(McVersion::V1_20_1),
+            None,
+        )
+        .unwrap();
+        let mut mid2 = World::new_with_auto_mc_jar(&assets, false);
+        import_world_or_schem(
+            &mut mid2,
+            Path::new(&f2_120.path),
+            &ImportOptions {
+                offset: [0, 64, 0],
+                mirror_x: true,
+                clear_first: true,
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+        let f2_121 = export_litematic_with_version(
+            &mid2,
+            None,
+            &tmp,
+            Some("f2_12111"),
+            Some(McVersion::V1_21_11),
+            None,
+        )
+        .unwrap();
+        let mut out2 = World::new_with_auto_mc_jar(&assets, false);
+        import_world_or_schem(
+            &mut out2,
+            Path::new(&f2_121.path),
+            &ImportOptions {
+                offset: [0, 64, 0],
+                clear_first: true,
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+        let out2_md = &out2
+            .block_entities
+            .get(&(0, 64, 0))
+            .unwrap()
+            .copycat
+            .as_ref()
+            .unwrap()
+            .material_data;
+        assert!(
+            out2_md.contains_key("top_north_west"),
+            "Fixture 2 copycat_byte octant key top_north_east must mirror to top_north_west: {out2_md:?}"
+        );
+        assert!(
+            out2_md
+                .get("bottom_south_east")
+                .is_some_and(|s| s.material.contains("facing=west")),
+            "Fixture 2 bottom_south_west must mirror to bottom_south_east with facing=west: {out2_md:?}"
+        );
+
+        // Fixture 3: Vanilla directional sub-voxels (`stairs`, `door`, `trapdoor`, `rail`, `sign`)
+        // exported from MC 1.20.1 -> mirror_x -> exported to MC 1.21.11 AND MC 26.3!
+        let mut src3 = World::new_with_auto_mc_jar(&assets, false);
+        let b_stair = src3
+            .palette
+            .get_or_insert("minecraft:oak_stairs[facing=east,half=bottom,shape=inner_left]");
+        let b_door = src3
+            .palette
+            .get_or_insert("minecraft:oak_door[facing=east,half=lower,hinge=left,open=false]");
+        let b_trap = src3
+            .palette
+            .get_or_insert("minecraft:oak_trapdoor[facing=east,half=top,open=true]");
+        let b_rail = src3
+            .palette
+            .get_or_insert("minecraft:rail[shape=ascending_east]");
+        let b_curve_rail = src3
+            .palette
+            .get_or_insert("minecraft:rail[shape=north_east]");
+        src3.set_id(0, 64, 0, b_stair);
+        src3.set_id(1, 64, 0, b_door);
+        src3.set_id(2, 64, 0, b_trap);
+        src3.set_id(3, 64, 0, b_rail);
+        src3.set_id(4, 64, 0, b_curve_rail);
+        let f3_120 = export_litematic_with_version(
+            &src3,
+            None,
+            &tmp,
+            Some("f3_1201"),
+            Some(McVersion::V1_20_1),
+            None,
+        )
+        .unwrap();
+        let mut mid3 = World::new_with_auto_mc_jar(&assets, false);
+        import_world_or_schem(
+            &mut mid3,
+            Path::new(&f3_120.path),
+            &ImportOptions {
+                offset: [0, 64, 0],
+                mirror_x: true,
+                clear_first: true,
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+        for target_ver in [McVersion::V1_21_11, McVersion::V26_3] {
+            let f3_exp = export_litematic_with_version(
+                &mid3,
+                None,
+                &tmp,
+                Some(&format!("f3_{}", target_ver.as_str().replace('.', "_"))),
+                Some(target_ver),
+                None,
+            )
+            .unwrap();
+            let mut out3 = World::new_with_auto_mc_jar(&assets, false);
+            import_world_or_schem(
+                &mut out3,
+                Path::new(&f3_exp.path),
+                &ImportOptions {
+                    offset: [0, 64, 0],
+                    clear_first: true,
+                    ..ImportOptions::default()
+                },
+            )
+            .unwrap();
+            // After mirror_x on width 5: x=0->4 (stair), x=1->3 (door), x=2->2 (trap), x=3->1 (rail), x=4->0 (curve_rail)
+            let s_stair = &out3.palette.vis(out3.get_id(4, 64, 0)).full_spec;
+            let s_door = &out3.palette.vis(out3.get_id(3, 64, 0)).full_spec;
+            let s_trap = &out3.palette.vis(out3.get_id(2, 64, 0)).full_spec;
+            let s_rail = &out3.palette.vis(out3.get_id(1, 64, 0)).full_spec;
+            let s_curve = &out3.palette.vis(out3.get_id(0, 64, 0)).full_spec;
+            assert!(
+                s_stair.contains("facing=west") && s_stair.contains("shape=inner_right"),
+                "{target_ver:?} stair mirror failed: {s_stair}"
+            );
+            assert!(
+                s_door.contains("facing=west") && s_door.contains("hinge=right"),
+                "{target_ver:?} door mirror failed: {s_door}"
+            );
+            assert!(
+                s_trap.contains("facing=west"),
+                "{target_ver:?} trapdoor mirror failed: {s_trap}"
+            );
+            assert!(
+                s_rail.contains("shape=ascending_west"),
+                "{target_ver:?} ascending rail mirror failed: {s_rail}"
+            );
+            assert!(
+                s_curve.contains("shape=north_west"),
+                "{target_ver:?} curved rail mirror failed: {s_curve}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

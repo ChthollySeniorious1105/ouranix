@@ -33,6 +33,8 @@ audit.jsonl.*
 decision_choices.jsonl
 *.ouranix
 !examples/*.ouranix
+!repro/**/*.ouranix
+!tests/fixtures/**/*.ouranix
 *.ouranos
 
 # Optional Node/Vite development tooling and isolated dev data

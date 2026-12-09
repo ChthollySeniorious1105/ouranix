@@ -107,7 +107,13 @@ fn installs_only_the_expected_executable_from_each_portable_format() {
             fs::set_permissions(&exe, fs::Permissions::from_mode(0o751)).unwrap();
         }
         let checksum = ouranix::base_atlas::sha256_bytes_hex(&bytes);
-        install::install(&bundle, &bytes[..], &checksum, &exe).unwrap();
+        install::install(
+            &bundle,
+            &bytes[..],
+            &checksum,
+            install::Target::open(&exe).unwrap(),
+        )
+        .unwrap();
         assert_eq!(fs::read(&exe).unwrap(), b"new");
         assert_eq!(fs::read(config).unwrap(), b"user config");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
@@ -129,7 +135,15 @@ fn rejected_downloads_leave_the_installed_executable_and_directory_untouched() {
     let dir = tempfile::tempdir().unwrap();
     let exe = dir.path().join("ouranix.exe");
     fs::write(&exe, b"installed").unwrap();
-    assert!(install::install(&bundle, &good[..], &"0".repeat(64), &exe).is_err());
+    assert!(
+        install::install(
+            &bundle,
+            &good[..],
+            &"0".repeat(64),
+            install::Target::open(&exe).unwrap()
+        )
+        .is_err()
+    );
     for bytes in [
         good[..good.len() / 2].to_vec(),
         zip_bytes("wrong/ouranix.exe", b"new", false),
@@ -137,8 +151,55 @@ fn rejected_downloads_leave_the_installed_executable_and_directory_untouched() {
         zip_bytes(&bundle.member, b"", false),
     ] {
         let checksum = ouranix::base_atlas::sha256_bytes_hex(&bytes);
-        assert!(install::install(&bundle, &bytes[..], &checksum, &exe).is_err());
+        assert!(
+            install::install(
+                &bundle,
+                &bytes[..],
+                &checksum,
+                install::Target::open(&exe).unwrap()
+            )
+            .is_err()
+        );
     }
+    assert_eq!(fs::read(exe).unwrap(), b"installed");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_slower_update_cannot_overwrite_a_newer_installation() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("ouranix");
+    fs::write(&exe, b"v1").unwrap();
+    let slow = install::Target::open(&exe).unwrap();
+    let fast = install::Target::open(&exe).unwrap();
+    let update = |version, data: &[u8], target| {
+        let bundle = Bundle::for_target(&Version::new(version, 0, 0), "windows", "x86_64").unwrap();
+        let bytes = zip_bytes(&bundle.member, data, false);
+        install::install(
+            &bundle,
+            &bytes[..],
+            &ouranix::base_atlas::sha256_bytes_hex(&bytes),
+            target,
+        )
+    };
+    update(3, b"v3", fast).unwrap();
+    assert!(update(2, b"v2", slow).is_err());
+    assert_eq!(fs::read(exe).unwrap(), b"v3");
+}
+
+#[test]
+fn another_writers_lock_leaves_the_executable_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("ouranix");
+    fs::write(&exe, b"installed").unwrap();
+    let target = install::Target::open(&exe).unwrap();
+    let writer = fs::File::open(&exe).unwrap();
+    writer.try_lock().unwrap();
+    let bundle = Bundle::for_target(&Version::new(2, 0, 0), "windows", "x86_64").unwrap();
+    let bytes = zip_bytes(&bundle.member, b"new", false);
+    let checksum = ouranix::base_atlas::sha256_bytes_hex(&bytes);
+    assert!(install::install(&bundle, &bytes[..], &checksum, target).is_err());
+    drop(writer);
     assert_eq!(fs::read(exe).unwrap(), b"installed");
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }

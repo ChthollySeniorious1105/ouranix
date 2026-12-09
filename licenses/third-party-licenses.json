@@ -17,8 +17,8 @@
     }
   ],
   "rustCrateSummary": {
-    "directCount": 23,
-    "transitiveCount": 266,
+    "directCount": 24,
+    "transitiveCount": 267,
     "licenseCounts": {
       "MIT OR Apache-2.0": 159,
       "MIT": 38,
@@ -42,6 +42,7 @@
       "Apache-2.0/MIT": 1,
       "Apache-2.0 OR ISC OR MIT": 1,
       "Apache-2.0 OR BSL-1.0": 1,
+      "Unlicense/MIT": 1,
       "MPL-2.0+": 1,
       "BSD-3-Clause": 1,
       "(MIT OR Apache-2.0) AND Unicode-3.0": 1,
@@ -1210,6 +1211,13 @@
       "direct": false,
       "license": "Apache-2.0 OR BSL-1.0",
       "repository": "https://github.com/dtolnay/ryu"
+    },
+    {
+      "name": "same-file",
+      "version": "1.0.6",
+      "direct": true,
+      "license": "Unlicense/MIT",
+      "repository": "https://github.com/BurntSushi/same-file"
     },
     {
       "name": "scopeguard",

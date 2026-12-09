@@ -56,6 +56,8 @@ fn latest_version(agent: &ureq::Agent) -> Result<Version> {
 }
 
 pub(super) fn run() -> Result<()> {
+    let exe = std::env::current_exe()?.canonicalize()?;
+    let target = install::Target::open(&exe)?;
     let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
     let agent = http_agent();
     let latest = latest_version(&agent)?;
@@ -67,8 +69,7 @@ pub(super) fn run() -> Result<()> {
     writeln!(output, "Downloading and verifying {}...", bundle.filename)?;
     let checksum = bundle::checksum(&agent, &latest, &bundle.filename)?;
     let body = bundle::fetch_asset(&agent, &latest, &bundle.filename)?;
-    let exe = std::env::current_exe()?.canonicalize()?;
-    install::install(&bundle, body.into_reader(), &checksum, &exe)
+    install::install(&bundle, body.into_reader(), &checksum, target)
         .map_err(|e| format!("Could not update {}: {e}", exe.display()))?;
     writeln!(
         output,

@@ -3,6 +3,7 @@
 
 use super::{Result, bundle::Bundle};
 use flate2::read::GzDecoder;
+use same_file::Handle;
 use std::fs;
 use std::io::{self, Cursor, Read, Write};
 use std::path::Path;
@@ -11,11 +12,39 @@ use tempfile::NamedTempFile;
 const MAX_BUNDLE_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_EXECUTABLE_BYTES: u64 = 256 * 1024 * 1024;
 
+pub(super) struct Target<'a> {
+    path: &'a Path,
+    original: Handle,
+}
+
+impl<'a> Target<'a> {
+    pub(super) fn open(path: &'a Path) -> Result<Self> {
+        Ok(Self {
+            path,
+            original: Handle::from_file(fs::File::open(path)?)?,
+        })
+    }
+
+    fn lock_if_current(&self) -> Result<()> {
+        // Lock the original file object, not a replaceable sidecar. A slower updater must
+        // re-check the path under this lock even if the faster updater has already exited.
+        self.original.as_file().try_lock().map_err(|e| {
+            format!("Cannot lock the executable for update: {e}. Retry from the installed version.")
+        })?;
+        if self.original != Handle::from_path(self.path)? {
+            return Err(
+                "The installed executable changed during this update; run update again".into(),
+            );
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn install(
     bundle: &Bundle,
     download: impl Read,
     checksum: &str,
-    exe: &Path,
+    target: Target<'_>,
 ) -> Result<()> {
     let bytes = ouranix::io_guard::read_bounded(download, MAX_BUNDLE_BYTES, &bundle.filename)?;
     if ouranix::base_atlas::sha256_bytes_hex(&bytes) != checksum {
@@ -23,14 +52,18 @@ pub(super) fn install(
     }
 
     // Stage on the executable's filesystem. Never unpack a release over a portable data directory.
-    let dir = exe.parent().ok_or("Executable has no parent directory")?;
+    let dir = target
+        .path
+        .parent()
+        .ok_or("Executable has no parent directory")?;
     let mut staged = NamedTempFile::new_in(dir)?;
     extract(bundle, &bytes, &mut staged)?;
     staged
         .as_file()
-        .set_permissions(fs::metadata(exe)?.permissions())?;
+        .set_permissions(target.original.as_file().metadata()?.permissions())?;
     staged.as_file().sync_all()?;
-    replace(staged, exe)
+    target.lock_if_current()?;
+    replace(staged, target)
 }
 
 fn extract(bundle: &Bundle, bytes: &[u8], out: &mut impl Write) -> Result<()> {
@@ -67,15 +100,16 @@ fn copy_executable(size: u64, entry: impl Read, out: &mut impl Write) -> Result<
 }
 
 #[cfg(not(windows))]
-fn replace(staged: NamedTempFile, exe: &Path) -> Result<()> {
-    staged.persist(exe)?;
+fn replace(staged: NamedTempFile, target: Target<'_>) -> Result<()> {
+    staged.persist(target.path)?;
     Ok(())
 }
 
 #[cfg(windows)]
-fn replace(staged: NamedTempFile, exe: &Path) -> Result<()> {
+fn replace(staged: NamedTempFile, target: Target<'_>) -> Result<()> {
     // A running Windows image can be renamed, but not overwritten. Keep the old image
     // until the verified replacement is in place so a failed rename can be rolled back.
+    let exe = target.path;
     let old = tempfile::Builder::new()
         .prefix(".ouranix-previous-")
         .suffix(".exe")
@@ -94,6 +128,7 @@ fn replace(staged: NamedTempFile, exe: &Path) -> Result<()> {
         }
         return Err(error.error.into());
     }
+    drop(target); // The Windows cleanup helper may need to read the old executable.
     if fs::remove_file(&old).is_err()
         && let Err(error) = self_replace::self_delete_at(&old)
     {

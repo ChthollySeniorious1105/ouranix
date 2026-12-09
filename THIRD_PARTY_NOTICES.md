@@ -38,7 +38,7 @@ THE SOFTWARE.
 
 ---
 
-## 2. Direct Rust Dependencies (23 crates)
+## 2. Direct Rust Dependencies (24 crates)
 
 | Crate | Version | License (SPDX) | Repository |
 | :--- | :--- | :--- | :--- |
@@ -55,6 +55,7 @@ THE SOFTWARE.
 | `rayon` | `1.12.0` | `MIT OR Apache-2.0` | https://github.com/rayon-rs/rayon |
 | `rhai` | `1.27.0` | `MIT OR Apache-2.0` | https://github.com/rhaiscript/rhai |
 | `rustls` | `0.23.48` | `Apache-2.0 OR ISC OR MIT` | https://github.com/rustls/rustls |
+| `same-file` | `1.0.6` | `Unlicense/MIT` | https://github.com/BurntSushi/same-file |
 | `self-replace` | `1.5.1` | `Apache-2.0` | https://github.com/mitsuhiko/self-replace |
 | `semver` | `1.0.28` | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
@@ -68,7 +69,7 @@ THE SOFTWARE.
 
 ---
 
-## 3. Full Transitive Rust Crate Inventory (266 crates from `Cargo.lock`)
+## 3. Full Transitive Rust Crate Inventory (267 crates from `Cargo.lock`)
 
 ### License Summary
 
@@ -96,13 +97,14 @@ THE SOFTWARE.
 | `Apache-2.0/MIT` | 1 |
 | `Apache-2.0 OR ISC OR MIT` | 1 |
 | `Apache-2.0 OR BSL-1.0` | 1 |
+| `Unlicense/MIT` | 1 |
 | `MPL-2.0+` | 1 |
 | `BSD-3-Clause` | 1 |
 | `(MIT OR Apache-2.0) AND Unicode-3.0` | 1 |
 | `CDLA-Permissive-2.0` | 1 |
 
 <details>
-<summary>Complete list of all 266 resolved Rust crates</summary>
+<summary>Complete list of all 267 resolved Rust crates</summary>
 
 | Crate | Version | License | Source |
 | :--- | :--- | :--- | :--- |
@@ -272,6 +274,7 @@ THE SOFTWARE.
 | `rustls-webpki` | `0.103.17` | `ISC` | https://github.com/rustls/webpki |
 | `rustversion` | `1.0.23` | `MIT OR Apache-2.0` | https://github.com/dtolnay/rustversion |
 | `ryu` | `1.0.23` | `Apache-2.0 OR BSL-1.0` | https://github.com/dtolnay/ryu |
+| `same-file` | `1.0.6` | `Unlicense/MIT` | https://github.com/BurntSushi/same-file |
 | `scopeguard` | `1.2.0` | `MIT OR Apache-2.0` | https://github.com/bluss/scopeguard |
 | `self-replace` | `1.5.1` | `Apache-2.0` | https://github.com/mitsuhiko/self-replace |
 | `semver` | `1.0.28` | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |

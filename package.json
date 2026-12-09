@@ -14,11 +14,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check:web": "node scripts/dev-check-web.mjs",
     "test:dev": "node --test scripts/dev.test.mjs",
+    "test:web": "node --test scripts/web.test.mjs",
     "build": "pnpm run build:web && cargo build --release --locked --bin ouranix",
     "build:debug": "pnpm run build:web && cargo build --locked --bin ouranix",
     "check": "pnpm run typecheck && cargo check --locked --tests"
   },
   "devDependencies": {
+    "playwright-core": "1.63.0",
     "typescript": "^7.0.2",
     "vite": "8.4.1"
   }

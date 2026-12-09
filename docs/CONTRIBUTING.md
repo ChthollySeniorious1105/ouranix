@@ -54,7 +54,11 @@ pnpm dev -- --no-gpu         # CPU-only development
 pnpm dev:web                 # Compile and start only Vite; run the backend separately
 pnpm watch:web               # Compiler only; no Vite or Rust server
 pnpm test:dev                # Frontend build, proxy, watcher and metadata regressions
+pnpm exec playwright-core install --only-shell chromium  # One-time browser setup
+pnpm test:web                # Studio interactions and file:// manual, using software WebGL
 ```
+
+`test:web` compiles into a temporary directory and serves the real UI from local Playwright fixtures. It needs no running backend, user data, external requests, or GPU. To reuse a compatible Chromium without a download, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to the full path of its executable instead of running the browser setup command.
 
 Commit `web/js/` with the corresponding `web/ts/` changes. After renaming or removing a source, remove its old JS too: `tsc` does not prune outputs. Run `pnpm check:web` **before** committing. CI and release jobs run the same clean comparison, so missing, extra or edited outputs fail without rewriting them.
 

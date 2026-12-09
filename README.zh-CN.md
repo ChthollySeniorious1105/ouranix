@@ -4,7 +4,7 @@
 
 **给 AI Agent 的 Minecraft 建筑引擎。**
 
-原生 Rust + `wgpu` 体素引擎 · **51 个 MCP 工具** · 三档 Profile（`progressive` / `full` / `weak` + Pure-TCP 弱模型也能跑）· 确定性审计与独立校验 · `GNU AGPL-3.0`
+原生 Rust 体素内核（Three.js WebGL2 实时视口 · 可选 `wgpu` 加速离线光追/小地图/地形/侵蚀 4 条计算管线）· **51 个 MCP 工具** · 三档 Profile（`progressive` / `full` / `weak` + Pure-TCP 弱模型也能跑）· 确定性审计与独立校验 · `GNU AGPL-3.0`
 
 > 玩家想直接体验？启动后点顶部「任务向导 / 5 分钟茶坊教程」即可直接出图导出，**不需要配置 MCP**。
 
@@ -34,7 +34,7 @@
 
 打开 **`http://127.0.0.1:7860/`**（顶栏内置 **EN / 中文** 实时切换；离线手册 `/manual`、统一错误码 `/manual#errors`）即可直接点开「任务向导」中的 **5 分钟茶坊教程工程**（一键载入 → 改屋顶 → 开窗 → 导出 `.litematic`），或用 4 套本地参数化向导直接生成可走入建筑；未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导（提取原版贴图），跳过则自动使用净室程序化贴图兜底。
 
-> **GPU vs CPU 说明**：硬件 GPU 主要加速离线光线追踪、水力侵蚀、宏观地形与俯视小地图；体素编辑、网格化、结构审计与 NBT 导出均运行于多核原生 CPU（加 `--no-gpu` 仍可 100% 完整使用）。1M / 10M 大世界与 GPU/CPU 实测表见 [`BENCHMARK.md`](BENCHMARK.md)。
+> **渲染架构与大世界基准说明**：体素编辑、区块网格化、结构审计与 NBT 导出均运行于多核原生 Rust CPU；实时 3D 视口是内嵌 **Three.js WebGL2**；`wgpu` 仅跑 4 条离线/计算管线（离线光线追踪拍照、俯视小地图、宏观地形生成与水力侵蚀，加 `--no-gpu` 仍 100% 完整可用）。[`BENCHMARK.md`](BENCHMARK.md) 中的 1M / 10M 方块基准（[`examples/large_world_benchmark.json`](examples/large_world_benchmark.json)）是在 **32 核 / 128 GB 内存 / RTX 5090** 工作站手动实测（10M 不进 CI），普通笔记本上不要按该工作站耗时预期。
 
 <details>
 <summary>从源码编译与无头 CLI（doctor / diag / replay / audit / render / export）</summary>

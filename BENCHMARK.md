@@ -186,9 +186,9 @@ python bench/verify.py examples/canal_station_complex.litematic  --task examples
 
 ## Track 3 · 大世界性能基准（1M / 10M 方块）、GPU vs CPU 兜底与三版本兼容（`v1.6.0`）
 
-> **GPU 职责边界透明声明**：Ouranix 中的硬件 GPU（`wgpu` / Vulkan / DX12 / Metal）**专门加速离线光线追踪相机（`vanilla` / `cinematic`）、水力侵蚀（`erode_terrain`）、宏观高度图地形生成（`sculpt_terrain`）与俯视卫星小地图（`/api/minimap.png`）**；而**体素块写入与参数化图元、区块网格化（OCH2/OLOD）、结构审计与 NBT / `.litematic` / `.schem` / `.mca` / `.ouranix` 编解码全部在多核原生 Rust CPU（Rayon）上完成**。无独显环境加 `--no-gpu` 即可获得 100% 完整功能与相近体素吞吐。
+> **渲染与 GPU 职责边界透明声明**：Ouranix 的实时 3D 视口是内嵌 **Three.js WebGL2**（并非全 `wgpu` 渲染引擎）；`wgpu`（Vulkan / DX12 / Metal）**仅负责 4 条离线/计算管线：离线光线追踪相机（`vanilla` / `cinematic`）、俯视卫星小地图（`/api/minimap.png`）、宏观高度图地形生成（`sculpt_terrain`）与水力侵蚀（`erode_terrain`）**。而**体素块写入与参数化图元、区块网格化（OCH2/OLOD）、结构审计与 NBT / `.litematic` / `.schem` / `.mca` / `.ouranix` 编解码全部在多核原生 Rust CPU（Rayon）上完成**，无独显环境加 `--no-gpu` 即可获得 100% 完整功能与相近体素吞吐。
 >
-> **CI 策略**：10M 方块基准**不进入常规 CI**，按发版 / 月度周期手动在真机复跑并更新原始机器数据 [`examples/large_world_benchmark.json`](examples/large_world_benchmark.json)。
+> **硬件与 CI 边界提示**：下表 1M / 10M 数据来自 **32 核 / 128 GB RAM / RTX 5090** 高配工作站的手动实测（原始数据见 [`examples/large_world_benchmark.json`](examples/large_world_benchmark.json)），且 **10M 基准不进入常规 CI**（按发版/月度周期手动复跑）。**普通笔记本或低核心数机器不要直接套用下表毫秒级耗时**，可按 3.1 复现命令在本机实测。
 
 ### 3.1 硬件、版本与复现命令
 

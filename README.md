@@ -4,7 +4,7 @@
 
 **A Minecraft architectural voxel engine for AI agents.**
 
-Native Rust + `wgpu` voxel engine · **51 MCP tools** (51-tool flagship set) · 3 profiles (`progressive` / `full` / `weak` + Pure-TCP `:7861` for fast & weak models) · deterministic structural auditing & independent verification · `GNU AGPL-3.0-or-later`
+Native Rust voxel core (Three.js WebGL2 live viewport · optional `wgpu` compute for offline raycast/minimap/terrain/erosion) · **51 MCP tools** (51-tool flagship set) · 3 profiles (`progressive` / `full` / `weak` + Pure-TCP `:7861` for fast & weak models) · deterministic structural auditing & independent verification · `GNU AGPL-3.0-or-later`
 
 > Just want to build directly as a player? Launch Ouranix and open **Task Wizard → 5-Minute Teahouse Tutorial** on the top bar to generate, customize, and export immediately — **no MCP setup required**.
 
@@ -34,7 +34,7 @@ Download the standalone archive from [GitHub Releases (Latest)](https://github.c
 
 Open **`http://127.0.0.1:7860/`** (built-in **EN / 中文** switcher on the top bar; offline manual at `/manual`, unified error codes at `/manual#errors`). Launch **Task Wizard → 5-Minute Teahouse Tutorial** (load → swap roof → add windows → export `.litematic`), or use the 4 built-in local parametric wizards. If no local Minecraft client `.jar` is detected, an optional EULA dialog lets you extract vanilla textures locally; skipping it uses clean-room procedural textures automatically.
 
-> **GPU vs. CPU Note**: Hardware GPU accelerates offline raytraced renders, hydraulic erosion, macro terrain, and minimaps; voxel editing, chunk meshing, structural auditing, and NBT export run on multi-core native CPU (`--no-gpu` keeps 100% of core functionality working). See [`BENCHMARK.md`](BENCHMARK.md) for 1M / 10M-block and GPU vs. CPU benchmarks.
+> **Architecture & Benchmark Scope**: The voxel core, chunk meshing, structural auditing, and NBT export run on multi-core native Rust CPU; the live 3D viewport is embedded **Three.js WebGL2**; `wgpu` runs only 4 compute pipelines (offline raycast camera, satellite minimap, macro terrain, and hydraulic erosion — `--no-gpu` keeps 100% of functionality working). The 1M / 10M-block timings in [`BENCHMARK.md`](BENCHMARK.md) (`examples/large_world_benchmark.json`) were measured manually on a **32-core / 128 GB RAM / RTX 5090** workstation (10M does not run in CI); expect noticeably slower timings on standard laptops.
 
 <details>
 <summary>Build from Source & Headless CLI (doctor / diag / replay / audit / render / export)</summary>

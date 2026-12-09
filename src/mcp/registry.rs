@@ -813,11 +813,47 @@ fn structure_param_schema(key: &str) -> Value {
         | "waterline_blocks" => json!({ "type": "array", "items": { "type": "string" } }),
         // Object parameters
         "spec" | "palette" => json!({ "type": "object" }),
-        // Enumerated string selector
+        // Enumerated string selectors with crisp descriptions (keeps discover_tools actionable & <= 2KB)
         "kind" => json!({
             "type": "string",
             "enum": PRIMARY_BUILD_STRUCTURE_KINDS,
             "description": "Canonical structure kind (use ouranix_discover_tools with tool='ouranix_build_structure' and kind='<kind>' for exact schema + example)."
+        }),
+        "era_profile" => json!({
+            "type": "string",
+            "description": "Dynasty/region profile: tang_liao | song_jin | yuan | ming_qing_official | jiangnan_southern | vernacular_shanxi | huizhou_minju."
+        }),
+        "roof_style" => json!({
+            "type": "string",
+            "description": "Roof form: xieshan | cruciform_xieshan | wudian | xuanshan | yingshan | cuanjian."
+        }),
+        "palette_preset" => json!({
+            "type": "string",
+            "description": "Palette preset: jiangnan_ink (ink-grey tile + dark timber) | tang_charcoal | song_grey_green_trim | ming_imperial_gold | shanxi_jade."
+        }),
+        "tile_mode" => json!({
+            "type": "string",
+            "enum": ["geometric_rib", "smooth"]
+        }),
+        "species" => json!({
+            "type": "string",
+            "description": "Tree species: oak | spruce | birch | pine | bonsai_pine | weeping_willow | cherry | maple | ginkgo | bamboo | palm | cypress | ancient_oak | dead_tree."
+        }),
+        "rock_style" => json!({
+            "type": "string",
+            "description": "Rockery style: taihu | boulder | crag | mossy_stack."
+        }),
+        "bridge_style" => json!({
+            "type": "string",
+            "description": "Bridge style: stone_arch | zigzag | covered_corridor | timber_arch."
+        }),
+        "technique" => json!({
+            "type": "string",
+            "description": "Grounding technique: auto | stepped_plinth | plinth | terrace | drop_floor | stilts | cantilever | arch_undercroft | retaining_wall."
+        }),
+        "preset" => json!({
+            "type": "string",
+            "enum": ["raw", "livable"]
         }),
         // All remaining material / style / metadata fields are strings
         _ => json!({ "type": "string" }),
@@ -953,16 +989,16 @@ fn focused_fields_for_structure_kind(kind: &str) -> Vec<&'static str> {
                 "height",
                 "roof_style",
                 "era_profile",
+                "palette_preset",
                 "eave_depth",
                 "wing_lift",
                 "wing_flare",
-                "juzhe_fold",
                 "tile_full",
-                "tile_slab",
-                "tile_stair",
                 "trim_full",
-                "wangban",
+                "trim_border_width",
                 "rafter_structure",
+                "double_rafter",
+                "rib_relief",
                 "watertight",
                 "wind_bells",
             ],
@@ -1151,7 +1187,7 @@ pub fn example_for_structure_kind(kind: &str) -> Value {
             json!({"kind":"parametric_vault","part_id":"nave_vault","cx":0,"y":70,"cz":0,"w":12,"h":8,"d":16,"vault_type":"ribbed","rib":"deepslate_bricks","web":"stone_bricks"})
         }
         "east_asian_roof" => {
-            json!({"kind":"east_asian_roof","part_id":"hall_roof","cx":0,"y":74,"cz":0,"rx":9,"rz":7,"height":7,"roof_style":"xieshan","eave_depth":2,"watertight":true})
+            json!({"kind":"east_asian_roof","part_id":"hall_roof","cx":0,"y":74,"cz":0,"rx":9,"rz":7,"height":7,"roof_style":"xieshan","era_profile":"jiangnan_southern","palette_preset":"jiangnan_ink","eave_depth":2,"watertight":true})
         }
         "chinese_column_grid" => {
             json!({"kind":"chinese_column_grid","part_id":"timber_frame","cx":0,"y":65,"cz":0,"bays_x":3,"bays_z":2,"mingjian_w":5,"cijian_w":4,"bay_depth":4,"col_height":6})

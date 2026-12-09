@@ -1332,7 +1332,9 @@ fn slim_tool_schema(tool_entry: &Value) -> Value {
         .get("description")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    let short_desc: String = if raw_desc.chars().count() > 180 {
+    let short_desc: String = if name == "ouranix_build_structure" {
+        "Parametric architecture & landscape compiler (33 kinds): hall_box, cyl_tower, plinth, colonnade, courtyard_wall, arch_bridge, staircase, roof_gable/hip/pagoda/dome/spire, parametric_roof, parametric_vault, east_asian_roof, chinese_column_grid, multi_wing_roof, site_grounding, macro_massing, cga_facade, urban_parcel_fabric, interior_structure, interior_staircase, tree, garden_rock, waterfall, garden_bridge, garden_path. Call ouranix_discover_tools(tool='ouranix_build_structure', kind='<kind>') for exact schema, enums & example.".to_string()
+    } else if raw_desc.chars().count() > 180 {
         let mut s: String = raw_desc.chars().take(177).collect();
         s.push_str("...");
         s

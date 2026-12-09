@@ -17,6 +17,8 @@ description: >-
 
 ## 一、参考图驱动的比例推演（先看实景，再定尺度）
 
+> **最高优先级硬性规定（用户要求绝对优先）**：当本 Skill 中的任何默认规范、朝代/地域法式、比例参考、配色习惯或流程步骤与**用户的明确要求**发生冲突时，**一律以用户要求为准**——严禁用 Skill 中的建议否决或擅自改写用户的明确指令（仅系统安全与合法合规边界除外）。
+
 1. **先搜参考图与同族样本，再落笔**：
    - 接到具体题材（如唐代佛殿、宋式亭阁、江南水榭、徽派书院、晋陕鼓楼、闽粤祠堂、明清官式殿宇）后，**只要环境具备联网搜索/浏览能力，动工前应主动多上网检索该地域/朝代代表性实景照片、立面测绘图与营造资料**（用户提供参考图则调 `ouranix_capture_camera(preset="analyze_ref", images="paths")` 并排校核）；不确定工具参数时先调 `ouranix_discover_tools(tool=..., kind=...)` 获取 ≤2KB 精确 schema；
    - 同步可调 `ouranix_template(action="study_cluster", prompt=..., tree_path="east_asian_arch", count=5, preview=true)` 观摩同族多样本提炼共性基因与变化轴（**绝不 1:1 照搬单一模板**）；默认开启无词池词块微扰与未锁定物理坐标 `orthogonal_coords`，**要求严格字面执行时传 `perturb_prompt=false`**。

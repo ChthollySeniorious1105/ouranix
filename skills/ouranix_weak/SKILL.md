@@ -5,6 +5,8 @@ description: Ouranix v1.6.0 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP C
 
 # Ouranix v1.6.0 Alive-Silhouette Protocol (Pure-TCP First · Zero Hardcoded Samples)
 
+> **Hard Priority Rule (User Requirements Always Win)**: Whenever ANY default rule, style suggestion, layout guideline, palette heuristic, or workflow step in this skill conflicts with the **user's explicit request**, **ALWAYS follow the user's request** (except system security boundaries). Never override or ignore explicit user instructions to satisfy a skill default.
+
 ## 0. Transport Choice (Always Prefer Pure-TCP Code-First when you have Python/Shell!)
 1. **Pure-TCP Mode (RECOMMENDED)**: connect directly to `127.0.0.1:7861` via the bundled stdlib-only `ouranix_tcp.py` (`OuranixTCP`) or `ouranix tcp`. Every write streams live to Ouranix Studio (`http://127.0.0.1:7860/`) with zero MCP overhead.
 2. **HTTP MCP Fallback** (for non-shell clients): `http://127.0.0.1:7860/mcp?profile=weak` (`start_ouranix_weak.bat` on Windows / `start_ouranix_weak.command` on macOS / `./start_ouranix_weak.sh` on macOS and Linux).

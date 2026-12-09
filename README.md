@@ -6,7 +6,8 @@
 
 Deterministic voxel compilation · physical structural audits & closed-loop auto-repair · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` / `full` / `weak`) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast/minimap/terrain/erosion) · `GNU AGPL-3.0-or-later`
 
-> **Target Audience**: Designed for AI-agent developers, server admins, map makers, and technical creators comfortable with MCP / CLI workflows. The bundled 3D Studio & local parameterized templates are for live inspection, manual touch-ups, and rapid prototyping — **not** a casual one-click consumer app for everyday Minecraft players.
+> **Target Audience**: Designed for AI-agent developers, server admins, map makers, and technical creators comfortable with MCP / CLI workflows. The bundled 3D Studio & local parameterized templates are for live inspection, manual touch-ups, and rapid prototyping — **not** a casual one-click consumer app for everyday Minecraft players.  
+> **Looking for a lighter, more player-friendly experience?** Check out these community projects instead: [PixelBuilder (像素景构)](https://pixelbuilder.cn/) (hosted web AI creation platform) · [menghuigit (梦绘)](https://github.com/chaijiaxiugou/menghuigit) (local NL-to-`.litematic` generator) · [SmartBuilder](https://github.com/xuebogod-lab/smartbuilder) (standalone NeoForge `1.21.1` in-game mod) · [Archivox](https://github.com/ariamather/Archivox) (3D building workbench & agent workflow) · [BuilderMCP](https://github.com/IAFEnvoy/BuilderMCP) (lightweight modded-block MCP builder).
 
 | Jiangnan Courtyard Pavilion | Gothic Spire Cathedral |
 | --- | --- |

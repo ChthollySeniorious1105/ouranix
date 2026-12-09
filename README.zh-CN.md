@@ -6,7 +6,8 @@
 
 原生 Rust 确定性体素编译 · 物理门禁审计与闭环自动修复 · 零依赖 `.litematic` / `.schem` 独立验收 · **51 个 MCP 工具**（`progressive` / `full` / `weak`）+ Pure-TCP `:7861` · 内嵌 Three.js WebGL2 3D 视口（可选 `wgpu` 加速离线光追/小地图/地形/侵蚀 4 条计算管线）· `GNU AGPL-3.0-or-later`
 
-> **适用人群说明**：面向 AI Agent 开发者、服务器主、地图作者与熟悉 MCP / CLI 工作流的技术型创作者；内置 3D Studio 与参数化模板用于实时验收、方案拍板、局部手修与快速原型测试，**不是面向普通玩家的“一句话一键出图”消费级软件**。
+> **适用人群说明**：面向 AI Agent 开发者、服务器主、地图作者与熟悉 MCP / CLI 工作流的技术型创作者；内置 3D Studio 与参数化模板用于实时验收、方案拍板、局部手修与快速原型测试，**不是面向普通玩家的“一句话一键出图”消费级软件**。  
+> **普通玩家想要更轻量、开箱即用的体验？** 推荐直接看看这些社区项目：[像素景构 (PixelBuilder)](https://pixelbuilder.cn/)（在线一站式 AI 建筑/创作平台）｜[梦绘 (menghuigit)](https://github.com/chaijiaxiugou/menghuigit)（本地自然语言生成 `.litematic` 投影）｜[SmartBuilder](https://github.com/xuebogod-lab/smartbuilder)（MC `1.21.1` NeoForge 游戏内独立模组）｜[Archivox](https://github.com/ariamather/Archivox)（3D 建筑工作台与 Agent 工作流）｜[BuilderMCP](https://github.com/IAFEnvoy/BuilderMCP)（轻量模组方块 MCP 建造工具）。
 
 | 江南水榭园林 | 哥特尖顶大教堂 |
 | --- | --- |

@@ -1,5 +1,5 @@
 use super::blocks::validate_box_bounds;
-use super::structures_core::{build_cyl_tower, build_hall_box, build_plinth};
+use super::structures_core::{build_cyl_tower, build_plinth};
 use super::structures_roofs::{
     build_roof_dome, build_roof_gable, build_roof_hip, build_roof_mound, build_roof_pagoda,
     build_roof_spire,
@@ -589,7 +589,9 @@ pub fn known_args_for_structure_kind(kind: &str) -> Vec<&'static str> {
             "pillar",
             "porch_depth",
             "porch_side",
+            "preset",
             "railing",
+            "roof",
             "style",
             "trim",
             "w",
@@ -1204,7 +1206,11 @@ fn execute_structure_inner(
     }
     match kind {
         "plinth" => build_plinth(world, args),
-        "hall_box" => build_hall_box(world, args),
+        "hall_box" => {
+            if let Some(rep) = super::structures_core::build_hall_box_with_preset(world, args) {
+                return Ok(Some(rep));
+            }
+        }
         "cyl_tower" => build_cyl_tower(world, args),
         "roof_gable" => build_roof_gable(world, args),
         "roof_hip" => build_roof_hip(world, args),

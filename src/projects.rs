@@ -312,6 +312,10 @@ pub struct WorkflowEntry {
     pub last_access_seq: RwLock<u64>,
     /// Recorded deterministic build steps for one-click `.recipe.json` export (`GET /api/recipe`).
     pub recipe_steps: RwLock<Vec<crate::recipe::RecipeStep>>,
+    /// When true, suppresses Studio WS broadcasts during a `dry_run` preview rollback window.
+    pub dry_run_active: std::sync::atomic::AtomicBool,
+    /// Serializes `dry_run` rollback previews on this workflow so live edits never interleave.
+    pub dry_run_lock: tokio::sync::Mutex<()>,
 }
 
 impl WorkflowEntry {
@@ -347,6 +351,8 @@ impl WorkflowEntry {
             last_autosave_rev: RwLock::new(init_rev),
             last_access_seq: RwLock::new(1),
             recipe_steps: RwLock::new(Vec::new()),
+            dry_run_active: std::sync::atomic::AtomicBool::new(false),
+            dry_run_lock: tokio::sync::Mutex::new(()),
         }
     }
 

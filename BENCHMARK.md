@@ -122,6 +122,68 @@ python bench/verify.py examples/canal_station_complex.litematic  --task examples
 
 ---
 
+## Track 3 · 大世界性能基准（1M / 10M 方块）、GPU vs CPU 兜底与三版本兼容（`v1.6.0`）
+
+> **GPU 职责边界透明声明**：Ouranix 中的硬件 GPU（`wgpu` / Vulkan / DX12 / Metal）**专门加速离线光线追踪相机（`vanilla` / `cinematic`）、水力侵蚀（`erode_terrain`）、宏观高度图地形生成（`sculpt_terrain`）与俯视卫星小地图（`/api/minimap.png`）**；而**体素块写入与参数化图元、区块网格化（OCH2/OLOD）、结构审计与 NBT / `.litematic` / `.schem` / `.mca` / `.ouranix` 编解码全部在多核原生 Rust CPU（Rayon）上完成**。无独显环境加 `--no-gpu` 即可获得 100% 完整功能与相近体素吞吐。
+>
+> **CI 策略**：10M 方块基准**不进入常规 CI**，按发版 / 月度周期手动在真机复跑并更新原始机器数据 [`examples/large_world_benchmark.json`](examples/large_world_benchmark.json)。
+
+### 3.1 硬件、版本与复现命令
+
+| 项目 | 实测环境 |
+| --- | --- |
+| **引擎 / 契约版本** | Ouranix `v1.6.0`（`--release` 原生 Rust 二进制，`contract_version = 1.6.0`） |
+| **操作系统与 CPU** | Windows 11 (AMD64) · Intel 32 逻辑核心 · `127.6 GB` RAM |
+| **显卡后端** | NVIDIA GeForce RTX 5090（Vulkan `DiscreteGpu`）vs `--no-gpu`（`CPU Rayon Fallback`） |
+| **原始 JSON 数据** | [`examples/large_world_benchmark.json`](examples/large_world_benchmark.json) |
+| **一键复现命令** | `python scripts/bench_large_world.py --bin target/release/ouranix.exe --scales 1m,10m --out examples/large_world_benchmark.json` |
+
+### 3.2 1M 与 10M 方块世界性能与内存表
+
+| 指标 | 1M 世界（`256×256` · `1,050,255` 非空气方块 · `256` 区块） | 10M 世界（`512×512` · `10,225,295` 非空气方块 · `1,024` 区块） |
+| --- | :---: | :---: |
+| **世界构建耗时**（分层地层 + 住宅主体 + `resolve_world`） | `208.80 ms` | `915.40 ms` |
+| **`.ouranix` 保存耗时 / 文件体积** | `27.27 ms` / `0.03 MB` | `63.39 ms` / `0.28 MB` |
+| **冷启动 `.ouranix` 加载耗时**（全新进程） | `18.16 ms` | `96.58 ms` |
+| **单次 65,536 格增量编辑 / Undo 耗时** | `11.02 ms` / `9.51 ms` | `22.63 ms` / `39.11 ms` |
+| **65K 编辑 Undo RAM 增量** | `+1.16 MB` | `+1.57 MB` |
+| **结构审计耗时**（建筑区 `audit_craft` / `128×64×128` 统计） | `677.35 ms`（`PASS`） / `29.33 ms` | `626.90 ms`（`PASS`） / `22.44 ms` |
+| **多格式导出耗时**（`.litematic` / `.schem` / `.mca`） | `372.33` / `363.19` / `40.54 ms` | `5,967.36` / `6,893.45` / `370.52 ms` |
+| **进程峰值 RSS**（构建+导出全流程 / 纯冷加载） | `352.52 MB` / `248.76 MB` | `490.98 MB` / `302.25 MB` |
+
+### 3.3 GPU 加速 vs `--no-gpu` CPU Rayon 兜底实测对照
+
+| 工作负载（相同 `256×256` 岭脊地形 + 住宅场景） | GPU 模式（RTX 5090 Vulkan） | `--no-gpu` CPU Rayon 兜底（32 线程） | 说明 |
+| --- | :---: | :---: | --- |
+| `erode_terrain`（80,000 水滴水力侵蚀） | **`60.72 ms`** | `170.63 ms` | GPU 加速 **`2.81×`**（实测 `erosion_dispatches_gpu=1`） |
+| `capture_camera`（`1280×720` `vanilla` 原版验色） | **`43.32 ms`** | `46.58 ms` | 两者均 < 50 ms；GPU `vram_world_mb=7.77 MB` |
+| `capture_camera`（`1280×720` `cinematic` 首帧 / 热帧） | `142.87 ms` / `125.87 ms` | `74.79 ms` / `78.81 ms` | 单帧低分辨率场景含读回与 PNG 编码，CPU 多核兜底已极快；GPU 在 4K/SSAA/多帧轨道渲染中优势显著 |
+| `sculpt_terrain`（`256×256` 高度图地形生成） | `164.45 ms` | `157.64 ms` | 耗时主要由 CPU 体素区块写回主导 |
+| `/api/minimap.png`（卫星俯视小地图） | `31.43 ms` | `22.44 ms` | 完整可用，PNG 输出一致 |
+
+### 3.4 三版本导出兼容性实测（`1.20.1` / `1.21.11` / `26.3`）
+
+对含现代方块（`pale_oak_planks` / `tuff_bricks` / `copper_bulb` / `iron_chain`）的同一建筑分别导出目标版本 `.litematic` 并由 `bench/verify.py` 独立二进制解码验签：
+
+| 目标 MC 版本 | Litematica 格式版本 | DataVersion | 导出耗时 | 非空气方块数 | 独立格式校验 | 独立 L0 物理门禁 |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `1.20.1` | `v6` | `3465` | `24.33 ms` | `5,047` | ✔ VALID | ✔ PASS |
+| `1.21.11` | `v7` | `4671` | `9.63 ms` | `5,047` | ✔ VALID | ✔ PASS |
+| `26.3` | `v7` | `5023` | `16.07 ms` | `5,047` | ✔ VALID | ✔ PASS |
+
+### 3.5 独立 Verify 网页服务与可分享 SVG 徽章
+
+除命令行 `bench/verify.py --badge-svg <out.svg> --html-report <out.html>` 外，仓库提供零引擎耦合的独立校验网页服务 [`scripts/verify_web.py`](scripts/verify_web.py)：
+
+```bash
+# 独立进程运行（不导入 Ouranix 主引擎，严格隔离上传体积/zip-bomb/NBT 深度/超时，SVG 徽章强制 sandbox CSP）
+python scripts/verify_web.py --host 127.0.0.1 --port 7870 --ttl-seconds 3600
+```
+
+- 上传的 `.litematic` / `.schem` 在独立子进程校验结束后**立即删除原始字节**，仅保留带 TTL 自动过期（支持 `DELETE /report/<id>` 手动立即清除）的脱敏报告与 XSS 转义 SVG 徽章（`Content-Type: image/svg+xml` + `Content-Security-Policy: default-src 'none'; sandbox`）。
+
+---
+
 ## 3. 本机完整复跑与可选原版服务端加载验证
 
 ```bash

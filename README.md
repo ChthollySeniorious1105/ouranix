@@ -26,11 +26,13 @@
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.5.12-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
-- **Linux x64**：解压 `Ouranix-v1.5.12-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.5.12-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **Windows x64**：解压 `Ouranix-v1.6.0-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
+- **Linux x64**：解压 `Ouranix-v1.6.0-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
+- **macOS Universal**：解压 `Ouranix-v1.6.0-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
-打开 **`http://127.0.0.1:7860/`**（离线手册 `/manual`）即可直接用左侧「建筑向导」生成可走入建筑；未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导（提取原版贴图），跳过则自动使用净室程序化贴图兜底。
+打开 **`http://127.0.0.1:7860/`**（离线手册 `/manual`、统一错误码 `/manual#errors`）即可直接点开左侧「任务向导」中的 **5 分钟茶坊教程工程**（一键载入 → 改屋顶 → 开窗 → 导出 `.litematic`），或用 4 套本地参数化向导直接生成可走入建筑；未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导（提取原版贴图），跳过则自动使用净室程序化贴图兜底。
+
+> **GPU vs CPU 说明**：硬件 GPU 主要加速离线光线追踪、水力侵蚀、宏观地形与俯视小地图；体素编辑、网格化、结构审计与 NBT 导出均运行于多核原生 CPU（加 `--no-gpu` 仍可 100% 完整使用）。1M / 10M 大世界与 GPU/CPU 实测表见 [`BENCHMARK.md`](BENCHMARK.md)。
 
 <details>
 <summary>从源码编译与无头 CLI（doctor / diag / replay / audit / render / export）</summary>
@@ -49,8 +51,11 @@ cargo build --release --locked --bin ouranix
 ./target/release/ouranix export build.litematic --format blueprint-html
 ./target/release/ouranix serve --safe-mode
 
-# 独立零依赖产物合同校验器（直接解析 .litematic / .schem / .mca，不依赖 Ouranix 内部状态）
-python bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --strict
+# 独立零依赖产物合同校验器（支持 --badge-svg / --html-report 生成可分享徽章与报告）
+python bench/verify.py examples/canal_station_complex.litematic --task examples/tasks/canal_station.json --badge-svg /tmp/badge.svg --html-report /tmp/report.html --strict
+
+# 独立隔离进程 Verify 网页验收服务（上传 .litematic / .schem，不依赖主引擎）
+python scripts/verify_web.py --host 127.0.0.1 --port 7870
 
 # 20 题多 Agent 与真实人类偏好（decision_choices.jsonl）评测引擎（支持外部第三方盲测题库 --suite <dir>）
 python bench/eval_agents.py --suite examples/tasks/suite_v1 --validate-only
@@ -65,8 +70,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python bench/test_verify.py -v
 python bench/test_eval_agents.py -v
 python scripts/check_docs_sync.py
-python scripts/build_skills.py --dist release --version 1.5.12
-python scripts/package_release.py --version 1.5.12
+python scripts/build_skills.py --dist release --version 1.6.0
+python scripts/package_release.py --version 1.6.0
 python scripts/test_packaging.py -v
 ```
 
@@ -76,10 +81,10 @@ python scripts/test_packaging.py -v
 
 ## AI 客户端接入
 
-一条命令自动写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置并可选安装 12 套官方 Skills：
+一条命令自动写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置、可选安装 12 套官方 Skills，并支持 `--smoke` 零 GPU / 零 client JAR 一键出你的第一栋 0 阻断建筑：
 
 ```bash
-./ouranix connect
+./ouranix connect --smoke
 ```
 
 或手动添加 Streamable HTTP MCP（其他客户端可用 `./ouranix setup <client>` 查看配置，模板见 [`configs/`](configs/)）：

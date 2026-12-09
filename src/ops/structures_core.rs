@@ -91,6 +91,91 @@ pub(super) fn build_plinth(world: &mut World, args: &Value) {
     }
 }
 
+/// Preserves raw `hall_box` behavior identically by default (`preset="raw"` / omitted) so existing
+/// `.recipe.json` replays and golden tests never drift. When `preset="livable"` (or `style="default"`)
+/// is requested, fills omitted fields with a cohesive 0-blocking starter specification (foundation,
+/// framed walls, recessed windows, entrance porch, overhanging watertight roof, and lanterns) and
+/// reports every auto-filled key in `defaults_applied`.
+pub(super) fn build_hall_box_with_preset(world: &mut World, args: &Value) -> Option<Value> {
+    let preset = j_str(args, "preset", "").trim().to_ascii_lowercase();
+    let style = j_str(args, "style", "").trim().to_ascii_lowercase();
+    if preset != "livable" && style != "default" {
+        build_hall_box(world, args);
+        return None;
+    }
+
+    let mut merged = args.as_object().cloned().unwrap_or_default();
+    let mut defaults_applied: Vec<String> = Vec::new();
+    let mut apply_default = |k: &str, v: Value| {
+        if !merged.contains_key(k) {
+            merged.insert(k.to_string(), v);
+            defaults_applied.push(k.to_string());
+        }
+    };
+    apply_default("w", serde_json::json!(15));
+    apply_default("h", serde_json::json!(7));
+    apply_default("d", serde_json::json!(13));
+    apply_default("floors", serde_json::json!(1));
+    apply_default("wall", serde_json::json!("stone_bricks"));
+    apply_default("wall_alt", serde_json::json!("cracked_stone_bricks"));
+    apply_default("trim", serde_json::json!("deepslate_bricks"));
+    apply_default("foundation", serde_json::json!("cobbled_deepslate"));
+    apply_default("pillar", serde_json::json!("stripped_spruce_log"));
+    apply_default("window", serde_json::json!("light_gray_stained_glass"));
+    apply_default("glow", serde_json::json!("lantern[hanging=true]"));
+    apply_default("detail_level", serde_json::json!("high"));
+    apply_default("porch_side", serde_json::json!("south"));
+    apply_default("jetty", serde_json::json!(false));
+    apply_default("roof", serde_json::json!("deepslate_tiles"));
+    merged.insert("style".to_string(), serde_json::json!("classic"));
+
+    let merged_val = Value::Object(merged);
+    let cx = j_i32(&merged_val, "cx", 0);
+    let cz = j_i32(&merged_val, "cz", 0);
+    let y0 = resolve_y(world, &merged_val, "y", cx, cz, 64);
+    let w = j_i32(&merged_val, "w", 15).max(5);
+    let h = j_i32(&merged_val, "h", 7).max(4);
+    let d = j_i32(&merged_val, "d", 13).max(5);
+
+    build_hall_box(world, &merged_val);
+
+    // Warm interior spruce floor inside the foundation perimeter
+    let floor_id = world.palette.get_or_insert("spruce_planks");
+    let (x0, x1) = (cx - w / 2, cx + (w - 1) / 2);
+    let (z0, z1) = (cz - d / 2, cz + (d - 1) / 2);
+    for x in (x0 + 1)..x1 {
+        for z in (z0 + 1)..z1 {
+            world.set_id(x, y0, z, floor_id);
+        }
+    }
+
+    // Top with a watertight overhanging concave roof using the same neutral/resolved palette
+    let roof_blk = j_str(&merged_val, "roof", "deepslate_tiles");
+    let trim_blk = j_str(&merged_val, "trim", "deepslate_bricks");
+    let wall_blk = j_str(&merged_val, "wall", "stone_bricks");
+    let roof_args = serde_json::json!({
+        "cx": cx,
+        "y": y0 + h,
+        "cz": cz,
+        "w": w + 2,
+        "d": d + 2,
+        "h": ((w.min(d) / 2).clamp(5, 8)),
+        "profile": "concave",
+        "overhang": 2.0,
+        "roof": roof_blk,
+        "trim": trim_blk,
+        "wall": wall_blk,
+        "fill_gable_wall": true,
+        "auto_subblocks": true,
+    });
+    crate::arch_geom::build_parametric_roof(world, &roof_args);
+
+    Some(serde_json::json!({
+        "preset": "livable",
+        "defaults_applied": defaults_applied,
+    }))
+}
+
 pub(super) fn build_hall_box(world: &mut World, args: &Value) {
     let cx = j_i32(args, "cx", 0);
     let cz = j_i32(args, "cz", 0);

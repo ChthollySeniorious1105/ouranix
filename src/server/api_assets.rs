@@ -235,6 +235,9 @@ pub(super) async fn api_info(
     let is_fallback_effective = atlas_mode == "procedural_fallback";
     let mut v = serde_json::to_value(info).unwrap_or_else(|_| json!({}));
     v["world_id"] = json!(wf.id);
+    v["contract_version"] = json!(crate::mcp::CONTRACT_VERSION);
+    v["session_epoch_id"] = json!(st.mutation_ledger.session_epoch_id());
+    v["op_id_cache_ephemeral"] = json!(true);
     v["display_entities"] = serde_json::to_value(display_entities).unwrap_or_else(|_| json!([]));
     v["mods"] = json!({
         "mod_count": mod_count,

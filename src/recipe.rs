@@ -341,6 +341,7 @@ fn build_isolated_replay_state(data_dir: &Path) -> (Arc<AppState>, PathBuf) {
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
     });
     (state, scratch)
 }

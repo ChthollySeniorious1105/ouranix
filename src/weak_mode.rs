@@ -94,7 +94,7 @@ pub fn weak_server_instructions() -> &'static str {
 /// Curated 14-tool ultra-compact Weak-Model manifest (~10.5 KB vs 88 KB = ~88% smaller!)
 /// Zero hardcoded style/palette samples; uses exact canonical `ouranix_*` tool names.
 pub fn weak_tools_manifest() -> Value {
-    json!([
+    let mut tools = json!([
         {
             "name": "ouranix_new_world",
             "description": "Create or reset a world (MC 1.21.11 default). Call first for a clean canvas.",
@@ -376,7 +376,28 @@ pub fn weak_tools_manifest() -> Value {
                 "properties": { "world_id": { "type": "string" } }
             }
         }
-    ])
+    ]);
+    if let Some(arr) = tools.as_array_mut() {
+        for item in arr.iter_mut() {
+            if let Some(obj) = item.as_object_mut()
+                && let Some(name) = obj.get("name").and_then(|v| v.as_str()).map(str::to_string)
+            {
+                if let Some(meta) = crate::mcp::registry::lookup_tool_contract(&name) {
+                    obj.insert("annotations".into(), meta.annotations.to_json());
+                }
+                if !crate::mcp::registry::lookup_tool_contract(&name)
+                    .map(|m| m.returns_image_primary)
+                    .unwrap_or(false)
+                {
+                    obj.insert(
+                        "outputSchema".into(),
+                        json!({ "type": "object", "additionalProperties": true }),
+                    );
+                }
+            }
+        }
+    }
+    tools
 }
 
 /// Apply strictly style-neutral geometric quality defaults ONLY in Weak Mode (`McpProfile::Weak`).

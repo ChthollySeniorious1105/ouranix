@@ -487,6 +487,128 @@ class TestIndependentVerifier(unittest.TestCase):
         res = verify.evaluate_task_rubric(parsed_blocks, l0, rubric)
         self.assertTrue(res["all_passed"], res)
 
+    def test_security_zip_bomb_nbt_depth_and_svg_html_xss_escaping(self) -> None:
+        # 1. Streaming gzip zip-bomb guard rejects oversized expansion without full allocation
+        bomb = gzip.compress(b"\x00" * (512 * 1024))
+        with self.assertRaises(verify.NbtFormatError):
+            verify.read_nbt_bytes(bomb, max_decompressed_bytes=64 * 1024)
+
+        # 2. NBT nesting depth guard rejects deeply nested TAG_Compound bomb (> 64 levels)
+        w = _NbtWriter()
+        depth = 72
+        w.start_compound("")
+        for i in range(depth):
+            w.start_compound(f"c{i}")
+        for _ in range(depth + 1):
+            w.end_compound()
+        with self.assertRaises(verify.NbtFormatError):
+            verify.read_nbt_bytes(bytes(w.buf), max_depth=64)
+
+        # 3. SVG badge & HTML report strictly escape XSS payloads and produce valid XML
+        import xml.etree.ElementTree as ET
+
+        blocks = make_clean_walkable_room(with_door=True)
+        with tempfile.TemporaryDirectory() as td:
+            p_lit = Path(td) / "clean.litematic"
+            write_test_litematic(p_lit, blocks, (14, 9, 14))
+            rep = verify.verify_artifacts(p_lit)
+            xss = '<script>alert("xss")</script>&\''
+            svg = verify.render_badge_svg(rep, label=xss)
+            self.assertNotIn("<script>", svg)
+            self.assertIn("&lt;script&gt;", svg)
+            root = ET.fromstring(svg)
+            self.assertTrue(root.tag.endswith("svg"))
+
+            html_doc = verify.render_html_report(rep, title=xss, badge_url="/badge/abc.svg")
+            self.assertNotIn("<script>alert", html_doc)
+            self.assertIn("&lt;script&gt;alert", html_doc)
+            self.assertIn("合同下限 ≠ 审美质量", html_doc)
+
+    def test_verify_web_isolated_subprocess_badge_csp_and_delete(self) -> None:
+        import threading
+        import urllib.error
+        import urllib.request
+
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import verify_web  # noqa: E402
+
+        cfg = verify_web.VerifyConfig(max_upload_bytes=1024 * 1024, ttl_seconds=600, timeout_seconds=20)
+        srv = verify_web.create_server("127.0.0.1", 0, cfg)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            blocks = make_clean_walkable_room(with_door=True)
+            with tempfile.TemporaryDirectory() as td:
+                p_lit = Path(td) / "web_test.litematic"
+                write_test_litematic(p_lit, blocks, (14, 9, 14))
+                raw = p_lit.read_bytes()
+
+            # Index page loads with retention/privacy notice
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as r:
+                idx = r.read().decode("utf-8")
+                self.assertEqual(r.status, 200)
+                self.assertIn("Ouranix Verify", idx)
+                self.assertIn("原始文件零留存", idx)
+
+            # POST /api/verify executes bench/verify.py in an isolated subprocess
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/verify",
+                data=raw,
+                method="POST",
+                headers={
+                    "Content-Type": "application/octet-stream",
+                    "X-Filename": '<script>evil</script>.litematic',
+                },
+            )
+            with urllib.request.urlopen(req, timeout=20) as r:
+                res = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(res["ok"])
+                self.assertTrue(res["passed"])
+                rid = res["id"]
+
+            # SVG badge has image/svg+xml + strict sandbox CSP
+            self.assertEqual(verify_web.BADGE_CSP, "default-src 'none'; sandbox")
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/badge/{rid}.svg", timeout=10) as r:
+                ctype = r.headers.get("Content-Type", "")
+                csp = r.headers.get("Content-Security-Policy", "")
+                svg_txt = r.read().decode("utf-8")
+                self.assertIn("image/svg+xml", ctype)
+                self.assertIn("sandbox", csp)
+                self.assertIn("default-src", csp)
+                self.assertIn("PASS", svg_txt)
+                self.assertNotIn("<script>", svg_txt)
+
+            # HTML report renders cleanly and escapes malicious filename
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/report/{rid}", timeout=10) as r:
+                rep_html = r.read().decode("utf-8")
+                self.assertEqual(r.status, 200)
+                self.assertNotIn("<script>evil", rep_html)
+
+            # Manual deletion removes report immediately
+            del_req = urllib.request.Request(f"http://127.0.0.1:{port}/report/{rid}", method="DELETE")
+            with urllib.request.urlopen(del_req, timeout=10) as r:
+                self.assertEqual(r.status, 200)
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/badge/{rid}.svg", timeout=10)
+            self.assertEqual(ctx.exception.code, 404)
+            ctx.exception.close()
+
+            # Oversized upload rejected with 413
+            big_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/verify",
+                data=b"0" * (1024 * 1024 + 128),
+                method="POST",
+                headers={"Content-Type": "application/octet-stream", "X-Filename": "huge.litematic"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(big_req, timeout=10)
+            self.assertEqual(ctx.exception.code, 413)
+            ctx.exception.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

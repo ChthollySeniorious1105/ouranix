@@ -152,9 +152,9 @@ function renderMcpConfig() {
 function copyGeneratedMcp() { copyText(document.getElementById('mcpCodeOut').innerText); }
 
 const SKILLS = [
-  { name: 'ouranix_architect_survival', type: 'core', badge: '主控 · 生存写实', desc: '完整 50 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线、大建筑三阶流；展示实体/头颅/自绘材质包严格按需。' },
-  { name: 'ouranix_architect_color', type: 'core', badge: '主控 · 色彩艺术', desc: '完整 50 工具主控：以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色；头颅与自绘材质包同样严格按需。' },
-  { name: 'ouranix_architect_complex', type: 'core', badge: '主控 · 建筑群城区', desc: '完整 50 工具主控：面向多建筑群、城镇街区与宫殿院落，强化反摊大饼图底比、三级天际线层次（主建筑 / 次级建筑 / L3 配楼）与真实街道断面。' },
+  { name: 'ouranix_architect_survival', type: 'core', badge: '主控 · 生存写实', desc: '完整 51 工具主控：真实重力接地、生存可手撸（BOM + 逐层说明书 + Litematica）、0.6×1.8 真实室内动线、大建筑三阶流；展示实体/头颅/自绘材质包严格按需。' },
+  { name: 'ouranix_architect_color', type: 'core', badge: '主控 · 色彩艺术', desc: '完整 51 工具主控：以 CIELAB 色号梯度、烘培 AO 绘画上色、画意分层植被与克制展示实体微雕为核心，无教条禁色；头颅与自绘材质包同样严格按需。' },
+  { name: 'ouranix_architect_complex', type: 'core', badge: '主控 · 建筑群城区', desc: '完整 51 工具主控：面向多建筑群、城镇街区与宫殿院落，强化反摊大饼图底比、三级天际线层次（主建筑 / 次级建筑 / L3 配楼）与真实街道断面。' },
   { name: 'ouranix_weak', type: 'core', badge: '主控 · 弱模型纯 TCP', desc: '轻量/弱模型专控（DeepSeek / Qwen-Flash / GLM / Flash-Lite）：优先直连 Pure-TCP :7861（ouranix_tcp.py），零硬编码建筑样本，自带 CIELAB palette_harmony、5 项启发式门禁、防地形埋屋与 assert_craft_pass 强验收。' },
   { name: 'ouranix_style_chinese', type: 'style', badge: '专精 · 中式古建', desc: '覆盖唐辽/宋金/元/明清/江南/晋陕/徽派 7 大法式、按建筑跨度自适应薄檐、同材质 3D 凹凸瓦垄与规范柱网。' },
   { name: 'ouranix_style_japanese', type: 'style', badge: '专精 · 日式和风', desc: '神社鸟居、入母屋/唐破风曲檐、枯山水庭院、障子格栅、町屋街道与石灯笼。' },
@@ -501,7 +501,7 @@ function updateEaveCalc() {
 }
 
 // =========================================================================
-// EXPORTS MATRIX & 50 MCP TOOLS
+// EXPORTS MATRIX & 51 MCP TOOLS
 // =========================================================================
 const EXPORTS = [
   { fmt: '.litematic (v6 / v7)', cats: ['survival','creative'], use: '配合 Litematica 投影模组在生存模式逐层照着盖，兼容 MC 1.20.1 ~ 26.3。', how: 'Ouranix Studio 导出菜单 / ouranix_export_litematic' },
@@ -525,7 +525,7 @@ function filterExports(cat, btn) {
     <tr><td><strong style="color:#FFFFFF;">${r.fmt}</strong></td><td>${r.use}</td><td class="ore-mono" style="font-size:12px;color:#8CF570;">${r.how}</td></tr>`).join('');
 }
 
-const TOOLS_50 = [
+const TOOLS_51 = [
   ['ouranix_list_worlds','世界管理','列出当前所有内存/落盘工作流世界及状态'],
   ['ouranix_world_info','世界管理','查看目标世界的方块数、包围盒、区块数与 MC 版本'],
   ['ouranix_new_world','世界管理','新建独立并行工作流世界（支持指定 MC 版本与加载器）'],
@@ -566,6 +566,7 @@ const TOOLS_50 = [
   ['ouranix_list_regions','协作撤销','查看当前世界所有活跃的区域占用锁清单'],
   ['ouranix_undo','协作撤销','全状态原子撤销（同步回退方块、方块实体与展示实体）'],
   ['ouranix_redo','协作撤销','全状态原子重做'],
+  ['ouranix_design_choice','协作撤销','方案分支起草与决策托盘：并列对比方案截图与缺陷预算，供用户拍板采纳'],
   ['ouranix_import_mod','模组与实体','导入 NeoForge/Fabric/Forge 模组 .jar，及严格按需的 paint_resource_pack 自绘材质包工作台'],
   ['ouranix_list_mods','模组与实体','查看当前已加载模组列表与方块统计'],
   ['ouranix_list_mod_blocks','模组与实体','L1 7 维 246 精标视觉词典 + 368 维双语向量检索 + family_cluster_summary 材质家族分布'],
@@ -581,7 +582,7 @@ let currentToolCat = '全部';
 function initToolsIndex() {
   const cats = ['全部', '世界管理', '地形植被', '建筑精雕', '微扰与资产库', '审计勘测', '渲染视口', '协作撤销', '模组与实体', '多格式导出'];
   document.getElementById('toolCatPills').innerHTML = cats.map(c => {
-    const cnt = c === '全部' ? TOOLS_50.length : TOOLS_50.filter(t => t[1] === c).length;
+    const cnt = c === '全部' ? TOOLS_51.length : TOOLS_51.filter(t => t[1] === c).length;
     return `<button class="ore-btn ore-btn-sm ${c === '全部' ? 'ore-btn-active-tab' : 'ore-btn-dark'}" data-click="setToolCat" data-click-args="[&quot;${c}&quot;,&quot;$this&quot;]">${c} (${cnt})</button>`;
   }).join('');
   renderToolsTable();
@@ -594,12 +595,12 @@ function setToolCat(cat, btn) {
 }
 function renderToolsTable() {
   const q = (document.getElementById('toolSearchInp').value || '').trim().toLowerCase();
-  const list = TOOLS_50.filter(([name, cat, desc]) => {
+  const list = TOOLS_51.filter(([name, cat, desc]) => {
     if (currentToolCat !== '全部' && cat !== currentToolCat) return false;
     if (!q) return true;
     return name.toLowerCase().includes(q) || cat.toLowerCase().includes(q) || desc.toLowerCase().includes(q);
   });
-  document.getElementById('toolCountBadge').innerText = `显示 ${list.length} / ${TOOLS_50.length}`;
+  document.getElementById('toolCountBadge').innerText = `显示 ${list.length} / ${TOOLS_51.length}`;
   document.getElementById('toolsTableBody').innerHTML = list.length
     ? list.map(([name, cat, desc]) => `<tr><td class="ore-mono" style="color:#8CF570;font-weight:700;">${name}</td><td><span class="ore-tag">${cat}</span></td><td>${desc}</td></tr>`).join('')
     : '<tr><td colspan="3" style="text-align:center;color:var(--ore-ink-muted);padding:18px;">没有匹配的工具。</td></tr>';
@@ -646,6 +647,10 @@ updateEaveCalc();
 filterExports('all');
 initToolsIndex();
 initFaq();
+if (window.location.hash === '#errors') {
+  switchPage('faq');
+  setTimeout(() => document.getElementById('errors')?.scrollIntoView({ behavior: 'smooth' }), 60);
+}
 
 const copyPromptRecipe = (i) => {
   if (PROMPT_RECIPES[i]) copyText(PROMPT_RECIPES[i].text);

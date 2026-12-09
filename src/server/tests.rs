@@ -207,6 +207,7 @@ mod brush_tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
         })
     }
 
@@ -590,6 +591,7 @@ mod brush_tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
         });
         let app = build_router(st.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -835,6 +837,7 @@ mod brush_tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
         });
 
         let app = build_router(st.clone());
@@ -1016,6 +1019,7 @@ mod brush_tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
         });
         let listener_a = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr_a = listener_a.local_addr().unwrap();
@@ -1081,6 +1085,7 @@ mod brush_tests {
             tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
         });
         let listener_b = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr_b = listener_b.local_addr().unwrap();

@@ -5,6 +5,9 @@
 export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId, onWizardGenerated }) {
   const STORAGE_KEY = 'ouranix_task_wizard_state_v1';
   let localGenBusy = false;
+  let tutorialBusy = false;
+  let tutorialWorldId = '';
+  let tutorialStatusMsg = '';
   let localGenCfg = {
     style: 'canal_station',
     size: 'medium',
@@ -16,6 +19,19 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
   let lastGenSummary = '';
 
   const TEMPLATES = [
+    {
+      id: 'tutorial_5min',
+      name: '5 分钟新手教程工程',
+      badge: '5-MIN TUTORIAL',
+      skill: '零配置内置 · 点开就能跑',
+      summary: '一键载入可步入的茶坊小屋工程，直接动手完成 3 个核心任务：改屋顶 → 开窗 → 导出 .litematic。',
+      prompt: '请帮我在 Ouranix 中用 hall_box(preset="livable") 建一栋带屋顶、门窗、暖灯和 0 阻断缺陷的新手茶坊，并导出 .litematic 投影。',
+      steps: [
+        { id: 't1', title: '1. 改屋顶（平直木顶 → 青黛铜边曲檐顶）', desc: '体验命名部件局部重建：只替换 tutorial_roof，完整保留墙体与茶室室内。', actionLabel: '执行：改屋顶', tutorialStep: 'change_roof' },
+        { id: 't2', title: '2. 开窗（东/西/北三面全景观景窗）', desc: '体验立面细雕：为茶室切出带窗台与挑檐的采光玻璃窗，自动连通玻璃片并保持 0 阻断。', actionLabel: '执行：开窗', tutorialStep: 'open_window' },
+        { id: 't3', title: '3. 导出 .litematic 投影进游戏', desc: '一键输出 Litematica v7 投影文件，放入 .minecraft/schematics/ 即可在生存或创造模式加载。', actionLabel: '执行：导出 .litematic', tutorialStep: 'export_litematic' },
+      ],
+    },
     {
       id: 'single_building',
       name: '整栋单体精建',
@@ -193,6 +209,78 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
       header.appendChild(titleWrap);
       header.appendChild(copyBtn);
       detailBox.appendChild(header);
+
+      // 5-Minute Interactive Tutorial Project Card (zero AI Agent, 1-click load + 3 live steps!)
+      if (activeTpl.id === 'tutorial_5min') {
+        const tutCard = document.createElement('div');
+        tutCard.className = 'tw-local-gen';
+
+        const tutHead = document.createElement('div');
+        tutHead.className = 'tw-local-gen-head';
+        const tutTitle = document.createElement('strong');
+        tutTitle.textContent = '5 分钟茶坊教程 · 点开就能跑（零配置）';
+        const tutSub = document.createElement('span');
+        tutSub.textContent = '先载入内置茶坊工程，再依次点下方 3 步体验：改屋顶 → 开窗 → 导出 .litematic';
+        tutHead.appendChild(tutTitle);
+        tutHead.appendChild(tutSub);
+        tutCard.appendChild(tutHead);
+
+        const tutRow = document.createElement('div');
+        tutRow.className = 'tw-local-gen-opts';
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 'mini-btn primary';
+        loadBtn.disabled = tutorialBusy;
+        loadBtn.textContent = tutorialBusy
+          ? '正在载入茶坊工程...'
+          : tutorialWorldId
+            ? '重新载入教程茶坊工程'
+            : '第一步：一键载入教程茶坊工程';
+        loadBtn.addEventListener('click', async () => {
+          if (tutorialBusy) return;
+          tutorialBusy = true;
+          renderWizard();
+          try {
+            const res = await fetch('/api/wizard/tutorial', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ create_new_world: true }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data?.ok) {
+              throw new Error(data?.error || `HTTP ${res.status}`);
+            }
+            tutorialWorldId = data.world_id || '';
+            state.activeTemplateId = 'tutorial_5min';
+            state.completed['tutorial_5min:t1'] = false;
+            state.completed['tutorial_5min:t2'] = false;
+            state.completed['tutorial_5min:t3'] = false;
+            saveState();
+            syncTopPill();
+            const r = data.report || {};
+            tutorialStatusMsg = `${r.summary || '已载入教程茶坊'}（${r.non_air_blocks || 0} 方块 · ${r.parts_count || 0} 个命名部件 · ${r.defect_budget_summary || '0 项阻断'}）`;
+            showToast(tutorialStatusMsg, 4000);
+            if (typeof onWizardGenerated === 'function') {
+              await onWizardGenerated(data.world_id);
+            }
+          } catch (err) {
+            showToast(`载入教程工程失败：${err?.message || err}`, 3600);
+          } finally {
+            tutorialBusy = false;
+            renderWizard();
+          }
+        });
+        tutRow.appendChild(loadBtn);
+        tutCard.appendChild(tutRow);
+
+        if (tutorialStatusMsg) {
+          const stat = document.createElement('div');
+          stat.className = 'tw-local-gen-stat';
+          stat.textContent = tutorialStatusMsg;
+          tutCard.appendChild(stat);
+        }
+        detailBox.appendChild(tutCard);
+      }
 
       // Local Parameterized Execution Card (works offline with ZERO AI Agent required!)
       if (activeTpl.id === 'single_building' || activeTpl.id === 'building_complex') {
@@ -373,11 +461,86 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
         const actBtn = document.createElement('button');
         actBtn.type = 'button';
         actBtn.className = 'mini-btn';
+        actBtn.disabled = !!st.tutorialStep && tutorialBusy;
         actBtn.textContent = st.actionLabel;
-        actBtn.addEventListener('click', () => {
+        actBtn.addEventListener('click', async () => {
           state.activeTemplateId = activeTpl.id;
           saveState();
           syncTopPill();
+          if (st.tutorialStep) {
+            if (tutorialBusy) return;
+            tutorialBusy = true;
+            renderWizard();
+            try {
+              // Auto-load tutorial world if user clicked a step directly
+              let targetWorld = tutorialWorldId || (typeof getViewingWorldId === 'function' ? getViewingWorldId() : '');
+              if (!tutorialWorldId) {
+                const initRes = await fetch('/api/wizard/tutorial', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ create_new_world: true }),
+                });
+                const initData = await initRes.json();
+                if (!initRes.ok || !initData?.ok) {
+                  throw new Error(initData?.error || `HTTP ${initRes.status}`);
+                }
+                tutorialWorldId = initData.world_id || targetWorld;
+                targetWorld = tutorialWorldId;
+                if (typeof onWizardGenerated === 'function') {
+                  await onWizardGenerated(targetWorld);
+                }
+              }
+
+              if (st.tutorialStep === 'export_litematic') {
+                const expRes = await fetch('/api/export_litematic', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ world_id: targetWorld, name: 'tutorial_teahouse' }),
+                });
+                const expData = await expRes.json();
+                if (!expRes.ok || expData?.error) {
+                  throw new Error(expData?.error || `HTTP ${expRes.status}`);
+                }
+                const meta = expData.litematic || {};
+                state.completed[key] = true;
+                saveState();
+                syncTopPill();
+                tutorialStatusMsg = `任务 3 完成：已导出 ${meta.filename || 'tutorial_teahouse.litematic'}（${(meta.dimensions || []).join('x')} · ${meta.size_kb || 0} KB）`;
+                showToast(tutorialStatusMsg, 4200);
+                if (expData.download_url) {
+                  const a = document.createElement('a');
+                  a.href = expData.download_url;
+                  a.download = meta.filename || 'tutorial_teahouse.litematic';
+                  a.click();
+                }
+              } else {
+                const stepRes = await fetch('/api/wizard/tutorial_step', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ world_id: targetWorld, step: st.tutorialStep }),
+                });
+                const stepData = await stepRes.json();
+                if (!stepRes.ok || !stepData?.ok) {
+                  throw new Error(stepData?.error || `HTTP ${stepRes.status}`);
+                }
+                const r = stepData.report || {};
+                state.completed[key] = true;
+                saveState();
+                syncTopPill();
+                tutorialStatusMsg = `${r.summary || '已完成'}（${r.defect_budget_summary || '0 项阻断'}）`;
+                showToast(tutorialStatusMsg, 4000);
+                if (typeof onWizardGenerated === 'function') {
+                  await onWizardGenerated(targetWorld);
+                }
+              }
+            } catch (err) {
+              showToast(`教程步骤执行失败：${err?.message || err}`, 3600);
+            } finally {
+              tutorialBusy = false;
+              renderWizard();
+            }
+            return;
+          }
           closeTaskWizardModal();
           if (typeof openStudioAction === 'function') openStudioAction(st.action);
         });

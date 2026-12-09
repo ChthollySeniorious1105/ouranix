@@ -155,6 +155,8 @@ def main() -> int:
             )
             assert init_r["result"]["serverInfo"]["name"] == "ouranix"
             assert init_r["result"]["serverInfo"]["profile"] == "progressive", f"Expected default progressive profile: {init_r}"
+            assert init_r["result"]["serverInfo"].get("contract_version") == "1.6.0", init_r
+            assert info.get("contract_version") == "1.6.0", info
             if args.expected_version:
                 assert init_r["result"]["serverInfo"]["version"] == args.expected_version
 
@@ -178,6 +180,55 @@ def main() -> int:
             assert "craft_score" not in full_tools_str and "craft_grade" not in full_tools_str, "MCP schema must NEVER mention craft_score/craft_grade"
             bs_weak = next(t for t in weak_tools if t["name"] == "ouranix_build_structure")
             assert len(bs_weak["inputSchema"]["properties"]["kind"].get("enum", [])) >= 30, "Expected kind enum in weak mode"
+            # Stage A1 contract assertions: annotations, outputSchema, no top-level oneOf/$ref, <=2KB single-kind discovery, structuredContent
+            for t in full_tools:
+                assert isinstance(t.get("annotations"), dict), f"Missing annotations on {t['name']}"
+                for bad_kw in ("oneOf", "$ref", "allOf", "anyOf"):
+                    assert bad_kw not in t["inputSchema"], f"Top-level {bad_kw} forbidden on {t['name']}"
+                if t["name"] != "ouranix_capture_camera":
+                    assert isinstance(t.get("outputSchema"), dict) and t["outputSchema"].get("type") == "object", f"Missing object outputSchema on {t['name']}"
+            disc_sub = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp",
+                {"jsonrpc": "2.0", "id": 41, "method": "tools/call", "params": {"name": "ouranix_discover_tools", "arguments": {"tool": "ouranix_build_structure", "kind": "east_asian_roof"}}},
+            )["result"]
+            assert isinstance(disc_sub.get("structuredContent"), dict), f"Missing structuredContent: {disc_sub}"
+            disc_txt = disc_sub["content"][0]["text"]
+            assert len(disc_txt.encode("utf-8")) <= 2048, f"Single-kind discovery exceeded 2KB: {len(disc_txt)}B"
+            disc_j = disc_sub["structuredContent"]
+            assert disc_j.get("kind") == "east_asian_roof" and isinstance(disc_j.get("example"), dict), disc_j
+
+            # Stage A2 live MutationEnvelope E2E: dry_run preview -> op_id commit -> op_id replay -> conflict -> revision_conflict -> dry_run_unsupported
+            dry_r = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_mut",
+                {"jsonrpc": "2.0", "id": 42, "method": "tools/call", "params": {"name": "ouranix_fill_box", "arguments": {"op_id": "ci-op-1", "dry_run": True, "x0": 0, "y0": 64, "z0": 0, "x1": 1, "y1": 65, "z1": 1, "block": "stone_bricks"}}},
+            )["result"]
+            assert dry_r["structuredContent"]["dry_run"] is True and dry_r["structuredContent"]["would_write_blocks"] == 8, dry_r
+            commit_r = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_mut",
+                {"jsonrpc": "2.0", "id": 43, "method": "tools/call", "params": {"name": "ouranix_fill_box", "arguments": {"op_id": "ci-op-1", "x0": 0, "y0": 64, "z0": 0, "x1": 1, "y1": 65, "z1": 1, "block": "stone_bricks"}}},
+            )["result"]
+            assert commit_r["structuredContent"]["replayed"] is False, commit_r
+            replay_r = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_mut",
+                {"jsonrpc": "2.0", "id": 44, "method": "tools/call", "params": {"name": "ouranix_fill_box", "arguments": {"op_id": "ci-op-1", "x0": 0, "y0": 64, "z0": 0, "x1": 1, "y1": 65, "z1": 1, "block": "stone_bricks"}}},
+            )["result"]
+            assert replay_r["structuredContent"]["replayed"] is True, replay_r
+            conf_r = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_mut",
+                {"jsonrpc": "2.0", "id": 45, "method": "tools/call", "params": {"name": "ouranix_fill_box", "arguments": {"op_id": "ci-op-1", "x0": 0, "y0": 64, "z0": 0, "x1": 1, "y1": 65, "z1": 1, "block": "oak_planks"}}},
+            )["result"]
+            assert conf_r.get("isError") is True and conf_r["error"]["code"] == "OP_ID_CONFLICT", conf_r
+            assert "ouranix_fill_box" in conf_r["error"].get("where", "") and "#errors" in conf_r["error"].get("doc_url", ""), conf_r
+            rev_r = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_mut",
+                {"jsonrpc": "2.0", "id": 46, "method": "tools/call", "params": {"name": "ouranix_fill_box", "arguments": {"op_id": "ci-op-2", "expected_revision": 999999, "x0": 2, "y0": 64, "z0": 0, "x1": 2, "y1": 64, "z1": 0, "block": "stone_bricks"}}},
+            )["result"]
+            assert rev_r.get("isError") is True and rev_r["error"]["code"] == "REVISION_CONFLICT", rev_r
+            unsup_r = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_mut",
+                {"jsonrpc": "2.0", "id": 47, "method": "tools/call", "params": {"name": "ouranix_export_litematic", "arguments": {"name": "ci_mut", "dry_run": True}}},
+            )["result"]
+            assert unsup_r.get("isError") is True and unsup_r["error"]["code"] == "DRY_RUN_UNSUPPORTED", unsup_r
 
             # 5. Execute exact README 3-minute Pure-TCP quickstart & verify assert_craft_pass + export!
             with OuranixTCP("127.0.0.1", tcp_port, world="ci_quickstart") as c:
@@ -295,9 +346,58 @@ def main() -> int:
             assert ch_nd_code == 200 and "application/x-ndjson" in ch_nd_hdr.get("content-type", ""), ch_nd_hdr
             assert len(ch_nd_body.decode("utf-8").strip().splitlines()) >= 1
 
-            # 6. Verify structured audit.jsonl captured calls
+            # 5e. Stage B E2E: hall_box(preset="livable") + 5-min interactive tutorial (load -> change_roof -> open_window -> export)
+            liv_r = mcp_post(
+                f"http://127.0.0.1:{http_port}/mcp?world=ci_livable",
+                {
+                    "jsonrpc": "2.0", "id": 48, "method": "tools/call",
+                    "params": {
+                        "name": "ouranix_build_structure",
+                        "arguments": {"kind": "hall_box", "preset": "livable", "cx": 0, "y": 64, "cz": 0, "part_id": "starter_house"},
+                    },
+                },
+            )["result"]
+            assert liv_r.get("isError") is not True, liv_r
+            liv_sc = liv_r.get("structuredContent") or json.loads(liv_r["content"][0]["text"])
+            assert "defaults_applied" in json.dumps(liv_sc, ensure_ascii=False), liv_sc
+
+            tut_init = mcp_post(f"http://127.0.0.1:{http_port}/api/wizard/tutorial", {"create_new_world": True})
+            assert tut_init.get("ok") is True and tut_init["report"]["blocking_defects"] == 0, tut_init
+            tut_wid = tut_init["world_id"]
+            tut_s1 = mcp_post(f"http://127.0.0.1:{http_port}/api/wizard/tutorial_step", {"world_id": tut_wid, "step": "change_roof"})
+            assert tut_s1.get("ok") is True and tut_s1["report"]["blocking_defects"] == 0, tut_s1
+            tut_s2 = mcp_post(f"http://127.0.0.1:{http_port}/api/wizard/tutorial_step", {"world_id": tut_wid, "step": "open_window"})
+            assert tut_s2.get("ok") is True and tut_s2["report"]["blocking_defects"] == 0, tut_s2
+            tut_exp = mcp_post(f"http://127.0.0.1:{http_port}/api/export_litematic", {"world_id": tut_wid, "name": "ci_tutorial_teahouse"})
+            assert "litematic" in tut_exp and tut_exp["litematic"]["size_kb"] > 0, tut_exp
+
+            # 5f. Stage B CLI E2E: `ouranix connect --agent later --smoke` (0-GPU, 0-client-JAR, <=60s, 0 blocking defects)
+            smoke_data_dir = work_dir / "connect_smoke_data"
+            smoke_env = dict(env)
+            smoke_env["OURANIX_NO_AUTO_MC_JAR"] = "1"
+            t_smoke_0 = time.time()
+            sm_proc = subprocess.run(
+                [str(staged_bin), "connect", "--agent", "later", "--smoke", "--skills", "false", "--data-dir", str(smoke_data_dir)],
+                cwd=str(launch_dir),
+                env=smoke_env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            smoke_secs = time.time() - t_smoke_0
+            assert sm_proc.returncode == 0, f"connect --smoke failed ({smoke_secs:.1f}s): {sm_proc.stdout}\n{sm_proc.stderr}"
+            assert smoke_secs <= 60.0, f"connect --smoke took too long: {smoke_secs:.1f}s"
+            assert list((smoke_data_dir / "exports").glob("starter_first_house*.litematic")), "Missing smoke .litematic"
+            assert (smoke_data_dir / "exports" / "starter_first_house.png").is_file(), "Missing smoke .png"
+            assert (smoke_data_dir / "projects" / "starter_first_house.ouranix").is_file(), "Missing smoke .ouranix"
+
+            # 6. Verify structured audit.jsonl captured calls (including dry_run & replayed status)
             audit_p = work_dir / "audit.jsonl"
             assert audit_p.is_file() and audit_p.stat().st_size > 0, "Expected non-empty audit.jsonl"
+            audit_txt = audit_p.read_text(encoding="utf-8", errors="ignore")
+            assert '"dry_run":true' in audit_txt and '"status":"dry_run"' in audit_txt, "audit.jsonl missing dry_run record"
+            assert '"replayed":true' in audit_txt and '"status":"replayed"' in audit_txt, "audit.jsonl missing replayed record"
             assert not (work_dir / "web").exists(), "Embedded frontend must not need extraction"
             assert (work_dir / "assets" / "atlas_meta.json").is_file(), "Missing seeded metadata"
             assert not any(launch_dir.iterdir()), "Portable runtime polluted the launch directory"

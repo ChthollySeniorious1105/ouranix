@@ -1579,7 +1579,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
         assert os.path.isfile(audit_p) and os.path.getsize(audit_p) > 0, (
             f"Expected non-empty audit.jsonl during smoke test at {audit_p}"
         )
-        print(f"  [SMOKE TEST] PASS! Standalone Ouranix v{expected_ver} verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 50 MCP Tools + Static CRT!)")
+        print(f"  [SMOKE TEST] PASS! Standalone Ouranix v{expected_ver} verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 51 MCP Tools + Static CRT!)")
     finally:
         proc.terminate()
         try:

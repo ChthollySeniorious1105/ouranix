@@ -44,7 +44,7 @@ enum Commands {
         /// Disable automatic hardware GPU compute offload and force pure CPU Rayon fallback
         #[arg(long, default_value_t = false)]
         no_gpu: bool,
-        /// Default MCP tool profile: `progressive` (default ~15 KB / 13 tools + on-demand `ouranix_discover_tools`), `full` (complete upfront tool manifest), or `weak` (14-tool guided 6-stage mode). Always overridable per-URL via ?profile=progressive|full|weak.
+        /// Default MCP tool profile: `progressive` (default ~16 KB / 15 tools + on-demand `ouranix_discover_tools`), `full` (complete 51-tool upfront manifest), or `weak` (14-tool guided 6-stage mode). Always overridable per-URL via ?profile=progressive|full|weak.
         #[arg(long, default_value = "progressive", overrides_with = "profile")]
         profile: String,
         /// Native Pure-TCP Weak-Mode NDJSON server port (0 disables). Zero MCP overhead; shares live Ouranix Studio 3D state.
@@ -132,6 +132,9 @@ enum Commands {
         /// Preview actions without modifying any files
         #[arg(long, default_value_t = false)]
         dry_run: bool,
+        /// Run a fast (<=60s, zero-GPU, zero-client-JAR) starter house smoke build after connecting
+        #[arg(long, default_value_t = false)]
+        smoke: bool,
     },
     /// Print ready-to-use MCP configuration snippets (all | claude | codex | cursor | windsurf | gemini | opencode | pi | omp | vscode | cline | claude-desktop | cherry | zed | trae | continue | antigravity | http | sse | stdio)
     Setup {
@@ -729,7 +732,11 @@ async fn main() {
                     .store(true, std::sync::atomic::Ordering::Release);
                 r
             } else {
-                mods::ModRegistry::init(assets_dir.clone(), mods_dir)
+                mods::ModRegistry::init_with_auto_mc_jar(
+                    assets_dir.clone(),
+                    mods_dir,
+                    allow_auto_jar,
+                )
             };
             let boot_atlas_source = if defer_jar_extract {
                 "正在后台扫描并提取本机 Minecraft 客户端 .jar...".to_string()
@@ -816,6 +823,7 @@ async fn main() {
                 tcp_part_ledger: Arc::new(tcp_weak::TcpPartLedger::new()),
                 capture_dedup: Arc::new(ouranix::mcp::CaptureDedupCache::new()),
                 weak_ledger: Arc::new(weak_mode::WeakLedger::new()),
+                mutation_ledger: Arc::new(ouranix::mcp::MutationLedger::new()),
             });
 
             // Background Pure-TCP Weak-Mode NDJSON server (shares live AppState & WebSocket 3D viewport)
@@ -1154,6 +1162,7 @@ async fn main() {
             auth_token,
             save_token,
             dry_run,
+            smoke,
         } => {
             let port = if cli_arg_explicit("port") {
                 port
@@ -1196,6 +1205,7 @@ async fn main() {
                 preset_install_skills: skills,
                 data_root: root.clone(),
                 dry_run,
+                smoke,
             };
             if let Err(e) = connect::run_connect_cli(&opts) {
                 eprintln!("[Ouranix connect] {}", e);

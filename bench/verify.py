@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import html
 import io
 import json
 import math
@@ -42,6 +43,12 @@ from collections import Counter, deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+# Untrusted-input safety caps (guards against zip-bombs, NBT nesting bombs, and spoofed volumes)
+MAX_COMPRESSED_BYTES = 32 * 1024 * 1024      # 32 MiB compressed upload cap
+MAX_DECOMPRESSED_BYTES = 128 * 1024 * 1024   # 128 MiB streaming decompression cap
+MAX_NBT_DEPTH = 64                           # Maximum nested TAG_Compound / TAG_List depth
+MAX_VOXEL_VOLUME = 64_000_000                # Max bounding-box cells decoded from a single schematic
 
 # ---------------------------------------------------------------------------
 # 1. Pure-Stdlib Binary Minecraft NBT Reader (Big-Endian, Tags 0..12)
@@ -67,12 +74,13 @@ class NbtFormatError(ValueError):
 
 
 class _NbtReader:
-    __slots__ = ("buf", "pos", "end")
+    __slots__ = ("buf", "pos", "end", "max_depth")
 
-    def __init__(self, data: bytes) -> None:
+    def __init__(self, data: bytes, max_depth: int = MAX_NBT_DEPTH) -> None:
         self.buf = memoryview(data)
         self.pos = 0
         self.end = len(data)
+        self.max_depth = max_depth
 
     def _take(self, n: int) -> memoryview:
         if n < 0 or self.pos + n > self.end:
@@ -110,7 +118,9 @@ class _NbtReader:
         raw = bytes(self._take(ln))
         return raw.decode("utf-8", errors="replace")
 
-    def read_payload(self, tag_type: int) -> Any:
+    def read_payload(self, tag_type: int, depth: int = 0) -> Any:
+        if depth > self.max_depth:
+            raise NbtFormatError(f"NBT nesting depth exceeded limit ({self.max_depth})")
         if tag_type == TAG_BYTE:
             return self.read_i8()
         if tag_type == TAG_SHORT:
@@ -137,7 +147,9 @@ class _NbtReader:
                 raise NbtFormatError(f"Negative TAG_List length {ln}")
             if ln == 0:
                 return []
-            return [self.read_payload(elem_type) for _ in range(ln)]
+            if elem_type in (TAG_COMPOUND, TAG_LIST) and depth + 1 > self.max_depth:
+                raise NbtFormatError(f"NBT nesting depth exceeded limit ({self.max_depth})")
+            return [self.read_payload(elem_type, depth + 1) for _ in range(ln)]
         if tag_type == TAG_COMPOUND:
             out: dict[str, Any] = {}
             while True:
@@ -145,7 +157,7 @@ class _NbtReader:
                 if t == TAG_END:
                     return out
                 name = self.read_string()
-                out[name] = self.read_payload(t)
+                out[name] = self.read_payload(t, depth + 1)
         if tag_type == TAG_INT_ARRAY:
             ln = self.read_i32()
             if ln < 0:
@@ -161,18 +173,63 @@ class _NbtReader:
         raise NbtFormatError(f"Unknown NBT tag type {tag_type} at offset {self.pos}")
 
 
-def read_nbt_bytes(raw: bytes) -> tuple[str, dict[str, Any]]:
-    """Decompress (gzip/zlib/raw) and parse a root TAG_Compound."""
+def _safe_decompress(raw: bytes, wbits: int, max_decompressed_bytes: int) -> bytes:
+    """Streaming inflate with strict output byte cap to neutralize gzip/zlib zip-bombs."""
+    dec = zlib.decompressobj(wbits)
+    out = bytearray()
+    mv = memoryview(raw)
+    step = 64 * 1024
+    pos = 0
+    while pos < len(mv):
+        chunk = mv[pos : pos + step]
+        pos += step
+        remaining = max_decompressed_bytes - len(out)
+        if remaining < 0:
+            raise NbtFormatError(f"Decompressed NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+        piece = dec.decompress(chunk, remaining + 1)
+        out.extend(piece)
+        if len(out) > max_decompressed_bytes:
+            raise NbtFormatError(f"Decompressed NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+        while dec.unconsumed_tail:
+            remaining = max_decompressed_bytes - len(out)
+            if remaining <= 0:
+                raise NbtFormatError(f"Decompressed NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+            piece = dec.decompress(dec.unconsumed_tail, remaining + 1)
+            out.extend(piece)
+            if len(out) > max_decompressed_bytes:
+                raise NbtFormatError(f"Decompressed NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+    tail = dec.flush(max(1, max_decompressed_bytes - len(out) + 1))
+    out.extend(tail)
+    if len(out) > max_decompressed_bytes:
+        raise NbtFormatError(f"Decompressed NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+    return bytes(out)
+
+
+def read_nbt_bytes(
+    raw: bytes,
+    *,
+    max_decompressed_bytes: int = MAX_DECOMPRESSED_BYTES,
+    max_depth: int = MAX_NBT_DEPTH,
+) -> tuple[str, dict[str, Any]]:
+    """Decompress (gzip/zlib/raw) with strict zip-bomb & depth guards and parse root TAG_Compound."""
     if len(raw) >= 2 and raw[0] == 0x1F and raw[1] == 0x8B:
-        raw = gzip.decompress(raw)
+        try:
+            raw = _safe_decompress(raw, 16 + zlib.MAX_WBITS, max_decompressed_bytes)
+        except zlib.error as exc:
+            raise NbtFormatError(f"Invalid gzip stream: {exc}") from exc
     elif len(raw) >= 2 and raw[0] == 0x78 and raw[1] in (0x01, 0x5E, 0x9C, 0xDA):
-        raw = zlib.decompress(raw)
-    rdr = _NbtReader(raw)
+        try:
+            raw = _safe_decompress(raw, zlib.MAX_WBITS, max_decompressed_bytes)
+        except zlib.error as exc:
+            raise NbtFormatError(f"Invalid zlib stream: {exc}") from exc
+    elif len(raw) > max_decompressed_bytes:
+        raise NbtFormatError(f"Raw NBT payload exceeds safety limit ({max_decompressed_bytes} bytes)")
+    rdr = _NbtReader(raw, max_depth=max_depth)
     root_tag = rdr.read_u8()
     if root_tag != TAG_COMPOUND:
         raise NbtFormatError(f"Expected root TAG_Compound (10), got {root_tag}")
     root_name = rdr.read_string()
-    root_val = rdr.read_payload(TAG_COMPOUND)
+    root_val = rdr.read_payload(TAG_COMPOUND, depth=1)
     return root_name, root_val
 
 
@@ -601,9 +658,23 @@ class VoxelArtifact:
     format_errors: list[str] = field(default_factory=list)
 
 
-def load_litematic(path: Path) -> VoxelArtifact:
-    raw = path.read_bytes()
-    _, root = read_nbt_bytes(raw)
+def _read_bounded_file(path: Path, max_bytes: int = MAX_COMPRESSED_BYTES) -> bytes:
+    st = path.stat()
+    if st.st_size > max_bytes:
+        raise NbtFormatError(
+            f"Artifact '{path.name}' size ({st.st_size} bytes) exceeds safety limit ({max_bytes} bytes)"
+        )
+    return path.read_bytes()
+
+
+def load_litematic(
+    path: Path,
+    *,
+    max_compressed_bytes: int = MAX_COMPRESSED_BYTES,
+    max_decompressed_bytes: int = MAX_DECOMPRESSED_BYTES,
+) -> VoxelArtifact:
+    raw = _read_bounded_file(path, max_compressed_bytes)
+    _, root = read_nbt_bytes(raw, max_decompressed_bytes=max_decompressed_bytes)
 
     errors: list[str] = []
     version = int(root.get("Version", 0))
@@ -753,9 +824,14 @@ def _decode_varints(data: bytes, expected: int) -> tuple[list[int], list[str]]:
     return out, errs
 
 
-def load_schem(path: Path) -> VoxelArtifact:
-    raw = path.read_bytes()
-    _, root = read_nbt_bytes(raw)
+def load_schem(
+    path: Path,
+    *,
+    max_compressed_bytes: int = MAX_COMPRESSED_BYTES,
+    max_decompressed_bytes: int = MAX_DECOMPRESSED_BYTES,
+) -> VoxelArtifact:
+    raw = _read_bounded_file(path, max_compressed_bytes)
+    _, root = read_nbt_bytes(raw, max_decompressed_bytes=max_decompressed_bytes)
     errors: list[str] = []
 
     if "Schematic" in root and isinstance(root["Schematic"], dict):
@@ -796,6 +872,8 @@ def load_schem(path: Path) -> VoxelArtifact:
         errors.append("Missing Palette compound in .schem")
 
     vol = sw * sh * sd
+    if vol > MAX_VOXEL_VOLUME:
+        raise NbtFormatError(f"Schematic bounding volume ({vol}) exceeds safety limit ({MAX_VOXEL_VOLUME})")
     varints, verrs = _decode_varints(data_bytes if isinstance(data_bytes, (bytes, bytearray)) else b"", vol)
     errors.extend(verrs)
 
@@ -2099,6 +2177,184 @@ def _print_human_summary(rep: dict[str, Any]) -> None:
         print(f"  Engine Audit Cross-Check: {msg}")
 
 
+def _sanitize_text(val: Any, max_len: int = 120) -> str:
+    s = "".join(ch if (ord(ch) >= 32 and ch != "\x7f") else " " for ch in str(val or ""))
+    s = " ".join(s.split())
+    return s[:max_len]
+
+
+def render_badge_svg(rep: dict[str, Any], label: str = "Ouranix Verify") -> str:
+    """Render an XSS-safe flat SVG badge for an independent verification report."""
+    l0 = rep.get("l0_physical_gates") or {}
+    gates = l0.get("gates") or {}
+    passed_gates = sum(1 for g in gates.values() if isinstance(g, dict) and g.get("passed"))
+    total_gates = max(len(gates), 4)
+    fmt_ok = bool(rep.get("formats_all_valid"))
+    l0_ok = bool(l0.get("passed"))
+    l1 = rep.get("l1_task_rubric")
+    l1_ok = True if not isinstance(l1, dict) else bool(l1.get("all_passed"))
+    all_ok = fmt_ok and l0_ok and l1_ok
+
+    left_txt = _sanitize_text(label or "Ouranix Verify", 48)
+    if all_ok:
+        if isinstance(l1, dict) and l1.get("score_label"):
+            right_txt = _sanitize_text(f"PASS · L0 {passed_gates}/{total_gates} · L1 {l1['score_label']}", 64)
+        else:
+            right_txt = _sanitize_text(f"PASS · L0 {passed_gates}/{total_gates}", 64)
+        color = "#2ea043"
+    else:
+        reasons: list[str] = []
+        if not fmt_ok:
+            reasons.append("FORMAT")
+        if not l0_ok:
+            reasons.append(f"L0 {passed_gates}/{total_gates}")
+        if not l1_ok and isinstance(l1, dict):
+            reasons.append(f"L1 {l1.get('score_label', 'FAIL')}")
+        right_txt = _sanitize_text("FAIL · " + (" / ".join(reasons) or "DEFECTS"), 64)
+        color = "#cf222e"
+
+    left_w = max(84, len(left_txt) * 7 + 18)
+    right_w = max(92, len(right_txt) * 7 + 18)
+    total_w = left_w + right_w
+    left_cx = left_w / 2.0
+    right_cx = left_w + right_w / 2.0
+
+    esc_left = html.escape(left_txt, quote=True)
+    esc_right = html.escape(right_txt, quote=True)
+    aria = html.escape(f"{left_txt}: {right_txt}", quote=True)
+
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="20" role="img" aria-label="{aria}">\n'
+        f"  <title>{aria}</title>\n"
+        f'  <linearGradient id="s" x2="0" y2="100%">'
+        f'<stop offset="0" stop-color="#bbb" stop-opacity=".1"/>'
+        f'<stop offset="1" stop-opacity=".1"/></linearGradient>\n'
+        f'  <clipPath id="r"><rect width="{total_w}" height="20" rx="3" fill="#fff"/></clipPath>\n'
+        f'  <g clip-path="url(#r)">\n'
+        f'    <rect width="{left_w}" height="20" fill="#24292f"/>\n'
+        f'    <rect x="{left_w}" width="{right_w}" height="20" fill="{color}"/>\n'
+        f'    <rect width="{total_w}" height="20" fill="url(#s)"/>\n'
+        f"  </g>\n"
+        f'  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">\n'
+        f'    <text x="{left_cx:.1f}" y="14" fill="#010101" fill-opacity=".3">{esc_left}</text>\n'
+        f'    <text x="{left_cx:.1f}" y="13">{esc_left}</text>\n'
+        f'    <text x="{right_cx:.1f}" y="14" fill="#010101" fill-opacity=".3">{esc_right}</text>\n'
+        f'    <text x="{right_cx:.1f}" y="13">{esc_right}</text>\n'
+        f"  </g>\n"
+        f"</svg>\n"
+    )
+
+
+def render_html_report(
+    rep: dict[str, Any],
+    *,
+    title: str | None = None,
+    badge_url: str | None = None,
+    report_url: str | None = None,
+) -> str:
+    """Render a self-contained, zero-CDN, XSS-safe HTML verification report."""
+    artifact_name = _sanitize_text(title or Path(str(rep.get("primary_artifact", "artifact"))).name, 120)
+    esc_name = html.escape(artifact_name, quote=True)
+    l0 = rep.get("l0_physical_gates") or {}
+    gates = l0.get("gates") or {}
+    fmt_ok = bool(rep.get("formats_all_valid"))
+    l0_ok = bool(l0.get("passed"))
+    all_ok = fmt_ok and l0_ok and bool((rep.get("l1_task_rubric") or {}).get("all_passed", True))
+    verdict_txt = "PASS" if all_ok else "FAIL"
+    verdict_cls = "pass" if all_ok else "fail"
+
+    gate_rows: list[str] = []
+    gate_specs = [
+        ("floating_clusters", "浮空方块簇 (Floating Clusters)", "count"),
+        ("unsupported_gravity_blocks", "悬空重力块 (Unsupported Gravity)", "count"),
+        ("roof_open_holes", "屋顶露天空洞 (Roof Open Holes)", "count"),
+        ("interior_reachable", "室内 0.6x1.8 可达性 (Interior Reachable)", "reachable_cells"),
+    ]
+    for gkey, glabel, metric_k in gate_specs:
+        g = gates.get(gkey) or {}
+        ok = bool(g.get("passed"))
+        detail = f"{metric_k}={g.get(metric_k, 0)}"
+        if gkey == "interior_reachable":
+            detail += f", sealed_rooms={g.get('sealed_rooms', 0)}, mean_headroom={g.get('mean_headroom', 0)}"
+        gate_rows.append(
+            f"<tr><td>{html.escape(glabel)}</td>"
+            f'<td class="{("pass" if ok else "fail")}">{("PASS" if ok else "FAIL")}</td>'
+            f"<td><code>{html.escape(detail)}</code></td></tr>"
+        )
+
+    fmt_rows: list[str] = []
+    for fk, fd in (rep.get("formats") or {}).items():
+        if not isinstance(fd, dict):
+            continue
+        ok = bool(fd.get("valid"))
+        errs = "; ".join(str(e) for e in (fd.get("errors") or [])) or "OK"
+        fmt_rows.append(
+            f"<tr><td><code>{html.escape(str(fk))}</code></td>"
+            f'<td class="{("pass" if ok else "fail")}">{("VALID" if ok else "INVALID")}</td>'
+            f"<td>{int(fd.get('decoded_non_air_blocks', 0)):,}</td>"
+            f"<td><code>{html.escape(_sanitize_text(errs, 200))}</code></td></tr>"
+        )
+
+    l1_html = ""
+    l1 = rep.get("l1_task_rubric")
+    if isinstance(l1, dict):
+        l1_rows = []
+        for item in l1.get("requirements") or []:
+            ok = bool(item.get("passed"))
+            l1_rows.append(
+                f"<tr><td><code>{html.escape(_sanitize_text(item.get('id', ''), 64))}</code></td>"
+                f'<td class="{("pass" if ok else "fail")}">{("PASS" if ok else "FAIL")}</td>'
+                f"<td><code>{html.escape(_sanitize_text(item.get('measured', ''), 160))}</code></td></tr>"
+            )
+        l1_html = (
+            f"<h2>L1 Task Rubric ({html.escape(_sanitize_text(l1.get('task_id', ''), 64))} · "
+            f"{html.escape(_sanitize_text(l1.get('score_label', ''), 32))})</h2>"
+            "<table><thead><tr><th>Requirement</th><th>Status</th><th>Measured</th></tr></thead>"
+            f"<tbody>{''.join(l1_rows)}</tbody></table>"
+        )
+
+    badge_block = ""
+    if badge_url:
+        esc_b = html.escape(badge_url, quote=True)
+        esc_r = html.escape(report_url or badge_url, quote=True)
+        md_snippet = f"[![Ouranix Verify]({badge_url})]({report_url or badge_url})"
+        badge_block = (
+            '<div class="card"><h3>Shareable Verification Badge</h3>'
+            f'<p><img src="{esc_b}" alt="Ouranix Verify badge"></p>'
+            f"<pre>{html.escape(md_snippet)}</pre>"
+            f'<p class="muted">Report link: <a href="{esc_r}">{esc_r}</a></p></div>'
+        )
+
+    return (
+        "<!DOCTYPE html>\n<html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+        f"<title>Ouranix Verify Report - {esc_name}</title>"
+        "<style>"
+        "body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0f141a;color:#e6edf3;margin:0;padding:24px;line-height:1.5;}"
+        ".wrap{max-width:860px;margin:0 auto;} .card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:18px;margin-bottom:16px;}"
+        ".pill{display:inline-block;padding:2px 10px;border-radius:12px;font-weight:700;font-size:13px;}"
+        ".pill.pass{background:#1f6f3d;color:#fff;} .pill.fail{background:#8b1e24;color:#fff;}"
+        "td.pass{color:#56d364;font-weight:700;} td.fail{color:#f85149;font-weight:700;}"
+        "table{width:100%;border-collapse:collapse;margin-top:8px;} th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #262c36;font-size:13.5px;}"
+        "pre{background:#0d1117;padding:10px;border-radius:6px;overflow-x:auto;font-size:12.5px;border:1px solid #30363d;}"
+        ".muted{color:#8b949e;font-size:12.5px;} a{color:#58a6ff;}"
+        "</style></head><body><div class=\"wrap\">"
+        f'<div class="card"><h1>Ouranix Verify · {esc_name} <span class="pill {verdict_cls}">{verdict_txt}</span></h1>'
+        f'<p class="muted">Verifier: {html.escape(str(rep.get("verifier", "")))} · '
+        f"Non-air blocks: {int(l0.get('non_air_blocks', 0)):,} · Unique states: {int(l0.get('unique_states', 0))} · "
+        f"Detected ground_y: {html.escape(str(l0.get('ground_y', 0)))}</p>"
+        '<p class="muted">合同下限 ≠ 审美质量：独立校验器仅核验物理合法性、格式完整性与可达性，不输出主观审美打分或字母评级。</p></div>'
+        f"{badge_block}"
+        '<div class="card"><h2>L0 Hard Physical Gates</h2>'
+        "<table><thead><tr><th>Gate</th><th>Status</th><th>Detail</th></tr></thead>"
+        f"<tbody>{''.join(gate_rows)}</tbody></table></div>"
+        '<div class="card"><h2>Format Integrity &amp; Parity</h2>'
+        "<table><thead><tr><th>Format</th><th>Status</th><th>Non-Air Blocks</th><th>Notes</th></tr></thead>"
+        f"<tbody>{''.join(fmt_rows)}</tbody></table></div>"
+        f'{("<div class=\"card\">" + l1_html + "</div>") if l1_html else ""}'
+        "</div></body></html>\n"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Independent zero-dependency verifier for exported Minecraft artifacts (.litematic / .schem / .mca)"
@@ -2108,6 +2364,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mca", default=None, help="Optional companion Java save .zip or world dir for Anvil verification")
     ap.add_argument("--task", default=None, help="Optional frozen task rubric JSON (e.g. examples/tasks/canal_station.json)")
     ap.add_argument("--compare-engine", default=None, help="Optional JSON file from `ouranix audit --json` for L0 cross-check")
+    ap.add_argument("--badge-svg", default=None, help="Optional output path for an XSS-safe SVG verification badge")
+    ap.add_argument("--badge-label", default="Ouranix Verify", help="Left label text for --badge-svg")
+    ap.add_argument("--html-report", default=None, help="Optional output path for a self-contained HTML report")
+    ap.add_argument("--report-title", default=None, help="Optional display title for --html-report")
+    ap.add_argument("--badge-url", default=None, help="Optional public badge URL embedded in --html-report")
+    ap.add_argument("--report-url", default=None, help="Optional public report URL embedded in --html-report")
     ap.add_argument("--json", action="store_true", help="Output machine-readable JSON report")
     ap.add_argument(
         "--strict",
@@ -2123,6 +2385,22 @@ def main(argv: list[str] | None = None) -> int:
         task_path=Path(args.task) if args.task else None,
         engine_audit_path=Path(args.compare_engine) if args.compare_engine else None,
     )
+
+    if args.badge_svg:
+        Path(args.badge_svg).write_text(
+            render_badge_svg(rep, label=args.badge_label),
+            encoding="utf-8",
+        )
+    if args.html_report:
+        Path(args.html_report).write_text(
+            render_html_report(
+                rep,
+                title=args.report_title,
+                badge_url=args.badge_url,
+                report_url=args.report_url,
+            ),
+            encoding="utf-8",
+        )
 
     if args.json:
         print(json.dumps(rep, indent=2, ensure_ascii=False))

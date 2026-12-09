@@ -504,6 +504,7 @@ async fn handle_tcp_connection_with_limits(
                                 duration_ms: t_req.elapsed().as_millis() as u64,
                                 args_summary: req_summary,
                                 error: None,
+                                ..Default::default()
                             });
                             let ok_resp = json!({
                                 "contract": "receipt.v2",
@@ -532,6 +533,7 @@ async fn handle_tcp_connection_with_limits(
                             duration_ms: t_req.elapsed().as_millis() as u64,
                             args_summary: req_summary,
                             error: Some("Unauthorized TCP frame".to_string()),
+                            ..Default::default()
                         });
                         let unauth = json!({
                             "contract": "receipt.v2",
@@ -688,6 +690,7 @@ async fn handle_tcp_connection_with_limits(
                             duration_ms,
                             args_summary: req_summary,
                             error: err_s,
+                            ..Default::default()
                         });
                         v
                     }
@@ -733,6 +736,7 @@ async fn handle_tcp_connection_with_limits(
                             duration_ms,
                             args_summary: req_summary,
                             error: Some(err_msg),
+                            ..Default::default()
                         });
                         json!({
                             "contract": "receipt.v2",
@@ -4172,6 +4176,7 @@ mod tests {
             tcp_part_ledger: Arc::new(TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
         })
     }
 
@@ -4389,6 +4394,7 @@ mod tests {
             tcp_part_ledger: Arc::new(TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
         });
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();

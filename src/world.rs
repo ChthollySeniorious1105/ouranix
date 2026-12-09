@@ -1106,6 +1106,11 @@ impl World {
         self.last_diff_summary.as_ref()
     }
 
+    pub fn restore_last_diff_summary(&mut self, summary: Option<TxDiffSummary>, rev: u64) {
+        self.last_diff_summary = summary;
+        self.last_diff_rev = rev;
+    }
+
     /// Return `last_diff_summary` ONLY if this world advanced past `prev_rev` and the diff belongs
     /// to the current `self.revision` (prevents read-only/export/no-op ops from echoing stale diffs!).
     pub fn diff_summary_for_rev(&self, prev_rev: u64) -> Option<TxDiffSummary> {

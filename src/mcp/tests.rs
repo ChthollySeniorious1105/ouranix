@@ -112,6 +112,7 @@ fn test_mcp_batch_and_standard_probe_methods() {
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
             });
 
             // 1. Batch JSON-RPC containing notification + initialize (2024-11-05) + resources/list + prompts/list + ping
@@ -267,6 +268,7 @@ fn test_v114_self_healing_error_hints_and_capture_dedup() {
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
             });
 
             // 1. Unknown tool -> actionable suggestion
@@ -393,6 +395,7 @@ fn test_v120_weak_profile_isolated_from_full_and_gates_export() {
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
             });
 
             // 1. Flagship Full profile still returns exact 51 tools & zero _weak_coach!
@@ -611,6 +614,7 @@ fn test_no_abba_deadlock_concurrent_library_save_and_paste_scatter() {
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
             });
 
             // Seed world with a small solid block and save initial asset so paste/scatter has a real target
@@ -715,6 +719,7 @@ fn test_structured_mcp_error_codes_ring_buffer_and_recipe_recording() {
                 tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
                 capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
                 weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
             });
 
             // 1. Missing required param -> structured {code, message, fix}

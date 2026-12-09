@@ -2228,6 +2228,101 @@ pub(super) async fn api_wizard_generate(
     }
 }
 
+pub(super) async fn api_wizard_tutorial(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    body: Option<Json<crate::wizard_gen::TutorialInitReq>>,
+) -> Response {
+    let req = body
+        .map(|b| b.0)
+        .unwrap_or(crate::wizard_gen::TutorialInitReq {
+            world_id: None,
+            create_new_world: true,
+        });
+    let wf = if req.create_new_world {
+        let wid = format!("tutorial_teahouse_{}", now_unix() % 100_000);
+        let title = "5 分钟茶坊教程工程".to_string();
+        let entry = st.workflows.get_or_create(Some(&wid), Some(&title));
+        *entry.title.write() = title;
+        let _ = st.workflows.set_active(&entry.id);
+        entry
+    } else {
+        let wid = req.world_id.as_deref().or(q.world.as_deref());
+        st.workflows.get_or_create(wid, None)
+    };
+
+    let wf_bg = wf.clone();
+    let gen_res = tokio::task::spawn_blocking(move || {
+        let mut w = wf_bg.world.write();
+        crate::wizard_gen::generate_tutorial_teahouse(&mut w)
+    })
+    .await;
+
+    match gen_res {
+        Ok(Ok((dirty, report))) => {
+            broadcast_workflow_dirty(&st, &wf, dirty, "载入 5 分钟茶坊教程工程");
+            let _ = st.workflows.save_workflow(Some(&wf.id));
+            Json(json!({
+                "ok": true,
+                "world_id": wf.id,
+                "title": wf.title.read().clone(),
+                "report": report,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("Tutorial worker failed: {}", e) })),
+        )
+            .into_response(),
+    }
+}
+
+pub(super) async fn api_wizard_tutorial_step(
+    State(st): State<Arc<AppState>>,
+    Query(q): Query<WorldQuery>,
+    Json(req): Json<crate::wizard_gen::TutorialStepReq>,
+) -> Response {
+    let wid = req.world_id.as_deref().or(q.world.as_deref());
+    let wf = st.workflows.get_or_create(wid, None);
+    let wf_bg = wf.clone();
+    let step_name = req.step.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let mut w = wf_bg.world.write();
+        crate::wizard_gen::apply_tutorial_step(&mut w, &step_name)
+    })
+    .await;
+
+    match res {
+        Ok(Ok((dirty, report))) => {
+            broadcast_workflow_dirty(&st, &wf, dirty, &format!("教程任务: {}", report.step));
+            let _ = st.workflows.save_workflow(Some(&wf.id));
+            Json(json!({
+                "ok": true,
+                "world_id": wf.id,
+                "title": wf.title.read().clone(),
+                "report": report,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": format!("Tutorial step worker failed: {}", e) })),
+        )
+            .into_response(),
+    }
+}
+
 #[derive(Deserialize, Default)]
 pub(super) struct ExportPreviewReq {
     world_id: Option<String>,

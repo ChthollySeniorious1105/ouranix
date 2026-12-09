@@ -25,7 +25,7 @@ const MAX_ARRAY_ITEMS: usize = 12;
 const MAX_OBJECT_KEYS: usize = 24;
 const MAX_DEPTH: usize = 3;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct AuditRecord {
     pub ts_unix_ms: u64,
     pub channel: &'static str,
@@ -40,6 +40,12 @@ pub struct AuditRecord {
     pub args_summary: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dry_run: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub op_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replayed: Option<bool>,
 }
 
 /// Compact secret-redacted record stored in the 50-entry diagnostic ring buffer (`ouranix diag`).
@@ -360,6 +366,7 @@ mod tests {
                 duration_ms: i,
                 args_summary: summary.clone(),
                 error: None,
+                ..Default::default()
             });
         }
 
@@ -417,6 +424,7 @@ mod tests {
                 duration_ms: 1,
                 args_summary: Value::Null,
                 error: None,
+                ..Default::default()
             });
         }
         assert_eq!(

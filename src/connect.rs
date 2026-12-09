@@ -114,6 +114,8 @@ pub struct ConnectOptions {
     pub preset_install_skills: Option<bool>,
     pub data_root: PathBuf,
     pub dry_run: bool,
+    /// When true, runs a <=60s zero-GPU zero-client-JAR starter house smoke build after connecting.
+    pub smoke: bool,
 }
 
 impl ConnectOptions {
@@ -567,6 +569,9 @@ pub fn run_connect_interactive<R: BufRead, W: Write>(
             out,
             "\nSkipped automatic agent connection. You can run `ouranix connect` anytime."
         );
+        if opts.smoke && !opts.dry_run {
+            run_connect_smoke_nonfatal(opts, out);
+        }
         print_custom_client_note(out, opts);
         return Ok(());
     }
@@ -625,6 +630,9 @@ pub fn run_connect_interactive<R: BufRead, W: Write>(
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|| "your agent's skills/ directory".to_string())
         );
+        if opts.smoke && !opts.dry_run {
+            run_connect_smoke_nonfatal(opts, out);
+        }
         print_custom_client_note(out, opts);
         return Ok(());
     };
@@ -705,8 +713,148 @@ pub fn run_connect_interactive<R: BufRead, W: Write>(
         );
     }
 
+    if opts.smoke && !opts.dry_run {
+        run_connect_smoke_nonfatal(opts, out);
+    }
+
     print_custom_client_note(out, opts);
     Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct SmokeBuildSummary {
+    pub elapsed_ms: u64,
+    pub non_air_blocks: usize,
+    pub parts_count: usize,
+    pub blocking_defects: usize,
+    pub project_path: PathBuf,
+    pub litematic_path: PathBuf,
+    pub preview_png_path: PathBuf,
+}
+
+/// Zero-GPU, zero-client-JAR starter house smoke build (`ouranix connect --smoke`).
+/// Builds, audits (asserting 0 blocking defects), saves `.ouranix`, exports `.litematic`, and renders a CPU preview PNG.
+pub fn run_connect_smoke_build(
+    data_root: &Path,
+    host: &str,
+    port: u16,
+    out: &mut impl Write,
+) -> Result<SmokeBuildSummary, String> {
+    let t0 = std::time::Instant::now();
+    let assets_dir = data_root.join("assets");
+    let projects_dir = data_root.join("projects");
+    let exports_dir = data_root.join("exports");
+    fs::create_dir_all(&projects_dir).map_err(|e| {
+        format!(
+            "Cannot create projects dir '{}': {e}. Fix: pass `--data-dir <writable-dir>`.",
+            projects_dir.display()
+        )
+    })?;
+    fs::create_dir_all(&exports_dir).map_err(|e| {
+        format!(
+            "Cannot create exports dir '{}': {e}. Fix: pass `--data-dir <writable-dir>`.",
+            exports_dir.display()
+        )
+    })?;
+
+    let mut world = crate::world::World::new_with_auto_mc_jar(&assets_dir, false);
+    world.name = "starter_first_house".to_string();
+    let req = crate::wizard_gen::WizardGenerateReq {
+        style: "timber_manor".to_string(),
+        size: "small".to_string(),
+        floors: 2,
+        include_interior: true,
+        include_garden: true,
+        world_id: Some("starter_first_house".to_string()),
+        create_new_world: false,
+        seed: 2026,
+    };
+    let (_, report) = crate::wizard_gen::generate_wizard_building(&mut world, &req)?;
+    if report.blocking_defects > 0 {
+        return Err(format!(
+            "Smoke build audit reported {} blocking defect(s): {}",
+            report.blocking_defects, report.defect_budget_summary
+        ));
+    }
+
+    let project_path = projects_dir.join("starter_first_house.ouranix");
+    let ovz = crate::projects::encode_world_ovz(&world)?;
+    crate::projects::write_file_atomic(&project_path, &ovz, false)?;
+
+    let lit_res = crate::export_mca::export_litematic_with_version(
+        &world,
+        None,
+        &exports_dir,
+        Some("starter_first_house"),
+        None,
+        None,
+    )?;
+    let litematic_path = PathBuf::from(&lit_res.path);
+
+    let preview_png_path = exports_dir.join("starter_first_house.png");
+    let bounds = world
+        .occupied_bounds()
+        .unwrap_or([-16, 60, -16, 16, 84, 16]);
+    let (cam, look_at, fov_deg, max_dist) =
+        crate::raycast::camera_for_named_view(bounds, "front_right", "+z", false, 45.0, 16.0 / 9.0);
+    let view = crate::raycast::CameraView {
+        cam,
+        look_at,
+        fov_deg,
+        width: 640,
+        height: 360,
+        max_dist,
+        time_of_day: "day",
+        clip_y: None,
+    };
+    let rendered = crate::raycast::render_camera_png_ex(
+        &world,
+        &view,
+        &crate::gpu::RenderSettings::standard(),
+        None,
+    );
+    crate::projects::write_file_atomic(&preview_png_path, &rendered, false)?;
+
+    let elapsed_ms = t0.elapsed().as_millis() as u64;
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "[SMOKE OK] Built your first house in {:.2}s ({} blocks, {} named parts, 0 blocking defects)!",
+        elapsed_ms as f64 / 1000.0,
+        report.non_air_blocks,
+        report.parts_count,
+    );
+    let _ = writeln!(out, "  Project   : {}", project_path.display());
+    let _ = writeln!(out, "  Schematic : {}", litematic_path.display());
+    let _ = writeln!(out, "  Preview   : {}", preview_png_path.display());
+    let _ = writeln!(
+        out,
+        "  Next step : run `ouranix serve` and open http://{}:{}/?world=starter_first_house",
+        host, port
+    );
+
+    Ok(SmokeBuildSummary {
+        elapsed_ms,
+        non_air_blocks: report.non_air_blocks,
+        parts_count: report.parts_count,
+        blocking_defects: report.blocking_defects,
+        project_path,
+        litematic_path,
+        preview_png_path,
+    })
+}
+
+fn run_connect_smoke_nonfatal(opts: &ConnectOptions, out: &mut impl Write) {
+    if let Err(err) = run_connect_smoke_build(&opts.data_root, &opts.host, opts.port, out) {
+        let _ = writeln!(
+            out,
+            "\n[SMOKE WARN] Starter smoke build did not complete (your Agent MCP connection is still installed): {err}"
+        );
+        let _ = writeln!(
+            out,
+            "  Fix Hint: verify `--data-dir` is writable (`ouranix doctor`) and retry `ouranix connect --smoke`."
+        );
+    }
 }
 
 pub fn run_connect_cli(opts: &ConnectOptions) -> Result<(), String> {
@@ -873,6 +1021,7 @@ mod tests {
             preset_install_skills: None,
             data_root: fake_root.clone(),
             dry_run: false,
+            smoke: false,
         };
 
         // 1) Interactive select "4" (Antigravity) + "Y" (install skills)
@@ -945,6 +1094,34 @@ mod tests {
         let out_str3 = String::from_utf8(output3).unwrap();
         assert!(out_str3.contains("Skipped automatic agent connection"));
         assert!(out_str3.contains("http://127.0.0.1:7860/mcp"));
+
+        // 5) Smoke build (`--smoke`) runs with 0 GPU, 0 client JAR, produces 0 blocking defects & files,
+        //    and NEVER blocks connect when smoke fails on an unwritable path.
+        let smoke_opts = ConnectOptions {
+            smoke: true,
+            preset_agent: Some("later".to_string()),
+            ..opts.clone()
+        };
+        let mut smoke_in = io::Cursor::new(Vec::new());
+        let mut smoke_out = Vec::new();
+        run_connect_interactive(&smoke_opts, &fake_home, &mut smoke_in, &mut smoke_out).unwrap();
+        let smoke_str = String::from_utf8(smoke_out).unwrap();
+        assert!(
+            smoke_str.contains("[SMOKE OK]") && smoke_str.contains("0 blocking defects"),
+            "connect --smoke must produce 0-blocking starter house:\n{}",
+            smoke_str
+        );
+        assert!(
+            fake_root
+                .join("projects/starter_first_house.ouranix")
+                .is_file()
+        );
+        assert!(
+            fake_root
+                .join("exports/starter_first_house.litematic")
+                .is_file()
+        );
+        assert!(fake_root.join("exports/starter_first_house.png").is_file());
 
         let _ = fs::remove_dir_all(&tmp);
     }

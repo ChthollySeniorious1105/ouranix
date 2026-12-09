@@ -1,7 +1,20 @@
 {
   "schema": "ouranix.agent_eval_manifest.v1",
   "description": "Template manifest for running 20 frozen tasks x N agents through `python bench/eval_agents.py --suite examples/tasks/suite_v1 --runs <this_file> --choices <decision_choices.jsonl>`.",
+  "eval_protocol": "rubric_blind_author_run",
   "agents": ["agent_1", "agent_2", "agent_3"],
+  "arm_configs": {
+    "agent_1": {
+      "interface": "mcp_http_progressive_15_51",
+      "profile": "flagship_progressive",
+      "skills": ["ouranix_architect_survival", "ouranix_style_*"],
+      "telemetry_provenance": {
+        "tokens": "measured",
+        "tool_calls": "audit_jsonl_measured",
+        "wall_sec": "stopwatch_measured"
+      }
+    }
+  },
   "runs": [
     {
       "agent_id": "agent_1",

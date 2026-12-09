@@ -203,9 +203,69 @@ class TestAgentPreferenceEvaluator(unittest.TestCase):
             self.assertFalse(res["complete_matrix"], "1/20 must be flagged as incomplete matrix")
             arm = res["arms"][0]
             self.assertEqual(arm["l0_pass_count"], 1)
+            self.assertEqual(arm["l1_all_passed_count"], 1)
+            self.assertEqual(arm["l0_and_l1_full_pass_count"], 1)
             self.assertEqual(arm["l1_full_pass_count"], 1)
             self.assertEqual(arm["l1_predicates_passed"], 12)
             self.assertEqual(arm["l1_predicates_total"], 12)
+
+    def test_reconciliation_and_cross_stack_metadata_audit(self) -> None:
+        """Verify strict cells==arms reconciliation, l1_all_passed vs l0_and_l1_full_pass split, and cross-stack flag."""
+        suite = ea.load_task_suite(REPO_ROOT / "examples" / "tasks" / "suite_v1")
+        with tempfile.TemporaryDirectory() as td:
+            manifest = Path(td) / "cross_stack.json"
+            manifest.write_text(
+                json.dumps({
+                    "eval_protocol": "rubric_blind_author_run",
+                    "agents": ["arm_mcp", "arm_tcp"],
+                    "arm_configs": {
+                        "arm_mcp": {
+                            "interface": "mcp_http_progressive_15_51",
+                            "profile": "flagship_progressive",
+                            "skills": ["ouranix_architect_survival", "ouranix_style_*"],
+                            "telemetry_provenance": {"tokens": "uninstrumented", "tool_calls": "audit_jsonl_measured", "wall_sec": "stopwatch_measured"},
+                        },
+                        "arm_tcp": {
+                            "interface": "pure_tcp_weak_14",
+                            "profile": "weak",
+                            "skills": ["ouranix_weak"],
+                            "telemetry_provenance": {"tokens": "uninstrumented", "tool_calls": "script_regex_estimated", "wall_sec": "file_mtime_estimated"},
+                        },
+                    },
+                    "runs": [
+                        {
+                            "agent_id": "arm_mcp",
+                            "model": "m1",
+                            "mode": "one_shot",
+                            "task_id": "T01_canal_station",
+                            "artifact": str(REPO_ROOT / "examples" / "eval_runs" / "gemini_4_neon_xhigh" / "T01_canal_station.litematic"),
+                            "tool_calls": 49,
+                            "wall_sec": 1005.32,
+                        },
+                        {
+                            "agent_id": "arm_tcp",
+                            "model": "m2",
+                            "mode": "one_shot",
+                            "task_id": "T01_canal_station",
+                            "artifact": str(REPO_ROOT / "examples" / "canal_station_complex.litematic"),
+                            "tool_calls": 30,
+                            "wall_sec": 1428.0,
+                        },
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            res = ea.evaluate_agent_runs(suite, manifest)
+            self.assertFalse(res["apples_to_apples_stack"], "Different interface/profile/skills must set apples_to_apples_stack=False")
+            by_id = {a["agent_id"]: a for a in res["arms"]}
+            # T01_canal_station (Neon) has L0=False, L1=12/12 -> pure L1 full=1, combined L0+L1 full=0!
+            self.assertEqual(by_id["arm_mcp"]["l0_pass_count"], 0)
+            self.assertEqual(by_id["arm_mcp"]["l1_all_passed_count"], 1)
+            self.assertEqual(by_id["arm_mcp"]["l1_full_pass_count"], 1)
+            self.assertEqual(by_id["arm_mcp"]["l0_and_l1_full_pass_count"], 0)
+            self.assertEqual(by_id["arm_mcp"]["interface"], "mcp_http_progressive_15_51")
+            self.assertEqual(by_id["arm_tcp"]["interface"], "pure_tcp_weak_14")
+            self.assertEqual(by_id["arm_tcp"]["l0_and_l1_full_pass_count"], 1)
 
 
 if __name__ == "__main__":

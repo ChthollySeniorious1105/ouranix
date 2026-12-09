@@ -5,11 +5,11 @@
 
 ## 1. 多 Agent 任务交付矩阵（L0 物理门禁 / L1 冻结验收 / L2 成本）
 
-- **矩阵覆盖状态**：完整覆盖
+- **矩阵覆盖状态**：完整覆盖 ｜ **校验器版本**：`ouranix-independent-verifier/1.2 (python-stdlib-only)`
 
-| Agent | 模式 | 覆盖题数 | L0 物理通过率 (95% CI) | L1 宏平均完成度 | L1 满格题数 | 中位 Token | 中位工具调用 | 中位耗时(s) | 平均决策轮次 | 人工返修(min) |
-| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `Gemini 4 Neon Xhigh` | `one_shot` | 20/20 | 95.0% (76-99%) | 95.9% (215/224) | 10 | — | 56.0 | 1043.76 | 0.0 | 0.0 |
+| Agent | 接口 / Profile / 技能栈 | 模式 | 覆盖 | L0 通过 (95% CI) | L1 谓词完成度 | L0+L1 全满 / 纯 L1 全满 | 中位 Token | 中位工具调用 | 中位耗时(s) | 遥测口径 |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `Gemini 4 Neon Xhigh` | `mcp_http_progressive_15_51` / `flagship_progressive` / ouranix_architect_complex, ouranix_architect_survival, ouranix_style_* (per-category) | `one_shot` | 20/20 | 19/20 (95.0%, 76-99%) | 95.9% (215/224) | 10 / 11 | 未埋点 | 56.0 | 1043.76 | `tokens=uninstrumented, tool_calls=audit_jsonl_measured, wall_sec=workflow_stopwatch_measured` |
 
 ## 2. 真实人类偏好与审计分歧分析（`decision_choices.jsonl`）
 

@@ -1,28 +1,41 @@
-# DeepSeek Flash vs Gemini 4 Neon Xhigh — suite_v1 (same 20 tasks)
+# DeepSeek Flash vs Gemini 4 Neon Xhigh — `suite_v1` Cross-Stack Comparison (20 Tasks)
 
-| Metric | DeepSeek Flash | Gemini 4 Neon Xhigh |
-|---|---:|---:|
-| Coverage | 20/20 | 20/20 |
-| L0 physical pass | **19/20 (95.0%)** | 16/20 (80.0%) |
-| L1 predicates | 189/224 (84.0%) | **190/224 (84.6%)** |
-| L1 full-pass tasks | **5/20** | 2/20 |
-| Engine audit PASS | **19/20** | 17/20 |
-| Total blocks | 1,269,983 | **1,351,535** |
-| Median blocks | 56,331 | **61,672** |
-| Builds < 25k blocks | 7 | **1** |
-| Median tool calls (estimated for DS) | 32 | 56 |
-| Median wall sec | 1,177 | **1,043.76** |
-| Self-recovery rate | 0.25 | **0.75** |
+> **Method & Scope Disclosure (Non-Controlled, Author Rubric-Blind Runs)**
+> - **Not a third-party blind evaluation**: Both arms were run by the author on the author's frozen `examples/tasks/suite_v1` (20 tasks, 224 binary predicates). Each builder agent saw only the neutral task `prompt` (**rubric-blind** — zero predicate leakage), not third-party holdout tasks.
+> - **Cross-stack comparison, NOT pure model comparison**: `DeepSeek Flash` ran via **Pure-TCP (`:7961`) + `ouranix_weak` (14 tools)**, whereas `Gemini 4 Neon Xhigh` ran via **MCP HTTP progressive (`15/51` tools) + `ouranix_architect_survival` / `ouranix_architect_complex` / per-category `ouranix_style_*` skills**. This table compares **`Model + Interface + Skill Stack`** together.
+> - **Reproducible contract floor ≠ aesthetic verdict**: L3 real human preference (`decision_choices.jsonl`) and blind pairwise votes remain **`PENDING`** for both arms.
+> - **Single source of truth**: All `v1.2` figures below are strictly reconciled with [`examples/eval_runs/combined_report.json`](../combined_report.json) (`python bench/eval_agents.py --suite examples/tasks/suite_v1 --runs examples/eval_runs/combined_suite_v1_manifest.json`).
+
+## Reconciled Metrics (`bench/verify.py v1.2` · with `v1.1` Historical Reference)
+
+| Metric | DeepSeek Flash (`Pure-TCP + ouranix_weak`) | Gemini 4 Neon Xhigh (`MCP 15/51 + survival/style skills`) | Provenance / Notes |
+| --- | ---: | ---: | --- |
+| Eval protocol | `rubric_blind_author_run` | `rubric_blind_author_run` | Agent never saw L1 rubric; author-run on frozen `suite_v1` |
+| Interface / Profile | `pure_tcp_weak_14` / `weak` | `mcp_http_progressive_15_51` / `flagship_progressive` | **Different stacks** (`apples_to_apples_stack = false`) |
+| Coverage | `20/20` | `20/20` | Full matrix |
+| **L0 physical pass (`v1.2`)** | **20/20 (100.0%, CI 84–100%)** | 19/20 (95.0%, CI 76–99%) | Neon T01 has 1 real 2-block floating `copper_lantern` |
+| **L1 predicates (`v1.2`)** | **223/224 (99.5% macro)** | 215/224 (95.9% macro) | Independent binary contract predicates |
+| **L0+L1 full-pass / Pure L1 full-pass (`v1.2`)** | **19 / 19** | 10 / 11 | Reconciled directly from `cells[]` (Neon T01: L1 12/12, L0 FAIL) |
+| *Historical L0 (`v1.1` pre-fix)* | *19/20 (95.0%)* | *16/20 (80.0%)* | *Before hillside/plinth/arcade/river-under-bridge `v1.2` fix* |
+| *Historical L1 predicates (`v1.1` pre-fix)* | *189/224 (84.0%)* | *190/224 (84.8%)* | *Preserved for auditability* |
+| *Historical L0+L1 / Pure L1 full-pass (`v1.1`)* | *5 / 5* | *5 / 7* | *Corrects earlier summary mismatch (`5` was L0+L1, `7` was pure L1)* |
+| Total non-air blocks | 1,269,966 | **1,351,535** | Decoded independently from `.litematic` |
+| Median non-air blocks | 56,331 | **61,671.5** | Per-task median |
+| Builds `< 25k` blocks | 7 | **1** | Scale consistency across 20 tasks |
+| Tokens (`in` / `out`) | `uninstrumented` | `uninstrumented` | Not recorded (`0` in manifest means uninstrumented) |
+| Median `tool_calls` | `32.0` *(estimated)* | `56.0` *(measured)* | DS: regex count of `c.<method>(` in scripts; Neon: `audit.jsonl` |
+| Median `wall_sec` | `1,177.0 s` *(estimated)* | `1,043.76 s` *(measured)* | DS: directory file `mtime` span; Neon: workflow stopwatch |
+| L3 Human Preference (`decision_choices.jsonl`) | `PENDING` | `PENDING` | Zero fabricated votes |
 
 ## Reading
 
-- **On the contract, DeepSeek is slightly ahead**: L1 189 vs 190 predicates (a 1-predicate gap), but 5 full-pass tasks vs 2; L0 19/20 vs 16/20.
-- **On visual/scale consistency, Neon wins**: Neon has only one build under 25k blocks; DeepSeek has seven (9.6k–24.5k). DeepSeek's best runs (T02 141k, T03 160k, T07 140k, T08 128k) are competitive, but its median scene is smaller and more variable.
-- **DeepSeek is more "contract-first"**: fewer tool calls, smaller builds, higher L0; it often stops as soon as L1 passes. Neon spends more calls and produces fuller scenes, but also has more FIXABLE engine audits.
-- **Neither result is an aesthetic verdict**: L3 human preference remains PENDING for both.
+- **On binary contract compliance (`verify.py v1.2`)**: The `DeepSeek Flash + Pure-TCP + ouranix_weak` stack leads with `20/20` L0, `223/224` L1 predicates, and `19/19` L0+L1 full-pass tasks; `Gemini 4 Neon Xhigh + MCP 15/51 + survival/style skills` achieves `19/20` L0, `215/224` L1 predicates, and `10/11` (L0+L1 / pure L1) full-pass tasks.
+- **On scale consistency**: Neon produces fewer small scenes (`1` build `< 25k` blocks vs DeepSeek's `7`) and higher median block count (`61.7k` vs `56.3k`).
+- **On cost telemetry**: Treat cost numbers as **incomplete/non-comparable** until tokens are instrumented and both arms use identical stopwatch + server `audit.jsonl` instrumentation.
+- **On aesthetics**: Neither arm can claim aesthetic superiority from L0/L1 contract pass rates; real human blind pairwise voting (`--pairwise`) and Studio decision telemetry (`--choices`) remain `PENDING`.
 
-Visual evidence in this package:
+Visual evidence:
 - `comparison-selected.png` — 6 paired tasks, DeepSeek left / Neon right
-- `contact-sheet.png` — all 20 DeepSeek cards
-
-Neon reference package: `examples/eval_runs/gemini_4_neon_xhigh`.
+- `contact-sheet.png` — all 20 DeepSeek renders
+- Unified report: [`examples/eval_runs/combined_report.md`](../combined_report.md)
+- Neon package: [`examples/eval_runs/gemini_4_neon_xhigh/`](../gemini_4_neon_xhigh/README.md)

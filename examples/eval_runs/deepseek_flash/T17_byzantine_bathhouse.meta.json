@@ -19,6 +19,7 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "DeepSeek Flash one-shot Byzantine Domed Bathhouse (拜占庭穹顶浴场); 9627 blocks; engine audit PASS; independent L1 12/12.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 12,
     "l1_total": 12,

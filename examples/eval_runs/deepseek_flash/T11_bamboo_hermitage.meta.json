@@ -19,6 +19,7 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "DeepSeek Flash one-shot Bamboo Grove Scholar Hermitage (竹林山居书斋); 24518 blocks; engine audit PASS; independent L1 10/10.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 10,
     "l1_total": 10,

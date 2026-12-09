@@ -1,27 +1,29 @@
 # Ouranix
 
-**一句话，造一座能走进去的 Minecraft 建筑。**
+**给 AI Agent 的 Minecraft 建筑引擎。**
 
-原生 Rust + GPU 体素引擎 · 51 个 MCP 工具 · Windows / macOS / Linux 双击即开  
-不接 AI 也能用：内置 4 套本地参数化向导，30 秒出图
+原生 Rust + `wgpu` 体素引擎 · **51 个 MCP 工具** · 三档 Profile（`progressive` / `full` / `weak` + Pure-TCP 弱模型也能跑）· 确定性审计与独立校验 · `GNU AGPL-3.0`
+
+> 玩家想直接体验？启动后点左侧「本地向导 / 5 分钟茶坊教程」即可直接出图导出，**不需要配置 MCP**。
 
 | 江南水榭园林 | 哥特尖顶大教堂 |
 | --- | --- |
 | ![Jiangnan Courtyard Pavilion](docs/images/showcase_jiangnan_cleanroom.png) | ![Gothic Cathedral](docs/images/showcase_gothic_cleanroom.png) |
 
-**[⬇ 下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** ｜ **[⚡ 30 秒上手](#30-秒上手)** ｜ **[📊 客观基准与独立校验](BENCHMARK.md)** ｜ **[💬 QQ 交流群：1134551346](#社区与文档)**
+**[⬇ 下载预编译包](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)** ｜ **[⚡ 快速启动与 MCP 接入](#快速启动与-mcp-接入)** ｜ **[📊 基准评测与独立校验](BENCHMARK.md)** ｜ **[🤖 `llms.txt`](llms.txt)** ｜ **[💬 QQ 交流群：1134551346](#社区与文档)**
 
-> 评测与独立校验：20 题 Agent + 真实人类偏好（`decision_choices.jsonl`）评测框架 [`bench/eval_agents.py`](bench/eval_agents.py) + 零依赖产物合同校验器 [`bench/verify.py`](bench/verify.py)：[查看 `BENCHMARK.md` →](BENCHMARK.md)  
-> 实操视频：[B 站实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/) ｜ [给 AI Agent 的入口 (`llms.txt`)](llms.txt)
+> **独立验收与可复现基准**：零依赖 `.litematic` / `.schem` 物理与合同校验器 [`bench/verify.py`](bench/verify.py) + 20 题多 Agent / 真实人类偏好（`decision_choices.jsonl`）评测引擎 [`bench/eval_agents.py`](bench/eval_agents.py)：[查看 `BENCHMARK.md` →](BENCHMARK.md)  
+> **演示视频**：[B 站源码与实操录屏](https://www.bilibili.com/video/BV19ckyzBEWT/) ｜ [渲染合集](https://www.bilibili.com/video/BV1pnkhzEEj2/)
 >
-> **English Summary**: Native Rust + `wgpu` Minecraft Java (`1.20.1`–`26.3`) 3D voxel engine, 51-tool MCP server (default `/mcp` serves compact `?profile=progressive`, ~16 KB), Pure-TCP (`:7861`), and offline renderer under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures bundled (clean-room procedural fallback until you supply a local client `.jar`).
+> **English Summary**: Native Rust + `wgpu` Minecraft Java (`1.20.1`–`26.3`) architectural voxel engine built for AI agents — **51 MCP tools** across three profiles (`progressive` ~16 KB default, `full`, and 14-tool `weak` + Pure-TCP `:7861`), deterministic structural auditing, independent `.litematic` contract verification (`bench/verify.py`), and local offline rendering under **`GNU AGPL-3.0-or-later`**. Zero Mojang textures bundled (clean-room procedural fallback until you supply a local client `.jar`).
 
 ---
 
-## 30 秒上手
+## 快速启动与 MCP 接入
 
 ```text
-下载 zip → 双击 start_ouranix.bat → 浏览器打开 127.0.0.1:7860
+解压便携包 → 启动 ouranix serve → 运行 ./ouranix connect --smoke 接入你的 Agent 并验收首栋建筑
+（纯玩家可跳过 connect，直接浏览器打开 127.0.0.1:7860 使用本地向导与 5 分钟教程）
 ```
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：

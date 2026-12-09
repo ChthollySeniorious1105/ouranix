@@ -59,27 +59,38 @@ python bench/eval_agents.py \
 | --- | --- | --- |
 | 20 题冻结题库（`suite_v1`） | ✔ 已冻结（20 题 / 224 谓词） | 含外部盲测目录协议 `--suite <dir>` |
 | 偏好采集遥测（`decision_choices.jsonl` v2 + `/api/decisions/choices`） | ✔ 已上线并通过 CI E2E | 自动提取 `(chosen > rejected)` 成对样本 |
-| `Gemini 4 Neon Xhigh` × 20 题严格盲测实跑（`one_shot`） | ✔ 已完成（`20/20` 完整覆盖） | 零谓词泄露，产物与独立校验见 [`examples/eval_runs/gemini_4_neon_xhigh/`](examples/eval_runs/gemini_4_neon_xhigh/report.md)（`verify.py v1.2`：L0 `95.0%` / L1 `95.9%`） |
-| 多 Agent 横向对比（其余 Agent）与 L3 人类盲选（`decision_choices.jsonl`） | **PENDING（待继续采集，0 伪造数据）** | 按 [`examples/eval_runs/manifest.example.json`](examples/eval_runs/manifest.example.json) 追加更多 Agent 实跑与真实人类选择后自动汇总 |
+| 作者自跑·零谓词泄露（`rubric_blind_author_run`，2 Arm × 20 题） | ✔ 已采集（`40/40` 完整覆盖） | 已收录 `DeepSeek Flash` 与 `Gemini 4 Neon Xhigh` 两套产物与合并对账报告 [`combined_report.md`](examples/eval_runs/combined_report.md)（**跨栈对照，非第三方盲测**） |
+| 第三方外部盲测题库（`--suite <external_holdout>`）与 L3 人类盲选 | **PENDING（待采集，0 伪造数据）** | 当前两套自跑仅证明「合同可复现」；审美判断与独立外部盲测待真实人类投票与第三方评测者补齐 |
 
-### 1.5 `Gemini 4 Neon Xhigh` × 20 题严格盲测实测记录（Ouranix `v1.6.1`）
+### 1.5 双 Arm × 20 题零谓词泄露自跑对账记录（Ouranix `v1.6.1` · 跨栈对照）
 
-> **盲测协议**：每个建筑由独立 Agent 仅凭中性委托 `prompt`（不读取 `examples/tasks/suite_v1/*.json` 中的 L1 校验谓词，不读取 `bench/verify.py`）在本地 `Ouranix v1.6.1` 上完成建模、自检修复与 `vanilla` 视觉核验，最后统一导出 `.litematic` 并由独立校验器 [`bench/verify.py`](bench/verify.py) `v1.2` 与 [`bench/eval_agents.py`](bench/eval_agents.py) 离线打表。原始报告见 [`report.md`](examples/eval_runs/gemini_4_neon_xhigh/report.md) / [`report.json`](examples/eval_runs/gemini_4_neon_xhigh/report.json) / [`manifest.json`](examples/eval_runs/gemini_4_neon_xhigh/manifest.json)。
+> **四项透明边界声明**：
+> 1. **“零谓词泄露自跑” ≠ “第三方盲测”**：以下两套结果均属于 **`rubric_blind_author_run`**（建造 Agent 仅接收中性委托 `prompt`、不看 L1 谓词与 `verify.py`，但题库、技能包与运行环境均由作者提供），**只证明「合同可复现」，不证明「审美优劣」或「独立第三方盲测」**。
+> 2. **跨栈对比，非控制变量纯模型对比**：`DeepSeek Flash` 跑在 **Pure-TCP (`:7961`) + `weak` Profile + `ouranix_weak`（14 工具）**，`Gemini 4 Neon Xhigh` 跑在 **MCP HTTP progressive（`15/51` 工具）+ `ouranix_architect_survival` / `ouranix_architect_complex` / 按题材 `ouranix_style_*` 技能**。下表比较的是 **`Model + Interface + Skill Stack`** 组合交付能力（`combined_report.json` 中已显式标记 `apples_to_apples_stack: false`）。
+> 3. **成本遥测为半成品（明确标出口径）**：两套运行的 `tokens_in/out` **均未埋点**（manifest 中 `0` 表示 `uninstrumented`，非零消耗）；`DeepSeek Flash` 的 `tool_calls` 由构建脚本内 `c.<method>(` 计数**估算**、`wall_sec` 由目录文件 `mtime` **推算**；`Gemini 4 Neon Xhigh` 的 `tool_calls` 由服务端 `audit.jsonl` **实测**、`wall_sec` 由工作流秒表**实测**。
+> 4. **严格自动对账**：`bench/eval_agents.py` 已拆分 **`l0_and_l1_full_pass_count`**（严格 L0+L1 双满）与 **`l1_all_passed_count` / `l1_full_pass_count`**（纯 L1 满格），并在汇总时强制断言与 `cells[]` 逐格一致，彻底杜绝文档/JSON 汇总漂移。
 
 ```bash
-# 零编译直接复验仓库内 Gemini 4 Neon Xhigh 全部 20 份 Litematica v7 盲测产物
+# 一键复验仓库内双 Arm（DeepSeek Flash + Gemini 4 Neon Xhigh）全部 40 份 .litematic 产物并生成对账报告
 python bench/eval_agents.py \
     --suite examples/tasks/suite_v1 \
-    --runs examples/eval_runs/gemini_4_neon_xhigh/manifest.json
+    --runs examples/eval_runs/combined_suite_v1_manifest.json
 ```
 
-| Agent | 校验器版本 | 覆盖题数 | L0 物理通过率 (95% CI) | L1 宏平均完成度 | L0+L1 全满题数 | 中位工具调用 | 中位耗时(s) | L3 人类选择 |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`Gemini 4 Neon Xhigh`** | **`v1.2`（现行）** | **20/20** | **95.0%** (`19/20`, `76–99%`) | **95.9%** (`215/224`) | **10**（另 1 题 L1 满格） | `56.0` | `1043.76` | `PENDING` |
-| `Gemini 4 Neon Xhigh`（历史对照） | `v1.1`（修复前） | 20/20 | 80.0% (`16/20`, `58–92%`) | 84.8% (`190/224`) | 5（另 2 题 L1 满格） | `56.0` | `1043.76` | `PENDING` |
+| Agent（`one_shot`） | 接口 / Profile / 技能栈 | 校验器 | 覆盖 | L0 物理通过 (95% CI) | L1 谓词完成度 | L0+L1 全满 / 纯 L1 全满 | 中位方块数 (`<25k` 题数) | 中位 Token | 中位工具调用 | 中位耗时(s) | L3 人类盲选 |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`DeepSeek Flash`** | `pure_tcp_weak_14` / `weak` / `ouranix_weak` | **`v1.2`** | 20/20 | **20/20** (`100.0%`, `84–100%`) | **99.5%** (`223/224`) | **19 / 19** | `56,331` (`7`) | 未埋点 | `32.0` *(脚本估算)* | `1177.0` *(mtime 推算)* | `PENDING` |
+| **`Gemini 4 Neon Xhigh`** | `mcp_http_progressive_15_51` / `flagship_progressive` / `survival + complex + style_*` | **`v1.2`** | 20/20 | 19/20 (`95.0%`, `76–99%`) | 95.9% (`215/224`) | 10 / 11 | **`61,671.5`** (**`1`**) | 未埋点 | `56.0` *(audit.jsonl 实测)* | `1043.76` *(秒表实测)* | `PENDING` |
+| *DeepSeek Flash（历史对照）* | *同上* | *`v1.1`* | *20/20* | *19/20 (`95.0%`)* | *84.0% (`189/224`)* | *5 / 5* | *`56,331` (`7`)* | *未埋点* | *`32.0` (估)* | *`1177.0` (估)* | *`PENDING`* |
+| *Gemini 4 Neon Xhigh（历史对照）* | *同上* | *`v1.1`* | *20/20* | *16/20 (`80.0%`)* | *84.8% (`190/224`)* | *5 / 7* | *`61,671.5` (`1`)* | *未埋点* | *`56.0` (实测)* | *`1043.76` (实测)* | *`PENDING`* |
+
+- **原始产物与自动生成报告**：
+  - 合并对账：[`combined_suite_v1_manifest.json`](examples/eval_runs/combined_suite_v1_manifest.json) ｜ [`combined_report.md`](examples/eval_runs/combined_report.md) ｜ [`combined_report.json`](examples/eval_runs/combined_report.json)
+  - DeepSeek Flash 包：[`README.md`](examples/eval_runs/deepseek_flash/README.md) ｜ [`COMPARISON.md`](examples/eval_runs/deepseek_flash/COMPARISON.md) ｜ [`report.md`](examples/eval_runs/deepseek_flash/report.md) ｜ [`contact-sheet.png`](examples/eval_runs/deepseek_flash/contact-sheet.png)
+  - Gemini 4 Neon Xhigh 包：[`README.md`](examples/eval_runs/gemini_4_neon_xhigh/README.md) ｜ [`report.md`](examples/eval_runs/gemini_4_neon_xhigh/report.md) ｜ [`manifest.json`](examples/eval_runs/gemini_4_neon_xhigh/manifest.json)
 
 <details>
-<summary>展开查看 20 题逐题实测明细、产物下载与实拍图链接（<code>T01</code>–<code>T20</code> · <code>verify.py v1.2</code>）</summary>
+<summary>展开查看 <code>Gemini 4 Neon Xhigh</code> 20 题逐题实测明细、产物下载与实拍图链接（<code>T01</code>–<code>T20</code> · <code>verify.py v1.2</code>）</summary>
 
 | 题号 | L0 物理 | L1 谓词 | 室内列数 | 非空气方块 | 工具调用 / 修复轮 | 耗时(s) | 未过谓词 | 产物与实拍 |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- | --- |

@@ -45,8 +45,10 @@
   },
   "agent_runs": {
     "manifest": "examples\\eval_runs\\gemini_4_neon_xhigh\\manifest.json",
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "suite_size": 20,
     "arms_evaluated": 1,
+    "apples_to_apples_stack": true,
     "completed_cells": 20,
     "expected_cells": 20,
     "complete_matrix": true,
@@ -57,6 +59,19 @@
         "models": [
           "Gemini 4 Neon Xhigh"
         ],
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_complex",
+          "ouranix_architect_survival",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "tasks_completed": 20,
         "suite_total": 20,
         "coverage_ratio": 1.0,
@@ -67,10 +82,14 @@
           0.7639,
           0.9911
         ],
-        "l1_full_pass_count": 10,
+        "l1_all_passed_count": 11,
+        "l0_and_l1_full_pass_count": 10,
+        "l1_full_pass_count": 11,
         "l1_macro_completion": 0.9589,
         "l1_predicates_passed": 215,
         "l1_predicates_total": 224,
+        "total_blocks": 1351535,
+        "median_blocks": 61671.5,
         "median_tokens": null,
         "median_tool_calls": 56.0,
         "median_wall_sec": 1043.76,
@@ -84,6 +103,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T01_canal_station",
         "artifact": "T01_canal_station.litematic",
         "formats_valid": true,
@@ -107,6 +139,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T02_jiangnan_teahouse",
         "artifact": "T02_jiangnan_teahouse.litematic",
         "formats_valid": true,
@@ -130,6 +175,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T03_gothic_chapel",
         "artifact": "T03_gothic_chapel.litematic",
         "formats_valid": true,
@@ -153,6 +211,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T04_mountain_watchtower",
         "artifact": "T04_mountain_watchtower.litematic",
         "formats_valid": true,
@@ -176,6 +247,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T05_kyoto_machiya",
         "artifact": "T05_kyoto_machiya.litematic",
         "formats_valid": true,
@@ -199,6 +283,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T06_medieval_smithy_inn",
         "artifact": "T06_medieval_smithy_inn.litematic",
         "formats_valid": true,
@@ -222,6 +319,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T07_modern_courtyard_villa",
         "artifact": "T07_modern_courtyard_villa.litematic",
         "formats_valid": true,
@@ -245,6 +355,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T08_steampunk_boiler_hall",
         "artifact": "T08_steampunk_boiler_hall.litematic",
         "formats_valid": true,
@@ -268,6 +391,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T09_desert_caravanserai",
         "artifact": "T09_desert_caravanserai.litematic",
         "formats_valid": true,
@@ -291,6 +427,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T10_coastal_lighthouse_pier",
         "artifact": "T10_coastal_lighthouse_pier.litematic",
         "formats_valid": true,
@@ -314,6 +463,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T11_bamboo_hermitage",
         "artifact": "T11_bamboo_hermitage.litematic",
         "formats_valid": true,
@@ -337,6 +499,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T12_stone_arch_tollbridge",
         "artifact": "T12_stone_arch_tollbridge.litematic",
         "formats_valid": true,
@@ -360,6 +535,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T13_abbey_cloister_library",
         "artifact": "T13_abbey_cloister_library.litematic",
         "formats_valid": true,
@@ -383,6 +571,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T14_nordic_mead_hall",
         "artifact": "T14_nordic_mead_hall.litematic",
         "formats_valid": true,
@@ -406,6 +607,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T15_hillside_terraced_winery",
         "artifact": "T15_hillside_terraced_winery.litematic",
         "formats_valid": true,
@@ -429,6 +643,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T16_cyberpunk_monorail_stop",
         "artifact": "T16_cyberpunk_monorail_stop.litematic",
         "formats_valid": true,
@@ -452,6 +679,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T17_byzantine_bathhouse",
         "artifact": "T17_byzantine_bathhouse.litematic",
         "formats_valid": true,
@@ -475,6 +715,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T18_alchemist_observatory",
         "artifact": "T18_alchemist_observatory.litematic",
         "formats_valid": true,
@@ -498,6 +751,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T19_covered_market_arcade",
         "artifact": "T19_covered_market_arcade.litematic",
         "formats_valid": true,
@@ -521,6 +787,19 @@
         "agent_id": "Gemini 4 Neon Xhigh",
         "model": "Gemini 4 Neon Xhigh",
         "mode": "one_shot",
+        "interface": "mcp_http_progressive_15_51",
+        "profile": "flagship_progressive",
+        "skills": [
+          "ouranix_architect_survival",
+          "ouranix_architect_complex",
+          "ouranix_style_* (per-category)"
+        ],
+        "eval_protocol": "rubric_blind_author_run",
+        "telemetry_provenance": {
+          "tokens": "uninstrumented",
+          "tool_calls": "audit_jsonl_measured",
+          "wall_sec": "workflow_stopwatch_measured"
+        },
         "task_id": "T20_fortified_gatehouse",
         "artifact": "T20_fortified_gatehouse.litematic",
         "formats_valid": true,

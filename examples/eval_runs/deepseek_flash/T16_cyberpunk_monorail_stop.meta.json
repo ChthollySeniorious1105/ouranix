@@ -19,6 +19,7 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "DeepSeek Flash one-shot Elevated Cyberpunk Monorail Station (赛博高架单轨车站); 38717 blocks; engine audit PASS; independent L1 10/10.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 10,
     "l1_total": 10,

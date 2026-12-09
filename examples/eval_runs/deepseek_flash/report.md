@@ -5,11 +5,11 @@
 
 ## 1. 多 Agent 任务交付矩阵（L0 物理门禁 / L1 冻结验收 / L2 成本）
 
-- **矩阵覆盖状态**：完整覆盖
+- **矩阵覆盖状态**：完整覆盖 ｜ **校验器版本**：`ouranix-independent-verifier/1.2 (python-stdlib-only)`
 
-| Agent | 模式 | 覆盖题数 | L0 物理通过率 (95% CI) | L1 宏平均完成度 | L1 满格题数 | 中位 Token | 中位工具调用 | 中位耗时(s) | 平均决策轮次 | 人工返修(min) |
-| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `DeepSeek Flash` | `one_shot` | 20/20 | 95.0% (76-99%) | 84.0% (189/224) | 5 | — | 32.0 | 1177.0 | 0.0 | 0.0 |
+| Agent | 接口 / Profile / 技能栈 | 模式 | 覆盖 | L0 通过 (95% CI) | L1 谓词完成度 | L0+L1 全满 / 纯 L1 全满 | 中位 Token | 中位工具调用 | 中位耗时(s) | 遥测口径 |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `DeepSeek Flash` | `pure_tcp_weak_14` / `weak` / ouranix_weak | `one_shot` | 20/20 | 20/20 (100.0%, 84-100%) | 99.5% (223/224) | 19 / 19 | 未埋点 | 32.0 (估) | 1177.0 (估) | `tokens=uninstrumented, tool_calls=script_regex_estimated, wall_sec=file_mtime_estimated` |
 
 ## 2. 真实人类偏好与审计分歧分析（`decision_choices.jsonl`）
 

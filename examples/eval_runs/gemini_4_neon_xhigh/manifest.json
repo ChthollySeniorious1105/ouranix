@@ -1,6 +1,6 @@
 {
   "schema": "ouranix.agent_eval_manifest.v1",
-  "description": "Blind autonomous 20-task suite_v1 run by Gemini 4 Neon Xhigh on Ouranix v1.6.1 (zero rubric leakage; L3 human decision_choices.jsonl remains PENDING).",
+  "description": "Rubric-blind author run (20 tasks, suite_v1; NOT third-party holdout) by Gemini 4 Neon Xhigh on Ouranix v1.6.1 via MCP HTTP progressive (15/51 tools) + survival/style skills; tool_calls measured from audit.jsonl, wall_sec measured by stopwatch, tokens uninstrumented; L3 human choices PENDING.",
   "agents": [
     "Gemini 4 Neon Xhigh"
   ],
@@ -325,5 +325,23 @@
       "self_recovered": true,
       "engine_audit_json": "engine_audits/T20_fortified_gatehouse.engine_audit.json"
     }
-  ]
+  ],
+  "eval_protocol": "rubric_blind_author_run",
+  "arm_configs": {
+    "Gemini 4 Neon Xhigh": {
+      "interface": "mcp_http_progressive_15_51",
+      "profile": "flagship_progressive",
+      "skills": [
+        "ouranix_architect_survival",
+        "ouranix_architect_complex",
+        "ouranix_style_* (per-category)"
+      ],
+      "eval_protocol": "rubric_blind_author_run",
+      "telemetry_provenance": {
+        "tokens": "uninstrumented",
+        "tool_calls": "audit_jsonl_measured",
+        "wall_sec": "workflow_stopwatch_measured"
+      }
+    }
+  }
 }

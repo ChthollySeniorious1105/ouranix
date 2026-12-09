@@ -19,9 +19,12 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "DeepSeek Flash one-shot Covered Timber & Stone Market Hall (拱廊室内集市大厅); 48146 blocks; engine audit PASS; independent L1 10/10.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
-    "l1_passed": 10,
+    "l1_passed": 9,
     "l1_total": 10,
-    "failed_requirements": []
+    "failed_requirements": [
+      "R06_headroom"
+    ]
   }
 }

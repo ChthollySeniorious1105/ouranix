@@ -19,6 +19,7 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "DeepSeek Flash one-shot Nordic Timber Longhouse Mead Hall (北欧木构长屋大厅); 18555 blocks; engine audit PASS; independent L1 10/10.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 10,
     "l1_total": 10,

@@ -19,6 +19,7 @@
   "agent_audit_verdict": "FIXABLE",
   "agent_summary": "DeepSeek Flash one-shot Stone Arch Bridge & Toll Gatehouse (拱桥与桥头税卡楼); 71845 blocks; engine audit FIXABLE; independent L1 11/11.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 11,
     "l1_total": 11,

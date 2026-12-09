@@ -1,6 +1,6 @@
 {
   "schema": "ouranix.agent_eval_manifest.v1",
-  "description": "Blind autonomous 20-task suite_v1 run by DeepSeek Flash on Ouranix v1.6.1, using Pure-TCP + ouranos-weak skill on an isolated server; tool_calls are estimated from build scripts; tokens not instrumented.",
+  "description": "Rubric-blind author run (20 tasks, suite_v1; NOT third-party holdout) by DeepSeek Flash on Ouranix v1.6.1 via Pure-TCP (:7961) + ouranix_weak (14 tools); tool_calls estimated from script c.<method>( counts, wall_sec estimated from file mtimes, tokens uninstrumented; L3 human choices PENDING.",
   "agents": [
     "DeepSeek Flash"
   ],
@@ -325,5 +325,21 @@
       "self_recovered": true,
       "engine_audit_json": "engine_audits/T20_fortified_gatehouse.engine_audit.json"
     }
-  ]
+  ],
+  "eval_protocol": "rubric_blind_author_run",
+  "arm_configs": {
+    "DeepSeek Flash": {
+      "interface": "pure_tcp_weak_14",
+      "profile": "weak",
+      "skills": [
+        "ouranix_weak"
+      ],
+      "eval_protocol": "rubric_blind_author_run",
+      "telemetry_provenance": {
+        "tokens": "uninstrumented",
+        "tool_calls": "script_regex_estimated",
+        "wall_sec": "file_mtime_estimated"
+      }
+    }
+  }
 }

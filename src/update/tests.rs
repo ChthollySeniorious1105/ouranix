@@ -203,3 +203,36 @@ fn another_writers_lock_leaves_the_executable_untouched() {
     assert_eq!(fs::read(exe).unwrap(), b"installed");
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
+
+#[cfg(windows)]
+#[test]
+fn failed_windows_activation_restores_the_old_exe_or_keeps_its_backup() {
+    for occupied in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("ouranix.exe");
+        fs::write(&exe, b"old executable").unwrap();
+        let target = install::Target::open(&exe).unwrap();
+        let error = install::replace_with_backup(target, |path| {
+            assert!(!path.exists());
+            if occupied {
+                fs::write(path, b"other installation")?;
+            }
+            Err(io::Error::other("activation failed"))
+        })
+        .unwrap_err();
+        if occupied {
+            assert_eq!(fs::read(&exe).unwrap(), b"other installation");
+            let backup = fs::read_dir(dir.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .find(|path| path != &exe)
+                .unwrap();
+            assert_eq!(fs::read(&backup).unwrap(), b"old executable");
+            assert!(error.to_string().contains(&backup.display().to_string()));
+        } else {
+            assert_eq!(fs::read(&exe).unwrap(), b"old executable");
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+            assert_eq!(error.to_string(), "activation failed");
+        }
+    }
+}

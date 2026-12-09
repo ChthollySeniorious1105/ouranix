@@ -38,7 +38,7 @@ THE SOFTWARE.
 
 ---
 
-## 2. Direct Rust Dependencies (24 crates)
+## 2. Direct Rust Dependencies (23 crates)
 
 | Crate | Version | License (SPDX) | Repository |
 | :--- | :--- | :--- | :--- |
@@ -56,7 +56,6 @@ THE SOFTWARE.
 | `rhai` | `1.27.0` | `MIT OR Apache-2.0` | https://github.com/rhaiscript/rhai |
 | `rustls` | `0.23.48` | `Apache-2.0 OR ISC OR MIT` | https://github.com/rustls/rustls |
 | `same-file` | `1.0.6` | `Unlicense/MIT` | https://github.com/BurntSushi/same-file |
-| `self-replace` | `1.5.1` | `Apache-2.0` | https://github.com/mitsuhiko/self-replace |
 | `semver` | `1.0.28` | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_json` | `1.0.157` | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
@@ -69,7 +68,7 @@ THE SOFTWARE.
 
 ---
 
-## 3. Full Transitive Rust Crate Inventory (267 crates from `Cargo.lock`)
+## 3. Full Transitive Rust Crate Inventory (266 crates from `Cargo.lock`)
 
 ### License Summary
 
@@ -79,7 +78,7 @@ THE SOFTWARE.
 | `MIT` | 38 |
 | `Apache-2.0 OR MIT` | 11 |
 | `MIT/Apache-2.0` | 9 |
-| `Apache-2.0` | 8 |
+| `Apache-2.0` | 7 |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 5 |
 | `Unlicense OR MIT` | 4 |
 | `MIT OR Apache-2.0 OR Zlib` | 4 |
@@ -104,7 +103,7 @@ THE SOFTWARE.
 | `CDLA-Permissive-2.0` | 1 |
 
 <details>
-<summary>Complete list of all 267 resolved Rust crates</summary>
+<summary>Complete list of all 266 resolved Rust crates</summary>
 
 | Crate | Version | License | Source |
 | :--- | :--- | :--- | :--- |
@@ -276,7 +275,6 @@ THE SOFTWARE.
 | `ryu` | `1.0.23` | `Apache-2.0 OR BSL-1.0` | https://github.com/dtolnay/ryu |
 | `same-file` | `1.0.6` | `Unlicense/MIT` | https://github.com/BurntSushi/same-file |
 | `scopeguard` | `1.2.0` | `MIT OR Apache-2.0` | https://github.com/bluss/scopeguard |
-| `self-replace` | `1.5.1` | `Apache-2.0` | https://github.com/mitsuhiko/self-replace |
 | `semver` | `1.0.28` | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_core` | `1.0.229` | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |

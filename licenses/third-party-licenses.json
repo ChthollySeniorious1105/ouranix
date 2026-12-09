@@ -17,14 +17,14 @@
     }
   ],
   "rustCrateSummary": {
-    "directCount": 24,
-    "transitiveCount": 267,
+    "directCount": 23,
+    "transitiveCount": 266,
     "licenseCounts": {
       "MIT OR Apache-2.0": 159,
       "MIT": 38,
       "Apache-2.0 OR MIT": 11,
       "MIT/Apache-2.0": 9,
-      "Apache-2.0": 8,
+      "Apache-2.0": 7,
       "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT": 5,
       "Unlicense OR MIT": 4,
       "MIT OR Apache-2.0 OR Zlib": 4,
@@ -1225,13 +1225,6 @@
       "direct": false,
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/bluss/scopeguard"
-    },
-    {
-      "name": "self-replace",
-      "version": "1.5.1",
-      "direct": true,
-      "license": "Apache-2.0",
-      "repository": "https://github.com/mitsuhiko/self-replace"
     },
     {
       "name": "semver",

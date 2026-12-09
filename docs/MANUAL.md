@@ -67,7 +67,7 @@ Ouranix 绿色便携包无需 Node.js、Python 或外置 `web/`；Windows 正式
 
 **只更新程序**：停止旧实例，在可写的安装目录运行 `./ouranix update`（Windows PowerShell：`.\ouranix.exe update`）。命令检查[上游最新 Release](https://github.com/ChthollySeniorious1105/ouranix/releases/latest)；已是最新版或本机版本更高时不会降级。发现新版后输入 `Y` 才会下载对应平台的包并核对 SHA-256，回车或输入 `N` 则取消。需要代理时可设置 `HTTPS_PROXY`。
 
-Linux 自动更新仅支持 x64 且需要 glibc 2.35 或更高版本，musl 请继续使用为本机编译的程序。在 Windows 上，如果更新时断电或进程被强制终止，原可执行文件名缺失，可在关闭旧进程后将本次留下的非空 `.ouranix-previous-*.exe` 改回原名；也可从上游发布包重新取出程序，无需移除工程或配置。
+Linux 自动更新仅支持 x64 且需要 glibc 2.35 或更高版本，musl 请继续使用为本机编译的程序。在 Windows 上，若旧程序仍被占用，更新器会显示保留的备份路径；退出旧进程并确认新版可运行后，可手动删除该备份。如果更新时断电或进程被强制终止，原可执行文件名缺失，可在关闭旧进程后将本次留下的非空 `.ouranix-previous-*.exe` 改回原名；也可从上游发布包重新取出程序，无需移除工程或配置。
 
 **更新整个便携包**：若还要更新启动脚本、Skills 或配置模板，请将完整发布包解压到新目录，再迁移原有数据，或继续使用独立数据根。
 

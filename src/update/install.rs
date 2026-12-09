@@ -107,6 +107,16 @@ fn replace(staged: NamedTempFile, target: Target<'_>) -> Result<()> {
 
 #[cfg(windows)]
 fn replace(staged: NamedTempFile, target: Target<'_>) -> Result<()> {
+    replace_with_backup(target, |exe| {
+        staged.persist_noclobber(exe).map(drop).map_err(Into::into)
+    })
+}
+
+#[cfg(windows)]
+pub(super) fn replace_with_backup(
+    target: Target<'_>,
+    activate: impl FnOnce(&Path) -> io::Result<()>,
+) -> Result<()> {
     // A running Windows image can be renamed, but not overwritten. Keep the old image
     // until the verified replacement is in place so a failed rename can be rolled back.
     let exe = target.path;
@@ -116,7 +126,7 @@ fn replace(staged: NamedTempFile, target: Target<'_>) -> Result<()> {
         .tempfile_in(exe.parent().ok_or("Executable has no parent directory")?)?
         .into_temp_path();
     fs::rename(exe, &old)?;
-    if let Err(error) = staged.persist_noclobber(exe) {
+    if let Err(error) = activate(exe) {
         if let Err(mut rollback) = old.persist_noclobber(exe) {
             rollback.path.disable_cleanup(true);
             return Err(format!(
@@ -126,15 +136,14 @@ fn replace(staged: NamedTempFile, target: Target<'_>) -> Result<()> {
             )
             .into());
         }
-        return Err(error.error.into());
+        return Err(error.into());
     }
-    drop(target); // The Windows cleanup helper may need to read the old executable.
-    if fs::remove_file(&old).is_err()
-        && let Err(error) = self_replace::self_delete_at(&old)
-    {
+    drop(target);
+    let backup = old.to_path_buf();
+    if let Err(error) = old.close() {
         eprintln!(
-            "Warning: could not clean up previous executable {}: {error}",
-            old.display()
+            "Previous executable kept at {} ({error}). You can remove it after all old processes have exited.",
+            backup.display()
         );
     }
     Ok(())

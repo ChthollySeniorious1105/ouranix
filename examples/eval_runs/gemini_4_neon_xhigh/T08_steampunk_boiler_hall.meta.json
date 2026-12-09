@@ -18,6 +18,7 @@
   "agent_audit_verdict": "FIXABLE",
   "agent_summary": "Built a 1.21.11 Victorian red-brick and oxidized-copper Boiler Hall (31x19 footprint) with semicircular arched factory windows, double-tier pitched oxidized-copper clerestory roof with ridge cowls and trusses, vaulted flue gallery, 36-block-tall brick smokestack tower (Y=64..100, finials to Y=102), walkable turbine floor furnished with twin riveted copper boilers, furnace banks, barrels, turbine-dynamo, mezzanine catwalk, external copper piping/3D gear, coal bunker, jib crane, rail spur, gaslamps, and grounded yard trees. Zero floating blocks/attachments/leaks/flat-wall/material defects remain (enclosure_score=100, facade_relief_score=84, total_material_loss=0.0); only UNREACHABLE_SEALED_INTERIOR (446/705 reachable due to elevated mezzanine/machinery top surfaces above ground level) remains FIXABLE at timeout.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 10,
     "l1_total": 11,

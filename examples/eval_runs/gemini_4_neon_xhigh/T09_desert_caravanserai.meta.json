@@ -18,7 +18,8 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a sandstone-and-terracotta Silk Road Oasis Caravanserai (bench_t09_desert_caravanserai) enclosing a sunlit Chahar Bagh courtyard with an octagonal reflecting water basin, continuous shaded horseshoe-arched cloisters, furnished merchant chambers and lantern-lit caravan storage alcoves, a monumental recessed Iwan portal topped by a bulbous turquoise-copper onion dome, a domed North reception hall, four open-arched corner cupolas reachable via stone rooftop stairs, and lush courtyard and exterior oasis palm groves beside natural desert lagoons. Verified with audit_craft PASS (0 blocking defects, 100 enclosure score, 0 floating/gravity issues, walkable entry-connected interiors) and multi-angle vanilla visual inspection.",
   "verify_summary": {
-    "l0_passed": false,
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
     "l1_passed": 12,
     "l1_total": 12,
     "failed_requirements": []

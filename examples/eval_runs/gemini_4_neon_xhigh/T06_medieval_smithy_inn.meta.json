@@ -18,6 +18,7 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a grounded two-story Bavarian half-timbered wayside inn with an attached stone forge/smithy on a cobbled wayside meadow terrace in Minecraft 1.21.11. Features a stone ground floor with recessed timber tavern porch, 1-block jettying half-timbered upper floor accessible via a 2-wide interior L-shaped oak staircase, steep clay-tile and deepslate pitched roofs with front and rear cross-gable dormers, a towering shared double-hearth stone chimney, warm tavern lanterns, and fully walkable furnished dining hall, upper guest quarters, and blacksmith workshop (audit_craft PASS, 0 blocking defects, 0 micro defects).",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 10,
     "l1_total": 11,

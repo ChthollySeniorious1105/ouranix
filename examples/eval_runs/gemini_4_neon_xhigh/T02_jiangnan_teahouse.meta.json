@@ -18,6 +18,7 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a two-story Jiangnan white-wall, dark-tile waterfront teahouse courtyard (bench_t02_jiangnan_teahouse) perched beside a stone-banked lotus pond with curved double-tiered pitched eaves, glazed lattice windows, warm lanterns, an arched stone bridge, Moon Gatehouse courtyard walls, Taihu rockeries, willow, red maple, bonsai pine, and bamboo groves. Both the furnished ground tea hall (tea bar, stove, carved seating alcoves) and accessible upper gallery (interior wooden staircase, vaulted timber ceiling, scholar desk, and pond-view balcony) passed ouranix_resolve_world, audit_craft (PASS, 0 blocking defects, 0 floating blocks, 100 enclosure score), and multi-angle vanilla and cinematic visual inspections.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 12,
     "l1_total": 12,

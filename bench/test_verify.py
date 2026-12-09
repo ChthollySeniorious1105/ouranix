@@ -609,6 +609,150 @@ class TestIndependentVerifier(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_v12_hillside_raised_plinth_interior_and_sealed_countercheck(self) -> None:
+        """v1.2: Building atop a 5-block hill/plinth is detected & reachable via stairs; removing its door MUST fail."""
+        def _build_hill_house(with_door: bool) -> dict[tuple[int, int, int], tuple[str, str]]:
+            raw: dict[tuple[int, int, int], str] = {}
+            # Base flat terrain at y=0..1, stepped hill mound rising to y=6 under x=6..18, z=6..18
+            for x in range(24):
+                for z in range(24):
+                    raw[(x, 0, z)] = "minecraft:stone"
+                    dist = max(abs(x - 12), abs(z - 12))
+                    top_h = 6 if dist <= 6 else max(1, 6 - (dist - 6))
+                    for y in range(1, top_h):
+                        raw[(x, y, z)] = "minecraft:dirt"
+                    raw[(x, top_h, z)] = "minecraft:grass_block"
+            # House sitting atop the hill at floor y=7, walls y=8..12, roof y=13 (x=8..16, z=8..16)
+            for x in range(8, 17):
+                for z in range(8, 17):
+                    raw[(x, 7, z)] = "minecraft:oak_planks"
+                    raw[(x, 13, z)] = "minecraft:deepslate_tiles"
+                    for y in range(8, 13):
+                        if x in (8, 16) or z in (8, 16):
+                            raw[(x, y, z)] = "minecraft:stone_bricks"
+            if with_door:
+                for y in (8, 9, 10):
+                    raw.pop((12, y, 16), None)
+                # Ensure walkable step onto porch at z=17
+                raw[(12, 7, 17)] = "minecraft:stone_bricks"
+            return {pos: verify.parse_spec_string(s) for pos, s in raw.items()}
+
+        open_l0 = verify.analyze_l0_physics(_build_hill_house(with_door=True))
+        self.assertTrue(open_l0["passed"], open_l0)
+        self.assertGreaterEqual(open_l0["gates"]["interior_reachable"]["roofed_interior_cols"], 40)
+        self.assertGreaterEqual(open_l0["gates"]["interior_reachable"]["reachable_cells"], 40)
+        self.assertEqual(open_l0["gates"]["interior_reachable"]["sealed_rooms"], 0)
+
+        sealed_l0 = verify.analyze_l0_physics(_build_hill_house(with_door=False))
+        self.assertFalse(sealed_l0["passed"], sealed_l0)
+        self.assertGreaterEqual(sealed_l0["gates"]["interior_reachable"]["sealed_rooms"], 1)
+
+    def test_v12_glass_curtain_wall_wide_portal_and_sealed_glass_box(self) -> None:
+        """v1.2: Floor-to-ceiling glass curtain wall + 6-block wide portal passes; sealed glass box MUST fail."""
+        def _build_glass_villa(with_wide_portal: bool) -> dict[tuple[int, int, int], tuple[str, str]]:
+            raw: dict[tuple[int, int, int], str] = {}
+            for x in range(20):
+                for z in range(20):
+                    raw[(x, 0, z)] = "minecraft:grass_block"
+            for x in range(3, 17):
+                for z in range(3, 15):
+                    raw[(x, 1, z)] = "minecraft:smooth_quartz"
+                    raw[(x, 7, z)] = "minecraft:white_concrete"
+                    if x in (3, 16) or z in (3, 14):
+                        for y in range(2, 7):
+                            if z == 14 and 7 <= x <= 12 and y <= 5:
+                                if not with_wide_portal:
+                                    raw[(x, y, z)] = "minecraft:glass"
+                            elif x in (3, 16) and 5 <= z <= 12:
+                                raw[(x, y, z)] = "minecraft:light_gray_stained_glass_pane"
+                            else:
+                                raw[(x, y, z)] = "minecraft:white_concrete"
+            return {pos: verify.parse_spec_string(s) for pos, s in raw.items()}
+
+        open_l0 = verify.analyze_l0_physics(_build_glass_villa(with_wide_portal=True))
+        self.assertTrue(open_l0["passed"], open_l0)
+        self.assertGreaterEqual(open_l0["gates"]["interior_reachable"]["reachable_cells"], 80)
+
+        sealed_l0 = verify.analyze_l0_physics(_build_glass_villa(with_wide_portal=False))
+        self.assertFalse(sealed_l0["passed"], sealed_l0)
+        self.assertGreaterEqual(sealed_l0["gates"]["interior_reachable"]["sealed_rooms"], 1)
+
+    def test_v12_tall_furniture_under_solid_roof_not_false_roof_hole(self) -> None:
+        """v1.2: Stacked barrel+pot under a solid roof has 0 roof holes; removing the roof above it flags a hole."""
+        raw = make_clean_walkable_room(with_door=True, roof_hole=False)
+        # Stack 3 blocks of furniture leaving only 1 block of air below the solid y=6 roof
+        raw[(5, 2, 5)] = "minecraft:barrel"
+        raw[(5, 3, 5)] = "minecraft:decorated_pot"
+        raw[(5, 4, 5)] = "minecraft:bookshelf"
+        blocks = {pos: verify.parse_spec_string(s) for pos, s in raw.items()}
+        l0 = verify.analyze_l0_physics(blocks)
+        self.assertTrue(l0["passed"], l0)
+        self.assertEqual(l0["gates"]["roof_open_holes"]["count"], 0)
+
+        # Actually punch out the roof above (5, 5) -> MUST detect roof hole!
+        raw.pop((5, 6, 5), None)
+        l0_hole = verify.analyze_l0_physics({pos: verify.parse_spec_string(s) for pos, s in raw.items()})
+        self.assertFalse(l0_hole["passed"], l0_hole)
+        self.assertGreaterEqual(l0_hole["gates"]["roof_open_holes"]["count"], 1)
+
+    def test_v12_river_under_arch_bridge_not_sealed_room(self) -> None:
+        """v1.2: Deep river water flowing beneath a stone bridge deck MUST NOT be flagged as a sealed room."""
+        raw: dict[tuple[int, int, int], str] = {}
+        for x in range(20):
+            for z in range(20):
+                raw[(x, 0, z)] = "minecraft:stone"
+                if 6 <= x <= 13:
+                    for y in range(1, 5):
+                        raw[(x, y, z)] = "minecraft:water"
+                else:
+                    for y in range(1, 5):
+                        raw[(x, y, z)] = "minecraft:dirt"
+                    raw[(x, 5, z)] = "minecraft:grass_block"
+        # Stone bridge spanning x=5..14, z=7..12 at deck y=8 with side parapets y=9..10 and solid abutments
+        for x in range(5, 15):
+            for z in range(7, 13):
+                raw[(x, 8, z)] = "minecraft:stone_bricks"
+                if z in (7, 12):
+                    raw[(x, 9, z)] = "minecraft:stone_brick_wall"
+                if x in (5, 14):
+                    for y in range(1, 8):
+                        raw[(x, y, z)] = "minecraft:stone_bricks"
+        l0 = verify.analyze_l0_physics({pos: verify.parse_spec_string(s) for pos, s in raw.items()})
+        self.assertEqual(l0["gates"]["interior_reachable"]["sealed_rooms"], 0, l0)
+
+    def test_v12_open_sided_pillared_pavilion_vs_single_pole_umbrella(self) -> None:
+        """v1.2: 4-pier open-sided covered pavilion is recognized; 1-pole umbrella MUST NOT be accepted as a hall."""
+        # 1) Legitimate 4-pier open-sided pavilion (9x9 roof on 4 corner pillars)
+        raw_pav: dict[tuple[int, int, int], str] = {}
+        for x in range(17):
+            for z in range(17):
+                raw_pav[(x, 0, z)] = "minecraft:grass_block"
+        for x in range(3, 14):
+            for z in range(3, 14):
+                raw_pav[(x, 1, z)] = "minecraft:stone_bricks"
+                raw_pav[(x, 7, z)] = "minecraft:spruce_planks"
+        for px in (4, 12):
+            for pz in (4, 12):
+                for y in range(2, 7):
+                    raw_pav[(px, y, pz)] = "minecraft:stripped_spruce_log"
+        l0_pav = verify.analyze_l0_physics({pos: verify.parse_spec_string(s) for pos, s in raw_pav.items()})
+        self.assertTrue(l0_pav["passed"], l0_pav)
+        self.assertGreaterEqual(l0_pav["gates"]["interior_reachable"]["roofed_interior_cols"], 25)
+        self.assertGreaterEqual(l0_pav["gates"]["interior_reachable"]["reachable_cells"], 25)
+
+        # 2) Anti-Goodhart: 1-pole umbrella (only 1 central pillar -> MUST be rejected!)
+        raw_umb: dict[tuple[int, int, int], str] = {}
+        for x in range(15):
+            for z in range(15):
+                raw_umb[(x, 0, z)] = "minecraft:grass_block"
+        for y in range(1, 7):
+            raw_umb[(7, y, 7)] = "minecraft:oak_log"
+        for x in range(3, 12):
+            for z in range(3, 12):
+                raw_umb[(x, 7, z)] = "minecraft:oak_planks"
+        l0_umb = verify.analyze_l0_physics({pos: verify.parse_spec_string(s) for pos, s in raw_umb.items()})
+        self.assertEqual(l0_umb["gates"]["interior_reachable"]["roofed_interior_cols"], 0, l0_umb)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -18,6 +18,7 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a grounded Victorian Canal-Side Clocktower Station in Minecraft 1.21.11 featuring a multi-story brick-and-deepslate station hall with oxidized copper mansard roof, dormers, glazed clerestory ridge lantern, covered portico and west baggage wing, fully walkable lit and furnished interiors, a 54-block rising 4-face illuminated clocktower with open bell belfry and copper spire, a masonry canal with timber pier and moored cargo barge, a walkable brick-and-stone arched bridge, and waterside landscaping. Passed audit_craft with zero blocking defects and verified via vanilla renders.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": false,
     "l1_passed": 12,
     "l1_total": 12,

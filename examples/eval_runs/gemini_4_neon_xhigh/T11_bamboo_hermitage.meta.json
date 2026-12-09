@@ -18,6 +18,7 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a serene single-story Jiangnan timber scholar's hermitage (bench_t11_bamboo_hermitage) with an elevated wrap-around dark-oak and spruce veranda, cascading concave ink-tile xieshan roofs with wide upturned eaves, warm architectural lantern lighting, and a walkable interior furnished with bookshelves, calligraphy desk, lecterns, and an east bamboo-viewing tea alcove. Surrounded the yard with a dense multi-height bamboo and leaf grove, sculpted amphitheater hills, Taihu scholar's rocks, a horseshoe lotus brook crossed by an arched timber garden bridge, a mossy flagstone path, and a rustic bamboo entry gate, achieving PASS across audit_craft with zero blocking, floating, micro, or interior issues.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 10,
     "l1_total": 10,

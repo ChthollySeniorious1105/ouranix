@@ -18,12 +18,11 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a wide-span bilaterally symmetrical Covered Timber & Stone Market Hall (29x31 footprint) on a civic waterfront plaza with canal, stone arch bridge, moored cargo barges, and landscaped planters. Features grand open stone arched entries on all four facades, continuous glazed timber-framed clerestory walls beneath a pitched slate roof and oxidized-copper cupola, a soaring 16-20 block vaulted hammerbeam timber interior, 8 stocked striped-awning market stalls (barrels, chests, crafting tables, and themed goods), and symmetrical hanging lantern rows passing audit_craft with zero blocking defects.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
-    "l1_passed": 7,
+    "l1_passed": 9,
     "l1_total": 10,
     "failed_requirements": [
-      "R05_walkable_interior",
-      "R06_headroom",
       "R10_symmetry"
     ]
   }

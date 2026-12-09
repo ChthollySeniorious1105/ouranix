@@ -18,13 +18,12 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a grounded 42-block-tall tapered coastal stone lighthouse with an interior walkable spiral staircase ascending to a brightly lit 360-degree glazed Fresnel lantern room and ribbed oxidized-copper cupola, structurally attached to a furnished stone-and-timber keeper's cottage on a terraced stone seawall headland. Bordered the headland with deep contiguous coastal harbor water crossed by a walkable piling-supported timber pier, cargo boat-dock arm with hoist davit, moored supply sailboat, breakwater beacon landing, coastal boulders, and windswept pines, achieving a zero-blocking-defect PASS craft audit.",
   "verify_summary": {
-    "l0_passed": false,
-    "l1_passed": 9,
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 11,
     "l1_total": 12,
     "failed_requirements": [
-      "R04_coherent_palette",
-      "R05_walkable_interior",
-      "R06_headroom"
+      "R04_coherent_palette"
     ]
   }
 }

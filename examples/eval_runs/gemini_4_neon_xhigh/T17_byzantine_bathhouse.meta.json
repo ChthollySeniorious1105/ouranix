@@ -18,6 +18,7 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a symmetrical cross-in-square Constantinople-style brick-and-marble Byzantine bathhouse grounded on a landscaped Mediterranean courtyard with flanking reflecting basins and cypresses, crowned by a 12-ribbed patinated copper-and-marble central dome, 12-window glazed clerestory drum, glazed oculus skylight cupola, North cascading half-dome apse, four corner cupolas, and colonnaded South entrance portico. The soaring vaulted travertine-and-marble interior houses a central glowing heated octagonal indoor bathing pool with hypocaust steam grates, a North apse cascade fountain, carved marble bathing benches, ceramic urns and ablution basins, and a suspended circular polycandelon chandelier with warm lantern lighting, verified to PASS on audit_craft (0 blocking defects, enclosure score 100, symmetry 1.0).",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 12,
     "l1_total": 12,

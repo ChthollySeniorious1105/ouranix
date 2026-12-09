@@ -18,6 +18,7 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a symmetrical spruce-and-stone Nordic Timber Longhouse Mead Hall (1.21.11) on a grounded taiga highland site with a 63° steep A-frame pitched timber roof, dramatic stepped Viking gable overhangs with crossed dragon-prow finials, cascading covered entrance porches with stone braziers, and a soaring vaulted timber hammerbeam interior housing a blazing multi-campfire central stone hearth with cauldron spit, twin 15-block feast tables and benches, abundant stacked mead barrels, suspended iron-wheel chandeliers, and a Jarl's high-seat dais (audit_craft PASS, 0 blocking defects, enclosure score 100).",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
     "l1_passed": 10,
     "l1_total": 10,

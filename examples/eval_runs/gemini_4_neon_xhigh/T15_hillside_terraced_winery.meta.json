@@ -18,14 +18,12 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a stone-and-terracotta European medieval hillside terraced winery in bench_t15_hillside_terraced_winery featuring stepped dry-stone vineyard terraces, a raised masonry plinth with a covered stone arcade porch, an accessible vaulted barrel-lined wine cellar with timber screw press and hearth-warmed tasting hall, an exterior stone grand staircase and interior stairs ascending to a colonnaded upper terrace gallery, vine pergola, terracotta vintner's hall, and harvest bell-tower belvedere beneath pitched brick-and-granite clay tile roofs, framed by warm hanging lanterns, a forecourt stone fountain, harvest wine cart, terraced grapevine trellises, and Mediterranean cypress and oak trees (audit_craft: PASS, 0 blocking defects).",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
-    "l1_passed": 7,
+    "l1_passed": 10,
     "l1_total": 11,
     "failed_requirements": [
-      "R04_coherent_palette",
-      "R05_walkable_interior",
-      "R06_headroom",
-      "R10_two_levels"
+      "R04_coherent_palette"
     ]
   }
 }

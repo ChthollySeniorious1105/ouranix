@@ -18,14 +18,12 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a symmetrical medieval twin-tower fortified city gatehouse (bench_t20_fortified_gatehouse) with octagonal flanking guard towers rising 25 blocks to their machicolated battlements and 42 blocks to their concave slate-and-copper spire finials, spanning a vaulted double iron-bar portcullis archway over a moat bridge. Connected all four interior guard levels, portcullis winch chamber, curtain-wall battlements, and high tower lookout galleries via walkable stone staircases, furnished every room, and illuminated the complex with blazing fire braziers and wrought-iron hanging lanterns, passing audit_craft, audit_interior, audit_micro, and audit_floating with zero blocking defects.",
   "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
     "l0_passed": true,
-    "l1_passed": 8,
+    "l1_passed": 11,
     "l1_total": 12,
     "failed_requirements": [
-      "R05_walkable_interior",
-      "R06_headroom",
-      "R09_gate_towers",
-      "R11_multi_floor"
+      "R09_gate_towers"
     ]
   }
 }

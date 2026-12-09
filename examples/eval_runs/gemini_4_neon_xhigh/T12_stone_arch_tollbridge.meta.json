@@ -18,12 +18,10 @@
   "agent_audit_verdict": "PASS",
   "agent_summary": "Built a triple-arch vaulted stone bridge with pointed cutwaters, corbelled cornices, smooth walkable cobbled roadway, and bridge lanterns spanning a wide river channel, guarded at the East bridgehead by a two-story medieval stone-and-half-timbered toll gatehouse topped by a steep pitched cross-gabled slate roof, bell cupola, and stone chimney. Both ground-floor guardrooms, the vaulted gate passage with raised portcullis, and the stair-connected upper watch/winch hall are fully walkable, lit with lanterns, and furnished with a toll desk, ledger lectern, hearth, and barrels, passing ouranix_inspect_region(mode='audit_craft') with verdict PASS and zero blocking defects.",
   "verify_summary": {
-    "l0_passed": false,
-    "l1_passed": 9,
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 11,
     "l1_total": 11,
-    "failed_requirements": [
-      "R05_walkable_interior",
-      "R08_furnishing"
-    ]
+    "failed_requirements": []
   }
 }

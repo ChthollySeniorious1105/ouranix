@@ -6,7 +6,7 @@ mod install;
 
 use semver::Version;
 use std::error::Error;
-use std::io::{self, BufRead, Read, Write};
+use std::io::{self, BufRead, Write};
 use std::time::Duration;
 
 const GITHUB: &str = "https://github.com";
@@ -63,7 +63,7 @@ pub(super) fn run() -> Result<()> {
     if !confirm_update(&current, &latest, io::stdin().lock(), &mut output)? {
         return Ok(());
     }
-    let bundle = bundle::Bundle::for_target(&latest, std::env::consts::OS, std::env::consts::ARCH)?;
+    let bundle = bundle::Bundle::for_host(&latest)?;
     writeln!(output, "Downloading and verifying {}...", bundle.filename)?;
     let checksum = bundle::checksum(&agent, &latest, &bundle.filename)?;
     let body = bundle::fetch_asset(&agent, &latest, &bundle.filename)?;

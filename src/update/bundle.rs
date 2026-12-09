@@ -10,6 +10,28 @@ pub(super) struct Bundle {
 }
 
 impl Bundle {
+    pub(super) fn for_host(version: &Version) -> Result<Self> {
+        let bundle = Self::for_target(version, std::env::consts::OS, std::env::consts::ARCH)?;
+        #[cfg(target_os = "linux")]
+        validate_linux_abi(cfg!(target_env = "gnu"), || {
+            // Ask the actual ELF interpreter used by upstream's x86_64 bundle, not PATH's ldd.
+            let output = std::process::Command::new("/lib64/ld-linux-x86-64.so.2")
+                .arg("--list-diagnostics")
+                .env_clear()
+                .output()
+                .ok()?;
+            output.status.success().then_some(())?;
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .find_map(|line| {
+                    line.strip_prefix("version.version=\"")?
+                        .strip_suffix('"')
+                        .map(str::to_owned)
+                })
+        })?;
+        Ok(bundle)
+    }
+
     pub(super) fn for_target(version: &Version, os: &str, arch: &str) -> Result<Self> {
         let (platform, extension, binary) = match (os, arch) {
             ("windows", "x86_64") => ("win64", "zip", "ouranix.exe"),
@@ -23,6 +45,21 @@ impl Bundle {
             member: format!("{root}/{binary}"),
         })
     }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn validate_linux_abi(gnu: bool, probe: impl FnOnce() -> Option<String>) -> Result<()> {
+    let supported = gnu && probe().is_some_and(|version| {
+        let mut parts = version.split('.').map(str::parse::<u32>);
+        matches!((parts.next(), parts.next()), (Some(Ok(major)), Some(Ok(minor))) if (major, minor) >= (2, 35))
+            && parts.all(|p| p.is_ok())
+    });
+    if !supported {
+        return Err(
+            "Upstream Linux x64 releases require glibc 2.35+; use a build for your system".into(),
+        );
+    }
+    Ok(())
 }
 
 pub(super) fn fetch_asset(
@@ -64,6 +101,24 @@ fn checksum_for<'a>(sums: &'a str, filename: &str) -> Result<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_release_requires_a_compatible_system_glibc() {
+        assert!(validate_linux_abi(false, || panic!("musl must not probe glibc")).is_err());
+        assert!(validate_linux_abi(true, || None).is_err());
+        for version in ["2.17", "2.34.1", "2", "bad", "2.35.x"] {
+            assert!(
+                validate_linux_abi(true, || Some(version.into())).is_err(),
+                "{version}"
+            );
+        }
+        for version in ["2.35", "2.39.9000", "3.0"] {
+            assert!(
+                validate_linux_abi(true, || Some(version.into())).is_ok(),
+                "{version}"
+            );
+        }
+    }
 
     #[test]
     fn selects_only_bundles_built_by_the_release_workflow() {

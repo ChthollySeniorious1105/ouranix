@@ -430,7 +430,7 @@ pub(super) async fn api_recipe(
         expected_metrics: Some(crate::recipe::RecipeExpectedMetrics {
             non_air_blocks: Some(non_air),
             audit_verdict: None,
-            min_craft_score: None,
+            min_structural_score: None,
         }),
     };
     let body = serde_json::to_string_pretty(&recipe).unwrap_or_else(|_| "{}".to_string());

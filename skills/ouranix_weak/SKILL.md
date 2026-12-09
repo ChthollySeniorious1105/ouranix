@@ -49,7 +49,7 @@ with OuranixTCP("127.0.0.1", 7861, world="<WORLD_ID>") as c:
     c.measure_parts()
     c.auto_repair(dry_run=False, max_float_size=8)
     rep = c.assert_craft_pass()  # FAIL-LOUD: raises OuranixTCPError if verdict != "PASS"!
-    print("PASS:", rep["craft_score"], rep["craft_grade"], "liveliness=", rep["metrics"]["liveliness_score"])
+    print("PASS:", rep["verdict"], rep.get("defect_budget", {}).get("summary_ascii", ""))
     print("\n".join(rep["silhouette_ascii"]["front_skyline"]))
 
     pv_v = c.see(mode="vanilla", preset="front_right", width=960, height=540, force=True)

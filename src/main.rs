@@ -155,6 +155,9 @@ enum Commands {
         /// Exit with status code 2 when audit verdict is FAIL / has defects
         #[arg(long, default_value_t = false)]
         fail_on_error: bool,
+        /// Opt-in offline benchmark regression score (`structural_score`); never exposed via MCP
+        #[arg(long, default_value_t = false)]
+        benchmark_score: bool,
         /// Optional path to a local official Minecraft client `.jar`
         #[arg(long)]
         mc_jar: Option<PathBuf>,
@@ -1216,10 +1219,12 @@ async fn main() {
             json,
             mode,
             fail_on_error,
+            benchmark_score,
             mc_jar,
         } => {
             base_atlas::set_mc_jar_override(mc_jar);
-            match run_cli_audit(&root, &file, &mode) {
+            let include_bench_score = benchmark_score || weak_mode::benchmark_scoring_enabled();
+            match run_cli_audit(&root, &file, &mode, include_bench_score) {
                 Ok((report, passed)) => {
                     if json {
                         println!(
@@ -1228,15 +1233,22 @@ async fn main() {
                                 .unwrap_or_else(|_| "{}".to_string())
                         );
                     } else {
+                        let budget_txt = report["craft"]["defect_budget"]["summary_ascii"]
+                            .as_str()
+                            .unwrap_or("STRUCT: N/A");
+                        let bench_suffix = report["craft"]["structural_score"]
+                            .as_f64()
+                            .map(|s| format!(" | Benchmark structural_score: {:.2}", s))
+                            .unwrap_or_default();
                         println!(
-                            "Ouranix Audit [{}] ({})\n  Verdict: {} (passed={})\n  Blocks: {} | Craft Score: {} (Quality: {:.2}) | Enclosure Score: {} | Floating Clusters: {} | Attachment Violations: {}",
+                            "Ouranix Audit [{}] ({})\n  Verdict: {} (passed={})\n  Blocks: {} | {}{} | Enclosure Score: {} | Floating Clusters: {} | Attachment Violations: {}",
                             file.display(),
                             mode,
                             report["verdict"].as_str().unwrap_or("UNKNOWN"),
                             passed,
                             report["world_info"]["non_air_blocks"].as_u64().unwrap_or(0),
-                            report["craft"]["craft_score"].as_i64().unwrap_or(-1),
-                            report["craft"]["quality_score"].as_f64().unwrap_or(0.0),
+                            budget_txt,
+                            bench_suffix,
                             report["enclosure"]["enclosure_score"]
                                 .as_i64()
                                 .unwrap_or(-1),
@@ -1618,6 +1630,7 @@ fn run_cli_audit(
     root: &std::path::Path,
     file: &std::path::Path,
     mode: &str,
+    include_benchmark_score: bool,
 ) -> Result<(serde_json::Value, bool), String> {
     let (mut world, _mods) = load_world_headless(root, file)?;
     let info = world.info();
@@ -1636,7 +1649,11 @@ fn run_cli_audit(
     let mut verdict = "PASS".to_string();
 
     if matches!(mode_norm.as_str(), "all" | "craft") {
-        let craft = weak_mode::run_craft_audit(&world, &serde_json::json!({}))?;
+        let craft = weak_mode::run_craft_audit_with_options(
+            &world,
+            &serde_json::json!({}),
+            include_benchmark_score,
+        )?;
         let v = craft["verdict"].as_str().unwrap_or("FAIL").to_string();
         if v != "PASS" {
             passed = false;
@@ -2360,12 +2377,21 @@ mod main_tests {
         let snap = tmp.join("demo.ouranix");
         std::fs::write(&snap, ouranix::projects::encode_world_ovz(&w).unwrap()).unwrap();
 
-        let (audit_rep, _) = super::run_cli_audit(&root, &snap, "all").expect("cli audit");
+        let (audit_rep, _) = super::run_cli_audit(&root, &snap, "all", false).expect("cli audit");
         assert_eq!(audit_rep["ok"], true);
         assert_eq!(
             audit_rep["world_info"]["non_air_blocks"].as_u64().unwrap(),
             26
         );
+        assert!(audit_rep["craft"].get("craft_score").is_none());
+        assert!(audit_rep["craft"].get("craft_grade").is_none());
+        assert!(audit_rep["craft"].get("structural_score").is_none());
+        assert!(audit_rep["craft"]["defect_budget"]["summary"].is_string());
+
+        let (audit_bench_rep, _) =
+            super::run_cli_audit(&root, &snap, "all", true).expect("cli bench audit");
+        assert!(audit_bench_rep["craft"]["structural_score"].is_number());
+        assert!(audit_bench_rep["craft"].get("craft_grade").is_none());
 
         let png_out = tmp.join("render.png");
         let render_rep = super::run_cli_render(

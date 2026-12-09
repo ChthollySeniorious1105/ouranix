@@ -12,7 +12,7 @@
 //!   - MUST NOT saturate at a flat `100` simply for having zero hard defects ("no bugs != great").
 //!   - MUST NOT saturate penalty channels on a single boolean flag: stacking a second or third
 //!     category error (e.g., `lime_concrete` -> `+magenta_glazed_terracotta` -> `+bedrock`) MUST
-//!     strictly reduce `quality_score` and `craft_score` at every step.
+//!     strictly reduce `structural_score` (internal regression baseline) at every step.
 //!   - MUST stay style-neutral when evaluating low-chroma neutral plasters (`white_concrete`,
 //!     `light_gray_concrete`, `calcite`, etc.) and allow explicit overrides via `IntentLedger`.
 //!   - Read-only evaluation and pairwise `compare_variants` MUST NOT mutate the live `World`.
@@ -1012,7 +1012,8 @@ pub fn evaluate_signed_quality(
     }
 }
 
-/// Pairwise A/B comparison of two `World` states across both negative gates and positive axes.
+/// Pairwise A/B comparison of two `World` states across objective structural defect budgets
+/// (plus optional offline `structural_score` deltas when `OURANIX_BENCHMARK_SCORING=1`).
 pub fn compare_world_states(
     world_a: &World,
     world_b: &World,
@@ -1020,82 +1021,135 @@ pub fn compare_world_states(
     label_b: &str,
     args: &Value,
 ) -> Result<Value, String> {
-    let audit_a = crate::weak_mode::run_craft_audit(world_a, args)?;
-    let audit_b = crate::weak_mode::run_craft_audit(world_b, args)?;
+    compare_world_states_with_bench(
+        world_a,
+        world_b,
+        label_a,
+        label_b,
+        args,
+        crate::weak_mode::benchmark_scoring_enabled(),
+    )
+}
 
-    let qa = audit_a["quality_score"].as_f64().unwrap_or(0.0);
-    let qb = audit_b["quality_score"].as_f64().unwrap_or(0.0);
-    let ca = audit_a["craft_score"].as_i64().unwrap_or(0);
-    let cb = audit_b["craft_score"].as_i64().unwrap_or(0);
-    let delta_q = ((qa - qb) * 100.0).round() / 100.0;
+pub fn compare_world_states_for_bench(
+    world_a: &World,
+    world_b: &World,
+    label_a: &str,
+    label_b: &str,
+    args: &Value,
+) -> Result<Value, String> {
+    compare_world_states_with_bench(world_a, world_b, label_a, label_b, args, true)
+}
 
-    let winner = if delta_q > 0.25 {
-        "A"
-    } else if delta_q < -0.25 {
-        "B"
-    } else {
-        "tie"
-    };
+fn compare_world_states_with_bench(
+    world_a: &World,
+    world_b: &World,
+    label_a: &str,
+    label_b: &str,
+    args: &Value,
+    include_benchmark_score: bool,
+) -> Result<Value, String> {
+    let audit_a =
+        crate::weak_mode::run_craft_audit_with_options(world_a, args, include_benchmark_score)?;
+    let audit_b =
+        crate::weak_mode::run_craft_audit_with_options(world_b, args, include_benchmark_score)?;
 
-    let axes = [
-        "material_coherence",
-        "roof_silhouette",
-        "eave_overhang",
-        "rhythm_symmetry",
-        "massing_relief",
-        "spatial_interior",
-        "site_integration",
-    ];
-    let mut axes_delta = serde_json::Map::new();
+    let blk_a = audit_a["blocking_defects"]
+        .as_array()
+        .map(|a| a.len())
+        .unwrap_or(0);
+    let blk_b = audit_b["blocking_defects"]
+        .as_array()
+        .map(|a| a.len())
+        .unwrap_or(0);
+    let adv_a = audit_a["advisories"]
+        .as_array()
+        .map(|a| a.len())
+        .unwrap_or(0);
+    let adv_b = audit_b["advisories"]
+        .as_array()
+        .map(|a| a.len())
+        .unwrap_or(0);
+
     let mut reasons: Vec<String> = Vec::new();
-    for ax in axes {
-        let va = audit_a["positive_axes"][ax].as_f64().unwrap_or(0.0);
-        let vb = audit_b["positive_axes"][ax].as_f64().unwrap_or(0.0);
-        let d = ((va - vb) * 1000.0).round() / 1000.0;
-        axes_delta.insert(ax.to_string(), json!(d));
-        if d.abs() >= 0.02 {
-            let better = if d > 0.0 { label_a } else { label_b };
-            reasons.push(format!("{}: {} leads by {:+.3}", ax, better, d.abs()));
-        }
-    }
-    let loss_a = audit_a["negative_loss"].as_f64().unwrap_or(0.0);
-    let loss_b = audit_b["negative_loss"].as_f64().unwrap_or(0.0);
-    let loss_diff = ((loss_b - loss_a) * 100.0).round() / 100.0;
-    if loss_diff.abs() >= 0.5 {
-        let cleaner = if loss_diff > 0.0 { label_a } else { label_b };
+    if blk_a != blk_b {
+        let cleaner = if blk_a < blk_b { label_a } else { label_b };
         reasons.push(format!(
-            "negative_loss: {} has {:.2} less defect/material penalty",
+            "blocking_defects: {} has fewer blocking structural defects ({} vs {})",
             cleaner,
-            loss_diff.abs()
+            blk_a.min(blk_b),
+            blk_a.max(blk_b)
+        ));
+    }
+    if adv_a != adv_b {
+        let cleaner = if adv_a < adv_b { label_a } else { label_b };
+        reasons.push(format!(
+            "advisories: {} has fewer structural advisories ({} vs {})",
+            cleaner,
+            adv_a.min(adv_b),
+            adv_a.max(adv_b)
         ));
     }
 
-    Ok(json!({
+    let mut out = json!({
         "mode": "compare_variants",
-        "winner": winner,
-        "winner_label": match winner {
-            "A" => label_a,
-            "B" => label_b,
-            _ => "tie",
-        },
         "label_a": label_a,
         "label_b": label_b,
-        "quality_score_a": qa,
-        "quality_score_b": qb,
-        "delta_quality_score": delta_q,
-        "craft_score_a": ca,
-        "craft_score_b": cb,
-        "delta_craft_score": ca - cb,
         "verdict_a": audit_a["verdict"],
         "verdict_b": audit_b["verdict"],
-        "axes_delta": Value::Object(axes_delta),
+        "blocking_defects_a": blk_a,
+        "blocking_defects_b": blk_b,
+        "advisories_a": adv_a,
+        "advisories_b": adv_b,
+        "defect_budget_a": audit_a["defect_budget"],
+        "defect_budget_b": audit_b["defect_budget"],
         "reasons": reasons,
-    }))
+    });
+
+    if include_benchmark_score {
+        let sa = audit_a["structural_score"].as_f64().unwrap_or(0.0);
+        let sb = audit_b["structural_score"].as_f64().unwrap_or(0.0);
+        let delta_s = ((sa - sb) * 100.0).round() / 100.0;
+        let axes = [
+            "material_coherence",
+            "roof_silhouette",
+            "eave_overhang",
+            "rhythm_symmetry",
+            "massing_relief",
+            "spatial_interior",
+            "site_integration",
+        ];
+        let mut axes_delta = serde_json::Map::new();
+        for ax in axes {
+            let va = audit_a["positive_axes"][ax].as_f64().unwrap_or(0.0);
+            let vb = audit_b["positive_axes"][ax].as_f64().unwrap_or(0.0);
+            let d = ((va - vb) * 1000.0).round() / 1000.0;
+            axes_delta.insert(ax.to_string(), json!(d));
+        }
+        out["structural_score_a"] = json!(sa);
+        out["structural_score_b"] = json!(sb);
+        out["delta_structural_score"] = json!(delta_s);
+        out["axes_delta"] = Value::Object(axes_delta);
+    }
+
+    Ok(out)
 }
 
 /// Pairwise A/B comparison of two saved `DesignVariant` snapshots (or `"current"` live world)
 /// without mutating the live `World`.
 pub fn compare_saved_variants(world: &World, args: &Value) -> Result<Value, String> {
+    compare_saved_variants_with_bench(world, args, crate::weak_mode::benchmark_scoring_enabled())
+}
+
+pub fn compare_saved_variants_for_bench(world: &World, args: &Value) -> Result<Value, String> {
+    compare_saved_variants_with_bench(world, args, true)
+}
+
+fn compare_saved_variants_with_bench(
+    world: &World,
+    args: &Value,
+    include_benchmark_score: bool,
+) -> Result<Value, String> {
     let va_key = args
         .get("variant_a")
         .and_then(|v| v.as_str())
@@ -1129,5 +1183,5 @@ pub fn compare_saved_variants(world: &World, args: &Value) -> Result<Value, Stri
 
     let (wa, la) = build_candidate(va_key)?;
     let (wb, lb) = build_candidate(vb_key)?;
-    compare_world_states(&wa, &wb, &la, &lb, args)
+    compare_world_states_with_bench(&wa, &wb, &la, &lb, args, include_benchmark_score)
 }

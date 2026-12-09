@@ -40,8 +40,12 @@ pub struct RecipeExpectedMetrics {
     pub non_air_blocks: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audit_verdict: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_craft_score: Option<i32>,
+    #[serde(
+        default,
+        alias = "min_craft_score",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub min_structural_score: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -499,9 +503,15 @@ pub async fn replay_recipe(
         let info = w.info();
         let unique_states = w.palette.spec_to_id.len();
         let parts_count = w.parts.len();
+        let need_bench_score = recipe
+            .expected_metrics
+            .as_ref()
+            .and_then(|e| e.min_structural_score)
+            .is_some()
+            || crate::weak_mode::benchmark_scoring_enabled();
         let audit = if opts.run_audit || recipe.expected_metrics.is_some() {
             Some(
-                crate::weak_mode::run_craft_audit(&w, &json!({}))
+                crate::weak_mode::run_craft_audit_with_options(&w, &json!({}), need_bench_score)
                     .unwrap_or_else(|e| json!({ "verdict": "FAIL", "error": e })),
             )
         } else {
@@ -539,15 +549,15 @@ pub async fn replay_recipe(
                 ));
             }
         }
-        if let Some(min_score) = exp.min_craft_score {
+        if let Some(min_score) = exp.min_structural_score {
             let actual_score = audit_opt
                 .as_ref()
-                .and_then(|a| a.get("craft_score"))
-                .and_then(|v| v.as_i64())
-                .unwrap_or(0) as i32;
+                .and_then(|a| a.get("structural_score"))
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
             if actual_score < min_score {
                 metric_mismatches.push(format!(
-                    "craft_score {} is below expected minimum {}",
+                    "structural_score {:.2} is below expected minimum {:.2}",
                     actual_score, min_score
                 ));
             }

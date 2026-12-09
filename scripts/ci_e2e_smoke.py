@@ -173,6 +173,9 @@ def main() -> int:
             assert len(prog_tools) == 15, f"Expected 15 default progressive tools, got {len(prog_tools)}"
             assert len(full_tools) >= 51, f"Expected >=51 full tools, got {len(full_tools)}"
             assert len(weak_tools) == 14, f"Expected 14 weak tools, got {len(weak_tools)}"
+            full_tools_str = json.dumps(full_tools, ensure_ascii=False)
+            assert "include_score" not in full_tools_str, "MCP schema must NEVER expose include_score"
+            assert "craft_score" not in full_tools_str and "craft_grade" not in full_tools_str, "MCP schema must NEVER mention craft_score/craft_grade"
             bs_weak = next(t for t in weak_tools if t["name"] == "ouranix_build_structure")
             assert len(bs_weak["inputSchema"]["properties"]["kind"].get("enum", [])) >= 30, "Expected kind enum in weak mode"
 
@@ -186,7 +189,10 @@ def main() -> int:
                     {"op": "build_structure", "part_id": "tree_e", "args": {"kind": "tree", "x": 14, "y": 65, "z": 10, "species": "oak", "height": 9}},
                     {"op": "build_structure", "part_id": "tree_w", "args": {"kind": "tree", "x": -14, "y": 65, "z": -8, "species": "birch", "height": 8}},
                 ])
-                c.assert_craft_pass()
+                craft_res = c.assert_craft_pass()
+                assert "defect_budget" in craft_res and isinstance(craft_res["defect_budget"].get("summary"), str), craft_res
+                for forbidden_k in ("craft_score", "craft_grade", "quality_score", "structural_score"):
+                    assert forbidden_k not in craft_res, f"Default audit_craft must not emit {forbidden_k}: {craft_res}"
                 exp = c.export("ci_quickstart", "litematic", check=True)
                 assert exp.get("ok") is True, f"Quickstart litematic export failed: {exp}"
 
@@ -228,6 +234,7 @@ def main() -> int:
             )
             draft_body = json.loads(dc_draft["result"]["content"][0]["text"])
             assert draft_body["ok"] is True and draft_body["count"] == 2, draft_body
+            assert draft_body.get("recommended_variant_id") is None, f"Decision draft must be neutral (no hidden recommendation): {draft_body}"
             dc_ask = mcp_post(
                 f"http://127.0.0.1:{http_port}/mcp?world=ci_quickstart",
                 {
@@ -247,6 +254,7 @@ def main() -> int:
             )
             ask_body = json.loads(dc_ask["result"]["content"][0]["text"])
             assert ask_body["ok"] is True and ask_body["fallback"] is True, ask_body
+            assert ask_body.get("recommended_variant_id") is None, f"Decision ask must be neutral: {ask_body}"
             dec_id = ask_body["decision_id"]
             dc_ans = mcp_post(
                 f"http://127.0.0.1:{http_port}/mcp?world=ci_quickstart",

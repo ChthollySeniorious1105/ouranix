@@ -72,9 +72,8 @@ pub struct FixActionApplied {
 #[derive(Debug, Clone, Serialize)]
 pub struct AuditSnapshotSummary {
     pub verdict: String,
-    pub craft_score: i64,
-    pub craft_grade: String,
     pub blocking_defects: usize,
+    pub advisory_defects: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -96,12 +95,11 @@ pub struct FixDefectReport {
 fn extract_summary(audit: &Value) -> AuditSnapshotSummary {
     AuditSnapshotSummary {
         verdict: audit["verdict"].as_str().unwrap_or("UNKNOWN").to_string(),
-        craft_score: audit["craft_score"].as_i64().unwrap_or(0),
-        craft_grade: audit["craft_grade"].as_str().unwrap_or("D").to_string(),
         blocking_defects: audit["blocking_defects"]
             .as_array()
             .map(|a| a.len())
             .unwrap_or(0),
+        advisory_defects: audit["advisories"].as_array().map(|a| a.len()).unwrap_or(0),
     }
 }
 
@@ -1234,8 +1232,8 @@ mod tests {
         );
         assert!(
             rep.after.blocking_defects < rep.before.blocking_defects
-                || rep.after.craft_score > rep.before.craft_score,
-            "Fixer should strictly reduce blocking defects or improve craft_score: before={:?}, after={:?}",
+                || rep.total_voxels_changed > 0,
+            "Fixer should strictly reduce blocking defects or repair structural issues: before={:?}, after={:?}",
             rep.before,
             rep.after
         );

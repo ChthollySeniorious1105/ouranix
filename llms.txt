@@ -81,7 +81,7 @@ Do not invent tool names; call `ouranix_discover_tools(domain=...)` or inspect `
 - **`hall_box` doorway blocked under `jetty=true`**:
   - Fixed in `v1.5.2`: `arch_door` automatically carves through the jetty collar. No workaround needed.
 - **Truncated Pure-TCP `audit_craft` receipts (`> 8192` chars)**:
-  - Compact truncation sets `data.truncated = true` and `data.original_chars`, while always preserving `verdict`, `data.export_allowed`, `data.audit_scope`, `data.craft_score`, `data.craft_grade`, and `data.blocking_defects[0..8]`.
+  - Compact truncation sets `data.truncated = true` and `data.original_chars`, while always preserving `verdict`, `data.export_allowed`, `data.audit_scope`, `data.defect_budget`, and `data.blocking_defects[0..8]`. Default MCP / Pure-TCP `audit_craft` omits numeric scores and letter grades (returning only `PASS`/`FIXABLE`/`FAIL` + defect codes + `defect_budget`).
 - **`NO_NAMED_PARTS`, `FLAT_BLANK_WALL_PANEL`, and `LOCAL_MATERIAL_NOISE` gates**:
   - Architectural builds with `parts_count == 0` (`arch_parts_count == 0`) fail `audit_craft` with blocking `NO_NAMED_PARTS` (external `.litematic`/`.schem`/`.mca` imports are exempted). Always pass `part_id` on every architectural write call (`ouranix_build_structure`, `ouranix_fill_box`, `ouranix_set_blocks`, `ouranix_eval_sculpt`).
   - Severe dead-flat unadorned exterior slabs (`>= 2` panels or worst panel `>= 64` blocks) block with `FLAT_BLANK_WALL_PANEL`, and severe low-continuity salt-and-pepper confetti (`>= 21` mixed block IDs in a 16×16 patch with `< 60%` spatial continuity) blocks with `LOCAL_MATERIAL_NOISE`. Mild `COMPRESSED_VALUE_RANGE`, `ACCENT_AREA_OVER_BUDGET`, and coherent high-detail `LOCAL_MATERIAL_NOISE` remain non-blocking advisories.

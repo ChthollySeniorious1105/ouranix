@@ -1,10 +1,11 @@
 # Ouranix 评测体系与独立校验报告（Agent Preference & Artifact Benchmark）
 
-> **核心原则与边界声明（请先读这段）**
+> **合同下限 ≠ 审美质量。** 独立校验器 [`bench/verify.py`](bench/verify.py) 的 **L0 硬物理门禁**、**L1 冻结验收谓词** 以及引擎自带的 `audit_craft` 结构缺陷预算只证明“物理合法、无阻断缺陷、委托要素齐全”（必要条件），**绝不回答“这个建筑好不好看”**。生产环境默认**关闭**一切启发式打分与 `S/A/B/C/D` 字母评级，审美判断始终交给实时渲染图与人类选择。
+>
+> **其余三条边界声明**：
 > 1. **编译器回归 ≠ 智能体评测**：本报告严格拆分为 **Track 1（智能体与人机决策评测 · 20 题 × N Agent + `decision_choices.jsonl`）** 与 **Track 2（确定性引擎编译器回归 · 非 Agent 评测）**，绝不拿脚本跑出的图元覆盖度冒充 LLM 设计判断力。
-> 2. **合同下限 ≠ 审美质量**：独立校验器 [`bench/verify.py`](bench/verify.py) 的 **L0 硬物理门禁** 与 **L1 冻结验收谓词** 只证明“结构物理合法、委托要素齐全”（必要条件），**不能单独回答“谁建得更美”**。建筑设计好坏只能由 **L3 真实人类偏好数据（`decision_choices.jsonl`）与盲评成对胜率** 回答。
-> 3. **不强迫相信作者自写题库**：仓库内置 20 题冻结题库 [`examples/tasks/suite_v1/`](examples/tasks/suite_v1/)，同时支持任何第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
-> 4. **零伪造数据**：所有尚未完成多 Agent 实跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
+> 2. **不强迫相信作者自写题库**：仓库内置 20 题冻结题库 [`examples/tasks/suite_v1/`](examples/tasks/suite_v1/)，同时支持任何第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
+> 3. **零伪造数据**：所有尚未完成多 Agent 实跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
 
 ---
 
@@ -13,7 +14,7 @@
 随着 Ouranix 引入引擎侧多分支采样与双端决策协议（`ouranix_design_choice` + Studio 决策托盘），核心评测问题从“编译器能不能拼出方块”转向：
 - 不同 Agent 在 **20 道跨风格建筑题** 上能否稳定交付合法、可达、满足约束的 `.litematic` 产物（**L0 / L1**）？
 - 真实 Token 消耗、工具调用次数、耗时、决策轮次与人工返修成本是多少（**L2**）？
-- 引入人机分支决策（`design_choice`）对比单次直出（`one_shot`）时，**真实人类究竟选了谁**？人类在哪些建筑轴上最常推翻引擎内部 `craft_score` 推荐（**L3**）？
+- 引入人机分支决策（`design_choice`）对比单次直出（`one_shot`）时，**真实人类究竟选了谁**？人类在各个建筑设计轴上更偏好哪种视觉形态（**L3**）？
 
 ### 1.1 冻结 20 题建筑题库与外部盲测协议
 
@@ -27,13 +28,12 @@
 
 每次用户在 Ouranix Studio 3D 决策托盘或对话端敲定 `ouranix_design_choice` 分支时，引擎将无图脱敏偏好记录追加写入 `<data_dir>/decision_choices.jsonl`（同步提供只读接口 `GET /api/decisions/choices` 与 `?format=jsonl` 导出）：
 
-- 记录 `schema_version: 2`、`latency_ms`、可选评测归因标签（`task_id` / `agent_id` / `model` / `round`）、`chosen_variant_id`、`recommended_variant_id`、`diverged_from_audit`、`reason`（人类一行理由），以及**全部候选项的完整紧凑快照 `options[]`**（含各候选的 `axis`、`axis_value`、`note` 与 `audit.craft_score`，不含 base64 缩略图）。
+- 记录 `schema_version: 2`、`latency_ms`、可选评测归因标签（`task_id` / `agent_id` / `model` / `round`）、`chosen_variant_id`、`chosen_blocking_count`、`chosen_advisory_count`、`reason`（人类一行理由），以及**全部候选项的并列紧凑快照 `options[]`**（含各候选的 `axis`、`axis_value`、`note` 与客观结构缺陷计数，不含 base64 缩略图，且**不输出隐藏的“审计推荐”标记**——审美并列交给人和图）。
 - 每 1 次含 `N` 个候选的人类点击，自动生成 `N - 1` 条精确成对偏好样本 `(chosen > rejected_i)`，由零外部依赖脚本 [`bench/eval_agents.py`](bench/eval_agents.py) 直接输出：
   1. **防挑樱桃矩阵覆盖检查**：明确汇报 `completed_cells / (20 × K Agent)`，未跑满矩阵时明确标注部分覆盖。
-  2. **人选 vs 审计推荐分歧率（总体 + 按变异轴 + Wilson 95% CI）** 与人类推翻理由汇总。
-  3. **审计分数校准度（Pairwise Concordance）**：统计成对样本中“高 `craft_score` 确实赢得人类点击”的顺位率与逆位率，直接定位 `craft_eval` 与真实人类审美的背离轴。
-  4. **盲评成对胜率与 Bradley-Terry 估分**：支持 `--pairwise <votes.jsonl>` 对比多 Agent 及 `design_choice` vs `one_shot` 胜率（Wilson 95% CI + Bradley-Terry 中心 1000 标尺）。
-  5. **脱敏成对数据集导出**：`--export-pairs <out.jsonl>` 输出 `ouranix.preference_pair.v1` JSONL，供外部偏好建模或审计校准复用。
+  2. **按设计轴与 Agent 的人类选择分布与理由汇总**（兼容旧版日志中的审计分歧统计）。
+  3. **盲评成对胜率与 Bradley-Terry 估分**：支持 `--pairwise <votes.jsonl>` 对比多 Agent 及 `design_choice` vs `one_shot` 胜率（Wilson 95% CI + Bradley-Terry 中心 1000 标尺）。
+  4. **脱敏成对数据集导出**：`--export-pairs <out.jsonl>` 输出 `ouranix.preference_pair.v1` JSONL，供外部偏好建模或回归分析复用。
 
 ### 1.3 一键验证与运行命令
 
@@ -144,14 +144,15 @@ python bench/verify.py examples/canal_station_complex.litematic \
 
 ---
 
-## 附录：内部引擎诊断信号透明披露（非对外基准结论）
+## 附录：离线结构回归基线与生产默认关闭策略
 
-`audit_craft` 产出的 `craft_score` / `craft_grade` 是**供 `ouranix_fix` 与智能体闭环自修使用的内部启发式奖励信号**（含作者设定的轴权重与归一化；例如偏置钟楼组合体会因 `rhythm_symmetry` 轴被压低，详见 [`docs/RFC_RHYTHM_SYMMETRY.md`](docs/RFC_RHYTHM_SYMMETRY.md)）。它具备一定的内部区分度，但因包含主观权重，不作为对外基准主结论，在此透明披露三组对照的原始读数并交由 Track 1 的 `decision_choices.jsonl` 真实人类选择数据持续校准：
+- **生产默认无分无评级**：MCP / Pure-TCP / Studio 的 `audit_craft` 与作品卡默认**只返回 `PASS / FIXABLE / FAIL` 与客观缺陷预算**（例如 `结构：0 项阻断 / 2 项建议`），彻底移除 `S/A/B/C/D` 字母评级、`craft_score` 以及 `<55` 分数门控，也不在 MCP 工具 Schema 中暴露任何 `include_score` 开关，避免 Agent 自行打开“刷分”回路。
+- **离线回归基线 `structural_score`（仅 CLI / `bench/` 可开）**：仅当显式传入 CLI 参数 `ouranix audit <file> --json --benchmark-score` 或设置环境变量 `OURANIX_BENCHMARK_SCORING=1` 时，引擎才额外输出内部回归数值 `structural_score`——它的唯一职责是检测**“本次引擎改动有没有让结构指标退化”**，而非评判作品美丑（例如偏置钟楼组合体会因 `rhythm_symmetry` 轴读数偏低，详见 [`docs/RFC_RHYTHM_SYMMETRY.md`](docs/RFC_RHYTHM_SYMMETRY.md)）。
 
-| 组别 | 引擎 `verdict` | 内部 `craft_score` / `grade` | 内部 `blocking_defects` |
-| --- | :---: | :---: | --- |
-| Baseline | `FAIL` | `28 / D` | `FLAT_MONOLITHIC_WALL`, `MONOTONE_WALL_NO_WEATHERING` |
-| Weak | `PASS` | `82 / A` | 无 |
-| Complex | `PASS` | `73 / B` | 无 |
+| 组别 | 生产 `audit_craft` 判定 | 阻断缺陷（`blocking_defects`） |
+| --- | :---: | --- |
+| Baseline | `FAIL` | `FLAT_MONOLITHIC_WALL`, `MONOTONE_WALL_NO_WEATHERING` |
+| Weak | `PASS` | 无（0 项阻断） |
+| Complex | `PASS` | 无（0 项阻断） |
 
 完整原始机器数据见 [`examples/comparison_metrics.json`](examples/comparison_metrics.json)。

@@ -450,9 +450,10 @@ class OuranixTCP:
                 if isinstance(d, dict)
             )
             detail = defs or str(resp.get("summary") or data.get("message") or resp)
-            score = data.get("craft_score", "?")
-            grade = data.get("craft_grade", "?")
-            raise OuranixTCPError(f"audit_craft verdict={verdict_raw} ({score}/{grade}): {detail}")
+            budget = data.get("defect_budget") if isinstance(data.get("defect_budget"), dict) else {}
+            budget_txt = budget.get("summary_ascii") or budget.get("summary") or ""
+            suffix = f" [{budget_txt}]" if budget_txt else ""
+            raise OuranixTCPError(f"audit_craft verdict={verdict_raw}{suffix}: {detail}")
         return data or resp
 
     def see(

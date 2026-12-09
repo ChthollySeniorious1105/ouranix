@@ -1727,8 +1727,10 @@ pub(super) async fn dispatch(
                     &wf,
                     dirty,
                     &format!(
-                        "智能修复 {} 项缺陷（{} -> {}）",
-                        report.fixed_count, report.before.craft_grade, report.after.craft_grade
+                        "智能修复 {} 项缺陷（阻断 {} -> {}）",
+                        report.fixed_count,
+                        report.before.blocking_defects,
+                        report.after.blocking_defects
                     ),
                 );
             }

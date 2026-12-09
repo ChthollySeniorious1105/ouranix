@@ -35,7 +35,7 @@ Mojang EULA 禁止再分发 Minecraft 客户端美术资产。Ouranix 在法律�
 2. **`weak` + Pure-TCP `:7861`**：面向轻量/快模型（DeepSeek / Qwen-Flash / GLM 等）。Pure-TCP NDJSON 长连接彻底省去 MCP JSON-RPC 协议与 Schema 开销，同时在引擎侧提供三项「防幻觉护栏」：
    - **命名部件锚点台账（`part_id`）**：每次落成部件自动记录精确包围盒，后续部件只需传 `"y": "@hall.roof_y"` 或 `"@plinth.top_y"`，从根源消灭坐标算错导致的悬空/穿模；
    - **批量管道与事务回滚**：`pipe` 单次往返完成一组关联操作，`txn_mark` / `txn_revert` 支持失败秒级撤回；
-   - **截断安全最小契约**：单次回执超过 `8192` 字符触发紧凑截断时，保底保留 `verdict`、`export_allowed`、`audit_scope`、`craft_score`、`craft_grade` 与前 8 条 `blocking_defects`，防止下游脚本解析崩溃。
+   - **截断安全最小契约**：单次回执超过 `8192` 字符触发紧凑截断时，保底保留 `verdict`、`export_allowed`、`audit_scope`、`defect_budget`（`结构：N 项阻断 / M 项建议`）与前 8 条 `blocking_defects`，防止下游脚本解析崩溃。默认不向 MCP / Agent 暴露任何工艺分数或字母评级（离线回归分数 `structural_score` 仅在显式 CLI `--benchmark-score` / `OURANIX_BENCHMARK_SCORING=1` 时启用）。
 3. **`full`（`?profile=full`，50 工具全展开）**：为强推理长上下文模型保留直达全量工具的通道，并支持 `?domains=...` / `?exclude=...` 按域裁剪。
 
 ---

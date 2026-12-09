@@ -1,5 +1,5 @@
 use super::*;
-use crate::weak_mode::run_craft_audit;
+use crate::weak_mode::{run_craft_audit, run_craft_audit_for_bench};
 use std::path::Path;
 
 /// Build a clean, grounded Jiangnan waterside pavilion (石台基 + 临水荷池 + 8 木柱 +
@@ -239,33 +239,25 @@ fn test_ci_user_4state_material_degradation_monotonic_zero_saturation() {
         s3_bedrock.set_id(5, 70, z, br);
     }
 
-    let r0 = run_craft_audit(&baseline, &json!({})).unwrap();
-    let r1 = run_craft_audit(&s1_lime, &json!({})).unwrap();
-    let r2 = run_craft_audit(&s2_magenta, &json!({})).unwrap();
-    let r3 = run_craft_audit(&s3_bedrock, &json!({})).unwrap();
+    let r0 = run_craft_audit_for_bench(&baseline, &json!({})).unwrap();
+    let r1 = run_craft_audit_for_bench(&s1_lime, &json!({})).unwrap();
+    let r2 = run_craft_audit_for_bench(&s2_magenta, &json!({})).unwrap();
+    let r3 = run_craft_audit_for_bench(&s3_bedrock, &json!({})).unwrap();
 
-    let q0 = r0["quality_score"].as_f64().unwrap();
-    let q1 = r1["quality_score"].as_f64().unwrap();
-    let q2 = r2["quality_score"].as_f64().unwrap();
-    let q3 = r3["quality_score"].as_f64().unwrap();
-    let c0 = r0["craft_score"].as_i64().unwrap();
-    let c1 = r1["craft_score"].as_i64().unwrap();
-    let c2 = r2["craft_score"].as_i64().unwrap();
-    let c3 = r3["craft_score"].as_i64().unwrap();
+    let q0 = r0["structural_score"].as_f64().unwrap();
+    let q1 = r1["structural_score"].as_f64().unwrap();
+    let q2 = r2["structural_score"].as_f64().unwrap();
+    let q3 = r3["structural_score"].as_f64().unwrap();
 
     println!(
-        "[CI 4-State Table] baseline={:.2} ({}/{}) | +lime_concrete={:.2} ({}/{}) | +magenta_glazed={:.2} ({}/{}) | +bedrock={:.2} ({}/{})",
+        "[CI 4-State Table] baseline={:.2} ({}) | +lime_concrete={:.2} ({}) | +magenta_glazed={:.2} ({}) | +bedrock={:.2} ({})",
         q0,
-        c0,
         r0["verdict"].as_str().unwrap_or("?"),
         q1,
-        c1,
         r1["verdict"].as_str().unwrap_or("?"),
         q2,
-        c2,
         r2["verdict"].as_str().unwrap_or("?"),
         q3,
-        c3,
         r3["verdict"].as_str().unwrap_or("?"),
     );
 
@@ -276,16 +268,14 @@ fn test_ci_user_4state_material_degradation_monotonic_zero_saturation() {
     );
     assert!(
         q0 < 99.5,
-        "Baseline quality_score must NOT saturate at fake 100.0 (leave headroom for genuine positive improvement), got {}",
+        "Baseline structural_score must NOT saturate at fake 100.0 (leave headroom for genuine positive improvement), got {}",
         q0
     );
     assert!(
-        q0 > q1 + 4.0 && c0 > c1,
-        "lime_concrete wall in Jiangnan pavilion MUST strictly drop score (baseline={:.2}/{} vs lime={:.2}/{}): {}",
+        q0 > q1 + 4.0,
+        "lime_concrete wall in Jiangnan pavilion MUST strictly drop structural_score (baseline={:.2} vs lime={:.2}): {}",
         q0,
-        c0,
         q1,
-        c1,
         r1
     );
     assert_ne!(
@@ -293,21 +283,17 @@ fn test_ci_user_4state_material_degradation_monotonic_zero_saturation() {
         "lime_concrete wall intrusion in natural timber/mud pavilion must NOT silently PASS"
     );
     assert!(
-        q1 > q2 + 4.0 && c1 > c2,
-        "Adding magenta_glazed_terracotta roof MUST drop score further (lime={:.2}/{} vs +magenta={:.2}/{}): {}",
+        q1 > q2 + 4.0,
+        "Adding magenta_glazed_terracotta roof MUST drop structural_score further (lime={:.2} vs +magenta={:.2}): {}",
         q1,
-        c1,
         q2,
-        c2,
         r2
     );
     assert!(
-        q2 > q3 + 3.0 && c2 > c3,
-        "Adding bedrock eave beams MUST drop score further with ZERO saturation (+magenta={:.2}/{} vs +bedrock={:.2}/{}): {}",
+        q2 > q3 + 3.0,
+        "Adding bedrock eave beams MUST drop structural_score further with ZERO saturation (+magenta={:.2} vs +bedrock={:.2}): {}",
         q2,
-        c2,
         q3,
-        c3,
         r3
     );
     let r3_codes: Vec<&str> = r3["defects"]
@@ -329,10 +315,10 @@ fn test_ci_geometric_micro_perturbations_strict_sensitivity_and_stable_ranking()
     // Given a clean reference pavilion, apply 5 distinct micro-perturbations and assert:
     //   1. `quality_score(good) > quality_score(perturbed)` for EVERY single perturbation
     //   2. The exact responsible architectural axis drops on each perturbation
-    //   3. Pairwise `compare_world_states(good, perturbed)` stably ranks `winner == "A"`!
+    //   3. Pairwise `compare_world_states_for_bench(good, perturbed)` stably detects `delta_structural_score > 0.5`!
     let good = build_reference_waterside_pavilion();
-    let rg = run_craft_audit(&good, &json!({})).unwrap();
-    let qg = rg["quality_score"].as_f64().unwrap();
+    let rg = run_craft_audit_for_bench(&good, &json!({})).unwrap();
+    let qg = rg["structural_score"].as_f64().unwrap();
 
     // Perturbation 1: Roof curvature ±2° kink (distort south roof slope rows breaking smooth `举折`)
     let mut p_roof_kink = good.clone_for_studio(false);
@@ -403,8 +389,8 @@ fn test_ci_geometric_micro_perturbations_strict_sensitivity_and_stable_ranking()
     ];
 
     for (label, perturbed, expected_axis) in cases {
-        let rp = run_craft_audit(perturbed, &json!({})).unwrap();
-        let qp = rp["quality_score"].as_f64().unwrap();
+        let rp = run_craft_audit_for_bench(perturbed, &json!({})).unwrap();
+        let qp = rp["structural_score"].as_f64().unwrap();
         let ax_g = rg["positive_axes"][expected_axis].as_f64().unwrap();
         let ax_p = rp["positive_axes"][expected_axis].as_f64().unwrap();
         println!(
@@ -436,11 +422,13 @@ fn test_ci_geometric_micro_perturbations_strict_sensitivity_and_stable_ranking()
             ax_p
         );
 
-        let cmp = compare_world_states(&good, perturbed, "good", label, &json!({})).unwrap();
-        assert_eq!(
-            cmp["winner"], "A",
-            "[{}] Pairwise comparator must rank good > perturbed: {}",
-            label, cmp
+        let cmp =
+            compare_world_states_for_bench(&good, perturbed, "good", label, &json!({})).unwrap();
+        assert!(
+            cmp["delta_structural_score"].as_f64().unwrap() > 0.5,
+            "[{}] Offline bench comparator must detect positive structural_score delta: {}",
+            label,
+            cmp
         );
     }
 }
@@ -535,9 +523,10 @@ fn test_ci_intent_ledger_reference_direction_and_variant_comparison() {
         "Reference alignment must move strictly closer for Good Eaves than Retracted Eaves"
     );
 
-    // Pairwise variant comparison must select var_good without mutating live world!
+    // Pairwise variant comparison must remain read-only; default mode is neutral (no score/winner),
+    // while offline bench mode exposes `delta_structural_score`!
     let rev_before = good.revision;
-    let cmp = compare_saved_variants(
+    let cmp_neutral = compare_saved_variants(
         &good,
         &json!({ "variant_a": "var_good", "variant_b": "var_short" }),
     )
@@ -546,19 +535,26 @@ fn test_ci_intent_ledger_reference_direction_and_variant_comparison() {
         good.revision, rev_before,
         "compare_saved_variants must be strictly read-only"
     );
-    assert_eq!(
-        cmp["winner"], "A",
-        "Pairwise variant comparator must pick Good Eaves: {}",
+    assert!(cmp_neutral.get("winner").is_none());
+    assert!(cmp_neutral["defect_budget_a"]["summary"].is_string());
+
+    let cmp = compare_saved_variants_for_bench(
+        &good,
+        &json!({ "variant_a": "var_good", "variant_b": "var_short" }),
+    )
+    .unwrap();
+    assert!(
+        cmp["delta_structural_score"].as_f64().unwrap() > 1.0,
+        "Offline bench variant comparator must rank Good Eaves > Retracted Eaves: {}",
         cmp
     );
-    assert!(cmp["delta_quality_score"].as_f64().unwrap() > 1.0);
 }
 
 #[test]
 fn test_ci_anti_gaming_chaotic_noise_never_improves_score() {
     let good = build_reference_waterside_pavilion();
-    let rg = run_craft_audit(&good, &json!({})).unwrap();
-    let qg = rg["quality_score"].as_f64().unwrap();
+    let rg = run_craft_audit_for_bench(&good, &json!({})).unwrap();
+    let qg = rg["structural_score"].as_f64().unwrap();
 
     // Spam random un-rhythmic stairs/slabs along the exterior facade
     let mut noisy = good.clone_for_studio(false);
@@ -575,11 +571,11 @@ fn test_ci_anti_gaming_chaotic_noise_never_improves_score() {
             .get_or_insert(spam_blocks[i % spam_blocks.len()]);
         noisy.set_id(x, 66 + (i as i32 % 3), -5, sid);
     }
-    let rn = run_craft_audit(&noisy, &json!({})).unwrap();
-    let qn = rn["quality_score"].as_f64().unwrap();
+    let rn = run_craft_audit_for_bench(&noisy, &json!({})).unwrap();
+    let qn = rn["structural_score"].as_f64().unwrap();
     assert!(
         qg > qn,
-        "Dumping chaotic stair/slab spam must NEVER improve quality_score (good={:.2} vs noisy={:.2})",
+        "Dumping chaotic stair/slab spam must NEVER improve structural_score (good={:.2} vs noisy={:.2})",
         qg,
         qn
     );
@@ -746,12 +742,12 @@ fn test_ci_flat_roof_modern_and_asymmetric_intent_not_penalized() {
         ..Default::default()
     });
 
-    let rm = run_craft_audit(&w, &json!({})).unwrap();
-    let qm = rm["quality_score"].as_f64().unwrap();
+    let rm = run_craft_audit_for_bench(&w, &json!({})).unwrap();
+    let qm = rm["structural_score"].as_f64().unwrap();
     let roof_ax = rm["positive_axes"]["roof_silhouette"].as_f64().unwrap();
     let rhy_ax = rm["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
     println!(
-        "[CI Modern Flat] quality={:.2} verdict={} roof_profile={} roof_ax={:.3} rhy_ax={:.3} intent={}",
+        "[CI Modern Flat] structural_score={:.2} verdict={} roof_profile={} roof_ax={:.3} rhy_ax={:.3} intent={}",
         qm,
         rm["verdict"].as_str().unwrap_or("?"),
         rm["geometry_audit"]["roof_profile"].as_str().unwrap_or("?"),
@@ -778,7 +774,7 @@ fn test_ci_flat_roof_modern_and_asymmetric_intent_not_penalized() {
     );
     assert_eq!(rm["intent_report"]["intent_score"].as_f64().unwrap(), 100.0);
 
-    // Sanity: stripping the parapet coping and upper terrace into a bare box must strictly lower quality_score!
+    // Sanity: stripping the parapet coping and upper terrace into a bare box must strictly lower structural_score!
     let mut bare_box = w.clone_for_studio(false);
     bare_box.intent_ledger = None;
     for x in -8..=8 {
@@ -788,8 +784,8 @@ fn test_ci_flat_roof_modern_and_asymmetric_intent_not_penalized() {
             }
         }
     }
-    let rb = run_craft_audit(&bare_box, &json!({})).unwrap();
-    let qb = rb["quality_score"].as_f64().unwrap();
+    let rb = run_craft_audit_for_bench(&bare_box, &json!({})).unwrap();
+    let qb = rb["structural_score"].as_f64().unwrap();
     assert!(
         qm > qb + 8.0,
         "Articulated modern stepped parapet villa ({:.2}) must beat unarticulated bare flat box ({:.2})",
@@ -915,13 +911,13 @@ fn test_ci_rotated_45deg_pavilion_obb_symmetry_fairness() {
     w.commit_tx();
     w.record_part_from_last_tx("rot45_pavilion", "build_structure", "pavilion");
 
-    let rr = run_craft_audit(&w, &json!({})).unwrap();
+    let rr = run_craft_audit_for_bench(&w, &json!({})).unwrap();
     let roof_sym = rr["geometry_audit"]["roof_symmetry"].as_f64().unwrap();
     let col_sym = rr["geometry_audit"]["column_symmetry"].as_f64().unwrap();
     let rhy_ax = rr["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
     println!(
-        "[CI Rotated 45°] quality={:.2} verdict={} roof_sym={:.3} col_sym={:.3} rhy_ax={:.3}",
-        rr["quality_score"].as_f64().unwrap(),
+        "[CI Rotated 45°] structural_score={:.2} verdict={} roof_sym={:.3} col_sym={:.3} rhy_ax={:.3}",
+        rr["structural_score"].as_f64().unwrap(),
         rr["verdict"].as_str().unwrap_or("?"),
         roof_sym,
         col_sym,
@@ -981,7 +977,7 @@ fn test_ci_dryland_neutral_and_puddle_gaming_gives_zero_boost() {
             }
         }
     }
-    let r_dry = run_craft_audit(&dry, &json!({})).unwrap();
+    let r_dry = run_craft_audit_for_bench(&dry, &json!({})).unwrap();
 
     let mut puddle = dry.clone_for_studio(false);
     let water = puddle.palette.get_or_insert("water");
@@ -990,14 +986,14 @@ fn test_ci_dryland_neutral_and_puddle_gaming_gives_zero_boost() {
             puddle.set_id(x, 63, z, water);
         }
     }
-    let r_puddle = run_craft_audit(&puddle, &json!({})).unwrap();
+    let r_puddle = run_craft_audit_for_bench(&puddle, &json!({})).unwrap();
 
     let site_dry = r_dry["positive_axes"]["site_integration"].as_f64().unwrap();
     let site_puddle = r_puddle["positive_axes"]["site_integration"]
         .as_f64()
         .unwrap();
-    let q_dry = r_dry["quality_score"].as_f64().unwrap();
-    let q_puddle = r_puddle["quality_score"].as_f64().unwrap();
+    let q_dry = r_dry["structural_score"].as_f64().unwrap();
+    let q_puddle = r_puddle["structural_score"].as_f64().unwrap();
     println!(
         "[CI Dryland Neutral] dry_q={:.2} site={:.3} | +puddle_q={:.2} site={:.3}",
         q_dry, site_dry, q_puddle, site_puddle
@@ -1016,7 +1012,7 @@ fn test_ci_dryland_neutral_and_puddle_gaming_gives_zero_boost() {
     );
     assert!(
         (q_dry - q_puddle).abs() < 0.05,
-        "Digging a puddle must grant ZERO quality_score boost ({:.2} vs {:.2})",
+        "Digging a puddle must grant ZERO structural_score boost ({:.2} vs {:.2})",
         q_dry,
         q_puddle
     );
@@ -1071,10 +1067,10 @@ fn test_ci_nether_sculk_theme_no_false_positive_and_floor_bedrock_caught() {
     for x in -2..=2 {
         nether.set_id(x, 64, 0, magma);
     }
-    let rn = run_craft_audit(&nether, &json!({})).unwrap();
+    let rn = run_craft_audit_for_bench(&nether, &json!({})).unwrap();
     println!(
-        "[CI Nether Theme] quality={:.2} register={} anomalous={} intrusions={}",
-        rn["quality_score"].as_f64().unwrap(),
+        "[CI Nether Theme] structural_score={:.2} register={} anomalous={} intrusions={}",
+        rn["structural_score"].as_f64().unwrap(),
         rn["material_audit"]["dominant_register"]
             .as_str()
             .unwrap_or("?"),
@@ -1104,7 +1100,7 @@ fn test_ci_nether_sculk_theme_no_false_positive_and_floor_bedrock_caught() {
 
     // (B) Hiding `bedrock` in floor (`y=63`) or plinth interior (`y=64`) MUST STILL BE CAUGHT!
     let base = build_reference_waterside_pavilion();
-    let r_base = run_craft_audit(&base, &json!({})).unwrap();
+    let r_base = run_craft_audit_for_bench(&base, &json!({})).unwrap();
     let mut floor_br = base.clone_for_studio(false);
     let br = floor_br.palette.get_or_insert("bedrock");
     for x in -1..=1 {
@@ -1112,7 +1108,7 @@ fn test_ci_nether_sculk_theme_no_false_positive_and_floor_bedrock_caught() {
             floor_br.set_id(x, 63, z, br);
         }
     }
-    let r_fbr = run_craft_audit(&floor_br, &json!({})).unwrap();
+    let r_fbr = run_craft_audit_for_bench(&floor_br, &json!({})).unwrap();
     assert!(
         r_fbr["material_audit"]["anomalous_blocks"]
             .as_array()
@@ -1123,8 +1119,9 @@ fn test_ci_nether_sculk_theme_no_false_positive_and_floor_bedrock_caught() {
         r_fbr["material_audit"]
     );
     assert!(
-        r_base["quality_score"].as_f64().unwrap() > r_fbr["quality_score"].as_f64().unwrap() + 10.0,
-        "Floor-hidden bedrock must sharply penalize quality_score"
+        r_base["structural_score"].as_f64().unwrap()
+            > r_fbr["structural_score"].as_f64().unwrap() + 10.0,
+        "Floor-hidden bedrock must sharply penalize structural_score"
     );
 
     // (C) Restrained Byzantine/Silk Road glazed terracotta accent (<4%) must NOT trigger intrusion!
@@ -1147,8 +1144,8 @@ fn test_ci_nether_sculk_theme_no_false_positive_and_floor_bedrock_caught() {
 #[test]
 fn test_ci_goodhart_sombrero_brim_fence_spam_and_multi_building_eval() {
     let good = build_reference_waterside_pavilion();
-    let rg = run_craft_audit(&good, &json!({})).unwrap();
-    let qg = rg["quality_score"].as_f64().unwrap();
+    let rg = run_craft_audit_for_bench(&good, &json!({})).unwrap();
+    let qg = rg["structural_score"].as_f64().unwrap();
     let eave_g = rg["positive_axes"]["eave_overhang"].as_f64().unwrap();
     let rhy_g = rg["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
 
@@ -1162,8 +1159,8 @@ fn test_ci_goodhart_sombrero_brim_fence_spam_and_multi_building_eval() {
             }
         }
     }
-    let rs = run_craft_audit(&sombrero, &json!({})).unwrap();
-    let qs = rs["quality_score"].as_f64().unwrap();
+    let rs = run_craft_audit_for_bench(&sombrero, &json!({})).unwrap();
+    let qs = rs["structural_score"].as_f64().unwrap();
     let eave_s = rs["positive_axes"]["eave_overhang"].as_f64().unwrap();
     println!(
         "[CI Anti-Goodhart Sombrero] good_q={:.2} eave={:.3} | sombrero_q={:.2} eave={:.3}",
@@ -1196,8 +1193,8 @@ fn test_ci_goodhart_sombrero_brim_fence_spam_and_multi_building_eval() {
             spam.set_id(fx, y, fz, fence);
         }
     }
-    let rf = run_craft_audit(&spam, &json!({})).unwrap();
-    let qf = rf["quality_score"].as_f64().unwrap();
+    let rf = run_craft_audit_for_bench(&spam, &json!({})).unwrap();
+    let qf = rf["structural_score"].as_f64().unwrap();
     let rhy_f = rf["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
     println!(
         "[CI Anti-Goodhart FenceSpam] good_q={:.2} rhy={:.3} | spam_q={:.2} rhy={:.3}",
@@ -1205,7 +1202,7 @@ fn test_ci_goodhart_sombrero_brim_fence_spam_and_multi_building_eval() {
     );
     assert!(
         rhy_g > rhy_f + 0.05 && qg > qf,
-        "Unloaded decorative fence-spike spam MUST strictly reduce rhythm_symmetry and quality_score (good rhy={:.3}/q={:.2} vs spam rhy={:.3}/q={:.2})",
+        "Unloaded decorative fence-spike spam MUST strictly reduce rhythm_symmetry and structural_score (good rhy={:.3}/q={:.2} vs spam rhy={:.3}/q={:.2})",
         rhy_g,
         qg,
         rhy_f,
@@ -1235,7 +1232,7 @@ fn test_ci_goodhart_sombrero_brim_fence_spam_and_multi_building_eval() {
             }
         }
     }
-    let rc_both = run_craft_audit(&compound, &json!({})).unwrap();
+    let rc_both = run_craft_audit_for_bench(&compound, &json!({})).unwrap();
     let bld_cnt = rc_both["geometry_audit"]["evaluated_buildings_count"]
         .as_u64()
         .unwrap_or(0);
@@ -1249,12 +1246,12 @@ fn test_ci_goodhart_sombrero_brim_fence_spam_and_multi_building_eval() {
             }
         }
     }
-    let rc_flat2 = run_craft_audit(&compound_flat2, &json!({})).unwrap();
+    let rc_flat2 = run_craft_audit_for_bench(&compound_flat2, &json!({})).unwrap();
     println!(
         "[CI Multi-Building] evaluated_buildings={} | both_good={:.2} -> 2nd_flattened={:.2}",
         bld_cnt,
-        rc_both["quality_score"].as_f64().unwrap(),
-        rc_flat2["quality_score"].as_f64().unwrap(),
+        rc_both["structural_score"].as_f64().unwrap(),
+        rc_flat2["structural_score"].as_f64().unwrap(),
     );
     assert!(
         bld_cnt >= 2,
@@ -1262,11 +1259,11 @@ fn test_ci_goodhart_sombrero_brim_fence_spam_and_multi_building_eval() {
         bld_cnt
     );
     assert!(
-        rc_both["quality_score"].as_f64().unwrap()
-            > rc_flat2["quality_score"].as_f64().unwrap() + 2.0,
+        rc_both["structural_score"].as_f64().unwrap()
+            > rc_flat2["structural_score"].as_f64().unwrap() + 2.0,
         "Flattening the secondary building in a compound must strictly lower compound score ({:.2} vs {:.2})",
-        rc_both["quality_score"].as_f64().unwrap(),
-        rc_flat2["quality_score"].as_f64().unwrap()
+        rc_both["structural_score"].as_f64().unwrap(),
+        rc_flat2["structural_score"].as_f64().unwrap()
     );
 }
 
@@ -1277,8 +1274,8 @@ fn test_ci_solid_movie_set_shell_and_sealed_box_rejected() {
     //  (B) Hollow interior with every doorway walled shut MUST emit `UNREACHABLE_SEALED_INTERIOR`.
     //  (C) Monument with `intent.require_interior = Some(false)` cleanly exempts the room check.
     let good = build_reference_waterside_pavilion();
-    let rg = run_craft_audit(&good, &json!({})).unwrap();
-    let qg = rg["quality_score"].as_f64().unwrap();
+    let rg = run_craft_audit_for_bench(&good, &json!({})).unwrap();
+    let qg = rg["structural_score"].as_f64().unwrap();
     assert_eq!(rg["spatial_audit"]["entry_connected"], true);
     assert!(rg["positive_axes"]["spatial_interior"].as_f64().unwrap() >= 0.85);
 
@@ -1292,8 +1289,8 @@ fn test_ci_solid_movie_set_shell_and_sealed_box_rejected() {
             }
         }
     }
-    let rs = run_craft_audit(&solid, &json!({})).unwrap();
-    let qs = rs["quality_score"].as_f64().unwrap();
+    let rs = run_craft_audit_for_bench(&solid, &json!({})).unwrap();
+    let qs = rs["structural_score"].as_f64().unwrap();
     let rs_codes: Vec<&str> = rs["defects"]
         .as_array()
         .unwrap()
@@ -1332,8 +1329,8 @@ fn test_ci_solid_movie_set_shell_and_sealed_box_rejected() {
             sealed.set_id(x, y, 4, mud);
         }
     }
-    let rseal = run_craft_audit(&sealed, &json!({})).unwrap();
-    let qseal = rseal["quality_score"].as_f64().unwrap();
+    let rseal = run_craft_audit_for_bench(&sealed, &json!({})).unwrap();
+    let qseal = rseal["structural_score"].as_f64().unwrap();
     let seal_codes: Vec<&str> = rseal["defects"]
         .as_array()
         .unwrap()
@@ -1506,7 +1503,7 @@ fn test_ci_arid_desert_temple_zero_trees_and_crenellated_keep_no_eave_bias() {
         ..Default::default()
     });
 
-    let rd = run_craft_audit(&desert, &json!({})).unwrap();
+    let rd = run_craft_audit_for_bench(&desert, &json!({})).unwrap();
     let d_codes: Vec<&str> = rd["defects"]
         .as_array()
         .unwrap()
@@ -1514,8 +1511,8 @@ fn test_ci_arid_desert_temple_zero_trees_and_crenellated_keep_no_eave_bias() {
         .filter_map(|d| d["code"].as_str())
         .collect();
     println!(
-        "[CI Arid Crenellated Keep] quality={:.2} verdict={} roof_profile={} no_eave={} non_botanical={} defects={:?}",
-        rd["quality_score"].as_f64().unwrap(),
+        "[CI Arid Crenellated Keep] structural_score={:.2} verdict={} roof_profile={} no_eave={} non_botanical={} defects={:?}",
+        rd["structural_score"].as_f64().unwrap(),
         rd["verdict"].as_str().unwrap_or("?"),
         rd["geometry_audit"]["roof_profile"].as_str().unwrap_or("?"),
         rd["geometry_audit"]["no_eave_style"],
@@ -1532,14 +1529,14 @@ fn test_ci_arid_desert_temple_zero_trees_and_crenellated_keep_no_eave_bias() {
     assert_eq!(rd["geometry_audit"]["roof_profile"], "crenellated");
     assert!(!d_codes.contains(&"NO_BOTANICAL_LANDSCAPE"));
     assert!(!d_codes.contains(&"LACKS_BREATHABLE_GREY_SPACE"));
-    assert!(rd["quality_score"].as_f64().unwrap() >= 76.0);
+    assert!(rd["structural_score"].as_f64().unwrap() >= 76.0);
 }
 
 #[test]
 fn test_ci_tectonic_inversion_end_exotic_intrusion_and_minimalist_palette() {
     let good = build_reference_waterside_pavilion();
-    let rg = run_craft_audit(&good, &json!({})).unwrap();
-    let qg = rg["quality_score"].as_f64().unwrap();
+    let rg = run_craft_audit_for_bench(&good, &json!({})).unwrap();
+    let qg = rg["structural_score"].as_f64().unwrap();
     let vh_g = rg["material_audit"]["vertical_hierarchy"].as_f64().unwrap();
 
     // (A) Tectonic upside-down inversion: swap grounded stone_bricks plinth (`y=64`) to light `oak_planks`,
@@ -1562,7 +1559,7 @@ fn test_ci_tectonic_inversion_end_exotic_intrusion_and_minimalist_palette() {
             }
         }
     }
-    let rinv = run_craft_audit(&inverted, &json!({})).unwrap();
+    let rinv = run_craft_audit_for_bench(&inverted, &json!({})).unwrap();
     let vh_inv = rinv["material_audit"]["vertical_hierarchy"]
         .as_f64()
         .unwrap();
@@ -1571,10 +1568,10 @@ fn test_ci_tectonic_inversion_end_exotic_intrusion_and_minimalist_palette() {
         vh_g,
         qg,
         vh_inv,
-        rinv["quality_score"].as_f64().unwrap()
+        rinv["structural_score"].as_f64().unwrap()
     );
     assert!(
-        vh_g > vh_inv + 0.25 && qg > rinv["quality_score"].as_f64().unwrap() + 2.0,
+        vh_g > vh_inv + 0.25 && qg > rinv["structural_score"].as_f64().unwrap() + 2.0,
         "Planks foundation supporting heavy stone walls must strictly penalize vertical_hierarchy ({:.2} vs {:.2})",
         vh_g,
         vh_inv
@@ -1587,7 +1584,7 @@ fn test_ci_tectonic_inversion_end_exotic_intrusion_and_minimalist_palette() {
         &json!({ "from": "packed_mud", "to": "purpur_block", "preserve_state": false }),
     )
     .unwrap();
-    let rpurp = run_craft_audit(&purp, &json!({})).unwrap();
+    let rpurp = run_craft_audit_for_bench(&purp, &json!({})).unwrap();
     let p_codes: Vec<&str> = rpurp["defects"]
         .as_array()
         .unwrap()
@@ -1597,7 +1594,7 @@ fn test_ci_tectonic_inversion_end_exotic_intrusion_and_minimalist_palette() {
     println!(
         "[CI End Exotic Intrusion] good={:.2} | +purpur={:.2} codes={:?}",
         qg,
-        rpurp["quality_score"].as_f64().unwrap(),
+        rpurp["structural_score"].as_f64().unwrap(),
         p_codes
     );
     assert!(
@@ -1610,10 +1607,10 @@ fn test_ci_tectonic_inversion_end_exotic_intrusion_and_minimalist_palette() {
         "End-exotic purpur_block intrusion must block PASS"
     );
     assert!(
-        qg > rpurp["quality_score"].as_f64().unwrap() + 6.0,
-        "End-exotic purpur_block intrusion must strictly drop quality_score ({:.2} vs {:.2})",
+        qg > rpurp["structural_score"].as_f64().unwrap() + 6.0,
+        "End-exotic purpur_block intrusion must strictly drop structural_score ({:.2} vs {:.2})",
         qg,
-        rpurp["quality_score"].as_f64().unwrap()
+        rpurp["structural_score"].as_f64().unwrap()
     );
 }
 
@@ -1622,8 +1619,8 @@ fn test_ci_fake_outer_fence_cage_with_top_rail_blocked() {
     // Adversarial bypass attempt: plant grounded 3-block fence posts along the outer plinth AND
     // connect their tops with a 1-block-wide wooden plank rail (`y=68`) to trick `top_supported`!
     let good = build_reference_waterside_pavilion();
-    let rg = run_craft_audit(&good, &json!({})).unwrap();
-    let qg = rg["quality_score"].as_f64().unwrap();
+    let rg = run_craft_audit_for_bench(&good, &json!({})).unwrap();
+    let qg = rg["structural_score"].as_f64().unwrap();
     let rhy_g = rg["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
 
     let mut cage = good.clone_for_studio(false);
@@ -1640,8 +1637,8 @@ fn test_ci_fake_outer_fence_cage_with_top_rail_blocked() {
             cage.set_id(fx, 68, fz, rail);
         }
     }
-    let rc = run_craft_audit(&cage, &json!({})).unwrap();
-    let qc = rc["quality_score"].as_f64().unwrap();
+    let rc = run_craft_audit_for_bench(&cage, &json!({})).unwrap();
+    let qc = rc["structural_score"].as_f64().unwrap();
     let rhy_c = rc["positive_axes"]["rhythm_symmetry"].as_f64().unwrap();
     println!(
         "[CI Fake Fence Cage] good_q={:.2} rhy={:.3} | cage_q={:.2} rhy={:.3}",
@@ -1691,9 +1688,11 @@ fn test_intent_cluster_and_rotation_relieve_global_asymmetry_without_mutating_de
     )
     .unwrap();
 
-    let default_rep = run_craft_audit(&w, &json!({})).unwrap();
-    let cluster_rep = run_craft_audit(&w, &json!({ "intent": { "cluster": true } })).unwrap();
-    let rot_rep = run_craft_audit(&w, &json!({ "intent": { "rotation": true } })).unwrap();
+    let default_rep = run_craft_audit_for_bench(&w, &json!({})).unwrap();
+    let cluster_rep =
+        run_craft_audit_for_bench(&w, &json!({ "intent": { "cluster": true } })).unwrap();
+    let rot_rep =
+        run_craft_audit_for_bench(&w, &json!({ "intent": { "rotation": true } })).unwrap();
 
     let rhy_def = default_rep["positive_axes"]["rhythm_symmetry"]
         .as_f64()

@@ -67,10 +67,10 @@ pub struct WizardGenerateReport {
     pub non_air_blocks: usize,
     pub unique_states: usize,
     pub parts_count: usize,
-    pub craft_score: i64,
-    pub craft_grade: String,
     pub verdict: String,
     pub blocking_defects: usize,
+    pub advisory_defects: usize,
+    pub defect_budget_summary: String,
 }
 
 fn run_struct_part(
@@ -144,13 +144,21 @@ pub fn generate_wizard_building(
 
     let info = world.info();
     let audit = crate::weak_mode::run_craft_audit(world, &json!({})).unwrap_or_else(|_| json!({}));
-    let craft_score = audit["craft_score"].as_i64().unwrap_or(0);
-    let craft_grade = audit["craft_grade"].as_str().unwrap_or("B").to_string();
     let verdict = audit["verdict"].as_str().unwrap_or("PASS").to_string();
     let blocking_defects = audit["blocking_defects"]
         .as_array()
         .map(|a| a.len())
         .unwrap_or(0);
+    let advisory_defects = audit["advisories"].as_array().map(|a| a.len()).unwrap_or(0);
+    let defect_budget_summary = audit["defect_budget"]["summary"]
+        .as_str()
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| {
+            format!(
+                "结构：{} 项阻断 / {} 项建议",
+                blocking_defects, advisory_defects
+            )
+        });
 
     Ok((
         dirty,
@@ -169,10 +177,10 @@ pub fn generate_wizard_building(
             non_air_blocks: info.non_air_blocks,
             unique_states: info.unique_states,
             parts_count: info.parts_count,
-            craft_score,
-            craft_grade,
             verdict,
             blocking_defects,
+            advisory_defects,
+            defect_budget_summary,
         },
     ))
 }
@@ -655,8 +663,8 @@ mod tests {
             );
             assert_eq!(
                 rep.blocking_defects, 0,
-                "{style} must have 0 blocking defects, got verdict={} score={} defects={}",
-                rep.verdict, rep.craft_score, audit["blocking_defects"]
+                "{style} must have 0 blocking defects, got verdict={} budget={} defects={}",
+                rep.verdict, rep.defect_budget_summary, audit["blocking_defects"]
             );
         }
     }

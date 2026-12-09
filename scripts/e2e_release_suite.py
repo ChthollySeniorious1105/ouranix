@@ -1480,9 +1480,11 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
         r_craft = mcp_weak("tools/call", {"name": "ouranix_inspect_region", "arguments": {"world_id": "wf-v120-ok"}}, 911)
         craft_j = json.loads(r_craft["result"]["content"][0]["text"])
         assert craft_j["verdict"] == "PASS", f"6-stage weak build must PASS audit_craft: {craft_j}"
+        assert "craft_score" not in craft_j and "craft_grade" not in craft_j, f"Default MCP audit_craft must not emit craft_score/craft_grade: {craft_j}"
         r_ok_exp = mcp_weak("tools/call", {"name": "ouranix_export_world", "arguments": {"world_id": "wf-v120-ok", "format": "litematic", "name": "weak_smoke_ok"}}, 912)
         assert "INCOMPLETE_CRAFT" not in r_ok_exp["result"]["content"][0]["text"], f"Weak export should pass after 6 stages: {r_ok_exp}"
-        print(f"  [PRO v1.2.2 WEAK-MODE HTTP AUDIT] PASS! ?profile=weak (14 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({craft_j['craft_score']}/{craft_j['craft_grade']}) verified!")
+        budget_lbl = craft_j.get("defect_budget", {}).get("summary_ascii", "STRUCT: 0 BLOCK / 0 ADV")
+        print(f"  [PRO v1.2.2 WEAK-MODE HTTP AUDIT] PASS! ?profile=weak (14 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({budget_lbl}) verified!")
 
         # ── Pro v1.2.2 Native Pure-TCP Weak-Mode Socket (`127.0.0.1:<tcp_port>`, NDJSON, Zero MCP) Verification ──
         with socket.create_connection(("127.0.0.1", tcp_port), timeout=15) as ts:

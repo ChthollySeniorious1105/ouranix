@@ -313,7 +313,8 @@ export function initTaskWizard({ showToast, openStudioAction, getViewingWorldId,
               throw new Error(data?.error || `HTTP ${res.status}`);
             }
             const r = data.report || {};
-            lastGenSummary = `已生成 ${data.title || data.world_id}：${r.non_air_blocks || 0} 方块 · ${r.parts_count || 0} 个命名部件 · 体检 ${r.verdict || 'PASS'} (${r.craft_score || 0}/${r.craft_grade || 'A'})`;
+            const budgetTxt = r.defect_budget_summary || `结构：${r.blocking_defects ?? 0} 项阻断 / ${r.advisory_defects ?? 0} 项建议`;
+            lastGenSummary = `已生成 ${data.title || data.world_id}：${r.non_air_blocks || 0} 方块 · ${r.parts_count || 0} 个命名部件 · ${r.verdict || 'PASS'} · ${budgetTxt}`;
             showToast(lastGenSummary, 4200);
             closeTaskWizardModal();
             if (typeof onWizardGenerated === 'function') {

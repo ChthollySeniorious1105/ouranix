@@ -3156,12 +3156,18 @@ window.exportShowcaseCardPng = async () => {
     a.href = data.download_url;
     a.download = data.filename;
     a.click();
-    showToast(`作品卡已导出: ${data.filename} (${c.craft_score}/${c.craft_grade})`, 3600);
+    const budgetSummary = c.defect_budget_summary || `结构：${Number(c.blocking_count || 0)} 项阻断 / ${Number(c.advisory_count || 0)} 项建议`;
+    const budgetItems = Array.isArray(c.defect_budget_items) ? c.defect_budget_items : [];
+    const budgetDetailHtml = budgetItems.length
+      ? `<div style="grid-column:1/-1;font-size:11px;color:var(--ink-2);line-height:1.5;padding:6px 10px;background:rgba(15,23,42,0.55);border-radius:6px;border:1px solid rgba(148,163,184,0.16);">${budgetItems.map((it) => `<div>· ${escHtml(String(it))}</div>`).join('')}</div>`
+      : '';
+    showToast(`作品卡已导出: ${data.filename} (${budgetSummary})`, 3600);
     showExportedImagePreview(
       '作品卡已生成 (.png)',
       `<div class="export-stat-card"><span>尺寸 (W×H×D)</span><strong>${escHtml(dims)}</strong></div>` +
       `<div class="export-stat-card"><span>非空气方块</span><strong>${Number(c.non_air_blocks || 0).toLocaleString()}</strong></div>` +
-      `<div class="export-stat-card"><span>工艺评级</span><strong>${escHtml(String(c.craft_score ?? 0))}/${escHtml(c.craft_grade || 'N/A')}</strong></div>`,
+      `<div class="export-stat-card"><span>结构状态</span><strong>${escHtml(budgetSummary.replace(/^结构：/, ''))}</strong></div>` +
+      budgetDetailHtml,
       data.preview_url,
       data.download_url,
       data.filename,
@@ -5965,12 +5971,14 @@ function renderDecisionTray() {
 
   cardsEl.innerHTML = opts.map((opt) => {
     const isPrev = activeDecisionState.previewedVariantId === opt.variant_id;
-    const isRec = dec.recommended_variant_id && dec.recommended_variant_id === opt.variant_id;
     const isThisAdopt = isSubmitting && activeDecisionState.submittingVariantId === opt.variant_id;
     const thumbSrc = safeImgSrc(opt.thumbnail);
     const audit = opt.audit || null;
     const blkCnt = audit ? Number(audit.blocking_count || 0) : 0;
-    const auditLbl = audit ? (blkCnt === 0 ? '门禁 0 缺陷' : `缺陷 ${blkCnt}`) : '待审计';
+    const advCnt = audit ? Number(audit.advisory_count || 0) : 0;
+    const auditLbl = audit
+      ? (blkCnt === 0 ? (advCnt > 0 ? `0 阻断 · ${advCnt} 建议` : '0 阻断') : `${blkCnt} 阻断`)
+      : '待校验';
     const axisLbl = opt.axis_value ? `${opt.axis || 'axis'}: ${opt.axis_value}` : (opt.axis || '方案');
     const vidArg = escHtml(JSON.stringify([opt.variant_id]));
     const disAttr = isSubmitting ? ' disabled' : '';
@@ -5979,7 +5987,6 @@ function renderDecisionTray() {
         <div class="decision-thumb-wrap">
           ${thumbSrc ? `<img src="${thumbSrc}" alt="" />` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--ink-3);">${uiIcon('variants')}</div>`}
           <span class="decision-key-chip">${Number(opt.index || 1)}</span>
-          ${isRec ? '<span class="decision-rec-chip">审计推荐</span>' : ''}
         </div>
         <div class="decision-card-title" title="${escHtml(opt.label || '')}">${escHtml(opt.label || `方案 ${opt.index}`)}</div>
         <div class="decision-card-meta">
@@ -6009,7 +6016,7 @@ function openDecisionTray(dec, autoFocus = false) {
   const opts = Array.isArray(dec.options) ? dec.options : [];
   activeDecisionState = {
     decision: dec,
-    previewedVariantId: dec.recommended_variant_id || (opts[0] ? opts[0].variant_id : null),
+    previewedVariantId: opts[0] ? opts[0].variant_id : null,
     minimized: false,
     submitting: false,
     submittingVariantId: null,
@@ -6492,7 +6499,14 @@ window.runAuditCheck = async (mode, autoSeal = false) => {
     if (mode === 'audit_craft' && data.report) {
       const r = data.report;
       const vCol = r.verdict === 'PASS' ? '#34d399' : (r.verdict === 'FIXABLE' ? '#fbbf24' : '#fca5a5');
-      craftHeader = `<div style="margin-bottom:4px;"><strong style="color:${vCol};">工艺评级 ${escHtml(String(r.craft_score ?? 0))}/${escHtml(r.craft_grade || 'D')} (${escHtml(r.verdict || '')})</strong> · 阻塞 ${(r.blocking_defects || []).length} 项</div>`;
+      const blkN = (r.blocking_defects || []).length;
+      const advN = (r.advisories || []).length;
+      const budgetTxt = (r.defect_budget && r.defect_budget.summary) || `结构：${blkN} 项阻断 / ${advN} 项建议`;
+      const budgetItems = (r.defect_budget && Array.isArray(r.defect_budget.items)) ? r.defect_budget.items.slice(0, 4) : [];
+      const itemLines = budgetItems.length
+        ? `<div style="font-size:10.5px;color:var(--ink-2);margin-top:2px;">${budgetItems.map((it) => `· ${escHtml(it.label || it.code || '')}`).join('<br/>')}</div>`
+        : '';
+      craftHeader = `<div style="margin-bottom:4px;"><strong style="color:${vCol};">${escHtml(budgetTxt)} (${escHtml(r.verdict || '')})</strong>${itemLines}</div>`;
     }
     const verdict = markers.length === 0
       ? `<strong style="color:#34d399;">${uiIcon('check')} ${escHtml(mode)} 体检通过（0 处缺陷）</strong>`
@@ -6530,8 +6544,8 @@ window.runCraftAutoFix = async (defectCode = 'ALL') => {
       : '<div style="font-size:10.5px;color:var(--ink-2);margin-top:2px;">当前世界没有命中可自动修复的结构缺陷。</div>';
     if (sumEl) {
       sumEl.innerHTML =
-        `<strong style="color:#34d399;">${uiIcon('check')} 智能修复完成：${escHtml(String(before.craft_score ?? 0))}/${escHtml(before.craft_grade || 'D')} → ${escHtml(String(after.craft_score ?? 0))}/${escHtml(after.craft_grade || 'D')}</strong>` +
-        `<div style="font-size:11px;color:#e2e8f0;margin-top:2px;">修改 ${Number(data.total_voxels_changed || 0)} 格 · 阻塞缺陷 ${Number(before.blocking_defects || 0)} → ${Number(after.blocking_defects || 0)}（支持 Ctrl+Z 撤销）</div>` +
+        `<strong style="color:#34d399;">${uiIcon('check')} 智能修复完成：${escHtml(before.verdict || '')} → ${escHtml(after.verdict || '')}（阻断 ${Number(before.blocking_defects || 0)} → ${Number(after.blocking_defects || 0)}）</strong>` +
+        `<div style="font-size:11px;color:#e2e8f0;margin-top:2px;">修改 ${Number(data.total_voxels_changed || 0)} 格 · 建议 ${Number(before.advisory_defects || 0)} → ${Number(after.advisory_defects || 0)}（支持 Ctrl+Z 撤销）</div>` +
         actLines;
     }
     if (typeof loadInitialChunks === 'function' && Number(data.total_voxels_changed || 0) > 0) {

@@ -76,12 +76,10 @@
         "non_cube_arch_pct": 0.0,
         "parts_count": 2
       },
-      "internal_reward_appendix": {
-        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade). Disclosed transparently alongside per-axis readouts.",
-        "engine_craft_verdict": "FAIL",
-        "engine_craft_score": 28,
-        "engine_craft_grade": "D",
-        "engine_craft_axes": {},
+      "internal_regression_appendix": {
+        "note": "Offline structural regression baseline only (enabled via OURANIX_BENCHMARK_SCORING=1 / --benchmark-score; disabled by default in MCP/Studio and NOT an aesthetic grade).",
+        "engine_verdict": "FAIL",
+        "structural_score": 28,
         "engine_blocking_codes": [
           "FLAT_MONOLITHIC_WALL",
           "MONOTONE_WALL_NO_WEATHERING"
@@ -150,12 +148,10 @@
         "non_cube_arch_pct": 15.5,
         "parts_count": 5
       },
-      "internal_reward_appendix": {
-        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade). Disclosed transparently alongside per-axis readouts.",
-        "engine_craft_verdict": "PASS",
-        "engine_craft_score": 82,
-        "engine_craft_grade": "A",
-        "engine_craft_axes": {},
+      "internal_regression_appendix": {
+        "note": "Offline structural regression baseline only (enabled via OURANIX_BENCHMARK_SCORING=1 / --benchmark-score; disabled by default in MCP/Studio and NOT an aesthetic grade).",
+        "engine_verdict": "PASS",
+        "structural_score": 82,
         "engine_blocking_codes": []
       }
     },
@@ -220,12 +216,10 @@
         "non_cube_arch_pct": 17.34,
         "parts_count": 22
       },
-      "internal_reward_appendix": {
-        "note": "Non-benchmark internal engine reward signal (for fixer/agent feedback only, NOT an external benchmark grade). Disclosed transparently alongside per-axis readouts.",
-        "engine_craft_verdict": "PASS",
-        "engine_craft_score": 73,
-        "engine_craft_grade": "B",
-        "engine_craft_axes": {},
+      "internal_regression_appendix": {
+        "note": "Offline structural regression baseline only (enabled via OURANIX_BENCHMARK_SCORING=1 / --benchmark-score; disabled by default in MCP/Studio and NOT an aesthetic grade).",
+        "engine_verdict": "PASS",
+        "structural_score": 73,
         "engine_blocking_codes": []
       }
     }

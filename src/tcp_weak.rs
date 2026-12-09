@@ -6,7 +6,7 @@
 //!   - MUST authenticate every connection when `--auth-token` is configured.
 //!   - MUST enforce bounded line reads (`take(4 MiB + 2)`), `300s` read / `30s` write timeouts,
 //!     `Semaphore(64)` connection cap, and per-frame `catch_unwind` returning generic error receipts.
-//!   - `pack_receipt_v2` MUST preserve structured `data` keys (`verdict`, `craft_score`, `defects`, etc.)
+//!   - `pack_receipt_v2` MUST preserve structured `data` keys (`verdict`, `defect_budget`, `blocking_defects`, etc.)
 //!     even when compacting oversized (>6000 char) responses — NEVER drop `env["data"]` wholesale.
 //!   - MUST attach `diff_summary` ONLY when `world.revision` actually advanced during the current request.
 //! - **Boundaries & caveats**: Shares the global `World` lock discipline (`parking_lot`); `part_id` spatial
@@ -1654,10 +1654,8 @@ fn pack_receipt_v2(
                         "verdict",
                         "export_allowed",
                         "audit_scope",
-                        "craft_score",
-                        "quality_score",
-                        "gate_score",
-                        "craft_grade",
+                        "defect_budget",
+                        "structural_score",
                         "positive_axes",
                         "material_audit",
                         "geometry_audit",
@@ -1687,7 +1685,7 @@ fn pack_receipt_v2(
                         "derived_dims_whd",
                         "diff_metrics",
                         "winner",
-                        "delta_quality_score",
+                        "delta_structural_score",
                         "axes_delta",
                         "liveliness_score",
                         "liveliness_grade",
@@ -2044,15 +2042,12 @@ pub async fn handle_tcp_request(
                     .and_then(|v| v.as_array())
                     .cloned()
                     .unwrap_or_default();
+                let budget_txt = rep["defect_budget"]["summary_ascii"]
+                    .as_str()
+                    .unwrap_or("STRUCT: N/A");
                 let summary = format!(
-                    "{} world='{}' rev={} parts={} verdict={} score={}/{}",
-                    op_clean,
-                    wf.id,
-                    rev,
-                    parts_count,
-                    v_raw,
-                    rep["craft_score"],
-                    rep["craft_grade"].as_str().unwrap_or("?")
+                    "{} world='{}' rev={} parts={} verdict={} ({})",
+                    op_clean, wf.id, rev, parts_count, v_raw, budget_txt
                 );
                 return pack_receipt_v2(
                     id,
@@ -2292,14 +2287,16 @@ pub async fn handle_tcp_request(
                             verdict == "pass",
                             verdict,
                             format!(
-                                "Atomic see+audit world='{}' rev={} ({} {}x{}) verdict={} score={}",
+                                "Atomic see+audit world='{}' rev={} ({} {}x{}) verdict={} ({})",
                                 wf.id,
                                 rev,
                                 pv["mode"].as_str().unwrap_or("vanilla"),
                                 width,
                                 height,
                                 v_raw,
-                                audit_rep["craft_score"]
+                                audit_rep["defect_budget"]["summary_ascii"]
+                                    .as_str()
+                                    .unwrap_or("STRUCT: N/A")
                             ),
                             ReceiptExtras {
                                 top_defects: defects,
@@ -2533,8 +2530,10 @@ pub async fn handle_tcp_request(
                     a_pin,
                     b_seam,
                     a_seam,
-                    after["craft_score"],
-                    after["craft_grade"].as_str().unwrap_or("?")
+                    after["verdict"].as_str().unwrap_or("UNKNOWN"),
+                    after["defect_budget"]["summary_ascii"]
+                        .as_str()
+                        .unwrap_or("STRUCT: N/A")
                 ),
                 ReceiptExtras {
                     top_defects,
@@ -2545,7 +2544,7 @@ pub async fn handle_tcp_request(
                         "after": { "floating_clusters": a_float, "roof_pinholes": a_pin, "wall_ceiling_seams": a_seam },
                         "fixed_total": fixed,
                         "craft_verdict": after["verdict"],
-                        "craft_score": after["craft_score"],
+                        "defect_budget": after["defect_budget"],
                     })),
                     ..Default::default()
                 },
@@ -3214,7 +3213,14 @@ pub async fn handle_tcp_request(
             } else if let Some(msg) = parsed.get("message").and_then(|v| v.as_str()) {
                 msg.chars().take(180).collect()
             } else if let Some(v) = parsed.get("verdict").and_then(|v| v.as_str()) {
-                format!("{} verdict={} score={}", op_clean, v, parsed["craft_score"])
+                let budget_txt = parsed["defect_budget"]["summary_ascii"]
+                    .as_str()
+                    .unwrap_or("");
+                if budget_txt.is_empty() {
+                    format!("{} verdict={}", op_clean, v)
+                } else {
+                    format!("{} verdict={} ({})", op_clean, v, budget_txt)
+                }
             } else {
                 format!("{} completed (verdict={})", op_clean, verdict)
             };
@@ -4583,8 +4589,13 @@ mod tests {
             "verdict": "FAIL",
             "export_allowed": false,
             "audit_scope": "arch_edit_bounds",
-            "craft_score": 52,
-            "craft_grade": "C",
+            "defect_budget": {
+                "blocking_count": 2,
+                "advisory_count": 0,
+                "summary": "结构：2 项阻断 / 0 项建议",
+                "summary_ascii": "STRUCT: 2 BLOCK / 0 ADV",
+                "items": []
+            },
             "blocking_defects": [
                 {
                     "code": "UNREACHABLE_SEALED_INTERIOR",

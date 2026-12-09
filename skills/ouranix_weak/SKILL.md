@@ -12,6 +12,8 @@ description: Ouranix v1.6.0 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP C
 ---
 
 ## 1. The 5 Universal Laws of Alive Architecture (Zero Preset Styles!)
+**Research real references first**: whenever web search or browsing is available, actively look up real-world architectural proportions, roof silhouettes, structural details, plans, and material palettes for the requested culture, era, or landmark before laying down blocks.
+
 **NEVER stop at a single rectangular box with a flat triangle roof!** Master builds look *alive* because of 5 measurable geometric & perceptual laws (valid across EVERY culture, era, and genre — you invent the theme, palette anchor, and spatial layout yourself):
 
 1. **Law 1 · Color Science First (`c.palette_harmony` / `ouranix_replace_blocks(solve_palette_only=true)` / `c.blocks`)**:

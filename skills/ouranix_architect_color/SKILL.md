@@ -19,9 +19,10 @@ description: >-
 - **细节避坑**：树叶加 `[persistent=true]`；用模组块前先 `list_mod_blocks` + `capture_camera(preset="render_block_states")` 验真图；无滤镜色阶务必先用 `quality="vanilla"` 验过再看 `quality="cinematic"`。
 
 ## 2. 极简视觉闭环
-1. **起骨架与剪影**：新建 `world_id`，先搭整体体块、曲线或地形剪影，立刻拍 `quality="vanilla"` 验轮廓。
-2. **分层涂装与植被**：按部位涂色与烘培 AO，布置植被、氛围灯光与克制的展示实体点缀，每阶段读图复核色阶与层次（必要时可用 `ouranix_design_choice` 在 Studio 给用户并列选配色/轮廓）。
-3. **收口交付**：调用 `ouranix_resolve_world` 对齐连接态，`ouranix_inspect_region(mode="audit_craft")` 清零阻断缺陷，拍 `vanilla` + `cinematic`（或透明底 / 4K / 延时视频），保存并导出所需格式。
+1. **先查资料与视觉参考**：遇到真实历史/地域建筑、艺术流派、名作地标或特定色彩意象，**只要环境具备联网搜索/浏览工具，动工前应主动多上网查阅相关实景照片、配色实例、构造比例与艺术资料**再定色板与造型，不凭空拍脑袋（离线环境则直接推进）。
+2. **起骨架与剪影**：新建 `world_id`，先搭整体体块、曲线或地形剪影，立刻拍 `quality="vanilla"` 验轮廓。
+3. **分层涂装与植被**：按部位涂色与烘培 AO，布置植被、氛围灯光与克制的展示实体点缀，每阶段读图复核色阶与层次（必要时可用 `ouranix_design_choice` 在 Studio 给用户并列选配色/轮廓）。
+4. **收口交付**：调用 `ouranix_resolve_world` 对齐连接态，`ouranix_inspect_region(mode="audit_craft")` 清零阻断缺陷，拍 `vanilla` + `cinematic`（或透明底 / 4K / 延时视频），保存并导出所需格式。
 
 ## 3. 安全与按需红线
 - **自定义头颅与自绘材质包严格按需**：未经用户明确许可，禁止放置 `player_head` / `player_wall_head` 或调用 `ouranix_import_mod(action="paint_resource_pack")`。

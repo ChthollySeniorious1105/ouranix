@@ -18,10 +18,11 @@ description: >-
 - **细节避坑**：树叶一律 `[persistent=true]`；勿把背景配楼糊成无细节火柴盒或在路面乱撒孤立杂块；斜向载具/精细机械优先正交精建再视需要用 `build_rotated` 旋转。
 
 ## 2. 建筑群极简闭环
-1. **定地形与大格局**：先塑高差/水系/道路骨架，落主次体量灰模，拍 `capture_camera(preset="multiscale", quality="vanilla")` 审整体比例、广场尺度与天际线关系——空散或拥挤就在灰模阶段立刻调。
-2. **主地标 → 配楼 → 街景**：先精建核心地标与关键桥廊，再展开次级建筑与贴靠路缘/广场的成组街景小品（可选用 `ouranix_design_choice` 让用户在 Studio 敲定关键地标方向）。
-3. **1.62m 人视近拍验收**：鸟瞰图会掩盖近处瑕疵！终审除鸟瞰外，务必补拍 **2 张以上地面人视近景**（`y = 地面 + 2..3`，`quality="vanilla"`），检查配楼立面、桥栏连接与街景可读性。
-4. **解算、物理审计与交付**：执行 `ouranix_resolve_world` + `ouranix_inspect_region(mode="audit_craft"|"audit_macro"|"audit_floating")` 确认 0 阻断缺陷，保存 `.ouranix` 并按需导出 `.litematic` / `.schem` / `.zip` 存档。
+1. **先查真实案例与格局资料**：规划古镇、宫殿、城邦、工业区、校园或特定地域建筑群前，**只要环境具备联网搜索/浏览工具，应主动多上网查阅对应历史/地域的真实平面图、街巷尺度、水系/高差关系与建筑群实景参考**，让整体布局与立面细节有据可依（离线环境则按常识推进）。
+2. **定地形与大格局**：先塑高差/水系/道路骨架，落主次体量灰模，拍 `capture_camera(preset="multiscale", quality="vanilla")` 审整体比例、广场尺度与天际线关系——空散或拥挤就在灰模阶段立刻调。
+3. **主地标 → 配楼 → 街景**：先精建核心地标与关键桥廊，再展开次级建筑与贴靠路缘/广场的成组街景小品（可选用 `ouranix_design_choice` 让用户在 Studio 敲定关键地标方向）。
+4. **1.62m 人视近拍验收**：鸟瞰图会掩盖近处瑕疵！终审除鸟瞰外，务必补拍 **2 张以上地面人视近景**（`y = 地面 + 2..3`，`quality="vanilla"`），检查配楼立面、桥栏连接与街景可读性。
+5. **解算、物理审计与交付**：执行 `ouranix_resolve_world` + `ouranix_inspect_region(mode="audit_craft"|"audit_macro"|"audit_floating")` 确认 0 阻断缺陷，保存 `.ouranix` 并按需导出 `.litematic` / `.schem` / `.zip` 存档。
 
 ## 3. 安全与按需红线
 - **默认单 Agent 施工**：未经用户明确要求不擅自拆多子代理。

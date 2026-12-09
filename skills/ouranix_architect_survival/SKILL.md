@@ -18,10 +18,11 @@ description: >-
 - **细节避坑**：树叶一律写 `[persistent=true]` 防凋落；桌台半砖放灯/花盆用 `[type=top]` 防悬空半格；严禁臆造目标 MC 版本不存在的方块 ID；使用模组方块前先 `list_mod_blocks` + `capture_camera(preset="render_block_states", states=[...])` 看清外观。
 
 ## 2. 极简视觉与物理闭环
-1. **起大形**：建独立 `world_id`，先搭地形与主体大轮廓（大项目可先灰模定体量，参考图复刻可用 `analyze_ref(images="paths")`）。
-2. **边建边看**：每完成一个关键体块就调 `ouranix_capture_camera(quality="vanilla", time_of_day="day")` 并自己读图检查比例、进深、材质与真实原版色差——觉得哪里不自然直接大胆改，不要一口气盲写到结束。
-3. **可选人机拍板**：遇到方向分歧（屋顶造型、配色、体量取舍）且用户未要求全自动直出时，可用 `ouranix_design_choice` 在 Studio 并列对比方案让人选。
-4. **物理验收与交付**：交付前跑 `ouranix_resolve_world` 自动对齐楼梯/栏杆/墙体，并用 `ouranix_inspect_region(mode="audit_craft"|"audit_enclosure"|"audit_interior"|"audit_floating")` 确认 **0 阻断缺陷**（无浮空、无屋顶露天空洞、室内 `0.6×1.8` 可走入），再用 `ouranix_save_world` 与按需导出 `.litematic` / `.schem` / `.zip` 存档 / 潜影盒 BOM / 乐高逐层说明书 `.html`。
+1. **先查资料再落笔**：遇到真实历史/地域流派、特定地标或陌生建筑题材（如某朝代古建比例、构造细节、平面格局、地域材料与实景照片），**只要环境具备联网搜索/浏览工具，动工前应主动多上网查阅相关建筑资料与实景参考**，据此确定比例与结构，不凭模糊印象硬编（纯离线环境则按常识推进）。
+2. **起大形**：建独立 `world_id`，先搭地形与主体大轮廓（大项目可先灰模定体量，参考图复刻可用 `analyze_ref(images="paths")`）。
+3. **边建边看**：每完成一个关键体块就调 `ouranix_capture_camera(quality="vanilla", time_of_day="day")` 并自己读图检查比例、进深、材质与真实原版色差——觉得哪里不自然直接大胆改，不要一口气盲写到结束。
+4. **可选人机拍板**：遇到方向分歧（屋顶造型、配色、体量取舍）且用户未要求全自动直出时，可用 `ouranix_design_choice` 在 Studio 并列对比方案让人选。
+5. **物理验收与交付**：交付前跑 `ouranix_resolve_world` 自动对齐楼梯/栏杆/墙体，并用 `ouranix_inspect_region(mode="audit_craft"|"audit_enclosure"|"audit_interior"|"audit_floating")` 确认 **0 阻断缺陷**（无浮空、无屋顶露天空洞、室内 `0.6×1.8` 可走入），再用 `ouranix_save_world` 与按需导出 `.litematic` / `.schem` / `.zip` 存档 / 潜影盒 BOM / 乐高逐层说明书 `.html`。
 
 ## 3. 安全与按需红线（不可越过）
 - **展示实体默认禁用**：生存建造默认不调用 `ouranix_spawn_display_entities`，100% 用生存可放方块与方块实体；仅用户明确要求时启用。

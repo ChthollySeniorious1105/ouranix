@@ -287,3 +287,95 @@ fn test_build_structure_east_asian_roof_wd_aliases_and_ignored_args() {
         w3_warn
     );
 }
+
+#[test]
+fn test_slice_b_hall_box_livable_preset_deterministic_and_zero_blocking_defects() {
+    // 1. Raw `hall_box` (no preset) keeps pure box primitive semantics & omits `defaults_applied`
+    let mut w_raw = test_world();
+    let (_, rep_raw) = op_build_structure_with_report(
+        &mut w_raw,
+        &json!({
+            "kind": "hall_box",
+            "cx": 0, "y": 64, "cz": 0,
+            "w": 11, "h": 6, "d": 9
+        }),
+    )
+    .expect("raw hall_box");
+    assert!(
+        rep_raw
+            .as_ref()
+            .and_then(|r| r.get("defaults_applied"))
+            .is_none(),
+        "Raw hall_box must remain untouched and NOT emit defaults_applied: {:?}",
+        rep_raw
+    );
+    let raw_bounds = w_raw.occupied_bounds().expect("raw bounds");
+    assert_eq!(
+        raw_bounds[4], 69,
+        "Raw hall_box must NOT silently add a roof above y0+h-1"
+    );
+
+    // 2. Naive `hall_box(preset="livable")` builds a grounded, roofed, walkable starter house
+    //    with `defaults_applied`, 0 blocking craft defects, and 100% deterministic output!
+    let build_livable = || {
+        let mut w = test_world();
+        let _ = op_sculpt_terrain(
+            &mut w,
+            &json!({"cx": 0, "cz": 0, "rx": 18, "rz": 18, "profile": "flat", "base_y": 63, "depth": 3}),
+        );
+        w.record_part_from_last_tx("site_ground", "sculpt_terrain", "flat");
+        let (_, rep) = op_build_structure_with_report(
+            &mut w,
+            &json!({
+                "kind": "hall_box",
+                "preset": "livable",
+                "cx": 0, "y": 64, "cz": 0
+            }),
+        )
+        .expect("livable hall_box");
+        w.record_part_from_last_tx("starter_house", "build_structure", "hall_box");
+        let _ = crate::resolve::resolve_world(&mut w, None, true, true, true);
+        let _ = crate::ops_geom::op_inspect_region(
+            &mut w,
+            &json!({ "mode": "audit_floating", "auto_remove_max_size": 4 }),
+        );
+        (
+            w,
+            rep.expect("livable preset returns defaults_applied report"),
+        )
+    };
+
+    let (w1, rep1) = build_livable();
+    let (w2, rep2) = build_livable();
+    assert_eq!(rep1["preset"], json!("livable"));
+    let defaults = rep1["defaults_applied"]
+        .as_array()
+        .expect("defaults_applied array");
+    assert!(
+        defaults.iter().any(|v| v == "roof") && defaults.iter().any(|v| v == "wall"),
+        "defaults_applied must report auto-filled parameters: {}",
+        rep1
+    );
+    assert_eq!(rep1, rep2, "livable preset report must be deterministic");
+    assert_eq!(
+        w1.info().non_air_blocks,
+        w2.info().non_air_blocks,
+        "Two consecutive livable hall_box builds must produce identical block counts"
+    );
+    assert_eq!(
+        w1.occupied_bounds(),
+        w2.occupied_bounds(),
+        "Two consecutive livable hall_box builds must produce identical bounds"
+    );
+
+    let audit = crate::weak_mode::run_craft_audit(&w1, &json!({})).expect("audit_craft");
+    let blocking = audit["blocking_defects"]
+        .as_array()
+        .map(|a| a.len())
+        .unwrap_or(99);
+    assert_eq!(
+        blocking, 0,
+        "Naive hall_box(preset='livable') must pass with 0 blocking defects, got: {}",
+        audit["blocking_defects"]
+    );
+}

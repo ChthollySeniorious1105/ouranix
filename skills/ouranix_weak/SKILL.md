@@ -1,9 +1,11 @@
 ---
 name: ouranix_weak
-description: Ouranix v1.5.0 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes — combines Pure-TCP parametric Python, CIELAB `palette_harmony`, sweeping curved roofs/vaults, breathable porches/jetties/balconies, sinuous `sculpt_stream`, organic `soften_edges`, terrain-occlusion checks, and fail-loud `assert_craft_pass` + `export(check=True)` so fast/weak models create sculpted, grounded, zero-defect builds in ANY style.
+description: Ouranix v1.6.0 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes — combines web reference research, Pure-TCP parametric Python, CIELAB `palette_harmony`, sweeping curved roofs/vaults, breathable porches/jetties/balconies, sinuous `sculpt_stream`, organic `soften_edges`, terrain-occlusion checks, and fail-loud `assert_craft_pass` + `export(check=True)` so fast/weak models create sculpted, grounded, zero-defect builds in ANY style.
 ---
 
-# Ouranix v1.5.0 Alive-Silhouette Protocol (Pure-TCP First · Zero Hardcoded Samples)
+# Ouranix v1.6.0 Alive-Silhouette Protocol (Pure-TCP First · Zero Hardcoded Samples)
+
+> **Hard Priority Rule (User Requirements Always Win)**: Whenever ANY default rule, style suggestion, layout guideline, palette heuristic, or workflow step in this skill conflicts with the **user's explicit request**, **ALWAYS follow the user's request** (except system security boundaries). Never override or ignore explicit user instructions to satisfy a skill default.
 
 ## 0. Transport Choice (Always Prefer Pure-TCP Code-First when you have Python/Shell!)
 1. **Pure-TCP Mode (RECOMMENDED)**: connect directly to `127.0.0.1:7861` via the bundled stdlib-only `ouranix_tcp.py` (`OuranixTCP`) or `ouranix tcp`. Every write streams live to Ouranix Studio (`http://127.0.0.1:7860/`) with zero MCP overhead.
@@ -12,6 +14,8 @@ description: Ouranix v1.5.0 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP C
 ---
 
 ## 1. The 5 Universal Laws of Alive Architecture (Zero Preset Styles!)
+**Research real references first**: whenever web search or browsing is available, actively search online for real-world architectural proportions, roof silhouettes, structural details, plans, and material palettes for the requested culture, era, or landmark before laying down blocks. Over HTTP MCP, use `ouranix_discover_tools(tool, kind)` to inspect exact sub-schemas (<=2KB) and pass `part_id` on every architectural write.
+
 **NEVER stop at a single rectangular box with a flat triangle roof!** Master builds look *alive* because of 5 measurable geometric & perceptual laws (valid across EVERY culture, era, and genre — you invent the theme, palette anchor, and spatial layout yourself):
 
 1. **Law 1 · Color Science First (`c.palette_harmony` / `ouranix_replace_blocks(solve_palette_only=true)` / `c.blocks`)**:
@@ -49,7 +53,7 @@ with OuranixTCP("127.0.0.1", 7861, world="<WORLD_ID>") as c:
     c.measure_parts()
     c.auto_repair(dry_run=False, max_float_size=8)
     rep = c.assert_craft_pass()  # FAIL-LOUD: raises OuranixTCPError if verdict != "PASS"!
-    print("PASS:", rep["craft_score"], rep["craft_grade"], "liveliness=", rep["metrics"]["liveliness_score"])
+    print("PASS:", rep["verdict"], rep.get("defect_budget", {}).get("summary_ascii", ""))
     print("\n".join(rep["silhouette_ascii"]["front_skyline"]))
 
     pv_v = c.see(mode="vanilla", preset="front_right", width=960, height=540, force=True)
@@ -66,4 +70,5 @@ with OuranixTCP("127.0.0.1", 7861, world="<WORLD_ID>") as c:
 ## 3. Non-Negotiable `receipt.v2`, Default Collaborative Choice & Honest Reporting Discipline
 - **Default-ON human design choice (unless user asks for fully autonomous one-shot)**: At key silhouette/palette trade-offs (e.g., roofline profile or facade palette), call `c.design_choice("draft", spec=..., axes=["roof_profile"])` -> `c.design_choice("ask", prompt=...)` -> `c.design_choice("await", decision_id=...)` (or if `fallback=True`, ask the user in chat and commit via `c.design_choice("answer", ...)`). Number of rounds is decided by the user in conversation.
 - **Never fake success**: ALWAYS use `c.assert_craft_pass()` and `c.export(..., check=True)`. If `assert_craft_pass()` raises `OuranixTCPError`, fix the reported defects (`TERRAIN_OCCLUDING_BUILD`, `FLOATING_BLOCKS`, `ENCLOSURE_LEAKS`, `FLAT_MONOLITHIC_WALL`, `FLAT_MONOLITHIC_SKYLINE`, `RIGID_RECTANGULAR_FOOTPRINT`, `LACKS_BREATHABLE_GREY_SPACE`, `STIFF_FULLCUBE_GEOMETRY`, `PALETTE_CHROMA_CLASH`, `MONOTONE_WALL_NO_WEATHERING`, `INSUFFICIENT_LIGHTING`, `NO_BOTANICAL_LANDSCAPE`) and re-run until `PASS`.
+- **Reference-photo builds over Pure-TCP**: call `c.analyze_ref("<path>", ref_view="all", images="paths")` (writes crops/edges PNGs to disk + `projects/<world_id>/refspec.json` and returns clean paths + JSON with zero base64 truncation). Calibrate `bays`/`datum`/`pitch` via `c.set_refspec(...)` if needed, run `capture_camera(compare_image=..., images="paths")` before final `assert_craft_pass()`, and only use `c.visual_hull(...)` when you have calibrated orthographic `front`/`side`/`back`/`top` views (unknown or 3/4 poses auto-degrade to `structure_only`).
 - **Report only real tool-returned paths**: print and report the exact `preview["path"]` and `export` paths returned by the engine — never invent file paths.

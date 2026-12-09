@@ -816,7 +816,34 @@ pub fn evaluate_material_coherence(
         + tonal_range_score * 0.12
         + continuity_norm * 0.10;
 
-    let total_material_loss = chroma_outlier_loss + register_intrusion_loss + anomalous_block_loss;
+    let mut chunk_var_sum = 0usize;
+    let mut chunk_var_cnt = 0usize;
+    let mut max_materials_per_16x16 = 0usize;
+    for (vox_cnt, mats) in chunk_16_mats.values() {
+        if *vox_cnt >= 24 {
+            chunk_var_sum += mats.len();
+            chunk_var_cnt += 1;
+            max_materials_per_16x16 = max_materials_per_16x16.max(mats.len());
+        }
+    }
+    let mean_materials_per_16x16 = if chunk_var_cnt > 0 {
+        chunk_var_sum as f64 / chunk_var_cnt as f64
+    } else {
+        arch_counts.len() as f64
+    };
+    // Severe confetti noise = >=21 distinct block IDs in a single 16x16 chunk COMBINED with broken
+    // spatial continuity (<60% matching neighbors — the exact "flat wall + random color spam" fingerprint).
+    // Cohesive detailed builds using matching stairs/slabs/walls/furniture of 3-4 families stay >=60% continuous!
+    let severe_local_noise =
+        arch_total >= 120 && max_materials_per_16x16 >= 21 && material_continuity_pct < 60.0;
+    let local_noise_loss = if severe_local_noise {
+        ((max_materials_per_16x16 - 20) as f64 * 2.0 + 8.0).min(18.0)
+    } else {
+        0.0
+    };
+
+    let total_material_loss =
+        chroma_outlier_loss + register_intrusion_loss + anomalous_block_loss + local_noise_loss;
     let axis_score = (positive_mat - total_material_loss / 45.0).clamp(0.0, 1.0);
 
     // Structured actionable defects (emitted for genuine material category / anomalous errors)
@@ -867,22 +894,6 @@ pub fn evaluate_material_coherence(
         }));
     }
 
-    let mut chunk_var_sum = 0usize;
-    let mut chunk_var_cnt = 0usize;
-    let mut max_materials_per_16x16 = 0usize;
-    for (vox_cnt, mats) in chunk_16_mats.values() {
-        if *vox_cnt >= 24 {
-            chunk_var_sum += mats.len();
-            chunk_var_cnt += 1;
-            max_materials_per_16x16 = max_materials_per_16x16.max(mats.len());
-        }
-    }
-    let mean_materials_per_16x16 = if chunk_var_cnt > 0 {
-        chunk_var_sum as f64 / chunk_var_cnt as f64
-    } else {
-        arch_counts.len() as f64
-    };
-
     // Non-blocking Aesthetic Advisories (guide weak & flagship models on value separation, accent budget, and local material discipline)
     if arch_total >= 120 && mid_value_pct >= 86.0 && lightness_range < 18.0 {
         defects.push(json!({
@@ -917,14 +928,21 @@ pub fn evaluate_material_coherence(
     if arch_total >= 120 && max_materials_per_16x16 > 18 {
         defects.push(json!({
             "code": "LOCAL_MATERIAL_NOISE",
-            "severity": "advisory",
-            "blocking": false,
+            "severity": if severe_local_noise { "fixable" } else { "advisory" },
+            "blocking": severe_local_noise,
             "max_materials_per_16x16": max_materials_per_16x16,
             "mean_materials_per_16x16": (mean_materials_per_16x16 * 10.0).round() / 10.0,
-            "message": format!(
-                "A 16x16 architectural patch mixes {} distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
-                max_materials_per_16x16
-            )
+            "message": if severe_local_noise {
+                format!(
+                    "Severe local material confetti: a 16x16 architectural patch mixes {} distinct block types with low spatial continuity ({:.1}% < 60%). Consolidate each architectural zone into a disciplined 4-9 material palette using coherent bands instead of random noise.",
+                    max_materials_per_16x16, material_continuity_pct
+                )
+            } else {
+                format!(
+                    "A 16x16 architectural patch mixes {} distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+                    max_materials_per_16x16
+                )
+            }
         }));
     }
 

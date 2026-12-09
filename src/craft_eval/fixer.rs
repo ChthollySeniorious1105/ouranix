@@ -72,9 +72,8 @@ pub struct FixActionApplied {
 #[derive(Debug, Clone, Serialize)]
 pub struct AuditSnapshotSummary {
     pub verdict: String,
-    pub craft_score: i64,
-    pub craft_grade: String,
     pub blocking_defects: usize,
+    pub advisory_defects: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -96,12 +95,11 @@ pub struct FixDefectReport {
 fn extract_summary(audit: &Value) -> AuditSnapshotSummary {
     AuditSnapshotSummary {
         verdict: audit["verdict"].as_str().unwrap_or("UNKNOWN").to_string(),
-        craft_score: audit["craft_score"].as_i64().unwrap_or(0),
-        craft_grade: audit["craft_grade"].as_str().unwrap_or("D").to_string(),
         blocking_defects: audit["blocking_defects"]
             .as_array()
             .map(|a| a.len())
             .unwrap_or(0),
+        advisory_defects: audit["advisories"].as_array().map(|a| a.len()).unwrap_or(0),
     }
 }
 
@@ -1040,8 +1038,9 @@ pub fn run_craft_fix(
     }
 
     // 5. UNREACHABLE_SEALED_INTERIOR: closed-loop exterior-wall 2x3 door carver + open-sky landing
-    //    Tries south -> east -> north -> west, re-audits after each trial, undoes ineffective trials,
-    //    and reports `ok: false, reason: "manual_door_required"` if all 4 cardinal faces fail!
+    //    Supports BOTH single-building and 512x512 multi-building complexes via `sealed_room_bounds`.
+    //    Tries south -> east -> north -> west per sealed building, verifies locally + globally, undoes
+    //    ineffective trials, and reports `ok: false, reason: "manual_door_required"` if unresolved!
     let mut sealed_fix_failed_reason: Option<String> = None;
     let mut sealed_candidates_out: Vec<[i32; 3]> = Vec::new();
     if wants("UNREACHABLE_SEALED_INTERIOR") && present_codes.contains("UNREACHABLE_SEALED_INTERIOR")
@@ -1049,51 +1048,106 @@ pub fn run_craft_fix(
         let fallback_gy = before_audit["metrics"]["ground_y"]
             .as_i64()
             .unwrap_or(eff_bounds[1] as i64) as i32;
-        let candidates = find_sealed_interior_door_candidates(world, eff_bounds, fallback_gy);
-        sealed_candidates_out = candidates
-            .iter()
-            .map(DoorCandidate::wall_sample_pos)
-            .collect();
+
+        // Gather per-sealed-building bounding boxes from `spatial_audit.sealed_room_bounds`
+        // (falls back to `eff_bounds` for single-building worlds).
+        let mut target_boxes: Vec<[i32; 6]> = before_audit["spatial_audit"]["sealed_room_bounds"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| {
+                        let a = v.as_array()?;
+                        if a.len() == 6 {
+                            Some([
+                                a[0].as_i64()? as i32,
+                                a[1].as_i64()? as i32,
+                                a[2].as_i64()? as i32,
+                                a[3].as_i64()? as i32,
+                                a[4].as_i64()? as i32,
+                                a[5].as_i64()? as i32,
+                            ])
+                        } else {
+                            None
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if target_boxes.is_empty() {
+            target_boxes.push(eff_bounds);
+        }
+        target_boxes.truncate(8);
 
         if req.dry_run {
-            if let Some(first) = candidates.first() {
-                let sp = first.wall_sample_pos();
-                actions.push(FixActionApplied {
-                    defect_code: "UNREACHABLE_SEALED_INTERIOR".to_string(),
-                    voxels_changed: 12,
-                    summary: format!(
-                        "[预览] 将在{} ({}, {}, {}) 开设 2×3 可步行入口门洞与门前落地踏步以连通封闭室内",
-                        first.face_zh, sp[0], sp[1], sp[2]
-                    ),
-                    sample_pos: Some(sp),
-                });
-            }
-        } else {
-            let mut resolved = false;
-            for cand in &candidates {
-                let (changed, tx_dirty) = carve_verified_door_candidate(world, cand);
-                let check_audit = run_craft_audit(world, &bounds_arg)?;
-                if !has_blocking_code(&check_audit, "UNREACHABLE_SEALED_INTERIOR") {
-                    dirty.extend(tx_dirty);
-                    let sp = cand.wall_sample_pos();
+            for tb in &target_boxes {
+                let candidates = find_sealed_interior_door_candidates(world, *tb, fallback_gy);
+                for c in &candidates {
+                    sealed_candidates_out.push(c.wall_sample_pos());
+                }
+                if let Some(first) = candidates.first() {
+                    let sp = first.wall_sample_pos();
                     actions.push(FixActionApplied {
                         defect_code: "UNREACHABLE_SEALED_INTERIOR".to_string(),
-                        voxels_changed: changed,
+                        voxels_changed: 12,
                         summary: format!(
-                            "已在{} ({}, {}, {}) 开设 2×3 可步行入口门洞与外置踏步，复检已消除 UNREACHABLE_SEALED_INTERIOR",
-                            cand.face_zh, sp[0], sp[1], sp[2]
+                            "[预览] 将在{} ({}, {}, {}) 开设 2×3 可步行入口门洞与门前落地踏步以连通封闭室内",
+                            first.face_zh, sp[0], sp[1], sp[2]
                         ),
                         sample_pos: Some(sp),
                     });
-                    resolved = true;
-                    break;
-                } else {
-                    // Roll back ineffective trial so we never blindly scar a facade
-                    let _ = world.undo();
                 }
             }
-            if !resolved {
+        } else {
+            let mut all_resolved = true;
+            for tb in &target_boxes {
+                let candidates = find_sealed_interior_door_candidates(world, *tb, fallback_gy);
+                for c in &candidates {
+                    sealed_candidates_out.push(c.wall_sample_pos());
+                }
+                let mut box_resolved = false;
+                for cand in &candidates {
+                    let (changed, tx_dirty) = carve_verified_door_candidate(world, cand);
+                    // Fast local verification per sealed building (O(building) instead of O(512x512)!),
+                    // followed by global verification when `target_boxes.len() == 1`.
+                    let local_ok =
+                        crate::craft_eval::evaluate_spatial_interior(world, *tb, fallback_gy, None)
+                            .entry_connected;
+                    let pass_this = if target_boxes.len() == 1 {
+                        let check_audit = run_craft_audit(world, &bounds_arg)?;
+                        !has_blocking_code(&check_audit, "UNREACHABLE_SEALED_INTERIOR")
+                    } else {
+                        local_ok
+                    };
+                    if pass_this {
+                        dirty.extend(tx_dirty);
+                        let sp = cand.wall_sample_pos();
+                        actions.push(FixActionApplied {
+                            defect_code: "UNREACHABLE_SEALED_INTERIOR".to_string(),
+                            voxels_changed: changed,
+                            summary: format!(
+                                "已在{} ({}, {}, {}) 开设 2×3 可步行入口门洞与外置踏步，复检已消除 UNREACHABLE_SEALED_INTERIOR",
+                                cand.face_zh, sp[0], sp[1], sp[2]
+                            ),
+                            sample_pos: Some(sp),
+                        });
+                        box_resolved = true;
+                        break;
+                    } else {
+                        // Roll back ineffective trial so we never blindly scar a facade
+                        let _ = world.undo();
+                    }
+                }
+                if !box_resolved {
+                    all_resolved = false;
+                }
+            }
+            if !all_resolved {
                 sealed_fix_failed_reason = Some("manual_door_required".to_string());
+            } else if target_boxes.len() > 1 {
+                let verify_all = run_craft_audit(world, &bounds_arg)?;
+                if has_blocking_code(&verify_all, "UNREACHABLE_SEALED_INTERIOR") {
+                    sealed_fix_failed_reason = Some("manual_door_required".to_string());
+                }
             }
         }
     }
@@ -1178,8 +1232,8 @@ mod tests {
         );
         assert!(
             rep.after.blocking_defects < rep.before.blocking_defects
-                || rep.after.craft_score > rep.before.craft_score,
-            "Fixer should strictly reduce blocking defects or improve craft_score: before={:?}, after={:?}",
+                || rep.total_voxels_changed > 0,
+            "Fixer should strictly reduce blocking defects or repair structural issues: before={:?}, after={:?}",
             rep.before,
             rep.after
         );
@@ -1328,6 +1382,7 @@ mod tests {
             }),
         )
         .unwrap();
+        w.record_part_from_last_tx("main_hall", "build_structure", "hall_box");
         crate::ops::op_build_structure(
             &mut w,
             &json!({
@@ -1339,6 +1394,7 @@ mod tests {
             }),
         )
         .unwrap();
+        w.record_part_from_last_tx("main_roof", "build_structure", "roof_gable");
         let pre = run_craft_audit(&w, &json!({})).unwrap();
         assert_eq!(
             pre["verdict"].as_str(),
@@ -1454,5 +1510,173 @@ mod tests {
             "Fixer must never target roof attic cavity coordinates: {:?}",
             rep.candidate_positions
         );
+    }
+
+    #[test]
+    fn test_512x512_scale_reachability_and_enclosure_auto_fix_zero_defects() {
+        // Real 512x512 scale world (x, z in -256..=255, >262k XZ footprint!) containing:
+        // - Building A at (-180, 64, -180): walkable open-door hall + watertight roof (must NOT false-fail!)
+        // - Building B at (180, 64, 180): sealed hall (no door) + 2x2 punched open roof hole (must be caught & auto-fixed to 0!)
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut w = World::new_with_auto_mc_jar(&assets, false);
+        let grass = w.palette.get_or_insert("grass_block");
+        // Build continuous ground strips spanning ±255 so total world span is 512x512 with zero floating grass!
+        for t in -255..=255 {
+            w.set_id(t, 63, -180, grass);
+            w.set_id(t, 63, 180, grass);
+            w.set_id(-180, 63, t, grass);
+            w.set_id(180, 63, t, grass);
+        }
+        w.set_id(-255, 63, -255, grass);
+        w.set_id(255, 63, 255, grass);
+        for t in -255..=-180 {
+            w.set_id(-255, 63, t, grass);
+        }
+        for t in 180..=255 {
+            w.set_id(255, 63, t, grass);
+        }
+        for &(bx, bz) in &[(-180, -180), (180, 180)] {
+            for dx in -16..=16 {
+                for dz in -16..=16 {
+                    w.set_id(bx + dx, 63, bz + dz, grass);
+                }
+            }
+        }
+
+        // Building A: walkable open-door hall + gable roof at (-180, 64, -180)
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "hall_box",
+                "cx": -180, "y": 64, "cz": -180,
+                "w": 13, "h": 9, "d": 11,
+                "wall": "stone_bricks", "trim": "deepslate_bricks",
+                "door_side": "south", "arch_door": "semicircle", "detail_level": "high"
+            }),
+        )
+        .unwrap();
+        w.record_part_from_last_tx("west_hall", "build_structure", "hall_box");
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "roof_gable",
+                "cx": -180, "y": 73, "cz": -180,
+                "w": 13, "d": 11, "roof": "deepslate_tiles", "wall": "stone_bricks"
+            }),
+        )
+        .unwrap();
+        w.record_part_from_last_tx("west_roof", "build_structure", "roof_gable");
+
+        // Building B: genuinely sealed hall (`door_side="none", arch_door="none"`) + roof with 2x2 sky-open hole at (180, 64, 180)
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "hall_box",
+                "cx": 180, "y": 64, "cz": 180,
+                "w": 13, "h": 9, "d": 11,
+                "wall": "stone_bricks", "trim": "deepslate_bricks",
+                "door_side": "none", "arch_door": "none", "detail_level": "high"
+            }),
+        )
+        .unwrap();
+        // Brick up all ground-level perimeter openings on Building B so its interior is 100% sealed
+        let sb_seal = w.palette.get_or_insert("stone_bricks");
+        for z in 175..=185 {
+            for x in 174..=186 {
+                if x == 174 || x == 186 || z == 175 || z == 185 {
+                    for y in 65..=68 {
+                        w.set_id(x, y, z, sb_seal);
+                    }
+                }
+            }
+        }
+        w.record_part_from_last_tx("east_sealed_hall", "build_structure", "hall_box");
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "roof_gable",
+                "cx": 180, "y": 73, "cz": 180,
+                "w": 13, "d": 11, "roof": "deepslate_tiles", "wall": "stone_bricks"
+            }),
+        )
+        .unwrap();
+        w.record_part_from_last_tx("east_leaky_roof", "build_structure", "roof_gable");
+        // Punch a genuine 2x2 vertical open roof hole right through Building B's roof ridge!
+        w.begin_tx("punch_512_roof_hole", false);
+        for hx in 179..=180 {
+            for hz in 179..=180 {
+                for hy in 70..=84 {
+                    w.set_id(hx, hy, hz, 0);
+                }
+            }
+        }
+        w.commit_tx();
+
+        // 1. Pre-fix audit on full 512x512 bounds MUST catch BOTH the sealed Building B (and NOT false-flag A!)
+        //    AND the 2x2 open roof hole without bailing out at w*d > 120,000!
+        let full_512_bounds = json!({ "bounds": [-255, 60, -255, 255, 90, 255] });
+        let pre = run_craft_audit(&w, &full_512_bounds).unwrap();
+        assert!(
+            has_blocking_code(&pre, "UNREACHABLE_SEALED_INTERIOR"),
+            "512x512 audit must detect sealed Building B: spatial={} geom={} defects={}",
+            pre["spatial_audit"],
+            pre["geometry_audit"],
+            pre["blocking_defects"]
+        );
+        assert_eq!(
+            pre["spatial_audit"]["sealed_rooms_count"].as_u64(),
+            Some(1),
+            "512x512 audit must detect ONLY Building B as sealed (NOT walkable Building A): {}",
+            pre["spatial_audit"]
+        );
+        assert!(
+            pre["spatial_audit"]["reachable_cells"]
+                .as_u64()
+                .unwrap_or(0)
+                > 0,
+            "Walkable Building A must have reachable_cells > 0 at 512x512 scale: {}",
+            pre["spatial_audit"]
+        );
+        assert!(
+            has_blocking_code(&pre, "ENCLOSURE_LEAKS"),
+            "512x512 audit must detect Building B's roof open hole without 120k bailout: {}",
+            pre["blocking_defects"]
+        );
+        assert!(
+            pre["metrics"]["roof_open_holes"].as_u64().unwrap_or(0) >= 4,
+            "Expected >=4 roof_open_holes on 512x512 world: {}",
+            pre["metrics"]
+        );
+
+        // 2. Closed-loop `run_craft_fix` at full 512x512 scale MUST drive BOTH `ENCLOSURE_LEAKS`
+        //    and `UNREACHABLE_SEALED_INTERIOR` down to ZERO!
+        let (dirty, fix_rep) = run_craft_fix(
+            &mut w,
+            &CraftFixReq {
+                bounds: Some([-255, 60, -255, 255, 90, 255]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(fix_rep.ok, "512x512 auto-fix must succeed: {:?}", fix_rep);
+        assert!(!dirty.is_empty());
+
+        let post = run_craft_audit(&w, &full_512_bounds).unwrap();
+        assert!(
+            !has_blocking_code(&post, "ENCLOSURE_LEAKS"),
+            "512x512 post-fix must have 0 ENCLOSURE_LEAKS: {}",
+            post["blocking_defects"]
+        );
+        assert!(
+            !has_blocking_code(&post, "UNREACHABLE_SEALED_INTERIOR"),
+            "512x512 post-fix must have 0 UNREACHABLE_SEALED_INTERIOR: {}",
+            post["blocking_defects"]
+        );
+        assert_eq!(post["spatial_audit"]["entry_connected"], json!(true));
+        assert_eq!(post["spatial_audit"]["sealed_rooms_count"], json!(0));
+        assert_eq!(post["metrics"]["roof_open_holes"], json!(0));
+        assert_eq!(post["metrics"]["roof_pinholes"], json!(0));
+        assert_eq!(post["metrics"]["eave_overhang_gaps"], json!(0));
+        assert_eq!(post["metrics"]["wall_ceiling_seams"], json!(0));
     }
 }

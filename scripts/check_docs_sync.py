@@ -71,6 +71,36 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
         if relic in raw:
             errors.append(f"Banned ops_gothic relic leaked into manifest.json: {relic}")
 
+    for t in tools:
+        tname = t.get("name", "")
+        ann = t.get("annotations")
+        if not isinstance(ann, dict):
+            errors.append(f"manifest.json tool '{tname}' missing MCP annotations object")
+        else:
+            for hint in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
+                if not isinstance(ann.get(hint), bool):
+                    errors.append(f"manifest.json tool '{tname}' annotations missing boolean '{hint}'")
+        inp = t.get("inputSchema")
+        if not isinstance(inp, dict) or inp.get("type") != "object":
+            errors.append(f"manifest.json tool '{tname}' inputSchema must be top-level type='object'")
+        else:
+            for bad_kw in ("oneOf", "$ref", "allOf", "anyOf"):
+                if bad_kw in inp:
+                    errors.append(f"manifest.json tool '{tname}' inputSchema must NOT use top-level '{bad_kw}'")
+        if tname == "ouranix_build_structure":
+            if inp.get("additionalProperties") is not False:
+                errors.append("manifest.json 'ouranix_build_structure' must set additionalProperties=false")
+            if inp.get("required") != ["kind"]:
+                errors.append("manifest.json 'ouranix_build_structure' must set required=['kind']")
+        if tname != "ouranix_capture_camera":
+            out_s = t.get("outputSchema")
+            if not isinstance(out_s, dict) or out_s.get("type") != "object":
+                errors.append(f"manifest.json JSON tool '{tname}' missing top-level object outputSchema")
+            else:
+                for bad_kw in ("oneOf", "$ref", "allOf", "anyOf"):
+                    if bad_kw in out_s:
+                        errors.append(f"manifest.json tool '{tname}' outputSchema must NOT use top-level '{bad_kw}'")
+
     # Verify every declared tool name appears in Rust MCP dispatch files
     mcp_rs_blob = "\n".join(
         p.read_text(encoding="utf-8", errors="ignore")
@@ -89,13 +119,20 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
             f"does not match manifest.json length ({len(names)})"
         )
     main_rs = (ROOT / "src" / "main.rs").read_text(encoding="utf-8", errors="ignore")
-    if re.search(r"\b49-Tool\b|\b49\s+MCP\b", main_rs):
-        errors.append("src/main.rs still contains stale hardcoded '49-Tool' / '49 MCP' text")
+    if re.search(r"\b(?:49|50)-Tool\b|\b(?:49|50)\s+MCP\b", main_rs):
+        errors.append("src/main.rs still contains stale hardcoded '49/50-Tool' / '49/50 MCP' text")
     readme_txt = (ROOT / "README.md").read_text(encoding="utf-8", errors="ignore")
-    if re.search(r"\b49-tool\b|\b49\s*工具|\b49\s*个.*工具", readme_txt, flags=re.I):
-        errors.append(f"README.md contains stale '49' tool count (manifest.json has {len(names)} tools)")
     if f"{len(names)}-tool" not in readme_txt and f"{len(names)} 工具" not in readme_txt and f"全部 {len(names)}" not in readme_txt:
         errors.append(f"README.md does not mention canonical {len(names)} tool count")
+    # Strict cross-doc tool-count drift guard (catches 49/50/13 regressions across all docs)
+    stale_full_re = re.compile(r"(?:\b(?:49|50)-tool\b|\b(?:49|50)\s*工具|\b(?:49|50)\s*个[^。\n]{0,8}工具|\b(?:49|50)\s+MCP\s+tools)", flags=re.I)
+    for doc_rel in ("README.md", "docs/DESIGN.md", "docs/MANUAL.md", "web/manual.html", "llms.txt"):
+        d_txt = (ROOT / doc_rel).read_text(encoding="utf-8", errors="ignore")
+        m_stale = stale_full_re.search(d_txt)
+        if m_stale:
+            errors.append(
+                f"{doc_rel} contains stale tool count '{m_stale.group(0)}' (manifest.json has {len(names)} tools)"
+            )
 
     # Verify progressive tool count in src/mcp/protocol.rs stays synced with both E2E suites
     proto_rs = (ROOT / "src" / "mcp" / "protocol.rs").read_text(encoding="utf-8", errors="ignore")
@@ -247,12 +284,13 @@ def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
             if not target.is_file():
                 errors.append(f"docs/ARCHITECTURE.md references stale/missing file `{ref}`")
 
-    # Enforce exact 14-tool weak-mode count across docs & CLI help (prevent Weak (13) / 13 工具 drift)
+    # Enforce exact 14-tool weak-mode & 15-tool progressive count across docs & CLI help (prevent 13 drift)
     for rel, bad_pats in [
         ("docs/ARCHITECTURE.md", (r"Weak\s*\(\s*13\s*\)",)),
         ("docs/CONTRIBUTING.md", (r"\b13-tool\b",)),
-        ("docs/MANUAL.md", (r"13\s*工具", r"13-tool")),
-        ("web/manual.html", (r"13\s*工具", r"13-TOOL", r"13\s*个核心工具")),
+        ("docs/DESIGN.md", (r"13\s*个核心", r"13\s*工具", r"13-tool")),
+        ("docs/MANUAL.md", (r"13\s*工具", r"13-tool", r"13\s*个核心")),
+        ("web/manual.html", (r"13\s*工具", r"13-TOOL", r"13\s*个核心")),
         ("src/main.rs", (r"\b13-tool\b",)),
     ]:
         t = (ROOT / rel).read_text(encoding="utf-8", errors="ignore")

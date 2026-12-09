@@ -45,6 +45,7 @@ pub mod plan_terrain;
 pub mod projects;
 pub mod raycast;
 pub mod recipe;
+pub mod refspec;
 pub mod resolve;
 pub mod resource_pack;
 pub mod runtime;

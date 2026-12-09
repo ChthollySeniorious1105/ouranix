@@ -6,12 +6,13 @@ static CACHED_MANIFEST: OnceLock<Value> = OnceLock::new();
 /// Canonical tool count declared in `src/mcp/manifest.json` (verified by unit tests & CI sync guard).
 pub const CANONICAL_TOOL_COUNT: usize = 51;
 
-/// Compact JSON Schema manifest (cached once from `manifest.json`).
+/// Compact JSON Schema manifest (cached once from `manifest.json` and enriched from `registry.rs`).
 pub fn tools_manifest() -> Value {
     CACHED_MANIFEST
         .get_or_init(|| {
-            serde_json::from_str(include_str!("manifest.json"))
-                .expect("embedded src/mcp/manifest.json must be valid JSON")
+            let base: Value = serde_json::from_str(include_str!("manifest.json"))
+                .expect("embedded src/mcp/manifest.json must be valid JSON");
+            super::registry::synthesize_manifest(&base)
         })
         .clone()
 }

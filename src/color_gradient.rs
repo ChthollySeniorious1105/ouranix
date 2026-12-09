@@ -192,6 +192,8 @@ pub fn is_architectural_gradient_block(short: &str, exclude_gravity: bool) -> bo
         || short == "water"
         || short == "lava"
         || crate::palette::is_vanilla_non_cube_baked_model(short)
+        || crate::craft_eval::is_strictly_anomalous_block(short)
+        || short.starts_with("raw_")
     {
         return false;
     }

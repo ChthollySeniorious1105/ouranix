@@ -460,10 +460,6 @@ impl DecisionRegistry {
             .chosen_variant_id
             .as_deref()
             .and_then(|cid| rec.options.iter().find(|o| o.variant_id == cid));
-        let rec_opt = rec
-            .recommended_variant_id
-            .as_deref()
-            .and_then(|rid| rec.options.iter().find(|o| o.variant_id == rid));
         let compact_options: Vec<Value> = rec
             .options
             .iter()
@@ -505,9 +501,9 @@ impl DecisionRegistry {
             "chosen_label": chosen_opt.map(|o| o.label.as_str()),
             "chosen_axis": chosen_opt.map(|o| o.axis.as_str()),
             "chosen_axis_value": chosen_opt.map(|o| o.axis_value.as_str()),
-            "chosen_audit_score": chosen_opt.and_then(|o| o.audit.as_ref()).map(|a| a.craft_score),
+            "chosen_blocking_count": chosen_opt.and_then(|o| o.audit.as_ref()).map(|a| a.blocking_count),
+            "chosen_advisory_count": chosen_opt.and_then(|o| o.audit.as_ref()).map(|a| a.advisory_count),
             "recommended_variant_id": rec.recommended_variant_id,
-            "recommended_audit_score": rec_opt.and_then(|o| o.audit.as_ref()).map(|a| a.craft_score),
             "diverged_from_audit": rec.diverged_from_audit,
             "chosen_by": rec.chosen_by,
             "reason": rec.reason,
@@ -666,13 +662,18 @@ pub async fn run_draft_variants(
         .map(|v| (v.name.clone(), v.thumbnail.clone()))
         .collect();
 
+    let preview_id = drafted
+        .variants
+        .iter()
+        .find(|v| v.audit.as_ref().map(|a| a.blocking_count).unwrap_or(0) == 0)
+        .or_else(|| drafted.variants.first())
+        .map(|v| v.id.clone());
     let compact_list: Vec<Value> = drafted
         .variants
         .iter()
-        .map(|v| v.compact_json(drafted.recommended_variant_id.as_deref()))
+        .map(|v| v.compact_json(None))
         .collect();
 
-    let rec_id = drafted.recommended_variant_id.clone();
     let group = drafted.group.clone();
     let bounds = drafted.bounds;
     let elapsed_ms = drafted.elapsed_ms;
@@ -682,8 +683,8 @@ pub async fn run_draft_variants(
         let mut w = wf.world.write();
         let _ = crate::variants::insert_drafted_variants(&mut w, drafted.variants);
         let dirty = if apply_rec
-            && let Some(ref rid) = rec_id
-            && let Ok((_, d)) = crate::variants::apply_variant(&mut w, rid)
+            && let Some(ref pid) = preview_id
+            && let Ok((_, d)) = crate::variants::apply_variant(&mut w, pid)
         {
             d
         } else {
@@ -697,7 +698,7 @@ pub async fn run_draft_variants(
             &state,
             &wf,
             applied_dirty,
-            &format!("预览推荐设计分支 ({})", group),
+            &format!("预览设计分支 ({})", group),
         );
     }
     let _ = wf.tx_ws.send(crate::server::WsEvent::Text(
@@ -717,7 +718,6 @@ pub async fn run_draft_variants(
         "bounds": bounds,
         "count": compact_list.len(),
         "elapsed_ms": elapsed_ms,
-        "recommended_variant_id": rec_id,
         "variants": compact_list,
     });
     Ok((payload, thumbs))
@@ -819,16 +819,8 @@ pub fn run_ask_decision(
         });
     }
 
-    let recommended_variant_id = chosen_vars
-        .iter()
-        .min_by(|a, b| {
-            let ab = a.audit.as_ref().map(|x| x.blocking_count).unwrap_or(99);
-            let bb = b.audit.as_ref().map(|x| x.blocking_count).unwrap_or(99);
-            let ascore = a.audit.as_ref().map(|x| x.craft_score).unwrap_or(0);
-            let bscore = b.audit.as_ref().map(|x| x.craft_score).unwrap_or(0);
-            ab.cmp(&bb).then_with(|| bscore.cmp(&ascore))
-        })
-        .map(|v| v.id.clone());
+    // Neutral side-by-side presentation: omit opaque audit recommendation so humans pick visually.
+    let recommended_variant_id = None;
 
     let task_id = args
         .get("task_id")
@@ -933,16 +925,16 @@ pub async fn run_answer_decision(
         id: opt.variant_id.clone(),
         prune_others,
     };
+    // Phase 1: Hold `world.write()` ONLY for the fast (~5-15ms) voxel commit and release it
+    // immediately so Studio & MCP readers never stall waiting on the post-merge craft audit!
     let wf_b = wf.clone();
     let commit_res = tokio::task::spawn_blocking(move || {
         let mut w = wf_b.world.write();
-        let (summary, dirty, pruned, audit_after) =
-            crate::variants::commit_variant_with_audit(&mut w, &commit_req)?;
+        let (summary, dirty, pruned) = crate::variants::commit_variant(&mut w, &commit_req)?;
         Ok::<_, String>((
             summary,
             dirty,
             pruned,
-            audit_after,
             w.info(),
             w.display_entities.clone(),
             crate::variants::list_variants(&w),
@@ -954,7 +946,7 @@ pub async fn run_answer_decision(
         DecisionError::InvalidOption(format!("Commit worker error: {}", e))
     })?;
 
-    let (summary, dirty, pruned, audit_after, info, displays, list) = match commit_res {
+    let (summary, dirty, pruned, info, displays, list) = match commit_res {
         Ok(ok) => ok,
         Err(e) => {
             state.workflows.decisions.rollback_to_pending(decision_id);
@@ -962,6 +954,7 @@ pub async fn run_answer_decision(
         }
     };
 
+    // Phase 2: Immediately push committed voxels & variant list to Studio 3D viewport!
     if !dirty.is_empty() {
         crate::server::broadcast_workflow_dirty(
             &state,
@@ -970,13 +963,6 @@ pub async fn run_answer_decision(
             &format!("敲定设计决策方案: {}", summary.name),
         );
     }
-
-    let final_rec = state
-        .workflows
-        .decisions
-        .finalize_answer(decision_id, audit_after.clone())
-        .ok_or_else(|| DecisionError::NotFound(decision_id.to_string()))?;
-
     let _ = wf.tx_ws.send(crate::server::WsEvent::Text(
         json!({
             "type": "display_entities_updated",
@@ -989,6 +975,23 @@ pub async fn run_answer_decision(
     let _ = wf.tx_ws.send(crate::server::WsEvent::Text(
         json!({ "type": "variants_updated", "world_id": wf.id, "variants": list }).to_string(),
     ));
+
+    // Phase 3: Run post-merge `audit_craft` under a shared READ lock (zero reader blocking).
+    let wf_audit = wf.clone();
+    let audit_after = tokio::task::spawn_blocking(move || {
+        let w = wf_audit.world.read();
+        crate::weak_mode::run_craft_audit(&w, &json!({}))
+            .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e }))
+    })
+    .await
+    .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e.to_string() }));
+
+    let final_rec = state
+        .workflows
+        .decisions
+        .finalize_answer(decision_id, audit_after.clone())
+        .ok_or_else(|| DecisionError::NotFound(decision_id.to_string()))?;
+
     let committed_msg = json!({
         "type": "variant_committed",
         "world_id": wf.id,

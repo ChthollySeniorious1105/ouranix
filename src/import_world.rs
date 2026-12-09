@@ -2372,6 +2372,7 @@ pub fn apply_parsed_schematic(
             .unwrap_or("Imported_Build")
             .to_string();
         removed_chunks = world.reset(stem, -64, 1023);
+        world.imported_from_external_schematic = true;
     }
 
     let turns = (opts.rotate_y / 90).rem_euclid(4);
@@ -3229,6 +3230,7 @@ pub fn import_world_or_schem(
             .unwrap_or("Imported_Realm")
             .to_string();
         removed_chunks = world.reset(name, -64, 1023);
+        world.imported_from_external_schematic = true;
     }
 
     let mut mca_files: Vec<PathBuf> = Vec::new();

@@ -1490,8 +1490,10 @@ pub(super) async fn api_audit_fix(
                     &wf,
                     dirty,
                     &format!(
-                        "一键修复 {} 项缺陷（{} -> {}）",
-                        report.fixed_count, report.before.craft_grade, report.after.craft_grade
+                        "一键修复 {} 项缺陷（阻断 {} -> {}）",
+                        report.fixed_count,
+                        report.before.blocking_defects,
+                        report.after.blocking_defects
                     ),
                 );
             }

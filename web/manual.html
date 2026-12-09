@@ -788,7 +788,7 @@
     </div>
     <div>
       <div class="ore-brand-title">OURANIX 使用手册</div>
-      <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 50 工具完整 MCP · Pure-TCP :7861 弱模型引擎 · Ouranix Studio 3D · QQ 群 1134551346</div>
+      <div class="ore-brand-sub">MC Java 1.20.1 / 1.21.1 / 1.21.11(默认) / 26.3 · 51 工具完整 MCP · Pure-TCP :7861 弱模型引擎 · Ouranix Studio 3D · QQ 群 1134551346</div>
     </div>
   </div>
   <div class="ore-top-actions">
@@ -824,7 +824,7 @@
 
     <div class="ore-nav-section-lbl">速查与排错</div>
     <button class="ore-nav-btn" data-page="tools" data-click="switchPage" data-click-args="[&quot;tools&quot;]">
-      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg></span><span>导出格式 & 50 工具</span><span class="ore-nav-badge">50</span>
+      <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-library"/></svg></span><span>导出格式 & 51 工具</span><span class="ore-nav-badge">51</span>
     </button>
     <button class="ore-nav-btn" data-page="faq" data-click="switchPage" data-click-args="[&quot;faq&quot;]">
       <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-help"/></svg></span><span>常见问题与排错</span>
@@ -848,9 +848,9 @@
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
               <strong style="color:#8CF570;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-arch"/></svg> 完整模式 (Progressive / Full)</strong>
-              <span class="ore-tag ore-tag-green">50 工具</span>
+              <span class="ore-tag ore-tag-green">51 工具</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code>（默认按需渐进，或 <code>?profile=full</code>）<br>面向强推理模型，开放全部 50 工具、Rhai 子体素、18 手法接地、<code>ouranix_fix</code> 闭环修复与词块微扰。</div>
+            <div style="font-size:12.5px;color:var(--ore-ink-2);">端点：<code>http://127.0.0.1:7860/mcp</code>（默认按需渐进 15 工具，或 <code>?profile=full</code>）<br>面向强推理模型，开放全部 51 工具、Rhai 子体素、18 手法接地、<code>ouranix_fix</code> 闭环修复与词块微扰。</div>
           </div>
           <div class="ore-subcard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -935,7 +935,7 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
           <div>
             <label style="display:block;font-size:12px;font-weight:800;color:var(--ore-ink-2);margin-bottom:4px;">工具档位（Profile）</label>
             <select class="ore-select" id="mcpProfileSel" data-change="renderMcpConfig">
-              <option value="full">Full 完整模式 (50 工具)</option>
+              <option value="full">Full 完整模式 (51 工具)</option>
               <option value="weak">Weak 弱模型模式 (14 工具)</option>
             </select>
           </div>
@@ -996,7 +996,7 @@ OURANIX_NO_BROWSER=1 ./start_ouranix.sh --no-gpu</pre>
             <div style="font-weight:800;color:#F8D365;margin-bottom:6px;"><svg class="ui-ico" aria-hidden="true"><use href="#ico-plug"/></svg> 通道 B：精简 14 工具 HTTP MCP（无 Shell 兜底）</div>
             <div style="font-size:12.5px;color:var(--ore-ink-2);line-height:1.65;">
               • 端点：<code>http://127.0.0.1:7860/mcp?profile=weak</code>（或双击 <code>start_ouranix_weak.bat</code> 设为默认）<br>
-              • 仅暴露 <strong>14 个核心工具</strong>（含 <code>ouranix_build_rotated</code>，~14 KB，比全量 50 工具大幅缩减），自动补全高细度中性几何默认值。<br>
+              • 仅暴露 <strong>14 个核心工具</strong>（含 <code>ouranix_build_rotated</code>，~16 KB，比全量 51 工具大幅缩减），自动补全高细度中性几何默认值。<br>
               • 内置 6 阶段进度教练与导出硬门禁，未通过 <code>audit_craft</code> 前禁止直接导出成品。
             </div>
           </div>
@@ -1062,7 +1062,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
     c.measure_parts()
     c.auto_repair(dry_run=False, max_float_size=8)
     rep = c.assert_craft_pass()  # 不达 PASS 直接抛出 OuranixTCPError！
-    print("PASS:", rep["craft_score"], rep["craft_grade"], "liveliness=", rep["metrics"]["liveliness_score"])
+    print("PASS:", rep["defect_budget"]["summary"])
 
     c.see(mode="vanilla", preset="front_right", width=960, height=540, force=True)
     c.see(mode="cinematic", preset="front_right", width=960, height=540, force=True)
@@ -1395,7 +1395,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
       </div>
     </section>
 
-    <!-- ==================== PAGE 5: EXPORTS & 49 TOOLS ==================== -->
+    <!-- ==================== PAGE 5: EXPORTS & 51 TOOLS ==================== -->
     <section class="ore-page" id="page-tools">
       <div class="ore-panel">
         <div class="ore-panel-head">
@@ -1420,8 +1420,8 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
 
       <div class="ore-panel">
         <div class="ore-panel-head">
-          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 50 个原生 MCP 工具实时检索</h1>
-          <span class="ore-tag ore-tag-green" id="toolCountBadge">显示 50 / 50</span>
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 51 个原生 MCP 工具实时检索</h1>
+          <span class="ore-tag ore-tag-green" id="toolCountBadge">显示 51 / 51</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <input id="toolSearchInp" class="ore-input" style="flex:1;min-width:220px;" placeholder="按工具名或功能关键词筛选（如：roof / perturb / litematic / audit / mod / undo）..." data-input="renderToolsTable" />
@@ -1438,13 +1438,38 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
       </div>
     </section>
 
-    <!-- ==================== PAGE 6: FAQ ==================== -->
+    <!-- ==================== PAGE 6: FAQ & ERROR CODES ==================== -->
     <section class="ore-page" id="page-faq">
       <div class="ore-panel">
         <div class="ore-panel-head">
           <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-help"/></svg> 常见问题与排错（点击展开）</h1>
         </div>
         <div id="faqList"></div>
+      </div>
+
+      <div class="ore-panel" id="errors">
+        <div class="ore-panel-head">
+          <h1 class="ore-h1"><svg class="ui-ico" aria-hidden="true"><use href="#ico-wrench"/></svg> 统一错误码速查表（#errors）</h1>
+          <span class="ore-tag ore-tag-stone">contract v1.6.0</span>
+        </div>
+        <p style="font-size:13px;color:var(--ore-ink-2);margin-top:0;">所有 MCP 工具错误均返回结构化 <code>{code, where, message, fix, doc_url}</code>，定位错误来源并直接给出下一步修复动作：</p>
+        <div class="ore-table-wrap">
+          <table class="ore-table">
+            <thead>
+              <tr><th style="width:220px;">错误码 (code)</th><th style="width:220px;">常见原因</th><th>建议下一步动作 (fix)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="ore-mono" style="color:#FCA5A5;">INVALID_PARAMS / UNKNOWN_KIND</td><td>参数缺失、类型错误、枚举非法或未知结构 kind</td><td>调用 <code>ouranix_discover_tools(tool=..., kind=...)</code> 获取单 kind 精确 schema 与最小可运行示例。</td></tr>
+              <tr><td class="ore-mono" style="color:#FCA5A5;">OP_ID_CONFLICT</td><td>同一 <code>op_id</code> 被复用于不同参数的写调用</td><td>换一个新 <code>op_id</code> 发起新修改，或保持完全一致参数以幂等回放。</td></tr>
+              <tr><td class="ore-mono" style="color:#FCA5A5;">OP_IN_PROGRESS</td><td>同一 <code>op_id</code> 的前一次调用仍在并发执行中</td><td>稍候重试同 <code>op_id</code> 获取缓存回执，避免并发双写。</td></tr>
+              <tr><td class="ore-mono" style="color:#FCA5A5;">REVISION_CONFLICT</td><td>多 Agent 并发写导致 <code>expected_revision</code> 过期</td><td>先调用 <code>ouranix_world_info</code> 读取最新 <code>revision</code> 后重试。</td></tr>
+              <tr><td class="ore-mono" style="color:#FCA5A5;">DRY_RUN_UNSUPPORTED</td><td>对导出、存档或外部副作用工具传了 <code>dry_run=true</code></td><td>仅对世界体素修改类工具使用 <code>dry_run=true</code>；外部 I/O 工具请去掉该参数。</td></tr>
+              <tr><td class="ore-mono" style="color:#FCA5A5;">REGION_LOCKED</td><td>目标坐标区域正被其他 <code>agent_id</code> 独占锁定</td><td>调用 <code>ouranix_list_regions</code> 查看锁区，协调释放或错开坐标作业。</td></tr>
+              <tr><td class="ore-mono" style="color:#FCA5A5;">BLOCK_NOT_FOUND / WORLD_NOT_FOUND</td><td>未知方块 ID 或目标 <code>world_id</code> 不存在</td><td>调用 <code>ouranix_list_mod_blocks</code> 检索合法方块，或 <code>ouranix_list_worlds</code> 核对世界名。</td></tr>
+              <tr><td class="ore-mono" style="color:#FCA5A5;">INTERNAL_ERROR</td><td>底层引擎异常或未分类 I/O 失败</td><td>检查服务端日志或运行 <code>ouranix doctor</code> 核查磁盘权限与数据目录。</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 

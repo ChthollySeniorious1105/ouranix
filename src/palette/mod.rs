@@ -80,6 +80,9 @@ pub struct Palette {
     aliases: HashMap<String, String>,
     pub spec_to_id: HashMap<String, u16>,
     pub id_to_vis: Vec<BlockVisual>,
+    /// O(1) audit fast-path flags updated on every `get_or_insert` insertion.
+    pub has_canopy_blocks: bool,
+    pub has_tree_bark_blocks: bool,
 }
 
 impl Palette {
@@ -250,6 +253,8 @@ impl Palette {
             aliases,
             spec_to_id: HashMap::new(),
             id_to_vis: Vec::new(),
+            has_canopy_blocks: false,
+            has_tree_bark_blocks: false,
         };
 
         // ID 0 is ALWAYS air
@@ -1284,6 +1289,39 @@ impl Palette {
                 live_mod_conn: None,
             }
         };
+        let bn = vis.base_name.as_str();
+        if bn.ends_with("_leaves")
+            || bn.ends_with("_stained_glass")
+            || matches!(
+                bn,
+                "nether_wart_block"
+                    | "warped_wart_block"
+                    | "azalea"
+                    | "flowering_azalea"
+                    | "moss_block"
+                    | "moss_carpet"
+                    | "pink_petals"
+                    | "spore_blossom"
+                    | "vine"
+                    | "fern"
+                    | "large_fern"
+                    | "bamboo"
+                    | "hanging_roots"
+                    | "lily_pad"
+                    | "sugar_cane"
+                    | "dead_bush"
+                    | "sweet_berry_bush"
+                    | "yellow_terracotta"
+                    | "orange_terracotta"
+            )
+        {
+            self.has_canopy_blocks = true;
+        }
+        if (bn.ends_with("_wood") && !bn.starts_with("stripped_"))
+            || matches!(bn, "crimson_hyphae" | "warped_hyphae")
+        {
+            self.has_tree_bark_blocks = true;
+        }
         self.spec_to_id.insert(full, id);
         self.id_to_vis.push(vis);
         id

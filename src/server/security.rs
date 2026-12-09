@@ -338,6 +338,7 @@ pub(super) async fn security_and_cors_middleware(
                 duration_ms: t0.elapsed().as_millis() as u64,
                 args_summary: sanitize_query_for_audit(query.as_deref()),
                 error: Some(format!("Blocked non-local Host '{}'", raw_disp)),
+                ..Default::default()
             });
             return (
                 StatusCode::FORBIDDEN,
@@ -394,6 +395,7 @@ pub(super) async fn security_and_cors_middleware(
                 duration_ms: t0.elapsed().as_millis() as u64,
                 args_summary: sanitize_query_for_audit(query.as_deref()),
                 error: Some(format!("Blocked cross-origin request from '{}'", orig_disp)),
+                ..Default::default()
             });
             let mut resp = (
                 StatusCode::FORBIDDEN,
@@ -459,6 +461,7 @@ pub(super) async fn security_and_cors_middleware(
                 duration_ms: t0.elapsed().as_millis() as u64,
                 args_summary: sanitize_query_for_audit(query.as_deref()),
                 error: Some("Missing or invalid Ouranix auth token".to_string()),
+                ..Default::default()
             });
             let mut resp = (
                 StatusCode::UNAUTHORIZED,
@@ -492,6 +495,7 @@ pub(super) async fn security_and_cors_middleware(
                     "HTTP rate limit exceeded (retry_after={}s)",
                     retry_after
                 )),
+                ..Default::default()
             });
             let mut resp = (
                 StatusCode::TOO_MANY_REQUESTS,
@@ -523,6 +527,7 @@ pub(super) async fn security_and_cors_middleware(
                     duration_ms: t0.elapsed().as_millis() as u64,
                     args_summary: sanitize_query_for_audit(query.as_deref()),
                     error: Some("HTTP concurrency limit saturated".to_string()),
+                    ..Default::default()
                 });
                 let mut resp = (
                     StatusCode::SERVICE_UNAVAILABLE,
@@ -579,6 +584,7 @@ pub(super) async fn security_and_cors_middleware(
             } else {
                 Some(format!("HTTP {}", code))
             },
+            ..Default::default()
         });
     }
     resp

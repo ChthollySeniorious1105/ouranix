@@ -6,7 +6,7 @@
 //!   - MUST authenticate every connection when `--auth-token` is configured.
 //!   - MUST enforce bounded line reads (`take(4 MiB + 2)`), `300s` read / `30s` write timeouts,
 //!     `Semaphore(64)` connection cap, and per-frame `catch_unwind` returning generic error receipts.
-//!   - `pack_receipt_v2` MUST preserve structured `data` keys (`verdict`, `craft_score`, `defects`, etc.)
+//!   - `pack_receipt_v2` MUST preserve structured `data` keys (`verdict`, `defect_budget`, `blocking_defects`, etc.)
 //!     even when compacting oversized (>6000 char) responses — NEVER drop `env["data"]` wholesale.
 //!   - MUST attach `diff_summary` ONLY when `world.revision` actually advanced during the current request.
 //! - **Boundaries & caveats**: Shares the global `World` lock discipline (`parking_lot`); `part_id` spatial
@@ -196,6 +196,35 @@ impl TcpPartLedger {
         self.ensure_world_state(&mut g, wf_id, world_uid)
             .parts
             .clone()
+    }
+
+    /// Synchronize TCP spatial part ledger from `world.parts` (rehydrates after `load_world`
+    /// or when parts were recorded via MCP/Studio so `status`/`parts`/`see(mode="parts_color")`
+    /// never falsely report 0 parts).
+    pub fn sync_from_world(&self, wf_id: &str, world: &crate::world::World) -> Vec<PartRecord> {
+        let mut g = self.inner.lock();
+        let st = self.ensure_world_state(&mut g, wf_id, world.uid);
+        if !world.parts.is_empty() {
+            let mut merged: Vec<PartRecord> = world
+                .parts
+                .values()
+                .map(|p| PartRecord {
+                    id: p.part_id.clone(),
+                    op: p.op.clone(),
+                    kind: p.kind.clone(),
+                    bounds: p.bounds,
+                    blocks: p.voxel_count,
+                    revision: p.revision,
+                })
+                .collect();
+            merged.sort_by(|a, b| a.revision.cmp(&b.revision).then_with(|| a.id.cmp(&b.id)));
+            if merged.len() > MAX_TCP_PARTS_PER_WORLD {
+                let drop_n = merged.len() - MAX_TCP_PARTS_PER_WORLD;
+                merged.drain(0..drop_n);
+            }
+            st.parts = merged;
+        }
+        st.parts.clone()
     }
 
     pub fn set_mark(&self, wf_id: &str, world_uid: u64, label: String, depth: usize) {
@@ -475,6 +504,7 @@ async fn handle_tcp_connection_with_limits(
                                 duration_ms: t_req.elapsed().as_millis() as u64,
                                 args_summary: req_summary,
                                 error: None,
+                                ..Default::default()
                             });
                             let ok_resp = json!({
                                 "contract": "receipt.v2",
@@ -503,6 +533,7 @@ async fn handle_tcp_connection_with_limits(
                             duration_ms: t_req.elapsed().as_millis() as u64,
                             args_summary: req_summary,
                             error: Some("Unauthorized TCP frame".to_string()),
+                            ..Default::default()
                         });
                         let unauth = json!({
                             "contract": "receipt.v2",
@@ -579,11 +610,19 @@ async fn handle_tcp_connection_with_limits(
                                 if op_norm == "new_world" {
                                     wf.clear_recipe_steps();
                                 } else {
+                                    let refspec_sha256 = wf
+                                        .world
+                                        .read()
+                                        .refspec
+                                        .as_ref()
+                                        .map(|r| r.refspec_sha256.clone())
+                                        .filter(|s| !s.is_empty());
                                     wf.record_recipe_step(crate::recipe::RecipeStep {
                                         op: Some(op_norm),
                                         tool: None,
                                         part_id: pid,
                                         save_as: None,
+                                        refspec_sha256,
                                         args: step_args,
                                     });
                                 }
@@ -651,6 +690,7 @@ async fn handle_tcp_connection_with_limits(
                             duration_ms,
                             args_summary: req_summary,
                             error: err_s,
+                            ..Default::default()
                         });
                         v
                     }
@@ -696,6 +736,7 @@ async fn handle_tcp_connection_with_limits(
                             duration_ms,
                             args_summary: req_summary,
                             error: Some(err_msg),
+                            ..Default::default()
                         });
                         json!({
                             "contract": "receipt.v2",
@@ -745,6 +786,7 @@ fn build_catalog(family: Option<&str>) -> Value {
                 ("catalog", "{\"family\":\"structure\"}"),
                 ("parts", "{}"),
                 ("measure_parts", "{}"),
+                ("audit_see", "{\"mode\":\"vanilla\",\"preset\":\"hero_3q\"}"),
                 (
                     "pipe",
                     "{\"steps\":[{\"op\":\"build_structure\",\"part_id\":\"hall\",\"args\":{...}},{\"op\":\"build_structure\",\"part_id\":\"roof\",\"args\":{\"y\":\"@hall.roof_y\",...}}]}",
@@ -984,7 +1026,7 @@ fn build_catalog(family: Option<&str>) -> Value {
     json!({
         "families": summary,
         "total_engine_tools": 49,
-        "tcp_super_ops": ["ping", "status", "catalog", "palette_harmony", "sculpt_stream", "soften_edges", "parts", "measure_parts", "pipe", "see", "auto_repair", "txn_mark", "txn_revert"],
+        "tcp_super_ops": ["ping", "status", "catalog", "palette_harmony", "sculpt_stream", "soften_edges", "parts", "measure_parts", "pipe", "see", "audit", "audit_see", "auto_repair", "txn_mark", "txn_revert"],
         "tip": "Call `{\"op\":\"catalog\",\"args\":{\"family\":\"structure\"}}` for exact skeletons."
     })
 }
@@ -1003,6 +1045,8 @@ fn suggest_tcp_op(raw_op: &str) -> Option<String> {
         "measure_parts",
         "pipe",
         "see",
+        "audit",
+        "audit_see",
         "auto_repair",
         "txn_mark",
         "txn_revert",
@@ -1086,17 +1130,20 @@ fn is_write_tool(tool: &str) -> bool {
     )
 }
 
-struct TcpSeeReq<'a> {
-    mode: &'a str,
-    preset: &'a str,
-    size: [u32; 2],
-    force: bool,
+pub(crate) struct TcpSeeReq<'a> {
+    pub(crate) mode: &'a str,
+    pub(crate) preset: &'a str,
+    pub(crate) size: [u32; 2],
+    pub(crate) force: bool,
 }
 
-/// Render a fast low-token preview PNG (vanilla | cinematic | parts_color) straight to `exports/` with hash dedup!
-fn render_tcp_see(
+/// Render a fast low-token preview PNG (vanilla | cinematic | parts_color) straight to `exports/`
+/// from an ALREADY-CAPTURED `World` snapshot so `audit + see` never drift across worlds or revisions!
+pub(crate) fn render_tcp_see_from_snapshot(
     state: &Arc<AppState>,
     wf_id: &str,
+    world: &crate::world::World,
+    parts: &[PartRecord],
     req: TcpSeeReq<'_>,
     last_preview_hash: &mut Option<String>,
 ) -> Result<Value, String> {
@@ -1106,7 +1153,6 @@ fn render_tcp_see(
         size: [width, height],
         force,
     } = req;
-    let wf = state.workflows.get_or_create(Some(wf_id), None);
     let w_clamped = width.clamp(240, 1280);
     let h_clamped = height.clamp(160, 720);
     let mode_lc = mode.trim().to_ascii_lowercase();
@@ -1114,11 +1160,7 @@ fn render_tcp_see(
 
     let mut legend = Vec::new();
     let png_bytes = if is_parts_color {
-        let (mut cloned, uid) = {
-            let w = wf.world.read();
-            (w.clone_for_studio(false), w.uid)
-        };
-        let parts = state.tcp_part_ledger.list_parts(&wf.id, uid);
+        let mut cloned = world.clone_for_studio(false);
         const PALETTE_BLOCKS: [&str; 12] = [
             "red_concrete",
             "blue_concrete",
@@ -1198,8 +1240,7 @@ fn render_tcp_see(
         } else {
             crate::gpu::RenderSettings::standard()
         };
-        let w = wf.world.read();
-        let bounds = w
+        let bounds = world
             .info()
             .bounds
             .map(|b| [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z])
@@ -1213,7 +1254,7 @@ fn render_tcp_see(
             "day"
         };
         render_camera_png_ex(
-            &w,
+            world,
             &crate::raycast::CameraView::new(
                 cam,
                 look_at,
@@ -1233,14 +1274,20 @@ fn render_tcp_see(
     *last_preview_hash = Some(hash.clone());
 
     let _ = std::fs::create_dir_all(&state.exports_dir);
-    let fname = format!("tcp_see_{}_{}_{}.png", wf.id, mode_lc, &hash[..8]);
+    let fname = format!("tcp_see_{}_{}_{}.png", wf_id, mode_lc, &hash[..8]);
     let fpath = state.exports_dir.join(&fname);
     if !deduped || !fpath.exists() {
         std::fs::write(&fpath, &png_bytes)
             .map_err(|e| format!("Failed writing preview PNG: {}", e))?;
     }
 
+    let parts_count = world.parts.len().max(parts.len());
     let mut out = json!({
+        "world_id": wf_id,
+        "world_rev": world.revision,
+        "world_uid": world.uid,
+        "parts_count": parts_count,
+        "snapshot_consistent": true,
         "path": fpath.to_string_lossy(),
         "mode": if is_parts_color { "parts_color" } else if mode_lc == "cinematic" { "cinematic" } else { "vanilla" },
         "preset": preset,
@@ -1253,6 +1300,22 @@ fn render_tcp_see(
         out["legend"] = json!(legend);
     }
     Ok(out)
+}
+
+/// Render a fast low-token preview PNG (vanilla | cinematic | parts_color) straight to `exports/` with hash dedup!
+fn render_tcp_see(
+    state: &Arc<AppState>,
+    wf_id: &str,
+    req: TcpSeeReq<'_>,
+    last_preview_hash: &mut Option<String>,
+) -> Result<Value, String> {
+    let wf = state.workflows.get_or_create(Some(wf_id), None);
+    let (snap, parts) = {
+        let w = wf.world.read();
+        let parts = state.tcp_part_ledger.sync_from_world(&wf.id, &w);
+        (w.clone_for_studio(false), parts)
+    };
+    render_tcp_see_from_snapshot(state, &wf.id, &snap, &parts, req, last_preview_hash)
 }
 
 /// Pairwise 3D spatial relationship scan across all registered parts (`contact` | `clash` | `gap` + `isolated_parts`).
@@ -1546,6 +1609,14 @@ fn pack_receipt_v2(
                 for big_key in [
                     "ascii_skyline",
                     "skyline_ascii",
+                    "ascii_front_elevation_xy",
+                    "ascii_side_elevation_zy",
+                    "ascii_plan_base_xz",
+                    "ascii_plan_mid_xz",
+                    "ascii_plan_upper_xz",
+                    "vanilla_palette_by_cell",
+                    "vanilla_palette_by_band",
+                    "salient_regions",
                     "blocks",
                     "voxels",
                     "slice_rows",
@@ -1571,24 +1642,54 @@ fn pack_receipt_v2(
                 env["data"] = compact;
                 env["data_truncated_chars"] = json!(s.len());
             } else {
-                // Ultimate bounded summary object: ALWAYS preserves verdict/score/grade/blocking_defects/export_allowed/path/ok!
+                // Ultimate bounded summary object: ALWAYS preserves verdict/score/grade/blocking_defects/export_allowed/path/ok/refspec!
                 let mut essential = serde_json::Map::new();
                 if let Some(src) = d.as_object() {
                     for keep in [
                         "ok",
+                        "world_id",
+                        "active_world_id",
+                        "world_rev",
+                        "world_uid",
+                        "parts_count",
+                        "arch_parts_count",
+                        "snapshot",
+                        "snapshot_consistent",
                         "verdict",
                         "export_allowed",
                         "audit_scope",
-                        "craft_score",
-                        "quality_score",
-                        "gate_score",
-                        "craft_grade",
+                        "defect_budget",
+                        "structural_score",
                         "positive_axes",
                         "material_audit",
                         "geometry_audit",
                         "intent_report",
+                        "refspec_report",
+                        "refspec",
+                        "refspec_path",
+                        "refspec_sha256",
+                        "image_sha256",
+                        "refspec_diff_recorded",
+                        "preset",
+                        "images_mode",
+                        "images",
+                        "saved_path",
+                        "saved_paths",
+                        "architectural_structure",
+                        "single_view_geometry",
+                        "lighting_profile",
+                        "depth_layers",
+                        "albedo_debiased_palette",
+                        "hull_computed",
+                        "hull_status",
+                        "degraded_to",
+                        "refusal_reason",
+                        "required_views",
+                        "structure_only",
+                        "derived_dims_whd",
+                        "diff_metrics",
                         "winner",
-                        "delta_quality_score",
+                        "delta_structural_score",
                         "axes_delta",
                         "liveliness_score",
                         "liveliness_grade",
@@ -1652,19 +1753,45 @@ fn pack_receipt_v2(
     env
 }
 
-/// Extract parsed JSON body from an MCP `tools/call` result (`content[0].text`).
+/// Extract parsed JSON body from an MCP `tools/call` result (finding the `type=='text'` item
+/// regardless of leading `type=='image'` blocks so megabytes of base64 NEVER leak into TCP `data`).
 fn parse_mcp_tool_text(mcp_res: &Value) -> Value {
-    if let Some(txt) = mcp_res
-        .get("content")
-        .and_then(|c| c.as_array())
-        .and_then(|a| a.first())
-        .and_then(|item| item.get("text"))
-        .and_then(|v| v.as_str())
-    {
-        serde_json::from_str::<Value>(txt).unwrap_or_else(|_| json!({ "text": txt }))
-    } else {
-        mcp_res.clone()
+    if let Some(arr) = mcp_res.get("content").and_then(|c| c.as_array()) {
+        let mut image_count = 0usize;
+        let mut parsed_text: Option<Value> = None;
+        for item in arr {
+            match item.get("type").and_then(|t| t.as_str()) {
+                Some("image") => image_count += 1,
+                _ => {
+                    if parsed_text.is_none()
+                        && let Some(txt) = item.get("text").and_then(|v| v.as_str())
+                    {
+                        parsed_text = Some(
+                            serde_json::from_str::<Value>(txt)
+                                .unwrap_or_else(|_| json!({ "text": txt })),
+                        );
+                    }
+                }
+            }
+        }
+        if let Some(mut val) = parsed_text {
+            if image_count > 0
+                && let Some(obj) = val.as_object_mut()
+            {
+                obj.entry("inline_images_omitted_on_tcp".to_string())
+                    .or_insert_with(|| json!(image_count));
+            }
+            return val;
+        }
+        if image_count > 0 {
+            return json!({
+                "ok": true,
+                "inline_images_omitted_on_tcp": image_count,
+                "message": "MCP tool returned image blocks only; pass `images='paths'` to receive saved PNG paths."
+            });
+        }
     }
+    mcp_res.clone()
 }
 
 /// Core single-request handler shared by TCP daemon, `ouranix tcp` CLI, and unit tests!
@@ -1683,6 +1810,9 @@ pub async fn handle_tcp_request(
         .unwrap_or("")
         .trim()
         .to_string();
+
+    let op_lc = op_raw.to_ascii_lowercase();
+    let op_clean = op_lc.strip_prefix("ouranix_").unwrap_or(&op_lc);
 
     if let Some(w) = req
         .get("world")
@@ -1710,6 +1840,7 @@ pub async fn handle_tcp_request(
                     | "see"
                     | "see_mode"
                     | "see_preset"
+                    | "audit"
             ) {
                 m.insert(k.clone(), v.clone());
             }
@@ -1719,32 +1850,226 @@ pub async fn handle_tcp_request(
         json!({})
     };
 
-    if let Some(w) = session_world.as_deref()
+    // Normalize world-switching ops BEFORE injecting `session_world` so stale `session_world`
+    // NEVER clobbers `load_world(args={world_id|id|name})` or `new_world(args={name})`!
+    if op_clean == "load_world" {
+        let explicit_target = args
+            .get("world_id")
+            .or_else(|| args.get("id"))
+            .or_else(|| args.get("name"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        if let Some(target) = explicit_target {
+            if let Some(obj) = args.as_object_mut() {
+                obj.insert("world_id".to_string(), json!(target));
+            }
+        } else if let Some(w) = session_world.as_deref()
+            && let Some(obj) = args.as_object_mut()
+        {
+            obj.entry("world_id".to_string())
+                .or_insert_with(|| json!(w));
+        }
+    } else if op_clean == "new_world" {
+        let has_name = args
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        if !has_name
+            && let Some(w) = session_world.as_deref()
+            && let Some(obj) = args.as_object_mut()
+        {
+            obj.entry("world_id".to_string())
+                .or_insert_with(|| json!(w));
+        }
+    } else if let Some(w) = session_world.as_deref()
         && let Some(obj) = args.as_object_mut()
     {
         obj.entry("world_id".to_string())
             .or_insert_with(|| json!(w));
     }
 
+    let req_world_opt: Option<String> = args
+        .get("world_id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .or_else(|| session_world.clone());
+
     let part_id_req = req
         .get("part_id")
         .or_else(|| args.get("part_id"))
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
-    let want_see = req.get("see").and_then(|v| v.as_bool()).unwrap_or(false);
+    let want_see = req
+        .get("see")
+        .or_else(|| args.get("see"))
+        .or_else(|| args.get("include_preview"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let want_audit_on_see = req
+        .get("audit")
+        .or_else(|| args.get("audit"))
+        .or_else(|| args.get("include_audit"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     let see_mode = req
         .get("see_mode")
+        .or_else(|| args.get("see_mode"))
+        .or_else(|| args.get("preview_mode"))
         .and_then(|v| v.as_str())
-        .unwrap_or("vanilla");
+        .unwrap_or("vanilla")
+        .to_string();
     let see_preset = req
         .get("see_preset")
+        .or_else(|| args.get("see_preset"))
+        .or_else(|| args.get("preview_preset"))
         .and_then(|v| v.as_str())
-        .unwrap_or("hero_3q");
+        .unwrap_or("hero_3q")
+        .to_string();
 
-    let op_lc = op_raw.to_ascii_lowercase();
-    let op_clean = op_lc.strip_prefix("ouranix_").unwrap_or(&op_lc);
+    let is_audit_craft_inspect = op_clean == "inspect_region"
+        && args
+            .get("mode")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().eq_ignore_ascii_case("audit_craft"))
+            .unwrap_or(false);
 
-    // ── 1. TCP Super-Ops (session, catalog, parts, measure_parts, see, auto_repair, pipe, txn) ──
+    // ── 1. TCP Super-Ops (session, catalog, parts, measure_parts, see, audit_see, auto_repair, pipe, txn) ──
+    if matches!(
+        op_clean,
+        "audit" | "audit_craft" | "audit_see" | "audit_and_see" | "verify"
+    ) || is_audit_craft_inspect
+    {
+        let wf = state
+            .workflows
+            .get_or_create(req_world_opt.as_deref(), None);
+        let active_wid = state.workflows.active_id.read().clone();
+        // Capture ONE immutable World snapshot so audit + optional preview ALWAYS observe
+        // the exact same (world_id, world_uid, world_rev, parts) — zero cross-world drift!
+        let (snap, parts, uid, rev, parts_count) = {
+            let w = wf.world.read();
+            let parts = state.tcp_part_ledger.sync_from_world(&wf.id, &w);
+            let pcnt = w.parts.len().max(parts.len());
+            (w.clone_for_studio(false), parts, w.uid, w.revision, pcnt)
+        };
+        let include_see = matches!(op_clean, "audit_see" | "audit_and_see" | "verify") || want_see;
+        let width = args.get("width").and_then(|v| v.as_u64()).unwrap_or(560) as u32;
+        let height = args.get("height").and_then(|v| v.as_u64()).unwrap_or(315) as u32;
+        let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
+        let eff_mode = if matches!(op_clean, "audit_see" | "audit_and_see" | "verify") {
+            args.get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or(see_mode.as_str())
+        } else {
+            see_mode.as_str()
+        };
+        let eff_preset = args
+            .get("preset")
+            .and_then(|v| v.as_str())
+            .unwrap_or(see_preset.as_str());
+
+        match run_craft_audit(&snap, &args) {
+            Err(e) => {
+                return pack_receipt_v2(
+                    id,
+                    op_clean,
+                    false,
+                    "fail",
+                    e.clone(),
+                    ReceiptExtras {
+                        top_defects: vec![json!({"code": "TOOL_ERROR", "fix_hint": e})],
+                        ..Default::default()
+                    },
+                );
+            }
+            Ok(mut rep) => {
+                rep["world_id"] = json!(wf.id);
+                rep["active_world_id"] = json!(active_wid);
+                rep["world_rev"] = json!(rev);
+                rep["world_uid"] = json!(uid);
+                rep["parts_count"] = json!(parts_count);
+                rep["snapshot_consistent"] = json!(true);
+                rep["snapshot"] = json!({
+                    "world_id": wf.id,
+                    "active_world_id": active_wid,
+                    "world_uid": uid,
+                    "world_rev": rev,
+                    "parts_count": parts_count,
+                    "consistent": true,
+                });
+
+                // Keep Weak Mode export-gate ledger synchronized with this atomic audit!
+                let fake_mcp_res = json!({
+                    "content": [{ "type": "text", "text": serde_json::to_string(&rep).unwrap_or_default() }]
+                });
+                state.weak_ledger.record_progress(
+                    &snap,
+                    &wf.id,
+                    "ouranix_inspect_region",
+                    &json!({ "mode": "audit_craft" }),
+                    &fake_mcp_res,
+                );
+
+                let preview = if include_see {
+                    render_tcp_see_from_snapshot(
+                        &state,
+                        &wf.id,
+                        &snap,
+                        &parts,
+                        TcpSeeReq {
+                            mode: eff_mode,
+                            preset: eff_preset,
+                            size: [width, height],
+                            force,
+                        },
+                        last_preview_hash,
+                    )
+                    .ok()
+                } else {
+                    None
+                };
+
+                let v_raw = rep
+                    .get("verdict")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("FAIL");
+                let verdict = match v_raw.to_ascii_uppercase().as_str() {
+                    "PASS" => "pass",
+                    "FAIL" | "FIXABLE" | "BLOCKED" | "INCOMPLETE_CRAFT" => "fail",
+                    _ => "degraded",
+                };
+                let defects = rep
+                    .get("defects")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                let budget_txt = rep["defect_budget"]["summary_ascii"]
+                    .as_str()
+                    .unwrap_or("STRUCT: N/A");
+                let summary = format!(
+                    "{} world='{}' rev={} parts={} verdict={} ({})",
+                    op_clean, wf.id, rev, parts_count, v_raw, budget_txt
+                );
+                return pack_receipt_v2(
+                    id,
+                    op_clean,
+                    verdict == "pass",
+                    verdict,
+                    summary,
+                    ReceiptExtras {
+                        top_defects: defects,
+                        preview,
+                        data: Some(rep),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+    }
+
     match op_clean {
         "ping" => {
             return pack_receipt_v2(
@@ -1769,12 +2094,14 @@ pub async fn handle_tcp_request(
         "status" => {
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
-            let (info, uid, rev) = {
+                .get_or_create(req_world_opt.as_deref(), None);
+            let active_wid = state.workflows.active_id.read().clone();
+            let (info, uid, rev, parts) = {
                 let w = wf.world.read();
-                (w.info(), w.uid, w.revision)
+                let p = state.tcp_part_ledger.sync_from_world(&wf.id, &w);
+                (w.info(), w.uid, w.revision, p)
             };
-            let parts = state.tcp_part_ledger.list_parts(&wf.id, uid);
+            let parts_count = info.parts_count.max(parts.len());
             return pack_receipt_v2(
                 id,
                 "status",
@@ -1782,20 +2109,19 @@ pub async fn handle_tcp_request(
                 "pass",
                 format!(
                     "world='{}' blocks={} chunks={} parts={} rev={}",
-                    wf.id,
-                    info.non_air_blocks,
-                    info.chunk_count,
-                    parts.len(),
-                    rev
+                    wf.id, info.non_air_blocks, info.chunk_count, parts_count, rev
                 ),
                 ReceiptExtras {
                     data: Some(json!({
                         "world_id": wf.id,
+                        "active_world_id": active_wid,
+                        "world_rev": rev,
+                        "world_uid": uid,
                         "mc_version": info.mc_version,
                         "non_air_blocks": info.non_air_blocks,
                         "chunk_count": info.chunk_count,
                         "bounds": info.bounds,
-                        "parts_count": parts.len(),
+                        "parts_count": parts_count,
                         "ouranix_url": format!("http://127.0.0.1:{}/", state.port),
                     })),
                     ..Default::default()
@@ -1813,7 +2139,7 @@ pub async fn handle_tcp_request(
                 if let Some(f) = fam {
                     format!("Catalog family '{}' expanded", f)
                 } else {
-                    "Lazy catalog of all 49 Ouranix tools + 10 TCP super-ops".to_string()
+                    "Lazy catalog of all 51 Ouranix tools + 14 TCP super-ops".to_string()
                 },
                 ReceiptExtras {
                     data: Some(cat),
@@ -1824,9 +2150,12 @@ pub async fn handle_tcp_request(
         "parts" => {
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
-            let uid = wf.world.read().uid;
-            let parts = state.tcp_part_ledger.list_parts(&wf.id, uid);
+                .get_or_create(req_world_opt.as_deref(), None);
+            let (uid, rev, parts) = {
+                let w = wf.world.read();
+                let p = state.tcp_part_ledger.sync_from_world(&wf.id, &w);
+                (w.uid, w.revision, p)
+            };
             let rows: Vec<Value> = parts.iter().map(|p| p.to_anchor_json()).collect();
             return pack_receipt_v2(
                 id,
@@ -1839,7 +2168,13 @@ pub async fn handle_tcp_request(
                     wf.id
                 ),
                 ReceiptExtras {
-                    data: Some(json!({ "world_id": wf.id, "parts": rows })),
+                    data: Some(json!({
+                        "world_id": wf.id,
+                        "world_rev": rev,
+                        "world_uid": uid,
+                        "parts_count": rows.len(),
+                        "parts": rows
+                    })),
                     ..Default::default()
                 },
             );
@@ -1847,13 +2182,13 @@ pub async fn handle_tcp_request(
         "measure_parts" => {
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
-            let (uid, min_y) = {
+                .get_or_create(req_world_opt.as_deref(), None);
+            let (min_y, parts) = {
                 let w = wf.world.read();
                 let my = w.info().bounds.map(|b| b.min_y).unwrap_or(64);
-                (w.uid, my)
+                let p = state.tcp_part_ledger.sync_from_world(&wf.id, &w);
+                (my, p)
             };
-            let parts = state.tcp_part_ledger.list_parts(&wf.id, uid);
             let report = run_measure_parts(&parts, min_y);
             let verdict = report
                 .get("verdict")
@@ -1894,21 +2229,30 @@ pub async fn handle_tcp_request(
         "see" => {
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
+                .get_or_create(req_world_opt.as_deref(), None);
+            let active_wid = state.workflows.active_id.read().clone();
             let mode = args
                 .get("mode")
                 .and_then(|v| v.as_str())
-                .unwrap_or(see_mode);
+                .unwrap_or(see_mode.as_str());
             let preset = args
                 .get("preset")
                 .and_then(|v| v.as_str())
-                .unwrap_or(see_preset);
+                .unwrap_or(see_preset.as_str());
             let width = args.get("width").and_then(|v| v.as_u64()).unwrap_or(560) as u32;
             let height = args.get("height").and_then(|v| v.as_u64()).unwrap_or(315) as u32;
             let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
-            return match render_tcp_see(
+            let (snap, parts, uid, rev, parts_count) = {
+                let w = wf.world.read();
+                let p = state.tcp_part_ledger.sync_from_world(&wf.id, &w);
+                let pcnt = w.parts.len().max(p.len());
+                (w.clone_for_studio(false), p, w.uid, w.revision, pcnt)
+            };
+            return match render_tcp_see_from_snapshot(
                 &state,
                 &wf.id,
+                &snap,
+                &parts,
                 TcpSeeReq {
                     mode,
                     preset,
@@ -1917,31 +2261,92 @@ pub async fn handle_tcp_request(
                 },
                 last_preview_hash,
             ) {
-                Ok(pv) => pack_receipt_v2(
-                    id,
-                    "see",
-                    true,
-                    "pass",
-                    format!(
-                        "Preview rendered ({} {}x{}, deduped={}) -> {}",
-                        pv["mode"].as_str().unwrap_or("vanilla"),
-                        width,
-                        height,
-                        pv["deduped"],
-                        pv["path"].as_str().unwrap_or("")
-                    ),
-                    ReceiptExtras {
-                        preview: Some(pv),
-                        ..Default::default()
-                    },
-                ),
+                Ok(pv) => {
+                    if want_audit_on_see {
+                        let mut audit_rep =
+                            run_craft_audit(&snap, &args).unwrap_or_else(|e| json!({ "error": e }));
+                        audit_rep["world_id"] = json!(wf.id);
+                        audit_rep["active_world_id"] = json!(active_wid);
+                        audit_rep["world_rev"] = json!(rev);
+                        audit_rep["world_uid"] = json!(uid);
+                        audit_rep["parts_count"] = json!(parts_count);
+                        audit_rep["snapshot_consistent"] = json!(true);
+                        let v_raw = audit_rep
+                            .get("verdict")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("FAIL");
+                        let verdict = match v_raw.to_ascii_uppercase().as_str() {
+                            "PASS" => "pass",
+                            "FAIL" | "FIXABLE" | "BLOCKED" | "INCOMPLETE_CRAFT" => "fail",
+                            _ => "degraded",
+                        };
+                        let defects = audit_rep
+                            .get("defects")
+                            .and_then(|v| v.as_array())
+                            .cloned()
+                            .unwrap_or_default();
+                        pack_receipt_v2(
+                            id,
+                            "see",
+                            verdict == "pass",
+                            verdict,
+                            format!(
+                                "Atomic see+audit world='{}' rev={} ({} {}x{}) verdict={} ({})",
+                                wf.id,
+                                rev,
+                                pv["mode"].as_str().unwrap_or("vanilla"),
+                                width,
+                                height,
+                                v_raw,
+                                audit_rep["defect_budget"]["summary_ascii"]
+                                    .as_str()
+                                    .unwrap_or("STRUCT: N/A")
+                            ),
+                            ReceiptExtras {
+                                top_defects: defects,
+                                preview: Some(pv),
+                                data: Some(audit_rep),
+                                ..Default::default()
+                            },
+                        )
+                    } else {
+                        pack_receipt_v2(
+                            id,
+                            "see",
+                            true,
+                            "pass",
+                            format!(
+                                "Preview rendered world='{}' rev={} ({} {}x{}, deduped={}) -> {}",
+                                wf.id,
+                                rev,
+                                pv["mode"].as_str().unwrap_or("vanilla"),
+                                width,
+                                height,
+                                pv["deduped"],
+                                pv["path"].as_str().unwrap_or("")
+                            ),
+                            ReceiptExtras {
+                                preview: Some(pv),
+                                data: Some(json!({
+                                    "world_id": wf.id,
+                                    "active_world_id": active_wid,
+                                    "world_rev": rev,
+                                    "world_uid": uid,
+                                    "parts_count": parts_count,
+                                    "snapshot_consistent": true,
+                                })),
+                                ..Default::default()
+                            },
+                        )
+                    }
+                }
                 Err(e) => pack_receipt_v2(id, "see", false, "fail", e, ReceiptExtras::default()),
             };
         }
         "txn_mark" => {
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
+                .get_or_create(req_world_opt.as_deref(), None);
             let label = args
                 .get("label")
                 .and_then(|v| v.as_str())
@@ -1969,7 +2374,7 @@ pub async fn handle_tcp_request(
         "txn_revert" => {
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
+                .get_or_create(req_world_opt.as_deref(), None);
             let label = args
                 .get("label")
                 .and_then(|v| v.as_str())
@@ -2035,7 +2440,7 @@ pub async fn handle_tcp_request(
                 .unwrap_or(4);
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
+                .get_or_create(req_world_opt.as_deref(), None);
             let before = {
                 let w = wf.world.read();
                 run_craft_audit(&w, &json!({})).unwrap_or_else(|_| json!({}))
@@ -2067,10 +2472,17 @@ pub async fn handle_tcp_request(
                 }
             }
 
-            let after = {
+            let (snap_after, parts_after, after_uid, after_rev) = {
                 let w = wf.world.read();
-                run_craft_audit(&w, &json!({})).unwrap_or_else(|_| json!({}))
+                let p = state.tcp_part_ledger.sync_from_world(&wf.id, &w);
+                (w.clone_for_studio(false), p, w.uid, w.revision)
             };
+            let mut after = run_craft_audit(&snap_after, &json!({})).unwrap_or_else(|_| json!({}));
+            after["world_id"] = json!(wf.id);
+            after["world_rev"] = json!(after_rev);
+            after["world_uid"] = json!(after_uid);
+            after["parts_count"] = json!(snap_after.parts.len().max(parts_after.len()));
+            after["snapshot_consistent"] = json!(true);
             let a_float = after["metrics"]["floating_clusters"].as_u64().unwrap_or(0);
             let a_pin = after["metrics"]["roof_pinholes"].as_u64().unwrap_or(0);
             let a_seam = after["metrics"]["wall_ceiling_seams"].as_u64().unwrap_or(0);
@@ -2091,12 +2503,14 @@ pub async fn handle_tcp_request(
                 .cloned()
                 .unwrap_or_default();
             let pv = if want_see {
-                render_tcp_see(
+                render_tcp_see_from_snapshot(
                     &state,
                     &wf.id,
+                    &snap_after,
+                    &parts_after,
                     TcpSeeReq {
-                        mode: see_mode,
-                        preset: see_preset,
+                        mode: &see_mode,
+                        preset: &see_preset,
                         size: [560, 315],
                         force: false,
                     },
@@ -2120,8 +2534,10 @@ pub async fn handle_tcp_request(
                     a_pin,
                     b_seam,
                     a_seam,
-                    after["craft_score"],
-                    after["craft_grade"].as_str().unwrap_or("?")
+                    after["verdict"].as_str().unwrap_or("UNKNOWN"),
+                    after["defect_budget"]["summary_ascii"]
+                        .as_str()
+                        .unwrap_or("STRUCT: N/A")
                 ),
                 ReceiptExtras {
                     top_defects,
@@ -2132,7 +2548,7 @@ pub async fn handle_tcp_request(
                         "after": { "floating_clusters": a_float, "roof_pinholes": a_pin, "wall_ceiling_seams": a_seam },
                         "fixed_total": fixed,
                         "craft_verdict": after["verdict"],
-                        "craft_score": after["craft_score"],
+                        "defect_budget": after["defect_budget"],
                     })),
                     ..Default::default()
                 },
@@ -2198,8 +2614,8 @@ pub async fn handle_tcp_request(
                             &state,
                             &wf.id,
                             TcpSeeReq {
-                                mode: see_mode,
-                                preset: see_preset,
+                                mode: &see_mode,
+                                preset: &see_preset,
                                 size: [560, 315],
                                 force: false,
                             },
@@ -2258,8 +2674,8 @@ pub async fn handle_tcp_request(
                             &state,
                             &wf.id,
                             TcpSeeReq {
-                                mode: see_mode,
-                                preset: see_preset,
+                                mode: &see_mode,
+                                preset: &see_preset,
                                 size: [560, 315],
                                 force: false,
                             },
@@ -2456,8 +2872,8 @@ pub async fn handle_tcp_request(
                     &state,
                     &wf.id,
                     TcpSeeReq {
-                        mode: see_mode,
-                        preset: see_preset,
+                        mode: &see_mode,
+                        preset: &see_preset,
                         size: [560, 315],
                         force: false,
                     },
@@ -2520,40 +2936,63 @@ pub async fn handle_tcp_request(
         }
     }
 
-    // ── 2. Dispatch any of the 49 canonical Ouranix tools in Weak Profile ──
-    let Some(tool_name) = canonicalize_tool_name(&op_raw) else {
-        let suggestion = suggest_tcp_op(&op_raw);
-        let hint = match &suggestion {
-            Some(s) => format!(
-                "Unknown op '{}'. Did you mean '{}'? Call `{{\"op\":\"catalog\"}}` to browse all families.",
-                op_raw, s
-            ),
-            None => format!(
-                "Unknown op '{}'. Call `{{\"op\":\"catalog\"}}` to browse all families.",
-                op_raw
-            ),
-        };
-        return pack_receipt_v2(
-            id,
-            &op_raw,
-            false,
-            "fail",
-            hint.clone(),
-            ReceiptExtras {
-                top_defects: vec![
-                    json!({"code": "UNKNOWN_OP", "did_you_mean": suggestion, "fix_hint": hint}),
-                ],
-                next: vec![
-                    json!({"op": "catalog", "why": "List valid TCP & Ouranix tool families"}),
-                ],
-                ..Default::default()
-            },
-        );
+    // ── 2. Dispatch canonical Ouranix tools & ergonomic vision/refspec TCP shorthands in Weak Profile ──
+    let (tool_name, shorthand_handled) = match op_clean {
+        "analyze_ref" | "analyze_multiview" | "visual_hull" | "multiview_diff" => {
+            if let Some(obj) = args.as_object_mut() {
+                obj.entry("preset".to_string())
+                    .or_insert_with(|| json!(op_clean));
+            }
+            ("ouranix_capture_camera".to_string(), true)
+        }
+        "set_refspec" | "get_refspec" => {
+            if let Some(obj) = args.as_object_mut() {
+                obj.insert("mode".to_string(), json!(op_clean));
+            }
+            ("ouranix_inspect_region".to_string(), true)
+        }
+        _ => match canonicalize_tool_name(&op_raw) {
+            Some(name) => (name, false),
+            None => {
+                let suggestion = suggest_tcp_op(&op_raw);
+                let hint = match &suggestion {
+                    Some(s) => format!(
+                        "Unknown op '{}'. Did you mean '{}'? Call `{{\"op\":\"catalog\"}}` to browse all families.",
+                        op_raw, s
+                    ),
+                    None => format!(
+                        "Unknown op '{}'. Call `{{\"op\":\"catalog\"}}` to browse all families.",
+                        op_raw
+                    ),
+                };
+                return pack_receipt_v2(
+                    id,
+                    &op_raw,
+                    false,
+                    "fail",
+                    hint.clone(),
+                    ReceiptExtras {
+                        top_defects: vec![
+                            json!({"code": "UNKNOWN_OP", "did_you_mean": suggestion, "fix_hint": hint}),
+                        ],
+                        next: vec![
+                            json!({"op": "catalog", "why": "List valid TCP & Ouranix tool families"}),
+                        ],
+                        ..Default::default()
+                    },
+                );
+            }
+        },
     };
+    let _ = shorthand_handled;
 
-    // Strip TCP-only `part_id` before passing into core tool execution
+    // Strip TCP-only `part_id` before passing into core tool execution; default camera over TCP to `images='paths'`
     if let Some(obj) = args.as_object_mut() {
         obj.remove("part_id");
+        if tool_name == "ouranix_capture_camera" {
+            obj.entry("images".to_string())
+                .or_insert_with(|| json!("paths"));
+        }
     }
 
     // Enforce Weak Craft Gate on ALL export ops over TCP (`export_world`, `export_litematic`, `export_schem`, `export_schematic`)
@@ -2599,10 +3038,17 @@ pub async fn handle_tcp_request(
         }
     }
 
+    let dispatch_query_world = if matches!(
+        tool_name.as_str(),
+        "ouranix_new_world" | "ouranix_load_world"
+    ) {
+        args.get("world_id").and_then(|v| v.as_str())
+    } else {
+        req_world_opt.as_deref()
+    };
+
     let prev_rev_and_uid = {
-        let wf = state
-            .workflows
-            .get_or_create(session_world.as_deref(), None);
+        let wf = state.workflows.get_or_create(dispatch_query_world, None);
         let w = wf.world.read();
         (wf.id.clone(), w.uid, w.revision)
     };
@@ -2611,7 +3057,7 @@ pub async fn handle_tcp_request(
         state.clone(),
         &tool_name,
         &args,
-        session_world.as_deref(),
+        dispatch_query_world,
         McpProfile::Weak,
     )
     .await;
@@ -2630,12 +3076,19 @@ pub async fn handle_tcp_request(
         ),
         Ok(mcp_val) => {
             let parsed = parse_mcp_tool_text(&mcp_val);
-            let wf = state.workflows.get_or_create(
-                args.get("world_id")
-                    .and_then(|v| v.as_str())
-                    .or(session_world.as_deref()),
-                None,
-            );
+            let is_err_flag = mcp_val
+                .get("isError")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+                || parsed.get("ok").and_then(|v| v.as_bool()) == Some(false)
+                || parsed.get("error").is_some();
+
+            let actual_wid = parsed
+                .get("world_id")
+                .and_then(|v| v.as_str())
+                .or_else(|| args.get("world_id").and_then(|v| v.as_str()))
+                .or(session_world.as_deref());
+            let wf = state.workflows.get_or_create(actual_wid, None);
             let (uid, rev, last_bounds, last_blocks, last_diff_val) = {
                 let w = wf.world.read();
                 let dv = if w.uid == prev_rev_and_uid.1 {
@@ -2647,11 +3100,27 @@ pub async fn handle_tcp_request(
                 (w.uid, w.revision, w.last_tx_bounds, w.last_tx_blocks, dv)
             };
 
-            if matches!(
-                tool_name.as_str(),
-                "ouranix_new_world" | "ouranix_load_world"
-            ) {
+            if !is_err_flag
+                && matches!(
+                    tool_name.as_str(),
+                    "ouranix_new_world" | "ouranix_load_world"
+                )
+            {
+                let should_switch_session = tool_name == "ouranix_load_world"
+                    || args
+                        .get("activate")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true);
+                if should_switch_session {
+                    *session_world = Some(wf.id.clone());
+                    *last_preview_hash = None;
+                }
+                state.capture_dedup.clear_world(&wf.id);
                 state.tcp_part_ledger.clear_world_parts(&wf.id, uid);
+                if tool_name == "ouranix_load_world" {
+                    let w = wf.world.read();
+                    state.tcp_part_ledger.sync_from_world(&wf.id, &w);
+                }
             }
 
             // Record spatial component anchor on any write op that modified blocks!
@@ -2683,16 +3152,14 @@ pub async fn handle_tcp_request(
                 None
             };
 
-            let is_err_flag = mcp_val
-                .get("isError")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false)
-                || parsed.get("ok").and_then(|v| v.as_bool()) == Some(false)
-                || parsed.get("error").is_some();
-
             // Three-state verdict mapping (`pass` | `fail` | `degraded`)
             let verdict = if is_err_flag {
                 "fail"
+            } else if parsed.get("degraded_to").is_some()
+                || parsed.get("hull_status").and_then(|v| v.as_str())
+                    == Some("refused_unknown_pose")
+            {
+                "degraded"
             } else if let Some(v) = parsed.get("verdict").and_then(|v| v.as_str()) {
                 match v.to_ascii_uppercase().as_str() {
                     "PASS" => "pass",
@@ -2750,7 +3217,14 @@ pub async fn handle_tcp_request(
             } else if let Some(msg) = parsed.get("message").and_then(|v| v.as_str()) {
                 msg.chars().take(180).collect()
             } else if let Some(v) = parsed.get("verdict").and_then(|v| v.as_str()) {
-                format!("{} verdict={} score={}", op_clean, v, parsed["craft_score"])
+                let budget_txt = parsed["defect_budget"]["summary_ascii"]
+                    .as_str()
+                    .unwrap_or("");
+                if budget_txt.is_empty() {
+                    format!("{} verdict={}", op_clean, v)
+                } else {
+                    format!("{} verdict={} ({})", op_clean, v, budget_txt)
+                }
             } else {
                 format!("{} completed (verdict={})", op_clean, verdict)
             };
@@ -2766,8 +3240,8 @@ pub async fn handle_tcp_request(
                     &state,
                     &wf.id,
                     TcpSeeReq {
-                        mode: see_mode,
-                        preset: see_preset,
+                        mode: &see_mode,
+                        preset: &see_preset,
                         size: [560, 315],
                         force: false,
                     },
@@ -3702,6 +4176,7 @@ mod tests {
             tcp_part_ledger: Arc::new(TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
         })
     }
 
@@ -3919,6 +4394,7 @@ mod tests {
             tcp_part_ledger: Arc::new(TcpPartLedger::new()),
             capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
             weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+            mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
         });
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -4119,8 +4595,13 @@ mod tests {
             "verdict": "FAIL",
             "export_allowed": false,
             "audit_scope": "arch_edit_bounds",
-            "craft_score": 52,
-            "craft_grade": "C",
+            "defect_budget": {
+                "blocking_count": 2,
+                "advisory_count": 0,
+                "summary": "结构：2 项阻断 / 0 项建议",
+                "summary_ascii": "STRUCT: 2 BLOCK / 0 ADV",
+                "items": []
+            },
             "blocking_defects": [
                 {
                     "code": "UNREACHABLE_SEALED_INTERIOR",
@@ -4205,5 +4686,208 @@ mod tests {
         );
         assert!(env_ig["warnings"].as_array().is_some_and(|a| !a.is_empty()));
         assert!(env_ig["aliased_args"]["w"].is_string());
+    }
+
+    #[tokio::test]
+    async fn test_tcp_load_world_syncs_session_rehydrates_parts_and_atomic_audit_see() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_load_sync_atomic");
+        let mut sess: Option<String> = None;
+        let mut last_hash: Option<String> = None;
+
+        // 1. Create & save world `t1` with 1 named architectural part
+        let r_new1 = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 1, "op": "new_world", "args": { "name": "t1" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_new1["ok"], json!(true), "new_world t1: {}", r_new1);
+        assert_eq!(sess.as_deref(), Some("t1"));
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 2, "op": "sculpt_terrain", "part_id": "site_t1", "args": { "cx": 0, "cz": 0, "rx": 18, "rz": 18, "profile": "flat", "base_y": 63 } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 3, "op": "build_structure", "part_id": "hall_t1", "args": { "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 11, "h": 9, "d": 11, "wall": "stone_bricks", "trim": "deepslate_bricks", "detail_level": "high" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        let r_save1 = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 4, "op": "save_world" }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_save1["ok"], json!(true), "save_world t1: {}", r_save1);
+
+        // 2. Create & save world `t2` with 2 named architectural parts + distinct block count
+        let r_new2 = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 5, "op": "new_world", "args": { "name": "t2" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_new2["ok"], json!(true), "new_world t2: {}", r_new2);
+        assert_eq!(sess.as_deref(), Some("t2"));
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 6, "op": "sculpt_terrain", "part_id": "site_t2", "args": { "cx": 0, "cz": 0, "rx": 20, "rz": 20, "profile": "flat", "base_y": 63 } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 7, "op": "build_structure", "part_id": "hall_t2", "args": { "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 13, "h": 9, "d": 11, "wall": "bricks", "trim": "polished_deepslate", "detail_level": "high" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        let _ = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 8, "op": "build_structure", "part_id": "roof_t2", "args": { "kind": "roof_gable", "cx": 0, "y": 73, "cz": 0, "w": 13, "d": 11, "roof": "deepslate_tiles", "wall": "bricks" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        let r_save2 = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 9, "op": "save_world" }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_save2["ok"], json!(true), "save_world t2: {}", r_save2);
+
+        // 3. Pin session back to `t1`, clear TCP ledger to simulate fresh server/reconnect,
+        //    then call `load_world` with `args: { world_id: "t2" }` (exact race reproduction!).
+        sess = Some("t1".to_string());
+        st.tcp_part_ledger.clear_world("t2");
+        let r_load2 = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 10, "op": "load_world", "args": { "world_id": "t2" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_load2["ok"], json!(true), "load_world t2: {}", r_load2);
+        assert_eq!(
+            sess.as_deref(),
+            Some("t2"),
+            "load_world must immediately update session_world to t2"
+        );
+
+        // 4. VERY NEXT `status` & `parts` & `audit_see` with ZERO explicit world arg must see `t2` + rehydrated parts!
+        let r_st = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 11, "op": "status" }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(
+            r_st["data"]["world_id"],
+            json!("t2"),
+            "status stuck on old world: {}",
+            r_st
+        );
+        assert_eq!(r_st["data"]["active_world_id"], json!("t2"));
+        assert!(
+            r_st["data"]["parts_count"].as_u64().unwrap_or(0) >= 3,
+            "load_world must rehydrate saved parts into tcp_part_ledger: {}",
+            r_st
+        );
+
+        let r_parts = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 12, "op": "parts" }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        let part_ids: Vec<&str> = r_parts["data"]["parts"]
+            .as_array()
+            .expect("parts array")
+            .iter()
+            .filter_map(|p| p["id"].as_str())
+            .collect();
+        assert!(
+            part_ids.contains(&"hall_t2"),
+            "missing hall_t2: {:?}",
+            part_ids
+        );
+        assert!(
+            part_ids.contains(&"roof_t2"),
+            "missing roof_t2: {:?}",
+            part_ids
+        );
+
+        // 5. Atomic `audit_see` binds audit + preview to ONE consistent snapshot of `t2`!
+        let r_as = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 13, "op": "audit_see", "args": { "mode": "parts_color", "width": 320, "height": 180 } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(
+            r_as["data"]["world_id"],
+            json!("t2"),
+            "audit_see wrong world: {}",
+            r_as
+        );
+        assert_eq!(r_as["data"]["snapshot_consistent"], json!(true));
+        assert_eq!(r_as["preview"]["world_id"], json!("t2"));
+        assert_eq!(
+            r_as["preview"]["world_rev"], r_as["data"]["world_rev"],
+            "audit and preview must share exact world_rev"
+        );
+        assert_eq!(
+            r_as["preview"]["parts_count"], r_as["data"]["parts_count"],
+            "audit and preview must share exact parts_count"
+        );
+        assert!(
+            r_as["preview"]["legend"]
+                .as_array()
+                .map(|a| a.len() >= 3)
+                .unwrap_or(false),
+            "parts_color legend must render rehydrated parts: {}",
+            r_as["preview"]
+        );
+
+        // 6. Alias `load_world(args: { id: "t1" })` switches immediately back to `t1`
+        let r_load1 = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 14, "op": "load_world", "args": { "id": "t1" } }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(
+            r_load1["ok"],
+            json!(true),
+            "load_world t1 via id alias: {}",
+            r_load1
+        );
+        assert_eq!(sess.as_deref(), Some("t1"));
+        let r_st1 = handle_tcp_request(
+            st.clone(),
+            json!({ "id": 15, "op": "status" }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_st1["data"]["world_id"], json!("t1"));
+        assert_eq!(r_st1["data"]["parts_count"], json!(2));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

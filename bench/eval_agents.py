@@ -357,11 +357,11 @@ def analyze_decision_choices(
         if is_human and isinstance(opts, list) and chosen_vid:
             chosen_opt = next((o for o in opts if isinstance(o, dict) and o.get("variant_id") == chosen_vid), None)
             if chosen_opt is not None:
-                c_score = _extract_craft_score(chosen_opt)
+                c_score = _extract_structural_score(chosen_opt)
                 for rej in opts:
                     if not isinstance(rej, dict) or rej.get("variant_id") == chosen_vid:
                         continue
-                    r_score = _extract_craft_score(rej)
+                    r_score = _extract_structural_score(rej)
                     if c_score is not None and r_score is not None:
                         delta = c_score - r_score
                         score_deltas.append(delta)
@@ -457,10 +457,12 @@ def analyze_decision_choices(
     return summary, exported_pairs
 
 
-def _extract_craft_score(opt: dict[str, Any]) -> float | None:
+def _extract_structural_score(opt: dict[str, Any]) -> float | None:
     aud = opt.get("audit")
-    if isinstance(aud, dict) and isinstance(aud.get("craft_score"), (int, float)):
-        return float(aud["craft_score"])
+    if isinstance(aud, dict):
+        for key in ("structural_score", "craft_score"):
+            if isinstance(aud.get(key), (int, float)):
+                return float(aud[key])
     return None
 
 

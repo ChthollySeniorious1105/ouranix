@@ -34,9 +34,11 @@ pub struct ShowcaseCardOutput {
     pub non_air_blocks: usize,
     pub dimensions_whd: [i32; 3],
     pub parts_count: usize,
-    pub craft_score: i64,
-    pub craft_grade: String,
     pub verdict: String,
+    pub blocking_count: usize,
+    pub advisory_count: usize,
+    pub defect_budget_summary: String,
+    pub defect_budget_items: Vec<String>,
     #[serde(skip_serializing)]
     pub png_bytes: Vec<u8>,
 }
@@ -373,7 +375,7 @@ fn encode_png(img: &ImageBuffer<Rgba<u8>, Vec<u8>>) -> Result<Vec<u8>, String> {
 }
 
 /// Render a shareable architectural Showcase Card PNG with rendered 3/4 exterior + crisp
-/// dark telemetry footer (dimensions, blocks, parts, materials, MC version, craft grade).
+/// dark telemetry footer (dimensions, blocks, parts, MC version, and structural defect budget).
 pub fn render_showcase_card_png(
     world: &mut World,
     opts: &ShowcaseCardOpts,
@@ -391,12 +393,64 @@ pub fn render_showcase_card_png(
     ];
     let parts_count = world.parts.len();
 
-    let audit = run_craft_audit(world, &json!({})).unwrap_or_else(
-        |_| json!({ "craft_score": 0, "craft_grade": "N/A", "verdict": "UNAUDITED" }),
-    );
-    let craft_score = audit["craft_score"].as_i64().unwrap_or(0);
-    let craft_grade = audit["craft_grade"].as_str().unwrap_or("N/A").to_string();
+    let audit = run_craft_audit(world, &json!({})).unwrap_or_else(|_| {
+        json!({
+            "verdict": "UNAUDITED",
+            "defect_budget": {
+                "blocking_count": 0,
+                "advisory_count": 0,
+                "summary": "结构：未审计",
+                "summary_ascii": "STRUCT: UNAUDITED",
+                "items": []
+            }
+        })
+    });
     let verdict = audit["verdict"].as_str().unwrap_or("OK").to_string();
+    let budget = &audit["defect_budget"];
+    let blocking_count = budget["blocking_count"]
+        .as_u64()
+        .map(|n| n as usize)
+        .unwrap_or_else(|| {
+            audit["blocking_defects"]
+                .as_array()
+                .map(|a| a.len())
+                .unwrap_or(0)
+        });
+    let advisory_count = budget["advisory_count"]
+        .as_u64()
+        .map(|n| n as usize)
+        .unwrap_or_else(|| audit["advisories"].as_array().map(|a| a.len()).unwrap_or(0));
+    let defect_budget_summary = budget["summary"]
+        .as_str()
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| {
+            format!(
+                "结构：{} 项阻断 / {} 项建议",
+                blocking_count, advisory_count
+            )
+        });
+    let budget_pill_ascii = budget["summary_ascii"]
+        .as_str()
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("STRUCT: {} BLOCK / {} ADV", blocking_count, advisory_count));
+    let defect_budget_items: Vec<String> = budget["items"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|it| it["label"].as_str().map(|s| s.to_string()))
+                .take(4)
+                .collect()
+        })
+        .unwrap_or_default();
+    let defect_budget_items_ascii: Vec<String> = budget["items"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|it| it["label_ascii"].as_str().map(|s| s.to_string()))
+                .take(2)
+                .collect()
+        })
+        .unwrap_or_default();
 
     let tod = opts.time_of_day.as_deref().unwrap_or("golden");
     let aspect = w as f32 / h as f32;
@@ -482,32 +536,55 @@ pub fn render_showcase_card_png(
         [148, 163, 184, 255],
     );
 
-    // Right-side Craft Audit Grade Pill
-    let grade_txt = format!("AUDIT {}/{} {}", craft_score, craft_grade, verdict);
-    let (pill_bg, pill_bd, pill_fg) = match verdict.as_str() {
-        "PASS" => (
+    // Right-side Structural Defect Budget Pill + up to 2 concise defect lines (zero numeric scores / letter grades)
+    let (pill_bg, pill_bd, pill_fg) = if blocking_count == 0 && advisory_count == 0 {
+        (
             [16, 185, 129, 64],
             [52, 211, 153, 220],
             [167, 243, 208, 255],
-        ),
-        "FIXABLE" => (
+        )
+    } else if blocking_count == 0 || verdict == "FIXABLE" {
+        (
             [245, 158, 11, 64],
             [251, 191, 36, 220],
             [254, 240, 138, 255],
-        ),
-        _ => (
+        )
+    } else {
+        (
             [239, 68, 68, 64],
             [248, 113, 113, 220],
             [254, 202, 202, 255],
-        ),
+        )
     };
-    let pw = text_width_px(&grade_txt, scale_sm) + 28;
-    let ph = 7 * scale_sm + 20;
+    let pw = text_width_px(&budget_pill_ascii, scale_sm) + 28;
+    let ph = 7 * scale_sm + 18;
     let px = (w as i32 - pw - 22).max(24);
-    let py = bar_y + (bar_h - ph) / 2;
+    let has_sub_lines = w >= 960 && !defect_budget_items_ascii.is_empty();
+    let py = if has_sub_lines {
+        bar_y + 14
+    } else {
+        bar_y + (bar_h - ph) / 2
+    };
     fill_rect(&mut img, px, py, pw, ph, pill_bg);
     draw_rect_border(&mut img, px, py, pw, ph, 2, pill_bd);
-    draw_text(&mut img, px + 14, py + 10, &grade_txt, scale_sm, pill_fg);
+    draw_text(
+        &mut img,
+        px + 14,
+        py + 9,
+        &budget_pill_ascii,
+        scale_sm,
+        pill_fg,
+    );
+    if has_sub_lines {
+        let mut ly = py + ph + 10;
+        for line_raw in &defect_budget_items_ascii {
+            let line = format!("- {}", sanitize_ascii_label(line_raw, "DEFECT", 34));
+            let lw = text_width_px(&line, 1);
+            let lx = (w as i32 - lw - 24).max(24);
+            draw_text(&mut img, lx, ly, &line, 1, [203, 213, 225, 255]);
+            ly += 13;
+        }
+    }
 
     let png_bytes = encode_png(&img)?;
     Ok(ShowcaseCardOutput {
@@ -517,9 +594,11 @@ pub fn render_showcase_card_png(
         non_air_blocks: info.non_air_blocks,
         dimensions_whd: dims,
         parts_count,
-        craft_score,
-        craft_grade,
         verdict,
+        blocking_count,
+        advisory_count,
+        defect_budget_summary,
+        defect_budget_items,
         png_bytes,
     })
 }

@@ -156,8 +156,8 @@ def main() -> int:
             build_gothic(t, args.seed)
         audit = t.call("inspect_region", {"mode": "audit_craft"})
         verdict = audit.get("data", {}).get("verdict")
-        score = audit.get("data", {}).get("craft_score")
-        print(f"[showcase] scene={args.scene} seed={args.seed} audit={verdict} score={score}")
+        budget = audit.get("data", {}).get("defect_budget", {}).get("summary_ascii", "")
+        print(f"[showcase] scene={args.scene} seed={args.seed} audit={verdict} {budget}")
         preview = t.see(mode="cinematic", width=960, height=540, force=True)
         print(f"[showcase] preview={preview.get('preview', {}).get('saved_path')}")
         if args.exclude_pedestal:

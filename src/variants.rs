@@ -35,13 +35,13 @@ pub struct VariantAuditSnapshot {
     #[serde(default)]
     pub verdict: String,
     #[serde(default)]
-    pub craft_score: i64,
-    #[serde(default)]
-    pub craft_grade: String,
-    #[serde(default)]
     pub blocking_count: usize,
     #[serde(default)]
+    pub advisory_count: usize,
+    #[serde(default)]
     pub blocking_codes: Vec<String>,
+    #[serde(default)]
+    pub advisory_codes: Vec<String>,
     #[serde(default)]
     pub block_count: usize,
     #[serde(default)]
@@ -589,10 +589,12 @@ pub fn commit_variant(
     Ok((summary, dirty, pruned))
 }
 
+#[allow(dead_code)]
 pub type CommitVariantAuditOutput = (VariantSummary, HashSet<(i32, i32)>, usize, Value);
 
 /// Commit a variant atomically AND force a post-merge `audit_craft` check so any structural
 /// coupling defects introduced by combining branches are immediately surfaced.
+#[allow(dead_code)]
 pub fn commit_variant_with_audit(
     w: &mut World,
     req: &CommitVariantReq,
@@ -652,17 +654,21 @@ pub fn audit_variant_snapshot(world: &World, bounds: Option<[i32; 6]>) -> Varian
         .and_then(|v| v.as_str())
         .unwrap_or("UNKNOWN")
         .to_string();
-    let craft_score = audit_val
-        .get("craft_score")
-        .and_then(|v| v.as_i64())
-        .unwrap_or(0);
-    let craft_grade = audit_val
-        .get("craft_grade")
-        .and_then(|v| v.as_str())
-        .unwrap_or("N/A")
-        .to_string();
     let blocking_codes: Vec<String> = audit_val
         .get("blocking_defects")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|d| {
+                    d.get("code")
+                        .and_then(|c| c.as_str())
+                        .map(|s| s.to_string())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let advisory_codes: Vec<String> = audit_val
+        .get("advisories")
         .and_then(|v| v.as_array())
         .map(|arr| {
             arr.iter()
@@ -753,10 +759,10 @@ pub fn audit_variant_snapshot(world: &World, bounds: Option<[i32; 6]>) -> Varian
     };
     VariantAuditSnapshot {
         verdict,
-        craft_score,
-        craft_grade,
         blocking_count: blocking_codes.len(),
+        advisory_count: advisory_codes.len(),
         blocking_codes,
+        advisory_codes,
         block_count,
         unique_states: states.len(),
         height_span,
@@ -1455,17 +1461,9 @@ pub fn draft_variants_on_snapshot(
 
     annotate_variant_tradeoffs(&mut variants);
 
-    // Pick audit-recommended candidate (lowest blocking count first, then highest craft_score)
-    let recommended_variant_id = variants
-        .iter()
-        .min_by(|a, b| {
-            let ab = a.audit.as_ref().map(|x| x.blocking_count).unwrap_or(99);
-            let bb = b.audit.as_ref().map(|x| x.blocking_count).unwrap_or(99);
-            let ascore = a.audit.as_ref().map(|x| x.craft_score).unwrap_or(0);
-            let bscore = b.audit.as_ref().map(|x| x.craft_score).unwrap_or(0);
-            ab.cmp(&bb).then_with(|| bscore.cmp(&ascore))
-        })
-        .map(|v| v.id.clone());
+    // Neutral side-by-side presentation: never auto-rank or recommend variants by heuristic scores;
+    // aesthetic judgement belongs to the human inspecting the live renders.
+    let recommended_variant_id = None;
 
     Ok(DraftVariantsOutput {
         group,
@@ -2357,7 +2355,10 @@ mod tests {
         .unwrap();
 
         assert_eq!(draft.variants.len(), 3);
-        assert!(draft.recommended_variant_id.is_some());
+        assert!(
+            draft.recommended_variant_id.is_none(),
+            "Drafted variants must be presented neutrally without opaque audit recommendations"
+        );
         for v in &draft.variants {
             assert_eq!(v.group, "roof_study");
             assert_eq!(v.source, "engine");
@@ -2370,7 +2371,7 @@ mod tests {
         }
 
         // Insert into world, persist to OUR3 .ouranix bytes, and decode into a fresh world!
-        let rec_id = draft.recommended_variant_id.clone().unwrap();
+        let rec_id = draft.variants[0].id.clone();
         let _ = insert_drafted_variants(&mut w, draft.variants);
         w.active_variant_id = Some(rec_id.clone());
 

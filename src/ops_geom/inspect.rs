@@ -514,10 +514,38 @@ pub fn op_inspect_region(
 
             // Sort smallest/most notable first
             comps.sort_by_key(|(_, m)| m.len());
+            // Promote 26-connected botanical canopy fringes iteratively into `grounded_solids`
+            // so organic curved tree leaves don't emit false floating clusters while truly detached
+            // floating debris (distance >= 2) is still caught!
+            let mut floating_comps: Vec<Vec<(i32, i32, i32)>> = Vec::new();
             for (grounded, members) in comps {
-                if grounded {
-                    continue;
+                if !grounded {
+                    floating_comps.push(members);
                 }
+            }
+            for _pass in 0..2 {
+                let mut next_floating: Vec<Vec<(i32, i32, i32)>> =
+                    Vec::with_capacity(floating_comps.len());
+                let mut promoted_any = false;
+                for members in floating_comps {
+                    if crate::enclosure::is_diagonal_botanical_canopy_exempt(
+                        world,
+                        &members,
+                        &grounded_solids,
+                    ) {
+                        grounded_solids.extend(members.iter().copied());
+                        promoted_any = true;
+                    } else {
+                        next_floating.push(members);
+                    }
+                }
+                floating_comps = next_floating;
+                if !promoted_any {
+                    break;
+                }
+            }
+
+            for members in floating_comps {
                 if crate::enclosure::is_diagonal_eave_ornament_exempt(
                     world,
                     &members,

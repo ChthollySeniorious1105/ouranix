@@ -1469,10 +1469,10 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
 
         # 6-stage sculpted build via ?profile=weak MUST pass audit_craft & allow export!
         mcp_weak("tools/call", {"name": "ouranix_new_world", "arguments": {"world_id": "wf-v120-ok", "name": "WeakSmokeBuild"}}, 904)
-        mcp_weak("tools/call", {"name": "ouranix_sculpt_terrain", "arguments": {"world_id": "wf-v120-ok", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63}}, 905)
-        r_hb = mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks", "porch_side": "south", "jetty": True}}, 906)
+        mcp_weak("tools/call", {"name": "ouranix_sculpt_terrain", "arguments": {"world_id": "wf-v120-ok", "part_id": "site_pad", "cx": 0, "cz": 0, "rx": 24, "rz": 24, "profile": "flat", "base_y": 63}}, 905)
+        r_hb = mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "part_id": "main_hall", "kind": "hall_box", "cx": 0, "y": 64, "cz": 0, "w": 15, "h": 11, "d": 13, "wall": "stone_bricks", "trim": "polished_andesite", "foundation": "deepslate_bricks", "porch_side": "south", "jetty": True}}, 906)
         assert "_weak_coach" in r_hb["result"]["content"][0]["text"]
-        mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "parametric_roof", "cx": 0, "y": 75, "cz": 0, "w": 17, "d": 15, "h": 7, "roof": "deepslate_tiles", "trim": "polished_andesite", "profile": "concave", "overhang": 2.0}}, 9061)
+        mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "part_id": "main_roof", "kind": "parametric_roof", "cx": 0, "y": 75, "cz": 0, "w": 17, "d": 15, "h": 7, "roof": "deepslate_tiles", "trim": "polished_andesite", "profile": "concave", "overhang": 2.0}}, 9061)
         mcp_weak("tools/call", {"name": "ouranix_replace_blocks", "arguments": {"world_id": "wf-v120-ok", "from": "stone_bricks", "to_palette": ["deepslate_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "stone_bricks", "andesite"], "gradient_mode": "macro_tripartite", "only_exposed": True, "exclude_gravity": True, "bounds": [-12, 64, -12, 12, 82, 12]}}, 907)
         mcp_weak("tools/call", {"name": "ouranix_build_structure", "arguments": {"world_id": "wf-v120-ok", "kind": "tree", "species": "oak", "x": -14, "y": 64, "z": 12, "h": 10}}, 908)
         mcp_weak("tools/call", {"name": "ouranix_resolve_world", "arguments": {"world_id": "wf-v120-ok"}}, 909)
@@ -1480,9 +1480,11 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
         r_craft = mcp_weak("tools/call", {"name": "ouranix_inspect_region", "arguments": {"world_id": "wf-v120-ok"}}, 911)
         craft_j = json.loads(r_craft["result"]["content"][0]["text"])
         assert craft_j["verdict"] == "PASS", f"6-stage weak build must PASS audit_craft: {craft_j}"
+        assert "craft_score" not in craft_j and "craft_grade" not in craft_j, f"Default MCP audit_craft must not emit craft_score/craft_grade: {craft_j}"
         r_ok_exp = mcp_weak("tools/call", {"name": "ouranix_export_world", "arguments": {"world_id": "wf-v120-ok", "format": "litematic", "name": "weak_smoke_ok"}}, 912)
         assert "INCOMPLETE_CRAFT" not in r_ok_exp["result"]["content"][0]["text"], f"Weak export should pass after 6 stages: {r_ok_exp}"
-        print(f"  [PRO v1.2.2 WEAK-MODE HTTP AUDIT] PASS! ?profile=weak (14 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({craft_j['craft_score']}/{craft_j['craft_grade']}) verified!")
+        budget_lbl = craft_j.get("defect_budget", {}).get("summary_ascii", "STRUCT: 0 BLOCK / 0 ADV")
+        print(f"  [PRO v1.2.2 WEAK-MODE HTTP AUDIT] PASS! ?profile=weak (14 zero-sample tools, {wk_chars} chars, -89% schema) + Flat-Box Export Gate Blocked + 6-Stage Sculpted Build audit_craft PASS ({budget_lbl}) verified!")
 
         # ── Pro v1.2.2 Native Pure-TCP Weak-Mode Socket (`127.0.0.1:<tcp_port>`, NDJSON, Zero MCP) Verification ──
         with socket.create_connection(("127.0.0.1", tcp_port), timeout=15) as ts:
@@ -1519,6 +1521,8 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
             assert st["verdict"] == "pass" and st["data"]["water_voxels"] > 15, f"TCP sculpt_stream failed: {st}"
             se = tcp_req({"id": 13, "op": "soften_edges", "part_id": "soft", "args": {"foliage": ["oak_leaves[persistent=true]", "moss_carpet", "fern"], "density": 0.6}})
             assert se["verdict"] == "pass" and se["data"]["foliage_placed"] > 0, f"TCP soften_edges failed: {se}"
+            as_r = tcp_req({"id": 14, "op": "audit_see", "args": {"mode": "parts_color", "width": 320, "height": 180}})
+            assert as_r["data"]["snapshot_consistent"] is True and as_r["data"]["world_id"] == "wf-tcp-smoke" and as_r["preview"]["world_rev"] == as_r["data"]["world_rev"], f"TCP atomic audit_see failed: {as_r}"
             tf.close()
         print(f"  [PRO v{expected_ver} PURE-TCP ALIVE AUDIT] PASS! Raw NDJSON Socket (:{tcp_port}, 0 MCP) + CIELAB palette_harmony + sculpt_stream + soften_edges + porch/jetty + ASCII Skyline + parts_color & auto_repair verified!")
 
@@ -1575,7 +1579,7 @@ def smoke_test_release(bundle_dir: str, expected_ver: str = "1.5.0", port: int =
         assert os.path.isfile(audit_p) and os.path.getsize(audit_p) > 0, (
             f"Expected non-empty audit.jsonl during smoke test at {audit_p}"
         )
-        print(f"  [SMOKE TEST] PASS! Standalone Ouranix v{expected_ver} verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 50 MCP Tools + Static CRT!)")
+        print(f"  [SMOKE TEST] PASS! Standalone Ouranix v{expected_ver} verified (Morphogen v1.0 + 3-Tier Trees + 18-Tech Grounding + Perception/Lynch/Enclosure/Chinese Audits + 51 MCP Tools + Static CRT!)")
     finally:
         proc.terminate()
         try:

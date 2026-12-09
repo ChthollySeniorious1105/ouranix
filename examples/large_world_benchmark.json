@@ -1,0 +1,182 @@
+{
+  "schema": "ouranix.large_world_benchmark.v1",
+  "generated_at_utc": "2026-12-09T06:39:35Z",
+  "engine_version": "1.6.0",
+  "contract_version": "1.6.0",
+  "reproduce_command": "python scripts/bench_large_world.py --bin target/release/ouranix.exe --scales 1m,10m --out examples/large_world_benchmark.json",
+  "hardware": {
+    "os": "Windows 11 (AMD64)",
+    "cpu_processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "cpu_logical_cores": 32,
+    "system_ram_gb": 127.6,
+    "gpu_adapter": "NVIDIA GeForce RTX 5090",
+    "gpu_backend": "Vulkan",
+    "gpu_device_type": "DiscreteGpu",
+    "gpu_enabled": true
+  },
+  "architecture_note": {
+    "gpu_workloads": [
+      "offline raycast camera (vanilla/cinematic)",
+      "hydraulic erosion",
+      "terrain generation",
+      "minimap"
+    ],
+    "cpu_workloads": [
+      "voxel editing & parametric primitives",
+      "chunk meshing (OCH2/OLOD)",
+      "audit & structural checks",
+      "NBT / .litematic / .schem / .mca / .ouranix I/O"
+    ],
+    "ci_policy": "10M-block benchmark is excluded from CI and run manually on release/monthly cadence."
+  },
+  "scales": [
+    {
+      "scale": "1m",
+      "target_footprint": "256x256",
+      "non_air_blocks": 1050255,
+      "chunks": 256,
+      "build_ms": 208.8,
+      "save_ouranix_ms": 27.27,
+      "ouranix_size_mb": 0.03,
+      "cold_load_ouranix_ms": 18.16,
+      "edit_65k_blocks_ms": 11.02,
+      "undo_65k_blocks_ms": 9.51,
+      "audit_craft_ms": 677.35,
+      "audit_craft_verdict": "PASS",
+      "inspect_stats_128_ms": 29.33,
+      "export_litematic_ms": 372.33,
+      "export_litematic_kb": 7.12,
+      "export_schem_ms": 363.19,
+      "export_schem_kb": 3.51,
+      "export_mca_ms": 40.54,
+      "export_mca_zip_kb": 34.56,
+      "memory_mb": {
+        "idle_rss_mb": 243.54,
+        "after_build_rss_mb": 254.8,
+        "peak_build_export_rss_mb": 352.52,
+        "undo_65k_rss_delta_mb": 1.16,
+        "post_undo_rss_mb": 256.01,
+        "after_cold_load_rss_mb": 244.09,
+        "peak_cold_load_rss_mb": 248.76
+      }
+    },
+    {
+      "scale": "10m",
+      "target_footprint": "512x512",
+      "non_air_blocks": 10225295,
+      "chunks": 1024,
+      "build_ms": 915.4,
+      "save_ouranix_ms": 63.39,
+      "ouranix_size_mb": 0.28,
+      "cold_load_ouranix_ms": 96.58,
+      "edit_65k_blocks_ms": 22.63,
+      "undo_65k_blocks_ms": 39.11,
+      "audit_craft_ms": 626.9,
+      "audit_craft_verdict": "PASS",
+      "inspect_stats_128_ms": 22.44,
+      "export_litematic_ms": 5967.36,
+      "export_litematic_kb": 44.89,
+      "export_schem_ms": 6893.45,
+      "export_schem_kb": 14.83,
+      "export_mca_ms": 370.52,
+      "export_mca_zip_kb": 97.75,
+      "memory_mb": {
+        "idle_rss_mb": 242.97,
+        "after_build_rss_mb": 287.44,
+        "peak_build_export_rss_mb": 490.98,
+        "undo_65k_rss_delta_mb": 1.57,
+        "post_undo_rss_mb": 289.05,
+        "after_cold_load_rss_mb": 269.57,
+        "peak_cold_load_rss_mb": 302.25
+      }
+    }
+  ],
+  "gpu_vs_cpu": {
+    "gpu": {
+      "gpu_info": {
+        "adapter_name": "NVIDIA GeForce RTX 5090",
+        "backend": "Vulkan",
+        "device_type": "DiscreteGpu",
+        "enabled": true,
+        "erosion_dispatches_gpu": 1,
+        "minimap_renders_gpu": 1,
+        "offloaded_pipelines": [
+          "raycast_3d_dda",
+          "terrain_heightmap_noise",
+          "hydraulic_erosion",
+          "satellite_minimap"
+        ],
+        "raycast_frames_gpu": 4,
+        "renderer": "gpu_wgpu",
+        "terrain_dispatches_gpu": 1,
+        "vendor": 4318,
+        "vram_world_mb": 7.77
+      },
+      "sculpt_terrain_256x256_ms": 164.45,
+      "erode_terrain_80k_ms": 60.72,
+      "raycast_1280x720_vanilla_ms": 43.32,
+      "raycast_1280x720_cinematic_cold_ms": 142.87,
+      "raycast_1280x720_cinematic_warm_ms": 125.87,
+      "minimap_png_ms": 31.43,
+      "minimap_bytes": 133865
+    },
+    "cpu_fallback": {
+      "gpu_info": {
+        "adapter_name": "CPU Rayon Fallback",
+        "backend": "CPU",
+        "device_type": "Cpu",
+        "enabled": false,
+        "erosion_dispatches_gpu": 0,
+        "minimap_renders_gpu": 0,
+        "offloaded_pipelines": [],
+        "raycast_frames_gpu": 0,
+        "renderer": "cpu_fallback",
+        "terrain_dispatches_gpu": 0,
+        "vendor": 0,
+        "vram_world_mb": 0.0
+      },
+      "sculpt_terrain_256x256_ms": 157.64,
+      "erode_terrain_80k_ms": 170.63,
+      "raycast_1280x720_vanilla_ms": 46.58,
+      "raycast_1280x720_cinematic_cold_ms": 74.79,
+      "raycast_1280x720_cinematic_warm_ms": 78.81,
+      "minimap_png_ms": 22.44,
+      "minimap_bytes": 136064
+    }
+  },
+  "version_compatibility": [
+    {
+      "mc_version": "1.20.1",
+      "export_ms": 24.33,
+      "litematic_version": 6,
+      "data_version": 3465,
+      "auto_substituted": 0,
+      "non_air_blocks": 5047,
+      "size_kb": 2.13,
+      "independent_verify_format_valid": true,
+      "independent_verify_l0_passed": true
+    },
+    {
+      "mc_version": "1.21.11",
+      "export_ms": 9.63,
+      "litematic_version": 7,
+      "data_version": 4671,
+      "auto_substituted": 0,
+      "non_air_blocks": 5047,
+      "size_kb": 2.13,
+      "independent_verify_format_valid": true,
+      "independent_verify_l0_passed": true
+    },
+    {
+      "mc_version": "26.3",
+      "export_ms": 16.07,
+      "litematic_version": 7,
+      "data_version": 5023,
+      "auto_substituted": 0,
+      "non_air_blocks": 5047,
+      "size_kb": 2.13,
+      "independent_verify_format_valid": true,
+      "independent_verify_l0_passed": true
+    }
+  ]
+}

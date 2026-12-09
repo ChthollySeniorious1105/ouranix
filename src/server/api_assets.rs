@@ -235,6 +235,9 @@ pub(super) async fn api_info(
     let is_fallback_effective = atlas_mode == "procedural_fallback";
     let mut v = serde_json::to_value(info).unwrap_or_else(|_| json!({}));
     v["world_id"] = json!(wf.id);
+    v["contract_version"] = json!(crate::mcp::CONTRACT_VERSION);
+    v["session_epoch_id"] = json!(st.mutation_ledger.session_epoch_id());
+    v["op_id_cache_ephemeral"] = json!(true);
     v["display_entities"] = serde_json::to_value(display_entities).unwrap_or_else(|_| json!([]));
     v["mods"] = json!({
         "mod_count": mod_count,
@@ -388,13 +391,14 @@ pub(super) async fn api_recipe(
     Query(q): Query<RecipeQuery>,
 ) -> Response {
     let wf = st.workflows.get_or_create(q.world.as_deref(), None);
-    let (w_name, mc_ver, non_air) = {
+    let (w_name, mc_ver, non_air, active_refspec) = {
         let w = wf.world.read();
         let info = w.info();
         (
             w.name.clone(),
             w.mc_version.as_str().to_string(),
             info.non_air_blocks,
+            w.refspec.clone(),
         )
     };
     let steps = wf.snapshot_recipe_steps();
@@ -415,12 +419,21 @@ pub(super) async fn api_recipe(
         ouranix_version: Some(env!("CARGO_PKG_VERSION").to_string()),
         mc_version: mc_ver,
         seed: q.seed.unwrap_or(2026),
+        refspec_sha256: active_refspec
+            .as_ref()
+            .map(|r| r.refspec_sha256.clone())
+            .filter(|s| !s.is_empty()),
+        reference_images: active_refspec
+            .as_ref()
+            .map(|r| r.sources.clone())
+            .unwrap_or_default(),
+        refspec: active_refspec,
         vars: std::collections::BTreeMap::new(),
         steps,
         expected_metrics: Some(crate::recipe::RecipeExpectedMetrics {
             non_air_blocks: Some(non_air),
             audit_verdict: None,
-            min_craft_score: None,
+            min_structural_score: None,
         }),
     };
     let body = serde_json::to_string_pretty(&recipe).unwrap_or_else(|_| "{}".to_string());
@@ -1240,12 +1253,11 @@ pub(super) async fn api_variants_commit(
     let req_b = req.clone();
     let res = tokio::task::spawn_blocking(move || {
         let mut w = wf_b.world.write();
-        match crate::variants::commit_variant_with_audit(&mut w, &req_b) {
-            Ok((summary, dirty, pruned, audit_after)) => Ok((
+        match crate::variants::commit_variant(&mut w, &req_b) {
+            Ok((summary, dirty, pruned)) => Ok((
                 summary,
                 dirty,
                 pruned,
-                audit_after,
                 w.info(),
                 w.display_entities.clone(),
                 crate::variants::list_variants(&w),
@@ -1256,7 +1268,7 @@ pub(super) async fn api_variants_commit(
     .await
     .unwrap_or_else(|e| Err(format!("Commit worker error: {}", e)));
     match res {
-        Ok((summary, dirty, pruned, audit_after, info, displays, list)) => {
+        Ok((summary, dirty, pruned, info, displays, list)) => {
             if !dirty.is_empty() {
                 broadcast_workflow_dirty(
                     &st,
@@ -1278,6 +1290,14 @@ pub(super) async fn api_variants_commit(
                 json!({ "type": "variants_updated", "world_id": wf.id, "variants": list })
                     .to_string(),
             ));
+            let wf_audit = wf.clone();
+            let audit_after = tokio::task::spawn_blocking(move || {
+                let w = wf_audit.world.read();
+                crate::weak_mode::run_craft_audit(&w, &json!({}))
+                    .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e }))
+            })
+            .await
+            .unwrap_or_else(|e| json!({ "verdict": "UNKNOWN", "error": e.to_string() }));
             let _ = wf.tx_ws.send(WsEvent::Text(
                 json!({
                     "type": "variant_committed",

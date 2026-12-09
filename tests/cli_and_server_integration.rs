@@ -7,35 +7,89 @@
 //!      and enforces Pure-TCP bounded-line frame cap (`FRAME_TOO_LARGE`)
 //!   3. `--allow-remote --auth-token` enforces HTTP Bearer / legacy `X-Ouranos-Token` and Pure-TCP `auth`
 
+use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-struct ChildGuard(Child);
+struct ChildGuard {
+    child: Child,
+    temp_dir: Option<PathBuf>,
+}
 impl Drop for ChildGuard {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(dir) = &self.temp_dir {
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 }
 
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .expect("bind ephemeral port")
-        .local_addr()
-        .unwrap()
-        .port()
+fn free_port_pair() -> (u16, u16) {
+    static USED: OnceLock<Mutex<HashSet<u16>>> = OnceLock::new();
+    let used = USED.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut guard = used.lock().unwrap();
+    loop {
+        let l1 = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral http port");
+        let l2 = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral tcp port");
+        let p1 = l1.local_addr().unwrap().port();
+        let p2 = l2.local_addr().unwrap().port();
+        if p1 != p2 && !guard.contains(&p1) && !guard.contains(&p2) {
+            guard.insert(p1);
+            guard.insert(p2);
+            return (p1, p2);
+        }
+    }
+}
+
+fn make_isolated_data_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "ouranix_int_{}_{}_{}",
+        tag,
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).expect("create isolated test data dir");
+    dir
 }
 
 fn send_http(port: u16, raw_req: &str) -> String {
-    let mut s = TcpStream::connect(("127.0.0.1", port)).expect("connect http");
-    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    s.write_all(raw_req.as_bytes()).unwrap();
-    s.flush().unwrap();
-    let mut buf = Vec::new();
-    let _ = s.read_to_end(&mut buf);
-    String::from_utf8_lossy(&buf).into_owned()
+    let mut last = String::new();
+    for attempt in 0..3 {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).expect("connect http");
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        s.write_all(raw_req.as_bytes()).unwrap();
+        s.flush().unwrap();
+        let mut buf = Vec::new();
+        let _ = s.read_to_end(&mut buf);
+        last = String::from_utf8_lossy(&buf).into_owned();
+        if !last.is_empty() || attempt == 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(80));
+    }
+    last
+}
+
+fn wait_tcp_ready(port: u16) -> TcpStream {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while Instant::now() < deadline {
+        if let Ok(s) = TcpStream::connect(("127.0.0.1", port)) {
+            return s;
+        }
+        std::thread::sleep(Duration::from_millis(80));
+    }
+    panic!(
+        "ouranix TCP server on port {} did not become ready in time",
+        port
+    );
 }
 
 fn wait_ready(port: u16) {
@@ -109,11 +163,13 @@ fn test_cli_help_exposes_remote_and_auth_flags() {
 #[test]
 fn test_live_binary_local_only_security_mcp_alias_and_tcp_bounds() {
     let bin = env!("CARGO_BIN_EXE_ouranix");
-    let http_port = free_port();
-    let tcp_port = free_port();
+    let (http_port, tcp_port) = free_port_pair();
+    let data_dir = make_isolated_data_dir("local_only");
 
     let child = Command::new(bin)
         .args([
+            "--data-dir",
+            &data_dir.to_string_lossy(),
             "serve",
             "--port",
             &http_port.to_string(),
@@ -122,11 +178,16 @@ fn test_live_binary_local_only_security_mcp_alias_and_tcp_bounds() {
             "--no-gpu",
         ])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .env("OURANIX_NO_BROWSER", "1")
+        .env("OURANIX_NO_AUTO_MC_JAR", "1")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn ouranix binary");
-    let _guard = ChildGuard(child);
+    let _guard = ChildGuard {
+        child,
+        temp_dir: Some(data_dir),
+    };
     wait_ready(http_port);
 
     // 1. DNS Rebinding Host header -> 403 Forbidden
@@ -226,8 +287,8 @@ fn test_live_binary_local_only_security_mcp_alias_and_tcp_bounds() {
         r_alias
     );
 
-    // 5. Pure-TCP ping works cleanly on live tcp_port
-    let mut tcp = TcpStream::connect(("127.0.0.1", tcp_port)).expect("connect tcp");
+    // 5. Pure-TCP ping works cleanly on live tcp_port (wait until async TCP listener binds)
+    let mut tcp = wait_tcp_ready(tcp_port);
     tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     tcp.write_all(b"{\"id\":1,\"op\":\"ping\"}\n").unwrap();
     tcp.flush().unwrap();
@@ -244,12 +305,14 @@ fn test_live_binary_local_only_security_mcp_alias_and_tcp_bounds() {
 #[test]
 fn test_live_binary_remote_auth_token_and_legacy_header() {
     let bin = env!("CARGO_BIN_EXE_ouranix");
-    let http_port = free_port();
-    let tcp_port = free_port();
+    let (http_port, tcp_port) = free_port_pair();
+    let data_dir = make_isolated_data_dir("remote_auth");
     let secret = "int-test-token-42";
 
     let mut child = Command::new(bin)
         .args([
+            "--data-dir",
+            &data_dir.to_string_lossy(),
             "serve",
             "--host",
             "127.0.0.1",
@@ -263,12 +326,17 @@ fn test_live_binary_remote_auth_token_and_legacy_header() {
             "--no-gpu",
         ])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .env("OURANIX_NO_BROWSER", "1")
+        .env("OURANIX_NO_AUTO_MC_JAR", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn ouranix remote auth binary");
     let stdout = child.stdout.take().expect("capture stdout");
-    let _guard = ChildGuard(child);
+    let _guard = ChildGuard {
+        child,
+        temp_dir: Some(data_dir),
+    };
     wait_ready(http_port);
 
     // Explicit `--host 127.0.0.1 --allow-remote` MUST remain bound to 127.0.0.1 (never silently promoted to 0.0.0.0!)
@@ -313,7 +381,7 @@ fn test_live_binary_remote_auth_token_and_legacy_header() {
     );
 
     // Pure-TCP rejects unauthenticated frame, then accepts auth + ping
-    let mut tcp = TcpStream::connect(("127.0.0.1", tcp_port)).expect("connect tcp auth");
+    let mut tcp = wait_tcp_ready(tcp_port);
     tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     tcp.write_all(b"{\"id\":1,\"op\":\"ping\"}\n").unwrap();
     tcp.flush().unwrap();
@@ -341,11 +409,13 @@ fn test_live_binary_remote_auth_token_and_legacy_header() {
 #[test]
 fn test_allow_remote_without_auth_token_enforces_ephemeral_token() {
     let bin = env!("CARGO_BIN_EXE_ouranix");
-    let http_port = free_port();
-    let tcp_port = free_port();
+    let (http_port, tcp_port) = free_port_pair();
+    let data_dir = make_isolated_data_dir("ephemeral_tok");
 
     let mut child = Command::new(bin)
         .args([
+            "--data-dir",
+            &data_dir.to_string_lossy(),
             "serve",
             "--host",
             "127.0.0.1",
@@ -357,6 +427,8 @@ fn test_allow_remote_without_auth_token_enforces_ephemeral_token() {
             "--no-gpu",
         ])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .env("OURANIX_NO_BROWSER", "1")
+        .env("OURANIX_NO_AUTO_MC_JAR", "1")
         .env_remove("OURANIX_AUTH_TOKEN")
         .env_remove("OURANOS_AUTH_TOKEN")
         .stdout(Stdio::null())
@@ -364,7 +436,10 @@ fn test_allow_remote_without_auth_token_enforces_ephemeral_token() {
         .spawn()
         .expect("spawn ouranix --allow-remote without explicit token");
     let stderr = child.stderr.take().expect("capture stderr");
-    let _guard = ChildGuard(child);
+    let _guard = ChildGuard {
+        child,
+        temp_dir: Some(data_dir),
+    };
     wait_ready(http_port);
 
     // Unauthenticated request MUST be rejected with 401 (never wide-open LAN exposure!)

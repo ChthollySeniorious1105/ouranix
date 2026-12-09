@@ -94,7 +94,7 @@ pub fn weak_server_instructions() -> &'static str {
 /// Curated 14-tool ultra-compact Weak-Model manifest (~10.5 KB vs 88 KB = ~88% smaller!)
 /// Zero hardcoded style/palette samples; uses exact canonical `ouranix_*` tool names.
 pub fn weak_tools_manifest() -> Value {
-    json!([
+    let mut tools = json!([
         {
             "name": "ouranix_new_world",
             "description": "Create or reset a world (MC 1.21.11 default). Call first for a clean canvas.",
@@ -376,7 +376,28 @@ pub fn weak_tools_manifest() -> Value {
                 "properties": { "world_id": { "type": "string" } }
             }
         }
-    ])
+    ]);
+    if let Some(arr) = tools.as_array_mut() {
+        for item in arr.iter_mut() {
+            if let Some(obj) = item.as_object_mut()
+                && let Some(name) = obj.get("name").and_then(|v| v.as_str()).map(str::to_string)
+            {
+                if let Some(meta) = crate::mcp::registry::lookup_tool_contract(&name) {
+                    obj.insert("annotations".into(), meta.annotations.to_json());
+                }
+                if !crate::mcp::registry::lookup_tool_contract(&name)
+                    .map(|m| m.returns_image_primary)
+                    .unwrap_or(false)
+                {
+                    obj.insert(
+                        "outputSchema".into(),
+                        json!({ "type": "object", "additionalProperties": true }),
+                    );
+                }
+            }
+        }
+    }
+    tools
 }
 
 /// Apply strictly style-neutral geometric quality defaults ONLY in Weak Mode (`McpProfile::Weak`).
@@ -890,10 +911,217 @@ fn estimate_local_ground_y(world: &World, q: [i32; 6], arch_scope: Option<[i32; 
     base_est
 }
 
-/// Deterministic Heuristic Craft Auditor & Structural Integrity Gate (`ouranix_inspect_region(mode="audit_craft")`).
-/// Isolates built architecture from surrounding mountain/wilderness terrain and separates blocking
-/// structural integrity defects from non-blocking stylistic advisories.
+/// Returns `true` ONLY when offline benchmark regression scoring is explicitly enabled via
+/// `OURANIX_BENCHMARK_SCORING=1|true` (never exposed as an MCP tool argument!).
+pub fn benchmark_scoring_enabled() -> bool {
+    std::env::var("OURANIX_BENCHMARK_SCORING")
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false)
+}
+
+fn format_defect_budget_item(d: &Value) -> Value {
+    let code = d.get("code").and_then(|v| v.as_str()).unwrap_or("DEFECT");
+    let blocking = d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true);
+    let (label, label_ascii) = match code {
+        "LOCAL_MATERIAL_NOISE" => {
+            let max_m = d
+                .get("max_16x16_materials")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            if max_m > 0 {
+                (
+                    format!("16×16 材质混杂 {} 种（建议 ≤ 18）", max_m),
+                    format!("16x16 MAT MIX {} (LIMIT 18)", max_m),
+                )
+            } else {
+                (
+                    "局部 16×16 材质混杂偏高".to_string(),
+                    "16x16 MATERIAL MIX HIGH".to_string(),
+                )
+            }
+        }
+        "ENCLOSURE_LEAKS" | "ROOF_OPEN_HOLES" => {
+            let open_h = d
+                .get("roof_open_holes")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let pin_h = d.get("roof_pinholes").and_then(|v| v.as_u64()).unwrap_or(0);
+            let seams = d
+                .get("wall_ceiling_seams")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            if open_h > 0 {
+                (
+                    format!("屋顶局部开口 {} 处", open_h),
+                    format!("ROOF OPEN HOLES {}", open_h),
+                )
+            } else if pin_h > 0 || seams > 0 {
+                (
+                    format!("屋顶针孔 {} / 墙顶接缝 {} 处", pin_h, seams),
+                    format!("ROOF PINHOLES {} SEAMS {}", pin_h, seams),
+                )
+            } else {
+                (
+                    "围护结构存在漏风开口".to_string(),
+                    "ENCLOSURE LEAKS".to_string(),
+                )
+            }
+        }
+        "FLOATING_BLOCKS" => {
+            let cl = d
+                .get("floating_clusters")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let vx = d
+                .get("floating_voxels")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            if cl > 0 {
+                (
+                    format!("浮空碎块 {} 簇（{} 格）", cl, vx),
+                    format!("FLOATING {} CLUSTERS ({} BLK)", cl, vx),
+                )
+            } else {
+                ("存在浮空碎块".to_string(), "FLOATING BLOCKS".to_string())
+            }
+        }
+        "GRAVITY_VIOLATION" => {
+            let cnt = d.get("count").and_then(|v| v.as_u64()).unwrap_or(0);
+            (
+                format!("悬空重力方块 {} 处", cnt.max(1)),
+                format!("GRAVITY VIOLATIONS {}", cnt.max(1)),
+            )
+        }
+        "ATTACHMENT_VIOLATION" => {
+            let cnt = d.get("count").and_then(|v| v.as_u64()).unwrap_or(0);
+            (
+                format!("方块附着违规 {} 处", cnt.max(1)),
+                format!("ATTACHMENT VIOLATIONS {}", cnt.max(1)),
+            )
+        }
+        "FLAT_BLANK_WALL_PANEL" => {
+            let cnt = d.get("panel_count").and_then(|v| v.as_u64()).unwrap_or(1);
+            (
+                format!("空白平墙面 {} 处", cnt),
+                format!("FLAT BLANK WALLS {}", cnt),
+            )
+        }
+        "ANOMALOUS_STRUCTURAL_BLOCK" => {
+            let sample = d
+                .get("blocks")
+                .and_then(|v| v.as_array())
+                .and_then(|a| a.first())
+                .and_then(|b| b.get("block"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("non-arch");
+            (
+                format!("非建筑/矿石方块（{}）", sample),
+                format!("ANOMALOUS BLOCK ({})", sample.to_ascii_uppercase()),
+            )
+        }
+        "SOLID_HOLLOWLESS_SHELL" => (
+            "实心无可行走内腔".to_string(),
+            "SOLID HOLLOWLESS SHELL".to_string(),
+        ),
+        "UNREACHABLE_SEALED_INTERIOR" => (
+            "室内空间封闭不可达".to_string(),
+            "SEALED UNREACHABLE INTERIOR".to_string(),
+        ),
+        "NO_NAMED_PARTS" => (
+            "建筑写入未声明命名部件 part_id".to_string(),
+            "NO NAMED PARTS".to_string(),
+        ),
+        "REFSPEC_INCOMPLETE" => (
+            "参考图规格缺少 bays/datum/pitch".to_string(),
+            "REFSPEC INCOMPLETE".to_string(),
+        ),
+        "REFSPEC_BAYS_MISMATCH" => (
+            "主立面开间数与参考图规格不符".to_string(),
+            "REFSPEC BAYS MISMATCH".to_string(),
+        ),
+        "REFSPEC_DATUM_MISMATCH" => (
+            "建筑标高比例与参考图规格不符".to_string(),
+            "REFSPEC DATUM MISMATCH".to_string(),
+        ),
+        "REFSPEC_PITCH_MISMATCH" => (
+            "屋面坡度与参考图规格不符".to_string(),
+            "REFSPEC PITCH MISMATCH".to_string(),
+        ),
+        "REFSPEC_DIFF_SKIPPED" => (
+            "尚未运行参考图视觉 Diff 校验".to_string(),
+            "REFSPEC DIFF SKIPPED".to_string(),
+        ),
+        "COMPRESSED_VALUE_RANGE" => (
+            "材质明度对比区间偏窄".to_string(),
+            "NARROW VALUE CONTRAST".to_string(),
+        ),
+        "ACCENT_AREA_OVER_BUDGET" => (
+            "高亮强调色面积占比偏高".to_string(),
+            "ACCENT AREA OVER BUDGET".to_string(),
+        ),
+        "SINGLE_OUTLIER_CHROMA_CLASH" | "MATERIAL_REGISTER_INTRUSION" => (
+            "存在高饱和跳色/材质体系冲突".to_string(),
+            "CHROMA / REGISTER CLASH".to_string(),
+        ),
+        "STIFF_FULLCUBE_GEOMETRY" => (
+            "立面/屋顶缺乏台阶半砖细节".to_string(),
+            "LOW SUBBLOCK DETAIL".to_string(),
+        ),
+        other => (
+            d.get("message")
+                .and_then(|v| v.as_str())
+                .map(|m| m.chars().take(48).collect::<String>())
+                .unwrap_or_else(|| other.to_string()),
+            other.replace('_', " "),
+        ),
+    };
+    json!({
+        "code": code,
+        "blocking": blocking,
+        "label": label,
+        "label_ascii": label_ascii,
+    })
+}
+
+fn build_defect_budget(blocking_defects: &[Value], advisories: &[Value]) -> Value {
+    let mut items: Vec<Value> = Vec::with_capacity(blocking_defects.len() + advisories.len());
+    for d in blocking_defects.iter().chain(advisories.iter()) {
+        items.push(format_defect_budget_item(d));
+    }
+    let blk = blocking_defects.len();
+    let adv = advisories.len();
+    json!({
+        "blocking_count": blk,
+        "advisory_count": adv,
+        "summary": format!("结构：{} 项阻断 / {} 项建议", blk, adv),
+        "summary_ascii": format!("STRUCT: {} BLOCK / {} ADV", blk, adv),
+        "items": items,
+    })
+}
+
+/// Structural Integrity Linter & Contract Gate (`ouranix_inspect_region(mode="audit_craft")`).
+/// Returns objective `PASS | FIXABLE | FAIL`, defect budget, and repairable defect codes by default
+/// (heuristic benchmark `structural_score` is omitted unless `OURANIX_BENCHMARK_SCORING=1`).
 pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
+    run_craft_audit_with_options(world, args, benchmark_scoring_enabled())
+}
+
+/// Offline benchmark / regression harness entry point that explicitly includes `structural_score`.
+/// Never exposed as an MCP tool parameter.
+pub fn run_craft_audit_for_bench(world: &World, args: &Value) -> Result<Value, String> {
+    run_craft_audit_with_options(world, args, true)
+}
+
+pub fn run_craft_audit_with_options(
+    world: &World,
+    args: &Value,
+    include_benchmark_score: bool,
+) -> Result<Value, String> {
     let explicit_bounds: Option<[i32; 6]> =
         args.get("bounds").and_then(|v| v.as_array()).and_then(|a| {
             if a.len() == 6 {
@@ -940,19 +1168,27 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
 
     let info = world.info();
     if info.non_air_blocks == 0 {
-        return Ok(json!({
+        let empty_def = json!({
+            "code": "EMPTY_WORLD",
+            "severity": "fail",
+            "blocking": true,
+            "message": "World is empty (0 non-air blocks). Start by sculpting terrain or grounding a site, then build your planned architecture."
+        });
+        let blocking = vec![empty_def.clone()];
+        let mut out = json!({
             "mode": "audit_craft",
+            "scoring_model": if include_benchmark_score { "structural_gate_plus_bench_regression" } else { "structural_gate_only" },
             "verdict": "FAIL",
-            "craft_score": 0,
-            "craft_grade": "D",
             "export_allowed": false,
-            "defects": [{
-                "code": "EMPTY_WORLD",
-                "severity": "fail",
-                "blocking": true,
-                "message": "World is empty (0 non-air blocks). Start by sculpting terrain or grounding a site, then build your planned architecture."
-            }]
-        }));
+            "defect_budget": build_defect_budget(&blocking, &[]),
+            "blocking_defects": blocking,
+            "advisories": [],
+            "defects": [empty_def],
+        });
+        if include_benchmark_score {
+            out["structural_score"] = json!(0.0);
+        }
+        return Ok(out);
     }
 
     let span_x = (qx1 - qx0 + 1).max(1);
@@ -976,6 +1212,57 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
 
     let ground_y = estimate_local_ground_y(world, q, arch_scope);
 
+    // Precompute per-column highest non-foliage block Y inside `[qx0..=qx1, qy0..=qy1, qz0..=qz1]`
+    // via chunk/section iteration so `is_exterior_air` runs in O(1) instead of scanning up to `qy1`
+    // for every exposed voxel x 4 directions x 3 steps!
+    let mut top_non_foliage: HashMap<(i32, i32), i32> = HashMap::new();
+    {
+        let min_cx = qx0.div_euclid(16);
+        let max_cx = qx1.div_euclid(16);
+        let min_cz = qz0.div_euclid(16);
+        let max_cz = qz1.div_euclid(16);
+        let min_sy = qy0.div_euclid(16);
+        let max_sy = qy1.div_euclid(16);
+        for (&(cx, cz), col) in &world.chunks {
+            if cx < min_cx || cx > max_cx || cz < min_cz || cz > max_cz || col.non_air == 0 {
+                continue;
+            }
+            let bx = cx * 16;
+            let bz = cz * 16;
+            let lx0 = (qx0 - bx).clamp(0, 15) as usize;
+            let lx1 = (qx1 - bx).clamp(0, 15) as usize;
+            let lz0 = (qz0 - bz).clamp(0, 15) as usize;
+            let lz1 = (qz1 - bz).clamp(0, 15) as usize;
+            for (&sy, sec) in col.sections.range(min_sy..=max_sy) {
+                if sec.non_air == 0 {
+                    continue;
+                }
+                let by = sy * 16;
+                let ly0 = (qy0 - by).clamp(0, 15) as usize;
+                let ly1 = (qy1 - by).clamp(0, 15) as usize;
+                for ly in ly0..=ly1 {
+                    let y = by + ly as i32;
+                    for lz in lz0..=lz1 {
+                        let wz = bz + lz as i32;
+                        for lx in lx0..=lx1 {
+                            let bid = sec.get(lx, ly, lz);
+                            if bid == 0
+                                || is_foliage_or_nature(world.palette.vis(bid).base_name.as_str())
+                            {
+                                continue;
+                            }
+                            let wx = bx + lx as i32;
+                            let e = top_non_foliage.entry((wx, wz)).or_insert(i32::MIN);
+                            if y > *e {
+                                *e = y;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     let is_exterior_air = |ax: i32, ay: i32, az: i32, dx: i32, dz: i32| -> bool {
         for step in 0..=2 {
             let sx = ax + dx * step;
@@ -986,14 +1273,10 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
             if step > 0 && world.get_id(sx, ay, sz) != 0 {
                 break;
             }
-            let mut blocked_above = false;
-            for yy in (ay + 1)..=qy1 {
-                let bid = world.get_id(sx, yy, sz);
-                if bid != 0 && !is_foliage_or_nature(world.palette.vis(bid).base_name.as_str()) {
-                    blocked_above = true;
-                    break;
-                }
-            }
+            let blocked_above = top_non_foliage
+                .get(&(sx, sz))
+                .copied()
+                .is_some_and(|ty| ty > ay);
             if !blocked_above {
                 return true;
             }
@@ -1397,6 +1680,49 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
     let mut action_hints: Vec<String> = Vec::new();
     let mut hard_fail = false;
 
+    // 4a. Mandatory Named Parts Gate (prevents monolithic raw fill/set_blocks dumps that cannot be
+    //     edited, isolated in `see(mode="parts_color")`, or locally repaired). External schematic/Anvil
+    //     imports (`.litematic`/`.schem`/`.mca`) carry no Ouranix parts table and are exempted.
+    let parts_count = world.parts.len();
+    let arch_parts_count = world
+        .parts
+        .values()
+        .filter(|p| {
+            p.voxel_count > 0
+                && !matches!(
+                    p.op.as_str(),
+                    "sculpt_terrain"
+                        | "erode_terrain"
+                        | "terrain_brush"
+                        | "scatter_forest"
+                        | "set_biome"
+                )
+        })
+        .count();
+    let require_named_parts = !world.imported_from_external_schematic
+        && arch_total >= 160
+        && arch_xz_cols >= 24
+        && arch_parts_count == 0;
+    if require_named_parts {
+        score -= 25;
+        hard_fail = true;
+        defects.push(json!({
+            "code": "NO_NAMED_PARTS",
+            "severity": "fail",
+            "blocking": true,
+            "parts_count": parts_count,
+            "arch_parts_count": arch_parts_count,
+            "arch_blocks": arch_total,
+            "message": format!(
+                "Built {} exposed architectural blocks with 0 named architectural parts (`parts_count={}`). Monolithic unnamed builds cannot be locally repaired, isolated in Studio, or inspected via `see(mode='parts_color')`. Pass `part_id` (e.g. 'main_hall', 'north_roof', 'clock_tower') on every architectural write call.",
+                arch_total, parts_count
+            )
+        }));
+        action_hints.push(
+            "Rebuild or replace architectural volumes with explicit `part_id` on `ouranix_build_structure`, `ouranix_fill_box`, `ouranix_set_blocks`, or `ouranix_eval_sculpt` so every major component is addressable and locally repairable.".to_string(),
+        );
+    }
+
     if terrain_occluding_build {
         score -= 30;
         hard_fail = true;
@@ -1470,23 +1796,35 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
 
     if flat_panel_cnt > 0 {
         let worst = &flat_wall_panels["panels"][0];
+        let worst_w = worst["width"].as_i64().unwrap_or(0);
+        let worst_h = worst["height"].as_i64().unwrap_or(0);
+        let worst_area = worst_w * worst_h;
+        let severe_blank_wall = flat_panel_cnt >= 2 || worst_area >= 64;
+        if severe_blank_wall {
+            score -= 16;
+        }
         defects.push(json!({
             "code": "FLAT_BLANK_WALL_PANEL",
-            "severity": "advisory",
-            "blocking": false,
+            "severity": if severe_blank_wall { "fixable" } else { "advisory" },
+            "blocking": severe_blank_wall,
             "count": flat_panel_cnt,
+            "worst_panel_area": worst_area,
             "worst_panel": worst,
             "message": format!(
-                "Detected {} dead-flat unadorned exterior wall slab(s) (worst: {}x{} '{}' facing {} at {:?}) with zero 3D protrusion — consider adding projecting pilasters, belt courses, recessed openings, or focal portals.",
+                "Detected {} dead-flat unadorned exterior wall slab(s) (worst: {}x{} '{}' facing {} at {:?}) with zero 3D protrusion — add projecting pilasters, belt courses, recessed framed openings, or focal portals.",
                 flat_panel_cnt,
-                worst["width"].as_i64().unwrap_or(0),
-                worst["height"].as_i64().unwrap_or(0),
+                worst_w,
+                worst_h,
                 worst["dominant_block"].as_str().unwrap_or("wall"),
                 worst["facing"].as_str().unwrap_or("unknown"),
                 worst["center"]
             )
         }));
-        action_hints.push("Consider breaking large blank flat wall panels with protruding pilasters, belt courses, recessed framed windows, or a projecting portal.".to_string());
+        action_hints.push(if severe_blank_wall {
+            "Articulate blank flat wall slabs with protruding pilasters/buttresses, horizontal belt courses, recessed framed windows, or a projecting portal (`ouranix_build_structure` with `part_id` or `cga_facade`).".to_string()
+        } else {
+            "Consider breaking large blank flat wall panels with protruding pilasters, belt courses, recessed framed windows, or a projecting portal.".to_string()
+        });
     }
 
     if cluster_regularity["rigid_cluster_grid"]
@@ -1776,45 +2114,35 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         }
     }
 
-    let quality_score = (signed.quality_score * 100.0).round() / 100.0;
-    let craft_score = signed.quality_score.round().clamp(0.0, 100.0) as i64;
-    let signed_json = signed.to_json();
-
-    let count_blocking = |defs: &[Value]| -> usize {
-        defs.iter()
-            .filter(|d| d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true))
-            .count()
-    };
-
-    // Couple `verdict` with a sanity quality floor so a zero-blocking-defect mediocre husk (`quality_score < 55`)
-    // cannot silently rubber-stamp `PASS`; point directly at its weakest heuristic architectural axis.
-    if arch_total >= 100 && !hard_fail && count_blocking(&defects) == 0 && quality_score < 55.0 {
-        let mut weakest = ("roof_silhouette", 1.0f64);
-        if let Some(axes) = signed_json["positive_axes"].as_object() {
-            for (k, v) in axes {
-                let s = v.as_f64().unwrap_or(1.0);
-                if s < weakest.1 {
-                    weakest = (k.as_str(), s);
-                }
+    // Executable RefSpec contract: when a world declares a reference spec (`world.refspec` or inline `args.refspec`),
+    // require recorded `bays` / `datum` / `pitch`, compare built geometry against spec, and verify visual diff ran.
+    let inline_refspec: Option<crate::refspec::RefSpec> = args
+        .get("refspec")
+        .filter(|v| v.is_object())
+        .and_then(|v| serde_json::from_value(v.clone()).ok());
+    let active_refspec = inline_refspec.as_ref().or(world.refspec.as_ref());
+    let refspec_report_opt = active_refspec.map(|spec| {
+        let rs_out = crate::refspec::evaluate_refspec_contract(
+            world,
+            eff_bounds,
+            ground_y,
+            arch_total,
+            &signed.roof,
+            &signed.rhythm,
+            spec,
+        );
+        for d in rs_out.defects {
+            if d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true) {
+                hard_fail = true;
             }
+            defects.push(d);
         }
-        defects.push(json!({
-            "code": "LOW_ARCHITECTURAL_QUALITY",
-            "severity": "fixable",
-            "blocking": true,
-            "quality_score": quality_score,
-            "weakest_axis": weakest.0,
-            "weakest_axis_score": weakest.1,
-            "message": format!(
-                "Zero blocking structural defects, but overall heuristic quality_score ({:.1} < 55.0) is below the Weak-Mode export floor (lowest axis: '{}' = {:.2}). Refine roof silhouette, material hierarchy, spatial interior, or column rhythm.",
-                quality_score, weakest.0, weakest.1
-            )
-        }));
-        action_hints.push(format!(
-            "Strengthen weakest heuristic architectural axis '{}' (currently {:.2}) so overall quality_score >= 55.",
-            weakest.0, weakest.1
-        ));
-    }
+        action_hints.extend(rs_out.action_hints);
+        rs_out.report_json
+    });
+
+    let structural_score = (signed.quality_score * 100.0).round() / 100.0;
+    let signed_json = signed.to_json();
 
     // Tag every defect with closed-loop auto-fix metadata so Studio & AI agents can repair directly via `ouranix_fix`
     for d in &mut defects {
@@ -1843,14 +2171,8 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         .filter(|d| !d.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true))
         .cloned()
         .collect();
+    let defect_budget = build_defect_budget(&blocking_defects, &advisories);
 
-    let grade = match craft_score {
-        86..=100 => "S",
-        74..=85 => "A",
-        60..=73 => "B",
-        45..=59 => "C",
-        _ => "D",
-    };
     let verdict = if hard_fail {
         "FAIL"
     } else if blocking_defects.is_empty() {
@@ -1861,24 +2183,24 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
 
     let mut out = json!({
         "mode": "audit_craft",
-        "scoring_model": "deterministic_heuristic_axes_plus_structural_gate",
-        "scoring_note": "Deterministic heuristic metrics with calibrated weights for structural integrity and craft diagnostics — not an objective aesthetic truth oracle; visual inspection remains authoritative.",
+        "scoring_model": if include_benchmark_score { "structural_gate_plus_bench_regression" } else { "structural_gate_only" },
+        "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
         "audit_scope": if explicit_bounds.is_some() { "explicit_bounds" } else if arch_scope.is_some() { "arch_edit_bounds" } else { "world_bounds" },
         "verdict": verdict,
         "export_allowed": verdict == "PASS",
-        "craft_score": craft_score,
-        "quality_score": quality_score,
-        "gate_score": gate_score,
-        "positive_total": signed_json["positive_total"],
-        "negative_loss": signed_json["negative_loss"],
-        "craft_grade": grade,
+        "defect_budget": defect_budget,
+        "world_rev": world.revision,
+        "world_uid": world.uid,
+        "parts_count": parts_count,
+        "arch_parts_count": arch_parts_count,
         "bounds": eff_bounds,
-        "positive_axes": signed_json["positive_axes"],
         "material_audit": signed_json["material_audit"],
         "geometry_audit": signed_json["geometry_audit"],
         "spatial_audit": signed_json["spatial_audit"],
         "metrics": {
             "non_air_blocks": info.non_air_blocks,
+            "parts_count": parts_count,
+            "arch_parts_count": arch_parts_count,
             "ground_y": ground_y,
             "floating_clusters": floating_clusters,
             "floating_voxels": floating_voxels,
@@ -1917,8 +2239,17 @@ pub fn run_craft_audit(world: &World, args: &Value) -> Result<Value, String> {
         "defects": defects,
         "action_hints": action_hints
     });
+    if include_benchmark_score {
+        out["structural_score"] = json!(structural_score);
+        out["positive_total"] = signed_json["positive_total"].clone();
+        out["negative_loss"] = signed_json["negative_loss"].clone();
+        out["positive_axes"] = signed_json["positive_axes"].clone();
+    }
     if let Some(ir) = signed_json.get("intent_report") {
         out["intent_report"] = ir.clone();
+    }
+    if let Some(rs_rep) = refspec_report_opt {
+        out["refspec_report"] = rs_rep;
     }
     Ok(out)
 }
@@ -2682,6 +3013,7 @@ mod tests {
             "cx": 0, "y": 64, "cz": -2, "w": 15, "h": 11, "d": 13,
             "wall": "white_concrete", "trim": "stripped_spruce_log", "foundation": "deepslate_bricks"
         })).unwrap();
+        w.record_part_from_last_tx("sculpted_courtyard", "build_structure", "hall_box");
         let _ = crate::enclosure::build_east_asian_roof(
             &mut w,
             &json!({
@@ -2871,6 +3203,7 @@ mod tests {
             }),
         )
         .unwrap();
+        w.record_part_from_last_tx("main_hall", "build_structure", "hall_box");
         crate::ops::op_build_structure(
             &mut w,
             &json!({
@@ -2879,6 +3212,7 @@ mod tests {
             }),
         )
         .unwrap();
+        w.record_part_from_last_tx("main_roof", "build_structure", "parametric_roof");
         crate::ops::op_build_structure(
             &mut w,
             &json!({
@@ -3005,6 +3339,7 @@ mod tests {
             }),
         )
         .unwrap();
+        w.record_part_from_last_tx("hilltop_hall", "build_structure", "hall_box");
         crate::ops::op_build_structure(
             &mut w,
             &json!({
@@ -3013,6 +3348,7 @@ mod tests {
             }),
         )
         .unwrap();
+        w.record_part_from_last_tx("hilltop_roof", "build_structure", "parametric_roof");
         let _ = crate::ops_geom::op_replace_blocks(
             &mut w,
             &json!({
@@ -3041,6 +3377,7 @@ mod tests {
 
         // Auto-scoped audit (no explicit bounds)
         let rep_auto = run_craft_audit(&w, &json!({})).unwrap();
+        let rep_auto_bench = run_craft_audit_for_bench(&w, &json!({})).unwrap();
         assert_eq!(rep_auto["audit_scope"], "arch_edit_bounds");
         let b = rep_auto["bounds"].as_array().unwrap();
         let span_x = b[3].as_i64().unwrap() - b[0].as_i64().unwrap();
@@ -3053,12 +3390,12 @@ mod tests {
         assert_ne!(rep_auto["metrics"]["dominant_arch_block"], "andesite");
         assert_ne!(rep_auto["metrics"]["dominant_arch_block"], "stone");
         assert!(
-            rep_auto["craft_score"].as_i64().unwrap_or(0) >= 60,
-            "Mountain-sited hall must score >=60 (not D/27): {}",
-            rep_auto
+            rep_auto_bench["structural_score"].as_f64().unwrap_or(0.0) >= 60.0,
+            "Mountain-sited hall offline structural_score must stay >=60: {}",
+            rep_auto_bench
         );
 
-        // Explicit tight bounds audit must NOT drop to 26!
+        // Explicit tight bounds audit must keep offline structural_score >= 60!
         let tight = json!([
             b[0].as_i64().unwrap(),
             sy,
@@ -3067,11 +3404,11 @@ mod tests {
             sy + 19,
             b[5].as_i64().unwrap()
         ]);
-        let rep_tight = run_craft_audit(&w, &json!({ "bounds": tight })).unwrap();
+        let rep_tight_bench = run_craft_audit_for_bench(&w, &json!({ "bounds": tight })).unwrap();
         assert!(
-            rep_tight["craft_score"].as_i64().unwrap_or(0) >= 60,
-            "Narrowing bounds to the hall itself must keep strong score (not 26): {}",
-            rep_tight
+            rep_tight_bench["structural_score"].as_f64().unwrap_or(0.0) >= 60.0,
+            "Narrowing bounds to the hall itself must keep strong structural_score: {}",
+            rep_tight_bench
         );
 
         // 2. Audit 4.1-B: Clean pavilion with 0 trees (`NO_BOTANICAL_LANDSCAPE` advisory only) MUST pass export gate!
@@ -3107,17 +3444,23 @@ mod tests {
             .enforce_export_gate(&w, "mountain_no_trees", &json!({}))
             .expect("Weak export gate MUST allow export when only non-blocking advisories exist");
 
-        // 3. Audit 4.2: Honest heuristic framing (no 'OBJECTIVE CRAFT GATE' hype)
+        // 3. Default audit disables numeric scores & letter grades cleanly; offline bench uses structural_score
+        assert_eq!(rep_auto["scoring_model"], "structural_gate_only");
         assert_eq!(
-            rep_auto["scoring_model"],
-            "deterministic_heuristic_axes_plus_structural_gate"
+            rep_auto_bench["scoring_model"],
+            "structural_gate_plus_bench_regression"
         );
         assert!(
             rep_auto["scoring_note"]
                 .as_str()
                 .unwrap_or("")
-                .contains("heuristic")
+                .contains("defect budget")
         );
+        assert!(rep_auto.get("craft_score").is_none());
+        assert!(rep_auto.get("craft_grade").is_none());
+        assert!(rep_auto.get("quality_score").is_none());
+        assert!(rep_auto.get("structural_score").is_none());
+        assert!(rep_auto_bench.get("craft_grade").is_none());
         assert!(
             !serde_json::to_string(&weak_tools_manifest())
                 .unwrap()
@@ -3134,5 +3477,216 @@ mod tests {
             "WeakLedger must cap worlds at <=64"
         );
         ledger.clear_world("lru_weak_world_79");
+    }
+
+    #[test]
+    fn test_mandatory_named_parts_blank_wall_and_material_noise_gates() {
+        // 1. Unnamed monolithic build (`parts_count == 0`) MUST fail with blocking `NO_NAMED_PARTS`
+        let mut w = test_world();
+        let _ = crate::ops::op_sculpt_terrain(
+            &mut w,
+            &json!({ "cx": 0, "cz": 0, "rx": 20, "rz": 20, "profile": "flat", "base_y": 63 }),
+        );
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "hall_box", "cx": 0, "y": 64, "cz": 0,
+                "w": 13, "h": 9, "d": 11, "wall": "stone_bricks", "trim": "deepslate_bricks",
+                "door_side": "south", "arch_door": "semicircle", "detail_level": "high"
+            }),
+        )
+        .unwrap();
+        let rep_unnamed = run_craft_audit(&w, &json!({})).unwrap();
+        assert_eq!(rep_unnamed["verdict"], "FAIL");
+        assert_eq!(rep_unnamed["export_allowed"], false);
+        assert_eq!(rep_unnamed["parts_count"], json!(0));
+        let blk_unnamed: Vec<&str> = rep_unnamed["blocking_defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(
+            blk_unnamed.contains(&"NO_NAMED_PARTS"),
+            "Unnamed build must fail with NO_NAMED_PARTS: {:?}",
+            blk_unnamed
+        );
+
+        // 2. External schematic imports (`.litematic`/`.schem`/`.mca`) are exempted from `NO_NAMED_PARTS`
+        w.imported_from_external_schematic = true;
+        let rep_ext = run_craft_audit(&w, &json!({})).unwrap();
+        let blk_ext: Vec<&str> = rep_ext["blocking_defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(
+            !blk_ext.contains(&"NO_NAMED_PARTS"),
+            "External schematic imports must not false-fail NO_NAMED_PARTS: {:?}",
+            blk_ext
+        );
+
+        // 3. Registering a named architectural part clears `NO_NAMED_PARTS` for native builds
+        w.imported_from_external_schematic = false;
+        w.record_part_from_last_tx("main_hall", "build_structure", "hall_box");
+        let rep_named = run_craft_audit(&w, &json!({})).unwrap();
+        let blk_named: Vec<&str> = rep_named["blocking_defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(
+            !blk_named.contains(&"NO_NAMED_PARTS"),
+            "Named architectural part must clear NO_NAMED_PARTS: {:?}",
+            blk_named
+        );
+        assert_eq!(rep_named["arch_parts_count"], json!(1));
+
+        // 4. Flat blank wall slab + 24-material random confetti noise MUST block both
+        //    `FLAT_BLANK_WALL_PANEL` and `LOCAL_MATERIAL_NOISE`!
+        let mut w_noise = test_world();
+        let grass = w_noise.palette.get_or_insert("grass_block");
+        for x in -14..=14 {
+            for z in -14..=14 {
+                w_noise.set_id(x, 63, z, grass);
+            }
+        }
+        let confetti_blocks = [
+            "stone_bricks",
+            "cracked_stone_bricks",
+            "mossy_stone_bricks",
+            "chiseled_stone_bricks",
+            "andesite",
+            "polished_andesite",
+            "diorite",
+            "polished_diorite",
+            "granite",
+            "polished_granite",
+            "cobblestone",
+            "mossy_cobblestone",
+            "deepslate_bricks",
+            "deepslate_tiles",
+            "polished_deepslate",
+            "cobbled_deepslate",
+            "tuff",
+            "tuff_bricks",
+            "bricks",
+            "mud_bricks",
+            "sandstone",
+            "smooth_sandstone",
+            "cut_sandstone",
+            "calcite",
+        ];
+        let ids: Vec<u16> = confetti_blocks
+            .iter()
+            .map(|b| w_noise.palette.get_or_insert(b))
+            .collect();
+        w_noise.begin_tx("blank_confetti_box", false);
+        for x in 0..=14 {
+            for z in 0..=14 {
+                for y in 64..=72 {
+                    if x == 0 || x == 14 || z == 0 || z == 14 || y == 64 || y == 72 {
+                        let idx = ((x * 7 + y * 13 + z * 5) as usize) % ids.len();
+                        w_noise.set_id(x, y, z, ids[idx]);
+                    }
+                }
+            }
+        }
+        w_noise.commit_tx();
+        w_noise.record_part_from_last_tx("noisy_box", "fill_box", "box");
+        let rep_noise = run_craft_audit(&w_noise, &json!({})).unwrap();
+        let blk_noise: Vec<&str> = rep_noise["blocking_defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(
+            blk_noise.contains(&"FLAT_BLANK_WALL_PANEL"),
+            "Large blank flat wall panels must be blocking defects: {:?}",
+            blk_noise
+        );
+        assert!(
+            blk_noise.contains(&"LOCAL_MATERIAL_NOISE"),
+            "24-material random confetti with low continuity must be blocking LOCAL_MATERIAL_NOISE: {:?}",
+            blk_noise
+        );
+    }
+
+    #[test]
+    fn test_default_audit_disables_scores_grades_ignores_include_score_and_emits_defect_budget() {
+        let mut w = test_world();
+        let _ = crate::ops::op_sculpt_terrain(
+            &mut w,
+            &json!({ "cx": 0, "cz": 0, "rx": 18, "rz": 18, "profile": "flat", "base_y": 63 }),
+        );
+        crate::ops::op_build_structure(
+            &mut w,
+            &json!({
+                "kind": "hall_box", "cx": 0, "y": 64, "cz": 0,
+                "w": 13, "h": 9, "d": 11, "wall": "stone_bricks", "trim": "deepslate_bricks",
+                "door_side": "south", "arch_door": "semicircle", "detail_level": "high"
+            }),
+        )
+        .unwrap();
+        w.record_part_from_last_tx("main_hall", "build_structure", "hall_box");
+
+        // Patch 1: Even if a caller/agent tries to sneak `include_score: true` into MCP args,
+        // `run_craft_audit_with_options(..., false)` MUST ignore it and omit all score/grade fields!
+        let rep =
+            run_craft_audit_with_options(&w, &json!({ "include_score": true }), false).unwrap();
+        for forbidden in [
+            "craft_score",
+            "craft_grade",
+            "quality_score",
+            "gate_score",
+            "structural_score",
+            "positive_axes",
+        ] {
+            assert!(
+                rep.get(forbidden).is_none(),
+                "Default MCP audit_craft must NEVER emit '{}': {}",
+                forbidden,
+                rep
+            );
+        }
+        let all_codes: Vec<&str> = rep["defects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(
+            !all_codes.contains(&"LOW_ARCHITECTURAL_QUALITY"),
+            "Score-threshold gate LOW_ARCHITECTURAL_QUALITY must be removed: {:?}",
+            all_codes
+        );
+        let summary = rep["defect_budget"]["summary"].as_str().unwrap_or("");
+        assert!(
+            summary.starts_with("结构：")
+                && summary.contains("项阻断")
+                && summary.contains("项建议"),
+            "Expected Chinese defect_budget summary, got: {}",
+            rep["defect_budget"]
+        );
+
+        // Patch 1 schema check: MCP tool manifest MUST NOT expose `include_score`, `craft_score`, or `craft_grade`
+        let manifest_str = serde_json::to_string(&crate::mcp::tools_manifest()).unwrap();
+        assert!(
+            !manifest_str.contains("include_score"),
+            "MCP manifest must NOT expose include_score"
+        );
+        assert!(
+            !manifest_str.contains("craft_score") && !manifest_str.contains("craft_grade"),
+            "MCP manifest must NOT mention craft_score or craft_grade"
+        );
+
+        // Patch 2: Offline bench mode emits `structural_score` (and still ZERO letter grade `craft_grade`)
+        let bench_rep = run_craft_audit_for_bench(&w, &json!({})).unwrap();
+        assert!(bench_rep["structural_score"].is_number());
+        assert!(bench_rep.get("craft_score").is_none());
+        assert!(bench_rep.get("craft_grade").is_none());
     }
 }

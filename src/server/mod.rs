@@ -140,6 +140,8 @@ pub struct AppState {
     pub capture_dedup: Arc<crate::mcp::CaptureDedupCache>,
     /// Per-instance weak-mode 6-stage progress ledger.
     pub weak_ledger: Arc<crate::weak_mode::WeakLedger>,
+    /// Per-instance MCP `MutationEnvelope` idempotency & in-flight guard ledger.
+    pub mutation_ledger: Arc<crate::mcp::MutationLedger>,
 }
 
 pub fn broadcast_workflow_dirty(
@@ -148,6 +150,9 @@ pub fn broadcast_workflow_dirty(
     dirty: HashSet<(i32, i32)>,
     activity: &str,
 ) {
+    if wf.dry_run_active.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     *wf.status.write() = "building".to_string();
     *wf.last_activity.write() = activity.to_string();
     *wf.updated_at.write() = now_unix();
@@ -360,6 +365,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/recovery/restore", post(api_apply_crash_recovery))
         .route("/api/recovery/dismiss", post(api_dismiss_crash_recovery))
         .route("/api/wizard/generate", post(api_wizard_generate))
+        .route("/api/wizard/tutorial", post(api_wizard_tutorial))
+        .route("/api/wizard/tutorial_step", post(api_wizard_tutorial_step))
         .route(
             "/api/terrain/heightmap",
             post(api_terrain_heightmap).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
@@ -482,6 +489,7 @@ pub(crate) fn make_test_app_state_with_remote(
         tcp_part_ledger: Arc::new(crate::tcp_weak::TcpPartLedger::new()),
         capture_dedup: Arc::new(crate::mcp::CaptureDedupCache::new()),
         weak_ledger: Arc::new(crate::weak_mode::WeakLedger::new()),
+        mutation_ledger: Arc::new(crate::mcp::MutationLedger::new()),
     });
     (st, tmp)
 }

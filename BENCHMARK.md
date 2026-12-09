@@ -1,10 +1,11 @@
 # Ouranix 评测体系与独立校验报告（Agent Preference & Artifact Benchmark）
 
-> **核心原则与边界声明（请先读这段）**
+> **合同下限 ≠ 审美质量。** 独立校验器 [`bench/verify.py`](bench/verify.py) 的 **L0 硬物理门禁**、**L1 冻结验收谓词** 以及引擎自带的 `audit_craft` 结构缺陷预算只证明“物理合法、无阻断缺陷、委托要素齐全”（必要条件），**绝不回答“这个建筑好不好看”**。生产环境默认**关闭**一切启发式打分与 `S/A/B/C/D` 字母评级，审美判断始终交给实时渲染图与人类选择。
+>
+> **其余三条边界声明**：
 > 1. **编译器回归 ≠ 智能体评测**：本报告严格拆分为 **Track 1（智能体与人机决策评测 · 20 题 × N Agent + `decision_choices.jsonl`）** 与 **Track 2（确定性引擎编译器回归 · 非 Agent 评测）**，绝不拿脚本跑出的图元覆盖度冒充 LLM 设计判断力。
-> 2. **合同下限 ≠ 审美质量**：独立校验器 [`bench/verify.py`](bench/verify.py) 的 **L0 硬物理门禁** 与 **L1 冻结验收谓词** 只证明“结构物理合法、委托要素齐全”（必要条件），**不能单独回答“谁建得更美”**。建筑设计好坏只能由 **L3 真实人类偏好数据（`decision_choices.jsonl`）与盲评成对胜率** 回答。
-> 3. **不强迫相信作者自写题库**：仓库内置 20 题冻结题库 [`examples/tasks/suite_v1/`](examples/tasks/suite_v1/)，同时支持任何第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
-> 4. **零伪造数据**：所有尚未完成多 Agent 实跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
+> 2. **不强迫相信作者自写题库**：仓库内置 20 题冻结题库 [`examples/tasks/suite_v1/`](examples/tasks/suite_v1/)，同时支持任何第三方评测者直接传入自有盲测题库目录（`--suite /path/to/external_holdout`），无需修改引擎或校验器一行代码。
+> 3. **零伪造数据**：所有尚未完成多 Agent 实跑与真实人工选择采集的指标均如实标为 `PENDING`，不编造 LLM 跑分或虚拟投票。
 
 ---
 
@@ -13,7 +14,7 @@
 随着 Ouranix 引入引擎侧多分支采样与双端决策协议（`ouranix_design_choice` + Studio 决策托盘），核心评测问题从“编译器能不能拼出方块”转向：
 - 不同 Agent 在 **20 道跨风格建筑题** 上能否稳定交付合法、可达、满足约束的 `.litematic` 产物（**L0 / L1**）？
 - 真实 Token 消耗、工具调用次数、耗时、决策轮次与人工返修成本是多少（**L2**）？
-- 引入人机分支决策（`design_choice`）对比单次直出（`one_shot`）时，**真实人类究竟选了谁**？人类在哪些建筑轴上最常推翻引擎内部 `craft_score` 推荐（**L3**）？
+- 引入人机分支决策（`design_choice`）对比单次直出（`one_shot`）时，**真实人类究竟选了谁**？人类在各个建筑设计轴上更偏好哪种视觉形态（**L3**）？
 
 ### 1.1 冻结 20 题建筑题库与外部盲测协议
 
@@ -27,13 +28,12 @@
 
 每次用户在 Ouranix Studio 3D 决策托盘或对话端敲定 `ouranix_design_choice` 分支时，引擎将无图脱敏偏好记录追加写入 `<data_dir>/decision_choices.jsonl`（同步提供只读接口 `GET /api/decisions/choices` 与 `?format=jsonl` 导出）：
 
-- 记录 `schema_version: 2`、`latency_ms`、可选评测归因标签（`task_id` / `agent_id` / `model` / `round`）、`chosen_variant_id`、`recommended_variant_id`、`diverged_from_audit`、`reason`（人类一行理由），以及**全部候选项的完整紧凑快照 `options[]`**（含各候选的 `axis`、`axis_value`、`note` 与 `audit.craft_score`，不含 base64 缩略图）。
+- 记录 `schema_version: 2`、`latency_ms`、可选评测归因标签（`task_id` / `agent_id` / `model` / `round`）、`chosen_variant_id`、`chosen_blocking_count`、`chosen_advisory_count`、`reason`（人类一行理由），以及**全部候选项的并列紧凑快照 `options[]`**（含各候选的 `axis`、`axis_value`、`note` 与客观结构缺陷计数，不含 base64 缩略图，且**不输出隐藏的“审计推荐”标记**——审美并列交给人和图）。
 - 每 1 次含 `N` 个候选的人类点击，自动生成 `N - 1` 条精确成对偏好样本 `(chosen > rejected_i)`，由零外部依赖脚本 [`bench/eval_agents.py`](bench/eval_agents.py) 直接输出：
   1. **防挑樱桃矩阵覆盖检查**：明确汇报 `completed_cells / (20 × K Agent)`，未跑满矩阵时明确标注部分覆盖。
-  2. **人选 vs 审计推荐分歧率（总体 + 按变异轴 + Wilson 95% CI）** 与人类推翻理由汇总。
-  3. **审计分数校准度（Pairwise Concordance）**：统计成对样本中“高 `craft_score` 确实赢得人类点击”的顺位率与逆位率，直接定位 `craft_eval` 与真实人类审美的背离轴。
-  4. **盲评成对胜率与 Bradley-Terry 估分**：支持 `--pairwise <votes.jsonl>` 对比多 Agent 及 `design_choice` vs `one_shot` 胜率（Wilson 95% CI + Bradley-Terry 中心 1000 标尺）。
-  5. **脱敏成对数据集导出**：`--export-pairs <out.jsonl>` 输出 `ouranix.preference_pair.v1` JSONL，供外部偏好建模或审计校准复用。
+  2. **按设计轴与 Agent 的人类选择分布与理由汇总**（兼容旧版日志中的审计分歧统计）。
+  3. **盲评成对胜率与 Bradley-Terry 估分**：支持 `--pairwise <votes.jsonl>` 对比多 Agent 及 `design_choice` vs `one_shot` 胜率（Wilson 95% CI + Bradley-Terry 中心 1000 标尺）。
+  4. **脱敏成对数据集导出**：`--export-pairs <out.jsonl>` 输出 `ouranix.preference_pair.v1` JSONL，供外部偏好建模或回归分析复用。
 
 ### 1.3 一键验证与运行命令
 
@@ -122,6 +122,68 @@ python bench/verify.py examples/canal_station_complex.litematic  --task examples
 
 ---
 
+## Track 3 · 大世界性能基准（1M / 10M 方块）、GPU vs CPU 兜底与三版本兼容（`v1.6.0`）
+
+> **GPU 职责边界透明声明**：Ouranix 中的硬件 GPU（`wgpu` / Vulkan / DX12 / Metal）**专门加速离线光线追踪相机（`vanilla` / `cinematic`）、水力侵蚀（`erode_terrain`）、宏观高度图地形生成（`sculpt_terrain`）与俯视卫星小地图（`/api/minimap.png`）**；而**体素块写入与参数化图元、区块网格化（OCH2/OLOD）、结构审计与 NBT / `.litematic` / `.schem` / `.mca` / `.ouranix` 编解码全部在多核原生 Rust CPU（Rayon）上完成**。无独显环境加 `--no-gpu` 即可获得 100% 完整功能与相近体素吞吐。
+>
+> **CI 策略**：10M 方块基准**不进入常规 CI**，按发版 / 月度周期手动在真机复跑并更新原始机器数据 [`examples/large_world_benchmark.json`](examples/large_world_benchmark.json)。
+
+### 3.1 硬件、版本与复现命令
+
+| 项目 | 实测环境 |
+| --- | --- |
+| **引擎 / 契约版本** | Ouranix `v1.6.0`（`--release` 原生 Rust 二进制，`contract_version = 1.6.0`） |
+| **操作系统与 CPU** | Windows 11 (AMD64) · Intel 32 逻辑核心 · `127.6 GB` RAM |
+| **显卡后端** | NVIDIA GeForce RTX 5090（Vulkan `DiscreteGpu`）vs `--no-gpu`（`CPU Rayon Fallback`） |
+| **原始 JSON 数据** | [`examples/large_world_benchmark.json`](examples/large_world_benchmark.json) |
+| **一键复现命令** | `python scripts/bench_large_world.py --bin target/release/ouranix.exe --scales 1m,10m --out examples/large_world_benchmark.json` |
+
+### 3.2 1M 与 10M 方块世界性能与内存表
+
+| 指标 | 1M 世界（`256×256` · `1,050,255` 非空气方块 · `256` 区块） | 10M 世界（`512×512` · `10,225,295` 非空气方块 · `1,024` 区块） |
+| --- | :---: | :---: |
+| **世界构建耗时**（分层地层 + 住宅主体 + `resolve_world`） | `208.80 ms` | `915.40 ms` |
+| **`.ouranix` 保存耗时 / 文件体积** | `27.27 ms` / `0.03 MB` | `63.39 ms` / `0.28 MB` |
+| **冷启动 `.ouranix` 加载耗时**（全新进程） | `18.16 ms` | `96.58 ms` |
+| **单次 65,536 格增量编辑 / Undo 耗时** | `11.02 ms` / `9.51 ms` | `22.63 ms` / `39.11 ms` |
+| **65K 编辑 Undo RAM 增量** | `+1.16 MB` | `+1.57 MB` |
+| **结构审计耗时**（建筑区 `audit_craft` / `128×64×128` 统计） | `677.35 ms`（`PASS`） / `29.33 ms` | `626.90 ms`（`PASS`） / `22.44 ms` |
+| **多格式导出耗时**（`.litematic` / `.schem` / `.mca`） | `372.33` / `363.19` / `40.54 ms` | `5,967.36` / `6,893.45` / `370.52 ms` |
+| **进程峰值 RSS**（构建+导出全流程 / 纯冷加载） | `352.52 MB` / `248.76 MB` | `490.98 MB` / `302.25 MB` |
+
+### 3.3 GPU 加速 vs `--no-gpu` CPU Rayon 兜底实测对照
+
+| 工作负载（相同 `256×256` 岭脊地形 + 住宅场景） | GPU 模式（RTX 5090 Vulkan） | `--no-gpu` CPU Rayon 兜底（32 线程） | 说明 |
+| --- | :---: | :---: | --- |
+| `erode_terrain`（80,000 水滴水力侵蚀） | **`60.72 ms`** | `170.63 ms` | GPU 加速 **`2.81×`**（实测 `erosion_dispatches_gpu=1`） |
+| `capture_camera`（`1280×720` `vanilla` 原版验色） | **`43.32 ms`** | `46.58 ms` | 两者均 < 50 ms；GPU `vram_world_mb=7.77 MB` |
+| `capture_camera`（`1280×720` `cinematic` 首帧 / 热帧） | `142.87 ms` / `125.87 ms` | `74.79 ms` / `78.81 ms` | 单帧低分辨率场景含读回与 PNG 编码，CPU 多核兜底已极快；GPU 在 4K/SSAA/多帧轨道渲染中优势显著 |
+| `sculpt_terrain`（`256×256` 高度图地形生成） | `164.45 ms` | `157.64 ms` | 耗时主要由 CPU 体素区块写回主导 |
+| `/api/minimap.png`（卫星俯视小地图） | `31.43 ms` | `22.44 ms` | 完整可用，PNG 输出一致 |
+
+### 3.4 三版本导出兼容性实测（`1.20.1` / `1.21.11` / `26.3`）
+
+对含现代方块（`pale_oak_planks` / `tuff_bricks` / `copper_bulb` / `iron_chain`）的同一建筑分别导出目标版本 `.litematic` 并由 `bench/verify.py` 独立二进制解码验签：
+
+| 目标 MC 版本 | Litematica 格式版本 | DataVersion | 导出耗时 | 非空气方块数 | 独立格式校验 | 独立 L0 物理门禁 |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `1.20.1` | `v6` | `3465` | `24.33 ms` | `5,047` | ✔ VALID | ✔ PASS |
+| `1.21.11` | `v7` | `4671` | `9.63 ms` | `5,047` | ✔ VALID | ✔ PASS |
+| `26.3` | `v7` | `5023` | `16.07 ms` | `5,047` | ✔ VALID | ✔ PASS |
+
+### 3.5 独立 Verify 网页服务与可分享 SVG 徽章
+
+除命令行 `bench/verify.py --badge-svg <out.svg> --html-report <out.html>` 外，仓库提供零引擎耦合的独立校验网页服务 [`scripts/verify_web.py`](scripts/verify_web.py)：
+
+```bash
+# 独立进程运行（不导入 Ouranix 主引擎，严格隔离上传体积/zip-bomb/NBT 深度/超时，SVG 徽章强制 sandbox CSP）
+python scripts/verify_web.py --host 127.0.0.1 --port 7870 --ttl-seconds 3600
+```
+
+- 上传的 `.litematic` / `.schem` 在独立子进程校验结束后**立即删除原始字节**，仅保留带 TTL 自动过期（支持 `DELETE /report/<id>` 手动立即清除）的脱敏报告与 XSS 转义 SVG 徽章（`Content-Type: image/svg+xml` + `Content-Security-Policy: default-src 'none'; sandbox`）。
+
+---
+
 ## 3. 本机完整复跑与可选原版服务端加载验证
 
 ```bash
@@ -144,14 +206,15 @@ python bench/verify.py examples/canal_station_complex.litematic \
 
 ---
 
-## 附录：内部引擎诊断信号透明披露（非对外基准结论）
+## 附录：离线结构回归基线与生产默认关闭策略
 
-`audit_craft` 产出的 `craft_score` / `craft_grade` 是**供 `ouranix_fix` 与智能体闭环自修使用的内部启发式奖励信号**（含作者设定的轴权重与归一化；例如偏置钟楼组合体会因 `rhythm_symmetry` 轴被压低，详见 [`docs/RFC_RHYTHM_SYMMETRY.md`](docs/RFC_RHYTHM_SYMMETRY.md)）。它具备一定的内部区分度，但因包含主观权重，不作为对外基准主结论，在此透明披露三组对照的原始读数并交由 Track 1 的 `decision_choices.jsonl` 真实人类选择数据持续校准：
+- **生产默认无分无评级**：MCP / Pure-TCP / Studio 的 `audit_craft` 与作品卡默认**只返回 `PASS / FIXABLE / FAIL` 与客观缺陷预算**（例如 `结构：0 项阻断 / 2 项建议`），彻底移除 `S/A/B/C/D` 字母评级、`craft_score` 以及 `<55` 分数门控，也不在 MCP 工具 Schema 中暴露任何 `include_score` 开关，避免 Agent 自行打开“刷分”回路。
+- **离线回归基线 `structural_score`（仅 CLI / `bench/` 可开）**：仅当显式传入 CLI 参数 `ouranix audit <file> --json --benchmark-score` 或设置环境变量 `OURANIX_BENCHMARK_SCORING=1` 时，引擎才额外输出内部回归数值 `structural_score`——它的唯一职责是检测**“本次引擎改动有没有让结构指标退化”**，而非评判作品美丑（例如偏置钟楼组合体会因 `rhythm_symmetry` 轴读数偏低，详见 [`docs/RFC_RHYTHM_SYMMETRY.md`](docs/RFC_RHYTHM_SYMMETRY.md)）。
 
-| 组别 | 引擎 `verdict` | 内部 `craft_score` / `grade` | 内部 `blocking_defects` |
-| --- | :---: | :---: | --- |
-| Baseline | `FAIL` | `28 / D` | `FLAT_MONOLITHIC_WALL`, `MONOTONE_WALL_NO_WEATHERING` |
-| Weak | `PASS` | `82 / A` | 无 |
-| Complex | `PASS` | `73 / B` | 无 |
+| 组别 | 生产 `audit_craft` 判定 | 阻断缺陷（`blocking_defects`） |
+| --- | :---: | --- |
+| Baseline | `FAIL` | `FLAT_MONOLITHIC_WALL`, `MONOTONE_WALL_NO_WEATHERING` |
+| Weak | `PASS` | 无（0 项阻断） |
+| Complex | `PASS` | 无（0 项阻断） |
 
 完整原始机器数据见 [`examples/comparison_metrics.json`](examples/comparison_metrics.json)。

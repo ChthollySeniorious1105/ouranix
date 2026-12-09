@@ -331,7 +331,7 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
 
     # 5. 硬门禁验收（不达 PASS 直接抛出 OuranixTCPError，杜绝虚报成功！）
     rep = c.assert_craft_pass()
-    print("PASS:", rep["craft_score"], rep["craft_grade"], rep["metrics"]["liveliness_score"])
+    print("PASS:", rep["defect_budget"]["summary"])
     print("\n".join(rep["silhouette_ascii"]["front_skyline"]))
 
     # 6. 多视角验图 & 带门禁导出
@@ -362,7 +362,7 @@ Weak 模式（含 `/mcp?profile=weak`、Pure-TCP `assert_craft_pass()` 与 `expo
 | `verdict` / `data.verdict` | `string` | 顶层小写 `"pass"`/`"fail"`；`data.verdict` 为 `"PASS"`/`"FIXABLE"`/`"FAIL"` |
 | `data.export_allowed` | `bool` | 是否允许通过弱模式导出门禁（`verdict == "PASS"`） |
 | `data.audit_scope` | `string` | 审计边界来源（`explicit_bounds` / `arch_edit_bounds` / `world_bounds`） |
-| `data.craft_score` / `data.craft_grade` | `int` / `string` | 综合工艺分（`0–100`）与评级（`S/A/B/C/D`） |
+| `data.defect_budget` | `object` | 缺陷预算摘要（`blocking_count`、`advisory_count`、`summary` 如 `结构：0 项阻断 / 2 项建议` 及条目列表；默认**不输出**工艺分数与字母评级，离线基准回归时可通过 `OURANIX_BENCHMARK_SCORING=1` 或 CLI `--benchmark-score` 启用 `structural_score`） |
 | `data.blocking_defects` | `array` | 前 8 条阻塞缺陷，每条保底含 `code`、`severity`、`blocking`、`message`、`auto_fixable`、`fix_tool` |
 | `data.truncated` / `data.original_chars` | `bool` / `int` | 仅当超出 `8192` 字符触发紧凑摘要时出现 |
 

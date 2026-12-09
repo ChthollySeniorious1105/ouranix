@@ -4,17 +4,21 @@
 //! Structured, machine-readable MCP tool error codes (`{ code, message, fix }`).
 //!
 //! Weak/fast LLM models struggle with prose error walls, but reliably parse a short uppercase
-//! `code` + single actionable `fix`. Every failure across all 50 MCP tools is normalized into a
+//! `code` + single actionable `fix`. Every failure across all 51 MCP tools is normalized into a
 //! `StructuredToolError` while preserving the full diagnostic `message`.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+pub const ERROR_DOCS_URL: &str = "http://127.0.0.1:7860/manual#errors";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StructuredToolError {
     pub code: &'static str,
     pub message: String,
     pub fix: String,
+    pub location: String,
+    pub doc_url: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
 }
@@ -25,6 +29,8 @@ impl StructuredToolError {
             "code": self.code,
             "message": self.message,
             "fix": self.fix,
+            "where": self.location,
+            "doc_url": self.doc_url,
         })
     }
 
@@ -34,6 +40,8 @@ impl StructuredToolError {
         obj.insert("code".into(), json!(self.code));
         obj.insert("message".into(), json!(self.message));
         obj.insert("fix".into(), json!(self.fix));
+        obj.insert("where".into(), json!(self.location));
+        obj.insert("doc_url".into(), json!(self.doc_url));
         if let Some(ref t) = self.tool
             && !t.is_empty()
         {
@@ -69,6 +77,30 @@ pub fn classify_tool_error(tool: &str, raw_err: &str) -> StructuredToolError {
                 "Call `ouranix_discover_tools` or `tools/list` to inspect valid `ouranix_*` tool names."
                     .to_string()
             }),
+        )
+    } else if lc.contains("op_id_conflict") {
+        (
+            "OP_ID_CONFLICT",
+            "Reuse the original identical arguments to replay this `op_id`, or generate a fresh `op_id` for a different mutation."
+                .to_string(),
+        )
+    } else if lc.contains("op_in_progress") {
+        (
+            "OP_IN_PROGRESS",
+            "Wait for the concurrent in-flight call with this `op_id` to finish, then retry with the same `op_id`."
+                .to_string(),
+        )
+    } else if lc.contains("revision_conflict") {
+        (
+            "REVISION_CONFLICT",
+            "Call `ouranix_world_info` to read the latest `revision`, reconcile changes, and retry with the updated `expected_revision`."
+                .to_string(),
+        )
+    } else if lc.contains("dry_run_unsupported") {
+        (
+            "DRY_RUN_UNSUPPORTED",
+            "Remove `dry_run: true` for external side-effect tools (exports/imports/lifecycle); `dry_run` is supported on reversible world-voxel transaction tools."
+                .to_string(),
         )
     } else if lc.contains("already answered") && lc.contains("decision") {
         (
@@ -350,10 +382,17 @@ pub fn classify_tool_error(tool: &str, raw_err: &str) -> StructuredToolError {
         )
     };
 
+    let location = if tool.is_empty() {
+        format!("mcp:{}", code.to_ascii_lowercase())
+    } else {
+        format!("mcp:{}:{}", tool, code.to_ascii_lowercase())
+    };
     StructuredToolError {
         code,
         message: msg,
         fix: inline_fix.unwrap_or(default_fix),
+        location,
+        doc_url: ERROR_DOCS_URL,
         tool: if tool.is_empty() {
             None
         } else {
@@ -419,5 +458,25 @@ mod tests {
         assert_eq!(parsed["code"], "MISSING_REQUIRED_PARAM");
         assert_eq!(parsed["ok"], false);
         assert!(parsed["fix"].as_str().unwrap().contains("Example:"));
+        assert_eq!(
+            parsed["where"],
+            "mcp:ouranix_fill_box:missing_required_param"
+        );
+        assert_eq!(parsed["doc_url"], ERROR_DOCS_URL);
+
+        for (raw, expected) in [
+            ("op_id_conflict: already committed", "OP_ID_CONFLICT"),
+            ("op_in_progress: concurrent write", "OP_IN_PROGRESS"),
+            ("revision_conflict: world at 5", "REVISION_CONFLICT"),
+            (
+                "dry_run_unsupported: export side effects",
+                "DRY_RUN_UNSUPPORTED",
+            ),
+        ] {
+            let se = classify_tool_error("ouranix_fill_box", raw);
+            assert_eq!(se.code, expected);
+            assert!(!se.location.is_empty());
+            assert_eq!(se.doc_url, ERROR_DOCS_URL);
+        }
     }
 }

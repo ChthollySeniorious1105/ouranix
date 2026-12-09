@@ -312,6 +312,10 @@ pub struct WorkflowEntry {
     pub last_access_seq: RwLock<u64>,
     /// Recorded deterministic build steps for one-click `.recipe.json` export (`GET /api/recipe`).
     pub recipe_steps: RwLock<Vec<crate::recipe::RecipeStep>>,
+    /// When true, suppresses Studio WS broadcasts during a `dry_run` preview rollback window.
+    pub dry_run_active: std::sync::atomic::AtomicBool,
+    /// Serializes `dry_run` rollback previews on this workflow so live edits never interleave.
+    pub dry_run_lock: tokio::sync::Mutex<()>,
 }
 
 impl WorkflowEntry {
@@ -347,6 +351,8 @@ impl WorkflowEntry {
             last_autosave_rev: RwLock::new(init_rev),
             last_access_seq: RwLock::new(1),
             recipe_steps: RwLock::new(Vec::new()),
+            dry_run_active: std::sync::atomic::AtomicBool::new(false),
+            dry_run_lock: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -1204,6 +1210,16 @@ impl WorkflowManager {
                 });
             }
         }
+        // Rehydrate persisted `projects/<world_id>/refspec.json` across sessions if not already embedded
+        {
+            let mut w = wf.world.write();
+            if w.refspec.is_none()
+                && let Some(disk_spec) =
+                    crate::refspec::load_refspec_from_project(&self.projects_dir, &wf.id)
+            {
+                w.refspec = Some(disk_spec);
+            }
+        }
         *wf.loaded.write() = true;
         self.touch_access(wf);
         let _ = self.evict_lru_idle_worlds(Some(&wf.id));
@@ -1252,6 +1268,9 @@ impl WorkflowManager {
         let meta_str = serde_json::to_string_pretty(&meta).unwrap_or_default();
         write_file_atomic(&meta_path, meta_str.as_bytes(), true)
             .map_err(|e| format!("Save metadata failed: {}", e))?;
+        if let Some(spec) = wf.world.read().refspec.clone() {
+            let _ = crate::refspec::save_refspec_to_project(&self.projects_dir, &wf.id, &spec);
+        }
 
         // Manual save supersedes any temporary crash-recovery autosave snapshot
         let _ = fs::remove_file(
@@ -1446,6 +1465,16 @@ impl WorkflowManager {
             prev_chunks
         };
         self.rehydrate_and_sync_world_heads(&wf);
+        // Rehydrate persisted `projects/<world_id>/refspec.json` across sessions if not already embedded
+        {
+            let mut w = wf.world.write();
+            if w.refspec.is_none()
+                && let Some(disk_spec) =
+                    crate::refspec::load_refspec_from_project(&self.projects_dir, &wf.id)
+            {
+                w.refspec = Some(disk_spec);
+            }
+        }
         *wf.loaded.write() = true;
         *wf.updated_at.write() = now_unix();
         *wf.last_activity.write() = format!("已恢复版本快照：{}", target_meta.label);
@@ -1549,6 +1578,16 @@ impl WorkflowManager {
         }
         let (dirty, rev) = loaded_dirty.ok_or(last_err)?;
         self.rehydrate_and_sync_world_heads(&wf);
+        // Rehydrate persisted `projects/<world_id>/refspec.json` across sessions if not already embedded
+        {
+            let mut w = wf.world.write();
+            if w.refspec.is_none()
+                && let Some(disk_spec) =
+                    crate::refspec::load_refspec_from_project(&self.projects_dir, &wf.id)
+            {
+                w.refspec = Some(disk_spec);
+            }
+        }
         *wf.loaded.write() = true;
         *wf.last_saved_rev.write() = rev;
         *wf.last_autosave_rev.write() = rev;
@@ -1575,6 +1614,11 @@ impl WorkflowManager {
             ".autosave.json",
         ] {
             let _ = fs::remove_file(self.projects_dir.join(format!("{}{}", clean, suffix)));
+        }
+        let refspec_p = crate::refspec::refspec_disk_path(&self.projects_dir, &clean);
+        let _ = fs::remove_file(&refspec_p);
+        if let Some(parent) = refspec_p.parent() {
+            let _ = fs::remove_dir(parent);
         }
 
         if entries.is_empty() {
@@ -1772,6 +1816,14 @@ pub fn encode_world_ovz_with_mods(
     };
     raw.extend_from_slice(&(variants_json.len() as u32).to_le_bytes());
     raw.extend_from_slice(&variants_json);
+
+    // Optional Persisted RefSpec tail (v1.5.11+: architectural reference contract + image hashes; backward compatible!)
+    let refspec_json = match world.refspec {
+        Some(ref spec) => serde_json::to_vec(spec).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    raw.extend_from_slice(&(refspec_json.len() as u32).to_le_bytes());
+    raw.extend_from_slice(&refspec_json);
 
     let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
     enc.write_all(&raw).map_err(|e| e.to_string())?;
@@ -2100,6 +2152,20 @@ pub fn decode_world_ovz(world: &mut World, data: &[u8]) -> Result<usize, String>
                 {
                     world.variants = list;
                 }
+            }
+            off = (off + var_len).min(raw.len());
+        }
+        if off + 4 <= raw.len() {
+            let rs_len = ru32(&raw, &mut off)? as usize;
+            if rs_len > 0
+                && off + rs_len <= raw.len()
+                && let Ok(mut spec) =
+                    serde_json::from_slice::<crate::refspec::RefSpec>(&raw[off..off + rs_len])
+            {
+                if spec.refspec_sha256.trim().is_empty() {
+                    spec.refspec_sha256 = spec.compute_hash();
+                }
+                world.refspec = Some(spec);
             }
         }
     }

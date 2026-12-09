@@ -575,6 +575,9 @@ pub struct WorldPartRecord {
     /// Exact pre-edit voxel specs `(pos, old_spec)` for zero-collateral local reset of this part.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restore_deltas: Vec<([i32; 3], String)>,
+    /// Optional SHA-256 of the active `refspec.json` under which this part was built.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refspec_sha256: Option<String>,
 }
 
 /// Result of resetting a single named part: `(removed_part, restored_voxel_count, dirty_chunks)`.
@@ -658,9 +661,13 @@ pub struct World {
     pub vanilla_entities: Vec<VanillaEntity>,
     pub annotations: Vec<SpatialAnnotation>,
     pub parts: BTreeMap<String, WorldPartRecord>,
+    /// True ONLY when this world was populated by importing an external schematic/save
+    /// (`.litematic`/`.schem`/`.schematic`/`.nbt`/Anvil `.mca`) which carries no Ouranix `parts` table.
+    pub imported_from_external_schematic: bool,
     pub variants: Vec<crate::variants::DesignVariant>,
     pub active_variant_id: Option<String>,
     pub intent_ledger: Option<crate::craft_eval::IntentLedger>,
+    pub refspec: Option<crate::refspec::RefSpec>,
     pub undo_stack: Vec<TxRecord>,
     pub redo_stack: Vec<TxRecord>,
     pub max_undo_depth: usize,
@@ -726,9 +733,11 @@ impl World {
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             parts: BTreeMap::new(),
+            imported_from_external_schematic: false,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
+            refspec: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: MAX_UNDO_HISTORY,
@@ -805,9 +814,11 @@ impl World {
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             parts: BTreeMap::new(),
+            imported_from_external_schematic: false,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
+            refspec: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
@@ -860,9 +871,11 @@ impl World {
             vanilla_entities: self.vanilla_entities.clone(),
             annotations: Vec::new(),
             parts: self.parts.clone(),
+            imported_from_external_schematic: self.imported_from_external_schematic,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: self.intent_ledger.clone(),
+            refspec: self.refspec.clone(),
             undo_stack: if include_history {
                 self.undo_stack.clone()
             } else {
@@ -919,9 +932,11 @@ impl World {
             vanilla_entities: Vec::new(),
             annotations: Vec::new(),
             parts: BTreeMap::new(),
+            imported_from_external_schematic: false,
             variants: Vec::new(),
             active_variant_id: None,
             intent_ledger: None,
+            refspec: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             max_undo_depth: self.max_undo_depth,
@@ -1047,9 +1062,12 @@ impl World {
         self.display_entities.clear();
         self.vanilla_entities.clear();
         self.annotations.clear();
+        self.parts.clear();
+        self.imported_from_external_schematic = false;
         self.variants.clear();
         self.active_variant_id = None;
         self.intent_ledger = None;
+        self.refspec = None;
         self.last_tx_bounds = None;
         self.last_tx_blocks = 0;
         self.arch_edit_bounds = None;
@@ -1086,6 +1104,11 @@ impl World {
 
     pub fn last_diff_summary(&self) -> Option<&TxDiffSummary> {
         self.last_diff_summary.as_ref()
+    }
+
+    pub fn restore_last_diff_summary(&mut self, summary: Option<TxDiffSummary>, rev: u64) {
+        self.last_diff_summary = summary;
+        self.last_diff_rev = rev;
     }
 
     /// Return `last_diff_summary` ONLY if this world advanced past `prev_rev` and the diff belongs
@@ -2199,6 +2222,11 @@ impl World {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
+        let active_refspec_hash = self
+            .refspec
+            .as_ref()
+            .map(|r| r.refspec_sha256.clone())
+            .filter(|s| !s.is_empty());
         let rec = WorldPartRecord {
             part_id: pid.to_string(),
             op: op.to_string(),
@@ -2208,6 +2236,7 @@ impl World {
             revision: self.revision,
             updated_at: now,
             restore_deltas,
+            refspec_sha256: active_refspec_hash,
         };
         self.parts.insert(pid.to_string(), rec.clone());
         self.tag_last_tx_with_part(pid);

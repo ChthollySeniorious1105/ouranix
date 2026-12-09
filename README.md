@@ -2,11 +2,11 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**A Minecraft architectural voxel engine for AI agents.**
+**A local Rust voxel engine for verifiable Minecraft architecture — built for AI agents and technical builders.**
 
-Native Rust voxel core (Three.js WebGL2 live viewport · optional `wgpu` compute for offline raycast/minimap/terrain/erosion) · **51 MCP tools** (51-tool flagship set) · 3 profiles (`progressive` / `full` / `weak` + Pure-TCP `:7861` for fast & weak models) · deterministic structural auditing & independent verification · `GNU AGPL-3.0-or-later`
+Deterministic voxel compilation · physical structural audits & closed-loop auto-repair · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` / `full` / `weak`) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast/minimap/terrain/erosion) · `GNU AGPL-3.0-or-later`
 
-> Just want to build directly as a player? Launch Ouranix and open **Task Wizard → 5-Minute Teahouse Tutorial** on the top bar to generate, customize, and export immediately — **no MCP setup required**.
+> **Target Audience**: Designed for AI-agent developers, server admins, map makers, and technical creators comfortable with MCP / CLI workflows. The bundled 3D Studio & local parameterized templates are for live inspection, manual touch-ups, and rapid prototyping — **not** a casual one-click consumer app for everyday Minecraft players.
 
 | Jiangnan Courtyard Pavilion | Gothic Spire Cathedral |
 | --- | --- |
@@ -22,17 +22,16 @@ Native Rust voxel core (Three.js WebGL2 live viewport · optional `wgpu` compute
 ## Quick Start & MCP Setup
 
 ```text
-Extract portable archive → Launch ouranix serve → Run ./ouranix connect --smoke to wire your agent & verify your first build
-(Players can skip connect and open http://127.0.0.1:7860 directly for the built-in local wizards & 5-minute tutorial)
+Extract archive → Start ouranix serve → Run ./ouranix connect --smoke to wire your MCP client & verify your first auditable build
 ```
 
 Download the standalone archive from [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) (no Node.js or Python required):
 
-- **Windows x64**: Extract `Ouranix-v1.6.3-win64.zip` and double-click **`start_ouranix.bat`** (or **`start_ouranix_weak.bat`** for weak-model default).
+- **Windows x64**: Extract `Ouranix-v1.6.3-win64.zip` and run **`start_ouranix.bat`** (or **`start_ouranix_weak.bat`** for weak-model default).
 - **Linux x64**: Extract `Ouranix-v1.6.3-linux-x64.tar.gz` and run **`./start_ouranix.sh`**.
-- **macOS Universal**: Extract `Ouranix-v1.6.3-macos-universal.zip` and double-click **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`).
+- **macOS Universal**: Extract `Ouranix-v1.6.3-macos-universal.zip` and run **`start_ouranix.command`** (if Gatekeeper blocks an unsigned archive, run `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`).
 
-Open **`http://127.0.0.1:7860/`** (built-in **EN / 中文** switcher on the top bar; offline manual at `/manual`, unified error codes at `/manual#errors`). Launch **Task Wizard → 5-Minute Teahouse Tutorial** (load → swap roof → add windows → export `.litematic`), or use the 4 built-in local parametric wizards. If no local Minecraft client `.jar` is detected, an optional EULA dialog lets you extract vanilla textures locally; skipping it uses clean-room procedural textures automatically.
+The embedded 3D inspection workbench opens at **`http://127.0.0.1:7860/`** (live **EN / 中文** switcher on the top bar; offline reference at `/manual`, unified error codes at `/manual#errors`) for real-time agent viewport monitoring, design-branch review, 3D pin annotations, and quick local fixture testing (via **Wizard**). If no local Minecraft client `.jar` is present, an optional EULA dialog extracts vanilla textures locally; skipping it runs immediately on clean-room procedural textures.
 
 > **Architecture & Benchmark Scope**: The voxel core, chunk meshing, structural auditing, and NBT export run on multi-core native Rust CPU; the live 3D viewport is embedded **Three.js WebGL2**; `wgpu` runs only 4 compute pipelines (offline raycast camera, satellite minimap, macro terrain, and hydraulic erosion — `--no-gpu` keeps 100% of functionality working). The 1M / 10M-block timings in [`BENCHMARK.md`](BENCHMARK.md) (`examples/large_world_benchmark.json`) were measured manually on a **32-core / 128 GB RAM / RTX 5090** workstation (10M does not run in CI); expect noticeably slower timings on standard laptops.
 

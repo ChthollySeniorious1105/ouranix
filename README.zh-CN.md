@@ -2,11 +2,11 @@
 
 [English](README.md) | **简体中文**
 
-**给 AI Agent 的 Minecraft 建筑引擎。**
+**面向 AI Agent 与技术型创作者的本地可验证 Minecraft 建筑引擎。**
 
-原生 Rust 体素内核（Three.js WebGL2 实时视口 · 可选 `wgpu` 加速离线光追/小地图/地形/侵蚀 4 条计算管线）· **51 个 MCP 工具** · 三档 Profile（`progressive` / `full` / `weak` + Pure-TCP 弱模型也能跑）· 确定性审计与独立校验 · `GNU AGPL-3.0`
+原生 Rust 确定性体素编译 · 物理门禁审计与闭环自动修复 · 零依赖 `.litematic` / `.schem` 独立验收 · **51 个 MCP 工具**（`progressive` / `full` / `weak`）+ Pure-TCP `:7861` · 内嵌 Three.js WebGL2 3D 视口（可选 `wgpu` 加速离线光追/小地图/地形/侵蚀 4 条计算管线）· `GNU AGPL-3.0-or-later`
 
-> 玩家想直接体验？启动后点顶部「任务向导 / 5 分钟茶坊教程」即可直接出图导出，**不需要配置 MCP**。
+> **适用人群说明**：面向 AI Agent 开发者、服务器主、地图作者与熟悉 MCP / CLI 工作流的技术型创作者；内置 3D Studio 与参数化模板用于实时验收、方案拍板、局部手修与快速原型测试，**不是面向普通玩家的“一句话一键出图”消费级软件**。
 
 | 江南水榭园林 | 哥特尖顶大教堂 |
 | --- | --- |
@@ -22,17 +22,16 @@
 ## 快速启动与 MCP 接入
 
 ```text
-解压便携包 → 启动 ouranix serve → 运行 ./ouranix connect --smoke 接入你的 Agent 并验收首栋建筑
-（纯玩家可跳过 connect，直接浏览器打开 127.0.0.1:7860 使用本地向导与 5 分钟教程）
+解压便携包 → 启动 ouranix serve → 运行 ./ouranix connect --smoke 接入你的 MCP Agent 并验收首栋可验证建筑
 ```
 
 前往 [GitHub Releases (Latest)](https://github.com/ChthollySeniorious1105/ouranix/releases/latest) 下载便携包（无需 Node.js / Python）：
 
-- **Windows x64**：解压 `Ouranix-v1.6.3-win64.zip`，双击 **`start_ouranix.bat`**（弱模型双击 **`start_ouranix_weak.bat`**）。
+- **Windows x64**：解压 `Ouranix-v1.6.3-win64.zip`，运行 **`start_ouranix.bat`**（弱模型默认运行 **`start_ouranix_weak.bat`**）。
 - **Linux x64**：解压 `Ouranix-v1.6.3-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
-- **macOS Universal**：解压 `Ouranix-v1.6.3-macos-universal.zip`，双击 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
+- **macOS Universal**：解压 `Ouranix-v1.6.3-macos-universal.zip`，运行 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
-打开 **`http://127.0.0.1:7860/`**（顶栏内置 **EN / 中文** 实时切换；离线手册 `/manual`、统一错误码 `/manual#errors`）即可直接点开「任务向导」中的 **5 分钟茶坊教程工程**（一键载入 → 改屋顶 → 开窗 → 导出 `.litematic`），或用 4 套本地参数化向导直接生成可走入建筑；未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导（提取原版贴图），跳过则自动使用净室程序化贴图兜底。
+内嵌 3D 验收工作台运行在 **`http://127.0.0.1:7860/`**（顶栏内置 **EN / 中文** 实时切换；离线手册 `/manual`、统一错误码 `/manual#errors`），用于实时监控 Agent 施工、多分支决策拍板、3D 标点返修与快速本地原型测试（顶栏「任务向导」）。未检测到本机 Minecraft 客户端 `.jar` 时提供可选 EULA 引导提取原版贴图；跳过则直接以净室程序化贴图启动。
 
 > **渲染架构与大世界基准说明**：体素编辑、区块网格化、结构审计与 NBT 导出均运行于多核原生 Rust CPU；实时 3D 视口是内嵌 **Three.js WebGL2**；`wgpu` 仅跑 4 条离线/计算管线（离线光线追踪拍照、俯视小地图、宏观地形生成与水力侵蚀，加 `--no-gpu` 仍 100% 完整可用）。[`BENCHMARK.md`](BENCHMARK.md) 中的 1M / 10M 方块基准（[`examples/large_world_benchmark.json`](examples/large_world_benchmark.json)）是在 **32 核 / 128 GB 内存 / RTX 5090** 工作站手动实测（10M 不进 CI），普通笔记本上不要按该工作站耗时预期。
 

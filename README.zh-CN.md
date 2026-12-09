@@ -170,4 +170,4 @@ ouranix serve --allow-remote --auth-token "your-strong-random-secret"
 ## 许可证
 
 - Copyright (c) 2026 Ouranix Contributors.
-- 源码基于 **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** 开源；用户创作的建筑、存档、原理图与渲染成图版权 100% 归创作者所有。本软件非 Minecraft 官方产品，与 Mojang AB / Microsoft 无关。
+- 源码基于 **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** 开源，并在 [`LICENSE`](LICENSE) 末尾附带符合 **AGPL 第 7 条的附加许可（Additional Permissions）**：明确豁免所有用户创作的建筑、存档、原理图、渲染成图及导出展厅/蓝图 HTML/数据包产物不受 AGPL 传染约束，创作者保留 100% 版权并可自由用于商业或非商业用途。本软件非 Minecraft 官方产品，与 Mojang AB / Microsoft 无关。

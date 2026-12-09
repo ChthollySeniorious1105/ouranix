@@ -170,4 +170,4 @@ Special thanks to all 12 supporters who sponsored **Ouranix** on [Afdian (Chthol
 ## License
 
 - Copyright (c) 2026 Ouranix Contributors.
-- Source code is licensed under **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)**. All user-created builds, saves, schematics, and rendered outputs remain 100% owned by their creators. Not an official Minecraft product; not approved by or associated with Mojang AB or Microsoft.
+- Source code is licensed under **[GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)](LICENSE)** with **Section 7 Additional Permissions** (at the end of [`LICENSE`](LICENSE)) explicitly exempting all user-created builds, saves, schematics, renders, and exported HTML/blueprint/datapack outputs from AGPL copyleft — creators retain 100% ownership for commercial or non-commercial use. Not an official Minecraft product; not approved by or associated with Mojang AB or Microsoft.

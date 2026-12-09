@@ -1,0 +1,26 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T01_canal_station",
+  "world_id": "bench_t01_canal_station",
+  "artifact": "T01_canal_station.litematic",
+  "engine_audit_json": "engine_audits/T01_canal_station.engine_audit.json",
+  "render_png": "renders/T01_canal_station.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 49,
+  "wall_sec": 1005.32,
+  "fix_rounds": 3,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "Built a grounded Victorian Canal-Side Clocktower Station in Minecraft 1.21.11 featuring a multi-story brick-and-deepslate station hall with oxidized copper mansard roof, dormers, glazed clerestory ridge lantern, covered portico and west baggage wing, fully walkable lit and furnished interiors, a 54-block rising 4-face illuminated clocktower with open bell belfry and copper spire, a masonry canal with timber pier and moored cargo barge, a walkable brick-and-stone arched bridge, and waterside landscaping. Passed audit_craft with zero blocking defects and verified via vanilla renders.",
+  "verify_summary": {
+    "l0_passed": false,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

@@ -1,0 +1,406 @@
+{
+  "craft": {
+    "action_hints": [
+      "Optional polish: trim vivid accent coverage back toward <= 8-10% so focal details punctuate calmly.",
+      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+    ],
+    "advisories": [
+      {
+        "accent_area_pct": 18.5,
+        "auto_fixable": false,
+        "blocking": false,
+        "code": "ACCENT_AREA_OVER_BUDGET",
+        "message": "High-chroma focal accent blocks occupy 18.5% of the facade (recommended <= 8-10%). Keep ~90% of area in calmer primary wall & structural tones so focal accents read cleanly.",
+        "recommended_max_pct": 8.0,
+        "severity": "advisory"
+      },
+      {
+        "auto_fixable": false,
+        "blocking": false,
+        "code": "LOCAL_MATERIAL_NOISE",
+        "max_materials_per_16x16": 31,
+        "mean_materials_per_16x16": 22.5,
+        "message": "A 16x16 architectural patch mixes 31 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+        "severity": "advisory"
+      }
+    ],
+    "arch_parts_count": 0,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [],
+    "bounds": [
+      24,
+      14,
+      22,
+      76,
+      27,
+      62
+    ],
+    "defect_budget": {
+      "advisory_count": 2,
+      "blocking_count": 0,
+      "items": [
+        {
+          "blocking": false,
+          "code": "ACCENT_AREA_OVER_BUDGET",
+          "label": "高亮强调色面积占比偏高",
+          "label_ascii": "ACCENT AREA OVER BUDGET"
+        },
+        {
+          "blocking": false,
+          "code": "LOCAL_MATERIAL_NOISE",
+          "label": "局部 16×16 材质混杂偏高",
+          "label_ascii": "16x16 MATERIAL MIX HIGH"
+        }
+      ],
+      "summary": "结构：0 项阻断 / 2 项建议",
+      "summary_ascii": "STRUCT: 0 BLOCK / 2 ADV"
+    },
+    "defects": [
+      {
+        "accent_area_pct": 18.5,
+        "auto_fixable": false,
+        "blocking": false,
+        "code": "ACCENT_AREA_OVER_BUDGET",
+        "message": "High-chroma focal accent blocks occupy 18.5% of the facade (recommended <= 8-10%). Keep ~90% of area in calmer primary wall & structural tones so focal accents read cleanly.",
+        "recommended_max_pct": 8.0,
+        "severity": "advisory"
+      },
+      {
+        "auto_fixable": false,
+        "blocking": false,
+        "code": "LOCAL_MATERIAL_NOISE",
+        "max_materials_per_16x16": 31,
+        "mean_materials_per_16x16": 22.5,
+        "message": "A 16x16 architectural patch mixes 31 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+        "severity": "advisory"
+      }
+    ],
+    "export_allowed": true,
+    "geometry_audit": {
+      "bay_regularity": 0.394,
+      "column_symmetry": 0.171,
+      "detected_columns": 66,
+      "dominant_facade_symmetry": 0.772,
+      "eave_mean_projection": 3.91,
+      "eave_overhang_area_ratio": 0.281,
+      "eave_p90_projection": 7.0,
+      "evaluated_buildings_count": 1,
+      "grid_alignment": 0.85,
+      "load_path_alignment": 0.864,
+      "no_eave_style": true,
+      "non_botanical_context": false,
+      "roof_concavity_ratio": 0.1,
+      "roof_eave_y": 23.0,
+      "roof_kink_energy": 0.095,
+      "roof_mean_pitch_deg": 29.1,
+      "roof_profile": "dome",
+      "roof_reversal_rate": 0.008,
+      "roof_rise_blocks": 8.15,
+      "roof_symmetry": 0.346
+    },
+    "material_audit": {
+      "accent_area_pct": 18.5,
+      "anomalous_block_loss": 0.0,
+      "anomalous_blocks": [],
+      "chroma_outlier_loss": 0.0,
+      "chroma_outliers": [],
+      "dominant_register": "natural_timber",
+      "lightness_range": 88.9,
+      "local_16x16_materials": {
+        "max": 31,
+        "mean": 22.5
+      },
+      "natural_share_pct": 100.0,
+      "register_intrusion_loss": 0.0,
+      "register_intrusions": [],
+      "share_balance": 0.89,
+      "total_material_loss": 0.0,
+      "value_histogram": {
+        "active_tiers": 3,
+        "dark_pct": 9.9,
+        "light_pct": 36.6,
+        "mid_pct": 53.5
+      },
+      "vertical_hierarchy": 0.78,
+      "weighted_median_chroma": 3.7
+    },
+    "metrics": {
+      "arch_parts_count": 0,
+      "attachment_violation_count": 0,
+      "chaotic_subblock_pct": 1.2,
+      "cluster_regularity": {
+        "allow_orthogonal_grid": false,
+        "building_count": 1,
+        "buildings_sample": [
+          {
+            "aabb_fill_pct": 67.0,
+            "area": 767,
+            "axis_dev_deg": 6.4,
+            "center_xz": [
+              53,
+              46
+            ],
+            "oblique_edge_pct": 36.5,
+            "rotated": true,
+            "size_wdh": [
+              41,
+              28,
+              14
+            ]
+          }
+        ],
+        "clone_mass_pct": 0.0,
+        "cloned_cluster_masses": false,
+        "grid_aligned_pairs_pct": 0.0,
+        "height_cv": 0.0,
+        "is_large_cluster": false,
+        "oblique_edge_pct": 36.9,
+        "orientation_entropy": 0.735,
+        "rigid_cluster_grid": false,
+        "rotated_buildings_count": 1,
+        "rotated_buildings_pct": 100.0,
+        "spatial_entropy_score": 92
+      },
+      "dominant_arch_block": "stripped_oak_log",
+      "dominant_arch_pct": 18.0,
+      "dominant_ground_block": "grass_block",
+      "dominant_ground_pct": 96.0,
+      "eave_overhang_gaps": 0,
+      "enclosure_score": 100,
+      "facade_relief_score": 75,
+      "flat_wall_panels": {
+        "bounds_span_xz": [
+          53,
+          41
+        ],
+        "panel_count": 0,
+        "panels": [],
+        "sample_coords": [],
+        "total_flat_cells": 0
+      },
+      "floating_clusters": 0,
+      "floating_voxels": 0,
+      "foliage_blocks": 1115,
+      "footprint_boxiness_pct": 45.0,
+      "gravity_violations": 0,
+      "ground_y": 13,
+      "light_sources": 53,
+      "liveliness_score": 100,
+      "liveliness_spam_penalty": 0,
+      "material_continuity_pct": 99.1,
+      "non_air_blocks": 152084,
+      "overhang_and_void_pct": 27.4,
+      "palette_harmony": {
+        "clashing_hues_deg": 0.0,
+        "flat_tonal_range": false,
+        "harmony_clash": false,
+        "high_chroma_pct": 0.0,
+        "lightness_range": 40.0,
+        "loud_blocks": [
+          {
+            "block": "amethyst_cluster",
+            "chroma": 47.0,
+            "hue_deg": 310.0,
+            "pct": 0.0
+          }
+        ]
+      },
+      "parts_count": 0,
+      "roof_open_holes": 0,
+      "roof_pinholes": 0,
+      "silhouette_tiers": 4,
+      "subblock_sculpt_pct": 27.1,
+      "surface_diversity_score": 100,
+      "terrain_rim_p90": 17,
+      "unique_arch_blocks": 42,
+      "wall_ceiling_seams": 0
+    },
+    "mode": "audit_craft",
+    "parts_count": 0,
+    "scoring_model": "structural_gate_only",
+    "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
+    "silhouette_ascii": {
+      "front_skyline": [
+        "......#####...............",
+        "......#.##^^^####^^^^^^^..",
+        "ttt..t##################..",
+        "##...t#####^^^#####^^^##..",
+        "#....t#####^^^##^####^##.t",
+        "#....^##################t#",
+        "#....#####################",
+        "#....####################^",
+        ".....###############..###^",
+        ".#.^^##^###.########^^^##^",
+        ".................t..t..tt."
+      ],
+      "legend": "top: .=air ~=water ,=ground t=tree 1-9/#=arch height | skyline: #=solid ^=eave/subblock t=tree ~=water .=sky",
+      "side_skyline": [
+        ".....#####....",
+        "t....#^##^^^..",
+        "#tttt#######..",
+        "#ttt.##.^.####",
+        "#tt####.#.##.#",
+        "###t###^###^##",
+        "###t##########",
+        "##############",
+        ".#############",
+        ".#.^##########",
+        ".............t"
+      ],
+      "top_footprint": [
+        ",,,,,,ttt,,,,..ttt3tt.....",
+        ".....tttt......ttt1,......",
+        "ttt..ttttt.....ttt....tt..",
+        "ttt1111t,1..1111,,,1111t31",
+        "t2.1.39.99333.322223tttttt",
+        "t..1.39999988888888888882t",
+        "...1.3999998888888888888tt",
+        "...1.3999998888888888888t,",
+        "...1.3999998888888888888t,",
+        "...1.4999998888888888888t,",
+        "...1.4443888888888888888t,",
+        "...1.4666888888888888888t,",
+        "...1.466664.............t.",
+        "...,.466664............t.."
+      ]
+    },
+    "spatial_audit": {
+      "applicable": true,
+      "entry_connected": true,
+      "interior_cols": 724,
+      "interior_hollow_pct": 61.0,
+      "mean_headroom": 5.02,
+      "reachable_cells": 455,
+      "sealed_room_bounds": [],
+      "sealed_rooms_count": 0,
+      "walkable_cells": 479
+    },
+    "verdict": "PASS",
+    "world_rev": 3,
+    "world_uid": 1
+  },
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      104,
+      27,
+      104
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      105,
+      28,
+      105
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 100,
+    "fixes": [],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 0,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 0,
+    "wall_ceiling_seams": 0
+  },
+  "file": "d:\\Server\\Others\\Minecraft\\ouranos-oss\\examples\\eval_runs\\antigravity_v161\\T07_modern_courtyard_villa.litematic",
+  "floating": {
+    "attachment_violation_count": 0,
+    "attachment_violations": [],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 0,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      104,
+      27,
+      104
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 151784
+  },
+  "micro": {
+    "bbox_size": [
+      105,
+      28,
+      105
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 80,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 0,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      104,
+      27,
+      104
+    ],
+    "sub_voxel_blocks": 1556,
+    "sub_voxel_ratio_pct": 1.0,
+    "total_solid_blocks": 151784,
+    "unjoined_stair_corners": [],
+    "unsupported_decor": []
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": true,
+  "verdict": "PASS",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 104,
+      "max_y": 27,
+      "max_z": 104,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 49,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T07_modern_courtyard_villa",
+    "non_air_blocks": 152084,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.03,
+    "unique_biomes": 1,
+    "unique_states": 130,
+    "vanilla_entities_count": 0
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T14_nordic_mead_hall",
+  "world_id": "bench_t14_nordic_mead_hall",
+  "artifact": "T14_nordic_mead_hall.litematic",
+  "engine_audit_json": "engine_audits/T14_nordic_mead_hall.engine_audit.json",
+  "render_png": "renders/T14_nordic_mead_hall.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 66,
+  "wall_sec": 1076.84,
+  "fix_rounds": 7,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "Built a symmetrical spruce-and-stone Nordic Timber Longhouse Mead Hall (1.21.11) on a grounded taiga highland site with a 63° steep A-frame pitched timber roof, dramatic stepped Viking gable overhangs with crossed dragon-prow finials, cascading covered entrance porches with stone braziers, and a soaring vaulted timber hammerbeam interior housing a blazing multi-campfire central stone hearth with cauldron spit, twin 15-block feast tables and benches, abundant stacked mead barrels, suspended iron-wheel chandeliers, and a Jarl's high-seat dais (audit_craft PASS, 0 blocking defects, enclosure score 100).",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 10,
+    "l1_total": 10,
+    "failed_requirements": []
+  }
+}

@@ -1,0 +1,476 @@
+{
+  "craft": {
+    "action_hints": [
+      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials.",
+      "Open a walkable entrance doorway (`*_door`, open portal, or veranda steps) connecting exterior ground to the interior room."
+    ],
+    "advisories": [
+      {
+        "auto_fixable": false,
+        "blocking": false,
+        "code": "LOCAL_MATERIAL_NOISE",
+        "max_materials_per_16x16": 24,
+        "mean_materials_per_16x16": 22.2,
+        "message": "A 16x16 architectural patch mixes 24 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+        "severity": "advisory"
+      }
+    ],
+    "arch_parts_count": 0,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [
+      {
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_SEALED_INTERIOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_SEALED_INTERIOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "interior_cols": 974,
+        "message": "Building has a hollow interior (319 walkable cells, 126 reachable, 1 sealed chamber(s)) without a walkable doorway/archway/veranda connecting exterior ground to the sealed interior. Add an accessible doorway (`*_door`, open portal, or entry steps).",
+        "reachable_cells": 126,
+        "sealed_room_bounds": [
+          [
+            19,
+            10,
+            20,
+            57,
+            47,
+            58
+          ]
+        ],
+        "sealed_rooms_count": 1,
+        "severity": "fixable",
+        "walkable_cells": 319
+      }
+    ],
+    "bounds": [
+      13,
+      10,
+      20,
+      63,
+      47,
+      68
+    ],
+    "defect_budget": {
+      "advisory_count": 1,
+      "blocking_count": 1,
+      "items": [
+        {
+          "blocking": true,
+          "code": "UNREACHABLE_SEALED_INTERIOR",
+          "label": "室内空间封闭不可达",
+          "label_ascii": "SEALED UNREACHABLE INTERIOR"
+        },
+        {
+          "blocking": false,
+          "code": "LOCAL_MATERIAL_NOISE",
+          "label": "局部 16×16 材质混杂偏高",
+          "label_ascii": "16x16 MATERIAL MIX HIGH"
+        }
+      ],
+      "summary": "结构：1 项阻断 / 1 项建议",
+      "summary_ascii": "STRUCT: 1 BLOCK / 1 ADV"
+    },
+    "defects": [
+      {
+        "auto_fixable": false,
+        "blocking": false,
+        "code": "LOCAL_MATERIAL_NOISE",
+        "max_materials_per_16x16": 24,
+        "mean_materials_per_16x16": 22.2,
+        "message": "A 16x16 architectural patch mixes 24 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+        "severity": "advisory"
+      },
+      {
+        "auto_fixable": true,
+        "blocking": true,
+        "code": "UNREACHABLE_SEALED_INTERIOR",
+        "fix_args": {
+          "defect_code": "UNREACHABLE_SEALED_INTERIOR"
+        },
+        "fix_tool": "ouranix_fix",
+        "interior_cols": 974,
+        "message": "Building has a hollow interior (319 walkable cells, 126 reachable, 1 sealed chamber(s)) without a walkable doorway/archway/veranda connecting exterior ground to the sealed interior. Add an accessible doorway (`*_door`, open portal, or entry steps).",
+        "reachable_cells": 126,
+        "sealed_room_bounds": [
+          [
+            19,
+            10,
+            20,
+            57,
+            47,
+            58
+          ]
+        ],
+        "sealed_rooms_count": 1,
+        "severity": "fixable",
+        "walkable_cells": 319
+      }
+    ],
+    "export_allowed": false,
+    "geometry_audit": {
+      "bay_regularity": 0.449,
+      "column_symmetry": 0.605,
+      "detected_columns": 98,
+      "dominant_facade_symmetry": 1.0,
+      "eave_mean_projection": 0.0,
+      "eave_overhang_area_ratio": 0.0,
+      "eave_p90_projection": 0.0,
+      "evaluated_buildings_count": 1,
+      "grid_alignment": 0.961,
+      "load_path_alignment": 0.816,
+      "no_eave_style": false,
+      "non_botanical_context": false,
+      "roof_concavity_ratio": 1.01,
+      "roof_eave_y": 31.5,
+      "roof_kink_energy": 0.847,
+      "roof_mean_pitch_deg": 58.8,
+      "roof_profile": "pitched",
+      "roof_reversal_rate": 0.0,
+      "roof_rise_blocks": 17.0,
+      "roof_symmetry": 1.0
+    },
+    "material_audit": {
+      "accent_area_pct": 0.5,
+      "anomalous_block_loss": 0.0,
+      "anomalous_blocks": [],
+      "chroma_outlier_loss": 0.0,
+      "chroma_outliers": [],
+      "dominant_register": "neutral_plaster",
+      "lightness_range": 53.2,
+      "local_16x16_materials": {
+        "max": 24,
+        "mean": 22.2
+      },
+      "natural_share_pct": 100.0,
+      "register_intrusion_loss": 0.0,
+      "register_intrusions": [],
+      "share_balance": 0.9,
+      "total_material_loss": 0.0,
+      "value_histogram": {
+        "active_tiers": 2,
+        "dark_pct": 2.3,
+        "light_pct": 64.2,
+        "mid_pct": 33.5
+      },
+      "vertical_hierarchy": 0.49,
+      "weighted_median_chroma": 4.9
+    },
+    "metrics": {
+      "arch_parts_count": 0,
+      "attachment_violation_count": 0,
+      "chaotic_subblock_pct": 16.4,
+      "cluster_regularity": {
+        "allow_orthogonal_grid": false,
+        "building_count": 2,
+        "buildings_sample": [
+          {
+            "aabb_fill_pct": 55.0,
+            "area": 796,
+            "axis_dev_deg": 0.0,
+            "center_xz": [
+              38,
+              38
+            ],
+            "oblique_edge_pct": 60.9,
+            "rotated": true,
+            "size_wdh": [
+              39,
+              37,
+              24
+            ]
+          },
+          {
+            "aabb_fill_pct": 67.0,
+            "area": 33,
+            "axis_dev_deg": 0.0,
+            "center_xz": [
+              38,
+              38
+            ],
+            "oblique_edge_pct": 81.8,
+            "rotated": true,
+            "size_wdh": [
+              7,
+              7,
+              31
+            ]
+          }
+        ],
+        "clone_mass_pct": 0.0,
+        "cloned_cluster_masses": false,
+        "grid_aligned_pairs_pct": 100.0,
+        "height_cv": 0.13,
+        "is_large_cluster": false,
+        "oblique_edge_pct": 62.6,
+        "orientation_entropy": 0.946,
+        "rigid_cluster_grid": false,
+        "rotated_buildings_count": 2,
+        "rotated_buildings_pct": 100.0,
+        "spatial_entropy_score": 80
+      },
+      "dominant_arch_block": "smooth_quartz",
+      "dominant_arch_pct": 21.0,
+      "dominant_ground_block": "grass_block",
+      "dominant_ground_pct": 79.0,
+      "eave_overhang_gaps": 0,
+      "enclosure_score": 100,
+      "facade_relief_score": 87,
+      "flat_wall_panels": {
+        "bounds_span_xz": [
+          51,
+          49
+        ],
+        "panel_count": 0,
+        "panels": [],
+        "sample_coords": [],
+        "total_flat_cells": 0
+      },
+      "floating_clusters": 0,
+      "floating_voxels": 0,
+      "foliage_blocks": 2153,
+      "footprint_boxiness_pct": 52.0,
+      "gravity_violations": 0,
+      "ground_y": 9,
+      "light_sources": 69,
+      "liveliness_score": 94,
+      "liveliness_spam_penalty": 0,
+      "material_continuity_pct": 86.4,
+      "non_air_blocks": 60875,
+      "overhang_and_void_pct": 17.7,
+      "palette_harmony": {
+        "clashing_hues_deg": 0.0,
+        "flat_tonal_range": false,
+        "harmony_clash": false,
+        "high_chroma_pct": 0.30000001192092896,
+        "lightness_range": 53.0,
+        "loud_blocks": [
+          {
+            "block": "gold_block",
+            "chroma": 73.0,
+            "hue_deg": 91.0,
+            "pct": 0.20000000298023224
+          },
+          {
+            "block": "lightning_rod",
+            "chroma": 43.0,
+            "hue_deg": 44.0,
+            "pct": 0.10000000149011612
+          },
+          {
+            "block": "copper_grate",
+            "chroma": 43.0,
+            "hue_deg": 45.0,
+            "pct": 0.0
+          }
+        ]
+      },
+      "parts_count": 0,
+      "roof_open_holes": 0,
+      "roof_pinholes": 0,
+      "silhouette_tiers": 7,
+      "subblock_sculpt_pct": 16.4,
+      "surface_diversity_score": 100,
+      "terrain_rim_p90": 10,
+      "unique_arch_blocks": 33,
+      "wall_ceiling_seams": 0
+    },
+    "mode": "audit_craft",
+    "parts_count": 0,
+    "scoring_model": "structural_gate_only",
+    "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
+    "silhouette_ascii": {
+      "front_skyline": [
+        "............^#............",
+        "..........^####^..........",
+        ".........########^........",
+        "........##########........",
+        "........##########........",
+        "........##########........",
+        "....##################^...",
+        "t...###################..t",
+        "t...###################..t",
+        "t...###################..t",
+        "t#..###^##########^####..#"
+      ],
+      "legend": "top: .=air ~=water ,=ground t=tree 1-9/#=arch height | skyline: #=solid ^=eave/subblock t=tree ~=water .=sky",
+      "side_skyline": [
+        ".....#........",
+        "....###.......",
+        "...#####......",
+        "...#####......",
+        "..#######.....",
+        "..#######.....",
+        ".#########....",
+        "###########tt.",
+        "###########tt.",
+        ".##########tt.",
+        "###########tt."
+      ],
+      "top_footprint": [
+        "...........2232...........",
+        ".,...23333334443333322...,",
+        "t,...23434446664444332...t",
+        "t...3333467777777633332..t",
+        ".,..4334677888887634342..,",
+        ".,..4444678899887744444..,",
+        "....4444677888887744442...",
+        ".,..3333467777777633332..,",
+        ".,...23434446664444332...,",
+        ".....23333344443333322....",
+        ".,....2222223322222.2....,",
+        "t........................t",
+        "t,........1....1.........t",
+        ".1...1...1......1...1....1"
+      ]
+    },
+    "spatial_audit": {
+      "applicable": true,
+      "entry_connected": false,
+      "interior_cols": 974,
+      "interior_hollow_pct": 91.0,
+      "mean_headroom": 5.71,
+      "reachable_cells": 126,
+      "sealed_room_bounds": [
+        [
+          19,
+          10,
+          20,
+          57,
+          47,
+          58
+        ]
+      ],
+      "sealed_rooms_count": 1,
+      "walkable_cells": 319
+    },
+    "verdict": "FIXABLE",
+    "world_rev": 3,
+    "world_uid": 1
+  },
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      76,
+      47,
+      76
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      77,
+      48,
+      77
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 100,
+    "fixes": [],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 0,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 0,
+    "wall_ceiling_seams": 0
+  },
+  "file": "d:\\Server\\Others\\Minecraft\\ouranos-oss\\examples\\eval_runs\\antigravity_v161\\T17_byzantine_bathhouse.litematic",
+  "floating": {
+    "attachment_violation_count": 0,
+    "attachment_violations": [],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 0,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      76,
+      47,
+      76
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 60702
+  },
+  "micro": {
+    "bbox_size": [
+      77,
+      48,
+      77
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 56,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 0,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      76,
+      47,
+      76
+    ],
+    "sub_voxel_blocks": 1605,
+    "sub_voxel_ratio_pct": 2.6,
+    "total_solid_blocks": 60702,
+    "unjoined_stair_corners": [],
+    "unsupported_decor": []
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": false,
+  "verdict": "FIXABLE",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 76,
+      "max_y": 47,
+      "max_z": 76,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 25,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T17_byzantine_bathhouse",
+    "non_air_blocks": 60875,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.03,
+    "unique_biomes": 1,
+    "unique_states": 75,
+    "vanilla_entities_count": 0
+  }
+}

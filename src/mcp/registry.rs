@@ -17,8 +17,9 @@
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// SemVer contract version exposed via `/api/info`, MCP `initialize.serverInfo.contract_version`,
-/// and `ouranix_discover_tools`.
+/// MCP wire/schema contract SemVer exposed via `/api/info`, MCP `initialize.serverInfo.contract_version`,
+/// and `ouranix_discover_tools`. Intentionally decoupled from crate patch versions (`1.6.x`): stays `"1.6.0"`
+/// across backward-compatible patch releases and bumps only when the tool contract or envelope schema changes.
 pub const CONTRACT_VERSION: &str = "1.6.0";
 
 /// Standard MCP tool behavior hints (MCP 2025-03-26 / 2025-06-18).

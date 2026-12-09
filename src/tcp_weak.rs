@@ -2761,6 +2761,7 @@ pub async fn handle_tcp_request(
                 world_uid: u64,
                 undo_depth: usize,
                 redo_depth: usize,
+                prev_max_undo_depth: usize,
                 parts_before: std::collections::BTreeMap<String, crate::world::WorldPartRecord>,
                 arch_bounds_before: Option<[i32; 6]>,
                 ledger_parts_before: Vec<PartRecord>,
@@ -2787,6 +2788,7 @@ pub async fn handle_tcp_request(
                                 }
                             }
                             w.redo_stack.truncate(snap.redo_depth);
+                            w.max_undo_depth = snap.prev_max_undo_depth;
                             w.parts = snap.parts_before;
                             w.arch_edit_bounds = snap.arch_bounds_before;
                         }
@@ -2831,24 +2833,37 @@ pub async fn handle_tcp_request(
                     let wf = state
                         .workflows
                         .get_or_create(step_world_opt.as_deref(), None);
-                    let w = wf.world.read();
-                    let u = w.uid;
                     if pipe_atomic && !pipe_rollback.contains_key(&wf.id) {
+                        let mut w = wf.world.write();
+                        let u = w.uid;
+                        let undo_depth = w.undo_stack.len();
+                        let redo_depth = w.redo_stack.len();
+                        let prev_max_undo_depth = w.max_undo_depth;
+                        // Temporarily ensure undo_stack cannot evict earlier steps of this pipe
+                        // even when `steps.len() > max_undo_depth` (restored on commit or rollback).
+                        let needed_cap = undo_depth.saturating_add(steps.len()).saturating_add(8);
+                        if w.max_undo_depth < needed_cap {
+                            w.max_undo_depth = needed_cap;
+                        }
                         let ledger_parts = state.tcp_part_ledger.list_parts(&wf.id, u);
                         pipe_rollback.insert(
                             wf.id.clone(),
                             PipeRollbackPoint {
                                 wf: wf.clone(),
                                 world_uid: u,
-                                undo_depth: w.undo_stack.len(),
-                                redo_depth: w.redo_stack.len(),
+                                undo_depth,
+                                redo_depth,
+                                prev_max_undo_depth,
                                 parts_before: w.parts.clone(),
                                 arch_bounds_before: w.arch_edit_bounds,
                                 ledger_parts_before: ledger_parts,
                             },
                         );
+                        (wf.id.clone(), u)
+                    } else {
+                        let u = wf.world.read().uid;
+                        (wf.id.clone(), u)
                     }
-                    (wf.id.clone(), u)
                 };
                 let mut resolved_step = match state.tcp_part_ledger.resolve_world_part_refs(
                     &wf_id_now,
@@ -3002,6 +3017,17 @@ pub async fn handle_tcp_request(
                             })),
                         },
                     );
+                }
+            }
+            // Pipe succeeded: restore original `max_undo_depth` caps and trim oldest undo history cleanly.
+            for (_wid, snap) in pipe_rollback {
+                let mut w = snap.wf.world.write();
+                if w.uid == snap.world_uid {
+                    w.max_undo_depth = snap.prev_max_undo_depth;
+                    let cap = w.max_undo_depth.max(1);
+                    while w.undo_stack.len() > cap {
+                        w.undo_stack.remove(0);
+                    }
                 }
             }
             let wf = state
@@ -5170,6 +5196,53 @@ mod tests {
                 .is_empty(),
             "atomic pipe rollback must restore tcp_part_ledger"
         );
+
+        // 3. Atomic `pipe` MUST still roll back cleanly even when `steps.len() > max_undo_depth`!
+        let wf_tiny = st.workflows.get_or_create(Some("w_tiny_cap"), None);
+        wf_tiny.world.write().set_max_undo_depth(2);
+        let r_pipe_overflow = handle_tcp_request(
+            st.clone(),
+            json!({
+                "id": 4,
+                "op": "pipe",
+                "args": {
+                    "world_id": "w_tiny_cap",
+                    "steps": [
+                        { "op": "fill_box", "part_id": "s1", "args": { "x0": 0, "y0": 64, "z0": 0, "x1": 1, "y1": 64, "z1": 1, "block": "stone_bricks" } },
+                        { "op": "fill_box", "part_id": "s2", "args": { "x0": 2, "y0": 64, "z0": 0, "x1": 3, "y1": 64, "z1": 1, "block": "stone_bricks" } },
+                        { "op": "fill_box", "part_id": "s3", "args": { "x0": 4, "y0": 64, "z0": 0, "x1": 5, "y1": 64, "z1": 1, "block": "stone_bricks" } },
+                        { "op": "fill_box", "part_id": "s4", "args": { "x0": 6, "y0": 64, "z0": 0, "x1": 7, "y1": 64, "z1": 1, "block": "stone_bricks" } },
+                        { "op": "sculpt_stream", "part_id": "s5_fail", "args": { "points": [] } }
+                    ]
+                }
+            }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_pipe_overflow["ok"], json!(false));
+        assert_eq!(r_pipe_overflow["data"]["rolled_back"], json!(true));
+        assert!(
+            r_pipe_overflow["data"]["reverted_steps"]
+                .as_u64()
+                .unwrap_or(0)
+                >= 4,
+            "all 4 steps must revert despite max_undo_depth=2: {}",
+            r_pipe_overflow
+        );
+        {
+            let w = wf_tiny.world.read();
+            let nb: usize = w.chunks.values().map(|c| c.non_air).sum();
+            assert_eq!(
+                nb, 0,
+                "all blocks must roll back even past max_undo_depth=2"
+            );
+            assert_eq!(
+                w.max_undo_depth, 2,
+                "original max_undo_depth must be restored"
+            );
+            assert!(w.parts.is_empty());
+        }
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

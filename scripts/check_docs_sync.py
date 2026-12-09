@@ -131,7 +131,7 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
         errors.append(f"README.md does not mention canonical {len(names)} tool count")
     # Strict cross-doc tool-count drift guard (catches 49/50/13 regressions across all docs)
     stale_full_re = re.compile(r"(?:\b(?:49|50)-tool\b|\b(?:49|50)\s*工具|\b(?:49|50)\s*个[^。\n]{0,8}工具|\b(?:49|50)\s+MCP\s+tools)", flags=re.I)
-    for doc_rel in ("README.md", "README.zh-CN.md", "docs/DESIGN.md", "docs/MANUAL.md", "web/manual.html", "llms.txt"):
+    for doc_rel in ("README.md", "README.zh-CN.md", "docs/DESIGN.md", "docs/MANUAL.md", "docs/CONTRIBUTING.md", "configs/README_WORKFLOWS.md", "web/manual.html", "llms.txt"):
         d_txt = (ROOT / doc_rel).read_text(encoding="utf-8", errors="ignore")
         m_stale = stale_full_re.search(d_txt)
         if m_stale:

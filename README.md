@@ -81,7 +81,7 @@ python scripts/test_packaging.py -v
 
 ## AI 客户端接入
 
-一条命令自动写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置、可选安装 12 套官方 Skills，并支持 `--smoke` 零 GPU / 零 client JAR 一键出你的第一栋 0 阻断建筑：
+一条命令自动写入 **Codex / Claude Code / OpenCode / Antigravity (Gemini) / Pi / Oh My Pi** 全局 MCP 配置、可选安装 4 套轻量官方 Skills（`survival` / `color` / `complex` / `weak`），并支持 `--smoke` 零 GPU / 零 client JAR 一键出你的第一栋 0 阻断建筑：
 
 ```bash
 ./ouranix connect --smoke

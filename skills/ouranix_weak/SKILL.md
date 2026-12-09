@@ -1,9 +1,9 @@
 ---
 name: ouranix_weak
-description: Ouranix v1.5.0 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes — combines Pure-TCP parametric Python, CIELAB `palette_harmony`, sweeping curved roofs/vaults, breathable porches/jetties/balconies, sinuous `sculpt_stream`, organic `soften_edges`, terrain-occlusion checks, and fail-loud `assert_craft_pass` + `export(check=True)` so fast/weak models create sculpted, grounded, zero-defect builds in ANY style.
+description: Ouranix v1.6.0 Alive-Silhouette Weak-Model Guided Skill (Pure-TCP Code-First `127.0.0.1:7861` + HTTP `?profile=weak` fallback). Zero hardcoded architectural samples or palettes — combines Pure-TCP parametric Python, CIELAB `palette_harmony`, sweeping curved roofs/vaults, breathable porches/jetties/balconies, sinuous `sculpt_stream`, organic `soften_edges`, terrain-occlusion checks, and fail-loud `assert_craft_pass` + `export(check=True)` so fast/weak models create sculpted, grounded, zero-defect builds in ANY style.
 ---
 
-# Ouranix v1.5.0 Alive-Silhouette Protocol (Pure-TCP First · Zero Hardcoded Samples)
+# Ouranix v1.6.0 Alive-Silhouette Protocol (Pure-TCP First · Zero Hardcoded Samples)
 
 ## 0. Transport Choice (Always Prefer Pure-TCP Code-First when you have Python/Shell!)
 1. **Pure-TCP Mode (RECOMMENDED)**: connect directly to `127.0.0.1:7861` via the bundled stdlib-only `ouranix_tcp.py` (`OuranixTCP`) or `ouranix tcp`. Every write streams live to Ouranix Studio (`http://127.0.0.1:7860/`) with zero MCP overhead.

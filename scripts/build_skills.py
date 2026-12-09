@@ -11,7 +11,7 @@ skill bundles (for GitHub Releases or local `~/.gemini/config/skills/` installat
 Usage:
   python scripts/build_skills.py --check
   python scripts/build_skills.py --dist release --version 1.6.0
-  python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_style_chinese
+  python scripts/build_skills.py --install ~/.gemini/config/skills --skills ouranix_architect_survival ouranix_architect_color
 """
 
 from __future__ import annotations
@@ -96,14 +96,12 @@ def write_skill_zip(zip_path: Path, skill_dirs: list[Path]) -> str:
 def build_dist(dist_dir: Path, version: str) -> dict[str, str]:
     all_skills = discover_skills()
     by_name = {d.name: d for d in all_skills}
-    style_skills = [d for d in all_skills if d.name.startswith("ouranix_style_")]
 
     packs: list[tuple[str, list[Path]]] = [
         (f"Ouranix-v{version}-Skills-All.zip", all_skills),
         (f"Ouranix-v{version}-Skill-Survival.zip", [by_name["ouranix_architect_survival"]]),
         (f"Ouranix-v{version}-Skill-Color.zip", [by_name["ouranix_architect_color"]]),
         (f"Ouranix-v{version}-Skill-Complex.zip", [by_name["ouranix_architect_complex"]]),
-        (f"Ouranix-v{version}-Skills-All-Styles-8pack.zip", style_skills),
         (f"Ouranix-v{version}-Skill-Weak.zip", [by_name["ouranix_weak"]]),
     ]
 
@@ -160,8 +158,8 @@ def run_check() -> int:
                 )
 
     skills = discover_skills()
-    if len(skills) < 11:
-        errors.append(f"Expected at least 11 skills in skills/, found {len(skills)}")
+    if len(skills) < 4:
+        errors.append(f"Expected at least 4 core skills in skills/, found {len(skills)}")
 
     if errors:
         for e in errors:

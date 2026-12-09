@@ -35,7 +35,17 @@ fn only_a_newer_version_and_an_explicit_yes_start_an_update() {
         assert_eq!(input.position(), 0);
         assert!(!String::from_utf8(output).unwrap().contains("[y/N]"));
     }
-    for answer in ["Y\n", "y\n", " YES \r\n", "N\n", "\n", "", "maybe\n"] {
+    let long = format!("Y{}X\n", " ".repeat(64));
+    for (answer, expected) in [
+        ("Y\n", true),
+        (" y \r\n", true),
+        ("yes\n", false),
+        ("Y", false),
+        ("N\n", false),
+        ("\n", false),
+        ("", false),
+        (long.as_str(), false),
+    ] {
         let mut output = Vec::new();
         let confirmed = confirm_update(
             &current,
@@ -44,7 +54,7 @@ fn only_a_newer_version_and_an_explicit_yes_start_an_update() {
             &mut output,
         )
         .unwrap();
-        assert_eq!(confirmed, matches!(answer, "Y\n" | "y\n" | " YES \r\n"));
+        assert_eq!(confirmed, expected, "{answer:?}");
         assert!(String::from_utf8(output).unwrap().contains("[y/N]"));
     }
 }

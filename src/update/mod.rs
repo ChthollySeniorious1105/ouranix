@@ -6,7 +6,7 @@ mod install;
 
 use semver::Version;
 use std::error::Error;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 use std::time::Duration;
 
 const GITHUB: &str = "https://github.com";
@@ -80,7 +80,7 @@ pub(super) fn run() -> Result<()> {
 fn confirm_update(
     current: &Version,
     latest: &Version,
-    mut input: impl BufRead,
+    input: impl BufRead,
     mut output: impl Write,
 ) -> Result<bool> {
     if !latest.cmp_precedence(current).is_gt() {
@@ -96,9 +96,9 @@ fn confirm_update(
     )?;
     write!(output, "Replace the current executable? [y/N] ")?;
     output.flush()?;
-    let mut answer = String::new();
-    input.read_line(&mut answer)?;
-    let confirmed = matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes");
+    let mut answer = Vec::new();
+    input.take(32).read_until(b'\n', &mut answer)?;
+    let confirmed = answer.ends_with(b"\n") && answer.trim_ascii().eq_ignore_ascii_case(b"y");
     if !confirmed {
         writeln!(output, "Update cancelled.")?;
     }

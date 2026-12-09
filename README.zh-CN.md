@@ -2,6 +2,8 @@
 
 [English](README.md) | **简体中文**
 
+> **发布通道说明**：**GitHub Releases = 测试通道（Pre-release，如 `v1.6.6-test.1`）**；**每日稳定版**在 **QQ 交流群 `1134551346`** 推送（GitHub `Latest` 仅指向转正的稳定版）。
+
 **面向 AI Agent 与技术型创作者的本地可验证 Minecraft 建筑引擎。**
 
 原生 Rust 确定性体素编译 · 物理门禁审计与闭环自动修复 · 零依赖 `.litematic` / `.schem` 独立验收 · **51 个 MCP 工具**（`progressive` / `full` / `weak`）+ Pure-TCP `:7861` · 内嵌 Three.js WebGL2 3D 视口（可选 `wgpu` 加速离线光追/小地图/地形/侵蚀 4 条计算管线）· `GNU AGPL-3.0-or-later`

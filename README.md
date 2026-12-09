@@ -2,6 +2,8 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
+> **Release Channels**: **GitHub Releases = testing channel (pre-releases, e.g. `v1.6.6-test.1`)**; **daily stable builds** are distributed in **QQ Group `1134551346`** (GitHub `Latest` points only to promoted stable releases).
+
 **A local Rust voxel engine for verifiable Minecraft architecture — built for AI agents and technical builders.**
 
 Deterministic voxel compilation · physical structural audits & closed-loop auto-repair · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` / `full` / `weak`) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast/minimap/terrain/erosion) · `GNU AGPL-3.0-or-later`

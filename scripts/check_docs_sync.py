@@ -392,21 +392,39 @@ def check_zero_mojang_assets(errors: list[str]) -> None:
                 )
 
 
+SEMVER_PAT = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?"
+# Match Ouranix-v<semver> before platform/skill suffixes without swallowing `-win64` / `-linux-x64` / `-macos-universal` / `-Skill`
+ARCHIVE_SEMVER_PAT = r"\d+\.\d+\.\d+(?:-(?!win64\b|linux-x64\b|macos-universal\b|Skill)[0-9A-Za-z.]+)*"
+
+
+def _semver_sort_key(ver: str) -> tuple[int, int, int, int, tuple[tuple[int, int | str], ...]]:
+    """SemVer 2.0 comparison key where stable `X.Y.Z` sorts higher than `X.Y.Z-pre.N`."""
+    base, sep, pre = ver.lstrip("v").partition("-")
+    parts = [int(x) for x in base.split(".")[:3]]
+    while len(parts) < 3:
+        parts.append(0)
+    if not sep:
+        return (parts[0], parts[1], parts[2], 1, ())
+    pre_key = tuple((0, int(tok)) if tok.isdigit() else (1, tok) for tok in pre.split("."))
+    return (parts[0], parts[1], parts[2], 0, pre_key)
+
+
 def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:
-    """Enforce exact version alignment: Cargo.toml == packagers == workflows == README == latest v* Git tag."""
+    """Enforce exact version alignment (including SemVer pre-release tags like `1.6.6-test.1`):
+    Cargo.toml == packagers == workflows == README == latest v* Git tag."""
     cargo_txt = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
-    m_pkg = re.search(r'(?ms)^\[package\]\s.*?^version\s*=\s*"(\d+\.\d+\.\d+)"', cargo_txt)
+    m_pkg = re.search(rf'(?ms)^\[package\]\s.*?^version\s*=\s*"({SEMVER_PAT})"', cargo_txt)
     if not m_pkg:
         errors.append("Could not parse [package] version from Cargo.toml")
         return "unknown"
     cargo_ver = m_pkg.group(1)
 
     script_checks = [
-        ("scripts/package_release.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
-        ("scripts/package_macos.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
-        ("scripts/build_skills.py", r'add_argument\("--version",\s*default="(\d+\.\d+\.\d+)"'),
-        (".github/workflows/build.yml", r'default:\s*"(\d+\.\d+\.\d+)"'),
-        (".github/workflows/build.yml", r"inputs\.version\s*\|\|\s*'(\d+\.\d+\.\d+)'")
+        ("scripts/package_release.py", rf'add_argument\("--version",\s*default="({SEMVER_PAT})"'),
+        ("scripts/package_macos.py", rf'add_argument\("--version",\s*default="({SEMVER_PAT})"'),
+        ("scripts/build_skills.py", rf'add_argument\("--version",\s*default="({SEMVER_PAT})"'),
+        (".github/workflows/build.yml", rf'default:\s*"({SEMVER_PAT})"'),
+        (".github/workflows/build.yml", rf"inputs\.version\s*\|\|\s*'({SEMVER_PAT})'"),
     ]
     for rel, pat in script_checks:
         p = ROOT / rel
@@ -421,14 +439,18 @@ def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:
                 if v != cargo_ver:
                     errors.append(f"Version mismatch in {rel}: found {v}, expected Cargo.toml version {cargo_ver}")
 
+    wf_txt = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8", errors="ignore")
+    if "--prerelease" not in wf_txt:
+        errors.append(".github/workflows/build.yml must automatically pass --prerelease for hyphenated pre-release tags")
+
     for readme_rel in ("README.md", "README.zh-CN.md"):
         readme_path = ROOT / readme_rel
         if not readme_path.is_file():
             errors.append(f"Missing required {readme_rel}")
             continue
         readme_txt = readme_path.read_text(encoding="utf-8", errors="ignore")
-        readme_vers = re.findall(r"Ouranix-v(\d+\.\d+\.\d+)", readme_txt) + re.findall(
-            r"--version\s+(\d+\.\d+\.\d+)", readme_txt
+        readme_vers = re.findall(rf"Ouranix-v({ARCHIVE_SEMVER_PAT})-(?:win64|linux-x64|macos-universal)", readme_txt) + re.findall(
+            rf"--version\s+({SEMVER_PAT})", readme_txt
         )
         if not readme_vers:
             errors.append(f"{readme_rel} contains no concrete Ouranix version references (`Ouranix-vX.Y.Z` / `--version X.Y.Z`)")
@@ -440,17 +462,17 @@ def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:
     if not allow_untagged:
         try:
             tag_res = subprocess.run(
-                ["git", "-C", str(ROOT), "tag", "-l", "v[0-9]*.[0-9]*.[0-9]*", "--sort=-v:refname"],
+                ["git", "-C", str(ROOT), "tag", "-l", "v[0-9]*.[0-9]*.[0-9]*"],
                 capture_output=True,
                 text=True,
                 check=False,
             )
             tags = [t.strip() for t in tag_res.stdout.splitlines() if t.strip()]
             if tag_res.returncode == 0 and tags:
-                latest_tag = tags[0]
+                latest_tag = max(tags, key=_semver_sort_key)
                 if latest_tag != f"v{cargo_ver}":
                     errors.append(
-                        f"Git tag version mismatch: Cargo.toml is {cargo_ver} but latest tag is {latest_tag} "
+                        f"Git tag version mismatch: Cargo.toml is {cargo_ver} but highest SemVer tag is {latest_tag} "
                         f"(tag v{cargo_ver} or align Cargo.toml before release)"
                     )
         except OSError:

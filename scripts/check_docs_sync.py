@@ -122,11 +122,16 @@ def check_manifest_and_dispatch(errors: list[str]) -> int:
     if re.search(r"\b(?:49|50)-Tool\b|\b(?:49|50)\s+MCP\b", main_rs):
         errors.append("src/main.rs still contains stale hardcoded '49/50-Tool' / '49/50 MCP' text")
     readme_txt = (ROOT / "README.md").read_text(encoding="utf-8", errors="ignore")
-    if f"{len(names)}-tool" not in readme_txt and f"{len(names)} 工具" not in readme_txt and f"全部 {len(names)}" not in readme_txt:
+    if (
+        f"{len(names)}-tool" not in readme_txt
+        and f"{len(names)} MCP tools" not in readme_txt
+        and f"{len(names)} 工具" not in readme_txt
+        and f"全部 {len(names)}" not in readme_txt
+    ):
         errors.append(f"README.md does not mention canonical {len(names)} tool count")
     # Strict cross-doc tool-count drift guard (catches 49/50/13 regressions across all docs)
     stale_full_re = re.compile(r"(?:\b(?:49|50)-tool\b|\b(?:49|50)\s*工具|\b(?:49|50)\s*个[^。\n]{0,8}工具|\b(?:49|50)\s+MCP\s+tools)", flags=re.I)
-    for doc_rel in ("README.md", "docs/DESIGN.md", "docs/MANUAL.md", "web/manual.html", "llms.txt"):
+    for doc_rel in ("README.md", "README.zh-CN.md", "docs/DESIGN.md", "docs/MANUAL.md", "web/manual.html", "llms.txt"):
         d_txt = (ROOT / doc_rel).read_text(encoding="utf-8", errors="ignore")
         m_stale = stale_full_re.search(d_txt)
         if m_stale:
@@ -230,7 +235,7 @@ def check_security_doc_code_alignment(errors: list[str]) -> None:
     registered_actions: set[str] = set()
     for m_reg in re.finditer(r"registerAction\(\s*'([A-Za-z_$][\w$]*)'", uib_txt):
         registered_actions.add(m_reg.group(1))
-    for reg_rel in ("web/js/studio.js", "web/js/client_jar_modal.js", "web/js/parts_history_panel.js", "web/js/task_wizard.js", "web/js/manual.js"):
+    for reg_rel in ("web/js/studio.js", "web/js/i18n.js", "web/js/client_jar_modal.js", "web/js/parts_history_panel.js", "web/js/task_wizard.js", "web/js/manual.js"):
         rtxt = (ROOT / reg_rel).read_text(encoding="utf-8")
         for m_blk in re.finditer(r"registerActions\(\{([\s\S]*?)\}\)", rtxt):
             for line in m_blk.group(1).splitlines():
@@ -252,7 +257,7 @@ def check_security_doc_code_alignment(errors: list[str]) -> None:
 
 
 def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
-    for rel in ("docs/MANUAL.md", "web/manual.html", "README.md", "docs/ARCHITECTURE.md"):
+    for rel in ("docs/MANUAL.md", "web/manual.html", "README.md", "README.zh-CN.md", "docs/ARCHITECTURE.md"):
         p = ROOT / rel
         if not p.is_file() or p.stat().st_size < 1000:
             errors.append(f"Missing or unexpectedly small doc: {rel}")
@@ -260,8 +265,8 @@ def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
         txt = p.read_text(encoding="utf-8", errors="ignore")
         if "Ouranix" not in txt:
             errors.append(f"{rel} does not mention canonical brand 'Ouranix'")
-        # Only README.md line 3 is allowed to mention historical brand 'Artismix' once
-        if rel != "README.md" and re.search(r"\bartismix\b", txt, flags=re.I):
+        # Only README.md / README.zh-CN.md are allowed to mention historical brand 'Artismix' once
+        if rel not in ("README.md", "README.zh-CN.md") and re.search(r"\bartismix\b", txt, flags=re.I):
             errors.append(f"Legacy brand 'Artismix' leaked into {rel}")
         if re.search(r"ouranos[-_]weak", txt, flags=re.I):
             errors.append(f"Legacy 'ouranos-weak' / 'ouranos_weak' leaked into {rel}")
@@ -299,7 +304,7 @@ def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
                 errors.append(f"{rel} contains stale weak-mode tool count matching `{pat}` (expected 14)")
 
     # Enforce zero stale hype/marketing terms in docs & README
-    for clean_rel in ("README.md", "docs/MANUAL.md", "docs/ARCHITECTURE.md", "web/manual.html", "web/js/manual.js"):
+    for clean_rel in ("README.md", "README.zh-CN.md", "docs/MANUAL.md", "docs/ARCHITECTURE.md", "web/manual.html", "web/js/manual.js"):
         ctxt = (ROOT / clean_rel).read_text(encoding="utf-8", errors="ignore")
         for bad_word in ("旗舰", "电影级", "无限尺寸", "drmfree", "Source-Available", "S-tier", "forensic", "Creator Edition"):
             if bad_word in ctxt:
@@ -307,7 +312,7 @@ def check_manuals_and_brand_hygiene(errors: list[str]) -> None:
 
     # Enforce zero raw OS emojis in Ouranix Studio & Manual web UI (use bespoke SVG icons instead)
     ui_emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2328\u23F3\u2600-\u26FF\u2702\u2705\u270F\u2728\u2744\u274C\u2753\u27A1]")
-    for ui_rel in ("web/index.html", "web/js/studio.js", "web/js/client_jar_modal.js", "web/js/parts_history_panel.js", "web/js/task_wizard.js", "web/manual.html", "web/js/manual.js"):
+    for ui_rel in ("web/index.html", "web/js/studio.js", "web/js/i18n.js", "web/js/i18n_en.js", "web/js/client_jar_modal.js", "web/js/parts_history_panel.js", "web/js/task_wizard.js", "web/manual.html", "web/js/manual.js"):
         utxt = (ROOT / ui_rel).read_text(encoding="utf-8", errors="ignore")
         found_em = sorted(set(ui_emoji_re.findall(utxt)))
         if found_em:
@@ -416,16 +421,21 @@ def check_version_sync(errors: list[str], allow_untagged: bool = False) -> str:
                 if v != cargo_ver:
                     errors.append(f"Version mismatch in {rel}: found {v}, expected Cargo.toml version {cargo_ver}")
 
-    readme_txt = (ROOT / "README.md").read_text(encoding="utf-8", errors="ignore")
-    readme_vers = re.findall(r"Ouranix-v(\d+\.\d+\.\d+)", readme_txt) + re.findall(
-        r"--version\s+(\d+\.\d+\.\d+)", readme_txt
-    )
-    if not readme_vers:
-        errors.append("README.md contains no concrete Ouranix version references (`Ouranix-vX.Y.Z` / `--version X.Y.Z`)")
-    else:
-        bad_readme = sorted({v for v in readme_vers if v != cargo_ver})
-        if bad_readme:
-            errors.append(f"Version mismatch in README.md: found {bad_readme}, expected Cargo.toml version {cargo_ver}")
+    for readme_rel in ("README.md", "README.zh-CN.md"):
+        readme_path = ROOT / readme_rel
+        if not readme_path.is_file():
+            errors.append(f"Missing required {readme_rel}")
+            continue
+        readme_txt = readme_path.read_text(encoding="utf-8", errors="ignore")
+        readme_vers = re.findall(r"Ouranix-v(\d+\.\d+\.\d+)", readme_txt) + re.findall(
+            r"--version\s+(\d+\.\d+\.\d+)", readme_txt
+        )
+        if not readme_vers:
+            errors.append(f"{readme_rel} contains no concrete Ouranix version references (`Ouranix-vX.Y.Z` / `--version X.Y.Z`)")
+        else:
+            bad_readme = sorted({v for v in readme_vers if v != cargo_ver})
+            if bad_readme:
+                errors.append(f"Version mismatch in {readme_rel}: found {bad_readme}, expected Cargo.toml version {cargo_ver}")
 
     if not allow_untagged:
         try:
@@ -504,6 +514,119 @@ def check_manifest_quality(errors: list[str]) -> None:
                 errors.append(f"src/mcp/manifest.json contains non-existent enum `{tok}` in {tname}")
 
 
+def check_web_i18n_sync(errors: list[str]) -> None:
+    """Verify Studio & Manual bilingual dictionary integrity and 100% static HTML CJK coverage."""
+    import html.parser
+
+    cjk_re = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+    rt_path = ROOT / "web" / "js" / "i18n.js"
+    dict_path = ROOT / "web" / "js" / "i18n_en.js"
+    if not rt_path.is_file() or not dict_path.is_file():
+        errors.append("Missing web/js/i18n.js or web/js/i18n_en.js")
+        return
+
+    raw_dict = dict_path.read_text(encoding="utf-8")
+    m_json = re.search(r"window\.__OURANIX_I18N_EN__\s*=\s*(\{[\s\S]*\})\s*;\s*$", raw_dict)
+    if not m_json:
+        errors.append("Could not parse window.__OURANIX_I18N_EN__ JSON object from web/js/i18n_en.js")
+        return
+    try:
+        payload = json.loads(m_json.group(1))
+    except Exception as exc:
+        errors.append(f"Invalid JSON in web/js/i18n_en.js: {exc}")
+        return
+
+    exact = payload.get("exact")
+    patterns = payload.get("patterns")
+    if not isinstance(exact, dict) or not isinstance(patterns, list) or len(exact) < 500:
+        errors.append("web/js/i18n_en.js missing expected exact/patterns dictionaries")
+        return
+
+    leaked_cjk = [k for k, v in exact.items() if not isinstance(v, str) or cjk_re.search(v)]
+    if leaked_cjk:
+        errors.append(f"web/js/i18n_en.js exact dictionary has {len(leaked_cjk)} EN values containing CJK (e.g. {leaked_cjk[:3]})")
+
+    compiled_pats: list[re.Pattern[str]] = []
+    for idx, entry in enumerate(patterns):
+        if not isinstance(entry, list) or len(entry) < 2 or not isinstance(entry[0], str) or not isinstance(entry[1], str):
+            errors.append(f"Malformed pattern entry #{idx} in web/js/i18n_en.js")
+            continue
+        if cjk_re.search(entry[1]):
+            errors.append(f"web/js/i18n_en.js pattern #{idx} EN replacement contains CJK: {entry[1]!r}")
+        try:
+            compiled_pats.append(re.compile(entry[0]))
+        except re.error as exc:
+            errors.append(f"Invalid regex in web/js/i18n_en.js pattern #{idx}: {exc}")
+
+    class HtmlCjkScanner(html.parser.HTMLParser):
+        def __init__(self) -> None:
+            super().__init__(convert_charrefs=True)
+            self.skip_stack: list[bool] = []
+            self.pre_depth = 0
+            self.items: list[str] = []
+
+        @property
+        def skipping(self) -> bool:
+            return any(self.skip_stack)
+
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            attr_map = dict(attrs)
+            is_void = tag in ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
+            skip_here = tag in ("script", "style", "svg", "noscript") or "data-i18n-skip" in attr_map
+            if not self.skipping and not skip_here:
+                for k, v in attrs:
+                    if k in ("title", "placeholder", "aria-label", "alt") and v and cjk_re.search(v):
+                        self.items.append(re.sub(r"\s+", " ", v).strip())
+            if not is_void:
+                self.skip_stack.append(skip_here)
+                if tag == "pre":
+                    self.pre_depth += 1
+
+        def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            attr_map = dict(attrs)
+            skip_here = tag in ("script", "style", "svg", "noscript") or "data-i18n-skip" in attr_map
+            if not self.skipping and not skip_here:
+                for k, v in attrs:
+                    if k in ("title", "placeholder", "aria-label", "alt") and v and cjk_re.search(v):
+                        self.items.append(re.sub(r"\s+", " ", v).strip())
+
+        def handle_endtag(self, tag: str) -> None:
+            if self.skip_stack:
+                self.skip_stack.pop()
+            if tag == "pre" and self.pre_depth > 0:
+                self.pre_depth -= 1
+
+        def handle_data(self, data: str) -> None:
+            if self.skipping or not cjk_re.search(data):
+                return
+            if self.pre_depth > 0:
+                for line in data.splitlines():
+                    if not cjk_re.search(line):
+                        continue
+                    m_c = re.search(r"(#|//).*$", line)
+                    if m_c and cjk_re.search(m_c.group(0)):
+                        self.items.append(m_c.group(0).strip())
+                    else:
+                        self.items.append(line.strip())
+                return
+            s = re.sub(r"\s+", " ", data).strip()
+            if s:
+                self.items.append(s)
+
+    for rel in ("web/index.html", "web/manual.html"):
+        scanner = HtmlCjkScanner()
+        scanner.feed((ROOT / rel).read_text(encoding="utf-8"))
+        missing = [
+            item
+            for item in sorted(set(scanner.items))
+            if item not in exact and not any(p.match(item) for p in compiled_pats)
+        ]
+        if missing:
+            errors.append(
+                f"{rel} has {len(missing)} untranslated CJK string(s) missing from web/js/i18n_en.js (first 5: {missing[:5]})"
+            )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Ouranix CI docs, security, asset & version sync guard")
     ap.add_argument(
@@ -519,6 +642,7 @@ def main() -> int:
     n_weak = check_weak_manifest(errors)
     check_security_doc_code_alignment(errors)
     check_manuals_and_brand_hygiene(errors)
+    check_web_i18n_sync(errors)
     check_zero_mojang_assets(errors)
     cargo_ver = check_version_sync(errors, allow_untagged=args.allow_untagged)
 

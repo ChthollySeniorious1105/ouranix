@@ -64,8 +64,13 @@
     }
   }
 
+  function isEnglishUi() {
+    return !!(window.OuranixI18n && typeof window.OuranixI18n.getLang === 'function' && window.OuranixI18n.getLang() === 'en');
+  }
+
   function formatMirrorValue(val, fmt) {
     const s = String(val ?? '');
+    const en = isEnglishUi();
     switch (fmt) {
       case 'deg':
         return s + '°';
@@ -74,17 +79,28 @@
       case 'fixed2':
         return Number(s).toFixed(2);
       case 'drops':
-        return Number(s).toLocaleString() + ' 滴';
+        return Number(s).toLocaleString() + (en ? ' drops' : ' 滴');
       case 'blocks':
-        return s + ' 格';
+        return s + (en ? ' blk' : ' 格');
       case 'y':
         return 'Y=' + s;
       case 'copies':
-        return s + '份';
+        return s + (en ? 'x' : '份');
       case 'x2mul':
         return s.replace('x', '×');
       default:
         return s;
+    }
+  }
+
+  function refreshMirrors() {
+    const mirrors = document.querySelectorAll('[data-mirror-text][data-mirror-fmt]');
+    for (let i = 0; i < mirrors.length; i += 1) {
+      const el = mirrors[i];
+      const fmt = el.getAttribute('data-mirror-fmt');
+      if (fmt === 'drops' || fmt === 'blocks' || fmt === 'copies') {
+        applyMirror(el);
+      }
     }
   }
 
@@ -170,6 +186,7 @@
     bindDeclarativeEvents,
     registerAction,
     registerActions,
+    refreshMirrors,
     hasAction: (name) => actionRegistry.has(name),
   });
 

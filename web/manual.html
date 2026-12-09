@@ -260,6 +260,11 @@
     border: 2px solid var(--ore-border);
     box-shadow: inset 0 2px 0 rgba(255,255,255,0.10), inset 0 -2px 0 rgba(0,0,0,0.35);
     padding: 12px 14px;
+    min-width: 0;
+  }
+  .ore-panel code, .ore-subcard code, .ore-well code, .ore-alert code {
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   /* Alert / Callout Strips */
@@ -796,6 +801,7 @@
     <button class="ore-btn ore-btn-green ore-btn-sm" data-click="switchPage" data-click-args="[&quot;prompts&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-list"/></svg> 提示词必读注意</button>
     <button class="ore-btn ore-btn-stone ore-btn-sm" data-click="switchPage" data-click-args="[&quot;features&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-perturb"/></svg> 微扰模拟器</button>
     <button class="ore-btn ore-btn-dark ore-btn-sm" id="btnSoundToggle" data-click="toggleSound"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sound-off"/></svg> 音效：关</button>
+    <button class="ore-btn ore-btn-dark ore-btn-sm" id="btnLangToggle" data-i18n-skip="1" title="切换界面语言为英文 (Switch UI to English)" aria-label="Switch to English" data-click="toggleStudioLanguage"><svg class="ui-ico" aria-hidden="true"><use href="#ico-globe"/></svg> <span id="btnLangToggleText">EN</span></button>
   </div>
 </header>
 
@@ -1486,6 +1492,8 @@ with OuranixTCP("127.0.0.1", 7861, world="my_weak_build") as c:
 </div>
 
 <script defer src="js/ui_bindings.js"></script>
+<script defer src="js/i18n_en.js"></script>
+<script defer src="js/i18n.js"></script>
 <script defer src="js/manual.js"></script>
 </body>
 </html>

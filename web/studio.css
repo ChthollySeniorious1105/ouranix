@@ -39,34 +39,35 @@
 
   /* Minimal Floating Studio Top Bar */
   .topbar {
-    position: fixed; top: 16px; left: 18px; right: 18px;
+    position: fixed; top: 14px; left: 16px; right: 16px;
     display: flex; align-items: center; justify-content: space-between;
-    pointer-events: none; z-index: 30; gap: 12px;
+    pointer-events: none; z-index: 30; gap: 8px;
   }
-  .cluster { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+  .cluster { display: flex; align-items: center; gap: 6px; pointer-events: auto; flex-shrink: 0; min-width: 0; }
+  .topbar > .cluster:first-child { flex-shrink: 1; }
 
   /* Clickable Ouranix Studio Brand Pill (Expands Left Workflow List) */
   .brand-trigger {
     cursor: pointer;
-    display: inline-flex; align-items: center; gap: 9px;
-    padding: 8px 14px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 12px; border-radius: 999px;
     background: var(--glass); backdrop-filter: blur(20px);
     border: 1px solid var(--stroke);
-    color: var(--ink); font-family: var(--sans); font-size: 13px; font-weight: 500;
+    color: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 500;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.34);
     transition: background 0.15s, border-color 0.15s, transform 0.1s;
-    user-select: none;
+    user-select: none; white-space: nowrap; min-width: 0; flex-shrink: 1;
   }
   .brand-trigger:hover { background: var(--glass-hi); border-color: var(--stroke-hi); }
   .brand-trigger.open { border-color: var(--stroke-hi); background: var(--glass-hi); }
-  .brand-name { font-weight: 700; letter-spacing: 0.02em; }
-  .divider { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.16); }
+  .brand-name { font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; flex-shrink: 0; }
+  .divider { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.16); flex-shrink: 0; }
   .wf-current {
-    max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    color: var(--ink-2); font-size: 12.5px; font-weight: 500;
+    max-width: clamp(68px, 10vw, 156px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--ink-2); font-size: 12px; font-weight: 500;
   }
   .chevron {
-    width: 14px; height: 14px; color: var(--ink-2);
+    width: 14px; height: 14px; color: var(--ink-2); flex-shrink: 0;
     transition: transform 0.2s ease;
   }
   .brand-trigger.open .chevron { transform: rotate(180deg); }
@@ -78,17 +79,17 @@
 
   /* Continuous Draggable Time-of-Day Slider Pill */
   .time-pill {
-    display: inline-flex; align-items: center; gap: 10px;
-    padding: 7px 14px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 11px; border-radius: 999px;
     background: var(--glass); backdrop-filter: blur(20px);
     border: 1px solid var(--stroke);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.34);
-    user-select: none;
+    user-select: none; flex-shrink: 0;
   }
   .time-icon { font-size: 14px; line-height: 1; width: 18px; text-align: center; }
   .time-slider {
     -webkit-appearance: none; appearance: none;
-    width: 124px; height: 4px; border-radius: 999px;
+    width: clamp(54px, 6.2vw, 112px); height: 4px; border-radius: 999px;
     background: linear-gradient(90deg, #16203a 0%, #f59e6c 26%, #7cc4fa 50%, #eb7d5b 75%, #16203a 100%);
     outline: none; cursor: pointer;
   }
@@ -109,11 +110,24 @@
   .btn {
     cursor: pointer; border: 1px solid var(--stroke);
     background: var(--glass); backdrop-filter: blur(20px);
-    color: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 500;
-    padding: 8px 14px; border-radius: 999px;
+    color: var(--ink); font-family: var(--sans); font-size: 12px; font-weight: 500;
+    padding: 7px 11px; border-radius: 999px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.30);
     transition: background 0.14s, border-color 0.14s, transform 0.1s;
-    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
+  }
+  @media (max-width: 1260px) {
+    .topbar { left: 12px; right: 12px; gap: 6px; }
+    .cluster { gap: 5px; }
+    .btn { padding: 6px 9px; font-size: 11.5px; gap: 4px; }
+    .brand-trigger { padding: 6px 10px; font-size: 12px; gap: 6px; }
+    .ver-select { padding: 6px 8px; font-size: 11.5px; }
+    .time-pill { padding: 5px 8px; gap: 5px; }
+    .time-slider { width: 52px; }
+    .wf-current { max-width: 74px; }
+  }
+  @media (max-width: 1020px) {
+    .topbar { flex-wrap: wrap; row-gap: 6px; }
   }
   .btn:hover { background: var(--glass-hi); border-color: var(--stroke-hi); }
   .btn:active { transform: scale(0.97); }
@@ -423,9 +437,10 @@
     border: 1px solid rgba(56, 189, 248, 0.36);
     background: var(--glass); backdrop-filter: blur(20px);
     color: #7dd3fc; font-family: var(--mono); font-size: 12px; font-weight: 600;
-    padding: 8px 12px; border-radius: 999px; outline: none;
+    padding: 7px 10px; border-radius: 999px; outline: none;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.30);
     transition: background 0.14s, border-color 0.14s;
+    white-space: nowrap; flex-shrink: 0;
   }
   .ver-select:hover { background: var(--glass-hi); border-color: #38bdf8; }
   .ver-select option { background: #10141c; color: #f4f6fa; }
@@ -1232,18 +1247,19 @@
   }
   .rail-btn.rail-btn-pill {
     justify-content: flex-start;
-    padding: 0 5px;
-    gap: 3px;
+    padding: 0 6px;
+    gap: 5px;
     height: 30px;
     font-size: 10.5px;
     background: rgba(255, 255, 255, 0.04);
     border-color: rgba(255, 255, 255, 0.08);
   }
-  .rail-btn.rail-btn-pill .ui-ico { width: 13px; height: 13px; }
+  .rail-btn.rail-btn-pill .ui-ico { width: 13px; height: 13px; flex-shrink: 0; }
   .rail-btn.rail-btn-pill .rail-badge {
     position: static;
     margin-left: auto;
     display: inline-flex;
+    flex-shrink: 0;
     height: 15px;
     padding: 0 4px;
     font-size: 8.5px;

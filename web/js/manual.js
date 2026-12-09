@@ -430,7 +430,13 @@ function runSimRoll() {
   chunks.forEach(([txt, sep], i) => {
     const b = bOpen[i], a = aOpen[i];
     tplHtml += (b ? bTok : '') + escHtml(txt) + (a ? aTok : '') + escHtml(sep);
-    const act = (!b && !a) ? '留白' : (b && !a) ? '前开槽' : (!b && a) ? '后开槽' : '前后开槽';
+    const act = (!b && !a)
+      ? (isCjk ? '留白' : 'keep')
+      : (b && !a)
+        ? (isCjk ? '前开槽' : 'expand before')
+        : (!b && a)
+          ? (isCjk ? '后开槽' : 'expand after')
+          : (isCjk ? '前后开槽' : 'expand both');
     chipsHtml += `<span class="chunk-chip ${(!b && !a) ? 'chunk-blank' : 'chunk-active'}">${escHtml(txt)} · ${act}</span>`;
   });
   document.getElementById('simTemplateBox').innerHTML = tplHtml;
@@ -636,17 +642,34 @@ function toggleFaq(btn) {
 // =========================================================================
 // BOOTSTRAP
 // =========================================================================
+function syncSimPromptToLang(lang) {
+  const inp = document.getElementById('simPrompt');
+  if (!inp) return;
+  const val = (inp.value || '').trim();
+  if (lang === 'en' && (val === SAMPLE_PROMPTS.jiangnan || val === SAMPLE_PROMPTS.open || val === SAMPLE_PROMPTS.winter)) {
+    inp.value = SAMPLE_PROMPTS.en;
+    runSimRoll();
+  } else if (lang === 'zh' && val === SAMPLE_PROMPTS.en) {
+    inp.value = SAMPLE_PROMPTS.jiangnan;
+    runSimRoll();
+  }
+}
+
 initDirs();
 renderMcpConfig();
 filterSkills('all');
 initPromptRecipes();
 initRailExplorer();
 updateSimReadout();
+syncSimPromptToLang(window.OuranixI18n ? window.OuranixI18n.getLang() : 'zh');
 runSimRoll();
 updateEaveCalc();
 filterExports('all');
 initToolsIndex();
 initFaq();
+window.addEventListener('ouranix:langchange', (ev) => {
+  syncSimPromptToLang(ev && ev.detail ? ev.detail.lang : 'zh');
+});
 if (window.location.hash === '#errors') {
   switchPage('faq');
   setTimeout(() => document.getElementById('errors')?.scrollIntoView({ behavior: 'smooth' }), 60);

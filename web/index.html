@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Ouranix Studio — Ouranix v1.5.0 GPU 渲染与 3D 建筑协同视口</title>
+<title>Ouranix Studio — GPU 渲染与 3D 建筑协同视口</title>
 <link rel="stylesheet" href="/studio.css" />
 </head>
 <body>
@@ -351,8 +351,9 @@
   </div>
 
   <div class="cluster">
+    <button class="btn" id="btnLangToggle" data-i18n-skip="1" title="切换界面语言为英文 (Switch UI to English)" aria-label="Switch to English" data-click="toggleStudioLanguage"><svg class="ui-ico" aria-hidden="true"><use href="#ico-globe"/></svg> <span id="btnLangToggleText">EN</span></button>
     <button class="btn" id="btnTaskWizard" title="轻量级可视化任务模式向导（单体精建 / 建筑群规划 / 存档导入精装 / 参考图复刻）" data-click="openTaskWizardModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> 任务向导</button>
-    <button class="btn" id="btnManual" title="打开内嵌 Ore UI 使用手册（50 工具速查 / 提示词避坑 / 常用参数）" data-click="openUrl" data-click-args="[&quot;/manual&quot;,&quot;_blank&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 手册</button>
+    <button class="btn" id="btnManual" title="打开内嵌 Ore UI 使用手册（51 工具速查 / 提示词避坑 / 常用参数）" data-click="openUrl" data-click-args="[&quot;/manual&quot;,&quot;_blank&quot;]"><svg class="ui-ico" aria-hidden="true"><use href="#ico-book"/></svg> 手册</button>
     <button class="btn cinema" id="btnStudio" title="GPU 离线渲染工坊：晴雨雪/萤火虫 · 物理景深 · HDR辉光 · 关键帧运镜 · 竖屏+阶段字幕+BGM混流" data-click="openStudioModal"><svg class="ui-ico" aria-hidden="true"><use href="#ico-clapper"/></svg> 渲染工坊</button>
     <button class="btn" id="btnSave" title="保存当前工作流快照" data-click="saveCurrentWorkflow"><svg class="ui-ico" aria-hidden="true"><use href="#ico-save"/></svg> 保存</button>
     <div class="export-wrap">
@@ -1911,7 +1912,7 @@
     <div class="studio-head">
       <div class="studio-title" style="color:#bae6fd;">
         <span><svg class="ui-ico" aria-hidden="true"><use href="#ico-sparkles"/></svg> Ouranix 可视化任务模式向导</span>
-        <span class="studio-pro-tag" style="background:linear-gradient(135deg,#38bdf8,#6366f1);">4 TEMPLATES</span>
+        <span class="studio-pro-tag" style="background:linear-gradient(135deg,#38bdf8,#6366f1);">5 TEMPLATES</span>
       </div>
       <button class="mini-btn" data-click="closeTaskWizardModal">✕ 关闭</button>
     </div>
@@ -2251,6 +2252,8 @@
 
 <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js","three/addons/controls/OrbitControls.js":"/vendor/OrbitControls.js"}}</script>
 <script defer src="/js/ui_bindings.js"></script>
+<script defer src="/js/i18n_en.js"></script>
+<script defer src="/js/i18n.js"></script>
 <script type="module" src="/js/studio.js"></script>
 </body>
 </html>

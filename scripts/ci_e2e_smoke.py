@@ -133,7 +133,7 @@ def main() -> int:
             code_m, _, man_bytes = http_get(f"http://127.0.0.1:{http_port}/manual")
             assert code_m == 200 and b"js/manual.js" in man_bytes
 
-            for js_name in ("ui_bindings.js", "manual.js", "client_jar_modal.js", "studio.js"):
+            for js_name in ("ui_bindings.js", "i18n.js", "i18n_en.js", "manual.js", "client_jar_modal.js", "studio.js"):
                 jc, _, jb = http_get(f"http://127.0.0.1:{http_port}/js/{js_name}")
                 assert jc == 200 and len(jb) > 100, f"Failed to fetch /js/{js_name}"
 

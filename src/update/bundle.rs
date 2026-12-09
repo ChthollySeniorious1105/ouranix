@@ -67,12 +67,44 @@ pub(super) fn fetch_asset(
     version: &Version,
     name: &str,
 ) -> Result<ureq::Body> {
-    let url = format!("{GITHUB}{RELEASES}/download/v{version}/{name}");
-    let response = agent
-        .get(&url)
-        .call()
-        .map_err(|e| format!("Cannot download {url}: {e}"))?;
-    Ok(response.into_body())
+    let mut url = format!("{GITHUB}{RELEASES}/download/v{version}/{name}");
+    for _ in 0..=3 {
+        let response = agent
+            .get(&url)
+            .config()
+            .max_redirects(0)
+            .build()
+            .call()
+            .map_err(|e| format!("Cannot download {name}: {e}"))?;
+        match response.status().as_u16() {
+            200 => return Ok(response.into_body()),
+            301 | 302 | 303 | 307 | 308 => {
+                let location = response
+                    .headers()
+                    .get("location")
+                    .ok_or("Missing release asset redirect")?
+                    .to_str()?;
+                url = asset_redirect(location)?.to_string();
+            }
+            status => return Err(format!("Unexpected HTTP {status} for {name}").into()),
+        }
+    }
+    Err(format!("Too many redirects for {name}").into())
+}
+
+fn asset_redirect(location: &str) -> Result<ureq::http::Uri> {
+    let uri: ureq::http::Uri = location.parse()?;
+    if uri.scheme_str() == Some("https")
+        && matches!(
+            uri.authority().map(|a| a.as_str()),
+            Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com")
+        )
+        && uri.path().starts_with("/github-production-release-asset/")
+    {
+        Ok(uri)
+    } else {
+        Err("Refusing redirect outside GitHub's HTTPS release asset storage".into())
+    }
 }
 
 pub(super) fn checksum(agent: &ureq::Agent, version: &Version, filename: &str) -> Result<String> {
@@ -133,6 +165,27 @@ mod tests {
             assert_eq!(bundle.filename, format!("Ouranix-v1.10.0-{suffix}"));
         }
         assert!(Bundle::for_target(&version, "linux", "aarch64").is_err());
+    }
+
+    #[test]
+    fn only_follows_https_github_release_storage_redirects() {
+        let path = "/github-production-release-asset/123/asset?signature=example";
+        for host in [
+            "release-assets.githubusercontent.com",
+            "objects.githubusercontent.com",
+        ] {
+            let url = format!("https://{host}{path}");
+            assert_eq!(asset_redirect(&url).unwrap().to_string(), url);
+        }
+        for url in [
+            format!("http://release-assets.githubusercontent.com{path}"),
+            format!("https://example.org{path}"),
+            format!("https://github.com{path}"),
+            "https://release-assets.githubusercontent.com/other".into(),
+            path.into(),
+        ] {
+            assert!(asset_redirect(&url).is_err());
+        }
     }
 
     #[test]

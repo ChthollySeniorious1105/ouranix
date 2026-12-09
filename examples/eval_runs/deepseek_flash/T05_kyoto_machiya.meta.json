@@ -1,0 +1,27 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T05_kyoto_machiya",
+  "run_id": 25,
+  "world_id": "bench_ds25_kyoto_machiya",
+  "artifact": "T05_kyoto_machiya.litematic",
+  "engine_audit_json": "engine_audits/T05_kyoto_machiya.engine_audit.json",
+  "render_png": "renders/T05_kyoto_machiya.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 34,
+  "wall_sec": 1469,
+  "fix_rounds": 0,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Kyoto Lattice Machiya Townhouse (京都格子町家商铺); 93121 blocks; engine audit PASS; independent L1 11/11.",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 11,
+    "l1_total": 11,
+    "failed_requirements": []
+  }
+}

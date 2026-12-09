@@ -1,0 +1,27 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T03_gothic_chapel",
+  "run_id": 23,
+  "world_id": "bench_ds23_gothic_chapel",
+  "artifact": "T03_gothic_chapel.litematic",
+  "engine_audit_json": "engine_audits/T03_gothic_chapel.engine_audit.json",
+  "render_png": "renders/T03_gothic_chapel.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 23,
+  "wall_sec": 1453,
+  "fix_rounds": 1,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Stone Gothic Chapel (哥特石砌礼拜堂); 160339 blocks; engine audit PASS; independent L1 12/12.",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

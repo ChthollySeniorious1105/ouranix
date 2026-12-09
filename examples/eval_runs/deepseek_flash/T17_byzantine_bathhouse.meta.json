@@ -1,0 +1,27 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T17_byzantine_bathhouse",
+  "run_id": 37,
+  "world_id": "bench_ds37_byzantine_bathhouse",
+  "artifact": "T17_byzantine_bathhouse.litematic",
+  "engine_audit_json": "engine_audits/T17_byzantine_bathhouse.engine_audit.json",
+  "render_png": "renders/T17_byzantine_bathhouse.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 24,
+  "wall_sec": 700,
+  "fix_rounds": 0,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Byzantine Domed Bathhouse (拜占庭穹顶浴场); 9627 blocks; engine audit PASS; independent L1 12/12.",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

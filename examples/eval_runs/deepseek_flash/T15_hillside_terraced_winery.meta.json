@@ -1,0 +1,27 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T15_hillside_terraced_winery",
+  "run_id": 35,
+  "world_id": "bench_ds35_hillside_terraced_winery",
+  "artifact": "T15_hillside_terraced_winery.litematic",
+  "engine_audit_json": "engine_audits/T15_hillside_terraced_winery.engine_audit.json",
+  "render_png": "renders/T15_hillside_terraced_winery.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 21,
+  "wall_sec": 895,
+  "fix_rounds": 0,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Terraced Stone Winery & Cellar (坡地台地酒庄); 23073 blocks; engine audit PASS; independent L1 11/11.",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 11,
+    "l1_total": 11,
+    "failed_requirements": []
+  }
+}

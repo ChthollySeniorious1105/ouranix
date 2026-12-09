@@ -1,0 +1,27 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T13_abbey_cloister_library",
+  "run_id": 33,
+  "world_id": "bench_ds33_abbey_cloister_library",
+  "artifact": "T13_abbey_cloister_library.litematic",
+  "engine_audit_json": "engine_audits/T13_abbey_cloister_library.engine_audit.json",
+  "render_png": "renders/T13_abbey_cloister_library.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 38,
+  "wall_sec": 999,
+  "fix_rounds": 0,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Abbey Cloister & Scriptorium Library (修道院回廊藏书楼); 80182 blocks; engine audit PASS; independent L1 12/12.",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

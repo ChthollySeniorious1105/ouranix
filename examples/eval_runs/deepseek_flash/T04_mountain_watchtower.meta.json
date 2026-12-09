@@ -1,0 +1,27 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T04_mountain_watchtower",
+  "run_id": 24,
+  "world_id": "bench_ds24_mountain_watchtower",
+  "artifact": "T04_mountain_watchtower.litematic",
+  "engine_audit_json": "engine_audits/T04_mountain_watchtower.engine_audit.json",
+  "render_png": "renders/T04_mountain_watchtower.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 32,
+  "wall_sec": 1335,
+  "fix_rounds": 0,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Highland Beacon Watchtower (山巅烽火瞭望塔); 65816 blocks; engine audit PASS; independent L1 10/10.",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 10,
+    "l1_total": 10,
+    "failed_requirements": []
+  }
+}

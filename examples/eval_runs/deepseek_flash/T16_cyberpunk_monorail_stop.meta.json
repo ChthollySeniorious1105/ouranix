@@ -1,0 +1,27 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T16_cyberpunk_monorail_stop",
+  "run_id": 36,
+  "world_id": "bench_ds36_cyberpunk_monorail_stop",
+  "artifact": "T16_cyberpunk_monorail_stop.litematic",
+  "engine_audit_json": "engine_audits/T16_cyberpunk_monorail_stop.engine_audit.json",
+  "render_png": "renders/T16_cyberpunk_monorail_stop.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 35,
+  "wall_sec": 860,
+  "fix_rounds": 0,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Elevated Cyberpunk Monorail Station (赛博高架单轨车站); 38717 blocks; engine audit PASS; independent L1 10/10.",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 10,
+    "l1_total": 10,
+    "failed_requirements": []
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T19_covered_market_arcade",
+  "run_id": 39,
+  "world_id": "bench_ds39_covered_market_arcade",
+  "artifact": "T19_covered_market_arcade.litematic",
+  "engine_audit_json": "engine_audits/T19_covered_market_arcade.engine_audit.json",
+  "render_png": "renders/T19_covered_market_arcade.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 32,
+  "wall_sec": 739,
+  "fix_rounds": 0,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Covered Timber & Stone Market Hall (拱廊室内集市大厅); 48146 blocks; engine audit PASS; independent L1 10/10.",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 10,
+    "l1_total": 10,
+    "failed_requirements": []
+  }
+}

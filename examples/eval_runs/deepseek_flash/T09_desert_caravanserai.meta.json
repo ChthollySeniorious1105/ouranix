@@ -1,0 +1,27 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T09_desert_caravanserai",
+  "run_id": 29,
+  "world_id": "bench_ds29_desert_caravanserai",
+  "artifact": "T09_desert_caravanserai.litematic",
+  "engine_audit_json": "engine_audits/T09_desert_caravanserai.engine_audit.json",
+  "render_png": "renders/T09_desert_caravanserai.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 85,
+  "wall_sec": 1359,
+  "fix_rounds": 0,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Silk Road Oasis Caravanserai (丝路绿洲商队驿馆); 64516 blocks; engine audit PASS; independent L1 12/12.",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

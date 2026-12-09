@@ -1,0 +1,27 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T10_coastal_lighthouse_pier",
+  "run_id": 30,
+  "world_id": "bench_ds30_coastal_lighthouse_pier",
+  "artifact": "T10_coastal_lighthouse_pier.litematic",
+  "engine_audit_json": "engine_audits/T10_coastal_lighthouse_pier.engine_audit.json",
+  "render_png": "renders/T10_coastal_lighthouse_pier.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 55,
+  "wall_sec": 1082,
+  "fix_rounds": 1,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Coastal Lighthouse & Timber Pier (海岸灯塔与木质栈桥); 76548 blocks; engine audit PASS; independent L1 12/12.",
+  "verify_summary": {
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

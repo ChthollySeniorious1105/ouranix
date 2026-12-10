@@ -31,6 +31,8 @@
 - **Linux x64**：解压 `Ouranix-v1.6.6-linux-x64.tar.gz`，运行 **`./start_ouranix.sh`**。
 - **macOS Universal**：解压 `Ouranix-v1.6.6-macos-universal.zip`，运行 **`start_ouranix.command`**（若触发 Gatekeeper 先执行 `xattr -dr com.apple.quarantine . && chmod +x ouranix start_ouranix*.sh start_ouranix*.command`）。
 
+**更新已有安装**：若 `ouranix --help` 尚未列出 `update`，请先手动安装一次带此命令的版本。之后先停止运行中的 Ouranix，再在安装目录运行 `./ouranix update`（Windows PowerShell：`.\ouranix.exe update`）。有新版时输入 `Y`，程序会下载上游发布包、校验 SHA-256 并替换可执行文件；直接回车或输入 `N` 则取消。工程、配置和启动脚本不会被覆盖。
+
 内嵌 3D 视口运行在 **`http://127.0.0.1:7860/`**（顶栏可切 **EN / 中文**；离线手册 `/manual`、错误码说明 `/manual#errors`），支持实时看 Agent 施工、多分支方案对比和 3D 标点返修；暂时不接 AI 也可以点顶栏「任务向导」直接跑一份样板建筑测试渲染和导出。本地没找到 Minecraft 客户端 `.jar` 时会弹可选的 EULA 提取引导，跳过则直接使用净室程序化贴图。
 
 > **渲染架构与大世界基准说明**：体素编辑、区块网格化、结构审计与 NBT 导出均运行于多核原生 Rust CPU；实时 3D 视口是内嵌 **Three.js WebGL2**；`wgpu` 仅跑 4 条离线/计算管线（离线光线追踪拍照、俯视小地图、宏观地形生成与水力侵蚀，加 `--no-gpu` 仍 100% 完整可用）。[`BENCHMARK.md`](BENCHMARK.md) 中的 1M / 10M 方块基准（[`examples/large_world_benchmark.json`](examples/large_world_benchmark.json)）是在 **32 核 / 128 GB 内存 / RTX 5090** 工作站手动实测（10M 不进 CI），普通笔记本上不要按该工作站耗时预期。

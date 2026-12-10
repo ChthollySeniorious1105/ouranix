@@ -8,6 +8,8 @@
 
 原生 Rust 确定性体素编译 · 物理门禁审计与闭环自动修复 · 零依赖 `.litematic` / `.schem` 独立验收 · **51 个 MCP 工具**（`progressive` / `full` / `weak`）+ Pure-TCP `:7861` · 内嵌 Three.js WebGL2 3D 视口（可选 `wgpu` 加速离线光追/小地图/地形/侵蚀 4 条计算管线）· `GNU AGPL-3.0-or-later`
 
+> **为什么不做端到端 3D 体素扩散，而是转向确定性编译？（前期失败经验 → [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)）**：在做 Ouranix 之前，我们在单卡 32 GB 显存上连续训练了四代原生 Minecraft 3D 体素生成模型（`GeoVAE3D` 30.7M / `97.71%` IoU、`GeoDiT3D-B` 211.8M / 15,000 步、`VoxelPainter3D` 37.8M），实测结论是**端到端扩散过不了 Minecraft 的“可建造”门槛**——宏观轮廓容易收敛，但哪怕 2–3% 的单格误差就会毁掉楼梯朝向/正反、屋脊连续性与室内可达性，且干净、版权合规的高质量 3D 建筑训练语料极度稀缺。完整实验代码与失败复盘已按 MIT 协议开源在 **[`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)**，这也是 Ouranix 选择「**AI Agent 规划 + 确定性 Rust 编译 + 独立物理验收**」路线的直接由来。
+
 ### 选型速查：按你的需求对号入座
 
 | 你的需求 | 推荐 | 为什么 |

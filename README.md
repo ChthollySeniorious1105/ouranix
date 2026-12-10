@@ -8,6 +8,8 @@
 
 Deterministic voxel compilation · physical structural audits & closed-loop auto-repair · independent `.litematic` / `.schem` contract verification · 51-tool MCP server (`progressive` / `full` / `weak`) + Pure-TCP `:7861` · embedded Three.js WebGL2 3D Studio (optional `wgpu` compute for offline raycast/minimap/terrain/erosion) · `GNU AGPL-3.0-or-later`
 
+> **Why Deterministic Compilation Instead of End-to-End 3D Diffusion? (Postmortem → [`MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI))**: Before building Ouranix, we trained four generations of native 3D Minecraft voxel diffusion models on a 32 GB GPU (`GeoVAE3D` 30.7M / `97.71%` IoU, `GeoDiT3D-B` 211.8M / 15,000 steps, `VoxelPainter3D` 37.8M) and failed to reach Minecraft's "buildable" bar: macro silhouettes converge, yet even 2–3% single-voxel noise breaks stair `facing`/`half` polarity, roof ridges, and interior walkability, while clean copyright-permissive 3D training corpora are scarce. That engineering postmortem (open-sourced under MIT in **[`ChthollySeniorious1105/MCVoxelAI`](https://github.com/ChthollySeniorious1105/MCVoxelAI)**) is why Ouranix decouples **AI agent planning** from **deterministic Rust compilation & independent verification**.
+
 ### Quick Routing: Pick the Right Tool for Your Workflow
 
 | What you need | Recommended | Why |

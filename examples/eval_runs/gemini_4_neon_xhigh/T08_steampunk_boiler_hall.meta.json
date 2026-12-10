@@ -1,0 +1,29 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T08_steampunk_boiler_hall",
+  "world_id": "bench_t08_steampunk_boiler_hall",
+  "artifact": "T08_steampunk_boiler_hall.litematic",
+  "engine_audit_json": "engine_audits/T08_steampunk_boiler_hall.engine_audit.json",
+  "render_png": "renders/T08_steampunk_boiler_hall.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 119,
+  "wall_sec": 2314.91,
+  "fix_rounds": 2,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": false,
+  "agent_audit_verdict": "FIXABLE",
+  "agent_summary": "Built a 1.21.11 Victorian red-brick and oxidized-copper Boiler Hall (31x19 footprint) with semicircular arched factory windows, double-tier pitched oxidized-copper clerestory roof with ridge cowls and trusses, vaulted flue gallery, 36-block-tall brick smokestack tower (Y=64..100, finials to Y=102), walkable turbine floor furnished with twin riveted copper boilers, furnace banks, barrels, turbine-dynamo, mezzanine catwalk, external copper piping/3D gear, coal bunker, jib crane, rail spur, gaslamps, and grounded yard trees. Zero floating blocks/attachments/leaks/flat-wall/material defects remain (enclosure_score=100, facade_relief_score=84, total_material_loss=0.0); only UNREACHABLE_SEALED_INTERIOR (446/705 reachable due to elevated mezzanine/machinery top surfaces above ground level) remains FIXABLE at timeout.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 10,
+    "l1_total": 11,
+    "failed_requirements": [
+      "R11_smokestack"
+    ]
+  }
+}

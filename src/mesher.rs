@@ -166,9 +166,9 @@ pub fn sections_to_chunk_set(sections: &[(i32, i32, i32)]) -> HashSet<(i32, i32)
 
 /// Compact 16-byte vertex (8 x u16) for BOTH Greedy-Meshed near chunks (OCH2) & Far LOD Super-Chunks (OLOD)!
 /// Layout per vertex:
-///   [0] x_q: u16   (quantized X relative to chunk/superchunk origin; OCH2: 1/16 blk, LOD1: 1/4 blk, LOD2: 1/2 blk)
-///   [1] y_q: u16   (quantized Y relative to y_origin; 1/16 blk -> supports 2,047 blocks vertical span!)
-///   [2] z_q: u16   (quantized Z relative to chunk/superchunk origin)
+///   [0] x_q: u16   (quantized X relative to chunk/superchunk origin; OCH2: 1/32 blk = 0.5 MC px with +2 blk XZ pad, LOD1: 1/4 blk, LOD2: 1/2 blk)
+///   [1] y_q: u16   (quantized Y relative to y_origin; OCH2: 1/32 blk -> 65535 / 32 = 2,047 blocks vertical span!)
+///   [2] z_q: u16   (quantized Z relative to chunk/superchunk origin; OCH2: 1/32 blk with +2 blk XZ pad)
 ///   [3] u_q: u16   (local tiling U in 1/16 tile units -> greedy quads tile crisp 16x16 MC textures!)
 ///   [4] v_q: u16   (local tiling V in 1/16 tile units)
 ///   [5] tile: u16  (MC 1.21.11 atlas tile index)

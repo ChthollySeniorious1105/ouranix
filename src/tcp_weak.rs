@@ -198,6 +198,13 @@ impl TcpPartLedger {
             .clone()
     }
 
+    /// Replace the cached TCP part list for `(wf_id, world_uid)` (used by atomic `pipe` rollback).
+    pub fn restore_parts(&self, wf_id: &str, world_uid: u64, parts: Vec<PartRecord>) {
+        let mut g = self.inner.lock();
+        let st = self.ensure_world_state(&mut g, wf_id, world_uid);
+        st.parts = parts;
+    }
+
     /// Synchronize TCP spatial part ledger from `world.parts` (rehydrates after `load_world`
     /// or when parts were recorded via MCP/Studio so `status`/`parts`/`see(mode="parts_color")`
     /// never falsely report 0 parts).
@@ -2557,7 +2564,7 @@ pub async fn handle_tcp_request(
         "palette_harmony" => {
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
+                .get_or_create(req_world_opt.as_deref(), None);
             let res = {
                 let w = wf.world.read();
                 crate::color_gradient::solve_palette_harmony(&w, &args)
@@ -2605,7 +2612,7 @@ pub async fn handle_tcp_request(
         "sculpt_stream" => {
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
+                .get_or_create(req_world_opt.as_deref(), None);
             let res = run_tcp_sculpt_stream(&state, &wf, &args, part_id_req.as_deref());
             match res {
                 Ok((part_rec, report)) => {
@@ -2665,7 +2672,7 @@ pub async fn handle_tcp_request(
         "soften_edges" => {
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
+                .get_or_create(req_world_opt.as_deref(), None);
             let res = run_tcp_soften_edges(&state, &wf, &args, part_id_req.as_deref());
             match res {
                 Ok((part_rec, report)) => {
@@ -2743,19 +2750,122 @@ pub async fn handle_tcp_request(
                     },
                 );
             }
+            let pipe_atomic = req
+                .get("atomic")
+                .or_else(|| args.get("atomic"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let pre_pipe_session_world = session_world.clone();
+            struct PipeRollbackPoint {
+                wf: Arc<crate::projects::WorkflowEntry>,
+                world_uid: u64,
+                undo_depth: usize,
+                redo_depth: usize,
+                prev_max_undo_depth: usize,
+                parts_before: std::collections::BTreeMap<String, crate::world::WorldPartRecord>,
+                arch_bounds_before: Option<[i32; 6]>,
+                ledger_parts_before: Vec<PartRecord>,
+            }
+            let mut pipe_rollback: HashMap<String, PipeRollbackPoint> = HashMap::new();
+            let rollback_pipe = |snapshots: HashMap<String, PipeRollbackPoint>,
+                                 session_slot: &mut Option<String>,
+                                 prev_session: Option<String>|
+             -> usize {
+                let mut reverted_total = 0usize;
+                for (_wid, snap) in snapshots {
+                    let mut all_dirty = std::collections::HashSet::new();
+                    let mut same_uid = false;
+                    {
+                        let mut w = snap.wf.world.write();
+                        if w.uid == snap.world_uid {
+                            same_uid = true;
+                            while w.undo_stack.len() > snap.undo_depth {
+                                if let Some((_lbl, dirty)) = w.undo() {
+                                    all_dirty.extend(dirty);
+                                    reverted_total += 1;
+                                } else {
+                                    break;
+                                }
+                            }
+                            w.redo_stack.truncate(snap.redo_depth);
+                            w.max_undo_depth = snap.prev_max_undo_depth;
+                            w.parts = snap.parts_before;
+                            w.arch_edit_bounds = snap.arch_bounds_before;
+                        }
+                    }
+                    if same_uid {
+                        state.tcp_part_ledger.restore_parts(
+                            &snap.wf.id,
+                            snap.world_uid,
+                            snap.ledger_parts_before,
+                        );
+                        if !all_dirty.is_empty() {
+                            broadcast_workflow_dirty(
+                                &state,
+                                &snap.wf,
+                                all_dirty,
+                                "tcp:pipe_rollback",
+                            );
+                        }
+                    }
+                }
+                *session_slot = prev_session;
+                reverted_total
+            };
+
             let mut vars: HashMap<String, Value> = HashMap::new();
             let mut step_summaries = Vec::new();
             let mut last_part = None;
             let mut last_coach = None;
             for (idx, step) in steps.iter().enumerate() {
+                let step_explicit_world = step
+                    .get("world")
+                    .or_else(|| step.get("world_id"))
+                    .or_else(|| step.get("args").and_then(|a| a.get("world_id")))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let step_world_opt = step_explicit_world
+                    .clone()
+                    .or_else(|| req_world_opt.clone())
+                    .or_else(|| session_world.clone());
                 let (wf_id_now, uid_now) = {
                     let wf = state
                         .workflows
-                        .get_or_create(session_world.as_deref(), None);
-                    let u = wf.world.read().uid;
-                    (wf.id.clone(), u)
+                        .get_or_create(step_world_opt.as_deref(), None);
+                    if pipe_atomic && !pipe_rollback.contains_key(&wf.id) {
+                        let mut w = wf.world.write();
+                        let u = w.uid;
+                        let undo_depth = w.undo_stack.len();
+                        let redo_depth = w.redo_stack.len();
+                        let prev_max_undo_depth = w.max_undo_depth;
+                        // Temporarily ensure undo_stack cannot evict earlier steps of this pipe
+                        // even when `steps.len() > max_undo_depth` (restored on commit or rollback).
+                        let needed_cap = undo_depth.saturating_add(steps.len()).saturating_add(8);
+                        if w.max_undo_depth < needed_cap {
+                            w.max_undo_depth = needed_cap;
+                        }
+                        let ledger_parts = state.tcp_part_ledger.list_parts(&wf.id, u);
+                        pipe_rollback.insert(
+                            wf.id.clone(),
+                            PipeRollbackPoint {
+                                wf: wf.clone(),
+                                world_uid: u,
+                                undo_depth,
+                                redo_depth,
+                                prev_max_undo_depth,
+                                parts_before: w.parts.clone(),
+                                arch_bounds_before: w.arch_edit_bounds,
+                                ledger_parts_before: ledger_parts,
+                            },
+                        );
+                        (wf.id.clone(), u)
+                    } else {
+                        let u = wf.world.read().uid;
+                        (wf.id.clone(), u)
+                    }
                 };
-                let resolved_step = match state.tcp_part_ledger.resolve_world_part_refs(
+                let mut resolved_step = match state.tcp_part_ledger.resolve_world_part_refs(
                     &wf_id_now,
                     uid_now,
                     step,
@@ -2763,6 +2873,11 @@ pub async fn handle_tcp_request(
                 ) {
                     Ok(v) => v,
                     Err(e) => {
+                        let reverted = if pipe_atomic {
+                            rollback_pipe(pipe_rollback, session_world, pre_pipe_session_world)
+                        } else {
+                            0
+                        };
                         return pack_receipt_v2(
                             id,
                             "pipe",
@@ -2775,26 +2890,56 @@ pub async fn handle_tcp_request(
                                     json!({"code": "UNRESOLVED_ANCHOR_REF", "step": idx, "fix_hint": e}),
                                 ],
                                 coach: last_coach,
-                                data: Some(
-                                    json!({ "steps_completed": idx, "steps": step_summaries }),
-                                ),
+                                data: Some(json!({
+                                    "steps_completed": idx,
+                                    "rolled_back": pipe_atomic,
+                                    "reverted_steps": reverted,
+                                    "steps": step_summaries
+                                })),
                                 ..Default::default()
                             },
                         );
                     }
                 };
+                if step_explicit_world.is_none()
+                    && let Some(ref target_w) = req_world_opt
+                    && let Some(step_obj) = resolved_step.as_object_mut()
+                {
+                    if let Some(a_obj) = step_obj.get_mut("args").and_then(|v| v.as_object_mut()) {
+                        a_obj
+                            .entry("world_id".to_string())
+                            .or_insert_with(|| json!(target_w));
+                    } else if !step_obj.contains_key("args") {
+                        step_obj
+                            .entry("world_id".to_string())
+                            .or_insert_with(|| json!(target_w));
+                    }
+                }
                 let step_op = resolved_step
                     .get("op")
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
                 if step_op.eq_ignore_ascii_case("pipe") {
+                    let reverted = if pipe_atomic {
+                        rollback_pipe(pipe_rollback, session_world, pre_pipe_session_world)
+                    } else {
+                        0
+                    };
                     return pack_receipt_v2(
                         id,
                         "pipe",
                         false,
                         "fail",
                         format!("Nested pipe at step {} is not allowed.", idx),
-                        ReceiptExtras::default(),
+                        ReceiptExtras {
+                            data: Some(json!({
+                                "steps_completed": idx,
+                                "rolled_back": pipe_atomic,
+                                "reverted_steps": reverted,
+                                "steps": step_summaries
+                            })),
+                            ..Default::default()
+                        },
                     );
                 }
                 let res = Box::pin(handle_tcp_request(
@@ -2833,6 +2978,11 @@ pub async fn handle_tcp_request(
                     "summary": res.get("summary"),
                 }));
                 if !step_ok {
+                    let reverted = if pipe_atomic {
+                        rollback_pipe(pipe_rollback, session_world, pre_pipe_session_world)
+                    } else {
+                        0
+                    };
                     return pack_receipt_v2(
                         id,
                         "pipe",
@@ -2859,14 +3009,30 @@ pub async fn handle_tcp_request(
                                 .unwrap_or_default(),
                             coach: last_coach,
                             preview: None,
-                            data: Some(json!({ "steps_completed": idx, "steps": step_summaries })),
+                            data: Some(json!({
+                                "steps_completed": idx,
+                                "rolled_back": pipe_atomic,
+                                "reverted_steps": reverted,
+                                "steps": step_summaries
+                            })),
                         },
                     );
                 }
             }
+            // Pipe succeeded: restore original `max_undo_depth` caps and trim oldest undo history cleanly.
+            for (_wid, snap) in pipe_rollback {
+                let mut w = snap.wf.world.write();
+                if w.uid == snap.world_uid {
+                    w.max_undo_depth = snap.prev_max_undo_depth;
+                    let cap = w.max_undo_depth.max(1);
+                    while w.undo_stack.len() > cap {
+                        w.undo_stack.remove(0);
+                    }
+                }
+            }
             let wf = state
                 .workflows
-                .get_or_create(session_world.as_deref(), None);
+                .get_or_create(req_world_opt.as_deref(), None);
             let pv = if want_see {
                 render_tcp_see(
                     &state,
@@ -2995,14 +3161,11 @@ pub async fn handle_tcp_request(
         }
     }
 
-    // Enforce Weak Craft Gate on ALL export ops over TCP (`export_world`, `export_litematic`, `export_schem`, `export_schematic`)
-    if matches!(
-        tool_name.as_str(),
-        "ouranix_export_litematic" | "ouranix_export_schem" | "ouranix_export_schematic"
-    ) {
+    // Enforce Weak Craft Gate on ALL gated export ops over TCP (`export_world`, `export_litematic`, `export_schem`, `export_schematic`)
+    if crate::weak_mode::is_gated_export_tool(tool_name.as_str()) {
         let wf = state
             .workflows
-            .get_or_create(session_world.as_deref(), None);
+            .get_or_create(req_world_opt.as_deref(), None);
         let gate_res = {
             let w = wf.world.read();
             state.weak_ledger.enforce_export_gate(&w, &wf.id, &args)
@@ -4887,6 +5050,199 @@ mod tests {
         .await;
         assert_eq!(r_st1["data"]["world_id"], json!("t1"));
         assert_eq!(r_st1["data"]["parts_count"], json!(2));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn tcp_explicit_world_id_respected_and_pipe_rolls_back_atomically() {
+        let (st, tmp) = crate::server::make_test_app_state("tcp_atomic_world_id");
+        let mut sess: Option<String> = Some("w_session".to_string());
+        let mut last_hash: Option<String> = None;
+
+        // 1. Explicit `args.world_id` on `palette_harmony` and `sculpt_stream` MUST target `w_explicit`, NOT `w_session`!
+        let ph = handle_tcp_request(
+            st.clone(),
+            json!({
+                "id": 1,
+                "op": "palette_harmony",
+                "args": { "world_id": "w_explicit", "anchor": "#8C5A3C", "harmony": "analogous" }
+            }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(ph["ok"], json!(true), "palette_harmony failed: {}", ph);
+        assert_eq!(
+            sess.as_deref(),
+            Some("w_session"),
+            "args.world_id must not clobber session_world"
+        );
+
+        let st_res = handle_tcp_request(
+            st.clone(),
+            json!({
+                "id": 2,
+                "op": "sculpt_stream",
+                "part_id": "brook_exp",
+                "args": {
+                    "world_id": "w_explicit",
+                    "points": [[-6, 0], [6, 0]],
+                    "water_y": 64,
+                    "width": 2.0
+                }
+            }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(
+            st_res["ok"],
+            json!(true),
+            "sculpt_stream failed: {}",
+            st_res
+        );
+        let exp_blocks: usize = st
+            .workflows
+            .get_or_create(Some("w_explicit"), None)
+            .world
+            .read()
+            .chunks
+            .values()
+            .map(|c| c.non_air)
+            .sum();
+        let sess_blocks: usize = st
+            .workflows
+            .get_or_create(Some("w_session"), None)
+            .world
+            .read()
+            .chunks
+            .values()
+            .map(|c| c.non_air)
+            .sum();
+        assert!(
+            exp_blocks > 0,
+            "sculpt_stream must write to explicit world_id 'w_explicit'"
+        );
+        assert_eq!(
+            sess_blocks, 0,
+            "sculpt_stream must NOT leak writes into session_world 'w_session'"
+        );
+
+        // 2. Atomic `pipe` rolls back ALL earlier steps (voxels, world.parts, tcp_part_ledger) when step 2 fails!
+        let r_pipe_fail = handle_tcp_request(
+            st.clone(),
+            json!({
+                "id": 3,
+                "op": "pipe",
+                "args": {
+                    "world_id": "w_atomic",
+                    "steps": [
+                        {
+                            "op": "fill_box",
+                            "part_id": "p_base",
+                            "args": { "x0": -2, "y0": 64, "z0": -2, "x1": 2, "y1": 64, "z1": 2, "block": "stone_bricks" }
+                        },
+                        {
+                            "op": "fill_box",
+                            "part_id": "p_pillar",
+                            "args": { "x0": 0, "y0": 65, "z0": 0, "x1": 0, "y1": 68, "z1": 0, "block": "oak_planks" }
+                        },
+                        {
+                            "op": "sculpt_stream",
+                            "part_id": "p_bad",
+                            "args": { "points": [] }
+                        }
+                    ]
+                }
+            }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_pipe_fail["ok"], json!(false), "pipe must fail on step 2");
+        assert_eq!(
+            r_pipe_fail["data"]["rolled_back"],
+            json!(true),
+            "pipe must report rolled_back=true: {}",
+            r_pipe_fail
+        );
+        assert!(
+            r_pipe_fail["data"]["reverted_steps"].as_u64().unwrap_or(0) >= 2,
+            "pipe must revert both earlier steps: {}",
+            r_pipe_fail
+        );
+        let wf_atomic = st.workflows.get_or_create(Some("w_atomic"), None);
+        let (atomic_blocks, atomic_uid, atomic_parts_len, atomic_redo_len) = {
+            let w = wf_atomic.world.read();
+            let nb: usize = w.chunks.values().map(|c| c.non_air).sum();
+            (nb, w.uid, w.parts.len(), w.redo_stack.len())
+        };
+        assert_eq!(
+            atomic_blocks, 0,
+            "atomic pipe rollback must restore 0 blocks"
+        );
+        assert_eq!(
+            atomic_parts_len, 0,
+            "atomic pipe rollback must restore world.parts"
+        );
+        assert_eq!(
+            atomic_redo_len, 0,
+            "atomic pipe rollback must not leave aborted steps in redo_stack"
+        );
+        assert!(
+            st.tcp_part_ledger
+                .list_parts(&wf_atomic.id, atomic_uid)
+                .is_empty(),
+            "atomic pipe rollback must restore tcp_part_ledger"
+        );
+
+        // 3. Atomic `pipe` MUST still roll back cleanly even when `steps.len() > max_undo_depth`!
+        let wf_tiny = st.workflows.get_or_create(Some("w_tiny_cap"), None);
+        wf_tiny.world.write().set_max_undo_depth(2);
+        let r_pipe_overflow = handle_tcp_request(
+            st.clone(),
+            json!({
+                "id": 4,
+                "op": "pipe",
+                "args": {
+                    "world_id": "w_tiny_cap",
+                    "steps": [
+                        { "op": "fill_box", "part_id": "s1", "args": { "x0": 0, "y0": 64, "z0": 0, "x1": 1, "y1": 64, "z1": 1, "block": "stone_bricks" } },
+                        { "op": "fill_box", "part_id": "s2", "args": { "x0": 2, "y0": 64, "z0": 0, "x1": 3, "y1": 64, "z1": 1, "block": "stone_bricks" } },
+                        { "op": "fill_box", "part_id": "s3", "args": { "x0": 4, "y0": 64, "z0": 0, "x1": 5, "y1": 64, "z1": 1, "block": "stone_bricks" } },
+                        { "op": "fill_box", "part_id": "s4", "args": { "x0": 6, "y0": 64, "z0": 0, "x1": 7, "y1": 64, "z1": 1, "block": "stone_bricks" } },
+                        { "op": "sculpt_stream", "part_id": "s5_fail", "args": { "points": [] } }
+                    ]
+                }
+            }),
+            &mut sess,
+            &mut last_hash,
+        )
+        .await;
+        assert_eq!(r_pipe_overflow["ok"], json!(false));
+        assert_eq!(r_pipe_overflow["data"]["rolled_back"], json!(true));
+        assert!(
+            r_pipe_overflow["data"]["reverted_steps"]
+                .as_u64()
+                .unwrap_or(0)
+                >= 4,
+            "all 4 steps must revert despite max_undo_depth=2: {}",
+            r_pipe_overflow
+        );
+        {
+            let w = wf_tiny.world.read();
+            let nb: usize = w.chunks.values().map(|c| c.non_air).sum();
+            assert_eq!(
+                nb, 0,
+                "all blocks must roll back even past max_undo_depth=2"
+            );
+            assert_eq!(
+                w.max_undo_depth, 2,
+                "original max_undo_depth must be restored"
+            );
+            assert!(w.parts.is_empty());
+        }
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

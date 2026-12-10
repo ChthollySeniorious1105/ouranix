@@ -1,0 +1,28 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T11_bamboo_hermitage",
+  "run_id": 31,
+  "world_id": "bench_ds31_bamboo_hermitage",
+  "artifact": "T11_bamboo_hermitage.litematic",
+  "engine_audit_json": "engine_audits/T11_bamboo_hermitage.engine_audit.json",
+  "render_png": "renders/T11_bamboo_hermitage.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 39,
+  "wall_sec": 1268,
+  "fix_rounds": 1,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Bamboo Grove Scholar Hermitage (竹林山居书斋); 24518 blocks; engine audit PASS; independent L1 10/10.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 10,
+    "l1_total": 10,
+    "failed_requirements": []
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T12_stone_arch_tollbridge",
+  "run_id": 32,
+  "world_id": "bench_ds32_stone_arch_tollbridge",
+  "artifact": "T12_stone_arch_tollbridge.litematic",
+  "engine_audit_json": "engine_audits/T12_stone_arch_tollbridge.engine_audit.json",
+  "render_png": "renders/T12_stone_arch_tollbridge.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 62,
+  "wall_sec": 1210,
+  "fix_rounds": 1,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "FIXABLE",
+  "agent_summary": "DeepSeek Flash one-shot Stone Arch Bridge & Toll Gatehouse (拱桥与桥头税卡楼); 71845 blocks; engine audit FIXABLE; independent L1 11/11.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 11,
+    "l1_total": 11,
+    "failed_requirements": []
+  }
+}

@@ -1,6 +1,6 @@
 # Ouranix — Machine-Readable Guide for AI Agents (`llms.txt`)
 
-> Native Rust + `wgpu` Minecraft Java (`1.20.1` / `1.21.1` / `1.21.11` default / `26.3` + Litematica v6/v7) 3D voxel engine, 51-tool MCP server, and Pure-TCP (`:7861`) engine.
+> Native Rust Minecraft Java (`1.20.1` / `1.21.1` / `1.21.11` default / `26.3` + Litematica v6/v7) voxel core (Three.js WebGL2 live viewport · optional `wgpu` compute for offline raycast/minimap/terrain/erosion), 51-tool MCP server, and Pure-TCP (`:7861`) engine.
 > Default HTTP/MCP server: `http://127.0.0.1:7860` | Default Pure-TCP NDJSON server: `127.0.0.1:7861`
 
 ---

@@ -1,0 +1,27 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T02_jiangnan_teahouse",
+  "world_id": "bench_t02_jiangnan_teahouse",
+  "artifact": "T02_jiangnan_teahouse.litematic",
+  "engine_audit_json": "engine_audits/T02_jiangnan_teahouse.engine_audit.json",
+  "render_png": "renders/T02_jiangnan_teahouse.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 62,
+  "wall_sec": 1221.22,
+  "fix_rounds": 1,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "Built a two-story Jiangnan white-wall, dark-tile waterfront teahouse courtyard (bench_t02_jiangnan_teahouse) perched beside a stone-banked lotus pond with curved double-tiered pitched eaves, glazed lattice windows, warm lanterns, an arched stone bridge, Moon Gatehouse courtyard walls, Taihu rockeries, willow, red maple, bonsai pine, and bamboo groves. Both the furnished ground tea hall (tea bar, stove, carved seating alcoves) and accessible upper gallery (interior wooden staircase, vaulted timber ceiling, scholar desk, and pond-view balcony) passed ouranix_resolve_world, audit_craft (PASS, 0 blocking defects, 0 floating blocks, 100 enclosure score), and multi-angle vanilla and cinematic visual inspections.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 12,
+    "l1_total": 12,
+    "failed_requirements": []
+  }
+}

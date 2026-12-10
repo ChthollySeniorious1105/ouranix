@@ -1,0 +1,494 @@
+{
+  "craft": {
+    "action_hints": [
+      "Optional polish: consolidate busy 16x16 patches to 4-9 cohesive architectural materials."
+    ],
+    "advisories": [
+      {
+        "auto_fixable": false,
+        "blocking": false,
+        "code": "LOCAL_MATERIAL_NOISE",
+        "max_materials_per_16x16": 46,
+        "mean_materials_per_16x16": 22.7,
+        "message": "A 16x16 architectural patch mixes 46 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+        "severity": "advisory"
+      }
+    ],
+    "arch_parts_count": 0,
+    "audit_scope": "arch_edit_bounds",
+    "blocking_defects": [],
+    "bounds": [
+      6,
+      13,
+      10,
+      80,
+      38,
+      54
+    ],
+    "defect_budget": {
+      "advisory_count": 1,
+      "blocking_count": 0,
+      "items": [
+        {
+          "blocking": false,
+          "code": "LOCAL_MATERIAL_NOISE",
+          "label": "局部 16×16 材质混杂偏高",
+          "label_ascii": "16x16 MATERIAL MIX HIGH"
+        }
+      ],
+      "summary": "结构：0 项阻断 / 1 项建议",
+      "summary_ascii": "STRUCT: 0 BLOCK / 1 ADV"
+    },
+    "defects": [
+      {
+        "auto_fixable": false,
+        "blocking": false,
+        "code": "LOCAL_MATERIAL_NOISE",
+        "max_materials_per_16x16": 46,
+        "mean_materials_per_16x16": 22.7,
+        "message": "A 16x16 architectural patch mixes 46 distinct block types (> 18), creating visual clutter. Consolidate each zone into a disciplined 4-9 material palette.",
+        "severity": "advisory"
+      }
+    ],
+    "export_allowed": true,
+    "geometry_audit": {
+      "bay_regularity": 0.502,
+      "column_symmetry": 0.518,
+      "detected_columns": 65,
+      "dominant_facade_symmetry": 0.469,
+      "eave_mean_projection": 1.43,
+      "eave_overhang_area_ratio": 0.274,
+      "eave_p90_projection": 2.0,
+      "evaluated_buildings_count": 1,
+      "grid_alignment": 0.934,
+      "load_path_alignment": 0.612,
+      "no_eave_style": false,
+      "non_botanical_context": false,
+      "roof_concavity_ratio": 2.13,
+      "roof_eave_y": 23.5,
+      "roof_kink_energy": 0.285,
+      "roof_mean_pitch_deg": 62.7,
+      "roof_profile": "concave",
+      "roof_reversal_rate": 0.008,
+      "roof_rise_blocks": 15.5,
+      "roof_symmetry": 0.97
+    },
+    "material_audit": {
+      "accent_area_pct": 0.3,
+      "anomalous_block_loss": 0.0,
+      "anomalous_blocks": [],
+      "chroma_outlier_loss": 0.0,
+      "chroma_outliers": [],
+      "dominant_register": "natural_mineral",
+      "lightness_range": 55.0,
+      "local_16x16_materials": {
+        "max": 46,
+        "mean": 22.7
+      },
+      "natural_share_pct": 100.0,
+      "register_intrusion_loss": 0.0,
+      "register_intrusions": [],
+      "share_balance": 0.85,
+      "total_material_loss": 0.0,
+      "value_histogram": {
+        "active_tiers": 2,
+        "dark_pct": 55.2,
+        "light_pct": 3.6,
+        "mid_pct": 41.2
+      },
+      "vertical_hierarchy": 0.85,
+      "weighted_median_chroma": 0.5
+    },
+    "metrics": {
+      "arch_parts_count": 0,
+      "attachment_violation_count": 0,
+      "chaotic_subblock_pct": 20.4,
+      "cluster_regularity": {
+        "allow_orthogonal_grid": false,
+        "building_count": 5,
+        "buildings_sample": [
+          {
+            "aabb_fill_pct": 42.0,
+            "area": 38,
+            "axis_dev_deg": 0.1,
+            "center_xz": [
+              75,
+              13
+            ],
+            "oblique_edge_pct": 56.2,
+            "rotated": true,
+            "size_wdh": [
+              10,
+              9,
+              11
+            ]
+          },
+          {
+            "aabb_fill_pct": 38.0,
+            "area": 38,
+            "axis_dev_deg": 21.8,
+            "center_xz": [
+              21,
+              17
+            ],
+            "oblique_edge_pct": 65.2,
+            "rotated": true,
+            "size_wdh": [
+              9,
+              11,
+              10
+            ]
+          },
+          {
+            "aabb_fill_pct": 78.0,
+            "area": 429,
+            "axis_dev_deg": 8.8,
+            "center_xz": [
+              68,
+              36
+            ],
+            "oblique_edge_pct": 3.4,
+            "rotated": false,
+            "size_wdh": [
+              22,
+              25,
+              26
+            ]
+          },
+          {
+            "aabb_fill_pct": 54.0,
+            "area": 39,
+            "axis_dev_deg": 0.0,
+            "center_xz": [
+              37,
+              36
+            ],
+            "oblique_edge_pct": 48.8,
+            "rotated": true,
+            "size_wdh": [
+              8,
+              9,
+              10
+            ]
+          },
+          {
+            "aabb_fill_pct": 54.0,
+            "area": 39,
+            "axis_dev_deg": 0.0,
+            "center_xz": [
+              51,
+              36
+            ],
+            "oblique_edge_pct": 48.8,
+            "rotated": true,
+            "size_wdh": [
+              8,
+              9,
+              10
+            ]
+          }
+        ],
+        "clone_mass_pct": 40.0,
+        "cloned_cluster_masses": false,
+        "grid_aligned_pairs_pct": 30.0,
+        "height_cv": 0.47,
+        "is_large_cluster": true,
+        "oblique_edge_pct": 43.0,
+        "orientation_entropy": 0.801,
+        "rigid_cluster_grid": false,
+        "rotated_buildings_count": 4,
+        "rotated_buildings_pct": 80.0,
+        "spatial_entropy_score": 92
+      },
+      "dominant_arch_block": "deepslate_tiles",
+      "dominant_arch_pct": 11.0,
+      "dominant_ground_block": "grass_block",
+      "dominant_ground_pct": 68.0,
+      "eave_overhang_gaps": 0,
+      "enclosure_score": 100,
+      "facade_relief_score": 96,
+      "flat_wall_panels": {
+        "bounds_span_xz": [
+          75,
+          45
+        ],
+        "panel_count": 0,
+        "panels": [],
+        "sample_coords": [],
+        "total_flat_cells": 0
+      },
+      "floating_clusters": 0,
+      "floating_voxels": 0,
+      "foliage_blocks": 3113,
+      "footprint_boxiness_pct": 25.0,
+      "gravity_violations": 0,
+      "ground_y": 12,
+      "light_sources": 43,
+      "liveliness_score": 100,
+      "liveliness_spam_penalty": 0,
+      "material_continuity_pct": 85.3,
+      "non_air_blocks": 91440,
+      "overhang_and_void_pct": 35.3,
+      "palette_harmony": {
+        "clashing_hues_deg": 0.0,
+        "flat_tonal_range": false,
+        "harmony_clash": false,
+        "high_chroma_pct": 0.30000001192092896,
+        "lightness_range": 31.0,
+        "loud_blocks": [
+          {
+            "block": "red_wall_banner",
+            "chroma": 59.0,
+            "hue_deg": 34.0,
+            "pct": 0.10000000149011612
+          },
+          {
+            "block": "hay_block",
+            "chroma": 54.0,
+            "hue_deg": 89.0,
+            "pct": 0.10000000149011612
+          },
+          {
+            "block": "lightning_rod",
+            "chroma": 43.0,
+            "hue_deg": 44.0,
+            "pct": 0.0
+          }
+        ]
+      },
+      "parts_count": 0,
+      "roof_open_holes": 0,
+      "roof_pinholes": 0,
+      "silhouette_tiers": 5,
+      "subblock_sculpt_pct": 43.2,
+      "surface_diversity_score": 100,
+      "terrain_rim_p90": 12,
+      "unique_arch_blocks": 69,
+      "wall_ceiling_seams": 0
+    },
+    "mode": "audit_craft",
+    "parts_count": 0,
+    "scoring_model": "structural_gate_only",
+    "scoring_note": "Structural integrity and contract linter (PASS/FIXABLE/FAIL + defect budget). Aesthetic judgement belongs to live visual inspection and human choice.",
+    "silhouette_ascii": {
+      "front_skyline": [
+        ".....................#....",
+        "....................^#....",
+        "....................##....",
+        "..................######..",
+        "..t....t..........######..",
+        ".tttttt#t.........######tt",
+        ".##t####t..^...^..#######^",
+        ".#######t..^...^..########",
+        "t###^t#t..#######.########",
+        "tt##^^#######.##########^#",
+        "#########.##...##^########"
+      ],
+      "legend": "top: .=air ~=water ,=ground t=tree 1-9/#=arch height | skyline: #=solid ^=eave/subblock t=tree ~=water .=sky",
+      "side_skyline": [
+        "..............",
+        ".....^.^^.....",
+        "....^#^##^^^..",
+        "....########..",
+        ".t.t########..",
+        "ttt#########.t",
+        "##############",
+        ".###t#####^#t#",
+        "t#tt.#######.t",
+        "t#t#.#########",
+        "^#t#^#########"
+      ],
+      "top_footprint": [
+        "ttttttt1.........,,t1ttttt",
+        "ttttttt1t........tt11ttttt",
+        "ttttttttt........ttt,ttttt",
+        "ttttttttt.......,11,tttttt",
+        "tt,ttttt1........1457765tt",
+        "11t,,,,,1.........45786511",
+        "t,,t,t1,1.11...11.457765,,",
+        ",,,,21122224333422668866,2",
+        ",,,,,,,11122222221668966,,",
+        ",,1,21122224333422557765,2",
+        ",t,,,t,,1.........45776522",
+        "tttttt,t1.........45776522",
+        ",tttt11t,..........1ttttt,",
+        "ttttt11tt,.........1ttt,tt"
+      ]
+    },
+    "spatial_audit": {
+      "applicable": true,
+      "entry_connected": true,
+      "interior_cols": 441,
+      "interior_hollow_pct": 65.0,
+      "mean_headroom": 5.24,
+      "reachable_cells": 450,
+      "sealed_room_bounds": [],
+      "sealed_rooms_count": 0,
+      "walkable_cells": 466
+    },
+    "verdict": "PASS",
+    "world_rev": 3,
+    "world_uid": 1
+  },
+  "enclosure": {
+    "bounds": [
+      0,
+      0,
+      0,
+      92,
+      36,
+      72
+    ],
+    "critical_leaks": 0,
+    "dimensions": [
+      93,
+      37,
+      73
+    ],
+    "eave_overhang_gaps": 0,
+    "enclosure_grade": "S",
+    "enclosure_score": 100,
+    "fixes": [],
+    "mode": "audit_enclosure",
+    "partial_shell_gaps": 0,
+    "passed": true,
+    "roof_open_holes": 0,
+    "roof_pinhole_leaks": 0,
+    "samples": {
+      "eave_overhang_gaps": [],
+      "partial_shell_gaps": [],
+      "roof_open_holes": [],
+      "roof_pinholes": [],
+      "wall_ceiling_seams": []
+    },
+    "stride": 1,
+    "total_leaks": 0,
+    "wall_ceiling_seams": 0
+  },
+  "file": "d:\\Server\\Others\\Minecraft\\ouranos-oss\\examples\\eval_runs\\antigravity_v161\\T12_stone_arch_tollbridge.litematic",
+  "floating": {
+    "attachment_violation_count": 0,
+    "attachment_violations": [],
+    "clusters": [],
+    "dirty_chunks": 0,
+    "exempted_eave_ornaments": 0,
+    "floating_clusters": 0,
+    "floating_voxels": 0,
+    "gravity_violations": 0,
+    "mode": "audit_floating",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      92,
+      38,
+      72
+    ],
+    "removed_clusters": 0,
+    "removed_voxels": 0,
+    "solid_voxels_checked": 81776
+  },
+  "micro": {
+    "bbox_size": [
+      93,
+      39,
+      73
+    ],
+    "blocked_doorways": [],
+    "distinct_materials": 91,
+    "floating_open_trapdoors": [],
+    "incomplete_beds": [],
+    "incomplete_doors": [],
+    "issue_count": 4,
+    "mode": "audit_micro",
+    "ok": true,
+    "query_bounds": [
+      0,
+      0,
+      0,
+      92,
+      38,
+      72
+    ],
+    "sub_voxel_blocks": 2108,
+    "sub_voxel_ratio_pct": 2.6,
+    "total_solid_blocks": 81776,
+    "unjoined_stair_corners": [
+      {
+        "block": "minecraft:deepslate_tile_stairs[facing=south,half=bottom]",
+        "pos": [
+          64,
+          28,
+          35
+        ],
+        "reason": "perpendicular stair neighbor still shape=straight (run ouranix_resolve_world)"
+      },
+      {
+        "block": "minecraft:deepslate_tile_stairs[facing=south,half=bottom]",
+        "pos": [
+          70,
+          28,
+          35
+        ],
+        "reason": "perpendicular stair neighbor still shape=straight (run ouranix_resolve_world)"
+      },
+      {
+        "block": "minecraft:deepslate_tile_stairs[facing=north,half=bottom]",
+        "pos": [
+          64,
+          28,
+          37
+        ],
+        "reason": "perpendicular stair neighbor still shape=straight (run ouranix_resolve_world)"
+      },
+      {
+        "block": "minecraft:deepslate_tile_stairs[facing=north,half=bottom]",
+        "pos": [
+          70,
+          28,
+          37
+        ],
+        "reason": "perpendicular stair neighbor still shape=straight (run ouranix_resolve_world)"
+      }
+    ],
+    "unsupported_decor": []
+  },
+  "mode": "all",
+  "ok": true,
+  "passed": true,
+  "verdict": "PASS",
+  "world_info": {
+    "annotations_count": 0,
+    "bounds": {
+      "max_x": 92,
+      "max_y": 38,
+      "max_z": 72,
+      "min_x": 0,
+      "min_y": 0,
+      "min_z": 0
+    },
+    "chunk_count": 30,
+    "custom_block_entities": 0,
+    "display_entities_count": 0,
+    "max_y_limit": 1023,
+    "mc_version": "1.21.11",
+    "min_y_limit": -64,
+    "mod_loader": "vanilla",
+    "name": "T12_stone_arch_tollbridge",
+    "non_air_blocks": 91440,
+    "parts_count": 0,
+    "redo_depth": 0,
+    "region_locks": [],
+    "spawn": [
+      0,
+      72,
+      64
+    ],
+    "undo_depth": 1,
+    "undo_ram_mb": 0.03,
+    "unique_biomes": 1,
+    "unique_states": 174,
+    "vanilla_entities_count": 0
+  }
+}

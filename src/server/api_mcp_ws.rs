@@ -154,16 +154,11 @@ pub(super) async fn mcp_http_handler(
 
     let domain_filter =
         crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
-    let eff_profile =
-        crate::weak_mode::McpProfile::parse(q.profile.as_deref()).unwrap_or_else(|| {
-            if !domain_filter.include_domains.is_empty()
-                || !domain_filter.exclude_domains.is_empty()
-            {
-                crate::weak_mode::McpProfile::Full
-            } else {
-                crate::weak_mode::default_profile()
-            }
-        });
+    // Never silently escalate from `default_profile()` (e.g. `Progressive` or `--profile weak`)
+    // to `Full` merely because `?domains=` / `?exclude=` was passed; callers wanting domain-pruned
+    // slices of the full 51-tool catalog must explicitly pass `?profile=full`.
+    let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
+        .unwrap_or_else(crate::weak_mode::default_profile);
     match crate::mcp::handle_mcp_payload_with_options(
         st,
         req,
@@ -276,16 +271,11 @@ pub(super) async fn mcp_messages_handler(
     let sid = q.session_id.clone();
     let domain_filter =
         crate::mcp::McpDomainFilter::from_query(q.domains.as_deref(), q.exclude.as_deref());
-    let eff_profile =
-        crate::weak_mode::McpProfile::parse(q.profile.as_deref()).unwrap_or_else(|| {
-            if !domain_filter.include_domains.is_empty()
-                || !domain_filter.exclude_domains.is_empty()
-            {
-                crate::weak_mode::McpProfile::Full
-            } else {
-                crate::weak_mode::default_profile()
-            }
-        });
+    // Never silently escalate from `default_profile()` (e.g. `Progressive` or `--profile weak`)
+    // to `Full` merely because `?domains=` / `?exclude=` was passed; callers wanting domain-pruned
+    // slices of the full 51-tool catalog must explicitly pass `?profile=full`.
+    let eff_profile = crate::weak_mode::McpProfile::parse(q.profile.as_deref())
+        .unwrap_or_else(crate::weak_mode::default_profile);
     let resp_opt = crate::mcp::handle_mcp_payload_with_options(
         st.clone(),
         req,

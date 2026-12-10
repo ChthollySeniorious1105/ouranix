@@ -151,10 +151,21 @@ def evaluate_agent_runs(
     base_dir = runs_manifest_path.parent
     raw_runs = manifest.get("runs", [])
     declared_agents = list(manifest.get("agents", []))
+    arm_configs_raw = manifest.get("arm_configs") if isinstance(manifest.get("arm_configs"), dict) else {}
+    default_eval_protocol = str(manifest.get("eval_protocol") or "unspecified").strip()
+    default_interface = str(manifest.get("interface") or "unspecified").strip()
+    default_profile = str(manifest.get("profile") or "unspecified").strip()
+    default_skills = list(manifest.get("skills")) if isinstance(manifest.get("skills"), list) else []
+    default_provenance = (
+        dict(manifest.get("telemetry_provenance"))
+        if isinstance(manifest.get("telemetry_provenance"), dict)
+        else {}
+    )
 
     cell_results: list[dict[str, Any]] = []
     by_arm: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     seen_arms: set[tuple[str, str]] = set()
+    verifier_versions: set[str] = set()
 
     for entry in raw_runs:
         agent_id = str(entry.get("agent_id", "unknown")).strip()
@@ -163,6 +174,20 @@ def evaluate_agent_runs(
         task_id = str(entry.get("task_id", "")).strip()
         if task_id not in suite:
             raise ValueError(f"Run references unknown task_id '{task_id}' not in suite")
+
+        arm_cfg = arm_configs_raw.get(agent_id) if isinstance(arm_configs_raw.get(agent_id), dict) else {}
+        eff_interface = str(entry.get("interface") or arm_cfg.get("interface") or default_interface).strip()
+        eff_profile = str(entry.get("profile") or arm_cfg.get("profile") or default_profile).strip()
+        raw_skills = entry.get("skills") if isinstance(entry.get("skills"), list) else (
+            arm_cfg.get("skills") if isinstance(arm_cfg.get("skills"), list) else default_skills
+        )
+        eff_skills = [str(s).strip() for s in raw_skills if str(s).strip()]
+        eff_protocol = str(entry.get("eval_protocol") or arm_cfg.get("eval_protocol") or default_eval_protocol).strip()
+        eff_prov = dict(default_provenance)
+        if isinstance(arm_cfg.get("telemetry_provenance"), dict):
+            eff_prov.update(arm_cfg["telemetry_provenance"])
+        if isinstance(entry.get("telemetry_provenance"), dict):
+            eff_prov.update(entry["telemetry_provenance"])
 
         art_rel = entry.get("artifact")
         art_path = (base_dir / art_rel) if art_rel and not Path(art_rel).is_absolute() else (Path(art_rel) if art_rel else None)
@@ -178,6 +203,8 @@ def evaluate_agent_runs(
             task_path=Path(suite[task_id]["_path"]),
             engine_audit_path=eng_path if eng_path and eng_path.is_file() else None,
         )
+        if rep.get("verifier"):
+            verifier_versions.add(str(rep["verifier"]))
         l0 = rep["l0_physical_gates"]
         l1 = rep["l1_task_rubric"]
         cc = rep.get("engine_audit_crosscheck")
@@ -189,6 +216,11 @@ def evaluate_agent_runs(
             "agent_id": agent_id,
             "model": model,
             "mode": mode,
+            "interface": eff_interface,
+            "profile": eff_profile,
+            "skills": eff_skills,
+            "eval_protocol": eff_protocol,
+            "telemetry_provenance": eff_prov,
             "task_id": task_id,
             "artifact": str(art_rel),
             "formats_valid": bool(rep["formats_all_valid"]),
@@ -214,25 +246,49 @@ def evaluate_agent_runs(
 
     arms_summary: list[dict[str, Any]] = []
     suite_size = len(suite)
+    stack_signatures: set[tuple[str, str, tuple[str, ...]]] = set()
     for (agent_id, mode) in sorted(seen_arms):
         cells = by_arm[(agent_id, mode)]
         n = len(cells)
         l0_wins = sum(1 for c in cells if c["l0_passed"] and c["formats_valid"])
-        l1_full = sum(1 for c in cells if c["l1_all_passed"] and c["l0_passed"])
+        l1_all_passed = sum(1 for c in cells if c["l1_all_passed"])
+        l0_and_l1_full = sum(1 for c in cells if c["l1_all_passed"] and c["l0_passed"] and c["formats_valid"])
         pred_pass = sum(c["l1_passed"] for c in cells)
         pred_tot = sum(c["l1_total"] for c in cells)
         macro_l1 = round(sum(c["l1_ratio"] for c in cells) / n, 4) if n else 0.0
         toks = [c["total_tokens"] for c in cells if c["total_tokens"] > 0]
         tools = [c["tool_calls"] for c in cells if c["tool_calls"] > 0]
         walls = [c["wall_sec"] for c in cells if c["wall_sec"] > 0]
+        blocks_list = [c["non_air_blocks"] for c in cells if c["non_air_blocks"] > 0]
         dec_rounds = [c["decision_rounds"] for c in cells]
         repairs = [c["manual_repair_min"] for c in cells]
         rec_vals = [bool(c["self_recovered"]) for c in cells if c["self_recovered"] is not None]
         covered_tasks = {c["task_id"] for c in cells}
+        interfaces = sorted({c["interface"] for c in cells if c.get("interface")})
+        profiles = sorted({c["profile"] for c in cells if c.get("profile")})
+        all_skills = sorted({s for c in cells for s in (c.get("skills") or [])})
+        protocols = sorted({c["eval_protocol"] for c in cells if c.get("eval_protocol")})
+        prov_merged: dict[str, str] = {}
+        for c in cells:
+            for k, v in (c.get("telemetry_provenance") or {}).items():
+                prov_merged[str(k)] = str(v)
+        if not toks:
+            prov_merged.setdefault("tokens", "uninstrumented")
+        stack_signatures.add((",".join(interfaces), ",".join(profiles), tuple(all_skills)))
+
+        # Strict reconciliation invariant: summary counts MUST match cell-level totals exactly.
+        assert l0_and_l1_full <= l1_all_passed <= n
+        assert l0_and_l1_full <= l0_wins <= n
+
         arms_summary.append({
             "agent_id": agent_id,
             "mode": mode,
             "models": sorted({c["model"] for c in cells}),
+            "interface": interfaces[0] if len(interfaces) == 1 else (",".join(interfaces) or "unspecified"),
+            "profile": profiles[0] if len(profiles) == 1 else (",".join(profiles) or "unspecified"),
+            "skills": all_skills,
+            "eval_protocol": protocols[0] if len(protocols) == 1 else (",".join(protocols) or "unspecified"),
+            "telemetry_provenance": prov_merged,
             "tasks_completed": len(covered_tasks),
             "suite_total": suite_size,
             "coverage_ratio": round(len(covered_tasks) / max(1, suite_size), 4),
@@ -240,10 +296,16 @@ def evaluate_agent_runs(
             "l0_pass_count": l0_wins,
             "l0_pass_rate": round(l0_wins / n, 4) if n else 0.0,
             "l0_ci95": list(wilson_ci_95(l0_wins, n)),
-            "l1_full_pass_count": l1_full,
+            "l1_all_passed_count": l1_all_passed,
+            "l0_and_l1_full_pass_count": l0_and_l1_full,
+            # `l1_full_pass_count` now strictly matches its name (= pure L1 all-predicates passed);
+            # strict combined L0+L1 full pass is always explicitly recorded in `l0_and_l1_full_pass_count`.
+            "l1_full_pass_count": l1_all_passed,
             "l1_macro_completion": macro_l1,
             "l1_predicates_passed": pred_pass,
             "l1_predicates_total": pred_tot,
+            "total_blocks": sum(blocks_list),
+            "median_blocks": round(statistics.median(blocks_list), 1) if blocks_list else None,
             "median_tokens": round(statistics.median(toks), 1) if toks else None,
             "median_tool_calls": round(statistics.median(tools), 1) if tools else None,
             "median_wall_sec": round(statistics.median(walls), 2) if walls else None,
@@ -254,10 +316,13 @@ def evaluate_agent_runs(
 
     expected_arms = max(len(seen_arms), len(declared_agents))
     expected_cells = suite_size * expected_arms
+    apples_to_apples_stack = len(stack_signatures) <= 1
     return {
         "manifest": str(runs_manifest_path),
+        "verifier": sorted(verifier_versions)[0] if len(verifier_versions) == 1 else sorted(verifier_versions),
         "suite_size": suite_size,
         "arms_evaluated": len(arms_summary),
+        "apples_to_apples_stack": apples_to_apples_stack,
         "completed_cells": len(cell_results),
         "expected_cells": expected_cells,
         "complete_matrix": expected_cells > 0 and len(cell_results) >= expected_cells and all(a["complete_suite"] for a in arms_summary),
@@ -554,19 +619,29 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.append("")
     else:
         cov_note = "完整覆盖" if runs["complete_matrix"] else f"⚠ 部分覆盖（{runs['completed_cells']}/{runs['expected_cells']} 格，禁止当作完整榜单）"
-        lines.append(f"- **矩阵覆盖状态**：{cov_note}")
+        ver_str = runs.get("verifier") or "unknown"
+        lines.append(f"- **矩阵覆盖状态**：{cov_note} ｜ **校验器版本**：`{ver_str}`")
+        if runs["arms_evaluated"] > 1 and not runs.get("apples_to_apples_stack", True):
+            lines.append("- **⚠ 跨栈对比提示**：各 Arm 使用了不同的接口/Profile/Skill 包，本表对比的是 **`Model + Interface + Skill Stack`** 组合交付结果，**并非控制变量的纯模型对比**。")
         lines.append("")
-        lines.append("| Agent | 模式 | 覆盖题数 | L0 物理通过率 (95% CI) | L1 宏平均完成度 | L1 满格题数 | 中位 Token | 中位工具调用 | 中位耗时(s) | 平均决策轮次 | 人工返修(min) |")
-        lines.append("| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
+        lines.append("| Agent | 接口 / Profile / 技能栈 | 模式 | 覆盖 | L0 通过 (95% CI) | L1 谓词完成度 | L0+L1 全满 / 纯 L1 全满 | 中位 Token | 中位工具调用 | 中位耗时(s) | 遥测口径 |")
+        lines.append("| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |")
         for a in runs["arms"]:
             ci = a["l0_ci95"]
-            l0_s = f"{a['l0_pass_rate']*100:.1f}% ({ci[0]*100:.0f}-{ci[1]*100:.0f}%)"
+            l0_s = f"{a['l0_pass_count']}/{a['tasks_completed']} ({a['l0_pass_rate']*100:.1f}%, {ci[0]*100:.0f}-{ci[1]*100:.0f}%)"
             l1_s = f"{a['l1_macro_completion']*100:.1f}% ({a['l1_predicates_passed']}/{a['l1_predicates_total']})"
-            tok_s = str(a["median_tokens"]) if a["median_tokens"] is not None else "—"
-            tc_s = str(a["median_tool_calls"]) if a["median_tool_calls"] is not None else "—"
-            ws_s = str(a["median_wall_sec"]) if a["median_wall_sec"] is not None else "—"
+            full_s = f"{a['l0_and_l1_full_pass_count']} / {a['l1_all_passed_count']}"
+            prov = a.get("telemetry_provenance") or {}
+            tok_s = str(a["median_tokens"]) if a["median_tokens"] is not None else "未埋点"
+            tc_tag = " (估)" if "estimated" in str(prov.get("tool_calls", "")) else ""
+            ws_tag = " (估)" if "estimated" in str(prov.get("wall_sec", "")) else ""
+            tc_s = (f"{a['median_tool_calls']}{tc_tag}") if a["median_tool_calls"] is not None else "—"
+            ws_s = (f"{a['median_wall_sec']}{ws_tag}") if a["median_wall_sec"] is not None else "—"
+            skills_s = ", ".join(a.get("skills") or []) or "unspecified"
+            stack_s = f"`{a.get('interface', 'unspecified')}` / `{a.get('profile', 'unspecified')}` / {skills_s}"
+            prov_s = ", ".join(f"{k}={v}" for k, v in sorted(prov.items())) if prov else "unspecified"
             lines.append(
-                f"| `{a['agent_id']}` | `{a['mode']}` | {a['tasks_completed']}/{a['suite_total']} | {l0_s} | {l1_s} | {a['l1_full_pass_count']} | {tok_s} | {tc_s} | {ws_s} | {a['mean_decision_rounds']} | {a['mean_manual_repair_min']} |"
+                f"| `{a['agent_id']}` | {stack_s} | `{a['mode']}` | {a['tasks_completed']}/{a['suite_total']} | {l0_s} | {l1_s} | {full_s} | {tok_s} | {tc_s} | {ws_s} | `{prov_s}` |"
             )
         lines.append("")
 

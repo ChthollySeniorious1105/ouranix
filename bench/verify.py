@@ -407,6 +407,7 @@ PASSABLE_EXACT = frozenset({
     "lantern",
     "soul_lantern",
     "chain",
+    "iron_chain",
 })
 
 
@@ -562,6 +563,7 @@ def is_non_cube_arch_block(base: str) -> bool:
         "iron_bars",
         "glass_pane",
         "chain",
+        "iron_chain",
         "lantern",
         "soul_lantern",
         "end_rod",
@@ -570,11 +572,11 @@ def is_non_cube_arch_block(base: str) -> bool:
         "ladder",
         "scaffolding",
     }
-    return base in exact or base.endswith(suffixes)
+    return base in exact or base.endswith(suffixes) or base.endswith("_lantern")
 
 
 def is_emissive_light(base: str) -> bool:
-    return base in EMISSIVE_LIGHT_BLOCKS or base.endswith("_candle") or base == "candle"
+    return base in EMISSIVE_LIGHT_BLOCKS or base.endswith("_candle") or base == "candle" or base.endswith("_lantern")
 
 
 def is_furnishing_block(base: str, exclude_carpets: bool = False) -> bool:
@@ -606,6 +608,7 @@ def is_passable_for_player(base: str, full_spec: str) -> bool:
         "_banner",
         "_candle",
         "_sapling",
+        "_lantern",
     )):
         return True
     if base.endswith("_trapdoor") and "open=true" in full_spec:
@@ -1262,44 +1265,133 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
             unsupported_gravity.append({"pos": [x, y, z], "block": base})
 
     # --- Architectural bounds & column profiles (for L0-3 roof holes & L0-4 interior reachability) ---
-    # Architectural voxels = non-air, non-liquid, non-botanical above ground_y
+    # v1.2 terrain/plinth-aware per-column analysis:
+    # A building on a hillside, cliff headland, terrace, or raised plinth has solid terrain/foundation
+    # below its floor AND a genuine >=2-high passable interior cavity beneath its architectural roof.
+    # Separating cavity columns from solid perimeter wall columns prevents hillsides/plinths from
+    # being misclassified as wall_cols while preserving strict sealed-room detection (anti-Goodhart).
     arch_above = {
         pos: val for pos, val in blocks.items()
         if pos[1] > ground_y and val[0] not in LIQUID_BLOCKS and not is_botanical_block(val[0])
     }
 
-    col_solid_ys: dict[tuple[int, int], set[int]] = {}
-    for (x, y, z), (base, spec) in arch_above.items():
+    col_all_solid_ys: dict[tuple[int, int], set[int]] = {}
+    col_arch_solid_ys: dict[tuple[int, int], set[int]] = {}
+    col_liquid_ys: dict[tuple[int, int], set[int]] = {}
+    for (x, y, z), (base, spec) in blocks.items():
+        if base in AIR_BLOCKS or is_botanical_block(base):
+            continue
+        if base in LIQUID_BLOCKS:
+            col_liquid_ys.setdefault((x, z), set()).add(y)
+            continue
         if not is_passable_for_player(base, spec):
-            col_solid_ys.setdefault((x, z), set()).add(y)
+            col_all_solid_ys.setdefault((x, z), set()).add(y)
+            if base not in TERRAIN_BLOCKS and not is_furnishing_block(base, exclude_carpets=True):
+                col_arch_solid_ys.setdefault((x, z), set()).add(y)
 
-    # A wall column has >= 3 vertically contiguous solid blocks inside the ground-story wall band
-    # [ground_y + 1 .. ground_y + 8] (excludes 1-block floors and 2-block plinth+floor stacks!).
-    wall_cols: set[tuple[int, int]] = set()
-    # A roofed column has a solid overhead block at ry >= ground_y + 3 with >= 2 vertical non-solid
-    # clearance blocks beneath it inside [ground_y + 1 .. ry - 1] (excludes solid pillars/lamps!).
+    SOFT_TERRAIN_ONLY = frozenset({
+        "grass_block", "dirt", "coarse_dirt", "rooted_dirt", "podzol", "mycelium",
+        "mud", "clay", "sand", "red_sand", "gravel", "bedrock", "snow_block",
+        "ice", "packed_ice", "blue_ice", "moss_block",
+    })
+
+    # Per-column lowest interior cavity: (floor_y, first_ceil_y, top_roof_y, cavity_has_liquid)
+    # A genuine interior cavity has a solid floor fy, >=2 vertically contiguous passable voxels above it
+    # (first_ceil_y - fy >= 3), and an architectural (non-soft-terrain) roof/ceiling at or above first_ceil_y.
+    col_cavity: dict[tuple[int, int], tuple[int, int, int, bool]] = {}
     col_roof_top: dict[tuple[int, int], int] = {}
+    col_stack_top: dict[tuple[int, int], int] = {}
 
-    for col, ys_set in col_solid_ys.items():
-        # Check contiguous vertical solid run in [ground_y + 1 .. ground_y + 8]
-        run = 0
-        max_run = 0
-        for yy in range(ground_y + 1, ground_y + 9):
-            if yy in ys_set:
-                run += 1
-                if run > max_run:
-                    max_run = run
+    for col, ys_set in col_all_solid_ys.items():
+        ys_sorted = sorted(ys_set)
+        top_y = ys_sorted[-1]
+        arch_ys = col_arch_solid_ys.get(col)
+        liq_ys = col_liquid_ys.get(col)
+        # Find the lowest >=2-high passable cavity capped by an overhead architectural block
+        found_cav: tuple[int, int, int, bool] | None = None
+        for idx in range(len(ys_sorted) - 1):
+            fy = ys_sorted[idx]
+            cy = ys_sorted[idx + 1]
+            if cy - fy < 3:
+                continue
+            # Require at least one architectural (or above-ground non-soft-terrain) block at/above cy
+            has_arch_roof = bool(arch_ys and any(ry >= cy for ry in arch_ys))
+            if not has_arch_roof:
+                # Allow raw-stone/deepslate/tuff arches & vaults above ground_y as structural roofs
+                has_arch_roof = any(
+                    ry >= cy and ry > ground_y and blocks[(col[0], ry, col[1])][0] not in SOFT_TERRAIN_ONLY
+                    for ry in ys_sorted[idx + 1 :]
+                )
+            if not has_arch_roof:
+                continue
+            has_liq = bool(liq_ys and any(fy < ly < cy for ly in liq_ys))
+            found_cav = (fy, cy, top_y, has_liq)
+            break
+
+        if found_cav is not None:
+            col_cavity[col] = found_cav
+            col_roof_top[col] = found_cav[2]
+            col_stack_top[col] = found_cav[0]
+        else:
+            col_stack_top[col] = top_y
+
+    # Identify genuine structural perimeter wall columns (excluding bare natural hillsides/terrains
+    # and excluding open interior room columns sitting atop hills or raised plinths).
+    DIRS_4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
+    wall_cols: set[tuple[int, int]] = set()
+    for col, ys_set in col_all_solid_ys.items():
+        if col in col_cavity:
+            # Rule W2: 1st-floor solid manufactured wall supporting an open 2nd-floor window,
+            # balcony, recessed dormer, or overhanging roof eave.
+            # Distinguished from a raised plinth/hillside room floor by requiring BOTH:
+            #   (a) >= 3 vertically contiguous manufactured architectural blocks ending at fy, AND
+            #   (b) fy rises >= 3 blocks vertically above at least one 4-neighbor's base floor
+            #       (exterior ground OR adjacent interior room floor).
+            fy = col_cavity[col][0]
+            arch_ys = col_arch_solid_ys.get(col)
+            if arch_ys and (fy in arch_ys) and ((fy - 1) in arch_ys) and ((fy - 2) in arch_ys):
+                cx, cz = col
+                for dx, dz in DIRS_4:
+                    nb = (cx + dx, cz + dz)
+                    nb_base = col_stack_top.get(nb, ground_y)
+                    if (fy - nb_base) >= 3 and all(yy in ys_set for yy in range(nb_base + 1, fy + 1)):
+                        wall_cols.add(col)
+                        break
+            continue
+
+        top_y = col_stack_top[col]
+        if top_y < ground_y + 3:
+            continue
+        # Count highest contiguous solid run ending at top_y (or within the above-ground column)
+        arch_ys = col_arch_solid_ys.get(col) or set()
+        # Run of contiguous solid blocks containing >= 2 manufactured architectural blocks
+        ys_sorted = sorted(y for y in ys_set if y > min_y)
+        run_len = 0
+        run_arch = 0
+        best_ok = False
+        prev_y: int | None = None
+        for yy in ys_sorted:
+            if prev_y is not None and yy == prev_y + 1:
+                run_len += 1
             else:
-                run = 0
-        if max_run >= 3:
+                run_len = 1
+                run_arch = 0
+            if yy in arch_ys:
+                run_arch += 1
+            if run_len >= 3 and run_arch >= 2 and yy >= ground_y + 3:
+                best_ok = True
+                break
+            prev_y = yy
+        if best_ok:
             wall_cols.add(col)
-
-        # Find highest overhead roof block with at least 2 passable voxels beneath it
-        top_ry = max(ys_set)
-        if top_ry >= ground_y + 3:
-            air_under = sum(1 for yy in range(ground_y + 1, top_ry) if yy not in ys_set)
-            if air_under >= 2:
-                col_roof_top[col] = top_ry
+            continue
+        # Also allow pure raw-stone/deepslate/tuff vertical masonry walls (>=3 vertical step above neighbor)
+        top_base = blocks[(col[0], top_y, col[1])][0]
+        if top_base in ("stone", "deepslate", "tuff"):
+            cx, cz = col
+            min_nb = min((col_stack_top.get((cx + dx, cz + dz), ground_y) for dx, dz in DIRS_4), default=ground_y)
+            if top_y - min_nb >= 3 and all(yy in ys_set for yy in range(top_y - 2, top_y + 1)):
+                wall_cols.add(col)
 
     if arch_above:
         ax0 = min(p[0] for p in arch_above)
@@ -1309,30 +1401,73 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
     else:
         ax0, ax1, az0, az1 = min_x, max_x, min_z, max_z
 
-    # Close doorway/archway lintels (up to 4 blocks wide) in the 2D wall perimeter:
-    # columns with overhead header masonry (y >= ground_y + 3) spanning between two wall_cols.
+    # Helper: does column carry an overhead architectural lintel/beam/arch/roof block above its floor?
+    def _has_overhead_lintel(c: tuple[int, int]) -> bool:
+        if c in col_cavity:
+            return not col_cavity[c][3]
+        ays = col_arch_solid_ys.get(c)
+        if ays and any(yy >= ground_y + 3 for yy in ays):
+            return True
+        return False
+
+    # Two-tier doorway/archway/arcade lintel closing in the 2D wall perimeter:
+    #   Tier 1 (span <= 4 blocks): Standard doorways, double doors, arched portals, and windows
+    #     flanked by wall_cols (works even next to porches, buttresses, and return walls).
+    #   Tier 2 (span 5..8 blocks): Wide arched portals / colonnade bays strictly along an outer
+    #     facade face with continuous overhead arch/roof (never bridges open sky or interior rooms!).
     enclosing_cols = set(wall_cols)
-    for col, ys_set in col_solid_ys.items():
-        if col in enclosing_cols:
-            continue
-        if not any(yy >= ground_y + 3 for yy in ys_set):
+    for col in col_all_solid_ys:
+        if col in enclosing_cols or not _has_overhead_lintel(col):
             continue
         cx, cz = col
-        # Check X-axis doorway span <= 4 blocks between two wall columns
-        lx = next((d for d in range(1, 5) if (cx - d, cz) in wall_cols), None)
-        rx = next((d for d in range(1, 5) if (cx + d, cz) in wall_cols), None)
-        flanked_x = lx is not None and rx is not None and (lx + rx - 1) <= 4
-        # Check Z-axis doorway span <= 4 blocks between two wall columns
-        lz = next((d for d in range(1, 5) if (cx, cz - d) in wall_cols), None)
-        rz = next((d for d in range(1, 5) if (cx, cz + d) in wall_cols), None)
-        flanked_z = lz is not None and rz is not None and (lz + rz - 1) <= 4
+        # Check X-axis lintel-bearing opening between two wall columns
+        lx = next((d for d in range(1, 9) if (cx - d, cz) in wall_cols), None)
+        rx = next((d for d in range(1, 9) if (cx + d, cz) in wall_cols), None)
+        flanked_x = False
+        if lx is not None and rx is not None:
+            span_x = lx + rx - 1
+            if span_x <= 4:
+                flanked_x = True
+            elif span_x <= 8:
+                xl, xr = cx - lx, cx + rx
+                outer_face_x = (
+                    ((xl, cz - 1) not in wall_cols and (xr, cz - 1) not in wall_cols)
+                    or ((xl, cz + 1) not in wall_cols and (xr, cz + 1) not in wall_cols)
+                )
+                near_ext_x = (
+                    not ((cx, cz - 1) in col_cavity and (cx, cz + 1) in col_cavity)
+                    or ((cx, cz - 2) not in col_cavity and (cx, cz - 2) not in wall_cols)
+                    or ((cx, cz + 2) not in col_cavity and (cx, cz + 2) not in wall_cols)
+                )
+                if outer_face_x and near_ext_x and all(_has_overhead_lintel((cx + k, cz)) for k in range(-lx + 1, rx)):
+                    flanked_x = True
+        # Check Z-axis lintel-bearing opening between two wall columns
+        lz = next((d for d in range(1, 9) if (cx, cz - d) in wall_cols), None)
+        rz = next((d for d in range(1, 9) if (cx, cz + d) in wall_cols), None)
+        flanked_z = False
+        if lz is not None and rz is not None:
+            span_z = lz + rz - 1
+            if span_z <= 4:
+                flanked_z = True
+            elif span_z <= 8:
+                zl, zr = cz - lz, cz + rz
+                outer_face_z = (
+                    ((cx - 1, zl) not in wall_cols and (cx - 1, zr) not in wall_cols)
+                    or ((cx + 1, zl) not in wall_cols and (cx + 1, zr) not in wall_cols)
+                )
+                near_ext_z = (
+                    not ((cx - 1, cz) in col_cavity and (cx + 1, cz) in col_cavity)
+                    or ((cx - 2, cz) not in col_cavity and (cx - 2, cz) not in wall_cols)
+                    or ((cx + 2, cz) not in col_cavity and (cx + 2, cz) not in wall_cols)
+                )
+                if outer_face_z and near_ext_z and all(_has_overhead_lintel((cx, cz + k)) for k in range(-lz + 1, rz)):
+                    flanked_z = True
         if flanked_x or flanked_z:
             enclosing_cols.add(col)
 
     # Topological 2D exterior flood-fill from outside the architectural bounding envelope across
     # all non-enclosing columns. Any column unreachable from the outside is strictly enclosed
     # inside a building wall perimeter (immune to distant trees, porches, or neighboring wings!).
-    DIRS_4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
     pad_x0, pad_x1 = ax0 - 1, ax1 + 1
     pad_z0, pad_z1 = az0 - 1, az1 + 1
     ext_2d: set[tuple[int, int]] = set()
@@ -1366,7 +1501,8 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
 
     # --- L0-3: Roof Open Holes inside roofed enclosed rooms ---
     # Partition enclosed_non_wall into 4-connected room footprints; any room with >= 9 cells and
-    # >= 70% overhead roof cover is a roofed interior chamber (excludes intentional open courtyards).
+    # >= 70% overhead roof cover is a roofed interior chamber (excludes intentional open courtyards
+    # and excludes liquid-floored waterways/culverts flowing underneath bridges).
     roof_open_holes: list[list[int]] = []
     roofed_interior_cols: set[tuple[int, int]] = set()
     roofed_rooms: list[set[tuple[int, int]]] = []
@@ -1393,16 +1529,82 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
         unroofed = [c for c in room if c not in col_roof_top]
         cover_ratio = len(roofed) / len(room)
         if cover_ratio >= 0.70:
+            # Exclude under-bridge river channels / flooded culverts where >= 50% of roofed columns
+            # have liquid (water/lava) occupying the space beneath the overhead bridge/arch deck.
+            liq_cols = sum(1 for c in roofed if col_cavity.get(c, (0, 0, 0, False))[3])
+            if liq_cols * 2 >= len(roofed):
+                continue
             roofed_set = set(roofed)
             roofed_interior_cols.update(roofed_set)
             roofed_rooms.append(roofed_set)
+            # Determine room's lower roof band (10th percentile of first-ceiling heights) so tall
+            # interior furniture (e.g. stacked barrels/pots/bookshelves leaving 1-block gap under a
+            # solid roof) is NOT falsely flagged as a roof open hole!
+            room_ceil_ys = sorted(col_cavity[c][1] for c in roofed if c in col_cavity)
+            room_min_roof_y = room_ceil_ys[len(room_ceil_ys) // 10] if room_ceil_ys else (ground_y + 3)
             for ux, uz in unroofed:
                 # Ignore columns containing exterior-only water or tree canopies
-                if blocks.get((ux, ground_y, uz), ("", ""))[0] in LIQUID_BLOCKS:
+                if blocks.get((ux, ground_y, uz), ("", ""))[0] in LIQUID_BLOCKS or col_liquid_ys.get((ux, uz)):
                     continue
-                roof_open_holes.append([ux, ground_y + 1, uz])
+                # If column actually has a solid architectural roof block at or above room_min_roof_y - 1,
+                # it is roofed (e.g. tall furniture beneath a solid ceiling) — NOT a roof pinhole!
+                u_arch_ys = col_arch_solid_ys.get((ux, uz))
+                if u_arch_ys and max(u_arch_ys) >= room_min_roof_y - 1:
+                    continue
+                u_floor = col_stack_top.get((ux, uz), ground_y)
+                roof_open_holes.append([ux, u_floor + 1, uz])
         elif cover_ratio <= 0.35:
             open_courtyards.append(set(unroofed))
+
+    # Open-sided colonnaded pavilion / covered market hall fallback:
+    # ONLY activates when no enclosed walled room (>= 12 cols) was found — never interferes with
+    # sealed-room or roof-hole enforcement on walled buildings. Detects genuine pillared halls
+    # (e.g. open-sided market arcades, timber pavilions, loggias) by eroding 1-block eaves inward
+    # and requiring >= 24 roofed non-liquid columns, >= 5x5 span, and >= 4 structural wall/pier
+    # columns supporting the canopy perimeter (rejects awnings and single-pole umbrellas).
+    if len(roofed_interior_cols) < 12:
+        dry_cav = {
+            c for c, cav in col_cavity.items()
+            if not cav[3] and c not in wall_cols
+        }
+        # Erode 1 block inward from open sky so 1-block roof eaves are stripped away
+        eroded_cav = {
+            (cx, cz) for (cx, cz) in dry_cav
+            if all((cx + dx, cz + dz) in col_cavity or (cx + dx, cz + dz) in wall_cols for dx, dz in DIRS_4)
+        }
+        seen_pav: set[tuple[int, int]] = set()
+        for seed in eroded_cav:
+            if seed in seen_pav:
+                continue
+            comp: set[tuple[int, int]] = set()
+            pq: deque[tuple[int, int]] = deque([seed])
+            seen_pav.add(seed)
+            while pq:
+                cx, cz = pq.popleft()
+                comp.add((cx, cz))
+                for dx, dz in DIRS_4:
+                    nb = (cx + dx, cz + dz)
+                    if nb in eroded_cav and nb not in seen_pav:
+                        seen_pav.add(nb)
+                        pq.append(nb)
+            if len(comp) < 24:
+                continue
+            cxs = [p[0] for p in comp]
+            czs = [p[1] for p in comp]
+            if (max(cxs) - min(cxs) + 1) < 5 or (max(czs) - min(czs) + 1) < 5:
+                continue
+            # Count distinct structural piers/columns touching the canopy (within 2 blocks of eroded interior)
+            touching_piers = {
+                (px, pz)
+                for (cx, cz) in comp
+                for dx in range(-2, 3)
+                for dz in range(-2, 3)
+                for px, pz in ((cx + dx, cz + dz),)
+                if (px, pz) in wall_cols
+            }
+            if len(touching_piers) >= 4:
+                roofed_interior_cols.update(comp)
+                roofed_rooms.append(comp)
 
     # --- L0-4: Independent 2-high (0.6x1.8) Exterior-to-Interior BFS Reachability ---
     def is_standable_cell(x: int, y: int, z: int) -> bool:
@@ -1420,12 +1622,16 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
     headroom_by_cell: dict[tuple[int, int, int], float] = {}
 
     if interior_applicable:
-        scan_y0 = ground_y + 1
-        scan_y1 = min(max_y, ground_y + 6)
         for ix, iz in roofed_interior_cols:
-            ceil_y = col_roof_top.get((ix, iz), scan_y1 + 1)
-            top_y = min(ceil_y - 1, scan_y1)
-            for y in range(scan_y0, top_y + 1):
+            cav = col_cavity.get((ix, iz))
+            if cav is None:
+                continue
+            fy, ceil_y, _, has_liq = cav
+            if has_liq:
+                continue
+            scan_y0 = fy + 1
+            scan_y1 = min(ceil_y - 1, fy + 6)
+            for y in range(scan_y0, scan_y1 + 1):
                 if is_standable_cell(ix, y, iz):
                     walkable_interior.add((ix, y, iz))
                     hr = 2.0
@@ -1443,24 +1649,27 @@ def analyze_l0_physics(blocks: dict[tuple[int, int, int], tuple[str, str]]) -> d
     if interior_applicable and walkable_interior:
         bx0, bx1 = ax0 - 2, ax1 + 2
         bz0, bz1 = az0 - 2, az1 + 2
-        by0 = max(min_y + 1, ground_y)
-        by1 = min(max_y + 1, ground_y + 9)
+        by0 = min_y + 1
+        by1 = max_y + 1
 
         visited: set[tuple[int, int, int]] = set()
         bfs_q: deque[tuple[int, int, int]] = deque()
 
-        # Seed open-sky exterior standable cells outside roofed_interior_cols
+        # Seed open-sky exterior standable surfaces across ALL terrain elevations (supports hillsides,
+        # cliffs, terraces, and raised plinths while strictly excluding roofed interiors & rooftops
+        # above sealed cavities!).
         for sx in range(bx0, bx1 + 1):
             for sz in range(bz0, bz1 + 1):
-                if (sx, sz) in roofed_interior_cols:
+                if (sx, sz) in roofed_interior_cols or (sx, sz) in col_roof_top or (sx, sz) in wall_cols:
                     continue
-                if (sx, sz) in col_roof_top:
+                ys_col = col_all_solid_ys.get((sx, sz))
+                if not ys_col:
                     continue
-                for sy in range(by0, min(by1, ground_y + 5) + 1):
-                    if is_standable_cell(sx, sy, sz):
-                        cell = (sx, sy, sz)
-                        visited.add(cell)
-                        bfs_q.append(cell)
+                sy = max(ys_col) + 1
+                if by0 <= sy <= by1 and is_standable_cell(sx, sy, sz):
+                    cell = (sx, sy, sz)
+                    visited.add(cell)
+                    bfs_q.append(cell)
 
         while bfs_q:
             cx, cy, cz = bfs_q.popleft()
@@ -1867,16 +2076,24 @@ def evaluate_task_rubric(
             q3: deque[tuple[int, int, int]] = deque()
             bx0, bx1 = ax0 - 2, ax1 + 2
             bz0, bz1 = az0 - 2, az1 + 2
-            by0, by1 = max(int(l0["bounds"][1]) + 1, ground_y), int(l0["bounds"][4]) + 1
-            for sx in range(bx0, bx1 + 1):
-                for sz in range(bz0, bz1 + 1):
-                    if (sx, sz) in roofed_cols_set:
-                        continue
-                    for sy in range(ground_y, min(by1, ground_y + 4) + 1):
-                        if _standable(sx, sy, sz):
-                            c = (sx, sy, sz)
-                            vis3.add(c)
-                            q3.append(c)
+            by0, by1 = int(l0["bounds"][1]) + 1, int(l0["bounds"][4]) + 1
+            # Compute top solid surface per exterior column so hillside/terrace/plinth entrances are reachable
+            ext_top_y: dict[tuple[int, int], int] = {}
+            for (x, y, z), (b, sp) in blocks.items():
+                if (x, z) in roofed_cols_set:
+                    continue
+                if b in AIR_BLOCKS or b in LIQUID_BLOCKS or is_botanical_block(b) or is_passable_for_player(b, sp):
+                    continue
+                if y > ext_top_y.get((x, z), -10**9):
+                    ext_top_y[(x, z)] = y
+            for (sx, sz), ty in ext_top_y.items():
+                if not (bx0 <= sx <= bx1 and bz0 <= sz <= bz1):
+                    continue
+                sy = ty + 1
+                if by0 <= sy <= by1 and _standable(sx, sy, sz):
+                    c = (sx, sy, sz)
+                    vis3.add(c)
+                    q3.append(c)
             while q3:
                 cx, cy, cz = q3.popleft()
                 # Vertical ladder climb
@@ -2130,7 +2347,7 @@ def verify_artifacts(
     l0_for_json["spatial"] = sp_clean
 
     report: dict[str, Any] = {
-        "verifier": "ouranix-independent-verifier/1.1 (python-stdlib-only)",
+        "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
         "primary_artifact": primary.path,
         "formats_all_valid": all(f["valid"] for f in formats.values()) and cross_format_parity,
         "cross_format_parity": cross_format_parity,

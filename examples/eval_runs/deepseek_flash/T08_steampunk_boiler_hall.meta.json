@@ -1,0 +1,28 @@
+{
+  "agent_id": "DeepSeek Flash",
+  "model": "deepseek-flash",
+  "mode": "one_shot",
+  "task_id": "T08_steampunk_boiler_hall",
+  "run_id": 28,
+  "world_id": "bench_ds28_steampunk_boiler_hall",
+  "artifact": "T08_steampunk_boiler_hall.litematic",
+  "engine_audit_json": "engine_audits/T08_steampunk_boiler_hall.engine_audit.json",
+  "render_png": "renders/T08_steampunk_boiler_hall.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 21,
+  "wall_sec": 1404,
+  "fix_rounds": 0,
+  "decision_rounds": 0,
+  "manual_repair_min": 0,
+  "self_recovered": false,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "DeepSeek Flash one-shot Victorian Copper Boiler Hall (维多利亚蒸汽锅炉房); 128370 blocks; engine audit PASS; independent L1 11/11.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 11,
+    "l1_total": 11,
+    "failed_requirements": []
+  }
+}

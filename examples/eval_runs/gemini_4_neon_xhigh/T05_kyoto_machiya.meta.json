@@ -1,0 +1,27 @@
+{
+  "agent_id": "Gemini 4 Neon Xhigh",
+  "model": "Gemini 4 Neon Xhigh",
+  "mode": "one_shot",
+  "task_id": "T05_kyoto_machiya",
+  "world_id": "bench_t05_kyoto_machiya",
+  "artifact": "T05_kyoto_machiya.litematic",
+  "engine_audit_json": "engine_audits/T05_kyoto_machiya.engine_audit.json",
+  "render_png": "renders/T05_kyoto_machiya.png",
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 53,
+  "wall_sec": 772.5,
+  "fix_rounds": 1,
+  "decision_rounds": 0,
+  "manual_repair_min": 0.0,
+  "self_recovered": true,
+  "agent_audit_verdict": "PASS",
+  "agent_summary": "Built a narrow-front (11-block), deep-lot (36-block) Kyoto machiya townhouse in world bench_t05_kyoto_machiya on a grounded stone-paved Kyoto street with protruding dark-oak degoshi lattice shopfront, cedar inuyarai, indigo noren curtains, smoked-tile lower entrance awning (hisashi), white udatsu wing walls, recessed mushiko-mado attic windows, and stepped concave kirizuma gabled roofs. Inside, a walkable stone toriniwa connects the warm timber merchant shop and hako-kaidan box staircase (leading to a furnished 2nd-floor tsushi-nikai mezzanine) with a tatami zashiki back room featuring a tokonoma alcove, chabudai tea table, sunken irori hearth with hanging kettle, and an open rear engawa veranda overlooking a walled Kyoto planted garden with a blossoming courtyard tree, bamboo grove, tsukubai water basin, mossy rockery, and stone lantern; verified PASS with zero blocking defects.",
+  "verify_summary": {
+    "verifier": "ouranix-independent-verifier/1.2 (python-stdlib-only)",
+    "l0_passed": true,
+    "l1_passed": 11,
+    "l1_total": 11,
+    "failed_requirements": []
+  }
+}
